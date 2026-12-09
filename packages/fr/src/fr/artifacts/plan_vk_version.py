@@ -12,7 +12,7 @@ declare a new plan-folder schema and make every plan unreadable by every release
 validates the file against a model, so no frozen legacy model is needed either.
 
 It is also the **one migration that reaches the archive**
-(`docs/superpowers/implemented/plans/*/_meta.yaml`), by the operator's decision:
+(`docs/fr/implemented/plans/*/_meta.yaml`), by the operator's decision:
 archived plans are parsed by `fr status` and gate backfill, and a frozen file
 that no `fr` can read records nothing. It reaches them through
 `Repair.extra_locators`, repair-only: no stamp read, no schema chain, no

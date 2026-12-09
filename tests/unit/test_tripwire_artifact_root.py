@@ -6,9 +6,9 @@ constant (Python), `fr settings paths --shell` (shell scenarios) or one marked f
 line (hooks, the OpenCode plugin, which `test_tripwire_artifact_paths.py` pins). The
 rename in phase 3 then moves one value and fails nothing here.
 
-What is NOT code, and so exempt until phase 3: comments, docstrings and help text, workflow
-YAML, and the prose of skills, agents, rules and docs. What stays exempt for good is named
-below, each class with its reason.
+Since phase 3 the prose follows too: `test_no_prose_names_the_old_root` holds comments,
+docstrings, help text, workflow YAML and the prose of skills, agents and rules to the same
+rule. What stays exempt for good is named below, each class with its reason.
 """
 
 from __future__ import annotations
@@ -32,6 +32,8 @@ EXEMPT_FOR_GOOD: dict[str, str] = {
     "tests/unit/test_artifact_root_constant.py": "pins today's value of the constant",
     "tests/unit/test_artifact_root_rename.py": "pins the value and the old root's map",
     "tests/unit/test_run_cursor_fixtures.py": "sha-pinned captured cursors",
+    "scripts/install.sh": "the PostToolUse hook command it installs is a heredoc that cannot "
+    "carry a marker, and it must name both roots to run with no fr to ask",
     "packages/fr/src/fr/artifacts/matrix_fragments.py": "frozen reader of the retired v5 "
     "matrix: it inlines the root that shape was written under",
 }
@@ -58,9 +60,17 @@ INERT_FIXTURE_PREFIXES: dict[str, str] = {
 _STATIC_DIRS = ("tests/fixtures", "tests/unit/fixtures", "tests/scenarios/fixtures")
 _STATIC_SUFFIXES = frozenset({".md", ".yaml", ".yml", ".json", ".jsonl", ".txt", ".toml"})
 # Exempt until phase 3 renames the root: text a script prints for an operator to copy.
-EXEMPT_UNTIL_PHASE_3: dict[str, str] = {
-    "scripts/install.sh": "prints a settings.json hook hint (prose for a manual edit)",
+EXEMPT_UNTIL_PHASE_3: dict[str, str] = {}
+# The only files that may name the OLD root (`docs/superpowers`) anywhere, prose included: the
+# constant and the rename. Any other line that must (an either-root reader) carries the marker.
+OLD_ROOT_FILES: dict[str, str] = {
+    "packages/fr/src/fr/artifacts/paths.py": "owns OLD_ARTIFACT_ROOT",
+    "packages/fr/src/fr/artifacts/root_rename.py": "the rename itself",
+    "packages/fr-opencode-plugin/test/artifact-root.ts": "the TypeScript tests' one copy of "
+    "OLD_ARTIFACT_ROOT",
 }
+_PROSE_ROOTS = ("packages", "plugins", "scripts", ".github")
+_PROSE_SUFFIXES = frozenset({".py", ".sh", ".ts", ".md", ".yaml", ".yml", ".json", ".toml"})
 # A script or a TypeScript test that cannot import `fr.artifacts.paths` keeps its own copy of
 # the value, on ONE line of this shape, and `test_every_copy_equals_the_constant` pins it.
 PINNED_COPIES: dict[str, str] = {
@@ -266,3 +276,38 @@ def test_the_exemptions_name_files_that_exist() -> None:
 def test_the_tripwire_reads_its_root_from_the_constant() -> None:
     assert re.search(r"docs/\w+", ARTIFACT_ROOT)
     assert python_offenders('X = "docs/x/plans"\n', "docs/x") == [1]
+
+
+def old_root_lines(text: str, old: str = "docs/superpowers") -> list[int]:
+    """Lines naming the old root, but for one carrying the fallback marker."""
+    return [
+        n for n, line in enumerate(text.splitlines(), 1) if old in line and _FALLBACK not in line
+    ]
+
+
+def test_no_prose_names_the_old_root() -> None:
+    found: dict[str, list[int]] = {}
+    for top in _PROSE_ROOTS:
+        for path in sorted((REPO_ROOT / top).rglob("*")):
+            rel = _rel(path)
+            if (
+                not path.is_file()
+                or path.suffix not in _PROSE_SUFFIXES
+                or _SKIP_DIRS.intersection(path.parts)
+                or rel in OLD_ROOT_FILES
+                or rel in EXEMPT_FOR_GOOD
+            ):
+                continue
+            lines = old_root_lines(path.read_text(errors="replace"))
+            if lines:
+                found[rel] = lines
+    assert not found, (
+        "name the root through `fr.artifacts.paths` or say `docs/fr`; an either-root reader "
+        f"marks its line `{_FALLBACK}`:\n"
+        + "\n".join(f"  {rel}: {lines[:8]}" for rel, lines in sorted(found.items()))
+    )
+
+
+def test_the_old_root_detector_honours_the_marker() -> None:
+    text = "a docs/superpowers b\nok\nc docs/superpowers # fr-paths-fallback\n"
+    assert old_root_lines(text) == [1]

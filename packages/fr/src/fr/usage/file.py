@@ -1,4 +1,4 @@
-"""The `usage` artifact: `docs/superpowers/usage/<run-id>.yaml` (spec §5.B.1-2).
+"""The `usage` artifact: `docs/fr/usage/<run-id>.yaml` (spec §5.B.1-2).
 
 What a run cost, persisted — because the transcripts it was measured from may
 not survive (a pod is torn down, a session is pruned). One CAPTURE per host;

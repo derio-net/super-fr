@@ -5,7 +5,7 @@ and `diff.py` so the regex lives in one place — drift between the two
 parsers was the Family A bug class the v2 design exists to retire.
 
 Covers all three supported backends' Issue URL shapes (see
-docs/superpowers/specs/2026-07-09-multi-backend-git-host-adapters-design.md
+docs/fr/specs/2026-07-09-multi-backend-git-host-adapters-design.md
 §2): GitHub and Gitea both use `https://{host}/{repo}/issues/{n}`; GitLab
 inserts a `-/` infix (`https://{host}/{repo}/-/issues/{n}`) and, since its
 work-items migration, hands back `/-/work_items/{n}` for the very same Issue —

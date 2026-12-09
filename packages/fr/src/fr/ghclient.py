@@ -186,7 +186,7 @@ class GhClient(Protocol):
         takes a PR URL directly rather than deriving PRs from an Issue, and
         its `state` vocabulary includes `MERGED` as a third value (not
         collapsed into `CLOSED`) since the caller branches on it
-        separately. See docs/superpowers/specs/
+        separately. See docs/fr/specs/
         2026-07-09-multi-backend-git-host-adapters-design.md §6 — added
         so no caller shells out to a literal `gh pr view` subprocess.
         """

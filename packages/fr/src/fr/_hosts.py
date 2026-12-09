@@ -29,9 +29,9 @@ and the split is load-bearing rather than cosmetic (gh-486, spec §4.D):
   repo derives one for backend `github`, a configuration that works fine
   because `gh` resolves the same host itself.
 
-See docs/superpowers/specs/2026-07-09-multi-backend-git-host-adapters-design.md
+See docs/fr/specs/2026-07-09-multi-backend-git-host-adapters-design.md
 for the research behind this design (§1), and
-docs/superpowers/specs/2026-09-19-gitlab-contents-ref-and-self-hosted-hosts-design.md
+docs/fr/specs/2026-09-19-gitlab-contents-ref-and-self-hosted-hosts-design.md
 §4.C for the host-resolution fallback.
 """
 
@@ -61,7 +61,7 @@ DEFAULT_HOST_BACKENDS: dict[str, HostBackend] = {
 
 # Used by fr_dispatch.prompt (dispatched-agent prompt wording) — lives here,
 # not in a runner adapter, since fr_dispatch depends only on `fr`, never on
-# an adapter (fr_dispatch is meant to be runner-agnostic). See docs/superpowers/specs/
+# an adapter (fr_dispatch is meant to be runner-agnostic). See docs/fr/specs/
 # 2026-07-09-multi-backend-git-host-adapters-design.md §2/§7.
 TAG_FOR_BACKEND: dict[HostBackend, str] = {"github": "gh", "gitlab": "gl", "gitea": "gt"}
 BACKEND_FOR_TAG: dict[str, HostBackend] = {v: k for k, v in TAG_FOR_BACKEND.items()}

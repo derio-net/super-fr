@@ -1,5 +1,5 @@
 # The shipped `fr-goal-light` shape — spec
-# docs/superpowers/specs/2026-09-29-fr-goal-light-path-design.md §A (R1-R3).
+# docs/fr/specs/2026-09-29-fr-goal-light-path-design.md §A (R1-R3).
 # A light path for a small goal whose asks plan to ONE agentic phase. The
 # plain `fr-goal` pays three fixed costs that do not shrink with the goal; this
 # shape drops the first of them (two separate review stages before any code

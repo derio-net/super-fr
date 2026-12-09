@@ -27,7 +27,7 @@ FR_ARTIFACT_PREFIXES: tuple[str, ...] = (
 )
 """The repo-relative prefixes that are fr's artifact trees, not code.
 
-Runs, step records, journals, plans and specs live under `docs/superpowers/`;
+Runs, step records, journals, plans and specs live under `docs/fr/`;
 the acceptance fragments under `docs/acceptance/features/`.
 `resolve` writes them after a suite has run, so they are left out of the code
 tree.

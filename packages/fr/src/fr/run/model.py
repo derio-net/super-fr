@@ -2,7 +2,7 @@
 
 A run's step cursor is git-tracked, a sibling of `journals/`:
 
-    docs/superpowers/runs/<run-id>.yaml
+    docs/fr/runs/<run-id>.yaml
 
 It is the *control* log — which step, what it emitted, whether it
 succeeded — while `fr.journal` stays the *content* log (decisions,
@@ -435,7 +435,7 @@ any suffix are added."""
 def validate_run_id(run_id: str) -> str:
     """`run_id` unchanged, or `RunStateError` if it is not a safe single segment.
 
-    A run id becomes a **path segment** (`docs/superpowers/runs/<id>.yaml`)
+    A run id becomes a **path segment** (`docs/fr/runs/<id>.yaml`)
     and an **item id segment** (`<repo>/run/<id>`, §4.D). Neither `fr run
     start --run-id` nor `fr run adopt --run-id` checked it, so (verified
     live, review r5-b1):
@@ -502,7 +502,7 @@ def existing_run_id_colliding_with(repo_root: Path, run_id: str) -> str | None:
 
 
 def run_path(repo_root: Path, run_id: str) -> Path:
-    """Active run-state path: ``docs/superpowers/runs/<run-id>.yaml``."""
+    """Active run-state path: ``docs/fr/runs/<run-id>.yaml``."""
     return artifact_root(repo_root) / RUNS_REL / f"{run_id}.yaml"
 
 

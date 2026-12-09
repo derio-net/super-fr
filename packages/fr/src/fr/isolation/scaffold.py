@@ -316,7 +316,7 @@ GH_FEATURE = "ghcr.io/devcontainers/features/github-cli:1"
 # the containers.dev registry during the multi-backend design's research —
 # only an unrelated "gitlab-ci-local" runner feature turned up). `None` here
 # means "no feature — install via POST_CREATE instead" (see
-# HOST_CLI_PINS below). See docs/superpowers/specs/
+# HOST_CLI_PINS below). See docs/fr/specs/
 # 2026-07-09-multi-backend-git-host-adapters-design.md §9.
 HOST_CLI_FEATURE: dict[HostBackend, str | None] = {
     "github": GH_FEATURE,

@@ -52,7 +52,7 @@ run's journals. The close-out brief and the DevOps brief that `fr pickup --run` 
 with it. For a run that holds a tester gate instance, the close-out brief also names
 `fr tester gate --run <id>`, which walks the tester steps and rows at your terminal.
 
-The cursor is a git-tracked file, `docs/superpowers/runs/<run-id>.yaml`, a sibling of the
+The cursor is a git-tracked file, `docs/fr/runs/<run-id>.yaml`, a sibling of the
 journals. That path is the repo placement's. Under the quiet and stealth placements, the
 cursor sits below the feature root. It is archived with the plan it produced.
 
@@ -147,7 +147,7 @@ To change a shape for one repo, copy the shipped file to `.fr/workflows/` and ed
 `fr workflow check <name>` before you rely on it.
 
 Before fr 9.2, a repo that still has its override in
-`docs/superpowers/workflows/` keeps it until `fr migrate artifacts --yes` moves it.
+`docs/fr/workflows/` keeps it until `fr migrate artifacts --yes` moves it.
 Each command prints a notice until then. From fr 9.2 the command exits 2 and names
 `fr migrate artifacts --yes`.
 

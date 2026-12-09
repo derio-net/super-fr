@@ -14,12 +14,12 @@ reviewed: 2026-11-27 still true, import-only change (plan_ops split); 2026-11-19
 
 A plan is the written answer to "what will we build, in what order, and how will we know
 each part is done". It lives in the same repo as the code it changes, under
-`docs/superpowers/plans/`. So it is reviewed, branched and merged like code.
+`docs/fr/plans/`. So it is reviewed, branched and merged like code.
 
 ## One folder per plan
 
 ```
-docs/superpowers/plans/<slug>/   # by convention the slug starts with a date, YYYY-MM-DD-...
+docs/fr/plans/<slug>/   # by convention the slug starts with a date, YYYY-MM-DD-...
 ├── _meta.yaml    # plan (its slug), spec, target_repo, fr_version, created, schema_version
 ├── _prose.md     # the human-readable narrative
 ├── 01.yaml       # phase 1: header, tasks, steps
@@ -55,7 +55,7 @@ through the commands, not by hand, so that the ticks, the spec's plan table and 
 cursor stay in agreement.
 
 A repository can use the quiet placement. There, `create` writes the plan folder below this
-feature's path in the `fr` worktree (`features/<feature-id>/docs/superpowers/plans/<slug>/`).
+feature's path in the `fr` worktree (`features/<feature-id>/docs/fr/plans/<slug>/`).
 It commits the folder on the `fr` branch, not the feature branch. See the quiet section of
 [the fr-goal explainer](../explainers/01-fr-goal.md).
 

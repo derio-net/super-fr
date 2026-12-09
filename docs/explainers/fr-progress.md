@@ -52,7 +52,7 @@ default ref: try `git fetch` or `git remote set-head origin -a`.
 One plan in more detail:
 
 ```bash
-fr status docs/superpowers/plans/<slug>
+fr status docs/fr/plans/<slug>
 ```
 
 That prints a per-phase table, any completion-guard refusals, drift warnings and an
@@ -84,7 +84,7 @@ machine form, where an empty diff means in sync. It is safe to run repeatedly.
 `--tick` is idempotent. `--complete-phase` refuses an agentic phase that still has
 unticked steps, and a manual phase needs `--note` saying what was done.
 
-## What do you run before you touch `docs/superpowers/` by hand?
+## What do you run before you touch `docs/fr/` by hand?
 
 Do not create, move or archive files under it yourself. In a repo you have not worked in,
 run this in order (`status` only reads and takes no `--yes`; `repair` and `migrate`
@@ -111,10 +111,10 @@ artifacts live on the `fr` branch, that verb is `fr archive --branch <branch>`. 
 the default placement it is:
 
 ```bash
-fr archive docs/superpowers/plans/<name>
+fr archive docs/fr/plans/<name>
 ```
 
-The move is a gate-checked `git mv` into `docs/superpowers/implemented/plans/`. The gate
+The move is a gate-checked `git mv` into `docs/fr/implemented/plans/`. The gate
 wants every phase complete: a dispatched phase by evidence on GitHub, an agentic one
 fully ticked and on the default branch, a manual one ticked locally. `--force` overrides
 for one plan. A refused archive of one plan changes nothing: it stages no move and records

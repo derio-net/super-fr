@@ -90,7 +90,7 @@ def require_migrated_layout(repo_root: Path | None = None, *, create: bool = Tru
     """Hard-stop (exit 2) when the legacy archived-plans/ layout exists.
 
     2026-06-05 dispatch-guards spec: the canonical archive location is
-    `docs/superpowers/implemented/{plans,specs}/`. Every verb that resolves
+    `docs/fr/implemented/{plans,specs}/`. Every verb that resolves
     the superpowers tree — read or mutating — refuses to run on a legacy
     layout so the migration happens at first use of the new version. (A
     banner would get overlooked; nothing here mutates, so a read verb

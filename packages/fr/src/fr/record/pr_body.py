@@ -194,7 +194,7 @@ FR_MARKER_PREFIXES = ("<!-- fr-", "<!-- fr:", _RENDER_MARKER)
 """How every fr marker comment begins (`<!-- fr-technical-debt -->`, `<!-- fr:gate-pass`,
 the render's own stamp): under `forge.pr_body: minimal` the live PR carries none (R10)."""
 DURABLE_PR_BODY_SUFFIX = ".pr-body.md"
-"""`docs/superpowers/runs/<run-id>.pr-body.md`: the full render kept under
+"""`docs/fr/runs/<run-id>.pr-body.md`: the full render kept under
 `forge.pr_body: minimal`, beside the cursor and archived with it (R10)."""
 
 

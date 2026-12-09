@@ -1,6 +1,6 @@
 """What a run-engine check concluded, as data a command prints (spec 2026-11-27-run-verdict R1).
 
-Audit design 6.1 (docs/superpowers/audits/2026-11-16-architecture-review.md): `fr/run`
+Audit design 6.1 (docs/fr/audits/2026-11-16-architecture-review.md): `fr/run`
 decides, `fr/commands` prints. A check returns a `Verdict` (or raises `RunRefusal`), each
 line of it a `Say` that carries exactly what the old `err_console.print` call passed, so
 the command's adapter prints the same bytes. `Say`'s defaults are `rich.Console.print`'s

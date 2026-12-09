@@ -78,7 +78,7 @@ background reading.
 A repo can add `.fr/plan-config.yaml` to set the plan filename pattern, the
 required headers and the allowed status values. Only `scripts/validate-plans.sh` reads it.
 The script falls back to defaults when the file is absent, so a repo works without one.
-Before fr 9.2 it also reads the older `docs/superpowers/plan-config.yaml` while the new
+Before fr 9.2 it also reads the older `plan-config.yaml` below the previous artifact root while the new
 file is absent. From fr 9.2 it ignores that file and prints one line that names
 `fr migrate artifacts --yes`.
 `fr repos sync` writes the new file; under the quiet and stealth placements it proposes it

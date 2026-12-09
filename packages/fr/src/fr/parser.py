@@ -5,7 +5,7 @@ folder, validates them against the pydantic schemas in `fr.types`,
 and returns an immutable `Plan` dataclass.
 
 Design rationale lives in:
-  docs/superpowers/specs/2026-05-06-vk-rebuild-state-machine-design.md
+  docs/fr/specs/2026-05-06-vk-rebuild-state-machine-design.md
 
 Key invariants enforced here:
   - The directory must contain `_meta.yaml` (otherwise it's not a v2 plan).

@@ -1,6 +1,6 @@
 """`fr journal ...` CLI — the scope-keyed durable run-state primitive.
 
-Spec: docs/superpowers/specs/2026-07-22-fr-goal-subagent-execution-design.md §A.
+Spec: docs/fr/specs/2026-07-22-fr-goal-subagent-execution-design.md §A.
 
 Verbs:
   - ``add``     append one entry (create-only; duplicate ``--id`` is refused).
@@ -91,7 +91,7 @@ def _resolve_slug_and_plan_dir(slug: str | None, plan_dir: str | None) -> tuple[
     as `--plan-dir` but cannot compute that folder's basename itself — without
     this, `--require-reviews` is not expressible as a manifest step at all.
     `--plan-dir` defaults symmetrically from `--slug` (mirroring `fr journal
-    handoff`'s existing default of `docs/superpowers/plans/<slug>`) so either
+    handoff`'s existing default of `docs/fr/plans/<slug>`) so either
     option alone is sufficient.
 
     A plan dir with no final component (`.`, `""`, a bare `/`) derives an EMPTY
@@ -254,7 +254,7 @@ def add(
         "<scope>:<slug>#<entry id>.",
     ),
 ) -> None:
-    """Append one entry to ``docs/superpowers/journals/<slug>.md``."""
+    """Append one entry to ``docs/fr/journals/<slug>.md``."""
     _validate_scope(scope)
     if kind == "lens":
         # spec 2026-11-12-review-lenses §3.B: an addition fr ids itself, read
@@ -575,7 +575,7 @@ def resolve(
     # still the file the finding lives in, and a resolution record must land
     # there rather than conjure a new active journal holding only the record.
     # NAMING THE TRADE-OFF (review r7-m3): that means this command can append
-    # under `docs/superpowers/implemented/`, which
+    # under `docs/fr/implemented/`, which
     # `.claude/rules/artifact-versioning.md` otherwise treats as frozen. The
     # exception is deliberate and narrow — the rule freezes archived artifacts
     # against MIGRATION, i.e. against a tool rewriting history nobody asked it

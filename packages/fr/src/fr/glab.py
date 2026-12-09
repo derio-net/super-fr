@@ -4,7 +4,7 @@ Thin wrappers around ``glab`` commands, mirroring `fr.gh`'s shape exactly
 (same function names/signatures where the operation maps 1:1, so the two
 files diff cleanly). Functions raise GlabError on failure. No direct
 GitLab API usage — we leverage glab's existing auth, same architecture as
-`fr.gh` for GitHub (see docs/superpowers/specs/
+`fr.gh` for GitHub (see docs/fr/specs/
 2026-07-09-multi-backend-git-host-adapters-design.md).
 
 Concrete flag differences from `gh`, verified directly against the
@@ -19,7 +19,7 @@ Every public helper takes a keyword-only `host: str | None = None` and
 forwards it to `_run_glab`, which puts it in the child's `GITLAB_HOST`.
 That is how a self-hosted instance is targeted; see `_run_glab` for why it
 is an env var and not `--hostname`, and
-docs/superpowers/specs/2026-09-19-gitlab-contents-ref-and-self-hosted-hosts-design.md
+docs/fr/specs/2026-09-19-gitlab-contents-ref-and-self-hosted-hosts-design.md
 §4.C for the layer that supplies it.
 """
 

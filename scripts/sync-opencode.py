@@ -15,7 +15,7 @@ A fourth surface, subagents (`.opencode/agent/<name>.md`, docs:
 https://opencode.ai/docs/agents), is dispatched by name via the task tool —
 its frontmatter dialect differs from Claude Code's own agent files
 (`name:` becomes the filename, `tools:` becomes a `permission:` map; see
-spec docs/superpowers/specs/2026-09-19-opencode-subagent-dispatch-design.md
+spec docs/fr/specs/2026-09-19-opencode-subagent-dispatch-design.md
 §3.B for the full translation). This script generates all four mirrors so
 OpenCode sessions in this repo (or any repo that receives it via
 install.sh) see the same skills, rules, slash commands, and subagents with
@@ -353,7 +353,7 @@ def _agent_permission(tools: str, *, source: str = "plugins/super-fr/agents/") -
 
 
 def _tier_model(tier: str, *, models_path: Path) -> str | None:
-    """Resolve one tier's model from a repo's docs/superpowers/models.yaml,
+    """Resolve one tier's model from a repo's docs/fr/models.yaml,
     keyed `opencode` — the same file and the same loader (`fr.models.load_models`)
     `fr models` itself reads, so the two can never disagree about what the
     repo says. A missing file or a missing binding both resolve to None: the

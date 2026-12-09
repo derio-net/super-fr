@@ -18,10 +18,10 @@ from fr.isolation.runner import Runner
 from fr.isolation.types import IsolationError, load_state
 
 # `fr archive` (fr/archive.py) `git mv`s a finished run's fr artifacts from
-# docs/superpowers/<kind>/<rest> to docs/superpowers/implemented/<kind>/<rest>
+# docs/fr/<kind>/<rest> to docs/fr/implemented/<kind>/<rest>
 # (plans/<dir>, specs/<file>, journals/<scope-dir>/<file>, runs/<id>.yaml,
 # usage/<id>.yaml — every destination is the source path with `implemented/`
-# spliced in after `docs/superpowers/`). Kept as a local constant, not imported
+# spliced in after `docs/fr/`). Kept as a local constant, not imported
 # from fr.archive: this module must not depend on the archive command.
 _ARCHIVED_KINDS = tuple(
     sorted(
@@ -38,7 +38,7 @@ _SUPERPOWERS = f"{KIND_DIRS['superpowers']}/"
 def _archived_path(path: str) -> str | None:
     """Where `fr archive` moves `path` to, or None when it never moves it.
 
-    Only the five archived kinds under docs/superpowers/ map; anything else
+    Only the five archived kinds under docs/fr/ map; anything else
     (including a path already under `implemented/`) has no alternate.
     """
     for kind in _ARCHIVED_KINDS:

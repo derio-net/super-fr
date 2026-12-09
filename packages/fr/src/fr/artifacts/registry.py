@@ -1,6 +1,6 @@
 """The artifact registry — the ONE place that enumerates artifact kinds.
 
-Spec: `docs/superpowers/specs/2026-08-30-artifact-migration-framework-design.md`
+Spec: `docs/fr/specs/2026-08-30-artifact-migration-framework-design.md`
 §3.A. A node's installed `fr` changes whenever the plugin updates, mid-flight;
 the artifacts on disk do not change with it. So every generated artifact
 declares the version it was written for, and the migration runner (Phase 2),
@@ -13,7 +13,7 @@ Three properties this module exists to guarantee:
    artifact in the wild today predates this framework, so absence *is* the
    pre-framework era — and is itself information. No flag day.
 2. **Archived artifacts are excluded.** No locator reaches
-   `docs/superpowers/implemented/**`: those record what shipped, and rewriting
+   `docs/fr/implemented/**`: those record what shipped, and rewriting
    them would falsify history (spec §2 non-goals). The live locators are
    rooted at the live directories, so the archive is unreachable by
    construction; `iter_artifact_paths` re-checks anyway, because a future
@@ -895,7 +895,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             #    `s<k>` ids (2026-11-29-batch-ci-evidence-truth R10).
             # 9: fr-spec-reviewer flags post-merge operator prose (post-merge-steps R6).
             # 10: fr-spec-reviewer reads the spec journal and the records directory
-            #     through `fr settings paths --shell`, not `docs/superpowers/` literals
+            #     through `fr settings paths --shell`, not `docs/fr/` literals
             #     (2026-12-03-metadata-off-product-branch R19).
             current_version=10,
             locator=".claude/agents/fr-*.md",

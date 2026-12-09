@@ -25,7 +25,7 @@ those used to escape as a traceback or — worse, for the directory — be filte
 out by `iter_paths_of`'s `is_file()` and never mentioned again.
 
 **Workflow manifests are deliberately NOT an artifact kind** (review r5-e11).
-`docs/superpowers/workflows/*.yaml` is a repo-authored *shape*, not a
+`docs/fr/workflows/*.yaml` is a repo-authored *shape*, not a
 generated artifact: it has no stamp, no migration and no `current_version`,
 and `fr workflow check` is its validator. Registering it would mean inventing
 all three. But a repo whose shapes do not parse is broken in exactly the way

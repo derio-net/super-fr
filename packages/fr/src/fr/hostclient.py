@@ -5,7 +5,7 @@ Every call site that used to hardcode `RealGhClient()` calls `client_for()`
 seam that lets `fr apply`, `fr pr`, the isolation lifecycle, `fr gate` and
 `fr release status` work against GitLab/Gitea repos without each one
 re-deriving backend detection itself. Triage is not one of them: it builds a
-GitHub client, and its batch writes refuse glab/tea. See docs/superpowers/specs/
+GitHub client, and its batch writes refuse glab/tea. See docs/fr/specs/
 2026-07-09-multi-backend-git-host-adapters-design.md §3.
 """
 

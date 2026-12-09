@@ -600,7 +600,7 @@ class GateTarget:
     run: RunState
     repo: str  # OWNER/REPO
     pr: int
-    plan_rel: str  # docs/superpowers/plans/<slug>
+    plan_rel: str  # docs/fr/plans/<slug>
     profile: str
     primary: Path  # the base checkout `fr isolation …` is told about (`--repo`)
     # Under quiet and stealth (spec 2026-12-01-gate-blockers-shared R11-R13): where the run

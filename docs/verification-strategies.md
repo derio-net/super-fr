@@ -46,7 +46,7 @@ under `quiet`, and the tracking repo's `<branch>-config` branch under `stealth`.
 A repo strategy can run commands. Under `quiet` and `stealth`, fr uses one only when the
 forge protects the configuration branch (see below). Otherwise fr uses the shipped strategy
 of the same name and says why. Before fr 9.2, a strategy that still
-sits in `docs/superpowers/verifications/` is read until `fr migrate artifacts --yes` moves
+sits in `docs/fr/verifications/` is read until `fr migrate artifacts --yes` moves
 it. From fr 9.2 the command exits 2 and names the migration.
 
 fr does not accept a manifest whose `verification:` does not match its file name. The

@@ -17,7 +17,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
   default), isolation lifecycle. Entrypoint `fr = "fr.cli:app"`.
   - **`fr journal`** (`fr/journal/`, `commands/journal_cmd.py`) — scope-keyed
     (`spec|plan|debug|epic`) durable run-state under
-    `docs/superpowers/journals/{specs,plans,debug,epics}/` (one subdir per scope so
+    `docs/fr/journals/{specs,plans,debug,epics}/` (one subdir per scope so
     the tree is glanceable; archived to `implemented/journals/<scope>/`).
     `add` (create-only on `--id` — re-adding an existing id fails loudly and
     directs the caller to `resolve`) / `resolve` (appends a
@@ -42,7 +42,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     was copied from); `input` is valid on an epic-scope `discovery` too. An epic-scope
     entry, or one carrying either token, stamps the journal 5 on write.
   - **`fr/epic`** (spec `2026-11-29-epics-architect`) — the `epic` artifact kind
-    (`docs/superpowers/epics/<slug>.md`, stamp `fr_schema` in the front matter, born
+    (`docs/fr/epics/<slug>.md`, stamp `fr_schema` in the front matter, born
     at 1): `model.py` (`parse_epic`, `Epic`, the three tables, `needs_cycle`), its
     structure validator `fr.artifacts.structure.validate_epic` (R3), `check.py`
     (`check_epic`: the decisions and their journal entries, R6/R7, and the cross-file
@@ -120,7 +120,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     Author-facing doc: `docs/verification-strategies.md`; this
     repo's own contract and scenarios are `.fr/candidate-install` and
     `tests/scenarios/`, run in CI by `tests/integration/test_scenarios.py`.
-  - **`fr/run`** — the durable cursor (`docs/superpowers/runs/<run-id>.yaml`,
+  - **`fr/run`** — the durable cursor (`docs/fr/runs/<run-id>.yaml`,
     git-tracked), driven by `fr run {start,adopt,status,advance,resolve,check,cost}`
     (`model.py`'s `RunState`/`StepRecord`, `commands/run_cmd.py`). `advance`
     executes a `kind: cli` step directly and never a `kind: agent` one — it
@@ -364,7 +364,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     missing ones and prices sessions an archived one captured while they were
     still open, gh#756). Driver skill: `fr-audit`. Dollars always come from the harness; fr invents no list price.
     §5.B persists it: `file.py` is the `usage` artifact kind
-    (`docs/superpowers/usage/<run-id>.yaml`, one capture per host, host label
+    (`docs/fr/usage/<run-id>.yaml`, one capture per host, host label
     `h-<sha256(run+hostname)[:8]>`, an ALLOWLIST projection — never a
     `model_dump` of a record, which holds raw commands and paths), `capture.py`
     writes it at `resolve --step deliver`, a new host's first resolve and
@@ -404,7 +404,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     foreign issue gets a comment and labels only). Operator doc: `docs/gate-backfill.md`.
   - **`fr/record`** (2026-09-25 spec, `lean-cost-aware-process` §5.C) — step
     records: one YAML per agent step at
-    `docs/superpowers/runs/<run-id>.records/<step>[__<item>].yaml` (artifact kind
+    `docs/fr/runs/<run-id>.records/<step>[__<item>].yaml` (artifact kind
     `record`, transient: committed while the step runs, deleted by the resolve
     that applies it). `model.py` (`StepRecord`; `allowed_sections` reads the
     step's `emits:` — `journal:<scope>`, `plan:ticks`, `acceptance`, the tokens in
@@ -831,9 +831,9 @@ tripwire will catch drift anyway:
 ## This repo dogfoods fr-isolation on itself
 
 super-fr is itself fr-enabled — `.devcontainer/dev` + `.devcontainer/admin`
-profiles exist, and `docs/superpowers/plans/` holds its live plans.
-Any one qualifies it (so does a plan archive, `docs/superpowers/implemented/plans/` or the legacy
-`docs/superpowers/archived-plans/`). Both the Claude Code PreToolUse hook and
+profiles exist, and `docs/fr/plans/` holds its live plans.
+Any one qualifies it (so does a plan archive, `docs/fr/implemented/plans/` or the legacy
+`archived-plans/`). Both the Claude Code PreToolUse hook and
 the OpenCode 2 plugin (`.opencode/plugins/fr-isolation-required.ts`, thin
 re-export of `packages/fr-opencode-plugin`) block file-writing tools
 outside a valid `.fr-isolation` workspace — editing this repo's own source is
@@ -1033,7 +1033,7 @@ id, all dangling once no repo owns the name). Retiring beat awarding it to a
 winner: no repo owns an org-level namespace, so the same trap is closed for
 `optionality-fr` and any future derio-net plugin, and `<org>--<repo>` makes
 the 1:1 rule self-documenting. Root cause in
-`docs/superpowers/implemented/journals/debug/2026-07-23-marketplace-config-clobber.md`.
+`docs/fr/implemented/journals/debug/2026-07-23-marketplace-config-clobber.md`.
 
 Invariants for any installer touching `~/.claude/plugins`, pinned by
 `tests/integration/test_install_marketplace_namespace.py`:
@@ -1099,7 +1099,7 @@ exists and how it's checked, not a restatement:
   modules, the largest when it was added (`run_cmd.py`, `triage_batch_cmd.py`, `isolation/local.py`, `plan_ops.py`,
   `triage/batch_drive.py`) may not grow past their budget, and a budget may not sit more than 400
   lines above its module. When it fails, move the new code into the module the architecture report
-  (`docs/superpowers/audits/2026-11-16-architecture-review.md`) names, or change the budget in the
+  (`docs/fr/audits/2026-11-16-architecture-review.md`) names, or change the budget in the
   same diff and say why in the PR.
 - **third-party-privacy** (2026-09-19) — live-verification evidence is
   redacted at capture time: hostnames, orgs, repo names and usernames outside
@@ -1126,7 +1126,7 @@ exists and how it's checked, not a restatement:
   plan and spec are merged to `origin/HEAD` (the runner works from its own
   checkout of main). See
   the spec `2026-05-17-dispatch-reachability-gate`.
-- `docs/superpowers/implemented/{specs,plans,audits}/` is a real archive, not
+- `docs/fr/implemented/{specs,plans,audits}/` is a real archive, not
   a dead folder — grep it before assuming there's no prior art for a design
   question; specs in particular tend to record the *rationale* a diff alone
   won't show.

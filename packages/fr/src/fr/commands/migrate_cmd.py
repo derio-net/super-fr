@@ -96,7 +96,7 @@ def dirs_cmd(
 ) -> None:
     """Migrate the legacy archived-plans/ layout to implemented/{plans,specs}/.
 
-    Renames docs/superpowers/archived-plans -> implemented/plans (v1 flat
+    Renames archived-plans -> implemented/plans (v1 flat
     archives ride along untouched) and moves every spec whose plans are all
     implemented into implemented/specs/. Moves are `git mv`; committing is
     the operator's job. This is the ONLY verb exempt from the legacy-layout

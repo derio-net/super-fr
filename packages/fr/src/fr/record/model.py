@@ -1,7 +1,7 @@
 """The `record` artifact: one step's bookkeeping, as data (spec
 `2026-09-25-lean-cost-aware-process-design.md` §5.C.1).
 
-A record lives at `docs/superpowers/runs/<run-id>.records/<step>[__<item>].yaml`
+A record lives at `docs/fr/runs/<run-id>.records/<step>[__<item>].yaml`
 while its step is in progress. It is committed with the agent's normal commits
 (so a stale session can be resumed from it) and deleted by the `fr run resolve
 --record` that applies it, in that resolve's one commit.

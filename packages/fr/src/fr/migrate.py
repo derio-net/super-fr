@@ -1,6 +1,6 @@
 """v1-to-v2 migration tool.
 
-Walks `docs/superpowers/plans/` and `docs/superpowers/archived-plans/`
+Walks `docs/fr/plans/` and `archived-plans/`
 in a repo, converts each `.md` plan to a v2 folder (`<slug>/_meta.yaml`,
 `<slug>/_prose.md`, `<slug>/NN.yaml` per phase). Moves the original
 `.md` to `.v1-archive` to preserve git history.
@@ -12,7 +12,7 @@ Refuses to migrate plans whose phases declare different `**Target
 repo:**` values — those must be split by hand into one plan per
 target repo first.
 
-Also rewrites spec files in `docs/superpowers/specs/`: drops the
+Also rewrites spec files in `docs/fr/specs/`: drops the
 `Status` column from `## Implementation Plans` tables and updates
 `File` cells to point at the new folder paths.
 """
@@ -722,7 +722,7 @@ def _resolve_spec_file(spec_ref: str | None, repo_root: Path) -> Path | None:
     """Resolve a v1 plan's raw `**Spec:**` value to a spec file on disk.
 
     v1's value is whatever was written between backticks — usually a
-    repo-relative path (`docs/superpowers/specs/<slug>.md`), occasionally a
+    repo-relative path (`docs/fr/specs/<slug>.md`), occasionally a
     bare slug once a repo is already partway migrated. Cross-repo notation
     (`owner/repo:path`) can't be resolved locally — the file lives in
     another repo's checkout. Returns None when unresolvable so the caller

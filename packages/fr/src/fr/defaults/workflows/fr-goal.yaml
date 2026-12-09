@@ -1,9 +1,9 @@
 # The shipped `fr-goal` shape — spec §4.A, fleshed out in Phase 11 of
-# docs/superpowers/plans/2026-08-14-workflow-shapes-and-workitem-dispatch.
+# docs/fr/plans/2026-08-14-workflow-shapes-and-workitem-dispatch.
 # `fr-goal` (or `/fr-goal`/`/goal`) with no shape argument resolves this
 # manifest; `plugins/super-fr/skills/fr-goal/SKILL.md` narrates it step by
 # step and drives the cursor via `fr run start/advance/resolve`. A repo may
-# override this wholesale with `docs/superpowers/workflows/fr-goal.yaml`.
+# override this wholesale with `docs/fr/workflows/fr-goal.yaml`.
 #
 # Two divergences from spec §4.A's illustration, reconciled against what
 # the code actually does:

@@ -93,7 +93,7 @@ def plans_cmd(ctx: typer.Context) -> None:
     The same script the super-fr plugin ships as `scripts/validate-plans.sh`,
     carried inside the fr package so a repo's committed wrapper can reach it on
     any harness — not only where the Claude Code marketplace put a copy (gh#826).
-    No FILE validates every plan under docs/superpowers/. Exits with the
+    No FILE validates every plan under docs/fr/. Exits with the
     validator's own code: 0 valid, 1 with the problems on stderr.
     """
     import importlib.resources

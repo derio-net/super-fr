@@ -3,7 +3,7 @@
 
 `Attempt.estimate`, `Attempt.measured` and `StepRecord.main_session` are
 REMOVED from the live model; the run's cost now lives in
-`docs/superpowers/usage/<run-id>.yaml` (`fr.usage.file`). The rules of
+`docs/fr/usage/<run-id>.yaml` (`fr.usage.file`). The rules of
 `.claude/rules/artifact-versioning.md` for a removal, each kept here:
 
 1. **Frozen reader.** The old file is read with `fr.run.legacy.RunStateV6` (a
@@ -217,7 +217,7 @@ def usage_companions(path: Path) -> list[Path]:
     """The one companion `split_run_usage` may write for the cursor at `path`
     — its run's usage file, declared before it runs so the gate's
     uncommitted-changes veto checks it too (p2-r26). A cursor is named for its
-    run id (`docs/superpowers/runs/<run>.yaml`)."""
+    run id (`docs/fr/runs/<run>.yaml`)."""
     from fr.usage.file import usage_path
 
     return [usage_path(path.parents[3], path.stem)]

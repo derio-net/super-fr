@@ -81,10 +81,10 @@ fr plan create --slug 2026-11-11-webhook-rate-limit \
     --target-repo example-org/example-repo \
     --spec "$(fr spec show 2026-11-11-webhook-rate-limit --path)" \
     --phases-file "$TMPDIR/phases.yaml"
-fr plan self-review docs/superpowers/plans/2026-11-11-webhook-rate-limit
+fr plan self-review docs/fr/plans/2026-11-11-webhook-rate-limit
 ```
 
-`create` scaffolds `docs/superpowers/plans/<slug>/` and adds a row to the spec's
+`create` scaffolds `docs/fr/plans/<slug>/` and adds a row to the spec's
 `## Implementation Plans` table. In a quiet repository the same folder sits below the
 feature's own path on the `fr` branch instead, and nothing lands on the feature branch.
 `self-review` lints what the schema cannot: a missing tier, a phase that cites no
@@ -93,9 +93,9 @@ requirement, a step that tells an agent to dispatch another agent.
 An agent then takes phase 1:
 
 ```bash
-fr pickup docs/superpowers/plans/2026-11-11-webhook-rate-limit --phase 1
-fr plan edit docs/superpowers/plans/2026-11-11-webhook-rate-limit --tick P1.T1.S1
-fr plan edit docs/superpowers/plans/2026-11-11-webhook-rate-limit --complete-phase 1
+fr pickup docs/fr/plans/2026-11-11-webhook-rate-limit --phase 1
+fr plan edit docs/fr/plans/2026-11-11-webhook-rate-limit --tick P1.T1.S1
+fr plan edit docs/fr/plans/2026-11-11-webhook-rate-limit --complete-phase 1
 ```
 
 `pickup` prints the phase as Markdown: title, dependencies, tasks and steps, and the

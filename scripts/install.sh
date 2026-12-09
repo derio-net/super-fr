@@ -229,7 +229,7 @@ MCP_CONFIG="$CLAUDE_DIR/.mcp.json"
 # repo also claimed; both installers rsync'd their own repo root into the same
 # directory and evicted each other. The bare name is now RETIRED — no repo owns
 # an org-level namespace — and both installers purge it on sight. See
-# docs/superpowers/implemented/journals/debug/2026-07-23-marketplace-config-clobber.md.
+# docs/fr/implemented/journals/debug/2026-07-23-marketplace-config-clobber.md.
 MARKETPLACE_NAME="derio-net--super-fr"
 MARKETPLACE_DIR="$CLAUDE_DIR/plugins/marketplaces/$MARKETPLACE_NAME"
 CACHE_BASE="$CLAUDE_DIR/plugins/cache/$MARKETPLACE_NAME"
@@ -298,7 +298,7 @@ RETIRED_OPENCODE_AGENTS=(
 # the write-back fails, the copy stays as the recoverable edit (cleanup_tmps still
 # removes it if the install later fails). The crontab is never edited, only named.
 # The plan-validation PostToolUse hook's command: either artifact root's plans (spec
-# 2026-12-09-quiet-cutover R48: a repo not yet renamed keeps docs/superpowers).
+# 2026-12-09-quiet-cutover R48: a repo not yet renamed keeps the previous root).
 fr_plan_hook_command() {
   cat <<'CMD'
 bash -c 'FILE=$(cat | jq -r ".tool_input.file_path // .tool_response.filePath // empty"); case "$FILE" in */docs/fr/plans/*.md|*/docs/superpowers/plans/*.md) REPO_ROOT=$(git -C "$(dirname "$FILE")" rev-parse --show-toplevel 2>/dev/null); [ -x "$REPO_ROOT/scripts/validate-plans.sh" ] && "$REPO_ROOT/scripts/validate-plans.sh" "$FILE" 2>&1 || true;; esac'
@@ -334,7 +334,7 @@ ensure_plan_hook() {
       # In place (cat into it, not mv over it), so a symlink at its path and its mode survive.
       if cat "$tmp" > "$settings"; then
         rm -f "$tmp" 2>/dev/null || true
-        echo "  PostToolUse plan hook updated to match docs/fr as well as docs/superpowers"
+        echo "  PostToolUse plan hook updated to match both artifact roots"
       else
         warn "  WARNING: could not update the plan hook in $settings; the edited copy is kept at $tmp"
       fi
@@ -989,7 +989,7 @@ if command -v uv &>/dev/null; then
   # Both self-heal on a retry (the operator hit fail→fail→succeed). Retry
   # rather than turn a momentary hiccup into a hard install abort; on a stuck
   # tool dir, an explicit uninstall clears the ENOTEMPTY before the next try.
-  # See docs/superpowers/debugging/2026-07-05-install-uv-tool-flaky.md.
+  # See docs/fr/debugging/2026-07-05-install-uv-tool-flaky.md.
   fr_install_retry_sleep="${FR_INSTALL_RETRY_SLEEP:-2}"
   # That in-place rebuild must not take the `fr` on PATH with it: every
   # session's hooks and commands call it (gh#938). uv's --force deletes the

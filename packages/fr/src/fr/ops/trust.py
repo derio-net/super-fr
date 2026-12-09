@@ -44,9 +44,9 @@ CONFIG_KEY = "settings:.fr/ops.yaml"
 CODE_KEY = "code:tree"
 """The repo's committed tree minus `TRUST_EXCLUDED`: a probe can reach code no token
 names — `make check`, `python -m pkg`, a sourced script, even a script under
-`docs/superpowers/` — so any committed change outside fr's evidence files
+`docs/fr/` — so any committed change outside fr's evidence files
 invalidates trust. Deliberately NOT `fr.run.code_tree.code_tree`, which drops all of
-`docs/superpowers/` and `docs/acceptance/`."""
+`docs/fr/` and `docs/acceptance/`."""
 _ACC = KIND_DIRS["acceptance"]
 TRUST_EXCLUDED: tuple[str, ...] = (
     f"{KIND_DIRS['journal']}/<scope>/<slug>.md",

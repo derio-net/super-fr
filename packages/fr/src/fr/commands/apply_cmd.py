@@ -608,7 +608,7 @@ def apply_command(
         # their already-closed Issues (agentic phases executed inline can never
         # satisfy the merged-PR completion signal). `--all` already walks only
         # plans/, so this guards the one remaining entry point — an explicit
-        # `fr apply docs/superpowers/archived-plans/<plan>`. Anchored to the
+        # `fr apply archived-plans/<plan>`. Anchored to the
         # canonical `superpowers/archived-plans` location so an unrelated dir
         # that merely happens to be named "archived-plans" isn't refused.
         resolved_dir = plan_dir.resolve()

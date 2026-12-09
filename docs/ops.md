@@ -29,7 +29,7 @@ example only. fr itself knows none of them.
 ### The fields
 
 ```yaml
-# docs/superpowers/plans/<plan>/ops.yaml
+# docs/fr/plans/<plan>/ops.yaml
 schema_version: 1
 ops:
   - id: deploy-key                      # required
@@ -147,7 +147,7 @@ CANNOT-VERIFY). It also runs with a minimal environment:
 Probes are code that the repository wrote. So no probe runs until you trust the exact op set:
 
 ```bash
-fr ops trust --plan docs/superpowers/plans/<plan>
+fr ops trust --plan docs/fr/plans/<plan>
 ```
 
 It shows every probe and command, and the files that a probe names by path. On re-trust,
@@ -417,7 +417,7 @@ close anything:
   It stops with exit 2 when the forge read fails, for example on an SSO login page, and names
   the error.
   It stops on a PR based on any other branch. It also stops on one that adds or changes files
-  under `docs/superpowers/implemented/journals/`.
+  under `docs/fr/implemented/journals/`.
 - **A PR-carried journal that cannot be parsed** is a refusal, never an empty exclusion.
 
 Before the merge, each stage commits on the ops branch LOCALLY only. Until stage 3

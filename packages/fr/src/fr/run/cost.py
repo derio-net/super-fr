@@ -1,7 +1,7 @@
 """What a run cost — the rows behind `fr run cost` (spec
 `2026-09-25-lean-cost-aware-process-design.md` §5.B.4).
 
-Read from the run's usage file (`docs/superpowers/usage/<run>.yaml`, then
+Read from the run's usage file (`docs/fr/usage/<run>.yaml`, then
 `implemented/usage/`), never from the cursor: run 7 moved the figures out of
 it. Pure functions over `SessionEntry` values; the command is a thin printer.
 

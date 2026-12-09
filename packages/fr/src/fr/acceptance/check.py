@@ -58,7 +58,7 @@ def spec_test_plan(root: Path, spec: Path) -> tuple[bool, str | None]:
 
 
 # Generalized beyond the original github.com-only pattern (multi-backend
-# design, docs/superpowers/specs/
+# design, docs/fr/specs/
 # 2026-07-09-multi-backend-git-host-adapters-design.md §10) — without
 # this, `fr acceptance init` hard-fails on a fresh GitLab/Gitea repo
 # before it could even write the matrix that would make org/repo
@@ -168,7 +168,7 @@ def archived_counterpart(path: str) -> str | None:
     """Where `fr archive` moves `path`, or None (review p2-r5).
 
     Refs are not retargeted at archive time any more (spec 2026-11-04 R18), so a
-    path ref into `docs/superpowers/{specs,journals,plans}/` is resolved at READ
+    path ref into `docs/fr/{specs,journals,plans}/` is resolved at READ
     time against its archived twin. The mapping is the archive's own, not
     restated: `archive_twin` for specs and journals (derived from
     `fr.journal.model`), and the plan roots `fr archive` moves between

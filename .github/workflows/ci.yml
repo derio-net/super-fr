@@ -47,7 +47,7 @@ jobs:
   #   forge. Only defer runs: it force-cancels the run, so ci-ok never passes. A fork, a
   #   failed read or a checkout with no request label never defers.
   # - bookkeeping (run-state-ci-cost R11-R13): a pull request that is not deferred, whose
-  #   merge commit's code tree (fr's definition: everything but docs/superpowers/,
+  #   merge commit's code tree (fr's definition: everything but docs/fr/,
   #   docs/acceptance/ and the isolation marker) equals the tree an earlier full or light
   #   run of this PR recorded on its successful ci-ok, and whose PR head's code tree equals
   #   that run's PR head's (GitHub's head_sha, so the notice came from this same ci.yml and
@@ -410,7 +410,7 @@ jobs:
         run: fr validate artifacts --allow-migratable
 
   # The bookkeeping lane's tests (run-state-ci-cost R13, R19-R22): every test marked
-  # reads_records, the ones that read this checkout's docs/superpowers/ or docs/acceptance/,
+  # reads_records, the ones that read this checkout's docs/fr/ or docs/acceptance/,
   # the only paths a bookkeeping push changes. tests/records_audit.py's runtime audit fails
   # an unmarked reader in every session; a reader it cannot see (a subprocess, a stat) is
   # marked by hand. addopts is replaced: its coverage floor does not apply to a subset.

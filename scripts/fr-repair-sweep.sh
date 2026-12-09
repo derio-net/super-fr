@@ -25,14 +25,14 @@ set -euo pipefail
 #                final prompt to push everything that got committed
 #
 # Per repo:
-#   a. fr-enabled check (docs/fr/plans/, the old docs/superpowers/plans/, or
+#   a. fr-enabled check (docs/fr/plans/, the previous artifact root's plans/, or
 #      .devcontainer/*/) — skip
 #      silently if not, this is just noise otherwise.
 #   b. must be on `main`. If `main` != `origin/main`: fast-forward it when
 #      that's safe (local is a strict ancestor of origin/main and the tree
 #      is clean); otherwise skip and report (ahead/diverged needs a human).
 #   c. `fr repair` (dry run, for visibility) then `fr repair --yes`.
-#   d. commit whatever changed under docs/fr/ or docs/superpowers/ — nothing else.
+#   d. commit whatever changed under docs/fr/ or the previous root — nothing else.
 # Then: print a summary, ask before pushing.
 
 MODE="${1:-}"

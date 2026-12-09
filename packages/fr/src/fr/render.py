@@ -5,7 +5,7 @@ output. Drift detection is `actual == rendered`-comparison-free for
 consumers because everything is hashable+frozen.
 
 Projection rules implemented here come straight from the spec:
-  docs/superpowers/specs/2026-05-06-vk-rebuild-state-machine-design.md
+  docs/fr/specs/2026-05-06-vk-rebuild-state-machine-design.md
   §"Rendering"
 """
 

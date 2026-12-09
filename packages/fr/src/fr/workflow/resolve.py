@@ -64,7 +64,7 @@ SHIPPED_WORKFLOWS_REL = _shipped.plugin_rel("workflows")
 
 def repo_workflows_dir(repo_root: Path) -> Path:
     """The repo's own workflow manifests for the product checkout *repo_root*:
-    `.fr/workflows/` in its configuration space, or the old `docs/superpowers/workflows/`
+    `.fr/workflows/` in its configuration space, or the old `workflows/` below the old root
     while only that one exists (spec 2026-11-19-event-driven-a-la-carte R9, R13)."""
     from fr.config.space import located
 

@@ -240,7 +240,7 @@ to look at. A key that became discharged after the dry run waits for the next dr
 discharged is skipped.
 
 Closes happen only when HEAD equals the default ref as last fetched, and `docs/acceptance/` and
-`docs/superpowers/` are clean. The reason is that the evidence comes from the working tree.
+`docs/fr/` are clean. The reason is that the evidence comes from the working tree.
 Otherwise, or when no default ref resolves, a note says so and nothing closes. Under `tracking:
 none` nothing closes. A second `--yes` writes nothing.
 

@@ -36,7 +36,7 @@ the runner only stamps them. That also covers the crash window between this
 body reads as a table, so only the stamp is written.
 
 Archived specs are never located: the kind's locator is
-`docs/superpowers/specs/*.md` only.
+`docs/fr/specs/*.md` only.
 """
 
 from __future__ import annotations

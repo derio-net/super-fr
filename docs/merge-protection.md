@@ -329,7 +329,7 @@ run tested that same tree. The `ci-ok` log names the run that it trusts. A
 `bookkeeping` run is never trusted itself.
 
 **The tests that `artifact-tests` runs.** A bookkeeping push changes only files under
-`docs/superpowers/` and `docs/acceptance/`. So `artifact-tests` runs only the tests that
+`docs/fr/` and `docs/acceptance/`. So `artifact-tests` runs only the tests that
 read those files in this checkout: the tests marked `reads_records`. A runtime audit
 keeps the marker true.
 

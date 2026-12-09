@@ -313,7 +313,7 @@ writes the plan; it is not a hope carried through the run
 
 ### How does the run keep its place?
 
-Starting a run creates `docs/superpowers/runs/<run-id>.yaml` inside the isolated
+Starting a run creates `docs/fr/runs/<run-id>.yaml` inside the isolated
 workspace. It holds the shape's name, the branch and the **cursor**: the step
 the run is on now. It also holds one record per step, with its state (pending,
 running, blocked on a gate, done or failed) and the paths of whatever that step
@@ -341,7 +341,7 @@ paid to write things `fr` could have written in one go.
 
 So each agent step now
 keeps a **step record**: a small YAML file under
-`docs/superpowers/runs/<run-id>.records/`. The dispatch brief hands it over
+`docs/fr/runs/<run-id>.records/`. The dispatch brief hands it over
 pre-filled (and `fr pickup` shows it), with only the sections that step may
 carry; the shape's own `emits:` decides which. The agent adds ticks, journal
 entries, finding resolutions and evidence as the work happens. It commits the
@@ -552,7 +552,7 @@ Someone tears down a pod, the harness prunes a session, or you pick a run up
 on another machine.
 
 So `fr` captures the run's usage once per host into
-`docs/superpowers/usage/<run-id>.yaml`. It does this at `deliver`, and on the
+`docs/fr/usage/<run-id>.yaml`. It does this at `deliver`, and on the
 first resolve a new host makes. fr commits the file beside the cursor and
 archives it with it. It holds figures per session, per model and per step,
 with dollars where the harness reports them. It holds no hostname, path or
@@ -1439,13 +1439,13 @@ for a flag that bends this one.
 |---|---|---|
 | Goal and autonomy request | Operator prompt | Defines scope and activates the skill. |
 | Workflow shape | `.fr/workflows/<name>.yaml`, else the shipped copy | Defines the steps, their kinds, gates, and dispatch granularity. |
-| Run record | `docs/superpowers/runs/<run-id>.yaml` | Tracks the cursor, each step's outcome, and what it emitted. |
+| Run record | `docs/fr/runs/<run-id>.yaml` | Tracks the cursor, each step's outcome, and what it emitted. |
 | Product decisions | One question round (rarely two) | Constrains the spec and all later work. |
 | Devcontainer profile | `.devcontainer/<profile>/devcontainer.json` | Defines isolated execution. |
 | Profile secrets | `~/.config/fr/secrets/<repo>/<profile>.env` | Exposes only configured runtime secrets. |
 | Spec | `$FR_SPECS_DIR` (`fr settings paths --shell`) | Records design, acceptance tests, and optional manual Test Plan. |
 | Acceptance matrix | `docs/acceptance/features/<spec-slug>.yaml`, one fragment per feature, folded into the effective matrix (never stored) | Tracks each business promise and the evidence proving it. |
-| Plan | `docs/superpowers/plans/<slug>/` | Defines phases, TDD steps, and acceptance-test links. |
+| Plan | `docs/fr/plans/<slug>/` | Defines phases, TDD steps, and acceptance-test links. |
 | Model per phase tier | `~/.config/fr/models.yaml` | Chooses which model implements a phase of a given difficulty. |
 | Manual-phase placement | Dependency on human action | Selects back-loaded continuation or front-loaded pause. |
 | Repository topology | Local and cross-repo spec references | Produces one plan and PR per repository. |
@@ -1555,7 +1555,7 @@ From then on fr writes every record into a second worktree of `fr`, at
 `~/.cache/fr/worktrees/<repo>/fr`, below `features/<feature-id>/`. The feature
 id is the branch name with `/` written as `__` (`feat/q` becomes `feat__q`).
 Below that the layout is the usual one, so a plan sits at
-`features/feat__q/docs/superpowers/plans/<slug>/`. Acceptance rows work the
+`features/feat__q/docs/fr/plans/<slug>/`. Acceptance rows work the
 same way: `fr acceptance add` and `set-status` write this feature's fragment
 there. `fr acceptance init` creates only that directory, with no CI workflow,
 rule file or `.gitignore` lines on the product branch.
@@ -1645,7 +1645,7 @@ fr clones the tracking repository to
 `~/.cache/fr/worktrees/<repo>/stealth--<tracking-slug>`. Each target has its own
 directory there, named `<host>--<owner>--<repo>` from the target's remote
 (`local--<name>` for a local path). Below it the layout is quiet's:
-`features/<feature-id>/docs/superpowers/...`, with the same `OWNER` file. fr
+`features/<feature-id>/docs/fr/...`, with the same `OWNER` file. fr
 also refuses a branch whose id another branch holds, as under quiet.
 
 fr commits every state write in that clone. It pushes each one to the tracking
@@ -1864,7 +1864,7 @@ after the merge. CI recognises that pull request by what it holds: it accepts
 it under quiet because its files are exactly the merged features `fr` holds,
 byte for byte, and nothing more.
 
-A move copies only fr's own files, the ones below `docs/superpowers/` and
+A move copies only fr's own files, the ones below `docs/fr/` and
 `docs/acceptance/`. It may find anything else where it copies from, such as a
 `.github/workflows/` file or a `.gitattributes` planted on `fr`. The move then
 refuses, naming the path, before it writes anything;

@@ -106,8 +106,8 @@ def canonical(ref: str) -> str:
 def to_logical(ref: str, *, own_repo: str | None = None) -> str:
     """The logical form of a path ref to a spec or a plan folder; any other ref unchanged.
 
-    `<repo>:docs/superpowers/[implemented/]specs/<stem>.md[#frag]` becomes
-    `spec:<stem minus -design>[#frag]`; `<repo>:docs/superpowers/[implemented/]plans/<slug>[/]`
+    `<repo>:docs/fr/[implemented/]specs/<stem>.md[#frag]` becomes
+    `spec:<stem minus -design>[#frag]`; `<repo>:docs/fr/[implemented/]plans/<slug>[/]`
     becomes `plan:<slug>`. A ref to a file inside a plan folder, a journal, or code keeps
     its path. With *own_repo*, a ref naming another repo keeps its path too: a logical
     ref has no repo, so converting it would point it at this one."""

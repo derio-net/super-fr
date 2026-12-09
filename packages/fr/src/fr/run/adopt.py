@@ -732,7 +732,7 @@ def _check_live_plan_location(repo_root: Path, target: Path) -> None:
     - a directory that merely happens to hold a `_meta.yaml` (a scratch copy, a
       vendored tree) — adoption would write a run about a plan `fr archive`,
       `fr apply` and the bridge will never see, because none of them look
-      outside `docs/superpowers/plans/`;
+      outside `docs/fr/plans/`;
     - an **archived** plan under `implemented/` — archived work is not in
       flight, `implemented/` is frozen (2026-08-30 spec §2), and a cursor over
       completed work is exactly the noise §3.E says adoption must not create.
@@ -1213,7 +1213,7 @@ def adoptable_plans(repo_root: Path) -> tuple[Path, ...]:
       slug (`fr.archive.find_run_for_plan`).
     - **Unparseable plans.** A malformed or version-excluded plan is a
       different problem, and must not wedge a migration that is otherwise fine.
-    - **Archived plans**, structurally: only `docs/superpowers/plans/` is
+    - **Archived plans**, structurally: only `docs/fr/plans/` is
       walked.
     """
     from fr.archive import find_run_for_plan

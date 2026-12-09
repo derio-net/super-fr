@@ -299,6 +299,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "archive-dry-run",
         "wave-queue-release-hold",
         "config-homes",
+        "cutover-rehearsal",
         "spec-requirements-table",
         "ops-gate-quiet",
     }
@@ -316,6 +317,12 @@ def test_config_homes_past_the_gate(installed: Path, tmp_path: Path) -> None:
     itself): it asserts the refusals where the pre-9.2 run asserted the transition
     (spec 2026-11-28-s1-followups R10)."""
     _scenario("config-homes", installed, tmp_path, FR_OLD_PATHS="refuse")
+
+
+def test_cutover_rehearsal(installed: Path, tmp_path: Path) -> None:
+    """A repo on the old artifact root is refused, migrated to the new root and valid there
+    (spec 2026-12-09-quiet-cutover R47, R48)."""
+    _scenario("cutover-rehearsal", installed, tmp_path)
 
 
 def test_s1_followups(installed: Path, tmp_path: Path) -> None:

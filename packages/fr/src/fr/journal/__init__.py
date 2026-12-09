@@ -1,8 +1,8 @@
 """The `fr journal` primitive — scope-keyed durable run-state.
 
-Spec: docs/superpowers/specs/2026-07-22-fr-goal-subagent-execution-design.md §A.
+Spec: docs/fr/specs/2026-07-22-fr-goal-subagent-execution-design.md §A.
 
-An append-only, CLI-only log under ``docs/superpowers/journals/``, keyed by
+An append-only, CLI-only log under ``docs/fr/journals/``, keyed by
 scope (``spec`` | ``plan`` | ``debug``) so one primitive serves fr-goal (spec +
 plan scopes) and fr-debugging (debug scope). The file is both human-readable
 Markdown and machine-parseable (per-entry HTML-comment delimiters), mirroring

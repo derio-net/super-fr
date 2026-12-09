@@ -77,7 +77,7 @@ def _under(parts: tuple[str, ...], rel: Path) -> bool:
 
 def journal_scope_and_slug(path: Path) -> tuple[str, str] | None:
     """`(scope, slug)` for a live journal path
-    (`docs/superpowers/journals/<scope-dir>/<slug>.md`), or `None` when
+    (`docs/fr/journals/<scope-dir>/<slug>.md`), or `None` when
     `path` doesn't have that shape. The one classifier `branch_artifacts` and
     `owed_artifacts` both use, so a journal's scope is derived in exactly one
     place (2026-09-28-closeout-always §C)."""
@@ -200,7 +200,7 @@ def _plan_merged(name: str, plan: Plan, evidence: MergeEvidence) -> bool:
 
 
 def plan_sweep(repo_root: Path, evidence: MergeEvidence) -> PlanSweep:
-    """Bucket every plan dir under `docs/superpowers/plans/` by `evidence`
+    """Bucket every plan dir under `docs/fr/plans/` by `evidence`
     (already fetched by the caller — this never fetches)."""
     from fr.artifacts.paths import outside_repo
 
@@ -321,7 +321,7 @@ class OwedArtifacts:
 
 
 def _ref_tree(repo_root: Path, ref: str) -> frozenset[str] | None:
-    """Every file path under `docs/superpowers/` on `ref`, ONE `git ls-tree`
+    """Every file path under `docs/fr/` on `ref`, ONE `git ls-tree`
     call reused by every owed/held check below — the bulk-read counterpart of
     `fr.archive._plans_on_ref`'s one-shot materialization (review finding
     #3: no more one `file_on_ref` subprocess per candidate).

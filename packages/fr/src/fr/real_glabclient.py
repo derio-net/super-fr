@@ -8,7 +8,7 @@ Write methods delegate to `fr.glab`'s helpers, mirroring
 `fr.real_ghclient.RealGhClient`'s structure so the two files diff cleanly.
 
 GitLab-specific shape differences absorbed here (not leaked into shared
-code — see docs/superpowers/specs/
+code — see docs/fr/specs/
 2026-07-09-multi-backend-git-host-adapters-design.md §4):
 - Issue state is lowercase `opened`/`closed` (not GitHub's `OPEN`/`CLOSED`).
 - Issue `labels` come back as a plain string array, not `[{name: ...}]`.

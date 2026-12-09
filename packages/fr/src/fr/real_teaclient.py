@@ -6,7 +6,7 @@ delegate to `fr.tea`'s helpers, mirroring `fr.real_ghclient.RealGhClient`'s
 structure.
 
 Gitea-specific shape notes (verified against Gitea's live swagger spec —
-see docs/superpowers/specs/
+see docs/fr/specs/
 2026-07-09-multi-backend-git-host-adapters-design.md §5):
 - Issue state is lowercase `open`/`closed`.
 - Issue `labels`/`assignees` ARE full objects (like GitHub's `[{name:...}]`
