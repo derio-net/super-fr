@@ -135,6 +135,11 @@ LEGACY_CONFIG: Final[Mapping[str, str]] = MappingProxyType(
 checkout. A reader finding a file only there uses it with a notice
 (`fr.config.space.legacy`); `fr migrate artifacts --yes` moves it."""
 
+EPIC_KINDS: Final = frozenset({"epic", "epic-archived", "journal-epics", "journal-archived-epics"})
+"""The `KIND_DIRS` rows that live in the epic root under quiet and stealth (spec
+2026-12-09-epics-off-repo R2): `kind_dir` answers `<root>/epics/<rel>` for them, never a
+feature root."""
+
 ARTIFACT_TREES: Final = (_SP, _ACC)
 """The two repo-relative trees fr's artifacts live under (the stealth push refuses a
 commit touching one, R24)."""
@@ -335,6 +340,8 @@ def kind_dir(kind: str, space: ArtifactSpace) -> Path:
     `config_kind_path` with the product checkout."""
     if kind in CONFIG_KINDS:
         raise KeyError(f"{kind!r} is repo configuration: ask config_kind_path(<product>, kind)")
+    if kind in EPIC_KINDS and space.placement != REPO:
+        return space.root / EPIC_ROOT_DIR / KIND_DIRS[kind]
     return feature_root(space) / _known(kind, KIND_DIRS)
 
 
@@ -757,10 +764,16 @@ def placement_bound(rel: str) -> bool:
 
 def search_roots(repo_root: Path, rel: str) -> list[Path]:
     """The roots a reader of *rel* (a repo-relative path or glob) looks below: the
-    toplevel for repo configuration and under `repo`; every feature root otherwise."""
+    toplevel for repo configuration and under `repo`; the epic root, then every feature
+    root otherwise (spec 2026-12-09-epics-off-repo R7)."""
     if not placement_bound(rel):
         return [Path(repo_root)]
-    return list(feature_roots(read_space(Path(repo_root))))
+    space = read_space(Path(repo_root))
+    roots = list(feature_roots(space))
+    if space.placement == REPO:
+        return roots
+    # The epic root holds the epic kinds' files laid out as a feature root does (R7).
+    return [space.root / EPIC_ROOT_DIR, *roots]
 
 
 def repo_glob(kind: str, pattern: str) -> str:

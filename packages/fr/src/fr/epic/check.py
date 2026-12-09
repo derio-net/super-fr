@@ -17,7 +17,7 @@ from pathlib import Path
 
 from fr.acceptance.logical import (
     epic_dirs,
-    feature_roots_of,
+    epic_roots,
     resolve_logical_at,
 )
 from fr.acceptance.model import AcceptanceError
@@ -51,7 +51,7 @@ def epic_files(root: Path, slug: str) -> list[tuple[Path, bool]]:
     """Every file holding epic *slug*, live then archived, each with whether it is archived."""
     live, archived = epic_dirs()
     found: list[tuple[Path, bool]] = []
-    for feature_root in feature_roots_of(root):
+    for feature_root in epic_roots(root):
         for base, is_archived in ((live, False), (archived, True)):
             path = feature_root / base / f"{slug}.md"
             if path.is_file():
@@ -69,6 +69,12 @@ def locate_epic(root: Path, slug: str) -> tuple[Path, bool]:
         raise EpicError(f"no epic {slug!r}: neither a live nor an archived epic file")
     archived_dir = epic_dirs()[1]
     return found.path, found.rel.as_posix().startswith(archived_dir)
+
+
+def live_slugs(root: Path) -> list[str]:
+    """Every live epic's slug, in the epic root and in any feature root, sorted."""
+    live = epic_dirs()[0]
+    return sorted({p.stem for base in epic_roots(root) for p in (base / live).glob("*.md")})
 
 
 def load_epic(root: Path, slug: str) -> LoadedEpic:

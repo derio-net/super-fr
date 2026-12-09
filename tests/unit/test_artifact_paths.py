@@ -14,6 +14,7 @@ import pytest
 from fr.artifacts import paths
 from fr.artifacts.paths import (
     CONFIG_KINDS,
+    EPIC_KINDS,
     KIND_DIRS,
     ArtifactSpace,
     config_kind_path,
@@ -118,6 +119,9 @@ def test_quiet_and_stealth_keep_the_layout_below_a_feature_root(
     assert list(feature_roots(space)) == [x / "features/feat__a", x / "features/feat__b"]
     for kind, rel in KIND_DIRS.items():
         if kind in CONFIG_KINDS:  # configuration has no place below a feature root (S1 R9)
+            continue
+        if kind in EPIC_KINDS:  # the epic root, shared by every feature (2026-12-09 R2)
+            assert kind_dir(kind, space) == x / "epics" / rel
             continue
         assert kind_dir(kind, space) == x / "features" / "feat__a" / rel
 

@@ -152,16 +152,9 @@ def check_cmd(
 
 
 def _live_slugs(root: Path) -> list[str]:
-    from fr.acceptance.logical import epic_dirs, feature_roots_of
+    from fr.epic.check import live_slugs
 
-    live = epic_dirs()[0]
-    return sorted(
-        {
-            p.stem
-            for feature_root in feature_roots_of(root)
-            for p in (feature_root / live).glob("*.md")
-        }
-    )
+    return live_slugs(root)
 
 
 @epic_app.command("status")
