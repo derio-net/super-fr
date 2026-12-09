@@ -175,3 +175,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d35 · decision · one spec, four plans, four runs in order
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-four-runs, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d36 created=2026-12-09T09:55:00+00:00 decided_by=operator supersedes=d35 -->
+### d36 · decision · the design is an epic: one spec, one plan, one run and one PR per sub-feature; epics off the repo placement join it as S2
+
+The operator, 2026-12-09: one spec for four plans in one repo should never have been built; it is an epic. Every deliver and close-out reader selects rows by the spec, so a run of plan 1 owed the walks, gates and Test Plan steps of plans 2 to 4. The spec is split: readers-and-closeout keeps the original spec (S1, delivered by PR #1948), cutover, gates-and-queue and cleanup-and-default each get their own spec, and epic support under quiet and stealth is folded in as S2, before the cut-over moves this repo off the repo placement. No fr change was made for the defect: the operator chose the split instead. Continuing plan 2 on this branch with plan 1's deliver held open was considered and rejected: both runs would share one branch and one PR, and plan 1's deliver could resolve only once all four plans were built.
