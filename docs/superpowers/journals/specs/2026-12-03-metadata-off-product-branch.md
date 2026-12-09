@@ -1031,3 +1031,74 @@ Over BODY_SIZE_LIMIT (60,000) pr_body._cut_for_size acts in this order, measurin
 
 <!-- fr:journal kind=decision scope=spec id=leftovers-feat-metadata-off-product-branch-c8e1cace764f-8d0aa0de created=2026-12-08T18:07:33+00:00 decided_by=operator -->
 ### leftovers-feat-metadata-off-product-branch-c8e1cace764f-8d0aa0de · decision · Grow
+
+<!-- fr:journal kind=decision scope=spec id=exit-change-1 created=2026-12-09T11:15:55+00:00 decided_by=operator -->
+### exit-change-1 · decision · the exit waits for less after the split into the epic: run gate devops to none, and the rows that moved
+
+The spec was split into the epic metadata-off-product-branch (epic decision d36). Its rows of the cutover, gates-and-queue and clean-up specs moved there with their gates, and S1 holds no live row, no Test Plan step and no op, so its run gate is none. The operator approved this lower exit on 2026-12-09. Written as fr's own exit-change decision because the change was a hand edit of the spec, which `fr verification set` does not cover.
+
+```yaml
+answered_by: operator
+lowered:
+- approval-at-labelled-head:gate
+- approval-at-labelled-head:kind
+- artifact-root-docs-fr:gate
+- artifact-root-docs-fr:kind
+- change-fragments-on-fr:gate
+- change-fragments-on-fr:kind
+- ci-reads-fr-branches:gate
+- closeout-held-is-loud:gate
+- closeout-no-pr:gate
+- config-change-by-app:gate
+- config-change-by-app:kind
+- cutover-live:gate
+- cutover-live:kind
+- debt-status-all-features:gate
+- dispatch-under-quiet:gate
+- dispatch-under-quiet:kind
+- driver-reads-quiet-runs:gate
+- driver-stop-converges:gate
+- driver-stop-converges:kind
+- final-gates-by-environment:gate
+- final-gates-by-environment:kind
+- gate-pass-walks-owed:gate
+- gate-pass-walks-owed:kind
+- org-rollout-listing:gate
+- org-rollout-listing:kind
+- org-rollout-live:gate
+- org-rollout-live:kind
+- placement-defects-fixed:gate
+- placement-defects-fixed:kind
+- placement-move-rehearsed:gate
+- placement-move-rehearsed:kind
+- post-merge-status-in-fold:gate
+- pr-body-renders-spec:gate
+- queue-continuous-live:gate
+- queue-continuous-live:kind
+- queue-continuous:gate
+- queue-continuous:kind
+- queue-entry-states:gate
+- queue-entry-states:kind
+- queue-forge-port:gate
+- queue-forge-port:kind
+- queue-gitlab-live:gate
+- queue-gitlab-live:kind
+- queue-one-runner:gate
+- queue-one-runner:kind
+- queue-state-durable:gate
+- queue-state-durable:kind
+- queue-trains:gate
+- queue-trains:kind
+- quiet-is-the-default:gate
+- quiet-is-the-default:kind
+- release-in-train:gate
+- release-in-train:kind
+- release-without-hold:gate
+- release-without-hold:kind
+- run:gate
+- spec-found-by-slug:gate
+- train-failures-recover:gate
+- train-failures-recover:kind
+- triage-export-removed:gate
+- triage-export-removed:kind
+```
