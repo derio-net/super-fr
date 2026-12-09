@@ -82,3 +82,175 @@ def test_the_new_root_wins_over_the_old_one_in_the_view(quiet: Product) -> None:
     view = view_for(quiet.root)
     assert view.show("run", "r.yaml", branch="feat/a") == "run: new\n"
     assert view.files("run", branch="feat/a") == {"r.yaml": "run: new\n"}
+
+
+# --- the stealth leak refusal covers both roots ----------------------------------------
+
+
+def test_the_stealth_refusal_owns_the_old_root_as_well_as_the_new_one() -> None:
+    """R24's leak refusal (`is_fr_owned`) agrees with `placement_bound`: an unmigrated
+    repo's, or an old branch's, `docs/superpowers/` is still fr's and never reaches a
+    stealth target."""
+    from fr.placement.stealth import is_fr_owned
+
+    for rel in (f"{paths.OLD_ARTIFACT_ROOT}/x", f"{paths.ARTIFACT_ROOT}/x", "docs/acceptance/x"):
+        assert is_fr_owned(rel), rel
+        assert paths.placement_bound(rel), rel
+    assert not is_fr_owned("docs/fr-config.md")
+
+
+# --- task 3: `fr migrate artifacts --yes` renames the root as path moves ------------------
+
+# Files no kind locates ride along with the located ones (R48: the whole tree moves).
+_SPEC = "---\nfr_schema: {v}\n---\n# {name}\n"
+_OLD_TREE = {
+    "specs/2026-01-01-alpha-design.md": "",  # a current spec, filled in by `_old_repo`
+    "implemented/specs/2025-12-01-old-design.md": "# old\n",
+    "implemented/plans/2025-12-01-old/_meta.yaml": "plan: old\n",
+    "audits/2026-01-01-audit.md": "# audit\n",
+    "brainstorms/2026-01-01-idea.md": "# idea\n",
+    "debugging/2026-01-01-bug.md": "# bug\n",
+    "runs/r.shape.md": "shape\n",
+}
+
+
+def _old_repo(tmp_path: Path) -> Path:
+    from tests.unit.settings_repo import make_repo
+
+    root = make_repo(tmp_path)
+    git(root, "checkout", "-q", "-b", "feat/rename")
+    for rel, text in _OLD_TREE.items():
+        _write(root, f"{paths.OLD_ARTIFACT_ROOT}/{rel}", text or _spec("alpha"))
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "seed the old root")
+    return root
+
+
+def _spec(name: str) -> str:
+    from fr.artifacts.registry import ARTIFACT_KINDS
+
+    return _SPEC.format(v=ARTIFACT_KINDS["spec"].current_version, name=name)
+
+
+def _blobs(root: Path, prefix: str) -> dict[str, str]:
+    out = git(root, "ls-tree", "-r", "HEAD", "--", f"{prefix}/")
+    found = {}
+    for line in out.splitlines():
+        meta, _, name = line.partition("\t")
+        found[name.removeprefix(f"{prefix}/")] = meta.split()[2]
+    return found
+
+
+def _migrate_and_commit(root: Path) -> object:
+    from fr.artifacts.commit import commit_migration, uncommitted_veto
+    from fr.artifacts.runner import run_migrations
+
+    report = run_migrations(root, dry_run=False, veto=uncommitted_veto(root))
+    assert report.ok, report.failed
+    return report, commit_migration(root, report, fr_version="9.9.9")
+
+
+def test_the_rename_moves_every_file_and_changes_no_byte(tmp_path: Path) -> None:
+    from fr.artifacts.validate import validate_repo
+
+    root = _old_repo(tmp_path)
+    before = _blobs(root, paths.OLD_ARTIFACT_ROOT)
+    assert set(before) == set(_OLD_TREE)
+    assert not validate_repo(root).ok  # the old root is stale for validation too
+
+    _report, outcome = _migrate_and_commit(root)
+    assert outcome.committed, outcome.reason  # type: ignore[attr-defined]
+    assert _blobs(root, paths.OLD_ARTIFACT_ROOT) == {}
+    assert _blobs(root, paths.ARTIFACT_ROOT) == before
+    assert not (root / paths.OLD_ARTIFACT_ROOT).exists()
+    subject = git(root, "log", "-1", "--format=%s").strip()
+    assert subject.startswith("chore(fr): migrate"), subject
+    changed = git(root, "show", "--name-only", "--format=", "HEAD").split()
+    assert all(c.startswith(("docs/superpowers/", "docs/fr/")) for c in changed), changed
+    assert git(root, "status", "--porcelain").strip() == ""
+    assert validate_repo(root).ok, validate_repo(root).issues
+
+    # A second run changes nothing.
+    from fr.artifacts.runner import run_migrations
+
+    assert run_migrations(root, dry_run=False).applied == ()
+
+
+def test_the_cli_renames_the_root_and_names_both_roots_to_commit(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    root = _old_repo(tmp_path)
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("FR_REPO_ROOT", str(root))
+    result = CliRunner().invoke(app, ["migrate", "artifacts", "--yes"])
+    assert result.exit_code == 0, result.output
+    flat = " ".join(result.output.split())
+    assert f"{paths.OLD_ARTIFACT_ROOT} -> {paths.ARTIFACT_ROOT}" in flat
+    assert f"git add -- {paths.OLD_ARTIFACT_ROOT} {paths.ARTIFACT_ROOT}" in flat
+    git(root, "add", "--", paths.OLD_ARTIFACT_ROOT, paths.ARTIFACT_ROOT)
+    assert git(root, "status", "--porcelain").count("R  ") == len(_OLD_TREE)
+
+
+def test_both_roots_present_moves_what_is_left_below_the_old_one(tmp_path: Path) -> None:
+    """The state an open branch reaches after it merges the renamed default branch."""
+    root = _old_repo(tmp_path)
+    first = "specs/2026-01-01-alpha-design.md"
+    _write(root, f"{paths.ARTIFACT_ROOT}/{first}", _spec("alpha"))
+    _write(root, f"{paths.ARTIFACT_ROOT}/specs/new-design.md", _spec("new"))
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "the merge brought the new root")
+    expected = {**_blobs(root, paths.OLD_ARTIFACT_ROOT), **_blobs(root, paths.ARTIFACT_ROOT)}
+    _report, outcome = _migrate_and_commit(root)
+    assert outcome.committed, outcome.reason  # type: ignore[attr-defined]
+    assert _blobs(root, paths.OLD_ARTIFACT_ROOT) == {}
+    assert _blobs(root, paths.ARTIFACT_ROOT) == expected
+
+
+def test_a_destination_with_other_bytes_refuses_and_moves_nothing(tmp_path: Path) -> None:
+    from fr.artifacts.runner import run_migrations
+
+    root = _old_repo(tmp_path)
+    _write(root, f"{paths.ARTIFACT_ROOT}/runs/r.shape.md", "another shape\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "a different file at the destination")
+    report = run_migrations(root, dry_run=False)
+    assert not report.ok
+    assert any("r.shape.md" in str(f.path) for f in report.failed)
+    assert any("already exists" in f.error for f in report.failed)
+    assert git(root, "status", "--porcelain").strip() == ""
+    assert set(_blobs(root, paths.OLD_ARTIFACT_ROOT)) == set(_OLD_TREE)
+
+
+def test_one_uncommitted_file_holds_the_whole_rename(tmp_path: Path) -> None:
+    from fr.artifacts.commit import uncommitted_veto
+    from fr.artifacts.runner import run_migrations
+
+    root = _old_repo(tmp_path)
+    edited = root / paths.OLD_ARTIFACT_ROOT / "audits/2026-01-01-audit.md"
+    edited.write_text("# audit, being edited\n")
+    report = run_migrations(root, dry_run=False, veto=uncommitted_veto(root))
+    assert [f.path for f in report.failed] == [edited]
+    assert "uncommitted" in report.failed[0].error
+    assert not (root / paths.ARTIFACT_ROOT).exists()
+    assert sorted(git(root, "status", "--porcelain").splitlines()) == [
+        f" M {paths.OLD_ARTIFACT_ROOT}/audits/2026-01-01-audit.md"
+    ]
+
+
+def test_under_quiet_only_the_callers_own_feature_root_is_renamed(
+    quiet: Product,  # noqa: F811
+) -> None:
+    from fr.artifacts.root_rename import bases, plan
+
+    quiet.feature("a")  # another branch's root
+    _write(quiet.feature_root("a"), f"{paths.OLD_ARTIFACT_ROOT}/runs/a.yaml", "run: a\n")
+    quiet.fr_commit("a")
+    own = paths.feature_root(quiet.space)
+    _write(own, f"{paths.OLD_ARTIFACT_ROOT}/runs/v.yaml", "run: v\n")
+    assert bases(quiet.root) == [own]
+    moves = plan(quiet.root).moves
+    assert [m.source for m in moves] == [own / paths.OLD_ARTIFACT_ROOT / "runs" / "v.yaml"]
+    assert moves[0].dest == own / paths.ARTIFACT_ROOT / "runs" / "v.yaml"

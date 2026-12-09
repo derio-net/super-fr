@@ -1,0 +1,137 @@
+"""The rename of the artifact root, `docs/superpowers/` to `docs/fr/` (spec
+2026-12-09-quiet-cutover R48, R57; plan 2026-12-07-cutover phase 2, task 3).
+
+A tree-level step of the migration runner, run before the per-kind chains. It is not a
+`Repair`: a repair is per file and per kind, the locators never reach `implemented/`, and
+no kind locates `audits/`, `brainstorms/`, `debugging/` or a run's `*.shape.md`. The rename
+moves every file below the old root, whatever reads it, as a path move that changes no byte.
+
+It applies where this checkout's own artifacts sit: the toplevel under `repo` (the archive
+below `implemented/` included), and under quiet and stealth only the caller's own unmerged
+feature root. Another feature's root is frozen once merged and is read through the view's
+map of the old name (`fr.artifacts.view`), never rewritten.
+
+All or nothing: every refusal is checked before the first move. A destination that
+already holds different bytes, or a source with uncommitted changes, refuses the whole
+rename, naming the path, and nothing moves. A destination that already holds the same bytes
+(a branch that merged the renamed default branch) is no conflict: the source is removed.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+from fr.artifacts import paths
+
+ACTION_KIND = "artifact-root"
+"""The `PlannedAction.kind` of a move, which names no registered kind: the rename is a
+step of the tree, not of one kind."""
+REPAIR_NAME = "rename-artifact-root"
+
+
+@dataclass(frozen=True)
+class RootMove:
+    source: Path
+    dest: Path
+    identical: bool
+    """The destination already holds the source's bytes: the move only removes the source."""
+
+
+@dataclass(frozen=True)
+class RootRename:
+    moves: tuple[RootMove, ...] = ()
+    refusals: tuple[tuple[Path, str], ...] = ()
+    old_roots: tuple[Path, ...] = ()
+
+    @property
+    def pending(self) -> bool:
+        return bool(self.moves or self.refusals)
+
+
+def bases(repo_root: Path) -> list[Path]:
+    """The directories whose old root this checkout renames: the toplevel under `repo`,
+    the caller's own feature root (when it is not closed out) under quiet and stealth."""
+    space = paths.read_space(Path(repo_root))
+    if space.placement == paths.REPO:
+        return [space.root]
+    if space.feature is None or paths.is_snapshot(space):
+        return []
+    froot = paths.feature_root(space)
+    return [] if paths.closed_out(froot) else [froot]
+
+
+def _files(top: Path) -> Iterator[Path]:
+    """Every file (or symlink) below *top*, sorted; directory links are not followed."""
+    found: list[Path] = []
+    for here, dirs, files in os.walk(top, followlinks=False):
+        found.extend(Path(here) / name for name in files)
+        found.extend(Path(here) / d for d in dirs if (Path(here) / d).is_symlink())
+    yield from sorted(found)
+
+
+def _same(a: Path, b: Path) -> bool:
+    if a.is_symlink() or b.is_symlink():
+        return a.is_symlink() and b.is_symlink() and os.readlink(a) == os.readlink(b)
+    return a.read_bytes() == b.read_bytes()
+
+
+def plan(repo_root: Path, veto: Callable[[Path], str | None] | None = None) -> RootRename:
+    """What the rename would do in this checkout, and every reason it would not."""
+    moves: list[RootMove] = []
+    refusals: list[tuple[Path, str]] = []
+    olds: list[Path] = []
+    for base in bases(repo_root):
+        old_root = base / paths.OLD_ARTIFACT_ROOT
+        if not old_root.is_dir() or old_root.is_symlink():
+            continue
+        olds.append(old_root)
+        for source in _files(old_root):
+            rel = paths.from_old_root(source.relative_to(base).as_posix())
+            assert rel is not None  # every file below the old root maps
+            dest = base / rel
+            held = veto(source) if veto is not None else None
+            if held is not None:
+                refusals.append((source, held))
+                continue
+            identical = dest.exists() or dest.is_symlink()
+            if identical and not _same(source, dest):
+                refusals.append(
+                    (
+                        source,
+                        f"its destination {dest} already exists with different content; "
+                        "resolve the two by hand, then run `fr migrate artifacts --yes`",
+                    )
+                )
+                continue
+            moves.append(RootMove(source, dest, identical))
+    return RootRename(tuple(moves), tuple(refusals), tuple(olds))
+
+
+def apply(rename: RootRename) -> None:
+    """Make every move of a refusal-free *rename*, then remove the emptied old roots."""
+    if rename.refusals:
+        raise ValueError("a refused root rename moves nothing")
+    for move in rename.moves:
+        if move.identical:
+            move.source.unlink()
+            continue
+        move.dest.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(move.source, move.dest)
+    for old_root in rename.old_roots:
+        for here, _dirs, _files_ in os.walk(old_root, topdown=False):  # deepest first
+            try:
+                Path(here).rmdir()
+            except OSError:
+                pass  # a directory that still holds something is left as it is
+
+
+def is_pending(repo_root: Path) -> bool:
+    """Whether some own base still holds a file below the old root: cheap, for the gate."""
+    for base in bases(repo_root):
+        old_root = base / paths.OLD_ARTIFACT_ROOT
+        if old_root.is_dir() and next(_files(old_root), None) is not None:
+            return True
+    return False

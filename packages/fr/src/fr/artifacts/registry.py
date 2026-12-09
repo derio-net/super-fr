@@ -967,6 +967,11 @@ def iter_paths_of(repo_root: Path, kind: ArtifactKind) -> Iterator[Path]:
     """
     # Under quiet a placement-bound kind lives below every feature root of the fr
     # worktree, the same relative layout (review p3-r4); repo output is unchanged.
+    # A locator below the artifact root also globs the same pattern below the OLD root
+    # (spec 2026-12-09-quiet-cutover R48): a tree not yet renamed is planned, and its stale
+    # stamps are reported, before `fr migrate artifacts --yes` moves it.
+    from fr.artifacts.paths import to_old_root
+
     seen: set[Path] = set()
     for index, locator in enumerate(kind.all_locators):
         roots = (
@@ -974,8 +979,10 @@ def iter_paths_of(repo_root: Path, kind: ArtifactKind) -> Iterator[Path]:
             if kind.roots is not None
             else search_roots(repo_root, locator)
         )
-        for root in roots:
-            for path in sorted(root.glob(locator)):
+        old = to_old_root(locator)
+        patterns = (locator,) if old is None else (locator, old)
+        for root, pattern in ((r, p) for r in roots for p in patterns):
+            for path in sorted(root.glob(pattern)):
                 if path in seen or ARCHIVE_SEGMENT in path.relative_to(root).parts:
                     continue
                 if kind.owns is not None and not kind.owns(path):

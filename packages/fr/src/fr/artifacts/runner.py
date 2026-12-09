@@ -52,11 +52,12 @@ Three invariants the rest of the framework leans on:
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from fr.artifacts import root_rename
 from fr.artifacts.registry import (
     ARTIFACT_KINDS,
     PRE_FRAMEWORK_VERSION,
@@ -394,13 +395,34 @@ def plan_migrations(
     except the repairable paths a repair's `extra_locators` reach (`_scan_extra`).
     """
     reg = registry if registry is not None else MIGRATIONS
-    actions: list[PlannedAction] = []
+    actions: list[PlannedAction] = list(_rename_actions(root_rename.plan(repo_root)))
     owned = own_feature(repo_root)
     for name, kind in _ordered_kinds(reg):
         for path in filter(owned, iter_paths_of(repo_root, kind)):
             actions.extend(_actions_for(reg, name, kind, path)[0])
     actions.extend(t.action for t in _scan_extra(repo_root, reg).repairable)
     return tuple(actions)
+
+
+def _rename_actions(rename: root_rename.RootRename) -> Iterator[PlannedAction]:
+    """One `PlannedAction` per file the root rename moves (spec 2026-12-09-quiet-cutover
+    R48): staged at both ends, which git records as a rename. No stamp is written."""
+    for move in rename.moves:
+        yield PlannedAction(
+            kind=root_rename.ACTION_KIND,
+            path=move.source,
+            summary=f"rename the artifact root: {move.source.name}",
+            repair=root_rename.REPAIR_NAME,
+            moved_to=move.dest,
+            removed=(move.source,) if move.identical else (),
+        )
+
+
+def _rename_failures(rename: root_rename.RootRename) -> list[FailedAction]:
+    return [
+        FailedAction(root_rename.ACTION_KIND, path, "the artifact root rename held back", why)
+        for path, why in rename.refusals
+    ]
 
 
 @_mover
@@ -417,6 +439,8 @@ def is_stale(repo_root: Path, *, registry: MigrationRegistry | None = None) -> b
     wave through precisely the case it exists for.
     """
     reg = registry if registry is not None else MIGRATIONS
+    if root_rename.is_pending(repo_root):
+        return True  # R48: a tree still below the old root is stale, whatever its stamps
     owned = own_feature(repo_root)
     for name, kind in _ordered_kinds(reg):
         for path in filter(owned, iter_paths_of(repo_root, kind)):
@@ -700,12 +724,26 @@ def run_migrations(
     planned: list[tuple[str, ArtifactKind, Path, list[PlannedAction]]] = []
     failed: list[FailedAction] = []
     elsewhere: list[Path] = []
+    owned_given = owned
     # *owned* replaces this checkout's own artifacts with another set: the shared epic
     # root, which `fr migrate artifacts` migrates through its own writer (spec
     # 2026-12-09-epics-off-repo R14).
     owned = owned if owned is not None else own_feature(repo_root)
     wanted = {p.resolve() for p in only} if only is not None else None
     found: set[Path] = set()
+
+    # The root rename (spec 2026-12-09-quiet-cutover R48) is a step of the whole tree, run
+    # before the per-kind chains and all or nothing: one refusal holds every move and every
+    # chain, so no chain rewrites a file the rename would then refuse to carry. A `--path`
+    # run (*only*) and the epic root's own run (*owned*) leave it alone.
+    renamed: list[PlannedAction] = []
+    if wanted is None and owned_given is None:
+        rename = root_rename.plan(repo_root, veto)
+        if rename.refusals:
+            return MigrationReport(dry_run=dry_run, failed=_distinct(_rename_failures(rename)))
+        renamed = list(_rename_actions(rename))
+        if not dry_run and rename.moves:
+            root_rename.apply(rename)
 
     for name, kind in _ordered_kinds(reg):
         for path in iter_paths_of(repo_root, kind):
@@ -753,6 +791,7 @@ def run_migrations(
         return MigrationReport(
             dry_run=True,
             applied=(
+                *renamed,
                 *(a for _, _, _, actions in planned for a in actions),
                 *(t.action for t in extra),
             ),
@@ -761,7 +800,7 @@ def run_migrations(
             unrepairable=tuple(unrepairable),
         )
 
-    applied: list[PlannedAction] = []
+    applied: list[PlannedAction] = list(renamed)
     skipped: list[PlannedAction] = []
     token = MIGRATING_ROOT.set(Path(repo_root))
     try:

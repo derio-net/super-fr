@@ -133,7 +133,14 @@ artifacts` (preview), `fr migrate artifacts --yes` (apply) and
    file back, reports it, and migrates the rest. Commit or stash your edit, or
    run the migration yourself. (The alternative — migrate it but leave it out
    of the commit — was rejected: it rewrites a file you have open and leaves no
-   sign it did.)
+   sign it did.) **The root rename is the one exception, and it holds everything**
+   (spec `2026-12-09-quiet-cutover` R48, `fr.artifacts.root_rename`): it is a step
+   of the whole tree, run before the per-kind chains, that moves every file below
+   `docs/superpowers/` to `docs/fr/` without changing a byte. One file with
+   uncommitted changes below the old root, or a destination that already holds
+   different bytes, refuses the whole rename: the file is named, nothing moves,
+   and no chain runs. A half-renamed tree would split one feature's artifacts
+   across two roots.
 4. **An artifact it cannot inspect** — an unreadable stamp, a repair predicate
    that raises, a `_meta.yaml` that is empty or truncated. Unknown state is not
    "current"; the gate refuses and names the file.

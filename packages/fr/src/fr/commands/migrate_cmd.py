@@ -6,6 +6,7 @@ import os
 import shlex
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console
@@ -222,7 +223,15 @@ def artifacts_cmd(
         raise typer.Exit(2) from e
 
     verb = "migrated" if yes else "would migrate"
+    renamed = _root_renames(report)
+    for old, new, count in renamed:
+        typer.echo(
+            f"  {verb}: {_rel(old, repo_root)} -> {_rel(new, repo_root)} · the artifact root "
+            f"renamed, {count} file(s) moved, no byte changed"
+        )
     for action in report.applied:
+        if action.kind == ROOT_RENAME_KIND:
+            continue
         # Plain echo, not rich: rich soft-wraps and splits long paths.
         typer.echo(f"  {verb}: {_rel(action.path, repo_root)} · {action.summary}")
     for skip in report.skipped:
@@ -276,7 +285,7 @@ def artifacts_cmd(
             # contexts the automatic gate refuses — on `main`, on a detached
             # HEAD, in a pod — precisely because the operator asked; the
             # corollary is that they, not fr, decide when it lands in history.
-            inside, outside = _commit_paths(report.changed_paths, repo_root)
+            inside, outside = _commit_paths(_collapsed(report.changed_paths, renamed), repo_root)
             if outside:
                 # Under quiet and stealth a moved file's destination is the configuration
                 # checkout, which fr already committed and pushed (S1 R10).
@@ -413,6 +422,42 @@ def _offer_adoption(repo_root: Path, *, adopt: bool, yes: bool) -> None:
 def _resolve(path: Path) -> Path:
     """A `--path` argument as an absolute path: relative ones are the caller's cwd's."""
     return path if path.is_absolute() else Path.cwd() / path
+
+
+ROOT_RENAME_KIND = "artifact-root"
+"""`fr.artifacts.root_rename.ACTION_KIND`, the kind of every move of the root rename."""
+
+
+def _root_renames(report: Any) -> list[tuple[Path, Path, int]]:
+    """`(old root, new root, files moved)` per base the root rename moved (spec
+    2026-12-09-quiet-cutover R48): thousands of moves are reported as one line each."""
+    from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
+
+    found: dict[Path, int] = {}
+    for action in report.applied:
+        if action.kind != ROOT_RENAME_KIND:
+            continue
+        parts = action.path.parts
+        n = len(Path(OLD_ARTIFACT_ROOT).parts)
+        for i in range(len(parts) - n + 1):
+            if "/".join(parts[i : i + n]) == OLD_ARTIFACT_ROOT:
+                base = Path(*parts[:i])
+                found[base] = found.get(base, 0) + 1
+                break
+    return [
+        (base / OLD_ARTIFACT_ROOT, base / ARTIFACT_ROOT, count) for base, count in found.items()
+    ]
+
+
+def _collapsed(paths: Iterable[Path], renamed: list[tuple[Path, Path, int]]) -> list[Path]:
+    """*paths* with every path below a renamed root replaced by that root, once: `git add`
+    of the old root's directory stages its removals."""
+    roots = [r for old, new, _ in renamed for r in (old, new)]
+    out: dict[Path, None] = {}
+    for path in paths:
+        hit = next((r for r in roots if Path(path).is_relative_to(r)), None)
+        out[hit if hit is not None else Path(path)] = None
+    return list(out)
 
 
 def _commit_paths(paths: Iterable[Path], repo_root: Path) -> tuple[list[str], list[str]]:
