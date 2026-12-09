@@ -46,9 +46,9 @@ rows:
       - super-fr:tests/unit/test_epic_edit_save.py#test_save_refuses_when_the_epic_moved_on_the_tip
       int:
       - super-fr:tests/integration/test_epic_root_writer.py#test_a_conflicting_race_rebuilds_on_the_new_tip
-    status: unwired
-    notes: the epic-root writer's races and the hand edit over an older copy are tested
-      on real git; ci once this PR's CI runs them
+    status: ci
+    notes: 'Its level tests run in CI''s full suite (ci.yml test shards; the scenario
+      through tests/integration/test_scenarios.py), green on PR #1958.'
     verify: none
   - id: epics-quiet-delivered
     capability: epics under quiet and stealth
