@@ -20,6 +20,7 @@ rows:
     - spec:2026-12-09-epics-off-repo#R4
     - spec:2026-12-09-epics-off-repo#R6
     - spec:2026-12-09-epics-off-repo#R7
+    - spec:2026-12-09-epics-off-repo#R14
     levels: {}
     status: not-implemented
     notes: ''
