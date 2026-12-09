@@ -51,3 +51,43 @@ Operator decision (2026-12-09): flip, not add a job (no extra compute). ci.yml's
 
 <!-- fr:journal kind=finding scope=debug id=d-r7 created=2026-12-09T20:25:33+00:00 state=open review_scope=out -->
 ### d-r7 · finding [open] (reviewer: out of scope) · the scheduled S1 ended workflow was red since at least 2026-12-05 and nobody noticed
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-09T20:58:04+00:00 -->
+### review-1 · review · Independent review of the 9.2 release fix: 7 findings (6 in, 1 out), all fixed
+
+One reviewer over 0cb27787d and a2fbe591a: root cause confirmed, fixture moves equivalent, --fr-ended compatible with split-check and --fr-scope. Raised d-r1..d-r7.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-09T20:58:04+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: _publish now holds quiet's git push but fr.git_policy.sites.WRITE_SITES still declares only write_branch_file: test_tripwire_product_push fails on both sides
+
+fr.git_policy.sites declares ('fr.placement.quiet', '_publish') as exempt (fr's own fr/fr-config branches, never forced); test_tripwire_product_push passes (32).
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-09T20:58:04+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: three scenarios still fail under --fr-ended (verification-strategy-resolution writes docs/superpowers/verifications; placement-stealth and placement-move-and-drift assert the old settings copy), so CI with --fr-ended and the release stay red
+
+verification-strategy-resolution writes .fr/verifications/; placement-stealth checks main-config and writes the old copy only where it exists; placement-move-and-drift checks fr-config:.fr/settings.yaml. With s1-followups, the 12 quiet/stealth scenarios pass on both sides.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-09T20:58:04+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: ensure_memory_branch runs only when the switch is created: a refused fr push after fr-config landed leaves an unrecoverable quiet repo past the gate (init refuses, half_written is None, sync exits 2)
+
+Past the gate every switch write calls ensure_memory_branch, and init --quiet with only fr-config on origin pushes the missing fr branch (_finish_memory_branch; fr_message(of_run=False) avoids the fr worktree it is creating). A not-fast-forward push is success once a refetch finds origin's fr. Tests: test_quiet_init_finishes_a_switch_whose_fr_branch_never_landed, test_another_clone_creating_fr_first_is_not_a_failure (both red before).
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-09T20:58:04+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: s1-ended.yml and test_s1_ended_workflow.py still say CI runs the open side only; the nightly now duplicates CI and no job runs unmarked tests on the open side
+
+The nightly s1-ended.yml, its test and budget exclusion are removed: every PR's CI now runs past the gate, so it only duplicated CI. Open-side behaviour stays covered by s1_open tests, which force that side in process; AGENTS.md says so.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-09T20:58:04+00:00 state=fixed resolves=d-r5 -->
+### d-r5-resolved · finding [fixed] · resolves d-r5: the new empty fr branch carries no README although epics-off-repo R15 wants one at the top of the placement branch
+
+ensure_memory_branch seeds fr with the placement README (fr.placement.readme.README_TEXT); tests assert the tree is exactly README.md, and s1-followups checks for no settings.yaml rather than an empty tree.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved created=2026-12-09T20:58:04+00:00 state=fixed resolves=d-r6 -->
+### d-r6-resolved · finding [fixed] · resolves d-r6: settings_cmd.py:188 `from fr.config import transition` is now unused in init_quiet
+
+The unused `from fr.config import transition` in init_quiet is removed.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7-resolved created=2026-12-09T20:58:04+00:00 state=fixed resolves=d-r7 -->
+### d-r7-resolved · finding [fixed] · resolves d-r7: the scheduled S1 ended workflow was red since at least 2026-12-05 and nobody noticed
+
+Out of scope, but closed here: the unread nightly is gone and the same check now gates every PR in the shards.
