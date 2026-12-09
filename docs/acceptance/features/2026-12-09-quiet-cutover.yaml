@@ -85,4 +85,6 @@ rows:
     levels: {}
     status: not-implemented
     notes: split from ci-reads-fr-branches when the spec became the epic metadata-off-product-branch
-      (d36); built by the cutover plan, phase 7
+      (d36); the cutover plan's phase 7 extends quiet-readers.sh with the CI section
+      and walks it before merge
+    scenario: tests/scenarios/quiet-readers.sh
