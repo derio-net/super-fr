@@ -762,14 +762,38 @@ def placement_bound(rel: str) -> bool:
     return any(rel == root or rel.startswith(f"{root}/") for root in (_SP, _ACC))
 
 
+_CLOSED_OUT: dict[Path, tuple[tuple[int, int], bool]] = {}
+"""`closed_out`'s answers, per `merged.yaml`, with the (mtime_ns, size) each was read at
+(review p2-r2): `search_roots` runs once per locator of every kind, so one command would
+otherwise parse every feature root's cache kinds x locators times. A write moves the stat
+and is read again."""
+
+
+def clear_closed_out_cache() -> None:
+    """Forget every `closed_out` answer (tests)."""
+    _CLOSED_OUT.clear()
+
+
 def closed_out(feature_root: Path) -> bool:
     """Whether the feature root's `merged.yaml` holds a `closeout: true` record: frozen
     history (spec 2026-12-09-epics-off-repo R13). A cache that cannot be read is not
     closed out, so its root stays in scope for validation."""
-    from fr.placement.merged import read_cache
+    from fr.placement import merged
 
-    records, notice = read_cache(feature_root)
-    return notice is None and any(r.closeout for r in records)
+    path = merged.merged_file(feature_root)
+    try:
+        st = path.stat()
+    except OSError:
+        _CLOSED_OUT.pop(path, None)
+        return False  # no cache, or one that cannot be read: not closed out
+    stamp = (st.st_mtime_ns, st.st_size)
+    hit = _CLOSED_OUT.get(path)
+    if hit is not None and hit[0] == stamp:
+        return hit[1]
+    records, notice = merged.read_cache(feature_root)
+    done = notice is None and any(r.closeout for r in records)
+    _CLOSED_OUT[path] = (stamp, done)
+    return done
 
 
 def search_roots(repo_root: Path, rel: str, *, frozen: bool = False) -> list[Path]:

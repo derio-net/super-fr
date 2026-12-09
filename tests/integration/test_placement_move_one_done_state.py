@@ -387,3 +387,31 @@ def test_two_epic_files_mapping_to_one_live_path_refuse_before_any_commit(
     assert not git(_origin(root), "branch", "--list", "fr").strip()
     assert not git(root, "branch", "--list", "fr").strip()
     assert git(bare, "rev-parse", "main").strip() == tracking_before
+
+
+# --- review p2-r2: the closed-out set is read once per unchanged merged.yaml --------------
+
+
+def test_search_roots_parses_an_unchanged_merged_cache_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.placement import merged
+
+    root = repo_with_history(tmp_path)
+    _run(root, "quiet")
+    rel = paths.repo_glob("spec", "*.md")
+    first = paths.search_roots(root, rel)
+    closed = [r for r in paths.feature_roots(paths.read_space(root)) if r not in first]
+    assert closed  # the archived features are closed out (R13)
+
+    calls: list[Path] = []
+    real = merged.read_cache
+    monkeypatch.setattr(merged, "read_cache", lambda r: calls.append(Path(r)) or real(r))
+    assert paths.search_roots(root, rel) == first
+    assert paths.search_roots(root, rel) == first
+    assert not calls, calls  # every merged.yaml unchanged: nothing parsed again
+
+    # a written merged.yaml is read again: its root is no longer closed out
+    merged.merged_file(closed[0]).write_text("[]\n")
+    assert closed[0] in paths.search_roots(root, rel)
+    assert calls == [closed[0]]
