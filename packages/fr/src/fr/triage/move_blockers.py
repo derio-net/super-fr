@@ -6,19 +6,34 @@ R44; plan 2026-12-07-cutover phase 4, task 3).
 building, testing or green (`wave_queue.queue_view`'s states) and per batch of *repo* whose
 close-out is under way (`batch.closeout_state`), and per collected close-out whose start
 marker has not ended (`batch_drive.collected_under_way`). It reads every scope's `judgements.yaml`
-in this host's triage cache (`~/.cache/fr/triage/<scope>/`, spec 2026-11-19 R17), with no
-sync and no write: a scope whose state cannot be read is a line of its own, since fr cannot
-tell that nothing of the repo is in flight there.
+in this host's triage cache (`~/.cache/fr/triage/<scope>/`, spec 2026-11-19 R17) and every
+durable state branch `fr-triage/<scope-id>` on the product's origin and on each state repo
+a scope names (review p4-r3: another host's driver), with no sync and no write to the
+cache: what cannot be read is a line of its own, since fr cannot tell that nothing of the
+repo is in flight there.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
+import yaml
+
+from fr.triage import gitseam
 from fr.triage.batch import closeout_state
 from fr.triage.batch_drive import collected_under_way
 from fr.triage.errors import TriageError
-from fr.triage.model import Judgements, Scope, legacy_state_dir, load_judgements
+from fr.triage.model import (
+    JUDGEMENTS_READS,
+    Judgements,
+    Scope,
+    _check_schema,
+    legacy_state_dir,
+    load_judgements,
+)
+from fr.triage.scope_config import load_durable
+from fr.triage.state_ref import REF_PREFIX
 from fr.triage.wave_queue import QueuePlan, queue_view, replay
 
 IN_FLIGHT = frozenset({"building", "testing", "green"})
@@ -55,10 +70,88 @@ def judged(judgements: Judgements, repo: str) -> list[str]:
     return out
 
 
-def busy(repo: str) -> list[str]:
-    """Every line of every cached scope for *repo*."""
+FETCHED: str = "refs/fr/move-blockers/"
+"""Where the state branches are fetched for one read, in the product clone; deleted after."""
+
+
+def _state_repos(product: Path, dirs: list[Path]) -> tuple[list[str], list[str]]:
+    """The state repos (`owner/repo`) a scope covering the product may keep its state in:
+    the product's declared `triage.state_repo` and each cached scope's recorded one. Its
+    second item names what could not be read."""
+    from fr.settings import SettingsError
+    from fr.settings.load import load_settings
+
+    found: list[str] = []
+    unread: list[str] = []
+    try:
+        declared = load_settings(product).settings.triage.state_repo
+    except SettingsError as e:
+        unread.append(f"the product's settings could not be read ({e})")
+    else:
+        found += [declared] if declared else []
+    for scope_dir in dirs:
+        try:
+            recorded = load_durable(scope_dir).state_repo
+        except TriageError as e:
+            unread.append(f"the triage scope {scope_dir} could not be read ({e})")
+        else:
+            found += [recorded] if recorded else []
+    return sorted(set(found)), unread
+
+
+def _branch_lines(product: Path, remote: str, label: str, repo: str) -> list[str]:
+    """*repo*'s lines in every state branch (`fr-triage/<scope-id>`, any host's) on
+    *remote*, fetched into the product clone and read there; a remote that cannot be read
+    is a line of its own (review p4-r3: fr cannot tell then that nothing is in flight)."""
+    cannot = (
+        "fr will not move while it cannot tell whether a queue entry or close-out of "
+        f"{repo} is in flight there"
+    )
+    try:
+        listed = gitseam.git(["ls-remote", remote, f"{REF_PREFIX}*"], product)
+        refs = [line.split("\t", 1)[1] for line in listed.splitlines() if "\t" in line]
+        if refs:
+            gitseam.git(
+                ["fetch", "--quiet", "--no-tags", remote,
+                 *(f"+{r}:{FETCHED}{r.removeprefix(REF_PREFIX)}" for r in refs)],
+                product,
+            )  # fmt: skip
+    except gitseam.GitError as e:
+        return [f"the triage state branches on {label} could not be read ({e}); {cannot}"]
     out: list[str] = []
-    for scope_dir in _cache_dirs(repo):
+    try:
+        for ref in refs:
+            local = f"{FETCHED}{ref.removeprefix(REF_PREFIX)}"
+            data = gitseam.show_bytes(product, local, "judgements.yaml")
+            if data is None:
+                continue
+            where = Path(f"{label}:{ref}:judgements.yaml")
+            try:
+                doc = _check_schema(where, yaml.safe_load(data), JUDGEMENTS_READS)
+                out += judged(Judgements.model_validate(doc), repo)
+            except (TriageError, yaml.YAMLError, ValueError) as e:
+                out.append(f"the triage state {where} could not be read ({e}); {cannot}")
+    finally:
+        for ref in refs:
+            gitseam.git_ok(
+                ["update-ref", "-d", f"{FETCHED}{ref.removeprefix(REF_PREFIX)}"], product
+            )
+    return out
+
+
+def busy(
+    repo: str,
+    *,
+    product: Path | None = None,
+    state_remote: Callable[[str], str] | None = None,
+) -> list[str]:
+    """Every line for *repo*: each cached scope's, and, given the *product* clone and the
+    *state_remote* factory (`owner/repo` -> git remote), every scope's durable state branch
+    on the product's origin and on each state repo a scope may name (review p4-r3), so a
+    driver on another host is seen too. Fails closed: whatever cannot be read is a line."""
+    out: list[str] = []
+    dirs = _cache_dirs(repo)
+    for scope_dir in dirs:
         path = scope_dir / "judgements.yaml"
         if not path.is_file():
             continue
@@ -66,4 +159,11 @@ def busy(repo: str) -> list[str]:
             out += judged(load_judgements(path), repo)
         except TriageError as e:
             out.append(f"the triage state {path} could not be read ({e})")
-    return out
+    if product is not None and state_remote is not None:
+        repos, unread = _state_repos(product, dirs)
+        out += unread
+        out += _branch_lines(product, "origin", f"origin ({repo})", repo)
+        for state_repo in repos:
+            if state_repo.lower() != repo.lower():  # the product's own is origin, read above
+                out += _branch_lines(product, state_remote(state_repo), state_repo, repo)
+    return list(dict.fromkeys(out))

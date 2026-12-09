@@ -50,14 +50,15 @@ def move_cmd(
 
 
 def _triage_busy(root: Path) -> list[str]:
-    """The move's queue port (spec 2026-12-09-quiet-cutover R44): this host's triage state
-    for the repo origin names. The command fills it, so `fr.placement` imports no
-    `fr.triage`."""
+    """The move's queue port (spec 2026-12-09-quiet-cutover R44): this host's triage cache
+    and every durable state branch for the repo origin names (review p4-r3). The command
+    fills it, so `fr.placement` imports no `fr.triage`."""
+    from fr.commands.triage_cmd import state_remote
     from fr.placement.move import _origin_slug
     from fr.triage.move_blockers import busy
 
     slug = _origin_slug(root)
-    return busy(slug) if slug is not None else []
+    return busy(slug, product=root, state_remote=state_remote) if slug is not None else []
 
 
 @placement_app.command("migrate-branch")
