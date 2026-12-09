@@ -43,9 +43,9 @@ from fr.run.opencode_store import (
     final_text,
     rows_state,
     store_version,
-    stored_message,
     tool_items,
 )
+from fr.run.opencode_store import messages as store_messages
 from fr.run.opencode_store import query as store_query
 
 if TYPE_CHECKING:
@@ -224,7 +224,8 @@ _TASK_RESULT = re.compile(r"<task_result>(.*)</task_result>", re.DOTALL)
 
 ToolPart = ToolItem
 """The name the readers used before OpenCode 2 (one `part` row); now one
-`tool` item of a `session_message`'s `data.content[]` (`fr.run.opencode_store`)."""
+`tool` item of a message, from its `session_part` rows or inline `data.content[]`
+(`fr.run.opencode_store.read_messages`)."""
 
 
 def _answered(part: ToolItem) -> bool:
@@ -268,10 +269,9 @@ def _query(db: Path, sql: str, params: tuple[object, ...]) -> list[tuple[Any, ..
 
 
 def _messages(db: Path, sql: str, params: tuple[object, ...]) -> list[StoredMessage] | None:
-    rows = _query(db, sql, params)
-    if rows is None:
+    stored = store_messages(db, sql, params)
+    if stored is None:
         return None
-    stored = [stored_message(row) for row in rows]
     # p4-r2: a row whose data does not parse could hold the very call being
     # looked for — the observation is unreadable, never "nothing found".
     return None if any(m.unreadable for m in stored) else stored

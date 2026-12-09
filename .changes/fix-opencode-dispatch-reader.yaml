@@ -1,0 +1,2 @@
+bump: patch
+summary: OpenCode observation reads message items from the `session_part` table that current OpenCode stores write, so a dispatched reviewer, question rounds, shell windows and usage are seen again instead of read as empty.
