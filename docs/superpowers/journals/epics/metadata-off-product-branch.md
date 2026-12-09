@@ -65,3 +65,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d13 · decision · a late gated batch of a lower wave does not hold a ready gated PR of a higher wave; supersedes d-final-per-wave
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-ready-first, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d14 created=2026-12-09T09:18:56+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-trains -->
+### d14 · decision · the queue drains into main one train at a time, in one push, at most one release per train
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-trains, when the spec was split into this epic.
