@@ -65,3 +65,58 @@ one guard at the top of branch_artifacts and one scope test; nothing else in clo
 ### no-refactor-p1-t8 · discovery · no-refactor-because P1.T8 (phase 1)
 
 a scenario, row moves, a journal entry, an epic row and a fragment: no production code to clean
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-09T13:21:31+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · journal resolve --scope epic derives target, record_id and discharges_owed from the pre-tip worktree (phase 1)
+
+An owed entry that only the remote tip holds was refused (discharges_owed false) and discharge_filed skipped; the printed record id could be stale (journal_cmd.py:622-647).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-09T13:21:31+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · _put_back cannot unstage files a failed first commit added (phase 1)
+
+With no epics/ at the base, `git restore --staged` fails on the pathspec and `git clean` skips staged files (epic/root.py:159-167).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-09T13:21:31+00:00 phase=1 state=open review_scope=in -->
+### p1-r3 · finding [open] (reviewer: in scope) · fr epic edit and save take the slug unvalidated into the edits directory and git paths (phase 1)
+
+A slug holding `/` or `..` reached the copy path and `git show` (epic/root.py:452-519); create validates, edit and save did not.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-09T13:21:31+00:00 phase=1 state=open review_scope=in -->
+### p1-r4 · finding [open] (reviewer: in scope) · migrate --yes for the epic root filters on the writer worktree while the runner reads a snapshot in a detached quiet checkout (phase 1)
+
+The preview listed files that --yes then silently did not migrate (migrate_cmd.py:334-340).
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-09T13:21:31+00:00 phase=1 state=open review_scope=out -->
+### p1-r5 · finding [open] (reviewer: out of scope) · push_ref_cas reports a transport failure as PushRefusedError, so root.py says "origin refused the push" for a network error (phase 1)
+
+The mapping is in the existing triage/gitseam.py helper, which this change only calls.
+
+<!-- fr:journal kind=review scope=plan id=review-p1 created=2026-12-09T13:21:31+00:00 phase=1 -->
+### review-p1 · review · phase 1 review: 4 in-scope findings fixed with tests, 1 out of scope (phase 1)
+
+Reviewer probed commit_epic (R3) under quiet and stealth, R5-R10, R14 and repo-placement behaviour; no defect in the CAS writer. Raised p1-r1..p1-r4 (in, all fixed in 8ed092b08 with regression tests) and p1-r5 (out). Receiving check narrowed p1-r4: under stealth a detached checkout still reads the tracking clone and migrates correctly, so only quiet refuses.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-09T13:21:31+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: journal resolve --scope epic derives target, record_id and discharges_owed from the pre-tip worktree (phase 1)
+
+8ed092b08: checks() keeps the tip's entries; discharge, target and record id are read from them. Test test_epic_root_verbs.py::test_resolve_discharges_an_owed_entry_only_the_tip_holds.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-09T13:21:31+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: _put_back cannot unstage files a failed first commit added (phase 1)
+
+8ed092b08: _put_back unstages with `git reset -- epics`, restores only a path HEAD holds, then cleans. Test test_epic_root_writer.py::test_a_failed_first_commit_leaves_nothing_staged.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3-resolved created=2026-12-09T13:21:31+00:00 phase=1 state=fixed resolves=p1-r3 -->
+### p1-r3-resolved · finding [fixed] · resolves p1-r3: fr epic edit and save take the slug unvalidated into the edits directory and git paths (phase 1)
+
+8ed092b08: edit and save call fr.epic.create.check_slug first. Test test_epic_edit_save.py::test_edit_and_save_refuse_a_slug_that_is_no_epic_slug.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4-resolved created=2026-12-09T13:21:31+00:00 phase=1 state=fixed resolves=p1-r4 -->
+### p1-r4-resolved · finding [fixed] · resolves p1-r4: migrate --yes for the epic root filters on the writer worktree while the runner reads a snapshot in a detached quiet checkout (phase 1)
+
+8ed092b08: --yes refuses when read_space is a snapshot (detached quiet checkout), naming the cause. Test test_epic_root_migration.py::test_migrate_yes_refuses_the_epic_root_from_a_detached_quiet_checkout.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved created=2026-12-09T13:21:31+00:00 phase=1 state=open resolves=p1-r5 out_of_scope=true -->
+### p1-r5-resolved · finding [out-of-scope] · resolves p1-r5: push_ref_cas reports a transport failure as PushRefusedError, so root.py says "origin refused the push" for a network error (phase 1)
+
+True, but the wording comes from triage/gitseam.py push_ref_cas, which predates this change; this phase only calls it.
