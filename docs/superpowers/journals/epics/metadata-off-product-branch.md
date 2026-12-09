@@ -10,3 +10,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d2 · decision · Configuration home: .fr/ moves to the fr-config branch, as quiet does today
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-config-home, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d3 created=2026-12-09T09:18:30+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-config-rule -->
+### d3 · decision · Configuration rule: an app opens fr-config PRs and the operator approves them
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-config-rule, when the spec was split into this epic.
