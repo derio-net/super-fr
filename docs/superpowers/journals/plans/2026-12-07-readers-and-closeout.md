@@ -1721,3 +1721,8 @@ Fixed with l-docs-accuracy-r4. (6a23beed7)
 ### p1-r6-resolved-2 · finding [fixed] · resolves p1-r6: merged.files_at still returns {} when its ref cannot be read
 
 Fixed on this branch in phase 4 (discovery p4-files-at-refuses): fr.placement.merged.files_at raises ViewUnreachable on an unreadable ref, never {}. The operator chose fixed over filing, 2026-12-09.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r7-resolved-2 created=2026-12-09T10:59:20+00:00 state=fixed resolves=p8-r7 answered_by=operator -->
+### p8-r7-resolved-2 · finding [fixed] · resolves p8-r7: under quiet, an op that changed product files gets no chore/ops code PR (R8a's last case)
+
+Fixed on this branch by the Grow phase 9: fr.ops.product_pr.carry pushes chore/ops-<slug> with only the product files and opens it as a draft code PR (R8a's last case). The operator chose fixed over filing, 2026-12-09.
