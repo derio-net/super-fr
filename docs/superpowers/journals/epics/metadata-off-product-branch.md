@@ -15,3 +15,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d3 · decision · Configuration rule: an app opens fr-config PRs and the operator approves them
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-config-rule, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d4 created=2026-12-09T09:18:33+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-review-view -->
+### d4 · decision · Review view: the spec's requirements and Test Plan are rendered into the PR body
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-review-view, when the spec was split into this epic.
