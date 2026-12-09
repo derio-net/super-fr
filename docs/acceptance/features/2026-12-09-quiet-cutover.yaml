@@ -45,3 +45,16 @@ rows:
     notes: walked before merge by tests/scenarios/cutover-rehearsal.sh on the installed
       candidate
     scenario: tests/scenarios/cutover-rehearsal.sh
+  - id: config-change-by-app
+    capability: repo configuration
+    acceptance: A configuration change proposed with fr becomes a pull request opened
+      by an app identity, which the operator alone can approve and merge, and the app's
+      key never reaches the operator's host.
+    origin:
+    - spec:2026-12-09-quiet-cutover#R21
+    - spec:2026-12-09-quiet-cutover#R22
+    - spec:2026-12-09-quiet-cutover#R23
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live

@@ -273,19 +273,6 @@ rows:
       by path; walked before merge by tests/scenarios/quiet-readers.sh on the installed
       candidate
     scenario: tests/scenarios/quiet-readers.sh
-  - id: config-change-by-app
-    capability: repo configuration
-    acceptance: A configuration change proposed with fr becomes a pull request opened
-      by an app identity, which the operator alone can approve and merge, and the app's
-      key never reaches the operator's host.
-    origin:
-    - spec:2026-12-03-metadata-off-product-branch#R21
-    - spec:2026-12-03-metadata-off-product-branch#R22
-    - spec:2026-12-03-metadata-off-product-branch#R23
-    levels: {}
-    status: not-implemented
-    notes: ''
-    verify: live
   - id: ci-reads-fr-branches
     capability: CI
     acceptance: A repo's CI validates its artifacts, checks its acceptance matrix and
