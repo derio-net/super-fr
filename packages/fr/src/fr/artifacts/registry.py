@@ -995,17 +995,22 @@ def own_feature(repo_root: Path) -> Callable[[Path], bool]:
     (a forge's CI, spec 2026-12-03-metadata-off-product-branch R24, review p7-r1) is
     read through `read_space`: its feature-less snapshot holds no feature of its own, so
     only the repo configuration in the product checkout is migrated there, and the gate
-    neither refuses nor makes a worktree."""
-    from fr.artifacts.paths import FEATURES_DIR, REPO, feature_root, read_space
+    neither refuses nor makes a worktree. The epic root is no checkout's own (spec
+    2026-12-09-epics-off-repo R14): every writer shares it, so only `fr migrate artifacts`
+    migrates it, committing through `fr.epic.root.commit_epic`."""
+    from fr.artifacts.paths import EPIC_ROOT_DIR, FEATURES_DIR, REPO, feature_root, read_space
 
     space = read_space(repo_root)
     if space.placement == REPO:
         return lambda _path: True
     features = (space.root / FEATURES_DIR).resolve()
+    epics = (space.root / EPIC_ROOT_DIR).resolve()
     mine = feature_root(space).resolve() if space.feature is not None else None
 
     def owned(path: Path) -> bool:
         resolved = path.resolve()
+        if resolved.is_relative_to(epics):
+            return False  # the shared epic root: `fr migrate artifacts` commits it (R14)
         if not resolved.is_relative_to(features):
             return True  # repo configuration in the product checkout
         return mine is not None and resolved.is_relative_to(mine)

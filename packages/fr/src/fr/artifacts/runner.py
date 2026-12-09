@@ -671,6 +671,7 @@ def run_migrations(
     registry: MigrationRegistry | None = None,
     veto: Callable[[Path], str | None] | None = None,
     only: Collection[Path] | None = None,
+    owned: Callable[[Path], bool] | None = None,
 ) -> MigrationReport:
     """Migrate every stale artifact under `repo_root`, or only the files in *only*.
 
@@ -699,7 +700,10 @@ def run_migrations(
     planned: list[tuple[str, ArtifactKind, Path, list[PlannedAction]]] = []
     failed: list[FailedAction] = []
     elsewhere: list[Path] = []
-    owned = own_feature(repo_root)
+    # *owned* replaces this checkout's own artifacts with another set: the shared epic
+    # root, which `fr migrate artifacts` migrates through its own writer (spec
+    # 2026-12-09-epics-off-repo R14).
+    owned = owned if owned is not None else own_feature(repo_root)
     wanted = {p.resolve() for p in only} if only is not None else None
     found: set[Path] = set()
 

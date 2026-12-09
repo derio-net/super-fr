@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import shlex
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 
 import typer
@@ -227,7 +227,10 @@ def artifacts_cmd(
         typer.echo(f"  {verb}: {_rel(action.path, repo_root)} · {action.summary}")
     for skip in report.skipped:
         typer.echo(f"  skipped (already done by another writer): {_rel(skip.path, repo_root)}")
+    epic_root = _epic_root(repo_root)
     for other in report.elsewhere:
+        if epic_root is not None and other.resolve().is_relative_to(epic_root):
+            continue  # the epic root's own run, below
         typer.echo(
             f"  stale, another feature's, not migrated here (its own workspace migrates it "
             f"when it next runs fr): {other}"
@@ -248,11 +251,15 @@ def artifacts_cmd(
             err=True,
         )
 
+    epic_applied = 0 if path or epic_root is None else _migrate_epic_root(repo_root, yes=yes)
     if path:  # a per-file run offers nothing else
         if not report.applied and not report.failed:
             typer.echo("the named files are already current.")
             return
     if not report.applied and not report.failed:
+        if epic_applied:
+            _offer_adoption(repo_root, adopt=adopt, yes=yes)
+            return
         if report.unrepairable:
             n = len(report.unrepairable)
             typer.echo(f"nothing to migrate; {n} archived file(s) left as they are.")
@@ -291,6 +298,58 @@ def artifacts_cmd(
             err=True,
         )
         raise typer.Exit(2)
+
+
+def _epic_root(repo_root: Path) -> Path | None:
+    """The reader's epic root under quiet and stealth (resolved), None under `repo`."""
+    from fr.artifacts.paths import epic_read_root, outside_repo
+
+    if outside_repo(repo_root) is None:
+        return None
+    return epic_read_root(repo_root).resolve()
+
+
+def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
+    """Migrate the shared epic root, which the CLI-entry gate never touches (spec
+    2026-12-09-epics-off-repo R14): a preview lists it; `--yes` migrates it on the placement
+    branch's tip and lands it in one pushed commit through `fr.epic.root.commit_epic`.
+    How many artifacts it migrated (or would)."""
+    from fr.artifacts.runner import MigrationReport, run_migrations
+    from fr.epic.root import commit_epic
+    from fr.settings import SettingsError
+
+    def below(top: Path) -> Callable[[Path], bool]:
+        return lambda p: p.resolve().is_relative_to(top)
+
+    verb = "migrated" if yes else "would migrate"
+    if not yes:
+        top = _epic_root(repo_root)
+        assert top is not None
+        report = run_migrations(repo_root, dry_run=True, owned=below(top))
+        for action in report.applied:
+            typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
+        return len(report.applied)
+    done: list[MigrationReport] = []
+
+    def build(epic_root: Path) -> list[Path]:
+        report = run_migrations(repo_root, dry_run=False, owned=below(epic_root.resolve()))
+        done[:] = [report]
+        if report.failed:
+            failure = report.failed[0]
+            raise SettingsError(f"{failure.path} could not be migrated: {failure.error}")
+        return list(report.changed_paths)
+
+    try:
+        sha = commit_epic(repo_root, build, _migrate_subject(repo_root), retry=False)
+    except SettingsError as e:
+        err_console.print(f"[red]epic root not migrated:[/red] {escape(str(e))}", soft_wrap=True)
+        raise typer.Exit(2) from e
+    applied = done[0].applied if done else ()
+    for action in applied:
+        typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
+    if sha is not None:
+        typer.echo(f"epic root: {len(applied)} migrated, committed and pushed ({sha[:12]})")
+    return len(applied)
 
 
 def _offer_adoption(repo_root: Path, *, adopt: bool, yes: bool) -> None:
