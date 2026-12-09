@@ -1,0 +1,187 @@
+"""`fr placement move` refuses while work is in flight (spec 2026-12-09-quiet-cutover R44;
+plan 2026-12-07-cutover phase 4, task 3).
+
+A queue entry building, testing or green, a close-out under way, an open archive, close-out
+or triage-state PR, or an unreleased change fragment on the default branch: each is named
+on its own line, and the move writes nothing. The queue and close-out reads are a port the
+command fills from the triage state (`fr.triage.move_blockers`), so `fr.placement` imports
+no `fr.triage`.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.placement import move
+
+from tests.unit.settings_repo import git
+from tests.unit.test_placement_move import _home, _merge, _origin, repo_with_artifacts
+
+__all__ = ["_home"]  # the autouse fixture: HOME, the git dates, the caches
+
+SLUG = "derio-net/widgets"
+
+
+def _run(root: Path, **kw: Any) -> list[str]:
+    lines: list[str] = []
+    move.move(root, "quiet", emit=lines.append, **kw)
+    return lines
+
+
+def _nothing_written(root: Path) -> None:
+    origin = _origin(root)
+    assert not git(origin, "branch", "--list", "fr").strip()
+    assert not git(origin, "branch", "--list", "fr-config").strip()
+    assert not move.state_path(root).exists()
+
+
+@pytest.fixture
+def forge_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The origin reads as a forge repo (the fixture's origin is a local bare one)."""
+    monkeypatch.setattr(move, "_origin_slug", lambda root: SLUG)
+
+
+def test_each_blocker_is_named_on_its_own_line_and_nothing_is_written(
+    tmp_path: Path, forge_url: None
+) -> None:
+    root = repo_with_artifacts(tmp_path)
+    _merge(root, "chore/fragment", {".changes/feat-x.yaml": "bump: patch\nsummary: x\n"})
+    git(root, "fetch", "-q", "origin")
+
+    def queue(_root: Path) -> list[str]:
+        return [
+            f"queue entry b1 of {SLUG} is testing",
+            "batch b2's close-out is under way",
+        ]
+
+    def forge(_slug: str) -> list[str]:
+        return ["chore/archive-2026-01-01-alpha", "feat/unrelated", "chore/triage-state-s-1"]
+
+    with pytest.raises(move.MoveError) as e:
+        _run(root, forge=forge, queue=queue)
+    lines = str(e.value).splitlines()
+    assert any(line.strip() == f"queue entry b1 of {SLUG} is testing" for line in lines)
+    assert any(line.strip() == "batch b2's close-out is under way" for line in lines)
+    assert any("chore/archive-2026-01-01-alpha" in line for line in lines)
+    assert any("chore/triage-state-s-1" in line for line in lines)
+    assert not any("feat/unrelated" in line for line in lines)
+    assert any(".changes/feat-x.yaml" in line for line in lines)
+    _nothing_written(root)
+
+
+@pytest.mark.parametrize("head", ["chore/archive-x", "chore/closeout-x", "chore/triage-state-x"])
+def test_an_open_bookkeeping_pr_blocks(tmp_path: Path, forge_url: None, head: str) -> None:
+    root = repo_with_artifacts(tmp_path)
+    with pytest.raises(move.MoveError, match=head):
+        _run(root, forge=lambda _s: [head], queue=lambda _r: [])
+    _nothing_written(root)
+
+
+def test_with_no_blocker_the_move_proceeds(tmp_path: Path, forge_url: None) -> None:
+    root = repo_with_artifacts(tmp_path)
+    out = "\n".join(_run(root, forge=lambda _s: ["feat/other"], queue=lambda _r: []))
+    assert "moved to placement quiet" in out
+
+
+def test_a_forge_that_cannot_be_read_refuses(tmp_path: Path, forge_url: None) -> None:
+    root = repo_with_artifacts(tmp_path)
+
+    def broken(_slug: str) -> list[str]:
+        raise OSError("connection refused")
+
+    with pytest.raises(move.MoveError, match="open PRs .* could not be read"):
+        _run(root, forge=broken, queue=lambda _r: [])
+    _nothing_written(root)
+
+
+def test_a_local_origin_has_no_pr_to_read_and_says_so(tmp_path: Path) -> None:
+    root = repo_with_artifacts(tmp_path)
+
+    def never(_slug: str) -> list[str]:
+        raise AssertionError("no forge is read for a local origin")
+
+    out = "\n".join(_run(root, forge=never, queue=lambda _r: []))
+    assert "no forge URL" in out and "open PRs" in out
+    assert "moved to placement quiet" in out
+
+
+def test_a_change_fragment_on_the_default_branch_blocks_but_its_readme_does_not(
+    tmp_path: Path,
+) -> None:
+    root = repo_with_artifacts(tmp_path)  # holds .changes/README.md
+    assert move.blockers(root, forge=None, queue=None, emit=lambda _l: None) == []
+    _merge(root, "chore/fragment", {".changes/feat-y.yaml": "bump: minor\nsummary: y\n"})
+    git(root, "fetch", "-q", "origin")
+    found = move.blockers(root, forge=None, queue=None, emit=lambda _l: None)
+    assert len(found) == 1 and ".changes/feat-y.yaml" in found[0]
+
+
+# --- the triage reader the command fills the port with -----------------------------------
+
+
+def _judgements(home: Path, scope: str, doc: dict[str, Any]) -> None:
+    import yaml
+
+    path = home / ".cache" / "fr" / "triage" / scope / "judgements.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(doc, sort_keys=False))
+
+
+NOW = datetime(2026, 1, 1, tzinfo=UTC).isoformat()
+
+
+def test_the_triage_reader_names_a_queue_entry_in_flight_and_a_started_closeout(
+    tmp_path: Path, _home: Path
+) -> None:
+    from fr.triage.move_blockers import busy
+
+    sha = "c" * 40
+    _judgements(
+        _home,
+        "derio-net--widgets",
+        {
+            "schema": 16,
+            "tiers": [{"n": 1, "title": "now"}],
+            "issues": {"widgets#1": {"tier": 1}, "widgets#2": {"tier": 1}},
+            "batches": [
+                {"id": "b1", "title": "one", "ids": ["widgets#1"]},
+                {
+                    "id": "b2",
+                    "title": "two",
+                    "ids": ["widgets#2"],
+                    "events": [
+                        {"kind": "closeout", "at": NOW, "runner": "fake", "handle": "h"}
+                    ],
+                },
+            ],
+            "queues": [
+                {
+                    "repo": SLUG,
+                    "wave": 1,
+                    "scope": "s-1",
+                    "base": "m" * 40,
+                    "events": [
+                        {"kind": "queue_open", "at": NOW},
+                        {
+                            "kind": "queue_built", "at": NOW, "slot": 1, "sha": sha,
+                            "entry": {"batch": "b1"}, "head": "h1", "patch_id": "p",
+                            "base": "m" * 40, "parent": "m" * 40,
+                        },
+                    ],
+                }
+            ],
+        },
+    )  # fmt: skip
+    lines = busy(SLUG)
+    assert any("b1" in line and "testing" in line for line in lines), lines
+    assert any("b2" in line and "close-out" in line for line in lines), lines
+    assert busy("derio-net/other") == []
+
+
+def test_the_triage_reader_finds_nothing_without_triage_state(_home: Path) -> None:
+    from fr.triage.move_blockers import busy
+
+    assert busy(SLUG) == []

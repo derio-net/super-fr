@@ -47,6 +47,7 @@ import subprocess
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Any
 
 from fr.artifacts.paths import KIND_DIRS, artifact_root, emitted_path
 from fr.journal.model import (
@@ -714,10 +715,153 @@ def carry_forward(old: RunState, new: RunState, *, now: str) -> RunState:
 
 
 def _rel(repo_root: Path, path: Path) -> str:
+    """*path* relative to the checkout, or, under quiet and stealth, to this checkout's
+    feature root (its artifact root, where its plans live: the run cursor's convention)."""
+    for top in (repo_root, artifact_root(repo_root)):
+        try:
+            return path.resolve().relative_to(top.resolve()).as_posix()
+        except ValueError:
+            continue
+    raise AdoptError(f"{path} is not inside the repo at {repo_root}")
+
+
+# --- a moved quiet repo: a plan named by its slug (spec 2026-12-09-quiet-cutover R45) -----
+
+
+def _closed_out_feature(view: Any, fid: str) -> bool:
+    """Whether feature *fid*'s root at the view's ref is closed out (`closeout: true`, spec
+    2026-12-09-epics-off-repo R13): archived history, never adopted."""
+    from fr.placement.merged import parse_cache
+
+    text = view.feature_file("merged.yaml", branch=view_owner(view, fid))
+    if text is None:
+        return False
+    records, notice = parse_cache(text)
+    return notice is None and any(r.closeout for r in records)
+
+
+def view_owner(view: Any, fid: str) -> str:
+    """The branch whose feature root is *fid* (its `OWNER`), as the view reads features by
+    branch."""
+    found = next((f for f in view.features() if f.id == fid), None)
+    if found is None or not found.branch:
+        raise AdoptError(f"feature root {fid} names no owner on the `fr` branch")
+    return str(found.branch)
+
+
+def _emitted_plans(view: Any) -> dict[str, str]:
+    """Every plan a run cursor at the view's ref emitted (live-root spelling), with the run."""
+    import yaml
+
+    plan_key = KIND_DIRS["plan"]
+    out: dict[str, str] = {}
+    for files in view.every("run").values():
+        for name, text in files.items():
+            if "/" in name or not name.endswith(".yaml"):
+                continue
+            try:
+                doc = yaml.safe_load(text)
+            except yaml.YAMLError:
+                continue
+            steps = doc.get("steps") if isinstance(doc, dict) else None
+            for record in (steps or {}).values():
+                emitted = record.get("emitted") if isinstance(record, dict) else None
+                plan = emitted.get("plan") if isinstance(emitted, dict) else None
+                if isinstance(plan, str) and plan:
+                    from fr.artifacts.paths import from_old_root
+
+                    rel = from_old_root(plan.rstrip("/")) or plan.rstrip("/")
+                    if rel.startswith(f"{plan_key}/"):
+                        out[rel] = str(doc.get("run") or name.removesuffix(".yaml"))
+    return out
+
+
+def rehome_slug(repo_root: Path, target: Path) -> tuple[Path, str | None] | None:
+    """Under quiet, *target* read as a bare plan slug: the plan folder in this checkout's
+    feature root, and the logical ref of its spec when the plan was re-homed (spec
+    2026-12-09-quiet-cutover R45). A plan in another feature root (a moved repo's
+    `moved/<spec slug>`) that no run has started is moved, with its plan journal, into this
+    feature root in one commit on `fr` (`fr.placement.quiet.rehome`); its spec, spec journal
+    and fragment stay. None when *target* is not a bare slug, names an existing path, or the
+    placement is not quiet: adoption is then unchanged. Refuses, moving nothing, when two
+    roots hold the slug, a run already emitted it, or its root is closed out (archived)."""
+    from fr.artifacts.paths import QUIET, space_for
+    from fr.artifacts.view import view_for
+    from fr.settings import SettingsError
+
+    slug = target.as_posix()
+    if target.is_absolute() or len(target.parts) != 1 or target.exists():
+        return None
     try:
-        return path.resolve().relative_to(repo_root.resolve()).as_posix()
-    except ValueError as e:
-        raise AdoptError(f"{path} is not inside the repo at {repo_root}") from e
+        space = space_for(repo_root)
+    except SettingsError:
+        return None
+    if space.placement != QUIET or space.feature is None:
+        return None
+    mine = artifact_root(repo_root) / PLANS_REL / slug
+    if (mine / "_meta.yaml").is_file():
+        return mine, None
+    try:
+        view = view_for(repo_root)
+        holders = sorted(
+            fid for fid, files in view.every("plan").items() if f"{slug}/_meta.yaml" in files
+        )
+    except SettingsError as e:
+        raise AdoptError(str(e)) from e
+    if not holders:
+        raise AdoptError(f"no feature root on the `fr` branch holds a plan named {slug}")
+    if len(holders) > 1:
+        raise AdoptError(
+            f"{len(holders)} feature roots hold a plan named {slug} ({', '.join(holders)}): "
+            "more than one, so fr cannot tell which to adopt; adopt it from the workspace "
+            "whose feature root holds it"
+        )
+    (source,) = holders
+    plan_rel = f"{KIND_DIRS['plan']}/{slug}"
+    if source == space.feature:
+        return mine, None
+    if _closed_out_feature(view, source):
+        raise AdoptError(
+            f"{slug} is an archived plan (its feature root {source} is closed out): adoption "
+            "gives a cursor to work in flight, and archived plans are frozen"
+        )
+    run = _emitted_plans(view).get(plan_rel)
+    if run is not None:
+        raise AdoptError(
+            f"{plan_rel} already has a run: {run} (in another feature root); adopt it from "
+            "that run's workspace"
+        )
+    meta = view.show("plan", f"{slug}/_meta.yaml", branch=view_owner(view, source))
+    spec_ref = _spec_ref(meta)
+    from fr.artifacts.paths import to_old_root
+    from fr.placement import quiet
+
+    journal = f"{KIND_DIRS['journal-plans']}/{slug}.md"
+    rels = [plan_rel, journal]
+    rels += [old for rel in (plan_rel, journal) if (old := to_old_root(rel)) is not None]
+    try:
+        quiet.rehome(
+            repo_root, source, space.feature, rels,
+            f"chore(fr): re-home plan {slug} from {source} to {space.feature} (fr run adopt)",
+        )  # fmt: skip
+    except SettingsError as e:
+        raise AdoptError(str(e)) from e
+    return mine, spec_ref
+
+
+def _spec_ref(meta: str | None) -> str | None:
+    """`spec:<slug>` for the spec a plan's `_meta.yaml` names: the run cites a spec it does
+    not carry logically (spec 2026-11-04 R18)."""
+    import yaml
+
+    from fr.archive import spec_slug_of
+
+    try:
+        doc = yaml.safe_load(meta or "")
+    except yaml.YAMLError:
+        return None
+    spec = doc.get("spec") if isinstance(doc, dict) else None
+    return f"spec:{spec_slug_of(Path(spec))}" if isinstance(spec, str) and spec else None
 
 
 ARCHIVE_SEGMENT = "implemented"
@@ -944,7 +1088,12 @@ def adopt_run(
     observe, appended in order, for the caller to print. They are not part of
     the run file — a run file records where the cursor is, not why.
     """
+    rehomed = rehome_slug(repo_root, target)
+    if rehomed is not None:
+        target = rehomed[0]
     plan, spec_rel, plan_rel = _observe(repo_root, target)
+    if rehomed is not None and spec_rel is None:
+        spec_rel = rehomed[1]
 
     resolved_branch = branch or current_branch(repo_root)
     if not resolved_branch:

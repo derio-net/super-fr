@@ -157,6 +157,10 @@ importable everywhere fr is installed."""
 @triage_app.callback()
 def _triage_command(ctx: typer.Context) -> None:
     token = _COMMAND.set((ctx, set()))
+    from fr.triage import placement_notice
+
+    if ctx.invoked_subcommand in placement_notice.GROUPS:
+        placement_notice.notice()  # R30: the batch engine leaves the repo placement
     # Registered first, so it runs last (the close callbacks unwind LIFO): every push
     # the wrapper registers still sees the command, and nothing outlives it.
     ctx.call_on_close(lambda: _COMMAND.reset(token))

@@ -96,3 +96,45 @@ def test_v2_bridge_rebuild_spec_has_architectural_ownership_section():
         if line.startswith("| ") and "---" not in line and "Invariant" not in line
     ]
     assert body_rows, "Architectural ownership table must contain at least one invariant row"
+
+
+_OWN_DIRS = ("docs/triage", ".changes")
+"""This repo's own directories that leave the product branch at its cut-over (spec
+2026-12-09-quiet-cutover R43, R46): fr's check does not hold them, since a consumer may keep
+a directory of either name."""
+
+
+def own_dir_problems(quiet: bool, tracked: list[str]) -> list[str]:
+    """What breaks R46 for this repo: under quiet, a tracked file below `docs/triage/` or
+    `.changes/`."""
+    if not quiet:
+        return []
+    return [p for p in tracked if any(p.startswith(f"{d}/") for d in _OWN_DIRS)]
+
+
+def test_own_dir_problems_holds_only_a_quiet_checkout():
+    tracked = ["docs/triage/README.md", ".changes/README.md", "packages/x.py"]
+    assert own_dir_problems(False, tracked) == []
+    assert own_dir_problems(True, tracked) == ["docs/triage/README.md", ".changes/README.md"]
+    assert own_dir_problems(True, ["packages/x.py", "docs/triager.md"]) == []
+
+
+@pytest.mark.own_artifacts
+def test_a_quiet_switch_means_this_repo_tracks_nothing_below_docs_triage_or_changes():
+    """R46 for this repo's own directories: once its switch reads quiet, its checkout tracks
+    no file below `docs/triage/` or `.changes/` (the removal PR deletes both)."""
+    import subprocess
+
+    from fr.placement.quiet import read_switch
+    from fr.settings import SettingsError
+
+    root = Path(__file__).resolve().parents[2]
+    try:
+        quiet = read_switch(root) is not None
+    except SettingsError:
+        pytest.skip("this checkout cannot read its switch")
+    listed = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "--", *_OWN_DIRS],
+        capture_output=True, text=True, check=True,
+    ).stdout.split()  # fmt: skip
+    assert own_dir_problems(quiet, listed) == []

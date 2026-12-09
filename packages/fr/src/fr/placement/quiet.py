@@ -1707,3 +1707,80 @@ def _orphan_commit(
             run("update-index", "--add", "--cacheinfo", f"{mode},{blob},{rel}")
         tree = run("write-tree")
         return run("commit-tree", tree, "-F", "-", stdin=message)
+
+
+def rehome(root: Path, source: str, dest: str, rels: Collection[str], message: str) -> list[str]:
+    """Move the files below *rels* (repo-layout paths, a file or a directory each) from
+    feature *source*'s root on `fr` to feature *dest*'s, in ONE commit built in a private
+    index (every blob id and mode kept; a path below the old artifact root lands at the live
+    root's name, spec 2026-12-09-quiet-cutover R48), fast-forward the `fr` worktree to it
+    and push `fr` plainly (spec 2026-12-09-quiet-cutover R45: `fr run adopt` re-homing an
+    unstarted plan of a moved repo). Returns the destination paths. Refuses, writing
+    nothing, when *rels* name no file of *source*, a destination path exists already, or
+    origin refuses the push (the local commit is then taken back)."""
+    import tempfile
+
+    fr_root = ensure_worktree(root)
+    with fr_worktree_lock(fr_root):
+        problem = fr_worktree_problem(fr_root, dirty=False)
+        if problem is not None:
+            raise SettingsError(f"placement quiet: {problem}")
+        parent = _git(fr_root, "rev-parse", "--verify", "HEAD^{commit}").stdout.strip()
+        src_top = f"{paths.FEATURES_DIR}/{paths.checked_feature_id(source)}/"
+        dst_top = f"{paths.FEATURES_DIR}/{paths.checked_feature_id(dest)}/"
+        listed = _git(fr_root, "ls-tree", "-r", "-z", "--full-tree", parent, "--",
+                      *(f"{src_top}{r}" for r in rels)).stdout  # fmt: skip
+        entries: list[tuple[str, str, str, str]] = []
+        for entry in filter(None, listed.split("\0")):
+            meta, _, name = entry.partition("\t")
+            mode, kind, blob = meta.split()
+            if kind != "blob" or mode not in ("100644", "100755"):
+                raise SettingsError(f"placement quiet: {name} is not a regular file")
+            below = name.removeprefix(src_top)
+            entries.append((mode, blob, name, f"{dst_top}{paths.from_old_root(below) or below}"))
+        if not entries:
+            raise SettingsError(
+                f"placement quiet: {', '.join(sorted(rels))} name no file of {source} on "
+                f"`{QUIET_BRANCH}`"
+            )
+        taken = _git(fr_root, "ls-tree", "-r", "--name-only", "--full-tree", parent, "--",
+                     *(dst for *_, dst in entries)).stdout.split()  # fmt: skip
+        if taken:
+            raise SettingsError(
+                f"placement quiet: {taken[0]} exists already on `{QUIET_BRANCH}`; nothing moved"
+            )
+        lines = [f"0 {'0' * 40}\t{src}" for _, _, src, _ in entries]
+        lines += [f"{mode} {blob}\t{dst}" for mode, blob, _, dst in entries]
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+
+            def run(*args: str, stdin: str | None = None) -> str:
+                from fr.git import git_argv
+
+                done = subprocess.run(git_argv(fr_root, *args), cwd=fr_root, env=env,
+                                      input=stdin, capture_output=True, text=True,
+                                      check=False)  # fmt: skip
+                if done.returncode != 0:
+                    raise SettingsError(f"placement quiet: `git {args[0]}` failed: "
+                                        f"{done.stderr.strip()}")  # fmt: skip
+                return done.stdout.strip()
+
+            run("read-tree", parent)
+            run("update-index", "--index-info", stdin="\n".join(lines) + "\n")
+            tree = run("write-tree")
+            commit = run("commit-tree", tree, "-p", parent, "-F", "-", stdin=message)
+        merged = _git(fr_root, "merge", "--ff-only", "--quiet", commit)
+        if merged.returncode != 0:
+            raise SettingsError(f"placement quiet: the `{QUIET_BRANCH}` worktree could not take "
+                                f"the move: {merged.stderr.strip()}")  # fmt: skip
+        net = _default_network(root)
+        pushed = net(["git", "push", "--quiet", "origin", f"{QUIET_REF}:{QUIET_REF}"])
+        if pushed.returncode != 0:
+            _git(fr_root, "reset", "--quiet", "--keep", parent)
+            raise SettingsError(
+                f"placement quiet: origin refused the push of `{QUIET_BRANCH}` "
+                f"({(pushed.stderr or pushed.stdout).strip()}); nothing moved. Fetch and retry"
+            )
+        net(["git", "fetch", "--quiet", "--no-tags", "origin", FETCH_REFSPEC])
+        _CACHE.clear()
+    return [dst for *_, dst in entries]

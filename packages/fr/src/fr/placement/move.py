@@ -588,12 +588,50 @@ def inside(base: Path, rel: str) -> Path:
     return path
 
 
+def _renamed(
+    files: Mapping[str, tuple[str, bytes]],
+) -> tuple[dict[str, tuple[str, bytes]], dict[str, str]]:
+    """*files* keyed at the live root's name (`paths.from_old_root`, spec
+    2026-12-09-quiet-cutover R47, R48), and the source path of each one renamed, so a repo
+    still on the old root moves below `docs/fr/` too. Two that land on one path refuse,
+    naming both, before anything is written."""
+    out: dict[str, tuple[str, bytes]] = {}
+    old_of: dict[str, str] = {}
+    for rel in sorted(files):
+        new = paths.from_old_root(rel) or rel
+        if new in out:
+            raise MoveError(
+                f"fr placement move: refused: {old_of.get(new, new)} and {rel} both name "
+                f"{new} below the artifact root; keep one of them and retry (nothing was "
+                "written)"
+            )
+        out[new] = files[rel]
+        if new != rel:
+            old_of[new] = rel
+    return out, old_of
+
+
+def _composed(
+    body: Mapping[str, Any], sources: Mapping[str, str], old_of: Mapping[str, str]
+) -> dict[str, str]:
+    """`Group.sources` for *body*: each file's path in the source tree, through the live
+    path map (*sources*) and then the old root's name (*old_of*)."""
+    out: dict[str, str] = {}
+    for dest in body:
+        mid = sources.get(dest, dest)
+        src = old_of.get(mid, mid)
+        if src != dest:
+            out[dest] = src
+    return out
+
+
 def _repo_groups(root: Path, ref: str) -> list[Group]:
     """Every placement-bound artifact at *ref* (the default ref), grouped by feature, with
-    the bookkeeping a feature root carries synthesised from the default ref's history."""
+    the bookkeeping a feature root carries synthesised from the default ref's history.
+    Below either root's name: the groups key every file at the live root's name."""
     from fr.placement.merged import record_text
 
-    files = _files(root, ref, keep=lambda p: not foreign(p))
+    files, old_of = _renamed(_files(root, ref, keep=lambda p: not foreign(p)))
     plan_spec: dict[str, str] = {}
     run_branch: dict[str, str] = {}
     default = ref.rsplit("/", 1)[-1]
@@ -624,9 +662,11 @@ def _repo_groups(root: Path, ref: str) -> list[Group]:
                 "rename one of the branches the runs name and retry"
             )
         seen[fid] = owner
-        body, sources = _remapped(files, rels)
+        body, live = _remapped(files, rels)
+        sources = _composed(body, live, old_of)
         done = move_paths.closed_out(rels)
-        head = _git(root, "log", "--first-parent", "-1", "--format=%H", ref, "--", *rels)
+        real = [old_of.get(r, r) for r in rels]
+        head = _git(root, "log", "--first-parent", "-1", "--format=%H", ref, "--", *real)
         head_sha = head.decode().strip()
         base = _sha(root, f"{head_sha}^1") if head_sha else None
         meta: dict[str, tuple[str, bytes]] = {
@@ -651,14 +691,17 @@ def _repo_epics(root: Path, ref: str) -> EpicGroup:
     epic, dated by the newest first-parent commit of *ref* that touched it."""
     from fr.epic.root import CLOSED_FILE, closed_record
 
-    files = _files(root, ref, keep=lambda p: not foreign(p) and _epic_path(p))
-    body, sources = _remapped(files, sorted(files))
+    named, old_of = _renamed(_files(root, ref, keep=lambda p: not foreign(p)))
+    files = {p: v for p, v in named.items() if _epic_path(p)}
+    body, live = _remapped(files, sorted(files))
+    sources = _composed(body, live, old_of)
     records: list[str] = []
-    for src in sorted(sources.values()):
+    for src in sorted(live.values()):
         rest = _under(src, "epic-archived")
         if rest is None or "/" in rest or not rest.endswith(".md"):
             continue
-        when = _git(root, "log", "--first-parent", "-1", "--format=%cI", ref, "--", src)
+        real = old_of.get(src, src)
+        when = _git(root, "log", "--first-parent", "-1", "--format=%cI", ref, "--", real)
         records.append(closed_record(_stem(rest), when.decode().strip()))
     if records:
         body[CLOSED_FILE] = ("100644", "".join(records).encode())
@@ -943,6 +986,92 @@ def dirty_workspaces(root: Path) -> list[str]:
         if status:
             first = status.splitlines()[0][3:]
             out.append(f"{where}{f' ({branch})' if branch else ''}: {first}")
+    return out
+
+
+# --- what is in flight: the move waits for it (spec 2026-12-09-quiet-cutover R44) -------
+
+OpenHeads = Callable[[str], list[str]]
+"""The forge port: the head branch of every open PR of the repo `owner/repo`; raises when
+the forge cannot be read."""
+QueueBusy = Callable[[Path], list[str]]
+"""The triage port the command fills (`fr.triage.move_blockers.busy`): one line per queue
+entry building, testing or green and per close-out under way. `fr.placement` imports no
+`fr.triage`."""
+BOOKKEEPING_HEADS: Final = ("chore/archive-", "chore/closeout-", "chore/triage-state-")
+"""The head prefixes of fr's archive, close-out and state-export PRs: one open means work
+the move would strand (R44)."""
+CHANGES_DIR: Final = ".changes"
+
+
+def _origin_slug(root: Path) -> str | None:
+    """`owner/repo` of origin, or None when its URL names no forge (a local bare remote, as
+    `fr.config.change` reads it): then there is no PR to read."""
+    from fr._hosts import slug_from_url
+
+    url = _git(root, "config", "--get", "remote.origin.url", check=False).decode().strip()
+    if not url or not ("://" in url or "@" in url) or url.startswith("file://"):
+        return None
+    slug = slug_from_url(url)
+    return slug.removesuffix(".git") if slug else None
+
+
+def _forge_open_heads(root: Path, slug: str) -> list[str]:
+    """The default `OpenHeads`: the forge client for origin's URL."""
+    from fr.hostclient import client_for_url
+
+    url = _git(root, "config", "--get", "remote.origin.url").decode().strip()
+    client = client_for_url(url)
+    return [str(pr.get("headRefName") or "") for pr in client.list_open_prs(slug, 500)]
+
+
+def _unreleased_fragments(root: Path) -> list[str]:
+    """Every file below `.changes/` on the default ref but its README: a change fragment no
+    release consumed yet."""
+    from fr.placement.merged import default_ref
+
+    ref, _ = default_ref(root)
+    if ref is None or _sha(root, ref) is None:
+        return []
+    listed = _tree(root, ref, f"{CHANGES_DIR}/")
+    return sorted(p for p in listed if p != f"{CHANGES_DIR}/README.md")
+
+
+def blockers(
+    root: Path,
+    *,
+    forge: OpenHeads | None,
+    queue: QueueBusy | None,
+    emit: Callable[[str], None] = print,
+) -> list[str]:
+    """Why a move must wait, one line per blocker (R44): a queue entry in flight and a
+    close-out under way (*queue*, when given), an open archive, close-out or triage-state PR
+    (*forge*, or the forge client when None; skipped, saying so, for an origin that names no
+    forge), and each unreleased change fragment on the default branch. A forge that cannot be
+    read is a blocker: fr cannot tell that no such PR is open."""
+    out = list(queue(Path(root)) if queue is not None else [])
+    slug = _origin_slug(Path(root))
+    if slug is None:
+        emit("open PRs not read: origin is no forge URL, so there is no PR to read")
+    else:
+        try:
+            heads = forge(slug) if forge is not None else _forge_open_heads(Path(root), slug)
+        except Exception as e:  # noqa: BLE001 — any failure is "cannot tell", a blocker
+            out.append(
+                f"the open PRs of {slug} could not be read ({str(e).strip() or type(e).__name__}); "
+                "fr will not move while it cannot tell whether an archive, close-out or "
+                "triage-state PR is open"
+            )
+        else:
+            out += [
+                f"open PR from {head}: an archive, close-out or triage-state PR; merge or close it"
+                for head in sorted(heads)
+                if head.startswith(BOOKKEEPING_HEADS)
+            ]
+    out += [
+        f"{rel} is an unreleased change fragment on the default branch; cut the release first"
+        for rel in _unreleased_fragments(Path(root))
+    ]
     return out
 
 
@@ -1636,6 +1765,73 @@ def refuse_live_quiet(root: Path) -> None:
         )
 
 
+CARRIED: Final = "config_carried"
+"""The state key holding the product's `.fr/` files the move carried to `fr-config` (R43a):
+what the remove step deletes from the product besides the artifact trees."""
+
+
+def _config_files(ctx: Ctx) -> dict[str, tuple[str, bytes]]:
+    """Every configuration file of the product at the copied commit that quiet keeps on
+    `fr-config` (`fr.config.migrate.quiet_carries`), keyed by its repo path `.fr/<name>`."""
+    from fr.config.migrate import quiet_carries
+    from fr.config.space import SPACE_DIR
+
+    ctx.groups()  # pins `source_sha`
+    top = f"{SPACE_DIR}/"
+    got = _files(ctx.root, ctx.state["source_sha"], top)
+    return {p: v for p, v in got.items() if quiet_carries(p.removeprefix(top))}
+
+
+def _carry_config(ctx: Ctx) -> None:
+    """Create `fr-config` holding the switch and every configuration file in one orphan
+    commit (spec 2026-12-09-quiet-cutover R43a): no pull request, since the branch has no
+    rule yet. When it exists, a file it lacks or holds with other bytes goes through a
+    change PR (R21) and the move pauses before the switch. Records what it carried."""
+    from fr.config import migrate
+    from fr.config.space import SPACE_DIR, quiet_config_space
+
+    root = ctx.root
+    found = _config_files(ctx)
+    top = f"{SPACE_DIR}/"
+    texts: dict[str, str] = {}
+    for rel, (_, data) in found.items():
+        try:
+            texts[rel.removeprefix(top)] = data.decode()
+        except UnicodeDecodeError:
+            raise MoveError(
+                f"fr placement move: refused: {rel} is not UTF-8 text, and fr carries "
+                "configuration to `fr-config` as text (nothing was switched)"
+            ) from None
+    executable = {rel.removeprefix(top) for rel, (mode, _) in found.items() if mode == "100755"}
+    writer = migrate.QuietWriter(root)
+    switch = _to_quiet(None)
+    assert switch is not None
+    created = migrate.create_quiet_space(
+        writer,
+        quiet_config_space(root),
+        switch,
+        texts,
+        message=_fr_message(root, f"chore(fr): create {top} ({len(texts) + 1} files)"),
+        executable=executable,
+    )
+    ctx.state[CARRIED] = sorted(found)
+    if created:
+        ctx.emit(f"created fr-config: the switch and {len(texts)} configuration file(s)")
+        return
+    urls: list[str] = []
+    for name, text in sorted(texts.items()):
+        rel = f"{top}{name}"
+        if writer.tip(rel) != text:
+            message = _fr_message(root, f"chore(fr): carry {rel} to fr-config")
+            urls.append(writer.propose(rel, text, message, executable=name in executable))
+    if urls:
+        raise _PausedError(
+            f"paused: opened {', '.join(urls)} to change `fr-config`; merge "
+            f"{'it' if len(urls) == 1 else 'them'}, then re-run `fr placement move --to "
+            f"{ctx.to}` to finish"
+        )
+
+
 def _switch(ctx: Ctx) -> None:
     root = ctx.root
     if ctx.run is not None:
@@ -1645,6 +1841,8 @@ def _switch(ctx: Ctx) -> None:
         return
     ctx.check_source("switch")
     if ctx.to == paths.QUIET:
+        if ctx.source == paths.REPO:
+            _carry_config(ctx)
         _settle_switch(
             root, _to_quiet, "chore(fr): switch this repo to the quiet placement", ctx.to
         )
@@ -1694,6 +1892,7 @@ def _remove(ctx: Ctx) -> None:
     gone = sorted(
         {p for g in ctx.groups() for p in g.source_paths()}
         | set(epics.source_paths() if epics is not None else [])
+        | set(ctx.state.get(CARRIED, []))
     )
     branch = f"chore/fr-placement-move-to-{ctx.to}"
     ref = ctx.default_ref()
@@ -1779,6 +1978,32 @@ def _copy(ctx: Ctx) -> None:
         _copy_repo(ctx)
     if ctx.run is None:
         ctx.state["source_print"] = ctx.copied_print()  # what verify and switch compare
+    if ctx.run is None and ctx.source == paths.REPO:
+        for name in carrying_branches(ctx.root, ctx.default_ref()):
+            ctx.emit(
+                f"carry {name}: it changes fr artifacts; run `fr placement migrate-branch` in "
+                "its workspace once the move is done (R28)"
+            )
+
+
+def carrying_branches(root: Path, ref: str) -> list[str]:
+    """Every branch of origin (as last fetched) whose diff against the default ref *ref*
+    adds or changes a path below an artifact tree, under either root name (spec
+    2026-12-09-quiet-cutover R46): the branches `fr placement migrate-branch` must carry.
+    fr's own branches (`fr`, `fr-config`, its change and move branches) are not listed."""
+    default = ref.rsplit("/", 1)[-1]
+    own = {"HEAD", default, *_QUIET_BRANCHES, COPY_BRANCH}
+    found: list[str] = []
+    listed = _git(root, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/")
+    for full in sorted(listed.decode().split()):
+        name = full.removeprefix("refs/remotes/origin/")
+        if name in own or name.startswith(("fr-config-change/", "chore/fr-placement-move-")):
+            continue
+        out = _git(root, "diff", "--name-only", "--no-renames", "--diff-filter=d",
+                   f"{ref}...{full}", check=False)  # fmt: skip
+        if any(paths.placement_bound(n) for n in out.decode().splitlines()):
+            found.append(name)
+    return found
 
 
 STEP_FUNCS: dict[str, Callable[[Ctx], None]] = {
@@ -1917,9 +2142,12 @@ def move(
     tracking: str | None = None,
     run: str | None = None,
     emit: Callable[[str], None] = print,
+    forge: OpenHeads | None = None,
+    queue: QueueBusy | None = None,
 ) -> str:
     """Move the repo (or, with *run*, one stealth run) to placement *to*. Returns `done`,
-    `paused` (the copy into `repo` waits for its PR) or `noop`."""
+    `paused` (the copy into `repo` waits for its PR) or `noop`. A repo-wide move first
+    refuses while work is in flight (`blockers`: *forge* and *queue* are its ports)."""
     from fr.placement import stealth
 
     root = Path(root)
@@ -1931,6 +2159,13 @@ def move(
             "fr placement move: refused while a workspace has uncommitted work (R27); commit "
             "or discard it first:\n  " + "\n  ".join(dirty)
         )
+    if run is None:
+        busy = blockers(root, forge=forge, queue=queue, emit=emit)
+        if busy:
+            raise MoveError(
+                "fr placement move: refused while work is in flight (R44); nothing was "
+                "written:\n  " + "\n  ".join(busy)
+            )
     path = state_path(root)
     if path.is_file():
         state = json.loads(path.read_text())

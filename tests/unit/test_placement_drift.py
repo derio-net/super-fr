@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 import typer
+from fr.artifacts import paths
 from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.registry import ARTIFACT_KINDS
 from fr.artifacts.trigger import ensure_artifacts_current
@@ -326,3 +327,75 @@ def test_migrate_branch_refuses_to_write_through_a_symlinked_directory(tmp_path:
     with pytest.raises(SettingsError, match="symlink"):
         drift.migrate_branch(ws, emit=lambda _: None)
     assert list(outside.iterdir()) == []
+
+
+# --- R46: below either root name, and on the default branch in CI -----------------------
+
+
+def _quiet_branch_with(tmp_path: Path, rel: str) -> Path:
+    root = make_repo(tmp_path)
+    _switch_to(root, QUIET)
+    git(root, "checkout", "-q", "-b", "feat/leak")
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / rel).write_text("x\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "chore(x): a file")
+    return root
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        f"{paths.OLD_ARTIFACT_ROOT}/specs/x-design.md",
+        f"{paths.ARTIFACT_ROOT}/specs/x-design.md",
+        f"{paths.ARTIFACT_ROOT}/brainstorms/x.md",
+        "docs/acceptance/evidence/x.txt",
+    ],
+)
+def test_a_quiet_branch_adding_a_file_below_any_artifact_tree_is_drift(
+    tmp_path: Path, rel: str
+) -> None:
+    root = _quiet_branch_with(tmp_path, rel)
+    found = drift.branch_drift(root)
+    assert found is not None and rel in found.files
+
+
+@pytest.mark.parametrize("rel", ["docs/triage/README.md", ".changes/feat-x.yaml"])
+def test_a_consumers_triage_or_changes_directory_is_not_fr_s_to_refuse(
+    tmp_path: Path, rel: str
+) -> None:
+    root = _quiet_branch_with(tmp_path, rel)
+    assert drift.branch_drift(root) is None
+
+
+def _quiet_main_tracking(tmp_path: Path, rel: str) -> Path:
+    root = make_repo(tmp_path)
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / rel).write_text("x\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "chore(x): tracked")
+    git(root, "push", "-q", "origin", "main")
+    _switch_to(root, QUIET)
+    git(root, "fetch", "-q", "origin")
+    return root
+
+
+def test_validate_artifacts_in_ci_fails_a_quiet_default_branch_that_tracks_an_artifact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rel = f"{paths.ARTIFACT_ROOT}/specs/x-design.md"
+    root = _quiet_main_tracking(tmp_path, rel)
+    monkeypatch.setenv("FR_REPO_ROOT", str(root))
+    result = CliRunner().invoke(app, ["validate", "artifacts"], env={"CI": "true"})
+    assert result.exit_code == 2, result.output
+    assert rel in result.output
+
+
+def test_outside_ci_a_quiet_default_branch_that_tracks_an_artifact_is_not_drift(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The base clone between the move and its removal PR: every command must still run."""
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    root = _quiet_main_tracking(tmp_path, f"{paths.ARTIFACT_ROOT}/specs/x-design.md")
+    assert drift.branch_drift(root) is None

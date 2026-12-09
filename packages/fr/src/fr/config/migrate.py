@@ -781,6 +781,51 @@ def ensure_space(
     return True
 
 
+def quiet_carries(name: str) -> bool:
+    """Whether the product's `.fr/<name>` lives on `fr-config` under quiet: an R11 file
+    (`QUIET_FILES`) or the new place of a kind that moves across spaces (R9: the workflows,
+    verifications, models, trackers, `plan-config.yaml`, `profiles.yaml`). `isolation-allow`
+    stays in the product (it moves within one checkout), and `settings.yaml` is the switch,
+    which the creation writes itself."""
+    from fnmatch import fnmatchcase
+
+    if name in QUIET_FILES:
+        return True
+    return any(m.across and fnmatchcase(name, m.new) for m in all_moved())
+
+
+def create_quiet_space(
+    writer: QuietWriter,
+    space: ConfigSpace,
+    switch: str,
+    files: dict[str, str],
+    *,
+    message: str,
+    executable: Collection[str] = (),
+) -> bool:
+    """Create `fr-config` as ONE orphan commit holding the switch *switch* and *files*
+    (names below `.fr/` -> text; *executable* names some of them), pushed plainly, and
+    whether it did (spec 2026-12-09-quiet-cutover R43a). The move's creation path: unlike
+    `ensure_space` it needs no switch on `fr` and no quiet placement yet, because the move
+    calls it at its switch step, before the branch has a rule. `profiles.yaml` and
+    `plan-config.yaml` ride in it without being `QUIET_FILES`: their own kinds stamp them.
+    False, writing nothing, when the branch exists (another host made it first, or an
+    earlier run did): its files are then compared and changed by review (R21)."""
+    from fr.settings import BranchRaceError
+
+    writer.fetch()
+    if writer.exists():
+        return False
+    tree = {space.tree_path(SETTINGS): switch}
+    tree.update({space.tree_path(name): text for name, text in files.items()})
+    try:
+        writer.create(tree, message, executable={space.tree_path(n) for n in executable})
+    except BranchRaceError:
+        writer.fetch()
+        return False
+    return True
+
+
 def move_across(
     product: Path,
     source: Path,

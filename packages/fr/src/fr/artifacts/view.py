@@ -332,6 +332,23 @@ class ArtifactView:
         with self._reading():
             return _cat(self.repo, sha, [rel]).get(rel)
 
+    @cached_property
+    def _held(self) -> frozenset[str]:
+        """Every file below a feature root at the ref's tip, keyed as the repo layout keys
+        it (`features/<id>/` dropped); empty under `repo`, whose tree is the checkout's."""
+        if not self.prefix:
+            return frozenset()
+        sha = self._commit(None)
+        with self._reading():
+            names = _ls(self.repo, sha, self.prefix)
+        return frozenset(n.removeprefix(f"{self.prefix}/").partition("/")[2] for n in names)
+
+    def holds(self, rel: str) -> bool:
+        """Whether some feature root at the ref's tip holds the repo-layout path *rel*: how a
+        reader of a moved checkout (spec 2026-12-09-quiet-cutover R43) finds a file the
+        product branch no longer has. Always False under `repo`."""
+        return rel in self._held
+
     def _default_branch(self) -> str | None:
         ref = self.ref or ""
         return ref.removeprefix("refs/remotes/").split("/", 1)[1] if "/" in ref else None

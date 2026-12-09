@@ -8,6 +8,8 @@ DRIFT check alone stays out of their way: `migrate-branch` is that check's remed
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import typer
 
 from fr.commands.common import resolve_repo_root
@@ -38,10 +40,24 @@ def move_cmd(
     from fr.placement.move import move
 
     try:
-        move(resolve_repo_root(), to, tracking=tracking, run=run, emit=typer.echo)
+        move(
+            resolve_repo_root(), to, tracking=tracking, run=run, emit=typer.echo,
+            queue=_triage_busy,
+        )  # fmt: skip
     except SettingsError as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(2) from e
+
+
+def _triage_busy(root: Path) -> list[str]:
+    """The move's queue port (spec 2026-12-09-quiet-cutover R44): this host's triage state
+    for the repo origin names. The command fills it, so `fr.placement` imports no
+    `fr.triage`."""
+    from fr.placement.move import _origin_slug
+    from fr.triage.move_blockers import busy
+
+    slug = _origin_slug(root)
+    return busy(slug) if slug is not None else []
 
 
 @placement_app.command("migrate-branch")
