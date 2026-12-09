@@ -5,3 +5,8 @@
 ### phase-split-2026-12-07-cutover-p2 · decision · ask: R43, R43a, R44, R46, what the move carries, creates and refuses
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p3 created=2026-12-09T10:04:30+00:00 -->
+### phase-split-2026-12-07-cutover-p3 · decision · ask: R54 and R55, change fragments as fr artifacts
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
