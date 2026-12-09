@@ -16,6 +16,13 @@
 # nothing else. With the removal landed, `fr run adopt <plan slug>` in a new workspace re-homes
 # the unstarted plan and its journal from `moved/<spec slug>` into its own feature root in one
 # commit on `fr`, every blob id kept.
+#
+# Then the change fragment (row change-fragments-on-fr, R54, R55), in that workspace: the gate
+# script fails a PR touching a release path with no fragment, naming `fr change add`; `fr change
+# add` writes the fragment below the feature's root on `fr` and pushes it; the gate passes for
+# that head branch; and a release computed from it (the repo's own release script, its forge
+# read faked) takes the bump from `fr`, deletes nothing, changes version files only and records
+# the `fr` commit it read in an `fr-commit:` trailer.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_placement_walk.sh"
@@ -127,8 +134,17 @@ printf '# plan-config\n' > .fr/plan-config.yaml
 printf '#!/bin/sh\nexit 0\n' > .fr/candidate-install
 chmod +x .fr/candidate-install
 echo seed > README.md
+# the version surfaces the release script moves (scripts/version_surfaces.py), at 1.0.0
+mkdir -p packages/widgets plugins/super-fr/.claude-plugin .claude-plugin packages/fr-opencode-plugin
+printf '[project]\nname = "super-fr-workspace"\nversion = "1.0.0"\n' > pyproject.toml
+printf '[project]\nname = "widgets"\nversion = "1.0.0"\n' > packages/widgets/pyproject.toml
+printf '{\n  "name": "fr-opencode-plugin",\n  "version": "1.0.0"\n}\n' > packages/fr-opencode-plugin/package.json
+printf '{\n    "name": "super-fr",\n    "version": "1.0.0"\n}\n' > plugins/super-fr/.claude-plugin/plugin.json
+printf '{\n    "plugins": [\n        {\n            "name": "super-fr",\n            "version": "1.0.0"\n        }\n    ]\n}\n' > .claude-plugin/marketplace.json
+printf 'version = 1\n\n[[package]]\nname = "widgets"\nversion = "1.0.0"\nsource = { editable = "packages/widgets" }\n\n[[package]]\nname = "super-fr-workspace"\nversion = "1.0.0"\nsource = { editable = "." }\n' > uv.lock
 git add -A && git commit -qm "feat(x): a repo on the new root" || fail "move fixture commit"
-git push -q -u origin main || fail "seed push"
+git tag -a v1.0.0 -m v1.0.0
+git push -q -u origin main v1.0.0 || fail "seed push"
 git remote set-head origin main >/dev/null
 main_tree="$(git ls-tree -r --full-tree main)"
 
@@ -195,4 +211,71 @@ refuse_grep "^$src/${ART}/plans/" "$on_fr" "the plan left moved/<spec slug>"
 expect_grep "^$src/${ART}/specs/$slug-design\.md$" "$on_fr" "the spec stayed"
 [ "$(git --git-dir="$origin" rev-parse "fr:$dst/${ART}/plans/$slug/_meta.yaml")" = "$before_meta" ] ||
   fail "the re-home changed the plan's blob"
+
+# --- the change fragment ---------------------------------------------------------------------
+scripts="$here/../../scripts"
+scen_py() { if command -v uv >/dev/null 2>&1; then uv run --no-project python "$@"; else python3 "$@"; fi; }
+mkdir -p packages/widgets/src/widgets
+echo 'print("w")' > packages/widgets/src/widgets/a.py
+git add -A && git commit -qm "feat(widgets): code that needs a release" || fail "code commit"
+# The script's `main(argv, repo)` takes the repository to judge; its default is the script's own.
+gate() {
+  GITHUB_HEAD_REF=feat/adopt scen_py -c '
+import importlib.util, sys
+from pathlib import Path
+scripts = Path(sys.argv[1]); sys.path.insert(0, str(scripts))
+spec = importlib.util.spec_from_file_location("gate", scripts / "check-change-fragment.py")
+gate = importlib.util.module_from_spec(spec); sys.modules["gate"] = gate
+spec.loader.exec_module(gate)
+raise SystemExit(gate.main(["main"], repo=Path.cwd()))
+' "$scripts" 2>&1
+}
+git fetch -q origin
+out="$(gate)"; RC=$?
+require_exit 1 "$out"
+expect_grep 'fr change add' "$out" "the gate names the fix"
+run_fr out change add --bump minor --summary "adds the widget"
+require_exit 0 "$out"
+frag="$(git --git-dir="$origin" ls-tree -r --name-only fr | grep -E '^features/feat__adopt/.*/changes/feat__adopt\.yaml$')"
+[ -n "$frag" ] || fail "the fragment is not on fr: $out"
+git --git-dir="$origin" show "fr:$frag" | grep -qx 'bump: minor' || fail "the fragment holds no bump"
+[ ! -e .changes/feat-adopt.yaml ] || fail "a fragment was written below .changes/"
+git fetch -q origin
+out="$(gate)"; RC=$?
+require_exit 0 "$out"
+expect_grep 'gate passed' "$out" "the gate passes for the head branch"
+
+# The release: a scratch clone of origin, the release script's forge read faked.
+rel="$mv_top/release"
+git clone -q "$origin" "$rel" || fail "clone for the release"
+cat > "$mv_top/release_probe.py" <<'PY'
+import importlib.util, json, subprocess, sys
+from pathlib import Path
+scripts = Path(sys.argv[1]); repo = Path(sys.argv[2])
+sys.path.insert(0, str(scripts))
+spec = importlib.util.spec_from_file_location("release_script", scripts / "release.py")
+release = importlib.util.module_from_spec(spec); sys.modules["release_script"] = release
+spec.loader.exec_module(release)
+import version_surfaces as vs
+prs = [{"number": 1, "headRefName": "feat/adopt", "title": "t", "url": "u",
+        "mergedAt": "2999-01-01T00:00:00Z", "labels": []}]
+cmds = release.Commands()
+cmds.gh_read = lambda args: subprocess.CompletedProcess(args, 0, json.dumps(prs), "")
+cmds.decide = lambda repo, facts: []
+cmds.hold_decide = lambda repo, facts: {"held": None, "warnings": []}
+cmds.bump = lambda repo, new: vs.write_version(repo, new)
+cmds.lock_check = lambda repo: None
+cmds.migrate = lambda repo: None
+staged = release.prepare(repo, None, cmds)
+assert staged is not None and staged.version == "1.1.0", staged
+PY
+(cd "$rel" && git config commit.gpgsign false && scen_py "$mv_top/release_probe.py" "$scripts" "$rel") ||
+  fail "the release did not compute from the fragment on fr"
+changed="$(git -C "$rel" show --name-status --format= HEAD)"
+refuse_grep '^[^M]' "$changed" "the release commit deleted or added a file"
+expect_grep '^M	pyproject\.toml$' "$changed" "the release commit moved the version"
+refuse_grep '(\.changes|features/|docs/)' "$changed" "the release commit touched a fragment or an artifact"
+fr_tip="$(git --git-dir="$origin" rev-parse fr)"
+expect_grep "^fr-commit: $fr_tip$" "$(git -C "$rel" log -1 --format=%B HEAD)" "the release records the fr commit it read"
+expect_grep 'adds the widget' "$(git -C "$rel" log -1 --format=%B HEAD)" "the notes are the fragment's"
 echo "ok: cutover-rehearsal"
