@@ -10,3 +10,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### phase-split-2026-12-07-cutover-p3 · decision · ask: R54 and R55, change fragments as fr artifacts
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p4 created=2026-12-09T10:04:33+00:00 -->
+### phase-split-2026-12-07-cutover-p4 · decision · ask: R21 to R23, configuration PRs by an app
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
