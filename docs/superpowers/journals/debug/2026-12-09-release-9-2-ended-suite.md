@@ -42,3 +42,6 @@ Operator decision (2026-12-09): flip, not add a job (no extra compute). ci.yml's
 
 <!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-09T20:25:13+00:00 state=open review_scope=in -->
 ### d-r4 · finding [open] (reviewer: in scope) · s1-ended.yml and test_s1_ended_workflow.py still say CI runs the open side only; the nightly now duplicates CI and no job runs unmarked tests on the open side
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-09T20:25:20+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · the new empty fr branch carries no README although epics-off-repo R15 wants one at the top of the placement branch
