@@ -72,9 +72,12 @@ rows:
       the feature's branch touched; only closing the epic changes its state.
     origin:
     - spec:2026-12-09-epics-off-repo#R10
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_closeout_leaves_epics.py#test_the_archive_moves_the_feature_and_leaves_the_epic_live
+    status: unwired
+    notes: branch_artifacts and the archive's moves leave an epic and its journal live
+      (#1957); ci once this PR's CI runs them
     verify: none
   - id: move-one-done-state
     capability: epics under quiet and stealth
