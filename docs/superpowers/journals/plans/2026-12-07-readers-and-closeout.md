@@ -1726,3 +1726,8 @@ Fixed on this branch in phase 4 (discovery p4-files-at-refuses): fr.placement.me
 ### p8-r7-resolved-2 · finding [fixed] · resolves p8-r7: under quiet, an op that changed product files gets no chore/ops code PR (R8a's last case)
 
 Fixed on this branch by the Grow phase 9: fr.ops.product_pr.carry pushes chore/ops-<slug> with only the product files and opens it as a draft code PR (R8a's last case). The operator chose fixed over filing, 2026-12-09.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved-2 created=2026-12-09T10:59:28+00:00 phase=2 state=open resolves=p2-r3 tracked_by=https://github.com/derio-net/super-fr/issues/1954 -->
+### p2-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1954] · resolves p2-r3: the ledger reads the fr branch tip under quiet, not a commit anchored to the merged PR (phase 2)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1954.
