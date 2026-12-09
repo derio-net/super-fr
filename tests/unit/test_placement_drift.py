@@ -380,15 +380,31 @@ def _quiet_main_tracking(tmp_path: Path, rel: str) -> Path:
     return root
 
 
-def test_validate_artifacts_in_ci_fails_a_quiet_default_branch_that_tracks_an_artifact(
+def test_in_ci_a_quiet_default_branch_that_still_tracks_an_artifact_is_not_drift(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p4-r8: R46's tripwire fails a PR that ADDS such a file. `main` between the
+    switch and the merge of the removal PR still tracks its artifacts, and every merge
+    there must stay green."""
+    monkeypatch.setenv("CI", "true")
+    root = _quiet_main_tracking(tmp_path, f"{paths.ARTIFACT_ROOT}/specs/x-design.md")
+    assert drift.branch_drift(root) is None
+
+
+def test_validate_artifacts_in_ci_fails_a_pr_adding_an_artifact_to_a_quiet_repo(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     rel = f"{paths.ARTIFACT_ROOT}/specs/x-design.md"
-    root = _quiet_main_tracking(tmp_path, rel)
+    root = _quiet_main_tracking(tmp_path, f"{paths.ARTIFACT_ROOT}/specs/old-design.md")
+    git(root, "checkout", "-q", "-b", "feat/leak")
+    (root / rel).write_text("x\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "chore(x): a new artifact")
     monkeypatch.setenv("FR_REPO_ROOT", str(root))
     result = CliRunner().invoke(app, ["validate", "artifacts"], env={"CI": "true"})
     assert result.exit_code == 2, result.output
     assert rel in result.output
+    assert "old-design.md" not in result.output  # main's own file is not the PR's
 
 
 def test_outside_ci_a_quiet_default_branch_that_tracks_an_artifact_is_not_drift(

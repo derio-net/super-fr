@@ -170,33 +170,6 @@ def return_copy(root: Path, names: list[str]) -> bool:
     return at_head == flat
 
 
-def default_branch_files(root: Path) -> list[str]:
-    """In CI, on the default branch itself (the branch checked out by that name, or a
-    detached HEAD at the default ref's commit): every placement-bound path it tracks (spec
-    2026-12-09-quiet-cutover R46). A branch's diff against its base is empty there, so
-    `branch_files` cannot see them. Outside CI nothing: the base clone between the move and
-    its removal PR still runs every command."""
-    from fr.artifacts.trigger import in_ci
-    from fr.placement.merged import default_ref
-
-    if not in_ci():
-        return []
-    ref, _ = default_ref(root)
-    if ref is None:
-        return []
-    name = (_git(root, "symbolic-ref", "--quiet", "--short", "HEAD") or "").strip()
-    if name:
-        if name != ref.rsplit("/", 1)[-1]:
-            return []
-    else:
-        head = _git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-        at = _git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
-        if not head or not at or head.strip() != at.strip():
-            return []
-    out = _git(root, "ls-tree", "-r", "--name-only", "--full-tree", "HEAD")
-    return sorted(n for n in (out or "").splitlines() if n and paths.placement_bound(n))
-
-
 def branch_drift(root: Path) -> Drift | None:
     """Under quiet or stealth, the branch's own tree carries fr artifacts."""
     root = Path(root)
@@ -207,9 +180,9 @@ def branch_drift(root: Path) -> Drift | None:
         return None
     if placement is None:
         return None
+    # Only what the branch adds or changes (R46's tripwire fails a PR that ADDS one, review
+    # p4-r8): the default branch's own tree between the switch and the removal PR is not.
     _, names = branch_files(root)
-    if not names and placement == paths.QUIET:
-        names = default_branch_files(root)
     if not names:
         return None
     if placement == paths.QUIET and return_copy(root, names):

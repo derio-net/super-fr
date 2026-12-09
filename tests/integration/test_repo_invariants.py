@@ -120,9 +120,11 @@ def test_own_dir_problems_holds_only_a_quiet_checkout():
 
 
 @pytest.mark.own_artifacts
-def test_a_quiet_switch_means_this_repo_tracks_nothing_below_docs_triage_or_changes():
-    """R46 for this repo's own directories: once its switch reads quiet, its checkout tracks
-    no file below `docs/triage/` or `.changes/` (the removal PR deletes both)."""
+def test_a_quiet_switch_means_this_branch_adds_nothing_below_docs_triage_or_changes():
+    """R46 for this repo's own directories: once its switch reads quiet, a branch adds no
+    file below `docs/triage/` or `.changes/` (the removal PR deletes both). A tripwire on
+    what the branch adds since it left the default branch, never on the default branch's
+    own tree (review p4-r8): `main` between the switch and the removal PR stays green."""
     import subprocess
 
     from fr.placement.quiet import read_switch
@@ -133,8 +135,15 @@ def test_a_quiet_switch_means_this_repo_tracks_nothing_below_docs_triage_or_chan
         quiet = read_switch(root) is not None
     except SettingsError:
         pytest.skip("this checkout cannot read its switch")
-    listed = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "--", *_OWN_DIRS],
+    base = subprocess.run(
+        ["git", "-C", str(root), "merge-base", "HEAD", "refs/remotes/origin/HEAD"],
+        capture_output=True, text=True,
+    ).stdout.strip()  # fmt: skip
+    if not base:
+        pytest.skip("this checkout has no default ref to diff against")
+    added = subprocess.run(
+        ["git", "-C", str(root), "diff", "--name-only", "--no-renames", "--diff-filter=A",
+         base, "HEAD", "--", *_OWN_DIRS],
         capture_output=True, text=True, check=True,
     ).stdout.split()  # fmt: skip
-    assert own_dir_problems(quiet, listed) == []
+    assert own_dir_problems(quiet, added) == []
