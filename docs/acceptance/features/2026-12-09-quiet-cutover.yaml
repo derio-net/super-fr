@@ -88,3 +88,22 @@ rows:
       (d36); the cutover plan's phase 7 extends quiet-readers.sh with the CI section
       and walks it before merge
     scenario: tests/scenarios/quiet-readers.sh
+amendments:
+  - row: artifact-root-docs-fr
+    op: set-status
+    base: 0
+    status: unwired
+    notes: 'R47 half: the artifact root is the one constant ARTIFACT_ROOT and a tripwire
+      lists every file that spells it in code; the rename itself and the migration land
+      in phases 2-3, where it becomes ci'
+    why: 'R47 half: the artifact root is the one constant ARTIFACT_ROOT and a tripwire
+      lists every file that spells it in code; the rename itself and the migration land
+      in phases 2-3, where it becomes ci'
+  - row: artifact-root-docs-fr
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_tripwire_artifact_root.py#test_no_file_spells_the_artifact_root
+    why: 'R47 half: the artifact root is the one constant ARTIFACT_ROOT and a tripwire
+      lists every file that spells it in code; the rename itself and the migration land
+      in phases 2-3, where it becomes ci'
