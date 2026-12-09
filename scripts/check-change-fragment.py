@@ -18,6 +18,11 @@ version edit):
    under `packages/*/src` whose lower bound is newer than the base version must
    equal `base + the highest bump of the added fragments`.
 
+Under a quiet repo (spec 2026-12-09-quiet-cutover R54; the switch on `origin/fr-config`) the
+fragment is not in the diff: it is the `change-fragment` artifact in the PR head branch's
+feature root on `origin/fr`, named by `GITHUB_HEAD_REF`. Rule 1 then asks that file, and rule 3
+predicts from it. A quiet repo whose `origin/fr` is not fetched is exit 2, naming the fetch.
+
 Stdlib only, so it runs under `uv run --no-project` (CI's interpreter).
 """
 
@@ -143,6 +148,93 @@ def fragment_slug(repo: Path) -> str:
     return branch.replace("/", "-")
 
 
+class GateEnvError(Exception):
+    """The checkout cannot answer the gate's question (exit 2, not a PR failure)."""
+
+
+FR_REF = "refs/remotes/origin/fr"
+SWITCH_REF = "refs/remotes/origin/fr-config"
+
+
+def names_quiet(text: str) -> bool:
+    """Whether a switch file (`.fr/settings.yaml`) names `placement: quiet` on a live line,
+    as `fr.placement.quiet.parse_switch_text` reads it (pinned by a shared table test)."""
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        match = re.match(r"^placement:\s*([A-Za-z]+)\s*(#.*)?$", line)
+        if match:
+            return match.group(1) == "quiet"
+    return False
+
+
+def is_quiet(repo: Path) -> bool:
+    """The repo's placement is quiet: `origin/fr-config:.fr/settings.yaml` says so."""
+    text = _show(repo, SWITCH_REF, ".fr/settings.yaml")
+    return text is not None and names_quiet(text)
+
+
+def head_branch(repo: Path) -> str | None:
+    branch = os.environ.get("GITHUB_HEAD_REF") or ""
+    if not branch:
+        branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    return None if not branch or branch == "HEAD" else branch
+
+
+def read_feature_fragment(repo: Path) -> tuple[str, changes.Fragment | None, str | None]:
+    """`(head branch, its fragment on origin/fr or None, why invalid or None)`; raises
+    `GateEnvError` when the head branch or `origin/fr` cannot be read."""
+    branch = head_branch(repo)
+    if branch is None:
+        raise GateEnvError(
+            "the PR's head branch is unknown (HEAD is detached and GITHUB_HEAD_REF is unset)"
+        )
+    if (
+        subprocess.run(
+            ["git", "rev-parse", "--verify", "-q", f"{FR_REF}^{{commit}}"],
+            cwd=repo,
+            capture_output=True,
+        ).returncode
+        != 0
+    ):
+        raise GateEnvError(
+            f"this repo is quiet but origin/fr is not fetched; run `git fetch origin fr` "
+            f"(`fetch-depth: 0` in CI) to read the fragment of {branch}"
+        )
+    try:
+        rel = changes.fr_fragment_path(branch)
+    except changes.FragmentError as exc:
+        return branch, None, str(exc)
+    text = _show(repo, FR_REF, rel)
+    if text is None:
+        return branch, None, None
+    try:
+        bump, summary = changes.parse_fr_text(text, f"origin/fr:{rel}")
+    except changes.FragmentError as exc:
+        return branch, None, str(exc)
+    return branch, changes.Fragment(Path(rel), bump, summary), None
+
+
+def check_quiet_fragment(
+    diff: Diff, found: tuple[str, changes.Fragment | None, str | None]
+) -> tuple[list[str], list[changes.Fragment]]:
+    """Rule 1 under quiet: a bump-required path needs the head branch's fragment on `fr`."""
+    branch, fragment, invalid = found
+    required = [p for p in diff.status if requires_bump(p)]
+    if invalid is not None:
+        return [f"invalid fragment — {invalid}"], []
+    if required and fragment is None:
+        lines = [
+            "user-observable changes need a change fragment in the feature's root on `fr`.",
+            f'  fix: run `fr change add --bump patch --summary "<one line>" --branch {branch}` '
+            "(minor or major if warranted; the branch may be omitted in its own workspace)",
+            "  paths requiring a release:",
+            *(f"    - {p}" for p in required),
+        ]
+        return ["\n".join(lines)], []
+    return [], [fragment] if fragment is not None else []
+
+
 def check_fragments(diff: Diff) -> tuple[list[str], list[changes.Fragment]]:
     """Rule 1. Returns (errors, the valid fragments this diff adds)."""
     errors: list[str] = []
@@ -225,7 +317,10 @@ def check(repo: Path, base_ref: str) -> list[str]:
     """Every gate failure for `<base_ref>...HEAD` in `repo`; empty means pass."""
     repo = Path(repo)
     diff = read_diff(repo, base_ref)
-    errors, added = check_fragments(diff)
+    if is_quiet(repo):
+        errors, added = check_quiet_fragment(diff, read_feature_fragment(repo))
+    else:
+        errors, added = check_fragments(diff)
     base_surfaces = surfaces_at(repo, diff.base)
     errors += check_versions(base_surfaces, surfaces_at(repo, "HEAD"))
     base = base_version(base_surfaces)
@@ -242,7 +337,11 @@ def main(argv: list[str] | None = None, repo: Path | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    errors = check(repo or REPO, args[0])
+    try:
+        errors = check(repo or REPO, args[0])
+    except GateEnvError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     if not errors:
         print("ok — change-fragment gate passed")
         return 0

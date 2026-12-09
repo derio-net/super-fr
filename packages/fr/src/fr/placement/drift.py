@@ -373,12 +373,16 @@ def _into_outside(
     remote = _remote(root)
     fragments = _branch_fragments(root, base, branch) if base is not None else []
     if fragments:  # R54: the fragment is the feature's `change-fragment` artifact now
+        from fr.artifacts.atomic import write_text_atomic
         from fr.artifacts.paths import artifact_root as _froot
         from fr.change import model as change_model
+        from fr.change.write import inside as contained
 
-        target = paths.below(_froot(root), "change") / f"{paths.checked_feature_id(branch)}.yaml"
+        froot = _froot(root)
+        target = paths.below(froot, "change") / f"{paths.checked_feature_id(branch)}.yaml"
+        contained(froot, target)  # no link may carry the write out of the root
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(change_model.dump(fragments[0][1]))
+        write_text_atomic(target, change_model.dump(fragments[0][1]))
         outcome = commit_paths(
             root, [target], f"chore(fr): migrate {branch}'s change fragment to placement {current}"
         )

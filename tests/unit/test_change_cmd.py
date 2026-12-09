@@ -128,3 +128,84 @@ def test_repo_placement_writes_the_changes_file_an_author_writes_today(
     assert "replaced" in again.output
     assert (root / ".changes" / "feat-a-b.yaml").read_text() == "bump: minor\nsummary: now more\n"
     assert git(root, "log", "-1", "--format=%s").strip() == "seed"  # no commit made
+
+
+# --- containment: no write follows a link out of the root (p5-sec-1, p5-sec-2) ------------
+
+
+def _plant_link_dir(frwt: Path, outside: Path, fid: str) -> None:
+    froot = frwt / "features" / fid
+    froot.mkdir(parents=True, exist_ok=True)
+    (froot / "docs").mkdir(exist_ok=True)
+    (froot / "docs" / "fr").symlink_to(outside, target_is_directory=True)
+
+
+def test_quiet_refuses_a_symlinked_change_directory(
+    quiet_repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    _plant_link_dir(quiet.worktree_path(quiet_repo), outside, "feat__a")
+    res = _add(quiet_repo, monkeypatch, "--bump", "patch", "--summary", "x")
+    assert res.exit_code == 2, res.output
+    assert list(outside.iterdir()) == []
+
+
+def test_quiet_refuses_a_symlinked_target_file(
+    quiet_repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep\n")
+    d = quiet.worktree_path(quiet_repo) / "features" / "feat__a" / REL
+    d.mkdir(parents=True)
+    (d / "feat__a.yaml").symlink_to(victim)
+    res = _add(quiet_repo, monkeypatch, "--bump", "patch", "--summary", "x")
+    assert res.exit_code == 2, res.output
+    assert victim.read_text() == "keep\n"
+
+
+def test_migrate_branch_refuses_a_symlinked_change_directory(tmp_path: Path) -> None:
+    from tests.unit.test_placement_drift import _drifted_with_changes_fragment, drift
+
+    root, ws = _drifted_with_changes_fragment(tmp_path, "bump: minor\nsummary: x\n")
+    quiet.ensure_worktree(ws)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    _plant_link_dir(quiet.worktree_path(ws), outside, "feat__live")
+    with pytest.raises(Exception, match="symlink|leaves"):
+        drift.migrate_branch(ws, emit=lambda _: None)
+    assert list(outside.iterdir()) == []
+
+
+def test_migrate_branch_refuses_a_symlinked_target_file(tmp_path: Path) -> None:
+    from tests.unit.test_placement_drift import _drifted_with_changes_fragment, drift
+
+    root, ws = _drifted_with_changes_fragment(tmp_path, "bump: minor\nsummary: x\n")
+    quiet.ensure_worktree(ws)
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep\n")
+    d = quiet.worktree_path(ws) / "features" / "feat__live" / REL
+    d.mkdir(parents=True)
+    (d / "feat__live.yaml").symlink_to(victim)
+    with pytest.raises(Exception, match="symlink|leaves"):
+        drift.migrate_branch(ws, emit=lambda _: None)
+    assert victim.read_text() == "keep\n"
+
+
+def test_stealth_target_is_checked_before_any_write(tmp_path: Path) -> None:
+    """The stealth writer takes the same containment check (p5-sec-1)."""
+    from fr.artifacts.paths import ArtifactSpace
+    from fr.change import write
+    from fr.settings import SettingsError
+
+    root = tmp_path / "space"
+    outside = tmp_path / "outside"
+    root.mkdir()
+    outside.mkdir()
+    _plant_link_dir(root, outside, "feat__a")
+    space = ArtifactSpace("stealth", root, "feat__a")
+    from fr.change import model
+
+    with pytest.raises(SettingsError, match="symlink|leaves|plain"):
+        write._stealth(root, space, "feat__a", model.dump(model.Fragment("patch", "x")))
+    assert list(outside.iterdir()) == []

@@ -34,11 +34,28 @@ def changes_slug(branch: str) -> str:
     return branch.replace("/", "-")
 
 
-def _inside(base: Path, target: Path) -> Path:
-    base_r = base.resolve()
-    if not target.resolve().is_relative_to(base_r) or target.is_symlink():
-        raise SettingsError(f"{COMMAND}: {target} is not a plain file below {base}")
-    return target
+def inside(base: Path, target: Path) -> Path:
+    """*target*, refused unless it lies below *base* with no component from *base* down a
+    symlink (lstat) and resolving below *base*: the check every fragment write takes before
+    it creates a directory or a file, so no write follows a link out of the root."""
+    base = Path(base)
+    try:
+        parts = Path(target).relative_to(base).parts
+    except ValueError:
+        raise SettingsError(f"{COMMAND}: {target} is not below {base}") from None
+    walk = base
+    for part in parts:
+        walk = walk / part
+        if walk.is_symlink():
+            raise SettingsError(
+                f"{COMMAND}: refused: {walk} is a symlink; fr writes nothing through a link"
+            )
+    if not Path(target).resolve().is_relative_to(base.resolve()):
+        raise SettingsError(f"{COMMAND}: refused: {target} leaves {base}")
+    return Path(target)
+
+
+_inside = inside
 
 
 def _head(root: Path) -> str:
@@ -113,13 +130,14 @@ def _quiet(root: Path, space: paths.ArtifactSpace, branch: str, fid: str, text: 
         remote = remote_of(root)
     except PushRefusedError as e:
         raise SettingsError(f"{COMMAND}: {e}") from e
+    _inside(frwt, target)
     with quiet.fr_worktree_lock(frwt):
         replaced = target.is_file()
         changed = not replaced or target.read_text() != text
         committed = False
         if changed:
-            target.parent.mkdir(parents=True, exist_ok=True)
             _inside(frwt, target)
+            target.parent.mkdir(parents=True, exist_ok=True)
             write_text_atomic(target, text)
             for args in (("add", "--", where),
                          ("commit", "-q", "--no-verify", "-m",
@@ -143,6 +161,7 @@ def _stealth(root: Path, space: paths.ArtifactSpace, fid: str, text: str) -> Wri
     from fr.artifacts.commit import commit_paths
 
     target = paths.feature_root(space) / paths.KIND_DIRS["change"] / f"{fid}.yaml"
+    _inside(space.root, target)  # before the read, the mkdir and the write
     replaced = target.is_file()
     changed = not replaced or target.read_text() != text
     committed = False
