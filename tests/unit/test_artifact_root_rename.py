@@ -177,22 +177,31 @@ def test_the_rename_moves_every_file_and_changes_no_byte(tmp_path: Path) -> None
     assert run_migrations(root, dry_run=False).applied == ()
 
 
-def test_the_cli_renames_the_root_and_names_both_roots_to_commit(
+def test_the_cli_renames_the_root_and_its_commit_hint_stages_only_the_migration(
     tmp_path: Path, monkeypatch
 ) -> None:
+    """Review p2-r6: the printed `git add` stages exactly the migration's own paths, never
+    an operator's unrelated file below either root, and it is copy-pasteable as printed."""
+    import subprocess
+
     from fr.cli import app
     from typer.testing import CliRunner
 
     root = _old_repo(tmp_path)
+    _write(root, f"{paths.ARTIFACT_ROOT}/notes.md", "an operator's own file\n")
     monkeypatch.chdir(root)
     monkeypatch.setenv("FR_REPO_ROOT", str(root))
     result = CliRunner().invoke(app, ["migrate", "artifacts", "--yes"])
     assert result.exit_code == 0, result.output
     flat = " ".join(result.output.split())
     assert f"{paths.OLD_ARTIFACT_ROOT} -> {paths.ARTIFACT_ROOT}" in flat
-    assert f"git add -- {paths.OLD_ARTIFACT_ROOT} {paths.ARTIFACT_ROOT}" in flat
-    git(root, "add", "--", paths.OLD_ARTIFACT_ROOT, paths.ARTIFACT_ROOT)
-    assert git(root, "status", "--porcelain").count("R  ") == len(_OLD_TREE)
+    lines = result.output.splitlines()
+    add = next(line.strip() for line in lines if line.strip().startswith("git "))
+    assert " add " in add, add
+    subprocess.run(["sh", "-c", add], cwd=root, check=True)
+    status = git(root, "status", "--porcelain").splitlines()
+    assert sum(line.startswith("R  ") for line in status) == len(_OLD_TREE), status
+    assert f"?? {paths.ARTIFACT_ROOT}/notes.md" in status, status
 
 
 def test_both_roots_present_moves_what_is_left_below_the_old_one(tmp_path: Path) -> None:

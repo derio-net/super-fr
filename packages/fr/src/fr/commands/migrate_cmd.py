@@ -283,7 +283,7 @@ def artifacts_cmd(
             # contexts the automatic gate refuses — on `main`, on a detached
             # HEAD, in a pod — precisely because the operator asked; the
             # corollary is that they, not fr, decide when it lands in history.
-            inside, outside = _commit_paths(_collapsed(report.changed_paths, renamed), repo_root)
+            inside, outside = _commit_paths(report.changed_paths, repo_root)
             if outside:
                 # Under quiet and stealth a moved file's destination is the configuration
                 # checkout, which fr already committed and pushed (S1 R10).
@@ -291,7 +291,7 @@ def artifacts_cmd(
                     "Already committed and pushed to the configuration branch: " + " ".join(outside)
                 )
             typer.echo("Commit them yourself when you are ready:")
-            typer.echo(f"  git add -- {' '.join(shlex.quote(r) for r in inside)}")
+            typer.echo(f"  {_add_command(inside, repo_root, many=bool(renamed))}")
             typer.echo(
                 f"  git commit -m {shlex.quote(_migrate_subject(repo_root))}"
                 f" -m {shlex.quote(f'{FR_COMMIT_TRAILER}: migrate')}"
@@ -434,15 +434,28 @@ def _root_renames(report: Any) -> list[tuple[Path, Path, int]]:
     return summary(report.applied)
 
 
-def _collapsed(paths: Iterable[Path], renamed: list[tuple[Path, Path, int]]) -> list[Path]:
-    """*paths* with every path below a renamed root replaced by that root, once: `git add`
-    of the old root's directory stages its removals."""
-    roots = [r for old, new, _ in renamed for r in (old, new)]
-    out: dict[Path, None] = {}
-    for path in paths:
-        hit = next((r for r in roots if Path(path).is_relative_to(r)), None)
-        out[hit if hit is not None else Path(path)] = None
-    return list(out)
+def _add_command(inside: list[str], repo_root: Path, *, many: bool) -> str:
+    """The `git add` that stages exactly *inside* (repo-relative), and nothing else. A root
+    rename moves thousands of files, so their list goes to a pathspec file in the git
+    directory and the command reads it (review p2-r6): naming a whole root instead would
+    sweep an operator's unrelated file below it into the commit."""
+    if many:
+        import subprocess
+
+        done = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "--git-path", "fr-migrate.pathspec"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if done.returncode == 0 and done.stdout.strip():
+            spec = (Path(repo_root) / done.stdout.strip()).resolve()
+            spec.write_bytes(b"".join(r.encode() + b"\0" for r in inside))
+            return (
+                "git --literal-pathspecs add --pathspec-file-nul "
+                f"--pathspec-from-file={shlex.quote(str(spec))}"
+            )
+    return f"git add -- {' '.join(shlex.quote(r) for r in inside)}"
 
 
 def _commit_paths(paths: Iterable[Path], repo_root: Path) -> tuple[list[str], list[str]]:
