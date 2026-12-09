@@ -10,3 +10,8 @@ Reported on fr 9.1.0 (OpenCode host): --evidence reviewer=<child> refused althou
 ### cb0726fe0f60 · ruled-out · Not the fr-opencode-plugin, not a new tool name, not the timestamps
 
 The subagent part keeps name 'subagent' and state.metadata.sessionID, exactly what dispatch_child reads. Message time_updated is >= every part's time_updated (0/133 exceed), so the MESSAGES_OF_SINCE / ACTIVE_SINCE filters stay correct. No message holds both inline content and parts (0).
+
+<!-- fr:journal kind=root-cause scope=debug id=4eb6850c4a05 created=2026-12-09T15:48:47+00:00 -->
+### 4eb6850c4a05 · root-cause · OpenCode moved message items from session_message.data.content to the session_part table; fr's store adapter reads only the former
+
+session_part(message_id, session_id, ordinal, type, call_id, time_created, time_updated, data): one row per item, data the same {type, id, name, state, time} object the content list used to hold, ordered by ordinal. Older messages keep inline content and have no parts. fr.run.opencode_store.StoredMessage.content reads data.content only, so tool_items/final_text see nothing for current messages — the shared reader behind every OpenCode gate (dispatches, question rounds, reads, shell windows, returned findings) and the usage reader.
