@@ -155,3 +155,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d31 · decision · the move's removal commit deletes the artifact trees and the product copies of the carried .fr files, and the reverse move restores both (q2-7)
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-move-removes-config-copies, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d32 created=2026-12-09T09:19:37+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-adopt-moved-plan -->
+### d32 · decision · fr run adopt takes an unstarted plan from a moved/<spec> feature root by moving it into the caller's feature root in one commit on fr (q2-2)
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-adopt-moved-plan, when the spec was split into this epic.
