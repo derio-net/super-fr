@@ -90,3 +90,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### phase-split-2026-12-07-cutover-p1 · decision · risk-first: the codemod lands while the constant's value is unchanged, so the flip of phase 2 is a small reviewable diff
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p3-2 created=2026-12-09T10:06:28+00:00 -->
+### phase-split-2026-12-07-cutover-p3-2 · decision · review-size: prose, mirrors, the agents hop and the scenario are split from the flip and its migration
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
