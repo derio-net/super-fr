@@ -246,3 +246,51 @@ amendments:
     ref: super-fr:tests/unit/test_release_script.py#test_quiet_the_release_reads_the_fragments_of_the_merged_prs_and_deletes_none
     why: fr change add, the gate, the PR-body note and the release by placement are
       unit-tested; the cutover rehearsal scenario walks them end to end
+  - row: cutover-live
+    op: set-status
+    base: 3
+    status: walk-owed
+    notes: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a PR adding
+      an artifact to a quiet repo; this repo''s invariant refuses a branch adding below
+      docs/triage or .changes once quiet); review p4-r8 made both PR-only (R46); the
+      live proof is Test Plan step 1, recorded by op land-removal'
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a PR adding
+      an artifact to a quiet repo; this repo''s invariant refuses a branch adding below
+      docs/triage or .changes once quiet); review p4-r8 made both PR-only (R46); the
+      live proof is Test Plan step 1, recorded by op land-removal'
+  - row: cutover-live
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_placement_drift.py#test_validate_artifacts_in_ci_fails_a_pr_adding_an_artifact_to_a_quiet_repo
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a PR adding
+      an artifact to a quiet repo; this repo''s invariant refuses a branch adding below
+      docs/triage or .changes once quiet); review p4-r8 made both PR-only (R46); the
+      live proof is Test Plan step 1, recorded by op land-removal'
+  - row: cutover-live
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/integration/test_repo_invariants.py#test_a_quiet_switch_means_this_branch_adds_nothing_below_docs_triage_or_changes
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a PR adding
+      an artifact to a quiet repo; this repo''s invariant refuses a branch adding below
+      docs/triage or .changes once quiet); review p4-r8 made both PR-only (R46); the
+      live proof is Test Plan step 1, recorded by op land-removal'
+  - row: cutover-live
+    op: drop-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_placement_drift.py#test_validate_artifacts_in_ci_fails_a_quiet_default_branch_that_tracks_an_artifact
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a PR adding
+      an artifact to a quiet repo; this repo''s invariant refuses a branch adding below
+      docs/triage or .changes once quiet); review p4-r8 made both PR-only (R46); the
+      live proof is Test Plan step 1, recorded by op land-removal'
+  - row: cutover-live
+    op: drop-level
+    base: 7
+    level: unit
+    ref: super-fr:tests/integration/test_repo_invariants.py#test_a_quiet_switch_means_this_repo_tracks_nothing_below_docs_triage_or_changes
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a PR adding
+      an artifact to a quiet repo; this repo''s invariant refuses a branch adding below
+      docs/triage or .changes once quiet); review p4-r8 made both PR-only (R46); the
+      live proof is Test Plan step 1, recorded by op land-removal'
