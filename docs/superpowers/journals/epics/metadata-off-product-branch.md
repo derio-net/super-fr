@@ -170,3 +170,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d34 · decision · a train's push needs no bypass actor
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-r35e-observed, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d35 created=2026-12-09T09:19:44+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-four-runs -->
+### d35 · decision · one spec, four plans, four runs in order
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-four-runs, when the spec was split into this epic.
