@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import isolation_cmd
 from fr.isolation.runner import subprocess_runner
@@ -121,7 +122,7 @@ def test_a_dirty_run_survives_a_forced_down_and_comes_back_with_up(tmp_path: Pat
     state = load_state(repo, BRANCH)
     assert state is not None
     wt = Path(state.worktree)
-    assert _git(wt, "status", "--porcelain", "--", "docs/superpowers/runs") == ""
+    assert _git(wt, "status", "--porcelain", "--", f"{ARTIFACT_ROOT}/runs") == ""
 
     # 2. advance from the worktree: `one` runs and the cursor moves to `two`,
     #    whose operator gate stops the chain there (spec 2026-09-29 §B, R5).

@@ -12,6 +12,7 @@ import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import triage_batch_cmd as cmd
 from fr.run.model import RunState, current_run_schema_version, dump_run_state
@@ -126,7 +127,7 @@ git(
     "fixture",
 )
 git("checkout", "-b", "feat/fixture")
-runs = Path("docs/superpowers/runs")
+runs = Path(f"{ARTIFACT_ROOT}/runs")
 runs.mkdir(parents=True)
 cursor = runs / "fixture.yaml"
 cursor.write_text(

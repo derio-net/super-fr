@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ghclient import UnsupportedBatchOps
 from fr.triage.model import QueueEntryRef, QueueLandEvent
 from fr.triage.queue_exec import (
@@ -54,7 +55,7 @@ def test_another_entry_lands_in_the_same_push_and_is_recorded_by_its_kind(
     recorded as `{pr, kind}`; the forge's merge API is never called under `land: push`."""
     w = world(tmp_path)
     w.pr(1, {"b.txt": "bravo\n"}, title="Add bravo")
-    w.pr(2, {"docs/superpowers/implemented/plans/p.md": "archived\n"}, title="chore: archive p")
+    w.pr(2, {f"{ARTIFACT_ROOT}/implemented/plans/p.md": "archived\n"}, title="chore: archive p")
     w.fetch()
     other = replace(w.entry(2), key=f"{kind}#2", ref=QueueEntryRef(pr=2, kind=kind))  # type: ignore[arg-type]
     built = build(w.checkout, w.main(), [w.entry(1), other], "merge", None,  # type: ignore[arg-type]
@@ -70,10 +71,10 @@ def test_another_entry_lands_in_the_same_push_and_is_recorded_by_its_kind(
     assert [forge_.pr_view("r", n)["state"] for n in (1, 2)] == ["MERGED", "MERGED"]
     assert forge_.merges == []
     assert (
-        w.clone / "docs/superpowers/implemented/plans/p.md"
+        w.clone / f"{ARTIFACT_ROOT}/implemented/plans/p.md"
     ).exists() is False  # not yet fetched
     w.fetch()
-    assert "archived" in git(w.clone, "show", "origin/main:docs/superpowers/implemented/plans/p.md")
+    assert "archived" in git(w.clone, "show", f"origin/main:{ARTIFACT_ROOT}/implemented/plans/p.md")
 
 
 def test_one_atomic_push_moves_main_to_the_tip_and_leaves_each_head(tmp_path: Path) -> None:

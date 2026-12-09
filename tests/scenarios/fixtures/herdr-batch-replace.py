@@ -13,6 +13,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr_herdr import opencode
 from fr_herdr.runner import agent_name
 
@@ -123,7 +124,7 @@ def scenario():
         "fixture",
     )
     git("checkout", "-b", "feat/scenario")
-    runs = Path("docs/superpowers/runs")
+    runs = Path(f"{ARTIFACT_ROOT}/runs")
     runs.mkdir(parents=True)
     (runs / "scenario.yaml").write_text(
         "run: scenario\nbranch: feat/scenario\nsteps:\n  deliver: {state: done}\n"

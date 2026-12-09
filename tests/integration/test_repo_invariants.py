@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 
 def test_v2_plan_cross_repo_fixture_exists():
@@ -66,7 +67,7 @@ def test_v2_bridge_rebuild_spec_has_architectural_ownership_section():
     copy this one as a template.)
     """
     spec = Path(
-        "docs/superpowers/implemented/specs/2026-05-17-v2-bridge-rebuild-design.md"
+        f"{ARTIFACT_ROOT}/implemented/specs/2026-05-17-v2-bridge-rebuild-design.md"
     ).read_text()
     # Heading present (case-insensitive on "ownership" because the section
     # header in the spec is "## Architectural ownership ...").

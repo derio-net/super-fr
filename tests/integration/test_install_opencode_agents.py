@@ -27,6 +27,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 from tests.integration.test_install_sh import (  # noqa: F401  (fake_home is a fixture)
     REPO_ROOT,
@@ -344,7 +345,7 @@ def test_an_unbound_tier_inherits_rather_than_pinning_an_empty_model(
 _GATE_REFUSAL = (
     "fr: stale artifacts in this repository, and fr will not migrate them here:",
     "because a plan names a ceiling this fr is past (detached checkout).",
-    "detail: docs/superpowers/plans/x/_meta.yaml fr_version '>=9.0.0,<9.1.0'",
+    f"detail: {ARTIFACT_ROOT}/plans/x/_meta.yaml fr_version '>=9.0.0,<9.1.0'",
     "carry it:  fr isolation up --branch <branch>",
     "preview:   fr migrate artifacts",
     "apply:     fr migrate artifacts --yes",

@@ -50,9 +50,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 MARKER = "reads_records"
-TREES = ("docs/superpowers", "docs/acceptance")
+TREES = (ARTIFACT_ROOT, "docs/acceptance")
 _EVENTS = frozenset({"open", "os.listdir", "os.scandir"})
 # The fast path (lens l-tests-r5): a path whose text names neither tree's last part is no
 # record unless a symlink or the working directory hides it, a stated limit.
@@ -141,7 +142,7 @@ def _audit(event: str, args: tuple[Any, ...]) -> None:
 
 def _message(path: str, who: str) -> str:
     return (
-        f"{who} read {path}, under this checkout's docs/superpowers/ or docs/acceptance/, "
+        f"{who} read {path}, under this checkout's {ARTIFACT_ROOT}/ or docs/acceptance/, "
         f"without the `{MARKER}` marker: add @pytest.mark.{MARKER} to the test, its class or "
         "its module (spec 2026-11-29-run-state-ci-cost R19, R20)"
     )
