@@ -224,3 +224,25 @@ amendments:
       and refuses while the queue or a close-out is busy. The move is one-way.
     why: the move is one-way (operator decision d-no-reverse-move, epic D24/D31); the
       plan already dropped the reverse move
+  - row: change-fragments-on-fr
+    op: set-status
+    base: 0
+    status: ci
+    notes: fr change add, the gate, the PR-body note and the release by placement are
+      unit-tested; the cutover rehearsal scenario walks them end to end
+    why: fr change add, the gate, the PR-body note and the release by placement are
+      unit-tested; the cutover rehearsal scenario walks them end to end
+  - row: change-fragments-on-fr
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_change_cmd.py#test_quiet_writes_commits_and_pushes_the_fragment_in_the_feature_root
+    why: fr change add, the gate, the PR-body note and the release by placement are
+      unit-tested; the cutover rehearsal scenario walks them end to end
+  - row: change-fragments-on-fr
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_release_script.py#test_quiet_the_release_reads_the_fragments_of_the_merged_prs_and_deletes_none
+    why: fr change add, the gate, the PR-body note and the release by placement are
+      unit-tested; the cutover rehearsal scenario walks them end to end
