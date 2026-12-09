@@ -506,10 +506,10 @@ def ensure_artifacts_current(
             and not _asks_for_help(tokens)
         ):
             try:
-                where = gate_root()
+                reader_root = gate_root()
             except Exception, SystemExit:
                 return  # no repository to read: the command says so itself
-            refuse_only_old_root(where, invoked_subcommand, emit)
+            refuse_only_old_root(reader_root, invoked_subcommand, emit)
         return
 
     root = gate_root()
