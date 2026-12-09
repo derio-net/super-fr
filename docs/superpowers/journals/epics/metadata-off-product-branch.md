@@ -100,3 +100,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d20 · decision · a driver that needs no operator host is its own issue, derio-net/super-fr#1937
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-driver-off-host-deferred, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d21 created=2026-12-09T09:19:12+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-devops-gate-split -->
+### d21 · decision · the devops gate becomes two gates, devops-pre and devops-post; the post-merge gate is owed and never stops the queue
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-devops-gate-split, when the spec was split into this epic.
