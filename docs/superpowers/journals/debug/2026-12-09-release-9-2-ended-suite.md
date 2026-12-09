@@ -33,3 +33,6 @@ Operator decision (2026-12-09): flip, not add a job (no extra compute). ci.yml's
 
 <!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-09T20:24:57+00:00 state=open review_scope=in -->
 ### d-r1 · finding [open] (reviewer: in scope) · _publish now holds quiet's git push but fr.git_policy.sites.WRITE_SITES still declares only write_branch_file: test_tripwire_product_push fails on both sides
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-09T20:25:02+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · three scenarios still fail under --fr-ended (verification-strategy-resolution writes docs/superpowers/verifications; placement-stealth and placement-move-and-drift assert the old settings copy), so CI with --fr-ended and the release stay red
