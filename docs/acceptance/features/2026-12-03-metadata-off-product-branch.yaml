@@ -332,22 +332,6 @@ rows:
     levels: {}
     status: not-implemented
     notes: born with the spec amendment of 2026-12-07
-  - id: ops-post-owed
-    capability: merge queue
-    acceptance: 'Operations to run after a merge are owed work: the queue keeps landing
-      while they are open, and the close-out and the final wait for them. They are run
-      in the order their changes landed, with a recorded skip as the way past one that
-      cannot be run, and work that states a dependency on such a change waits until
-      they are done.'
-    origin:
-    - spec:2026-12-03-metadata-off-product-branch#R29d
-    - spec:2026-12-03-metadata-off-product-branch#R29e
-    - spec:2026-12-03-metadata-off-product-branch#R29g
-    levels: {}
-    status: not-implemented
-    notes: walked before merge by tests/scenarios/ops-gate-split.sh on the installed
-      candidate
-    scenario: tests/scenarios/ops-gate-split.sh
   - id: release-without-hold
     capability: release
     acceptance: 'At most one release is cut per landed train, by one rule: a final when
