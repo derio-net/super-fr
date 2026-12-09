@@ -75,3 +75,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### phase-split-2026-12-07-gates-and-queue-p2-1 · decision · review-size: the migrations, skills and mirrors are split from the vocabulary change of phase 1
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p3-1 created=2026-12-09T10:05:31+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p3-1 · decision · ask: R29c to R29g, each gate as a unit, landing order, no barrier
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
