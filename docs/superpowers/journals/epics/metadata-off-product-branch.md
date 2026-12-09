@@ -40,3 +40,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d8 · decision · a batch of a later wave is dispatched as soon as a session slot is free
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-dispatch-ahead, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d9 created=2026-12-09T09:18:44+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-docs-fr -->
+### d9 · decision · docs/superpowers/ is renamed docs/fr/ in the same move; docs/acceptance/ keeps its name
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-docs-fr, when the spec was split into this epic.
