@@ -60,3 +60,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d12 · decision · a release that can be a final is cut as a final; supersedes d-no-final-per-merge
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-final-when-possible, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d13 created=2026-12-09T09:18:53+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-ready-first -->
+### d13 · decision · a late gated batch of a lower wave does not hold a ready gated PR of a higher wave; supersedes d-final-per-wave
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-ready-first, when the spec was split into this epic.
