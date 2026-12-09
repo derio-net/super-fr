@@ -135,3 +135,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d27 · decision · after the clean-up, queue.release: workflow is refused, not read as none
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-release-workflow-refused, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d28 created=2026-12-09T09:19:28+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-row-level-gates -->
+### d28 · decision · the gate sits on the four live rows, not on the whole run
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-row-level-gates, when the spec was split into this epic.
