@@ -148,7 +148,15 @@ def repo_with_artifacts(tmp_path: Path) -> Path:
             ),
         },
     )
-    _merge(root, "chore/config", CONFIG_FILES)
+    _merge(
+        root,
+        "chore/config",
+        {
+            **CONFIG_FILES,
+            ".fr/settings.yaml": PRODUCT_SETTINGS,
+            ".fr/isolation-allow": "data/**\n",  # stays: the edit gate reads the product's
+        },
+    )
     tick()
     git(root, "checkout", "-q", "-b", "chore/exec")
     (root / ".fr/candidate-install").chmod(0o755)
@@ -173,6 +181,17 @@ CONFIG_FILES: dict[str, str] = {
     ".fr/profiles.yaml": "# profiles\n",
 }
 """Every `.fr/` file of the product the move carries to `fr-config` (R43a)."""
+PRODUCT_SETTINGS = (
+    "## the product's settings, with keys at no default (review p4-r1)\n"
+    "schema: 2\n"
+    "placement: repo\n"
+    "forge:\n"
+    "  pr_body: minimal\n"
+    "triage:\n"
+    "  state_repo: example/widgets-state\n"
+)
+"""The product's `.fr/settings.yaml`: the move carries it to `fr-config` as the switch, every
+key kept and the placement switched to quiet (R43a, review p4-r1)."""
 EVIDENCE = "docs/acceptance/evidence/e.txt"
 DEBUG_ARCHIVED = f"{KIND_DIRS['journal-archived-debug']}/x.md"
 GAMMA_FILES: dict[str, str] = {
@@ -681,7 +700,8 @@ def test_the_move_creates_fr_config_in_one_orphan_commit_holding_every_configura
     assert git(origin, "rev-list", "--parents", "-1", "fr-config").split() == commits  # orphan
     config = _tree(origin, "fr-config")
     assert set(config) == {".fr/settings.yaml", *CONFIG_FILES}
-    assert "placement: quiet" in git(origin, "show", "fr-config:.fr/settings.yaml").splitlines()
+    switch = git(origin, "show", "fr-config:.fr/settings.yaml")
+    assert switch == PRODUCT_SETTINGS.replace("placement: repo", "placement: quiet")
     for rel, text in CONFIG_FILES.items():
         assert git(origin, "show", f"fr-config:{rel}") == text, rel
     assert config[".fr/candidate-install"][0] == "100755"
@@ -708,7 +728,11 @@ def test_an_existing_fr_config_with_other_bytes_pauses_the_move_on_one_change_pr
 ) -> None:
     opened = _no_pr(monkeypatch)
     root = repo_with_artifacts(tmp_path)
-    seeded = {**CONFIG_FILES, ".fr/ci.yaml": "# ci\ntests: ci\n"}
+    seeded = {
+        **CONFIG_FILES,
+        ".fr/ci.yaml": "# ci\ntests: ci\n",
+        ".fr/settings.yaml": PRODUCT_SETTINGS,  # a switch saying repo: only the switch differs
+    }
     quiet.create_config_branch(
         root, seeded, "chore(fr): seed", executable={".fr/candidate-install"}
     )
@@ -747,7 +771,11 @@ def test_artifacts_arrive_below_docs_fr_and_the_removal_deletes_only_what_the_mo
 
     removal = _tree(origin, "chore/fr-placement-move-to-quiet")
     removed = set(main) - set(removal)
-    assert removed == {p for p in main if paths.placement_bound(p)} | set(CONFIG_FILES)
+    assert removed == {p for p in main if paths.placement_bound(p)} | {
+        *CONFIG_FILES,
+        ".fr/settings.yaml",
+    }
+    assert ".fr/isolation-allow" in removal  # the edit gate reads it in the product
     assert not set(removal) - set(main)  # it adds nothing
     assert "docs/triage/README.md" in removal and ".changes/README.md" in removal
 
@@ -813,3 +841,21 @@ def test_the_move_lists_every_branch_that_carries_artifacts(
     assert any("feat/one" in line for line in carried), out
     assert any("feat/two" in line for line in carried), out
     assert not any("feat/clean" in line for line in out)
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("schema: 2\nplacement: repo\n", "schema: 2\nplacement: quiet\n"),
+        ("#placement: repo\nschema: 2\n", "placement: quiet\nschema: 2\n"),
+        ("schema: 2\n", "schema: 2\nplacement: quiet\n"),
+        ("schema: 2", "schema: 2\nplacement: quiet\n"),
+    ],
+)
+def test_the_carried_switch_keeps_every_key_and_says_quiet(text: str, want: str) -> None:
+    assert move._carried_switch(text) == want
+
+
+def test_a_product_settings_the_quiet_switch_refuses_stops_the_move() -> None:
+    with pytest.raises(move.MoveError, match="report_comment"):
+        move._carried_switch("forge:\n  report_comment: on\n")

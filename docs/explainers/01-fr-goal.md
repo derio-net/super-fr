@@ -1856,7 +1856,11 @@ Only then does the switch happen. It is the quiet switch written on
 commit there that writes `placement: repo`, never a force push. A move from
 `repo` to quiet creates `fr-config` itself at this step: one commit that holds
 the switch and every configuration file of `.fr/` (`.fr/profiles.yaml` and
-`.fr/plan-config.yaml` too, an executable file still executable). It opens no
+`.fr/plan-config.yaml` too, an executable file still executable). The switch is
+the repository's own `.fr/settings.yaml` with its placement set to quiet and
+every other key kept, so no setting goes back to its default. Only
+`.fr/isolation-allow` stays in the product: the edit gate reads it from the
+working tree. It opens no
 pull request, because the branch has no rule yet; you add the rule after the
 move. A move that stops before the switch leaves no `fr-config` behind. When
 `fr-config` already exists, a file it lacks or holds with other bytes, and a

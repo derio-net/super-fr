@@ -1733,9 +1733,52 @@ def _settle_switch(
 
 
 def _to_quiet(text: str | None) -> str | None:
+    """The switch saying quiet: *text* with its placement line set to quiet and every other
+    key kept (review p4-r1), the commented defaults when there is none, or None when *text*
+    already says quiet."""
     from fr.settings.render import render_init
 
-    return render_init("quiet") if text is None or not _QUIET_LINE.search(text) else None
+    if text is not None and _QUIET_LINE.search(text):
+        return None
+    return render_init("quiet") if text is None else _with_quiet(text)
+
+
+_LIVE_PLACEMENT: Final = re.compile(r"(?m)^placement:.*$")
+_COMMENTED_PLACEMENT: Final = re.compile(r"(?m)^#placement: repo$")
+
+
+def _with_quiet(text: str) -> str:
+    """*text* naming `placement: quiet` in place of its live (or commented-default) placement
+    line, or with the line appended when it names none."""
+    for pattern in (_LIVE_PLACEMENT, _COMMENTED_PLACEMENT):
+        if pattern.search(text):
+            return pattern.sub("placement: quiet", text, count=1)
+    return f"{text}{'' if not text or text.endswith(chr(10)) else chr(10)}placement: quiet\n"
+
+
+def _carried_switch(text: str | None) -> str:
+    """The switch the move creates `fr-config` with: the product's `.fr/settings.yaml`
+    *text* with placement quiet and every other key kept (R43a, review p4-r1), checked as
+    every switch reader checks it. Raises `MoveError` when it is no valid quiet switch."""
+    from fr.placement import quiet
+    from fr.settings import SettingsError
+
+    switch = _to_quiet(text) or text
+    assert switch is not None
+    try:
+        parsed = quiet.parse_switch_text(switch, source=f"{SETTINGS_REL} (carried)")
+    except SettingsError as e:
+        parsed, problem = None, str(e)
+    else:
+        problem = "it names no quiet placement"
+    if parsed is not None and parsed[0].forge.report_comment == "on":
+        parsed, problem = None, "forge.report_comment: on is refused under quiet (R22)"
+    if parsed is None:
+        raise MoveError(
+            f"fr placement move: refused: the product's {SETTINGS_REL} cannot become the quiet "
+            f"switch ({problem}); fix it on the default branch first (nothing was switched)"
+        )
+    return switch
 
 
 def _to_repo(text: str | None) -> str | None:
@@ -1782,6 +1825,23 @@ def _config_files(ctx: Ctx) -> dict[str, tuple[str, bytes]]:
     return {p: v for p, v in got.items() if quiet_carries(p.removeprefix(top))}
 
 
+SETTINGS_REL: Final = paths.SWITCH_SETTINGS
+"""The product's settings file: the move carries it to `fr-config` as the switch (R43a)."""
+
+
+def _product_settings(ctx: Ctx) -> str | None:
+    """The product's `.fr/settings.yaml` at the copied commit, or None when it has none."""
+    got = _files(ctx.root, ctx.state["source_sha"], keep=SETTINGS_REL.__eq__)
+    if SETTINGS_REL not in got:
+        return None
+    try:
+        return got[SETTINGS_REL][1].decode()
+    except UnicodeDecodeError:
+        raise MoveError(
+            f"fr placement move: refused: {SETTINGS_REL} is not UTF-8 text (nothing was switched)"
+        ) from None
+
+
 def _carry_config(ctx: Ctx) -> None:
     """Create `fr-config` holding the switch and every configuration file in one orphan
     commit (spec 2026-12-09-quiet-cutover R43a): no pull request, since the branch has no
@@ -1804,8 +1864,8 @@ def _carry_config(ctx: Ctx) -> None:
             ) from None
     executable = {rel.removeprefix(top) for rel, (mode, _) in found.items() if mode == "100755"}
     writer = migrate.QuietWriter(root)
-    switch = _to_quiet(None)
-    assert switch is not None
+    product_settings = _product_settings(ctx)
+    switch = _carried_switch(product_settings)
     created = migrate.create_quiet_space(
         writer,
         quiet_config_space(root),
@@ -1814,11 +1874,16 @@ def _carry_config(ctx: Ctx) -> None:
         message=_fr_message(root, f"chore(fr): create {top} ({len(texts) + 1} files)"),
         executable=executable,
     )
-    ctx.state[CARRIED] = sorted(found)
+    ctx.state[CARRIED] = sorted({*found, *([SETTINGS_REL] if product_settings else [])})
     if created:
         ctx.emit(f"created fr-config: the switch and {len(texts)} configuration file(s)")
         return
     urls: list[str] = []
+    tip = writer.tip(SETTINGS_REL)
+    # A switch that differs only in its placement is the switch step's to change.
+    if product_settings is not None and (None if tip is None else _to_quiet(tip) or tip) != switch:
+        message = _fr_message(root, f"chore(fr): carry {SETTINGS_REL} to fr-config")
+        urls.append(writer.propose(SETTINGS_REL, switch, message))
     for name, text in sorted(texts.items()):
         rel = f"{top}{name}"
         if writer.tip(rel) != text:

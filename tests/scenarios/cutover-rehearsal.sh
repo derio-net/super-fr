@@ -121,6 +121,8 @@ printf '# triage\n' > docs/triage/README.md
 printf '# changes\n' > .changes/README.md
 printf 'bump: patch\nsummary: unreleased\n' > .changes/feat-x.yaml
 printf '# docs\n' > .fr/docs.yaml
+printf 'schema: 2\nplacement: repo\nforge:\n  pr_body: minimal\n' > .fr/settings.yaml
+printf 'data/**\n' > .fr/isolation-allow
 printf '# plan-config\n' > .fr/plan-config.yaml
 printf '#!/bin/sh\nexit 0\n' > .fr/candidate-install
 chmod +x .fr/candidate-install
@@ -158,17 +160,22 @@ for rel in .fr/settings.yaml .fr/docs.yaml .fr/plan-config.yaml .fr/candidate-in
   expect_grep " $rel\$" "$config" "fr-config holds $rel"
 done
 expect_grep '^100755 \.fr/candidate-install$' "$config" "candidate-install stays executable"
-git --git-dir="$origin" show fr-config:.fr/settings.yaml | grep -qx 'placement: quiet' ||
+switch="$(git --git-dir="$origin" show fr-config:.fr/settings.yaml)"
+printf '%s\n' "$switch" | grep -qx 'placement: quiet' ||
   fail "fr-config does not switch the repo to quiet"
+printf '%s\n' "$switch" | grep -qx '  pr_body: minimal' ||
+  fail "the switch lost the product's settings: $switch"
 removal=chore/fr-placement-move-to-quiet
 removed="$(git --git-dir="$origin" diff --name-only --no-renames main "$removal" | sort)"
 want="$(printf '%s\n' "$main_tree" | awk '{print $4}' |
-  grep -E "^(${ART}|docs/acceptance)/|^\.fr/(docs|plan-config)\.yaml$|^\.fr/candidate-install$" | sort)"
+  grep -E "^(${ART}|docs/acceptance)/|^\.fr/(docs|plan-config|settings)\.yaml$|^\.fr/candidate-install$" | sort)"
 [ "$removed" = "$want" ] || fail "the removal deletes other than what the move carried: $removed"
 git --git-dir="$origin" cat-file -e "$removal:docs/triage/README.md" ||
   fail "the removal deleted docs/triage/"
 git --git-dir="$origin" cat-file -e "$removal:.changes/README.md" ||
   fail "the removal deleted .changes/README.md"
+git --git-dir="$origin" cat-file -e "$removal:.fr/isolation-allow" ||
+  fail "the removal deleted .fr/isolation-allow, which the edit gate reads in the product"
 
 git fetch -q origin && git merge -q --no-ff -m "Merge the removal" "origin/$removal" &&
   git push -q origin main || fail "land the removal"

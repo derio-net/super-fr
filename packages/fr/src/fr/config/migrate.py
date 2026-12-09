@@ -785,8 +785,9 @@ def quiet_carries(name: str) -> bool:
     """Whether the product's `.fr/<name>` lives on `fr-config` under quiet: an R11 file
     (`QUIET_FILES`) or the new place of a kind that moves across spaces (R9: the workflows,
     verifications, models, trackers, `plan-config.yaml`, `profiles.yaml`). `isolation-allow`
-    stays in the product (it moves within one checkout), and `settings.yaml` is the switch,
-    which the creation writes itself."""
+    stays in the product (it moves within one checkout, and the edit gate reads it from the
+    working tree), and `settings.yaml` is the switch: `fr placement move` carries the
+    product's copy itself, its placement set to quiet (`fr.placement.move._carried_switch`)."""
     from fnmatch import fnmatchcase
 
     if name in QUIET_FILES:
