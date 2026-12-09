@@ -78,6 +78,32 @@ def _same(a: Path, b: Path) -> bool:
     return a.read_bytes() == b.read_bytes()
 
 
+def _through_a_link(base: Path, source: Path, dest: Path) -> str | None:
+    """Why moving *source* to *dest* could leave *base*: a symlinked source (as
+    `fr.artifacts.runner.relocate_file` refuses one), a symlink among the existing
+    components of the destination's path below *base* (`docs`, `docs/fr`, …), or a
+    destination whose resolved parent is not inside *base*. None when the move stays in.
+    `os.replace` and `mkdir` follow a symlinked parent, so a committed `docs/fr` link
+    would otherwise carry fr's files out of the checkout."""
+    if source.is_symlink():
+        return f"{source} is a symlink; fr moves no file through a link"
+    here = base
+    for part in dest.relative_to(base).parts[:-1]:
+        here = here / part
+        if here.is_symlink():
+            return (
+                f"{here.relative_to(base).as_posix()} is a symlink; the rename moves no file "
+                "through a link. Replace it with a directory, then run "
+                "`fr migrate artifacts --yes`"
+            )
+        if not here.exists():
+            break
+    top = base.resolve()
+    if not dest.parent.resolve().is_relative_to(top):
+        return f"its destination {dest} resolves outside {base}"
+    return None
+
+
 def plan(repo_root: Path, veto: Callable[[Path], str | None] | None = None) -> RootRename:
     """What the rename would do in this checkout, and every reason it would not."""
     moves: list[RootMove] = []
@@ -93,6 +119,8 @@ def plan(repo_root: Path, veto: Callable[[Path], str | None] | None = None) -> R
             assert rel is not None  # every file below the old root maps
             dest = base / rel
             held = veto(source) if veto is not None else None
+            if held is None:
+                held = _through_a_link(base, source, dest)
             if held is not None:
                 refusals.append((source, held))
                 continue

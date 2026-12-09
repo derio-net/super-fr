@@ -254,3 +254,59 @@ def test_under_quiet_only_the_callers_own_feature_root_is_renamed(
     moves = plan(quiet.root).moves
     assert [m.source for m in moves] == [own / paths.OLD_ARTIFACT_ROOT / "runs" / "v.yaml"]
     assert moves[0].dest == own / paths.ARTIFACT_ROOT / "runs" / "v.yaml"
+
+
+# --- the rename never moves a file through a symlink ------------------------------------
+
+
+def _tree_outside(tmp_path: Path) -> Path:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    return outside
+
+
+def _nothing_moved(root: Path, outside: Path) -> None:
+    assert set(_blobs(root, paths.OLD_ARTIFACT_ROOT)) == set(_OLD_TREE)
+    assert all((root / paths.OLD_ARTIFACT_ROOT / rel).exists() for rel in _OLD_TREE)
+    assert not any(p.is_file() for p in outside.rglob("*"))
+
+
+def test_a_symlinked_new_root_pointing_outside_refuses(tmp_path: Path) -> None:
+    from fr.artifacts.runner import run_migrations
+
+    root = _old_repo(tmp_path)
+    outside = _tree_outside(tmp_path)
+    (root / paths.ARTIFACT_ROOT).symlink_to(outside, target_is_directory=True)
+    report = run_migrations(root, dry_run=False)
+    assert not report.ok
+    assert any("symlink" in f.error and paths.ARTIFACT_ROOT in f.error for f in report.failed)
+    _nothing_moved(root, outside)
+
+
+def test_a_symlinked_intermediate_directory_refuses(tmp_path: Path) -> None:
+    from fr.artifacts.runner import run_migrations
+
+    root = _old_repo(tmp_path)
+    outside = _tree_outside(tmp_path)
+    (root / paths.ARTIFACT_ROOT).mkdir(parents=True)
+    (root / paths.ARTIFACT_ROOT / "audits").symlink_to(outside, target_is_directory=True)
+    report = run_migrations(root, dry_run=False)
+    assert not report.ok
+    assert any("symlink" in f.error and "audits" in f.error for f in report.failed)
+    _nothing_moved(root, outside)
+
+
+def test_a_symlinked_source_refuses(tmp_path: Path) -> None:
+    from fr.artifacts.runner import run_migrations
+
+    root = _old_repo(tmp_path)
+    outside = _tree_outside(tmp_path)
+    (outside / "secret").mkdir()
+    link = root / paths.OLD_ARTIFACT_ROOT / "audits" / "linked.md"
+    link.symlink_to(outside / "secret" / "x.md")
+    report = run_migrations(root, dry_run=False)
+    assert not report.ok
+    assert [f.path for f in report.failed] == [link]
+    assert "symlink" in report.failed[0].error
+    _nothing_moved(root, outside)
+    assert link.is_symlink()
