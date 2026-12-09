@@ -9,14 +9,14 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.paths import OLD_ARTIFACT_ROOT
 from fr.config import migrate as m
 from fr.settings import SettingsError
 
 from tests.unit.settings_repo import git
 from tests.unit.test_migration_config_kinds import _put, _quiet
 
-MODELS = f"{ARTIFACT_ROOT}/models.yaml"
+MODELS = f"{OLD_ARTIFACT_ROOT}/models.yaml"
 TEXT = "opencode:\n  hard: m\n"
 
 

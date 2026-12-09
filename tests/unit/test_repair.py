@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 from fr.repair import repair_repo
 
 SLUG = "2026-05-10-x"
@@ -288,7 +288,8 @@ _DEAD_PLAN_CONFIG = (
 
 
 def _write_plan_config(repo: Path, text: str) -> Path:
-    cfg = repo / f"{ARTIFACT_ROOT}/plan-config.yaml"
+    cfg = repo / f"{OLD_ARTIFACT_ROOT}/plan-config.yaml"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
     cfg.write_text(text)
     return cfg
 
@@ -408,7 +409,8 @@ def test_scoped_repair_only_rewrites_named_file_cell_rows(repo: Path) -> None:
 
 
 def test_scoped_repair_skips_plan_config_and_header_repair(repo: Path) -> None:
-    cfg = repo / f"{ARTIFACT_ROOT}/plan-config.yaml"
+    cfg = repo / f"{OLD_ARTIFACT_ROOT}/plan-config.yaml"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
     cfg.write_text("plan:\n  save_to: docs/x\n")
     spec = repo / f"{ARTIFACT_ROOT}/specs/2026-09-hdr.md"
     spec.write_text(

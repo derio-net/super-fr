@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from fr.artifacts import run_migrations
 from fr.artifacts.commit import commit_migration
-from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.paths import OLD_ARTIFACT_ROOT
 from fr.cli import app
 from fr.config import space, transition
 from typer.testing import CliRunner
@@ -27,8 +27,8 @@ pytestmark = pytest.mark.own_artifacts
 
 runner = CliRunner()
 
-PLAN_CONFIG = f"{ARTIFACT_ROOT}/plan-config.yaml"
-MODELS = f"{ARTIFACT_ROOT}/models.yaml"
+PLAN_CONFIG = f"{OLD_ARTIFACT_ROOT}/plan-config.yaml"
+MODELS = f"{OLD_ARTIFACT_ROOT}/models.yaml"
 PROFILES = ".devcontainer/fr-profiles.yaml"
 MIGRATE = "fr migrate artifacts --yes"
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
-from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 
 LIVE = """\
 plan:
@@ -141,7 +141,7 @@ def test_strip_only_removes_save_to_inside_plan_block() -> None:
 def test_strip_file_writes_and_reports(tmp_path: Path) -> None:
     from fr.plan_config import strip_dead_keys_file
 
-    cfg = tmp_path / ARTIFACT_ROOT / "plan-config.yaml"
+    cfg = tmp_path / OLD_ARTIFACT_ROOT / "plan-config.yaml"
     cfg.parent.mkdir(parents=True)
     cfg.write_text(DEAD_MIDDLE)
     removals = strip_dead_keys_file(cfg)

@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 from fr.cli import app
 from fr.version_floor import CEILING_VERSION
 from typer.testing import CliRunner
@@ -1276,7 +1276,8 @@ def test_migrate_apply_strips_plan_config_dead_keys(tmp_path):
 
     repo = _make_repo(tmp_path)
     _write_v1_plan(repo, slug="2026-05-10-x")
-    cfg = repo / ARTIFACT_ROOT / "plan-config.yaml"
+    cfg = repo / OLD_ARTIFACT_ROOT / "plan-config.yaml"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
     cfg.write_text(_DEAD_PLAN_CONFIG)
 
     outcomes = migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
@@ -1292,7 +1293,8 @@ def test_migrate_dry_run_reports_plan_config_without_writing(tmp_path):
 
     repo = _make_repo(tmp_path)
     _write_v1_plan(repo, slug="2026-05-10-x")
-    cfg = repo / ARTIFACT_ROOT / "plan-config.yaml"
+    cfg = repo / OLD_ARTIFACT_ROOT / "plan-config.yaml"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
     cfg.write_text(_DEAD_PLAN_CONFIG)
 
     outcomes = migrate_repo(repo, dry_run=True, target_repo="derio-net/test")

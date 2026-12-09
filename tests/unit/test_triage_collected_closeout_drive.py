@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 from fr.triage.batch_drive import (
     attributed,
     batch_item_id,
@@ -229,7 +229,7 @@ def test_p6b_r1_a_code_change_the_forge_file_list_hides_is_never_auto_merged() -
 
 
 @pytest.mark.parametrize("path", [
-    f"{ARTIFACT_ROOT}/workflows/fr-goal.yaml", f"{ARTIFACT_ROOT}/verifications/x.yaml",
+    f"{OLD_ARTIFACT_ROOT}/workflows/fr-goal.yaml", f"{OLD_ARTIFACT_ROOT}/verifications/x.yaml",
     f"{ARTIFACT_ROOT}/plans/p/_meta.yaml", ".github/workflows/ci.yml",
 ])  # fmt: skip
 def test_p6b_r1_only_an_archives_paths_are_ever_auto_merged(path: str) -> None:

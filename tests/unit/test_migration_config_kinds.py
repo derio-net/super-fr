@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from fr.artifacts import ARTIFACT_KINDS, MIGRATIONS, is_stale, run_migrations
 from fr.artifacts.commit import commit_migration
-from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.paths import OLD_ARTIFACT_ROOT
 from fr.config import change
 
 from tests.unit.settings_repo import git, make_repo
@@ -36,18 +36,22 @@ PROFILES_V2 = (
 # kind -> (old path, new path below the space root, text)
 FILES: dict[str, tuple[str, str, str]] = {
     "workflow-config": (
-        f"{ARTIFACT_ROOT}/workflows/mine.yaml",
+        f"{OLD_ARTIFACT_ROOT}/workflows/mine.yaml",
         ".fr/workflows/mine.yaml",
         WORKFLOW,
     ),
     "verification-config": (
-        f"{ARTIFACT_ROOT}/verifications/mine.yaml",
+        f"{OLD_ARTIFACT_ROOT}/verifications/mine.yaml",
         ".fr/verifications/mine.yaml",
         STRATEGY,
     ),
-    "models-config": (f"{ARTIFACT_ROOT}/models.yaml", ".fr/models.yaml", "opencode:\n  hard: m\n"),
-    "trackers-config": (f"{ARTIFACT_ROOT}/trackers.yaml", ".fr/trackers.yaml", "{}\n"),
-    "plan-config": (f"{ARTIFACT_ROOT}/plan-config.yaml", ".fr/plan-config.yaml", "plan: {}\n"),
+    "models-config": (
+        f"{OLD_ARTIFACT_ROOT}/models.yaml",
+        ".fr/models.yaml",
+        "opencode:\n  hard: m\n",
+    ),
+    "trackers-config": (f"{OLD_ARTIFACT_ROOT}/trackers.yaml", ".fr/trackers.yaml", "{}\n"),
+    "plan-config": (f"{OLD_ARTIFACT_ROOT}/plan-config.yaml", ".fr/plan-config.yaml", "plan: {}\n"),
 }
 
 
@@ -201,13 +205,15 @@ def test_a_file_at_both_its_old_and_new_path_is_refused_and_the_rest_migrate(
 ) -> None:
     root = make_repo(tmp_path)
     _feature(root)
-    _put(root, f"{ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: a\n")
+    _put(root, f"{OLD_ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: a\n")
     _put(root, ".fr/models.yaml", "opencode:\n  hard: b\n")
-    _put(root, f"{ARTIFACT_ROOT}/trackers.yaml", "{}\n")
+    _put(root, f"{OLD_ARTIFACT_ROOT}/trackers.yaml", "{}\n")
     report = run_migrations(root, dry_run=False)
     (failure,) = report.failed
     assert failure.kind == "models-config" and "R12" in failure.error
-    assert f"{ARTIFACT_ROOT}/models.yaml" in failure.error and ".fr/models.yaml" in failure.error
+    assert (
+        f"{OLD_ARTIFACT_ROOT}/models.yaml" in failure.error and ".fr/models.yaml" in failure.error
+    )
     assert (root / ".fr/trackers.yaml").exists()
 
 
@@ -374,14 +380,14 @@ def test_under_quiet_an_existing_fr_config_without_the_file_gets_a_pull_request(
 
 def test_under_quiet_differing_bytes_on_fr_config_is_r12(tmp_path: Path) -> None:
     root = _quiet(tmp_path)
-    _put(root, f"{ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: a\n")
+    _put(root, f"{OLD_ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: a\n")
     from fr.config.migrate import ensure_space
 
     ensure_space(root)  # carries models.yaml as it is now
-    _put(root, f"{ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: b\n")
+    _put(root, f"{OLD_ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: b\n")
     report = run_migrations(root, dry_run=False)
     (failure,) = report.failed
-    assert "R12" in failure.error and (root / f"{ARTIFACT_ROOT}/models.yaml").exists()
+    assert "R12" in failure.error and (root / f"{OLD_ARTIFACT_ROOT}/models.yaml").exists()
 
 
 def test_under_quiet_settings_location_creates_fr_config_from_the_old_switch(
@@ -518,7 +524,7 @@ def test_under_quiet_a_symlinked_old_path_is_refused_and_nothing_is_pushed(
 
 def test_a_symlink_among_the_pending_files_refuses_the_creation(tmp_path: Path) -> None:
     root = _quiet(tmp_path)
-    _put(root, f"{ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: m\n")
+    _put(root, f"{OLD_ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: m\n")
     secret = tmp_path / "secret"
     secret.write_text("PRIVATE KEY\n")
     (root / ".fr").mkdir(exist_ok=True)
@@ -527,7 +533,7 @@ def test_a_symlink_among_the_pending_files_refuses_the_creation(tmp_path: Path) 
     git(root, "commit", "-qm", "a symlink")
     report = run_migrations(root, dry_run=False)
     assert any("symlink" in f.error and ".fr/ci.yaml" in f.error for f in report.failed)
-    assert (root / f"{ARTIFACT_ROOT}/models.yaml").exists()
+    assert (root / f"{OLD_ARTIFACT_ROOT}/models.yaml").exists()
     assert (
         subprocess.run(
             ["git", "-C", str(_origin(tmp_path)), "rev-parse", "--verify", "-q", "fr-config"],
@@ -544,7 +550,7 @@ def test_a_cross_space_hop_pushes_the_committed_bytes_and_refuses_a_dirty_file(
     from fr.config.migrate import move_across
 
     root = _quiet(tmp_path)
-    src = _put(root, f"{ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: m\n")
+    src = _put(root, f"{OLD_ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: m\n")
     src.write_text("opencode:\n  hard: edited\n")
     from fr.settings import SettingsError
 
@@ -582,8 +588,8 @@ def test_a_moved_file_edited_on_the_branch_pushes_nothing_until_it_lands(tmp_pat
     from fr.settings import SettingsError
 
     root = _quiet(tmp_path)
-    src = _put(root, f"{ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: m\n")
-    _put(root, f"{ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: edited\n", land=False)
+    src = _put(root, f"{OLD_ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: m\n")
+    _put(root, f"{OLD_ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: edited\n", land=False)
     with pytest.raises(SettingsError, match="differs from the default branch"):
         move_across(root, src, "models.yaml")
     assert src.read_text() == "opencode:\n  hard: edited\n"
@@ -681,7 +687,7 @@ def test_in_ci_with_no_default_ref_a_cross_space_move_refuses(
     from fr.settings.load import default_commit
 
     root = _quiet(tmp_path)
-    src = _put(root, f"{ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: m\n", land=False)
+    src = _put(root, f"{OLD_ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: m\n", land=False)
     for ref in ("refs/remotes/origin/main", "refs/remotes/origin/HEAD"):
         subprocess.run(["git", "-C", str(root), "update-ref", "-d", ref], check=False)
     monkeypatch.setenv("CI", "true")
