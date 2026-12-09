@@ -80,8 +80,7 @@ rows:
       and the fr commands that show every feature's state, which are unfinished and
       how far along they are.
     origin:
-    - spec:2026-12-09-epics-off-repo#R13
-    - spec:2026-12-09-epics-off-repo#R14
+    - spec:2026-12-09-epics-off-repo#R15
     levels: {}
     status: not-implemented
     notes: ''
