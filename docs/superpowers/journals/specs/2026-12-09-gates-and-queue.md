@@ -130,3 +130,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### tier-2026-12-07-gates-and-queue-p9 · decision · the release path: what a train builds, tests and lands as the release
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p10 created=2026-12-09T10:05:57+00:00 -->
+### tier-2026-12-07-gates-and-queue-p10 · decision · the release path: what is tagged and published, with its recovery rules
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
