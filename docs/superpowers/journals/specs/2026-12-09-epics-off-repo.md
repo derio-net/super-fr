@@ -317,3 +317,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-09-epics-off-repo-p2 created=2026-12-09T12:22:16+00:00 -->
 ### phase-split-2026-12-09-epics-off-repo-p2 · decision · ask: the move (R11-R13, R15) is its own ask, reviewable apart from the epic root's verbs
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-09-epics-off-repo-p1 created=2026-12-09T12:22:19+00:00 -->
+### tier-2026-12-09-epics-off-repo-p1 · decision · hard: phase 1 changes the concurrency path every epic-root writer relies on (take-back, rebuild, migration gate)
