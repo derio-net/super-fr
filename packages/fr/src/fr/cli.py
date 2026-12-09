@@ -31,11 +31,11 @@ from fr.commands import dod_cmd as _dod_cmd  # noqa: F401 — `fr run dod` on ru
 from fr.commands.acceptance_cmd import acceptance_app
 from fr.commands.apply_cmd import apply_command
 from fr.commands.archive_cmd import archive_command
+from fr.commands.change_cmd import change_app
 from fr.commands.closeout_cmd import closeout_app
 from fr.commands.cloud_cmd import cloud_app
 from fr.commands.debt_cmd import debt_app
 from fr.commands.docs_cmd import docs_app
-from fr.commands.change_cmd import change_app
 from fr.commands.epic_cmd import epic_app
 from fr.commands.gate_cmd import gate_app
 from fr.commands.harness_cmd import harness_app
