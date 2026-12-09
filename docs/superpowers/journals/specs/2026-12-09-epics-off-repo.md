@@ -320,3 +320,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-09-epics-off-repo-p1 created=2026-12-09T12:22:19+00:00 -->
 ### tier-2026-12-09-epics-off-repo-p1 · decision · hard: phase 1 changes the concurrency path every epic-root writer relies on (take-back, rebuild, migration gate)
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-09-epics-off-repo-p2 created=2026-12-09T12:22:22+00:00 -->
+### tier-2026-12-09-epics-off-repo-p2 · decision · hard: phase 2 changes fr placement move, the migration every repo's cut-over runs
