@@ -100,3 +100,38 @@ def test_migrate_yes_refuses_the_epic_root_from_a_detached_quiet_checkout(
     assert result.exit_code == 2, result.output
     assert "detached" in result.output
     assert fixture.tip() == before
+
+
+@pytest.mark.parametrize("kind", [paths.QUIET, paths.STEALTH])
+def test_migrate_artifacts_renames_the_epic_roots_old_artifact_root(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p2-r7: an epic written before the root moved sits at
+    `epics/<old root>/epics/<slug>.md`. `fr migrate artifacts --yes` renames it through the
+    epic root's own writer, as path moves that change no byte, in one pushed commit."""
+    fixture = placed(kind, tmp_path)
+    top = paths.epic_write_root(fixture.root)
+    epic_rel, journal_rel = paths.KIND_DIRS["epic"], paths.KIND_DIRS["journal-epics"]
+    old_epic, old_journal = paths.to_old_root(epic_rel), paths.to_old_root(journal_rel)
+    assert old_epic is not None and old_journal is not None
+    journal = "# demo\n"
+    commit_placement(
+        fixture,
+        {top / old_epic / "demo.md": EPIC, top / old_journal / "demo.md": journal},
+        "epics written before the root moved",
+    )
+    monkeypatch.chdir(fixture.root)
+    env = {**os.environ, "FR_REPO_ROOT": str(fixture.root)}
+    preview = CliRunner().invoke(app, ["migrate", "artifacts"], env=env)
+    assert preview.exit_code == 0, preview.output
+    assert "epic root" in preview.output and "2 file(s)" in preview.output
+    assert (top / old_epic / "demo.md").is_file()
+    result = CliRunner().invoke(app, ["migrate", "artifacts", "--yes"], env=env)
+    assert result.exit_code == 0, result.output
+    files = fixture.files()
+    assert fixture.rel(f"{epic_rel}/demo.md") in files, files
+    assert fixture.rel(f"{old_epic}/demo.md") not in files, files
+    assert fixture.show(fixture.rel(f"{epic_rel}/demo.md")) == EPIC
+    assert fixture.rel(f"{journal_rel}/demo.md") in files, files
+    assert fixture.rel(f"{old_journal}/demo.md") not in files, files
+    assert git(placement_worktree(fixture), "status", "--porcelain").strip() == ""

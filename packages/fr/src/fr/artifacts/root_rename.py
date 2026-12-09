@@ -117,10 +117,17 @@ def _through_a_link(base: Path, source: Path, dest: Path) -> str | None:
 
 def plan(repo_root: Path, veto: Callable[[Path], str | None] | None = None) -> RootRename:
     """What the rename would do in this checkout, and every reason it would not."""
+    return plan_at(bases(repo_root), veto)
+
+
+def plan_at(roots: Iterable[Path], veto: Callable[[Path], str | None] | None = None) -> RootRename:
+    """`plan` over explicit *roots*: each a directory the layout hangs from. The shared epic
+    root (spec 2026-12-09-epics-off-repo R2) is one, renamed only by its own writer in
+    `fr migrate artifacts` (review p2-r7), never by the CLI-entry gate."""
     moves: list[RootMove] = []
     refusals: list[tuple[Path, str]] = []
     olds: list[Path] = []
-    for base in bases(repo_root):
+    for base in roots:
         old_root = base / paths.OLD_ARTIFACT_ROOT
         if old_root.is_symlink():
             # Never walked through, and never a silent skip: `is_pending` would stay true
@@ -206,6 +213,13 @@ def summary(applied: Iterable[object]) -> list[tuple[Path, Path, int]]:
         (base / paths.OLD_ARTIFACT_ROOT, base / paths.ARTIFACT_ROOT, count)
         for base, count in found.items()
     ]
+
+
+def summary_of(rename: RootRename) -> list[tuple[Path, Path, int]]:
+    """`summary` of a planned *rename*'s moves."""
+    from types import SimpleNamespace
+
+    return summary(SimpleNamespace(kind=ACTION_KIND, path=m.source) for m in rename.moves)
 
 
 def summary_line(old: Path, new: Path, count: int, verb: str, rel: Callable[[Path], str]) -> str:

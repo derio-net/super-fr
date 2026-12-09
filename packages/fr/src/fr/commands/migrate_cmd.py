@@ -328,14 +328,25 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
     def below(top: Path) -> Callable[[Path], bool]:
         return lambda p: p.resolve().is_relative_to(top)
 
+    from fr.artifacts import root_rename
+
     verb = "migrated" if yes else "would migrate"
+
+    def say_renamed(rename: root_rename.RootRename) -> None:
+        # The epic root written before the artifact root moved (review p2-r7): its own
+        # `<old root>/` renamed as path moves, here and nowhere else (R14).
+        for old, new, count in root_rename.summary_of(rename):
+            typer.echo(root_rename.summary_line(old, new, count, f"{verb} (epic root)", str))
+
     if not yes:
         top = _epic_root(repo_root)
         assert top is not None
+        rename = root_rename.plan_at([top])
+        say_renamed(rename)
         report = run_migrations(repo_root, dry_run=True, owned=below(top))
         for action in report.applied:
             typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
-        return len(report.applied)
+        return len(rename.moves) + len(report.applied)
     from fr.artifacts.paths import is_snapshot, read_space
 
     if is_snapshot(read_space(repo_root)):
@@ -350,14 +361,22 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
         )
         raise typer.Exit(2)
     done: list[MigrationReport] = []
+    renamed: list[root_rename.RootRename] = []
 
     def build(epic_root: Path) -> list[Path]:
+        rename = root_rename.plan_at([epic_root])
+        if rename.refusals:
+            where, why = rename.refusals[0]
+            raise SettingsError(f"{where} could not be renamed: {why}")
+        root_rename.apply(rename)
+        renamed[:] = [rename]
+        moved = [p for m in rename.moves for p in (m.source, m.dest)]
         report = run_migrations(repo_root, dry_run=False, owned=below(epic_root.resolve()))
         done[:] = [report]
         if report.failed:
             failure = report.failed[0]
             raise SettingsError(f"{failure.path} could not be migrated: {failure.error}")
-        return list(report.changed_paths)
+        return [*moved, *report.changed_paths]
 
     try:
         sha = commit_epic(repo_root, build, _migrate_subject(repo_root), retry=False)
@@ -365,11 +384,14 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
         err_console.print(f"[red]epic root not migrated:[/red] {escape(str(e))}", soft_wrap=True)
         raise typer.Exit(2) from e
     applied = done[0].applied if done else ()
+    moves = len(renamed[0].moves) if renamed and sha is not None else 0
+    if moves:
+        say_renamed(renamed[0])
     for action in applied:
         typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
     if sha is not None:
-        typer.echo(f"epic root: {len(applied)} migrated, committed and pushed ({sha[:12]})")
-    return len(applied)
+        typer.echo(f"epic root: {moves + len(applied)} migrated, committed and pushed ({sha[:12]})")
+    return moves + len(applied)
 
 
 def _offer_adoption(repo_root: Path, *, adopt: bool, yes: bool) -> None:
