@@ -115,3 +115,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d23 · decision · four plans; the queue's forge port and GitLab adapter move to #1939
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-four-plans, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d24 created=2026-12-09T09:19:19+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-quiet-one-way -->
+### d24 · decision · repo -> quiet is one-way; moving back to repo is not supported
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-quiet-one-way, when the spec was split into this epic.
