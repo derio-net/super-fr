@@ -314,3 +314,6 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-09-epics-off-repo-p2 created=2026-12-09T12:22:16+00:00 -->
+### phase-split-2026-12-09-epics-off-repo-p2 · decision · ask: the move (R11-R13, R15) is its own ask, reviewable apart from the epic root's verbs
