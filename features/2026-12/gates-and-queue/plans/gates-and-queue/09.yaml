@@ -1,0 +1,103 @@
+schema_version: 2
+phase:
+  number: 9
+  title: 'A train makes the release: the release program and the commit per slot (R35a,
+    R56)'
+  tag: agentic
+  depends_on:
+  - 7
+  - 8
+  tracking_issue: null
+  acceptance:
+  - release-in-train
+  tier: hard
+  files:
+  - scripts/release.py
+  - scripts/release_program.py
+  - scripts/release_check.py
+  - scripts/versions.py
+  - scripts/changes.py
+  - scripts/check-change-fragment.py
+  - scripts/bump-version.py
+  - scripts/setup-release-app.sh
+  - scripts/release_guard.py
+  - .github/workflows/release.yml
+  - .github/workflows/ci.yml
+  - .github/ci-budget.yaml
+  - packages/fr/src/fr/triage/queue_exec.py
+  - packages/fr/src/fr/triage/wave_queue.py
+  - packages/fr/src/fr/triage/queue_trust.py
+  - packages/fr/src/fr/triage/model.py
+  - packages/fr/src/fr/triage/queue_release.py
+  - packages/fr/src/fr/triage/wave_driver*.py
+  - packages/fr/src/fr/commands/triage_queue_cmd.py
+  - packages/fr/src/fr/commands/gate_cmd.py
+  - packages/fr/src/fr/release_status.py
+  - packages/fr/src/fr/commands/release_cmd.py
+  - tests/unit/test_release_*.py
+  - tests/unit/test_setup_release_app.py
+  - tests/unit/test_queue_*.py
+  - tests/unit/test_wave_queue_*.py
+  - tests/integration/test_queue_*.py
+  - tests/unit/test_triage_queue_cmd.py
+  - tests/unit/test_ci_budget.py
+  - docs/merge-protection.md
+  - .fr/triage.yaml
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
+  - docs/acceptance/features/2026-12-09-gates-and-queue.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - docs/reference/*.md
+  - AGENTS.md
+  estimate_lines: 800
+tasks:
+- number: 1
+  title: 'The release program: a tree and facts in, a release commit or none out (R56,
+    R35a)'
+  steps:
+  - id: P9.T1.S1
+    text: |-
+      RED: tests/unit/test_release_program.py: `scripts/release_program.py --tree <dir> --facts <json>` (facts: the tags, the merged PRs since the last final with their gate labels, the fragments read at an `fr` sha, the environments list) prints one JSON answer and, when a release is due, leaves one commit in `<dir>` that changes version files only. The rule, as a table test: no holding gate instance waits and a fragment is pending or the newest tag is a release candidate: a final; one waits or the gate state is unknown: a release candidate if anything installable changed since the newest tag (`scripts/installable.py`); otherwise none. The number comes from the tags, never from the version files. The commit message carries the trailers `fr-commit: <sha>`, `last-final: <tag>` and `waited: <instances or none>`. It runs with no forge credential and no network (the test's environment has neither and a `gh` that fails). `QueueBlock` accepts `release: train` and `release_program: [python3, scripts/release_program.py]`; `train` without `land: push` or without a program is refused by `queue_refusal`, and `QueueBlock` also gains `release_owed_hours` (an integer with a default). The facts schema (`FACTS_SCHEMA`, triage/model.py:113) moves for the new value and keys, with its reader of the older number (R57). `workflow` keeps today's path until the clean-up plan. Run: FAIL.
+  - id: P9.T1.S2
+    text: |-
+      GREEN: extract `compute`, `verify_staged` and the commit code of scripts/release.py into the program (release.py keeps calling them for the old path, which plan 4 removes); extend `QueueBlock` in packages/fr/src/fr/triage/model.py and `queue_config`/`queue_refusal` in queue_exec.py; drop `release_workflow` and `release_wait_hours` with a reader that ignores them. Run the file and tests/unit/test_release_script.py green.
+- number: 2
+  title: Each slot ends with its release commit, built by main's copy of the program
+    (R35a, R56)
+  steps:
+  - id: P9.T2.S1
+    text: |-
+      RED: tests/integration/test_queue_build.py and test_queue_land.py on a bare remote: under `queue.release: train`, slot k is the merge of slot k-1's merge commit and the PR's head, followed by one release commit for the PRs up to k; slot k+1 is built on slot k's merge commit, not on its release commit; CI is sent the release commit's sha; the landing push moves `main` to the release commit of the last green slot; the program that ran is the copy at the tip of `main` (a PR in the train that changes the program does not change this train's release: the test changes it in slot 1 and reads the old behaviour in slots 1 and 2, the new one in the next train); it ran on the driver's host with `_credential_free_env`. The merge-ref trust proves no slot that carries a release commit. `land_push` accepts the trailing release commit and still refuses any other shape. Run: FAIL.
+  - id: P9.T2.S2
+    text: |-
+      GREEN: add packages/fr/src/fr/triage/queue_release.py (pure: the facts for a slot, the answer parsed) and the build and landing changes in queue_exec.py (`build`, `_valid`, `replay`, `land_push`); store the release sha, kind, number and the without-release sha on the slot's event. Under `queue.release: train` the slot's version comes from the release commit alone: `queue_refusal` refuses `train` together with a `version:` block, and `_slot_version` and `_apply_slot` stay for `workflow` and `none`. The slot event's release fields go to the 17 row of `_EVENT_SCHEMAS`. Run green.
+  - id: P9.T2.S3
+    text: |-
+      REFACTOR and close: Scenario: extend `tests/scenarios/queue-trains.sh` with a section that, on the installed candidate `fr`, shows a train whose last commit is its release commit, built by the copy of the program at the tip of `main`; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k queue_trains -q --no-cov`. Set the row: `uv run fr acceptance set-status --id release-in-train --status unwired --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (it becomes `ci` in phase 10) (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+state:
+  steps:
+    P9.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P9.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P9.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P9.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P9.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

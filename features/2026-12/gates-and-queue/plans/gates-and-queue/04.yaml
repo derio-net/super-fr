@@ -1,0 +1,94 @@
+schema_version: 2
+phase:
+  number: 4
+  title: 'A continuous queue: only off the repo placement, with no waves, phases or
+    hold (R28, R30)'
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - queue-continuous
+  tier: hard
+  files:
+  - packages/fr/src/fr/triage/wave_queue.py
+  - packages/fr/src/fr/triage/queue_exec.py
+  - packages/fr/src/fr/triage/queue_trust.py
+  - packages/fr/src/fr/triage/readiness.py
+  - packages/fr/src/fr/triage/batch_drive*.py
+  - packages/fr/src/fr/triage/wave_driver*.py
+  - packages/fr/src/fr/triage/batch_closeout.py
+  - packages/fr/src/fr/triage/closeout_revive.py
+  - packages/fr/src/fr/triage/batch_preflight.py
+  - packages/fr/src/fr/triage/handback*.py
+  - packages/fr/src/fr/triage/model.py
+  - packages/fr/src/fr/triage/legacy.py
+  - packages/fr/src/fr/triage/batch.py
+  - packages/fr/src/fr/triage/check.py
+  - packages/fr/src/fr/triage/wave_report.py
+  - packages/fr/src/fr/triage/views.py
+  - packages/fr/src/fr/commands/triage*.py
+  - packages/fr/src/fr/commands/release_cmd.py
+  - packages/fr/src/fr/release_status.py
+  - tests/unit/test_wave_queue_*.py
+  - tests/unit/test_queue_*.py
+  - tests/unit/test_triage_*.py
+  - tests/integration/test_queue_*.py
+  - tests/unit/test_tripwire_module_budget.py
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
+  - docs/acceptance/features/2026-12-09-gates-and-queue.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - docs/reference/*.md
+  - AGENTS.md
+  estimate_lines: 800
+tasks:
+- number: 1
+  title: The queue serves only a repo off the repo placement (R30)
+  steps:
+  - id: P4.T1.S1
+    text: |-
+      RED: tests/unit/test_triage_queue_placement.py: `fr triage batch dispatch`, `batch drive`, `drive pass`, `batch merge` and `fr triage queue add` on a repo read as `repo` refuse with one line naming `fr placement move --to quiet`, write nothing and dispatch nothing; a repo whose placement cannot be read is refused as unread, with the reason, never as `repo` (today `wave_driver_queue._placements` skips it and batch_drive.py defaults to `"repo"`); a scope with one quiet repo and one `repo` repo drives the first and shows one Need for the second. Run: FAIL.
+  - id: P4.T1.S2
+    text: |-
+      GREEN: add the refusal to packages/fr/src/fr/triage/batch_preflight.py (dispatch, adopt) and to the snapshot (`batch_drive.py`, where the placement default is read); `_placements` returns `Unread(reason)` instead of skipping. Run it and `uv run pytest tests/unit/test_triage_driver_layering.py -q --no-cov`: green.
+- number: 2
+  title: No waves, phases or hold in the queue; batches are still planned in waves
+    (R28)
+  steps:
+  - id: P4.T2.S1
+    text: |-
+      RED: rewrite tests/unit/test_wave_queue_planner.py to the continuous rule: the pure pass takes no `queue_open`, `queue_drain` or hold action and plans none; an entry is admitted when it is ready, whatever its batch's wave; `QueuePlan` has no phase; `hold_halt` is gone and no Need names a hold. Dispatch: a batch is dispatched as soon as a session slot is free and every `after` is met, lowest wave first, and does not wait for the wave before it (`drive_pass` already orders by `_dispatch_key`; pin it). `fr triage batch requeue --wave`, `defer` and `queue-retry` are removed, each with one line naming what replaces it. Old `queue_open`, `queue_drain`, `deferred`, `requeued` and hold-halt events in a judgements file are still read. Delete tests/integration/test_queue_hold.py and tests/scenarios/wave-queue-release-hold.sh with its test and its entry in test_scenarios.py's set; the merged row `wave-queue-release-hold` of feature 2026-11-19-wave-merge-queue is retired with `uv run fr acceptance amend --id wave-queue-release-hold --op retire --notes "<why>" --why "<reason>" --feature 2026-12-09-gates-and-queue`. Run: FAIL. Other tests and scenarios build on the removed names and are rewritten or deleted here, each with its reason in the phase note: `wave-queue-closeout-migrates.sh`, `merge-train-*.sh`, `batch-merge-skip-held.sh`, tests/unit/test_wave_queue_operator_planner.py, test_triage_readiness_others.py and test_triage_batch_closeout*.py.
+  - id: P4.T2.S2
+    text: |-
+      GREEN: delete from packages/fr/src/fr/triage/wave_queue.py `QueuePhase`, `HoldState`, `HOLD_REF` and its timers, `Hold`, `hold_message`, `parse_hold`, `queue_phase`, `wave_queue_opened`, `next_queue_wave`, `_plan_idle*`, `_after_drain`, `_drained`, `_plan_releasing`, `_hold_actions`, the hold-halt functions, `effective_wave`, `is_deferred`, `_unfinished_waves` and `waits_on_queue`; from queue_exec.py `read_hold`, `push_hold`, `_hold_*`, `_release_signal` and the `queue-open` and `queue-drain` branches of `execute`; from release_cmd.py `_hold_facts` (the facts' `hold` key reads as not held; `scripts/release.py`'s own hold read stays until plan 4 and a missing ref reads as not held). Move code out of the held modules, never raise a budget without the reason (tests/unit/test_tripwire_module_budget.py). Run the planner tests and `uv run pytest tests/unit/test_wave_queue_drive.py tests/unit/test_queue_exec.py tests/unit/test_triage_batch_drive.py tests/unit/test_release_status.py -q --no-cov`: green.
+  - id: P4.T2.S3
+    text: |-
+      REFACTOR and close: Scenario: create `tests/scenarios/queue-trains.sh` (source `_common.sh` and `_placement_walk.sh`) and add its `test_` function and its name to the set in `test_every_scenario_script_has_a_test_here` of tests/integration/test_scenarios.py with a section that, on the installed candidate `fr`, shows on a quiet fixture with the fake forge: a `repo` repo refused, and two PRs admitted from different waves with no open or drain event; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k queue_trains -q --no-cov`. Set the row: `uv run fr acceptance set-status --id queue-continuous --status unwired --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (it becomes `ci` in phase 5) (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+state:
+  steps:
+    P4.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

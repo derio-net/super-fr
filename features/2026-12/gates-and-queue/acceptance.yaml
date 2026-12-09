@@ -1,0 +1,191 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-09-gates-and-queue
+repo: derio-net/super-fr
+rows:
+  - id: queue-continuous
+    capability: merge queue
+    acceptance: The merge queue admits any ready code PR at any time, with one admission
+      rule and no wave, phase or hold, and the batch engine refuses a repo that keeps
+      artifacts on its product branch.
+    origin:
+    - spec:2026-12-09-gates-and-queue#R28
+    - spec:2026-12-09-gates-and-queue#R29
+    - spec:2026-12-09-gates-and-queue#R30
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
+    scenario: tests/scenarios/queue-trains.sh
+  - id: queue-entry-states
+    capability: merge queue
+    acceptance: Every PR the queue knows shows one state saying why it is or is not
+      moving; a red or conflicting PR is handed back to its session and raised to the
+      operator.
+    origin:
+    - spec:2026-12-09-gates-and-queue#R31
+    - spec:2026-12-09-gates-and-queue#R32
+    levels: {}
+    status: not-implemented
+    notes: ''
+  - id: approval-at-labelled-head
+    capability: merge queue
+    acceptance: An approval counts for the commit the approver labelled; a push after
+      the label that changes the patch leaves the PR unapproved.
+    origin:
+    - spec:2026-12-09-gates-and-queue#R33
+    levels: {}
+    status: not-implemented
+    notes: ''
+  - id: queue-state-durable
+    capability: merge queue
+    acceptance: A driver restarted between every pass makes the same queue decisions
+      as one that never stops.
+    origin:
+    - spec:2026-12-09-gates-and-queue#R34
+    levels: {}
+    status: not-implemented
+    notes: ''
+  - id: queue-continuous-live
+    capability: merge queue
+    acceptance: On the migrated super-fr a batch is dispatched, landed and closed out
+      with no hold and no bookkeeping pull request, and a release run follows the landing.
+    origin:
+    - spec:2026-12-09-gates-and-queue#R28
+    - spec:2026-12-09-gates-and-queue#R35
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live
+  - id: queue-one-runner
+    capability: merge queue
+    acceptance: 'Two queue runners on different hosts never both act on one repo: the
+      second is refused with the holder''s name, and a runner that resumes after losing
+      its lease changes nothing on the forge.'
+    origin:
+    - spec:2026-12-09-gates-and-queue#R34a
+    levels: {}
+    status: not-implemented
+    notes: ''
+  - id: train-failures-recover
+    capability: merge queue
+    acceptance: 'Each way a train can fail has a recovery: a version number that breaks
+      the tests does not stop changes from landing, a gate or change note that changes
+      while a train is tested never yields a wrong release, a push the forge refuses
+      for a rule halts the queue with the reason instead of building again, an untagged
+      release is tagged later or replaced, and a release owed too long is reported.'
+    origin:
+    - spec:2026-12-09-gates-and-queue#R35d
+    - spec:2026-12-09-gates-and-queue#R53
+    - spec:2026-12-09-gates-and-queue#R53a
+    - spec:2026-12-09-gates-and-queue#R53b
+    - spec:2026-12-09-gates-and-queue#R53c
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
+    scenario: tests/scenarios/queue-trains.sh
+  - id: driver-stop-converges
+    capability: merge queue
+    acceptance: 'A driver stopped at any step of a train is followed by one that reaches
+      the same result: no change lands twice, none is lost, and no finished test is
+      run again.'
+    origin:
+    - spec:2026-12-09-gates-and-queue#R34b
+    levels: {}
+    status: not-implemented
+    notes: born with the spec
+  - id: queue-trains
+    capability: merge queue
+    acceptance: 'The queue lands in trains: the changes ready when no train is under
+      way are tested together and land in one push, later ones join the next train,
+      and fr never moves the default branch under its own train. A change that reaches
+      that branch outside the queue makes the train build again. Gated changes of other
+      waves wait on a list that costs no CI.'
+    origin:
+    - spec:2026-12-09-gates-and-queue#R35b
+    - spec:2026-12-09-gates-and-queue#R35d
+    - spec:2026-12-09-gates-and-queue#R36a
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
+    scenario: tests/scenarios/queue-trains.sh
+  - id: ops-post-owed
+    capability: merge queue
+    acceptance: 'Operations to run after a merge are owed work: the queue keeps landing
+      while they are open, and the close-out and the final wait for them. They are run
+      in the order their changes landed, with a recorded skip as the way past one that
+      cannot be run, and work that states a dependency on such a change waits until
+      they are done.'
+    origin:
+    - spec:2026-12-09-gates-and-queue#R29d
+    - spec:2026-12-09-gates-and-queue#R29e
+    - spec:2026-12-09-gates-and-queue#R29g
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/ops-gate-split.sh on the installed
+      candidate
+    scenario: tests/scenarios/ops-gate-split.sh
+  - id: release-without-hold
+    capability: release
+    acceptance: 'At most one release is cut per landed train, by one rule: a final when
+      no gate that holds a final waits and a change note is pending or the newest release
+      is a candidate; a candidate when such a gate waits and something installable changed;
+      otherwise none. No hold ref exists. A gated change lands only when the changes
+      still waiting on a gate are of its own wave, and says what it waits on.'
+    origin:
+    - spec:2026-12-09-gates-and-queue#R35
+    - spec:2026-12-09-gates-and-queue#R35a
+    - spec:2026-12-09-gates-and-queue#R36
+    - spec:2026-12-09-gates-and-queue#R36a
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
+    scenario: tests/scenarios/queue-trains.sh
+  - id: final-gates-by-environment
+    capability: release
+    acceptance: A repo names the environments whose gates must pass before a final release;
+      a gate of any other environment is walked on the final and holds only the feature's
+      close-out. A gate with no environment always holds the final.
+    origin:
+    - spec:2026-12-09-gates-and-queue#R36b
+    levels: {}
+    status: not-implemented
+    notes: born with the spec
+  - id: release-in-train
+    capability: release
+    acceptance: A release is the last commit of the train it releases, made by the repo's
+      own release program from the reviewed copy and tested with the train, so the default
+      branch states its newest release. The release workflow tags it after checking
+      it against the inputs it records, and runs no suite. A final that is owed with
+      no change ready lands as a train of its own, and the operator can name its number.
+    origin:
+    - spec:2026-12-09-gates-and-queue#R35a
+    - spec:2026-12-09-gates-and-queue#R35e
+    - spec:2026-12-09-gates-and-queue#R51
+    - spec:2026-12-09-gates-and-queue#R52
+    - spec:2026-12-09-gates-and-queue#R56
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
+    scenario: tests/scenarios/queue-trains.sh
+  - id: devops-gate-split
+    capability: devops gate
+    acceptance: Operations to run before a merge and operations to run after it are
+      two gates. A change is held before its merge only while an operation that must
+      run before it is open, and a pass of that gate is void once the change's diff
+      moves. Each gate can be run by a separate session with its own access, and the
+      gate after the merge needs nothing from the host that ran the one before. A gate
+      written under the old single name is still read.
+    origin:
+    - spec:2026-12-09-gates-and-queue#R29a
+    - spec:2026-12-09-gates-and-queue#R29b
+    - spec:2026-12-09-gates-and-queue#R29c
+    - spec:2026-12-09-gates-and-queue#R29f
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/ops-gate-split.sh on the installed
+      candidate
+    scenario: tests/scenarios/ops-gate-split.sh
