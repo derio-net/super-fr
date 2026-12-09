@@ -1,0 +1,2 @@
+bump: patch
+summary: From fr 9.2, `fr settings init --quiet` (and any first quiet switch) also creates the empty `fr` branch, so a repo made quiet on 9.2 can run fr; before, every quiet command refused with "cannot create the fr worktree".

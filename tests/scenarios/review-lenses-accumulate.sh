@@ -51,7 +51,7 @@ flight_world() {  # flight_world <dir>: a run f1 on `lens-flight`, the pre-lens 
   world="$1"
   mkdir -p "$world/base" && cd "$world/base" && git init -q || fail "flight world"
   lens_review_repo "$world"
-  cat > docs/superpowers/workflows/lens-flight.yaml <<'YAML'
+  cat > .fr/workflows/lens-flight.yaml <<'YAML'
 workflow: lens-flight
 schema: 1
 unit: run
@@ -67,7 +67,7 @@ steps:
     kind: agent
     needs: [plan]
 YAML
-  git add -A docs && git_ci commit -qm "pre-lens shape" || fail "shape commit"
+  git add -A docs .fr && git_ci commit -qm "pre-lens shape" || fail "shape commit"
   run_fr out run start lens-flight --branch feat/walk --run-id f1
   require_exit 0 "$out"
   run_fr out run advance f1
@@ -77,9 +77,9 @@ YAML
 }
 with_lens_review() {  # the same shape once lens-review shipped
   awk '/^  - id: deliver$/ { print "  - id: lens-review\n    kind: agent\n    needs: [plan]\n    emits: [journal:plan]\n    evidence: [lenses, review, reviewer, findings]" } { print }' \
-    docs/superpowers/workflows/lens-flight.yaml > lens-flight.tmp \
-    && mv lens-flight.tmp docs/superpowers/workflows/lens-flight.yaml
-  git add -A docs && git_ci commit -qm "lens-review shipped" || fail "shape commit"
+    .fr/workflows/lens-flight.yaml > lens-flight.tmp \
+    && mv lens-flight.tmp .fr/workflows/lens-flight.yaml
+  git add -A docs .fr && git_ci commit -qm "lens-review shipped" || fail "shape commit"
 }
 
 flight_world "$flights/flight-a"

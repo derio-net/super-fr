@@ -735,6 +735,18 @@ gate; if this file and `ci.yml` ever disagree, trust `ci.yml` and fix this
 file. Run `ruff format` then `pytest` yourself before pushing — CI is slow to
 fail-loud.
 
+**CI tests the side of S1's gate the release ships.** Every release from `main` is fr 9.2
+or later, past S1's transition gate, while fr in a PR checkout is still 9.1. So every CI
+pytest that runs tests (the shards, `scoped-tests`, `artifact-tests`,
+`opencode-plugin-test`) and `.fr/ci.yaml`'s `fast_tier` pass `--fr-ended`
+(`tests/conftest.py` `_s1_transition_side`); `test_ci_lanes_workflow.py` pins it. Before
+that, PRs ran green at 9.1 and the release went red at 9.2.0-rc.1 for a day and a half. A
+plain local `uv run pytest` still runs the open side: add `--fr-ended` to see what CI
+sees. A fixture writes the new paths (`.fr/workflows/`, `.fr/profiles.yaml` at
+`schema_version: 3`, `fr-config:.fr/settings.yaml`, a stealth `<branch>-config`); only a
+test of the transition itself writes an old one, marked `s1_open` (or
+`s1_open_subprocess`). The flag is redundant once fr is 9.2 (gh#1796 removes it).
+
 Inside an fr-isolation worktree, always `uv run fr ...`, never bare `fr` —
 the PATH `fr` is whatever was last installed globally (the base clone's
 install) and can be older than the worktree's own artifacts. The models are

@@ -2,7 +2,7 @@
 # Row fr-ops-seal-no-plaintext: a failing encrypt command leaves the target
 # byte-identical and no plaintext anywhere in the repo or $TMPDIR; success replaces
 # the target; an interrupted seal cleans up; the helpers never print a secret.
-# The ops profile is a fixture fr-profiles.yaml (`ops: true`) plus FR_PROFILE and
+# The ops profile is a fixture .fr/profiles.yaml (`ops: true`) plus FR_PROFILE and
 # KUBERNETES_SERVICE_HOST as container evidence.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
@@ -13,8 +13,9 @@ export FR_PROFILE=ops KUBERNETES_SERVICE_HOST=10.0.0.1
 py="$(candidate_python)"
 
 git init -q -b main . || fail "git init"
-mkdir -p .devcontainer
-cat > .devcontainer/fr-profiles.yaml <<'YAML'
+mkdir -p .fr
+cat > .fr/profiles.yaml <<'YAML'
+schema_version: 3
 profiles:
   ops: {purpose: operate, secrets: [], ops: true}
 default: ops

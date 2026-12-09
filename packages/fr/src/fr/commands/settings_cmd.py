@@ -126,7 +126,8 @@ def init_quiet(root: Path) -> str:
     """Create the quiet switch (`render_init("quiet")`): the orphan `fr-config` branch
     holding `.fr/settings.yaml`, then the orphan `fr` branch, before fr 9.2 holding the
     same bytes as its root `settings.yaml`, from 9.2 empty (spec
-    2026-11-19-event-driven-a-la-carte R5, R6; 2026-11-28-s1-followups R4), each made with plumbing, so the checkout is never touched,
+    2026-11-19-event-driven-a-la-carte R5, R6; 2026-11-28-s1-followups R4), each made with
+    plumbing, so the checkout is never touched,
     and pushed with a plain push. Refuses with no origin, or when origin or this clone
     already has either branch."""
     from fr.config.space import quiet_config_space, write_settings
