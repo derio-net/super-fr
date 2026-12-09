@@ -44,7 +44,14 @@ from pathlib import Path
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.matrix_strategies import UnconvertibleMatrixError
 from fr.artifacts.matrix_verify import UnreadableMatrixError
-from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS, below, kind_dir, space_for
+from fr.artifacts.paths import (
+    ARTIFACT_ROOT,
+    KIND_DIRS,
+    OLD_ARTIFACT_ROOT,
+    below,
+    kind_dir,
+    space_for,
+)
 from fr.artifacts.runner import MIGRATIONS, SchemaMigration
 from fr.artifacts.text import read_utf8
 
@@ -62,7 +69,7 @@ _DELETED_REPORTS: tuple[str, ...] = (
 because they are what a v5 repo carried, whatever the report module writes later."""
 
 
-V5_ROOT = "docs/superpowers"
+V5_ROOT = OLD_ARTIFACT_ROOT
 """The artifact root a v5 matrix was written under: a frozen vocabulary of the retired shape
 (artifact-versioning rule), never the live `ARTIFACT_ROOT`."""
 _V5_ROOT_REF = re.compile(rf"(^|:){re.escape(V5_ROOT)}/")

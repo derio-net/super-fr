@@ -54,6 +54,12 @@ LEDGER_DIR: Final = "ledger"
 """Below a quiet or stealth root, `ledger/<feature-id>/` holds what was recorded for a
 feature after it merged (spec 2026-12-03-metadata-off-product-branch R6): amendments and gate
 passes. Its frozen `features/<feature-id>/` is never edited after the merge."""
+EPIC_ROOT_DIR: Final = "epics"
+"""Below a quiet or stealth root, `epics/` is the epic root (spec 2026-12-09-epics-off-repo
+R2): every epic and its journal, laid out as below a feature root. It belongs to no
+feature, never freezes, and holds none of a feature root's bookkeeping files."""
+README_FILE: Final = "README.md"
+"""The file at the top of a quiet or stealth root that explains its layout (R15)."""
 RECORDS_SUFFIX: Final = ".records"
 """A run's step records sit at `<runs dir>/<run-id>.records/`, beside its cursor."""
 MEMORY_REF: Final = "refs/remotes/origin/fr"
@@ -71,6 +77,10 @@ LEGACY_SWITCH_SETTINGS: Final = "settings.yaml"
 ARTIFACT_ROOT: Final = "docs/superpowers"
 """The repo-relative root every fr artifact kind sits under (spec 2026-12-09-quiet-cutover
 R47): tests, scripts and readers name it through this one constant."""
+OLD_ARTIFACT_ROOT: Final = "docs/superpowers"
+"""The root every artifact sat under before spec 2026-12-09-quiet-cutover R47. It never moves:
+a frozen reader of an older shape (`fr.artifacts.matrix_fragments`) names it, never the live
+`ARTIFACT_ROOT`."""
 _ACC = "docs/acceptance"
 
 # (kind, repo-relative path, shell variable suffix). The ONE table: `KIND_DIRS` and the
@@ -146,6 +156,11 @@ LEGACY_CONFIG: Final[Mapping[str, str]] = MappingProxyType(
 """Where the configuration kinds lived before S1 (R9, R13): repo-relative, in the product
 checkout. A reader finding a file only there uses it with a notice
 (`fr.config.space.legacy`); `fr migrate artifacts --yes` moves it."""
+
+EPIC_KINDS: Final = frozenset({"epic", "epic-archived", "journal-epics", "journal-archived-epics"})
+"""The `KIND_DIRS` rows that live in the epic root under quiet and stealth (spec
+2026-12-09-epics-off-repo R2): `kind_dir` answers `<root>/epics/<rel>` for them, never a
+feature root."""
 
 ARTIFACT_TREES: Final = (ARTIFACT_ROOT, _ACC)
 """The two repo-relative trees fr's artifacts live under (the stealth push refuses a
@@ -347,6 +362,8 @@ def kind_dir(kind: str, space: ArtifactSpace) -> Path:
     `config_kind_path` with the product checkout."""
     if kind in CONFIG_KINDS:
         raise KeyError(f"{kind!r} is repo configuration: ask config_kind_path(<product>, kind)")
+    if kind in EPIC_KINDS and space.placement != REPO:
+        return space.root / EPIC_ROOT_DIR / KIND_DIRS[kind]
     return feature_root(space) / _known(kind, KIND_DIRS)
 
 
@@ -726,6 +743,23 @@ def _snapshot(root: Path) -> ArtifactSpace:
     return _SNAPSHOTS[key]
 
 
+def epic_read_root(repo_root: Path) -> Path:
+    """The epic root a READER of the checkout at *repo_root* opens (spec
+    2026-12-09-epics-off-repo R7): `<reader space root>/epics` under quiet and stealth
+    (`read_space`: it never creates a worktree, and a detached checkout reads the
+    snapshot, which carries `epics/`), the toplevel under `repo`."""
+    space = read_space(Path(repo_root))
+    return space.root if space.placement == REPO else space.root / EPIC_ROOT_DIR
+
+
+def epic_write_root(repo_root: Path) -> Path:
+    """The epic root a WRITER of the checkout at *repo_root* writes (R2, R3):
+    `<writer space root>/epics` under quiet and stealth (`space_for`), the toplevel under
+    `repo`. Every write below it goes through `fr.epic.root.commit_epic`."""
+    space = space_for(Path(repo_root))
+    return space.root if space.placement == REPO else space.root / EPIC_ROOT_DIR
+
+
 def outside_repo(repo_root: Path) -> str | None:
     """`quiet` or `stealth` when the checkout's artifacts live off its product branches,
     None under `repo`. Reads the marker and the switch only: no worktree is created and
@@ -750,12 +784,57 @@ def placement_bound(rel: str) -> bool:
     return any(rel == root or rel.startswith(f"{root}/") for root in (ARTIFACT_ROOT, _ACC))
 
 
-def search_roots(repo_root: Path, rel: str) -> list[Path]:
+_CLOSED_OUT: dict[Path, tuple[tuple[int, int], bool]] = {}
+"""`closed_out`'s answers, per `merged.yaml`, with the (mtime_ns, size) each was read at
+(review p2-r2): `search_roots` runs once per locator of every kind, so one command would
+otherwise parse every feature root's cache kinds x locators times. A write moves the stat
+and is read again."""
+
+
+def clear_closed_out_cache() -> None:
+    """Forget every `closed_out` answer (tests)."""
+    _CLOSED_OUT.clear()
+
+
+def closed_out(feature_root: Path) -> bool:
+    """Whether the feature root's `merged.yaml` holds a `closeout: true` record: frozen
+    history (spec 2026-12-09-epics-off-repo R13). A cache that cannot be read is not
+    closed out, so its root stays in scope for validation."""
+    from fr.placement import merged
+
+    path = merged.merged_file(feature_root)
+    try:
+        st = path.stat()
+    except OSError:
+        _CLOSED_OUT.pop(path, None)
+        return False  # no cache, or one that cannot be read: not closed out
+    stamp = (st.st_mtime_ns, st.st_size)
+    hit = _CLOSED_OUT.get(path)
+    if hit is not None and hit[0] == stamp:
+        return hit[1]
+    records, notice = merged.read_cache(feature_root)
+    done = notice is None and any(r.closeout for r in records)
+    _CLOSED_OUT[path] = (stamp, done)
+    return done
+
+
+def search_roots(repo_root: Path, rel: str, *, frozen: bool = False) -> list[Path]:
     """The roots a reader of *rel* (a repo-relative path or glob) looks below: the
-    toplevel for repo configuration and under `repo`; every feature root otherwise."""
+    toplevel for repo configuration and under `repo`; the epic root, then every feature
+    root otherwise (spec 2026-12-09-epics-off-repo R7). A closed-out feature root
+    (`closed_out`) is frozen history, as `implemented/` is under `repo`: left out, so
+    validation and the migration locators skip it (R13), unless *frozen* asks for it (a
+    state reader)."""
     if not placement_bound(rel):
         return [Path(repo_root)]
-    return list(feature_roots(read_space(Path(repo_root))))
+    space = read_space(Path(repo_root))
+    roots = list(feature_roots(space))
+    if space.placement == REPO:
+        return roots
+    if not frozen:
+        roots = [r for r in roots if not closed_out(r)]
+    # The epic root holds the epic kinds' files laid out as a feature root does (R7).
+    return [space.root / EPIC_ROOT_DIR, *roots]
 
 
 def repo_glob(kind: str, pattern: str) -> str:

@@ -181,9 +181,10 @@ def test_move_to_quiet_copies_verifies_switches_and_removes(tmp_path: Path) -> N
     listed = git(origin, "ls-tree", "-r", "--name-only", "fr").splitlines()
     assert "settings.yaml" in listed
     assert f"features/moved__{SPEC_A}/{FRAG}/{SPEC_A}.yaml" in listed
-    assert f"features/moved__{SPEC_A}/{SPECS_ARCHIVED}/{SPEC_A}-design.md" in listed
-    assert f"features/moved__{SPEC_A}/{PLANS_ARCHIVED}/{SPEC_A}/_meta.yaml" in listed
-    assert f"features/feat__alpha/{RUNS_ARCHIVED}/r-alpha.yaml" in listed
+    # archived artifacts land at their live paths (spec 2026-12-09-epics-off-repo R12)
+    assert f"features/moved__{SPEC_A}/{SPECS}/{SPEC_A}-design.md" in listed
+    assert f"features/moved__{SPEC_A}/{KIND_DIRS['plan']}/{SPEC_A}/_meta.yaml" in listed
+    assert f"features/feat__alpha/{KIND_DIRS['run']}/r-alpha.yaml" in listed
     assert f"features/moved__{SPEC_B}/{FRAG}/{SPEC_B}.yaml" in listed
     # merged: records synthesised from the default ref's history
     record = git(origin, "show", f"fr:features/moved__{SPEC_B}/merged.yaml")

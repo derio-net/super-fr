@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
@@ -46,12 +45,12 @@ def _full(root: Path) -> None:
     add_entries(root, "demo", decision("d1"), decision("d2"))
 
 
-def test_the_group_has_exactly_the_four_verbs() -> None:
+def test_the_group_has_exactly_the_six_verbs() -> None:
     import typer
     from fr.commands.epic_cmd import epic_app
 
     commands = typer.main.get_command(epic_app).commands  # type: ignore[attr-defined]
-    assert sorted(commands) == ["check", "close", "create", "status"]
+    assert sorted(commands) == ["check", "close", "create", "edit", "save", "status"]
     assert _invoke("--help").exit_code == 0
 
 
@@ -300,19 +299,3 @@ def test_close_refuses_while_a_sub_feature_is_undelivered(repo: Path) -> None:
     result = _invoke("close", "demo", "--offline", "--yes")
     assert result.exit_code == 2 and "S1" in result.output
     assert (repo / f"{ARTIFACT_ROOT}/epics/demo.md").exists()
-
-
-@pytest.mark.parametrize("verb", [["create", "x"], ["check"], ["status", "x"], ["close", "x"]])
-@pytest.mark.parametrize("placement", ["quiet", "stealth"])
-def test_every_verb_refuses_outside_the_repo_placement(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, verb: list[str], placement: str
-) -> None:
-    import fr.commands.epic_cmd as epic_cmd
-
-    monkeypatch.setattr(
-        epic_cmd, "space_for", lambda root, **kw: SimpleNamespace(placement=placement)
-    )
-    result = _invoke(*verb)
-    assert result.exit_code == 2
-    assert placement in result.output
-    assert not (repo / f"{ARTIFACT_ROOT}/epics").exists()
