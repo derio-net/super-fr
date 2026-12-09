@@ -95,11 +95,9 @@ rows:
       - super-fr:tests/integration/test_placement_move_one_done_state.py#test_move_to_quiet_puts_archived_artifacts_at_live_paths_closed_out
       - super-fr:tests/integration/test_placement_move_one_done_state.py#test_move_to_stealth_puts_archived_artifacts_at_live_paths_closed_out
       - super-fr:tests/integration/test_placement_move_one_done_state.py#test_two_archived_files_mapping_to_one_live_path_refuse_before_any_commit
-    status: unwired
-    notes: integration tests move a fixture repo with live and archived features, a
-      legacy plan, an audit and epics into quiet and stealth, check every file at its
-      live path, the closeout records, and validate the destination; not yet in a CI
-      job's evidence
+    status: ci
+    notes: 'Its level tests run in CI''s full suite (ci.yml test shards; the scenario
+      through tests/integration/test_scenarios.py), green on PR #1958.'
     verify: none
   - id: fr-branch-readme
     capability: epics under quiet and stealth
