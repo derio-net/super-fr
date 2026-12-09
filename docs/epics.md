@@ -21,9 +21,9 @@ exist, and which part needs which.
 An epic is not a spec. It states no requirement and builds nothing. Each sub-feature of an
 epic becomes its own spec later, and goes through the usual flow.
 
-An epic is not a status board either. The file stores no status. Whether a part is done is
-always read from somewhere else: its issue, or the state of its spec (archived under `repo`,
-closed out under quiet and stealth).
+An epic is not a status board either. The file stores no status. fr always reads whether a
+part is done from somewhere else: its issue, or the state of its spec. Under `repo` that
+state is "archived". Under quiet and stealth it is "closed out".
 
 ## The file
 
@@ -199,24 +199,23 @@ closed, `create` refuses its slug, and `close` refuses it again. If `closed.yaml
 parse, every verb that reads it refuses and names the file.
 
 **Delivered.** Under quiet and stealth, a sub-feature with no issue is delivered when the
-feature that holds its spec is closed out: the feature's `merged.yaml` has a record with
-`closeout: true`. `status` shows that spec as closed out. If `merged.yaml` does not parse,
+feature that holds its spec is closed out. Closed out means that the feature's `merged.yaml`
+has a record with `closeout: true`. `status` shows that spec as closed out. If `merged.yaml` does not parse,
 the command refuses and names the file.
 
 **Archive.** No archive or close-out command moves an epic or its journal, under any
 placement. Only `fr epic close` changes the state of an epic.
 
-**The move.** A move from `repo` with `fr placement move --to quiet` or `--to stealth`
-copies every epic and epic
-journal of the repo into the epic root, at their live paths. This includes the archived
-ones. For each archived epic it adds a closed record, dated by the last commit on the
+**The move.** Run `fr placement move --to quiet` or `--to stealth` from `repo`. The move
+copies every epic and epic journal of the repo into the epic root, at their live paths. This
+includes the archived ones. For each archived epic it adds a closed record, dated by the last commit on the
 default branch that changed it. One commit, `chore(fr): move epics`, writes the epic root
 after the commits of the features. The same commit writes `README.md` at the top of the
 placement branch. The README tells you what the branch holds and which `fr` commands show
 the state. The move also puts the archived files of each feature at their live paths. It
-closes out each feature whose files all came from the archive, so a `closeout: true` record
-is the only sign that a feature is done. fr does not validate or migrate the files of a
-closed-out feature.
+closes out each feature whose files all came from the archive. So a `closeout: true` record
+is the only sign that a feature is done. The files of a closed-out feature are history: fr
+does not validate or migrate them.
 
 A move out of quiet, to `repo` or to stealth, does not carry the epic root. When the `fr`
 branch holds a file below `epics/`, fr refuses that move before it writes anything.
