@@ -56,3 +56,15 @@ rows:
     notes: walked before merge by tests/scenarios/quiet-default.sh on the installed
       candidate
     scenario: tests/scenarios/quiet-default.sh
+  - id: hold-readers-removed
+    capability: release
+    acceptance: 'Once the clean-up lands, nothing reads the merge queue''s hold: the
+      release workflow only checks and tags, release.py and fr release status read no
+      hold, and the hold-relay job is gone.'
+    origin:
+    - spec:2026-12-09-quiet-cleanup-and-default#R35
+    levels: {}
+    status: not-implemented
+    notes: 'split from release-without-hold when the spec became the epic metadata-off-product-branch
+      (d36): the clean-up half of R35; built by the cleanup plan, phase 1'
+    verify: none
