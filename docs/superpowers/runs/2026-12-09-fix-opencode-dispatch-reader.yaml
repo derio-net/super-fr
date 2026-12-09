@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-12-09-fix-opencode-dispatch-reader
+workflow: fr-debugging@1
+branch: fix/opencode-dispatch-reader
+started: '2026-12-09T15:47:24+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.1.0
