@@ -1016,25 +1016,58 @@ def _origin_slug(root: Path) -> str | None:
     return slug.removesuffix(".git") if slug else None
 
 
+OPEN_PR_LIMIT: Final = 1000
+"""The most open PRs the move reads; a repo with more refuses rather than read a cut list."""
+
+
 def _forge_open_heads(root: Path, slug: str) -> list[str]:
-    """The default `OpenHeads`: the forge client for origin's URL."""
+    """The default `OpenHeads`: the forge client for origin's URL. Asks for one more than
+    `OPEN_PR_LIMIT` and raises when it gets it: a truncated list is not every open PR
+    (review p4-r9)."""
     from fr.hostclient import client_for_url
 
     url = _git(root, "config", "--get", "remote.origin.url").decode().strip()
     client = client_for_url(url)
-    return [str(pr.get("headRefName") or "") for pr in client.list_open_prs(slug, 500)]
+    prs = client.list_open_prs(slug, OPEN_PR_LIMIT + 1)
+    if len(prs) > OPEN_PR_LIMIT:
+        raise RuntimeError(f"{slug} has more than {OPEN_PR_LIMIT} open PRs; fr reads no more")
+    return [str(pr.get("headRefName") or "") for pr in prs]
+
+
+FRAGMENT_KEYS: Final = frozenset({"bump", "summary"})
+"""A change fragment's keys, as `scripts/changes.py` defines them: exactly these two."""
+
+
+def _is_fragment(rel: str, data: bytes) -> bool:
+    """Whether *rel* (below `.changes/`) is one of fr's change fragments: a YAML file
+    directly in `.changes/` whose mapping has exactly `bump` and `summary` (review p4-r2).
+    Another tool's files there (changie's, a changelog) are not."""
+    import yaml
+
+    name = rel.removeprefix(f"{CHANGES_DIR}/")
+    if "/" in name or not name.endswith((".yaml", ".yml")):
+        return False
+    try:
+        doc = yaml.safe_load(data.decode())
+    except UnicodeDecodeError, yaml.YAMLError:
+        return False
+    return isinstance(doc, dict) and set(doc) == FRAGMENT_KEYS
 
 
 def _unreleased_fragments(root: Path) -> list[str]:
-    """Every file below `.changes/` on the default ref but its README: a change fragment no
-    release consumed yet."""
+    """Every change fragment of fr's shape (`_is_fragment`) on the default ref: one no
+    release consumed yet. Raises `MoveError` when the default ref cannot be read (review
+    p4-r9): fr cannot tell then that none is pending."""
     from fr.placement.merged import default_ref
 
-    ref, _ = default_ref(root)
+    ref, why = default_ref(root)
     if ref is None or _sha(root, ref) is None:
-        return []
-    listed = _tree(root, ref, f"{CHANGES_DIR}/")
-    return sorted(p for p in listed if p != f"{CHANGES_DIR}/README.md")
+        raise MoveError(
+            f"the default branch could not be read ({why or f'{ref} names no commit'}); fr "
+            "will not move while it cannot tell whether a change fragment is unreleased"
+        )
+    found = _files(root, ref, f"{CHANGES_DIR}/")
+    return sorted(p for p, (_, data) in found.items() if _is_fragment(p, data))
 
 
 def blockers(
@@ -1068,10 +1101,15 @@ def blockers(
                 for head in sorted(heads)
                 if head.startswith(BOOKKEEPING_HEADS)
             ]
-    out += [
-        f"{rel} is an unreleased change fragment on the default branch; cut the release first"
-        for rel in _unreleased_fragments(Path(root))
-    ]
+    try:
+        fragments = _unreleased_fragments(Path(root))
+    except MoveError as e:
+        out.append(str(e))
+    else:
+        out += [
+            f"{rel} is an unreleased change fragment on the default branch; cut the release first"
+            for rel in fragments
+        ]
     return out
 
 

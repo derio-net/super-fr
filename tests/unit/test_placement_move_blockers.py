@@ -185,3 +185,54 @@ def test_the_triage_reader_finds_nothing_without_triage_state(_home: Path) -> No
     from fr.triage.move_blockers import busy
 
     assert busy(SLUG) == []
+
+
+def test_only_fr_shaped_change_fragments_block_a_changie_repo_moves(tmp_path: Path) -> None:
+    """Review p4-r2: `.changes/<slug>.yaml` holding exactly `bump` and `summary` is fr's
+    convention (`scripts/changes.py`); another tool's files below `.changes/` are not."""
+    root = repo_with_artifacts(tmp_path)
+    _merge(
+        root,
+        "chore/changie",
+        {
+            ".changes/unreleased/Added-20260101.yaml": "kind: Added\nbody: x\ntime: t\n",
+            ".changes/v1.0.0.md": "## v1.0.0\n",
+            ".changes/header.tpl.md": "# changelog\n",
+            ".changes/other.yaml": "bump: patch\nsummary: x\nextra: y\n",
+            ".changes/nested/feat-z.yaml": "bump: patch\nsummary: z\n",
+        },
+    )
+    git(root, "fetch", "-q", "origin")
+    assert move.blockers(root, forge=None, queue=None, emit=lambda _l: None) == []
+
+
+def test_a_default_branch_that_cannot_be_read_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p4-r9: with no default ref fr cannot tell that no fragment is unreleased."""
+    from fr.placement import merged
+
+    root = repo_with_artifacts(tmp_path)
+    monkeypatch.setattr(merged, "default_ref", lambda _root: (None, "origin/HEAD is unset"))
+    found = move.blockers(root, forge=None, queue=None, emit=lambda _l: None)
+    assert len(found) == 1 and "default branch could not be read" in found[0], found
+
+
+def test_an_open_pr_list_the_forge_truncates_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p4-r9: a list cut at the read's limit is not every open PR."""
+    import fr.hostclient
+
+    seen: list[int] = []
+
+    class Client:
+        def list_open_prs(self, slug: str, limit: int) -> list[dict[str, str]]:
+            seen.append(limit)
+            return [{"headRefName": f"feat/{n}"} for n in range(limit)]
+
+    monkeypatch.setattr(fr.hostclient, "client_for_url", lambda url: Client())
+    root = repo_with_artifacts(tmp_path)
+    with pytest.raises(RuntimeError, match="more than"):
+        move._forge_open_heads(root, SLUG)
+    assert seen and seen[0] > move.OPEN_PR_LIMIT
