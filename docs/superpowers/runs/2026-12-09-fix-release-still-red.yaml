@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-12-09-fix-release-still-red
+workflow: fr-debugging@1
+branch: fix/release-still-red
+started: '2026-12-09T21:43:31+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.1.0
