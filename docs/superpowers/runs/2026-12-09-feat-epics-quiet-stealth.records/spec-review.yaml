@@ -75,10 +75,7 @@ resolves:
   - {id: s17, state: fixed, body: "R4 checks the slug on the fetched tip (every write fetches first, R3); the design shape marks materialise unchanged."}
   - {id: s18, state: fixed, body: "The README row cites R15 only; R17 (docs/epics.md) is held by fr docs check, stated under Verification."}
 acceptance:
-  - {row: epics-quiet-verbs, op: reword, why: "requirement ids moved after spec review (R14 added: the migration gate)", origin: [spec:2026-12-09-epics-off-repo#R1, spec:2026-12-09-epics-off-repo#R2, spec:2026-12-09-epics-off-repo#R3, spec:2026-12-09-epics-off-repo#R4, spec:2026-12-09-epics-off-repo#R6, spec:2026-12-09-epics-off-repo#R7, spec:2026-12-09-epics-off-repo#R14]}
-  - {row: epics-quiet-concurrency, op: reword, why: "R3 now holds the take-back and retry rule (s5, s6)", origin: [spec:2026-12-09-epics-off-repo#R3, spec:2026-12-09-epics-off-repo#R5, spec:2026-12-09-epics-off-repo#R6]}
-  - {row: move-one-done-state, op: reword, why: "the move is one-way (D24, s4); R13 makes the moved archive frozen history (s2)", origin: [spec:2026-12-09-epics-off-repo#R11, spec:2026-12-09-epics-off-repo#R12, spec:2026-12-09-epics-off-repo#R13], acceptance: "Moving a repo to quiet or stealth leaves one representation of done, a closeout record: every archived feature and epic sits at its live path, every epic in the epic root, and the closed-out history stays frozen, never validated or migrated."}
-  - {row: fr-branch-readme, op: reword, why: "the README is R15; docs/epics.md (R17) is held by fr docs check (s18)", origin: [spec:2026-12-09-epics-off-repo#R15]}
+  - {row: move-one-done-state, op: reword, why: "the move is one-way (D24, s4); R13 makes the moved archive frozen history (s2)", acceptance: "Moving a repo to quiet or stealth leaves one representation of done, a closeout record: every archived feature and epic sits at its live path, every epic in the epic root, and the closed-out history stays frozen, never validated or migrated."}
 evidence:
   review: spec-review-1
   reviewer: a08c5250d0d9c009b
