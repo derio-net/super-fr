@@ -331,8 +331,13 @@ ensure_plan_hook() {
     if jq --arg o "$old" --arg n "$new" \
          'walk(if type == "string" and . == $o then $n else . end)' "$settings" > "$tmp" \
        && [ -s "$tmp" ] && jq -e . "$tmp" >/dev/null 2>&1; then
-      mv "$tmp" "$settings"
-      echo "  PostToolUse plan hook updated to match docs/fr as well as docs/superpowers"
+      # In place (cat into it, not mv over it), so a symlink at its path and its mode survive.
+      if cat "$tmp" > "$settings"; then
+        rm -f "$tmp" 2>/dev/null || true
+        echo "  PostToolUse plan hook updated to match docs/fr as well as docs/superpowers"
+      else
+        warn "  WARNING: could not update the plan hook in $settings; the edited copy is kept at $tmp"
+      fi
     else
       rm -f "$tmp"
       warn "  WARNING: could not update the plan hook in $settings; edit it by hand"

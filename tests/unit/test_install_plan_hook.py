@@ -101,3 +101,19 @@ def test_no_hook_prints_the_hint_with_both_roots(tmp_path: Path) -> None:
     assert "Manual settings.json edit required" in done.stdout
     hint = json.loads(done.stdout[done.stdout.index("{") :])
     assert hint["hooks"][0]["command"] == _command("fr_plan_hook_command")
+
+
+def test_a_symlinked_settings_file_stays_a_link_with_its_mode(tmp_path: Path) -> None:
+    """Review p2-r3: the write-back is in place (`cat` into the file, as the VibeKanban
+    cleanup does), so a symlinked settings.json stays a link and keeps its mode."""
+    (tmp_path / "dotfiles").mkdir()
+    real = _settings(tmp_path / "dotfiles", _command("fr_old_plan_hook_command"))
+    real.chmod(0o644)
+    link = tmp_path / "settings.json"
+    link.symlink_to(real)
+    done = _bash(f'ensure_plan_hook "{link}"')
+    assert done.returncode == 0, done.stderr
+    assert link.is_symlink() and link.resolve() == real.resolve()
+    assert _commands(real) == [_command("fr_plan_hook_command")]
+    assert real.stat().st_mode & 0o777 == 0o644
+    assert not list(tmp_path.glob("settings.json.*"))
