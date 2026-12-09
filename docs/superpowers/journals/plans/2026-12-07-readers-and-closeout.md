@@ -1716,3 +1716,8 @@ Commands and notices reach the operator. Red first. (aeb07240e)
 ### l-errors-r15-resolved · finding [fixed] · resolves l-errors-r15: the shape file put close_out's first read under the lock
 
 Fixed with l-docs-accuracy-r4. (6a23beed7)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6-resolved-2 created=2026-12-09T10:59:18+00:00 state=fixed resolves=p1-r6 answered_by=operator -->
+### p1-r6-resolved-2 · finding [fixed] · resolves p1-r6: merged.files_at still returns {} when its ref cannot be read
+
+Fixed on this branch in phase 4 (discovery p4-files-at-refuses): fr.placement.merged.files_at raises ViewUnreachable on an unreadable ref, never {}. The operator chose fixed over filing, 2026-12-09.
