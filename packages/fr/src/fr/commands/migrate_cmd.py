@@ -329,6 +329,19 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
         for action in report.applied:
             typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
         return len(report.applied)
+    from fr.artifacts.paths import is_snapshot, read_space
+
+    if is_snapshot(read_space(repo_root)):
+        # A detached checkout reads a temporary copy of the placement branch; the epic
+        # root is written only from a checkout on a branch, where the reader and the writer
+        # see the same worktree (review p1-r4).
+        err_console.print(
+            "[red]epic root not migrated:[/red] this checkout has no placement worktree (a "
+            "detached HEAD reads a snapshot); run `fr migrate artifacts --yes` from a checkout "
+            "on a branch",
+            soft_wrap=True,
+        )
+        raise typer.Exit(2)
     done: list[MigrationReport] = []
 
     def build(epic_root: Path) -> list[Path]:

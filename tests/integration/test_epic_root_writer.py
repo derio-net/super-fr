@@ -210,3 +210,21 @@ def test_the_repo_placement_has_no_epic_root_writer(tmp_path: Path) -> None:
     root = make_repo(tmp_path)
     with pytest.raises(EpicRootRefused, match="repo placement"):
         commit_epic(root, _writer("x\n"), "chore(epic): a note", retry=True)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_failed_first_commit_leaves_nothing_staged(kind: str, tmp_path: Path) -> None:
+    """Review p1-r2: the epic root does not exist at the base yet and the commit itself
+    fails (signing is forced on with a signer that always fails). The take-back unstages and
+    removes the files the attempt added: no file is left staged or on disk."""
+    fixture = placed(kind, tmp_path)
+    wt = _worktree(fixture)
+    assert not paths.epic_write_root(fixture.root).exists()
+    git(wt, "config", "commit.gpgSign", "true")
+    git(wt, "config", "gpg.program", "false")
+    before = fixture.tip()
+    with pytest.raises(EpicRootRefused, match="cannot commit"):
+        commit_epic(fixture.root, _writer("one\n"), "chore(epic): a note", retry=True)
+    assert git(wt, "status", "--porcelain").strip() == ""
+    assert not (paths.epic_write_root(fixture.root) / NOTE).exists()
+    assert fixture.tip() == before

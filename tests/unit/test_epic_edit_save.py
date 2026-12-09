@@ -157,3 +157,21 @@ def test_under_repo_both_verbs_refuse(tmp_path: Path, monkeypatch: pytest.Monkey
         result = CliRunner().invoke(app, ["epic", verb, "demo"], env=env)
         assert result.exit_code == 2, result.output
         assert "edit and commit the epic on the branch" in result.output
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("verb", ["edit", "save"])
+@pytest.mark.parametrize("slug", ["../escape", "a/b", "2026-12-09-dated"])
+def test_edit_and_save_refuse_a_slug_that_is_no_epic_slug(
+    kind: str, verb: str, slug: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p1-r3: the slug names a path below the edits directory and the epic root, so
+    it is checked as `create` checks it, before any path is built."""
+    fixture = placed(kind, tmp_path)
+    result = _fr(fixture, monkeypatch, "epic", verb, slug)
+    assert result.exit_code == 2, result.output
+    assert "slug" in result.output
+    edits = Path(os.environ["HOME"]) / ".cache" / "fr" / "epic-edits"
+    assert (
+        not any(p.name.startswith("escape") for p in edits.rglob("*")) if edits.exists() else True
+    )

@@ -611,8 +611,19 @@ def resolve(
     if epic_root:  # the shared epic root's journal: no archive, checked on the tip (R5)
         path = journal_path(root, "epic", slug)
 
+    tip_entries: list[JournalEntry] = []
+
     def checks() -> str | None:
-        return _resolve_problem(path, entry_id, state)
+        # Off repo this runs on each attempt's fetched tip (R5): the entries it read are the
+        # ones the resolution lands on, so what is printed and discharged is read from them,
+        # never from the worktree as it stood before the fetch (review p1-r1).
+        problem = _resolve_problem(path, entry_id, state)
+        if problem is None and epic_root:
+            try:
+                tip_entries[:] = _load(path)
+            except JournalParseError:
+                tip_entries[:] = []
+        return problem
 
     problem = None if epic_root else checks()
     if problem is not None:
@@ -626,6 +637,10 @@ def resolve(
     from fr.record.model import Resolution, StepRecord
 
     record_id = _record_id(entry_id, {e.id for e in entries})
+    if epic_root:  # the engine discharges only when the tip's entry is an owed one
+        message = f"chore(fr): journal {scope}/{slug} — resolve {entry_id}"
+    else:
+        message = f"chore(fr): journal {scope}/{slug} — finding {record_id}"
     _apply(
         root,
         StepRecord(
@@ -643,10 +658,14 @@ def resolve(
         scope=scope,
         slug=slug,
         path=path,
-        message=f"chore(fr): journal {scope}/{slug} — finding {record_id}",
-        discharges_owed=target is not None and target.kind == "owed",
+        message=message,
+        discharges_owed=epic_root or (target is not None and target.kind == "owed"),
         checks=checks if epic_root else None,
     )
+    if epic_root:
+        entries = list(tip_entries)
+        target = next((e for e in entries if e.id == entry_id), None)
+        record_id = _record_id(entry_id, {e.id for e in entries})
     shown = f"deferred → {tracked_by}" if tracked_by else state
     typer.echo(f"{entry_id} → {shown} (record {record_id})")
     if target is not None and target.kind == "owed":

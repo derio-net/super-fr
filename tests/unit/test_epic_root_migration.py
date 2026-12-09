@@ -79,3 +79,24 @@ def test_migrate_artifacts_lands_the_epic_root_in_one_pushed_commit(
     assert changed == [rel]
     assert git(placement_worktree(fixture), "status", "--porcelain").strip() == ""
     assert "another feature's" not in result.output
+
+
+def test_migrate_yes_refuses_the_epic_root_from_a_detached_quiet_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p1-r4: under quiet a detached HEAD reads a snapshot of the `fr` branch, which no
+    writer writes; `--yes` refuses, naming the cause, instead of migrating nothing. (Under
+    stealth a detached checkout still reads the tracking clone, so it migrates as usual.)"""
+    import fr.artifacts.runner as runner
+
+    fixture = placed(paths.QUIET, tmp_path)
+    _stale_epic(fixture)
+    monkeypatch.setattr(runner, "MIGRATIONS", _registry())
+    git(fixture.root, "checkout", "-q", "--detach")
+    monkeypatch.chdir(fixture.root)
+    env = {**os.environ, "FR_REPO_ROOT": str(fixture.root)}
+    before = fixture.tip()
+    result = CliRunner().invoke(app, ["migrate", "artifacts", "--yes"], env=env)
+    assert result.exit_code == 2, result.output
+    assert "detached" in result.output
+    assert fixture.tip() == before

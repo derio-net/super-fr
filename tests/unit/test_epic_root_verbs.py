@@ -304,3 +304,32 @@ def test_an_unparseable_merged_or_closed_file_refuses(
                  ("epic", "create", "other"), ("epic", "close", "demo", "--offline")):  # fmt: skip
         result = _fr(fixture, monkeypatch, *argv)
         assert result.exit_code == 2 and "closed.yaml" in result.output, (argv, result.output)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_resolve_discharges_an_owed_entry_only_the_tip_holds(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p1-r1: another host added owed entry `o1` after this worktree last moved. The
+    resolve reads the tip it lands on, so it discharges `o1` (an owed entry is refused unless
+    discharged) and prints the record id the tip gives it."""
+    fixture = placed(kind, tmp_path)
+    _created(fixture, monkeypatch)
+    other = second_clone(fixture, tmp_path)
+    git(other, "pull", "-q", "--ff-only", "origin", fixture.branch)
+    theirs = other / fixture.rel(JOURNAL_REL)
+    entry = JournalEntry(
+        kind="owed", scope="epic", id="o1", created="2026-12-01T00:00:00+00:00",
+        title="theirs", body="body",
+    )  # fmt: skip
+    theirs.write_text(appended_journal_text(theirs.read_text(), "demo", entry))
+    git(other, "commit", "-qam", "theirs")
+    git(other, "push", "-q", "origin", f"HEAD:{fixture.branch}")
+    result = _fr(
+        fixture, monkeypatch, "journal", "resolve", "--scope", "epic", "--slug", "demo",
+        "--id", "o1", "--state", "fixed", "--note", "done",
+    )  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert "o1 → fixed (record o1-" in result.output
+    ids = [e.id for e in parse_journal(fixture.show(fixture.rel(JOURNAL_REL)))]
+    assert ids[0] == "o1" and len(ids) == 2

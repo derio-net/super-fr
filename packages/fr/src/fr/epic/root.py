@@ -163,7 +163,11 @@ def _put_back(h: Home, base: str) -> None:
     if _sha(h.worktree, "HEAD") != base:
         _git(h.worktree, "reset", "--quiet", "--keep", base)
     rel = _rel(h)
-    _git(h.worktree, "restore", "--quiet", "--source=HEAD", "--staged", "--worktree", "--", rel)
+    # Unstage first, files the attempt added included: a `restore` of a pathspec *base*
+    # does not hold fails, and `clean` never removes a staged file (review p1-r2).
+    _git(h.worktree, "reset", "--quiet", "--", rel)
+    if _git(h.worktree, "cat-file", "-e", f"HEAD:{rel}").returncode == 0:
+        _git(h.worktree, "restore", "--quiet", "--source=HEAD", "--worktree", "--", rel)
     _git(h.worktree, "clean", "-fdq", "--", rel)
 
 
@@ -454,8 +458,10 @@ def edit(repo_root: Path, slug: str) -> Path:
     `<edits dir>/<slug>.md`, and the tip's commit to `<slug>.base`; the copy (R6).
     `EpicError` under `repo`, for an epic the tip does not hold in the epic root, and
     when a copy is already there (an edit in progress is never overwritten)."""
+    from fr.epic.create import check_slug
     from fr.epic.model import EpicError
 
+    check_slug(slug)  # the slug names a path below the edits dir and the epic root (p1-r3)
     _off_repo(repo_root)
     h = home(repo_root)
     tip = fetch(h)
@@ -484,8 +490,10 @@ def save(repo_root: Path, slug: str) -> str | None:
     is refused. The copy is never changed; it and its base file are deleted once the
     commit is on the remote."""
     from fr.epic.check import check_epic
+    from fr.epic.create import check_slug
     from fr.epic.model import EpicError
 
+    check_slug(slug)  # the slug names a path below the edits dir and the epic root (p1-r3)
     _off_repo(repo_root)
     copy = _edits(repo_root) / f"{slug}.md"
     base_file = copy.with_suffix(".base")
