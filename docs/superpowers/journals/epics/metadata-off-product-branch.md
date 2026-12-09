@@ -70,3 +70,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d14 · decision · the queue drains into main one train at a time, in one push, at most one release per train
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-trains, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d15 created=2026-12-09T09:18:58+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-release-in-train -->
+### d15 · decision · the release commit is the last commit of the train; tag-only releases and a release run between trains were rejected
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-release-in-train, when the spec was split into this epic.
