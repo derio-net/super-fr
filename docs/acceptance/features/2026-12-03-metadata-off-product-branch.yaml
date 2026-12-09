@@ -318,18 +318,6 @@ rows:
     status: not-implemented
     notes: ''
     verify: live
-  - id: queue-continuous-live
-    capability: merge queue
-    acceptance: On the migrated super-fr a batch is dispatched, landed and closed out
-      with no hold and no bookkeeping pull request, and a release run follows the landing.
-    origin:
-    - spec:2026-12-03-metadata-off-product-branch#R8
-    - spec:2026-12-03-metadata-off-product-branch#R28
-    - spec:2026-12-03-metadata-off-product-branch#R35
-    levels: {}
-    status: not-implemented
-    notes: ''
-    verify: live
   - id: queue-one-runner
     capability: merge queue
     acceptance: 'Two queue runners on different hosts never both act on one repo: the

@@ -49,3 +49,14 @@ rows:
     levels: {}
     status: not-implemented
     notes: ''
+  - id: queue-continuous-live
+    capability: merge queue
+    acceptance: On the migrated super-fr a batch is dispatched, landed and closed out
+      with no hold and no bookkeeping pull request, and a release run follows the landing.
+    origin:
+    - spec:2026-12-09-gates-and-queue#R28
+    - spec:2026-12-09-gates-and-queue#R35
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live
