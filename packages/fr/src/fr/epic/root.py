@@ -322,13 +322,19 @@ def closed(repo_root: Path) -> dict[str, str]:
     return found
 
 
+def closed_record(slug: str, when: str) -> str:
+    """One `closed.yaml` record, a list item, so the file stays a valid list: what
+    `fr epic close` appends and `fr placement move` writes for an archived epic (R11)."""
+    return f"- epic: {slug}\n  closed: '{when}'\n"
+
+
 def _append_closed(epic_root: Path, slug: str, when: str) -> Path:
     path = epic_root / CLOSED_FILE
     before = path.read_text() if path.is_file() else ""
     if before and not before.endswith("\n"):
         before += "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"{before}- epic: {slug}\n  closed: '{when}'\n")
+    path.write_text(before + closed_record(slug, when))
     return path
 
 
@@ -535,6 +541,7 @@ __all__ = [
     "Home",
     "close",
     "closed",
+    "closed_record",
     "commit_epic",
     "create",
     "edit",
