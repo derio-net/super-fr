@@ -10,3 +10,8 @@ Five minor fragments since v9.1.0 make the release compute 9.2.0, cut as -rc.1 w
 ### clusters · discovery · Four clusters, by the old path in play
 
 A: fixtures write docs/superpowers/workflows (opencode-store-v2, cloud-triage-ci-evidence, review-lenses x4 via _lens_fixture.sh). B: fixtures write .devcontainer/fr-profiles.yaml (acceptance-local-status, prerelease-command-shape, fr-ops-seal/-gate-probes/-gate-stage/-status-apply, tester-gate-walk). C: quiet set up by fr settings init --quiet, then 'cannot create the fr worktree: invalid reference: refs/remotes/origin/fr' (placement-quiet, quiet-readers, ops-gate-quiet, test_validate_plans_paths_read). D: stealth settings in the product's .fr/ (test_workflow_available).
+
+<!-- fr:journal kind=root-cause scope=debug id=57cb9fcfd5b3 created=2026-12-09T17:18:06+00:00 -->
+### 57cb9fcfd5b3 · root-cause · Product bug: from fr 9.2, fr settings init --quiet creates fr-config but no fr branch, and nothing else creates it, so every quiet command fails
+
+quiet.write_switch creates the orphan fr-config and, only while transition.keeps_old_copy(), calls write_legacy, which was the only code creating the fr branch (it writes the old settings.yaml copy). Past the gate (S1 follow-ups R4: never write the old copy) a freshly quiet repo has no origin/fr; quiet._ensure_linked creates the fr worktree only from origin/fr or a local fr, so fr isolation up / fr run start refuse with 'cannot create the fr worktree ... invalid reference: refs/remotes/origin/fr'. R4 forbids the old COPY, not the branch; the base design keeps fr-config 'beside fr'. Clusters A, B and D are test fixtures still writing pre-9.2 paths (fr only reads those to migrate them).
