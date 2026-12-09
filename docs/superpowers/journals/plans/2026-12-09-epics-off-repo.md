@@ -125,3 +125,58 @@ True, but the wording comes from triage/gitseam.py push_ref_cas, which predates 
 ### dispatch-untiered-p2 · decision · phase 2 dispatched untiered: tier hard has no fr models binding, so it runs on the session model (phase 2)
 
 fr models resolve prints nothing for hard; the untiered fr-phase-executor was used, as for phase 1.
+
+<!-- fr:journal kind=decision scope=plan id=p2-frozen-keyword created=2026-12-09T14:16:53+00:00 phase=2 -->
+### p2-frozen-keyword · decision · search_roots takes frozen=True for a state reader; has_fragments uses it (phase 2)
+
+search_roots leaves closed-out feature roots out by default (validation and the migration locators, R13). acceptance.fold.has_fragments is a state reader that also calls it, so it passes frozen=True: a repo whose only rows live in closed-out roots still keeps rows.
+
+<!-- fr:journal kind=decision scope=plan id=p2-readme-in-epics-commit created=2026-12-09T14:16:53+00:00 phase=2 -->
+### p2-readme-in-epics-commit · decision · the README rides in the `chore(fr) move epics` commit, which a move from repo always writes (phase 2)
+
+R15 needs the README on every move into quiet or stealth, also for a repo with no epic. The epics commit holds the epic root (epics/, exact: stale files below it are dropped) and the top-level README.md (set, nothing else at the top touched). With no epic it holds the README alone. The commit touches no feature path, so R23's one-feature-per-commit rule still holds.
+
+<!-- fr:journal kind=decision scope=plan id=p2-closed-date-first-parent created=2026-12-09T14:16:53+00:00 phase=2 -->
+### p2-closed-date-first-parent · decision · an archived epic's closed record is dated by the default ref's first-parent commit that last touched it (phase 2)
+
+`git log --first-parent -1 --format=%cI <ref> -- <archived epic>`: the commit on the default branch (the merge), as a feature's head is read, not the branch commit inside it.
+
+<!-- fr:journal kind=decision scope=plan id=p2-verify-frozen-both-sides created=2026-12-09T14:16:53+00:00 phase=2 -->
+### p2-verify-frozen-both-sides · decision · verify validates neither side of a closed-out feature (phase 2)
+
+_validate_destination's source report now covers only the groups that are not closed out plus the epic root, laid at their live paths, and _space_validation skips a destination root whose merged.yaml has closeout: true. Counting the closed-out roots on one side only would fail the checked-count comparison. The epic root never freezes, so an archived epic moved to a live path is validated on both sides.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-fr-branch-allows-epics created=2026-12-09T14:16:53+00:00 phase=2 -->
+### p2-fr-branch-allows-epics · discovery · quiet.fr_branch_problem refused an fr branch holding epics/ or README.md (phase 2)
+
+The move's foreign-branch check allowed only features/, ledger/ and settings.yaml at the top of origin/fr, so a second move (or a move onto an fr branch that phase 1's verbs had given an epics/ root) refused it as not fr's own. The allowed set now names paths.EPIC_ROOT_DIR and paths.README_FILE.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-update-ref-without-local-fr created=2026-12-09T14:16:53+00:00 phase=2 -->
+### p2-update-ref-without-local-fr · discovery · _copy_quiet's update-ref named origin/fr's sha as the old value of a refs/heads/fr that did not exist (phase 2)
+
+With origin/fr present and no local fr branch, the first update-ref passed `parent` (origin/fr's tip) as the expected old value of a missing ref and failed. It now tracks what refs/heads/fr holds (`at`, absent until the first commit). Found by test_a_rerun_replaces_an_older_readme.
+
+<!-- fr:journal kind=finding scope=plan id=p2-move-out-of-quiet-drops-epics created=2026-12-09T14:16:53+00:00 phase=2 state=open review_scope=out -->
+### p2-move-out-of-quiet-drops-epics · finding [open] (reviewer: out of scope) · a move out of quiet or stealth does not carry the epic root (phase 2)
+
+Ctx.epics() is None unless the source is repo: a move quiet -> stealth or quiet -> repo copies the merged features only, so the epic root stays on fr and the destination has no epics. R11 covers moves from repo into quiet or stealth only, and D24 makes the move one-way; a move between quiet and stealth that carries epics needs its own requirement.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-09T14:16:53+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+one predicate, paths.closed_out, and one keyword on search_roots; has_fragments, the one state reader on search_roots, asks for frozen roots
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-09T14:16:53+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+the remap is its own module (placement/move_paths.py) keyed on KIND_DIRS; move.py gained one helper (_remapped) and two Group methods, nothing repeated
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-09T14:16:53+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+the tree writer was generalised while going green (_commit_files for quiet, _stealth_commit for stealth), so features, epics and the README share one writer each; closed_record is shared with fr epic close
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t4 created=2026-12-09T14:16:53+00:00 phase=2 -->
+### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
+
+docs, acceptance rows and lint: no production code to clean
