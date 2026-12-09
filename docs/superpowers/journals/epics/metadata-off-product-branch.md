@@ -80,3 +80,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d16 · decision · change fragments move to the fr branch
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-fragments-on-fr, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d17 created=2026-12-09T09:19:03+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-recoveries-are-designed -->
+### d17 · decision · every way a train can fail has a stated recovery; one automatic retry of a release at fault, then a manual one
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-recoveries-are-designed, when the spec was split into this epic.
