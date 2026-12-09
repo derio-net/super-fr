@@ -360,7 +360,7 @@ STATUS_SCHEMA = 1
 STATUS_TOKEN_VAR = "FR_RELEASE_STATUS_TOKEN"
 MERGED_PR_LIMIT = 1000
 """`gh pr list --limit`: a read that returns this many may be truncated, so it refuses."""
-MERGED_PR_FIELDS = "number,title,url,mergedAt,headRefName,labels,isCrossRepository,headRefOid"
+MERGED_PR_FIELDS = "number,title,url,mergedAt,headRefName,labels,isCrossRepository"
 
 
 def _run_gh_read(args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -1074,7 +1074,14 @@ def commit_body(fragments: list[changes.Fragment]) -> str:
     for bump in reversed(changes.BUMPS):
         summaries = [f.summary for f in fragments if f.bump == bump]
         if summaries:
-            groups.append("\n".join([f"{GROUP_TITLES[bump]}:", *(f"- {s}" for s in summaries)]))
+            groups.append(
+                "\n".join(
+                    [
+                        f"{GROUP_TITLES[bump]}:",
+                        *(f"- {changes.escape_markdown(s)}" for s in summaries),
+                    ]
+                )
+            )
     return "\n\n".join(groups)
 
 

@@ -15,8 +15,11 @@ journal:
   - {kind: finding, id: p5-sec-1, state: fixed, review_scope: in, title: "stealth fragment write followed symlinks; containment now checked before read, mkdir and write"}
   - {kind: finding, id: p5-sec-2, state: fixed, review_scope: in, title: "migrate-branch carry wrote through a symlinked feature root; containment is from the trusted placement root"}
   - {kind: finding, id: p5-sec-3, state: fixed, review_scope: in, title: "PR-body fragment read followed symlinks and echoed parser text; reads git or contained paths, errors name file and field only"}
-  - {kind: finding, id: p5-sec-4, state: fixed, review_scope: in, title: "release matched fragments by branch name; now needs a same-repo PR whose head sha fr recorded, and summaries are plain text"}
+  - {kind: finding, id: p5-sec-4, state: fixed, review_scope: in, title: "release matched fragments by branch name; now needs a same-repo PR (a fork cannot write fr) and reads the fragment as it stood at the PR merge"}
   - {kind: finding, id: p5-sec-5, state: fixed, review_scope: in, title: "fr-commit trailer trusted from any HEAD; now only the bot's own release commit, and the sha must be an ancestor of origin/fr, else refuse"}
   - {kind: finding, id: p5-sec-6, state: fixed, review_scope: in, title: "quiet release trusted an unprotected fr-config; now fr release protection judges the forge rules (the one rule check) and an unconfirmed branch refuses the release"}
+
+  - {kind: finding, id: p5-sec-7, state: open, review_scope: in, title: "fr is unprotected: a person with write access can change another PR's fragment on fr after review, or forge a commit dated before the merge; closing it fully needs fr protected or a signed record (a spec-level decision). Mitigations in place: the fork check, R54 shows bump and summary in the PR body, and the release reads the fragment as of the PR's merge time"}
+  - {kind: finding, id: p5-sec-8, state: fixed, review_scope: in, title: "release notes rendered summaries as Markdown; every metacharacter and a leading list marker is now backslash-escaped for both placements (link, mention, reference, code span and HTML render as literal text)"}
 resolves: []
 evidence: {}

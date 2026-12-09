@@ -3136,8 +3136,9 @@ def _oid(branch: str) -> str:
 def _pr(number: int, branch: str, **extra: object) -> dict[str, object]:
     """A merged PR as `gh pr list` reports it: from this repo, at the head `fr push` recorded."""
     return {"number": number, "headRefName": branch, "title": "t", "url": "u",
-            "mergedAt": "2999-01-01T00:00:00Z", "labels": [], "isCrossRepository": False,
-            "headRefOid": _oid(branch), **extra}  # fmt: skip
+            "mergedAt": (datetime.now(UTC) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "labels": [], "isCrossRepository": False,
+            **extra}  # fmt: skip
 
 
 def _quiet_world(world: World, fragments: dict[str, tuple[str, str]]) -> str:
@@ -3156,9 +3157,8 @@ def _write_fr(world: World, fragments: dict[str, tuple[str, str]]) -> str:
     for branch, (bump, summary) in fragments.items():
         fid = branch.replace("/", "__")
         files[f"features/{fid}/{KIND_DIRS['change']}/{fid}.yaml"] = (
-            f"schema_version: 1\nbump: {bump}\nsummary: {summary}\n"
+            f"schema_version: 1\nbump: {bump}\nsummary: {json.dumps(summary)}\n"
         )
-        files[f"features/{fid}/HEADS"] = f"{_oid(branch)}\n"  # `fr push` records each head
     return _push_files(world, "fr", files)
 
 
@@ -3250,11 +3250,13 @@ def test_quiet_a_fork_pr_named_like_a_feature_contributes_nothing(
     assert "#100 (feat/a)" in capsys.readouterr().out
 
 
-def test_quiet_a_head_fr_never_recorded_contributes_nothing(world: World) -> None:
-    """A direct push to `fr` writes a fragment for a branch name, never for a head sha."""
+def test_quiet_a_fragment_changed_on_fr_after_the_merge_is_not_the_one_released(
+    world: World,
+) -> None:
+    """p5-sec-7 (partly): the content read is the content at the merge, not a later rewrite."""
     world.land("packages/demo/src/demo/x.py", "# x\n")
-    _quiet_world(world, {"feat/a": ("major", "injected")})
-    world.merged = [_pr(100, "feat/a", headRefOid="f" * 40)]
+    _quiet_world(world, {"feat/a": ("patch", "reviewed text")})
+    world.merged = [_pr(100, "feat/a", mergedAt="2000-01-01T00:00:00Z")]  # before any commit
     assert world.run() == 0
     assert world.origin_version() == BASE
 
@@ -3262,7 +3264,7 @@ def test_quiet_a_head_fr_never_recorded_contributes_nothing(world: World) -> Non
 def test_quiet_a_pr_with_no_provenance_facts_contributes_nothing(world: World) -> None:
     world.land("packages/demo/src/demo/x.py", "# x\n")
     _quiet_world(world, {"feat/a": ("major", "x")})
-    for key in ("isCrossRepository", "headRefOid"):
+    for key in ("isCrossRepository", "mergedAt"):
         pr = _pr(100, "feat/a")
         del pr[key]
         world.merged = [pr]
@@ -3270,13 +3272,25 @@ def test_quiet_a_pr_with_no_provenance_facts_contributes_nothing(world: World) -
         assert world.origin_version() == BASE
 
 
-def test_quiet_a_summary_stays_plain_text(world: World) -> None:
+def test_a_summary_renders_as_literal_text(world: World) -> None:
+    """p5-sec-8: no link, mention, reference, code span or HTML survives as markup."""
     world.land("packages/demo/src/demo/x.py", "# x\n")
-    _quiet_world(world, {"feat/a": ("patch", "'<!-- fr-commit --> <b>bold</b> fixes a'")})
+    nasty = "[x](https://evil.example) @user #123 `code` <b>b</b> <!-- fr-commit -->"
+    _quiet_world(world, {"feat/a": ("patch", nasty)})
     assert world.run() == 0
     (call,) = _release_calls(world)
     notes = _arg(call, "--notes")
-    assert "<" not in notes and ">" not in notes and "fixes a" in notes
+    for raw in ("[x](", " @user", " #123", "`code`", "<b>", "<!--"):
+        assert raw not in notes
+    for literal in ("\\[x\\]\\(https://evil.example\\)", "\\@user", "\\#123", "\\`code\\`"):
+        assert literal in notes
+
+
+def test_escape_markdown_covers_the_metacharacters_and_list_markers() -> None:
+    esc = release.changes.escape_markdown
+    assert esc("a_b*c") == "a\\_b\\*c"
+    assert esc("- item") == "\\- item" and esc("1. item") == "1\\. item"
+    assert esc("plain text") == "plain text"
 
 
 # p5-sec-5: the trailer is trusted only on the bot's own release commit, and only when it names

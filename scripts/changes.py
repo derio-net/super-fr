@@ -212,35 +212,63 @@ def _fr_show(repo: Path, sha: str, rel: str) -> str | None:
 
 
 def _plain(summary: str) -> str:
-    """A quiet fragment's summary as plain release-note text: it is not reviewed in a pull
-    request, so no markup, marker or control character rides it into a commit message or
-    a GitHub Release body."""
-    return re.sub(r"[<>\x00-\x1f\x7f]", "", summary).strip() or "(no summary)"
+    """A quiet fragment's summary without control characters (it is not reviewed in a pull
+    request itself); `escape_markdown` makes the rest inert where it is rendered."""
+    return re.sub(r"[\x00-\x1f\x7f]", "", summary).strip() or "(no summary)"
+
+
+_MARKDOWN_META = re.compile(r"([\\`*_\[\]()!#|<>@~&])")
+_LIST_MARKER = re.compile(r"^(\s*)([-+]|\d+[.)])(\s)")
+
+
+def escape_markdown(text: str) -> str:
+    """*text* as literal Markdown: every metacharacter backslash-escaped, so a link, a
+    mention (`@user`), a reference (`#123`), a code span or HTML in a summary renders as the
+    characters typed (p5-sec-8). A leading list marker is escaped too."""
+    escaped = _MARKDOWN_META.sub(r"\\\1", text)
+    return _LIST_MARKER.sub(
+        lambda m: f"{m.group(1)}{m.group(2)[:-1]}\\{m.group(2)[-1]}{m.group(3)}", escaped
+    )
+
+
+def _commit_before(repo: Path, fr_sha: str, merged_at: str) -> str | None:
+    """The newest commit of `fr` up to *fr_sha* whose committer date is not after *merged_at*
+    (the PR's merge): a fragment changed on `fr` after the merge is not the one reviewed."""
+    import subprocess
+
+    got = subprocess.run(
+        ["git", "rev-list", "-1", f"--before={merged_at}", fr_sha],
+        cwd=repo, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    out = got.stdout.strip()
+    return out if got.returncode == 0 and re.fullmatch(r"[0-9a-f]{40}", out) else None
 
 
 def load_released(
     repo: Path, merged_prs: list[dict[str, object]], fr_sha: str
 ) -> tuple[list[Fragment], list[str]]:
-    """The fragments of *merged_prs* (each a forge fact), each read at the one `fr` commit
-    *fr_sha*: `(fragments, the PRs that contribute none)` (R55).
+    """The fragments of *merged_prs* (each a forge fact), each read on `fr` as it stood at
+    the PR's merge (never after, and never later than *fr_sha*): `(fragments, the PRs that
+    contribute none)` (R55).
 
     A fragment counts only for a PR merged from THIS repository (`isCrossRepository` is
-    false: a fork's head branch can carry any name) whose head commit (`headRefOid`) is one
-    `fr push` recorded in the feature root's `HEADS` at *fr_sha*, so a fragment written for a
-    branch name alone, or by a direct push to `fr`, buys nothing. An invalid fragment raises
-    `FragmentError`; a PR that fails any test contributes nothing and is named."""
+    false: a fork's head branch can carry any name, and a fork contributor cannot write
+    `fr`). `fr` is not protected: a person with write access can still change a fragment, so
+    the merge-time read stops a change AFTER the review, not a forged commit dated before it
+    (journal p5-sec-7). An invalid fragment raises `FragmentError`; a PR that fails any test
+    contributes nothing and is named."""
     found: list[Fragment] = []
     missing: list[str] = []
     for pr in merged_prs:
         head = pr.get("headRefName")
         label = f"#{pr.get('number')} ({head})"
-        oid = pr.get("headRefOid")
+        merged_at = pr.get("mergedAt")
         if (
             not isinstance(head, str)
             or not head
             or pr.get("isCrossRepository") is not False
-            or not isinstance(oid, str)
-            or not re.fullmatch(r"[0-9a-f]{40}", oid)
+            or not isinstance(merged_at, str)
+            or not merged_at
         ):
             missing.append(label)
             continue
@@ -249,12 +277,12 @@ def load_released(
         except FragmentError:
             missing.append(label)
             continue
-        heads = _fr_show(repo, fr_sha, f"{rel.rsplit('/', 4)[0]}/HEADS")
-        text = _fr_show(repo, fr_sha, rel)
-        if text is None or heads is None or oid not in heads.split():
+        at = _commit_before(repo, fr_sha, merged_at)
+        text = None if at is None else _fr_show(repo, at, rel)
+        if text is None or at is None:
             missing.append(label)
             continue
-        bump, summary = parse_fr_text(text, f"{fr_sha[:12]}:{rel}")
+        bump, summary = parse_fr_text(text, f"{at[:12]}:{rel}")
         found.append(Fragment(Path(rel), bump, _plain(summary)))
     return found, missing
 
