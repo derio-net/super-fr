@@ -30,3 +30,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### tier-2026-12-07-cutover-p1 · decision · renames the root every reader and hook resolves, with a migration over 2,500 files that must move no byte
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-cutover-p2 created=2026-12-09T10:04:42+00:00 -->
+### tier-2026-12-07-cutover-p2 · decision · changes the placement move, a resumable write to two branches of the live repo, and decides its refusals
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
