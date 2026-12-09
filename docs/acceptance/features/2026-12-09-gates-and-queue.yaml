@@ -40,3 +40,12 @@ rows:
     levels: {}
     status: not-implemented
     notes: ''
+  - id: queue-state-durable
+    capability: merge queue
+    acceptance: A driver restarted between every pass makes the same queue decisions
+      as one that never stops.
+    origin:
+    - spec:2026-12-09-gates-and-queue#R34
+    levels: {}
+    status: not-implemented
+    notes: ''

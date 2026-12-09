@@ -299,15 +299,6 @@ rows:
       land with the cutover plan, and the scenario quiet-readers.sh walks the R24 part
       on the installed candidate with the gate live'
     scenario: tests/scenarios/quiet-readers.sh
-  - id: queue-state-durable
-    capability: merge queue
-    acceptance: A driver restarted between every pass makes the same queue decisions
-      as one that never stops.
-    origin:
-    - spec:2026-12-03-metadata-off-product-branch#R34
-    levels: {}
-    status: not-implemented
-    notes: ''
   - id: queue-forge-port
     capability: merge queue
     acceptance: The queue runs against GitHub and GitLab through one forge interface
