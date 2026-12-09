@@ -26,3 +26,22 @@ Fix: StoredMessage.parts (ordinal order) and read_messages/messages in fr.run.op
 
 <!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-09T16:02:39+00:00 state=open review_scope=in -->
 ### d-r2 · finding [open] (reviewer: in scope) · parity.yaml:429/436 scope_note still says shell tool items live in opencode.db's session_message; current items are session_part rows
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-09T16:05:36+00:00 -->
+### review-1 · review · Independent review of the session_part reader fix: correct; two in-scope findings (d-r1, d-r2)
+
+A separately dispatched reviewer checked commit f9ea6e9d4 against a read-only open of a live OpenCode 2.4.4 store.
+Verdict: root cause and the per-message rule (part rows if any, else inline content) are correct for every message the store holds;
+parent/child, since, latest-wins dedup for resumed subagents and the returned text are preserved; unreadable parts and an unqueryable
+part table stay unobservable (None), never []; no other session_message reader was missed; IN-list chunking is under SQLite's limit.
+Findings: d-r1 (docs-currency gate red on two covering pages), d-r2 (parity.yaml shell note named only session_message).
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-09T16:05:36+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: fr docs check fails: docs/explainers/fr-audit.md and docs/reference/workflow-shapes.md cover touched paths and were not updated or re-stamped
+
+Both pages stay true (neither describes the store's tables); dated reviewed notes added in 1d5eba9e7. `fr docs check --base origin/main` now reports 35 pages current.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-09T16:05:36+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: parity.yaml:429/436 scope_note still says shell tool items live in opencode.db's session_message; current items are session_part rows
+
+parity.yaml's shell scope_note now names session_part rows (since OpenCode's part-table migration) and inline session_message content (before it), in 1d5eba9e7; parity/harness tests pass.
