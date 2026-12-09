@@ -65,6 +65,5 @@ fragment is pending, so `release-final` cuts the final with an explicit version 
 
 The move creates `fr-config` at its switch step, after the copy was verified. Its removal
 commit deletes what the move carried: the two artifact trees and the product copies of the
-`.fr/` files; the reverse move restores both. This repo's removal PR also deletes
-`docs/triage/` and what is left below `.changes/`, the only two things the reverse move does
-not bring back.
+`.fr/` files. The move is one-way (D24, D31): nothing moves back to `repo`. This repo's
+removal PR also deletes `docs/triage/` and what is left below `.changes/`.

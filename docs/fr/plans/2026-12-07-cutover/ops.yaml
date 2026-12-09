@@ -78,7 +78,7 @@ ops:
   undo:
     none: each branch's migration is one commit on that branch; revert it there
 - id: land-removal
-  summary: 'Open the removal PR from chore/fr-placement-move-to-quiet and land it through the queue. The move''s removal commit deletes the two artifact trees and the product copies of the .fr/ files it carried; in this repo the PR also deletes docs/triage/ and what is left below .changes/ (its README), and rewrites the pages that link a removed path (docs/reference/components.md has one). Its check, with the comparison of op move-to-quiet and the record of op carry-branches, proves Test Plan step 1. Not undone by the reverse move: docs/triage/ and .changes/README.md.'
+  summary: 'Open the removal PR from chore/fr-placement-move-to-quiet and land it through the queue. The move''s removal commit deletes the two artifact trees and the product copies of the .fr/ files it carried; in this repo the PR also deletes docs/triage/ and what is left below .changes/ (its README), and rewrites the pages that link a removed path (docs/reference/components.md has one). Its check, with the comparison of op move-to-quiet and the record of op carry-branches, proves Test Plan step 1.'
   phase: post-merge
   needs:
   - protect-fr-config
