@@ -330,3 +330,8 @@ ded3ba9d7: close and its --yes help now name both behaviours; cli.md regenerated
 ### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: docs/epics.md says any move to quiet or stealth carries epics and the README
 
 ded3ba9d7: says a move from repo.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5-resolved-2 created=2026-12-09T15:04:11+00:00 phase=1 state=open resolves=p1-r5 tracked_by=https://github.com/derio-net/super-fr/issues/1959 -->
+### p1-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1959] · resolves p1-r5: push_ref_cas reports a transport failure as PushRefusedError, so root.py says "origin refused the push" for a network error (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1959.
