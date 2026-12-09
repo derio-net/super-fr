@@ -1731,3 +1731,8 @@ Fixed on this branch by the Grow phase 9: fr.ops.product_pr.carry pushes chore/o
 ### p2-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1954] · resolves p2-r3: the ledger reads the fr branch tip under quiet, not a commit anchored to the merged PR (phase 2)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1954.
+
+<!-- fr:journal kind=finding scope=plan id=pending-readers-unplanned-resolved created=2026-12-09T10:59:35+00:00 phase=1 state=open resolves=pending-readers-unplanned filed_as=derio-net/super-fr#1955 -->
+### pending-readers-unplanned-resolved · finding [filed → derio-net/super-fr#1955] · resolves pending-readers-unplanned: five PENDING_READERS entries no phase of this plan converts (phase 1)
+
+Filed at deliver as derio-net/super-fr#1955; still owed until discharged.
