@@ -6,6 +6,16 @@
 # and reads nothing; the migration moves the plan below the new root, byte for byte, and
 # `fr validate artifacts` then passes and `fr status` runs. The rehearsal checks no reverse
 # move (the move is one-way, operator decision d-no-reverse-move). Nothing reaches a forge.
+#
+# Then the move (rows placement-move-rehearsed and cutover-live, R43, R43a, R44, R45), in a
+# second fixture with a local bare origin: `fr placement move --to quiet` refuses while a change
+# fragment is tracked below `.changes/` (an open PR is not read: a local origin names no forge,
+# and the move says so); once it is gone the move puts every artifact below the new root on
+# `fr`, creates `fr-config` as one orphan commit holding the switch and the configuration, and
+# pushes a removal branch that deletes the two artifact trees and the carried `.fr/` files and
+# nothing else. With the removal landed, `fr run adopt <plan slug>` in a new workspace re-homes
+# the unstarted plan and its journal from `moved/<spec slug>` into its own feature root in one
+# commit on `fr`, every blob id kept.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_placement_walk.sh"
@@ -53,4 +63,129 @@ require_exit 0 "$out"
 expect_grep 'structurally valid' "$out" "the moved tree validates"
 run_fr out status
 refuse_grep 'still below' "$out" "status no longer refuses the root"
+
+# --- the move ---------------------------------------------------------------------------
+export FR_SKIP_MIGRATION=1 FR_ISOLATION_TARGET=worktree
+HOME="$(mktemp -d)" && export HOME     # the fr and feature worktrees live below it
+mv_top="$(mktemp -d)"
+origin="$mv_top/origin.git"
+git init -q --bare -b main "$origin" || fail "bare origin"
+git init -q -b main "$mv_top/widgets" || fail "git init the move fixture"
+cd "$mv_top/widgets" || fail "cd the move fixture"
+git config commit.gpgsign false
+git remote add origin "$origin"
+slug=2026-11-02-gadget
+mkdir -p "${ART}/specs" "${ART}/plans/$slug" "${ART}/journals/plans" "${ART}/journals/specs" \
+  docs/acceptance/evidence docs/triage .changes .fr
+printf -- '---\nfr_schema: 3\n---\n# Gadget\n' > "${ART}/specs/$slug-design.md"
+printf '# Journal: %s\n' "$slug" > "${ART}/journals/specs/$slug.md"
+printf '# Journal: %s\n' "$slug" > "${ART}/journals/plans/$slug.md"
+cat > "${ART}/plans/$slug/_meta.yaml" <<YAML
+schema_version: 2
+plan: $slug
+spec: $slug-design.md
+target_repo: example-org/widgets
+created: '2026-11-02'
+YAML
+cat > "${ART}/plans/$slug/01.yaml" <<'YAML'
+schema_version: 2
+phase:
+  number: 1
+  title: Gadget phase
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  tier: standard
+  skeleton: true
+  files:
+    - src/**
+tasks:
+  - number: 1
+    title: Gadget task
+    steps:
+      - id: P1.T1.S1
+        text: A step
+state:
+  steps:
+    P1.T1.S1:
+      state: " "
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
+YAML
+printf 'evidence\n' > docs/acceptance/evidence/e.txt
+printf '# triage\n' > docs/triage/README.md
+printf '# changes\n' > .changes/README.md
+printf 'bump: patch\nsummary: unreleased\n' > .changes/feat-x.yaml
+printf '# docs\n' > .fr/docs.yaml
+printf '# plan-config\n' > .fr/plan-config.yaml
+printf '#!/bin/sh\nexit 0\n' > .fr/candidate-install
+chmod +x .fr/candidate-install
+echo seed > README.md
+git add -A && git commit -qm "feat(x): a repo on the new root" || fail "move fixture commit"
+git push -q -u origin main || fail "seed push"
+git remote set-head origin main >/dev/null
+main_tree="$(git ls-tree -r --full-tree main)"
+
+run_fr out placement move --to quiet
+require_exit 2 "$out"
+expect_grep '\.changes/feat-x\.yaml' "$out" "an unreleased change fragment blocks the move"
+expect_grep 'no forge URL' "$out" "a local origin's open PRs are not read, and the move says so"
+git --git-dir="$origin" rev-parse -q --verify fr >/dev/null && fail "the refused move wrote fr"
+git rm -q .changes/feat-x.yaml && git commit -qm "release: consume the fragment" \
+  && git push -q origin main || fail "release the fragment"
+main_tree="$(git ls-tree -r --full-tree main)"
+
+run_fr out placement move --to quiet
+require_exit 0 "$out"
+on_fr="$(git --git-dir="$origin" ls-tree -r --full-tree fr)"
+src="features/moved__$slug"
+for rel in "${ART}/plans/$slug/_meta.yaml" "${ART}/specs/$slug-design.md" \
+  "${ART}/journals/plans/$slug.md"; do
+  want="$(printf '%s\n' "$main_tree" | awk -v p="$rel" '$4 == p {print $3}')"
+  got="$(printf '%s\n' "$on_fr" | awk -v p="$src/$rel" '$4 == p {print $3}')"
+  [ -n "$want" ] && [ "$want" = "$got" ] || fail "$rel is not on fr below $src with its blob id"
+done
+expect_grep "docs/acceptance/evidence/e\.txt" "$on_fr" "the evidence below docs/acceptance moved"
+[ "$(git --git-dir="$origin" rev-list --count fr-config)" = 1 ] || fail "fr-config is not one commit"
+[ "$(git --git-dir="$origin" rev-list --parents -1 fr-config | wc -w)" -eq 1 ] ||
+  fail "fr-config is not an orphan"
+config="$(git --git-dir="$origin" ls-tree -r --full-tree fr-config | awk '{print $1, $4}')"
+for rel in .fr/settings.yaml .fr/docs.yaml .fr/plan-config.yaml .fr/candidate-install; do
+  expect_grep " $rel\$" "$config" "fr-config holds $rel"
+done
+expect_grep '^100755 \.fr/candidate-install$' "$config" "candidate-install stays executable"
+git --git-dir="$origin" show fr-config:.fr/settings.yaml | grep -qx 'placement: quiet' ||
+  fail "fr-config does not switch the repo to quiet"
+removal=chore/fr-placement-move-to-quiet
+removed="$(git --git-dir="$origin" diff --name-only --no-renames main "$removal" | sort)"
+want="$(printf '%s\n' "$main_tree" | awk '{print $4}' |
+  grep -E "^(${ART}|docs/acceptance)/|^\.fr/(docs|plan-config)\.yaml$|^\.fr/candidate-install$" | sort)"
+[ "$removed" = "$want" ] || fail "the removal deletes other than what the move carried: $removed"
+git --git-dir="$origin" cat-file -e "$removal:docs/triage/README.md" ||
+  fail "the removal deleted docs/triage/"
+git --git-dir="$origin" cat-file -e "$removal:.changes/README.md" ||
+  fail "the removal deleted .changes/README.md"
+
+git fetch -q origin && git merge -q --no-ff -m "Merge the removal" "origin/$removal" &&
+  git push -q origin main || fail "land the removal"
+before_meta="$(git --git-dir="$origin" rev-parse "fr:$src/${ART}/plans/$slug/_meta.yaml")"
+run_fr out isolation up --branch feat/adopt
+require_exit 0 "$out"
+wt="$HOME/.cache/fr/worktrees/widgets/feat__adopt"
+[ -d "$wt" ] || fail "no workspace: $out"
+cd "$wt" || fail "cd $wt"
+run_fr out run adopt "$slug"
+require_exit 0 "$out"
+dst="features/feat__adopt"
+on_fr="$(git --git-dir="$origin" ls-tree -r --name-only --full-tree fr)"
+expect_grep "^$dst/${ART}/plans/$slug/_meta\.yaml$" "$on_fr" "the plan is in the caller's root"
+expect_grep "^$dst/${ART}/journals/plans/$slug\.md$" "$on_fr" "its journal came with it"
+refuse_grep "^$src/${ART}/plans/" "$on_fr" "the plan left moved/<spec slug>"
+expect_grep "^$src/${ART}/specs/$slug-design\.md$" "$on_fr" "the spec stayed"
+[ "$(git --git-dir="$origin" rev-parse "fr:$dst/${ART}/plans/$slug/_meta.yaml")" = "$before_meta" ] ||
+  fail "the re-home changed the plan's blob"
 echo "ok: cutover-rehearsal"
