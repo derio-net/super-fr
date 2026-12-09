@@ -138,32 +138,35 @@ def _key_ids(tree: ast.AST) -> set[int]:
     return out
 
 
-def _pairs(root: str) -> frozenset[tuple[str, str]]:
+def _pairs(trees: tuple[str, ...]) -> frozenset[tuple[str, str]]:
     """The `(head, tail)` first two segments of each artifact tree, for a join to match."""
     return frozenset(
-        (parts[0], parts[1])
-        for parts in (tree.split("/") for tree in (root, ACCEPTANCE_ROOT))
-        if len(parts) > 1
+        (parts[0], parts[1]) for parts in (tree.split("/") for tree in trees) if len(parts) > 1
     )
 
 
-def _artifact_join(segments: list[str | None], root: str = ARTIFACT_ROOT) -> str | None:
-    """`"docs" / <segment>` when *segments* hold the root's head then its next segment."""
-    pairs = _pairs(root)
+def _artifact_join(
+    segments: list[str | None], trees: tuple[str, ...] = (ARTIFACT_ROOT, ACCEPTANCE_ROOT)
+) -> str | None:
+    """`"docs" / <segment>` when *segments* hold a tree's head then its next segment."""
+    pairs = _pairs(trees)
     for here, after in zip(segments, segments[1:]):
         if (here, after) in pairs:
             return f'"{here}" / {after!r}'
     return None
 
 
-def violations(source: str, root: str = ARTIFACT_ROOT) -> list[tuple[int, str]]:
+def violations(
+    source: str, root: str = ARTIFACT_ROOT, *, acceptance: bool = True
+) -> list[tuple[int, str]]:
     """`(line, what)` for every artifact-path literal in *source*, one per line.
 
     Caught: a string constant that is not a docstring, and any join that puts `docs`
     before an artifact segment: a `/` chain, `Path(...)`, `.joinpath(...)`, any call's
     positional arguments (`os.path.join`) and a tuple or list of segments. *root* is the
-    artifact root whose spelling is refused (default `ARTIFACT_ROOT`), beside `docs/acceptance`."""
-    needles = (root, ACCEPTANCE_ROOT)
+    artifact root whose spelling is refused (default `ARTIFACT_ROOT`), beside `docs/acceptance`
+    unless *acceptance* is false."""
+    needles = (root, ACCEPTANCE_ROOT) if acceptance else (root,)
     bare = root.rsplit("/", 1)[-1]
     tree = ast.parse(source)
     docs = _docstring_ids(tree)
@@ -178,13 +181,13 @@ def violations(source: str, root: str = ARTIFACT_ROOT) -> list[tuple[int, str]]:
             ):
                 what = repr(node.value)
         elif isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.Add)):
-            what = _artifact_join(_segments(node), root)
+            what = _artifact_join(_segments(node), needles)
         elif isinstance(node, ast.Call):
-            what = _artifact_join(_segments(node), root) or _artifact_join(
-                _arg_segments(node), root
+            what = _artifact_join(_segments(node), needles) or _artifact_join(
+                _arg_segments(node), needles
             )
         elif isinstance(node, (ast.Tuple, ast.List)):
-            what = _artifact_join([seg for elt in node.elts for seg in _segments(elt)], root)
+            what = _artifact_join([seg for elt in node.elts for seg in _segments(elt)], needles)
         if what is not None:
             found.setdefault(getattr(node, "lineno", 0), what)
     return sorted(found.items())

@@ -13,7 +13,11 @@ hand and described in the plan). The rules, in the order they act on one file:
    left alone.
 4. An f-string keeps its shape: each occurrence in its literal text becomes
    `{ARTIFACT_ROOT}`. An occurrence inside a replacement field (a nested string) is reported.
-5. A file that now names `ARTIFACT_ROOT` without defining it imports it, after the last
+5. A join that spells the root as two segments becomes the name: `x / "docs" / "superpowers"`
+   (the chain's two constants), `Path("docs") / "superpowers"` (becomes `Path(ARTIFACT_ROOT)`)
+   and `f("docs", "superpowers")` (any call's two adjacent arguments). A tuple or list of
+   segments, and a `+` join, are reported: their readers index them.
+6. A file that now names `ARTIFACT_ROOT` without defining it imports it, after the last
    import of its leading block (ruff's isort then orders it).
 
 Usage: codemod-artifact-root.py [--check] PATH...   (a directory is searched for `*.py`)
@@ -31,6 +35,15 @@ ROOT = "docs/superpowers"
 NAME = "ARTIFACT_ROOT"
 IMPORT = f"from fr.artifacts.paths import {NAME}\n"
 SKIP = {"node_modules", ".venv", "__pycache__", ".git"}
+# Files whose subject is the root's spelling: the tripwire plants it, the constant's test pins it,
+# the cursor test reads sha-pinned captures.
+KEEP = {
+    "test_tripwire_artifact_paths.py",
+    "test_tripwire_artifact_root.py",
+    "test_artifact_root_constant.py",
+    "test_run_cursor_fixtures.py",
+    "artifacts/paths.py",
+}
 
 
 def _offsets(source: str) -> list[int]:
@@ -122,11 +135,88 @@ def _defines(tree: ast.Module) -> bool:
     return False
 
 
+def _is(node: ast.AST, value: str) -> bool:
+    return isinstance(node, ast.Constant) and node.value == value
+
+
+def _join_edits(source: str, label: str, report: list[str]) -> str:
+    """Rule 5, on the syntax tree. Column offsets are UTF-8 bytes, so edit the bytes."""
+    tree = ast.parse(source)
+    lines = source.encode().splitlines(keepends=True)
+    starts, pos = [0], 0
+    for line in lines:
+        pos += len(line)
+        starts.append(pos)
+
+    def at(row: int, col: int) -> int:
+        return starts[row - 1] + col
+
+    edits: list[tuple[int, int, str]] = []
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.BinOp)
+            and isinstance(node.op, ast.Div)
+            and _is(node.right, "superpowers")
+        ):
+            left = node.left
+            if (
+                isinstance(left, ast.BinOp)
+                and isinstance(left.op, ast.Div)
+                and _is(left.right, "docs")
+            ):
+                a = at(left.right.lineno, left.right.col_offset)
+                b = at(node.right.end_lineno or 0, node.right.end_col_offset or 0)
+                edits.append((a, b, NAME))
+            elif (
+                isinstance(left, ast.Call)
+                and isinstance(left.func, ast.Name)
+                and left.func.id in {"Path", "PurePath", "PurePosixPath"}
+                and len(left.args) == 1
+                and _is(left.args[0], "docs")
+            ):
+                a = at(node.lineno, node.col_offset)
+                b = at(node.end_lineno or 0, node.end_col_offset or 0)
+                edits.append((a, b, f"{left.func.id}({NAME})"))
+            elif _is(left, "docs"):
+                report.append(f"{label}:{node.lineno}: a bare string division")
+        elif isinstance(node, ast.Call):
+            for first, second in zip(node.args, node.args[1:]):
+                if _is(first, "docs") and _is(second, "superpowers"):
+                    a = at(first.lineno, first.col_offset)
+                    b = at(second.end_lineno or 0, second.end_col_offset or 0)
+                    edits.append((a, b, NAME))
+        elif isinstance(node, (ast.Tuple, ast.List)):
+            for first, second in zip(node.elts, node.elts[1:]):
+                if _is(first, "docs") and _is(second, "superpowers"):
+                    report.append(f"{label}:{first.lineno}: root as two segments in a sequence")
+    if not edits:
+        return source
+    data = source.encode()
+    for a, b, new in sorted(edits, reverse=True):
+        data = data[:a] + new.encode() + data[b:]
+    out = data.decode()
+    ast.parse(out)
+    return out
+
+
+def _with_import(source: str) -> str:
+    tree = ast.parse(source)
+    if NAME not in source or _defines(tree):
+        return source
+    lines = source.splitlines(keepends=True)
+    lines.insert(_import_at(tree), IMPORT)
+    return "".join(lines)
+
+
 def transform(source: str, label: str = "<src>") -> tuple[str, list[str]]:
     """The rewritten *source* and the places the rules left alone."""
     report: list[str] = []
-    if ROOT not in source:
+    if "superpowers" not in source:
         return source, report
+    before = source
+    source = _join_edits(source, label, report)
+    if ROOT not in source:
+        return (_with_import(source) if source != before else source), report
     tree = ast.parse(source)
     docs = _docstring_spans(tree)
     offs = _offsets(source)
@@ -158,14 +248,13 @@ def transform(source: str, label: str = "<src>") -> tuple[str, list[str]]:
                 edits.append((a, b, new))
     for a, b, new in sorted(edits, reverse=True):
         source = source[:a] + new + source[b:]
-    if edits:
-        tree = ast.parse(source)
-        if not _defines(tree):
-            lines = source.splitlines(keepends=True)
-            at = _import_at(tree)
-            lines.insert(at, IMPORT)
-            source = "".join(lines)
+    if source != before:
+        source = _with_import(source)
     return source, report
+
+
+def _kept(path: Path) -> bool:
+    return any(path.as_posix().endswith(k) for k in KEEP)
 
 
 def _files(paths: list[str]) -> list[Path]:
@@ -173,7 +262,13 @@ def _files(paths: list[str]) -> list[Path]:
     for raw in paths:
         p = Path(raw)
         if p.is_dir():
-            out.extend(f for f in sorted(p.rglob("*.py")) if not SKIP.intersection(f.parts))
+            out.extend(
+                f
+                for f in sorted(p.rglob("*.py"))
+                if not SKIP.intersection(f.parts) and not _kept(f)
+            )
+        elif _kept(p):
+            continue
         else:
             out.append(p)
     return out

@@ -70,7 +70,9 @@ def _rel(path: Path) -> str:
 def python_offenders(source: str, root: str = ARTIFACT_ROOT) -> list[int]:
     """Lines of a Python source that spell *root* in code (a bare `"superpowers"` is a kind
     key elsewhere, and is not this tripwire's)."""
-    return [line for line, what in violations(source, root) if what != "'superpowers'"]
+    return [
+        line for line, what in violations(source, root, acceptance=False) if what != "'superpowers'"
+    ]
 
 
 def line_offenders(text: str, root: str = ARTIFACT_ROOT) -> list[int]:
