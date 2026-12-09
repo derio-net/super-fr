@@ -34,12 +34,12 @@ sequenceDiagram
   D->>C: close_out_here(root, feature)
   C->>F: read the merged record, feature root + ledger root
   alt a Test Plan step has no outcome
-    C-->>D: held, reasons  → Need; retried only when close_out_inputs_changed
+    C-->>D: held with reasons → a Need, retried only when close_out_inputs_changed
   else all outcomes recorded
     Note over C,F: under the placement lock
     C->>F: read the merged record again (already closed out? stop)
     C->>C: file out-of-scope findings as issues (R11)
-    C->>F: one commit: merged record, repriced usage; one push
+    C->>F: one commit (merged record, repriced usage), then one push
     C-->>D: closed (a second call: already closed out)
   end
 ```
