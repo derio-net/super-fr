@@ -51,13 +51,13 @@ require_exit 0 "$paths"
 expect_grep '^FR_OLD_PATHS_ENDED=1$' "$paths" "FR_OLD_PATHS=refuse ends the transition"
 
 # --- 1. old paths and per-kind variables refuse (R1-R3, R6) -----------------------------
-mkdir -p ${ART} .devcontainer
-printf 'opencode:\n  hard: m\n' > ${ART}/models.yaml
+mkdir -p ${OLD_ART} .devcontainer
+printf 'opencode:\n  hard: m\n' > ${OLD_ART}/models.yaml
 printf 'schema_version: 2\nprofiles:\n  dev:\n    purpose: dev\n    secrets: []\ndefault: dev\nforge:\n  type: github\nci:\n  type: github-actions\ntracking:\n  type: github\n' \
   > .devcontainer/fr-profiles.yaml
 run_fr out models resolve --harness opencode --tier hard
 require_exit 2 "$out"
-expect_grep ''"${ART}"'/models\.yaml is an old configuration path, read only before fr 9\.2' "$out" \
+expect_grep ''"${OLD_ART}"'/models\.yaml is an old configuration path, read only before fr 9\.2' "$out" \
   "an old models file is refused naming itself"
 expect_grep '\.fr/models\.yaml' "$out" "the refusal names the new home"
 expect_grep 'fr migrate artifacts --yes' "$out" "the refusal names the migration"
@@ -85,7 +85,7 @@ require_exit 0 "$out"   # the one variable still points the resolver at another 
 run_fr out migrate artifacts --yes
 require_exit 0 "$out"
 [ -f .fr/models.yaml ] && [ -f .fr/profiles.yaml ] || fail "the migration did not move the old paths: $out"
-[ ! -e ${ART}/models.yaml ] && [ ! -e .devcontainer/fr-profiles.yaml ] \
+[ ! -e ${OLD_ART}/models.yaml ] && [ ! -e .devcontainer/fr-profiles.yaml ] \
   || fail "the migration left the old paths behind"
 run_fr out models resolve --harness opencode --tier hard
 require_exit 0 "$out"
@@ -196,8 +196,8 @@ decide_delivered "$d" "$d/data/f.txt" && fail "a delivered library with no VERSI
 # validate-plans.sh ignores the old plan-config and says to migrate.
 v="$world/plans"
 git init -q -b main "$v" && cd "$v" || fail "plans repo"
-mkdir -p ${ART}/plans
-printf 'header:\n  required:\n    - Status\n    - Owner\n' > ${ART}/plan-config.yaml
+mkdir -p ${ART}/plans ${OLD_ART}
+printf 'header:\n  required:\n    - Status\n    - Owner\n' > ${OLD_ART}/plan-config.yaml
 printf '# X\n\n**Status:** Not Started\n' > ${ART}/plans/2026-01-01-x.md
 vout="$(bash "$wheel/data/validate-plans.sh" ${ART}/plans/2026-01-01-x.md 2>&1)"; RC=$?
 require_exit 0 "$vout"

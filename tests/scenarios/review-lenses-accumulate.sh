@@ -51,7 +51,7 @@ flight_world() {  # flight_world <dir>: a run f1 on `lens-flight`, the pre-lens 
   world="$1"
   mkdir -p "$world/base" && cd "$world/base" && git init -q || fail "flight world"
   lens_review_repo "$world"
-  cat > ${ART}/workflows/lens-flight.yaml <<'YAML'
+  cat > ${OLD_ART}/workflows/lens-flight.yaml <<'YAML'
 workflow: lens-flight
 schema: 1
 unit: run
@@ -77,8 +77,8 @@ YAML
 }
 with_lens_review() {  # the same shape once lens-review shipped
   awk '/^  - id: deliver$/ { print "  - id: lens-review\n    kind: agent\n    needs: [plan]\n    emits: [journal:plan]\n    evidence: [lenses, review, reviewer, findings]" } { print }' \
-    ${ART}/workflows/lens-flight.yaml > lens-flight.tmp \
-    && mv lens-flight.tmp ${ART}/workflows/lens-flight.yaml
+    ${OLD_ART}/workflows/lens-flight.yaml > lens-flight.tmp \
+    && mv lens-flight.tmp ${OLD_ART}/workflows/lens-flight.yaml
   git add -A docs && git_ci commit -qm "lens-review shipped" || fail "shape commit"
 }
 

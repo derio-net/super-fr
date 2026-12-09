@@ -310,3 +310,28 @@ def test_a_symlinked_source_refuses(tmp_path: Path) -> None:
     assert "symlink" in report.failed[0].error
     _nothing_moved(root, outside)
     assert link.is_symlink()
+
+
+def test_the_config_kinds_old_paths_move_to_the_configuration_space_not_the_new_root(
+    tmp_path: Path,
+) -> None:
+    """`LEGACY_CONFIG` names files below the old root that S1 moves to `.fr/`: the rename
+    leaves them to that mover, so one migration carries them out of the old root once."""
+    root = _old_repo(tmp_path)
+    _write(root, f"{paths.OLD_ARTIFACT_ROOT}/models.yaml", "opencode:\n  hard: m\n")
+    _write(root, f"{paths.OLD_ARTIFACT_ROOT}/trackers.yaml", "{}\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "old config")
+
+    from fr.artifacts import root_rename
+
+    planned = {m.source.relative_to(root).as_posix() for m in root_rename.plan(root).moves}
+    assert f"{paths.OLD_ARTIFACT_ROOT}/models.yaml" not in planned
+    assert f"{paths.OLD_ARTIFACT_ROOT}/trackers.yaml" not in planned
+
+    _migrate_and_commit(root)
+    assert not (root / paths.ARTIFACT_ROOT / "models.yaml").exists()
+    assert not (root / paths.ARTIFACT_ROOT / "trackers.yaml").exists()
+    assert (root / ".fr/trackers.yaml").is_file()
+    assert (root / ".fr/models.yaml").read_text() == "opencode:\n  hard: m\n"
+    assert not root_rename.is_pending(root)

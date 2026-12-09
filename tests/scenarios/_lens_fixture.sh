@@ -26,9 +26,9 @@ lens_base() {
   git symbolic-ref HEAD refs/heads/main || fail "HEAD to main"
   git init -q --bare -b main "$world/origin.git" || fail "bare origin"
   git remote add origin "$world/origin.git"
-  mkdir -p ${ART}/specs ${ART}/workflows
+  mkdir -p ${ART}/specs ${OLD_ART}/workflows
   printf '# Walk\n\n## Requirements\n\nR1. Walk.\n' > "$LENS_SPEC"
-  cat > ${ART}/workflows/lens-walk.yaml <<'YAML'
+  cat > ${OLD_ART}/workflows/lens-walk.yaml <<'YAML'
 workflow: lens-walk
 schema: 1
 unit: run
@@ -76,7 +76,7 @@ lens_review_world() {
 lens_review_repo() {
   lens_base "$@"
   local repo; repo="$(cd "$here/../.." && pwd)"
-  cat > ${ART}/workflows/lens-rev.yaml <<'YAML'
+  cat > ${OLD_ART}/workflows/lens-rev.yaml <<'YAML'
 workflow: lens-rev
 schema: 1
 unit: run

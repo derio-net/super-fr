@@ -23,11 +23,11 @@ echo seed > seed.md && git add -A && git commit -qm seed || fail "seed commit"
 git remote add origin ../derio-net/super-fr.git
 git worktree add -q -b "$branch" "$world/ws" || fail "worktree"
 cd "$world/ws" || fail "cd ws"
-mkdir -p src .github/workflows .fr ${ART}/workflows
+mkdir -p src .github/workflows .fr ${OLD_ART}/workflows
 echo "x = 1" > src/x.py
 echo "on: pull_request" > .github/workflows/ci.yml
 echo "gate_checks: [ci-ok]" > .fr/ci.yaml
-cat > ${ART}/workflows/ci-evidence.yaml <<'YAML'
+cat > ${OLD_ART}/workflows/ci-evidence.yaml <<'YAML'
 workflow: ci-evidence
 schema: 1
 unit: run

@@ -72,6 +72,17 @@ def _files(top: Path) -> Iterator[Path]:
     yield from sorted(found)
 
 
+def _renamed(base: Path, old_root: Path) -> Iterator[Path]:
+    """The files below *old_root* the rename moves: every one but the configuration kinds'
+    old paths (`paths.LEGACY_CONFIG`), which their own movers carry to the configuration
+    space (S1 R9), so a file never lands below the new root on its way to `.fr/`."""
+    legacy = tuple(paths.LEGACY_CONFIG.values())
+    for source in _files(old_root):
+        rel = source.relative_to(base).as_posix()
+        if not any(rel == own or rel.startswith(f"{own}/") for own in legacy):
+            yield source
+
+
 def _same(a: Path, b: Path) -> bool:
     if a.is_symlink() or b.is_symlink():
         return a.is_symlink() and b.is_symlink() and os.readlink(a) == os.readlink(b)
@@ -114,7 +125,7 @@ def plan(repo_root: Path, veto: Callable[[Path], str | None] | None = None) -> R
         if not old_root.is_dir() or old_root.is_symlink():
             continue
         olds.append(old_root)
-        for source in _files(old_root):
+        for source in _renamed(base, old_root):
             rel = paths.from_old_root(source.relative_to(base).as_posix())
             assert rel is not None  # every file below the old root maps
             dest = base / rel
@@ -160,6 +171,6 @@ def is_pending(repo_root: Path) -> bool:
     """Whether some own base still holds a file below the old root: cheap, for the gate."""
     for base in bases(repo_root):
         old_root = base / paths.OLD_ARTIFACT_ROOT
-        if old_root.is_dir() and next(_files(old_root), None) is not None:
+        if old_root.is_dir() and next(_renamed(base, old_root), None) is not None:
             return True
     return False

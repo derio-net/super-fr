@@ -57,6 +57,10 @@ if [ -z "$_fr_base" ] || [ -z "$ART" ] || [ "${ART#/}" != "$ART" ]; then
   ART="docs/fr"  # fr-paths-fallback: fr could not answer (no repo yet)
 fi
 unset _fr_paths _fr_base
+# OLD_ART: the root before the rename (`fr.artifacts.paths.OLD_ARTIFACT_ROOT`, spec
+# 2026-12-09-quiet-cutover R48). It never moves: the configuration kinds' old paths
+# (`LEGACY_CONFIG`) and a repo not yet renamed live below it.
+OLD_ART="docs/superpowers"  # fr-paths-fallback: the frozen old root, never derived
 
 # template_root <dir>: fill the artifact-root token in the text files of a copied fixture tree
 # (tests/fixture_loader.py does the same for the Python tests).

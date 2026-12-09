@@ -88,19 +88,19 @@ wheel="$("$py" -I -c 'import fr, os; print(os.path.dirname(fr.__file__))')"
 
 # old_paths <dir> <workflow name>: every pre-S1 path (R8, R9) in the checkout <dir>.
 old_paths() {
-  mkdir -p "$1/${ART}/workflows" "$1/${ART}/verifications" "$1/.devcontainer"
+  mkdir -p "$1/${OLD_ART}/workflows" "$1/${OLD_ART}/verifications" "$1/.devcontainer"
   sed "s/^workflow: .*/workflow: $2/" "$wheel/defaults/workflows/fr-goal-light.yaml" \
-    > "$1/${ART}/workflows/$2.yaml"
-  cp "$wheel/defaults/verifications/candidate.yaml" "$1/${ART}/verifications/mine.yaml"
-  printf 'opencode:\n  hard: m\n' > "$1/${ART}/models.yaml"
-  printf '{}\n' > "$1/${ART}/trackers.yaml"
-  printf 'plan: {}\n' > "$1/${ART}/plan-config.yaml"
+    > "$1/${OLD_ART}/workflows/$2.yaml"
+  cp "$wheel/defaults/verifications/candidate.yaml" "$1/${OLD_ART}/verifications/mine.yaml"
+  printf 'opencode:\n  hard: m\n' > "$1/${OLD_ART}/models.yaml"
+  printf '{}\n' > "$1/${OLD_ART}/trackers.yaml"
+  printf 'plan: {}\n' > "$1/${OLD_ART}/plan-config.yaml"
   printf 'schema_version: 2\nprofiles:\n  dev:\n    purpose: dev\n    secrets: []\ndefault: dev\nforge:\n  type: github\nci:\n  type: github-actions\ntracking:\n  type: github\n' \
     > "$1/.devcontainer/fr-profiles.yaml"
   printf 'data/**\n' > "$1/.fr-isolation-allow"
 }
-OLD=(${ART}/workflows ${ART}/verifications/mine.yaml
-  ${ART}/models.yaml ${ART}/trackers.yaml ${ART}/plan-config.yaml
+OLD=(${OLD_ART}/workflows ${OLD_ART}/verifications/mine.yaml
+  ${OLD_ART}/models.yaml ${OLD_ART}/trackers.yaml ${OLD_ART}/plan-config.yaml
   .devcontainer/fr-profiles.yaml .fr-isolation-allow)
 
 # --- 1. shipped defaults: one tree, in the wheel (R15, R16) -----------------------------
@@ -158,10 +158,10 @@ require_exit 1 "$out"
 expect_grep 'fr: migrated and committed .*: chore\(fr\): migrate 7 artifacts' "$out" "the gate migrates the seven old paths"
 expect_grep '^chore\(fr\): migrate 7 artifacts' "$(git log -1 --format=%s)" "one migrate commit"
 renames="$(git show --name-status -M --format= HEAD)"
-for pair in ".fr-isolation-allow .fr/isolation-allow" "${ART}/models.yaml .fr/models.yaml" \
-  "${ART}/trackers.yaml .fr/trackers.yaml" "${ART}/plan-config.yaml .fr/plan-config.yaml" \
-  "${ART}/workflows/mine.yaml .fr/workflows/mine.yaml" \
-  "${ART}/verifications/mine.yaml .fr/verifications/mine.yaml"; do
+for pair in ".fr-isolation-allow .fr/isolation-allow" "${OLD_ART}/models.yaml .fr/models.yaml" \
+  "${OLD_ART}/trackers.yaml .fr/trackers.yaml" "${OLD_ART}/plan-config.yaml .fr/plan-config.yaml" \
+  "${OLD_ART}/workflows/mine.yaml .fr/workflows/mine.yaml" \
+  "${OLD_ART}/verifications/mine.yaml .fr/verifications/mine.yaml"; do
   set -- $pair
   expect_grep "^R[0-9]+	$1	$2$" "$renames" "$1 is git-moved to $2"
 done
@@ -246,8 +246,8 @@ else
     "R4: the product's own .fr/ is named as ignored"
   expect_grep '^chore\(fr\): migrate' "$(git log -1 --format=%s)" "the quiet migrate commit"
   deleted="$(git show --name-status --format= HEAD)"
-  for old in ${ART}/workflows/fr-goal.yaml ${ART}/verifications/mine.yaml \
-    ${ART}/models.yaml ${ART}/trackers.yaml ${ART}/plan-config.yaml \
+  for old in ${OLD_ART}/workflows/fr-goal.yaml ${OLD_ART}/verifications/mine.yaml \
+    ${OLD_ART}/models.yaml ${OLD_ART}/trackers.yaml ${OLD_ART}/plan-config.yaml \
     .devcontainer/fr-profiles.yaml .fr/candidate-install .fr/ci.yaml; do
     expect_grep "^D	$old$" "$deleted" "the product's migrate commit removes $old"
   done
@@ -387,7 +387,7 @@ mkdir -p "$world/stealth-remote" && git init -q --bare -b main "$sorigin" && git
 cd "$s" || fail "cd $s"
 git remote add origin "$sorigin"
 echo seed > README.md
-mkdir -p ${ART} && printf 'opencode:\n  hard: s\n' > ${ART}/models.yaml
+mkdir -p ${OLD_ART} && printf 'opencode:\n  hard: s\n' > ${OLD_ART}/models.yaml
 git add -A && git commit -qm seed && git push -q -u origin main || fail "seed the stealth product"
 git remote set-head origin main >/dev/null
 git init -q --bare -b main "$track" || fail "bare tracking repo"
@@ -402,10 +402,10 @@ cd "$HOME/.cache/fr/worktrees/stealthy/feat__s" || fail "no stealth workspace: $
 head="$(git rev-parse HEAD)"
 gate out acceptance status --brief
 require_exit 1 "$out"
-expect_grep "moved to origin/main-config and stays in the product under stealth .*git -C .* rm -- ${ART}/models\.yaml" \
+expect_grep "moved to origin/main-config and stays in the product under stealth .*git -C .* rm -- ${OLD_ART}/models\.yaml" \
   "$out" "stealth prints the git rm once"
 [ "$(git rev-parse HEAD)" = "$head" ] || fail "stealth committed on the target's branch"
-[ -f ${ART}/models.yaml ] || fail "stealth removed the product file"
+[ -f ${OLD_ART}/models.yaml ] || fail "stealth removed the product file"
 stree="$(git --git-dir="$track" ls-tree -r --name-only main-config)"
 expect_grep '^local--origin/\.fr/models\.yaml$' "$stree" "main-config holds the models file"
 expect_grep '^local--origin/\.fr/settings\.yaml$' "$stree" "main-config holds the switch"
