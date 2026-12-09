@@ -17,3 +17,18 @@ rows:
     status: not-implemented
     notes: ''
     verify: live
+  - id: placement-move-rehearsed
+    capability: artifact placement
+    acceptance: Moving a repo of super-fr's shape to the fr branch keeps the acceptance
+      matrix and every artifact equal, carries evidence files and an in-flight branch,
+      refuses while the queue or a close-out is busy, and can be reversed.
+    origin:
+    - spec:2026-12-09-quiet-cutover#R43
+    - spec:2026-12-09-quiet-cutover#R43a
+    - spec:2026-12-09-quiet-cutover#R44
+    - spec:2026-12-09-quiet-cutover#R45
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/cutover-rehearsal.sh on the installed
+      candidate
+    scenario: tests/scenarios/cutover-rehearsal.sh

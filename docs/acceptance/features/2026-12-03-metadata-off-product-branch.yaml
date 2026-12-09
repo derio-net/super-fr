@@ -61,21 +61,6 @@ rows:
     notes: walked before merge by tests/scenarios/quiet-default.sh on the installed
       candidate
     scenario: tests/scenarios/quiet-default.sh
-  - id: placement-move-rehearsed
-    capability: artifact placement
-    acceptance: Moving a repo of super-fr's shape to the fr branch keeps the acceptance
-      matrix and every artifact equal, carries evidence files and an in-flight branch,
-      refuses while the queue or a close-out is busy, and can be reversed.
-    origin:
-    - spec:2026-12-03-metadata-off-product-branch#R43
-    - spec:2026-12-03-metadata-off-product-branch#R43a
-    - spec:2026-12-03-metadata-off-product-branch#R44
-    - spec:2026-12-03-metadata-off-product-branch#R45
-    levels: {}
-    status: not-implemented
-    notes: walked before merge by tests/scenarios/cutover-rehearsal.sh on the installed
-      candidate
-    scenario: tests/scenarios/cutover-rehearsal.sh
   - id: artifact-root-docs-fr
     capability: artifact placement
     acceptance: fr's specs, plans, journals and runs live below docs/fr under every
