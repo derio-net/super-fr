@@ -136,7 +136,7 @@ artifacts` (preview), `fr migrate artifacts --yes` (apply) and
    sign it did.) **The root rename is the one exception, and it holds everything**
    (spec `2026-12-09-quiet-cutover` R48, `fr.artifacts.root_rename`): it is a step
    of the whole tree, run before the per-kind chains, that moves every file below
-   `docs/fr/` to `docs/fr/` without changing a byte. One file with
+   `docs/superpowers/` (the old root) to `docs/fr/` without changing a byte. One file with
    uncommitted changes below the old root, or a destination that already holds
    different bytes, refuses the whole rename: the file is named, nothing moves,
    and no chain runs. A half-renamed tree would split one feature's artifacts
