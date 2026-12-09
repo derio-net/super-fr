@@ -140,3 +140,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### phase-split-2026-12-07-gates-and-queue-p9-1 · decision · review-size: the release program and the slot's release commit are reviewed before recovery, the release-only train and the workflow are built on them
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p4-2 created=2026-12-09T10:06:02+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p4-2 · decision · risk-first: the removal of waves, phases and the hold lands and is reviewed before the entry kinds and states are rebuilt on it
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
