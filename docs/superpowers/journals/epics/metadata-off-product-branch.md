@@ -55,3 +55,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d11 · decision · walking post-merge gates before the merge on a pre-release is deferred
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-gates-before-merge-deferred, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d12 created=2026-12-09T09:18:51+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-final-when-possible -->
+### d12 · decision · a release that can be a final is cut as a final; supersedes d-no-final-per-merge
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-final-when-possible, when the spec was split into this epic.
