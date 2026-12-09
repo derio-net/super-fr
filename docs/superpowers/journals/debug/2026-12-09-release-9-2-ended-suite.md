@@ -5,3 +5,8 @@
 ### 3acbdfac8673 · repro · Release red at 9.2.0-rc.1 on every run since 2026-12-08 (7 runs); reproduced locally by pytest -m '' --fr-ended
 
 Five minor fragments since v9.1.0 make the release compute 9.2.0, cut as -rc.1 while a gate waits; S1's transition ends at every 9.2 release, pre-releases included. Release run 48355605720: 26 failures over six shards (3 on 2026-12-08, growing with each merge). PR CI runs at 9.1.0 (transition open) and no CI job runs --fr-ended, so no PR saw it. Locally --fr-ended reproduces 17 of the 18 names the truncated release log shows.
+
+<!-- fr:journal kind=discovery scope=debug id=clusters created=2026-12-09T17:18:01+00:00 -->
+### clusters · discovery · Four clusters, by the old path in play
+
+A: fixtures write docs/superpowers/workflows (opencode-store-v2, cloud-triage-ci-evidence, review-lenses x4 via _lens_fixture.sh). B: fixtures write .devcontainer/fr-profiles.yaml (acceptance-local-status, prerelease-command-shape, fr-ops-seal/-gate-probes/-gate-stage/-status-apply, tester-gate-walk). C: quiet set up by fr settings init --quiet, then 'cannot create the fr worktree: invalid reference: refs/remotes/origin/fr' (placement-quiet, quiet-readers, ops-gate-quiet, test_validate_plans_paths_read). D: stealth settings in the product's .fr/ (test_workflow_available).
