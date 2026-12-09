@@ -125,3 +125,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### tier-2026-12-07-cutover-p4 · decision · the move rewrites where every artifact and all configuration of a repo live
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=d-follow-s2 created=2026-12-09T16:48:54+00:00 -->
+### d-follow-s2 · decision · R48 and the rehearsal follow spec 2026-12-09-epics-off-repo (S2, #1958)
+
+Operator direction after S2 delivered: amend R48 (archived artifacts land at live paths with a closeout: true record, epics in the epic root, README at the top of fr), extend R45's rehearsal and Test Plan item 1 with S2's four checks, spell the epic root and README through paths.EPIC_ROOT_DIR and paths.README_FILE, add no implemented/ reader under quiet. Plan phases 4 (P4.T2.S1) and 8 (P8.T1.S1, check 5a) amended to match; S2's move.py code is kept as it landed.
