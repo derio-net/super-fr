@@ -15,7 +15,10 @@ from pathlib import Path
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 
-pytestmark = pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq")
+pytestmark = [
+    pytest.mark.skipif(shutil.which("jq") is None, reason="needs jq"),
+    pytest.mark.own_artifacts,
+]
 
 INSTALL = Path(__file__).resolve().parents[2] / "scripts" / "install.sh"
 _FNS = ("fr_plan_hook_command", "fr_old_plan_hook_command", "ensure_plan_hook", "warn")

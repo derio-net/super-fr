@@ -120,6 +120,10 @@ def to_logical(ref: str, *, own_repo: str | None = None) -> str:
     if own_repo is not None and not same_repo(repo, own_repo):
         return ref
     from fr.acceptance.fragment import fragment_slug_for_spec
+    from fr.artifacts.paths import from_old_root
+
+    # A path below the old root names the same spec or plan (spec 2026-12-09-quiet-cutover R48).
+    path = from_old_root(path) or path
 
     for base in spec_dirs():
         rest = path.removeprefix(base)

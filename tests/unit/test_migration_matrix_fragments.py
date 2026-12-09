@@ -98,6 +98,19 @@ def test_the_split_writes_one_fragment_per_origin_spec_and_a_legacy_one(tmp_path
     )
 
 
+def _new_root(ref: str) -> str:
+    """*ref* with a path below the old root spelled below the live one: the split writes
+    the renamed root (spec 2026-12-09-quiet-cutover R48)."""
+    from fr.artifacts.paths import from_old_root
+
+    repo, sep, path = ref.rpartition(":")
+    mapped = from_old_root(path.split("#", 1)[0])
+    if mapped is None:
+        return ref
+    frag = path[len(path.split("#", 1)[0]) :]
+    return f"{repo}{sep}{mapped}{frag}"
+
+
 def test_no_row_is_lost_or_duplicated_and_only_refs_change(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     old = parse_matrix_v5(FIXTURE.read_text())
@@ -111,9 +124,9 @@ def test_no_row_is_lost_or_duplicated_and_only_refs_change(tmp_path: Path) -> No
     assert len(got) == len(effective.matrix.rows) == len(old.rows)
     for row in old.rows:
         want = row.model_dump()
-        want["origin"] = tuple(to_logical(o, own_repo="super-fr") for o in row.origin)
+        want["origin"] = tuple(to_logical(_new_root(o), own_repo="super-fr") for o in row.origin)
         want["levels"] = {
-            lv: tuple(to_logical(r, own_repo="super-fr") for r in refs)
+            lv: tuple(to_logical(_new_root(r), own_repo="super-fr") for r in refs)
             for lv, refs in row.levels.items()
         }
         assert got[row.id] == want, row.id

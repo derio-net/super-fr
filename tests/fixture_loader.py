@@ -20,8 +20,10 @@ TOKEN = "{{ARTIFACT_ROOT}}"
 DIR_TOKEN = "@ARTIFACT_ROOT@"
 """A directory of this name stands for the artifact root's own path (`docs/fr`): a tree that
 holds `docs/<root>/plans/p` stores it as `@ARTIFACT_ROOT@/plans/p`."""
-REPO = Path(__file__).resolve().parent.parent
-UNIT_FIXTURES = REPO / "tests" / "unit" / "fixtures"
+_TESTS = Path(__file__).resolve().parent
+"""`tests/`, never the checkout root: a helper that exposes the root makes every importer an
+`own_artifacts` reader (tests/unit/test_tripwire_own_artifacts.py)."""
+UNIT_FIXTURES = _TESTS / "unit" / "fixtures"
 
 _COPIES: dict[Path, Path] = {}
 
@@ -46,7 +48,7 @@ def templated_tree(src: Path) -> Path:
         home = Path(tempfile.mkdtemp(prefix="fr-fixtures-")).resolve()
         atexit.register(shutil.rmtree, home, ignore_errors=True)
         subprocess.run(["git", "init", "-q", str(home)], check=True)
-        dest = home / src.relative_to(REPO)
+        dest = home / _TESTS.name / src.relative_to(_TESTS)
         copy_fixture_tree(src, dest)
         _COPIES[src] = dest
     return _COPIES[src]

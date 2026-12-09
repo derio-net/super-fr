@@ -114,7 +114,8 @@ def test_a_tracked_non_page_becomes_a_blob_url_at_the_ref() -> None:
 
 def test_a_tracked_directory_becomes_a_tree_url() -> None:
     assert _rewrite("../../packages/fr/src/fr/docs/") == f"{TREE}/packages/fr/src/fr/docs"
-    assert _rewrite("../superpowers") == f"{TREE}/{ARTIFACT_ROOT}"
+    # the artifact root, as a page in docs/explainers/ links it
+    assert _rewrite(f"../{ARTIFACT_ROOT.rsplit('/', 1)[-1]}") == f"{TREE}/{ARTIFACT_ROOT}"
 
 
 def test_an_untracked_relative_path_fails_the_build() -> None:

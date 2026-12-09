@@ -713,9 +713,18 @@ def find_run_for_plan(repo_root: Path, plan_rel: Path) -> str | None:
         if state is None:
             continue
         for record in state.steps.values():
-            if record.emitted and record.emitted.get("plan", "").rstrip("/") == target:
+            if record.emitted and _emitted(record.emitted.get("plan", "")) == target:
                 return state.run
     return None
+
+
+def _emitted(path: str) -> str:
+    """An `emitted` path as the live model reads it: below the new root (spec
+    2026-12-09-quiet-cutover R48; the frozen readers keep a cursor's old-root bytes)."""
+    from fr.artifacts.paths import from_old_root
+
+    path = path.rstrip("/")
+    return from_old_root(path) or path
 
 
 def emitted_plan(cursor: Path) -> str | None:
@@ -734,7 +743,7 @@ def emitted_plan(cursor: Path) -> str | None:
     for record in state.steps.values():
         plan = (record.emitted or {}).get("plan")
         if plan:
-            return str(plan).rstrip("/")
+            return _emitted(str(plan))
     return None
 
 
