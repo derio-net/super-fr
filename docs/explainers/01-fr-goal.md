@@ -1893,8 +1893,14 @@ A move refuses while any
 workspace of the repository has uncommitted work. It also refuses while other
 work is in flight, and names each thing it waits for: a merge-queue entry
 that is building, testing or green, a close-out under way, an open archive,
-close-out or triage-state pull request, and a change fragment below
-`.changes/` that no release has used yet. When origin is not a forge URL (a
+close-out, triage-state or debt-sweep pull request, and one of fr's change
+fragments (a `.changes/<name>.yaml` that holds exactly `bump` and `summary`)
+that no release has used yet. Other files below `.changes/`, such as another
+changelog tool's, do not stop it. It reads the queue and the close-outs from
+this host's triage cache and from every triage state branch on origin and on
+the state repositories the scopes name, so a driver on another host counts
+too. Anything it cannot read (the open pull requests, the default branch, a
+triage state) also stops it, with the reason. When origin is not a forge URL (a
 local bare repository), there is no pull request to read, and the move says
 so. A move to stealth checks
 that the tracking repository is reachable and no more visible than the target
