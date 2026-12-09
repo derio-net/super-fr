@@ -45,3 +45,6 @@ Operator decision (2026-12-09): flip, not add a job (no extra compute). ci.yml's
 
 <!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-09T20:25:20+00:00 state=open review_scope=in -->
 ### d-r5 · finding [open] (reviewer: in scope) · the new empty fr branch carries no README although epics-off-repo R15 wants one at the top of the placement branch
+
+<!-- fr:journal kind=finding scope=debug id=d-r6 created=2026-12-09T20:25:27+00:00 state=open review_scope=in -->
+### d-r6 · finding [open] (reviewer: in scope) · settings_cmd.py:188 `from fr.config import transition` is now unused in init_quiet
