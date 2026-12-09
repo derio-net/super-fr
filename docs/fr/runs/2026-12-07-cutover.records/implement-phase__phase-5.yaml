@@ -3,8 +3,20 @@ run: 2026-12-07-cutover
 step: implement-phase
 item: phase/5
 outcome: done
-ticks: [P5.T1.S1, P5.T1.S2]
-refactor: {}
-journal: []
+ticks: [P5.T1.S1, P5.T1.S2, P5.T2.S1, P5.T2.S2, P5.T3.S1, P5.T3.S2]
+refactor:
+  P5.T1: "the new change package was written once, with the containment helper shared by write and read; nothing duplicated to fold"
+  P5.T2: "the gate and the PR-body section were added beside existing code with no copy left behind"
+  P5.T3: "release.py gained a branch by placement; the repo path is untouched and pinned by its own test"
+journal:
+  - {kind: decision, title: "change fragment is an fr artifact kind born at 1 under docs/fr/changes, so it needs no migration"}
+  - {kind: decision, title: "the release reads quiet fragments at one fr commit and deletes nothing; the fr-commit trailer makes a rerun deterministic"}
+  - {kind: discovery, title: "scripts run with --no-project, so they keep stdlib copies of the rules; a table test pins them"}
+  - {kind: finding, id: p5-sec-1, state: fixed, review_scope: in, title: "stealth fragment write followed symlinks; containment now checked before read, mkdir and write"}
+  - {kind: finding, id: p5-sec-2, state: fixed, review_scope: in, title: "migrate-branch carry wrote through a symlinked feature root; containment is from the trusted placement root"}
+  - {kind: finding, id: p5-sec-3, state: fixed, review_scope: in, title: "PR-body fragment read followed symlinks and echoed parser text; reads git or contained paths, errors name file and field only"}
+  - {kind: finding, id: p5-sec-4, state: fixed, review_scope: in, title: "release matched fragments by branch name; now needs a same-repo PR whose head sha fr recorded, and summaries are plain text"}
+  - {kind: finding, id: p5-sec-5, state: fixed, review_scope: in, title: "fr-commit trailer trusted from any HEAD; now only the bot's own release commit, and the sha must be an ancestor of origin/fr, else refuse"}
+  - {kind: finding, id: p5-sec-6, state: fixed, review_scope: in, title: "quiet release trusted an unprotected fr-config; now fr release protection judges the forge rules (the one rule check) and an unconfirmed branch refuses the release"}
 resolves: []
 evidence: {}
