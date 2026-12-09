@@ -60,3 +60,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### tier-2026-12-07-gates-and-queue-p7 · decision · the release path: what is tagged and installed, with its recovery rules
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p1 created=2026-12-09T10:05:15+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p1 · decision · risk-first: the gate vocabulary and its one reader of the old name land before the units, the queue and the release that all read it
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
