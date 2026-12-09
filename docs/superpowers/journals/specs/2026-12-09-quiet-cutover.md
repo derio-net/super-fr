@@ -80,3 +80,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### tier-2026-12-07-cutover-p3 · decision · the move rewrites where every artifact and all configuration of a repo live
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=d-cutover-renumbered-2 created=2026-12-09T10:06:23+00:00 -->
+### d-cutover-renumbered-2 · decision · cutover has eight phases after its second review: prose and mirrors are phase 3, and the earlier phase-split and tier decisions for p3 to p7 name the older numbering
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
