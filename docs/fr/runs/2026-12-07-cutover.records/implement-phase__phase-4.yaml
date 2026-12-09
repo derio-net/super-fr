@@ -1,0 +1,54 @@
+schema_version: 13
+run: 2026-12-07-cutover
+step: implement-phase
+item: phase/4
+outcome: done
+ticks: [P4.T1.S1, P4.T1.S2, P4.T2.S1, P4.T2.S2, P4.T3.S1, P4.T3.S2, P4.T4.S1, P4.T4.S2, P4.T5.S1, P4.T5.S2]
+refactor:
+  P4.T1: "the fr-config creation is one new function in config/migrate.py (create_quiet_space) beside move_across, and move.py's _carry_config calls it; nothing was duplicated that a cleanup could fold"
+  P4.T2: "the old-root carry reuses paths.from_old_root/to_old_root through one _renamed/_composed pair shared by the feature and epic groups; no second mapping was left to remove"
+  P4.T3: "the blockers are one function with two injected ports (forge, queue), the triage read in its own module because fr.placement may not import fr.triage; the shape was already minimal"
+  P4.T4: "the re-home is one quiet.rehome commit builder and one rehome_slug guard in run/adopt.py; adopt_run gained one call, nothing to fold"
+  P4.T5: "branch listing, the CI default-branch drift and the notice are three small additions in the modules that own them; triage_batch_cmd.py gained no line"
+journal:
+  - kind: discovery
+    id: p4-view-holds-live-path
+    title: An archived acceptance ref resolves under quiet through the view's live path, not an implemented/ reader
+    body: "acceptance.check._in_view asks ArtifactView.holds(path) or holds(move_paths.live_path(path)), so a row citing an archived debug journal on the old root resolves after the move without any reader of implemented/ under quiet (S2 R11/R12 left as they were)."
+    phase: 4
+  - kind: discovery
+    id: p4-level-ref-bare-repo
+    title: The plan's level ref spelling derio-net/super-fr: is refused by split_ref
+    body: "A level ref's repo part may hold no slash, so the rows were set with super-fr:<test file>#<test>, the spelling the fragment already uses."
+    phase: 4
+  - kind: discovery
+    id: p4-rehome-two-roots
+    title: The re-home commit touches two feature roots, the one R23 exception the spec asks for
+    body: "quiet.rehome moves the plan and its journal from features/moved__<spec slug>/ to the caller's root in one commit on fr, same blobs and modes; it refuses an occupied destination and rolls the fr worktree back (reset --keep) when the push is refused."
+    phase: 4
+  - kind: discovery
+    id: p4-triage-reads-local-cache
+    title: The move's queue and close-out blockers read the local triage cache, with no sync
+    body: "move_blockers.busy reads every scope's judgements.yaml under ~/.cache/fr/triage for the origin's repo; an unreadable state is a blocker line. A driver on another host whose state was not synced here is not seen; the forge-side bookkeeping-PR blocker still catches its archive, close-out and triage-state PRs."
+    phase: 4
+  - kind: discovery
+    id: p4-default-branch-drift-ci-only
+    title: A quiet default branch tracking an artifact is drift only in CI
+    body: "drift.default_branch_files lists placement-bound paths tracked at HEAD when HEAD is the default branch (by name, or detached at its commit) and in_ci() holds; outside CI it is empty, so the base clone between the move and its removal PR still runs every command."
+    phase: 4
+  - kind: finding
+    id: p4-t3-red-not-run
+    title: The T3 blocker tests were written before the code but not run red first
+    body: "test_placement_move_blockers.py was written ahead of blockers() and move_blockers.py, but the RED run was skipped; the tests pass now and each asserts on a blocker line the code emits. Recorded for the review, not fixed."
+    state: refuted
+    review_scope: in
+    phase: 4
+  - kind: finding
+    id: p4-row-reword
+    title: placement-move-rehearsed still promised a reverse move
+    body: "The row's acceptance said the move 'can be reversed'; d-no-reverse-move drops that. Fixed with an amend --op reword on the row in this feature's fragment."
+    state: fixed
+    review_scope: in
+    phase: 4
+resolves: []
+evidence: {}
