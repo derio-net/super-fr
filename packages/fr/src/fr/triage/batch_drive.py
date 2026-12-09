@@ -760,10 +760,10 @@ def next_collected_item(repo: str, snap: Snapshot) -> tuple[str, str]:
     return collected_candidate(repo, snap.batches, snap.repos, snap.closeouts, snap.now.date())
 
 
-def _collected_under_way(repo: str, snap: Snapshot) -> bool:
+def collected_under_way(repo: str, closeouts: Iterable[CollectedCloseout]) -> bool:
     """R15: a collected close-out of *repo* was started (its marker) and has not ended
-    (merged, or closed with no archive): the next one waits for it."""
-    return any(c.repo == repo and not c.merged and not c.closed for c in snap.closeouts)
+    (merged, or closed with no archive): the next one, and a placement move, wait for it."""
+    return any(c.repo == repo and not c.merged and not c.closed for c in closeouts)
 
 
 def wave_group(prefix: str, wave: int | None) -> str:
@@ -1550,7 +1550,7 @@ def drive_pass(snap: Snapshot) -> Pass:
                                   "Need names it)"))  # fmt: skip
             continue
         name, item_id = next_collected_item(repo, snap)
-        if repo in started or _collected_under_way(repo, snap) or item_id in snap.existing:
+        if repo in started or collected_under_way(repo, snap.closeouts) or item_id in snap.existing:
             continue  # one at a time; a live session of this item is not started twice
         taking = tuple(collecting[(repo, group)])
         if (migrating := snap.closeout_waits.get(repo)) is not None:  # gh#1569: owed, not held

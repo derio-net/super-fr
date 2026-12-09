@@ -250,3 +250,27 @@ def test_the_debt_sweeps_head_is_read_from_its_owner() -> None:
     from fr.debt import sweep
 
     assert sweep.BRANCH in move.BOOKKEEPING_HEADS
+
+
+def test_the_triage_reader_names_a_collected_closeout_under_way(_home: Path) -> None:
+    """Review p4-r4: a collected close-out's start marker, neither merged nor closed and
+    with no member close-out event yet, is a close-out under way."""
+    from fr.triage.move_blockers import busy
+
+    marker = {"repo": SLUG, "item": f"{SLUG}/run/closeout-2026-01-01-1", "at": NOW}
+    _judgements(
+        _home,
+        "derio-net--widgets",
+        {
+            "schema": 16,
+            "closeouts": [
+                {**marker, "branch": "chore/closeout-2026-01-01-1"},
+                {**marker, "branch": "chore/closeout-2026-01-01-2", "merged": True},
+                {**marker, "branch": "chore/closeout-2026-01-01-3", "closed": True},
+            ],
+        },
+    )
+    lines = busy(SLUG)
+    assert [line for line in lines if "close-out" in line] == [
+        f"collected close-out chore/closeout-2026-01-01-1 of {SLUG} is under way"
+    ], lines

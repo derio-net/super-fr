@@ -4,7 +4,8 @@ R44; plan 2026-12-07-cutover phase 4, task 3).
 `busy(repo)` is the queue port `fr.placement.move.blockers` reads, filled by
 `fr placement move` (`fr.commands.placement_cmd`): one line per queue entry of *repo* that is
 building, testing or green (`wave_queue.queue_view`'s states) and per batch of *repo* whose
-close-out is under way (`batch.closeout_state`). It reads every scope's `judgements.yaml`
+close-out is under way (`batch.closeout_state`), and per collected close-out whose start
+marker has not ended (`batch_drive.collected_under_way`). It reads every scope's `judgements.yaml`
 in this host's triage cache (`~/.cache/fr/triage/<scope>/`, spec 2026-11-19 R17), with no
 sync and no write: a scope whose state cannot be read is a line of its own, since fr cannot
 tell that nothing of the repo is in flight there.
@@ -15,6 +16,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fr.triage.batch import closeout_state
+from fr.triage.batch_drive import collected_under_way
 from fr.triage.errors import TriageError
 from fr.triage.model import Judgements, Scope, legacy_state_dir, load_judgements
 from fr.triage.wave_queue import QueuePlan, queue_view, replay
@@ -47,6 +49,9 @@ def judged(judgements: Judgements, repo: str) -> list[str]:
     for batch in judgements.batches:
         if batch.repo_name == name and closeout_state(batch) == "started":
             out.append(f"batch {batch.id}'s close-out is under way")
+    for marker in judgements.closeouts:  # a collected close-out (review p4-r4)
+        if marker.repo.lower() == want and collected_under_way(marker.repo, [marker]):
+            out.append(f"collected close-out {marker.branch} of {repo} is under way")
     return out
 
 
