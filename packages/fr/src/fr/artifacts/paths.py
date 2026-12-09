@@ -167,7 +167,25 @@ ARTIFACT_TREES: Final = (ARTIFACT_ROOT, _ACC)
 OWNED_TREES: Final = (ARTIFACT_ROOT, OLD_ARTIFACT_ROOT, _ACC)
 """Every repo-relative tree that is fr's: the two artifact trees and the old root an
 unmigrated repo, or an old branch, still holds (spec 2026-12-09-quiet-cutover R48).
-`placement_bound` and the stealth push's leak refusal (R24) both read it."""
+`placement_bound` reads it: the move carries every tracked file below the trees (R43),
+`audits/`, `brainstorms/` and `debugging/` included, which no kind locates."""
+_KIND_SUBDIRS: Final = tuple(
+    sorted(
+        {
+            rel.removeprefix(f"{ARTIFACT_ROOT}/").split("/", 1)[0]
+            for rel in KIND_DIRS.values()
+            if rel.startswith(f"{ARTIFACT_ROOT}/")
+        }
+    )
+)
+OWNED_DIRS: Final = (
+    *(f"{root}/{sub}" for root in (ARTIFACT_ROOT, OLD_ARTIFACT_ROOT) for sub in _KIND_SUBDIRS),
+    _ACC,
+)
+"""fr's own folders below either root (derived from `KIND_DIRS`: `plans`, `specs`,
+`implemented`, ...) and `docs/acceptance`: what the stealth push's leak refusal (R24) claims.
+Not the whole root: `docs/fr/` is also where a French-language target keeps its own docs
+(review p2-r2), and under stealth nothing of fr's is written to the target anyway."""
 
 
 def from_old_root(rel: str) -> str | None:

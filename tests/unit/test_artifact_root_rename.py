@@ -89,15 +89,35 @@ def test_the_new_root_wins_over_the_old_one_in_the_view(quiet: Product) -> None:
 
 
 def test_the_stealth_refusal_owns_the_old_root_as_well_as_the_new_one() -> None:
-    """R24's leak refusal (`is_fr_owned`) agrees with `placement_bound`: an unmigrated
-    repo's, or an old branch's, `docs/superpowers/` is still fr's and never reaches a
-    stealth target."""
+    """R24's leak refusal (`is_fr_owned`) covers fr's own folders below either root: an
+    unmigrated repo's, or an old branch's, `docs/superpowers/` is still fr's and never reaches
+    a stealth target."""
     from fr.placement.stealth import is_fr_owned
 
-    for rel in (f"{paths.OLD_ARTIFACT_ROOT}/x", f"{paths.ARTIFACT_ROOT}/x", "docs/acceptance/x"):
+    for rel in (
+        f"{paths.OLD_ARTIFACT_ROOT}/plans/x",
+        f"{paths.ARTIFACT_ROOT}/plans/x",
+        f"{paths.ARTIFACT_ROOT}/implemented/specs/x.md",
+        "docs/acceptance/x",
+    ):
         assert is_fr_owned(rel), rel
         assert paths.placement_bound(rel), rel
     assert not is_fr_owned("docs/fr-config.md")
+
+
+def test_a_stealth_targets_own_docs_below_the_root_are_not_frs() -> None:
+    """Review p2-r2: `docs/fr` is also where a French-language project keeps its docs. The
+    stealth leak refusal claims only fr's own folders below the root, derived from
+    `KIND_DIRS`, so the target's `docs/fr/index.md` is its own."""
+    from fr.placement.stealth import is_fr_owned
+
+    assert not is_fr_owned(f"{paths.ARTIFACT_ROOT}/index.md")
+    assert not is_fr_owned(f"{paths.ARTIFACT_ROOT}/guide/intro.md")
+    assert is_fr_owned(f"{paths.ARTIFACT_ROOT}/plans/x")
+    assert is_fr_owned(f"{paths.OLD_ARTIFACT_ROOT}/plans/x")
+    for kind, rel in paths.KIND_DIRS.items():
+        if rel.startswith(f"{paths.ARTIFACT_ROOT}/"):
+            assert is_fr_owned(f"{rel}/x"), kind
 
 
 # --- task 3: `fr migrate artifacts --yes` renames the root as path moves ------------------
