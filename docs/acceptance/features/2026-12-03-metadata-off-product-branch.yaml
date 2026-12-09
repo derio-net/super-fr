@@ -333,17 +333,6 @@ rows:
     levels: {}
     status: not-implemented
     notes: born with the spec
-  - id: dispatch-under-quiet
-    capability: dispatch
-    acceptance: A plan whose spec and plan are on the fr branch can be dispatched to
-      a runner, and the bridge finds such plans or says why it cannot.
-    origin:
-    - spec:2026-12-03-metadata-off-product-branch#R42
-    levels: {}
-    status: not-implemented
-    notes: walked before merge by tests/scenarios/quiet-default.sh on the installed
-      candidate
-    scenario: tests/scenarios/quiet-default.sh
 amendments:
   - row: quiet-is-the-default
     op: reword

@@ -45,3 +45,14 @@ rows:
     status: not-implemented
     notes: ''
     verify: live
+  - id: dispatch-under-quiet
+    capability: dispatch
+    acceptance: A plan whose spec and plan are on the fr branch can be dispatched to
+      a runner, and the bridge finds such plans or says why it cannot.
+    origin:
+    - spec:2026-12-09-quiet-cleanup-and-default#R42
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/quiet-default.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-default.sh
