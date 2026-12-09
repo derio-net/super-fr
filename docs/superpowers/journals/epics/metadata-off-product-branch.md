@@ -20,3 +20,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d4 · decision · Review view: the spec's requirements and Test Plan are rendered into the PR body
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-review-view, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d5 created=2026-12-09T09:18:35+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-verification -->
+### d5 · decision · Verification: candidate plus a clone rehearsal; the devops gate holds the cut-over
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-verification, when the spec was split into this epic.
