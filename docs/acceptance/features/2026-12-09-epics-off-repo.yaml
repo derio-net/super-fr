@@ -111,9 +111,9 @@ rows:
       - super-fr:tests/unit/test_placement_readme.py#test_every_command_the_readme_names_is_registered
       int:
       - super-fr:tests/integration/test_placement_move_one_done_state.py#test_a_rerun_replaces_an_older_readme
-    status: unwired
-    notes: the move's README is read back from fr and the tracking branch and equals
-      the template; a unit test walks fr.cli:app for every command it names
+    status: ci
+    notes: 'Its level tests run in CI''s full suite (ci.yml test shards; the scenario
+      through tests/integration/test_scenarios.py), green on PR #1958.'
     verify: none
 amendments:
   - row: move-one-done-state
