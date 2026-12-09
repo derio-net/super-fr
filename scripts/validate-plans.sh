@@ -93,9 +93,25 @@ FR_OLD_PATHS_ENDED_SEEN="$(printf '%s\n' "$FR_PATHS" | sed -n 's/^FR_OLD_PATHS_E
 # R47): `docs/fr`, or the old root while a repo not yet renamed holds only it (R48).
 _fr_old_art="docs/superpowers"  # fr-paths-fallback
 _fr_art="docs/fr"  # fr-paths-fallback
-if [ ! -d "$REPO_ROOT/$_fr_art" ] && [ -d "$REPO_ROOT/$_fr_old_art" ]; then
-  _fr_art="$_fr_old_art"
-fi
+# A repo whose artifacts sit only below the old root is refused, as every fr reader refuses it
+# (R48, for one minor release): validating the empty new root would report nothing. The
+# configuration kinds' old files (S1 R9) are no artifacts and do not count.
+case "$FR_PLACEMENT_SEEN" in
+  ""|repo)
+    if [ ! -e "$REPO_ROOT/$_fr_art" ] && [ -d "$REPO_ROOT/$_fr_old_art" ]; then
+      for _fr_e in "$REPO_ROOT/$_fr_old_art"/* "$REPO_ROOT/$_fr_old_art"/.[!.]*; do
+        [ -e "$_fr_e" ] || [ -L "$_fr_e" ] || continue
+        case "${_fr_e##*/}" in
+          workflows|verifications|plan-config.yaml|models.yaml|trackers.yaml) ;;
+          *)
+            echo "fr: the plans are still below $_fr_old_art/, and fr reads them below $_fr_art/ now; rename the root with fr migrate artifacts --yes, commit it, then validate again" >&2
+            exit 2
+            ;;
+        esac
+      done
+    fi
+    ;;
+esac
 # The configuration kinds lived below the OLD root (S1 R9), whatever the root is now.
 _fr_old_plan_config="$REPO_ROOT/$_fr_old_art/plan-config.yaml"
 if [ ! -f "$FR_PLAN_CONFIG_FILE" ] && [ -f "$_fr_old_plan_config" ]; then

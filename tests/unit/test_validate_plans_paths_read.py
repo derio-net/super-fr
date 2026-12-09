@@ -254,11 +254,28 @@ def test_without_fr_the_validator_reads_the_new_root(repo: Path) -> None:
     assert "2026-01-01-x" in res.stdout + res.stderr
 
 
-def test_without_fr_a_repo_still_on_the_old_root_is_validated_there(tmp_path: Path) -> None:
+@pytest.mark.parametrize("answers", [False, True], ids=["fr-absent", "fr-answers-repo"])
+def test_a_repo_still_on_the_old_root_is_refused(tmp_path: Path, answers: bool) -> None:
+    """R48, review p2-r1: like every reader, the validator refuses a repo whose artifacts sit
+    only below the old root, exit 2, naming `fr migrate artifacts --yes`, whether or not an
+    `fr` answered: validating the empty new root would report nothing."""
     root = tmp_path / "old"
     (root / f"{OLD_ARTIFACT_ROOT}/plans").mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     (root / f"{OLD_ARTIFACT_ROOT}/plans/2026-01-01-x.md").write_text("# x\n")
-    res = _run(root, None)
-    assert res.returncode == 1, (res.stdout, res.stderr)
-    assert "2026-01-01-x" in res.stdout + res.stderr
+    bindir = tmp_path / "bin" if answers else None
+    if bindir is not None:
+        _paths_fr(bindir, "0")
+    res = _run(root, bindir)
+    assert res.returncode == 2, (res.stdout, res.stderr)
+    assert "fr migrate artifacts --yes" in res.stderr
+    assert OLD_ARTIFACT_ROOT in res.stderr
+
+
+def test_an_old_root_holding_only_configuration_is_not_refused(repo: Path) -> None:
+    """The configuration kinds' old files below the old root are no artifacts: only their
+    movers read them, and the new root exists."""
+    _repo_with_only_the_old_plan_config(repo)
+    (repo / f"{ARTIFACT_ROOT}").mkdir(exist_ok=True)
+    res = _run(repo, None)
+    assert res.returncode != 2, (res.stdout, res.stderr)

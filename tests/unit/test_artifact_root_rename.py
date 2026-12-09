@@ -422,3 +422,56 @@ def test_the_gate_reports_the_rename_in_one_line(tmp_path: Path, context: str) -
     renamed = [line for line in lines if f"{paths.OLD_ARTIFACT_ROOT} ->" in line]
     assert len(renamed) == 1, lines
     assert f"{len(_OLD_TREE)} file(s) moved" in renamed[0]
+
+
+# --- review p2-r1: a reader that finds only the old root refuses (R48) -------------------
+
+
+@pytest.mark.parametrize("command", ["status", "debt", "usage", "gate", "lenses"])
+def test_an_exempt_reader_refuses_a_tree_below_only_the_old_root(
+    tmp_path: Path, monkeypatch, command: str
+) -> None:
+    """The gate never migrates for the read-only commands, so on an unmigrated repo they
+    would read an empty `docs/fr` and report nothing. R48: for one minor release such a
+    reader refuses, exit 2, naming the command and `fr migrate artifacts --yes`."""
+    from fr.artifacts.trigger import OLD_ROOT_READERS, refuse_only_old_root
+
+    assert command in OLD_ROOT_READERS
+    root = _old_repo(tmp_path)
+    lines: list[str] = []
+    with pytest.raises(Exception) as refused:
+        refuse_only_old_root(root, command, lines.append)
+    assert getattr(refused.value, "exit_code", None) == 2
+    said = " ".join(lines)
+    assert f"fr {command}" in said and "fr migrate artifacts --yes" in said, said
+    assert paths.OLD_ARTIFACT_ROOT in said
+
+
+def test_the_cli_refuses_fr_status_below_only_the_old_root(tmp_path: Path, monkeypatch) -> None:
+    from fr.cli import app
+    from typer.testing import CliRunner
+
+    root = _old_repo(tmp_path)
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("FR_REPO_ROOT", str(root))
+    monkeypatch.delenv("FR_SKIP_MIGRATION", raising=False)
+    result = CliRunner().invoke(app, ["status"])
+    assert result.exit_code == 2, result.output
+    assert "fr migrate artifacts --yes" in result.output
+    from fr.artifacts import trigger
+
+    for argv, env in ((["status", "--help"], {}), (["status"], {"FR_SKIP_MIGRATION": "1"})):
+        trigger.ensure_artifacts_current(  # help, and the explicit bypass, are not refused
+            argv=argv, invoked_subcommand="status", env=env, repo_root=root, err=print
+        )
+
+
+def test_a_reader_proceeds_once_the_new_root_exists(tmp_path: Path) -> None:
+    from fr.artifacts.trigger import refuse_only_old_root
+
+    root = _old_repo(tmp_path)
+    _migrate_and_commit(root)
+    refuse_only_old_root(root, "status", lambda line: None)  # no refusal
+    plain = tmp_path / "plain"
+    plain.mkdir()
+    refuse_only_old_root(plain, "status", lambda line: None)  # no fr tree at all

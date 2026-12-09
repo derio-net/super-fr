@@ -194,6 +194,19 @@ def is_pending(repo_root: Path) -> bool:
     return False
 
 
+def only_old_root(repo_root: Path) -> Path | None:
+    """The old root of an own base that holds artifacts below it while the new root does not
+    exist there, or None (spec 2026-12-09-quiet-cutover R48). The ONE test a reader the gate
+    does not migrate for refuses on: reading only the new root there would report nothing."""
+    for base in bases(repo_root):
+        old_root = base / paths.OLD_ARTIFACT_ROOT
+        if (base / paths.ARTIFACT_ROOT).exists() or not old_root.is_dir():
+            continue
+        if old_root.is_symlink() or next(_renamed(base, old_root), None) is not None:
+            return old_root
+    return None
+
+
 def summary(applied: Iterable[object]) -> list[tuple[Path, Path, int]]:
     """`(old root, new root, files moved)` per base among *applied* (the report's
     `PlannedAction`s whose kind is `ACTION_KIND`): every reporter, `fr migrate artifacts`
