@@ -3,7 +3,7 @@
 # routes one `fr triage drive pass` reads for `derio-net/super-fr` in a world with no open
 # issue and no PR. Captured answers come from tests/fixtures/github_rest (captured live
 # 2026-10-08, that directory's README): the viewer (`user`), the repo record the privacy
-# guard reads before every push, and `.fr/triage.yaml` at HEAD (it names `herdr` and a
+# guard reads before every push, and `.fr/triage.yaml` at HEAD, less its `export:` block (it names `herdr` and a
 # `post_merge`, which the cloud driver must ignore, R10/R20). The three list routes answer
 # `[]`, GitHub's own empty page: no record shape is invented. The quiet switch probe (spec
 # 2026-11-19 R1) reads `.fr/settings.yaml` at `fr-config`, a branch this repo lacks: it gets
@@ -22,7 +22,11 @@ case "$*" in
   user) cat "$caps/user.json" ;;
   "$repo") cat "$caps/repo.json" ;;
   "-H Accept: application/vnd.github.raw+json $repo/contents/.fr/triage.yaml?ref=HEAD")
-    cat "$caps/repo_contents_.fr_triage.yaml-ref-HEAD.txt" ;;
+    # DERIVED: the capture less its `export:` block and that block's comment line, which
+    # spec 2026-12-03-metadata-off-product-branch R16 refuses; every other byte is the
+    # capture's (as in fixtures/cloud-triage-drift/bin/gh).
+    awk '/^# Triage state export/ {next} /^export:/ {skip=1; next} skip && /^[ \t]/ {next} {skip=0; print}' \
+      "$caps/repo_contents_.fr_triage.yaml-ref-HEAD.txt" ;;
   "-H Accept: application/vnd.github.raw+json $repo/contents/.fr/settings.yaml?ref=fr-config")
     python3 -c 'import json,sys; e=json.load(open(sys.argv[1])); sys.stdout.write(e["stdout"]); sys.stderr.write(e["stderr"]); sys.exit(e["exit"])' \
       "$caps/repo_contents_docs_no-such-path.error.json" ;;
