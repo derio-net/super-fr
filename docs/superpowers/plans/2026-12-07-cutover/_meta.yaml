@@ -1,6 +1,6 @@
 schema_version: 2
 plan: 2026-12-07-cutover
-spec: 2026-12-03-metadata-off-product-branch-design.md
+spec: 2026-12-09-quiet-cutover-design.md
 target_repo: derio-net/super-fr
 fr_version: '>=6.0.0rc3,<10.0.0'
 created: '2026-12-07'

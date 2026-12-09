@@ -1,6 +1,6 @@
 # Clean-up and the quiet default
 
-Plan 4 of 4 for spec `2026-12-03-metadata-off-product-branch` (R35, R39–R42, R49, R50).
+The plan for spec `2026-12-09-quiet-cleanup-and-default`, sub-feature S5 of the epic `metadata-off-product-branch` (R35, R39–R42, R49, R50).
 It starts after the switch op of plan 3 (`2026-12-07-gates-and-queue`) and three clean
 waves on this repo under `queue.release: train`.
 

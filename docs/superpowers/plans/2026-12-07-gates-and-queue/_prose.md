@@ -1,6 +1,6 @@
 # Gates and the queue
 
-Plan 3 of 4 for spec `2026-12-03-metadata-off-product-branch` (R28, R29, R29a–R29g,
+The plan for spec `2026-12-09-gates-and-queue`, sub-feature S4 of the epic `metadata-off-product-branch` (R28, R29, R29a–R29g,
 R30–R34b, R35a–R36b, R51–R53c, R56). It starts after the cut-over op of plan 2
 (`2026-12-07-cutover`): this repo is then quiet, so no close-out, archive or export PR
 exists and the queue can drop those kinds.

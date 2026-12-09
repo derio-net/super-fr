@@ -32,7 +32,7 @@ phase:
   - tests/integration/test_release_shard_ids.py
   - tests/unit/test_scenario_tier_commands.py
   - tests/unit/test_ci_budget.py
-  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/acceptance/features/2026-12-09-quiet-cleanup-and-default.yaml
   - docs/explainers/*.md
   - docs/*.md
   - docs/reference/*.md

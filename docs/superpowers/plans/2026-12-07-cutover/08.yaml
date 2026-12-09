@@ -22,7 +22,7 @@ phase:
   - packages/fr/src/fr/placement/move.py
   - packages/fr/src/fr/placement/drift.py
   - tests/unit/test_placement_move*.py
-  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/acceptance/features/2026-12-09-quiet-cutover.yaml
   - docs/explainers/*.md
   - docs/*.md
   - docs/reference/*.md

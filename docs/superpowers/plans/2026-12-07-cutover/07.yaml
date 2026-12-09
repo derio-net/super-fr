@@ -8,7 +8,7 @@ phase:
   - 2
   tracking_issue: null
   acceptance:
-  - ci-reads-fr-branches
+  - ci-off-main
   tier: standard
   files:
   - .github/workflows/*.yml
@@ -37,7 +37,7 @@ phase:
   - packages/fr/src/fr/artifacts/runner.py
   - tests/unit/test_validate_artifacts.py
   - tests/unit/test_artifact_view.py
-  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/acceptance/features/2026-12-09-quiet-cutover.yaml
   - docs/explainers/*.md
   - docs/*.md
   - docs/reference/*.md
@@ -77,7 +77,7 @@ tasks:
       RED: (a) tests/unit/test_release_script.py: `make_release_commit` never runs `fr migrate artifacts`, and `verify_staged` refuses a staged path below an artifact tree. (b) tests/unit/test_artifact_view.py: with a registered migration from version n to n+1 of a kind, `view.every(kind)` returns a merged feature's file at n already in the n+1 shape (the file on `fr` is byte-identical afterwards); registered `Repair`s run in that read too (the `fr_version` ceiling repair, `CEILING_REPAIR`, artifacts/fr_version.py:189, widens a merged plan's ceiling in memory); a chain with a relocating hop, a retiring hop or a hop that writes a companion file is refused for an in-memory read, naming the kind and the hop; a root whose stamp is newer than this fr is listed in `view.newer` with its feature id and stamp, and the other roots are still returned; `fr migrate artifacts --yes` under quiet writes only the caller's own unmerged feature root, in its own commit, and reports a merged root as frozen. (c) tests/unit/test_validate_artifacts.py: `fr validate artifacts` on the default branch in CI accepts a stale artifact a registered migration moves (today only with `--allow-migratable`). Run: FAIL.
   - id: P7.T3.S2
     text: |-
-      GREEN: delete `_run_migrate` and its call from scripts/release.py, with what is left of `LIVE_PLAN_META_RE` and `LIVE_ARTIFACT_RE`; add `migrate_text(kind, text) -> str` to packages/fr/src/fr/artifacts/runner.py, which runs the registered chain on a temporary copy of the file (a migration's `fn` takes a path, runner.py:123) applies the kind's `Repair`s, and refuses a hop that relocates, retires or returns a companion path, and call it in the view's cross-feature reads; make `registry.own_feature` consult `placement.merged.merged_features`; make `--allow-migratable` the default of `fr validate artifacts` in the CI context. Update `.claude/rules/artifact-versioning.md` (section "Moving current_version makes this repo's own CI red") and regenerate its mirror with `scripts/sync-opencode.py`. Scenario: extend `tests/scenarios/quiet-readers.sh` with a section that, on the installed candidate `fr`, shows `fr acceptance check`, `fr docs check` and `scripts/build-site.py` answering in a detached clone of a quiet fixture whose configuration is only on `origin/fr-config`; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_readers -q --no-cov`. Set the row: `uv run fr acceptance set-status --id ci-reads-fr-branches --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+      GREEN: delete `_run_migrate` and its call from scripts/release.py, with what is left of `LIVE_PLAN_META_RE` and `LIVE_ARTIFACT_RE`; add `migrate_text(kind, text) -> str` to packages/fr/src/fr/artifacts/runner.py, which runs the registered chain on a temporary copy of the file (a migration's `fn` takes a path, runner.py:123) applies the kind's `Repair`s, and refuses a hop that relocates, retires or returns a companion path, and call it in the view's cross-feature reads; make `registry.own_feature` consult `placement.merged.merged_features`; make `--allow-migratable` the default of `fr validate artifacts` in the CI context. Update `.claude/rules/artifact-versioning.md` (section "Moving current_version makes this repo's own CI red") and regenerate its mirror with `scripts/sync-opencode.py`. Scenario: extend `tests/scenarios/quiet-readers.sh` with a section that, on the installed candidate `fr`, shows `fr acceptance check`, `fr docs check` and `scripts/build-site.py` answering in a detached clone of a quiet fixture whose configuration is only on `origin/fr-config`; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_readers -q --no-cov`. Set the row: `uv run fr acceptance set-status --id ci-off-main --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
 state:
   steps:
     P7.T1.S1:

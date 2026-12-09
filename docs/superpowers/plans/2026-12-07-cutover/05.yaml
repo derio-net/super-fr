@@ -33,7 +33,7 @@ phase:
   - tests/unit/test_tripwire_artifact_kinds.py
   - tests/scenarios/*.sh
   - tests/integration/test_scenarios.py
-  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/acceptance/features/2026-12-09-quiet-cutover.yaml
   - README.md
   - docs/explainers/*.md
   - docs/*.md

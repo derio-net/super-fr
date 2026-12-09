@@ -23,7 +23,7 @@ phase:
   - tests/unit/test_install_*.py
   - tests/scenarios/*.sh
   - tests/integration/test_scenarios.py
-  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/acceptance/features/2026-12-09-quiet-cleanup-and-default.yaml
   - docs/merge-protection.md
   - docs/explainers/*.md
   - docs/*.md

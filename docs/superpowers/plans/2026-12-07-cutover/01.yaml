@@ -23,7 +23,7 @@ phase:
   - tests/*.py
   - packages/fr-opencode-plugin/**
   - .changes/**
-  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/acceptance/features/2026-12-09-quiet-cutover.yaml
   - AGENTS.md
   estimate_lines: 5000
 tasks:

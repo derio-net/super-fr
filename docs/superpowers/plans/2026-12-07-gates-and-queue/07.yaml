@@ -31,7 +31,7 @@ phase:
   - tests/unit/test_triage_batch_drive_restart.py
   - tests/unit/test_triage_judgements*.py
   - docs/triage/**
-  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/acceptance/features/2026-12-09-gates-and-queue.yaml
   - docs/explainers/*.md
   - docs/*.md
   - docs/reference/*.md

@@ -22,7 +22,7 @@ phase:
   - tests/unit/test_merge_train_approval.py
   - tests/unit/test_real_gh*.py
   - tests/unit/fixtures/**
-  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/acceptance/features/2026-12-09-gates-and-queue.yaml
   - docs/explainers/*.md
   - docs/*.md
   - docs/reference/*.md

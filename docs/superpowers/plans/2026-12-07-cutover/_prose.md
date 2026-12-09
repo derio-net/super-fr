@@ -1,6 +1,6 @@
 # Cut-over
 
-Plan 2 of 4 for spec `2026-12-03-metadata-off-product-branch` (R21–R23, R25–R27, R43–R48
+The plan for spec `2026-12-09-quiet-cutover`, sub-feature S3 of the epic `metadata-off-product-branch` (R21–R23, R25–R27, R43–R48
 with R43a, R54, R55). It starts after plan 1 (`2026-12-07-readers-and-closeout`) has
 landed and been released, on a branch of its own.
 

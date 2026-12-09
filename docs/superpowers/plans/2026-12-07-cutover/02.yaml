@@ -25,7 +25,7 @@ phase:
   - tests/integration/test_install_sh.py
   - docs/superpowers/**
   - docs/fr/**
-  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/acceptance/features/2026-12-09-quiet-cutover.yaml
   - docs/explainers/*.md
   - docs/*.md
   - docs/reference/*.md
