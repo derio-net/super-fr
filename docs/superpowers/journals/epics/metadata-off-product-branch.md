@@ -90,3 +90,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d18 · decision · a repo lists its environments and which hold a final; fr asks and assumes no name
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-final-gates-by-environment, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d19 created=2026-12-09T09:19:07+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-org-rollout-script -->
+### d19 · decision · a committed script moves the fr-enabled repos of orgs named at run time, run as an op
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-org-rollout-script, when the spec was split into this epic.
