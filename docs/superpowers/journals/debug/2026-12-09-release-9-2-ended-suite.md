@@ -36,3 +36,6 @@ Operator decision (2026-12-09): flip, not add a job (no extra compute). ci.yml's
 
 <!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-09T20:25:02+00:00 state=open review_scope=in -->
 ### d-r2 · finding [open] (reviewer: in scope) · three scenarios still fail under --fr-ended (verification-strategy-resolution writes docs/superpowers/verifications; placement-stealth and placement-move-and-drift assert the old settings copy), so CI with --fr-ended and the release stay red
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-09T20:25:07+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · ensure_memory_branch runs only when the switch is created: a refused fr push after fr-config landed leaves an unrecoverable quiet repo past the gate (init refuses, half_written is None, sync exits 2)
