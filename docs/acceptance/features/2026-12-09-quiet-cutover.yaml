@@ -216,3 +216,11 @@ amendments:
     why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a quiet default
       branch tracking an artifact; this repo''s invariant for docs/triage and .changes);
       the live proof is Test Plan step 1, recorded by op land-removal'
+  - row: placement-move-rehearsed
+    op: reword
+    base: 6
+    acceptance: Moving a repo of super-fr's shape to the fr branch keeps the acceptance
+      matrix and every artifact equal, carries evidence files and an in-flight branch,
+      and refuses while the queue or a close-out is busy. The move is one-way.
+    why: the move is one-way (operator decision d-no-reverse-move, epic D24/D31); the
+      plan already dropped the reverse move
