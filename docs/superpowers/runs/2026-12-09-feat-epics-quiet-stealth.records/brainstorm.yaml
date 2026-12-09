@@ -1,0 +1,124 @@
+schema_version: 13
+run: 2026-12-09-feat-epics-quiet-stealth
+step: brainstorm
+outcome: done
+questions:
+  rounds: 2
+  trigger: design-risk
+  reason: >-
+    Round 1 chose the epic root (Q1). Checking it against the code showed two gaps that
+    the choice opened: under quiet "archived" is a merged record, not a file below
+    implemented/, so the delivered rule for a sub-feature with no issue needed a decision;
+    and atomic_push replays on a shared root, so concurrent writers to one epic needed one.
+journal:
+  - kind: discovery
+    input: true
+    id: brief
+    title: The operator's brief for S2
+    body: |
+      /fr-goal Build sub-feature S2, "epics under quiet and stealth" (derio-net/super-fr#1950), of the epic docs/superpowers/epics/metadata-off-product-branch.md (parent derio-net/super-fr#1934). S2 has no spec yet, so run the full pipeline: brainstorm, then spec, plan and implementation. Read the epic first: its brief, decisions D1-D36 and journal docs/superpowers/journals/epics/metadata-off-product-branch.md, and question Q1 (where an epic's file and journal live when the placement is not repo). Q1 blocks S2 and is yours to settle with the operator in your question round. The spec carries `epic: metadata-off-product-branch#S2` in its front matter. S1 (readers and close-out, the archived spec 2026-12-03-metadata-off-product-branch) has merged, so build on its single feature-root view. Known defect for scope: `fr archive` moved this live epic's journal to implemented/ during S1's close-out (it was moved back by hand in PR #1957). Another session builds S3 (quiet cut-over, plan docs/superpowers/plans/2026-12-07-cutover) in parallel on feat/quiet-cutover. Check its branch before you touch shared files, and say in your PR where S3 must follow your design. The PR says "Part of #1934" (never a closing keyword next to #1934) and closes #1950. Stop at the open PR and report. Do not start the wave driver.
+  - kind: decision
+    id: d-epic-root
+    title: "Q1: under quiet and stealth an epic and its journal live in one shared epic root, epics/ beside features/ and ledger/ on the placement branch"
+    body: |
+      Operator, round 1 question 1, chose the recommended option: one shared `epics/` root on
+      `fr` (stealth: `<target-dir>/epics/` on the tracking branch), laid out like a feature
+      root, never frozen, every write committed and pushed at once under the placement lock as
+      ledger writes are. Rejected: keeping epics in the product (breaks stealth, contradicts the
+      epic's brief) and the reviewed fr-config branch (every journal entry a PR).
+  - kind: decision
+    id: d-epic-save
+    title: "A hand edit of an epic lands through a new verb, fr epic save <slug>, which checks it offline before it commits and pushes"
+    body: |
+      Operator, round 1 question 2, chose the recommended option. Rejected: plain git in the fr
+      worktree sent by fr push (nothing checks the epic), and one verb per table change (much
+      larger scope).
+  - kind: decision
+    id: d-move-in-s2
+    title: "S2 teaches fr placement move to put epics in the epic root; S3's rehearsal exercises it unchanged"
+    body: Operator, round 1 question 3, chose the recommended option over leaving the move to S3.
+  - kind: decision
+    id: d-verification
+    title: "Verification: strategy candidate with one scenario, tests/scenarios/epics-quiet.sh; other rows CI tests; no post-merge gate"
+    body: Operator, round 1 question 4, chose the recommended option. Nothing is deployed, so no gate.
+  - kind: decision
+    id: d-one-done-state
+    title: "One representation of done off repo: the move writes archived features at live paths with a closeout record, and a README on fr explains the state commands"
+    body: |
+      Operator, round 2 question 1, answered in their own words (not an offered option): "during
+      migration, the implemented/ features/epics etc should be moved next to the unimplemented
+      and a merged.yaml must be added to them. Having two ways of representing the same
+      implemented state is confusing. A Readme.md at the root of the docs/fr should give
+      instructions on how to find out the state of all features, show the unfinished ones and
+      how far along they are etc, using fr commands."
+      Spec consequences: R9 (delivered = closeout: true), R12 (the move writes archived
+      artifacts at live paths, closeout: true for fully archived features), R13 (the README),
+      R8 (an epic's closed state is a record, not a move).
+  - kind: decision
+    id: d-concurrency
+    title: "Concurrent epic writers: journal adds retry on the new tip (three attempts); fr epic save refuses when the file changed upstream"
+    body: Operator, round 2 question 2, chose the recommended option over refusing both and a forge lease ref.
+  - kind: decision
+    id: d-closed-record
+    title: "An epic's closed state off repo is a record in epics/closed.yaml, appended by fr epic close; no file moves"
+    body: |
+      Taken by the spec author from d-one-done-state, which asked for one representation of
+      done: a feature's is the closeout record in its own merged.yaml; the epic root is shared,
+      so its epics' closed records share one append-only list in the root. Under repo close
+      still moves the two files below implemented/.
+  - kind: decision
+    id: d-readme-location
+    title: "The README sits at the top of the placement branch (fr's root; <target-dir>/README.md under stealth), written by the move"
+    body: |
+      Taken by the spec author reading d-one-done-state's "the root of the docs/fr": under quiet
+      the product holds no artifact tree, and the place a reader of fr's artifacts lands is the
+      top of the fr branch, where features/, ledger/ and epics/ sit. docs/fr is S3's rename of
+      the layout below each root; the README names no layout path, so it survives that rename.
+  - kind: lens
+    lens: errors
+    title: Every epic-root write has a refusal, a push-pending and a retry path; a wrong one loses or duplicates an operator's journal entry
+  - kind: lens
+    lens: tests
+    title: The move's path remap and the concurrent-writer rules need real git fixtures, not mocks
+acceptance:
+  - id: epics-quiet-verbs
+    capability: epics under quiet and stealth
+    acceptance: Under the quiet and stealth placements an operator creates an epic, records decisions in its journal, saves hand edits, reads its status and closes it, and every write lands on the placement branch in the shared epic root, never in a feature root or the product.
+    origin: [spec:2026-12-09-epics-off-repo#R1, spec:2026-12-09-epics-off-repo#R2, spec:2026-12-09-epics-off-repo#R3, spec:2026-12-09-epics-off-repo#R4, spec:2026-12-09-epics-off-repo#R6, spec:2026-12-09-epics-off-repo#R7]
+    status: not-implemented
+    verify: candidate
+    scenario: tests/scenarios/epics-quiet.sh
+  - id: epics-quiet-concurrency
+    capability: epics under quiet and stealth
+    acceptance: Two sessions writing one epic never lose or duplicate a journal entry, and a hand edit made over an older copy is refused instead of overwriting the newer one.
+    origin: [spec:2026-12-09-epics-off-repo#R5, spec:2026-12-09-epics-off-repo#R6]
+    status: not-implemented
+    verify: none
+  - id: epics-quiet-delivered
+    capability: epics under quiet and stealth
+    acceptance: Under quiet and stealth an epic's sub-feature with no issue counts as delivered exactly when its feature was closed out, and a closed epic reads as closed without any file moving.
+    origin: [spec:2026-12-09-epics-off-repo#R8, spec:2026-12-09-epics-off-repo#R9]
+    status: not-implemented
+    verify: none
+  - id: archive-leaves-epics
+    capability: epics under quiet and stealth
+    acceptance: Archiving a feature never moves a live epic or its journal, whatever the feature's branch touched; only closing the epic changes its state.
+    origin: [spec:2026-12-09-epics-off-repo#R10]
+    status: not-implemented
+    verify: none
+  - id: move-one-done-state
+    capability: epics under quiet and stealth
+    acceptance: Moving a repo to quiet or stealth leaves one representation of done, a closeout record, with every archived feature and epic at its live path and every epic in the epic root, and moving it back restores the archive paths.
+    origin: [spec:2026-12-09-epics-off-repo#R11, spec:2026-12-09-epics-off-repo#R12]
+    status: not-implemented
+    verify: none
+  - id: fr-branch-readme
+    capability: epics under quiet and stealth
+    acceptance: A reader who opens the fr branch finds a README that explains its layout and the fr commands that show every feature's state, which are unfinished and how far along they are.
+    origin: [spec:2026-12-09-epics-off-repo#R13, spec:2026-12-09-epics-off-repo#R14]
+    status: not-implemented
+    verify: none
+emitted:
+  spec: docs/superpowers/specs/2026-12-09-epics-off-repo-design.md
+evidence:
+  answered_by: operator
