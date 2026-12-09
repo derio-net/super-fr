@@ -426,8 +426,10 @@ surfaces:
               is — the host-side rule refuses it inside the container
           external: {state: enforced, scope_note: "harness and fr share the container, and its database"}
         scope_note: >-
-          `shell` tool items in opencode.db's `session_message` (`bash` in
-          migrated 1.x history), status completed and exit 0, in a top-level
+          `shell` tool items of opencode.db's messages (`session_part` rows
+          since OpenCode's part-table migration, inline `session_message`
+          content before it; `bash` in migrated 1.x history), status completed
+          and exit 0, in a top-level
           session (a `subagent` dispatch is a child session). Pinned to the run
           session when fr has its id (`OPENCODE_SESSION_ID`,
           `run-session-identity`); without it ANY top-level session active
