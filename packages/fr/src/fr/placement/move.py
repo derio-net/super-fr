@@ -49,6 +49,7 @@ from typing import TYPE_CHECKING, Any, Final
 import yaml
 
 from fr.artifacts import paths
+from fr.placement import move_paths
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:
@@ -481,16 +482,39 @@ def _yaml_key(data: bytes, key: str) -> str | None:
 
 @dataclass
 class Group:
-    """One feature's files (relative to its feature root, bookkeeping included) and the
-    date its fr commit carries."""
+    """One feature's files (relative to its feature root, bookkeeping included), the date
+    its fr commit carries, and, for each file the move remapped (an archived artifact
+    written at its live path, spec 2026-12-09-epics-off-repo R12), the source path it
+    came from (`sources`; a file not in it came from its own path)."""
 
     fid: str
     owner: str
     files: dict[str, tuple[str, bytes]]
     date: str | None = None
+    sources: dict[str, str] = field(default_factory=dict)
 
     def content(self) -> dict[str, bytes]:
         return {rel: data for rel, (_, data) in self.files.items() if rel not in META}
+
+    def source_paths(self) -> list[str]:
+        """Where each of the group's artifacts lives in the source: what the remove step
+        deletes."""
+        return [self.sources.get(rel, rel) for rel in self.content()]
+
+    def closed_out(self) -> bool:
+        """Whether the group's `merged.yaml` holds a `closeout: true` record (R13: a frozen
+        root, skipped by validation)."""
+        return MERGED_FILE in self.files and _closed_out_text(self.files[MERGED_FILE][1])
+
+
+def _closed_out_text(data: bytes) -> bool:
+    from fr.placement.merged import parse_cache
+
+    try:
+        records, notice = parse_cache(data.decode())
+    except UnicodeDecodeError:
+        return False
+    return notice is None and any(r.closeout for r in records)
 
 
 def checked_owner(root: Path, owner: str) -> str:
@@ -566,6 +590,8 @@ def _repo_groups(root: Path, ref: str) -> list[Group]:
                 "rename one of the branches the runs name and retry"
             )
         seen[fid] = owner
+        body, sources = _remapped(files, rels)
+        done = move_paths.closed_out(rels)
         head = _git(root, "log", "--first-parent", "-1", "--format=%H", ref, "--", *rels)
         head_sha = head.decode().strip()
         base = _sha(root, f"{head_sha}^1") if head_sha else None
@@ -579,10 +605,31 @@ def _repo_groups(root: Path, ref: str) -> list[Group]:
             meta[paths.FEATURE_HEADS] = ("100644", f"{head_sha}\n".encode())
             if base:
                 meta[paths.FEATURE_BASE] = ("100644", f"{base}\n".encode())
-                meta[MERGED_FILE] = ("100644", record_text(head_sha, (head_sha,)).encode())
-        body = {rel: files[rel] for rel in rels}
-        groups.append(Group(fid, owner, {**body, **meta}, date))
+                text = record_text(head_sha, (head_sha,), closeout=done)
+                meta[MERGED_FILE] = ("100644", text.encode())
+        groups.append(Group(fid, owner, {**body, **meta}, date, sources))
     return groups
+
+
+def _remapped(
+    files: Mapping[str, tuple[str, bytes]], rels: Sequence[str]
+) -> tuple[dict[str, tuple[str, bytes]], dict[str, str]]:
+    """One feature's *rels*, each at its live path (`move_paths.live_path`, R12), and the
+    source of every remapped one; two that land on one path refuse, naming both, before
+    anything is written."""
+    body: dict[str, tuple[str, bytes]] = {}
+    sources: dict[str, str] = {}
+    for rel in rels:
+        dest = move_paths.live_path(rel)
+        if dest in body:
+            raise MoveError(
+                f"fr placement move: refused: {sources.get(dest, dest)} and {rel} both map to "
+                f"{dest} at its live path; keep one of them and retry (nothing was written)"
+            )
+        body[dest] = files[rel]
+        if dest != rel:
+            sources[dest] = rel
+    return body, sources
 
 
 def _outside_groups(ctx: Ctx, space: paths.ArtifactSpace) -> list[Group]:
@@ -1208,6 +1255,8 @@ def _space_validation(roots: Mapping[str, Mapping[str, bytes]]) -> tuple[int, li
     checked, issues = 0, []
     with tempfile.TemporaryDirectory() as tmp:
         for fid, files in sorted(roots.items()):
+            if MERGED_FILE in files and _closed_out_text(files[MERGED_FILE]):
+                continue  # frozen history (R13), as `fr validate artifacts` skips it
             top = inside(Path(tmp) / paths.FEATURES_DIR, fid)
             for rel, data in files.items():
                 path = inside(top, rel)
@@ -1231,9 +1280,15 @@ def _validate_destination(ctx: Ctx, source: Mapping[str, bytes]) -> list[str]:
     """Why the destination, AS LAID OUT, fails validation where the source does not
     (review p7-r4): its feature roots with their synthesised bookkeeping under quiet and
     stealth, the copy branch's tree under repo."""
+    roots = _dest_roots(ctx)
+    if roots is not None:
+        # A closed-out root is frozen history (R13): neither side validates it.
+        frozen = {g.fid for g in ctx.groups() if g.closed_out()}
+        source = {
+            rel: d for g in ctx.groups() if g.fid not in frozen for rel, d in g.content().items()
+        }
     want_checked, want = _validation(source)
     problems: list[str] = []
-    roots = _dest_roots(ctx)
     if roots is None:
         head = ctx.state.get("copy_sha") or "HEAD"
         laid = {
@@ -1441,7 +1496,8 @@ def _remove(ctx: Ctx) -> None:
             "the moved files there"
         )
         return
-    gone = sorted(ctx.flat())
+    ctx.flat()  # refuses two features writing one path differently, as the copy did
+    gone = sorted({p for g in ctx.groups() for p in g.source_paths()})
     branch = f"chore/fr-placement-move-to-{ctx.to}"
     ref = ctx.default_ref()
     tip = _sha(root, ref)
