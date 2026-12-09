@@ -6,7 +6,7 @@ phase:
   depends_on: []
   tracking_issue: null
   acceptance:
-  - release-without-hold
+  - hold-readers-removed
   skeleton: true
   tier: standard
   files:
