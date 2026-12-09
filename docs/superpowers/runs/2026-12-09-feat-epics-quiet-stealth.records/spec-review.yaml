@@ -1,0 +1,84 @@
+schema_version: 13
+run: 2026-12-09-feat-epics-quiet-stealth
+step: spec-review
+outcome: done
+journal:
+  - {kind: finding, id: s1, review_scope: in, title: "R12's closed-out rule never fires for a feature that has an acceptance fragment", body: "A spec's move group also holds its fragment, which has no archived kind, so 'every file archived' never held (move.py:441-443, paths.py:107-108); run groups are split from spec groups (move.py:456-460)."}
+  - {kind: finding, id: s2, review_scope: in, title: "R12 puts the frozen archive at live paths, where every locator, migration and validator reaches it", body: "registry.py:954-979 never yields implemented/ paths; after the remap the archive is validated, migrated and fails the move's own verify (move.py:1230-1257)."}
+  - {kind: finding, id: s3, review_scope: in, title: "The move's remove step and verify validation do not survive the path map or the epic group", body: "_remove deletes flat() paths present at the tip (move.py:1444-1455); _dest_roots and _space_validation read only features/ (move.py:1165-1227); _commit_feature writes one prefix (move.py:843-855)."}
+  - {kind: finding, id: s4, review_scope: in, title: "R12's inverse move into repo, and the 'and back' test, contradict the epic's D24 (the move is one-way)", body: "No decision overrides D24 (epic line 79, non-goal line 115)."}
+  - {kind: finding, id: s5, review_scope: in, title: "R3 and R5 disagree on a refused push, and the retry cannot tell a lost race from other refusals", body: "Under quiet the ledger body turns a lost race into push-pending (ledger.py:241-248); under stealth a refused push already rolls back (stealth.py:1217-1221)."}
+  - {kind: finding, id: s6, review_scope: in, title: "A push-pending epic-root commit that conflicts on replay blocks every feature's quiet push on that host", body: "atomic_push replays every local fr commit and refuses on a conflict (push.py:426-436, 496, 516); the epic root is the first shared path."}
+  - {kind: finding, id: s7, review_scope: in, title: "fr epic save: where the hand edit lives is unspecified, it blocks other workspaces, and a refusal can discard it", body: "A dirty fr worktree refuses every quiet replay (quiet.py:1254-1262); restore_files resets the file to HEAD (stealth.py:1084-1104)."}
+  - {kind: finding, id: s8, review_scope: in, title: "One epic_space_root serves readers and writers, but readers need read_space and writers space_for", body: "space_for creates the worktree (paths.py:554-582); read_space never does and snapshots in CI (paths.py:622-646)."}
+  - {kind: finding, id: s9, review_scope: in, title: "The migration gate would rewrite the shared epic root from every workspace, and epic journals miss the locator change", body: "own_feature counts every path outside features/ as own (registry.py:1007-1011); the journal locator is journals/** (registry.py:579)."}
+  - {kind: finding, id: s10, review_scope: in, title: "R9 reads merged.yaml only in the local worktree; nothing says an unreadable closed.yaml fails closed", body: "read_cache never raises (merged.py:143-153); the close-out readers read at the ref and fail closed (closeout.py:1042-1049, 1418-1430)."}
+  - {kind: finding, id: s11, review_scope: in, title: "R8's 'checks what it checks today' includes checks that are meaningless off repo", body: "The default-branch refusal and _unclean run against the product root (epic_cmd.py:228-243)."}
+  - {kind: finding, id: s12, review_scope: in, title: "R6 and Design B disagree on what save checks", body: "fr epic check <slug> also runs the repo-wide check_spec_links (epic_cmd.py:145)."}
+  - {kind: finding, id: s13, review_scope: in, title: "journal_cmd: _anchor_problem does not exist, and append_journal's relation to apply_record is unspecified", body: "The check is _orphan_refusal (journal_cmd.py:148-178); add/resolve write through apply_record (journal_cmd.py:453-487); duplicate-id and --resolves checks read the local file (360-378)."}
+  - {kind: finding, id: s14, review_scope: in, title: "EPICS_DIR names both the epic root and the epic kind directory", body: "FR_EPICS_DIR is already the epic kind directory (paths.py:81)."}
+  - {kind: finding, id: s15, review_scope: in, title: "The S3 section does not tell S3 that R12 changes its R48, its Test Plan comparison and its rehearsal", body: "quiet-cutover spec line 40 (R48), 175-177 (Test Plan), 193."}
+  - {kind: finding, id: s16, review_scope: in, title: "The spec settles the epic's Q1 but does not say the epic itself records the answer", body: "Q1 stays open and blocks close (epic line 104, close.py:47)."}
+  - {kind: finding, id: s17, review_scope: in, title: "R4 checks whether the slug is taken without fetching the placement branch first", body: "Also, materialise already copies epics/ (view.py:363-382): mark it unchanged."}
+  - {kind: finding, id: s18, review_scope: in, title: "Row fr-branch-readme cites R14, but neither it nor its verification line checks docs/epics.md", body: "docs/acceptance/features/2026-12-09-epics-off-repo.yaml:74-85."}
+  - kind: review
+    id: spec-review-1
+    title: "Independent spec review by fr-spec-reviewer: 18 findings, all in scope, all fixed in the spec"
+    body: |
+      The dispatched fr-spec-reviewer checked the spec against the spec journal's decisions, the
+      code (file:line for every named helper) and itself. Hardest areas: the move's remap (s1-s4,
+      s15), concurrency and error paths on the shared root (s5-s7), reader versus writer space and
+      the migration gate (s8, s9). It confirmed feature_roots callers do not mis-handle epics/.
+  - kind: decision
+    id: d-take-back-not-pending
+    title: "An epic-root write whose push is refused is taken back, never left push-pending; fr-built writes rebuild on the new tip, at most three attempts"
+    body: |
+      Taken by the spec author to fix s5 and s6, within the operator's d-concurrency answer
+      (retry adds, refuse saves). A pending commit on a shared path would make every later quiet
+      push on the host refuse. atomic_push's `record` callback already takes a commit back when
+      its push fails, and the stealth seam rolls back itself, so the rule is the same on both.
+  - kind: decision
+    id: d-epic-edit-copy
+    title: "fr epic save lands an edit made on a copy outside every checkout, written by a new companion verb fr epic edit <slug>"
+    body: |
+      Taken by the spec author to fix s7, as the smallest change that keeps the operator's
+      d-epic-save choice safe: a hand edit in the shared fr worktree blocks every other
+      workspace's quiet replay, and the shared commit bodies' restore_files would reset it to
+      HEAD on a refusal. The copy also records the base commit R6's upstream check compares.
+  - kind: decision
+    id: d-closed-out-roots-frozen
+    title: "A feature root with a closeout: true record is frozen history: validation, migration and the gate skip it, state readers still read it"
+    body: |
+      Taken by the spec author to fix s2, following d-one-done-state: under repo the frozen
+      archive was exempt because of its implemented/ path; with one representation of done the
+      exemption keys on the same record.
+  - kind: lens
+    lens: simplicity
+    title: The move's remap widens the move beyond Q1; check a smaller rule would not meet d-one-done-state
+resolves:
+  - {id: s1, state: fixed, body: "R12 now counts only kinds with an archived form; Design E judges run groups by their own cursor and usage."}
+  - {id: s2, state: fixed, body: "New R13: a closed-out root is frozen history, skipped by validate, migrations and the gate; Design A and E name the readers."}
+  - {id: s3, state: fixed, body: "Design E: Group.sources drives remove; verify reads the epic root; a generalised tree writer builds the epics commit and README for quiet and stealth."}
+  - {id: s4, state: fixed, body: "The inverse and the 'and back' clauses are dropped; R12 states the move stays one-way (D24); Out of scope says so; the row is reworded."}
+  - {id: s5, state: fixed, body: "R3 rewritten as one rule for both placements: take back on a refused push, rebuild only when the remote moved, three attempts, else refuse with nothing written."}
+  - {id: s6, state: fixed, body: "Every epic-root write takes its commit back on a refused push (R3, d-take-back-not-pending); create and close retry like journal writes."}
+  - {id: s7, state: fixed, body: "R6 and Design B: the edit lives on a copy outside every checkout (fr epic edit), save never touches it except to delete it once pushed."}
+  - {id: s8, state: fixed, body: "Design A: epic_read_root through read_space and epic_write_root through space_for, with a table of which caller uses which."}
+  - {id: s9, state: fixed, body: "New R14 and Design A: own_feature says not-own for the epic root; fr migrate artifacts commits its migrations through fr.epic.root; search_roots adds the epic root for every placement-bound path, so journals/** reaches it."}
+  - {id: s10, state: fixed, body: "R9 reads at the ref and in the worktree and fails closed; R8 refuses an unparseable closed.yaml naming it; Design C."}
+  - {id: s11, state: fixed, body: "R8 lists the checks that apply off repo and the preview text; Design B drops the default-branch and _unclean checks there."}
+  - {id: s12, state: fixed, body: "R6 now names the epic's own checks only (no ready, no repo-wide spec keys), matching Design B."}
+  - {id: s13, state: fixed, body: "Design B names _orphan_refusal and states the entry is validated and rendered as fr.record.apply does, with the checks re-run on every attempt's tip (R5)."}
+  - {id: s14, state: fixed, body: "The root constant is EPIC_ROOT_DIR; README_FILE is its own constant; section G corrected."}
+  - {id: s15, state: fixed, body: "Section G names S3's R48 amendment, the rehearsal and Test Plan additions, and that _live_path keys on KIND_DIRS."}
+  - {id: s16, state: fixed, body: "New R16 and Design F: D37 added to the epic with an imported journal entry, Q1 removed."}
+  - {id: s17, state: fixed, body: "R4 checks the slug on the fetched tip (every write fetches first, R3); the design shape marks materialise unchanged."}
+  - {id: s18, state: fixed, body: "The README row cites R15 only; R17 (docs/epics.md) is held by fr docs check, stated under Verification."}
+acceptance:
+  - {row: epics-quiet-verbs, op: reword, why: "requirement ids moved after spec review (R14 added: the migration gate)", origin: [spec:2026-12-09-epics-off-repo#R1, spec:2026-12-09-epics-off-repo#R2, spec:2026-12-09-epics-off-repo#R3, spec:2026-12-09-epics-off-repo#R4, spec:2026-12-09-epics-off-repo#R6, spec:2026-12-09-epics-off-repo#R7, spec:2026-12-09-epics-off-repo#R14]}
+  - {row: epics-quiet-concurrency, op: reword, why: "R3 now holds the take-back and retry rule (s5, s6)", origin: [spec:2026-12-09-epics-off-repo#R3, spec:2026-12-09-epics-off-repo#R5, spec:2026-12-09-epics-off-repo#R6]}
+  - {row: move-one-done-state, op: reword, why: "the move is one-way (D24, s4); R13 makes the moved archive frozen history (s2)", origin: [spec:2026-12-09-epics-off-repo#R11, spec:2026-12-09-epics-off-repo#R12, spec:2026-12-09-epics-off-repo#R13], acceptance: "Moving a repo to quiet or stealth leaves one representation of done, a closeout record: every archived feature and epic sits at its live path, every epic in the epic root, and the closed-out history stays frozen, never validated or migrated."}
+  - {row: fr-branch-readme, op: reword, why: "the README is R15; docs/epics.md (R17) is held by fr docs check (s18)", origin: [spec:2026-12-09-epics-off-repo#R15]}
+evidence:
+  review: spec-review-1
+  reviewer: a08c5250d0d9c009b
