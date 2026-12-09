@@ -96,6 +96,7 @@ steps:
 YAML
   mkdir -p "$(dirname "$LENS_PLAN_REL")" && cp -R "$repo/tests/unit/fixtures/v2_plan_minimal" "$LENS_PLAN_REL" \
     || fail "copy the plan"
+  template_root "$LENS_PLAN_REL" || fail "template the plan"
   sed -i.bak "s/2026-05-09-fixture-minimal/$LENS_PLAN/" "$LENS_PLAN_REL/_meta.yaml" \
     && rm -f "$LENS_PLAN_REL/_meta.yaml.bak"
   mkdir -p src/auth && printf 'a = 1\n' > src/app.py && printf 't = 1\n' > src/auth/token.py

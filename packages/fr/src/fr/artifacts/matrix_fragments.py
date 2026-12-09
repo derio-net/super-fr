@@ -38,12 +38,13 @@ stamp and checks the matrix is gone. Per `.claude/rules/artifact-versioning.md`:
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.matrix_strategies import UnconvertibleMatrixError
 from fr.artifacts.matrix_verify import UnreadableMatrixError
-from fr.artifacts.paths import KIND_DIRS, below, kind_dir, space_for
+from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS, below, kind_dir, space_for
 from fr.artifacts.runner import MIGRATIONS, SchemaMigration
 from fr.artifacts.text import read_utf8
 
@@ -59,6 +60,18 @@ _DELETED_REPORTS: tuple[str, ...] = (
 )
 """The committed reports R19 deletes — named here, not read from `fr.acceptance.report`,
 because they are what a v5 repo carried, whatever the report module writes later."""
+
+
+V5_ROOT = "docs/superpowers"
+"""The artifact root a v5 matrix was written under: a frozen vocabulary of the retired shape
+(artifact-versioning rule), never the live `ARTIFACT_ROOT`."""
+_V5_ROOT_REF = re.compile(rf"(^|:){re.escape(V5_ROOT)}/")
+
+
+def _live_root(ref: str) -> str:
+    """*ref* with a leading v5 root (bare or after `<repo>:`) spelled with the live root, so
+    the logical-ref reader, which knows only the live one, still reads an old matrix."""
+    return _V5_ROOT_REF.sub(lambda m: f"{m.group(1)}{ARTIFACT_ROOT}/", ref)
 
 
 def _root(path: Path) -> Path:
@@ -109,7 +122,7 @@ def split_texts(text: str, root: Path) -> dict[str, str]:
     anchors = conversions(kind_dir("acceptance", space_for(root)) / "matrix.yaml")
 
     def convert(ref: str) -> str:
-        return to_logical(anchors.get(ref, ref), own_repo=own)
+        return to_logical(_live_root(anchors.get(ref, ref)), own_repo=own)
 
     by_feature: dict[str, list[Row]] = {}
     expected: dict[str, dict[str, object]] = {}

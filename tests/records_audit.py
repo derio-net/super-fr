@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import threading
 from collections.abc import Generator
@@ -57,8 +58,10 @@ TREES = (ARTIFACT_ROOT, "docs/acceptance")
 _EVENTS = frozenset({"open", "os.listdir", "os.scandir"})
 # The fast path (lens l-tests-r5): a path whose text names neither tree's last part is no
 # record unless a symlink or the working directory hides it, a stated limit.
-_WORDS = tuple(tree.rsplit("/", 1)[-1] for tree in TREES)
-_WORDS_B = tuple(word.encode() for word in _WORDS)
+# A last part counts only as a whole path component, so a root named `fr` does not match
+# every `fr-suite-*` temporary directory.
+_WORDS = re.compile("|".join(f"(?:^|/){re.escape(t.rsplit('/', 1)[-1])}(?:/|$)" for t in TREES))
+_WORDS_B = re.compile(_WORDS.pattern.encode())
 LIST_ENV = "FR_RECORDS_LIST"
 
 
@@ -123,9 +126,9 @@ def _audit(event: str, args: tuple[Any, ...]) -> None:
     except TypeError:
         return
     if isinstance(text, bytes):
-        if not any(word in text for word in _WORDS_B):
+        if not _WORDS_B.search(text):
             return
-    elif not any(word in text for word in _WORDS):
+    elif not _WORDS.search(text):
         return
     if getattr(_local, "busy", False):
         return

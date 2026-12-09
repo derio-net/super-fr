@@ -55,6 +55,7 @@ mkdir -p "$froot/${ART}/specs" "$froot/${ART}/runs" "$froot/${ART}/plans"
 src="$(cd "$here/../.." && pwd)"
 cp -R "$src/tests/unit/fixtures/v2_plan_minimal" "$froot/${ART}/plans/$spec" \
   || fail "copy the plan"
+template_root "$froot/${ART}/plans/$spec" || fail "template the plan"
 sed -i.bak 's/^    at: null/    at: "2026-12-01T00:00:00+00:00"/' "$froot/${ART}/plans/$spec/01.yaml" \
   && rm -f "$froot/${ART}/plans/$spec/01.yaml.bak"
 sed -i.bak "s/2026-05-09-fixture-minimal/$spec/" "$froot/${ART}/plans/$spec/_meta.yaml" \

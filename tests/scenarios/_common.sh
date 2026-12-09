@@ -41,12 +41,24 @@ require_exit() { [ "$RC" -eq "$1" ] || fail "expected exit $1, got $RC: $2"; }
 command -v fr >/dev/null || fail "no fr on PATH"
 
 # ART: the artifact root, repo-relative, as fr itself answers it (`fr settings paths`), never
-# spelled in a scenario (spec 2026-12-09-quiet-cutover R47). Read once, at source time, from the
-# fixture repo the scenario starts in; a scenario in no repo has none, and `${ART}` then fails
-# under `set -u` where it is used.
-ART="$(fr settings paths --shell 2>/dev/null | sed -n 's/^FR_SUPERPOWERS_DIR=//p' | head -n 1)"
-ART="${ART#"$(git rev-parse --show-toplevel 2>/dev/null)"/}"
-[ -n "$ART" ] && [ "${ART#/}" = "$ART" ] || unset ART
+# spelled in a scenario (spec 2026-12-09-quiet-cutover R47). The answer is the artifact dir
+# below the root fr names (`FR_ARTIFACT_ROOT`), so it holds under every placement. Read once, at
+# source time; a scenario sourced outside a repo gets the pinned fallback, so `set -u` never aborts.
+_fr_paths="$(fr settings paths --shell 2>/dev/null)"
+_fr_base="$(printf '%s\n' "$_fr_paths" | sed -n "s/^FR_ARTIFACT_ROOT=//p" | head -n 1 | tr -d "'")"
+ART="$(printf '%s\n' "$_fr_paths" | sed -n "s/^FR_SUPERPOWERS_DIR=//p" | head -n 1 | tr -d "'")"
+ART="${ART#"$_fr_base"/}"
+if [ -z "$_fr_base" ] || [ -z "$ART" ] || [ "${ART#/}" != "$ART" ]; then
+  ART="docs/superpowers"  # fr-paths-fallback: fr could not answer (no repo yet)
+fi
+unset _fr_paths _fr_base
+
+# template_root <dir>: fill the artifact-root token in the text files of a copied fixture tree
+# (tests/fixture_loader.py does the same for the Python tests).
+template_root() {
+  find "$1" -type f -exec sed -i.bak "s|{{ARTIFACT_ROOT}}|${ART}|g" {} + &&
+    find "$1" -type f -name '*.bak' -delete
+}
 
 # scenario_require_fresh_repo: refuse unless the working directory is the toplevel of a
 # freshly `git init`ed repo, with no commit and no remote: the fixture

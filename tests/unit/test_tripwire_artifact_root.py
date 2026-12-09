@@ -31,8 +31,8 @@ EXEMPT_FOR_GOOD: dict[str, str] = {
     "tests/unit/test_tripwire_artifact_root.py": "plants the literal to test this detector",
     "tests/unit/test_artifact_root_constant.py": "pins today's value of the constant",
     "tests/unit/test_run_cursor_fixtures.py": "sha-pinned captured cursors",
-    "tests/unit/test_migration_matrix_fragments.py": "the retired matrix's frozen shape is "
-    "written with the old root, whatever the constant says",
+    "packages/fr/src/fr/artifacts/matrix_fragments.py": "frozen reader of the retired v5 "
+    "matrix: it inlines the root that shape was written under",
 }
 EXEMPT_PREFIXES_FOR_GOOD: dict[str, str] = {
     "tests/fixtures/run_cursors/": "cursors captured and pinned by sha",
@@ -114,23 +114,30 @@ CAPTURED_MARK = "fr-captured-root"
 
 
 def python_offenders(source: str, root: str = ARTIFACT_ROOT) -> list[int]:
-    """Lines of a Python source that spell *root* in code (a bare `"superpowers"` is a kind
-    key elsewhere, and is not this tripwire's), but for a line marked as a captured root."""
+    """Lines of a Python source that spell *root* in code, but for a line marked as a captured
+    root. The root's bare last segment (`superpowers`, later `fr`) is a kind key or an
+    ordinary word elsewhere, so a string that is exactly it is not this tripwire's."""
     text = source.splitlines()
+    bare = repr(root.rsplit("/", 1)[-1])
     return [
         line
         for line, what in violations(source, root, acceptance=False)
-        if what != "'superpowers'" and CAPTURED_MARK not in text[line - 1]
+        if what != bare and CAPTURED_MARK not in text[line - 1]
     ]
+
+
+_COMMENT_LINE = re.compile(r"^(#|//|/\*|\*\s|\*/$|\*$)")
+_MARKED_IN_COMMENT = re.compile(r"(#|//)[^\n]*" + re.escape(_FALLBACK))
 
 
 def line_offenders(text: str, root: str = ARTIFACT_ROOT) -> list[int]:
     """Lines of a shell or TypeScript source that spell *root* outside a comment line and
-    outside a marked fallback line."""
+    outside a marked fallback line (the marker counts only inside a trailing comment). A
+    shell `case` arm such as `*/<root>/plans/*)` is code, not a comment."""
     out = []
     for number, line in enumerate(text.splitlines(), 1):
         code = line.strip()
-        if code.startswith(("#", "//", "*", "/*")) or _FALLBACK in line:
+        if _COMMENT_LINE.match(code) or _MARKED_IN_COMMENT.search(line):
             continue
         if root not in line and not _SEGMENTS.search(line):
             continue
@@ -147,7 +154,9 @@ def _scan() -> dict[str, list[int]]:
         lines = python_offenders(_without_pinned_copy(rel, path.read_text()))
         if lines:
             found[rel] = lines
-    for path in _files(".sh", ".ts", roots=("tests", "scripts", "packages/fr-opencode-plugin")):
+    for path in _files(
+        ".sh", ".ts", roots=("tests", "scripts", "plugins", "packages/fr-opencode-plugin")
+    ):
         rel = _rel(path)
         if _exempt(rel):
             continue
@@ -190,6 +199,27 @@ B = f"docs/superpowers/{x}"
 C = root / "docs" / "superpowers"
 D = KIND_DIRS["superpowers"]
 '''
+
+
+def test_a_shell_case_arm_is_code_and_a_marker_outside_a_comment_does_not_count() -> None:
+    text = (
+        "case $f in\n"
+        "  */docs/superpowers/plans/*) ok;;\n"
+        '  x="docs/superpowers" fr-paths-fallback\n'
+        "esac\n"
+    )
+    assert line_offenders(text, PLANTED_ROOT) == [2, 3]
+
+
+def test_a_planted_docs_fr_root_is_caught_without_flooding_on_a_plain_fr() -> None:
+    planted = (
+        'A = "fr"\n'
+        'B = "docs/fr/plans"\n'
+        'C = {"fr": 1}\n'
+        'D = root / "docs" / "fr"\n'
+        'E = KIND_DIRS["fr"]\n'
+    )
+    assert python_offenders(planted, "docs/fr") == [2, 4]
 
 
 def test_a_line_marked_as_a_captured_root_is_allowed() -> None:
