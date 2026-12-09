@@ -762,16 +762,31 @@ def placement_bound(rel: str) -> bool:
     return any(rel == root or rel.startswith(f"{root}/") for root in (_SP, _ACC))
 
 
-def search_roots(repo_root: Path, rel: str) -> list[Path]:
+def closed_out(feature_root: Path) -> bool:
+    """Whether the feature root's `merged.yaml` holds a `closeout: true` record: frozen
+    history (spec 2026-12-09-epics-off-repo R13). A cache that cannot be read is not
+    closed out, so its root stays in scope for validation."""
+    from fr.placement.merged import read_cache
+
+    records, notice = read_cache(feature_root)
+    return notice is None and any(r.closeout for r in records)
+
+
+def search_roots(repo_root: Path, rel: str, *, frozen: bool = False) -> list[Path]:
     """The roots a reader of *rel* (a repo-relative path or glob) looks below: the
     toplevel for repo configuration and under `repo`; the epic root, then every feature
-    root otherwise (spec 2026-12-09-epics-off-repo R7)."""
+    root otherwise (spec 2026-12-09-epics-off-repo R7). A closed-out feature root
+    (`closed_out`) is frozen history, as `implemented/` is under `repo`: left out, so
+    validation and the migration locators skip it (R13), unless *frozen* asks for it (a
+    state reader)."""
     if not placement_bound(rel):
         return [Path(repo_root)]
     space = read_space(Path(repo_root))
     roots = list(feature_roots(space))
     if space.placement == REPO:
         return roots
+    if not frozen:
+        roots = [r for r in roots if not closed_out(r)]
     # The epic root holds the epic kinds' files laid out as a feature root does (R7).
     return [space.root / EPIC_ROOT_DIR, *roots]
 

@@ -460,7 +460,7 @@ def has_fragments(repo_root: Path) -> bool:
     return any(
         (top / FRAGMENTS_DIR).is_dir()
         and any(p.is_file() for p in (top / FRAGMENTS_DIR).glob("*.yaml"))
-        for top in search_roots(Path(repo_root), FRAGMENTS_REL)
+        for top in search_roots(Path(repo_root), FRAGMENTS_REL, frozen=True)
     )
 
 
