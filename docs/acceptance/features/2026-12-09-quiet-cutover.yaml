@@ -32,3 +32,16 @@ rows:
     notes: walked before merge by tests/scenarios/cutover-rehearsal.sh on the installed
       candidate
     scenario: tests/scenarios/cutover-rehearsal.sh
+  - id: artifact-root-docs-fr
+    capability: artifact placement
+    acceptance: fr's specs, plans, journals and runs live below docs/fr under every
+      placement; a repo that still has docs/superpowers is renamed by one command with
+      no file's content changed, and stays gated as fr-enabled until then.
+    origin:
+    - spec:2026-12-09-quiet-cutover#R47
+    - spec:2026-12-09-quiet-cutover#R48
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/cutover-rehearsal.sh on the installed
+      candidate
+    scenario: tests/scenarios/cutover-rehearsal.sh
