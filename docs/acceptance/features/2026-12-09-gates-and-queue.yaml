@@ -87,3 +87,13 @@ rows:
     status: not-implemented
     notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
     scenario: tests/scenarios/queue-trains.sh
+  - id: driver-stop-converges
+    capability: merge queue
+    acceptance: 'A driver stopped at any step of a train is followed by one that reaches
+      the same result: no change lands twice, none is lost, and no finished test is
+      run again.'
+    origin:
+    - spec:2026-12-09-gates-and-queue#R34b
+    levels: {}
+    status: not-implemented
+    notes: born with the spec
