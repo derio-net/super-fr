@@ -66,8 +66,8 @@ def init_cmd(
     """Write `.fr/settings.yaml` with every key commented out at its default.
 
     Writes only; commit it (and land it on the default branch) yourself. With
-    `--quiet`, create and push the `fr-config` branch instead (R3, R23), and, before
-    fr 9.2 only, the `fr` branch holding the old copy.
+    `--quiet`, create and push the `fr-config` branch instead (R3, R23) and the `fr`
+    branch (before fr 9.2 holding the old copy, from 9.2 empty).
     """
     from fr.settings.render import render_init
 
@@ -124,9 +124,9 @@ def init_cmd(
 
 def init_quiet(root: Path) -> str:
     """Create the quiet switch (`render_init("quiet")`): the orphan `fr-config` branch
-    holding `.fr/settings.yaml`, then, before fr 9.2 only, the orphan `fr` branch holding the
-    same bytes as its root `settings.yaml` (spec 2026-11-19-event-driven-a-la-carte R5, R6;
-    2026-11-28-s1-followups R4), each made with plumbing, so the checkout is never touched,
+    holding `.fr/settings.yaml`, then the orphan `fr` branch, before fr 9.2 holding the
+    same bytes as its root `settings.yaml`, from 9.2 empty (spec
+    2026-11-19-event-driven-a-la-carte R5, R6; 2026-11-28-s1-followups R4), each made with plumbing, so the checkout is never touched,
     and pushed with a plain push. Refuses with no origin, or when origin or this clone
     already has either branch."""
     from fr.config.space import quiet_config_space, write_settings
@@ -189,7 +189,7 @@ def init_quiet(root: Path) -> str:
     message = fr_message(root, "chore(fr): switch this repo to the quiet placement")
     write_settings(quiet_config_space(root), render_init("quiet"), message=message)
     commit = git_answer(root, "rev-parse", "--short=12", CONFIG_REF).stdout.strip()
-    also = f" and the `{QUIET_BRANCH}` branch" if transition.keeps_old_copy() else ""
+    also = f" and the `{QUIET_BRANCH}` branch"
     return (
         f"pushed the `{CONFIG_BRANCH}` branch ({commit}){also} to "
         "origin: this repo is now quiet.\n"

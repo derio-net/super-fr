@@ -72,8 +72,27 @@ def test_quiet_init_writes_only_fr_config(repo: Path, tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     origin = tmp_path / "origin.git"
     assert "placement: quiet" in git(origin, "show", "fr-config:.fr/settings.yaml")
-    assert git(origin, "branch", "--list", "fr").strip() == ""  # no old copy
+    # No old copy: the `fr` branch exists (fr's artifacts live there) and holds nothing yet.
+    sha = git(origin, "rev-parse", "refs/heads/fr").strip()
+    assert git(origin, "rev-list", "--parents", "-n1", sha).split() == [sha]  # orphan
+    assert git(origin, "ls-tree", "--name-only", sha).split() == []
     assert load_settings(repo).ref == "refs/remotes/origin/fr-config"
+
+
+@pytest.mark.usefixtures("ended")
+def test_a_repo_made_quiet_past_the_gate_can_create_its_fr_worktree(repo: Path) -> None:
+    """Every quiet command starts by creating the `fr` worktree from `origin/fr`. Past the
+    gate `init --quiet` once left no `fr` branch, so the next command refused with
+    "cannot create the `fr` worktree ... invalid reference: refs/remotes/origin/fr" and a
+    repo made quiet on fr 9.2 could run nothing."""
+    from fr.placement.quiet import ensure_worktree
+
+    result = _fr(repo, "settings", "init", "--quiet")
+    assert result.exit_code == 0, result.output
+    path = ensure_worktree(repo)
+    assert (path / ".git").exists()
+    assert git(path, "rev-parse", "--abbrev-ref", "HEAD").strip() == "fr"
+    assert not (path / "settings.yaml").exists()
 
 
 @pytest.mark.usefixtures("ended")

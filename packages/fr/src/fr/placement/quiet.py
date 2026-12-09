@@ -1434,7 +1434,9 @@ def write_switch(
 
     The legacy copy is kept only before fr 9.2: past the end of S1's transition
     (`fr.config.transition.keeps_old_copy`) only `fr-config` is written, and the old file
-    is never rewritten or deleted (spec 2026-11-28-s1-followups R4)."""
+    is never rewritten or deleted (spec 2026-11-28-s1-followups R4); creating the switch
+    there still creates an empty `fr` branch when origin has none (`ensure_memory_branch`),
+    which the old copy used to create."""
     root = Path(root)
     net = network or _default_network(root)
     _fetch_both(root, net, None)
@@ -1474,6 +1476,8 @@ def write_switch(
         )  # fmt: skip
     if transition.keeps_old_copy():
         write_legacy(root, text, message, network=net, push=push)
+    elif not exists:
+        ensure_memory_branch(root, message, network=net, push=push)
     _CACHE.clear()
     return None
 
@@ -1596,6 +1600,23 @@ def write_branch_file(
                         f"placement quiet: cannot commit {rel} on `{branch}`: "
                         f"{(done.stderr or done.stdout).strip()}"
                     )
+    _publish(root, branch, tracking, remote, created, rel, net, push)
+
+
+def _publish(
+    root: Path,
+    branch: str,
+    tracking: str,
+    remote: str | None,
+    created: str | None,
+    what: str,
+    net: Network,
+    push: Push | None,
+) -> None:
+    """Push the local *branch* to origin unless origin's *remote* tip is already it, then
+    move *tracking* to it. A refused push deletes a root commit fr *created* for it, so no
+    unrelated root is left behind to be adopted, and raises `SettingsError` naming *what*.
+    Nothing is ever forced."""
     head = _git(root, "rev-parse", f"refs/heads/{branch}").stdout.strip()
     if remote == head:
         return
@@ -1613,7 +1634,7 @@ def write_branch_file(
             else SettingsError
         )
         raise refused(
-            f"placement quiet: origin refused the push of `{branch}` ({rel}): "
+            f"placement quiet: origin refused the push of `{branch}` ({what}): "
             f"{(pushed.stderr or pushed.stdout or 'git push failed').strip()}. Nothing was "
             "forced; fix the remote (or pull its changes) and retry"
         )
@@ -1624,6 +1645,33 @@ def write_branch_file(
         # lens review l-errors-r8: the push landed, so origin's branch IS *head*; the
         # tracking ref follows it, or every later read would see the old tip
         _git(root, "update-ref", tracking, head)
+
+
+def ensure_memory_branch(
+    root: Path,
+    message: str,
+    *,
+    network: Network | None = None,
+    push: Push | None = None,
+) -> None:
+    """Make sure origin has the `fr` branch, where a quiet repo keeps fr's artifacts: when
+    neither origin (as last fetched) nor this clone has it, push an EMPTY orphan `fr`.
+
+    Before fr 9.2 the old settings copy (`write_legacy`) created this branch as a side
+    effect. Past the gate fr never writes that copy (spec 2026-11-28-s1-followups R4), but
+    every quiet command still starts by creating the `fr` worktree from `origin/fr`
+    (`ensure_worktree`), so a switch made without the branch left a repo that could run
+    nothing. The branch is created holding no file: there is no old copy to carry."""
+    root = Path(root)
+    net = network or _default_network(root)
+    common = paths._common_dir(root)
+    remote = _ref_sha(common, paths.MEMORY_REF) if common is not None else None
+    local = _git(root, "rev-parse", "--verify", "--quiet", f"{QUIET_REF}^{{commit}}")
+    if remote is not None or local.returncode == 0:
+        return
+    created = _orphan_commit(root, {}, message)
+    _git(root, "update-ref", QUIET_REF, created, "0" * 40)
+    _publish(root, QUIET_BRANCH, paths.MEMORY_REF, None, created, "an empty branch", net, push)
 
 
 def create_config_branch(
