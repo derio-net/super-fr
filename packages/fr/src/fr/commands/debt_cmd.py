@@ -486,14 +486,17 @@ def archive_pr_cmd(
     from fr.hostclient import FORGE_ERRORS
 
     root = resolve_repo_root()
-    from fr.placement.quiet import refuse_under_quiet
+    from fr.artifacts.paths import outside_repo
 
-    refuse_under_quiet(
-        root,
-        "fr debt archive-pr",
-        "it commits archived plans on a product branch; under quiet merged status is "
-        "recorded on the `fr` branch (R25)",
-    )
+    if (placement := outside_repo(root)) is not None:
+        # The weekly job runs this on every repo: under quiet and stealth an archive moves
+        # nothing (merged status is recorded on the artifact branch by the close-out, R8,
+        # R25), so there is no sweep to push and no PR to open. A no-op, not a refusal.
+        typer.echo(
+            f"skipped: nothing to archive by pull request under placement {placement}: a "
+            "merged feature is recorded on the artifact branch when it closes out"
+        )
+        return
     slug = _identity(root)
     token = os.environ.get("FR_DEBT_TOKEN", "").strip()
     if token:

@@ -278,6 +278,8 @@ _NOT_A_PRODUCER = {
     "git_policy/templates.py": "the seam itself",
     "artifacts/trigger.py": "prints the subject commit_paths returned; its literal is a label",
     "git_policy/push.py": "recognises today's migration subject; writes no subject of its own",
+    "commands/gate_cmd.py": "its ledger record's subject reaches git through "
+    "fr.placement.ledger.commit, which commits with commit_paths",
 }
 
 

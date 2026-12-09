@@ -321,8 +321,9 @@ def _seed_agents(root: Path) -> Path:
     return next(p for p in written if p.stem == "fr-spec-reviewer")
 
 
-QUIET_ONLY_KINDS = {"quiet-config", "settings-location"}
-"""Kinds that exist only under quiet or stealth (S1 R5, R11): a `repo` fixture has none."""
+QUIET_ONLY_KINDS = {"quiet-config", "settings-location", "gate-pass"}
+"""Kinds that exist only under quiet or stealth (S1 R5, R11; a ledger root's gate-pass
+record, spec 2026-12-03 R7): a `repo` fixture has none."""
 
 LIVE_KINDS = {name for name, kind in ARTIFACT_KINDS.items() if not kind.retired} - QUIET_ONLY_KINDS
 """Every kind a repo still writes: a retired one (the `matrix`, spec 2026-11-04 R19) has
@@ -1305,3 +1306,28 @@ def test_a_spec_stamped_past_two_is_still_refused_for_a_list_line(tmp_path: Path
     assert problem.startswith(f"line {_line_of(path, 'R1. x')}: stamped fr_schema 4")
     [issue] = [str(i) for i in validate_artifact(artifact_kind("spec"), path)]
     assert "written for spec artifact version 4" in issue and "upgrade fr" in issue
+
+
+# --- the gate-pass kind (spec 2026-12-03-metadata-off-product-branch R7) ----------------
+
+
+@pytest.mark.parametrize(
+    ("text", "problem"),
+    [
+        ("schema_version: 1\npasses:\n  - {gate: tester, walks: ran, at: '2026-12-08', pr: 5}\n",
+         None),
+        ("schema_version: 1\npasses:\n  - {gate: tester, walks: owed, at: x, pr: 5}\n",
+         "names its tracker"),
+        ("schema_version: 1\npasses:\n  - {gate: qa, walks: ran, at: x, pr: 5}\n",
+         "not a post-merge gate"),
+        ("schema_version: 1\npasses:\n  - {gate: tester, walks: ran, at: x}\n", "pr"),
+        ("schema_version: 1\npasses: []\nextra: 1\n", "extra"),
+    ],
+)  # fmt: skip
+def test_the_gate_pass_validator(tmp_path: Path, text: str, problem: str | None) -> None:
+    path = _w(tmp_path, "ledger/feat__a/gate-passes.yaml", text)
+    found = artifact_kind("gate-pass").validate(path)
+    if problem is None:
+        assert found == []
+    else:
+        assert found and problem in "\n".join(found), found

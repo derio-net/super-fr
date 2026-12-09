@@ -40,6 +40,8 @@ __all__ = [
     "PrNotFound",
     "SyncOutcome",
     "GATE_PASS_MARKER",
+    "GatePass",
+    "parse_gate_pass",
     "GateOrderRefused",
     "order_refusal",
     "walker_command",
@@ -174,9 +176,68 @@ GATE_PASS_MARKER = "<!-- fr:gate-pass "
 close-out reads it back as the evidence of the pass (exit-gates R15 step 2)."""
 
 
-def gate_pass_comment(gate: str, why: str) -> str:
-    """The PR comment that records what passed *gate* (R14)."""
-    return f"{GATE_PASS_MARKER}{gate} -->\nThe **{gate}** gate passed: {why}"
+WALKS = ("ran", "owed")
+"""What a gate pass says of its walks (spec 2026-12-03-metadata-off-product-branch R7): they
+ran, or they are still owed, tracked by an issue."""
+
+_ISSUE_REF = r"[\w.-]+/[\w.-]+#\d+"
+_GATE_PASS_RE = re.compile(
+    r"<!-- fr:gate-pass (?P<gate>\S+)(?: walks=(?P<walks>\S+))?"
+    r"(?: tracker=(?P<tracker>\S+))? -->"
+)
+
+
+@dataclass(frozen=True)
+class GatePass:
+    """A gate-pass comment's marker, read back (R7): the instance, whether its walks ran or
+    are owed, and the tracker issue (`owner/repo#n`) of owed walks."""
+
+    gate: str
+    walks: str = "ran"
+    tracker: str | None = None
+
+
+def gate_pass_comment(
+    gate: str, why: str, *, walks: str = "ran", tracker: str | None = None
+) -> str:
+    """The PR comment that records what passed *gate* (R14): its first line the marker,
+    naming whether the walks ran or are owed and, when owed, the tracker (R7)."""
+    fields = f" walks={walks}" + (f" tracker={tracker}" if tracker else "")
+    return f"{GATE_PASS_MARKER}{gate}{fields} -->\nThe **{gate}** gate passed: {why}"
+
+
+def _already_posted(client: GhClient, repo: str, pr: int, want: GatePass) -> bool:
+    """Whether fr already posted *want* on PR *pr*: a comment by the viewer whose marker
+    reads exactly *want* (review p4-r5). Another author's marker, or fr's own for other
+    walks or another tracker, does not stand in for this pass's record; a viewer the forge
+    cannot name counts nothing, so the comment is posted."""
+    try:
+        me = client.viewer_login()
+    except UnsupportedForgeOperation:
+        me = None
+    if not me:
+        return False
+    return any(
+        c.get("author") == me and parse_gate_pass(str(c.get("body") or "")) == want
+        for c in client.list_issue_comments(repo, pr)
+    )
+
+
+def parse_gate_pass(body: str) -> GatePass | None:
+    """The marker of a gate-pass comment *body*, or None when its first line is none. The
+    old marker (`<!-- fr:gate-pass <gate> -->`) reads as `walks=ran`, its meaning then; an
+    owed pass names its tracker. Any other first line, or a field fr never writes, is None."""
+    first = (body or "").lstrip().split("\n", 1)[0].rstrip()
+    m = _GATE_PASS_RE.fullmatch(first)
+    if m is None or not is_instance(m["gate"]):
+        return None
+    walks = m["walks"] or "ran"
+    tracker = m["tracker"]
+    if walks not in WALKS or (tracker is not None and not re.fullmatch(_ISSUE_REF, tracker)):
+        return None
+    if (walks == "owed") != (tracker is not None):
+        return None
+    return GatePass(m["gate"], walks, tracker)
 
 
 class GateOrderRefused(Exception):  # noqa: N818 — a refusal, not a fault
@@ -248,9 +309,12 @@ def pass_gate(
     labels: Iterable[str] | None = None,
     envs: tuple[str, ...] | None = None,
     run: str | None = None,
+    walks: str = "ran",
+    tracker: str | None = None,
 ) -> None:
     """R14, both routes: swap PR *pr*'s `gate:<gate>` for `gate:<gate>-passed` and comment
-    what passed it. The merged PR's labels are the gate ledger, so a pass needs no commit.
+    what passed it, and whether its walks ran or are owed (*walks*, *tracker*: R7). The
+    merged PR's labels are the gate ledger, so a pass needs no commit.
     Forge failures propagate: the caller decides what one means.
     *gate* is an instance; before any write `order_refusal` over the PR's *labels* (read
     from the forge when not given) and the run's *envs* raises `GateOrderRefused` (spec
@@ -271,13 +335,9 @@ def pass_gate(
     refused = order_refusal(labels, envs, gate, run=run)
     if refused is not None:
         raise GateOrderRefused(refused)
-    marker = f"{GATE_PASS_MARKER}{gate} -->"
-    posted = not comment or any(
-        str(c.get("body") or "").lstrip().startswith(marker)
-        for c in client.list_issue_comments(repo, pr)
-    )
+    posted = not comment or _already_posted(client, repo, pr, GatePass(gate, walks, tracker))
     if not posted:
-        client.comment_pr(repo, pr, gate_pass_comment(gate, why))
+        client.comment_pr(repo, pr, gate_pass_comment(gate, why, walks=walks, tracker=tracker))
     passed = gate_label(gate, passed=True)
     client.ensure_labels(repo, [passed])
     client.edit_pr_labels(

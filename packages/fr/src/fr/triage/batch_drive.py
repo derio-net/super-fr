@@ -14,7 +14,7 @@ testable. `tests/unit/test_triage_batch_drive.py` pins that.
 
 Its leaves live beside it and are re-exported here by name (spec
 2026-11-27-triage-leaves-split): the value types in `batch_drive_types`, the wave's
-state-export step in `batch_drive_export`, and the hand-back decisions in
+hand-back decisions in
 `handback_rules`.
 """
 
@@ -45,21 +45,9 @@ from fr.triage.batch import (
     recorded_branch,
 )
 from fr.triage.batch_dispatch import title_block
-from fr.triage.batch_drive_export import (  # noqa: F401 - re-exported, triage-leaves-split R2
-    EXPORT_PREFIX,
-    ExportCount,
-    ExportTarget,
-    _export_actions,
-    _export_row,
-    _outside,
-    _stale_orphans,
-    _wave_order,
-    export_branch,
-    export_target,
-    export_wave_of,
-)
 from fr.triage.batch_drive_types import (  # noqa: F401 - re-exported, triage-leaves-split R1
     CONFLICTING,
+    EXPORT_PREFIX,
     Action,
     ActionKind,
     Admitted,
@@ -110,7 +98,6 @@ from fr.triage.model import (
     CursorPosition,
     CursorRead,
     DispatchEvent,
-    Export,
     Facts,
     QueueRecord,
 )
@@ -160,8 +147,6 @@ ARCHIVE_DIRS = (
 RUN_ARTIFACT_DIRS = tuple(f"{d}/" for d in ARCHIVE_DIRS)
 """Where a run's live artifacts sit until its close-out archives them under
 `docs/superpowers/implemented/` (`fr archive --branch`)."""
-
-EXPORT_KINDS: frozenset[str] = frozenset({"export", "export-reconcile", "export-closed"})
 
 ARCHIVE_WAIT = "archive PR"
 """How an archive PR's waiting line starts (merge-truth R9): `views.needs_you` reads a warn
@@ -269,26 +254,11 @@ class Snapshot:
     unfinished_waves: frozenset[str] | None = None  # wave keys, as `finished`
     duplicate_groups: int = 0
     dedupe_command: str = ""
-    # Per-wave state export (pages-goal R13, §I). `export_path`: repo -> the export
-    # directory `<path>/<scope>` in the repo, for a single-repo scope only; `exports`:
-    # what the state file records; `export_prs`: (repo, wave) -> the live PR of a recorded, unmerged
-    # export, or the open PR on the wave's export head when none is recorded;
-    # `finished`: `finished_waves(batches, stages)`, computed once; `export_refused`:
-    # the repos of a group or org scope that opt in, which never export.
-    export_path: Mapping[str, str] = field(default_factory=dict)
-    exports: tuple[Export, ...] = ()
-    export_prs: Mapping[tuple[str, str], LivePr] = field(default_factory=dict)
+    # `finished_waves(batches, stages)`, computed once.
     finished: frozenset[str] = frozenset()
-    export_refused: frozenset[str] = frozenset()
-    # repo -> the open PRs from the repo itself on any `chore/triage-state-wave-<N>`
-    # head that no live export entry records: a pass that died between opening and
-    # recording (p4-r3), or a reopened PR recorded closed. Cross-repo PRs never appear
-    # here (p4-r7). The export reuses one; it never adopts its content (p4-r12).
-    export_orphans: Mapping[str, tuple[LivePr, ...]] = field(default_factory=dict)
-    # This scope's id: the export heads it pushes and reuses name it, so another host's
-    # scope of the same repo never takes this one's export PR for an orphan (gh#1101).
+    # This scope's id (`fr-triage/<scope-id>` is its state branch).
     scope_id: str = ""
-    # repo -> its default branch: the only base an export PR (p4-r15) or an archive PR
+    # repo -> its default branch: the only base an archive PR
     # (gh#1004) may have; "" or absent when the clone could not say, which matches none
     default_branch: Mapping[str, str] = field(default_factory=dict)
     # Landed batches with no close-out event whose evidence (archived? released?) the
@@ -350,9 +320,9 @@ class Snapshot:
     # The repos whose `post_merge` this driver runs (p4-r2): a landed batch of one gets a
     # `post-merge` action at merge, gated or not, before any close-out of it.
     post_merge_repos: frozenset[str] = frozenset()
-    # Where each repo keeps fr's artifacts (`repo` | `quiet` | `stealth`), as the driver read it;
-    # a repo with no entry is `repo`. Under quiet or stealth the merge queue holds batch PRs
-    # only and owes no collected close-out (R15).
+    # Where each repo keeps fr's artifacts (`repo` | `quiet` | `stealth`, or `unread: <why>`,
+    # which is no `repo`: p8-r4), as the driver read it; a repo with no entry is `repo`. Under
+    # quiet or stealth the merge queue holds batch PRs only and owes no collected close-out.
     placements: Mapping[str, str] = field(default_factory=dict)
     # Collected close-outs (exit-gates R15, §D): the start markers from the judgements,
     # and, driver only, what the driver itself reads for each unfinished one, by item:
@@ -435,6 +405,8 @@ class Snapshot:
     # close-out's own R16 migration does not (gh#1569): `fr archive` would be refused, so
     # none starts until then.
     closeout_waits: Mapping[str, str] = field(default_factory=dict)
+    # quiet/stealth batches whose held close-out's inputs on fr changed since its hold (R9)
+    closeout_retry: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -1514,6 +1486,12 @@ def drive_pass(snap: Snapshot) -> Pass:
             actions.extend(_gate_actions(batch, snap, labelled))
             continue
         closing += 1
+        if snap.placements.get(snap.repos.get(batch.id, ""), "repo") != "repo":  # R8, R9
+            from fr.triage.batch_closeout import quiet_closeout
+
+            plan, held = quiet_closeout(batch, snap, due)
+            actions, closing, closeouts_held = actions + plan, closing - held, closeouts_held + held
+            continue
         if (
             owed
             and snap.repos.get(batch.id) in snap.post_merge_repos
@@ -1685,11 +1663,7 @@ def drive_pass(snap: Snapshot) -> Pass:
     # 3a. Report idle sessions (driver-sessions R7). A warn never moves the summary.
     actions.extend(_idle_actions(snap, chosen))
 
-    # 3b. Export each finished wave's state (pages-goal R13).
-    exporting, exported, exports_closing, exports_blocked = _export_actions(snap)
-    actions.extend(exporting)
-    admitted.extend(exported)
-    closing += exports_closing
+    # 3b. (The per-wave state export is gone: a scope's state is its branch, R16.)
 
     # 3c. A housekeeping PR with `approved-fr` recorded on the queue's events (R32).
     for repo in sorted(snap.queue_housekeeping):
@@ -1723,7 +1697,7 @@ def drive_pass(snap: Snapshot) -> Pass:
     in_flight = sum(1 for b in driven if stages.get(b) in IN_FLIGHT)
     by_id = {b.id: b for b in snap.batches}
     queue_needs = sum(a.kind == "queue-need" for q in queues for a in q.actions)
-    pending, blocked = 0, exports_blocked + archives_blocked + closeouts_held + queue_needs
+    pending, blocked = 0, archives_blocked + closeouts_held + queue_needs
     pending += operator_work(snap.queue_pending, queues)  # p2-r2: an added PR is work
     owing = owed_actions(snap)  # batch-driver-truth R10: an owed eject hand-back is work
     actions.extend(owing)

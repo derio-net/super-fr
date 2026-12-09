@@ -492,8 +492,9 @@ def refuse_forge_writes(repo_root: Path, command: str) -> None:
     )
 
 
-def _is_fr_owned(rel: str) -> bool:
-    """Case-folded: on a case-insensitive filesystem `Docs/Superpowers/` IS fr's tree, and a
+def is_fr_owned(rel: str) -> bool:
+    """Whether the repo-relative path *rel* is one only fr writes (`FR_OWNED_PATHS`).
+    Case-folded: on a case-insensitive filesystem `Docs/Superpowers/` IS fr's tree, and a
     case-sensitive one gains nothing from telling them apart here."""
     folded = rel.casefold()
     return folded.startswith(tuple(p.casefold() for p in FR_OWNED_PATHS))
@@ -537,7 +538,7 @@ def fr_paths_in(root: Path, commits: Sequence[str]) -> list[str]:
             )
         for raw in done.stdout.split(b"\0"):
             rel = raw.decode("utf-8", "surrogateescape")
-            if rel and _is_fr_owned(rel) and rel not in found:
+            if rel and is_fr_owned(rel) and rel not in found:
                 found.append(rel)
     return found
 
@@ -1221,6 +1222,24 @@ def commit_and_push(
     return outcome
 
 
+def push_pending(
+    ref: StealthRef, wt: Path, *, target_remote: str | None, target_root: Path | None = None
+) -> bool:
+    """Push the tracking worktree's HEAD when it holds a commit the tracking ref does not
+    (one whose push never ran: a crash between commit and push), under the worktree's
+    lock and the privacy guard; True when it pushed. `StealthPushError` when refused."""
+    from fr.placement.quiet import fr_worktree_lock
+
+    check_privacy(ref, target_remote, target_root=target_root)
+    with fr_worktree_lock(wt):
+        head = _git(wt, "rev-parse", "HEAD").stdout.strip()
+        tip = _git(wt, "rev-parse", "--verify", "--quiet", _remote_ref(ref)).stdout.strip()
+        if not head or head == tip or (tip and _is_ancestor(wt, head, tip)):
+            return False
+        _push(wt, ref)
+    return True
+
+
 def plain_commit(wt: Path, files: Sequence[Path], message: str) -> CommitOutcome:
     """Commit exactly *files* in the tracking worktree (no product-branch policy applies:
     this is the tracking repo's branch, which may be its default)."""
@@ -1331,7 +1350,11 @@ def find_run(root: Path, ref: StealthRef, run_id: str) -> Path:
     worktree (any feature), or refuse naming where fr looked."""
     wt = worktree_path(root, ref)
     base = wt / target_dir(root) / paths.FEATURES_DIR
-    found = sorted(base.glob(f"*/{paths.KIND_DIRS['run']}/{run_id}{PLACEMENT_SUFFIX}"))
+    found = sorted(
+        hit
+        for kind in ("run", "run-archived")
+        for hit in base.glob(f"*/{paths.KIND_DIRS[kind]}/{run_id}{PLACEMENT_SUFFIX}")
+    )
     if len(found) != 1:
         raise SettingsError(
             f"placement stealth: {ref.text} holds {len(found) or 'no'} run {run_id!r} for "

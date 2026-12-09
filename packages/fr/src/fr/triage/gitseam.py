@@ -31,11 +31,14 @@ import tempfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final, Literal
+from typing import TYPE_CHECKING, Any, Final, Literal
 
 from fr.safe_spawn import fr_argv, safe_fr_env
 from fr.triage.errors import TriageError
 from fr.triage.regen import IRREGULAR
+
+if TYPE_CHECKING:
+    from fr.artifacts.view import ArtifactView
 
 
 class GitError(TriageError):
@@ -777,6 +780,13 @@ class Checkout:
     def origin_url(self) -> str:
         return git(["remote", "get-url", "origin"], self.path).strip()
 
+    def view(self) -> ArtifactView:
+        """Where this clone's features' artifacts are read (`fr.artifacts.view`): the default
+        ref under `repo`, the placement's own ref under quiet and stealth."""
+        from fr.artifacts.view import view_for
+
+        return view_for(self.path)
+
     def origin_repo(self) -> str | None:
         return repo_of_url(self.origin_url())
 
@@ -1141,7 +1151,7 @@ class Checkout:
         # mode is kept: an executable at *ref* (a repo's `.fr/candidate-install`) is
         # executable in the copy, so a reader that asks whether it can run it is answered
         # as on the branch (p4-r7).
-        listed = git_bytes(["ls-tree", "-r", "-z", ref, "--", *paths], self.path)
+        listed = git_bytes(["ls-tree", "-r", "-z", ref, "--", *paths], self.path) if paths else b""
         for record in (r for r in listed.split(b"\0") if r):
             meta, _, raw = record.partition(b"\t")
             name = os.fsdecode(raw)

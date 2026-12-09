@@ -361,6 +361,34 @@ def requirements_form(spec_text: str) -> str | None:
     return None
 
 
+def requirements_text(spec_text: str) -> str | None:
+    """The requirements themselves, verbatim, for a PR body (spec
+    2026-12-03-metadata-off-product-branch R17): the table (its header row through the last
+    row that follows it without a break) of a table-form `## Requirements`, or the `R<n>.`
+    list lines of a list-form one. `None` when the section holds neither. Never raises."""
+    section = _locate_section(spec_text)
+    form = requirements_form(spec_text)
+    if section is None or form is None:
+        return None
+    lines = section[0]
+    if form == "table":
+        start = next(i for i, line in enumerate(lines) if _is_header(line))
+        end = start
+        while end < len(lines) and _is_row(lines[end]):
+            end += 1
+        return "\n".join(lines[start:end])
+    try:
+        layout = _walk_list(*section)
+    except RequirementsError:
+        layout = None
+    if layout is None or not layout.items:
+        return None
+    # From the first requirement's first line to the last one's last line, as the list
+    # walk itself bounds them: continuation lines the parser accepts stay in.
+    first, last = layout.items[0].first, layout.items[-1].last
+    return "\n".join(lines[first : last + 1]).strip("\n") or None
+
+
 def table_header_line(spec_text: str) -> int | None:
     """The 1-based line of the first table header in `## Requirements`, if any."""
     section = _locate_section(spec_text)

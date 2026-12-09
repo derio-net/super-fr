@@ -42,7 +42,7 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 if TYPE_CHECKING:
     from fr.services.model import ResolvedService
@@ -100,6 +100,21 @@ def origin_hostname(repo_root: Path) -> str | None:
 _REMOTE_PATH_RE = re.compile(r"^(?:[\w+.-]+://)?(?:[^@/]+@)?[^/:]+(?::\d+)?[:/](.+?)(?:\.git)?/?$")
 
 
+def redact_url(url: str) -> str:
+    """*url* with any userinfo (`user:password@`, `x-access-token:<token>@`) dropped, host
+    and path kept: the one spelling of a remote URL in a message fr shows or publishes
+    (sec-redact-remote-url). An scp-like `git@host:path` carries no secret and is kept."""
+    from urllib.parse import urlsplit, urlunsplit
+
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return "<a remote URL fr cannot parse>"
+    if parts.scheme and "@" in parts.netloc:
+        return urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+    return url
+
+
 def slug_from_url(url: str) -> str | None:
     """The `owner/repo` path of a remote URL (https, ssh://, scp-like)."""
     m = _REMOTE_PATH_RE.match(url.strip()) if url.strip() else None
@@ -122,6 +137,31 @@ def origin_slug(repo_root: Path) -> str | None:
     url = (result.stdout or "").strip() if result.returncode == 0 else ""
     m = _REMOTE_PATH_RE.match(url) if url else None
     return m.group(1) if m else None
+
+
+def blob_link(host: str, slug: str, backend: str, ref: str, path: str) -> str:
+    """The web link to *path* (repo-relative, `/`-separated) at *ref* (a sha or a branch)
+    of the repository *slug* on *host*: GitHub `<repo>/blob/<ref>/<path>`, GitLab
+    `<repo>/-/blob/<ref>/<path>`, Gitea `<repo>/src/commit/<ref>/<path>`. The one place a
+    blob URL is spelt (`blob_url`, `fr.render.spec_url`)."""
+    base = f"https://{host}/{slug}"
+    tail = quote(path, safe="/")
+    if backend == "gitlab":
+        return f"{base}/-/blob/{ref}/{tail}"
+    if backend == "gitea":
+        return f"{base}/src/commit/{ref}/{tail}"
+    return f"{base}/blob/{ref}/{tail}"
+
+
+def blob_url(root: Path, sha: str, path: str) -> str | None:
+    """The web link to *path* (repo-relative, `/`-separated) at commit *sha* of `origin`'s
+    repository (`blob_link`). None when the origin host or path cannot be read, or
+    *sha* or *path* is empty, so a caller prints no link rather than a wrong one (spec
+    2026-12-03-metadata-off-product-branch R17)."""
+    host, slug = origin_hostname(root), origin_slug(root)
+    if not (host and slug and sha and path):
+        return None
+    return blob_link(host, slug, detect_backend(root), sha, path)
 
 
 def backend_for_hostname(hostname: str | None) -> HostBackend:

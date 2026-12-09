@@ -45,12 +45,13 @@ from typing import Any
 import yaml
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.paths import RECORDS_SUFFIX, repo_glob, search_roots
+from fr.artifacts.paths import LEDGER_DIR, RECORDS_SUFFIX, repo_glob, search_roots
 from fr.artifacts.structure import (
     validate_agents,
     validate_consumer_pipeline,
     validate_epic,
     validate_fragment,
+    validate_gate_pass,
     validate_isolation_allow,
     validate_journal,
     validate_matrix,
@@ -527,6 +528,25 @@ def _verify_consumer_pipeline_stamp(path: Path, version: int) -> None:
 
 # --- the registry --------------------------------------------------------
 
+
+def _fragment_roots(repo_root: Path, index: int) -> list[Path]:
+    """The acceptance-fragment kind's roots: a ledger root's (index 0) at the placement
+    root, the feature fragments' (index 1) wherever `search_roots` finds them."""
+    if index == 0:
+        return _ledger_roots(repo_root, index)
+    return search_roots(repo_root, repo_glob("acceptance-fragment", "*.yaml"))
+
+
+def _ledger_roots(repo_root: Path, _index: int) -> list[Path]:
+    """Where a ledger-root locator is globbed: the placement root under quiet and stealth
+    (`ledger/` sits beside `features/`), nowhere under `repo`, which has no ledger (R6)."""
+    from fr.artifacts.paths import outside_repo, read_space
+
+    if outside_repo(repo_root) is None:
+        return []
+    return [read_space(repo_root).root]
+
+
 ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
     kind.name: kind
     for kind in (
@@ -652,8 +672,17 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # `local` status and its stamp (spec
             # `2026-11-14-acceptance-local-status-design` R7), migration
             # `fr.artifacts.fragment_local`, stamp only.
+            # Its second home (spec `2026-12-03-metadata-off-product-branch` R6): under
+            # quiet and stealth a merged feature's later amendments sit in its ledger root,
+            # `ledger/<fid>/docs/acceptance/features/<slug>.yaml`. No file changed shape,
+            # so the version stays: an older fr never lists that directory.
             current_version=2,
             locator=repo_glob("acceptance-fragment", "*.yaml"),
+            locators=(
+                f"{LEDGER_DIR}/*/{repo_glob('acceptance-fragment', '*.yaml')}",
+                repo_glob("acceptance-fragment", "*.yaml"),
+            ),
+            roots=_fragment_roots,
             stamp="`schema_version` in the fragment yaml",
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
@@ -865,13 +894,30 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 8: fr-spec-reviewer ends its return with a `review-findings` block of its
             #    `s<k>` ids (2026-11-29-batch-ci-evidence-truth R10).
             # 9: fr-spec-reviewer flags post-merge operator prose (post-merge-steps R6).
-            current_version=9,
+            # 10: fr-spec-reviewer reads the spec journal and the records directory
+            #     through `fr settings paths --shell`, not `docs/superpowers/` literals
+            #     (2026-12-03-metadata-off-product-branch R19).
+            current_version=10,
             locator=".claude/agents/fr-*.md",
             stamp=f"`{AGENTS_STAMP_KEY}` in the agent's front matter",
             read_stamp=_read_agents_stamp,
             write_version=_write_agents_stamp,
             validate=validate_agents,
             owns=_is_shipped_agent,
+        ),
+        ArtifactKind(
+            name="gate-pass",
+            # A merged feature's gate passes, in its ledger root on the placement branch
+            # (spec `2026-12-03-metadata-off-product-branch-design` R7): each `fr gate
+            # pass` under quiet appends `{gate, walks, tracker, at, pr}`. Evidence only:
+            # the forge label stays the gate ledger. Born at 1, so it owes no migration.
+            current_version=1,
+            locator=f"{LEDGER_DIR}/*/gate-passes.yaml",
+            roots=_ledger_roots,
+            stamp="`schema_version` in the gate-passes yaml",
+            read_stamp=_read_yaml_stamp,
+            write_version=_write_yaml_stamp,
+            validate=validate_gate_pass,
         ),
         ArtifactKind(
             name="consumer-pipeline",
@@ -945,10 +991,14 @@ def own_feature(repo_root: Path) -> Callable[[Path], bool]:
     belongs to another branch's workspace, which may be editing it, and R23 ties each
     commit's one feature path to the branch making it. Its stale artifacts are reported
     and migrated when that workspace next runs fr. Validation still reads every root.
-    Everything is this checkout's under `repo`."""
-    from fr.artifacts.paths import FEATURES_DIR, REPO, feature_root, space_for
+    Everything is this checkout's under `repo`. A detached checkout with no `fr` worktree
+    (a forge's CI, spec 2026-12-03-metadata-off-product-branch R24, review p7-r1) is
+    read through `read_space`: its feature-less snapshot holds no feature of its own, so
+    only the repo configuration in the product checkout is migrated there, and the gate
+    neither refuses nor makes a worktree."""
+    from fr.artifacts.paths import FEATURES_DIR, REPO, feature_root, read_space
 
-    space = space_for(repo_root)
+    space = read_space(repo_root)
     if space.placement == REPO:
         return lambda _path: True
     features = (space.root / FEATURES_DIR).resolve()

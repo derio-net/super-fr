@@ -27,6 +27,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, Protocol, TypeIs, overload
 
 if TYPE_CHECKING:
+    from fr.artifacts.view import ArtifactView
     from fr.ghclient import BaseRules, GhClient
     from fr.git_policy.writer import RemoteWriteGate
     from fr.settings.remote import RepoPolicy
@@ -133,8 +134,6 @@ class DriverState(Protocol):
     adapter: Driver
     failed_write: bool
     reported: set[str]
-    _export_failures: int
-    _export_refusals: int
     _cap_refused: bool
     _plan_occupants: frozenset[str]
     named: list[str] | None
@@ -150,6 +149,7 @@ class DriverState(Protocol):
     method_override: str | None
     warned: set[str]
     _first_seen: dict[str, datetime]
+    _placement_memo: dict[str, str]
     _ci: dict[str, bool]
     _rules: dict[str, BaseRules]
     _unknown_said: set[str]
@@ -169,6 +169,7 @@ class DriverState(Protocol):
     _unfinished: frozenset[str] | None = None
     _clone_unread: dict[str, str]
     _cursors: dict[tuple[str, str], CursorAnswer]
+    _views: dict[str, ArtifactView]
     _ledger_rows: dict[tuple[str, str, str], LedgerRead]
     _patch_ids: dict[str, PatchIdOf]
     _fetched: set[str]
@@ -253,22 +254,13 @@ class DriverState(Protocol):
 
     def path_of(self, repo: str) -> Path | None: ...
 
+    def view_of_repo(self, repo: str) -> ArtifactView | None: ...
+
     def _try_runner(
         self, name: str, consequence: str = "its sessions are not closed"
     ) -> RunnerLike | None: ...
 
     def _default_branch(self, repo: str) -> str: ...
-
-    def _export_config(self, facts: Facts) -> tuple[dict[str, str], frozenset[str]]: ...
-
-    def _export_reads(
-        self,
-        facts: Facts,
-        judgements: Judgements,
-        repos: dict[str, str],
-        finished: frozenset[str],
-        export_path: dict[str, str],
-    ) -> tuple[dict[tuple[str, str], LivePr], dict[str, tuple[LivePr, ...]]]: ...
 
     def _hand_closeout(self, facts: Facts, repo: str, batch: Batch) -> LivePr | None: ...
 
@@ -286,7 +278,13 @@ class DriverState(Protocol):
 
     def _ci_none(self, repo: str) -> bool: ...
 
-    def _archived(self, repo: str, merge_commit: str) -> bool | None: ...
+    def _archived(self, repo: str, merge_commit: str, branch: str | None = None) -> bool | None: ...
+
+    def _placement_of(self, repo: str) -> str: ...
+
+    def _quiet(self, repo: str) -> bool: ...
+
+    def _quiet_inputs_moved(self, repo: str, batch: Batch) -> bool: ...
 
     def _released(self, repo: str, merge_commit: str) -> bool | None: ...
 
@@ -356,9 +354,9 @@ class DriverState(Protocol):
         self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
     ) -> tuple[str, bool]: ...
 
-    def _export_conflict(self, action: Action) -> str: ...
-
-    def _export_act(self, action: Action, facts: Facts) -> str: ...
+    def _close_out_fr(
+        self, action: Action, facts: Facts, judgements: Judgements, batch: Batch, repo: str
+    ) -> tuple[str, bool]: ...
 
     def _queue_executor(self, facts: Facts, repo: str) -> QueueExecutor | None: ...
 
@@ -508,6 +506,11 @@ class DriverPorts:
     write_origins: Callable[..., Any]
     write_architecture: Callable[..., Any]
     write_history: Callable[..., Any]
+    # R8, R9 under quiet and stealth: the in-process close-out (`fr.closeout.close_out_here`,
+    # a `CloseOut`, read as Any) and when its inputs on the placement ref last changed (a
+    # read, no write; `fr.closeout.close_out_inputs_changed`, a datetime or None)
+    close_out_here: Callable[..., Any]
+    close_out_inputs_changed: Callable[..., Any]
 
     # -- output
     say: Callable[[str], None]

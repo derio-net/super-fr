@@ -30,6 +30,7 @@ from fr.journal.model import (
     resolve_journal_read_path,
     spec_journal_slug,
 )
+from fr.spec import TEST_PLAN_HEADING
 
 if TYPE_CHECKING:
     from fr.acceptance.model import Matrix, Row
@@ -43,6 +44,10 @@ if TYPE_CHECKING:
     from fr.verification.rows import SpecVerification
 
 __all__ = [
+    "BODY_SIZE_LIMIT",
+    "HEADING_PLAN",
+    "HEADING_REQUIREMENTS",
+    "HEADING_TEST_PLAN",
     "PrBodyRefused",
     "OWED_ROW_STATUSES",
     "DURABLE_PR_BODY_SUFFIX",
@@ -91,7 +96,16 @@ HEADING_SHAPE = "## Shape of the change"
 HEADING_TESTS = "## Tests"
 """Rendered when the run recorded suite evidence; never required."""
 
+HEADING_REQUIREMENTS = "## Requirements"
+HEADING_TEST_PLAN = TEST_PLAN_HEADING
+HEADING_PLAN = "## Plan"
+
+BODY_SIZE_LIMIT = 60_000
+"""The characters a rendered body may hold before it is cut (spec
+2026-12-03-metadata-off-product-branch R18): GitHub refuses a body over 65,536."""
+
 REQUIRED_SECTIONS = (
+    HEADING_REQUIREMENTS,
     "## Findings",
     "## Out-of-scope findings",
     HEADING_SHAPE,
@@ -102,7 +116,10 @@ REQUIRED_SECTIONS = (
     "## Proportionality",
     "## Cost",
 )
-"""The headings a delivered PR's body must carry, in order. `Post-merge
+"""The headings a delivered PR's body must carry, in order. `Requirements` (spec
+2026-12-03-metadata-off-product-branch R17, R18) the spec's table, which a reviewer cannot
+diff when the spec lives off the product branch; `Test Plan` and `Plan` follow it
+in the render but are not required. `Post-merge
 verification owed` (spec 2026-09-28 §F) lists the acceptance rows only a live
 run after merge can move; `Pre-merge verification owed` (spec
 2026-10-06-verification-strategies §D, R12) the operator-driven ones to walk
@@ -798,6 +815,106 @@ def run_held_issues(repo_root: Path, state: RunState) -> dict[str, str]:
     )
 
 
+_STEALTH_UNKNOWN = "Unknown: a recorded input could not be read."
+"""What the public body says under stealth, which names none of fr's files."""
+
+
+class _JournalUnreadError(UnreadableDischargeError):
+    """A feature journal that cannot be read: its path and the error, kept apart so that
+    only a sanitised reason reaches the body (sec-sanitise-pr-body-errors)."""
+
+    def __init__(self, path: Path, error: BaseException) -> None:
+        super().__init__(f"{path} cannot be read: {error}")
+        self.path = path
+        self.error = error
+
+
+def _public_reason(repo_root: Path, error: BaseException) -> str:
+    """What the public body may say about *error*: an OSError's own words (`strerror`),
+    never its message, which carries the absolute path; a Test Plan heading's message,
+    which names the spec repo-relative; otherwise the error's class."""
+    from fr.spec import TestPlanHeadingError
+
+    if isinstance(error, OSError):
+        return error.strerror or type(error).__name__
+    if isinstance(error, TestPlanHeadingError):
+        return public_text(repo_root, str(error))
+    return type(error).__name__
+
+
+def public_text(repo_root: Path, text: str) -> str:
+    """*text* fit for a public body: credentials, token-shaped strings and home paths
+    redacted (`fr.debt.render.redact`), and the checkout's absolute path dropped."""
+    from fr.debt.render import redact
+
+    return redact(text.replace(f"{Path(repo_root)}/", "").replace(str(Path(repo_root)), "."))
+
+
+def unknown_line(repo_root: Path, public: str, detail: str) -> str:
+    """One PR-body line built from something fr could not read (sec-sanitise-pr-body-errors):
+    the full *detail* goes to the operator on stderr, the body gets `Unknown: <public>`
+    made safe by `public_text`, or under stealth one generic line that names no fr file."""
+    import sys
+
+    from fr.artifacts.paths import STEALTH, outside_repo
+
+    sys.stderr.write(f"fr: PR body: {detail}\n")
+    if outside_repo(repo_root) == STEALTH:
+        return _STEALTH_UNKNOWN
+    return f"Unknown: {public_text(repo_root, public)}."
+
+
+def unread_line(
+    repo_root: Path, what: str, rel: str, error: BaseException, path: Path | None = None
+) -> str:
+    """`unknown_line` for one file that could not be read: *what* and its repo-relative
+    *rel* (or its bare name, for a file outside the checkout) and `_public_reason`."""
+    detail = f"{what} {path or rel} could not be read: {error}"
+    shown = rel if not Path(rel).is_absolute() else Path(rel).name
+    return unknown_line(
+        repo_root, f"{what} `{shown}` could not be read ({_public_reason(repo_root, error)})",
+        detail,
+    )  # fmt: skip
+
+
+def _closed_in_feature_root(repo_root: Path) -> list[str]:
+    """Under quiet and stealth (spec 2026-12-03-metadata-off-product-branch R17): the owed
+    entries the feature's own journals, read from its root, hold fixed with an issue of this
+    repo. `fr journal resolve` closed each at once, so no line is a `Closes` keyword; each says
+    so. Empty when none. `UnreadableDischargeError` when a journal, or the repo's owed
+    identity that a settled entry needs, cannot be read: never "not applicable"
+    (l-errors-r5)."""
+    from fr.archive_followups import owed_identity
+    from fr.artifacts.paths import artifact_root
+    from fr.journal.model import owed_filed_as
+    from fr.owed_refs import own_issue
+
+    own: str | None = None
+    root = artifact_root(repo_root)
+    found: list[str] = []
+    seen: set[str] = set()
+    for rel in _journal_dirs():
+        for path in sorted((root / rel).rglob("*.md")):
+            try:
+                entries = parse_journal(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, JournalParseError) as e:
+                raise _JournalUnreadError(path, e) from e
+            filed = owed_filed_as(entries)
+            settled = sorted(_fixed_filed(entries))
+            if settled and own is None:
+                own, why = owed_identity(repo_root)
+                if own is None:
+                    raise UnreadableDischargeError(f"whose issues these are cannot be told: {why}")
+            for eid in settled:
+                assert own is not None
+                target = own_issue(repo_root, filed[eid], own)
+                key = f"{target[0]}#{target[1]}" if isinstance(target, tuple) else ""
+                if key and key.lower() not in seen:
+                    seen.add(key.lower())
+                    found.append(f"Settled by its journal resolution before merge: {key} ({eid})")
+    return found
+
+
 def _owed_discharged(repo_root: Path, state: RunState) -> str:
     """The section's body: "Not applicable" under quiet and stealth (R15), what
     could not be read (deliver refuses it, p2-r2), else the listing."""
@@ -805,11 +922,21 @@ def _owed_discharged(repo_root: Path, state: RunState) -> str:
     from fr.owed_refs import discharge_travels
 
     if not discharge_travels(repo_root):
-        return OWED_NOT_APPLICABLE
+        try:
+            closed = _closed_in_feature_root(repo_root)
+        except _JournalUnreadError as e:
+            return unread_line(repo_root, "this feature's journal", e.path.name, e.error, e.path)
+        except UnreadableDischargeError as e:
+            return unknown_line(
+                repo_root, f"fr could not tell what this feature's journals settled — {e}", str(e)
+            )
+        return "\n".join(closed) if closed else OWED_NOT_APPLICABLE
     try:
         items = discharged_owed(repo_root)
     except UnreadableDischargeError as e:
-        return f"Unknown: fr could not tell what this branch discharged — {e}."
+        return unknown_line(
+            repo_root, f"fr could not tell what this branch discharged — {e}", str(e)
+        )
     if not items:
         return "None."
     try:
@@ -1655,6 +1782,288 @@ def _review_lenses(repo_root: Path, state: RunState) -> str:
     return "\n".join([*head, *rows]) + note
 
 
+# --- the spec a reviewer cannot diff (spec 2026-12-03-metadata-off-product-branch R17, R18) ---
+
+
+def _pinned_link(repo_root: Path, rel: str) -> str | None:
+    """The web link to *rel* (relative to the feature's artifact root) at the commit the
+    artifact checkout stands on: under `repo` the PR head, under quiet the `fr` branch's
+    commit `fr push` pushed, below `features/<feature-id>/`. None when git or the origin
+    cannot say, when the commit is on no remote branch (a link to a commit the forge does
+    not hold is wrong), and under stealth, whose artifacts sit in a tracking clone of
+    another repository than the one the link would name; a body never prints a wrong link."""
+    from fr import _hosts
+    from fr.artifacts.paths import artifact_root
+    from fr.git import git_answer
+
+    if not rel:
+        return None
+    root = artifact_root(repo_root)
+    if _hosts.origin_slug(root) != _hosts.origin_slug(repo_root):
+        return None
+    top = git_answer(root, "rev-parse", "--show-toplevel")
+    head = git_answer(root, "rev-parse", "HEAD")
+    if top.returncode != 0 or head.returncode != 0:
+        return None
+    sha = head.stdout.strip()
+    pushed = git_answer(root, "branch", "-r", "--contains", sha)
+    if pushed.returncode != 0 or not pushed.stdout.strip():
+        return None
+    try:
+        path = (root / rel).resolve().relative_to(Path(top.stdout.strip()).resolve())
+    except ValueError:
+        return None
+    return _hosts.blob_url(repo_root, sha, path.as_posix())
+
+
+_NEUTRAL_REF = re.compile(rf"(?<!`)(?:{_ISSUE_REF_GITHUB.pattern})")
+
+
+def _neutralise_closing(text: str) -> str:
+    """Pasted spec text must not close an issue at merge: on every line that carries a
+    closing keyword, each issue reference outside a code span or fenced block is wrapped
+    in backticks (GitHub acts on neither a code span nor fr's own `closing_refs`). fr's
+    own `Closes` lines never pass here. Which lines are prose is `_prose_lines`'s answer,
+    read as GitHub reads it (lens l-security-r1): a second fence reader here disagreed
+    with the gate's on a backtick info string and on a shorter closing fence."""
+    lines = text.splitlines(keepends=True)
+    prose = list(_prose_lines("".join(lines), as_github=True))
+    assert len(prose) == len(lines)  # the same splitting, so the same lines
+    out = []
+    for line, item in zip(lines, prose, strict=True):
+        if item is not None and _KEYWORD.search(item[1]):
+            body = item[0]
+            spans = [(c.start(), c.end()) for c in _CODE_SPAN.finditer(body)]
+            body = _NEUTRAL_REF.sub(
+                lambda r, spans=spans: (  # type: ignore[misc]
+                    r.group(0)
+                    if any(lo <= r.start() < hi for lo, hi in spans)
+                    else f"`{r.group(0)}`"
+                ),
+                body,
+            )
+            line = body + line[len(item[0]) :]
+        out.append(line)
+    return "".join(out)
+
+
+def _link_line(label: str, url: str | None) -> list[str]:
+    return [f"[{label}]({url})"] if url else []
+
+
+def _details(summary: str, body: str, link: list[str]) -> str:
+    return "\n".join(
+        ["<details>", f"<summary>{summary}</summary>", "", body, "", "</details>", *link]
+    )
+
+
+class _SpecUnreadError(Exception):
+    """The run names a spec that cannot be read: never "this run has none" (l-errors-r4)."""
+
+    def __init__(self, rel: str, error: BaseException) -> None:
+        super().__init__(f"the spec `{rel}` cannot be read ({error})")
+        self.rel = rel
+        self.error = error
+
+
+def _run_spec_text(repo_root: Path, state: RunState) -> tuple[str, str] | None:
+    """`(spec rel, its text)` for the run's spec, or None when it has none. `_SpecUnreadError`
+    when it names one that cannot be read."""
+    from fr.requirements import run_spec
+
+    rel = run_spec(state)
+    if rel is None:
+        return None
+    try:
+        return rel, emitted_path(repo_root, rel).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise _SpecUnreadError(rel, e) from e
+
+
+def _fence_pointer(repo_root: Path, rel: str) -> str:
+    """One line instead of a pasted block that opens a code fence it never closes: the rest of
+    the body would read as code, and the `Closes` lines would stop closing their issues."""
+    url = _pinned_link(repo_root, rel)
+    where = f"[the spec at the pushed commit]({url})" if url else f"`{rel}`"
+    return f"Not pasted, because it leaves a code block open: see {where}."
+
+
+def _requirements(repo_root: Path, state: RunState) -> str:
+    """The `## Requirements` body: the spec's table, verbatim, collapsed, then a link to
+    the spec file. A run with no spec, and a spec with no table, say so in one line."""
+    from fr.requirements import requirements_text
+
+    try:
+        spec = _run_spec_text(repo_root, state)
+    except _SpecUnreadError as e:
+        return unread_line(repo_root, "the spec", e.rel, e.error, emitted_path(repo_root, e.rel))
+    if spec is None:
+        return "No spec: this run has none, so there are no requirements to show."
+    rel, text = spec
+    table = requirements_text(text)
+    if table is None:
+        return f"The spec `{rel}` has no Requirements table."
+    if leaves_fence_open(table):
+        return _fence_pointer(repo_root, rel)
+    return _details(
+        "Requirements",
+        _neutralise_closing(table),
+        _link_line("the spec at the pushed commit", _pinned_link(repo_root, rel)),
+    )
+
+
+def _test_plan(repo_root: Path, state: RunState) -> str:
+    """The `## Test Plan` body: the spec's Test Plan, collapsed, with the link."""
+    from fr.spec import TestPlanHeadingError, test_plan_section
+
+    try:
+        spec = _run_spec_text(repo_root, state)
+    except _SpecUnreadError as e:
+        return unread_line(repo_root, "the spec", e.rel, e.error, emitted_path(repo_root, e.rel))
+    if spec is None:
+        return "No spec: this run has none."
+    rel, text = spec
+    try:
+        section = test_plan_section(text, source=rel)
+    except TestPlanHeadingError as e:  # a heading it cannot read is no "has none" (r4)
+        return unread_line(repo_root, "the Test Plan of", rel, e, emitted_path(repo_root, rel))
+    if section is None or not section.strip():
+        return f"The spec `{rel}` has no Test Plan."
+    if leaves_fence_open(section):
+        return _fence_pointer(repo_root, rel)
+    return _details(
+        "Test Plan",
+        _neutralise_closing(section.strip("\n")),
+        _link_line("the spec at the pushed commit", _pinned_link(repo_root, rel)),
+    )
+
+
+def _phase_state(phase: object) -> str:
+    from fr.render import plan_locally_complete
+
+    if plan_locally_complete(phase):  # type: ignore[arg-type]
+        return "complete"
+    ticked = any(
+        s.state in ("x", "-")
+        for s in phase.state.steps.values()  # type: ignore[attr-defined]
+    )
+    return "in progress" if ticked else "not started"
+
+
+def _plan_phases(repo_root: Path, state: RunState) -> str:
+    """The `## Plan` body: each phase's number, title and state, then a link to the plan."""
+    from fr.parser import PlanSchemaError, parse
+
+    plan_rel = next(
+        (r.emitted["plan"] for r in state.steps.values() if r.emitted and "plan" in r.emitted),
+        None,
+    )
+    if plan_rel is None:
+        return "No plan recorded for this run."
+    try:
+        plan = parse(emitted_path(repo_root, plan_rel))
+    except (PlanSchemaError, OSError) as e:
+        return _unavailable(repo_root, e)
+    lines = [f"- Phase {p.phase.number}: {p.phase.title} ({_phase_state(p)})" for p in plan.phases]
+    return "\n".join(
+        [
+            *lines,
+            *_link_line(
+                "the plan at the pushed commit", _pinned_link(repo_root, f"{plan_rel}/_meta.yaml")
+            ),
+        ]
+    )
+
+
+_CUTTABLE = (HEADING_TEST_PLAN, HEADING_PLAN, HEADING_SHAPE, HEADING_REVIEW_LENSES, HEADING_TESTS)
+"""The sections `_cut_for_size` shortens first: none holds a line `deliver` reads."""
+
+
+def _cut_link(repo_root: Path, state: RunState, heading: str) -> str:
+    """Where a cut section's content lives, as the words after `cut for size: `: the Test
+    Plan's and Requirements' spec, the Plan's own file, the Shape's `<run>.shape.md`, the
+    Findings' plan journal, and for the review lenses and tests the run's cursor. Always a
+    link to a pushed commit, else a plain pointer, never an empty link."""
+    from fr.requirements import run_spec
+    from fr.run.model import run_path
+    from fr.shape import shape_path
+
+    rel: str | None
+    prefix = ""
+    if heading in (HEADING_TEST_PLAN, HEADING_REQUIREMENTS):
+        rel = run_spec(state)
+    elif heading == HEADING_PLAN:
+        plan = _plan_rel(state)
+        rel = f"{plan}/_meta.yaml" if plan else None
+    elif heading == "## Findings":
+        plan = _plan_rel(state)
+        rel = None
+        if plan:
+            from fr.journal.model import journal_path
+
+            rel = _under_root(repo_root, journal_path(repo_root, "plan", Path(plan).name))
+    elif heading == HEADING_SHAPE:
+        rel = _under_root(repo_root, shape_path(repo_root, state.run))
+    else:
+        prefix = "the run's cursor: "
+        rel = _under_root(repo_root, run_path(repo_root, state.run))
+    return prefix + (
+        (_pinned_link(repo_root, rel) if rel else None) or "the files under the feature root"
+    )
+
+
+def _plan_rel(state: RunState) -> str | None:
+    return next(
+        (r.emitted["plan"] for r in state.steps.values() if r.emitted and "plan" in r.emitted),
+        None,
+    )
+
+
+def _under_root(repo_root: Path, path: Path) -> str | None:
+    from fr.artifacts.paths import artifact_root
+
+    try:
+        return path.relative_to(artifact_root(repo_root)).as_posix()
+    except ValueError:
+        return None
+
+
+def _cut_section(body: str, headings: Sequence[str], repo_root: Path, state: RunState) -> str:
+    out: list[str] = []
+    for part in body.split("\n\n## "):
+        heading = "## " + part.split("\n", 1)[0].removeprefix("## ")
+        if heading in headings:
+            link = _cut_link(repo_root, state, heading)
+            out.append(f"{heading.removeprefix('## ')}\n\ncut for size: {link}")
+        else:
+            out.append(part)
+    return "\n\n## ".join(out)
+
+
+def _cut_for_size(body: str, repo_root: Path, state: RunState) -> str:
+    """R18, in the order it is applied, measuring after each step: over `BODY_SIZE_LIMIT`,
+    (1) the `_CUTTABLE` sections are cut to one line, `cut for size: <link to their own
+    file>`; (2) the Findings are cut to a link to the plan journal; (3) the Requirements
+    are cut to a link to the spec; (4) still over, the render is refused, naming the durable
+    render and `forge.pr_body: minimal`. `deliver` reads only the headings, the owed
+    `Closes` lines and the historical-review lines, so those are never cut. The headings
+    stay."""
+    steps = ((*_CUTTABLE,), ("## Findings",), (HEADING_REQUIREMENTS,))
+    for headings in steps:
+        if len(body) <= BODY_SIZE_LIMIT:
+            return body
+        body = _cut_section(body, headings, repo_root, state)
+    if len(body) > BODY_SIZE_LIMIT:
+        raise PrBodyRefused(
+            f"the PR body is {len(body):,} characters after every section deliver does not "
+            f"read was cut, over the forge's limit of {BODY_SIZE_LIMIT:,}: what is left are the "
+            "owed `Closes` lines and the historical reviews, which must stay. Set "
+            "`forge.pr_body: minimal` to keep the live body plain and the full render in "
+            "the durable `runs/<run-id>.pr-body.md`, or split the work"
+        )
+    return body
+
+
 def render_pr_body(repo_root: Path, state: RunState) -> str:
     """The PR body fr owns: every `REQUIRED_SECTIONS` heading, in order, plus
     `## Historical reviews` when the run has any. The agent may add a summary
@@ -1665,6 +2074,12 @@ def render_pr_body(repo_root: Path, state: RunState) -> str:
     inside, outside = _findings(repo_root, state)
     parts = [
         f"{_RENDER_MARKER}{state.run}; edit above this line only -->",
+        HEADING_REQUIREMENTS,
+        _requirements(repo_root, state),
+        HEADING_TEST_PLAN,
+        _test_plan(repo_root, state),
+        HEADING_PLAN,
+        _plan_phases(repo_root, state),
         "## Findings",
         "\n".join(inside) if inside else "None.",
         "## Out-of-scope findings",
@@ -1699,4 +2114,4 @@ def render_pr_body(repo_root: Path, state: RunState) -> str:
         parts += ["## Proportionality", _proportionality(repo_root, state)]
     if "## Cost" in required:
         parts += ["## Cost", _cost(repo_root, state)]
-    return "\n\n".join(parts) + "\n"
+    return _cut_for_size("\n\n".join(parts) + "\n", repo_root, state)

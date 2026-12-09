@@ -1,5 +1,5 @@
-"""Judgements schema 4's `exports:` and the `export:` config key
-(spec 2026-10-05-triage-pages-goal, R13, §G, §I config).
+"""Judgements schema 4's `exports:` (spec 2026-10-05-triage-pages-goal, R13, §G), still read,
+and the retired `export:` config key (spec 2026-12-03-metadata-off-product-branch R16).
 
 `exports:` records the driver's per-wave state export; only a schema-4 file may carry
 it, and the one writer replaces that section alone, refusing (byte-identical) anything
@@ -19,7 +19,6 @@ from fr.triage.model import (
     JUDGEMENTS_READS,
     JUDGEMENTS_SCHEMA,
     Export,
-    ExportConfig,
     Judgements,
     TriageConfig,
     load_judgements,
@@ -125,30 +124,11 @@ def test_a_refused_export_write_leaves_the_file_byte_identical(tmp_path: Path) -
     assert path.read_bytes() == before
 
 
-def test_the_export_config_key_loads() -> None:
-    config = TriageConfig.model_validate({"export": {"path": "docs/triage"}})
-    assert config.export == ExportConfig(path="docs/triage")
+def test_the_retired_export_config_key_is_refused_whatever_its_path() -> None:
+    """R16 (spec 2026-12-03-metadata-off-product-branch): `export:` is gone; the key loads
+    only as `null`, which an older collect dumped into every facts.json."""
     assert TriageConfig().export is None
-
-
-@pytest.mark.parametrize("bad", ["/abs/triage", "../triage", "docs/../../x", "", "docs\\..\\x"])
-def test_an_export_path_outside_the_repo_is_refused(bad: str) -> None:
-    with pytest.raises(ValidationError, match="export path"):
-        TriageConfig.model_validate({"export": {"path": bad}})
-
-
-@pytest.mark.parametrize(
-    ("given", "normal"), [("docs/triage/", "docs/triage"), ("docs/triage", "docs/triage")]
-)
-def test_the_export_path_is_normalised_once_at_load(given: str, normal: str) -> None:
-    """p4-r2: every reader uses the one normalised value."""
-    assert TriageConfig.model_validate({"export": {"path": given}}).export == ExportConfig(
-        path=normal
-    )
-
-
-@pytest.mark.parametrize("bad", ["./docs", "docs//t", "a/./b", "docs/.", "/", "docs/triage//"])
-def test_an_export_path_contained_would_refuse_is_refused_at_load(bad: str) -> None:
-    """p4-r2: refused at load, never by `contained()` on every pass."""
-    with pytest.raises(ValidationError, match="export path"):
-        TriageConfig.model_validate({"export": {"path": bad}})
+    assert TriageConfig.model_validate({"export": None}).export is None
+    for given in ({"path": "docs/triage"}, {"path": "/abs"}, {}):
+        with pytest.raises(ValidationError, match=r"fr-triage/<scope-id>"):
+            TriageConfig.model_validate({"export": given})

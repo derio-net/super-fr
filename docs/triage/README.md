@@ -3,8 +3,10 @@
 `fr triage` keeps its state in the scope's state directory: the workspace's
 `.fr/triage-state/<scope>/` (kept out of git through `info/exclude`), or
 `~/.cache/fr/triage/<scope>/` when run outside a clone; a scope with a state repo also keeps
-a durable copy on the orphan branch `refs/heads/fr-triage/<scope-id>`. Neither is reviewed, so this folder
-remains the reviewed copy for `derio-net/super-fr`: what is
+a durable copy on the orphan branch `refs/heads/fr-triage/<scope-id>`, which is the one durable
+home of a scope's state (spec 2026-12-03-metadata-off-product-branch R16). The driver no longer
+exports into this folder and opens no export pull request; this folder is a frozen copy, kept
+until the cut-over moves its files to that branch and removes it: what is
 needed to regenerate the triage pages (Backlog `backlog.html`, Issues `issues.html`, Batches
 `batches.html`, Origins, Architecture and History), and the history that cannot be
 regenerated.
@@ -51,8 +53,8 @@ else in the state directory stays out of the export, and `drive-pages.json` and 
 
 ## Which way it flows
 
-The state directory is the source; this folder is written only by an export. Do not edit a
-file here and leave it: the next export, by hand or by the driver, compares this folder with
+The state directory is the source; this folder is written only by a hand export. Do not edit a
+file here and leave it: the next export, by hand, compares this folder with
 `exported-files`, and refuses (writing nothing) when a file was changed, deleted or added
 since. Take a direct edit into the state first, then export:
 
@@ -64,7 +66,7 @@ uv run fr triage state import --from docs/triage --repo derio-net/super-fr \
 `--only` moves just the named files or directories, even over a newer state copy, and removes
 a named file this folder no longer has. To keep the state's version instead,
 `fr triage state export --to docs/triage --repo derio-net/super-fr --force`. The driver never
-forces: it shows "Triage export drifted from the repo" under Needs you now, with the commands.
+forces. An older driver showed "Triage export drifted from the repo" under Needs you now; that row is gone with the export.
 
 ## Regenerating the pages
 
@@ -90,9 +92,10 @@ finishes. The driver remembers what it did in `drive-pages.json`, for the host a
 driver alike.
 
 The state directory stays the working copy because `fr triage batch drive` writes `judgements.yaml`
-on every pass. `.fr/triage.yaml` sets `export: {path: docs/triage}`, so the driver exports
-the state as a PR once a wave finishes and merges it when green; export by hand after a
-triage session.
+on every pass. `.fr/triage.yaml` has no `export:` key now (it is refused, naming the state
+branch), so the driver exports nothing: the architecture and origins pages render from the state
+directory, and the state branch keeps the durable copy. `fr triage state export` and `import`
+still copy by hand.
 
 `derio-net--super-fr/exported-by` names the scope id that exports here. Every host's scope
 of this repo shares the directory name, so an export from another scope id (a cloud driver,

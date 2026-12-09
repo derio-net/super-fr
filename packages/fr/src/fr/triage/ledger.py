@@ -27,11 +27,13 @@ import yaml
 
 from fr.acceptance.walks import row_walked
 from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
+from fr.artifacts.view import ArtifactView
 from fr.config.space import SPACE_DIR
-from fr.triage.batch_drive import RUNS_DIR, find_run
+from fr.triage.batch_drive import find_run
 from fr.triage.batch_drive_types import GatedRow
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
+from fr.triage.runview import commit_for, triage_errors, view_of
 
 if TYPE_CHECKING:
     from fr.run.model import RunState
@@ -39,14 +41,16 @@ if TYPE_CHECKING:
 
 ARCHIVED_RUNS_DIR = KIND_DIRS["run-archived"]
 
+ARTIFACT_INPUTS = (KIND_DIRS["acceptance-fragment"],)
+"""What `run_exit` reads of the run's artifacts besides the spec and the plan: the acceptance
+fragments (folded in memory in the snapshot, spec 2026-11-04 R17), read through the view."""
+
 EXIT_INPUTS = (
-    KIND_DIRS["acceptance-fragment"],
     SPACE_DIR,
     LEGACY_CONFIG["verification"],
     LEGACY_CONFIG["workflow"],
 )
-"""What `run_exit` reads besides the spec and the run's plan: the acceptance fragments
-(folded in memory in the snapshot, spec 2026-11-04 R17), the remap and the
+"""What `run_exit` reads besides the artifacts: the remap and the
 install contract (`.fr/`, which holds the repo's own strategy and workflow manifests since
 S1 R9), and those manifests' old paths (R13). The plan
 dir (live and archived) is added per run, so the fr-ops R13 promotion reads its ops."""
@@ -84,6 +88,21 @@ class LedgerRead:
 NO_RUN = LedgerRead((), "none", False, envs=None)
 
 
+def _within(path: str, kinds: tuple[str, ...], what: str) -> str:
+    """*path* when it sits below one of *kinds*' directories (no `..`): a cursor on the
+    unreviewed fr branch names artifacts, never a configuration path the exit would then read
+    as the reviewed tier's (review p2-r2). Else a `TriageError`."""
+    from pathlib import PurePosixPath
+
+    dirs = [KIND_DIRS[k] for k in kinds]
+    if ".." in PurePosixPath(path).parts or not any(path.startswith(f"{d}/") for d in dirs):
+        raise TriageError(
+            f"the run's {what} {path!r} is outside {' and '.join(dirs)}: a cursor names "
+            "artifacts, never configuration, so it is not read"
+        )
+    return path
+
+
 def _plan_paths(state: object) -> tuple[str, ...]:
     """The run's emitted plan dir and its archived twin, as snapshot paths."""
     from fr.verification.exit import IMPLEMENTED_PLANS_REL
@@ -94,6 +113,7 @@ def _plan_paths(state: object) -> tuple[str, ...]:
     )
     if not plan:
         return ()
+    _within(plan, ("plan", "plan-archived"), "plan")
     return (plan.rstrip("/"), (IMPLEMENTED_PLANS_REL / Path(plan).name).as_posix())
 
 
@@ -101,29 +121,40 @@ Cursors = list[tuple[str, object]]
 """Every run cursor at a ref, live and archived, as `(text, parsed document)`."""
 
 
-def read_cursors(checkout: Checkout, ref: str) -> Cursors:
+def read_cursors(
+    checkout: Checkout, ref: str, *, branch: str | None = None, view: ArtifactView | None = None
+) -> Cursors:
     """Every live and archived run cursor at *ref* (gh#1399: the close-out archives a run
     before its post-merge gate passes, and the rows it gates still owe). A caller reading
-    many branches at one ref reads them once (spec 2026-11-28-tester-gate-auto-pass)."""
+    many branches at one ref reads them once (spec 2026-11-28-tester-gate-auto-pass); one
+    reading a single branch names it, and only that feature's cursors are read."""
     texts: Cursors = []
-    for runs_dir in (RUNS_DIR, ARCHIVED_RUNS_DIR):
-        for name in checkout.list_dir(ref, runs_dir):
-            if not name.endswith(".yaml"):
-                continue
-            text = checkout.show(ref, f"{runs_dir}/{name}")
-            if text is None:
-                continue
-            where = f"{runs_dir}/{name}"
-            try:
-                doc = yaml.safe_load(text)
-            except yaml.YAMLError as exc:
-                raise TriageError(f"run cursor {where} at {ref} cannot be read: {exc}") from exc
-            if not isinstance(doc, dict):
-                raise TriageError(
-                    f"run cursor {where} at {ref} cannot be read: "
-                    f"not a mapping ({type(doc).__name__})"
-                )
-            texts.append((text, doc))
+    view = view_of(checkout, view)
+    commit = commit_for(view, ref)
+    with triage_errors():
+        for kind in ("run", "run-archived"):
+            if branch is None:
+                found = {
+                    name: text
+                    for files in view.every(kind, commit=commit).values()
+                    for name, text in files.items()
+                }
+            else:
+                found = view.files(kind, branch=branch, commit=commit)
+            for name, text in found.items():
+                if not name.endswith(".yaml"):
+                    continue
+                where = f"{KIND_DIRS[kind]}/{name}"
+                try:
+                    doc = yaml.safe_load(text)
+                except yaml.YAMLError as exc:
+                    raise TriageError(f"run cursor {where} at {ref} cannot be read: {exc}") from exc
+                if not isinstance(doc, dict):
+                    raise TriageError(
+                        f"run cursor {where} at {ref} cannot be read: "
+                        f"not a mapping ({type(doc).__name__})"
+                    )
+                texts.append((text, doc))
     return texts
 
 
@@ -145,7 +176,7 @@ def _run_text(
     when given): more than one run, or a cursor recording another PR (or a `pr` that is not
     a url), raises `TriageError`, so the read is reported and nothing is planned from it."""
     if texts is None:
-        texts = read_cursors(checkout, ref)
+        texts = read_cursors(checkout, ref, branch=branch)
     if pr is not None:
         named = list({
             str(doc.get("run")): (str(doc.get("run")), text, doc)
@@ -180,6 +211,31 @@ def _run_text(
     return run, text
 
 
+def _snapshot(
+    checkout: Checkout,
+    ref: str,
+    view: ArtifactView,
+    branch: str,
+    artifacts: tuple[str, ...],
+    runbook: tuple[str, ...],
+    root: Path,
+) -> None:
+    """One directory laid out as under `repo`: the run's *artifacts* from the view, the
+    repo's configuration from where its placement keeps it (the product *ref* under `repo`,
+    the configuration branch's tip under quiet and stealth, review p2-r1), and the *runbook*
+    files from the product *ref*; the snapshot's own git repository is made last, so it holds
+    all of them. A view or space that cannot be read is a `TriageError`."""
+    from fr.config.space import config_space
+
+    with triage_errors():
+        view.snapshot(artifacts, root, branch=branch, commit=commit_for(view, ref))
+        space = config_space(checkout.path)
+        if space.ref is not None:
+            space.snapshot(root)
+    product = runbook if space.ref is not None else (*EXIT_INPUTS, *runbook)
+    checkout.snapshot_paths(ref, product, root)
+
+
 def gated_rows_at(
     checkout: Checkout,
     ref: str,
@@ -209,16 +265,20 @@ def gated_rows_at(
     if found is None:
         return NO_RUN
     run, text = found
+    view = view_of(checkout)
     try:
         state = parse_run_state(text)
         spec = run_spec(state)
+        if spec:
+            _within(spec, ("spec", "spec-archived"), "spec")
         twin = archive_twin(spec) if spec else None
-        paths = (*EXIT_INPUTS, *(p for p in (spec, twin) if p), *_plan_paths(state))
+        artifacts = (*ARTIFACT_INPUTS, *(p for p in (spec, twin) if p), *_plan_paths(state))
         if blockers:
-            paths += (*_journal_paths(state, spec), *_runbook_paths(checkout, ref))
+            artifacts += _journal_paths(state, spec)
+        runbook = _runbook_paths(checkout, ref) if blockers else ()
         with tempfile.TemporaryDirectory(prefix="fr-ledger-") as tmp:
             root = Path(tmp) / "tree"
-            checkout.snapshot_paths(ref, paths, root)
+            _snapshot(checkout, ref, view, branch, artifacts, runbook, root)
             exit_ = run_exit(root, state)
             section = spec_section_at(root, spec)
             held, unknown = _blockers(root, state, exit_) if blockers else ({}, {})
@@ -278,9 +338,16 @@ def _journal_paths(state: RunState, spec: str | None) -> tuple[str, ...]:
 def _runbook_paths(checkout: Checkout, ref: str) -> tuple[str, ...]:
     """The runbook file `.fr/ops.yaml` names at *ref* (relative to the repo root), which a plan
     op may `needs:`; none when there is no such config or it does not say."""
+    from fr.config.space import config_space
     from fr.ops.load import CONFIG_REL
 
-    text = checkout.show(ref, CONFIG_REL.as_posix())
+    with triage_errors():
+        space = config_space(checkout.path)
+        text = (
+            space.at_default(CONFIG_REL.as_posix())
+            if space.ref is not None
+            else checkout.show(ref, CONFIG_REL.as_posix())
+        )
     if text is None:
         return ()
     try:
@@ -335,6 +402,15 @@ class CloseoutRead:
     missing: tuple[int, ...] = ()
     rows: tuple[GatedRow, ...] = ()
     narrowed: tuple[str, ...] = ()
+    step_gates: tuple[tuple[int, str], ...] = ()
+    """Each missing step's gate tag, from the Test Plan (spec 2026-12-03 R7); an untagged
+    step is absent (its effective gate is the run's)."""
+    feature: str | None = None
+    """The run's spec slug: the feature a link amendment names (R7)."""
+    owed: tuple[tuple[str, str], ...] = ()
+    """The gates whose latest pass the branch's ledger root records as owed, each with its
+    tracker (`gate-passes.yaml`, R7; review p4-r9): the record a pass leaves under
+    `forge.comments: off`. Empty under `repo`."""
 
 
 def closeout_read(checkout: Checkout, ref: str, branch: str, repo: str) -> CloseoutRead:
@@ -353,6 +429,7 @@ def closeout_read(checkout: Checkout, ref: str, branch: str, repo: str) -> Close
     run, text = found
     rows = gated_rows_at(checkout, ref, branch).rows
     owner, _, name = repo.partition("/")
+    view = view_of(checkout)
     try:
         state = parse_run_state(text)
         spec = run_spec(state)
@@ -363,11 +440,16 @@ def closeout_read(checkout: Checkout, ref: str, branch: str, repo: str) -> Close
         with tempfile.TemporaryDirectory(prefix="fr-closeout-") as tmp:
             root = Path(tmp) / "tree"
             paths = (KIND_DIRS["journal"], *(p for p in (spec,) if p))
-            checkout.snapshot_paths(ref, paths, root)
+            with triage_errors():
+                view.snapshot(paths, root, branch=branch, commit=commit_for(view, ref))
             missing: tuple[int, ...] = ()
+            tags: tuple[tuple[int, str], ...] = ()
+            feature = spec_slug_of(Path(spec)) if spec else None
             journals: list[Path] = []
             if spec and (root / spec).is_file():
-                missing = tuple(s.n for s in missing_outcomes(root, root / spec))
+                owed = missing_outcomes(root, root / spec)
+                missing = tuple(s.n for s in owed)
+                tags = tuple((s.n, s.gate) for s in owed if s.gate is not None)
                 journals.append(resolve_journal_read_path(root, "spec", spec_slug_of(root / spec)))
             if plan:
                 journals.append(resolve_journal_read_path(root, "plan", Path(plan).name))
@@ -383,4 +465,28 @@ def closeout_read(checkout: Checkout, ref: str, branch: str, repo: str) -> Close
                         ]  # fmt: skip
     except (RunStateError, JournalParseError, OSError, ValueError, TestPlanHeadingError) as exc:
         raise TriageError(f"run {run} cannot be read for its close-out: {exc}") from exc
-    return CloseoutRead(run, missing, rows, tuple(dict.fromkeys(narrowed)))
+    owed_walks = _ledger_owed(view, branch)
+    return CloseoutRead(
+        run, missing, rows, tuple(dict.fromkeys(narrowed)), tags, feature, owed_walks
+    )
+
+
+def _ledger_owed(view: ArtifactView, branch: str) -> tuple[tuple[str, str], ...]:
+    """(gate, tracker) for each gate whose LATEST pass in *branch*'s feature's
+    `ledger/<fid>/gate-passes.yaml` says its walks are owed. An unreadable or invalid
+    record is a `TriageError`: never read as "every walk ran"."""
+    from fr.artifacts.paths import checked_feature_id
+    from fr.verification.gate_passes import FILE_NAME, parse
+
+    if view.placement == "repo":
+        return ()
+    with triage_errors():
+        text = view.ledger_file(FILE_NAME, feature=checked_feature_id(branch))
+    if text is None:
+        return ()
+    try:
+        passes = parse(text).passes
+    except ValueError as exc:
+        raise TriageError(f"{branch}'s {FILE_NAME} cannot be read: {exc}") from exc
+    latest = {p.gate: p for p in passes}
+    return tuple((g, p.tracker) for g, p in latest.items() if p.walks == "owed" and p.tracker)

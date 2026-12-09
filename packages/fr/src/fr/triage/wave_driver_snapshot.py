@@ -34,6 +34,7 @@ from fr.triage.batch import (
     pr_open_queue,
     recorded_branch,
 )
+from fr.triage.batch_closeout import UNREAD_CLONE, UNREAD_PLACEMENT
 from fr.triage.batch_drive import (
     STALE_CLOSEOUT,
     GateLedger,
@@ -156,6 +157,11 @@ class SnapshotMixin(DriverState):
         archives: dict[str, tuple[LivePr, ...]] = {}
         due: list[Batch] = []
         stale: list[Batch] = []  # recorded close-outs old enough to ask the runner about
+        retry: set[str] = set()  # R9: quiet holds whose inputs on fr changed since (p8-r5)
+        # p2-r3: a repo only a queue request names is read too (`queue add` takes any)
+        qrepos = reader_repos(repos, judgements.queue_requests, scope_id(self.scope),
+                              facts.repos)  # fmt: skip
+        placements = self._placements(qrepos, {*unread, *carried})
         try:
             for e in queue:
                 repo = repos[e.batch.id]
@@ -209,23 +215,32 @@ class SnapshotMixin(DriverState):
                     continue
                 mine = b.id in ids
                 event = closeout_of(b, judgements.closeouts)  # a closed collected PR: owed
+                place = placements.get(repos[b.id], "repo")
+                # R8: no PR, no session; unread settings are no `repo` (p8-r4); an unread
+                # clone goes the gh#991 way: every read of it fails, so nothing is planned
+                quiet = place != "repo" and not place.startswith(UNREAD_CLONE)
                 if event is None:
                     repo = repos[b.id]
                     pr = batch_pr(b, facts)
+                    if place.startswith(UNREAD_PLACEMENT):  # nothing else is read: a Need
+                        if mine:
+                            when = parse_aware(pr.merged_at if pr else None)
+                            merged_at[b.id] = when or self._first_seen.setdefault(b.id, now)
+                        continue
                     merge = (
                         str(self.client(facts, repo).pr_view(repo, pr.number).get("merge_commit")
                             or "")
                         if pr is not None
                         else ""
                     )  # fmt: skip
-                    gone = self._archived(repo, merge)
+                    gone = self._archived(repo, merge, recorded_branch(b) if quiet else None)
                     if gone is None:  # plan mode, an unreadable clone (gh#991)
                         unverified.add(b.id)
                         continue
                     if gone:
                         archived.add(b.id)
                         continue
-                    hand = self._hand_closeout(facts, repo, b)
+                    hand = None if quiet else self._hand_closeout(facts, repo, b)
                     if hand is not None and (mine or hand.state == "MERGED"):
                         adopted[b.id] = hand
                         continue
@@ -241,7 +256,11 @@ class SnapshotMixin(DriverState):
                         released.add(b.id)
                     if closeout_due(released=b.id in released, merged_at=merged_at[b.id], now=now,
                                     queued=b.id in queued.get(repo, frozenset())):  # fmt: skip
-                        due.append(b)
+                        if quiet:  # in process: no runner item, no collected wait
+                            if self._quiet_inputs_moved(repo, b):
+                                retry.add(b.id)
+                        else:
+                            due.append(b)
                     continue
                 if event.archived is not None or not mine:
                     continue  # its archive PR was merged by the driver: finished
@@ -254,9 +273,6 @@ class SnapshotMixin(DriverState):
                 if now - event.at >= STALE_CLOSEOUT:  # is its tab still live? (gh#1025)
                     stale.append(b)
             self._queue_needs, self._queue_live = {}, live
-            # p2-r3: a repo only a queue request names is read too (`queue add` takes any)
-            qrepos = reader_repos(repos, judgements.queue_requests, scope_id(self.scope),
-                                  facts.repos)  # fmt: skip
             queue_reads = self._wave_queue_reads(facts, judgements, qrepos, {*unread, *carried})
             queue_reads["queue_housekeeping"] = self._housekeeping_reads(
                 facts, judgements, qrepos, {*unread, *carried}
@@ -276,15 +292,10 @@ class SnapshotMixin(DriverState):
         # A carried repo's issues and claim comments are current (its probes answered
         # unchanged), so its owed claims are planned like any read repo's (p2-r6).
         claim_plan = self._claim_plan(facts, judgements, repos, unread, now)
-        export_path, export_refused = self._export_config(facts)
-        export_path = {r: p for r, p in export_path.items() if r not in carried}
-        export_prs, export_orphans = self._export_reads(
-            facts, judgements, repos, done_waves, export_path
-        )
         open_markers = {c.repo for c in judgements.closeouts if not (c.merged or c.closed)}
         default_branch = {
             r: self._default_branch(r)
-            for r in {*export_path, *archives, *(open_markers - unread.keys() - carried)}
+            for r in {*archives, *(open_markers - unread.keys() - carried)}
         }
         closing_sessions = self.yes and not self.keep_sessions
         sessions = frozenset[str]()
@@ -339,15 +350,10 @@ class SnapshotMixin(DriverState):
             archived=frozenset(archived),
             adopted=adopted,
             foreign={b.id: found for b in chosen if (found := tuple(foreign_batch_prs(b, facts)))},
-            export_path=export_path,
-            exports=tuple(judgements.exports),
-            export_prs=export_prs,
-            export_orphans=export_orphans,
             scope_id=scope_id(self.scope),
             default_branch=default_branch,
             unverified=frozenset(unverified),
             finished=done_waves,
-            export_refused=export_refused,
             awaiting=frozenset(b.id for b in judgements.batches if batch_awaits_live(b, facts)),
             rejected=rejected_by_batch(judgements.batches, facts),
             refused={b.id: why for b in chosen if (why := self.adapter.refusal(b)) is not None},
@@ -360,7 +366,8 @@ class SnapshotMixin(DriverState):
             )
             if self.adapter.kind == "host"
             else frozenset(),
-            placements=self._placements(qrepos, {*unread, *carried}),
+            placements=placements,
+            closeout_retry=frozenset(retry),
             **queue_reads,
             **claim_plan,
         )

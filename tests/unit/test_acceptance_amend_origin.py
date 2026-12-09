@@ -153,18 +153,23 @@ def test_quiet_an_own_merged_rows_origin_is_refused(quiet: Product) -> None:
 
 def test_quiet_set_status_on_an_own_merged_row_writes_an_amendment(quiet: Product) -> None:
     """The same hole in `set-status` (pre-existing): a merged row changes only by
-    amendment (R16), so the row's definition is left as merged and `check` is clean."""
+    amendment (R16), so the row's definition is left as merged and `check` is clean. Once
+    the feature has merged its own root is frozen even for its own branch (R6, R8a, review
+    p8-r3): the amendment goes to its ledger root, and the merged fragment is untouched."""
     import yaml
     from fr.acceptance.amend import branch_refusals
 
     frag = _own_merged(quiet)
+    before = frag.read_text()
     res = _quiet_fr(
         quiet, "acceptance", "set-status", "--id", ROW, "--status", "unwired",
         "--notes", "its test landed after the merge", "--feature", "a",
     )  # fmt: skip
     assert res.exit_code == 0, res.output
-    data = yaml.safe_load(frag.read_text())
-    assert next(r for r in data["rows"] if r["id"] == ROW)["status"] == "not-implemented"
+    assert frag.read_text() == before
+    ledger = quiet.space.root / "ledger/feat__a" / KIND_DIRS["acceptance-fragment"] / "a.yaml"
+    data = yaml.safe_load(ledger.read_text())
+    assert not data.get("rows")
     assert [(a["row"], a["op"]) for a in data["amendments"]] == [(ROW, "set-status")]
     clear_fold_cache()
     assert branch_refusals(quiet.root, fetch=False).errors == []

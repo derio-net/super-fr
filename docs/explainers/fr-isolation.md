@@ -15,7 +15,7 @@ covers:
   - plugins/super-fr/hooks/fr-isolation-guard.sh
   - packages/fr/src/fr/isolation/**
   - packages/fr/src/fr/config/**
-reviewed: '2026-11-30 still true; the merge check no longer reads a merge of the base as the branch''s own work (#1711), a detail the page does not describe; 2026-12-02 still true; the gc sweep''s workspace status reads (merged-and-clean check, reap hazard, preserve listing) pass --no-optional-locks so they take no workspace index lock, no reader-visible change (test-flakes R1); 2026-12-01 still true; `up --acts-for` lets a gate stage workspace use its feature''s artifacts under quiet or stealth (gate-blockers-shared R13), which the DevOps and tester pages describe; 2026-11-28 the transition to the new configuration homes ends in fr 9.2, when old paths and per-kind variables are refused, the old settings copy is retired, and `fr settings sync` exits 2 (S1 follow-ups R1-R8); 2026-11-28 still true; under stealth a configuration-change PR follows the tracking file''s own git.pr, which the page does not name (alacarte R8); 2026-11-27 still true; gc moved to a GcSweeper collaborator (#1521), no reader-visible change; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-25 gc keeps a workspace whose run has a running or unreadable step, and says why (batch-merge-readiness R9); 2026-11-25 adds where repo configuration lives under each placement (`.fr/`, `fr-config`, `<branch>-config`), `.fr/isolation-allow`, `fr settings sync`, the protection rule for executable configuration and the two new write targets (S1 R1-R13); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-19 the edit gate reads its payload with a resolved, isolated parser and refuses without one (batch hook-hardening). 2026-11-17 still true; scaffold asks git check-ignore through fr.git.is_ignored (batch-acceptance-edits). 2026-11-16 up refuses a branch whose slug another workspace holds; a resume keeps the recorded mode; scaffold names secrets after the repo'
+reviewed: 2026-12-08 adds what the commands of a CI job read on a detached checkout with no worktree, and `fr spec show` (metadata-off-product-branch R20, R24); 2026-12-08 metadata-off-product-branch phase 2 review, still true, ConfigSpace.snapshot is an internal read of the configuration branch for the driver's exit; 2026-12-02 still true; the gc sweep's workspace status reads (merged-and-clean check, reap hazard, preserve listing) pass --no-optional-locks so they take no workspace index lock, no reader-visible change (test-flakes R1); 2026-12-01 still true; `up --acts-for` lets a gate stage workspace use its feature's artifacts under quiet or stealth (gate-blockers-shared R13), which the DevOps and tester pages describe; 2026-11-30 still true; the merge check no longer reads a merge of the base as the branch's own work (#1711), a detail the page does not describe; 2026-11-28 the transition to the new configuration homes ends in fr 9.2, when old paths and per-kind variables are refused, the old settings copy is retired, and `fr settings sync` exits 2 (S1 follow-ups R1-R8); 2026-11-28 still true; under stealth a configuration-change PR follows the tracking file's own git.pr, which the page does not name (alacarte R8); 2026-11-27 still true; gc moved to a GcSweeper collaborator (#1521), no reader-visible change; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-27 still true, isolation/local.py split into modules (#1517), no reader-visible change; 2026-11-25 gc keeps a workspace whose run has a running or unreadable step, and says why (batch-merge-readiness R9); 2026-11-25 adds where repo configuration lives under each placement (`.fr/`, `fr-config`, `<branch>-config`), `.fr/isolation-allow`, `fr settings sync`, the protection rule for executable configuration and the two new write targets (S1 R1-R13); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-19 the edit gate reads its payload with a resolved, isolated parser and refuses without one (batch hook-hardening). 2026-11-17 still true; scaffold asks git check-ignore through fr.git.is_ignored (batch-acceptance-edits). 2026-11-16 up refuses a branch whose slug another workspace holds; a resume keeps the recorded mode; scaffold names secrets after the repo
 ---
 
 ## What are the two boundaries and the bridge?
@@ -270,6 +270,21 @@ strategies and profile declarations do not lock you out. fr uses the shipped sha
 strategy instead, and reads the profiles without their secrets and service blocks. When fr
 does run a guarded program, it runs it from the fetched tip of the configuration branch,
 never from your local checkout.
+
+
+## What does a CI job read when it has no worktree?
+
+A forge's checkout action leaves a detached checkout and an empty home folder. No `fr`
+worktree exists there, and fr does not make one. The commands a CI job runs, such as
+`fr validate artifacts`, `fr acceptance check` and `fr debt`, read the fetched
+`origin/fr` branch through git instead. They copy what they need to a temporary folder
+that is removed when the command ends. The check that stale artifacts get migrated runs
+first, as in any other command, and finds nothing of this checkout's own to migrate there. If the branch is not fetched, the command stops and
+names the fetch to run, `git fetch origin fr`. It never answers as if no artifact existed.
+
+To find a spec by its name under any placement, run `fr spec show <slug>`. It prints the
+absolute path of the file and its link on the forge. A spec written in your workspace and not
+pushed yet is found too, and has no link until it is pushed.
 
 ## Which three shipped bugs shaped the design?
 

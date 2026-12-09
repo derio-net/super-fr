@@ -169,7 +169,14 @@ def test_a_passed_gate_records_outcomes_and_its_pr_closes_its_rows_issues_not_a_
     rows = (GatedRow("r", "tester", True, (f"{REPO}#7", f"{REPO}#8")),)
     _reads(monkeypatch, {"feat/batch-b1": CloseoutRead("r1", (1,), rows, (f"{REPO}#8",))})
     _label_merged(_landed(world, tmp_path, "b1"), 101, ["gate:tester-passed"])
-    world.comments[101] = [{"body": "<!-- fr:gate-pass tester -->\npassed", "id": 55}]
+    world.comments[101] = [
+        {
+            "body": "<!-- fr:gate-pass tester -->\npassed",
+            "id": 55,
+            "author": "operator",
+            "association": "OWNER",
+        }
+    ]
 
     code, out = _closeout(tmp_path, "--yes")
 

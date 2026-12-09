@@ -18,7 +18,7 @@ whose script ran before the latest release. Its `fr` can then be older than the 
 (the 2026-10-08 live walk measured this, derio-net/super-fr#1098). So check `fr --version` first.
 
 fr relies on the script for four things, and on the repo for two more (spec
-`docs/superpowers/implemented/specs/2026-10-07-cloud-triage-design.md`, R19-R23, §H).
+`2026-10-07-cloud-triage`, R19-R23, §H).
 
 | Prerequisite | Why | Fixed by |
 |---|---|---|

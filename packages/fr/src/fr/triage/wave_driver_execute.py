@@ -11,12 +11,12 @@ import json
 from collections.abc import Callable
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
-from pathlib import PurePosixPath
 from typing import Any
 
 from rich.markup import escape
 
 from fr.artifacts.atomic import write_text_atomic
+from fr.artifacts.paths import REPO
 from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS
 from fr.labels import APPROVED_FR, FR_AWAITING_LIVE
@@ -25,7 +25,6 @@ from fr.triage.approval import ensure_approval_label, facts_without_label, settl
 from fr.triage.batch import batch_item_id, batch_pr, batch_repo, last_dispatch, pr_open_queue
 from fr.triage.batch_dispatch import LIVE_STAGES, TRIAGE_CONFIG_PATH, dispatch_batch
 from fr.triage.batch_drive import (
-    EXPORT_KINDS,
     Snapshot,
     Summary,
     action_line,
@@ -71,8 +70,8 @@ _GATE_WRITE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedF
 planned again next pass, never fatal to the pass."""
 
 _LIVE_READ_ACTIONS = frozenset(
-    {"closeout", "archive-conflict", "adopt", "settle", "post-merge", "closeout-adopt"}
-)
+    {"closeout", "closeout-fr", "archive-conflict", "adopt", "settle", "post-merge"}
+) | {"closeout-adopt"}
 
 
 class ExecuteMixin(DriverState):
@@ -140,6 +139,7 @@ class ExecuteMixin(DriverState):
         live for the carried ones; an essential-only one dispatches nothing and leaves
         the board as it was."""
         self._pass_started = self.ports.now()  # the restart spares what this pass starts (R1)
+        self._views.clear()  # a view resolves its ref once: one pass, one read of it
         paced = self._pass_plan()
         if paced is not None and not paced.collects:
             return self._quiet_pass(paced)
@@ -148,7 +148,12 @@ class ExecuteMixin(DriverState):
         collected_carried: list[frozenset[str]] = []
         reader: CursorReader = self.cursor_at
         if paced is None:
-            ignored = self.ports.recollect(self.scope, self.target, cursor_at=reader) or {}
+            ignored = (
+                self.ports.recollect(
+                    self.scope, self.target, cursor_at=reader, anchor_views=self.view_of_repo
+                )
+                or {}
+            )
         else:
             pacer = self.pacer
             assert pacer is not None
@@ -159,7 +164,7 @@ class ExecuteMixin(DriverState):
 
             ignored = self.ports.recollect(
                 self.scope, self.target, only=paced.only, after_write=after_write,
-                cursor_at=reader,
+                cursor_at=reader, anchor_views=self.view_of_repo,
             ) or {}  # fmt: skip
         for repo, keys in sorted(ignored.items()):
             self._report_once(
@@ -199,10 +204,8 @@ class ExecuteMixin(DriverState):
         self._clone_unread = {}
         self._restart = {}
         self._conflicts = {}
-        self._export_refusals = 0
         self._cap_refused = False
         self._plan_occupants = frozenset()
-        self._export_failures = 0
         self._held_now, self._claim_done = {}, SyncResult()
         self.failed_write = False
         if self.yes and self._queue_resume(facts, judgements, carried):  # R24
@@ -296,11 +299,10 @@ class ExecuteMixin(DriverState):
                 if not self.yes:
                     self.ports.say(action_line(action))
                     continue
-                refused = self._export_refusals
                 outcome, did, in_flight = self._act(action, facts, in_flight)
                 acted = acted or did
-                if self._export_refusals > refused or self._cap_refused:  # refused before
-                    action = replace(action, kind="warn")  # any write: a warning
+                if self._cap_refused:  # refused before any write: a warning
+                    action = replace(action, kind="warn")
                 self._cap_refused = False
                 if (
                     outcome
@@ -320,12 +322,6 @@ class ExecuteMixin(DriverState):
             summary = settle(plan.summary, held=self._held)
             if self._left_out:  # not done, only unread: the drive keeps waiting for them
                 summary = replace(summary, pending=summary.pending + len(self._left_out))
-            if self._export_refusals:  # still owed, but only the operator can move it
-                summary = replace(
-                    summary,
-                    closing=summary.closing - self._export_refusals,
-                    blocked=summary.blocked + self._export_refusals,
-                )
             self.ports.emit("pass", summary_line(summary))
         finally:
             if self.yes:
@@ -341,8 +337,6 @@ class ExecuteMixin(DriverState):
         else:
             self.ports.say("nothing done; re-run with --yes to act")
         stuck = [a.batch for a in plan.actions if a.kind == "blocked"]
-        stuck += [f"export wave {a.wave} {a.batch}" for a in plan.actions
-                  if a.wave is not None and a.kind == "warn"]  # fmt: skip
         return acted, summary, stuck
 
     def _pass_plan(self) -> PassPlan | None:
@@ -609,20 +603,13 @@ class ExecuteMixin(DriverState):
         """Execute *action*; its outcome line, whether it acted, and the in-flight count."""
         if action.kind == "dedupe":  # names no batch: a report, never a forge write (sr-1)
             return action.detail, False, in_flight
-        if action.kind == "export-conflict":
-            return self._export_conflict(action), False, in_flight  # no session owns it
-        if action.kind in EXPORT_KINDS:
-            refusals, failures = self._export_refusals, self._export_failures
-            line = self._export_act(action, facts)
-            did = (self._export_refusals, self._export_failures) == (refusals, failures)
-            return line, did, in_flight  # a refusal or a failed write did nothing
         if action.kind == "warn" and action.red:  # a failing batch PR: recover it (§C)
             if action.batch in self._held_now:
                 return "", False, in_flight  # another scope holds it (R6)
             line, did = self._recover(action, facts)
             return line, did, in_flight
         if action.kind in ("warn", "foreign"):
-            if action.head:  # an export's warn names no head: it is said every pass
+            if action.head:  # a warn with no head is said every pass
                 self.warned.add(action.head)
             return action.detail, False, in_flight
         if action.kind in ("blocked", "held", "ledger-unread", "closeout-held", "closeout-stuck",
@@ -688,6 +675,8 @@ class ExecuteMixin(DriverState):
         if action.kind == "closeout-handback":
             line, did = self._closeout_hand_back(action, facts, judgements, repo)
             return line, did, in_flight
+        if action.kind == "closeout-fr":  # R8, R9: in process, one write to the placement branch
+            return (*self._close_out_fr(action, facts, judgements, batch, repo), in_flight)
         if action.kind == "closeout" and action.items:
             outcome, did = self._collected_close_out(action, facts, judgements, repo)
             return outcome, did, in_flight
@@ -857,21 +846,36 @@ class ExecuteMixin(DriverState):
             if runner is None or not callable(getattr(runner, "rehome", None)):
                 continue
             pr = batch_pr(batch, facts)
-            paths = drift.cursor_paths(pr.files) if pr is not None and pr.state == "OPEN" else []
-            if pr is None or not paths:
-                continue  # no cursor on the branch yet
+            if pr is None or pr.state != "OPEN":
+                continue  # no PR to read the run of yet
             # The batch's own launch values only: a re-home keeps the recorded session's
             # repo and branch, and drift must not refuse a batch whose launch defaults
             # the repo no longer resolves (the dispatch already happened).
             item = self.ports.probe(repo, batch, batch.launch)
-            try:  # every cursor the PR carries: only the branch's own is the batch's (p6-r3)
-                client = self.client(facts, repo)
-                ref = pr.head_oid or pr.head_ref
-                texts = {p: client.read_file_at_ref(repo, p, ref) for p in paths}
-                path = drift.pick_cursor(texts, last.branch)
+            try:
+                view = self.view_of_repo(repo)
+            except TriageError as exc:
+                self._report_once(
+                    f"drift\0{batch.id}\0view\0{exc}",
+                    f"batch {batch.id}: its run cursor could not be read ({exc}); version "
+                    "drift is checked again next pass",
+                )
+                continue
+            if view is None:
+                self._report_once(
+                    f"drift\0{batch.id}\0clone",
+                    f"batch {batch.id}: no clone of {repo} to read its run cursor from; "
+                    "version drift is not checked for it",
+                )
+                continue
+            try:  # the feature's own cursor, by the PR's head branch (R4)
+                commit = (pr.head_oid or pr.head_ref) if view.placement == REPO else None
+                files = view.files("run", branch=last.branch, commit=commit)  # one read
+                found = len(drift.branch_cursors(view, last.branch, commit, files))
+                got = drift.cursor_for(view, last.branch, commit, files)
                 status = (
                     runner.session_statuses([item]).get(item.id, "unknown")
-                    if path is not None and self.ports.session_supports(runner, "inspector")
+                    if got is not None and self.ports.session_supports(runner, "inspector")
                     else "unknown"
                 )
             except Exception as exc:  # noqa: BLE001 - retried next pass, never the drive's end
@@ -881,21 +885,23 @@ class ExecuteMixin(DriverState):
                     "drift is checked again next pass",
                 )
                 continue
-            if path is None:
-                found = sum(drift.cursor_branch(t) == last.branch for t in texts.values())
+            if got is None:
+                total = len(files)
+                if not total:
+                    continue  # no cursor on the branch yet
                 self._report_once(
                     f"drift\0{batch.id}\0cursor\0{found}",
                     f"batch {batch.id}: its PR carries "
                     + ("no run cursor" if not found else f"{found} run cursors")
-                    + f" of branch {last.branch} among {len(texts)}; version drift is not "
+                    + f" of branch {last.branch} among {total}; version drift is not "
                     "checked for it",
                 )
                 continue
-            run, version = drift.read_cursor(texts[path])
+            run, version = got
             runs.append(
                 drift.RunVersion(
                     batch=batch.id, item=item.id, branch=last.branch,
-                    run=run or PurePosixPath(path).stem, fr_version=version, status=status,
+                    run=run, fr_version=version, status=status,
                 )
             )  # fmt: skip
             runners[item.id] = (runner, item)

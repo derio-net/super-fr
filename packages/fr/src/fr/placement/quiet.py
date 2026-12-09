@@ -226,6 +226,43 @@ def _read(root: Path) -> Switch | None:
     return result
 
 
+def unfetched_configuration(root: Path) -> SettingsError | None:
+    """The refusal for a checkout whose `origin/fr` holds feature or ledger roots while
+    neither switch is readable, or None. A repo made after fr 9.2 names quiet only on
+    `origin/fr-config`; a checkout that did not fetch it would read as `repo` and every
+    CI reader would find nothing (spec 2026-12-03-metadata-off-product-branch R24, review
+    p7-r3). Only READERS (`paths.read_space`) ask: a placement move that has copied the
+    artifacts but not yet switched leaves the same state, which `read_switch` must keep
+    reading as `repo`. A reader cannot tell the two apart without the remote, so the
+    refusal names both."""
+    common = paths._common_dir(Path(root))
+    if common is None:
+        return None
+    fr_sha = _ref_sha(common, paths.MEMORY_REF)
+    if fr_sha is None or _ref_sha(common, paths.SWITCH_REF) is not None:
+        return None
+    if switch_texts(Path(root))[1] is not None:
+        return None
+    listed = _git(root, "ls-tree", "--name-only", "-z", fr_sha)
+    if listed.returncode != 0:  # unread is never "holds no artifacts" (l-errors-r11)
+        why = " ".join((listed.stderr or "").split()) or f"exit {listed.returncode}"
+        return SettingsError(
+            f"placement quiet: cannot tell whether origin/fr ({fr_sha[:12]}) holds fr's "
+            f"artifacts: `git ls-tree` failed ({why}); fr will not read this repository as "
+            "if its artifacts were in the product branches (R3, R24)"
+        )
+    names = {n for n in listed.stdout.split("\0") if n}
+    if not names & {paths.FEATURES_DIR, paths.LEDGER_DIR}:
+        return None
+    return SettingsError(
+        f"placement quiet: origin/fr holds fr's artifacts but the switch that says so, "
+        f"{_SOURCE}, is not here: origin/{CONFIG_BRANCH} was not fetched. Fetch it "
+        f"(`git fetch origin {CONFIG_BRANCH}`) and run the command again; fr will not read "
+        "this repository as if its artifacts were in the product branches (R24). (If a "
+        "`fr placement` move to quiet stopped before it switched, finish or undo that move.)"
+    )
+
+
 _HISTORY_LIMIT: Final = 500
 """How far back fr-config's first-parent history is searched for the legacy copy's bytes."""
 
@@ -517,18 +554,36 @@ def names_placement(text: str) -> bool:
     return bool(_live_placement_lines(text))
 
 
-def is_switch_branch(root: Path) -> bool:
-    """`origin/fr` (as last fetched) is fr's memory branch: its root `settings.yaml`
-    (the legacy switch, R6) names a placement. False when it is absent or is some other
-    branch named `fr`."""
+def fr_branch_problem(root: Path) -> str | None:
+    """Why `origin/fr` (as last fetched) is not fr's own branch, or None (spec
+    2026-12-03-metadata-off-product-branch R15): fr's branch is an orphan beside the
+    product whose top-level names lie within `features`, `ledger` and `settings.yaml`,
+    and a root `settings.yaml` there names a placement (the single-commit switch branch of
+    before 9.2). None when `origin/fr` is absent: there is nothing to refuse."""
     from fr.settings.load import show_at_commit
 
     common = paths._common_dir(Path(root))
     sha = _ref_sha(common, paths.MEMORY_REF) if common is not None else None
     if sha is None:
-        return False
-    text = show_at_commit(Path(root), sha, paths.LEGACY_SWITCH_SETTINGS)
-    return text is not None and names_placement(text)
+        return None
+    listed = _git(root, "ls-tree", "--name-only", "-z", sha)
+    if listed.returncode != 0:
+        return f"its tree cannot be read ({listed.stderr.strip()})"
+    allowed = {paths.FEATURES_DIR, paths.LEDGER_DIR, paths.LEGACY_SWITCH_SETTINGS}
+    names = [n for n in listed.stdout.split("\0") if n]
+    if bad := sorted(n for n in names if n not in allowed):
+        return f"its root holds {bad[0]!r}, which fr's branch never does"
+    if paths.LEGACY_SWITCH_SETTINGS in names:
+        text = show_at_commit(Path(root), sha, paths.LEGACY_SWITCH_SETTINGS)
+        if text is None or not names_placement(text):
+            return f"its root {paths.LEGACY_SWITCH_SETTINGS} names no placement"
+    others = product_refs(root)
+    if others:
+        total = _git(root, "rev-list", "--count", sha).stdout.strip()
+        own = _git(root, "rev-list", "--count", sha, "--not", *others).stdout.strip()
+        if total != own:
+            return "it shares history with the product's branches, where it must be an orphan"
+    return None
 
 
 def switch_spelling_problem(
@@ -569,22 +624,6 @@ def read_switch(root: Path) -> Any:
 def switch(root: Path) -> Switch | None:
     """`read_switch` with the raw mapping and the commit, for the settings loader."""
     return _read(Path(root))
-
-
-def refuse_under_quiet(root: Path, command: str, why: str) -> None:
-    """Refuse *command* BEFORE it writes anything when the repo is quiet (review p3-r1):
-    a writer that cannot yet put its files on the `fr` branch must not leave them in the
-    product checkout, where a plain `git add -A` carries them to the feature branch.
-    Reads the switch alone (no fr worktree is created to refuse); a stealth workspace
-    refuses the same way (R24: no fr file reaches the target)."""
-    from fr.artifacts.paths import outside_repo
-
-    placement = outside_repo(Path(root))
-    if placement is not None:
-        raise SettingsError(
-            f"`{command}` is not available under placement {placement} yet: {why}. Nothing "
-            "was written (R23, R24: no fr file reaches a product branch)"
-        )
 
 
 def worktree_path(root: Path) -> Path:
@@ -1041,12 +1080,12 @@ def run_plan_slugs(feature_root: Path, branch: str) -> set[str]:
 def read_run_plan_slugs(feature_root: Path, branch: str) -> tuple[set[str], list[str]]:
     """`run_plan_slugs`, and each cursor that could not be read, with why (lens
     l-errors-r3: named in the refusal, never read as "no slug")."""
-    from fr.run.model import IMPLEMENTED_RUNS_REL, RUNS_REL, RunStateError, parse_run_state
+    from fr.run.model import RunStateError, parse_run_state
 
     slugs: set[str] = set()
     unreadable: list[str] = []
-    for rel in (RUNS_REL, IMPLEMENTED_RUNS_REL):
-        directory = feature_root / rel
+    for kind in ("run", "run-archived"):
+        directory = paths.below(feature_root, kind)  # a feature root by construction
         for path in sorted(directory.glob("*.yaml")) if directory.is_dir() else ():
             try:
                 state = parse_run_state(path.read_text())

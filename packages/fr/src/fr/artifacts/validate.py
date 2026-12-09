@@ -41,7 +41,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from fr.artifacts.paths import KIND_DIRS, kind_dir, space_for
+from fr.artifacts.paths import KIND_DIRS, below, feature_roots, kind_dir, read_space
 from fr.artifacts.registry import (
     ARTIFACT_KINDS,
     ArtifactKind,
@@ -126,12 +126,12 @@ class Migratable:
     def _run(self) -> dict[Path, str]:
         if self._refused is not None:
             return self._refused
-        from fr.artifacts.paths import artifact_root
+        from fr.artifacts.paths import feature_root, read_space
         from fr.artifacts.runner import run_migrations
 
         refused: dict[Path, str] = {}
         try:
-            self._root = artifact_root(self.repo_root)
+            self._root = feature_root(read_space(self.repo_root))
             with tempfile.TemporaryDirectory(prefix="fr-validate-migratable-") as tmp:
                 copy = Path(tmp) / "tree"
                 shutil.copytree(
@@ -247,7 +247,17 @@ def _records_dir_issues(repo_root: Path) -> list[ValidationIssue]:
     from fr.record.pr_body import PR_BODY_NAME
 
     out: list[ValidationIssue] = []
-    for home in sorted(kind_dir("run", space_for(repo_root)).glob(f"*{RECORDS_SUFFIX}")):
+    space = read_space(repo_root)
+    # a feature-less space (CI's artifact branch, no worktree) holds every feature's runs
+    roots = list(feature_roots(space)) if space.feature is None else [space.root]
+    homes = [
+        h
+        for r in roots
+        for h in (below(r, "run") if space.feature is None else kind_dir("run", space)).glob(
+            f"*{RECORDS_SUFFIX}"
+        )
+    ]
+    for home in sorted(homes):
         if not home.is_dir():
             continue
         for path in sorted(home.iterdir()):

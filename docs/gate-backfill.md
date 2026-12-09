@@ -6,7 +6,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/gatebackfill/**
   - packages/fr/src/fr/commands/gate_cmd.py
-reviewed: 2026-12-05 still true after batch gate-truth-2 (fr gate pass run lookup and refusals; no step this page describes moved); 2026-12-01 still true after gate-blockers-shared, only a docstring of gate_cmd.py changed; 2026-11-30 a gate in the plan file, the markers and the printed pass command may be an instance (`devops@prod`), and the printed command for an environment's instance never carries `--no-run-evidence` (tester-gate-walker R5, R6a); 2026-11-28 still true; `fr gate pass` now also refuses while a step or row the gate owns is open for the resolved run, for both gates (ops-gate-truth R11); the backfill commands are unchanged; 2026-11-25 the profile declarations are `.fr/profiles.yaml` (S1 R9); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-17 a tracker close reports every error kind and never raises (batch triage-intake)
+reviewed: 2026-12-08 metadata-off-product-branch phase 3, where artifacts live on the fr branch the backfill reads every feature's specs, plans, journals and runs through the artifact view, and says so in one sentence; 2026-12-05 still true after batch gate-truth-2 (fr gate pass run lookup and refusals; no step this page describes moved); 2026-12-01 still true after gate-blockers-shared, only a docstring of gate_cmd.py changed; 2026-11-30 a gate in the plan file, the markers and the printed pass command may be an instance (`devops@prod`), and the printed command for an environment's instance never carries `--no-run-evidence` (tester-gate-walker R5, R6a); 2026-11-28 still true; `fr gate pass` now also refuses while a step or row the gate owns is open for the resolved run, for both gates (ops-gate-truth R11); the backfill commands are unchanged; 2026-11-25 the profile declarations are `.fr/profiles.yaml` (S1 R9); 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-17 a tracker close reports every error kind and never raises (batch triage-intake)
 ---
 
 # `fr gate backfill` — bring old owed work into the gate lanes
@@ -16,7 +16,9 @@ some examples: a row that still waits for a live walk, and a manual phase that n
 Others are an owed Test Plan step, and an issue closed with its ask unmet. `fr gate backfill` finds them, and finds the
 PR that delivered each one. It puts them where the gate ledger and the triage board look: a
 `gate:<g>` label on the merged PR and one `fr:owed` tracker issue. It runs per repo, from that
-repo's checkout.
+repo's checkout. A repo can keep its artifacts on the `fr` branch (the quiet or stealth
+placement). Then it reads the specs, plans, journals and runs of every feature there, not
+only those of this checkout.
 
 ## The flow
 

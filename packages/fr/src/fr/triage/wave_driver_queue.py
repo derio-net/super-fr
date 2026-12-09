@@ -34,7 +34,6 @@ from fr.triage.batch_drive import (
     closeout_event,
     closeout_item_id,
     collected_used,
-    find_run,
     housekeeping_branch,
 )
 from fr.triage.batch_drive_types import Action, LivePr
@@ -90,8 +89,8 @@ from fr.triage.queue_handback import handback_onto
 from fr.triage.queue_trial import trial_port
 from fr.triage.scope_config import scope_id
 from fr.triage.wave_driver_execute import _GATE_WRITE_FAILURES
-from fr.triage.wave_driver_items import _closeout_item, _collected_item, _cursors
-from fr.triage.wave_driver_landed import LandedImportMixin
+from fr.triage.wave_driver_items import _batch_run, _closeout_item, _collected_item, _run_found
+from fr.triage.wave_driver_ports import DriverState
 from fr.triage.wave_driver_reach import DefaultBranchUnknown, ForgeReadError, _fresh_config
 from fr.triage.wave_driver_snapshot import _find, _replace
 from fr.triage.wave_queue import (
@@ -104,7 +103,7 @@ from fr.triage.wave_queue import (
 )
 
 
-class QueueMixin(LandedImportMixin):
+class QueueMixin(DriverState):
     """The wave merge queue section of `WaveDriver`, and the close-outs it ends in."""
 
     def _queue_executor(self, facts: Facts, repo: str) -> QueueExecutor | None:
@@ -186,7 +185,7 @@ class QueueMixin(LandedImportMixin):
 
     def _queue_entry(self, facts: Facts, key: str, repo: str = "") -> EntryInput | None:
         """Entry *key* as it is built now: its batch's PR, or another entry's (R32: a
-        close-out, archive, export or housekeeping PR, named `<kind>#<pr>`), at the head
+        close-out, archive or housekeeping PR, named `<kind>#<pr>`), at the head
         this pass read."""
         live = self._queue_live.get(key)
         if live is None:
@@ -194,7 +193,7 @@ class QueueMixin(LandedImportMixin):
         batch = self._queue_batch(key)
         if batch is None:
             kind, _, _ = key.partition("#")
-            if kind not in ("closeout", "archive", "export", "housekeeping", "operator"):
+            if kind not in ("closeout", "archive", "housekeeping", "operator"):
                 return None
             try:
                 client = self.client(facts, repo)
@@ -293,7 +292,6 @@ class QueueMixin(LandedImportMixin):
                 clear_stop(self.target, archive_stop_key(member.id))  # its stop is over (R12)
         if written != judgements.batches:
             self.ports.write(self.target, written, facts, read=judgements.batches, read_errors=True)
-        self._import_landed(facts, repo, landings)  # R8: the landing's state paths, R12: last
 
     def _owe(self, action: QueueAction, facts: Facts, repo: str) -> None:
         """R8: record that the eject of *action*'s batch owes its session a hand-back, before
@@ -563,18 +561,12 @@ class QueueMixin(LandedImportMixin):
         }
 
     def _placements(self, repos: Mapping[str, str], skip: Iterable[str]) -> dict[str, str]:
-        """Where each repo keeps fr's artifacts (`repo`, `quiet` or `stealth`: the repo's own
-        settings, read from the clone). Under quiet or stealth the merge queue holds batch PRs
-        only (R15). A repo whose settings cannot be read is `repo`, as before."""
-        from fr.settings import SettingsError, load_settings
-
-        out: dict[str, str] = {}
-        for repo in sorted(set(repos.values()) - set(skip)):
-            try:
-                out[repo] = str(load_settings(self._fetched_reader(repo).path).settings.placement)
-            except GitError, TriageError, SettingsError:
-                continue
-        return out
+        """Where each repo keeps fr's artifacts (`_placement_of`, read afresh each pass: the
+        one reader every placement decision of the pass shares, review p8-r4). Under quiet
+        or stealth the merge queue holds batch PRs only (R15). A repo whose settings cannot
+        be read is `unread: <why>`, never `repo`: its close-out waits, with a Need."""
+        self._placement_memo = {}
+        return {repo: self._placement_of(repo) for repo in sorted(set(repos.values()) - set(skip))}
 
     def _barrier_reads(
         self,
@@ -652,10 +644,10 @@ class QueueMixin(LandedImportMixin):
                     ignored=self._marker_ignored(repo, pr_row.number),
                 ):  # fmt: skip
                     continue
-                clone = self.path_of(repo)
-                last = last_dispatch(batch)
-                branch = last.branch if last else batch_branch(batch)
-                found = find_run(_cursors(clone), branch) if clone is not None else None
+                found, why = _batch_run(partial(self.view_of_repo, repo), batch)
+                if why:
+                    self._report_once(f"cursors\0{repo}\0{why}", f"{repo}: {why}")
+                    continue
                 if found:
                     runs[key] = found[0]
         return frozenset(released), runs
@@ -711,7 +703,9 @@ class QueueMixin(LandedImportMixin):
             return f"close-out held: {exc}", False
         last = last_dispatch(batch)
         branch = last.branch if last else batch_branch(batch)
-        found = find_run(_cursors(checkout.path), branch)
+        found, why = _run_found(checkout.view, branch)
+        if why:
+            return f"close-out held: {why}", False
         run, plan_slug = found if found else (None, None)
         archive = housekeeping_branch(branch, run, plan_slug)
         item_id = closeout_item_id(repo, batch.id)

@@ -30,7 +30,7 @@ from typing import Any
 
 import yaml
 
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.paths import artifact_root, below
 from fr.journal.model import (
     JournalEntry,
     finding_states_and_reopens,
@@ -39,15 +39,16 @@ from fr.journal.model import (
 )
 from fr.run.cost import effective_entries, load_run_usage, plus_figure, summarize
 from fr.run.model import archived_run_path, run_path
-from fr.usage.file import Figure, UsageFile, UsageFileError
+from fr.usage import features
+from fr.usage.file import Figure, UsageFile, UsageFileError, parse_usage
 from fr.usage.split import MAIN, SUBAGENT
 from fr.utc_time import parse_as_utc
 
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(Z|[+-]\d{2}:\d{2})?)?$")
 _PHASE_KEY = re.compile(r"^phase/(\d+)(/|$)")
 _PHASE_FILE = re.compile(r"^(\d+)\.yaml$")
-_PLANS_REL = (Path(KIND_DIRS["plan"]), Path(KIND_DIRS["plan-archived"]))
-_RUN_DIRS = (Path(KIND_DIRS["run"]), Path(KIND_DIRS["run-archived"]))
+_PLAN_KINDS = ("plan", "plan-archived")
+_RUN_KINDS = ("run", "run-archived")
 
 
 @dataclass(frozen=True)
@@ -103,6 +104,10 @@ class SetSummary:
 
 
 def _read_cursor(repo: Path, run: str) -> dict[str, Any] | None:
+    if features.outside(repo):  # R5: whichever feature owns the run
+        found = features.find(repo, ("run", "run-archived"), f"{run}.yaml")
+        data = yaml.safe_load(found[1]) if found else None
+        return data if isinstance(data, dict) else None
     for path in (run_path(repo, run), archived_run_path(repo, run)):
         if path.is_file():
             data = yaml.safe_load(path.read_text())
@@ -127,32 +132,63 @@ def _plan_phase_count(repo: Path, cursor: Mapping[str, Any]) -> int | None:
     slug = _plan_slug(cursor)
     if not rel or not slug:
         return None
-    candidates = [repo / str(rel), *(repo / base / slug for base in _PLANS_REL)]
+    if features.outside(repo):  # the plan folder of the feature that owns the run
+        owner = features.find(repo, ("run", "run-archived"), f"{cursor.get('run')}.yaml")
+        for kind in ("plan", "plan-archived"):
+            texts = features.every(repo, kind).get(owner[0] if owner else "", {})
+            inside = [n.removeprefix(f"{slug}/") for n in texts if n.startswith(f"{slug}/")]
+            if inside:
+                return sum(1 for n in inside if _PHASE_FILE.match(n))
+        return None
+    candidates = [repo / str(rel), *(below(artifact_root(repo), k) / slug for k in _PLAN_KINDS)]
     for folder in candidates:
         if folder.is_dir():
             return sum(1 for f in folder.iterdir() if _PHASE_FILE.match(f.name))
     return None
 
 
-def _read_journal(repo: Path, slug: str) -> list[JournalEntry] | None:
+def _read_journal(repo: Path, slug: str, owner: str | None = None) -> list[JournalEntry] | None:
+    if features.outside(repo):  # the plan journal of the feature that owns the run
+        for kind in ("journal", "journal-archived"):
+            text = features.every(repo, kind).get(owner or "", {}).get(f"plans/{slug}.md")
+            if text is not None:
+                return parse_journal(text)
+        return None
     path = resolve_journal_read_path(repo, "plan", slug)
     return parse_journal(path.read_text()) if path.is_file() else None
+
+
+def _usage_of(repo: Path, run: str) -> UsageFile | None:
+    """The run's usage file, live then archived: outside `repo`, the owning feature's."""
+    if not features.outside(repo):
+        return load_run_usage(repo, run)
+    owner = features.find(repo, ("run", "run-archived"), f"{run}.yaml")
+    for kind in ("usage", "usage-archived"):
+        text = features.every(repo, kind).get(owner[0] if owner else "", {}).get(f"{run}.yaml")
+        if text is not None:
+            return parse_usage(text)
+    return None
 
 
 def load_run_inputs(repo: Path, run: str) -> RunInputs:
     cursor = _read_cursor(repo, run)
     try:
-        usage = load_run_usage(repo, run)
+        usage = _usage_of(repo, run)
     except UsageFileError:
         usage = None
     slug = _plan_slug(cursor) if cursor else None
     started = cursor.get("started") if cursor else None
+    owner = (
+        features.find(repo, ("run", "run-archived"), f"{run}.yaml")
+        if features.outside(repo)
+        else None
+    )
     return RunInputs(
         run=run,
         started=str(started) if started else None,
         cursor=cursor,
         usage=usage,
-        journal=_read_journal(repo, slug) if slug else None,
+        journal=_read_journal(repo, slug, owner[0] if owner else None) if slug else None,
         plan_phases=_plan_phase_count(repo, cursor) if cursor else None,
     )
 
@@ -160,8 +196,19 @@ def load_run_inputs(repo: Path, run: str) -> RunInputs:
 def _all_runs(repo: Path) -> dict[str, str | None]:
     """Every run with a cursor, live or archived -> its `started` stamp."""
     found: dict[str, str | None] = {}
-    for rel in _RUN_DIRS:
-        for path in sorted((repo / rel).glob("*.yaml")):
+    if features.outside(repo):  # R5: the runs of every feature
+        for kind in ("run", "run-archived"):
+            for texts in features.every(repo, kind).values():
+                for name, text in texts.items():
+                    run = name.removesuffix(".yaml")
+                    if not name.endswith(".yaml") or "/" in name or run in found:
+                        continue
+                    data = yaml.safe_load(text)
+                    started = data.get("started") if isinstance(data, dict) else None
+                    found[run] = str(started) if started else None
+        return found
+    for kind in _RUN_KINDS:
+        for path in sorted(below(artifact_root(repo), kind).glob("*.yaml")):
             if path.stem in found:
                 continue
             data = yaml.safe_load(path.read_text())

@@ -188,6 +188,11 @@ class OpsTree(Protocol):
         --is-ancestor`): merging it again would change nothing (review p1-r5)."""
         ...
 
+    def in_default(self, sha: str, default: str) -> bool:
+        """Whether *sha* is in the history of `origin/<default>`: a commit the default branch
+        already holds, which no push of this run added."""
+        ...
+
     def merge_commit(self, sha: str, message: str) -> str:
         """Merge exactly the commit *sha* (a full object id, the one the refresh diffed and
         the operator confirmed; never a ref a later fetch could move, review p1-sec-r1) into
@@ -197,9 +202,23 @@ class OpsTree(Protocol):
         as `MergeConflict`."""
         ...
 
+    def remote_head(self, branch: str) -> str | None:
+        """The sha origin holds for *branch*, or None when it holds none."""
+        ...
+
     def push(self, branch: str, lease: str | None = None) -> None:
         """Push HEAD to *branch*: with *lease*, only while the remote is still at that sha
         (`--force-with-lease`); without, only as a new branch (refusing an existing one)."""
+        ...
+
+    def product_changes(
+        self, default: str, since: str | None = None
+    ) -> tuple[list[str], list[str]]:
+        """What the ops changed in the product (spec 2026-12-03-metadata-off-product-branch
+        R8a), after a fetch: the paths the ops branch's own commits changed since *since*
+        (the head an earlier code PR carried), else since it forked from `origin/<default>`,
+        that still differ from that tip, and the paths uncommitted in the workspace
+        (untracked ones included), each sorted."""
         ...
 
 
@@ -221,6 +240,10 @@ class GateForge(Protocol):
     def open_pr_for_head(self, repo: str, branch: str) -> dict[str, Any] | None: ...
 
     def pr_create(self, repo: str, *, head: str, base: str, title: str, body: str) -> int: ...
+
+    def create_pr(
+        self, repo: str, *, head: str, base: str, title: str, body: str, draft: bool
+    ) -> dict[str, Any]: ...
 
     def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]: ...
 
@@ -302,6 +325,10 @@ class GateState(Protocol):
 
     def set_pushed(self, sha: str) -> None: ...
 
+    def carried(self) -> str | None: ...
+
+    def set_carried(self, sha: str) -> None: ...
+
     def mark(self, n: int, *, head: str | None = None, instance: str | None = None) -> None: ...
 
     def reopened(self) -> tuple[frozenset[str], frozenset[str]]: ...
@@ -376,6 +403,16 @@ class HostGateState:
 
     def set_pushed(self, sha: str) -> None:
         self._write({**self._data(), "pushed": sha})
+
+    def carried(self) -> str | None:
+        """The ops branch's head the last code PR carried under quiet and stealth (spec
+        2026-12-03-metadata-off-product-branch R8a, p9-r4): what came before it is never
+        carried again."""
+        carried = self._data().get("carried")
+        return str(carried) if carried is not None else None
+
+    def set_carried(self, sha: str) -> None:
+        self._write({**self._data(), "carried": sha})
 
     def mark(self, n: int, *, head: str | None = None, instance: str | None = None) -> None:
         data = self._data()
@@ -549,6 +586,13 @@ def valid_sha(sha: str, what: str) -> str:
 # ------------------------------------------------------------------------- context
 
 
+def own_remote(gate: Gate, tree: OpsTree, remote: str) -> bool:
+    """Whether the remote ops branch at *remote* is a push of fr's own: a commit the ops
+    branch holds that is not a default-branch commit (a branch someone else made at a
+    default-branch commit is not fr's to move; review p7-r5, p9-r2)."""
+    return tree.is_ancestor(remote) and not tree.in_default(remote, gate.default)
+
+
 @dataclass(frozen=True)
 class GateTarget:
     """What the command resolved: the run, its PR, its plan and the ops profile."""
@@ -607,6 +651,11 @@ class Gate:
     # The invocation's git.push/git.pr gate, asking through `prompt` (spec
     # 2026-11-30-push-settings-gate R7); None asks nothing, as before.
     remote: RemoteWriteGate | None = None
+    # The last walker's close-out under quiet and stealth (spec 2026-12-03 R8, R9; review
+    # p8-r1): `fr.closeout.close_out` in this process, so its holds arrive structured.
+    close_out: Callable[[Path, str], Any] = field(
+        default_factory=lambda: placement_writes.close_out_in_process, repr=False
+    )
     _view: dict[str, Any] | None = field(default=None, repr=False)
     _default: str | None = field(default=None, repr=False)
 
@@ -697,8 +746,19 @@ class Gate:
         if (co := ops_placement.artifact_checkout(self)) is not None:
             placement_writes.push_placement(self, tree, co)
             return
+        lease = self.state.pushed()
+        remote = tree.remote_head(self.branch)
+        if remote is not None and remote == tree.head():
+            # a stage that died after its push, before it recorded it (R14): record, push nothing
+            self.state.set_pushed(remote)
+            return
+        if remote is not None and remote != lease and own_remote(self, tree, remote):
+            # a push this run made earlier and never recorded: the head holds commits of
+            # this run's own. A default-branch commit is in the history too, but a branch
+            # someone else made there is not fr's to replace (review p7-r5)
+            lease = remote
         self.approve_remote(RemoteWrite("push", self.branch))
-        tree.push(self.branch, lease=self.state.pushed())
+        tree.push(self.branch, lease=lease)
         self.state.set_pushed(tree.head())
 
     def approve_remote(self, write: RemoteWrite) -> None:
@@ -2229,9 +2289,18 @@ def stage_8(gate: Gate) -> None:
     """`fr archive --branch <feature>` filing the run's out-of-scope findings as the
     close-out brief would (p4-r4), then the ops branch as the housekeeping PR. While a
     tester instance is still held after the last devops instance, only the push: the tester
-    walker that passes the last one archives on this branch and opens the PR (R8)."""
+    walker that passes the last one archives on this branch and opens the PR (R8). Under
+    quiet and stealth, first the ops' product changes, if any, go out as the ops branch's
+    code PR (spec 2026-12-03-metadata-off-product-branch R8a), so no close-out runs before
+    it exists."""
     t = gate.target
     tree = gate.tree()
+    carried = ""
+    if ops_placement.artifact_checkout(gate) is not None:
+        from fr.ops import product_pr
+
+        if (code_pr := product_pr.carry(gate, tree)) is not None:
+            carried = f"; code PR #{code_pr} from {t.ops_branch}"
     if waiting := held_after_last_devops(gate):
         gate.say(
             f"stage 8: {', '.join(waiting)} still held; {t.ops_branch} is pushed and "
@@ -2240,7 +2309,8 @@ def stage_8(gate: Gate) -> None:
         # left unrecorded (p3-r1): whoever passes the last instance (the tester walker, or
         # `fr gate pass` by hand), a rerun of this stage archives once nothing is held; an
         # archive the tester walker already ran is skipped by the plan-directory check
-        gate.finish(tree, 8, f"pushed; the archive waits for {', '.join(waiting)}", done=False)
+        waits = f"pushed{carried}; the archive waits for {', '.join(waiting)}"
+        gate.finish(tree, 8, waits, done=False)
         return
     hk = Housekeeping(
         scope="ops",
@@ -2251,8 +2321,15 @@ def stage_8(gate: Gate) -> None:
     )
     # R15: a held archive still opens the housekeeping PR, and stage 8 records the hold
     held = archive_and_publish(gate, tree, hk, open_when_held=True)
-    if ops_placement.artifact_checkout(gate) is not None:
-        gate.finish(tree, 8, "merge recorded by `fr archive --branch`; no housekeeping PR")
+    if ops_placement.artifact_checkout(gate) is not None:  # R8, R9: the close-out on fr
+        if held:  # nothing recorded: a rerun of this stage closes out once the hold clears
+            gate.finish(tree, 8, f"close-out held ({'; '.join(held)}){carried}", done=False)
+            raise StageFailed(  # R9: exits non-zero, each held step and its command named
+                "the close-out is held, nothing recorded on the artifact branch; record what "
+                f"it names, then run `fr ops gate --run {t.run.run} --yes` again:\n"
+                + "\n".join(f"  {line}" for line in held)
+            )
+        gate.finish(tree, 8, f"the feature's close-out recorded on the artifact branch{carried}")
         return
     if held:
         archived = "archive held (" + "; ".join(held) + ")"

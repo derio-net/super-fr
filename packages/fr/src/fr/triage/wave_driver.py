@@ -14,6 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from fr.artifacts.view import ArtifactView
 from fr.ghclient import BaseRules, GhClient
 from fr.settings.remote import RepoPolicy
 from fr.triage.approval import PatchIdOf
@@ -31,8 +32,8 @@ from fr.triage.pacing import Pacer
 from fr.triage.queue_comment import CommentBook
 from fr.triage.queue_exec import QueueExecutor
 from fr.triage.quota import Pace
+from fr.triage.wave_driver_archive import ArchiveConflictMixin
 from fr.triage.wave_driver_execute import ExecuteMixin
-from fr.triage.wave_driver_export import ExportMixin
 from fr.triage.wave_driver_ports import DriverPorts, RestartCause, RunnerLike
 from fr.triage.wave_driver_queue import QueueMixin
 from fr.triage.wave_driver_reach import DefaultBranchUnknown, LeaseTerms, ReachMixin, SinglePass
@@ -43,7 +44,13 @@ from fr.triage.wave_queue import QueuePlan
 
 
 class WaveDriver(
-    ReachMixin, SnapshotMixin, ReadsMixin, ExecuteMixin, RecoveryMixin, QueueMixin, ExportMixin
+    ReachMixin,
+    SnapshotMixin,
+    ReadsMixin,
+    ExecuteMixin,
+    RecoveryMixin,
+    QueueMixin,
+    ArchiveConflictMixin,
 ):
     """One driver run: the scope's state, the clients and clones it reaches, and
     what it has reported (a failing head, a preflight refusal) across passes."""
@@ -97,6 +104,7 @@ class WaveDriver(
         self.read_failures: set[str] = set()  # forge read failures, since the last good pass
         self.failed_write = False  # a forge write or a dispatch failed this pass (--once exits 1)
         self._first_seen: dict[str, datetime] = {}  # merged with no merge time known
+        self._placement_memo: dict[str, str] = {}  # per pass: repo -> its placement (p8-r4)
         self._ci: dict[str, bool] = {}  # per pass: repo -> origin/<default> says ci none
         self._rules: dict[str, BaseRules] = {}  # per pass: repo -> its base branch's rules
         self._unknown_said: set[str] = set()  # per pass: repos whose hold was said (R13)
@@ -140,11 +148,9 @@ class WaveDriver(
         self._observed_last = False  # the one extra pass `observation_owed` grants
         self._waiting_said: set[tuple[str, int, str]] = set()  # R2: a wait said once
         self._trust = {}  # per pass: who added a label (release-app-hardening-2 R1)
-        self._export_refusals = 0  # per pass: owed exports refused before any write
         self._cap_refused = False  # a dispatch the plan ordered and the cap refused
         self._plan_occupants: frozenset[str] = frozenset()  # the plan's in-flight set (R2)
         self._after_lines = []  # output lines owed after the current action's
-        self._export_failures = 0  # per pass: export writes that failed, retried (gh#1025)
         # per pass: repo -> why collect skipped it, and the unfinished batches of those
         # repos, left out of the pass because their PRs and config were not read (gh#921)
         self._unread: dict[str, str] = {}
@@ -175,6 +181,7 @@ class WaveDriver(
         # (repo, default-branch tip, batch branch) -> its gated rows there (R13, R14): they
         # move only when the default branch does
         self._ledger_rows: dict[tuple[str, str, str], LedgerRead] = {}
+        self._views: dict[str, ArtifactView] = {}  # per pass: a repo's artifact view
         self._fetched: set[str] = set()  # per pass: repos whose origin was fetched (p4-r7)
         self._patch_ids: dict[str, PatchIdOf] = {}  # per pass: each repo's patch-id reader
         # per pass: a repo's failed fetch, re-raised by every later read (R19)

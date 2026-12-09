@@ -199,7 +199,9 @@ def test_p4_r4_pass_gate_comments_first_and_never_twice() -> None:
     assert order == ["comment_pr", "edit_pr_labels"]
 
     again = _fake(["gate:tester"])
-    again.issue_comments[(REPO, 5)] = [{"body": gate_pass_comment("tester", "walked")}]
+    again.issue_comments[(REPO, 5)] = [
+        {"author": again.comment_author, "body": gate_pass_comment("tester", "walked")}
+    ]
     pass_gate(again, REPO, 5, "tester", why="walked")
     assert [c[0] for c in again.calls if c[0] == "comment_pr"] == []
     assert [c[0] for c in again.calls if c[0] == "edit_pr_labels"] == ["edit_pr_labels"]
@@ -1073,3 +1075,172 @@ def test_a_pass_reads_the_checkouts_journal_and_plan_for_the_discharge(keep_forg
         "`plan:corpus-minimal#p1` is already discharged: plan corpus-minimal phase 1 is complete"
         in comments[13]
     ), comments
+
+
+# --- spec 2026-12-03 R7: the pass records whether its walks ran ------------------------
+
+
+@pytest.fixture
+def held_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A run resolves whose tester gate holds one row with no walk and nothing else."""
+    from fr.ops import holds
+
+    monkeypatch.setattr(gate_cmd, "_run_for", lambda root, run, head: type("S", (), {"run": "r1"}))
+    monkeypatch.setattr(gate_cmd, "_run_envs", lambda state, scoped: ())
+    monkeypatch.setattr(
+        holds,
+        "gate_items",
+        lambda *a, **k: [holds.GateItem("row r-live (tester)", False, "no walk")],
+    )
+
+
+def test_walks_ran_is_refused_while_a_row_of_the_gate_is_not_walked(
+    forge: Any, held_row: None
+) -> None:
+    fake = forge(["gate:tester"])
+    for extra in ((), ("--walks", "ran")):
+        result = _pass("--gate", "tester", *extra, "--yes")
+        assert result.exit_code == 2, result.output
+        assert "row r-live" in result.output
+    assert _writes(fake) == []
+
+
+def test_walks_owed_passes_with_its_tracker_in_the_marker(forge: Any, held_row: None) -> None:
+    fake = forge(["gate:tester"])
+    result = _pass("--gate", "tester", "--walks", "owed", "--tracker", "derio-net/example#7",
+                   "--yes")  # fmt: skip
+    assert result.exit_code == 0, result.output
+    (comment,) = [c[1] for c in fake.calls if c[0] == "comment_pr"]
+    lines = comment["body"].splitlines()
+    assert lines[0] == "<!-- fr:gate-pass tester walks=owed tracker=derio-net/example#7 -->"
+    assert "walked live" in lines[1]
+
+
+def test_walks_owed_without_a_tracker_is_refused(forge: Any, held_row: None) -> None:
+    fake = forge(["gate:tester"])
+    result = _pass("--gate", "tester", "--walks", "owed", "--yes")
+    assert result.exit_code == 2 and "--tracker" in result.output
+    bad = _pass("--gate", "tester", "--walks", "later", "--yes")
+    assert bad.exit_code == 2 and "--walks" in bad.output
+    assert _writes(fake) == []
+
+
+def test_a_retry_reads_the_new_marker_as_fr_s_own_pass(forge: Any) -> None:
+    fake = forge(["gate:tester-passed"])
+    fake.issue_comments[(REPO, 5)] = [
+        {"author": fake.comment_author,
+         "body": gate_pass_comment("tester", "n", walks="owed", tracker="derio-net/example#7")}
+    ]  # fmt: skip
+    result = _pass("--gate", "tester")
+    assert result.exit_code == 0, result.output
+    assert "already passed" in result.output
+
+
+def test_under_quiet_the_pass_appends_a_record_to_the_ledger_root(
+    forge: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import yaml
+
+    from tests.unit.settings_repo import git, make_repo
+    from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "q").mkdir()
+    repo = make_repo(tmp_path / "q")
+    push_quiet_switch(repo, QUIET)
+    git(repo, "checkout", "-q", "-b", "feat/view")
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr("fr.archive_followups.owed_identity", lambda *a, **k: (REPO, ""))
+    fake = forge(["gate:tester"])
+    result = _pass("--gate", "tester", "--walks", "owed", "--tracker", "derio-net/example#7",
+                   "--yes")  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert [c[0] for c in fake.calls if c[0] == "comment_pr"]
+    git(repo, "fetch", "-q", "origin")
+    data = yaml.safe_load(git(repo, "show", "origin/fr:ledger/feat__x/gate-passes.yaml"))
+    assert data["schema_version"] == 1
+    (entry,) = data["passes"]
+    assert (entry["gate"], entry["walks"], entry["tracker"], entry["pr"]) == (
+        "tester", "owed", "derio-net/example#7", 5,
+    )  # fmt: skip
+    assert entry["at"]
+    # the ledger root's record is a registered kind that validation reaches under quiet
+    from fr.artifacts.validate import validate_repo
+
+    report = validate_repo(repo)
+    assert report.issues == (), [str(i) for i in report.issues]
+    assert any(p.name == "gate-passes.yaml" for p in _gate_pass_paths(repo))
+
+
+def _gate_pass_paths(repo: Path) -> list[Path]:
+    from fr.artifacts.registry import artifact_kind, iter_paths_of
+
+    return list(iter_paths_of(repo, artifact_kind("gate-pass")))
+
+
+@pytest.mark.parametrize(
+    ("author", "body"),
+    [
+        ("stranger", "<!-- fr:gate-pass tester -->\nplanted"),  # another author's old marker
+        (None, gate_pass_comment("tester", "walked")),  # fr's own, but walks=ran
+    ],
+    ids=["planted", "other-walks"],
+)
+def test_p4_r5_only_fr_s_own_identical_marker_stands_for_the_pass(
+    author: str | None, body: str
+) -> None:
+    from fr.verification.labels import pass_gate
+
+    fake = _fake(["gate:tester"])
+    fake.issue_comments[(REPO, 5)] = [{"author": author or fake.comment_author, "body": body}]
+    pass_gate(fake, REPO, 5, "tester", why="walked", walks="owed",
+              tracker="derio-net/example#7")  # fmt: skip
+    (posted,) = [c[1]["body"] for c in fake.calls if c[0] == "comment_pr"]
+    assert posted.splitlines()[0].endswith("walks=owed tracker=derio-net/example#7 -->")
+
+
+def test_p4_r9_walks_owed_with_comments_off_and_no_ledger_is_refused(
+    forge: Any, held_row: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = forge(["gate:tester"])
+    monkeypatch.setattr(gate_cmd, "_forge_policy", lambda repo, client: (False, None))
+    result = _pass("--gate", "tester", "--walks", "owed", "--tracker", "derio-net/example#7",
+                   "--yes")  # fmt: skip
+    assert result.exit_code == 2, result.output
+    assert "forge.comments: off" in " ".join(result.output.split())
+    assert _writes(fake) == []
+
+
+def test_p4_r9_under_quiet_with_comments_off_the_ledger_records_owed_before_the_swap(
+    forge: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import yaml
+
+    from tests.unit.settings_repo import git, make_repo
+    from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "q").mkdir()
+    repo = make_repo(tmp_path / "q")
+    push_quiet_switch(repo, QUIET)
+    git(repo, "checkout", "-q", "-b", "feat/view")
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr("fr.archive_followups.owed_identity", lambda *a, **k: (REPO, ""))
+    fake = forge(["gate:tester"])
+    monkeypatch.setattr(gate_cmd, "_forge_policy", lambda repo, client: (False, None))
+    order: list[str] = []
+    real = gate_cmd._record_in_ledger
+
+    def record(*a: Any) -> bool:
+        order.append("ledger" if not fake.calls or "edit_pr_labels" not in
+                     [c[0] for c in fake.calls] else "late")  # fmt: skip
+        return real(*a)
+
+    monkeypatch.setattr(gate_cmd, "_record_in_ledger", record)
+    result = _pass("--gate", "tester", "--walks", "owed", "--tracker", "derio-net/example#7",
+                   "--yes")  # fmt: skip
+    assert result.exit_code == 0, result.output
+    assert order == ["ledger"], "recorded once, before the label swap"
+    git(repo, "fetch", "-q", "origin")
+    data = yaml.safe_load(git(repo, "show", "origin/fr:ledger/feat__x/gate-passes.yaml"))
+    assert data["passes"][0]["walks"] == "owed"

@@ -1,0 +1,171 @@
+schema_version: 2
+phase:
+  number: 9
+  title: Leftovers — the run's own findings, fixed in the run (spec 2026-12-01-run-leftovers-phase)
+  tag: agentic
+  depends_on:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  - 6
+  - 7
+  - 8
+  tracking_issue: null
+  tier: hard
+  files:
+  - packages/fr/src/fr/artifacts/view.py
+  - packages/fr/src/fr/artifacts/paths.py
+  - packages/fr/src/fr/artifacts/__init__.py
+  - packages/fr/src/fr/placement/merged.py
+  - packages/fr/src/fr/ops/placement.py
+  - tests/unit/test_artifact_view.py
+  - tests/unit/test_tripwire_artifact_paths.py
+  - tests/unit/test_placement_merged*.py
+  - .changes/feat-metadata-off-product-branch.yaml
+  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - AGENTS.md
+  - packages/fr/src/fr/triage/ledger.py
+  - packages/fr/src/fr/triage/cursor.py
+  - packages/fr/src/fr/triage/plan_overlap.py
+  - packages/fr/src/fr/triage/drift.py
+  - packages/fr/src/fr/triage/collect.py
+  - packages/fr/src/fr/triage/wave_driver_*.py
+  - packages/fr/src/fr/triage/gitseam.py
+  - packages/fr/src/fr/commands/release_cmd.py
+  - packages/fr/src/fr/commands/triage_drive_loose.py
+  - packages/fr/src/fr/release_status.py
+  - tests/unit/test_triage_*.py
+  - tests/unit/test_release_status.py
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
+  - packages/fr/src/fr/debt/engine.py
+  - packages/fr/src/fr/closeout.py
+  - packages/fr/src/fr/commands/status_cmd.py
+  - packages/fr/src/fr/gatebackfill/*.py
+  - packages/fr/src/fr/run/cursors.py
+  - packages/fr/src/fr/run/cost.py
+  - packages/fr/src/fr/commands/gate_cmd.py
+  - packages/fr/src/fr/usage/compare.py
+  - packages/fr/src/fr/usage/backfill.py
+  - tests/unit/test_debt_*.py
+  - tests/unit/test_closeout_owed*.py
+  - tests/unit/test_status_*.py
+  - tests/unit/test_gatebackfill_*.py
+  - tests/unit/test_gate_cmd.py
+  - tests/unit/test_usage_*.py
+  - tests/unit/test_triage_batch_closeout_cmd.py
+  - tests/unit/test_forge_quiet_pr_body.py
+  - tests/unit/test_tester_gate*.py
+  - tests/unit/test_ops_gate*.py
+  - docs/reference/*.md
+  - packages/fr/src/fr/artifacts/registry.py
+  - packages/fr/src/fr/artifacts/structure.py
+  - packages/fr/src/fr/acceptance/*.py
+  - packages/fr/src/fr/record/apply.py
+  - packages/fr/src/fr/commands/acceptance_cmd.py
+  - packages/fr/src/fr/verification/labels.py
+  - packages/fr/src/fr/gatebackfill/close.py
+  - packages/fr/src/fr/triage/batch_closeout.py
+  - packages/fr/src/fr/commands/triage_batch_cmd.py
+  - packages/fr/src/fr/placement/move.py
+  - packages/fr/src/fr/tester/gate.py
+  - packages/fr/src/fr/ops/gate.py
+  - tests/unit/test_acceptance_*.py
+  - tests/unit/test_gate_*.py
+  - tests/unit/test_triage_batch_closeout.py
+  - tests/unit/test_validate_artifacts.py
+  - tests/unit/test_tripwire_artifact_kinds.py
+  - tests/scenarios/placement-merged-status.sh
+  - docs/acceptance/features/*.yaml
+  - .claude/rules/acceptance-matrix.md
+  - .opencode/instructions/*.md
+  - packages/fr/src/fr/run/closeout.py
+  - packages/fr/src/fr/run/deliver.py
+  - packages/fr/src/fr/commands/closeout_cmd.py
+  - packages/fr/src/fr/commands/archive_cmd.py
+  - packages/fr/src/fr/archive_followups.py
+  - packages/fr/src/fr/triage/batch_drive.py
+  - packages/fr/src/fr/triage/wave_driver*.py
+  - packages/fr/src/fr/triage/model.py
+  - packages/fr/src/fr/ops/placement_writes.py
+  - packages/fr/src/fr/usage/*.py
+  - tests/unit/test_triage_*closeout*.py
+  - tests/unit/test_triage_batch_drive.py
+  - tests/unit/test_closeout_*.py
+  - tests/unit/test_run_*.py
+  - README.md
+  - scripts/sync-readme.py
+  - packages/fr/src/fr/triage/batch_drive*.py
+  - packages/fr/src/fr/triage/wave_driver_reads.py
+  - packages/fr/src/fr/triage/wave_queue.py
+  - packages/fr/src/fr/triage/architecture.py
+  - packages/fr/src/fr/triage/origins.py
+  - packages/fr/src/fr/commands/triage*.py
+  - packages/fr/src/fr/record/pr_body.py
+  - packages/fr/src/fr/_hosts.py
+  - .fr/triage.yaml
+  - tests/unit/test_*pr_body*.py
+  - docs/triage/README.md
+  - packages/fr/src/fr/placement/stealth.py
+  - packages/fr/src/fr/placement/quiet.py
+  - packages/fr/src/fr/commands/ops_gate_cmd.py
+  - packages/fr/src/fr/commands/spec_cmd.py
+  - packages/fr/src/fr/render.py
+  - packages/fr/src/fr/artifacts/*.py
+  - packages/fr/src/fr/config/space.py
+  - packages/fr/src/fr/commands/*.py
+  - packages/fr/src/fr/agents/*
+  - plugins/super-fr/agents/fr-spec-reviewer.md
+  - plugins/super-fr/skills/fr-progress/SKILL.md
+  - plugins/super-fr/skills/fr-acceptance/SKILL.md
+  - plugins/super-fr-dispatch/skills/fr-dispatch/SKILL.md
+  - .opencode/**
+  - .hermes/**
+  - .claude/agents/*.md
+  - tests/unit/test_placement_*.py
+  - tests/unit/test_spec_*.py
+  - tests/unit/test_ci_quiet_reads.py
+  - tests/unit/test_tripwire_*.py
+  estimate_lines: 0
+tasks:
+- number: 1
+  title: plan/2026-12-07-readers-and-closeout/p8-ops-product-files-pr — R8a's chore/ops
+    PR for ops that changed product files is not implemented under quiet
+  steps:
+  - id: P9.T1.S1
+    text: |-
+      RED: a test that fails while plan/2026-12-07-readers-and-closeout/p8-ops-product-files-pr stands.
+
+      R8a: "When an op did change product files, chore/ops-<slug> holds only those and is a
+      code PR like any other." Under quiet and stealth the DevOps stage never pushes the ops
+      branch (spec 2026-12-01 R14), so an op's product change made in the ops workspace is not
+      carried to any PR. Plan phase 8's steps do not name this part; it belongs with the queue
+      plan's code-PR rule (gates-and-queue).
+  - id: P9.T1.S2
+    text: |-
+      GREEN: fix it in this change, then fr journal resolve --scope plan --slug 2026-12-07-readers-and-closeout --id p8-ops-product-files-pr --state fixed --note "<what changed, and the test that pins it>".
+  - id: P9.T1.S3
+    text: |-
+      REFACTOR: clean what the fix touched; tests stay green.
+state:
+  steps:
+    P9.T1.S1:
+      state: x
+      ticked_at: '2026-12-08T18:32:03+00:00'
+      note: null
+    P9.T1.S2:
+      state: x
+      ticked_at: '2026-12-08T18:32:03+00:00'
+      note: null
+    P9.T1.S3:
+      state: x
+      ticked_at: '2026-12-08T18:32:03+00:00'
+      note: null
+  completion:
+    at: '2026-12-08T18:32:03+00:00'
+    note: null
+    observed_prs: []

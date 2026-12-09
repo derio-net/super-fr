@@ -183,6 +183,24 @@ def _below(name: str) -> str:
     return SPACE_FILES.get(name, name)
 
 
+SETTINGS_FILE: Final = "settings.yaml"
+
+
+def _without_placement(text: str) -> str:
+    """*text*, a `settings.yaml`, with its `placement` switch dropped: the copy of a space
+    sits where `repo` keeps it, and `repo` refuses a file that says it is quiet."""
+    import yaml
+
+    try:
+        doc = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return text
+    if not isinstance(doc, dict) or "placement" not in doc:
+        return text
+    doc.pop("placement")
+    return yaml.safe_dump(doc, sort_keys=False)
+
+
 @dataclass(frozen=True)
 class ConfigSpace:
     """Where one checkout's repo configuration lives (R1).
@@ -244,6 +262,34 @@ class ConfigSpace:
         if sha is None:
             raise self._missing(f"`{self.ref}` is not in {repo}")
         return show_at_commit(repo, sha, path)
+
+    def snapshot(self, dest: Path) -> None:
+        """Copy the configuration branch's tip, `.fr/` and all below it, into *dest*`/.fr/`
+        (a configuration space as under `repo`, for a reader that wants the exit a feature
+        would have). Only under `quiet` and `stealth`; raises `SettingsError` when the branch
+        cannot be read, which never reads as no configuration."""
+        from fr.artifacts.view import _cat, _ls
+
+        repo = self._git_repo()
+        if self.ref is None or repo is None:
+            raise self._missing(f"its configuration clone {self.checkout} does not exist")
+        sha = _commit(repo, f"refs/remotes/{self.ref}")
+        if sha is None:
+            raise self._missing(f"`{self.ref}` is not in {repo}")
+        try:
+            names = _ls(repo, sha, self.prefix)
+            texts = _cat(repo, sha, names)
+        except SettingsError as exc:
+            raise self._missing(str(exc)) from exc
+        top = Path(dest).resolve()
+        for name, text in texts.items():
+            target = (top / SPACE_DIR / name.removeprefix(f"{self.prefix}/")).resolve()
+            if not target.is_relative_to(top):
+                raise SettingsError(f"{name!r} would land outside {dest}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if name.endswith(f"/{SETTINGS_FILE}"):
+                text = _without_placement(text)
+            target.write_bytes(text.encode("utf-8", "surrogateescape"))
 
     def _missing(self, why: str) -> SettingsError:
         from fr.settings import SettingsError

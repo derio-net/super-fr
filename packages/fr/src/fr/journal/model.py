@@ -446,6 +446,27 @@ def resolve_journal_read_path(repo_root: Path, scope: JournalScope, slug: str) -
     return active
 
 
+def ledger_journal_path(repo_root: Path, scope: JournalScope, slug: str) -> Path | None:
+    """The *scope* journal *slug* in the ledger root of the feature the checkout at
+    *repo_root* writes (`ledger/<feature-id>/…`, spec 2026-12-03 R6, R8a): where what is
+    recorded for that feature after its merge goes, a Test Plan outcome among them (review
+    p8-r3). None under `repo`, and for a checkout that writes no feature."""
+    from fr.artifacts.paths import REPO, below, ledger_root, space_for
+
+    space = space_for(repo_root)
+    if space.placement == REPO or space.feature is None:
+        return None
+    # a ledger root is a feature-shaped root by construction: `below` names its journals
+    journals = below(ledger_root(space, space.feature), "journal")
+    return journals / SCOPE_DIRS[scope] / f"{slug}.md"
+
+
+def _ledger_entries(repo_root: Path, scope: JournalScope, slug: str) -> Path | None:
+    """`ledger_journal_path` when that file exists, else None."""
+    path = ledger_journal_path(repo_root, scope, slug)
+    return path if path is not None and path.is_file() else None
+
+
 def entries_at(path: Path) -> list[JournalEntry]:
     """The entries of the journal file at *path*, read leniently: a path that is not a
     file, one that cannot be read and one that does not parse all hold no entries (the
@@ -462,8 +483,12 @@ def entries_at(path: Path) -> list[JournalEntry]:
 
 def journal_entries(repo_root: Path, scope: JournalScope, slug: str) -> list[JournalEntry]:
     """The entries of the *scope* journal *slug*, read-resolved (active else archived,
-    like `render`/`check`), read leniently as `entries_at` says."""
-    return entries_at(resolve_journal_read_path(repo_root, scope, slug))
+    like `render`/`check`), read leniently as `entries_at` says, followed by the entries of
+    the same journal in the feature's ledger root (R6's order: the frozen root first, then
+    what was recorded after the merge; review p8-r3)."""
+    entries = entries_at(resolve_journal_read_path(repo_root, scope, slug))
+    ledger = _ledger_entries(repo_root, scope, slug)
+    return entries + entries_at(ledger) if ledger is not None else entries
 
 
 def journal_read_problem(repo_root: Path, scope: JournalScope, slug: str) -> str | None:
@@ -471,14 +496,15 @@ def journal_read_problem(repo_root: Path, scope: JournalScope, slug: str) -> str
     no entries because it cannot be read (`<path>: <reason>`, the path relative to
     *repo_root*); None when it is absent or parses. Lets a lenient reader's caller say
     "journal unreadable" instead of "nothing recorded" (super-fr#1886)."""
-    path = resolve_journal_read_path(repo_root, scope, slug)
-    if not path.is_file():
-        return None
-    try:
-        parse_journal(path.read_text())
-    except (JournalParseError, OSError) as exc:
-        shown = path.relative_to(repo_root) if path.is_relative_to(repo_root) else path
-        return f"{shown}: {exc}"
+    for path in (resolve_journal_read_path(repo_root, scope, slug),
+                 _ledger_entries(repo_root, scope, slug)):  # fmt: skip
+        if path is None or not path.is_file():
+            continue
+        try:
+            parse_journal(path.read_text())
+        except (JournalParseError, OSError) as exc:
+            shown = path.relative_to(repo_root) if path.is_relative_to(repo_root) else path
+            return f"{shown}: {exc}"
     return None
 
 

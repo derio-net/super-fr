@@ -1,0 +1,70 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-09-quiet-cleanup-and-default
+repo: derio-net/super-fr
+rows:
+  - id: quiet-is-the-default
+    capability: artifact placement
+    acceptance: A newly initialised repo keeps fr's artifacts off its product branch
+      by default, a repo that still keeps them there is told how to move, and nothing
+      is moved unasked.
+    origin:
+    - spec:2026-12-09-quiet-cleanup-and-default#R39
+    - spec:2026-12-09-quiet-cleanup-and-default#R40
+    - spec:2026-12-09-quiet-cleanup-and-default#R41
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/quiet-default.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-default.sh
+  - id: org-rollout-listing
+    capability: artifact placement
+    acceptance: Given org names at run time, the rollout script lists every fr-enabled
+      repo with its placement state and what blocks it, writes nothing unasked, and
+      on a second run repeats no finished step.
+    origin:
+    - spec:2026-12-09-quiet-cleanup-and-default#R49
+    - spec:2026-12-09-quiet-cleanup-and-default#R50
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/quiet-default.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-default.sh
+  - id: org-rollout-live
+    capability: artifact placement
+    acceptance: Every fr-enabled repo of the operator's orgs that was selected ends
+      with fr's artifacts off its product branch, the configuration app installed and
+      the configuration rule enforced.
+    origin:
+    - spec:2026-12-09-quiet-cleanup-and-default#R50
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live
+  - id: dispatch-under-quiet
+    capability: dispatch
+    acceptance: A plan whose spec and plan are on the fr branch can be dispatched to
+      a runner, and the bridge finds such plans or says why it cannot.
+    origin:
+    - spec:2026-12-09-quiet-cleanup-and-default#R42
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/quiet-default.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-default.sh
+  - id: hold-readers-removed
+    capability: release
+    acceptance: 'Once the clean-up lands, nothing reads the merge queue''s hold: the
+      release workflow only checks and tags, release.py and fr release status read no
+      hold, and the hold-relay job is gone.'
+    origin:
+    - spec:2026-12-09-quiet-cleanup-and-default#R35
+    levels: {}
+    status: not-implemented
+    notes: 'split from release-without-hold when the spec became the epic metadata-off-product-branch
+      (d36): the clean-up half of R35; built by the cleanup plan, phase 1'
+    verify: none

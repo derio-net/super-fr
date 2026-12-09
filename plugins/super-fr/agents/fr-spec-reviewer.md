@@ -30,7 +30,7 @@ stopped being a reviewer.
 - the **workspace** path — the fr-isolation worktree the spec lives in; every
   path you read is under it;
 - the **spec** path;
-- the **spec journal** path (`docs/superpowers/journals/specs/<slug>.md`) — its
+- the **spec journal** path (`$FR_SPEC_JOURNALS_DIR/<slug>.md`; `fr settings paths --shell` prints it) — its
   `decision` entries are the operator's answers from the brainstorm Q&A;
 - the repo's **settings** — `fr settings show --json`'s output, read from the
   default branch (absent: every key at its default).
@@ -41,7 +41,7 @@ probably not in the workspace you were meant for.
 No step record is an input (gh#699). The brainstorm step's record was applied
 to the spec journal and deleted when `brainstorm` resolved — its answers are
 the journal's `decision` entries — and this step's own record is the YAML you
-return. A missing file under `docs/superpowers/runs/<run-id>.records/` is
+return. A missing file under `$FR_RUNS_DIR/<run-id>.records/` is
 expected, never a finding.
 
 ## What you check — four things, in this order

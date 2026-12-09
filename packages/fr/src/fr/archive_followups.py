@@ -42,6 +42,7 @@ __all__ = [
     "Filed",
     "OpenEnd",
     "context_for",
+    "ends_of",
     "file_open_ends",
     "journals_from_log",
     "marker",
@@ -109,7 +110,13 @@ def journals_from_log(moves: list[tuple[Path, Path]]) -> list[tuple[str, str]]:
 
 def _ends_in(repo_root: Path, scope: str, slug: str) -> list[OpenEnd]:
     path = resolve_journal_read_path(repo_root, scope, slug)  # type: ignore[arg-type]
-    entries = entries_at(path)
+    return ends_of(scope, slug, entries_at(path), path)
+
+
+def ends_of(scope: str, slug: str, entries: list[JournalEntry], path: Path) -> list[OpenEnd]:
+    """The open and out-of-scope findings of one journal's *entries*, each naming *path*
+    (where its write-back goes): the reader `fr archive` and the quiet close-out share,
+    the one reading a checkout's file, the other a journal read through the view."""
     states = effective_finding_states(entries)
     leftovers = set(leftover_ids(entries))
     ends: list[OpenEnd] = []
@@ -473,7 +480,7 @@ def owed_identity(repo_root: Path, *, allow_nested: bool = False) -> tuple[str |
     url = done.stdout.strip() if done.returncode == 0 else ""
     slug = _hosts.slug_from_url(url) if url else None
     if not slug or not _SAFE_REPO.match(slug) or (slug.count("/") != 1 and not allow_nested):
-        return None, f"the origin remote {url!r} does not name an owner/repo"
+        return None, f"the origin remote {_hosts.redact_url(url)!r} does not name an owner/repo"
     matrix = _matrix_identity(repo_root)
     if matrix is not None and matrix.lower() != slug.lower():
         return None, f"the acceptance fragments name {matrix} but the origin remote is {slug}"

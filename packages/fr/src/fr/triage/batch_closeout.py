@@ -32,7 +32,7 @@ import re
 import shlex
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from fr.git_policy.writer import RemoteWrite, RemoteWriteGate
 from fr.labels import gate_held
@@ -48,14 +48,20 @@ from fr.triage.batch_drive import (
     fact_ledgers,
     next_collected,
 )
+from fr.triage.batch_drive_types import Action, GatedRow
 from fr.triage.gitseam import GitError
 from fr.triage.model import Batch, CollectedCloseout, Facts
+
+if TYPE_CHECKING:
+    from fr.triage.batch_drive import Snapshot
+    from fr.verification.labels import GatePass
 
 __all__ = [
     "MEMBERS_MARKER",
     "CloseoutForge",
     "CloseoutResult",
     "CloseoutTree",
+    "GatePassComments",
     "Member",
     "Step",
     "closeout_owed",
@@ -64,19 +70,29 @@ __all__ = [
     "collected_branch",
     "collected_name",
     "execute",
+    "gate_pass_read",
     "handback_brief",
     "issues_to_close",
+    "link_steps",
     "member_steps",
     "migrate_args",
     "members_from_body",
     "next_collected",
+    "owed_gates",
     "owned_stale",
     "plan_lines",
+    "REFUSED_HOLD",
+    "UNREAD_CLONE",
+    "UNREAD_PLACEMENT",
+    "UNREAD_PLACEMENT",
+    "hold_text",
+    "quiet_closeout",
+    "ran_steps",
     "recorded_closes",
     "step_ranges",
 ]
 
-StepKind = Literal["verify-merge", "outcome", "archive"]
+StepKind = Literal["verify-merge", "outcome", "link", "archive"]
 
 MEMBERS_MARKER = "<!-- fr:closeout-members "
 """How the housekeeping PR body's member block begins (`<!-- fr:closeout-members a,b -->`):
@@ -112,6 +128,14 @@ class CloseoutTree(Protocol):
     def push(self, branch: str, *, force: bool = False) -> None: ...
 
 
+class GatePassComments(Protocol):
+    """The forge read the gate-pass evidence makes (the `GhClient` adapter's method)."""
+
+    def list_issue_comments(self, repo: str, number: int) -> list[dict[str, Any]]: ...
+
+    def viewer_login(self) -> str: ...
+
+
 class CloseoutForge(Protocol):
     """The forge write the close-out makes (the `GhClient` adapter's method)."""
 
@@ -126,7 +150,12 @@ class Member:
     merge and archives. `passed` are the merged PR's passed post-merge gates; `evidence`
     the gate-pass comment's URL; `missing` the Test Plan steps with no outcome yet;
     `closes` the issues (`owner/repo#n`) the passed gates' rows cite, narrowed ones
-    already removed (`issues_to_close`)."""
+    already removed (`issues_to_close`).
+
+    Spec 2026-12-03-metadata-off-product-branch R7: `owed` the passed gates whose pass
+    says the walks are still owed, each with its tracker; `step_gates` each missing step's
+    gate tag (an untagged step is absent); `rows` the run's gated rows; `feature` the
+    run's spec slug, which a link amendment names."""
 
     batch: str
     branch: str
@@ -135,6 +164,10 @@ class Member:
     evidence: str | None = None
     missing: tuple[int, ...] = ()
     closes: tuple[str, ...] = ()
+    owed: tuple[tuple[str, str], ...] = ()
+    step_gates: tuple[tuple[int, str], ...] = ()
+    rows: tuple[GatedRow, ...] = ()
+    feature: str | None = None
 
 
 @dataclass(frozen=True)
@@ -219,6 +252,7 @@ def member_steps(m: Member, default: str) -> tuple[Step, ...]:
               "--default-branch", default)  # fmt: skip
     steps = [Step("verify-merge", verify)]
     if m.passed and m.run and m.evidence:
+        ran = ran_steps(m)
         steps += [
             Step(
                 "outcome",
@@ -234,10 +268,84 @@ def member_steps(m: Member, default: str) -> tuple[Step, ...]:
                     m.evidence,
                 ),
             )  # fmt: skip
-            for r in step_ranges(m.missing)
+            for r in step_ranges(ran)
         ]
+        steps += link_steps(m)
     steps.append(Step("archive", ("archive", "--branch", m.branch, "--no-issues")))
     return tuple(steps)
+
+
+def ran_steps(m: Member) -> list[int]:
+    """The missing steps the close-out records as run (R7): every one whose effective gate
+    (its tag, else the unscoped devops instance when devops passed, else tester's, as
+    `fr.ops.testplan.effective_step_gate`) is not a gate whose walks are owed."""
+    owed = {g for g, _ in m.owed}
+    if not owed:
+        return list(m.missing)
+    tags = dict(m.step_gates)
+    fallback = next((g for g in ("devops", "tester") if g in m.passed), None)
+    return [n for n in m.missing if tags.get(n, fallback) not in owed]
+
+
+def link_steps(m: Member) -> list[Step]:
+    """One link-only `fr acceptance set-status --issue <tracker>` per row of a gate whose
+    walks are owed (R7), unless the row already cites it: the row stays walk-owed, tracked.
+    Under quiet and stealth the amendment lands in the merged feature's ledger root (R6)."""
+    if not m.feature:
+        return []
+    out: list[Step] = []
+    for gate, tracker in m.owed:
+        for row in m.rows:
+            if row.gate == gate and tracker not in row.issues:
+                argv = ("acceptance", "set-status", "--id", row.id, "--issue", tracker,
+                        "--feature", m.feature)  # fmt: skip
+                out.append(Step("link", argv))
+    return out
+
+
+def owed_gates(
+    passes: Iterable[GatePass], ledger: Iterable[tuple[str, str]] = ()
+) -> tuple[tuple[str, str], ...]:
+    """(gate, tracker) for each gate whose walks are owed (R7): the latest of fr's
+    gate-pass comments for that gate says so, or the ledger root's record does (*ledger*,
+    the record a pass leaves under `forge.comments: off`, review p4-r9). Owed wins."""
+    latest = {p.gate: p for p in passes}
+    out = {g: p.tracker for g, p in latest.items() if p.walks == "owed" and p.tracker}
+    for gate, tracker in ledger:
+        out.setdefault(gate, tracker)
+    return tuple(out.items())
+
+
+def gate_pass_read(
+    client: GatePassComments, host: str, repo: str, pr: int, gates: Iterable[str], facts: Facts
+) -> tuple[str, tuple[GatePass, ...]]:
+    """PR *pr*'s gate-pass comments for *gates* (R15 step 2's evidence, R7): the URL of the
+    first, else the PR's own URL (a pass recorded with no comment still has a label), and
+    every pass they record, parsed, in comment order. Only a comment by the viewer or a
+    trusted author counts (`fr.triage.claims.trusted_author` over *facts*' claim authors,
+    review p4-r4): a stranger's marker sets neither the evidence nor the walks."""
+    from fr.triage.batch import claim_authors
+    from fr.triage.claims import trusted_author
+    from fr.verification.labels import parse_gate_pass
+
+    try:
+        me = client.viewer_login()
+    except Exception:  # a forge that cannot name the viewer: the trusted set alone
+        me = ""
+    allowed = {*claim_authors(repo, facts), *([me.lower()] if me else [])}
+    wanted = set(gates)
+    url: str | None = None
+    found: list[GatePass] = []
+    for c in client.list_issue_comments(repo, pr):
+        read = parse_gate_pass(str(c.get("body") or ""))
+        if read is None or read.gate not in wanted:
+            continue
+        if not (me and c.get("author") == me) and not trusted_author(c, allowed):
+            continue
+        found.append(read)
+        if url is None and c.get("id"):
+            url = f"https://{host}/{repo}/pull/{pr}#issuecomment-{c['id']}"
+    return url or f"https://{host}/{repo}/pull/{pr}", tuple(found)
 
 
 def plan_lines(members: Sequence[Member], branch: str, default: str) -> list[str]:
@@ -485,3 +593,71 @@ def execute(
     for m in done:
         record(m.batch, branch)
     return CloseoutResult(branch, tuple(ids), tuple(held), pr, head, tuple(skipped))
+
+
+# ------------------------------------------ the close-out under quiet and stealth (R8, R9)
+
+
+UNREAD_PLACEMENT = "unread: "
+"""The placement the driver records for a repo whose settings it could not read (review
+p8-r4), followed by why: no `repo`, so no collected close-out starts for it."""
+REFUSED_HOLD = "refused: "
+"""How a `closeout_hold` the executor recorded for a refused close-out starts (l-errors-r7):
+nothing was written, so it is a Need that is tried again each pass, not one that waits for
+the feature's inputs to change."""
+
+
+def hold_text(hold: Any) -> str:
+    """One `fr.closeout.Hold` as a `closeout_hold` reason: its reason, then the commands that
+    record what it names (l-errors-r14), so the Need carries the exact command."""
+    commands = tuple(getattr(hold, "commands", ()) or ())
+    if not commands:
+        return str(hold.reason)
+    return f"{hold.reason} (record it: {' or '.join(f'`{c}`' for c in commands)})"
+
+
+UNREAD_CLONE = "unread clone: "
+"""The placement of a repo whose clone itself could not be read (a fetch that failed, no
+clone): no `repo` either, and every other read of that clone fails the same way, so the
+driver's clone-unread handling (gh#991, gh#921) decides the pass, as before."""
+
+
+def quiet_closeout(batch: Batch, snap: Snapshot, due: bool) -> tuple[list[Action], int]:
+    """What `drive_pass` plans for a landed, ungated batch of a quiet or stealth repo, or of
+    one whose placement could not be read (spec 2026-12-03-metadata-off-product-branch R8,
+    R9), and whether it is held (0 or 1).
+
+    The close-out is one in-process write to the placement branch (`fr.closeout.close_out`,
+    run by the executor as a `closeout-fr` action): no session, no branch, no pull request,
+    no wave or repo to wait for. Not before it is due (`closeout_due`, as under `repo`). An
+    unread placement is a Need naming the read failure at once, and nothing starts (p8-r4). A
+    `closeout_hold` the executor recorded is a Need, and the close-out is planned again only
+    once the feature's inputs on the placement ref changed after it (`Snapshot.
+    closeout_retry`, p8-r5), or when the operator runs `fr closeout feature` by hand."""
+    from fr.triage.batch import recorded_branch
+
+    feature = recorded_branch(batch)
+    repo = snap.repos.get(batch.id, "")
+    if (place := snap.placements.get(repo, "repo")).startswith((UNREAD_PLACEMENT, UNREAD_CLONE)):
+        why = place.removeprefix(UNREAD_CLONE).removeprefix(UNREAD_PLACEMENT)  # due or not
+        detail = (f"close-out of {feature} waits: the placement of {repo} cannot be read "
+                  f"({why}), so neither the in-process "
+                  "close-out nor a collected one starts until it can")  # fmt: skip
+        return [Action("closeout-held", batch.id, detail, key=feature)], 1
+    if not due:
+        return [], 0
+    hold = closeout_hold(batch)
+    detail = f"close {feature} out in process: one write to the placement branch"
+    if hold is not None and hold.reason.startswith(REFUSED_HOLD):  # nothing written: again
+        need = (f"close-out of {feature} {hold.reason}; nothing was written, so the driver "
+                "tries it again each pass: fix what it names, or run `fr closeout feature "
+                f"--feature {feature}` yourself")  # fmt: skip
+        return [Action("closeout-held", batch.id, need, key=hold.item),
+                Action("closeout-fr", batch.id, detail, key=feature)], 1  # fmt: skip
+    if hold is not None and batch.id not in snap.closeout_retry:
+        detail = (f"close-out of {feature} held: {hold.reason}; record what it names (an "
+                  "outcome with `fr closeout outcome`): the driver tries again once the "
+                  "feature's files or its ledger root on the placement branch change, or "
+                  f"run `fr closeout feature --feature {feature}` to retry now")  # fmt: skip
+        return [Action("closeout-held", batch.id, detail, key=hold.item)], 1
+    return [Action("closeout-fr", batch.id, detail, key=feature)], 0

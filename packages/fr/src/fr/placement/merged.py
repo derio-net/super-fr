@@ -29,11 +29,14 @@ and its ORDER come from its code branch's merge into the product's default ref.
   unmerged, and those commands say why.
 - **The cache.** `features/<feature-id>/merged.yaml` is a list of `{merged: <sha>,
   head: <sha>[, pr: <n>]}` records, appended by `fr archive --branch` (R25) and never
-  rewritten. A record agreeing with the truth is a cache hit; one disagreeing is ignored
-  with a notice. It never makes a feature merged on its own (review p5-r4): a git merge
-  is re-derived from the heads, and a forge merge's record (`pr:`) counts only when its
-  head is one fr recorded for the feature and neither it nor its merge commit is in
-  `BASE`.
+  rewritten. A record `fr closeout feature` writes also carries `closeout: true`: only such
+  a record says the feature is closed out (Test Plan outcomes checked, findings filed),
+  which `fr archive --branch`'s does not (review p5-r1). Every reader ignores a key it
+  does not know, so the flag reads under every fr. A record agreeing with the truth is a
+  cache hit; one disagreeing is ignored with a notice. It never makes a feature merged on
+  its own (review p5-r4): a git merge is re-derived from the heads, and a forge merge's
+  record (`pr:`) counts only when its head is one fr recorded for the feature and neither
+  it nor its merge commit is in `BASE`.
 """
 
 from __future__ import annotations
@@ -64,6 +67,8 @@ class MergedPr:
     number: int
     head: str | None
     merge_commit: str
+    labels: tuple[str, ...] | None = None
+    """Its labels, the gate ledger (spec 2026-12-03 R6); None when they were not read."""
 
 
 class MergedPrs(Protocol):
@@ -127,6 +132,8 @@ class CacheRecord:
     merged: str
     head: str | None
     pr: int | None = None
+    closeout: bool = False
+    """Written by `fr closeout feature` (`closeout: true`), not by `fr archive --branch`."""
 
 
 def merged_file(feature_root: Path) -> Path:
@@ -140,13 +147,23 @@ def read_cache(feature_root: Path) -> tuple[list[CacheRecord], str | None]:
     if not path.is_file():
         return [], None
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except (OSError, yaml.YAMLError) as e:
+        text = path.read_text(encoding="utf-8")
+    except OSError as e:
         return [], f"{path}: unreadable merged cache ({e}); ignored"
+    return parse_cache(text, str(path))
+
+
+def parse_cache(text: str, where: str = MERGED_FILE) -> tuple[list[CacheRecord], str | None]:
+    """`read_cache` over the file's *text* (read from a checkout, or at a ref through the
+    view): the records, oldest first, and a notice when it is not a readable list."""
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        return [], f"{where}: unreadable merged cache ({e}); ignored"
     if data is None:
         return [], None
     if not isinstance(data, list):
-        return [], f"{path}: merged cache is not a list; ignored"
+        return [], f"{where}: merged cache is not a list; ignored"
     out: list[CacheRecord] = []
     for entry in data:
         if not isinstance(entry, dict) or not isinstance(entry.get("merged"), str):
@@ -158,18 +175,23 @@ def read_cache(feature_root: Path) -> tuple[list[CacheRecord], str | None]:
                 entry["merged"].strip(),
                 head.strip() if isinstance(head, str) else None,
                 pr if isinstance(pr, int) and not isinstance(pr, bool) else None,
+                entry.get("closeout") is True,
             )
         )
     return out, None
 
 
-def record_text(sha: str, heads: tuple[str, ...], pr: int | None = None) -> str:
+def record_text(
+    sha: str, heads: tuple[str, ...], pr: int | None = None, *, closeout: bool = False
+) -> str:
     """The YAML appended for one record: a list item, so the file stays a valid list."""
     lines = [f"- merged: {sha}"]
     if heads:
         lines.append(f"  head: {heads[-1]}")
     if pr is not None:
         lines.append(f"  pr: {pr}")
+    if closeout:
+        lines.append("  closeout: true")
     return "\n".join(lines) + "\n"
 
 
@@ -183,10 +205,16 @@ def _append(path: Path, text: str) -> Path:
 
 
 def append_record(
-    feature_root: Path, sha: str, heads: tuple[str, ...], *, pr: int | None = None
+    feature_root: Path,
+    sha: str,
+    heads: tuple[str, ...],
+    *,
+    pr: int | None = None,
+    closeout: bool = False,
 ) -> Path:
-    """Append one `merged:` record to the feature's cache (R25: append-only)."""
-    return _append(merged_file(feature_root), record_text(sha, heads, pr))
+    """Append one `merged:` record to the feature's cache (R25: append-only); *closeout*
+    marks the close-out's own record."""
+    return _append(merged_file(feature_root), record_text(sha, heads, pr, closeout=closeout))
 
 
 _FULL_SHA: Final = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
@@ -473,6 +501,9 @@ def pushed_ref(feature_root: Path, placement: str) -> tuple[Path, str] | None:
     """(the placement repo's toplevel, its pushed ref): `origin/fr` under quiet, the
     tracking branch's remote ref under stealth. A merged feature is read from what was
     PUSHED, never from a host's unpushed commits."""
+    source = paths.snapshot_source(feature_root)
+    if source is not None:  # a `read_space` copy: the repository it was read from
+        return (source.repo, source.ref) if source.ref else None
     top = _Git(feature_root).out("rev-parse", "--show-toplevel")
     if not top:
         return None
@@ -487,6 +518,9 @@ def pushed_ref(feature_root: Path, placement: str) -> tuple[Path, str] | None:
 
 
 def _rel(feature_root: Path, top: Path) -> str:
+    source = paths.snapshot_source(feature_root)
+    if source is not None:
+        return source.rel(feature_root)
     return Path(feature_root).resolve().relative_to(top.resolve()).as_posix()
 
 
@@ -513,20 +547,25 @@ def frozen_commit(
 
 def files_at(feature_root: Path, placement: str, commit: str, sub: str) -> dict[str, str]:
     """Every file below *sub* of *feature_root* at the placement repo's *commit*, keyed
-    relative to the feature root."""
+    relative to the feature root. A placement repo or a commit that cannot be read raises
+    `ViewUnreachable` (review p1-r6): never an empty answer that reads as "no files"."""
+    from fr.artifacts.view import ViewUnreachable, _cat, _ls
+
     found = pushed_ref(feature_root, placement)
     if found is None:
-        return {}
+        raise ViewUnreachable(
+            f"{feature_root} is in no git repository, so its files at {commit[:12]} cannot be read"
+        )
     top = found[0]
     rel = _rel(feature_root, top)
-    there = _Git(top)
-    listed = there.out("ls-tree", "-r", "--name-only", commit, "--", f"{rel}/{sub}")
-    out: dict[str, str] = {}
-    for name in (listed or "").splitlines():
-        text = there.out("show", f"{commit}:{name}")
-        if text is not None:
-            out[name.removeprefix(f"{rel}/")] = text + "\n"
-    return out
+    try:
+        texts = _cat(top, commit, _ls(top, commit, f"{rel}/{sub}"))
+    except ViewUnreachable as e:
+        raise ViewUnreachable(
+            f"cannot read {rel}/{sub} at {commit[:12]} in {top}: {e}. Fetch the placement "
+            "branch and run the command again"
+        ) from e
+    return {name.removeprefix(f"{rel}/"): text.strip() + "\n" for name, text in texts.items()}
 
 
 # --- the forge read (review p5-r2) -----------------------------------------------
@@ -556,18 +595,26 @@ class ClientMergedPrs:
             commit = str(view.get("merge_commit") or "")
             if commit:
                 head = view.get("head_oid") or pr.get("headRefOid") or None
-                out.append(MergedPr(number, str(head) if head else None, commit))
+                read = view.get("labels")
+                labels = tuple(str(n) for n in read) if isinstance(read, list) else None
+                out.append(MergedPr(number, str(head) if head else None, commit, labels))
         return out
+
+
+NO_FORGE = "not read (no origin remote names a forge repository)"
+"""`forge_for`'s reason when the repo has no forge at all: then git is the only record of
+a merge there is, so git finding none is "not merged", never "cannot tell"."""
 
 
 def forge_for(product_root: Path) -> tuple[MergedPrs | None, str]:
     """The forge merged status may read for *product_root*, or (None, why not). Never
-    raises: a forge that cannot be built is "not read", and the caller says so."""
+    raises: a forge that cannot be built is "not read", and the caller says so;
+    `NO_FORGE` when the origin names no forge repository at all."""
     from fr import _hosts
 
     slug = _hosts.origin_slug(Path(product_root))
     if not slug:
-        return None, "not read (no origin remote names a forge repository)"
+        return None, NO_FORGE
     try:
         from fr.hostclient import client_for
 
@@ -579,6 +626,7 @@ def forge_for(product_root: Path) -> tuple[MergedPrs | None, str]:
 
 __all__ = [
     "MERGED_FILE",
+    "NO_FORGE",
     "CacheRecord",
     "ClientMergedPrs",
     "MergedFeature",
@@ -594,6 +642,7 @@ __all__ = [
     "merged_features",
     "merged_file",
     "owned_heads",
+    "parse_cache",
     "pushed_ref",
     "read_cache",
     "record_head",

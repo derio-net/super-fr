@@ -152,8 +152,6 @@ GATED: dict[str, str] = {
         "a change to an existing configuration branch (spec 2026-11-19 §B): the reviewed "
         "path itself, a PR into fr-config / <branch>-config (stealth: on the tracking repo, "
         "where the forge guard admits create_pr alone); never an issue, label or comment",
-    "fr/src/fr/triage/wave_driver_export.py::ExportMixin._export":
-        "the triage driver's state export: R12's internal pusher, refused under push: ask by R5",
     "fr/src/fr/triage/batch_adopt.py::adopt_batch._create":
         "batch adopt's supersede: the triage driver's own PR (R5 refuses push: ask there)",
     "fr/src/fr/triage/batch_closeout.py::execute":
@@ -161,6 +159,10 @@ GATED: dict[str, str] = {
     "fr/src/fr/ops/gate.py::archive_and_publish":
         "the housekeeping PR of the DevOps stage and `fr tester gate`, both terminal-only at "
         "the operator's command: R12's named internal opener",
+    "fr/src/fr/ops/product_pr.py::_open":
+        "the DevOps stage's code PR from chore/ops-<slug> under quiet and stealth (spec "
+        "2026-12-03-metadata-off-product-branch R8a), terminal-only at the operator's command, "
+        "asked through Gate.approve_remote (git.pr; stealth forces ask)",
     "fr/src/fr/commands/debt_cmd.py::_open_or_refresh":
         "the debt sweep's bot-owned branch PR, opened at the operator's command",
 }  # fmt: skip

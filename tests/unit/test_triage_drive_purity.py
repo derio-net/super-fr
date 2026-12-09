@@ -39,7 +39,7 @@ def impurities(source: str) -> list[str]:
 def test_the_drive_pass_reads_no_clock_and_starts_no_process() -> None:
     triage = Path(batch_drive.__file__).parent
     paths = sorted(triage.glob("batch_drive*.py")) + [triage / "handback_rules.py"]
-    assert len(paths) >= 4  # the pass and its leaves (triage-leaves-split R8)
+    assert len(paths) >= 3  # the pass and its leaves (triage-leaves-split R8)
     for path in paths:
         assert impurities(path.read_text(encoding="utf-8")) == [], path.name
 

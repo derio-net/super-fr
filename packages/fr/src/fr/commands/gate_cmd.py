@@ -40,18 +40,19 @@ from fr.run.cursors import (
     RunNotFoundError as RunNotFoundError,
 )
 from fr.run.cursors import (
-    all_cursors,
+    every_cursor,
 )
 from fr.run.cursors import (
     find_run as find_run,
 )
 from fr.verification.labels import (
-    GATE_PASS_MARKER,
+    WALKS,
     CloseReport,
     GateOrderRefused,
     close_gate_trackers,
     gate_pass_comment,
     order_refusal,
+    parse_gate_pass,
     pass_gate,
 )
 
@@ -88,31 +89,50 @@ def _run_for(root: Path, run: str | None, head_ref: str) -> RunState | None:
     if run is not None:
         try:
             return find_run(root, run)
+        except RunNotFoundError as exc:
+            # outside `repo` the run may be another feature's: its cursor is on the placement's
+            # ref, which `find_run` (this checkout's own cursors) never reads; the backfill's
+            # printed `--run <id>` names exactly such a run
+            for feature, run_id, text in every_cursor(root):
+                if run_id != run:
+                    continue
+                try:
+                    if text is None:
+                        raise OSError("the file cannot be read")
+                    return parse_run_state(text)
+                except (RunStateError, OSError) as bad:
+                    _refuse(
+                        f"cannot read run {run!r} ({feature + '/' if feature else ''}{run_id}"
+                        f".yaml): {bad}"
+                    )
+            _refuse(str(exc))
         except RunLookupError as exc:
             _refuse(str(exc))
 
-    def unreadable(path: Path, exc: object) -> NoReturn:
+    def unreadable(path: str, exc: object) -> NoReturn:
         _refuse(
             f"cannot read run cursor {path}: {exc}; it may be this PR's "
             "run, so no run is assumed: fix it, or pass --run <id>"
         )
 
     found = []
-    for path in all_cursors(root):
+    for feature, run_id, text in every_cursor(root):
+        label = f"{feature + '/' if feature else ''}{run_id}.yaml"
         try:
-            text = path.read_text()
+            if text is None:
+                raise OSError("the file cannot be read")
             doc = yaml.safe_load(text)
         except (OSError, yaml.YAMLError) as exc:
-            unreadable(path, exc)
+            unreadable(label, exc)
         branch = doc.get("branch") if isinstance(doc, dict) else None
         if not isinstance(branch, str):
-            unreadable(path, "no readable `branch`")
+            unreadable(label, "no readable `branch`")
         if not head_ref or branch != head_ref:
             continue
         try:
             state = parse_run_state(text)
         except RunStateError as exc:
-            unreadable(path, exc)
+            unreadable(label, exc)
         found.append(state)
     if len(found) > 1:
         _refuse(f"runs {', '.join(s.run for s in found)} all name branch {head_ref!r}: pass --run")
@@ -120,7 +140,7 @@ def _run_for(root: Path, run: str | None, head_ref: str) -> RunState | None:
 
 
 def _devops_evidence(
-    run: str | None, head_ref: str, gate: str, *, no_run_evidence: bool
+    run: str | None, head_ref: str, gate: str, *, no_run_evidence: bool, walks: str = "ran"
 ) -> tuple[bool, RunState | None]:
     """R14: refuse (exit 2, listing them) while recorded evidence leaves anything open for
     the devops instance *gate*, and whenever no run resolves unless `--no-run-evidence` says
@@ -147,16 +167,17 @@ def _devops_evidence(
         _refuse(
             f"run {state.run} names this branch: its evidence is folded, drop {NO_RUN_EVIDENCE}"
         )
-    _refuse_on_blockers(root, state, gate)
+    _refuse_on_blockers(root, state, gate, walks)
     return False, state
 
 
-def _refuse_on_blockers(root: Path, state: RunState, gate: str) -> None:
+def _refuse_on_blockers(root: Path, state: RunState, gate: str, walks: str = "ran") -> None:
     """R11 (spec 2026-11-27-ops-gate-truth): refuse, listing them, while `gate_blockers`
     for *state*'s *gate* (an instance: only its own items, tester-gate-walker R6) is not
-    empty."""
+    empty. A pass whose walks are owed (*walks*, spec 2026-12-03 R7) is held only by what is
+    not a walk: an op; its rows and Test Plan steps stay owed, tracked by its tracker."""
     from fr.acceptance.model import AcceptanceError
-    from fr.ops.holds import gate_blockers
+    from fr.ops.holds import gate_blockers, gate_items
     from fr.ops.load import OpsLoadError
     from fr.ops.testplan import TestPlanInstanceError
     from fr.settings import SettingsError
@@ -164,7 +185,11 @@ def _refuse_on_blockers(root: Path, state: RunState, gate: str) -> None:
     from fr.verification.spec_section import SectionError
 
     try:
-        blockers = gate_blockers(root, state, gate)
+        if walks == "owed":
+            blockers = [i.line for i in gate_items(root, state, gate) if not i.discharged
+                        and i.what.startswith("op ")]  # fmt: skip
+        else:
+            blockers = gate_blockers(root, state, gate)
     except OpsLoadError as exc:
         _refuse(f"run {state.run}: the plan's ops cannot be read: {exc}")
     # never a traceback, never "nothing held" (#1315; #1880: the driver's read catches both)
@@ -190,7 +215,9 @@ def _refuse_on_blockers(root: Path, state: RunState, gate: str) -> None:
     typer.echo(f"run {state.run}: {owns} is recorded closed")
 
 
-def _tester_evidence(run: str | None, head_ref: str, gate: str) -> RunState | None:
+def _tester_evidence(
+    run: str | None, head_ref: str, gate: str, walks: str = "ran"
+) -> RunState | None:
     """R11: the tester pass refuses on the run's `gate_blockers` for the instance *gate*;
     with no checkout or no run resolving, it behaves as it did before (a row-only pass by
     hand). Returns the run, when one resolves."""
@@ -201,7 +228,7 @@ def _tester_evidence(run: str | None, head_ref: str, gate: str) -> RunState | No
         return None
     state = _run_for(root, run, head_ref)
     if state is not None:
-        _refuse_on_blockers(root, state, gate)
+        _refuse_on_blockers(root, state, gate, walks)
     return state
 
 
@@ -260,7 +287,6 @@ def _repo_root() -> Path | None:
 
 def _require_fr_pass(client: Any, repo: str, pr: int, gate: str, passed: str) -> None:
     """Refuse (exit 2) a retry unless we commented `fr:gate-pass <gate>` on the PR."""
-    marker = f"{GATE_PASS_MARKER}{gate} -->"
     try:
         me = client.viewer_login()
         comments = client.list_issue_comments(repo, pr)  # a PR is an issue on GitHub
@@ -271,7 +297,9 @@ def _require_fr_pass(client: Any, repo: str, pr: int, gate: str, passed: str) ->
         _refuse(f"cannot read the comments of PR #{pr} of {repo}: {exc}")
         return
     if me and any(
-        c.get("author") == me and str(c.get("body") or "").lstrip().startswith(marker)
+        c.get("author") == me
+        and (read := parse_gate_pass(str(c.get("body") or ""))) is not None
+        and read.gate == gate
         for c in comments
     ):
         return
@@ -435,9 +463,22 @@ def pass_command(
             "the tracked-only form, closed by a later gate backfill once the key is discharged.",
         ),
     ] = None,
+    walks: Annotated[
+        str | None,
+        typer.Option(
+            "--walks",
+            help="ran (default; refused while a row or step of the gate is not walked) | "
+            "owed (the walks are still owed: name --tracker).",
+        ),
+    ] = None,
+    tracker: Annotated[
+        str | None,
+        typer.Option("--tracker", help="--walks owed: the issue (OWNER/REPO#N) tracking them."),
+    ] = None,
     yes: Annotated[bool, typer.Option("--yes", help="Write to the forge.")] = False,
 ) -> None:
     """Comment why PR <n>'s gate <g> passed, then swap gate:<g> for gate:<g>-passed (R14)."""
+    walks = _checked_walks(walks, tracker)
     if yes:
         _refuse_under_stealth("`fr gate pass --yes`")
     kept = list(dict.fromkeys(keep or []))
@@ -503,12 +544,20 @@ def pass_command(
         have = ", ".join(sorted(n for n in labels if n.startswith("gate:"))) or "no gate label"
         _refuse(f"PR #{pr} of {repo} does not carry {held} ({have}): nothing to pass")
     head_ref = str(view.get("head_ref") or "")
+    if walks == "owed" and not comment and not _ledger_recordable(repo, head_ref):
+        _refuse(
+            "--walks owed under forge.comments: off leaves no gate-pass comment, and only the "
+            "quiet placement's ledger root (gate-passes.yaml) records the pass otherwise: here "
+            "nothing would say the walks are owed, so close-out would record them as run"
+        )
     if base == "devops":
-        escaped, pr_run = _devops_evidence(run, head_ref, gate, no_run_evidence=no_run_evidence)
+        escaped, pr_run = _devops_evidence(
+            run, head_ref, gate, no_run_evidence=no_run_evidence, walks=walks
+        )
         if escaped:
             notes = f"{notes} (passed with {NO_RUN_EVIDENCE}: no run's op evidence was folded)"
     else:
-        pr_run = _tester_evidence(run, head_ref, gate)
+        pr_run = _tester_evidence(run, head_ref, gate, walks)
     # R6, R6a: the order check, here before any write and again in `pass_gate`
     scoped = sorted(g for g in held_gates(labels) | {gate} if GateInstance.parse(g).env)
     envs = _run_envs(pr_run, scoped)
@@ -519,19 +568,28 @@ def pass_command(
     left = sorted(held_gates((labels - {held}) | {passed}))
     typer.echo(f"PR #{pr} ({repo}): {held} -> {passed}")
     if comment:
-        typer.echo(f"comment: {gate_pass_comment(gate, notes)}")
+        typer.echo(f"comment: {gate_pass_comment(gate, notes, walks=walks, tracker=tracker)}")
     else:
         typer.echo("comment: none (forge.comments: off)")
     if yes:
+        if walks == "owed" and not comment:  # p4-r9: the record first, or no pass at all
+            if not _record_in_ledger(repo, pr, gate, walks, tracker, head_ref):
+                raise typer.Exit(code=1)
         try:
             pass_gate(client, repo, pr, gate, why=notes, comment=comment, labels=labels,
-                      envs=envs, run=run_id)  # fmt: skip
+                      envs=envs, run=run_id, walks=walks, tracker=tracker)  # fmt: skip
         except GateOrderRefused as exc:
             _refuse(str(exc))
         except _FORGE_FAILURES as exc:
             typer.echo(f"fr gate pass: the forge refused: {exc}", err=True)
             raise typer.Exit(code=1) from exc
         typer.echo(f"passed: PR #{pr} now carries {passed}")
+        recorded = walks == "owed" and not comment
+        ledger_failed = not recorded and not _record_in_ledger(
+            repo, pr, gate, walks, tracker, head_ref
+        )
+    else:
+        ledger_failed = False
     report = close(not yes, read)
     _echo_close(report)
     if yes and report.errors:
@@ -547,8 +605,67 @@ def pass_command(
         typer.echo(f"release: this was the PR's last gate; cut the final: {release_command(repo)}")
     if not yes:
         typer.echo("nothing done; re-run with --yes to act")
-    elif report.errors:  # gh#1389: the pass stands, the failed close is still owed
+    elif report.errors or ledger_failed:  # gh#1389: the pass stands, the rest is still owed
         raise typer.Exit(code=1)
+
+
+def _checked_walks(walks: str | None, tracker: str | None) -> str:
+    """`--walks` (default `ran`) once checked with `--tracker` (spec 2026-12-03 R7): an owed
+    pass names the issue tracking its walks, a ran one names none."""
+    from fr.acceptance.model import ISSUE_REF_RE
+
+    chosen = walks or "ran"
+    if chosen not in WALKS:
+        _refuse(f"--walks {walks!r}: one of {' | '.join(WALKS)}")
+    if chosen == "owed" and not tracker:
+        _refuse("--walks owed needs --tracker OWNER/REPO#N, the issue that tracks the walks")
+    if chosen == "ran" and tracker:
+        _refuse("--tracker goes with --walks owed: a pass whose walks ran tracks none")
+    if tracker and not ISSUE_REF_RE.match(tracker):
+        _refuse(f"--tracker {tracker!r} is not OWNER/REPO#N")
+    return chosen
+
+
+def _ledger_recordable(repo: str, head_ref: str) -> bool:
+    """Whether `_record_in_ledger` would record a pass of *repo*'s PR from *head_ref*: a
+    checkout of *repo* under quiet, and a head branch to name the feature."""
+    from fr.artifacts import paths
+
+    root = _evidence_root(repo)
+    return root is not None and paths.outside_repo(root) == paths.QUIET and bool(head_ref)
+
+
+def _record_in_ledger(
+    repo: str, pr: int, gate: str, walks: str, tracker: str | None, head_ref: str
+) -> bool:
+    """Under quiet, append the pass to the merged feature's ledger root (spec 2026-12-03 R7,
+    `gate-pass` kind) and push it; elsewhere nothing. False when the record did not land:
+    the pass stands (the label is the ledger) and the record is reported as owed."""
+    from datetime import UTC, datetime
+
+    from fr.artifacts import paths
+    from fr.placement import ledger
+    from fr.settings import SettingsError
+    from fr.verification.gate_passes import FILE_NAME, GatePassEntry, appended
+
+    root = _evidence_root(repo)
+    if root is None or paths.outside_repo(root) != paths.QUIET or not head_ref:
+        return True
+    try:
+        space = paths.space_for(root)
+        target = paths.ledger_root(space, paths.checked_feature_id(head_ref)) / FILE_NAME
+        at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        entry = GatePassEntry(gate=gate, walks=walks, tracker=tracker, at=at, pr=pr)  # type: ignore[arg-type]
+        text = target.read_text(encoding="utf-8") if target.is_file() else None
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(appended(text, entry), encoding="utf-8")
+        ledger.commit(root, [target], f"chore(fr): gate pass — {gate} of PR #{pr} ({walks})")
+    except (SettingsError, ValueError, OSError) as exc:
+        typer.echo(f"fr gate pass: the pass stands, but its ledger record did not land: {exc}",
+                   err=True)  # fmt: skip
+        return False
+    typer.echo(f"recorded: {paths.LEDGER_DIR}/{target.parent.name}/{FILE_NAME} ({walks})")
+    return True
 
 
 @gate_app.command("backfill")

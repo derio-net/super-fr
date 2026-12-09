@@ -14,7 +14,7 @@ covers:
   - packages/fr/src/fr/commands/acceptance_cmd.py
   - packages/fr/src/fr/acceptance/**
   - .claude/rules/acceptance-matrix.md
-reviewed: 2026-12-03 epics, `epic:` joins `spec:` and `plan:` as a logical kind, rows still cite a spec; page still true (read again after merging main with consumer-ci-pin); 2026-12-02 consumer-ci-pin, a consumer pipeline pins the fr that last wrote the repo, `fr migrate artifacts` moves an `@main` or shallow one, `fr run start` and `fr acceptance repin` move an older pin forward, `fr push` names the workflow-permission refusal; 2026-11-29 still true; check skips refs only newer default-ref history holds when a branch is behind (batch ci-evidence-truth); 2026-11-29 batch gitea-ci, the Gitea matrix job keeps no report artifact and the summary carries it, CI names the default branch, still true; 2026-11-28 a spec's `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8); 2026-11-28 still true; a row counts as walked for a gate only when its latest walk passed, and `fr closeout outcome` can record a walk too (ops-gate-truth R9, R10); the statuses here are unchanged; 2026-11-25 still true; the `local` status refusals now name `.fr/profiles.yaml` (S1 R9), and the skill's fixture plumbing names `FR_SHIPPED_DEFAULTS_DIR` (R16); 2026-11-25 still true after the scaffolded GitLab debt job started logging glab in before its fr commands (gh#1691); 2026-11-19 still true after the scaffolded Gitea matrix job stopped keeping its checkout token (batch consumer-followups, gh#1553); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 the scaffolded CI now pins its actions and fr by commit (consumer-delivery); 2026-11-17 still true after the origin-only reword and -design fragment fixes (gh#1439, gh#1461); 2026-11-15 still true after deliver started stamping merged local rows by amendment (gh#1462)
+reviewed: 2026-12-08 metadata-off-product-branch, a merged feature's later amendments go to its ledger root under quiet and stealth, and a gate can pass with its walks owed; 2026-12-03 epics, `epic:` joins `spec:` and `plan:` as a logical kind, rows still cite a spec; page still true (read again after merging main with consumer-ci-pin); 2026-12-02 consumer-ci-pin, a consumer pipeline pins the fr that last wrote the repo, `fr migrate artifacts` moves an `@main` or shallow one, `fr run start` and `fr acceptance repin` move an older pin forward, `fr push` names the workflow-permission refusal; 2026-11-29 still true; check skips refs only newer default-ref history holds when a branch is behind (batch ci-evidence-truth); 2026-11-29 batch gitea-ci, the Gitea matrix job keeps no report artifact and the summary carries it, CI names the default branch, still true; 2026-11-28 a spec's `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8); 2026-11-28 still true; a row counts as walked for a gate only when its latest walk passed, and `fr closeout outcome` can record a walk too (ops-gate-truth R9, R10); the statuses here are unchanged; 2026-11-25 still true; the `local` status refusals now name `.fr/profiles.yaml` (S1 R9), and the skill's fixture plumbing names `FR_SHIPPED_DEFAULTS_DIR` (R16); 2026-11-25 still true after the scaffolded GitLab debt job started logging glab in before its fr commands (gh#1691); 2026-11-19 still true after the scaffolded Gitea matrix job stopped keeping its checkout token (batch consumer-followups, gh#1553); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 the scaffolded CI now pins its actions and fr by commit (consumer-delivery); 2026-11-17 still true after the origin-only reword and -design fragment fixes (gh#1439, gh#1461); 2026-11-15 still true after deliver started stamping merged local rows by amendment (gh#1462)
 ---
 
 ## What does the matrix record?
@@ -146,6 +146,32 @@ itself. That is the same debt: the row stays listed, shown as `retired, conteste
 it has left the matrix, until an amendment at its current revision settles it. Amendments
 that land in one commit (a merge commit, a squash) apply in order of their base. So a
 branch's own sequence on one row applies as written.
+
+### After the merge, under quiet and stealth
+
+Under the quiet and stealth placements, fr keeps its files on a branch of their own, one
+folder per feature. Once a feature merges, its folder is frozen: nothing may edit it, so
+every view of the matrix reads the same rows. A status change that comes later, such as a
+walk run after the merge, goes to the feature's **ledger root** instead,
+`ledger/<feature-id>/docs/acceptance/features/<slug>.yaml`. It holds amendments only.
+`fr acceptance set-status --feature <slug>` writes it there and pushes it, from any
+branch. For a feature that has not merged yet, it refuses and names that feature's own
+branch, because the change belongs in its folder.
+
+Every view folds the ledger root after the feature's frozen amendments, ordered by when
+each one was recorded. One more rule protects the gate. When a row's strategy is checked
+after the merge (by a tester or a DevOps gate), an amendment that takes it out of debt
+(to `walked`, `manual` or `ci`, say) or retires it counts only once the merged pull request
+that owns the row has passed every instance of that gate it holds: `gate:<gate>-passed`, or
+`gate:<gate>@<env>-passed` for each environment. A ledger amendment may not change such a
+row's strategy at all. Until then, the row stays as it was, and the fold prints why.
+
+A gate can pass with its walks still owed: `fr gate pass --walks owed --tracker
+<owner/repo#n>`. The close-out then records none of that gate's Test Plan steps as run.
+It does not wait for them either: it leaves them open and says so. It links the tracker
+issue to each of the gate's rows, which stay `walk-owed`, so the debt stays visible. Under
+quiet, fr records the pass in the feature's ledger root, and the link is an amendment
+there. Under stealth, fr refuses `fr gate pass --yes`, so there is no owed pass to read.
 
 ## How do you backfill a repo that has no matrix?
 

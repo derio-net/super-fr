@@ -507,6 +507,14 @@ def _publish(gate: TesterGate, tree: OpsTree, instance: str) -> GateResult:
         raise
     except Exception as exc:  # noqa: BLE001 — git's or the forge's own words
         raise StageFailed(f"cannot publish {gate.branch}: {exc}") from exc
+    if held and co is not None:  # spec 2026-12-03 R9: each held step and its command
+        why = (
+            f"{instance} passed and its evidence is on the artifact branch, but the close-out "
+            "is held, nothing recorded; record what it names, then re-run "
+            f"`{rerun}`:\n" + "\n".join(f"  {line}" for line in held)
+        )
+        gate.say(why)
+        return GateResult(False, (7,), failed=7, why=why, code=1)
     if held:
         why = (
             f"{instance} passed and pushed to {gate.evidence_where}, but the archive is held "

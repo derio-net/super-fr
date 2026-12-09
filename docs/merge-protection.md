@@ -17,8 +17,8 @@ reviewed: 2026-12-01 bookkeeping-lane-cost lens fixes, the audit's fast path and
 A ruleset can make the `ci-ok` check and an up-to-date branch mandatory for this repo's `main`. The
 release workflow still has to push the release commit. So it does that as a
 GitHub App, `super-fr-release`, which only the `require ci-ok` ruleset lets bypass. Specs:
-`docs/superpowers/implemented/specs/2026-10-11-merge-train-safety-design.md` §F and
-`docs/superpowers/specs/2026-11-21-release-app-hardening-design.md`.
+the spec `2026-10-11-merge-train-safety` §F and
+the spec `2026-11-21-release-app-hardening`.
 
 ## Why an app
 
@@ -402,7 +402,7 @@ failed `git` read and a `ci-ok` record that it cannot read. The log names the ca
 
 On a public repo, anyone can open an issue. The text of an issue can reach the session that
 builds a batch. So the driver batches an issue only when a trusted party wrote it, or an
-operator approved it. Spec: `docs/superpowers/specs/2026-11-17-triage-intake-design.md`.
+operator approved it. Spec: `2026-11-17-triage-intake`.
 
 An issue is eligible when at least one of these is true:
 

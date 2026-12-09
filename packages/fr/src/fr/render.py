@@ -331,7 +331,9 @@ def spec_url(plan: Plan) -> str | None:
         # (2026-06-06 spec-path-repair): the link follows the spec to
         # implemented/specs/, and slug-form refs become real paths.
         repo, path = plan.meta.target_repo, plan.spec_path or spec
-    return f"https://github.com/{repo}/blob/main/{path}"
+    from fr._hosts import blob_link
+
+    return blob_link("github.com", repo, "github", "main", path)
 
 
 _BACKTICK_RUN_RE = re.compile(r"`+")

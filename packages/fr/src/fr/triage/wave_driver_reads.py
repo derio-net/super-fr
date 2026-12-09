@@ -14,7 +14,6 @@ from typing import Any
 from rich.markup import escape
 
 from fr.ghclient import GhClient
-from fr.hostclient import FORGE_ERRORS
 from fr.triage import batch_closeout as collected
 from fr.triage.approval import ApprovalVerdict, PatchIdOf, settle_entry_approval
 from fr.triage.batch import (
@@ -38,7 +37,6 @@ from fr.triage.batch_drive import (
     idle_session,
     is_archived,
 )
-from fr.triage.batch_drive_export import export_branch, export_target, export_wave_of
 from fr.triage.batch_drive_types import Action, ChecksVerdict, LivePr
 from fr.triage.batch_merge import pr_checks_verdict
 from fr.triage.batch_preflight import _orchestrator as _orchestrator
@@ -53,7 +51,6 @@ from fr.triage.model import (
     Facts,
     Judgements,
     Launch,
-    PullRequest,
     QueueApprovalEvent,
     QueueEntryRef,
 )
@@ -127,126 +124,13 @@ class ReadsMixin(DriverState):
     """The wave driver's per-repo and per-PR reads."""
 
     def _default_branch(self, repo: str) -> str:
-        """*repo*'s default branch, the only base an export PR may have (p4-r15); ""
+        """*repo*'s default branch, the only base a close-out or archive PR may have; ""
         when the clone cannot say, which matches no base."""
         try:
             return self._reader(repo).default_branch()
         except TriageError as exc:
             self._unreadable(repo, exc)
             return ""
-
-    def _export_files(self, repo: str, head: str) -> tuple[str, ...]:
-        """The paths *head* changed since it forked from `origin/<default>`, renames
-        split into a delete and an add, never truncated; () when git cannot read it."""
-        if not head:
-            return ()
-        try:
-            checkout = self._fetched_reader(repo)
-            ref = f"origin/{checkout.default_branch()}"
-            return tuple(sorted(checkout.changed_paths(ref, head)))
-        except TriageError:
-            return ()
-
-    def _export_config(self, facts: Facts) -> tuple[dict[str, str], frozenset[str]]:
-        """(repo -> export directory `<path>/<scope>`) for a single-repo scope that opts
-        in (R13), and the repos of a group or org scope that opt in, which never export."""
-        opted = {
-            r: f"{c.path}/{self.scope.name}"  # normalised at load (p4-r2)
-            for r in facts.repos
-            if (c := facts.config_for(r).export) is not None
-        }
-        if self.scope.kind == "repo":
-            return opted, frozenset()
-        return {}, frozenset(opted)
-
-    def _export_reads(
-        self,
-        facts: Facts,
-        judgements: Judgements,
-        repos: dict[str, str],
-        finished: frozenset[str],
-        export_path: dict[str, str],
-    ) -> tuple[dict[tuple[str, str], LivePr], dict[str, tuple[LivePr, ...]]]:
-        """§I's live reads: the export PR of each repo's newest unmerged export (keyed
-        by its wave), and the repo's orphans: open PRs from the repo itself on any
-        `chore/triage-state-wave-<N>` head that no entry records (p4-r3). A cross-repo
-        PR is never an orphan (p4-r7). Trust is the author check; state and head are
-        fresh from `pr_view` for a recorded PR, from this pass's collect for an orphan.
-
-        `files` are NEVER the forge's: gh names only a rename's new path and stops at
-        100 entries (p4-sec-file-list). They are git's diff of the head the decision is
-        about (the recorded head, or the orphan's) against `origin/<default>`; an
-        unreadable head reads as no files, which the decision refuses. An orphan's
-        content is never read: the export reuses the PR, never its head (p4-r12)."""
-        prs: dict[tuple[str, str], LivePr] = {}
-        orphans: dict[str, tuple[LivePr, ...]] = {}
-        try:
-            for repo in sorted(export_path):
-                allowed = allowed_authors(repo, facts)
-                # a PR whose entry is recorded closed is reusable once reopened (p4-r13)
-                recorded = {e.pr for e in judgements.exports if e.repo == repo and not e.closed}
-                found = tuple(
-                    self._orphan(self.client(facts, repo), repo, pr, allowed)
-                    for pr in facts.collected_prs(repo)
-                    if pr.state == "OPEN"
-                    and export_wave_of(pr.head_ref, scope_id(self.scope)) is not None
-                    and pr.cross_repo is not True  # a fork never stalls the export
-                    and pr.number not in recorded
-                )
-                if found:
-                    orphans[repo] = found
-                target = export_target(
-                    repo, judgements.batches, repos, finished, judgements.exports, found,
-                    scope=scope_id(self.scope),
-                )  # fmt: skip
-                if target is None or target.recorded is None or target.recorded.pr is None:
-                    continue
-                done, number = target.recorded, target.recorded.pr
-                client = self.client(facts, repo)
-                listed = next(
-                    (p for p in self.ports.live_head_prs(
-                        client, repo, export_branch(target.wave, scope_id(self.scope)), allowed
-                    )
-                     if p.number == number),
-                    None,
-                )  # fmt: skip
-                view = client.pr_view(repo, number)
-                pick = replace(
-                    listed or LivePr(number=number, state="", draft=False, head=""),
-                    state=str(view.get("state", "")).upper(),
-                    draft=bool(view.get("draft")),
-                    head=str(view.get("head_oid") or ""),
-                    base=str(view.get("base_ref") or ""),  # p4-r15
-                    mergeable=str(view.get("mergeable") or ""),  # merge-truth R12
-                    files=self._export_files(repo, done.head or ""),
-                )
-                if pick.state == "OPEN":
-                    pr = facts.find_pr(repo, pick.number)
-                    verdict, failing = checks_verdict(
-                        client.pr_required_checks(repo, pick.number),
-                        (pr.checks if pr is not None else None) or {},
-                        ci_none=self._ci_none(repo),
-                    )
-                    pick = replace(pick, checks=verdict, failing=failing)
-                prs[(repo, target.wave)] = pick
-        except FORGE_ERRORS as exc:
-            raise ForgeReadError(f"a forge read failed: {exc}", code=1) from exc
-        return prs, orphans
-
-    @staticmethod
-    def _orphan(client: GhClient, repo: str, pr: PullRequest, allowed: frozenset[str]) -> LivePr:
-        """An unrecorded open export PR, as reuse judges it: open, trusted, and its base
-        read fresh (p4-r15). Nothing else of it is read: nothing of it is kept (p4-r12)."""
-        view = client.pr_view(repo, pr.number)
-        return LivePr(
-            number=pr.number,
-            state=str(view.get("state", "")).upper() or "OPEN",
-            draft=pr.is_draft,
-            head=pr.head_oid,
-            head_ref=pr.head_ref,
-            trusted=distrust(pr.author, pr.cross_repo, allowed) is None,
-            base=str(view.get("base_ref") or ""),
-        )
 
     def _hand_closeout(self, facts: Facts, repo: str, batch: Batch) -> LivePr | None:
         """The close-out PR started by hand for *batch*, merged first, else open: the
@@ -352,13 +236,32 @@ class ReadsMixin(DriverState):
         if not self.yes:
             self._clone_unread.setdefault(repo, str(exc))
 
-    def _archived(self, repo: str, merge_commit: str) -> bool | None:
+    def _archived(self, repo: str, merge_commit: str, branch: str | None = None) -> bool | None:
         """Whether the batch merged by *merge_commit* was closed out already: the run
         artifacts it added are all gone from `origin/<default>` (`is_archived`), as
-        `fr archive` leaves them, whether a driver or a hand ran the close-out. None in
-        plan mode when the clone cannot be read: unknown, never "not archived" (gh#991)."""
+        `fr archive` leaves them, whether a driver or a hand ran the close-out. Under quiet
+        and stealth (*branch*: the batch's branch) nothing ever leaves the default branch,
+        so it is the close-out's own `merged:` record of the feature, read through the
+        view (R8, `fr.closeout.closed_out_at`). None in plan mode when the clone cannot be
+        read: unknown, never "not archived" (gh#991). A close-out record that does not
+        parse (`CloseOutRefused`) is not "archived" either: the close-out is planned, and
+        `close_out` refuses on the same record, which the executor records as a Need
+        (l-errors-r6, r7); nothing is written to the broken file."""
+        from fr.artifacts.view import ViewUnreachable
+        from fr.closeout import CloseOutRefused, closed_out_at
+
         try:
             checkout = self._fetched_reader(repo)
+            if branch is not None:
+                view = self.view_of_repo(repo)
+                if view is None:
+                    raise TriageError(f"no clone of {repo} to read its close-out record")
+                try:
+                    return closed_out_at(view, branch)
+                except ViewUnreachable as exc:
+                    raise TriageError(str(exc)) from exc
+                except CloseOutRefused:
+                    return False
             tip = f"origin/{checkout.default_branch()}"
             return is_archived(
                 checkout.added_paths(merge_commit), lambda p: checkout.exists_at(tip, p)
@@ -388,6 +291,8 @@ class ReadsMixin(DriverState):
         not hold has its checks read live, never assumed pending (R7). An open one this
         batch owns, the only kind the archive step merges, is judged between two fresh
         reads of its head (`_pinned`)."""
+        if self._quiet(repo):  # R8: no archive PR under quiet and stealth
+            return []
         client = self.client(facts, repo)
         allowed = allowed_authors(repo, facts)
         ci_none = self._ci_none(repo)
@@ -422,6 +327,58 @@ class ReadsMixin(DriverState):
                 verdict, failing = _judge(client, repo, p, counts.get(p.number), ci_none)
                 judged.append(replace(p, checks=verdict, failing=failing))
         return judged
+
+    def _placement_of(self, repo: str) -> str:
+        """Where *repo* keeps fr's artifacts, read once per pass from its clone's settings
+        (memo reset by `_placements`): `repo`, `quiet`, `stealth`, `unread: <why>` when the
+        settings cannot be read, or `unread clone: <why>` when the clone cannot (review
+        p8-r4: never `repo` then, which would start a collected close-out, a session, a
+        branch and a PR for a repo that may be quiet)."""
+        from fr.settings import SettingsError, load_settings
+        from fr.triage.batch_closeout import UNREAD_CLONE, UNREAD_PLACEMENT
+
+        if repo not in self._placement_memo:
+            try:
+                path = self._fetched_reader(repo).path
+            except (GitError, TriageError) as exc:  # the clone itself: gh#991's handling
+                found = UNREAD_CLONE + (" ".join(str(exc).split()) or type(exc).__name__)
+            else:
+                try:
+                    found = str(load_settings(path).settings.placement)
+                except SettingsError as exc:
+                    found = UNREAD_PLACEMENT + (" ".join(str(exc).split()) or "unreadable")
+            self._placement_memo[repo] = found
+        return self._placement_memo[repo]
+
+    def _quiet(self, repo: str) -> bool:
+        """Whether *repo* keeps fr's artifacts off its product branch (quiet, stealth), by
+        `_placement_of`; an unread placement counts as off it (fail closed: no archive PR
+        and no collected close-out is read or started for it)."""
+        return self._placement_of(repo) != "repo"
+
+    def _quiet_inputs_moved(self, repo: str, batch: Batch) -> bool:
+        """R9, review p8-r5: whether the inputs of a quiet batch's held close-out (its feature
+        root and ledger root on the placement ref) changed after the hold the driver recorded,
+        so a new attempt can find something different. False when there is no hold, or when
+        it cannot be read: the hold stands, and the read failure is reported once, never read
+        as "unchanged" in silence (l-errors-r8)."""
+        from fr.triage.batch_drive import closeout_hold
+
+        if (hold := closeout_hold(batch)) is None or (path := self.path_of(repo)) is None:
+            return False
+        feature = recorded_branch(batch)
+        try:
+            at = self.ports.close_out_inputs_changed(path, feature=feature)
+        except Exception as exc:  # noqa: BLE001 - any failure: reported, the hold stands
+            why = " ".join(str(exc).split()) or type(exc).__name__
+            self._report_once(
+                f"inputs\0{batch.id}\0{why}",
+                f"cannot tell whether the inputs of {feature}'s held close-out changed ({why}): "
+                f"it is not tried again until they can be read; run `fr closeout feature "
+                f"--feature {feature}` to retry now",
+            )
+            return False
+        return at is not None and at > hold.at
 
     def _existing(
         self, facts: Facts, closing: list[Batch], repos: dict[str, str], *, soft: bool = False
@@ -510,7 +467,7 @@ class ReadsMixin(DriverState):
         out: dict[str, str] = {}
         by_repo: dict[str, list[Batch]] = {}
         for b in due:
-            if b.id in repos:
+            if b.id in repos and not self._quiet(repos[b.id]):  # R8: nothing archived
                 by_repo.setdefault(repos[b.id], []).append(b)
         for repo, batches in sorted(by_repo.items()):
             where = self.target / "closeout-wait" / repo.replace("/", "--")

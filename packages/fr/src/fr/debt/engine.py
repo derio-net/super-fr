@@ -27,7 +27,8 @@ from fr.acceptance.model import (
     latest_passing_walk_at,
 )
 from fr.archive import MergeEvidence, merge_evidence
-from fr.artifacts.paths import KIND_DIRS, artifact_root
+from fr.artifacts.paths import KIND_DIRS, artifact_root, below, outside_repo
+from fr.artifacts.view import ViewUnreachable, view_for
 from fr.closeout import plan_sweep
 from fr.config.space import config_space, rel
 from fr.debt.model import (
@@ -166,11 +167,22 @@ def _plan_owed(manual_open: Iterable[ManualOpenPlan]) -> list[OwedItem]:
 def spec_heading_problems(repo_root: Path) -> list[str]:
     """One line per live spec whose Test Plan heading is a near-miss of `## Test Plan`
     (super-fr#1315): its steps cannot be read, so what they owe is unknown — never
-    zero. Archived specs are frozen and not read."""
+    zero. Archived specs are frozen and not read. Outside `repo`, every feature's live
+    specs, read through the view (`ViewUnreachable` when the ref cannot be read)."""
     from fr.spec import find_test_plan_heading, near_miss_message
 
-    specs = artifact_root(repo_root) / SPECS_REL
     out: list[str] = []
+    if outside_repo(repo_root) is not None:
+        for fid, texts in sorted(view_for(repo_root).every("spec").items()):
+            for name, text in texts.items():
+                if not name.endswith(".md") or "/" in name:
+                    continue
+                heading = find_test_plan_heading(text)
+                if heading is not None and not heading.exact:
+                    shown = f"features/{fid}/{SPECS_REL}/{name}"
+                    out.append(near_miss_message(heading, shown))
+        return out
+    specs = artifact_root(repo_root) / SPECS_REL
     for spec in sorted(specs.glob("*.md")) if specs.is_dir() else []:
         try:
             heading = find_test_plan_heading(spec.read_text())
@@ -188,25 +200,52 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class JournalsRead:
     """Every journal of a checkout, parsed once: what a caller reading several things from them
-    hands on, so no file is parsed twice in one run."""
+    hands on, so no file is parsed twice in one run. Under `repo` a key is the journal's path;
+    outside it, `<feature id>/<repo-relative path>`, read from the view of every feature."""
 
     entries: dict[Path, list[JournalEntry]]
     unreadable: tuple[str, ...]
 
+    def find(self, scope: str, slug: str, exact: Path) -> list[JournalEntry] | None:
+        """The entries of journal *slug* of *scope*: the one at *exact* (where this
+        checkout holds it), else, outside `repo`, the one of whichever feature holds it
+        (a live journal before an archived one)."""
+        from fr.journal.model import SCOPE_DIRS
+
+        if exact in self.entries:
+            return self.entries[exact]
+        live: list[list[JournalEntry]] = []
+        archived: list[list[JournalEntry]] = []
+        for path, entries in self.entries.items():
+            if path.name == f"{slug}.md" and path.parent.name == SCOPE_DIRS[scope]:
+                (archived if "implemented" in path.parts else live).append(entries)
+        found = live or archived
+        return found[0] if found else None
+
 
 def read_journals(repo_root: Path) -> JournalsRead:
-    """Every journal, live and archived (`implemented/`); one that cannot be parsed is named."""
-    from fr.journal.model import (
-        IMPLEMENTED_JOURNALS_REL,
-        JOURNALS_REL,
-        JournalParseError,
-        parse_journal,
-    )
+    """Every journal, live and archived (`implemented/`); one that cannot be parsed is named.
+    Outside `repo` the journals of every feature, read from the view; a ref it cannot read
+    raises `ViewUnreachable`, never an empty read."""
+    from fr.journal.model import JournalParseError, parse_journal
 
     entries: dict[Path, list[JournalEntry]] = {}
     unreadable: list[str] = []
-    for base in (JOURNALS_REL, IMPLEMENTED_JOURNALS_REL):
-        root = repo_root / base
+    if outside_repo(repo_root) is not None:
+        view = view_for(repo_root)
+        for kind in ("journal", "journal-archived"):
+            for fid, texts in view.every(kind).items():
+                for name, text in texts.items():
+                    if not name.endswith(".md"):
+                        continue
+                    path = Path(fid, KIND_DIRS[kind], name)
+                    try:
+                        entries[path] = parse_journal(text)
+                    except JournalParseError:
+                        unreadable.append(path.as_posix())
+        return JournalsRead(entries, tuple(unreadable))
+    for kind in ("journal", "journal-archived"):
+        root = below(artifact_root(repo_root), kind)
         if not root.is_dir():
             continue
         for path in sorted(root.glob("**/*.md")):
@@ -276,6 +315,13 @@ def _issue_owed(issues: Iterable[dict[str, Any]]) -> list[OwedItem]:
 # --- git ----------------------------------------------------------------------
 
 
+def _plan_rel(name: str) -> str:
+    """Where the product's own git history holds plan *name* (`repo` placement: the plan
+    folder's path at the default ref and on the branch); outside `repo` the product's
+    history holds none (R23), so it is only asked of the product's own refs."""
+    return (below(Path(), "plan") / name).as_posix()
+
+
 def _last_commit(
     repo_root: Path, ref: str, rel: str | None, *, exclude: str | None = None
 ) -> datetime | None:
@@ -302,14 +348,16 @@ def _fr_plan_times(repo_root: Path, plan_dir: Path) -> list[datetime | None]:
     """Under quiet and stealth (review p5-r8): a plan's activity is the history of ITS
     path in the fr (or tracking) worktree, local and pushed; the product's history holds
     no fr file."""
-    from fr.artifacts.paths import outside_repo
-    from fr.placement.merged import pushed_ref
+    from fr.artifacts.paths import outside_repo, snapshot_source
+    from fr.placement.merged import _rel, pushed_ref
 
     found = pushed_ref(plan_dir, outside_repo(repo_root) or "")
     if found is None:
         return []
     top, pushed = found
-    rel = plan_dir.resolve().relative_to(top.resolve()).as_posix()
+    rel = _rel(plan_dir, top)
+    if snapshot_source(plan_dir) is not None:  # read from the ref: there is no local HEAD
+        return [_last_commit(top, pushed, rel)]
     return [_last_commit(top, "HEAD", rel), _last_commit(top, pushed, rel)]
 
 
@@ -331,13 +379,26 @@ def _safe_branch(repo_root: Path, branch: str) -> bool:
 
 
 def _run_branches(repo_root: Path) -> dict[str, str]:
-    """plan name -> run branch, from every run cursor that emitted the plan."""
+    """plan name -> run branch, from every run cursor that emitted the plan; outside `repo`
+    the cursors of every feature, read from the view."""
     out: dict[str, str] = {}
-    runs = artifact_root(repo_root) / RUNS_REL
-    for path in sorted(runs.glob("*.yaml")) if runs.is_dir() else []:
+    cursors: list[str] = []
+    if outside_repo(repo_root) is not None:
+        for texts in view_for(repo_root).every("run").values():
+            cursors += [
+                t for name, t in texts.items() if name.endswith(".yaml") and "/" not in name
+            ]
+    else:
+        runs = artifact_root(repo_root) / RUNS_REL
+        for path in sorted(runs.glob("*.yaml")) if runs.is_dir() else []:
+            try:
+                cursors.append(path.read_text())
+            except OSError:
+                continue
+    for text in cursors:
         try:
-            data = yaml.safe_load(path.read_text())
-        except OSError, yaml.YAMLError:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError:
             continue
         if not isinstance(data, dict) or not isinstance(data.get("branch"), str):
             continue
@@ -464,7 +525,7 @@ def compute(
         if merged_sha is not None:  # quiet and stealth: the commit that merged its feature
             merged = _last_commit(repo_root, merged_sha, None)
         else:
-            merged = _last_commit(repo_root, ref, f"{PLANS_REL}/{name}") if ref else None
+            merged = _last_commit(repo_root, ref, _plan_rel(name)) if ref else None
         archivable.append(
             ArchivablePlan(
                 name=name,
@@ -478,10 +539,16 @@ def compute(
     forge_why = f"{forge_why or 'offline'}: staleness comes from git alone" if forge is None else ""
     forge_note = ""
     owned = {n: b for n, b in sweep.branches.items() if _safe_branch(repo_root, b)}
-    branches = {**owned, **_run_branches(repo_root)}  # quiet/stealth: OWNER names it
+    try:
+        runs = _run_branches(repo_root)
+        sources["runs"] = SourceStatus(state="read")
+    except ViewUnreachable as e:  # the cursors are unread, never absent
+        runs = {}
+        sources["runs"] = SourceStatus(state="unavailable", why=" ".join(str(e).split()))
+    branches = {**owned, **runs}  # quiet/stealth: OWNER names it
     stale = []
     for name in [*sweep.in_progress, *sweep.complete_unmerged]:
-        rel = f"{PLANS_REL}/{name}"
+        rel = _plan_rel(name)
         times: list[datetime | None] = []
         plan_dir = sweep.plan_dirs.get(name)
         if plan_dir is not None:
@@ -539,7 +606,10 @@ def compute(
         else SourceStatus(state="unavailable", why=forge_why)
     )
 
-    near_misses = spec_heading_problems(repo_root)
+    try:
+        near_misses = spec_heading_problems(repo_root)
+    except ViewUnreachable as e:
+        near_misses = [" ".join(str(e).split())]
     sources["specs"] = (
         SourceStatus(
             state="unavailable",
@@ -549,11 +619,15 @@ def compute(
         else SourceStatus(state="read")
     )
 
-    journal_items, discharged, unreadable = journal_owed(repo_root, journals=journals)
-    sources["journals"] = SourceStatus(
-        state="read",
-        why=f"unreadable, skipped: {', '.join(unreadable)}" if unreadable else "",
-    )
+    try:
+        journal_items, discharged, unreadable = journal_owed(repo_root, journals=journals)
+        sources["journals"] = SourceStatus(
+            state="read",
+            why=f"unreadable, skipped: {', '.join(unreadable)}" if unreadable else "",
+        )
+    except ViewUnreachable as e:  # unread is not "owes nothing"
+        journal_items, discharged = [], set()
+        sources["journals"] = SourceStatus(state="unavailable", why=" ".join(str(e).split()))
     owed = fold_owed(
         OwedSources(
             journal=journal_items,

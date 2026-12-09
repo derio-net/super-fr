@@ -111,7 +111,6 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         "a scratch worktree's push of an fr-owned branch",
         {
             ("fr.triage.batch_closeout", "execute"): "terminal-ask",
-            ("fr.triage.wave_driver_export", "ExportMixin._export"): "unattended-refused",
             # calls `.push` on its ops tree (an OpsWorkspace), which the tripwire's name
             # reading cannot tell from a Worktree; it approves first either way (R7).
             # Under quiet and stealth `Gate.publish` (and `Gate.finish`, from stage 3 on)
@@ -120,7 +119,16 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
             # exempt `_atomic_push` below; stealth pushes nothing): ungated by design, as
             # fr's own bookkeeping. Only the product-branch path, the ops branch, asks.
             ("fr.ops.gate", "Gate.publish"): "terminal-ask",
+            # under quiet and stealth, the ops branch's code PR when an op changed product
+            # files (spec 2026-12-03-metadata-off-product-branch R8a): approved first
+            # through `Gate.approve_remote`, which stealth always sets to ask
+            ("fr.ops.product_pr", "_push"): "terminal-ask",
         },
+    ),
+    ("fr.ops.product_pr", "_open"): Posture(
+        "terminal-ask",
+        "the DevOps stage's code PR from chore/ops-<slug> under quiet and stealth (R8a), "
+        "approved first through `Gate.approve_remote` on the operator's terminal",
     ),
     # ---------------------------------------------------------------- unattended-refused
     ("fr.triage.gitseam", "Checkout.push_leased"): Posture(
@@ -132,10 +140,6 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
             ("fr.triage.queue_exec", "QueueExecutor.resume"): "unattended-refused",
             ("fr.triage.queue_exec", "push_hold"): "unattended-refused",
         },
-    ),
-    ("fr.triage.wave_driver_export", "ExportMixin._export"): Posture(
-        "unattended-refused",
-        "the driver's state export PR; a repo whose settings ask gets a warning instead (R8)",
     ),
     # ---------------------------------------------------------------- exempt
     ("fr.git_policy.push", "_atomic_push"): Posture(

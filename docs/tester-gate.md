@@ -9,7 +9,7 @@ covers:
   - packages/fr/src/fr/tester/**
   - packages/fr/src/fr/commands/tester_cmd.py
   - packages/fr/src/fr/gates.py
-reviewed: 2026-12-01 lens l-docs-accuracy-r1, the gate asks before its first write whose setting asks (under git.pr ask alone, the housekeeping PR after the pushes); 2026-12-01 under git.push or git.pr ask the walker asks once before its first push (push-settings-gate R7); 2026-12-01 --artifact-pin applies on the ops branch only; a tester-only walk pins itself (lens l-docs-accuracy-r1); 2026-12-01 quiet gate workspaces may be devcontainers, stealth ones never; the lock limit across a container boundary stated (review p5b-r2); 2026-12-01 a gate workspace may be a devcontainer that mounts the artifact checkout at its host path (R13a); 2026-12-01 under quiet and stealth the walker acts - evidence and archive through the artifact branch, no housekeeping PR, the pin's limit stated (gate-blockers-shared R8, R14); 2026-12-01 under quiet and stealth the walker finds the run, takes --stealth and previews only, --yes refuses (gate-blockers-shared R11, R12; R14 lifts it); 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
+reviewed: 2026-12-08 metadata-off-product-branch review p8-r1, p8-r3, after the merge outcomes and walks go to the ledger root, and a held close-out names each step and its command; 2026-12-08 metadata-off-product-branch R8, R8a, R9 phase 8, under quiet and stealth the last walker runs `fr closeout feature` after it pushes its evidence, and a held close-out leaves the walk to run again; 2026-12-01 lens l-docs-accuracy-r1, the gate asks before its first write whose setting asks (under git.pr ask alone, the housekeeping PR after the pushes); 2026-12-01 under git.push or git.pr ask the walker asks once before its first push (push-settings-gate R7); 2026-12-01 --artifact-pin applies on the ops branch only; a tester-only walk pins itself (lens l-docs-accuracy-r1); 2026-12-01 quiet gate workspaces may be devcontainers, stealth ones never; the lock limit across a container boundary stated (review p5b-r2); 2026-12-01 a gate workspace may be a devcontainer that mounts the artifact checkout at its host path (R13a); 2026-12-01 under quiet and stealth the walker acts - evidence and archive through the artifact branch, no housekeeping PR, the pin's limit stated (gate-blockers-shared R8, R14); 2026-12-01 under quiet and stealth the walker finds the run, takes --stealth and previews only, --yes refuses (gate-blockers-shared R11, R12; R14 lifts it); 2026-11-30 lens review - exit codes, a held archive, unread labels and forge errors, snapshot markers, grant reasons, control characters refused in probe commands, stage 7 before each hand-off; 2026-11-30 first version of the guide (tester-gate-walker R23)
 ---
 
 # `fr tester gate`: walk a merged run's tester steps
@@ -60,8 +60,13 @@ that the refusal names, then run `fr tester gate --run <id> --yes` again. The ar
 separation: the pin does not stop a writer of that branch who forges a stage ledger entry.
 The walk starts only when the files of the feature have no uncommitted changes. It commits
 only the journals of the run and the acceptance fragments of the feature, and pushes the
-artifact branch. The last walker runs `fr archive --branch <feature>` and opens no
-housekeeping PR.
+artifact branch. Once the feature has merged, its own files on the artifact branch do not
+change. Each outcome and walk that the walk records goes to the ledger root of the feature,
+`ledger/<feature>/`, beside them. It is pushed at once. The last walker pushes its evidence
+first. Then it closes the feature out as `fr closeout feature` does. That is one commit and
+one push to the artifact branch, and no housekeeping PR. The close-out can be held, for
+example because a Test Plan step has no outcome. Then the walk exits 1. It names each held
+step and the command that records it. Run it again once the hold clears.
 
 The exit code tells you what happened:
 

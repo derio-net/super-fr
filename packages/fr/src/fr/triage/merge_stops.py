@@ -41,21 +41,9 @@ def archive_stop_key(batch_id: str) -> str:
     return f"archive:{batch_id}"
 
 
-def export_stop_key(repo: str) -> str:
-    """A repo's state-export PR stop (merge-truth R12)."""
-    return f"export:{repo}"
-
-
-def export_drift_stop_key(repo: str) -> str:
-    """A repo's refused state export: the repo changed a file since the last export
-    (spec 2026-11-27-export-drift R4). No PR exists, so it is held by no head."""
-    return f"export-drift:{repo}"
-
-
 def load_stops(target: Path) -> dict[str, MergeStop]:
-    """The recorded stops by key (a batch id, `archive:<batch>`, `export:<repo>`,
-    `export-drift:<repo>`); empty
-    when there is no readable record."""
+    """The recorded stops by key (a batch id or `archive:<batch>`); empty when there is no
+    readable record."""
     try:
         data = json.loads((target / MERGE_STOPS_FILE).read_text(encoding="utf-8"))
         if data.get("schema") != _SCHEMA:

@@ -596,6 +596,7 @@ def _outside_groups(ctx: Ctx, space: paths.ArtifactSpace) -> list[Group]:
             f"left in place: {fid} is not merged; its branch moves with "
             "`fr placement migrate-branch` (R28)"
         )
+    _refuse_ledgers(space, view.features, ctx.to)
     groups: list[Group] = []
     for feature in view.features:
         commit, why = frozen_commit(feature, space.placement, ctx.root)
@@ -615,6 +616,31 @@ def _outside_groups(ctx: Ctx, space: paths.ArtifactSpace) -> list[Group]:
         refuse_foreign(group.content(), f"{rel}/ on {space.placement}")
         groups.append(group)
     return groups
+
+
+def _refuse_ledgers(space: paths.ArtifactSpace, features: Iterable[Any], to: str) -> None:
+    """Refuse a move away from quiet while any merged feature has a ledger root on `fr`
+    (R6/R7: amendments and gate passes recorded after its merge). The repo placement has
+    no ledger and is to be retired, and a move back was never agreed, so the ledger is
+    neither carried nor dropped (operator, 2026-12-08; review p4-r7)."""
+    from fr.placement.merged import pushed_ref
+
+    held: list[str] = []
+    for feature in features:
+        found = pushed_ref(feature.root, space.placement)
+        if found is None:
+            continue
+        top, ref = found
+        rel = paths.ledger_root(space, feature.feature).resolve().relative_to(top.resolve())
+        if _files(top, ref, f"{rel.as_posix()}/"):
+            held.append(feature.feature)
+    if held:
+        raise MoveError(
+            f"fr placement move: refused: {', '.join(held)} "
+            f"{'has' if len(held) == 1 else 'have'} a ledger on {space.placement}'s fr branch "
+            f"({paths.LEDGER_DIR}/<feature>/); moving back to the repo placement is not "
+            f"supported once a ledger exists, and the {to} placement would drop it"
+        )
 
 
 # --- the move's context and state ---------------------------------------------------------
@@ -1516,8 +1542,8 @@ def _current(root: Path) -> str:
 
 def _refuse_foreign_fr_branch(root: Path) -> None:
     """Review pr1431-r8: a move to quiet adopts an existing `origin/fr` as the parent of
-    its commits, so one that is not fr's switch branch (no root `settings.yaml` naming a
-    placement: some other branch that happens to be named `fr`) refuses, naming it."""
+    its commits, so one that is not fr's own (`quiet.fr_branch_problem`: by its tree and its
+    history, not by a root `settings.yaml`) refuses, naming why."""
     from fr.placement import quiet
 
     remote = _remote_branch(root, "fr")
@@ -1525,12 +1551,11 @@ def _refuse_foreign_fr_branch(root: Path) -> None:
         return
     _git(root, "fetch", "--quiet", "--no-tags", "origin", quiet.FETCH_REFSPEC)
     quiet._CACHE.clear()
-    if not quiet.is_switch_branch(root):
+    if (problem := quiet.fr_branch_problem(root)) is not None:
         raise MoveError(
             f"fr placement move --to quiet: origin/fr ({remote[:12]}) exists and is not an fr "
-            f"switch branch (its root {paths.LEGACY_SWITCH_SETTINGS} names no placement), and "
-            "quiet keeps its artifacts on a branch named `fr`. Rename or remove that branch on "
-            "origin first; nothing was written"
+            f"switch branch ({problem}), and quiet keeps its artifacts on a branch named "
+            "`fr`. Rename or remove that branch on origin first; nothing was written"
         )
 
 
@@ -1668,6 +1693,8 @@ def move(
             return "noop"
         ctx = fresh
         ctx.gate = _move_gate(ctx)
+        if ctx.source == paths.QUIET and ctx.run is None:
+            ctx.groups()  # a ledger on fr refuses here, before any state is recorded
         ctx.save()
     for attempt in range(MAX_RECOPIES + 1):
         try:

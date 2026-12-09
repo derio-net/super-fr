@@ -29,6 +29,7 @@ from fr.triage.drift import Ledger, RunVersion
 from fr_claude_cloud.runner import ClaudeCloudRunner
 from typer.testing import CliRunner
 
+from tests.unit.fake_view import FakeView
 from tests.unit.github_rest_support import FixtureGh
 from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures
     REPO,
@@ -54,7 +55,8 @@ from tests.unit.test_triage_driver_pass import (  # noqa: F401 - fixtures
 pytestmark = pytest.mark.own_artifacts
 
 ITEM = f"{REPO}/run/batch-b3"
-CURSOR_PATH = "docs/superpowers/runs/2026-10-08-feat-batch-b3.yaml"
+RUNS_DIR = "docs/superpowers/runs"
+CURSOR_PATH = f"{RUNS_DIR}/2026-10-08-feat-batch-b3.yaml"
 
 
 def _rv(run: str | None = "r1", version: str | None = "5.17.1", status: str = "idle") -> RunVersion:
@@ -79,23 +81,41 @@ def test_major_reads_a_version_or_tag(version: str | None, expected: int | None)
     assert drift.major(version) == expected
 
 
-def test_the_cursors_are_found_among_the_prs_files() -> None:
-    files = ["README.md", "docs/superpowers/runs/x.records/implement.yaml", CURSOR_PATH]
-    assert drift.cursor_paths(files) == [CURSOR_PATH]
-    assert drift.cursor_paths(["docs/superpowers/runs/archive/old/y.yaml"]) == []
-    assert drift.cursor_paths([]) == []
+def test_the_cursors_are_found_among_the_features_run_files() -> None:
+    """The view's run files of a branch, as the diff-based reader found them in the PR's."""
+    files = {
+        "x.records/implement.yaml": "run: nested\nbranch: feat/batch-b3\n",
+        "archive/old/y.yaml": "run: old\nbranch: feat/batch-b3\n",
+        "2026-10-08-feat-batch-b3.yaml": "run: r1\nbranch: feat/batch-b3\n",
+        "README.md": "not a run",
+    }
+    view = FakeView({"c": {f"{RUNS_DIR}/{n}": t for n, t in files.items()}})
+    assert list(drift.branch_cursors(view, "feat/batch-b3", "c")) == [CURSOR_PATH]
+    assert drift.branch_cursors(FakeView({"c": {}}), "feat/batch-b3", "c") == {}
 
 
 def test_the_batchs_cursor_is_the_one_whose_branch_is_the_batchs() -> None:
-    """p6-r3: a PR carrying several cursors (`fr migrate artifacts` touches every live
+    """p6-r3: a feature holding several cursors (`fr migrate artifacts` touches every live
     one) never lends another run's; none or several matching is no cursor."""
-    other = "docs/superpowers/runs/2026-01-01-feat-other.yaml"  # sorts first
+    other = f"{RUNS_DIR}/2026-01-01-feat-other.yaml"  # sorts first
     mine = "run: r1\nbranch: feat/batch-b3\nfr_version: 6.0.2\n"
-    texts = {other: "run: r0\nbranch: feat/other\nfr_version: 5.17.1\n", CURSOR_PATH: mine}
+    theirs = "run: r0\nbranch: feat/other\nfr_version: 5.17.1\n"
 
-    assert drift.pick_cursor(texts, "feat/batch-b3") == CURSOR_PATH
-    assert drift.pick_cursor({other: texts[other]}, "feat/batch-b3") is None
-    assert drift.pick_cursor({other: mine, CURSOR_PATH: mine}, "feat/batch-b3") is None
+    def view(tree: dict[str, str]) -> FakeView:
+        return FakeView({"c": tree})
+
+    assert drift.cursor_for(view({other: theirs, CURSOR_PATH: mine}), "feat/batch-b3", "c") == (
+        "r1",
+        "6.0.2",
+    )
+    assert drift.cursor_for(view({other: theirs}), "feat/batch-b3", "c") is None
+    assert drift.cursor_for(view({other: mine, CURSOR_PATH: mine}), "feat/batch-b3", "c") is None
+    assert drift.cursor_for(
+        view({CURSOR_PATH: "branch: feat/batch-b3\n"}), "feat/batch-b3", "c"
+    ) == (
+        "2026-10-08-feat-batch-b3",
+        None,
+    )
 
 
 def test_a_cursor_reads_its_run_and_fr_version() -> None:
@@ -215,11 +235,10 @@ def _drifting(
     cursors: dict[int, str | None],
     release: str | None = "v6.0.0",
     session_state: str = "completed",
-) -> list[tuple[str, str, str]]:
+) -> None:
     """Batches b3.. dispatched through claude-cloud, each with an open PR whose files
     carry its run cursor (recording `cursors[n]`) and a recorded idle session."""
     world.config = CONFIG
-    reads: list[tuple[str, str, str]] = []
     batches, sessions = [], []
     for n, version in cursors.items():
         world.issues[n] = "open"
@@ -236,18 +255,26 @@ def _drifting(
         for n, v in cursors.items()
     }
 
-    def read_file_at_ref(repo: str, path: str, ref: str) -> str:
-        reads.append((repo, path, ref))
-        if ref not in texts:  # the quiet switch probe at `fr-config`, among others
-            raise RuntimeError(f"Not Found (HTTP 404): {repo}:{path}@{ref}")
-        return texts[ref]
-
-    world.read_file_at_ref = read_file_at_ref  # type: ignore[attr-defined]
+    for n in cursors:  # each PR's head holds its own run cursor (read through the view)
+        sha = f"sha-{100 + n}"
+        VIEW_TREES[sha] = {f"{RUNS_DIR}/r-b{n}.yaml": texts[sha]}
     world.latest_release = lambda repo: release  # type: ignore[attr-defined]
     state.mkdir(parents=True, exist_ok=True)
     _state(state, world, *batches)
     (state / "sessions.yaml").write_text(yaml.safe_dump({"sessions": sessions}))
-    return reads
+
+
+VIEW_TREES: dict[str, dict[str, str]] = {}
+VIEW = FakeView(VIEW_TREES)  # records every read the drive makes (`asked`)
+"""Each PR head's files, as the drive's view of the clone reads them (`_drifting` fills it)."""
+
+
+@pytest.fixture(autouse=True)
+def _views(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The drive reads a run cursor through its clone's artifact view: a fake one, by head."""
+    VIEW_TREES.clear()
+    VIEW.asked.clear()
+    monkeypatch.setattr("fr.triage.wave_driver.WaveDriver.view_of_repo", lambda self, repo: VIEW)
 
 
 @pytest.fixture
@@ -288,16 +315,21 @@ def test_a_pass_rehomes_only_the_run_on_another_major_once(
     tmp_path: Path, world: World, drive: list[Any]
 ) -> None:
     ws, state = _workspace(tmp_path, "ws")
-    reads = _drifting(world, state, cursors={3: "5.17.1", 4: "6.0.2", 5: None})
+    _drifting(world, state, cursors={3: "5.17.1", 4: "6.0.2", 5: None})
     outbox = tmp_path / "outbox.json"
 
     first = _pass(state, outbox, "--workspace", str(ws), "--state-repo", REPO)
 
     assert first.exit_code in (0, 3), first.output
-    assert {(p, ref) for _, p, ref in reads} >= {
-        ("docs/superpowers/runs/r-b3.yaml", "sha-103"),
-        ("docs/superpowers/runs/r-b4.yaml", "sha-104"),
+    # the cursors are read from the clone's view, each at its own PR's head, by its branch
+    assert {(b, c) for k, b, c in VIEW.asked if k == "run"} >= {
+        ("feat/batch-b3", "sha-103"),
+        ("feat/batch-b4", "sha-104"),
     }
+    # review p2-r7: one listing of a batch's run cursors per pass, not three
+    assert [b for k, b, c in VIEW.asked if k == "run" and c == "sha-103"].count(
+        "feat/batch-b3"
+    ) == 1
     rehomes = _requests(outbox, "rehome")
     assert [(r["item"], r["session"]) for r in rehomes] == [(ITEM, "s-b3")]
     assert "fr pickup --run r-b3" in rehomes[0]["prompt"]
@@ -317,6 +349,27 @@ def test_a_pass_rehomes_only_the_run_on_another_major_once(
     assert second.exit_code in (0, 3), second.output
     assert _requests(outbox, "rehome") == []
     assert "r-b5" not in second.output, "an unknown version is reported once"
+
+
+def test_a_view_that_cannot_be_made_is_said_with_its_reason_not_as_no_clone(
+    tmp_path: Path, world: World, drive: list[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p2-r8: a placement fr cannot tell is a refusal naming why; drift is retried next pass."""
+    from fr.triage.errors import TriageError
+
+    def refuse(self: Any, repo: str) -> Any:
+        raise TriageError(f"the artifacts of {repo} cannot be located: marker unreadable")
+
+    monkeypatch.setattr("fr.triage.wave_driver.WaveDriver.view_of_repo", refuse)
+    ws, state = _workspace(tmp_path, "ws")
+    _drifting(world, state, cursors={3: "5.17.1"})
+    outbox = tmp_path / "outbox.json"
+
+    result = _pass(state, outbox, "--workspace", str(ws), "--state-repo", REPO)
+
+    assert result.exit_code in (0, 3), result.output
+    assert "marker unreadable" in result.output and "no clone" not in result.output
+    assert _requests(outbox, "rehome") == []
 
 
 def test_a_working_session_is_not_rehomed_until_it_is_idle(
@@ -361,17 +414,11 @@ def test_a_pr_carrying_another_runs_cursor_is_judged_by_its_own_branchs_cursor(
     own = "docs/superpowers/runs/r-b3.yaml"
     world.prs[103]["files"] = [other, own]
     world.prs[104]["files"] = [other]
-    texts = {
+    VIEW_TREES["sha-103"] = {
         other: "run: r-other\nbranch: feat/other\nfr_version: 5.17.1\n",
         own: _cursor("6.0.2"),
     }
-
-    def read_file_at_ref(repo: str, path: str, ref: str) -> str:
-        if path not in texts:  # the quiet switch probe at `fr-config`
-            raise RuntimeError(f"Not Found (HTTP 404): {repo}:{path}@{ref}")
-        return texts[path]
-
-    world.read_file_at_ref = read_file_at_ref  # type: ignore[attr-defined]
+    VIEW_TREES["sha-104"] = {other: VIEW_TREES["sha-103"][other]}
     outbox = tmp_path / "outbox.json"
 
     result = _pass(state, outbox, "--workspace", str(ws), "--state-repo", REPO)

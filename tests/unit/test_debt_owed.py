@@ -636,6 +636,43 @@ def test_under_quiet_the_pr_body_section_does_not_apply_and_deliver_asks_nothing
     refuse_unclosed_owed(quiet_branch, state, "a body that closes nothing", "1", "body.md")
 
 
+def test_under_quiet_the_pr_body_lists_what_the_feature_root_closed_at_resolve(
+    quiet_branch: Path,
+) -> None:
+    """spec 2026-12-03-metadata-off-product-branch R17: the section is no longer blank under
+    quiet. It is read from the feature root, and each line says the issue closed at resolve,
+    so it carries no closing keyword."""
+    from fr.record import pr_body
+    from fr.run.model import RunState
+
+    owed = _owed()
+    filed = _filed(owed, f"{OWN}#12")
+    fixed = resolution_entry(
+        target=owed,
+        scope=owed.scope,
+        taken={owed.id, filed.id},
+        created="2026-10-11T12:00:00+00:00",
+        state="fixed",
+        body="done",
+    )
+    _journal(quiet_branch, [owed, filed, fixed])
+    state = RunState(
+        run="run-1",
+        workflow="fr-goal@1",
+        branch="feat/x",
+        started="2026-11-15T00:00:00+00:00",
+        cursor="deliver",
+        steps={},
+    )
+    section = pr_body._owed_discharged(quiet_branch, state)
+    assert section == f"Settled by its journal resolution before merge: {OWN}#12 ({owed.id})"
+    from fr.record.pr_body import closing_refs
+
+    assert closing_refs(section, as_github=True) == []  # a line that is no closing ref
+    assert "Closes" not in section
+    assert pr_body.discharged_owed(quiet_branch) == []
+
+
 @pytest.fixture
 def stealth_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A real stealth workspace (a tracking clone beside it, its marker recording
@@ -716,3 +753,100 @@ def test_under_stealth_the_pr_body_section_does_not_apply_and_deliver_asks_nothi
     assert section == pr_body.OWED_NOT_APPLICABLE and section != "None."
     assert pr_body.discharged_owed(stealth_branch) == []
     refuse_unclosed_owed(stealth_branch, state, "a body that closes nothing", "1", "body.md")
+
+
+def test_under_quiet_an_unreadable_journal_or_identity_is_unknown_not_inapplicable(
+    quiet_branch: Path,
+) -> None:
+    """l-errors-r5: an unreadable journal, or an owed identity a settled entry needs, read as
+    "not applicable"."""
+    import subprocess
+
+    from fr.record import pr_body
+    from fr.run.model import RunState
+
+    state = RunState(run="run-1", workflow="fr-goal@1", branch="feat/x",
+                     started="2026-11-15T00:00:00+00:00", cursor="deliver", steps={})  # fmt: skip
+    owed = _owed()
+    filed = _filed(owed, f"{OWN}#12")
+    fixed = resolution_entry(target=owed, scope=owed.scope, taken={owed.id, filed.id},
+                             created="2026-10-11T12:00:00+00:00", state="fixed",
+                             body="done")  # fmt: skip
+    path = _journal(quiet_branch, [owed, filed, fixed])
+    subprocess.run(["git", "-C", str(quiet_branch), "config", "--unset", "remote.origin.url"],
+                   check=True)  # fmt: skip
+    section = pr_body._owed_discharged(quiet_branch, state)
+    assert section.startswith("Unknown:") and section != pr_body.OWED_NOT_APPLICABLE, section
+    path.write_bytes(b"\xff\xfe not utf-8")
+    section = pr_body._owed_discharged(quiet_branch, state)
+    assert section.startswith("Unknown:") and "could not be read" in section, section
+
+
+# --- security review: nothing secret or local reaches the public PR body -----------------
+
+TOKEN = "ghp_SEKRETtoken0123456789"
+
+
+def _settled(root: Path) -> Path:
+    owed = _owed()
+    filed = _filed(owed, f"{OWN}#12")
+    fixed = resolution_entry(target=owed, scope=owed.scope, taken={owed.id, filed.id},
+                             created="2026-10-11T12:00:00+00:00", state="fixed",
+                             body="done")  # fmt: skip
+    return _journal(root, [owed, filed, fixed])
+
+
+def _deliver_state():  # type: ignore[no-untyped-def]
+    from fr.run.model import RunState
+
+    return RunState(run="run-1", workflow="fr-goal@1", branch="feat/x",
+                    started="2026-11-15T00:00:00+00:00", cursor="deliver", steps={})  # fmt: skip
+
+
+def test_a_token_in_the_origin_url_reaches_neither_the_reason_nor_the_pr_body(
+    quiet_branch: Path,
+) -> None:
+    """sec-redact-remote-url: `owed_identity` formatted the raw origin URL into its reason,
+    and l-errors-r5 renders that reason into the public PR body."""
+    import subprocess
+
+    from fr.archive_followups import owed_identity
+    from fr.record import pr_body
+
+    _settled(quiet_branch)
+    url = f"https://x-access-token:{TOKEN}@forge.example"  # names no owner/repo
+    subprocess.run(["git", "-C", str(quiet_branch), "config", "remote.origin.url", url],
+                   check=True)  # fmt: skip
+    own, why = owed_identity(quiet_branch)
+    assert own is None and TOKEN not in why and "forge.example" in why, why
+    section = pr_body._owed_discharged(quiet_branch, _deliver_state())
+    assert section.startswith("Unknown:") and TOKEN not in section, section
+
+
+def test_an_unreadable_journal_puts_no_local_path_in_the_body_and_the_detail_on_stderr(
+    quiet_branch: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """sec-sanitise-pr-body-errors: the raw OSError text (`[Errno 21] ...: '/abs/path'`)
+    reached the public body. Only a sanitised reason does; the detail goes to stderr."""
+    from fr.record import pr_body
+
+    path = _settled(quiet_branch)
+    path.unlink()
+    path.mkdir()  # a journal fr cannot read
+    section = pr_body._owed_discharged(quiet_branch, _deliver_state())
+    assert section.startswith("Unknown:"), section
+    assert str(path.parent) not in section and "[Errno" not in section, section
+    assert str(path) in capsys.readouterr().err  # the operator still gets the detail
+
+
+def test_under_stealth_an_unreadable_journal_names_no_fr_file(
+    stealth_branch: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from fr.record import pr_body
+
+    path = _settled(stealth_branch)
+    path.unlink()
+    path.mkdir()
+    section = pr_body._owed_discharged(stealth_branch, _deliver_state())
+    assert section == "Unknown: a recorded input could not be read.", section
+    assert path.name in capsys.readouterr().err

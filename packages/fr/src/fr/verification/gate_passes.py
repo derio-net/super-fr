@@ -1,0 +1,103 @@
+"""The `gate-pass` artifact kind: a feature's gate passes, in its ledger root (spec
+2026-12-03-metadata-off-product-branch R7, §B).
+
+`ledger/<feature-id>/gate-passes.yaml` under quiet and stealth: `schema_version: 1`, then
+`passes:`, one entry per `fr gate pass` of the feature's merged PR, appended, never
+rewritten:
+
+```yaml
+schema_version: 1
+passes:
+  - {gate: tester, walks: owed, tracker: derio-net/example#7, at: 2026-12-08T10:00:00Z, pr: 5}
+```
+
+It is evidence only: the forge label stays the gate ledger, and nothing grants a pass from
+this file (R29f). The model is closed-world, the structure validator `validate_gate_passes`.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Final, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr, ValidationError, field_validator
+
+FILE_NAME: Final = "gate-passes.yaml"
+
+
+class GatePassEntry(BaseModel):
+    """One recorded pass."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    gate: StrictStr
+    walks: Literal["ran", "owed"]
+    tracker: StrictStr | None = None
+    at: StrictStr
+    pr: StrictInt
+
+    @field_validator("gate")
+    @classmethod
+    def _an_instance(cls, v: str) -> str:
+        from fr.gates import is_instance
+
+        if not is_instance(v):
+            raise ValueError(f"{v!r} is not a post-merge gate instance")
+        return v
+
+    @field_validator("tracker")
+    @classmethod
+    def _an_issue(cls, v: str | None) -> str | None:
+        from fr.acceptance.model import check_issue_refs
+
+        if v is not None:
+            check_issue_refs((v,))
+        return v
+
+
+class GatePassFile(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    schema_version: StrictInt = 1
+    passes: tuple[GatePassEntry, ...] = ()
+
+
+def parse(text: str) -> GatePassFile:
+    """The file's model; `ValueError` naming what is wrong."""
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        raise ValueError(f"not YAML: {e}") from e
+    if not isinstance(data, dict):
+        raise ValueError("not a mapping with `schema_version` and `passes`")
+    try:
+        found = GatePassFile.model_validate(data)
+    except ValidationError as e:
+        raise ValueError(str(e)) from e
+    for entry in found.passes:
+        if (entry.walks == "owed") != (entry.tracker is not None):
+            raise ValueError(f"{entry.gate}: an owed pass names its tracker, a ran one none")
+    return found
+
+
+def validate_gate_passes(path: Path) -> list[str]:
+    """The structure validator of the `gate-pass` kind: one message per problem."""
+    try:
+        parse(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return [f"{path}: {e}"]
+    return []
+
+
+def appended(text: str | None, entry: GatePassEntry) -> str:
+    """*text* (the file, or None when absent) with *entry* appended; the result parses."""
+    found = parse(text) if text else GatePassFile()
+    passes = [e.model_dump(exclude_none=True) for e in (*found.passes, entry)]
+    out = yaml.safe_dump(
+        {"schema_version": found.schema_version, "passes": passes}, sort_keys=False
+    )
+    parse(out)
+    return out
+
+
+__all__ = ["FILE_NAME", "GatePassEntry", "GatePassFile", "appended", "parse",
+           "validate_gate_passes"]  # fmt: skip

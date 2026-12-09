@@ -649,32 +649,6 @@ class LaneOwners(_Strict):
         return kept
 
 
-class ExportConfig(_Strict):
-    """`.fr/triage.yaml`'s `export:` (spec 2026-10-05-triage-pages-goal §I): the
-    repo-relative directory the driver exports the triage state under."""
-
-    path: str
-
-    @field_validator("path")
-    @classmethod
-    def _inside_the_repo(cls, v: str) -> str:
-        """Normalised once, here (p4-r2): one trailing `/` is stripped, and a path
-        `contained()` would refuse later (absolute, or with a `..`, `.` or empty part)
-        is refused now, so every reader uses the one value and none fails per pass."""
-        norm = v.removesuffix("/")
-        parts = norm.replace("\\", "/").split("/")
-        if (
-            norm.startswith(("/", "\\"))
-            or (parts[0][1:2] == ":")
-            or any(p in ("", ".", "..") for p in parts)
-        ):
-            raise ValueError(
-                "export path must be a repo-relative directory with no `..`, `.` or empty "
-                f"part, got {v!r}"
-            )
-        return norm
-
-
 class ExitBlock(_Strict):
     """`.fr/triage.yaml`'s `exit:` (spec 2026-10-14 exit-gates R4): the repo's
     remap of a strategy kind's gate. It holds whatever the kind's `when` is."""
@@ -732,9 +706,22 @@ class TriageConfig(_Strict):
     post_merge_restart: Literal["none", "idle"] = "none"
     # How long a session may sit idle before the board calls it stale (driver-sessions §D).
     idle_session_minutes: int = Field(default=60, ge=1)
-    # Where the wave driver exports this repo's triage state once a wave is finished
-    # (spec 2026-10-05-triage-pages-goal R13); None: the driver never exports.
-    export: ExportConfig | None = None
+    # Retired (spec 2026-12-03-metadata-off-product-branch R16): the driver no longer exports
+    # the triage state into the repo. The key stays so a collected facts.json that dumped
+    # `export: null` still loads; a set one is refused (`_export_is_retired`).
+    export: None = None
+
+    @field_validator("export", mode="before")
+    @classmethod
+    def _export_is_retired(cls, v: object) -> object:
+        if v is not None:
+            raise ValueError(
+                "`export:` is no longer read: a scope's durable state is its "
+                "`fr-triage/<scope-id>` branch alone, and nothing is exported into the repo "
+                "(spec 2026-12-03-metadata-off-product-branch R16); remove the key"
+            )
+        return v
+
     # The merge method to use when the forge names no default (spec 2026-10-07-cloud-triage
     # §A): REST has no `viewerDefaultMergeMethod`, so a repo allowing several methods needs
     # this, or `--method`, to merge. The forge's own default still wins where it names one.
@@ -1949,6 +1936,12 @@ def load_facts(path: Path) -> Facts:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise TriageError(f"{path}: cannot read facts: {exc}") from exc
+    # A facts.json collected before R16 may carry a set `export` in a repo's config; the key
+    # is retired, so it is dropped here (the refusal stays for `.fr/triage.yaml` itself).
+    configs = data.get("config") if isinstance(data, dict) else None
+    for conf in configs.values() if isinstance(configs, dict) else ():
+        if isinstance(conf, dict):
+            conf.pop("export", None)
     try:
         facts = Facts.model_validate(_check_schema(path, data, FACTS_READS, "re-run collect"))
     except ValidationError as exc:

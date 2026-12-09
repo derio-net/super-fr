@@ -55,14 +55,16 @@ class DeliveryCache:
 
     def cursors(self, root: Path) -> list[tuple[frozenset[str], frozenset[str], str]]:
         if self._cursors is None:
-            from fr.run.cursors import all_cursors
+            from fr.run.cursors import every_cursor
             from fr.run.model import RunStateError, parse_run_state
 
             index = []
-            for path in all_cursors(root):
+            for _feature, _run, text in every_cursor(root):
+                if text is None:
+                    continue
                 try:
-                    state = parse_run_state(path.read_text())
-                except RunStateError, OSError:
+                    state = parse_run_state(text)
+                except RunStateError:
                     continue
                 if not state.branch:
                     continue
@@ -165,7 +167,52 @@ class _Chain:
             return [[(SPECS_REL / name).as_posix(), (IMPLEMENTED_SPECS_REL / name).as_posix()]]
         return []
 
+    def _by_owner_branch(self, c: Candidate) -> Delivery | None:
+        """`by_commit` outside `repo` (R5): the plan or spec was added on the placement's ref,
+        which holds no merge commit, so the PR is found through the branch the feature that
+        holds it belongs to (its `OWNER`)."""
+        from fr.artifacts.view import view_for
+        from fr.gatebackfill import features
+
+        holders: list[tuple[str, str, str]] = []  # (feature id, kind, name)
+        for name in c.plans:
+            found = features.find_plan(self.root, name)
+            if found is not None:
+                holders.append((found[0], "plan-archived" if found[1] else "plan", name))
+        if not holders and c.spec_rel:
+            spec = Path(c.spec_rel).name
+            for kind in ("spec", "spec-archived"):
+                holders += [
+                    (e.feature, kind, spec)
+                    for e in features.held(self.root, (kind,))
+                    if e.name == spec
+                ]
+        owners = {f.id: f.branch for f in view_for(self.root).features()}
+        numbers: list[int] = []
+        seen: set[str] = set()
+        for fid, kind, name in holders:
+            repo, view_ref, rel = features.history_path(self.root, fid, kind, name)
+            if Git(repo).first_add(view_ref, rel) is None:
+                continue  # the placement's history does not show it added: no evidence
+            branch = owners.get(fid)
+            if not branch or branch in seen:
+                continue
+            seen.add(branch)
+            try:
+                records = self.forge.prs_by_head(branch)
+            except Exception as exc:  # noqa: BLE001
+                self.dropped.append(f"PR unconfirmed: {branch}: {type(exc).__name__}: {exc}")
+                continue
+            numbers += [
+                n for r in records if str(r.get("state")) == "MERGED" and (n := pr_number_of(r))
+            ]
+        return self.settle(numbers, "commit", None) if numbers else None
+
     def by_commit(self, c: Candidate) -> Delivery | None:
+        from fr.gatebackfill import features
+
+        if features.outside(self.root):
+            return self._by_owner_branch(c)
         if self.ref is None:
             return None
         numbers: list[int] = []

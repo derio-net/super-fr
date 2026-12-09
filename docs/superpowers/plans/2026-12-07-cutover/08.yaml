@@ -1,0 +1,61 @@
+schema_version: 2
+phase:
+  number: 8
+  title: 'The rehearsal scenario: move, validate, carry a branch, land a batch, move back (R45)'
+  tag: agentic
+  depends_on:
+  - 1
+  - 2
+  - 3
+  - 4
+  - 5
+  - 7
+  tracking_issue: null
+  acceptance:
+  - placement-move-rehearsed
+  tier: standard
+  files:
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
+  - tests/scenarios/_placement_walk.sh
+  - tests/scenarios/_common.sh
+  - packages/fr/src/fr/placement/move.py
+  - packages/fr/src/fr/placement/drift.py
+  - tests/unit/test_placement_move*.py
+  - docs/acceptance/features/2026-12-09-quiet-cutover.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - docs/reference/*.md
+  - AGENTS.md
+  estimate_lines: 500
+tasks:
+- number: 1
+  title: One scenario proves the whole cut-over on a fixture of this repo's shape
+  steps:
+  - id: P8.T1.S1
+    text: |-
+      RED: complete `tests/scenarios/cutover-rehearsal.sh` so that it fails today at its first unmet check. Fixture (built with the helpers of `_placement_walk.sh`, on a local bare remote, which is no forge URL, so the move reads no PR and says so): live and archived plans, specs, journals and runs below `docs/fr/`, one of the plans started by no run; two acceptance fragments, one with amendments; an evidence file a row cites; `.fr/` configuration with an executable `candidate-install`; `docs/triage/`; no fragment below `.changes/` (the move would refuse); an in-flight branch that changes a plan file and holds a `.changes/<slug>.yaml`; the fake forge of `walk_fake_forge` for the steps after the move. Checks, in order: (1) `fr acceptance status` and `fr debt` output saved; (2) `fr placement move --to quiet` ends `done`; (3) both saved outputs equal the outputs after the move, from a fresh clone; (4) `fr validate artifacts` passes in that clone, and the removal branch holds no artifact tree and no carried `.fr/` file; (5) `fr placement migrate-branch` in the in-flight branch's workspace carries its plan file and its fragment to its feature root, and the branch then passes `fr push`'s drift check; (6) `fr run adopt <plan slug>` in a workspace on a new branch re-homes the plan no run has started and leaves a cursor at `implement` (R45: the later plans of this spec are adopted that way after the real cut-over); (7) a batch goes out, lands and is closed out with the stubbed forge (`walk_run`, `walk_closeout`), and `git ls-remote` shows no `chore/archive-*`, `chore/closeout-*` or `chore/triage-state-*` branch; (8) `fr placement move --to repo` restores the artifact trees and the `.fr/` files, and `git diff --stat` against the tree of check 1 shows no difference below them. Run it: FAILS at the first check the earlier phases did not cover.
+  - id: P8.T1.S2
+    text: |-
+      GREEN: fix what the scenario exposes in move.py and drift.py (expected: the reverse move's `refuse_foreign` on the new `changes/` directory and on `ledger/`), each with a unit test in tests/unit/test_placement_move.py first. Update tests/scenarios/placement-move-and-drift.sh, whose `^settings.yaml$` assertion on `origin/fr` no longer holds. Run the scenario green.
+  - id: P8.T1.S3
+    text: |-
+      REFACTOR and close: Set the row: `uv run fr acceptance set-status --id placement-move-rehearsed --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Add to the page that documents the placement move the cut-over order of the spec's section H and the rehearsal command. Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+state:
+  steps:
+    P8.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P8.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P8.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

@@ -91,6 +91,7 @@ from fr.triage.render import (
     render_backlog,
     render_issues,
 )
+from fr.triage.runview import ViewLookup
 from fr.triage.scope_config import load_durable, mirror_state_repo, scope_id, write_durable
 from fr.triage.snapshot import (
     Snapshot,
@@ -592,6 +593,7 @@ def collect_into(
     only: Iterable[str] | None = None,
     after_write: Callable[[Facts, frozenset[str]], None] | None = None,
     cursor_at: CursorReader | None = None,
+    anchor_views: ViewLookup | None = None,
     workspace: Path | None = None,
 ) -> tuple[Facts, Path, CollectStats]:
     """Collect *scope* through `make_forge()` and write `<target_dir>/facts.json`.
@@ -658,6 +660,7 @@ def collect_into(
         previous=previous,
         ledger_branches=ledger,
         cursor_at=cursor_at,
+        anchor_views=anchor_views,
         known_labels=known_settled_labels(previous),
     )
     if scope.kind == "repo":

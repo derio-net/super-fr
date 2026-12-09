@@ -160,7 +160,7 @@ def feature_roots_of(repo_root: Path) -> tuple[Path, ...]:
     """Every feature root of *repo_root*'s space. `space_for` reads the filesystem (marker,
     commondir, packed-refs), so a caller resolving many refs computes this ONCE and passes
     it as `roots=` to the functions below."""
-    return tuple(paths.feature_roots(paths.space_for(Path(repo_root))))
+    return tuple(paths.feature_roots(paths.read_space(Path(repo_root))))
 
 
 _EPIC_ANCHOR_RE = re.compile(r"^[DS][1-9]\d*$")

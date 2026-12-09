@@ -1,0 +1,68 @@
+schema_version: 2
+phase:
+  number: 3
+  title: Prose, mirrors, the agents hop and the scenario follow the new root (R47, R48)
+  tag: agentic
+  depends_on:
+  - 2
+  tracking_issue: null
+  acceptance:
+  - artifact-root-docs-fr
+  tier: standard
+  files:
+  - packages/fr/src/**
+  - packages/fr-dispatch/src/**/*.py
+  - plugins/**/*.md
+  - plugins/**/*.yaml
+  - packages/fr/src/fr/defaults/**
+  - packages/fr/src/fr/agents/*.md
+  - .claude/agents/*.md
+  - .claude/rules/*.md
+  - .opencode/**
+  - .hermes/**
+  - packages/fr-opencode-plugin/README.md
+  - scripts/*.py
+  - scripts/*.sh
+  - .github/**
+  - README.md
+  - tests/unit/*.py
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
+  - docs/acceptance/features/2026-12-09-quiet-cutover.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - docs/reference/*.md
+  - AGENTS.md
+  estimate_lines: 1800
+tasks:
+- number: 1
+  title: |-
+    No prose names the old root; mirrors, shipped defaults and the agents kind follow; the scenario starts
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      RED: extend phase 1's tripwire `test_no_file_spells_the_artifact_root` by dropping the exemptions it held until this phase (comments, docstrings, help text, workflow YAML, the prose of skills, agents and rules): no file under `packages/*/src`, `plugins/`, `scripts/` or `.github/` names `docs/superpowers` outside `fr.artifacts.paths` and the either-root code of phase 2. Still exempt, because their bytes do not change: the artifact trees themselves (live and archived), captured fixtures, `CHANGELOG.md`, `.test_durations` and the frozen legacy readers. Run: FAIL, with the list.
+  - id: P3.T1.S2
+    text: |-
+      GREEN: docstrings and help text under packages/fr/src and packages/fr-dispatch/src take the constant or say `docs/fr`; the canonical skills, agents and rules under plugins/ and the shipped workflows that name the root (plugins/super-fr/defaults/workflows/fr-goal.yaml and fr-goal-light.yaml) are rewritten; then every generated copy is regenerated: `scripts/sync-opencode.py`, `scripts/sync-hermes.py`, `scripts/sync-defaults-data.py`, `scripts/sync-readme.py` (help text changed), and `scripts/sync-agents-data.py` with the `agents` kind's version hop as AGENTS.md lists it (`current_version`, `CANONICAL_SHA256`, `PINNED_AT_VERSION`, the registered `rerender_migration`, then `uv run fr migrate artifacts --yes`, which re-renders `.claude/agents/`). AGENTS.md, `.claude/rules/*.md` (the hand-kept mirror `.claude/rules/fr-isolation-required.md` included), packages/fr-opencode-plugin/README.md and the pages under docs/ follow, found with `git grep -n "docs/superpowers"`. Run the tripwire and the mirror guards (`uv run pytest tests/unit/test_tripwire_opencode_skills_sync.py tests/unit/test_tripwire_opencode_instructions_sync.py tests/unit/test_opencode_agent_mirror.py tests/unit/test_tripwire_hermes_skills_sync.py tests/unit/test_tripwire_agents_data.py tests/unit/test_tripwire_shipped_defaults.py tests/unit/test_tripwire_readme_sync.py -q --no-cov`): green.
+  - id: P3.T1.S3
+    text: |-
+      Scenario: create `tests/scenarios/cutover-rehearsal.sh` (source `_common.sh` and `_placement_walk.sh`) and add its `test_` function and its name to the set in `test_every_scenario_script_has_a_test_here` of tests/integration/test_scenarios.py, with a section that, on the installed candidate `fr`, shows a `repo` fixture with artifacts below `docs/superpowers/` refused with the migration named, then migrated, then valid below `docs/fr/`; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k cutover_rehearsal -q --no-cov`. Set the row: `uv run fr acceptance set-status --id artifact-root-docs-fr --status ci --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

@@ -1,0 +1,2 @@
+bump: minor
+summary: fr reads another feature's artifacts through one resolver, so the wave driver, debt, status, gate backfill and the usage tools work when artifacts live on the fr branch; under quiet a close-out opens no pull request

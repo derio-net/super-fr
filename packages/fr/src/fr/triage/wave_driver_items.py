@@ -13,24 +13,58 @@ from typing import Any
 
 import yaml
 
+from fr.artifacts.view import ArtifactView
 from fr.triage.batch import batch_branch, batch_workflow, last_dispatch, recorded_branch
 from fr.triage.batch_drive import closeout_brief, closeout_item_id, collected_item_id
+from fr.triage.errors import TriageError
 from fr.triage.model import Batch, Launch
 
 
-def _cursors(root: Path) -> list[object]:
-    """The parsed run cursors of the fast-forwarded checkout; an unreadable one is
-    skipped (it cannot name the batch branch for certain). The checkout's own tree, as
-    fast-forwarded: `below`, no placement read."""
-    from fr.artifacts.paths import below
+def _cursors(view: ArtifactView) -> list[object]:
+    """The parsed run cursors of every feature *view* holds (`Checkout.view` of the clone,
+    spec 2026-12-03-metadata-off-product-branch R4): the default ref's tip, which the
+    fast-forwarded checkout is at, under `repo`; the placement's own ref under quiet and
+    stealth. An unreadable cursor is skipped (it cannot name the batch branch for certain);
+    a view that cannot read its ref is a `TriageError`, never "no cursors"."""
+    from fr.settings import SettingsError
 
     out: list[object] = []
-    for path in sorted(below(root, "run").glob("*.yaml")):
-        try:
-            out.append(yaml.safe_load(path.read_text(encoding="utf-8")))
-        except OSError, yaml.YAMLError:
-            continue
+    try:
+        found = view.every("run")
+    except SettingsError as exc:
+        raise TriageError(str(exc)) from exc
+    for files in found.values():
+        for name, text in sorted(files.items()):
+            if not name.endswith(".yaml"):
+                continue
+            try:
+                out.append(yaml.safe_load(text))
+            except yaml.YAMLError:
+                continue
     return out
+
+
+def _run_found(
+    get_view: Callable[[], ArtifactView | None], branch: str
+) -> tuple[tuple[str, str | None] | None, str | None]:
+    """`(find_run over the cursors of the view *get_view* gives, None)`, `(None, None)` with
+    no clone to read, or `(None, why)` when the view cannot be made or cannot read."""
+    from fr.settings import SettingsError
+    from fr.triage.batch_drive import find_run
+
+    try:
+        view = get_view()
+        return (None, None) if view is None else (find_run(_cursors(view), branch), None)
+    except (TriageError, SettingsError) as exc:
+        return None, str(exc)
+
+
+def _batch_run(
+    get_view: Callable[[], ArtifactView | None], batch: Batch
+) -> tuple[tuple[str, str | None] | None, str | None]:
+    """`_run_found` for *batch*'s branch."""
+    last = last_dispatch(batch)
+    return _run_found(get_view, last.branch if last else batch_branch(batch))
 
 
 def _closeout_item(

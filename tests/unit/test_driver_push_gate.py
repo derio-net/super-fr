@@ -4,8 +4,8 @@ R8, Design §F).
 The triage driver (`fr triage batch drive`, `drive pass`) and the queue in the foreground
 (`fr triage batch merge`) cannot answer a question, so a repo whose effective settings, read
 from the checkout the driver pushes from, say `ask` for either setting gets no slot push, no
-landing, no close-out and no export: its queue is `queue-held`, its close-out stays owed and
-its export is a warning, each naming the setting. Every other repo of the scope proceeds, and
+landing and no close-out: its queue is `queue-held` and its close-out stays owed, each naming
+the setting. Every other repo of the scope proceeds, and
 a repo on `auto` behaves exactly as before.
 """
 
@@ -27,13 +27,9 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures re
     COLLECTED,
     REPO,
     DriveCheckout,
-    GitDriveCheckout,
     World,
     _cursor,
     _drive,
-    _export_drive,
-    _exports,
-    _finished_wave,
     _git,
     _lines,
     _merged,
@@ -42,7 +38,6 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 - fixtures re
     _queue_stub,
     _sandbox,
     checkout_fixture,
-    git_checkout_fixture,
     runner_fixture,
     world_fixture,
 )
@@ -213,24 +208,6 @@ def test_a_close_out_under_ask_stays_owed_with_the_reason_and_starts_no_session(
     monkeypatch.setattr(writer, "refuse_unattended_under_ask", _Asks())
     code, out = _drive(tmp_path, "--once", "--yes")
     assert [i.id for i in runner.dispatched] == [COLLECTED], out
-
-
-# ------------------------------------------------------------------ the export
-
-
-def test_an_export_under_ask_is_a_warning_and_pushes_and_opens_nothing(
-    tmp_path: Path, world: World, git_checkout: GitDriveCheckout
-) -> None:
-    """The real reader, on the real clone the export pushes from."""
-    land_on_main(git_checkout.path, "git:\n  push: ask\n")
-    state = _finished_wave(tmp_path, world)
-    code, out = _export_drive(state, "--once", "--yes")
-    assert not any(c.startswith("pr_create") for c in world.calls), out
-    assert _exports(state) == []
-    heads = _git(git_checkout.path, "ls-remote", "--heads", "origin")
-    assert "export" not in heads
-    (line,) = [x for x in out.splitlines() if x.startswith("warn ") and "export" in x]
-    assert "git.push: ask" in line
 
 
 # ------------------------------------------------------------------ the read is this pass's

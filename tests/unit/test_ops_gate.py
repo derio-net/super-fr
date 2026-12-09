@@ -111,16 +111,23 @@ class FakeTree:
         self.rebase_error: str | None = None
         self.push_error: str | None = None
         self.leases: list[str | None] = []
+        self.remote: dict[str, str] = {}  # branch -> the head origin holds
+        self.remote_follows_push = False  # a push moves it (R14's tests): else it only reads
         self.head_files: dict[str, str] = {}  # what the PR head carries, by path
         self.merge_conflict: tuple[str, ...] = ()  # paths a merge_commit conflicts on
         self.on_merge: Any = None  # called on a clean merge: what the merge brings in
         self.contains: set[str] = set()  # commits the ops branch already holds
+        self.default_contains: set[str] = set()  # commits the default branch holds
         self.tip_files: dict[str, str] = {}  # what the default branch's tip carries, by path
         self.head_sha = HEAD  # the ops branch's own head
         self.merged_head: str | None = None  # the head a clean merge_commit leaves
         self.reset_error: str | None = None  # a stage-3 reset under quiet fails
         self.archive_code = 0  # what `fr archive` exits
         self.fr_archive_moves = True  # repo placement moves the plan; quiet records only
+        # what the ops themselves changed in the product (R8a): committed on the ops branch
+        # and still differing from the default branch's tip, and left uncommitted
+        self.product_committed: list[str] = []
+        self.product_uncommitted: list[str] = []
 
     def snapshot_head(self) -> None:
         """Freeze the tree's current journals as what the PR head carries (p4-r2)."""
@@ -244,6 +251,16 @@ class FakeTree:
     def is_ancestor(self, sha: str) -> bool:
         return sha in self.contains
 
+    def in_default(self, sha: str, default: str) -> bool:
+        return sha in self.default_contains
+
+    def product_changes(
+        self, default: str, since: str | None = None
+    ) -> tuple[list[str], list[str]]:
+        self.calls.append(("product_changes", default))
+        self.since = since
+        return list(self.product_committed), list(self.product_uncommitted)
+
     def merge_commit(self, ref: str, message: str) -> str:
         self.calls.append(("merge", (ref, message)))
         if self.merge_conflict:
@@ -254,11 +271,16 @@ class FakeTree:
             self.head_sha = self.merged_head
         return self.head_sha
 
+    def remote_head(self, branch: str) -> str | None:
+        return self.remote.get(branch)
+
     def push(self, branch: str, lease: str | None = None) -> None:
         self.calls.append(("push", branch))
         self.leases.append(lease)
         if self.push_error:
             raise RuntimeError(self.push_error)
+        if self.remote_follows_push:
+            self.remote[branch] = self.head_sha
 
 
 def _write_edits(root: Path, edits: dict[str, str | None]) -> None:
@@ -476,6 +498,13 @@ class FakeForge:
         self.calls.append(("pr_create", {"head": head, "base": base}))
         self.open_prs[head] = 9
         return 9
+
+    def create_pr(
+        self, repo: str, *, head: str, base: str, title: str, body: str, draft: bool
+    ) -> dict[str, Any]:
+        self.calls.append(("create_pr", {"head": head, "base": base, "draft": draft}))
+        self.open_prs[head] = 9
+        return {"number": 9, "url": "u"}
 
 
 class FakePrompt:
@@ -2987,3 +3016,57 @@ def test_r9_the_real_workspace_asks_git_whether_a_commit_is_in_the_branch(tmp_pa
     assert ws.is_ancestor("f" * 40) is False
     with pytest.raises(GitError):
         ws.is_ancestor("main")
+
+
+# --- R14 (#1881): a stage that died after its push recovers ----------------------------
+
+
+def test_r14_a_death_between_push_and_record_is_recovered_without_a_second_push(
+    ops_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gate, host, tree, forge, prompt, said = _gate(ops_root)
+    tree.remote_follows_push = True
+    state = _host(ops_root)
+    real = HostGateState.set_pushed
+    died: list[bool] = []
+
+    def dies_once(self: HostGateState, sha: str) -> None:
+        if not died:
+            died.append(True)
+            raise OSError("the stage died after its push")
+        real(self, sha)
+
+    monkeypatch.setattr(HostGateState, "set_pushed", dies_once)
+    with pytest.raises(OSError, match="died"):
+        gate.publish(tree)
+    assert state.pushed() is None and tree.remote  # pushed, never recorded
+    gate.publish(tree)  # the next run
+    assert state.pushed() == tree.head()
+    assert [k for k, _ in tree.calls].count("push") == 1  # nothing pushed again
+
+
+def test_r14_a_remote_head_this_run_added_is_the_lease(ops_root: Path) -> None:
+    gate, host, tree, *_ = _gate(ops_root)
+    tree.remote[gate.branch] = "c" * 40
+    tree.contains.add("c" * 40)  # the remote head is in the local head's history
+    gate.publish(tree)
+    assert tree.leases == ["c" * 40]
+    assert _host(ops_root).pushed() == tree.head()
+
+
+def test_r14_a_remote_head_on_the_default_branch_is_never_adopted(ops_root: Path) -> None:
+    """A branch someone else made at a default-branch commit is in the local head's history
+    too, and was not pushed by this run: it keeps the first-push refusal (review p7-r5)."""
+    gate, host, tree, *_ = _gate(ops_root)
+    tree.remote[gate.branch] = "d" * 40
+    tree.contains.add("d" * 40)
+    tree.default_contains.add("d" * 40)
+    gate.publish(tree)
+    assert tree.leases == [None]  # the real tree refuses a first push over a head fr never pushed
+
+
+def test_r14_any_other_remote_head_keeps_the_recorded_lease(ops_root: Path) -> None:
+    gate, host, tree, *_ = _gate(ops_root)
+    tree.remote[gate.branch] = "c" * 40  # not in the local history
+    gate.publish(tree)
+    assert tree.leases == [None]  # the real tree refuses a first push over a foreign head

@@ -32,7 +32,9 @@ from typing import Any
 
 import yaml
 
-from fr.artifacts.paths import KIND_DIRS, artifact_root
+from fr.artifacts import paths
+from fr.artifacts.paths import KIND_DIRS, artifact_root, below
+from fr.usage import features
 from fr.usage.file import (
     NO_SESSION_FOUND,
     Capture,
@@ -43,6 +45,7 @@ from fr.usage.file import (
     current_usage_schema_version,
     dump_usage,
     load_usage,
+    parse_usage,
     session_entry,
     unit_index,
     units_by_agent,
@@ -67,6 +70,71 @@ class BackfillReport:
     failed: list[tuple[str, str]] = field(default_factory=list)
     dirty: list[str] = field(default_factory=list)
     """Runs whose usage file `refresh_archived`'s `skip` named, left as they were."""
+
+
+@dataclass(frozen=True)
+class _Archived:
+    """One archived run cursor: the feature that owns it (`""` under `repo`), its id, its text
+    and where its archived usage file is, or would be written."""
+
+    feature: str
+    run: str
+    text: str
+    target: Path
+    usage_kind: str = "usage-archived"
+    """The kind its usage file is of: a merged feature's run stays where it was written
+    (quiet moves nothing, R25), so its usage file is the live `usage` one."""
+
+
+def _archived_runs(repo_root: Path) -> list[_Archived]:
+    """Every archived run cursor. Outside `repo` (R5) that is, for every feature, a cursor of
+    `run-archived` and every run of a feature `merged_features` reports merged (quiet never
+    moves a merged feature's run into an archive folder, so a merge is what archived means
+    there), read through the view, each with its target in the owning feature's root of the
+    placement worktree."""
+    if features.outside(repo_root):
+        from fr.artifacts.paths import space_for
+        from fr.placement.merged import merged_features
+
+        merged = {f.feature for f in merged_features(space_for(repo_root), repo_root).features}
+        out: list[_Archived] = []
+        for kind, usage_kind in (("run-archived", "usage-archived"), ("run", "usage")):
+            for fid, texts in features.every(repo_root, kind).items():
+                if kind == "run" and fid not in merged:
+                    continue
+                out += [
+                    _Archived(
+                        fid,
+                        name.removesuffix(".yaml"),
+                        text,
+                        below(features.feature_root(repo_root, fid), usage_kind) / name,
+                        usage_kind,
+                    )
+                    for name, text in texts.items()
+                    if name.endswith(".yaml")
+                    and "/" not in name
+                    and not any(
+                        o.feature == fid and o.run == name.removesuffix(".yaml") for o in out
+                    )
+                ]
+        return out
+    runs = artifact_root(repo_root) / ARCHIVED_RUNS_REL
+    return [
+        _Archived("", p.stem, p.read_text(), archived_usage_path(repo_root, p.stem))
+        for p in (sorted(runs.glob("*.yaml")) if runs.is_dir() else ())
+    ]
+
+
+def _held_usage(repo_root: Path, run: _Archived, kind: str) -> bool:
+    """A usage file of *kind* for *run*: in its feature's tree on the ref, or in the working
+    tree (written, not yet committed)."""
+    if not features.outside(repo_root):
+        return False
+    name = f"{run.run}.yaml"
+    return (
+        name in features.every(repo_root, kind).get(run.feature, {})
+        or (below(features.feature_root(repo_root, run.feature), kind) / name).exists()
+    )
 
 
 def _cursor_figures(raw: dict[str, Any]) -> list[SessionEntry]:
@@ -153,6 +221,16 @@ def refreshed_file(
     )
 
 
+def _existing_usage(repo_root: Path, run: _Archived) -> UsageFile | None:
+    """The run's archived usage file: the working tree's when it has one (its own, newer),
+    else, outside `repo`, the one on the ref."""
+    found = load_usage(run.target)
+    if found is not None or not features.outside(repo_root):
+        return found
+    text = features.every(repo_root, run.usage_kind).get(run.feature, {}).get(f"{run.run}.yaml")
+    return parse_usage(text) if text is not None else None
+
+
 def _worth_reading(usage: UsageFile, env: Mapping[str, str], max_age_days: int | None) -> bool:
     """This host has an unpriced session in `usage`, captured within the bound."""
     from fr.usage.capture import this_host, unpriced_sessions
@@ -174,6 +252,7 @@ def refresh_archived(
     *,
     skip: Callable[[Path], bool] | None = None,
     max_age_days: int | None = None,
+    feature: str | None = None,
 ) -> BackfillReport:
     """Re-read the unpriced sessions of every EXISTING archived usage file whose
     run cursor is archived (gh#756). Only refreshes — never writes a new file.
@@ -181,21 +260,28 @@ def refresh_archived(
     per-run exception lands in `failed`. The cursor is parsed only once the usage
     file has an unpriced session of this host's; `max_age_days` leaves alone a
     file whose this-host capture is older than that (the harness has pruned the
-    transcript by then), so a permanently unpriced session is not re-read forever."""
+    transcript by then), so a permanently unpriced session is not re-read forever.
+
+    *feature* (a feature id, outside `repo`) limits it to that feature's runs: the
+    close-out of one feature reprices its own runs and writes nothing of another's (R12).
+    Every target is held below its owning feature's root before a byte is written."""
     from fr.artifacts.atomic import write_text_atomic
 
     report = BackfillReport()
-    runs = artifact_root(repo_root) / ARCHIVED_RUNS_REL
-    for cursor in sorted(runs.glob("*.yaml")) if runs.is_dir() else ():
-        run_id = cursor.stem
-        target = archived_usage_path(repo_root, run_id)
-        if not target.exists():
+    for archived in _archived_runs(repo_root):
+        if feature is not None and archived.feature != feature:
+            continue
+        run_id, target = archived.run, archived.target
+        if archived.feature and not _below_owner(repo_root, archived):
+            report.failed.append((run_id, f"{target} is not below feature {archived.feature}"))
+            continue
+        if not target.exists() and not _held_usage(repo_root, archived, archived.usage_kind):
             continue
         try:
-            usage = load_usage(target)
+            usage = _existing_usage(repo_root, archived)
             fresh = None
             if usage is not None and _worth_reading(usage, env, max_age_days):
-                raw = yaml.safe_load(cursor.read_text())
+                raw = yaml.safe_load(archived.text)
                 fresh = refreshed_file(usage, raw, env) if isinstance(raw, dict) else None
             if fresh is not None and skip is not None and skip(target):
                 report.dirty.append(run_id)
@@ -212,22 +298,33 @@ def refresh_archived(
     return report
 
 
+def _below_owner(repo_root: Path, run: _Archived) -> bool:
+    """*run*'s usage target lies below the root of the feature that owns the run (R12): a
+    run name or feature id read from the unreviewed placement branch never writes anywhere
+    else."""
+    root = features.feature_root(repo_root, run.feature).resolve()
+    return run.target.resolve().is_relative_to(root) and root.parent.name == paths.FEATURES_DIR
+
+
 def backfill(repo_root: Path, env: Mapping[str, str]) -> BackfillReport:
     from fr.artifacts.atomic import write_text_atomic
     from fr.usage.capture import this_host
 
     report = refresh_archived(repo_root, env)
-    runs = artifact_root(repo_root) / ARCHIVED_RUNS_REL
-    for cursor in sorted(runs.glob("*.yaml")) if runs.is_dir() else ():
-        run_id = cursor.stem
-        target = archived_usage_path(repo_root, run_id)
-        if target.exists():
+    for archived in _archived_runs(repo_root):
+        run_id, target = archived.run, archived.target
+        if target.exists() or _held_usage(repo_root, archived, archived.usage_kind):
             continue
-        if usage_path(repo_root, run_id).exists():
+        live = (
+            _held_usage(repo_root, archived, "usage")
+            if features.outside(repo_root)
+            else usage_path(repo_root, run_id).exists()
+        )
+        if live:
             report.skipped.append(run_id)
             continue
         try:
-            raw = yaml.safe_load(cursor.read_text())
+            raw = yaml.safe_load(archived.text)
             if not isinstance(raw, dict):
                 raise ValueError("not a run cursor")
             capture = Capture(

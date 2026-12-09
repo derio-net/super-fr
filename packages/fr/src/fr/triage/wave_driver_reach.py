@@ -13,6 +13,7 @@ from typing import Any
 
 from rich.markup import escape
 
+from fr.artifacts.view import ArtifactView
 from fr.ghclient import BaseRules, GhClient
 from fr.git_policy import writer as git_writer
 from fr.hostclient import FORGE_ERRORS
@@ -190,6 +191,23 @@ class ReachMixin(DriverState):
 
     def path_of(self, repo: str) -> Path | None:
         return self.checkout_paths.get(repo.lower())
+
+    def view_of_repo(self, repo: str) -> ArtifactView | None:
+        """Where *repo*'s features' artifacts are read (`fr.artifacts.view`, spec
+        2026-12-03-metadata-off-product-branch R4), made once per repo per pass. None when
+        this driver has no clone of it; a placement that cannot be told is a `TriageError`
+        with its reason, never "no clone"."""
+        from fr.settings import SettingsError
+
+        key = repo.lower()
+        if key not in self._views:
+            if (path := self.path_of(repo)) is None:
+                return None
+            try:
+                self._views[key] = self.ports.make_checkout(path).view()
+            except SettingsError as exc:
+                raise TriageError(f"the artifacts of {repo} cannot be located: {exc}") from exc
+        return self._views[key]
 
     def policy(self, facts: Facts, repo: str) -> RepoPolicy | str:
         """*repo*'s forge policy this pass (R9): its checkout's when the driver has one,

@@ -47,7 +47,7 @@ GUARDED_FUNCTIONS = frozenset(
 GUARDED_CLASSES = frozenset(
     {
         "WaveDriver",
-        "ExportMixin",
+        "ArchiveConflictMixin",
         "ReachMixin",
         "SnapshotMixin",
         "ReadsMixin",

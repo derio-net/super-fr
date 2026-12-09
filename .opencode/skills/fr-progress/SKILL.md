@@ -2,10 +2,10 @@
 name: fr-progress
 description: >
   Plan / spec progress reporting, and the repo-state preflight for any repo
-  with docs/superpowers/ or fr config. Use when: "what's in progress",
+  with fr artifacts (plans, specs, journals) or fr config. Use when: "what's in progress",
   "status board", "audit drift", "spec rollup", "is this plan up to date",
   "is this repo fr-managed", "legacy v1 plans", "before archiving or moving
-  files under docs/superpowers/".
+  fr artifact files".
 ---
 
 # fr-progress
@@ -22,21 +22,22 @@ In v2 there is no dedicated progress subcommand surface — queries decompose in
 
 **Announce at start:** "I'm using fr-progress for [capability]."
 
-## Repo-state preflight (run before touching docs/superpowers/ by hand)
+## Repo-state preflight (run before touching fr artifacts by hand)
 
-First time in a repo with `docs/superpowers/` or fr config: **never**
+First time in a repo with fr artifacts or fr config: **never**
 manually create, move, or archive files under it (#378). Run in order —
 `fr repair` and `fr migrate v1-to-v2` preview by default and apply only with `--yes`; `fr status` only reads and has no `--yes`:
 
 ```bash
+eval "$(fr settings paths --shell)"   # FR_PLANS_DIR and the other artifact directories, whatever the placement
 fr --help                       # confirm fr is installed / repo is fr-managed
 fr status                       # repo-wide sweep: four buckets, judged against origin/<default>
 fr acceptance check             # matrix gate; exit 2 on failing rows
 fr repair                       # preview stale-ref rewrites
-ls docs/superpowers/plans/*.md 2>/dev/null || true   # hits = legacy v1 plans (v2 is folders)
+ls "$FR_PLANS_DIR"/*.md 2>/dev/null || true   # hits = legacy v1 plans (v2 is folders)
 fr migrate v1-to-v2             # if the ls above found hits
 fr spec status --all            # per-spec rollup before deciding what's "done"
-fr archive docs/superpowers/plans/<name>   # only now, one per plan the sweep printed it for
+fr archive "$FR_PLANS_DIR/<name>"   # only now, one per plan the sweep printed it for
 ```
 
 The sweep fetches, then calls a plan merged only when every agentic phase is
@@ -61,7 +62,7 @@ projection (Issue body / labels / state, spec row) is computed on demand, and
 ```bash
 fr apply <plan-dir>             # default: dry-run; prints what would change
 fr apply <plan-dir> --yes       # apply the changes
-fr apply --all                  # walk every plan in docs/superpowers/plans/
+fr apply --all                  # walk every plan in $FR_PLANS_DIR
 fr apply <plan-dir> --format json   # machine-readable; empty diff = in sync
 ```
 
@@ -69,7 +70,7 @@ fr apply <plan-dir> --format json   # machine-readable; empty diff = in sync
 
 ```bash
 fr spec status <spec-path>      # one spec
-fr spec status --all            # every spec in docs/superpowers/specs/
+fr spec status --all            # every spec in $FR_SPECS_DIR
 ```
 
 Output is markdown: per-plan state (Not Started / In Progress / Complete /
@@ -105,7 +106,7 @@ When a plan is finished **and merged** (`fr status` lists it as merged but not
 archived), archive it with the verb it printed, never a hand-rolled mv:
 
 ```bash
-fr archive <plan-dir>     # gate-checked git mv to docs/superpowers/implemented/plans/
+fr archive <plan-dir>     # gate-checked git mv to the archive ($FR_ARCHIVED_PLANS_DIR)
 ```
 
 The gate requires every phase complete: a dispatched phase by gh evidence, an

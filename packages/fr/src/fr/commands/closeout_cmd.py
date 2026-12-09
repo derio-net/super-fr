@@ -1,5 +1,6 @@
 """`fr closeout outcome` — one recorded outcome per Test Plan step (spec
-2026-10-11-debt-engine §E, R17, R18).
+2026-10-11-debt-engine §E, R17, R18) — and `fr closeout feature`, the quiet and stealth
+close-out (spec 2026-12-03-metadata-off-product-branch R8, R9).
 
 A close-out that skips a Test Plan step must say so: every step gets exactly
 one outcome — ran (with its evidence), owed (with why), or n/a (with the
@@ -26,7 +27,7 @@ from fr.commands.common import resolve_repo_root
 err_console = Console(stderr=True, highlight=False)
 
 closeout_app = typer.Typer(
-    help="Close-out records: one outcome per spec Test Plan step.",
+    help="Close-out: one outcome per spec Test Plan step, and a feature's close-out.",
     no_args_is_help=True,
 )
 
@@ -125,8 +126,14 @@ def outcome(
     passing walk on each, in the same commit (spec 2026-11-27-ops-gate-truth R9):
     harness `--harness` (default `operator`), model `--model` (default `human`).
     """
-    from fr.archive import display_path, outcome_id, recorded_outcomes, spec_slug_of
-    from fr.journal.model import owed_body, resolve_journal_read_path
+    from fr.archive import OUTCOME_PREFIX, display_path, outcome_id, spec_slug_of
+    from fr.journal.model import (
+        journal_entries,
+        ledger_journal_path,
+        owed_body,
+        resolve_journal_read_path,
+    )
+    from fr.ops.holds import fold_step_outcomes
     from fr.record import apply as engine
     from fr.record.model import JournalItem, Resolution, StepRecord
     from fr.spec import TestPlanHeadingError, test_plan_steps
@@ -167,8 +174,12 @@ def outcome(
     numbers = _parse_range(step, len(steps))
     slug = spec_slug_of(spec_path)
     journal = resolve_journal_read_path(root, "spec", slug)
-    done = recorded_outcomes(journal)
-    effective = _effective_outcomes(journal)
+    ledger = _merged_ledger(root)  # R8a: after the merge the outcome is the ledger root's
+    if ledger is not None:
+        journal = ledger_journal_path(root, "spec", slug) or journal
+    folded = journal_entries(root, "spec", slug)  # the frozen root, then the ledger root
+    done = {e.id for e in folded if e.resolves is None and e.id.startswith(OUTCOME_PREFIX)}
+    effective = fold_step_outcomes(folded)
     already = [outcome_id(n) for n in numbers if effective.get(n) is not None and not supersede]
     if already:
         raise _refuse(f"already recorded: {', '.join(already)} (--supersede records over it)")
@@ -183,9 +194,19 @@ def outcome(
     selector = f"--run {run}" if run is not None else f"--spec {shlex.quote(spec or '')}"
     discharged, entries_before = (
         _owed_to_discharge(journal, numbers)
-        if kind in ("ran", "na") and pr_head is None and not no_discharge
+        if kind in ("ran", "na") and pr_head is None and not no_discharge and ledger is None
         else ({}, [])
     )
+    if ledger is not None and kind in ("ran", "na") and not no_discharge:
+        # its owed entry is in the frozen root, which no write after the merge touches
+        owed_steps = [n for n in numbers if effective.get(n) == "owed"]
+        if owed_steps:
+            typer.echo(
+                f"note: step(s) {', '.join(map(str, owed_steps))} were owed at the merge; "
+                "that owed "
+                "entry stays in the merged feature's frozen root, and the outcome recorded "
+                "now in its ledger root supersedes it; close any issue it was filed as by hand"
+            )
     items = []
     for n in numbers:
         what = steps[n - 1].text
@@ -240,12 +261,15 @@ def outcome(
                 message=f"chore(fr): closeout {slug} — Test Plan step(s) {step} {kind}",
                 feature=walks.feature if walks else None,
                 discharges_owed=bool(discharged),
+                ledger=ledger,
             ),
         )
     except engine.RecordRefusedError as e:
         raise _refuse(str(e)) from e
     for n in numbers:
         typer.echo(f"{ids[n]}: {'n/a' if kind == 'na' else kind}")
+    for notice in applied.notices:  # a ledger push still pending among them (l-errors-r1)
+        typer.echo(f"note: {notice}")
     if discharged:
         from fr.commands.journal_cmd import discharge_filed
 
@@ -280,6 +304,88 @@ def outcome(
                 soft_wrap=True,
             )
             raise typer.Exit(2) from e
+
+
+@closeout_app.command("feature")
+def feature(
+    feature: str = typer.Option(
+        ..., "--feature", help="The feature to close out: its id (feat__x) or its branch."
+    ),
+) -> None:
+    """Close a merged feature out under quiet or stealth: one write to the placement branch.
+
+    Checks that every Test Plan step has an outcome, files the run's out-of-scope findings
+    as issues, appends the `merged:` record and pushes the placement branch once. No branch
+    and no pull request on the product remote. A second run prints `already closed out`.
+    A step with no outcome holds it: each reason and the command that records it are
+    printed, and it exits 1 with nothing recorded on the placement branch. Exit 2: refused
+    (the repo placement, an unmerged feature, a write that did not land). An issue filed
+    before a hold or a refusal is listed: the next run reuses it.
+    """
+    from fr.closeout import CloseOutRefused, close_out, close_out_forge
+
+    root = resolve_repo_root()
+    forge, why = close_out_forge(root)
+    try:
+        result = close_out(root, feature=feature, forge=forge)
+    except CloseOutRefused as e:
+        if not e.filed:
+            raise _refuse(str(e)) from e
+        err_console.print(
+            f"[red]{escape(str(e))}[/red] — nothing recorded on the placement branch",
+            soft_wrap=True,
+        )
+        _print_filed(e.filed, err=True)
+        raise typer.Exit(2) from e
+    for note in result.notices:
+        err_console.print(f"note: {escape(note)}", soft_wrap=True)
+    short = (result.merged or "")[:12]
+    if result.state == "already":
+        typer.echo(f"already closed out: {result.feature} (merged at {short}); nothing written")
+        return
+    if result.state == "held":
+        err_console.print(
+            f"[red]held: the close-out of {escape(result.feature)} cannot finish; nothing "
+            "recorded on the placement branch[/red]",
+            soft_wrap=True,
+        )
+        _print_filed(result.filed, err=True)
+        if forge is None and any("forge" in h.reason for h in result.holds):
+            err_console.print(f"  (no forge: {escape(why)})", soft_wrap=True)
+        for hold in result.holds:
+            err_console.print(f"  - {escape(hold.reason)}", soft_wrap=True)
+            for command in hold.commands:
+                err_console.print(f"      {escape(command)}", soft_wrap=True)
+        raise typer.Exit(1)
+    _print_filed(result.filed, err=False)
+    typer.echo(
+        f"closed out: {result.feature} (merged at {short}) in one commit "
+        f"{(result.commit or '')[:12]} on the placement branch, pushed; no product branch, "
+        "no pull request"
+    )
+
+
+def _print_filed(filed: tuple[tuple[str, str], ...], *, err: bool) -> None:
+    """One line per issue a close-out filed (or reused); on stderr beside a hold or a
+    refusal, where the issues exist although nothing was recorded (review p5-r4)."""
+    for qid, url in filed:
+        line = f"  filed: {qid} -> {url}"
+        if err:
+            err_console.print(escape(line), soft_wrap=True)
+        else:
+            typer.echo(line)
+
+
+def _merged_ledger(root: Path) -> Any:
+    """The merged feature's ledger root this checkout's outcomes go to (spec 2026-12-03
+    R6, R8a, review p8-r3), or None: under `repo`, and while the feature has not merged."""
+    from fr.placement import ledger
+    from fr.settings import SettingsError
+
+    try:
+        return ledger.own_merged(root)
+    except SettingsError as e:
+        raise _refuse(f"cannot tell whether this feature has merged: {e}") from e
 
 
 def _require_housekeeping_workspace(root: Path, run: str | None, spec_path: Path) -> None:

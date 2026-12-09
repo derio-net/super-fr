@@ -17,17 +17,16 @@ on a product branch, so every write goes through the placement instead:
 - `push_placement` pushes it: under quiet `fr` alone (`atomic_push`, never forced: a push
   another feature raced is replayed, so no lease is needed); under stealth nothing, the
   tracking clone's commit already pushed with compare-and-swap;
-- `archive_record` is stage 8's archive: `fr archive --branch <feature>` (the `merged.yaml`
-  record, committed and pushed by that command), and no housekeeping PR.
+- `archive_record` is the last walker's close-out (spec 2026-12-03-metadata-off-product-branch
+  R8, R8a): `fr closeout feature`, one write to the placement branch, and no housekeeping PR.
 
 Kept apart from `fr.ops.gate` and `fr.tester.gate`, which only call in here.
 """
 
 from __future__ import annotations
 
-import shlex
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from fr.artifacts import paths
 
@@ -172,25 +171,49 @@ def push_placement(gate: Gate, tree: OpsTree, co: ArtifactCheckout) -> None:
     push.atomic_push(co.toplevel, co.toplevel, "origin", QUIET_BRANCH, code=False)
 
 
+def close_out_in_process(root: Path, feature: str) -> Any:
+    """`fr.closeout.close_out` for *feature* in the checkout at *root*, with the forge the
+    product repo names: the `Gate.close_out` port's default (review p8-r1)."""
+    from fr.closeout import close_out_here
+
+    return close_out_here(Path(root), feature=feature)
+
+
 def archive_record(gate: Gate, tree: OpsTree, co: ArtifactCheckout, scope: str) -> list[str]:
-    """Stage 8's archive under quiet and stealth (R14): the evidence committed first (the
-    record's commit refuses a dirty `fr` worktree), then `fr archive --branch <feature>` in
-    the ops workspace, which appends the feature's `merged.yaml` record and pushes it, then
-    the placement's push. No housekeeping PR, and no plan-directory check: under quiet and
-    stealth nothing moves. Never held: `[]`."""
+    """The last walker's close-out under quiet and stealth (spec
+    2026-12-03-metadata-off-product-branch R8, R8a): the evidence committed and pushed
+    first, because the close-out reads it at the placement ref, then `close_out` in this
+    process (`gate.close_out`), which checks every Test Plan outcome, files the out-of-scope
+    findings, appends the close-out's own `merged.yaml` record and pushes the placement
+    branch once. No housekeeping PR, and nothing of the product workspace's branch is
+    pushed. A held close-out returns one `held:` line per hold, each with the commands that
+    clear it, from the structured result (review p8-r1), nothing recorded, so a rerun closes
+    out again; a refusal is the stage's failure (exit 2)."""
     from fr.ops.gate import StageFailed, push_branch
+    from fr.settings import SettingsError
 
     t = gate.target
-    commit_evidence(gate, tree, co, f"chore({scope}): {t.slug} evidence before the archive")
-    argv = ["archive", "--branch", t.feature_branch]
-    code, out = tree.fr(argv)
-    if out.strip():
-        gate.say(out.rstrip())
-    if code != 0:
-        raise StageFailed(f"`fr {shlex.join(argv)}` exited {code}")
+    commit_evidence(gate, tree, co, f"chore({scope}): {t.slug} evidence before the close-out")
     push_branch(gate, tree)
-    gate.say(
-        f"no housekeeping PR under placement {t.placement}: the evidence and the merge record "
-        "are on the artifact branch"
-    )
+    try:
+        result = gate.close_out(Path(tree.path), t.feature_branch)
+    except SettingsError as exc:  # CloseOutRefused among them: nothing was recorded
+        why = f"the close-out of {t.feature_branch} was refused: {exc}"
+        raise StageFailed(why, code=2) from exc
+    for note in result.notices:
+        gate.say(f"note: {note}")
+    for qid, url in result.filed:
+        gate.say(f"filed {qid}: {url}")
+    if result.state == "held":
+        lines = [
+            f"held: {h.reason}" + "".join(f"\n      {c}" for c in h.commands) for h in result.holds
+        ]
+        return lines or ["held: the close-out did not say why"]
+    if result.state == "already":
+        gate.say(f"already closed out: {result.feature}; nothing written")
+    else:
+        gate.say(
+            f"closed out {result.feature} in one commit {(result.commit or '')[:12]} on the "
+            f"artifact branch; no housekeeping PR under placement {t.placement}"
+        )
     return []

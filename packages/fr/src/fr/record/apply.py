@@ -117,6 +117,11 @@ class RecordTarget:
     acceptance_repo: str | None = None
     """`<org>/<repo>` for the first fragment of a repo whose fragments name none and
     whose origin remote does not say (`fr acceptance add --repo`)."""
+    ledger: Any = None
+    """A merged feature's ledger root (`fr.placement.ledger.LedgerTarget`) every write of
+    this verb record goes to, committed and pushed there (`fr closeout outcome` after the
+    merge, spec 2026-12-03 R8a, review p8-r3); None derives it from the acceptance write
+    alone, as before."""
     feature: str | None = None
     """The feature (spec slug) whose fragment a verb record's amendments are written
     to (`fr acceptance amend|set-status --feature`, else the branch's run; spec
@@ -1278,13 +1283,16 @@ def _acceptance_writes(
     repo: str | None = None,
     default_feature: str | None = None,
     origins: Mapping[str, tuple[str, ...]] | None = None,
+    ledger: Any = None,
 ) -> tuple[dict[str, int], list[str]]:
     """The record's `acceptance:` entries as fragment writes (spec 2026-11-04 R16):
     a new row into the fragment of its one origin spec (or `features[id]`); a row
     still pending on this branch rewritten in place in the fragment that holds it;
     a row merged on the default ref, and every amendment item, appended as
     amendments to the feature's fragment (*default_feature*). No report is written:
-    reports are derived (R20)."""
+    reports are derived (R20). With *ledger* (`fr.placement.ledger.LedgerTarget`), the
+    amendments go to that merged feature's ledger root instead (spec
+    2026-12-03-metadata-off-product-branch R6): a ledger root holds no row."""
     if not record.acceptance:
         return {}, []
     from fr.settings import disabled, disabled_because
@@ -1314,10 +1322,20 @@ def _acceptance_writes(
         split_ref,
         walked_error,
     )
-    from fr.artifacts.paths import artifact_root, outside_repo
+    from fr.artifacts.paths import artifact_root, below, outside_repo
 
-    folder = artifact_root(repo_root) / FRAGMENTS_DIR
+    # a ledger root is an artifact root by construction (R6), so `below` reads no placement
+    froot = ledger.root if ledger is not None else artifact_root(repo_root)
+    folder = below(froot, "acceptance-fragment")
     outside = outside_repo(repo_root) is not None
+    if ledger is not None and any(
+        not isinstance(i, AmendmentItem) and (i.capability or i.acceptance)
+        for i in record.acceptance
+    ):
+        raise RecordRefusedError(
+            f"a ledger root holds amendments only (R6): {ledger.feature} has merged, so a new "
+            "row is added on a feature's own branch"
+        )
     if not folder.is_dir() and not (outside and has_fragments(repo_root)):
         # Under quiet and stealth a feature's own fragment folder is made by its first
         # write: the repo keeps acceptance when any feature root does.
@@ -1333,8 +1351,6 @@ def _acceptance_writes(
             texts[p] = t
     before = dict(texts)
     deleted: set[Path] = set()  # fragments a moved row emptied
-
-    froot = artifact_root(repo_root)
 
     def rel(p: Path) -> str:
         return p.relative_to(froot).as_posix()
@@ -1572,7 +1588,12 @@ def _acceptance_writes(
             counts["row moved"] = counts.get("row moved", 0) + 1
     try:
         written = {rel(p): t for p, t in texts.items()}
-        fold_outside_with(repo_root, written) if outside else fold_texts(written)
+        if ledger is not None:
+            fold_outside_with(repo_root, None, ledger={ledger.feature: written})
+        elif outside:
+            fold_outside_with(repo_root, written)
+        else:
+            fold_texts(written)
     except AcceptanceError as e:
         raise RecordRefusedError(f"the rows would leave invalid fragments: {e}") from e
     for p, t in texts.items():
@@ -1684,6 +1705,8 @@ def apply_record(
     entries, journal_counts, journal_notices = _journal_writes(ctx, record, overlay, repo_root)
     counts.update(journal_counts)
     counts.update(_plan_writes(ctx, record, overlay))
+    ledger = (target.ledger or _ledger_target(repo_root, record, ctx.feature)
+              if run_id is None else None)  # fmt: skip
     row_counts, row_lines = _acceptance_writes(
         record,
         overlay,
@@ -1693,6 +1716,7 @@ def apply_record(
         repo=target.acceptance_repo,
         default_feature=ctx.feature,
         origins=target.acceptance_origins,
+        ledger=ledger,
     )
     counts.update(row_counts)
     notices = (*journal_notices, *row_lines)
@@ -1703,6 +1727,27 @@ def apply_record(
     ]
 
     before = overlay.snapshot()
+    if run_id is None and ledger is not None:
+        from fr.placement import ledger as ledger_root
+
+        overlay.write()
+        try:
+            sha = ledger_root.commit(repo_root, commit_paths, target.message or "chore(fr): record")
+        except ledger_root.LedgerPushPending as e:  # committed: it stays (l-errors-r1)
+            sha = e.sha
+            notices = (*notices, str(e))
+        except ledger_root.LedgerRefused as e:
+            _restore(before)
+            raise RecordRefusedError(str(e)) from e
+        return ApplyOutcome(
+            line="",
+            counts=counts,
+            sha=sha[:7] if sha else None,
+            committed=True,
+            written=tuple(commit_paths),
+            entries=tuple(entries),
+            notices=notices,
+        )
     if run_id is None:
         overlay.write()
         outcome = _commit(repo_root, commit_paths, target.message or "chore(fr): record")
@@ -1787,6 +1832,18 @@ def apply_record(
         entries=tuple(entries),
         notices=notices + tuple(result.notices),
     )
+
+
+def _ledger_target(repo_root: Path, record: StepRecord, feature: str | None) -> Any:
+    """The merged feature's ledger root a verb's acceptance write goes to (R6), or None."""
+    if not record.acceptance or feature is None:
+        return None
+    from fr.placement import ledger
+
+    try:
+        return ledger.target(repo_root, feature)
+    except ledger.LedgerRefused as e:
+        raise RecordRefusedError(str(e)) from e
 
 
 def _commit(repo_root: Path, paths: list[Path], message: str) -> CommitOutcome:

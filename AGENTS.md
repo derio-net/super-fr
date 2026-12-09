@@ -205,8 +205,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
     committed by default, so it is NOT an artifact kind. This repo keeps a
     durable copy of its own scope's inputs and history (judgements, origins,
     subsystems, snapshots, the architecture fragments' sources) in
-    `docs/triage/`; the cache
-    stays the working copy (see `docs/triage/README.md`). `collect.py`'s
+    `docs/triage/`, which the driver no longer writes (spec 2026-12-03-metadata-off-product-branch
+    R16: the state's one durable home is its `fr-triage/<scope-id>` branch, and `.fr/triage.yaml`
+    refuses an `export:` key); the cache stays the working copy (see `docs/triage/README.md`).
+    `collect.py`'s
     `Forge` protocol (one implementation, `ClientForge` over the forge
     adapter) is the one place a second forge lands — that backend's adapter
     implementing the reads, not an edit to the collector.
@@ -242,7 +244,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     **The driver, dispatch and adopt live in `fr/triage`, behind one ports object** (2026-11-28
     spec `arch-triage-ports`, #1520): `wave_driver.py` holds `WaveDriver`, the class `batch drive`,
     `drive pass` and `batch merge` run, composed of seven section mixins, `wave_driver_{reach,
-    snapshot,reads,execute,recovery,queue,export}.py` (plus `wave_driver_items.py`, the
+    snapshot,reads,execute,recovery,queue,archive}.py` (plus `wave_driver_items.py`, the
     close-out item builders), each subclassing the `DriverState` protocol so mypy checks it
     alone. `wave_driver_ports.py` defines `DriverPorts`, one frozen record of every command-layer
     effect (forge client, checkout, runner, work item, clock, state writes, console, refusal),
@@ -303,14 +305,40 @@ uv workspace monorepo, version lockstepped across every manifest (see
     fast-forwards and runs the repo's `post_merge` argument list through
     `gitseam.Checkout`, and starts each close-out as a `unit="run"` item with
     `payload.kind: closeout`. A `drive.lock` (pid, start time) refuses a second driver.
+    Under quiet and stealth a close-out is `fr.closeout.close_out` (`fr closeout feature`,
+    spec `2026-12-03-metadata-off-product-branch` R8-R12): Test Plan outcomes checked, the
+    run's out-of-scope findings filed by `archive_followups`' own code, the `merged:` record
+    and the feature's own repriced usage files in one commit on the placement branch, one
+    push, no PR; the second read of its record (`closeout: true`, never `fr archive
+    --branch`'s), the filing and the writes run under the placement's lock. A held one
+    returns `held` with its reasons (exit 1) and records nothing on the placement branch,
+    naming any issue it filed first. The driver calls it in process (a `closeout-fr` action,
+    `batch_closeout.quiet_closeout`; ports `close_out_here`, `close_out_inputs_changed`) once
+    a landed batch with no post-merge gate is due: no session, no collected close-out, no
+    one-per-repo wait; a closed one is recorded as the batch's archived `closeout` event,
+    and `Snapshot.placements` decides the path. `WaveDriver._placement_of` is the one
+    placement reader of a pass: unreadable settings are `unread: <why>` (a Need, nothing
+    started), an unreadable clone `unread clone: <why>` (gh#991's handling), never `repo`.
+    Each held attempt is one `closeout_hold` event (`item` the feature id, `reason`
+    `close_out`'s sorted reasons joined by `; `) and a Need; it is tried again only once the
+    feature's root or ledger root on the placement ref has a commit newer than the hold
+    (`close_out_inputs_changed`, `ArtifactView.last_change`), or after a hand-run `fr
+    closeout feature` the driver adopts (under `repo` the hold still waits for `fr triage
+    batch closeout <id>`). After a feature merged, what is recorded for it (a Test Plan
+    outcome, a walk) goes to its ledger root: `fr.placement.ledger.own_merged`,
+    `fr.journal.model.ledger_journal_path`; `journal_entries` and `close_out` read the
+    feature's journal, then the ledger root's. The gate walker that passes the last held
+    instance closes out in process through the `Gate.close_out` port after pushing its
+    evidence to the placement branch (`ops.placement_writes.archive_record`), and a held one
+    stops the walk with exit 1; neither walker pushes a product branch or opens a PR.
     **One merge path** (2026-11-19 spec `wave-merge-queue`, R22, R23, R32): the per-merge
     train, the forge merge-queue mode, the `enqueue` executor and the update path are
     gone, and `batch_merge.py` keeps only what the queue shares (the merge method choice,
     the required-checks rule, `unresolvable`). Every merge is an entry of
     `fr.triage.wave_queue`: a batch PR, or an `OtherEntry` (a collected close-out, an
-    attributed archive PR, the per-wave export PR, a DevOps housekeeping PR) that the
+    attributed archive PR, a DevOps housekeeping PR) that the
     pure pass admits under its own trust rule (`Admitted`: `review_reasons`,
-    `attributed` plus `archive_allowed`, `_export_row`'s checks, or `approved-fr` recorded
+    `attributed` plus `archive_allowed`, or `approved-fr` recorded
     as a queue `approval`, settled by `approval.settle_entry_approval`); `_archive` and
     `_export_merge` are gone. A repo with no `queue.ci`, a forge merge queue on its base,
     or a forge that is glab or tea is `queue-held` with the reason. `fr triage batch merge`
@@ -401,8 +429,17 @@ uv workspace monorepo, version lockstepped across every manifest (see
     under quiet, `<target-dir>/.fr/` on the tracking repo's `<branch>-config` under
     stealth): a working directory, a ref for reads at a commit, and `located` (R13's
     old-path fallback, decided under quiet/stealth by the configuration branch's fetched
-    tip); `tests/unit/test_tripwire_config_space.py` fails any other `.fr` path
-    construction. `protection.py` answers whether the forge enforces a pull-request rule
+    tip); its artifact counterpart is `fr.artifacts.view` (spec
+    `2026-12-03-metadata-off-product-branch` R1-R3), the one reader of an artifact that is
+    not the caller's own working copy (another feature's, or one at a commit: git objects at
+    the default ref, `origin/fr` or the stealth tracking ref, no worktree; `ViewUnreachable`
+    when the ref cannot be read), held by `tests/unit/test_tripwire_artifact_paths.py`, whose
+    `PENDING_READERS` only shrinks; `tests/unit/test_tripwire_config_space.py` fails any other `.fr` path
+    construction. A READER of the checkout's own artifacts asks `fr.artifacts.paths.read_space` (spec
+    `2026-12-03-metadata-off-product-branch` R24), never `space_for`: it makes no worktree, and on a
+    detached CI checkout with no `fr` worktree it materialises `origin/fr` through the view into a
+    temporary feature-less space (`is_snapshot`, `snapshot_source`); a writer keeps `space_for`.
+    `fr spec show <slug>` (`fr.spec_locate`) prints a spec's path and forge link under any placement. `protection.py` answers whether the forge enforces a pull-request rule
     (one approving review that a later push cannot keep, no force-push, no deletion) on the
     configuration branch, read
     from `rules/branches/<b>`, cached per command; it cannot see bypass actors. `tip.py`
@@ -492,7 +529,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     sequencer: eight stages as data over host/workspace/forge/prompt ports, its state
     host-side (`HostGateState`); the ops workspace is PR-controlled, so an op closes
     there only by its live status and a journal closure or Test Plan outcome only when
-    added on the ops branch after the recorded head. CLI:
+    added on the ops branch after the recorded head. Under quiet and stealth its writes go
+    through `placement_writes.py` (evidence and the close-out on the placement branch), and
+    `product_pr.py` (spec `2026-12-03-metadata-off-product-branch` R8a) pushes the ops branch
+    as a code PR at stage 8, before the close-out, only when the ops committed product files
+    the default branch lacks. CLI:
     `fr ops {status,apply,attest,trust,seal,secret,clip,scratch,gate}`
     (`commands/ops_cmd.py`, `commands/ops_gate_cmd.py`); the whole group is gated by the
     artifact trigger. Every `python -m fr` fr starts runs with `-P` (no cwd on sys.path). Driver skill:
@@ -813,8 +854,7 @@ live — the OpenCode port judges the `shell` tool's whole command line in
 behavior adds a change fragment instead, and `main` assigns the number.** The
 installer caches by version, so a change that ships without a release is
 stranded on old clients until the number moves next; the fragment is how the
-release learns about it. (Spec
-`docs/superpowers/implemented/specs/2026-09-26-version-bump-churn-design.md`: every PR
+release learns about it. (Spec `2026-09-26-version-bump-churn`: every PR
 used to bump the same lines, so every pair of open PRs conflicted.)
 
 A fragment is required if the PR changes any of: `plugins/*/skills/**`,
@@ -1085,7 +1125,7 @@ exists and how it's checked, not a restatement:
 - `fr apply --yes` refuses to dispatch a plan's phases to a runner unless the
   plan and spec are merged to `origin/HEAD` (the runner works from its own
   checkout of main). See
-  `docs/superpowers/implemented/specs/2026-05-17-dispatch-reachability-gate-design.md`.
+  the spec `2026-05-17-dispatch-reachability-gate`.
 - `docs/superpowers/implemented/{specs,plans,audits}/` is a real archive, not
   a dead folder — grep it before assuming there's no prior art for a design
   question; specs in particular tend to record the *rationale* a diff alone

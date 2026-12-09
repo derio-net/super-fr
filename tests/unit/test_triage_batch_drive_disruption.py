@@ -21,7 +21,6 @@ from typing import Any
 import pytest
 import yaml
 from fr.commands import triage_batch_cmd
-from fr.gh import GhError
 from fr.triage import gitseam
 from fr.triage.code_identity import running
 from fr.triage.collect import read_config_lenient
@@ -49,7 +48,6 @@ from tests.unit.test_triage_batch_drive_cmd import (  # noqa: F401 — fixtures
     _state,
     _StopError,
     checkout_fixture,
-    git_checkout_fixture,
     runner_fixture,
     sleeps_fixture,
     world_fixture,
@@ -707,32 +705,6 @@ def test_batch_dispatch_by_hand_still_exits_2_on_a_failed_fetch(
     assert result.exit_code == 2, result.output
     assert "Could not resolve host" in result.output
     assert runner.dispatched == []
-
-
-# ------------------------- gh#1025 (2): a failed export write skips, never ends
-
-
-def test_a_refused_export_pr_does_not_end_the_loop(
-    tmp_path: Path, world: World, git_checkout: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from tests.unit.test_triage_batch_drive_cmd import _finished_wave
-
-    state = _finished_wave(tmp_path, world)
-    real = world.pr_create
-    tries: list[str] = []
-
-    def _create(repo: str, **kw: Any) -> int:
-        tries.append(repo)
-        if len(tries) == 1:
-            raise GhError("HTTP 502: Bad Gateway", returncode=1)
-        return real(repo, **kw)
-
-    monkeypatch.setattr(world, "pr_create", _create)
-    _naps_until(monkeypatch, 2)
-    result = _drive_named(state, "--yes", "--keep-sessions")
-    assert isinstance(result.exception, _StopError), result.output
-    assert result.output.count("Bad Gateway") == 1
-    assert len(tries) == 2  # retried on the next pass, and opened
 
 
 # --------------------- gh#1025 (3): a close-out recorded but never started

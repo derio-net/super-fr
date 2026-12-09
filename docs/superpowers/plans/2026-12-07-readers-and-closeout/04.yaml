@@ -1,0 +1,135 @@
+schema_version: 2
+phase:
+  number: 4
+  title: 'Status after a merge: the ledger root, and a gate pass that says whether
+    its walks ran (R6, R7)'
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - post-merge-status-in-fold
+  - gate-pass-walks-owed
+  tier: hard
+  files:
+  - packages/fr/src/fr/triage/ledger.py
+  - tests/unit/test_triage_batch_closeout_cmd.py
+  - tests/unit/test_forge_quiet_pr_body.py
+  - tests/unit/test_tester_gate*.py
+  - tests/unit/test_ops_gate*.py
+  - docs/reference/*.md
+  - packages/fr/src/fr/artifacts/paths.py
+  - packages/fr/src/fr/artifacts/view.py
+  - packages/fr/src/fr/artifacts/registry.py
+  - packages/fr/src/fr/artifacts/structure.py
+  - packages/fr/src/fr/artifacts/__init__.py
+  - packages/fr/src/fr/acceptance/*.py
+  - packages/fr/src/fr/record/apply.py
+  - packages/fr/src/fr/commands/acceptance_cmd.py
+  - packages/fr/src/fr/commands/gate_cmd.py
+  - packages/fr/src/fr/verification/labels.py
+  - packages/fr/src/fr/gatebackfill/close.py
+  - packages/fr/src/fr/triage/batch_closeout.py
+  - packages/fr/src/fr/commands/triage_batch_cmd.py
+  - packages/fr/src/fr/placement/merged.py
+  - packages/fr/src/fr/placement/move.py
+  - packages/fr/src/fr/tester/gate.py
+  - packages/fr/src/fr/ops/gate.py
+  - tests/unit/test_acceptance_*.py
+  - tests/unit/test_placement_merged*.py
+  - tests/unit/test_gate_*.py
+  - tests/unit/test_triage_batch_closeout.py
+  - tests/unit/test_validate_artifacts.py
+  - tests/unit/test_tripwire_artifact_kinds.py
+  - tests/scenarios/placement-merged-status.sh
+  - docs/acceptance/features/*.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - .claude/rules/acceptance-matrix.md
+  - .opencode/instructions/*.md
+  - AGENTS.md
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
+  estimate_lines: 1100
+tasks:
+- number: 1
+  title: A status change for a merged feature is written to its ledger root
+  steps:
+  - id: P4.T1.S1
+    text: |-
+      RED: in tests/unit/test_placement_merged.py (fixtures `Product` and `quiet`), first write the test for today's behaviour and see it pass, then change it to the wanted behaviour and see it fail. From a workspace on `feat/view`, run through CliRunner `fr acceptance set-status --id <row of merged feature a> --status walked --walk ... --notes n --feature <a's spec slug>`. Wanted: the amendment is committed and pushed on `fr` at `ledger/<feature id of a>/docs/acceptance/features/<slug>.yaml`; nothing is written below `features/<feature id of feat/view>/`; the files below `features/<a>/` stay byte-identical. Today it lands in the caller's own feature root (record/apply.py, `folder = artifact_root(repo_root) / FRAGMENTS_DIR`). Add `test_a_ledger_root_is_refused_for_a_feature_that_has_not_merged` (the refusal names `fr acceptance set-status` on the feature's own branch). Run: FAIL. R6 covers stealth too: add one test on the `stealthy` fixture.
+  - id: P4.T1.S2
+    text: |-
+      GREEN: add `LEDGER_DIR = "ledger"` and `ledger_root(space: ArtifactSpace, feature_id: str) -> Path` to packages/fr/src/fr/artifacts/paths.py, and `ledger(kind, *, feature, commit=None) -> dict[str, str]` to the view. In record/apply.py the amendment's folder is the ledger root when the feature that `--feature` (or the run's spec) names is merged per `placement.merged.merged_features` and is not the caller's own unmerged feature; the write takes `quiet.fr_worktree_lock`, commits and pushes `fr` as the feature-root writes do. Under `repo` nothing changes. Teach placement/move.py that `ledger/` is fr's own tree, so a move carries it and never calls it foreign. Run the file and `uv run pytest tests/unit/test_acceptance_amend.py tests/unit/test_acceptance_set_status.py tests/unit/test_acceptance_walks.py -q --no-cov` green.
+- number: 2
+  title: Every view folds the ledger root, and a gate claim needs the label
+  steps:
+  - id: P4.T2.S1
+    text: |-
+      RED: tests in test_placement_merged.py: after task 1's write, `fold.effective(root).matrix` shows the row `walked` from a workspace on any other branch and from the base clone (today `test_a_merged_features_later_amendment_is_pending_on_its_branch` asserts the opposite for other views: rewrite it to the new rule under a name that states it); two ledger amendments apply in the order of their `fr` commits; a ledger amendment whose `base` another one has passed marks the row contested, as on `repo`; an unpushed ledger commit does not count; a ledger amendment that moves a gated row to `walked` counts only when `FakeForge` shows the feature's merged PR carrying `gate:<instance>-passed` for the row's gate instance, and otherwise the row keeps its status and the view carries a notice naming the row and the missing label; with no forge the amendment does not count and the notice says the label could not be read. Run: FAIL. Add one test on the `stealthy` fixture (R6).
+  - id: P4.T2.S2
+    text: |-
+      GREEN: in acceptance/fold.py (`_merged_outside`, `_outside_fold`), after a merged feature's frozen fragments add the amendments of `view.ledger("acceptance-fragment", feature=fid)` read at the placement ref's tip, ordered by the `fr` commit that added each (one `git log --reverse --format=%H -- ledger/<fid>` in the placement repo; positions after every frozen amendment of that feature). The gate condition reads labels through the existing forge port `placement.merged.MergedPrs` (`forge_for`), extended with the merged PR's labels. `own_merged_fragments` and `amend.outside_merged_row_edits` keep refusing an in-place edit of the frozen files. Update tests/scenarios/placement-merged-status.sh to the new rule. Run `uv run pytest tests/unit/test_placement_merged.py tests/unit/test_acceptance_fold.py tests/unit/test_acceptance_amend.py -q --no-cov` green.
+- number: 3
+  title: The gate pass records whether its walks ran, and the tracker
+  steps:
+  - id: P4.T3.S1
+    text: |-
+      RED: tests/unit/test_gate_cmd.py and tests/unit/test_gate_close_trackers.py: `fr gate pass --pr N --gate tester --notes n --walks owed --tracker derio-net/example#7 --yes` writes a comment whose first line is `<!-- fr:gate-pass tester walks=owed tracker=derio-net/example#7 -->`, then the prose line; `--walks ran` is the default when every gated row of the gate is walked, and it is refused (exit 2, nothing written) while a row of the gate is not `walked`; `--walks owed` without `--tracker` is refused; `verification.labels.parse_gate_pass(body) -> GatePass(gate, walks, tracker) | None` reads the new marker and the old one (`<!-- fr:gate-pass tester -->`, read as `walks=ran`, its old meaning) and nothing else; under quiet the pass also appends a record to the feature's ledger root. Run: FAIL.
+  - id: P4.T3.S2
+    text: |-
+      GREEN: add the two options to `gate_cmd.pass_command`, the fields to `labels.gate_pass_comment`, and `parse_gate_pass`. The three readers that match the marker by prefix (`gate_cmd._require_fr_pass`, `labels.pass_gate`, `triage_batch_cmd.gate_pass_url`) call the parser. `fr tester gate` and the DevOps stage pass `walks=ran`: both refuse while anything is owed. The ledger record is one file, `ledger/<fid>/gate-passes.yaml` (`schema_version: 1`, then a list of `{gate, walks, tracker, at, pr}`). Register it as artifact kind `gate-pass` in packages/fr/src/fr/artifacts/registry.py, born at version 1, with a structure validator in structure.py and a closed-world model, so `fr validate artifacts` checks it (a new kind owes its validator and no migration). Run the two test files and `uv run pytest tests/unit/test_validate_artifacts.py tests/unit/test_tripwire_artifact_kinds.py -q --no-cov` green. Held modules: `commands/triage_batch_cmd.py` (2970 of 2972 lines) and `triage/batch_drive.py` (1874 of 1900) may not grow (tests/unit/test_tripwire_module_budget.py). New code goes into `fr/triage/batch_closeout.py` or a `wave_driver_*` module, with at most a one-line delegate left in the held file.
+- number: 4
+  title: Close-out records a step as run only for a pass whose walks ran
+  steps:
+  - id: P4.T4.S1
+    text: |-
+      RED: tests/unit/test_triage_batch_closeout.py: for a member whose gate passed with `walks=owed`, `batch_closeout.member_steps` emits no `fr closeout outcome ... --ran` for the Test Plan steps of that gate, and the close-out leaves each of the gate's rows `walk-owed` with the tracker among its issues (one link-only `set-status --issue <tracker>` amendment in the ledger root); for `walks=ran` it behaves as today. Run: FAIL (today every missing step is recorded `--ran` whenever a gate passed).
+  - id: P4.T4.S2
+    text: |-
+      GREEN: make `triage_batch_cmd.gate_pass_url`'s read return the parsed `GatePass` beside the URL and thread it into `member_steps`; skip the owed gate's steps and add the link. Run the file green. `Member.missing` and `CloseoutRead.missing` are flat tuples (triage/batch_closeout.py:131, triage/ledger.py:334): make `closeout_read` return the missing steps per gate instance, from the Test Plan tags, so the owed gate's steps can be skipped. Held modules: `commands/triage_batch_cmd.py` (2970 of 2972 lines) and `triage/batch_drive.py` (1874 of 1900) may not grow (tests/unit/test_tripwire_module_budget.py). New code goes into `fr/triage/batch_closeout.py` or a `wave_driver_*` module, with at most a one-line delegate left in the held file.
+  - id: P4.T4.S3
+    text: |-
+      REFACTOR and shape: the acceptance fragment kind gains a second home. Add the ledger root's locator to the `acceptance-fragment` kind so that `iter_paths_of` and `fr validate artifacts` reach `ledger/*/docs/acceptance/features/*.yaml`, and extend `validate_fragment` to accept a ledger fragment (no `rows`, amendments only, `feature` equal to the file stem). No file changes shape, so the kind's `current_version` stays: write that reason in the phase note (an older fr never lists the directory and refuses nothing). Update `.claude/rules/acceptance-matrix.md` (where a post-merge amendment goes under quiet), regenerate its mirror with `scripts/sync-opencode.py`, and update the acceptance explainer. Set both rows to `ci` with their tests as levels (`uv run fr acceptance set-status --id post-merge-status-in-fold ...` and `--id gate-pass-walks-owed ...`). Scenario: create `tests/scenarios/quiet-closeout.sh` (source `_common.sh` and `_placement_walk.sh`, as tests/scenarios/placement-merged-status.sh does) and add its test to tests/integration/test_scenarios.py with a section that, with the installed candidate `fr` on a quiet fixture repo, shows a `set-status --feature` for a merged feature landing in `ledger/<feature-id>/` and read as `walked` from a second clone; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_closeout -q --no-cov`. Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`), then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Also run `uv run fr validate artifacts`. Commit. The scenario helper `_placement_walk.sh` is sourced by `placement-quiet.sh`: follow that script. Run `uv run fr docs check` and update or re-stamp each page it names.
+state:
+  steps:
+    P4.T1.S1:
+      state: x
+      ticked_at: '2026-12-08T04:58:53+00:00'
+      note: null
+    P4.T1.S2:
+      state: x
+      ticked_at: '2026-12-08T04:58:53+00:00'
+      note: null
+    P4.T2.S1:
+      state: x
+      ticked_at: '2026-12-08T04:58:53+00:00'
+      note: null
+    P4.T2.S2:
+      state: x
+      ticked_at: '2026-12-08T04:58:53+00:00'
+      note: null
+    P4.T3.S1:
+      state: x
+      ticked_at: '2026-12-08T04:58:53+00:00'
+      note: null
+    P4.T3.S2:
+      state: x
+      ticked_at: '2026-12-08T04:58:53+00:00'
+      note: null
+    P4.T4.S1:
+      state: x
+      ticked_at: '2026-12-08T04:58:53+00:00'
+      note: null
+    P4.T4.S2:
+      state: x
+      ticked_at: '2026-12-08T04:58:53+00:00'
+      note: null
+    P4.T4.S3:
+      state: x
+      ticked_at: '2026-12-08T04:58:53+00:00'
+      note: null
+  completion:
+    at: '2026-12-08T04:58:53+00:00'
+    note: null
+    observed_prs: []

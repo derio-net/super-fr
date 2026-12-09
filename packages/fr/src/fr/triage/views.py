@@ -83,7 +83,6 @@ from fr.triage.model import (
     Facts,
     Judgement,
     Judgements,
-    PullRequest,
     RedHandbackEvent,
     Severity,
 )
@@ -275,8 +274,6 @@ class Need:
     # | handback-owed (an eject hand-back the queue owes its session for over 30 minutes)
     # | queue-need (the wave merge queue's own: a halt, a hold, a stall, a barrier, R28)
     # | cursor-unread (a batch PR's run cursor: no clone, or a read failed with a cause)
-    # | export-drift (the driver's state export refused a file changed in the repo, R4 of
-    #   spec 2026-11-27-export-drift)
     kind: str
     ref: str  # the batch id, `<owner/repo>#<n>` (a gated PR), or issue key the row names
     text: str
@@ -298,7 +295,6 @@ NEED_LABELS = {
     "unplaced": "Unplaced issue",
     "merge-conflict": "Merge conflict",
     "archive-conflict": "Archive PR conflict",
-    "export-drift": "Triage export drifted from the repo",
     "driver-stopped": "Driver stopped",
     "session-blocked": "Session blocked",
     "ledger-unread": "Gate labels unread",
@@ -524,7 +520,6 @@ def needs_you(
             )  # fmt: skip
 
     out.extend(archive_conflict_needs(facts, judgements, snap.repos, stops or {}))
-    out.extend(export_drift_needs(stops or {}))
 
     # The four Needs-you lanes (exit-gates R17): one Need per card the board puts in one,
     # from the same `lane_of`, so "Needs you now" and the columns agree.
@@ -580,18 +575,6 @@ def needs_you(
     return out
 
 
-def export_drift_needs(stops: Mapping[str, MergeStop]) -> list[Need]:
-    """One `export-drift` Need per repo whose state export the driver refused because the
-    repo changed a file since the last export (spec 2026-11-27-export-drift R4); the stop's
-    reason is the whole operator text. It holds until a clean export clears it."""
-    prefix = "export-drift:"
-    return [
-        Need("export-drift", key.removeprefix(prefix), stop.reason, None)
-        for key, stop in sorted(stops.items())
-        if key.startswith(prefix)
-    ]
-
-
 def archive_conflict_needs(
     facts: Facts,
     judgements: Judgements,
@@ -599,8 +582,8 @@ def archive_conflict_needs(
     stops: Mapping[str, MergeStop],
 ) -> list[Need]:
     """merge-truth R12: an archive PR whose hand-backs are spent (a held `archive_conflict`
-    event whose head is still the PR's, as far as the facts show it), and an export PR
-    the driver stopped on for a conflict. Never a `failing-ci` or `merge-conflict` row."""
+    event whose head is still the PR's, as far as the facts show it).
+    Never a `failing-ci` or `merge-conflict` row."""
     out: list[Need] = []
     known = {(p.repo, p.number): p for p in facts.collected_prs()}
     for b in judgements.batches:
@@ -617,36 +600,7 @@ def archive_conflict_needs(
                  "hand-backs are spent: merge the default branch into it",
                  found.url if found is not None else f"#batch-{b.id}")
         )  # fmt: skip
-    for key, stop in sorted(stops.items()):
-        if key.startswith("export:") and "conflicts" in stop.reason:
-            repo = key.removeprefix("export:")
-            if not _export_stop_live(repo, stop, facts, judgements, known):
-                continue  # merged, closed, or a new head: no longer this conflict
-            out.append(
-                Need("archive-conflict", repo,
-                     f"{repo}'s {stop.reason} with the default branch: merge it in, or "
-                     "close the PR", None)
-            )  # fmt: skip
     return out
-
-
-def _export_stop_live(
-    repo: str,
-    stop: MergeStop,
-    facts: Facts,
-    judgements: Judgements,
-    known: Mapping[tuple[str, int], PullRequest],
-) -> bool:
-    """An export conflict stop holds while *repo*'s recorded export PR is unmerged and
-    unclosed at the stopped head, and the facts (when they carry it) show it open at
-    that head (p2-r3)."""
-    for e in judgements.exports:
-        if e.repo != repo or e.pr is None or e.merged or e.closed or e.head != stop.head:
-            continue
-        found = known.get((repo, e.pr))
-        if found is None or (found.state == "OPEN" and found.head_oid == stop.head):
-            return True
-    return False
 
 
 # ---------------------------------------------------------------------- next up

@@ -1,0 +1,90 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-09-quiet-cutover
+repo: derio-net/super-fr
+rows:
+  - id: cutover-live
+    capability: artifact placement
+    acceptance: super-fr's own product branch holds no fr artifact after the move, its
+      matrix and debt read the same as before, and a PR that adds one is refused.
+    origin:
+    - spec:2026-12-09-quiet-cutover#R46
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live
+  - id: placement-move-rehearsed
+    capability: artifact placement
+    acceptance: Moving a repo of super-fr's shape to the fr branch keeps the acceptance
+      matrix and every artifact equal, carries evidence files and an in-flight branch,
+      refuses while the queue or a close-out is busy, and can be reversed.
+    origin:
+    - spec:2026-12-09-quiet-cutover#R43
+    - spec:2026-12-09-quiet-cutover#R43a
+    - spec:2026-12-09-quiet-cutover#R44
+    - spec:2026-12-09-quiet-cutover#R45
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/cutover-rehearsal.sh on the installed
+      candidate
+    scenario: tests/scenarios/cutover-rehearsal.sh
+  - id: artifact-root-docs-fr
+    capability: artifact placement
+    acceptance: fr's specs, plans, journals and runs live below docs/fr under every
+      placement; a repo that still has docs/superpowers is renamed by one command with
+      no file's content changed, and stays gated as fr-enabled until then.
+    origin:
+    - spec:2026-12-09-quiet-cutover#R47
+    - spec:2026-12-09-quiet-cutover#R48
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/cutover-rehearsal.sh on the installed
+      candidate
+    scenario: tests/scenarios/cutover-rehearsal.sh
+  - id: config-change-by-app
+    capability: repo configuration
+    acceptance: A configuration change proposed with fr becomes a pull request opened
+      by an app identity, which the operator alone can approve and merge, and the app's
+      key never reaches the operator's host.
+    origin:
+    - spec:2026-12-09-quiet-cutover#R21
+    - spec:2026-12-09-quiet-cutover#R22
+    - spec:2026-12-09-quiet-cutover#R23
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live
+  - id: change-fragments-on-fr
+    capability: release
+    acceptance: A change's version bump and release note are recorded with its feature
+      off the product branch, shown on its pull request, required by CI where a release
+      is needed, and each release takes exactly those of the changes merged since the
+      last final.
+    origin:
+    - spec:2026-12-09-quiet-cutover#R54
+    - spec:2026-12-09-quiet-cutover#R55
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/cutover-rehearsal.sh on the installed
+      candidate
+    scenario: tests/scenarios/cutover-rehearsal.sh
+  - id: ci-off-main
+    capability: CI
+    acceptance: A repo's CI validates its artifacts, checks its acceptance matrix and
+      docs, builds its site, picks its lane and publishes its report when artifacts
+      and configuration are not on the product branch; the bookkeeping lane is gone
+      and the release migrates nothing.
+    origin:
+    - spec:2026-12-09-quiet-cutover#R25
+    - spec:2026-12-09-quiet-cutover#R26
+    - spec:2026-12-09-quiet-cutover#R27
+    levels: {}
+    status: not-implemented
+    notes: split from ci-reads-fr-branches when the spec became the epic metadata-off-product-branch
+      (d36); the cutover plan's phase 7 extends quiet-readers.sh with the CI section
+      and walks it before merge
+    scenario: tests/scenarios/quiet-readers.sh

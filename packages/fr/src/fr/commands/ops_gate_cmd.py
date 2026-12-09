@@ -125,6 +125,15 @@ class OpsWorkspace:
         git(["fetch", "--quiet", "origin"], self.path)  # objects only, as merge_commit
         return git_ok(["merge-base", "--is-ancestor", sha, "HEAD"], self.path)
 
+    def in_default(self, sha: str, default: str) -> bool:
+        from fr.ops.gate import SHA_RE
+        from fr.triage.gitseam import GitError, git, git_ok
+
+        if not SHA_RE.match(sha or ""):
+            raise GitError(f"{sha!r} is not a full commit sha")
+        git(["fetch", "--quiet", "origin"], self.path)
+        return git_ok(["merge-base", "--is-ancestor", sha, f"origin/{default}"], self.path)
+
     def merge_commit(self, sha: str, message: str) -> str:
         from fr.ops.gate import SHA_RE, MergeConflict
         from fr.triage.gitseam import GitError, git, git_ok
@@ -143,6 +152,40 @@ class OpsWorkspace:
             return self._tree.head()  # *ref* is already in the ops branch: nothing to merge
         git(["commit", "--no-verify", "--quiet", "--no-edit", "-m", message], self.path)
         return self._tree.head()
+
+    def remote_head(self, branch: str) -> str | None:
+        from fr.triage.gitseam import git
+
+        out = git(["ls-remote", "origin", f"refs/heads/{branch}"], self.path).split()
+        return out[0] if out else None
+
+    def product_changes(
+        self, default: str, since: str | None = None
+    ) -> tuple[list[str], list[str]]:
+        """R8a (spec 2026-12-03-metadata-off-product-branch): what the ops branch's own
+        commits changed since *since* (the head an earlier code PR carried, p9-r4), else since
+        it forked from `origin/<default>`, and that still differs from that tip (a change the
+        default branch already holds is not carried again), and the
+        workspace's uncommitted paths, untracked ones included. NUL-separated, quoting off,
+        renames off, so a moved file names both sides."""
+        from fr.triage.gitseam import git, git_bytes
+
+        def entries(*argv: str) -> list[str]:
+            out = git_bytes(["-c", "core.quotePath=false", *argv], self.path)
+            return [p.decode("utf-8", "surrogateescape") for p in out.split(b"\0") if p]
+
+        git(["fetch", "--quiet", "origin"], self.path)
+        base = f"origin/{default}"
+        if since is None:
+            own = entries("diff", "-z", "--name-only", "--no-renames", "--merge-base",
+                          "--end-of-options", base, "HEAD")  # fmt: skip
+        else:
+            own = entries("diff", "-z", "--name-only", "--no-renames", "--end-of-options",
+                          since, "HEAD")  # fmt: skip
+        differs = entries("diff", "-z", "--name-only", "--no-renames", "--end-of-options",
+                          base, "HEAD")  # fmt: skip
+        status = entries("status", "-z", "--porcelain", "--untracked-files=all", "--no-renames")
+        return sorted(set(own) & set(differs)), sorted({e[3:] for e in status if len(e) > 3})
 
     def push(self, branch: str, lease: str | None = None) -> None:
         """fr owns the ops branch and stage 3 rebases it, so a later push replaces it, but
