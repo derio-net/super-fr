@@ -50,26 +50,26 @@ describe("resolveMarker", () => {
     expect(result.hasValidMarker).toBe(false);
   });
 
-  test("frEnabled is true when only docs/superpowers/implemented/plans exists", () => {
-    mkdirSync(join(repo, "docs", "superpowers", "implemented", "plans", "x"), { recursive: true });
+  test(`frEnabled is true when only ${ARTIFACT_ROOT}/implemented/plans exists`, () => {
+    mkdirSync(join(repo, ARTIFACT_ROOT, "implemented", "plans", "x"), { recursive: true });
     const result = resolveMarker(join(repo, "README.md"));
     expect(result.frEnabled).toBe(true);
   });
 
-  test("frEnabled is true when only the legacy docs/superpowers/archived-plans exists", () => {
-    mkdirSync(join(repo, "docs", "superpowers", "archived-plans", "x"), { recursive: true });
+  test(`frEnabled is true when only the legacy ${ARTIFACT_ROOT}/archived-plans exists`, () => {
+    mkdirSync(join(repo, ARTIFACT_ROOT, "archived-plans", "x"), { recursive: true });
     const result = resolveMarker(join(repo, "README.md"));
     expect(result.frEnabled).toBe(true);
   });
 
-  test("frEnabled is true when a docs/superpowers/plans dir exists", () => {
-    mkdirSync(join(repo, "docs", "superpowers", "plans"), { recursive: true });
+  test(`frEnabled is true when a ${ARTIFACT_ROOT}/plans dir exists`, () => {
+    mkdirSync(join(repo, ARTIFACT_ROOT, "plans"), { recursive: true });
     const result = resolveMarker(join(repo, "README.md"));
     expect(result.frEnabled).toBe(true);
   });
 
   test("a marker with mode != worktree is never valid", () => {
-    mkdirSync(join(repo, "docs", "superpowers", "plans"), { recursive: true });
+    mkdirSync(join(repo, ARTIFACT_ROOT, "plans"), { recursive: true });
     writeFileSync(
       join(repo, ".fr-isolation"),
       JSON.stringify({ toplevel: repo, mode: "devcontainer" })
@@ -83,7 +83,7 @@ describe("resolveMarker", () => {
     rmSync(wt, { recursive: true, force: true });
     sh("git", ["worktree", "add", "--quiet", "-b", "feat/target", wt], repo);
     try {
-      mkdirSync(join(wt, "docs", "superpowers", "plans"), { recursive: true });
+      mkdirSync(join(wt, ARTIFACT_ROOT, "plans"), { recursive: true });
       const top = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: wt })
         .toString()
         .trim();
@@ -98,7 +98,7 @@ describe("resolveMarker", () => {
   });
 
   test("a marker recorded for a different toplevel is never valid", () => {
-    mkdirSync(join(repo, "docs", "superpowers", "plans"), { recursive: true });
+    mkdirSync(join(repo, ARTIFACT_ROOT, "plans"), { recursive: true });
     writeFileSync(
       join(repo, ".fr-isolation"),
       JSON.stringify({ toplevel: "/some/other/path", mode: "worktree" })
@@ -108,7 +108,7 @@ describe("resolveMarker", () => {
   });
 
   test("a marker in the primary working tree (not a linked worktree) is never valid", () => {
-    mkdirSync(join(repo, "docs", "superpowers", "plans"), { recursive: true });
+    mkdirSync(join(repo, ARTIFACT_ROOT, "plans"), { recursive: true });
     // Recorded toplevel matches, mode is "worktree", but this IS the primary
     // clone — git-common-dir == git-dir, so it must still fail closed.
     writeFileSync(
@@ -120,7 +120,7 @@ describe("resolveMarker", () => {
   });
 
   test("an external marker with container evidence (KUBERNETES_SERVICE_HOST) is valid", () => {
-    mkdirSync(join(repo, "docs", "superpowers", "plans"), { recursive: true });
+    mkdirSync(join(repo, ARTIFACT_ROOT, "plans"), { recursive: true });
     // external mode needs no linked-worktree; the primary clone is fine so long
     // as the toplevel matches AND live container evidence is present.
     writeFileSync(
@@ -133,7 +133,7 @@ describe("resolveMarker", () => {
   });
 
   test("an external marker with no container evidence is never valid", () => {
-    mkdirSync(join(repo, "docs", "superpowers", "plans"), { recursive: true });
+    mkdirSync(join(repo, ARTIFACT_ROOT, "plans"), { recursive: true });
     // No KUBERNETES_SERVICE_HOST, and /.dockerenv and /run/.containerenv are
     // absent on the host runner — a marker forged on a bare host fails closed.
     writeFileSync(
@@ -145,7 +145,7 @@ describe("resolveMarker", () => {
   });
 
   test("an external marker recorded for a different toplevel is never valid even with evidence", () => {
-    mkdirSync(join(repo, "docs", "superpowers", "plans"), { recursive: true });
+    mkdirSync(join(repo, ARTIFACT_ROOT, "plans"), { recursive: true });
     writeFileSync(
       join(repo, ".fr-isolation"),
       JSON.stringify({ toplevel: "/some/other/path", mode: "external" })
@@ -160,7 +160,7 @@ describe("resolveMarker", () => {
     rmSync(wt, { recursive: true, force: true });
     sh("git", ["worktree", "add", "--quiet", "-b", "feat/target", wt], repo);
     try {
-      mkdirSync(join(wt, "docs", "superpowers", "plans"), { recursive: true });
+      mkdirSync(join(wt, ARTIFACT_ROOT, "plans"), { recursive: true });
       const top = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: wt })
         .toString()
         .trim();
@@ -327,7 +327,7 @@ describe("quiet and stealth are fr-enabled (R26)", () => {
   });
 
   test("with no fr the plugin says so once, and still falls back to the plans test", () => {
-    mkdirSync(join(repo, "docs", "superpowers", "plans"), { recursive: true });
+    mkdirSync(join(repo, ARTIFACT_ROOT, "plans"), { recursive: true });
     const lines: string[] = [];
     const real = console.error;
     console.error = (m: string) => void lines.push(String(m));
@@ -545,7 +545,7 @@ describe("the quiet fr worktree and the stealth tracking clone (pr1431-r6)", () 
     sh("git", ["worktree", "add", "--quiet", "-b", "fr", at, "refs/remotes/origin/fr"], repoDir);
     return realpathSync(at);
   }
-  const spec = (r: string) => join(r, "features", "feat__x", "docs", "superpowers", "specs", "x-design.md");
+  const spec = (r: string) => join(r, "features", "feat__x", ARTIFACT_ROOT, "specs", "x-design.md");
   const allowed = (file: string) => {
     const r = resolveMarker(file);
     return !r.toplevel || !r.frEnabled || r.hasValidMarker || r.placementTarget === true;
@@ -643,6 +643,7 @@ describe("the quiet fr worktree and the stealth tracking clone (pr1431-r6)", () 
 // differ fail closed; the fr-config worktree and the stealth configuration clone are write
 // targets; the allowlist is `.fr/isolation-allow` with `.fr-isolation-allow` as fallback.
 import { matchesAllowlist, SWITCH_LOCATIONS } from "../src/marker";
+import { ARTIFACT_ROOT } from "./artifact-root";
 
 function configSwitch(dir: string, settings = "placement: quiet\n", addOrigin = true): void {
   if (addOrigin) sh("git", ["remote", "add", "origin", "https://example.com/org/repo.git"], dir);

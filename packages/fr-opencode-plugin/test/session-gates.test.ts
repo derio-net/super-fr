@@ -10,6 +10,7 @@ import { join } from "node:path";
 
 import { sharedSessionDirectories } from "../src/session";
 import { load } from "./fake";
+import { ARTIFACT_ROOT } from "./artifact-root";
 
 let root: string;
 let repoA: string;
@@ -22,7 +23,7 @@ function git(cwd: string, ...args: string[]): void {
 }
 
 function frEnabledRepo(dir: string): void {
-  mkdirSync(join(dir, "docs", "superpowers", "plans"), { recursive: true });
+  mkdirSync(join(dir, ARTIFACT_ROOT, "plans"), { recursive: true });
   mkdirSync(join(dir, "sub"), { recursive: true });
   writeFileSync(join(dir, "README.md"), "x\n");
   writeFileSync(join(dir, "sub", "keep"), "x\n");

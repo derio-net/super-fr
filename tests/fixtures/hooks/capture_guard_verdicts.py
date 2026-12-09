@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
@@ -129,7 +130,7 @@ def collapse(value: str, root: Path) -> str:
 
 
 def build_world(root: Path) -> Path:
-    subprocess.run(["bash", str(WORLD), str(root)], check=True)
+    subprocess.run(["bash", str(WORLD), str(root), ARTIFACT_ROOT], check=True)
     return root.resolve()
 
 

@@ -1,0 +1,5 @@
+// The artifact root, as these tests spell it. A TypeScript test cannot import
+// `fr.artifacts.paths`, so this is the ONE copy here, and
+// tests/unit/test_tripwire_artifact_root.py pins it to that constant (spec
+// 2026-12-09-quiet-cutover R47).
+export const ARTIFACT_ROOT = "docs/superpowers";

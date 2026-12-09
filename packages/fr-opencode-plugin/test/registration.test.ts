@@ -10,6 +10,7 @@ import { join } from "node:path";
 import globalPlugin from "../src/index";
 import projectPlugin from "../../../.opencode/plugins/fr-isolation-required";
 import { fakeCtx } from "./fake";
+import { ARTIFACT_ROOT } from "./artifact-root";
 
 type Definition = typeof globalPlugin;
 const config = JSON.parse(readFileSync(new URL("../../../opencode.json", import.meta.url), "utf8"));
@@ -60,7 +61,7 @@ for (const order of ["global-first", "project-first", "repo-only"] as const) {
       expect(projectPlugin.setup).toBe(globalPlugin.setup);
 
       execFileSync("git", ["init", "--quiet", root]);
-      mkdirSync(join(root, "docs/superpowers/plans"), { recursive: true });
+      mkdirSync(join(root, ARTIFACT_ROOT, "plans"), { recursive: true });
       writeFileSync(join(root, "source.ts"), "// protected\n");
       const fake = fakeCtx({ directory: root });
       const cleanup = await selected[0]!.setup(fake.ctx as never);
