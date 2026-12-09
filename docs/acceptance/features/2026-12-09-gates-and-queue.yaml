@@ -70,3 +70,20 @@ rows:
     levels: {}
     status: not-implemented
     notes: ''
+  - id: train-failures-recover
+    capability: merge queue
+    acceptance: 'Each way a train can fail has a recovery: a version number that breaks
+      the tests does not stop changes from landing, a gate or change note that changes
+      while a train is tested never yields a wrong release, a push the forge refuses
+      for a rule halts the queue with the reason instead of building again, an untagged
+      release is tagged later or replaced, and a release owed too long is reported.'
+    origin:
+    - spec:2026-12-09-gates-and-queue#R35d
+    - spec:2026-12-09-gates-and-queue#R53
+    - spec:2026-12-09-gates-and-queue#R53a
+    - spec:2026-12-09-gates-and-queue#R53b
+    - spec:2026-12-09-gates-and-queue#R53c
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
+    scenario: tests/scenarios/queue-trains.sh
