@@ -32,6 +32,7 @@ rows:
       and a hand edit made over an older copy is refused instead of overwriting the
       newer one.
     origin:
+    - spec:2026-12-09-epics-off-repo#R3
     - spec:2026-12-09-epics-off-repo#R5
     - spec:2026-12-09-epics-off-repo#R6
     levels: {}
