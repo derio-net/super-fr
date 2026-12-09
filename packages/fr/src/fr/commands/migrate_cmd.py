@@ -12,6 +12,7 @@ import typer
 from rich.console import Console
 from rich.markup import escape
 
+from fr.artifacts.root_rename import summary_line
 from fr.commands.common import require_migrated_layout
 from fr.config.movers import mover
 from fr.git_policy.templates import FR_COMMIT_TRAILER
@@ -225,10 +226,7 @@ def artifacts_cmd(
     verb = "migrated" if yes else "would migrate"
     renamed = _root_renames(report)
     for old, new, count in renamed:
-        typer.echo(
-            f"  {verb}: {_rel(old, repo_root)} -> {_rel(new, repo_root)} · the artifact root "
-            f"renamed, {count} file(s) moved, no byte changed"
-        )
+        typer.echo(summary_line(old, new, count, verb, lambda p: _rel(p, repo_root)))
     for action in report.applied:
         if action.kind == ROOT_RENAME_KIND:
             continue
@@ -431,22 +429,9 @@ ROOT_RENAME_KIND = "artifact-root"
 def _root_renames(report: Any) -> list[tuple[Path, Path, int]]:
     """`(old root, new root, files moved)` per base the root rename moved (spec
     2026-12-09-quiet-cutover R48): thousands of moves are reported as one line each."""
-    from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
+    from fr.artifacts.root_rename import summary
 
-    found: dict[Path, int] = {}
-    for action in report.applied:
-        if action.kind != ROOT_RENAME_KIND:
-            continue
-        parts = action.path.parts
-        n = len(Path(OLD_ARTIFACT_ROOT).parts)
-        for i in range(len(parts) - n + 1):
-            if "/".join(parts[i : i + n]) == OLD_ARTIFACT_ROOT:
-                base = Path(*parts[:i])
-                found[base] = found.get(base, 0) + 1
-                break
-    return [
-        (base / OLD_ARTIFACT_ROOT, base / ARTIFACT_ROOT, count) for base, count in found.items()
-    ]
+    return summary(report.applied)
 
 
 def _collapsed(paths: Iterable[Path], renamed: list[tuple[Path, Path, int]]) -> list[Path]:

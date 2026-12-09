@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fr.artifacts import paths
 from fr.artifacts.view import view_for
 
@@ -358,3 +359,26 @@ def test_the_config_kinds_old_paths_move_to_the_configuration_space_not_the_new_
     assert (root / ".fr/trackers.yaml").is_file()
     assert (root / ".fr/models.yaml").read_text() == "opencode:\n  hard: m\n"
     assert not root_rename.is_pending(root)
+
+
+@pytest.mark.parametrize("context", ["interactive", "ci"])
+def test_the_gate_reports_the_rename_in_one_line(tmp_path: Path, context: str) -> None:
+    """Review p2-r4: the CLI-entry gate reports the root rename as one line with the count,
+    as `fr migrate artifacts` does, never one line per moved file (thousands in this repo)."""
+    from fr.artifacts import trigger
+
+    root = _old_repo(tmp_path)
+    lines: list[str] = []
+    trigger.ensure_artifacts_current(
+        argv=["apply"],
+        invoked_subcommand="apply",
+        env={},
+        repo_root=root,
+        context=context,  # type: ignore[arg-type]
+        commit=lambda r, report: None,
+        err=lines.append,
+    )
+    assert not [line for line in lines if "rename the artifact root" in line], lines
+    renamed = [line for line in lines if f"{paths.OLD_ARTIFACT_ROOT} ->" in line]
+    assert len(renamed) == 1, lines
+    assert f"{len(_OLD_TREE)} file(s) moved" in renamed[0]

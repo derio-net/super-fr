@@ -722,8 +722,7 @@ def _migrate_in_place(
                 ],
             ) from e
 
-    for action in report.applied:
-        emit(f"  migrated: {_rel(action.path, root)} · {action.summary}")
+    _emit_applied(report, root, emit)
     _emit_unrepairable(report, root, emit)
     if report.failed:
         for failure in report.failed:
@@ -774,8 +773,7 @@ def _migrate_and_commit(
             ],
         ) from e
 
-    for action in report.applied:
-        emit(f"  migrated: {_rel(action.path, root)} · {action.summary}")
+    _emit_applied(report, root, emit)
     for skipped in report.skipped:
         emit(f"  skipped (another writer got there first): {_rel(skipped.path, root)}")
     for other in report.elsewhere:
@@ -832,6 +830,18 @@ def _migrate_and_commit(
                 f"{SKIP_ENV_VAR}=1 to bypass this check.",
             ],
         )
+
+
+def _emit_applied(report: MigrationReport, root: Path, emit: Callable[[str], None]) -> None:
+    """One line per migrated artifact, but the root rename as one line per base with its
+    count (review p2-r4): it moves every file below the old root, thousands in a repo."""
+    from fr.artifacts import root_rename
+
+    for old, new, count in root_rename.summary(report.applied):
+        emit(root_rename.summary_line(old, new, count, "migrated", lambda p: _rel(p, root)))
+    for action in report.applied:
+        if action.kind != root_rename.ACTION_KIND:
+            emit(f"  migrated: {_rel(action.path, root)} · {action.summary}")
 
 
 def _emit_unrepairable(report: MigrationReport, root: Path, emit: Callable[[str], None]) -> None:

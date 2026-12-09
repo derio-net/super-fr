@@ -20,7 +20,7 @@ rename, naming the path, and nothing moves. A destination that already holds the
 from __future__ import annotations
 
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -185,3 +185,32 @@ def is_pending(repo_root: Path) -> bool:
         if old_root.is_dir() and next(_renamed(base, old_root), None) is not None:
             return True
     return False
+
+
+def summary(applied: Iterable[object]) -> list[tuple[Path, Path, int]]:
+    """`(old root, new root, files moved)` per base among *applied* (the report's
+    `PlannedAction`s whose kind is `ACTION_KIND`): every reporter, `fr migrate artifacts`
+    and the CLI-entry gate, says thousands of moves as one line per base (review p2-r4)."""
+    n = len(Path(paths.OLD_ARTIFACT_ROOT).parts)
+    found: dict[Path, int] = {}
+    for action in applied:
+        if getattr(action, "kind", None) != ACTION_KIND:
+            continue
+        parts = Path(action.path).parts  # type: ignore[attr-defined]
+        for i in range(len(parts) - n + 1):
+            if "/".join(parts[i : i + n]) == paths.OLD_ARTIFACT_ROOT:
+                base = Path(*parts[:i])
+                found[base] = found.get(base, 0) + 1
+                break
+    return [
+        (base / paths.OLD_ARTIFACT_ROOT, base / paths.ARTIFACT_ROOT, count)
+        for base, count in found.items()
+    ]
+
+
+def summary_line(old: Path, new: Path, count: int, verb: str, rel: Callable[[Path], str]) -> str:
+    """The one line a reporter prints for a base's rename."""
+    return (
+        f"  {verb}: {rel(old)} -> {rel(new)} · the artifact root renamed, {count} file(s) "
+        "moved, no byte changed"
+    )
