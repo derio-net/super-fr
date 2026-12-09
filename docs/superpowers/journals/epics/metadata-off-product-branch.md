@@ -105,3 +105,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d21 · decision · the devops gate becomes two gates, devops-pre and devops-post; the post-merge gate is owed and never stops the queue
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-devops-gate-split, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d22 created=2026-12-09T09:19:14+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-gate-names-ops -->
+### d22 · decision · the two gates are named ops-pre and ops-post
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-gate-names-ops, when the spec was split into this epic.
