@@ -190,3 +190,29 @@ amendments:
       both root names below docs/fr, a removal deleting only what it carried, the R44
       blockers) and fr run adopt re-homing a moved plan; cutover-rehearsal.sh walks
       it on the installed candidate; ci in phase 8'
+  - row: cutover-live
+    op: set-status
+    base: 0
+    status: walk-owed
+    notes: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a quiet
+      default branch tracking an artifact; this repo''s invariant for docs/triage and
+      .changes); the live proof is Test Plan step 1, recorded by op land-removal'
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a quiet default
+      branch tracking an artifact; this repo''s invariant for docs/triage and .changes);
+      the live proof is Test Plan step 1, recorded by op land-removal'
+  - row: cutover-live
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_placement_drift.py#test_validate_artifacts_in_ci_fails_a_quiet_default_branch_that_tracks_an_artifact
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a quiet default
+      branch tracking an artifact; this repo''s invariant for docs/triage and .changes);
+      the live proof is Test Plan step 1, recorded by op land-removal'
+  - row: cutover-live
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/integration/test_repo_invariants.py#test_a_quiet_switch_means_this_repo_tracks_nothing_below_docs_triage_or_changes
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a quiet default
+      branch tracking an artifact; this repo''s invariant for docs/triage and .changes);
+      the live proof is Test Plan step 1, recorded by op land-removal'
