@@ -140,3 +140,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d28 · decision · the gate sits on the four live rows, not on the whole run
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-row-level-gates, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d29 created=2026-12-09T09:19:30+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-ops-per-plan -->
+### d29 · decision · each plan's ops.yaml holds the operations at its end; the shared Test Plan carries row pointers only
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-ops-per-plan, when the spec was split into this epic.
