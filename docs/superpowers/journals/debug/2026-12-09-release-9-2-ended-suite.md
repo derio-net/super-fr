@@ -25,3 +25,8 @@ write_switch: when keeps_old_copy() is false and the switch is being created, en
 ### fixtures-new-paths · finding [fixed] · Fixtures write fr 9.2's config paths (clusters A, B, C-assertion, D)
 
 A: _lens_fixture.sh, cloud-triage-ci-evidence, opencode-store-v2, review-lenses-accumulate write .fr/workflows/. B: acceptance-local-status, fr-ops-{seal,gate-probes,gate-stage,status-apply}, tester-gate-walk, walk-recording-prints-close, prerelease-command-shape write .fr/profiles.yaml at schema_version 3 (the v1 'backend: gitlab' as forge: {type: gitlab}). C: placement-quiet checks the switch on fr-config:.fr/settings.yaml and that an fr branch exists. D: test_workflow_available uses the shared main-config helper. config-homes and s1-followups keep old paths deliberately (they test the migration, with FR_OLD_PATHS set themselves). Each changed test ran green on both sides (plain and --fr-ended).
+
+<!-- fr:journal kind=finding scope=debug id=ci-fr-ended created=2026-12-09T20:04:10+00:00 state=fixed -->
+### ci-fr-ended · finding [fixed] · CI runs the suite past S1's gate (--fr-ended), as every release from main does
+
+Operator decision (2026-12-09): flip, not add a job (no extra compute). ci.yml's test shards, scoped-tests, artifact-tests and opencode-plugin-test, and .fr/ci.yaml's fast_tier, pass --fr-ended. test_ci_lanes_workflow.py::test_every_ci_test_run_tests_the_side_of_s1s_gate_the_release_ships pins it (red on four jobs before). Trade-off accepted: s1_open_subprocess tests (fr subprocesses on the pre-9.2 side) are skipped in CI; nothing ships on that side from main again.
