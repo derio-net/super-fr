@@ -30,3 +30,6 @@ A: _lens_fixture.sh, cloud-triage-ci-evidence, opencode-store-v2, review-lenses-
 ### ci-fr-ended · finding [fixed] · CI runs the suite past S1's gate (--fr-ended), as every release from main does
 
 Operator decision (2026-12-09): flip, not add a job (no extra compute). ci.yml's test shards, scoped-tests, artifact-tests and opencode-plugin-test, and .fr/ci.yaml's fast_tier, pass --fr-ended. test_ci_lanes_workflow.py::test_every_ci_test_run_tests_the_side_of_s1s_gate_the_release_ships pins it (red on four jobs before). Trade-off accepted: s1_open_subprocess tests (fr subprocesses on the pre-9.2 side) are skipped in CI; nothing ships on that side from main again.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-09T20:24:57+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · _publish now holds quiet's git push but fr.git_policy.sites.WRITE_SITES still declares only write_branch_file: test_tripwire_product_push fails on both sides
