@@ -1,0 +1,35 @@
+schema_version: 13
+run: 2026-12-09-fix-release-9-2-ended-suite
+step: review
+outcome: done
+journal:
+  - kind: review
+    id: review-1
+    title: "Independent review of the 9.2 release fix: 7 findings (6 in, 1 out), all fixed"
+    body: "One reviewer over 0cb27787d and a2fbe591a: root cause confirmed, fixture moves equivalent, --fr-ended compatible with split-check and --fr-scope. Raised d-r1..d-r7."
+resolves:
+  - id: d-r1
+    state: fixed
+    body: "fr.git_policy.sites declares ('fr.placement.quiet', '_publish') as exempt (fr's own fr/fr-config branches, never forced); test_tripwire_product_push passes (32)."
+  - id: d-r2
+    state: fixed
+    body: "verification-strategy-resolution writes .fr/verifications/; placement-stealth checks main-config and writes the old copy only where it exists; placement-move-and-drift checks fr-config:.fr/settings.yaml. With s1-followups, the 12 quiet/stealth scenarios pass on both sides."
+  - id: d-r3
+    state: fixed
+    body: "Past the gate every switch write calls ensure_memory_branch, and init --quiet with only fr-config on origin pushes the missing fr branch (_finish_memory_branch; fr_message(of_run=False) avoids the fr worktree it is creating). A not-fast-forward push is success once a refetch finds origin's fr. Tests: test_quiet_init_finishes_a_switch_whose_fr_branch_never_landed, test_another_clone_creating_fr_first_is_not_a_failure (both red before)."
+  - id: d-r4
+    state: fixed
+    body: "The nightly s1-ended.yml, its test and budget exclusion are removed: every PR's CI now runs past the gate, so it only duplicated CI. Open-side behaviour stays covered by s1_open tests, which force that side in process; AGENTS.md says so."
+  - id: d-r5
+    state: fixed
+    body: "ensure_memory_branch seeds fr with the placement README (fr.placement.readme.README_TEXT); tests assert the tree is exactly README.md, and s1-followups checks for no settings.yaml rather than an empty tree."
+  - id: d-r6
+    state: fixed
+    body: "The unused `from fr.config import transition` in init_quiet is removed."
+  - id: d-r7
+    state: fixed
+    body: "Out of scope, but closed here: the unread nightly is gone and the same check now gates every PR in the shards."
+emitted: {}
+evidence:
+  review: review-1
+  reviewer: a2a9639ea175d4c3b
