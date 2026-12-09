@@ -85,3 +85,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d17 · decision · every way a train can fail has a stated recovery; one automatic retry of a release at fault, then a manual one
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-recoveries-are-designed, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d18 created=2026-12-09T09:19:05+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-final-gates-by-environment -->
+### d18 · decision · a repo lists its environments and which hold a final; fr asks and assumes no name
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-final-gates-by-environment, when the spec was split into this epic.
