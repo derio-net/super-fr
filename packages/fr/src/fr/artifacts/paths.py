@@ -54,6 +54,12 @@ LEDGER_DIR: Final = "ledger"
 """Below a quiet or stealth root, `ledger/<feature-id>/` holds what was recorded for a
 feature after it merged (spec 2026-12-03-metadata-off-product-branch R6): amendments and gate
 passes. Its frozen `features/<feature-id>/` is never edited after the merge."""
+EPIC_ROOT_DIR: Final = "epics"
+"""Below a quiet or stealth root, `epics/` is the epic root (spec 2026-12-09-epics-off-repo
+R2): every epic and its journal, laid out as below a feature root. It belongs to no
+feature, never freezes, and holds none of a feature root's bookkeeping files."""
+README_FILE: Final = "README.md"
+"""The file at the top of a quiet or stealth root that explains its layout (R15)."""
 RECORDS_SUFFIX: Final = ".records"
 """A run's step records sit at `<runs dir>/<run-id>.records/`, beside its cursor."""
 MEMORY_REF: Final = "refs/remotes/origin/fr"
@@ -706,6 +712,23 @@ def _snapshot(root: Path) -> ArtifactSpace:
         )
         _SNAPSHOTS[key] = ArtifactSpace(view.placement, tmp, None)
     return _SNAPSHOTS[key]
+
+
+def epic_read_root(repo_root: Path) -> Path:
+    """The epic root a READER of the checkout at *repo_root* opens (spec
+    2026-12-09-epics-off-repo R7): `<reader space root>/epics` under quiet and stealth
+    (`read_space`: it never creates a worktree, and a detached checkout reads the
+    snapshot, which carries `epics/`), the toplevel under `repo`."""
+    space = read_space(Path(repo_root))
+    return space.root if space.placement == REPO else space.root / EPIC_ROOT_DIR
+
+
+def epic_write_root(repo_root: Path) -> Path:
+    """The epic root a WRITER of the checkout at *repo_root* writes (R2, R3):
+    `<writer space root>/epics` under quiet and stealth (`space_for`), the toplevel under
+    `repo`. Every write below it goes through `fr.epic.root.commit_epic`."""
+    space = space_for(Path(repo_root))
+    return space.root if space.placement == REPO else space.root / EPIC_ROOT_DIR
 
 
 def outside_repo(repo_root: Path) -> str | None:
