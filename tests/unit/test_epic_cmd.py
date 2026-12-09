@@ -44,12 +44,12 @@ def _full(root: Path) -> None:
     add_entries(root, "demo", decision("d1"), decision("d2"))
 
 
-def test_the_group_has_exactly_the_four_verbs() -> None:
+def test_the_group_has_exactly_the_six_verbs() -> None:
     import typer
     from fr.commands.epic_cmd import epic_app
 
     commands = typer.main.get_command(epic_app).commands  # type: ignore[attr-defined]
-    assert sorted(commands) == ["check", "close", "create", "status"]
+    assert sorted(commands) == ["check", "close", "create", "edit", "save", "status"]
     assert _invoke("--help").exit_code == 0
 
 
