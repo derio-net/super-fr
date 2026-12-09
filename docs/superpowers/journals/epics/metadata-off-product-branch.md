@@ -75,3 +75,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d15 · decision · the release commit is the last commit of the train; tag-only releases and a release run between trains were rejected
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-release-in-train, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d16 created=2026-12-09T09:19:00+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-fragments-on-fr -->
+### d16 · decision · change fragments move to the fr branch
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-fragments-on-fr, when the spec was split into this epic.
