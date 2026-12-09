@@ -35,3 +35,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d7 · decision · batches are still judged and planned in waves; only the queue loses them
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-waves-stay-in-triage, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d8 created=2026-12-09T09:18:42+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-dispatch-ahead -->
+### d8 · decision · a batch of a later wave is dispatched as soon as a session slot is free
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-dispatch-ahead, when the spec was split into this epic.
