@@ -1,0 +1,85 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-09-epics-off-repo
+repo: derio-net/super-fr
+rows:
+  - id: epics-quiet-verbs
+    capability: epics under quiet and stealth
+    acceptance: Under the quiet and stealth placements an operator creates an epic,
+      records decisions in its journal, saves hand edits, reads its status and closes
+      it, and every write lands on the placement branch in the shared epic root, never
+      in a feature root or the product.
+    origin:
+    - spec:2026-12-09-epics-off-repo#R1
+    - spec:2026-12-09-epics-off-repo#R2
+    - spec:2026-12-09-epics-off-repo#R3
+    - spec:2026-12-09-epics-off-repo#R4
+    - spec:2026-12-09-epics-off-repo#R6
+    - spec:2026-12-09-epics-off-repo#R7
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
+    scenario: tests/scenarios/epics-quiet.sh
+  - id: epics-quiet-concurrency
+    capability: epics under quiet and stealth
+    acceptance: Two sessions writing one epic never lose or duplicate a journal entry,
+      and a hand edit made over an older copy is refused instead of overwriting the
+      newer one.
+    origin:
+    - spec:2026-12-09-epics-off-repo#R5
+    - spec:2026-12-09-epics-off-repo#R6
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: epics-quiet-delivered
+    capability: epics under quiet and stealth
+    acceptance: Under quiet and stealth an epic's sub-feature with no issue counts as
+      delivered exactly when its feature was closed out, and a closed epic reads as
+      closed without any file moving.
+    origin:
+    - spec:2026-12-09-epics-off-repo#R8
+    - spec:2026-12-09-epics-off-repo#R9
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: archive-leaves-epics
+    capability: epics under quiet and stealth
+    acceptance: Archiving a feature never moves a live epic or its journal, whatever
+      the feature's branch touched; only closing the epic changes its state.
+    origin:
+    - spec:2026-12-09-epics-off-repo#R10
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: move-one-done-state
+    capability: epics under quiet and stealth
+    acceptance: Moving a repo to quiet or stealth leaves one representation of done,
+      a closeout record, with every archived feature and epic at its live path and every
+      epic in the epic root, and moving it back restores the archive paths.
+    origin:
+    - spec:2026-12-09-epics-off-repo#R11
+    - spec:2026-12-09-epics-off-repo#R12
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
+  - id: fr-branch-readme
+    capability: epics under quiet and stealth
+    acceptance: A reader who opens the fr branch finds a README that explains its layout
+      and the fr commands that show every feature's state, which are unfinished and
+      how far along they are.
+    origin:
+    - spec:2026-12-09-epics-off-repo#R13
+    - spec:2026-12-09-epics-off-repo#R14
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: none
