@@ -58,3 +58,17 @@ rows:
     status: not-implemented
     notes: ''
     verify: live
+  - id: change-fragments-on-fr
+    capability: release
+    acceptance: A change's version bump and release note are recorded with its feature
+      off the product branch, shown on its pull request, required by CI where a release
+      is needed, and each release takes exactly those of the changes merged since the
+      last final.
+    origin:
+    - spec:2026-12-09-quiet-cutover#R54
+    - spec:2026-12-09-quiet-cutover#R55
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/cutover-rehearsal.sh on the installed
+      candidate
+    scenario: tests/scenarios/cutover-rehearsal.sh
