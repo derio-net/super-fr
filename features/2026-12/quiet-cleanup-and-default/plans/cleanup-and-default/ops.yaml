@@ -1,0 +1,19 @@
+schema_version: 3
+ops:
+- id: org-rollout-listing
+  summary: 'Run the rollout script with no --yes and read the listing: every fr-enabled repo of the orgs with its state. The org names are typed at the terminal and appear in no record; an interactive op''s output goes to the terminal and is not captured. Evidence: run the script a second time with --redacted and put that output in `fr ops attest --note`, never an edited copy. The script needs `gh` logged in and nothing else from the environment.'
+  phase: post-merge
+  interactive: true
+  check: proof
+  apply: scripts/fr-adopt-quiet.py
+- id: org-rollout
+  summary: 'Install the configuration app on the repos that should have it, then run the script with --yes, which asks repo by repo, and a second time to see that it changes nothing. The script clones over HTTPS with `gh`''s stored login and needs no token variable and no ssh agent. Evidence: run the script once more with --redacted and put that output in `fr ops attest --note` (Test Plan step 4); the script replaces every org, repo and branch name.'
+  phase: post-merge
+  needs:
+  - org-rollout-listing
+  mutating: true
+  interactive: true
+  check: proof
+  apply: scripts/fr-adopt-quiet.py --yes
+  undo:
+    none: 'per repo: fr placement move --to repo in the clone the script kept, then close the removal PR'
