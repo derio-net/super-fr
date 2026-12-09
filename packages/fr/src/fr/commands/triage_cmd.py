@@ -42,6 +42,7 @@ from fr.artifacts.trigger import is_interactive
 from fr.ghclient import GhClient
 from fr.hostclient import client_for_backend
 from fr.labels import APPROVED_FR
+from fr.triage import placement_notice
 from fr.triage.approval import approval_label_missing
 from fr.triage.batch import batch_item_id, batch_repo, last_dispatch, lifecycle_events
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX
@@ -157,10 +158,6 @@ importable everywhere fr is installed."""
 @triage_app.callback()
 def _triage_command(ctx: typer.Context) -> None:
     token = _COMMAND.set((ctx, set()))
-    from fr.triage import placement_notice
-
-    if ctx.invoked_subcommand in placement_notice.GROUPS:
-        placement_notice.notice()  # R30: the batch engine leaves the repo placement
     # Registered first, so it runs last (the close callbacks unwind LIFO): every push
     # the wrapper registers still sees the command, and nothing outlives it.
     ctx.call_on_close(lambda: _COMMAND.reset(token))
@@ -484,6 +481,14 @@ def _group_scope(parts: list[str]) -> Scope:
 
 
 def _scope(repo: str | None, org: str | None) -> Scope:
+    scope = _scope_of(repo, org)
+    command = _COMMAND.get()
+    if command is not None and command[0].invoked_subcommand in placement_notice.GROUPS:
+        placement_notice.notice(scope)  # R30, on the repo the command acts on (p4-r7)
+    return scope
+
+
+def _scope_of(repo: str | None, org: str | None) -> Scope:
     if (repo is None) == (org is None):
         err_console.print("[red]error:[/red] give exactly one of --repo OWNER/REPO or --org OWNER")
         raise typer.Exit(code=2)
