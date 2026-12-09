@@ -99,10 +99,15 @@ def check_epic(
     *,
     ready_for: str | None = None,
     issues: IssueStates | None = None,
+    path: Path | None = None,
 ) -> list[Problem]:
     """Every problem with epic *slug*, in the order of the groups. *ready_for* adds the
-    ready check for that sub-feature, read through *issues* (default: offline)."""
-    path, _ = locate_epic(root, slug)
+    ready check for that sub-feature, read through *issues* (default: offline). *path*
+    reads the epic from that file instead of the one *slug* resolves to (`fr epic save`'s
+    copy, spec 2026-12-09-epics-off-repo R6); its journal and every other file are read
+    from *root* as always."""
+    if path is None:
+        path, _ = locate_epic(root, slug)
     problems = _structure(path)
     try:
         epic = parse_epic(path.read_text())

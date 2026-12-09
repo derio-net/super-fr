@@ -1,6 +1,7 @@
 """`fr epic` — epics as a first-class artifact (spec 2026-11-29-epics-architect R1, R26).
 
-Verbs in this module: `create`, `check`, `status` and `close`. `render` and `publish` are not
+Verbs in this module: `create`, `check`, `status`, `close`, and, under quiet and stealth,
+`edit` and `save`. `render` and `publish` are not
 registered here: they arrive with the forge plan (the issue index, sub-issues), which adds
 them to this group.
 
@@ -37,7 +38,8 @@ if TYPE_CHECKING:
     from fr.ghclient import GhClient
 
 epic_app = typer.Typer(
-    help="Epics: a charted design with decisions and sub-features (create, check, status, close).",
+    help="Epics: a charted design with decisions and sub-features (create, check, status, "
+    "close, edit, save).",
     no_args_is_help=True,
 )
 
@@ -176,6 +178,33 @@ def status_cmd(
     widths = [max(len(row[i]) for row in table) for i in range(6)]
     for row in table:
         typer.echo("  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip())
+
+
+@epic_app.command("edit")
+def edit_cmd(slug: Annotated[str, typer.Argument(help="An epic's slug.")]) -> None:
+    """Copy an epic outside every checkout to edit it (quiet and stealth)."""
+    from fr.epic.root import edit
+
+    root = resolve_repo_root()
+    try:
+        copy = edit(root, slug)
+    except (EpicError, SettingsError) as e:
+        _die(str(e))
+    typer.echo(f"fr epic edit: edit, then run `fr epic save {slug}`: {copy}")
+
+
+@epic_app.command("save")
+def save_cmd(slug: Annotated[str, typer.Argument(help="An epic's slug.")]) -> None:
+    """Check an edited copy and land it in one pushed commit (quiet and stealth)."""
+    from fr.epic.root import save
+
+    root = resolve_repo_root()
+    try:
+        sha = save(root, slug)
+    except (EpicError, SettingsError) as e:
+        _die(str(e))
+    landed = f"in {sha[:12]}" if sha else "(it changed nothing)"
+    typer.echo(f"fr epic save: saved {slug} {landed}")
 
 
 def _closed(root: Path) -> dict[str, str]:

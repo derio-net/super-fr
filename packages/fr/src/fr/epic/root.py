@@ -400,6 +400,114 @@ def close(repo_root: Path, slug: str, issues: Any) -> str:
     return when
 
 
+# --- a hand edit on a copy (R6) -----------------------------------------------------
+
+EDITS_DIR = ("fr", "epic-edits")
+"""`$HOME/.cache/fr/epic-edits/<owner--repo>/`: where `fr epic edit` puts its copies, outside
+every git checkout, so the shared placement worktree never holds an uncommitted edit."""
+
+
+def _edits(repo_root: Path) -> Path:
+    import os
+
+    from fr._hosts import origin_slug
+    from fr.placement import stealth
+
+    slug = origin_slug(Path(repo_root))
+    name = slug.replace("/", "--") if slug else stealth.target_dir(Path(repo_root))
+    home_dir = Path(os.environ.get("HOME", str(Path.home())))
+    return home_dir.joinpath(".cache", *EDITS_DIR, name)
+
+
+def _off_repo(repo_root: Path) -> None:
+    from fr.epic.model import EpicError
+
+    if paths.outside_repo(Path(repo_root)) is None:
+        raise EpicError(
+            "under the repo placement an epic is a file on the branch: edit and commit the "
+            "epic on the branch (no copy is needed)"
+        )
+
+
+def _epic_rel(h: Home, slug: str) -> str:
+    return (paths.below(h.epic_root, "epic") / f"{slug}.md").relative_to(h.worktree).as_posix()
+
+
+def _blob(h: Home, commit: str, rel: str) -> str | None:
+    done = _git(h.worktree, "rev-parse", "--verify", "--quiet", f"{commit}:{rel}")
+    return done.stdout.strip() or None if done.returncode == 0 else None
+
+
+def edit(repo_root: Path, slug: str) -> Path:
+    """Copy epic *slug* as it stands at the placement branch's fetched tip to
+    `<edits dir>/<slug>.md`, and the tip's commit to `<slug>.base`; the copy (R6).
+    `EpicError` under `repo`, for an epic the tip does not hold in the epic root, and
+    when a copy is already there (an edit in progress is never overwritten)."""
+    from fr.epic.model import EpicError
+
+    _off_repo(repo_root)
+    h = home(repo_root)
+    tip = fetch(h)
+    rel = _epic_rel(h, slug)
+    shown = _git(h.worktree, "show", f"{tip}:{rel}")
+    if shown.returncode != 0:
+        raise EpicError(f"no epic {slug!r} in the epic root at the tip of `{h.branch}` ({rel})")
+    copy = _edits(repo_root) / f"{slug}.md"
+    base = copy.with_suffix(".base")
+    if copy.exists() or base.exists():
+        raise EpicError(
+            f"an edit of epic {slug} is already in progress at {copy}: save it with "
+            f"`fr epic save {slug}`, or delete {copy} and {base} to start over"
+        )
+    copy.parent.mkdir(parents=True, exist_ok=True)
+    copy.write_text(shown.stdout)
+    base.write_text(f"{tip}\n")
+    return copy
+
+
+def save(repo_root: Path, slug: str) -> str | None:
+    """Land the copy `edit` made of epic *slug* in one pushed commit, with no retry (R6);
+    the commit. Refuses (`EpicError`, or `EpicRootRefused`) on any problem `check_epic`
+    reports for the copy (structure, decisions and journal, cross-file), when the epic file
+    changed on the fetched tip since the commit the copy was taken from, and when the push
+    is refused. The copy is never changed; it and its base file are deleted once the
+    commit is on the remote."""
+    from fr.epic.check import check_epic
+    from fr.epic.model import EpicError
+
+    _off_repo(repo_root)
+    copy = _edits(repo_root) / f"{slug}.md"
+    base_file = copy.with_suffix(".base")
+    if not copy.is_file() or not base_file.is_file():
+        raise EpicError(f"no edit of epic {slug} in progress: run `fr epic edit {slug}` first")
+    text = copy.read_text()
+    base = base_file.read_text().strip()
+    h = home(repo_root)
+    rel = _epic_rel(h, slug)
+
+    def build(epic_root: Path) -> list[Path]:
+        if _blob(h, base, rel) != _blob(h, "HEAD", rel):
+            tip = _sha(h.worktree, "HEAD") or "?"
+            raise EpicError(
+                f"epic {slug} changed on the tip of `{h.branch}` ({tip[:12]}) since your copy "
+                f"was taken from {base[:12]}: run `fr epic edit {slug}` again after setting "
+                f"your copy {copy} aside, and re-apply your change"
+            )
+        problems = check_epic(repo_root, slug, path=copy)
+        if problems:
+            raise EpicError(
+                f"cannot save {copy}:\n  " + "\n  ".join(f"{p.code}: {p.message}" for p in problems)
+            )
+        target = paths.below(epic_root, "epic") / f"{slug}.md"
+        target.write_text(text)
+        return [target]
+
+    sha = commit_epic(repo_root, build, f"chore(epic): save {slug}", retry=False)
+    copy.unlink(missing_ok=True)
+    base_file.unlink(missing_ok=True)
+    return sha
+
+
 __all__ = [
     "ATTEMPTS",
     "CLOSED_FILE",
@@ -410,8 +518,10 @@ __all__ = [
     "closed",
     "commit_epic",
     "create",
+    "edit",
     "fetch",
     "home",
     "parse_closed",
     "pending_change",
+    "save",
 ]
