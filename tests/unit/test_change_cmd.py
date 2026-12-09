@@ -136,8 +136,9 @@ def test_repo_placement_writes_the_changes_file_an_author_writes_today(
 def _plant_link_dir(frwt: Path, outside: Path, fid: str) -> None:
     froot = frwt / "features" / fid
     froot.mkdir(parents=True, exist_ok=True)
-    (froot / "docs").mkdir(exist_ok=True)
-    (froot / "docs" / "fr").symlink_to(outside, target_is_directory=True)
+    link = froot / KIND_DIRS["change"]
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(outside, target_is_directory=True)
 
 
 def test_quiet_refuses_a_symlinked_change_directory(

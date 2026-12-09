@@ -222,6 +222,13 @@ def _judge(reply: object) -> str | None:
     return "; ".join(missing) if missing else None
 
 
+def judge_rules(reply: object) -> str | None:
+    """Why the effective rules *reply* (`GET repos/<repo>/rules/branches/<b>`, parsed) do not
+    enforce an approved-pull-request rule, None when they do: the one check, for a caller that
+    read the forge itself (`scripts/release.py`, via `fr release protection`)."""
+    return _judge(reply)
+
+
 def _counts_an_approval(rule: dict[str, Any]) -> bool:
     """A `pull_request` rule that needs at least one approving review (review p3-r3); a count
     that is not a positive integer is none."""

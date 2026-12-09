@@ -360,7 +360,7 @@ STATUS_SCHEMA = 1
 STATUS_TOKEN_VAR = "FR_RELEASE_STATUS_TOKEN"
 MERGED_PR_LIMIT = 1000
 """`gh pr list --limit`: a read that returns this many may be truncated, so it refuses."""
-MERGED_PR_FIELDS = "number,title,url,mergedAt,headRefName,labels"
+MERGED_PR_FIELDS = "number,title,url,mergedAt,headRefName,labels,isCrossRepository,headRefOid"
 
 
 def _run_gh_read(args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -428,6 +428,43 @@ def _run_release_decide(
     return waiting
 
 
+def _run_protection(
+    repo: Path, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+) -> str | None:
+    """Why the `fr-config` branch is not confirmed protected, None when it is (R21-R23, spec
+    2026-12-09-quiet-cutover R55): release.py reads the branch's effective rules with the
+    workflow token (`gh api`), and `fr release protection --from-json` judges them
+    credential-free by the rule check fr itself uses. Anything that cannot be read or judged
+    is a reason: quiet fragments are trusted only from a branch the forge protects."""
+    slug = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not slug:
+        named = _run_gh_read(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])
+        slug = named.stdout.strip() if named.returncode == 0 else ""
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", slug):
+        return "the repository's name cannot be read, so its rules cannot be asked"
+    got = _run_gh_read(["api", f"repos/{slug}/rules/branches/fr-config"])
+    if got.returncode != 0:
+        return f"the branch's rules cannot be read: {(got.stderr or got.stdout).strip()[:200]}"
+    with tempfile.TemporaryDirectory(prefix="fr-release-rules-") as tmp:
+        path = Path(tmp) / "rules.json"
+        path.write_text(got.stdout)
+        gh_config = Path(tmp) / "gh"
+        gh_config.mkdir()
+        env = {**_credential_free_env(), "GH_CONFIG_DIR": str(gh_config)}
+        r = run(
+            ["uv", "run", "--locked", "fr", "release", "protection", "--from-json", str(path),
+             "--json"],
+            cwd=repo, capture_output=True, text=True, env=env,
+        )  # fmt: skip
+    try:
+        doc = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        return f"`fr release protection` gave no answer: {(r.stderr or r.stdout).strip()[:200]}"
+    if doc.get("enforced") is True:
+        return None
+    return str(doc.get("reason") or "not enforced")
+
+
 def _run_hold_decide(
     repo: Path, facts: Path, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
 ) -> dict[str, object]:
@@ -459,6 +496,7 @@ class Commands:
     hold_decide: Callable[[Path, Path], dict[str, object]] = _run_hold_decide
     shard: Callable[..., str | None] = _run_shard_tests
     collect: Callable[[Path, Path], str | None] = _run_collect
+    protection: Callable[[Path], str | None] = _run_protection
 
 
 # -- git ---------------------------------------------------------------------
@@ -881,8 +919,13 @@ FR_COMMIT_RE = re.compile(r"^fr-commit: ([0-9a-f]{40})\s*$", re.MULTILINE)
 
 
 def recorded_fr_commit(repo: Path) -> str | None:
-    """The `fr-commit:` trailer of HEAD when HEAD is a release commit, else None: a rerun
-    of a release that was pushed but not tagged reads its fragments there (R55)."""
+    """The `fr-commit:` trailer of HEAD, only when HEAD is a release commit the bot itself
+    made (author and committer both `BOT_NAME`): a rerun of a release that was pushed but
+    not tagged reads its fragments there (R55). Anyone else's commit that spells the same
+    subject and trailer is not a record (p5-sec-5): treated as absent."""
+    names = _out(repo, "log", "-1", "--format=%an%n%cn", "HEAD").split("\n")
+    if [n.strip() for n in names[:2]] != [BOT_NAME, BOT_NAME]:
+        return None
     message = _out(repo, "log", "-1", "--format=%B", "HEAD")
     if not message.startswith(RELEASE_PREFIX):
         return None
@@ -902,16 +945,21 @@ def quiet_fragments(
         raise ReleaseError(
             f"the merged PRs cannot be read, so their change fragments cannot be found: {exc}"
         ) from None
+    tip = _git(repo, "rev-parse", "--verify", "-q", "refs/remotes/origin/fr^{commit}", check=False)
+    if tip.returncode != 0:
+        raise ReleaseError("this repo is quiet but origin/fr is not fetched: `git fetch origin fr`")
     sha = recorded_fr_commit(repo)
     if sha is None:
-        got = _git(
-            repo, "rev-parse", "--verify", "-q", "refs/remotes/origin/fr^{commit}", check=False
+        sha = tip.stdout.strip()
+    else:
+        ancestor = _git(
+            repo, "merge-base", "--is-ancestor", sha, "refs/remotes/origin/fr", check=False
         )
-        if got.returncode != 0:
+        if ancestor.returncode != 0:
             raise ReleaseError(
-                "this repo is quiet but origin/fr is not fetched: `git fetch origin fr`"
+                f"the release commit at HEAD records fr-commit {sha}, which is not on origin/fr: "
+                "refusing to read fragments anywhere else"
             )
-        sha = got.stdout.strip()
     try:
         found, missing = changes.load_released(repo, facts[2], sha)
     except changes.FragmentError as exc:
@@ -943,6 +991,14 @@ def compute(repo: Path, override: str | None, cmds: Commands | None = None) -> P
     fr_sha: str | None = None
     facts = None
     if changes.is_quiet(repo):  # R55: fragments live on `fr`; nothing is deleted
+        unprotected = cmds.protection(repo)  # p5-sec-6: never trust an unprotected branch
+        if unprotected is not None:
+            raise ReleaseError(
+                "this repo is quiet, but the `fr-config` branch (the switch, and so the trust "
+                f"in `fr`) is not confirmed protected: {unprotected}\n"
+                "  fix: protect fr-config with a ruleset requiring an approved pull request "
+                "(blocking force-push and deletion)"
+            )
         fragments, fr_sha, facts = quiet_fragments(repo, cmds)
     else:
         try:

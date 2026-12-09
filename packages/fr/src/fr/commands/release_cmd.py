@@ -264,3 +264,33 @@ def status_command(
             owed = "rows unreadable" if rows is None else (", ".join(rows) or "no row")
             typer.echo(f"  gate:{gate} owes: {owed}")
     typer.echo(f"{len(status.waiting)} PR(s) wait: a release now is an RC")
+
+
+@release_app.command("protection")
+def protection_command(
+    from_json: Annotated[
+        Path,
+        typer.Option(
+            "--from-json",
+            help="The configuration branch's effective rules (`GET repos/<repo>/rules/branches/"
+            "<b>`), read by release.py; never reaches a forge.",
+        ),
+    ],
+    as_json: Annotated[bool, typer.Option("--json", help="Machine-readable output.")] = False,
+) -> None:
+    """Judge a branch's rules: exit 0 when they enforce an approved-pull-request rule, 1 if not.
+
+    The release runs only on fragments read from a configuration branch the forge protects.
+    """
+    from fr.config.protection import judge_rules
+
+    try:
+        reply = json.loads(from_json.read_text())
+    except (OSError, ValueError) as exc:
+        _fail(f"cannot read {from_json}: {exc}", 2)
+    reason = judge_rules(reply)
+    if as_json:
+        typer.echo(json.dumps({"enforced": reason is None, "reason": reason}))
+    else:
+        typer.echo("enforced" if reason is None else f"not enforced: {reason}")
+    raise typer.Exit(0 if reason is None else 1)

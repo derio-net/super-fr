@@ -211,19 +211,37 @@ def _fr_show(repo: Path, sha: str, rel: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
+def _plain(summary: str) -> str:
+    """A quiet fragment's summary as plain release-note text: it is not reviewed in a pull
+    request, so no markup, marker or control character rides it into a commit message or
+    a GitHub Release body."""
+    return re.sub(r"[<>\x00-\x1f\x7f]", "", summary).strip() or "(no summary)"
+
+
 def load_released(
     repo: Path, merged_prs: list[dict[str, object]], fr_sha: str
 ) -> tuple[list[Fragment], list[str]]:
-    """The fragments of *merged_prs* (each a forge fact with `headRefName` and `number`),
-    each read at the one `fr` commit *fr_sha*: `(fragments, the PRs that held none)`. An
-    invalid fragment raises `FragmentError`; a PR whose head names no safe feature root, or
-    that has no fragment, contributes nothing and is named (R55)."""
+    """The fragments of *merged_prs* (each a forge fact), each read at the one `fr` commit
+    *fr_sha*: `(fragments, the PRs that contribute none)` (R55).
+
+    A fragment counts only for a PR merged from THIS repository (`isCrossRepository` is
+    false: a fork's head branch can carry any name) whose head commit (`headRefOid`) is one
+    `fr push` recorded in the feature root's `HEADS` at *fr_sha*, so a fragment written for a
+    branch name alone, or by a direct push to `fr`, buys nothing. An invalid fragment raises
+    `FragmentError`; a PR that fails any test contributes nothing and is named."""
     found: list[Fragment] = []
     missing: list[str] = []
     for pr in merged_prs:
         head = pr.get("headRefName")
         label = f"#{pr.get('number')} ({head})"
-        if not isinstance(head, str) or not head:
+        oid = pr.get("headRefOid")
+        if (
+            not isinstance(head, str)
+            or not head
+            or pr.get("isCrossRepository") is not False
+            or not isinstance(oid, str)
+            or not re.fullmatch(r"[0-9a-f]{40}", oid)
+        ):
             missing.append(label)
             continue
         try:
@@ -231,12 +249,13 @@ def load_released(
         except FragmentError:
             missing.append(label)
             continue
+        heads = _fr_show(repo, fr_sha, f"{rel.rsplit('/', 4)[0]}/HEADS")
         text = _fr_show(repo, fr_sha, rel)
-        if text is None:
+        if text is None or heads is None or oid not in heads.split():
             missing.append(label)
             continue
         bump, summary = parse_fr_text(text, f"{fr_sha[:12]}:{rel}")
-        found.append(Fragment(Path(rel), bump, summary))
+        found.append(Fragment(Path(rel), bump, _plain(summary)))
     return found, missing
 
 

@@ -162,6 +162,7 @@ class World:
         self.read_calls: list[list[str]] = []
         self.decided: list[dict[str, object]] = []  # the JSON fr decided from
         self.hold_facts: list[dict[str, object]] = []  # the facts the hold's verdict read
+        self.protection_reason: str | None = None  # why `fr-config` is unprotected, if it is
 
     # -- other people's pushes -------------------------------------------
     def land(self, rel: str, text: str, message: str = "a merged PR") -> None:
@@ -312,7 +313,11 @@ class World:
             held, warnings = hold_verdict(doc["hold"])
             return {"held": None if held is None else held.to_json(), "warnings": list(warnings)}
 
+        def protection(repo: Path) -> str | None:
+            return self.protection_reason
+
         return release.Commands(
+            protection=protection,
             bump=bump,
             lock_check=lock_check,
             gh=gh,
@@ -3098,36 +3103,49 @@ def test_publish_rereads_the_hold_and_pushes_nothing_when_one_opened_during_the_
 QUIET_SWITCH = "schema: 1\nplacement: quiet\nforge:\n  labels: off\n"
 
 
-def _push_orphan(world: World, branch: str, files: dict[str, str]) -> str:
-    """Replace origin's *branch* with an orphan commit holding *files* (never the clone's
-    own refs); the new tip."""
+def _push_files(world: World, branch: str, files: dict[str, str]) -> str:
+    """Set origin's *branch* to hold exactly *files*: a new commit on top of what it held (a
+    first commit when it held nothing), never forced; the new tip."""
     import tempfile
 
     with tempfile.TemporaryDirectory() as tmp:
-        scratch = Path(tmp)
-        _git(scratch, "init", "-q", "-b", branch)
+        scratch = Path(tmp) / "s"
+        have = subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/heads/{branch}"],
+                              cwd=world.origin, capture_output=True).returncode == 0  # fmt: skip
+        if have:
+            _git(Path(tmp), "clone", "-q", "-b", branch, str(world.origin), str(scratch))
+            _git(scratch, "rm", "-q", "-r", "--ignore-unmatch", ".")
+        else:
+            scratch.mkdir()
+            _git(scratch, "init", "-q", "-b", branch)
         for rel, text in files.items():
             (scratch / rel).parent.mkdir(parents=True, exist_ok=True)
             (scratch / rel).write_text(text)
         _git(scratch, "add", "-A")
-        _git(scratch, "commit", "-q", "-m", f"seed {branch}")
-        _git(scratch, "push", "-q", "--force", str(world.origin), branch)
+        _git(scratch, "commit", "-q", "--allow-empty", "-m", f"state of {branch}")
+        _git(scratch, "push", "-q", str(world.origin), branch)
         return _git(scratch, "rev-parse", "HEAD").strip()
+
+
+def _oid(branch: str) -> str:
+    import hashlib
+
+    return hashlib.sha1(branch.encode()).hexdigest()
+
+
+def _pr(number: int, branch: str, **extra: object) -> dict[str, object]:
+    """A merged PR as `gh pr list` reports it: from this repo, at the head `fr push` recorded."""
+    return {"number": number, "headRefName": branch, "title": "t", "url": "u",
+            "mergedAt": "2999-01-01T00:00:00Z", "labels": [], "isCrossRepository": False,
+            "headRefOid": _oid(branch), **extra}  # fmt: skip
 
 
 def _quiet_world(world: World, fragments: dict[str, tuple[str, str]]) -> str:
     """origin goes quiet: `fr-config` holds the switch, `fr` the feature roots of
     *fragments* (head branch -> (bump, summary)), and each is a merged PR; `fr`'s tip."""
-    from fr.artifacts.paths import KIND_DIRS
-
-    _push_orphan(world, "fr-config", {".fr/settings.yaml": QUIET_SWITCH})
+    _push_files(world, "fr-config", {".fr/settings.yaml": QUIET_SWITCH})
     sha = _write_fr(world, fragments)
-    world.merged = [
-        {"number": 100 + i, "headRefName": branch, "title": "t", "url": "u",
-         "mergedAt": "2999-01-01T00:00:00Z", "labels": []}
-        for i, branch in enumerate(fragments)
-    ]  # fmt: skip
-    assert KIND_DIRS["change"]
+    world.merged = [_pr(100 + i, branch) for i, branch in enumerate(fragments)]
     return sha
 
 
@@ -3140,7 +3158,8 @@ def _write_fr(world: World, fragments: dict[str, tuple[str, str]]) -> str:
         files[f"features/{fid}/{KIND_DIRS['change']}/{fid}.yaml"] = (
             f"schema_version: 1\nbump: {bump}\nsummary: {summary}\n"
         )
-    return _push_orphan(world, "fr", files)
+        files[f"features/{fid}/HEADS"] = f"{_oid(branch)}\n"  # `fr push` records each head
+    return _push_files(world, "fr", files)
 
 
 def test_quiet_the_release_reads_the_fragments_of_the_merged_prs_and_deletes_none(
@@ -3189,8 +3208,7 @@ def test_quiet_a_merged_pr_with_no_fragment_contributes_nothing_and_is_named(
 ) -> None:
     world.land("packages/demo/src/demo/x.py", "# x\n")
     _quiet_world(world, {"feat/a": ("patch", "fixes a")})
-    world.merged.append({"number": 7, "headRefName": "feat/none", "title": "t", "url": "u",
-                         "mergedAt": "2999-01-01T00:00:00Z", "labels": []})  # fmt: skip
+    world.merged.append(_pr(7, "feat/none"))
     assert world.run() == 0
     assert world.origin_version() == "4.23.1"
     assert "#7 (feat/none)" in capsys.readouterr().out
@@ -3216,3 +3234,100 @@ def test_repo_keeps_deleting_the_fragments_it_consumed(world: World) -> None:
         in _git(world.origin, "show", "--name-status", "--format=", "main").splitlines()
     )
     assert "fr-commit" not in "\n".join(world.origin_log("%b"))
+
+
+# p5-sec-4: provenance. A fragment counts for a PR merged from THIS repo, at a head fr recorded.
+
+
+def test_quiet_a_fork_pr_named_like_a_feature_contributes_nothing(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("major", "a fork writes whatever it likes")})
+    world.merged = [_pr(100, "feat/a", isCrossRepository=True)]
+    assert world.run() == 0
+    assert world.origin_version() == BASE
+    assert "#100 (feat/a)" in capsys.readouterr().out
+
+
+def test_quiet_a_head_fr_never_recorded_contributes_nothing(world: World) -> None:
+    """A direct push to `fr` writes a fragment for a branch name, never for a head sha."""
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("major", "injected")})
+    world.merged = [_pr(100, "feat/a", headRefOid="f" * 40)]
+    assert world.run() == 0
+    assert world.origin_version() == BASE
+
+
+def test_quiet_a_pr_with_no_provenance_facts_contributes_nothing(world: World) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("major", "x")})
+    for key in ("isCrossRepository", "headRefOid"):
+        pr = _pr(100, "feat/a")
+        del pr[key]
+        world.merged = [pr]
+        assert world.run() == 0
+        assert world.origin_version() == BASE
+
+
+def test_quiet_a_summary_stays_plain_text(world: World) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("patch", "'<!-- fr-commit --> <b>bold</b> fixes a'")})
+    assert world.run() == 0
+    (call,) = _release_calls(world)
+    notes = _arg(call, "--notes")
+    assert "<" not in notes and ">" not in notes and "fixes a" in notes
+
+
+# p5-sec-5: the trailer is trusted only on the bot's own release commit, and only when it names
+# a commit that is on origin/fr.
+
+
+def test_a_trailer_on_a_release_commit_by_someone_else_is_absent(world: World) -> None:
+    sha = _quiet_world(world, {"feat/a": ("minor", "adds a")})
+    world.land(
+        "x.txt", "x\n", message=f"release: v9.9.9\n\nfr-commit: {'e' * 40}"
+    )  # the other clone's identity is not the bot's
+    _git(world.clone, "fetch", "-q", "origin")
+    _git(world.clone, "reset", "-q", "--hard", "origin/main")
+    assert release.recorded_fr_commit(world.clone) is None
+    assert sha  # the real tip is what a run reads instead
+
+
+def test_a_bot_release_commit_naming_a_commit_not_on_origin_fr_refuses(world: World) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("minor", "adds a")})
+    assert world.run() == 0
+    _git(world.origin, "tag", "-d", "v4.24.0")
+    # fr is replaced by an unrelated history: the recorded commit is no ancestor of its tip
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        _git(Path(tmp), "init", "-q", "-b", "fr")
+        (Path(tmp) / "f").write_text("x")
+        _git(Path(tmp), "add", "-A")
+        _git(Path(tmp), "commit", "-q", "-m", "unrelated")
+        _git(Path(tmp), "push", "-q", "--force", str(world.origin), "fr")
+    assert world.run() != 0
+    assert "v4.24.0" not in world.origin_tags()
+
+
+# p5-sec-6: quiet is trusted only when the forge protects fr-config.
+
+
+def test_quiet_an_unconfirmed_protection_refuses_naming_the_branch(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("minor", "adds a")})
+    world.protection_reason = "no ruleset on this branch"
+    assert world.run() != 0
+    assert world.origin_version() == BASE
+    err = capsys.readouterr().err
+    assert "fr-config" in err and "no ruleset on this branch" in err
+
+
+def test_repo_asks_nothing_of_the_forge_about_protection(world: World) -> None:
+    world.protection_reason = "would refuse if asked"
+    world.fragment("fix-a", "patch", "fix the thing")
+    assert world.run() == 0
