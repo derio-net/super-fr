@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/metadata-off-product-branch
+base: 402608998fb20b3a2262cf217a483cc4eba5f70c
+heads:
+- eea939dc85ea02f175d69b831a729f7f0ef6805f
+formerly:
+  features:
+  - feat__metadata-off-product-branch
+  - moved__2026-12-03-metadata-off-product-branch
+  spec: 2026-12-03-metadata-off-product-branch
+  plans:
+    readers-and-closeout: 2026-12-07-readers-and-closeout
+  runs:
+    metadata-off-product-branch: 2026-12-03-feat-metadata-off-product-branch
+  acceptance_merged: eea939dc85ea02f175d69b831a729f7f0ef6805f
+  merge_records:
+  - base: 402608998fb20b3a2262cf217a483cc4eba5f70c
+    heads:
+    - eea939dc85ea02f175d69b831a729f7f0ef6805f
+    branch: moved/2026-12-03-metadata-off-product-branch
+    merged: eea939dc85ea02f175d69b831a729f7f0ef6805f

@@ -1,0 +1,556 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-03-metadata-off-product-branch
+repo: derio-net/super-fr
+rows:
+  - id: artifact-view-one-reader
+    capability: artifact placement
+    acceptance: Every fr reader of another feature's or another commit's artifacts gets
+      them from one resolver, under every placement, and refuses when it cannot reach
+      them instead of reporting none.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R1
+    - spec:2026-12-03-metadata-off-product-branch#R2
+    - spec:2026-12-03-metadata-off-product-branch#R3
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_artifact_paths.py#test_no_placement_bound_directory_is_joined_to_a_raw_root
+      - super-fr:tests/unit/test_artifact_view.py#test_a_run_of_another_feature_is_read_at_origin_fr_with_no_worktree
+      - super-fr:tests/unit/test_artifact_view.py#test_every_read_refuses_when_the_ref_is_not_fetched
+    status: ci
+    notes: fr.artifacts.view reads another feature's artifacts at the default ref, origin/fr
+      or the stealth tracking ref with no worktree and refuses (ViewUnreachable) when
+      the ref cannot be read (tests/unit/test_artifact_view.py); the R2 tripwire fails
+      a hand-built artifact path outside fr/artifacts, and its PENDING_READERS list
+      of modules still to convert only shrinks
+    verify: none
+  - id: placement-defects-fixed
+    capability: artifact placement
+    acceptance: An archived stealth run is found, a gate stage that died after its push
+      recovers on the next run, and a quiet repo created after the 9.2 transition can
+      be moved without its fr branch reading as foreign.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R13
+    - spec:2026-12-03-metadata-off-product-branch#R14
+    - spec:2026-12-03-metadata-off-product-branch#R15
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_stealth_resume.py#test_find_run_finds_an_archived_run
+      - super-fr:tests/unit/test_placement_stealth_resume.py#test_locate_run_names_the_feature_of_an_archived_run
+      - super-fr:tests/unit/test_ops_gate.py#test_r14_a_death_between_push_and_record_is_recovered_without_a_second_push
+      - super-fr:tests/unit/test_placement_foreign_fr_branch.py#test_an_fr_branch_holding_only_features_and_ledger_is_fr_own
+    status: ci
+    notes: an archived stealth run is found and names its feature, a gate stage that
+      died after its push records it and pushes nothing, and an fr branch holding only
+      features/ledger is fr's own (R13-R15)
+  - id: driver-reads-quiet-runs
+    capability: wave driver
+    acceptance: In a repo whose artifacts are on the fr branch, the wave driver finds
+      each batch PR's run, gated rows and close-out state, and passes a gate on rows
+      walked.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R4
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_ledger_quiet.py#test_the_gated_rows_of_a_quiet_run_are_read_from_the_fr_branch
+      - super-fr:tests/unit/test_release_status.py#test_under_quiet_the_owed_rows_reader_reads_the_fr_branch
+    status: ci
+    notes: The ledger, the cursor, plan overlap, drift, the intent anchor, the close-out
+      lookup and the release's owed rows read a quiet feature through the artifact view;
+      an unreadable fr branch is a refusal, never no row. Walked by tests/scenarios/quiet-readers.sh
+      on the installed candidate.
+    scenario: tests/scenarios/quiet-readers.sh
+  - id: debt-status-all-features
+    capability: debt
+    acceptance: fr debt, fr status, gate backfill and the usage tools report owed journals,
+      specs and runs of every feature when artifacts are on the fr branch.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R5
+    levels:
+      unit:
+      - super-fr:tests/unit/test_debt_quiet_features.py#test_the_owed_list_names_the_artifacts_of_a_merged_feature
+      - super-fr:tests/unit/test_debt_quiet_features.py#test_an_unreadable_fr_branch_makes_the_journals_unavailable_never_zero
+      - super-fr:tests/unit/test_gatebackfill_quiet_features.py#test_status_lists_another_features_owed_artifacts_and_its_archive_command
+      - super-fr:tests/unit/test_gatebackfill_quiet_features.py#test_the_run_of_another_feature_is_found_for_a_gate_pass
+      - super-fr:tests/unit/test_usage_quiet_features.py#test_backfill_writes_the_missing_usage_file_below_its_owning_feature_only
+    status: ci
+    notes: Debt, the owed list, status, gate backfill, gate pass and the usage tools
+      read the journals, specs, plans and runs of every feature through the artifact
+      view; an unreadable fr branch is a refusal or an unavailable source, never zero.
+      Walked by tests/scenarios/quiet-readers.sh on the installed candidate.
+    scenario: tests/scenarios/quiet-readers.sh
+  - id: post-merge-status-in-fold
+    capability: acceptance matrix
+    acceptance: A walk or gate pass recorded after a feature merged changes the row's
+      status in every view of the matrix, when artifacts are on the fr branch.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R6
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_merged.py#test_a_ledger_status_change_counts_in_every_view
+      - super-fr:tests/unit/test_placement_merged.py#test_a_status_change_for_a_merged_feature_lands_in_its_ledger_root
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_quiet_closeout
+    status: ci
+    notes: ledger root fold unit-pinned (every view, order, gated walk label) and walked
+      end to end on the installed candidate by tests/scenarios/quiet-closeout.sh
+    scenario: tests/scenarios/quiet-closeout.sh
+  - id: gate-pass-walks-owed
+    capability: gates
+    acceptance: A gate passed with its walks still owed leaves its rows walk-owed and
+      linked to the tracker; only a pass whose walks ran records them walked.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R7
+    levels:
+      unit:
+      - super-fr:tests/unit/test_gate_cmd.py#test_walks_owed_passes_with_its_tracker_in_the_marker
+      - super-fr:tests/unit/test_triage_batch_closeout.py#test_an_owed_gate_records_no_ran_outcome_for_its_steps_and_links_its_tracker
+      - super-fr:tests/unit/test_closeout_quiet.py#test_r7_an_owed_gates_steps_are_left_open_and_its_rows_linked_not_held
+    status: ci
+    notes: the walks field in the gate-pass marker, the collected close-out's skip-and-link,
+      and the quiet close-out's (leaves the owed steps open, links the tracker in the
+      ledger root) unit-pinned
+  - id: closeout-no-pr
+    capability: close-out
+    acceptance: With artifacts on the fr branch, a landed batch is closed out by one
+      write to that branch, with its out-of-scope findings filed, no pull request opened,
+      no other feature's files changed, and a repeat changing nothing.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R8
+    - spec:2026-12-03-metadata-off-product-branch#R8a
+    - spec:2026-12-03-metadata-off-product-branch#R10
+    - spec:2026-12-03-metadata-off-product-branch#R11
+    - spec:2026-12-03-metadata-off-product-branch#R12
+    levels:
+      unit:
+      - super-fr:tests/unit/test_closeout_quiet.py#test_a_close_out_is_one_push_of_fr_and_no_branch_on_the_product
+      - super-fr:tests/unit/test_closeout_quiet.py#test_a_second_close_out_changes_nothing_and_says_so
+      - super-fr:tests/unit/test_closeout_quiet.py#test_quiet_files_findings_exactly_as_the_repo_close_out_files_them
+      - super-fr:tests/unit/test_closeout_quiet.py#test_closing_out_a_leaves_every_file_of_b_byte_identical
+      - super-fr:tests/unit/test_triage_collected_closeout_drive.py#test_quiet_a_landed_batch_is_closed_out_in_process_once
+      - super-fr:tests/unit/test_triage_batch_drive.py#test_quiet_a_landed_batch_is_closed_out_in_process
+      - super-fr:tests/unit/test_ops_gate_quiet.py#test_the_last_ops_stage_closes_the_feature_out_with_no_branch_and_no_pr
+      - super-fr:tests/unit/test_ops_gate_quiet.py#test_the_tester_walker_that_passes_the_last_instance_closes_the_feature_out
+      - super-fr:tests/unit/test_closeout_quiet.py#test_the_driver_reads_closed_out_only_from_the_close_outs_own_record
+      - super-fr:tests/unit/test_closeout_quiet.py#test_a_walkers_outcome_after_the_merge_lands_in_the_ledger_root
+      - super-fr:tests/unit/test_closeout_quiet.py#test_a_ledger_outcome_is_read_after_the_features_frozen_ones
+      - super-fr:tests/unit/test_ops_gate_product_pr.py#test_an_ops_product_change_under_quiet_is_pushed_and_opened_as_a_code_pr
+      - super-fr:tests/unit/test_ops_gate_product_pr.py#test_no_product_change_makes_no_branch_and_no_pr
+      - super-fr:tests/unit/test_ops_gate_product_pr.py#test_an_uncommitted_product_change_holds_the_stage_and_names_the_files
+      - super-fr:tests/unit/test_ops_gate_product_pr.py#test_under_stealth_the_push_is_scanned_and_the_pr_names_nothing_of_fr
+      - super-fr:tests/unit/test_ops_gate_product_pr.py#test_the_workspace_reads_only_what_the_ops_branch_itself_changed
+    status: ci
+    notes: close_out (fr closeout feature) is one commit and one push of fr with findings
+      filed and no product branch, a repeat says already closed out (phase 5); the wave
+      driver and the last gate walker call it in process (no session, collected close-out
+      or PR, phase 8); after the merge a walker's Test Plan outcome lands in the feature's
+      ledger root, the feature's own root stays byte-identical, and close_out honours
+      it (R8a, review p8-r3); an op's product change under quiet and stealth goes out
+      as the ops branch's code PR before the close-out, and no change makes no branch
+      or PR (R8a, phase 9); tests/scenarios/quiet-closeout.sh walks the verb, the ledger
+      outcome and the driver's ports on the installed candidate
+    scenario: tests/scenarios/quiet-closeout.sh
+  - id: closeout-held-is-loud
+    capability: close-out
+    acceptance: A close-out whose archive is held fails, names each held step and the
+      command that unblocks it, and is not started again until the cause changes; a
+      Test Plan step with nothing to walk is recorded not applicable at deliver.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R9
+    - spec:2026-12-03-metadata-off-product-branch#R10
+    levels:
+      unit:
+      - super-fr:tests/unit/test_closeout_quiet.py#test_a_step_with_no_outcome_holds_the_close_out
+      - super-fr:tests/unit/test_closeout_quiet.py#test_the_verb_exits_non_zero_with_each_reason_when_held
+      - super-fr:tests/unit/test_closeout_quiet.py#test_an_unreadable_journal_holds_rather_than_reading_no_outcomes
+      - super-fr:tests/unit/test_run_deliver_nothing_to_walk.py#test_deliver_records_not_applicable_for_a_step_with_nothing_to_walk
+      - super-fr:tests/unit/test_triage_collected_closeout_drive.py#test_quiet_a_held_close_out_is_recorded_and_retried_only_when_its_inputs_change
+      - super-fr:tests/unit/test_triage_collected_closeout_drive.py#test_quiet_a_hold_no_read_can_see_is_a_need_and_never_retried_each_pass
+      - super-fr:tests/unit/test_triage_collected_closeout_drive.py#test_quiet_an_unreadable_placement_starts_nothing_and_says_why
+      - super-fr:tests/unit/test_triage_batch_drive.py#test_quiet_a_held_close_out_is_one_need_and_not_tried_again_while_its_inputs_stand
+      - super-fr:tests/unit/test_triage_batch_drive.py#test_quiet_a_held_close_out_whose_inputs_changed_is_tried_again
+      - super-fr:tests/unit/test_triage_batch_drive.py#test_quiet_an_unreadable_placement_holds_the_close_out_with_a_need
+      - super-fr:tests/unit/test_ops_gate_quiet.py#test_fr_ops_gate_exits_non_zero_when_the_close_out_is_held
+      - super-fr:tests/unit/test_ops_gate_quiet.py#test_a_held_close_out_leaves_the_last_ops_stage_to_run_again
+    status: ci
+    notes: fr closeout feature returns held with one reason per step and its outcome
+      command, exits 1, writes nothing; deliver records n/a for a Nothing to walk step
+      (phase 5). The wave driver records every held in-process close-out as a closeout_hold
+      with close_out's own reasons, shows it as a Need, and plans it again only once
+      the feature's files on the placement ref change after the hold (or the operator
+      closes it out by hand); an unreadable placement starts no close-out and is a Need
+      naming the read failure; a DevOps or Tester walker whose close-out is held exits
+      1 naming each step and its command (phase 8, review p8-r1, r2, r4, r5); tests/scenarios/quiet-closeout.sh
+      walks it on the installed candidate
+    scenario: tests/scenarios/quiet-closeout.sh
+  - id: triage-export-removed
+    capability: triage
+    acceptance: Triage state is kept durably without any pull request to the product
+      branch, and the architecture and origins pages still render.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R16
+    levels:
+      unit:
+      - super-fr:tests/unit/test_triage_no_export_pr.py#test_export_path_is_refused_naming_the_one_durable_home
+      - super-fr:tests/unit/test_triage_no_export_pr.py#test_the_pure_pass_has_no_export_action_kind
+    status: ci
+    notes: 'pinned by test_triage_no_export_pr.py: no export action or entry, export.path
+      refused naming the state branch, old events still read'
+  - id: pr-body-renders-spec
+    capability: pull request body
+    acceptance: A code PR whose spec and plan are not in its diff shows the spec's requirements
+      and Test Plan and the plan's phases in its body, each linked to the file at a
+      fixed commit, and stays within the forge's size limit.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R17
+    - spec:2026-12-03-metadata-off-product-branch#R18
+    levels:
+      unit:
+      - super-fr:tests/unit/test_pr_body_review.py#test_requirements_hold_the_table_verbatim_in_a_collapsed_block
+      - super-fr:tests/unit/test_pr_body_review.py#test_blob_url_pins_the_file_at_the_commit_for_each_host
+    status: ci
+    notes: pinned by test_pr_body_review.py; the pinned link is walked in scenario quiet-closeout
+    scenario: tests/scenarios/quiet-closeout.sh
+  - id: spec-found-by-slug
+    capability: specs
+    acceptance: A spec is found by its slug under every placement, live or archived,
+      and no skill, brief or page sends a reader to a path that the placement does not
+      hold.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R19
+    - spec:2026-12-03-metadata-off-product-branch#R20
+    levels:
+      unit:
+      - super-fr:tests/unit/test_spec_show.py#test_quiet_reads_the_fr_branch_and_links_below_features
+      - super-fr:tests/unit/test_tripwire_prose_paths.py#test_no_page_or_rule_cites_a_spec_by_path
+      - super-fr:tests/unit/test_tripwire_prose_paths.py#test_the_prose_names_no_placement_bound_path
+      - super-fr:tests/unit/test_briefs_name_resolved_paths.py#test_pickup_names_no_literal_path
+    status: ci
+    notes: fr spec show finds a live or archived spec by slug under repo, quiet and
+      stealth; no skill, brief or page names a placement-bound path or cites a spec
+      by path; walked before merge by tests/scenarios/quiet-readers.sh on the installed
+      candidate
+    scenario: tests/scenarios/quiet-readers.sh
+  - id: ci-reads-fr-branches
+    capability: CI
+    acceptance: Every fr command a CI job runs reads a quiet repo's artifacts and configuration
+      from the fetched fr and fr-config branches, on a detached checkout and with no
+      worktree, and refuses, naming the fetch, when one of them was not fetched; a test
+      of those artifacts fails when it cannot reach them.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R24
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ci_quiet_reads.py#test_each_ci_command_answers_as_in_a_workspace_with_no_worktree
+      - super-fr:tests/unit/test_ci_quiet_reads.py#test_an_unfetched_artifact_branch_refuses_naming_the_ref_and_the_fetch
+      - super-fr:tests/unit/test_ci_quiet_reads.py#test_an_unfetched_configuration_branch_refuses_naming_the_ref_and_the_fetch
+      - super-fr:tests/unit/test_ci_quiet_reads.py#test_an_in_flight_feature_with_a_test_plan_does_not_fail_every_other_pr
+    status: ci
+    notes: 'R24 alone since the split into the epic (d36): its four unit tests in tests/unit/test_ci_quiet_reads.py
+      run in CI, and quiet-readers.sh walks it on the installed candidate before merge.
+      R25-R27 are the cutover spec''s row ci-off-main.'
+    scenario: tests/scenarios/quiet-readers.sh
+  - id: queue-forge-port
+    capability: merge queue
+    acceptance: The queue runs against GitHub and GitLab through one forge interface
+      and holds a Gitea repo with the reason.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R37
+    levels: {}
+    status: not-implemented
+    notes: ''
+  - id: queue-gitlab-live
+    capability: merge queue
+    acceptance: On a GitLab project the queue builds and tests a combination of two
+      merge requests, lands them by one push and sees both merged.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R38
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live
+  - id: devops-post-owed
+    capability: merge queue
+    acceptance: 'Operations to run after a merge are owed work: the queue keeps landing
+      while they are open, and the close-out and the final wait for them. They are run
+      in the order their changes landed, with a recorded skip as the way past one that
+      cannot be run, and work that states a dependency on such a change waits until
+      they are done.'
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R29d
+    - spec:2026-12-03-metadata-off-product-branch#R29e
+    - spec:2026-12-03-metadata-off-product-branch#R29g
+    levels: {}
+    status: not-implemented
+    notes: born with the spec amendment of 2026-12-07
+  - id: final-not-starved
+    capability: release
+    acceptance: 'The queue lands in trains: the changes ready when the default branch
+      is free are tested as one combination and land in one push, later ones join the
+      next train, and no change is built or tested again only because the default branch
+      moved. Gated changes of other waves wait on a list that costs no CI.'
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R35b
+    - spec:2026-12-03-metadata-off-product-branch#R35d
+    - spec:2026-12-03-metadata-off-product-branch#R36a
+    levels: {}
+    status: not-implemented
+    notes: ''
+  - id: release-by-tag
+    capability: release
+    acceptance: 'A release moves no branch: it is a tag on a commit made from the released
+      one, cut for the commit its run started on even when the default branch has moved,
+      and the default branch states the newest released version after the next landing.'
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R51
+    - spec:2026-12-03-metadata-off-product-branch#R52
+    - spec:2026-12-03-metadata-off-product-branch#R53
+    levels: {}
+    status: not-implemented
+    notes: ''
+  - id: release-before-next-train
+    capability: release
+    acceptance: A release is the last commit of the train it releases, tested with it,
+      so the default branch always states its newest release and only a train moves
+      that branch. The release workflow tags it after checking it, and runs no suite.
+      A final that is owed with no change ready lands as a train of its own.
+    origin:
+    - spec:2026-12-03-metadata-off-product-branch#R35a
+    - spec:2026-12-03-metadata-off-product-branch#R35d
+    - spec:2026-12-03-metadata-off-product-branch#R51
+    - spec:2026-12-03-metadata-off-product-branch#R52
+    levels: {}
+    status: not-implemented
+    notes: born with the spec
+amendments:
+  - row: quiet-is-the-default
+    op: reword
+    base: 0
+    acceptance: A newly initialised repo keeps fr's artifacts off its product branch
+      and is told each setup step it still lacks; a repo that keeps them on its product
+      branch is told how to move, and fr never changes a repo's placement by itself.
+    why: 'operator review: no implicit move, setup is deliberate'
+  - row: queue-continuous
+    op: reword
+    base: 0
+    acceptance: The merge queue admits any ready code PR at any time, with one admission
+      rule and no wave, phase or hold, while batches are still dispatched wave by wave;
+      the batch engine refuses a repo that keeps artifacts on its product branch.
+    why: 'operator review: waves stay in triage'
+  - row: release-without-hold
+    op: reword
+    base: 0
+    acceptance: 'A merge to the default branch cuts a release candidate at most. A final
+      is cut only while no merged change waits on a gate: when a wave completes, when
+      the last gate passes, or at the daily run. Changes with no post-merge gate land
+      from any wave, and a gated change waits for the gates of the waves before it and
+      says so.'
+    why: 'operator review: finals per wave; no trigger cuts a final while a gate waits'
+  - row: queue-continuous
+    op: reword
+    base: 1
+    acceptance: The merge queue takes any ready code PR into its next train, with one
+      admission rule and no wave, phase or hold ref, while batches are dispatched as
+      slots free up; the batch engine refuses a repo that keeps artifacts on its product
+      branch.
+    why: 'operator review: trains'
+  - row: release-without-hold
+    op: reword
+    base: 1
+    acceptance: 'A release is cut once per landed train: a final when no merged change
+      waits on a gate, otherwise a release candidate. No hold ref exists. A gated change
+      lands only when the changes still waiting on a gate are of its own wave, and says
+      what it waits on.'
+    why: the release commit lands on main and the next train is built on it (operator,
+      2026-12-07)
+  - row: release-by-tag
+    op: retire
+    base: 0
+    notes: replaced by release-before-next-train
+    why: 'the operator rejected tag-only releases: main would state an older version'
+  - row: final-gates-by-environment
+    op: reword
+    base: 0
+    acceptance: 'A repo lists its environments and which of them must pass their gates
+      before a final release; a gate of any other environment is walked on the final
+      and holds only the feature''s close-out. fr assumes no environment name: it asks
+      for the list, refuses a spec that names an unlisted environment, and until the
+      list exists every gate holds the final.'
+    why: no default environment; fr asks (operator, 2026-12-07)
+  - row: queue-continuous
+    op: reword
+    base: 2
+    acceptance: The merge queue admits any ready code PR at any time, with one admission
+      rule and no wave, phase or hold; a batch is dispatched as soon as a session slot
+      is free, without waiting for the wave before it; and after the cut-over the batch
+      engine refuses a repo that keeps artifacts on its product branch.
+    why: 'spec review s3: dispatch ahead of the wave is part of R28'
+  - row: queue-continuous-live
+    op: reword
+    base: 0
+    acceptance: On the migrated super-fr a batch is dispatched, landed and closed out
+      with no hold and no bookkeeping pull request, and the release workflow tags the
+      release commit the train carried without running a suite.
+    why: 'spec review s19: no release run exists'
+  - row: queue-one-runner
+    op: reword
+    base: 0
+    acceptance: 'Two queue runners on different hosts never both drive one repo: the
+      second is refused with the holder''s name, and a runner that resumes after losing
+      its lease writes no state and lands nothing once it has read the lease again.'
+    why: 'spec review s13: state what the lease can guarantee'
+  - row: final-not-starved
+    op: retire
+    base: 0
+    notes: replaced by queue-trains
+    why: 'spec review s19: the id names a rejected design'
+  - row: release-before-next-train
+    op: retire
+    base: 0
+    notes: replaced by release-in-train
+    why: 'spec review s19: the id names a rejected design'
+  - row: release-without-hold
+    op: reword
+    base: 2
+    acceptance: 'At most one release is cut per landed train, by one rule: a final when
+      no gate that holds a final waits and a change note is pending or the newest release
+      is a candidate; a candidate when such a gate waits and something installable changed;
+      otherwise none. No hold ref exists. A gated change lands only when the changes
+      still waiting on a gate are of its own wave, and says what it waits on.'
+    why: 'spec review 2 (s39): the folded text was older than R35a'
+  - row: org-rollout-live
+    op: reword
+    base: 0
+    acceptance: Every fr-enabled repo of the operator's orgs that was selected ends
+      with fr's artifacts off its product branch and the configuration rule enforced,
+      and with the configuration app where the operator chose it.
+    why: 'spec review 2 (s36): the configuration app is optional'
+  - row: devops-post-owed
+    op: retire
+    base: 0
+    notes: replaced by ops-post-owed (same text and origins)
+    why: renamed to ops-post-owed
+  - row: queue-forge-port
+    op: retire
+    base: 0
+    notes: moved to derio-net/super-fr#1939 with the requirements it cited (decision
+      d-four-plans)
+    why: the GitLab port left this spec
+  - row: queue-gitlab-live
+    op: retire
+    base: 0
+    notes: moved to derio-net/super-fr#1939 with the requirements it cited (decision
+      d-four-plans)
+    why: the GitLab port left this spec
+  - row: driver-imports-landed-state
+    op: retire
+    base: 0
+    notes: retired by spec 2026-12-03-metadata-off-product-branch R16; a scope's state
+      lives on its fr-triage branch alone
+    why: 'R16: the driver no longer exports state into the repo or imports a landing
+      back, so this capability is gone'
+  - row: drive-exports-finished-wave
+    op: retire
+    base: 0
+    notes: retired by spec 2026-12-03-metadata-off-product-branch R16; a scope's state
+      lives on its fr-triage branch alone
+    why: 'R16: the driver no longer exports state into the repo or imports a landing
+      back, so this capability is gone'
+  - row: export-drift-driver-need
+    op: retire
+    base: 0
+    notes: retired by spec 2026-12-03-metadata-off-product-branch R16; a scope's state
+      lives on its fr-triage branch alone
+    why: 'R16: the driver no longer exports state into the repo or imports a landing
+      back, so this capability is gone'
+  - row: state-export-guards-destination
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_an_export_into_a_public_repo_with_a_private_key_is_refused_before_any_write
+    why: 'R16: the driver''s export test is deleted; the manual export guard keeps its
+      own test'
+  - row: wave-queue-one-path
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_a_green_recorded_export_pr_is_merged_at_its_recorded_head_and_recorded
+    why: 'R16: the export PR is no longer a queue entry the driver opens'
+  - row: triage-archive-pr-conflict-handed
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_conflicting_export_pr_goes_straight_to_needs_you_with_stop_key_export_repo
+    why: 'R16: no export PR exists to conflict'
+  - row: triage-archive-pr-conflict-handed
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_an_export_pr_merged_or_closed_by_hand_clears_its_conflict_stop
+    why: 'R16: no export PR exists to conflict'
+  - row: triage-archive-pr-conflict-handed
+    op: drop-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_triage_board_views.py#test_an_export_conflict_need_holds_only_while_its_pr_is_open_at_the_stop_head
+    why: 'R16: no export PR exists to conflict'
+  - row: triage-archive-pr-conflict-handed
+    op: reword
+    base: 5
+    acceptance: 'A conflicting archive PR is never merge-attempted: it is handed to
+      its batch''s close-out session, then listed under Needs you now as an archive
+      conflict with a recorded stop.'
+    why: 'R16: the driver opens no export PR, so the export clause is gone'
+  - row: triage-driver-in-fr-triage
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_driver_layering.py#test_the_wave_driver_composes_the_seven_mixins_in_order
+    why: the test is renamed when the export mixin left
+  - row: triage-driver-in-fr-triage
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_driver_layering.py#test_the_wave_driver_composes_the_mixins_in_order
+    why: the renamed test
+  - row: placement-merged-status
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_placement_merged.py#test_a_merged_features_later_amendment_is_pending_on_its_branch
+    why: R6 phase renamed the test
+  - row: placement-merged-status
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_placement_merged.py#test_a_merged_features_frozen_root_edited_after_its_merge_counts_nowhere
+    why: the renamed test
+  - row: triage-export-removed
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_triage_no_export_pr.py#test_the_pure_pass_has_no_export_action_kind
+    why: a source regex, not behaviour; re-pointed to the behavioural test
+  - row: triage-export-removed
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive.py#test_a_finished_wave_plans_no_export_action_and_no_export_entry
+    why: 'behavioural pin: a finished wave plans nothing for export'
+  - row: gate-stages-quiet-stealth
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_ops_gate_quiet.py#test_another_writer_still_refuses_under_quiet
+    why: 'the archive sweep is a no-op under quiet now (R24): the CI job runs it on
+      every repo, a refusal failed it'
+  - row: gate-stages-quiet-stealth
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_ops_gate_quiet.py#test_the_archive_sweep_is_a_no_op_under_quiet
+    why: the replacement of the refusal test, which named the old behaviour

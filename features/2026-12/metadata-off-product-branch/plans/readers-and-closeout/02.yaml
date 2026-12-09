@@ -1,0 +1,98 @@
+schema_version: 2
+phase:
+  number: 2
+  title: 'The wave driver reads quiet runs: ledger, cursor, overlap, drift, anchor,
+    release rows (R4)'
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - driver-reads-quiet-runs
+  tier: standard
+  files:
+  - packages/fr/src/fr/triage/ledger.py
+  - packages/fr/src/fr/triage/cursor.py
+  - packages/fr/src/fr/triage/plan_overlap.py
+  - packages/fr/src/fr/triage/drift.py
+  - packages/fr/src/fr/triage/collect.py
+  - packages/fr/src/fr/triage/wave_driver_*.py
+  - packages/fr/src/fr/triage/gitseam.py
+  - packages/fr/src/fr/commands/release_cmd.py
+  - packages/fr/src/fr/commands/triage_drive_loose.py
+  - packages/fr/src/fr/release_status.py
+  - tests/unit/test_triage_*.py
+  - tests/unit/test_release_status.py
+  - tests/unit/test_tripwire_artifact_paths.py
+  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
+  estimate_lines: 800
+tasks:
+- number: 1
+  title: The ledger finds a batch's run and rows on the fr branch
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: in a new tests/unit/test_triage_ledger_quiet.py, with the `Product` and `quiet` fixtures: feature `a` on `feat/a` holds a run cursor naming that branch, its spec with a Test Plan and a `gate: tester` line, a plan and an acceptance fragment with one gated row; the product's `main` holds none of them. Assert `ledger.gated_rows_at(checkout, "origin/main", "feat/a")` returns that row with the run gate `tester` (today: `NO_RUN`); `ledger.closeout_read(checkout, "origin/main", "feat/a", repo)` names the run (today: `CloseoutRead(None)`); with `blockers=True` the spec and plan journals are read. Add `test_a_branch_no_run_names_reads_no_run_only_when_the_fr_branch_was_read` (a readable `origin/fr` with no cursor for the branch gives `NO_RUN`) and `test_an_unreadable_fr_branch_is_a_triage_error_never_no_run` (ref deleted: `TriageError` naming the placement and the ref). Run: FAIL.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: in packages/fr/src/fr/triage/ledger.py, `read_cursors`, `_run_text`, `gated_rows_at`, `_plan_paths`, `_journal_paths` and `closeout_read` take the artifacts from `fr.artifacts.view.view_for(<the checkout's path>)`: a branch's cursors are `view.files("run", branch=...)` plus `"run-archived"`, and `read_cursors` is `view.every("run")` plus `"run-archived"`; the tree the exit is computed on is `view.snapshot(...)` for the artifact paths and the existing `checkout.snapshot_paths` for the configuration paths (`EXIT_INPUTS` without the fragment directory), into one directory. Under `repo` the view must read the ref the caller passed: pass `commit=<sha of ref>`. Map `ViewUnreachable` to `TriageError`. Keep `Cursors` and every signature. Run the new file and `uv run pytest tests/unit/test_triage_exit_gates_drive.py tests/unit/test_triage_pr_gates.py tests/unit/test_triage_gate_blockers.py tests/unit/test_triage_batch_closeout.py tests/unit/test_gate_instances_ledger.py -q --no-cov`: green. A test that pinned the old directory listing through a fake `Checkout` is updated to the view's git calls, never deleted.
+- number: 2
+  title: An open PR's cursor, plan overlap, version drift and the intent anchor, by
+    head branch
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: add to the same file one test per reader, each on the quiet fixture, and run each to see today's wrong answer first: `cursor.read_cursor(checkout, pr)` for a PR whose head branch is `feat/a` gives the cursor's position (today `CursorAnswer(None, "read")`, shown as `no-cursor`); `plan_overlap.read_plan_paths(source, "feat/a")` gives the union of the plan's `files:` (today `Unread("no run cursor")`); the drift check in wave_driver_execute.py (the block that calls `drift.cursor_paths(pr.files)`) finds the run's `fr_version` for a PR whose diff holds no cursor (today: skipped silently); `collect._anchor_pr` anchors the PR on its spec (today `anchor_reason="no matching intent file"`); `wave_driver_items._cursors(root)` returns the feature's cursor for the close-out's run lookup (today `[]`).
+  - id: P2.T2.S2
+    text: |-
+      GREEN: route each through the view by the PR's `head_ref` (for a batch, `recorded_branch(batch)`): `read_cursor` reads `view.files("run", branch=pr.head_ref)` and still calls `checkout.reach_failure(pr.head_oid, pr.head_ref)` for the product head; `read_plan_paths` reads the cursor and the plan's phase files from the view; add `drift.cursor_for(view, branch) -> tuple[str | None, str | None] | None` and call it where `cursor_paths(pr.files)` is called, then delete the diff-based path once its tests pass through the view; `_anchor_file` falls back to the head branch's spec, spec journal, plan `_meta.yaml` and debug journal from the view when the diff names none; `_cursors` reads `view.every("run")`. Under `repo` no answer may change: run `uv run pytest tests/unit/test_triage_cursor_read.py tests/unit/test_triage_exit_gates_facts.py tests/unit/test_triage_plan_overlap.py tests/unit/test_triage_drift.py tests/unit/test_triage_open_prs.py -q --no-cov` green. `collect._anchor_pr` has only a `Forge` and no clone (triage/collect.py:409): give `collect` a clone lookup, as it already takes `cursor_at` (collect.py:777); with no clone the anchor is unread, and the path is still built by the view, never in collect.py (R2). Under `repo` an open PR's read stays at `pr.head_oid` (pass `commit=`). The converted functions take the view as a defaulted parameter, so `FakeCheckout` and `FakeSource` of tests/unit/test_triage_cursor_read.py and test_triage_plan_overlap.py keep working; no existing test is deleted.
+- number: 3
+  title: The release's owed rows say unread, never no row
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      RED: in tests/unit/test_release_status.py add `test_under_quiet_the_owed_rows_reader_reads_the_fr_branch` (a gated, unwalked row of a merged quiet feature is reported as owed for its gate) and `test_an_unreadable_fr_branch_reads_unknown` (`read("feat/a") is None`, which `release_status` already treats as an unknown gate state). Keep `test_the_real_owed_rows_reader_reads_no_run_as_no_row` for `repo`. Run: the two new ones FAIL. Once task 1 maps `ViewUnreachable` to `TriageError`, these two tests may pass already (`owed_rows_reader`, commands/release_cmd.py:93; `triage_drive_loose._read`, :53): then they are pins and the GREEN is empty; say so in the step note.
+  - id: P2.T3.S2
+    text: |-
+      GREEN: `release_cmd.owed_rows_reader` calls `gated_rows_at`, so it needs only this: a `TriageError` from an unreachable view returns `None` there, and in `commands/triage_drive_loose.py::_read` it is reported once per repo. Run both test files green.
+  - id: P2.T3.S3
+    text: |-
+      REFACTOR: remove from `PENDING_READERS` every triage module this phase converted (the tripwire fails for an entry that is clean but still listed). The archive readers `batch_drive.is_archived`, `archive_allowed`, `attributed` and `gitseam.Worktree.archive_moves` stay listed for phase 5. Set the row: `uv run fr acceptance set-status --id driver-reads-quiet-runs --status ci --notes "<why>" --level unit=derio-net/super-fr:tests/unit/test_triage_ledger_quiet.py#<test>` (or the step record's `acceptance:` entry). Scenario: create `tests/scenarios/quiet-readers.sh` (source `_common.sh` and `_placement_walk.sh`, as tests/scenarios/placement-merged-status.sh does) and add its test to tests/integration/test_scenarios.py with a section that, with the installed candidate `fr` on a quiet fixture repo, shows `fr triage drive pass` and `fr release status` reading a merged feature's gated row from the fr branch, and refusing when `origin/fr` is not fetched; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_readers -q --no-cov`. Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`), then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit `fix(triage): the driver reads a quiet repo's runs from the fr branch`. The scenario helper `_placement_walk.sh` is sourced by `placement-quiet.sh`: follow that script. Run `uv run fr docs check` and update or re-stamp each page it names.
+state:
+  steps:
+    P2.T1.S1:
+      state: x
+      ticked_at: '2026-12-07T23:09:37+00:00'
+      note: null
+    P2.T1.S2:
+      state: x
+      ticked_at: '2026-12-07T23:09:37+00:00'
+      note: null
+    P2.T2.S1:
+      state: x
+      ticked_at: '2026-12-07T23:09:37+00:00'
+      note: null
+    P2.T2.S2:
+      state: x
+      ticked_at: '2026-12-07T23:09:37+00:00'
+      note: null
+    P2.T3.S1:
+      state: x
+      ticked_at: '2026-12-07T23:09:37+00:00'
+      note: null
+    P2.T3.S2:
+      state: x
+      ticked_at: '2026-12-07T23:09:37+00:00'
+      note: null
+    P2.T3.S3:
+      state: x
+      ticked_at: '2026-12-07T23:09:37+00:00'
+      note: null
+  completion:
+    at: '2026-12-07T23:09:37+00:00'
+    note: null
+    observed_prs: []

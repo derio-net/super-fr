@@ -1,0 +1,151 @@
+schema_version: 2
+phase:
+  number: 7
+  title: Three quiet defects, paths in prose, fr spec show, and CI with no worktree
+    (R13-R15, R19, R20, R24)
+  tag: agentic
+  depends_on:
+  - 1
+  - 2
+  - 6
+  tracking_issue: null
+  acceptance:
+  - placement-defects-fixed
+  - spec-found-by-slug
+  - ci-reads-fr-branches
+  tier: standard
+  files:
+  - packages/fr/src/fr/placement/stealth.py
+  - packages/fr/src/fr/placement/quiet.py
+  - packages/fr/src/fr/placement/move.py
+  - packages/fr/src/fr/ops/placement.py
+  - packages/fr/src/fr/ops/gate.py
+  - packages/fr/src/fr/commands/ops_gate_cmd.py
+  - packages/fr/src/fr/commands/spec_cmd.py
+  - packages/fr/src/fr/render.py
+  - packages/fr/src/fr/artifacts/*.py
+  - packages/fr/src/fr/config/space.py
+  - packages/fr/src/fr/commands/*.py
+  - packages/fr/src/fr/agents/*
+  - plugins/super-fr/agents/fr-spec-reviewer.md
+  - plugins/super-fr/skills/fr-progress/SKILL.md
+  - plugins/super-fr/skills/fr-acceptance/SKILL.md
+  - plugins/super-fr-dispatch/skills/fr-dispatch/SKILL.md
+  - .opencode/**
+  - .hermes/**
+  - .claude/agents/*.md
+  - tests/unit/test_placement_*.py
+  - tests/unit/test_ops_gate*.py
+  - tests/unit/test_spec_*.py
+  - tests/unit/test_ci_quiet_reads.py
+  - tests/unit/test_tripwire_*.py
+  - docs/acceptance/features/2026-12-03-metadata-off-product-branch.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - docs/reference/*.md
+  - README.md
+  - AGENTS.md
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
+  estimate_lines: 900
+tasks:
+- number: 1
+  title: 'An archived stealth run is found (R13, #1882)'
+  steps:
+  - id: P7.T1.S1
+    text: |-
+      RED: tests/unit/test_placement_stealth_resume.py: with the run's `.stealth.json` and its cursor below `<target>/features/<fid>/docs/superpowers/implemented/runs/` in the tracking clone, `stealth.find_run(root, ref, run_id)` returns the file (today: `holds no run ... nothing to resume`), and `ops.placement.locate_run` names the right feature for it (today `_stealth` takes `path.parents[len(RUNS_REL.parts)]`, which is one level off below `implemented/runs`). A run present both live and archived is refused as two. Run: FAIL. tests/unit/test_placement_stealth_resume.py exists: add to it.
+  - id: P7.T1.S2
+    text: |-
+      GREEN: glob `KIND_DIRS['run']` and `KIND_DIRS['run-archived']` in `find_run`, and derive the feature in `_stealth` from the path relative to `features/` (its first segment), not by counting parents. Run the file and `uv run pytest tests/unit/test_ops_gate_quiet.py -q --no-cov` green.
+- number: 2
+  title: 'A gate stage that died after its push recovers (R14, #1881)'
+  steps:
+  - id: P7.T2.S1
+    text: |-
+      RED: tests/unit/test_ops_gate.py: give `FakeTree` a remote head (`remote_head(branch) -> str | None`, set by `push`), and simulate the death by making `HostGateState.set_pushed` raise once after `push` succeeded. On the next run: when the remote head equals the local head, `Gate.publish` records it with `set_pushed` and pushes nothing (today stage 3 fails with `origin already has <branch> and fr never pushed it; refusing`, and a later stage fails on a stale lease); when the remote head equals the local head's parent chain up to the commit this run added, the push uses the remote head as its lease; any other remote head is refused as today. Add the real-git test of the new `remote_head` in commands/ops_gate_cmd.py (`git ls-remote origin refs/heads/<branch>`). Run: FAIL. The refusal `origin already has <branch> and fr never pushed it` is raised by the real tree's `push` (commands/ops_gate_cmd.py:156), not by `Gate.publish`, and `FakeTree.push` never raises it: show today's failure with the real-git test only. GREEN passes the remote head as the lease, so the `lease is None` branch is not reached.
+  - id: P7.T2.S2
+    text: |-
+      GREEN: in `Gate.publish` (ops/gate.py), read the remote head once before the push and implement the three cases; keep the early return for quiet and stealth. Run the file and tests/unit/test_ops_gate_instances.py green.
+- number: 3
+  title: fr recognises its own fr branch by structure (R15)
+  steps:
+  - id: P7.T3.S1
+    text: |-
+      RED: tests/unit/test_placement_foreign_fr_branch.py: an `origin/fr` that is an orphan beside the product and whose tree holds only `features/**` and `ledger/**`, with no root `settings.yaml` (a quiet repo created after 9.2: build it with `push_config_branch` plus an fr branch made by a feature write), is accepted by `move._refuse_foreign_fr_branch`, and a move from `repo` to quiet goes on (today: refused as `not an fr switch branch`). An `origin/fr` that shares history with a product ref, or holds any other top-level path, is still refused, and the message names the path or the shared history. The single-commit branch of before 9.2, holding only a `settings.yaml` that names a placement, is still accepted. Run: FAIL. tests/unit/test_placement_foreign_fr_branch.py exists: add to it.
+  - id: P7.T3.S2
+    text: |-
+      GREEN: replace `quiet.is_switch_branch` with `quiet.fr_branch_problem(root) -> str | None`: the tree check at the ref (top-level names within `features`, `ledger`, `settings.yaml`) and the no-shared-history test `refuse_foreign_config` already uses (`rev-list --count <sha> --not <product refs>`). Update its one caller. Run the file green.
+- number: 4
+  title: Skills and briefs name the resolved path; fr spec show finds a spec by slug
+    (R19, R20)
+  steps:
+  - id: P7.T4.S1
+    text: |-
+      RED: (a) a prose test beside tests/unit/test_tripwire_skill_tool_neutrality.py that fails a line of plugins/super-fr/agents/fr-spec-reviewer.md, plugins/super-fr/skills/fr-progress/SKILL.md, plugins/super-fr/skills/fr-acceptance/SKILL.md or plugins/super-fr-dispatch/skills/fr-dispatch/SKILL.md that names `docs/superpowers/`, `docs/acceptance/` or `docs/fr/` as a place to read or write, outside the shared paragraph that starts `Where the files go (quiet and stealth)`; it fails today on 16 lines. (b) tests/unit/test_spec_show.py: `fr spec show <slug>` prints the spec's absolute path and its forge URL for a live spec and for an archived one, under `repo`, under quiet (the URL at `origin/fr`'s sha below `features/<fid>/`) and under stealth (the tracking repo's URL); an unknown slug exits 2 naming the placement and the ref it read; a slug two features hold is refused naming both. (c) a test that no page `.fr/docs.yaml` names, no file in `.claude/rules/` or `plugins/super-fr/rules/`, and not AGENTS.md, cites a spec by path (`docs/superpowers/specs/...` or `.../implemented/specs/...`): 14 lines fail today. Run: FAIL. The line counts given here are approximate: assert on the pattern, not on a number. R19 covers briefs too: one more test builds the phase brief, the batch dispatch brief and `fr pickup`'s output on the quiet fixture and finds no `docs/superpowers/` literal in them.
+  - id: P7.T4.S2
+    text: |-
+      GREEN: (a) rewrite those lines to the names `fr settings paths --shell` prints (`$FR_SPECS_DIR`, `$FR_PLANS_DIR`, `$FR_ACCEPTANCE_FRAGMENTS_DIR`, ...) or to an fr command that resolves the path (`fr spec show`, `fr archive --branch`). Regenerate the mirrors: `scripts/sync-opencode.py`, `scripts/sync-hermes.py`, `scripts/sync-agents-data.py`. The agent edit moves the `agents` kind: bump its `current_version` in artifacts/registry.py, update `fr.agents.CANONICAL_SHA256` and `PINNED_AT_VERSION`, register `agents_kind.rerender_migration` for the hop, run `uv run fr migrate artifacts --yes` and commit what it writes (AGENTS.md lists these steps). (b) add `show` to commands/spec_cmd.py over the view's `spec` and `spec-archived` kinds for every feature, with the URL from phase 6's `blob_url`; replace the fixed `blob/main` in `render.spec_url` with the same helper. (c) rewrite the 14 citations to slugs, and add one sentence to a docs page that `fr spec show <slug>` prints the path. Run the three tests, `scripts/sync-readme.py`, and the mirror tripwires (`uv run pytest tests/unit/test_tripwire_opencode_skills_sync.py tests/unit/test_tripwire_opencode_instructions_sync.py tests/unit/test_opencode_agent_mirror.py tests/unit/test_tripwire_hermes_skills_sync.py tests/unit/test_tripwire_agents_data.py tests/unit/test_tripwire_readme_sync.py -q --no-cov`) green.
+- number: 5
+  title: CI's fr commands read a quiet repo from fetched refs on a detached checkout
+    (R24)
+  steps:
+  - id: P7.T5.S1
+    text: |-
+      RED: tests/unit/test_ci_quiet_reads.py: build a quiet repo, clone it fresh with full history, check out a detached commit (as the forge's checkout action does for a pull request), set `HOME` to an empty directory and `CI=true`, and run through CliRunner each command CI runs: `fr validate artifacts`, `fr validate artifacts --allow-migratable`, `fr acceptance check`, `fr acceptance summary`, `fr acceptance report --link-mode github --ref <sha>`, `fr acceptance pages-check`, `fr docs check`, `fr release status --from-json <facts> --json` and `fr debt --json --offline`. Each gives the same answer as in a workspace of the same repo; afterwards no directory exists below `$HOME/.cache/fr/worktrees` and `git worktree list` shows one entry. Today `quiet_space` raises `has a detached HEAD and no workspace marker`, or creates the `fr` worktree. Second test: with `origin/fr` (then `origin/fr-config`) not fetched, each command exits 2 naming the ref and `git fetch origin fr` (or `fr-config`). Run: FAIL. CI also runs `fr debt issue --yes` and `fr debt archive-pr --yes` (.github/workflows/acceptance-report.yml:93 and :98): add `fr debt issue` (without `--yes`) to the list, and a test that `fr debt archive-pr` is a no-op under quiet (R8).
+  - id: P7.T5.S2
+    text: |-
+      GREEN: add `read_space(repo_root)` to packages/fr/src/fr/artifacts/paths.py: it never creates a worktree, and when the placement is quiet or stealth and the worktree is absent or HEAD is detached, it serves reads from the view, materialised into a temporary directory for readers that need files (the registry's `iter_paths_of`, the fold, the docs and settings readers). Use it in the commands listed. Configuration reads on a runner go through `ConfigSpace.at_default`, never `.file()`. A command that writes (`fr migrate artifacts` in the CI context) keeps today's rule and is not in the list. Run the file, then `uv run pytest tests/unit/test_validate_artifacts.py tests/unit/test_config_space.py tests/unit/test_tripwire_config_space.py -q --no-cov` green.
+  - id: P7.T5.S3
+    text: |-
+      REFACTOR and close: `PENDING_READERS` now holds only modules a later plan converts (dispatch reachability, R42; the scripts of R25-R27): write the remaining list in the phase note. Docs: the isolation explainer's CI paragraph and the generated command tree (`scripts/sync-readme.py`). Set the rows `placement-defects-fixed` and `spec-found-by-slug` to `ci`; `ci-reads-fr-branches` gains its unit level with `--status unwired` and a note that R25-R27 land with the cutover plan. Scenario: extend `tests/scenarios/quiet-readers.sh` with a section that, with the installed candidate `fr` on a quiet fixture repo, shows `fr spec show <slug>` printing the path and URL, and `fr acceptance check` and `fr validate artifacts` answering on a detached checkout with no worktree created; run it with `uv run pytest -m "" tests/integration/test_scenarios.py -k quiet_readers -q --no-cov`. Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src`), then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit. `archive.py` and `isolation/local.py` also remain in `PENDING_READERS` (see phase 1).
+state:
+  steps:
+    P7.T1.S1:
+      state: x
+      ticked_at: '2026-12-08T15:13:04+00:00'
+      note: null
+    P7.T1.S2:
+      state: x
+      ticked_at: '2026-12-08T15:13:04+00:00'
+      note: null
+    P7.T2.S1:
+      state: x
+      ticked_at: '2026-12-08T15:13:04+00:00'
+      note: null
+    P7.T2.S2:
+      state: x
+      ticked_at: '2026-12-08T15:13:04+00:00'
+      note: null
+    P7.T3.S1:
+      state: x
+      ticked_at: '2026-12-08T15:13:04+00:00'
+      note: null
+    P7.T3.S2:
+      state: x
+      ticked_at: '2026-12-08T15:13:04+00:00'
+      note: null
+    P7.T4.S1:
+      state: x
+      ticked_at: '2026-12-08T15:13:04+00:00'
+      note: null
+    P7.T4.S2:
+      state: x
+      ticked_at: '2026-12-08T15:13:04+00:00'
+      note: null
+    P7.T5.S1:
+      state: x
+      ticked_at: '2026-12-08T15:13:04+00:00'
+      note: null
+    P7.T5.S2:
+      state: x
+      ticked_at: '2026-12-08T15:13:04+00:00'
+      note: null
+    P7.T5.S3:
+      state: x
+      ticked_at: '2026-12-08T15:13:04+00:00'
+      note: null
+  completion:
+    at: '2026-12-08T15:13:04+00:00'
+    note: null
+    observed_prs: []
