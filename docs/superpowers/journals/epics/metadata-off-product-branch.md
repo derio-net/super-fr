@@ -95,3 +95,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d19 · decision · a committed script moves the fr-enabled repos of orgs named at run time, run as an op
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-org-rollout-script, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d20 created=2026-12-09T09:19:10+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-driver-off-host-deferred -->
+### d20 · decision · a driver that needs no operator host is its own issue, derio-net/super-fr#1937
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-driver-off-host-deferred, when the spec was split into this epic.
