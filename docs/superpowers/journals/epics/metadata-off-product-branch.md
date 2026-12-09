@@ -50,3 +50,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d10 · decision · quiet needs no app; one app per org when used; installing it is a deliberate act; the release app stays separate
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-app-is-optional, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d11 created=2026-12-09T09:18:49+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-gates-before-merge-deferred -->
+### d11 · decision · walking post-merge gates before the merge on a pre-release is deferred
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-gates-before-merge-deferred, when the spec was split into this epic.
