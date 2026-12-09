@@ -299,17 +299,6 @@ rows:
       land with the cutover plan, and the scenario quiet-readers.sh walks the R24 part
       on the installed candidate with the gate live'
     scenario: tests/scenarios/quiet-readers.sh
-  - id: queue-entry-states
-    capability: merge queue
-    acceptance: Every PR the queue knows shows one state saying why it is or is not
-      moving; a red or conflicting PR is handed back to its session and raised to the
-      operator.
-    origin:
-    - spec:2026-12-03-metadata-off-product-branch#R31
-    - spec:2026-12-03-metadata-off-product-branch#R32
-    levels: {}
-    status: not-implemented
-    notes: ''
   - id: approval-at-labelled-head
     capability: merge queue
     acceptance: An approval counts for the commit the approver labelled; a push after
