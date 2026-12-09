@@ -97,3 +97,18 @@ rows:
     levels: {}
     status: not-implemented
     notes: born with the spec
+  - id: queue-trains
+    capability: merge queue
+    acceptance: 'The queue lands in trains: the changes ready when no train is under
+      way are tested together and land in one push, later ones join the next train,
+      and fr never moves the default branch under its own train. A change that reaches
+      that branch outside the queue makes the train build again. Gated changes of other
+      waves wait on a list that costs no CI.'
+    origin:
+    - spec:2026-12-09-gates-and-queue#R35b
+    - spec:2026-12-09-gates-and-queue#R35d
+    - spec:2026-12-09-gates-and-queue#R36a
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
+    scenario: tests/scenarios/queue-trains.sh
