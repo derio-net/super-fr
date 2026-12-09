@@ -58,7 +58,11 @@ def test_a_relocation_under_repo_refuses_a_symlinked_old_path_parent(tmp_path: P
     git(root, "add", "-A")
     git(root, "commit", "-qm", "a linked docs dir")
     report = run_migrations(root, dry_run=False)
-    assert any("symlink" in f.error for f in report.failed if f.kind == "models-config")
+    # Since spec 2026-12-09-quiet-cutover R48 the whole-tree root rename runs first and
+    # refuses a symlinked old root itself; either refusal keeps the linked file untouched.
+    assert any(
+        "symlink" in f.error for f in report.failed if f.kind in {"artifact-root", "models-config"}
+    ), [(f.kind, f.error) for f in report.failed]
     assert victim.read_text() == "opencode:\n  hard: m\n"
     assert not (root / ".fr/models.yaml").exists()
 
