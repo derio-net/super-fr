@@ -33,7 +33,6 @@ EXEMPT_FOR_GOOD: dict[str, str] = {
     "tests/unit/test_run_cursor_fixtures.py": "sha-pinned captured cursors",
     "tests/unit/test_migration_matrix_fragments.py": "the retired matrix's frozen shape is "
     "written with the old root, whatever the constant says",
-    "scripts/codemod-artifact-root.py": "the codemod's own rules (deleted at the phase's end)",
 }
 EXEMPT_PREFIXES_FOR_GOOD: dict[str, str] = {
     "tests/fixtures/run_cursors/": "cursors captured and pinned by sha",
@@ -221,8 +220,6 @@ def test_every_copy_equals_the_constant() -> None:
 
 def test_the_exemptions_name_files_that_exist() -> None:
     for rel in EXEMPT_FOR_GOOD:
-        if rel == "scripts/codemod-artifact-root.py":
-            continue  # deleted at the phase's close
         assert (REPO_ROOT / rel).exists(), rel
     for rel in EXEMPT_UNTIL_PHASE_3:
         assert (REPO_ROOT / rel).exists(), rel
