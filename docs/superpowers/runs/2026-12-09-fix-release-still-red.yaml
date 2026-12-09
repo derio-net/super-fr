@@ -46,3 +46,4 @@ steps:
           model: claude-sonnet-5-5
           session: 8563496d-e3db-4b98-90b7-dd9463c21d0d
 fr_version: 9.1.0
+pr: https://github.com/derio-net/super-fr/pull/1967
