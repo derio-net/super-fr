@@ -116,3 +116,29 @@ amendments:
       D24, D31).
     why: 'Operator decision 2026-12-09: drop the reverse-move check; the move is one-way
       per D24/D31 and spec 2026-12-09-epics-off-repo R12'
+  - row: artifact-root-docs-fr
+    op: set-status
+    base: 2
+    status: ci
+    notes: root renamed to docs/fr by one command (phases 2-3); tripwires hold the code
+      and prose to the one spelling and the rehearsal scenario walks refuse, migrate,
+      valid on the candidate
+    why: root renamed to docs/fr by one command (phases 2-3); tripwires hold the code
+      and prose to the one spelling and the rehearsal scenario walks refuse, migrate,
+      valid on the candidate
+  - row: artifact-root-docs-fr
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_tripwire_artifact_root.py#test_no_prose_names_the_old_root
+    why: root renamed to docs/fr by one command (phases 2-3); tripwires hold the code
+      and prose to the one spelling and the rehearsal scenario walks refuse, migrate,
+      valid on the candidate
+  - row: artifact-root-docs-fr
+    op: add-level
+    base: 4
+    level: int
+    ref: super-fr:tests/integration/test_scenarios.py#test_cutover_rehearsal
+    why: root renamed to docs/fr by one command (phases 2-3); tripwires hold the code
+      and prose to the one spelling and the rehearsal scenario walks refuse, migrate,
+      valid on the candidate
