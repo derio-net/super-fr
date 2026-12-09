@@ -557,7 +557,8 @@ def names_placement(text: str) -> bool:
 def fr_branch_problem(root: Path) -> str | None:
     """Why `origin/fr` (as last fetched) is not fr's own branch, or None (spec
     2026-12-03-metadata-off-product-branch R15): fr's branch is an orphan beside the
-    product whose top-level names lie within `features`, `ledger` and `settings.yaml`,
+    product whose top-level names lie within `features`, `ledger`, `epics`, `README.md` and
+    `settings.yaml`,
     and a root `settings.yaml` there names a placement (the single-commit switch branch of
     before 9.2). None when `origin/fr` is absent: there is nothing to refuse."""
     from fr.settings.load import show_at_commit
@@ -569,7 +570,13 @@ def fr_branch_problem(root: Path) -> str | None:
     listed = _git(root, "ls-tree", "--name-only", "-z", sha)
     if listed.returncode != 0:
         return f"its tree cannot be read ({listed.stderr.strip()})"
-    allowed = {paths.FEATURES_DIR, paths.LEDGER_DIR, paths.LEGACY_SWITCH_SETTINGS}
+    allowed = {
+        paths.FEATURES_DIR,
+        paths.LEDGER_DIR,
+        paths.EPIC_ROOT_DIR,  # the shared epic root (spec 2026-12-09-epics-off-repo R2)
+        paths.README_FILE,  # the placement branch's README (R15)
+        paths.LEGACY_SWITCH_SETTINGS,
+    }
     names = [n for n in listed.stdout.split("\0") if n]
     if bad := sorted(n for n in names if n not in allowed):
         return f"its root holds {bad[0]!r}, which fr's branch never does"
