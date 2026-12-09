@@ -1,0 +1,22 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-09-gates-and-queue
+repo: derio-net/super-fr
+rows:
+  - id: queue-continuous
+    capability: merge queue
+    acceptance: The merge queue admits any ready code PR at any time, with one admission
+      rule and no wave, phase or hold, and the batch engine refuses a repo that keeps
+      artifacts on its product branch.
+    origin:
+    - spec:2026-12-09-gates-and-queue#R28
+    - spec:2026-12-09-gates-and-queue#R29
+    - spec:2026-12-09-gates-and-queue#R30
+    levels: {}
+    status: not-implemented
+    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
+    scenario: tests/scenarios/queue-trains.sh
