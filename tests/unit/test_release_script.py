@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.release_status import hold_verdict
 
 pytestmark = pytest.mark.own_artifacts
@@ -36,8 +37,8 @@ import version_surfaces as vs  # noqa: E402
 
 BASE = "4.23.0"
 BOT = "github-actions[bot]"
-PLAN_META = "docs/superpowers/plans/demo/_meta.yaml"
-ARCHIVED_META = "docs/superpowers/implemented/plans/old/_meta.yaml"
+PLAN_META = f"{ARTIFACT_ROOT}/plans/demo/_meta.yaml"
+ARCHIVED_META = f"{ARTIFACT_ROOT}/implemented/plans/old/_meta.yaml"
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -284,7 +285,7 @@ class World:
             installed = next(iter({s.value for s in vs.version_surfaces(repo)}))
             self.migrate_calls.append(installed)
             ceiling = f"<{int(installed.split('.')[0]) + 1}.0.0"
-            for meta in (repo / "docs/superpowers/plans").glob("*/_meta.yaml"):
+            for meta in (repo / f"{ARTIFACT_ROOT}/plans").glob("*/_meta.yaml"):
                 text = meta.read_text()
                 meta.write_text(re.sub(r"<\d+\.0\.0", ceiling, text))
             return self.migrate_failure
@@ -838,7 +839,7 @@ def test_a_failed_migration_refuses_the_release(
     world: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
     world.fragment("feat-x", "major", "a breaking change")
-    world.migrate_failure = "FAILED: docs/superpowers/plans/demo/_meta.yaml"
+    world.migrate_failure = f"FAILED: {ARTIFACT_ROOT}/plans/demo/_meta.yaml"
     before = world.origin_log("%H")
 
     assert world.run() == release.EXIT_REFUSED
@@ -979,7 +980,7 @@ def test_adding_or_deleting_a_live_plan_refuses(
 
     def smuggle(n: int) -> None:
         (world.clone / PLAN_META).unlink()
-        extra = world.clone / "docs/superpowers/plans/new/_meta.yaml"
+        extra = world.clone / f"{ARTIFACT_ROOT}/plans/new/_meta.yaml"
         extra.parent.mkdir(parents=True)
         extra.write_text("fr_version: '>=5.0.0,<6.0.0'\n")
 
@@ -1000,10 +1001,10 @@ def test_adding_or_deleting_a_live_plan_refuses(
 # so nothing released. A stamp-only rewrite of a LIVE artifact is as mechanical
 # as a widened plan ceiling, and the staged tree is still tested before the push.
 
-RUN_CURSOR = "docs/superpowers/runs/2026-10-06-feat-x.yaml"
-USAGE_FILE = "docs/superpowers/usage/2026-10-06-feat-x.yaml"
-DEBUG_JOURNAL = "docs/superpowers/journals/debug/2026-10-06-x.md"
-ARCHIVED_RUN = "docs/superpowers/implemented/runs/2026-09-01-old.yaml"
+RUN_CURSOR = f"{ARTIFACT_ROOT}/runs/2026-10-06-feat-x.yaml"
+USAGE_FILE = f"{ARTIFACT_ROOT}/usage/2026-10-06-feat-x.yaml"
+DEBUG_JOURNAL = f"{ARTIFACT_ROOT}/journals/debug/2026-10-06-x.md"
+ARCHIVED_RUN = f"{ARTIFACT_ROOT}/implemented/runs/2026-09-01-old.yaml"
 
 
 def _migrating(world: World, rewrite: Callable[[Path], None]) -> release.Commands:
@@ -1098,7 +1099,7 @@ def test_a_migration_beyond_a_live_stamp_refuses(
 
 
 FRAGMENT = "docs/acceptance/features/2026-11-04-repo-feature-settings.yaml"
-RECORD = "docs/superpowers/runs/2026-10-06-feat-x.records/deliver.yaml"
+RECORD = f"{ARTIFACT_ROOT}/runs/2026-10-06-feat-x.records/deliver.yaml"
 
 
 @pytest.mark.parametrize(
@@ -1144,7 +1145,7 @@ def test_more_live_stamp_moves_ride_the_release_commit(
         (USAGE_FILE, "run: x\ncaptures: []\n", "run: x\nschema_version: 2\ncaptures: []\n"),
         (RUN_CURSOR, "schema_version: 8\nrun: x\n", "run: x\nschema_version: 9\n"),
         (
-            "docs/superpowers/journals/implemented/old.md",
+            f"{ARTIFACT_ROOT}/journals/implemented/old.md",
             "<!-- fr:journal-schema=2 -->\n# x\n",
             "<!-- fr:journal-schema=3 -->\n# x\n",
         ),

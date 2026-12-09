@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from fr.acceptance.fold import load_effective
 from fr.acceptance.report import LinkBuilder, render
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -82,9 +83,9 @@ def test_local_sibling_root_layout(tmp_path: Path) -> None:
 def test_links_follow_archive_twin(tmp_path: Path) -> None:
     """Trap 1: a ref to the pre-archive path links to the implemented/ twin."""
     root = make_repo(tmp_path, row())
-    live = root / "docs" / "superpowers" / "specs" / "s.md"
-    live.rename(root / "docs" / "superpowers" / "implemented" / "specs" / "s.md")
-    url = _links(root, "github").url("own:docs/superpowers/specs/s.md")
+    live = root / ARTIFACT_ROOT / "specs" / "s.md"
+    live.rename(root / ARTIFACT_ROOT / "implemented" / "specs" / "s.md")
+    url = _links(root, "github").url(f"own:{ARTIFACT_ROOT}/specs/s.md")
     assert "/implemented/specs/s.md" in url
 
 
@@ -92,7 +93,7 @@ def test_twin_following_requires_git_for_siblings(tmp_path: Path) -> None:
     """Trap 4: no .git at the sibling → no twin probing, path used as-is."""
     root = make_repo(tmp_path, row())
     (tmp_path / "sib").mkdir()
-    url = _links(root, "github").url("sib:docs/superpowers/specs/gone.md")
+    url = _links(root, "github").url(f"sib:{ARTIFACT_ROOT}/specs/gone.md")
     assert "/specs/gone.md" in url
     assert "implemented" not in url
 
@@ -173,12 +174,12 @@ def test_probe_false_skips_archive_twin(tmp_path: Path) -> None:
     or not an archived twin exists (determinism for a committed report)."""
     root = make_repo(tmp_path, row())
     det = _links(root, "github", probe=False)
-    before = det.url("own:docs/superpowers/specs/s.md")
+    before = det.url(f"own:{ARTIFACT_ROOT}/specs/s.md")
     # Archive the spec — with probing this would flip the link to the twin.
-    (root / "docs" / "superpowers" / "specs" / "s.md").rename(
-        root / "docs" / "superpowers" / "implemented" / "specs" / "s.md"
+    (root / ARTIFACT_ROOT / "specs" / "s.md").rename(
+        root / ARTIFACT_ROOT / "implemented" / "specs" / "s.md"
     )
-    after = det.url("own:docs/superpowers/specs/s.md")
+    after = det.url(f"own:{ARTIFACT_ROOT}/specs/s.md")
     assert before == after
     assert "implemented" not in after
     assert after.endswith("/specs/s.md")

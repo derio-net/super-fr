@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts import MIGRATIONS, artifact_kind, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.record.model import parse_record
 
 from tests.unit.record_helpers import write_record
@@ -122,9 +123,7 @@ def test_a_migrated_v2_record_applies_through_the_record_engine(tmp_path: Path) 
     from tests.unit.record_support import RUN, commit_all, fr, started_run
 
     root = started_run(tmp_path)
-    record_path = (
-        root / "docs" / "superpowers" / "runs" / f"{RUN}.records" / "implement-phase__phase-1.yaml"
-    )
+    record_path = root / ARTIFACT_ROOT / "runs" / f"{RUN}.records" / "implement-phase__phase-1.yaml"
     v2_data = {
         "schema_version": 2,
         "run": RUN,

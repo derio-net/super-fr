@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import journal_path, parse_journal
 from fr.run.model import load_run_state
 from fr.run.telemetry import parse_timestamp
@@ -45,7 +46,7 @@ from tests.unit.transcript_sessions import (
 
 pytestmark = pytest.mark.own_artifacts
 
-SPEC = "docs/superpowers/specs/2026-09-26-x-design.md"
+SPEC = f"{ARTIFACT_ROOT}/specs/2026-09-26-x-design.md"
 SPEC_SLUG = "2026-09-26-x"
 SESSION = "s-rounds"
 PATHS = ["record", "flags"]
@@ -137,7 +138,7 @@ def _resolve_step(
             data["questions"] = questions
         if claim is not None:
             data["evidence"] = {"answered_by": claim}
-        rec = root / "docs" / "superpowers" / "runs" / f"{run_id}.records" / f"{step}.yaml"
+        rec = root / ARTIFACT_ROOT / "runs" / f"{run_id}.records" / f"{step}.yaml"
         rec.parent.mkdir(parents=True, exist_ok=True)
         rec.write_text(yaml.safe_dump(data, sort_keys=False))
         return lambda: fr(root, ["run", "resolve", run_id, "--step", step, "--record", str(rec)])
@@ -236,7 +237,7 @@ def _second_blocked_run(tmp_path: Path, root: Path) -> str:
     reachable after `record_round_two` on the brainstorm step (it declares no
     evidence and emits no PR), so a second run is how a real retry meets the
     entry an earlier resolve wrote."""
-    (root / "docs" / "superpowers" / "runs" / f"{RUN}.yaml").unlink()
+    (root / ARTIFACT_ROOT / "runs" / f"{RUN}.yaml").unlink()
     commit_all(root, "drop r1")
     start = ["run", "start", "fr-goal", "--branch", "feat/x", "--run-id", "r2"]
     assert fr(root, start).exit_code == 0
@@ -280,7 +281,7 @@ def test_a_retry_with_a_changed_reason_is_refused_naming_the_entry(
         root,
         _resolve_step(root, path, changed, run_id=run_id),
         "gate-question-rounds-brainstorm",
-        f"docs/superpowers/journals/specs/{SPEC_SLUG}.md",
+        f"{ARTIFACT_ROOT}/journals/specs/{SPEC_SLUG}.md",
         run_id=run_id,
     )
 

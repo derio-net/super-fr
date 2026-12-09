@@ -9,6 +9,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path, owed_body
 from fr.ops.evidence import record_op
 from fr.run.dod import DefinitionOfDone, DodError, definition_of_done
@@ -17,9 +18,9 @@ from fr.run.model import RunState, StepRecord
 from tests.unit.requirements_support import row, write_matrix
 
 FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-SPEC = "docs/superpowers/specs/2026-11-27-g-design.md"
+SPEC = f"{ARTIFACT_ROOT}/specs/2026-11-27-g-design.md"
 SPEC_SLUG = "2026-11-27-g"
-PLAN = "docs/superpowers/plans/p"
+PLAN = f"{ARTIFACT_ROOT}/plans/p"
 SECTION = """## Verification
 
 strategy: none
@@ -79,7 +80,7 @@ def _walk() -> dict:
 
 def _repo(tmp_path: Path, *, rd: dict | None = None, rt: dict | None = None) -> Path:
     root = tmp_path / "r"
-    (root / "docs/superpowers/specs").mkdir(parents=True)
+    (root / f"{ARTIFACT_ROOT}/specs").mkdir(parents=True)
     (root / SPEC).write_text(f"# G\n\n{SECTION}\n{TEST_PLAN}")
     write_matrix(
         root,

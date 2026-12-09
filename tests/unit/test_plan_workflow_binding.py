@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 from fr._yaml import dump_plan_yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.version_floor import CEILING_VERSION
 
 MINIMAL = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
@@ -57,10 +58,10 @@ def _plan_dir(tmp_path: Path, *, workflow: str | None = None) -> Path:
     # `.git`), so a marker directory is enough to give the plan a repo root
     # — which is where repo-authored shapes are searched.
     (tmp_path / ".git").mkdir(exist_ok=True)
-    plan_dir = tmp_path / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    plan_dir = tmp_path / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     plan_dir.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(MINIMAL, plan_dir)
-    specs = tmp_path / "docs" / "superpowers" / "specs"
+    specs = tmp_path / ARTIFACT_ROOT / "specs"
     specs.mkdir(parents=True, exist_ok=True)
     (specs / "fixture-spec-design.md").write_text("# stub spec\n")
     from tests.unit.skeleton_override import write_skeleton_override
@@ -71,7 +72,7 @@ def _plan_dir(tmp_path: Path, *, workflow: str | None = None) -> Path:
     meta: dict[str, object] = {
         "schema_version": 2,
         "plan": "2026-05-09-fixture-minimal",
-        "spec": "docs/superpowers/specs/fixture-spec-design.md",
+        "spec": f"{ARTIFACT_ROOT}/specs/fixture-spec-design.md",
         "target_repo": "derio-net/superpowers-for-vk",
         "created": "2026-05-09",
     }
@@ -297,8 +298,8 @@ def _cli_repo(tmp_path: Path) -> Path:
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@x"], check=True)
     subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
-    (repo / "docs" / "superpowers" / "specs").mkdir(parents=True)
-    (repo / "docs" / "superpowers" / "plans").mkdir()
+    (repo / ARTIFACT_ROOT / "specs").mkdir(parents=True)
+    (repo / ARTIFACT_ROOT / "plans").mkdir()
     return repo
 
 
@@ -314,9 +315,7 @@ def _create(repo: Path, monkeypatch: pytest.MonkeyPatch, *args: str):
 
 
 def _meta_text(repo: Path) -> str:
-    return (
-        repo / "docs" / "superpowers" / "plans" / "2026-08-27-shaped" / "_meta.yaml"
-    ).read_text()
+    return (repo / ARTIFACT_ROOT / "plans" / "2026-08-27-shaped" / "_meta.yaml").read_text()
 
 
 def test_plan_create_without_the_flag_writes_no_workflow_key(
@@ -350,7 +349,7 @@ def test_plan_create_with_the_flag_writes_the_key_and_floors_fr_version(
     text = _meta_text(repo)
     assert "workflow: fr-goal-phase-dispatch" in text
     assert "fr_version: '>=4.0.0" in text
-    plan = parse(repo / "docs" / "superpowers" / "plans" / "2026-08-27-shaped")
+    plan = parse(repo / ARTIFACT_ROOT / "plans" / "2026-08-27-shaped")
     assert plan.meta.workflow == "fr-goal-phase-dispatch"
 
 
@@ -373,7 +372,7 @@ def test_plan_create_refuses_a_workflow_plan_whose_fr_version_admits_older_fr(
 
     assert result.exit_code == 2, result.output
     assert "4.0.0" in result.output
-    assert not (repo / "docs" / "superpowers" / "plans" / "2026-08-27-shaped").exists()
+    assert not (repo / ARTIFACT_ROOT / "plans" / "2026-08-27-shaped").exists()
 
 
 def test_plan_create_accepts_an_explicit_constraint_that_already_floors_at_4(

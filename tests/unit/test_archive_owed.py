@@ -6,6 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import (
     JournalEntry,
     append_journal_entry,
@@ -79,7 +80,7 @@ def _spec_text(test_plan: str = TEST_PLAN) -> str:
     return (
         f"# Widget\n{test_plan}\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n|---|---|---|---|\n"
-        f"| {PLAN} | acme/widgets | `docs/superpowers/plans/{PLAN}` | — |\n"
+        f"| {PLAN} | acme/widgets | `{ARTIFACT_ROOT}/plans/{PLAN}` | — |\n"
     )
 
 
@@ -107,7 +108,7 @@ def _outcome(n: int, kind: str = "discovery") -> JournalEntry:
 def _plan_repo(tmp_path: Path, *, outcomes: list[JournalEntry], test_plan: str = TEST_PLAN):
     repo = _repo(tmp_path)
     _add_plan(repo, PLAN, ticked=True, spec_name=SPEC_NAME)
-    (repo / "docs/superpowers/specs" / SPEC_NAME).write_text(_spec_text(test_plan))
+    (repo / f"{ARTIFACT_ROOT}/specs" / SPEC_NAME).write_text(_spec_text(test_plan))
     (repo / "docs/acceptance").mkdir(parents=True)
     write_matrix_fragments(repo, MATRIX)
     path = journal_path(repo, "spec", SPEC_SLUG)
@@ -119,7 +120,7 @@ def _plan_repo(tmp_path: Path, *, outcomes: list[JournalEntry], test_plan: str =
 
 
 def _archive(monkeypatch, repo: Path, gh: FakeGhClient, *flags: str):  # noqa: ANN001, ANN202
-    return _invoke(monkeypatch, repo, gh, ["archive", f"docs/superpowers/plans/{PLAN}", *flags])
+    return _invoke(monkeypatch, repo, gh, ["archive", f"{ARTIFACT_ROOT}/plans/{PLAN}", *flags])
 
 
 # --- R19: the hold, plan-dir mode -----------------------------------------
@@ -131,9 +132,9 @@ def test_plan_dir_archive_holds_a_step_with_no_outcome_and_names_its_command(
     repo = _plan_repo(tmp_path, outcomes=[_outcome(1)])
     result = _archive(monkeypatch, repo, FakeGhClient())
     assert result.exit_code == 2, result.output
-    assert (repo / "docs/superpowers/plans" / PLAN).is_dir(), "nothing moved"
+    assert (repo / f"{ARTIFACT_ROOT}/plans" / PLAN).is_dir(), "nothing moved"
     assert "step 2" in result.output
-    assert "fr closeout outcome --spec docs/superpowers/specs/" in result.output
+    assert f"fr closeout outcome --spec {ARTIFACT_ROOT}/specs/" in result.output
     assert "--step 2" in result.output
     assert "--step 1 " not in result.output
 
@@ -144,14 +145,14 @@ def test_force_does_not_lift_the_outcome_hold(
     repo = _plan_repo(tmp_path, outcomes=[])
     result = _archive(monkeypatch, repo, FakeGhClient(), "--force")
     assert result.exit_code == 2, result.output
-    assert (repo / "docs/superpowers/plans" / PLAN).is_dir()
+    assert (repo / f"{ARTIFACT_ROOT}/plans" / PLAN).is_dir()
 
 
 def test_every_step_recorded_archives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = _plan_repo(tmp_path, outcomes=[_outcome(1), _outcome(2)])
     result = _archive(monkeypatch, repo, FakeGhClient())
     assert result.exit_code == 0, result.output
-    assert not (repo / "docs/superpowers/plans" / PLAN).exists()
+    assert not (repo / f"{ARTIFACT_ROOT}/plans" / PLAN).exists()
 
 
 def test_a_spec_without_a_test_plan_is_never_held(
@@ -166,7 +167,7 @@ def test_archive_all_skips_a_held_plan(tmp_path: Path, monkeypatch: pytest.Monke
     repo = _plan_repo(tmp_path, outcomes=[])
     result = _invoke(monkeypatch, repo, FakeGhClient(), ["archive", "--all"])
     assert result.exit_code == 0, result.output
-    assert (repo / "docs/superpowers/plans" / PLAN).is_dir()
+    assert (repo / f"{ARTIFACT_ROOT}/plans" / PLAN).is_dir()
     assert "no recorded outcome" in result.output
 
 
@@ -186,7 +187,7 @@ def test_branch_archive_holds_a_step_with_no_outcome(
     result = tb._invoke(monkeypatch, repo, ["archive", "--branch", tb.BRANCH])
     # exit 0 by --branch's "held:" convention — coordinator decision on review p3-r8.
     assert result.exit_code == 0, result.output
-    assert f"held: docs/superpowers/plans/{PLAN}" in result.output
+    assert f"held: {ARTIFACT_ROOT}/plans/{PLAN}" in result.output
     assert "no recorded outcome" in result.output
     assert "--step 1" in result.output and "--step 2" in result.output
     assert (repo / tb.SP / "plans" / PLAN).is_dir()
@@ -351,7 +352,7 @@ def test_a_manual_phase_skipped_under_all_writes_and_files_its_owed_entry_idempo
     gh = ListingGh()
     result = _invoke(monkeypatch, repo, gh, ["archive", "--all"])
     assert result.exit_code == 0, result.output
-    assert (repo / "docs/superpowers/plans" / PLAN).is_dir()
+    assert (repo / f"{ARTIFACT_ROOT}/plans" / PLAN).is_dir()
     entries = parse_journal(journal_path(repo, "plan", PLAN).read_text())
     owed = [e for e in entries if e.kind == "owed"]
     assert [e.id for e in owed] == ["manual-phase-2"]
@@ -545,8 +546,8 @@ def test_the_closeout_brief_lists_each_step_with_its_command(tmp_path: Path) -> 
         run_extras=RunExtras(
             run_id="2026-10-11-feat-widget",
             pr=None,
-            spec_path=f"docs/superpowers/specs/{SPEC_NAME}",
-            plan_path=f"docs/superpowers/plans/{PLAN}",
+            spec_path=f"{ARTIFACT_ROOT}/specs/{SPEC_NAME}",
+            plan_path=f"{ARTIFACT_ROOT}/plans/{PLAN}",
             has_test_plan=True,
             out_of_scope=[],
             test_plan_steps=[(2, "Dispatch the weekly job.")],
@@ -600,7 +601,7 @@ def test_an_outcome_left_uncommitted_on_the_default_branch_is_a_clean_refusal(
     from fr.cli import app
     from typer.testing import CliRunner
 
-    spec = f"docs/superpowers/specs/{SPEC_NAME}"
+    spec = f"{ARTIFACT_ROOT}/specs/{SPEC_NAME}"
     # `fr closeout outcome` refuses on the default branch (R6), so the outcome is left
     # uncommitted by a detached HEAD, which it may record on and fr never commits on;
     # the operator then goes back to the default branch with the journal still dirty
@@ -619,9 +620,9 @@ def test_an_outcome_left_uncommitted_on_the_default_branch_is_a_clean_refusal(
     result = _archive(monkeypatch, repo, FakeGhClient())
     assert result.exit_code == 2, result.output
     assert result.exception is None or isinstance(result.exception, SystemExit)
-    assert f"docs/superpowers/journals/specs/{SPEC_SLUG}.md holds uncommitted" in result.output
-    assert (repo / "docs/superpowers/plans" / PLAN).is_dir()
-    assert (repo / "docs/superpowers/specs" / SPEC_NAME).is_file()
+    assert f"{ARTIFACT_ROOT}/journals/specs/{SPEC_SLUG}.md holds uncommitted" in result.output
+    assert (repo / f"{ARTIFACT_ROOT}/plans" / PLAN).is_dir()
+    assert (repo / f"{ARTIFACT_ROOT}/specs" / SPEC_NAME).is_file()
     after = subprocess.run(
         ["git", "-C", str(repo), "status", "--porcelain"], capture_output=True, text=True
     ).stdout
@@ -635,8 +636,8 @@ def test_the_spec_sweep_reports_a_journal_it_cannot_move_as_a_note(tmp_path: Pat
     import shutil
 
     shutil.move(
-        str(repo / "docs/superpowers/plans" / PLAN),
-        str(repo / "docs/superpowers/implemented/plans" / PLAN),
+        str(repo / f"{ARTIFACT_ROOT}/plans" / PLAN),
+        str(repo / f"{ARTIFACT_ROOT}/implemented/plans" / PLAN),
     )
     journal = journal_path(repo, "spec", SPEC_SLUG)
     import subprocess

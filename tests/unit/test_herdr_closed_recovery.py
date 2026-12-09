@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run.model import RunState, current_run_schema_version, dump_run_state
 from fr_dispatch.protocols import ReplacementRequest
 from fr_herdr import managed
@@ -42,7 +43,7 @@ def recovery_env(tmp_path, monkeypatch, native_herdr_cache):
     monkeypatch.setattr(replacement, "stable_checkout", lambda p: p)
     monkeypatch.setattr(managed, "branch_workspace", lambda d: tmp_path)
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    runs = tmp_path / "docs/superpowers/runs"
+    runs = tmp_path / f"{ARTIFACT_ROOT}/runs"
     runs.mkdir(parents=True)
     (runs / "run.yaml").write_text(cursor_text())
     responses = {

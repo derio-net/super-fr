@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.refs import plan_slug, resolve_plan_ref, resolve_spec_ref
 
 SLUG = "2026-06-04--obs--security-trace-analyst"
@@ -24,13 +25,13 @@ SLUG = "2026-06-04--obs--security-trace-analyst"
     [
         SLUG,
         f"{SLUG}/",
-        f"docs/superpowers/plans/{SLUG}",
-        f"docs/superpowers/plans/{SLUG}/",
-        f"docs/superpowers/implemented/plans/{SLUG}",
-        f"docs/superpowers/archived-plans/{SLUG}/",
+        f"{ARTIFACT_ROOT}/plans/{SLUG}",
+        f"{ARTIFACT_ROOT}/plans/{SLUG}/",
+        f"{ARTIFACT_ROOT}/implemented/plans/{SLUG}",
+        f"{ARTIFACT_ROOT}/archived-plans/{SLUG}/",
         f"docs/{SLUG}",
-        f"`docs/superpowers/archived-plans/{SLUG}/`",
-        f"`docs/superpowers/archived-plans/{SLUG}/` (shipped via PR #146, archived 2026-05-17)",
+        f"`{ARTIFACT_ROOT}/archived-plans/{SLUG}/`",
+        f"`{ARTIFACT_ROOT}/archived-plans/{SLUG}/` (shipped via PR #146, archived 2026-05-17)",
     ],
 )
 def test_plan_slug_normalizes_every_historical_form(ref: str) -> None:
@@ -47,10 +48,10 @@ def test_plan_slug_placeholder_passthrough_is_empty(placeholder: str) -> None:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    (tmp_path / "docs/superpowers/plans").mkdir(parents=True)
-    (tmp_path / "docs/superpowers/implemented/plans").mkdir(parents=True)
-    (tmp_path / "docs/superpowers/specs").mkdir(parents=True)
-    (tmp_path / "docs/superpowers/implemented/specs").mkdir(parents=True)
+    (tmp_path / f"{ARTIFACT_ROOT}/plans").mkdir(parents=True)
+    (tmp_path / f"{ARTIFACT_ROOT}/implemented/plans").mkdir(parents=True)
+    (tmp_path / f"{ARTIFACT_ROOT}/specs").mkdir(parents=True)
+    (tmp_path / f"{ARTIFACT_ROOT}/implemented/specs").mkdir(parents=True)
     return tmp_path
 
 
@@ -61,14 +62,14 @@ def repo(tmp_path: Path) -> Path:
     "ref",
     [
         SLUG,
-        f"docs/superpowers/plans/{SLUG}/",
-        f"docs/superpowers/archived-plans/{SLUG}/",
-        f"`docs/superpowers/archived-plans/{SLUG}/` (shipped via PR #146)",
+        f"{ARTIFACT_ROOT}/plans/{SLUG}/",
+        f"{ARTIFACT_ROOT}/archived-plans/{SLUG}/",
+        f"`{ARTIFACT_ROOT}/archived-plans/{SLUG}/` (shipped via PR #146)",
     ],
 )
 @pytest.mark.parametrize("root", ["plans", "implemented/plans", "archived-plans"])
 def test_resolve_plan_ref_any_form_any_root(repo: Path, ref: str, root: str) -> None:
-    actual = repo / "docs/superpowers" / root / SLUG
+    actual = repo / ARTIFACT_ROOT / root / SLUG
     actual.mkdir(parents=True, exist_ok=True)
     res = resolve_plan_ref(ref, repo)
     assert res.path == actual
@@ -80,15 +81,15 @@ def test_resolve_plan_ref_absent_reports_all_tried(repo: Path) -> None:
     assert res.path is None
     tried = [str(p.relative_to(repo)) for p in res.tried]
     assert tried == [
-        f"docs/superpowers/plans/{SLUG}",
-        f"docs/superpowers/implemented/plans/{SLUG}",
-        f"docs/superpowers/archived-plans/{SLUG}",
+        f"{ARTIFACT_ROOT}/plans/{SLUG}",
+        f"{ARTIFACT_ROOT}/implemented/plans/{SLUG}",
+        f"{ARTIFACT_ROOT}/archived-plans/{SLUG}",
     ]
 
 
 def test_resolve_plan_ref_duplicate_roots_active_wins(repo: Path) -> None:
-    active = repo / "docs/superpowers/plans" / SLUG
-    archived = repo / "docs/superpowers/implemented/plans" / SLUG
+    active = repo / f"{ARTIFACT_ROOT}/plans" / SLUG
+    archived = repo / f"{ARTIFACT_ROOT}/implemented/plans" / SLUG
     active.mkdir(parents=True)
     archived.mkdir(parents=True)
     res = resolve_plan_ref(SLUG, repo)
@@ -113,14 +114,14 @@ SPEC = "2026-06-06-spec-path-repair-design.md"
     [
         SPEC,
         SPEC.removesuffix(".md"),  # forgiving: bare name without extension
-        f"docs/superpowers/specs/{SPEC}",
-        f"docs/superpowers/archived-specs/{SPEC}",
-        f"`docs/superpowers/specs/{SPEC}`",
+        f"{ARTIFACT_ROOT}/specs/{SPEC}",
+        f"{ARTIFACT_ROOT}/archived-specs/{SPEC}",
+        f"`{ARTIFACT_ROOT}/specs/{SPEC}`",
     ],
 )
 @pytest.mark.parametrize("root", ["specs", "implemented/specs", "archived-specs"])
 def test_resolve_spec_ref_any_form_any_root(repo: Path, ref: str, root: str) -> None:
-    actual = repo / "docs/superpowers" / root / SPEC
+    actual = repo / ARTIFACT_ROOT / root / SPEC
     actual.parent.mkdir(parents=True, exist_ok=True)
     actual.write_text("# spec\n")
     res = resolve_spec_ref(ref, repo)
@@ -132,15 +133,15 @@ def test_resolve_spec_ref_absent_reports_all_tried(repo: Path) -> None:
     assert res.path is None
     tried = [str(p.relative_to(repo)) for p in res.tried]
     assert tried == [
-        f"docs/superpowers/specs/{SPEC}",
-        f"docs/superpowers/implemented/specs/{SPEC}",
-        f"docs/superpowers/archived-specs/{SPEC}",
+        f"{ARTIFACT_ROOT}/specs/{SPEC}",
+        f"{ARTIFACT_ROOT}/implemented/specs/{SPEC}",
+        f"{ARTIFACT_ROOT}/archived-specs/{SPEC}",
     ]
 
 
 def test_resolve_spec_ref_duplicate_roots_active_wins(repo: Path) -> None:
-    active = repo / "docs/superpowers/specs" / SPEC
-    archived = repo / "docs/superpowers/implemented/specs" / SPEC
+    active = repo / f"{ARTIFACT_ROOT}/specs" / SPEC
+    archived = repo / f"{ARTIFACT_ROOT}/implemented/specs" / SPEC
     active.write_text("# a\n")
     archived.write_text("# b\n")
     res = resolve_spec_ref(SPEC, repo)
@@ -180,8 +181,8 @@ def test_is_pending_placeholder():
         "-",
         "",
         "2026-05-10-x",
-        "docs/superpowers/plans/2026-05-10-x/",
-        "`docs/superpowers/plans/2026-05-10-x/`",
+        f"{ARTIFACT_ROOT}/plans/2026-05-10-x/",
+        f"`{ARTIFACT_ROOT}/plans/2026-05-10-x/`",
         "pendingish",
         "depending",
         "pending-cleanup",

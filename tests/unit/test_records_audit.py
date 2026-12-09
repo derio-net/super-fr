@@ -13,6 +13,8 @@ import sys
 import textwrap
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
+
 TESTS_DIR = Path(__file__).resolve().parent.parent
 
 CONFTEST = """\
@@ -35,8 +37,8 @@ markers =
 
 
 def _checkout(root: Path) -> Path:
-    (root / "docs" / "superpowers").mkdir(parents=True)
-    (root / "docs" / "superpowers" / "x.md").write_text("record\n")
+    (root / ARTIFACT_ROOT).mkdir(parents=True)
+    (root / ARTIFACT_ROOT / "x.md").write_text("record\n")
     (root / "docs" / "acceptance" / "features").mkdir(parents=True)
     (root / "docs" / "acceptance" / "features" / "a.yaml").write_text("rows: []\n")
     return root
@@ -72,7 +74,7 @@ def test_an_unmarked_test_that_opens_a_record_fails_naming_it(tmp_path: Path) ->
     )
     out = result.stdout + result.stderr
     assert result.returncode != 0, out
-    assert "docs/superpowers/x.md" in out
+    assert f"{ARTIFACT_ROOT}/x.md" in out
     assert "reads_records" in out
     assert "test_reads" in out
     assert "1 passed, 1 error" in out
@@ -268,7 +270,7 @@ def test_a_relative_read_after_a_chdir_is_resolved_against_the_new_cwd(tmp_path:
     )
     out = result.stdout + result.stderr
     assert result.returncode != 0, out
-    assert "docs/superpowers/x.md" in out
+    assert f"{ARTIFACT_ROOT}/x.md" in out
     assert "test_reads_relative" in out
 
 
@@ -352,7 +354,7 @@ def test_a_teardown_that_raised_still_reports_the_missing_marker(tmp_path: Path)
     out = result.stdout + result.stderr
     assert result.returncode != 0, out
     assert "the fixture's own teardown error" in out
-    assert "docs/superpowers/x.md" in out
+    assert f"{ARTIFACT_ROOT}/x.md" in out
     assert "reads_records" in out
 
 
@@ -374,7 +376,7 @@ def test_a_read_from_a_tests_own_worker_thread_is_charged(tmp_path: Path) -> Non
     )
     out = result.stdout + result.stderr
     assert result.returncode != 0, out
-    assert "docs/superpowers/x.md" in out
+    assert f"{ARTIFACT_ROOT}/x.md" in out
     assert "test_reads_in_a_thread" in out
     assert "1 passed, 1 error" in out
 
@@ -438,7 +440,7 @@ def test_a_record_reached_by_a_path_naming_neither_tree_is_not_seen(tmp_path: Pa
     """The documented limit (R20, lens l-tests-r5): the hook's fast path skips a path whose
     text names neither `superpowers` nor `acceptance`, such as a symlink of another name."""
     root = _checkout(tmp_path / "checkout")
-    (root / "notes").symlink_to(root / "docs" / "superpowers", target_is_directory=True)
+    (root / "notes").symlink_to(root / ARTIFACT_ROOT, target_is_directory=True)
     result = _session(
         root,
         """

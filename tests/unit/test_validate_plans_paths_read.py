@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -25,7 +26,7 @@ def _fake_fr(bindir: Path, body: str) -> None:
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     root = tmp_path / "repo"
-    (root / "docs/superpowers/plans").mkdir(parents=True)
+    (root / f"{ARTIFACT_ROOT}/plans").mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     return root
 
@@ -82,7 +83,7 @@ def test_a_working_fr_supplies_the_directories(repo: Path, tmp_path: Path) -> No
 def _repo_with_a_plan(root: Path) -> Path:
     """A repo-placement checkout holding one plan with no header, so the validator must
     actually read the literal plans dir to fail: `exit 1` proves it validated."""
-    plan = root / "docs/superpowers/plans/2026-01-01-x.md"
+    plan = root / f"{ARTIFACT_ROOT}/plans/2026-01-01-x.md"
     plan.write_text("# x\n")
     return plan
 
@@ -202,8 +203,8 @@ OLD_PROFILE = 'plan:\n  filename: "YYYY-MM-DD--{layer}--{details}.md"\n'
 def _repo_with_only_the_old_plan_config(root: Path) -> None:
     """A plan whose name passes the default profile and fails the old file's `{layer}` one,
     so the exit code says which profile validated it."""
-    (root / "docs/superpowers/plan-config.yaml").write_text(OLD_PROFILE)
-    (root / "docs/superpowers/plans/2026-01-01-x.md").write_text("# x\n\n**Status:** Draft\n")
+    (root / f"{ARTIFACT_ROOT}/plan-config.yaml").write_text(OLD_PROFILE)
+    (root / f"{ARTIFACT_ROOT}/plans/2026-01-01-x.md").write_text("# x\n\n**Status:** Draft\n")
 
 
 def _paths_fr(bindir: Path, ended: str | None) -> None:

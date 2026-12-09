@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import (
     JournalEntry,
     append_journal_entry,
@@ -131,7 +132,7 @@ def test_open_ends_reads_a_missing_or_unparseable_journal_as_empty(tmp_path: Pat
 def test_journals_from_log_names_the_archived_journals(tmp_path: Path) -> None:
     from fr.archive_followups import journals_from_log
 
-    base = Path("docs/superpowers")
+    base = Path(ARTIFACT_ROOT)
     moves = [
         (base / "plans/p1", base / "implemented/plans/p1"),
         (base / "journals/plans/p1.md", base / "implemented/journals/plans/p1.md"),
@@ -274,7 +275,7 @@ def _open_ends_repo(tmp_path: Path, *, extra: list[JournalEntry] | None = None) 
 
 
 def _archived_journal(repo: Path) -> Path:
-    return repo / f"docs/superpowers/implemented/journals/plans/{SLUG}.md"
+    return repo / f"{ARTIFACT_ROOT}/implemented/journals/plans/{SLUG}.md"
 
 
 def _states(repo: Path) -> dict[str, str]:
@@ -282,7 +283,7 @@ def _states(repo: Path) -> dict[str, str]:
 
 
 def _archive(monkeypatch, repo: Path, gh: FakeGhClient, *flags: str):  # noqa: ANN001, ANN202
-    return _invoke(monkeypatch, repo, gh, ["archive", f"docs/superpowers/plans/{SLUG}", *flags])
+    return _invoke(monkeypatch, repo, gh, ["archive", f"{ARTIFACT_ROOT}/plans/{SLUG}", *flags])
 
 
 def _interactive(monkeypatch, answers: list[str]) -> list[str]:  # noqa: ANN001
@@ -309,7 +310,7 @@ def test_issues_all_files_every_end_marks_it_and_defers_the_finding(
     assert all(m["repo"] == OWN and m["labels"] == frozenset({"follow-up"}) for m in made)
     assert f"<!-- fr:journal plan/{SLUG}/f1 -->" in made[0]["body"]
     assert "body of f1" in made[0]["body"]
-    assert f"docs/superpowers/implemented/journals/plans/{SLUG}.md" in made[0]["body"]
+    assert f"{ARTIFACT_ROOT}/implemented/journals/plans/{SLUG}.md" in made[0]["body"]
     assert gh.list_args == [(OWN, "open", OPEN_ENDS_LIST_LIMIT, "number,url,body,author")]
     assert _states(repo) == {
         "f1": "deferred",
@@ -485,7 +486,7 @@ def test_issues_and_no_issues_together_is_a_usage_error_before_any_move(
     result = _archive(monkeypatch, repo, DedupGh(), "--issues", "all", "--no-issues")
     assert result.exit_code == 2, result.output
     assert "--issues and --no-issues" in result.output
-    assert (repo / f"docs/superpowers/plans/{SLUG}").is_dir()
+    assert (repo / f"{ARTIFACT_ROOT}/plans/{SLUG}").is_dir()
     assert not _archived_journal(repo).exists()
 
 
@@ -627,8 +628,8 @@ def test_each_issue_names_only_its_own_plan_with_two_plans_archived(
     assert result.exit_code == 0, result.output
     by_title = dict(zip([m["title"] for m in _created(gh)], _contexts(gh), strict=True))
     assert by_title == {
-        "finding a": [f"Context: `docs/superpowers/implemented/plans/{SLUG}`"],
-        "finding b": [f"Context: `docs/superpowers/implemented/plans/{other}`"],
+        "finding a": [f"Context: `{ARTIFACT_ROOT}/implemented/plans/{SLUG}`"],
+        "finding b": [f"Context: `{ARTIFACT_ROOT}/implemented/plans/{other}`"],
     }
 
 
@@ -641,7 +642,7 @@ def test_explicit_qids_with_nothing_moved_still_carry_their_context(
     gh = DedupGh()
     result = _invoke(monkeypatch, repo, gh, ["archive", "--all", "--issues", f"plan/{SLUG}/f1"])
     assert result.exit_code == 0, result.output
-    assert _contexts(gh) == [[f"Context: `docs/superpowers/implemented/plans/{SLUG}`"]]
+    assert _contexts(gh) == [[f"Context: `{ARTIFACT_ROOT}/implemented/plans/{SLUG}`"]]
 
 
 def test_context_for_finds_a_spec_live_or_archived_and_none_for_debug(tmp_path: Path) -> None:
@@ -650,14 +651,14 @@ def test_context_for_finds_a_spec_live_or_archived_and_none_for_debug(tmp_path: 
     def end(scope: str, slug: str) -> OpenEnd:
         return OpenEnd(scope, slug, "x", "t", "b", "open", tmp_path / "j.md")
 
-    sp = tmp_path / "docs/superpowers"
+    sp = tmp_path / ARTIFACT_ROOT
     (sp / "specs").mkdir(parents=True)
     (sp / "implemented/specs").mkdir(parents=True)
     (sp / "specs/live-design.md").write_text("x")
     (sp / "implemented/specs/old.md").write_text("x")
-    assert context_for(tmp_path, end("spec", "live")) == ["docs/superpowers/specs/live-design.md"]
+    assert context_for(tmp_path, end("spec", "live")) == [f"{ARTIFACT_ROOT}/specs/live-design.md"]
     assert context_for(tmp_path, end("spec", "old")) == [
-        "docs/superpowers/implemented/specs/old.md"
+        f"{ARTIFACT_ROOT}/implemented/specs/old.md"
     ]
     assert context_for(tmp_path, end("spec", "gone")) == []
     assert context_for(tmp_path, end("debug", "d")) == []

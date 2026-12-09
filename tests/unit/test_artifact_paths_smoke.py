@@ -5,6 +5,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
+
 
 def test_the_resolver_answers_the_plans_dir_of_a_fresh_repo(tmp_path: Path) -> None:
     from fr.artifacts.paths import KIND_DIRS, ArtifactSpace, kind_dir, space_for
@@ -13,4 +15,4 @@ def test_the_resolver_answers_the_plans_dir_of_a_fresh_repo(tmp_path: Path) -> N
     space = space_for(tmp_path)
     assert isinstance(space, ArtifactSpace)
     assert "plan" in KIND_DIRS
-    assert kind_dir("plan", space) == tmp_path / "docs/superpowers/plans"
+    assert kind_dir("plan", space) == tmp_path / f"{ARTIFACT_ROOT}/plans"

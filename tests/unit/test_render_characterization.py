@@ -21,14 +21,15 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 PLAN_SLUG = "2026-08-14-characterization"
-PLAN_REL_DIR = f"docs/superpowers/plans/{PLAN_SLUG}"
-SPEC_REL_PATH = "docs/superpowers/specs/2026-08-14-characterization-design.md"
+PLAN_REL_DIR = f"{ARTIFACT_ROOT}/plans/{PLAN_SLUG}"
+SPEC_REL_PATH = f"{ARTIFACT_ROOT}/specs/2026-08-14-characterization-design.md"
 
-_META = """schema_version: 2
+_META = f"""schema_version: 2
 plan: 2026-08-14-characterization
-spec: docs/superpowers/specs/2026-08-14-characterization-design.md
+spec: {ARTIFACT_ROOT}/specs/2026-08-14-characterization-design.md
 target_repo: derio-net/super-fr
 created: "2026-08-14"
 """
@@ -79,7 +80,7 @@ def build_plan_dir(tmp_path: Path) -> Path:
     the tmp absolute path.
     """
     (tmp_path / ".git").mkdir()
-    (tmp_path / "docs" / "superpowers" / "specs").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "specs").mkdir(parents=True)
     (tmp_path / SPEC_REL_PATH).write_text("# characterization spec\n")
     plan_dir = tmp_path / PLAN_REL_DIR
     plan_dir.mkdir(parents=True)

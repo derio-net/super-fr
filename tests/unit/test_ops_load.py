@@ -7,10 +7,11 @@ import shutil
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ops.load import OpsLoadError, load_ops, load_ops_config
 
 FIXTURES = Path(__file__).parent / "fixtures" / "ops"
-PLAN = Path("docs/superpowers/plans/p")
+PLAN = Path(f"{ARTIFACT_ROOT}/plans/p")
 
 
 def _repo(tmp_path: Path, name: str) -> Path:

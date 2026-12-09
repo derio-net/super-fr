@@ -10,12 +10,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ops import trust
 
 from tests.unit.settings_repo import git
 
 FEATURE = "features/feat__x"
-PLAN = "docs/superpowers/plans/p"
+PLAN = f"{ARTIFACT_ROOT}/plans/p"
 OPS = "schema_version: 1\nops:\n  - {id: a, summary: s, phase: pre-merge, check: 'true'}\n"
 
 

@@ -8,12 +8,13 @@ from pathlib import Path
 
 import yaml as _yaml
 from fr.archive import completed_unarchived_plans
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
 
 
 def _repo(tmp_path: Path) -> Path:
-    sp = tmp_path / "docs" / "superpowers"
+    sp = tmp_path / ARTIFACT_ROOT
     (sp / "plans").mkdir(parents=True)
     (sp / "specs").mkdir()
     (sp / "implemented" / "plans").mkdir(parents=True)
@@ -23,7 +24,7 @@ def _repo(tmp_path: Path) -> Path:
 def _add_plan(repo: Path, slug: str, *, ticked: bool) -> Path:
     """Copy the minimal fixture as plan <slug>. ticked=True → every step 'x'
     (locally complete); ticked=False → step ' ' (in progress)."""
-    plan_dir = repo / "docs" / "superpowers" / "plans" / slug
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / slug
     shutil.copytree(FIXTURE, plan_dir)
     meta = _yaml.safe_load((plan_dir / "_meta.yaml").read_text())
     meta["plan"] = slug
@@ -36,7 +37,7 @@ def _add_plan(repo: Path, slug: str, *, ticked: bool) -> Path:
 
 def _add_malformed(repo: Path, slug: str) -> Path:
     """A plan dir with a _meta.yaml that fails schema parse."""
-    plan_dir = repo / "docs" / "superpowers" / "plans" / slug
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / slug
     plan_dir.mkdir(parents=True)
     (plan_dir / "_meta.yaml").write_text("this: is not a valid plan meta\n")
     return plan_dir

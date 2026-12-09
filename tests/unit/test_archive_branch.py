@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import archive_cmd
 from typer.testing import CliRunner
@@ -23,7 +24,7 @@ from tests.unit.test_merge_evidence import _add_remote, _git, _publish, stub_fet
 
 FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
 BRANCH = "feat/thing"
-SP = Path("docs/superpowers")
+SP = Path(ARTIFACT_ROOT)
 
 
 @pytest.fixture(autouse=True)
@@ -84,7 +85,7 @@ def _plan(repo: Path, slug: str, *, ticked: bool, spec: str | None = None) -> Pa
     meta = yaml.safe_load((plan_dir / "_meta.yaml").read_text())
     meta["plan"] = slug
     if spec:
-        meta["spec"] = f"docs/superpowers/specs/{spec}"
+        meta["spec"] = f"{ARTIFACT_ROOT}/specs/{spec}"
     (plan_dir / "_meta.yaml").write_text(yaml.safe_dump(meta, sort_keys=False))
     if ticked:
         phase = plan_dir / "01.yaml"
@@ -100,7 +101,7 @@ def _spec(repo: Path, name: str, plan_rows: list[str]) -> Path:
         "|---|---|---|---|",
     ]
     for slug in plan_rows:
-        lines.append(f"| {slug} | derio-net/test | `docs/superpowers/plans/{slug}` | — |")
+        lines.append(f"| {slug} | derio-net/test | `{ARTIFACT_ROOT}/plans/{slug}` | — |")
     return _write(repo, SP / "specs" / name, "\n".join(lines) + "\n")
 
 
@@ -117,7 +118,7 @@ def _run_file(repo: Path, run_id: str, plan_slug: str) -> Path:
         "  isolate: {state: done}\n"
         "  plan:\n"
         "    state: done\n"
-        f"    emitted: {{plan: docs/superpowers/plans/{plan_slug}}}\n"
+        f"    emitted: {{plan: {ARTIFACT_ROOT}/plans/{plan_slug}}}\n"
         "  plan-review: {state: pending}\n",
     )
 
@@ -143,7 +144,7 @@ def _status(repo: Path) -> str:
 @pytest.mark.parametrize(
     ("extra", "name"),
     [
-        (["docs/superpowers/plans/x"], "plan_dir"),
+        ([f"{ARTIFACT_ROOT}/plans/x"], "plan_dir"),
         (["--all"], "--all"),
         (["--sweep-only"], "--sweep-only"),
         (["--force"], "--force"),
@@ -299,7 +300,7 @@ def test_branch_archives_a_debug_journal_it_only_modified(tmp_path, monkeypatch)
     result = _invoke(monkeypatch, repo, ["archive", "--branch", BRANCH])
     assert result.exit_code == 0, result.output
     assert (repo / IMPL / "journals/debug/2026-09-01-old.md").is_file()
-    assert "archived: docs/superpowers/journals/debug/2026-09-01-old.md" in result.output
+    assert f"archived: {ARTIFACT_ROOT}/journals/debug/2026-09-01-old.md" in result.output
 
 
 def test_branch_holds_an_incomplete_plan_and_everything_following_it(tmp_path, monkeypatch):
@@ -317,20 +318,18 @@ def test_branch_holds_an_incomplete_plan_and_everything_following_it(tmp_path, m
     result = _invoke(monkeypatch, repo, ["archive", "--branch", BRANCH])
     assert result.exit_code == 0, result.output
     out = result.output
-    assert f"held: docs/superpowers/plans/{PLAN} — " in out
+    assert f"held: {ARTIFACT_ROOT}/plans/{PLAN} — " in out
     assert "Phase 1" in out
-    assert f"held: docs/superpowers/specs/{SPEC} — " in out
+    assert f"held: {ARTIFACT_ROOT}/specs/{SPEC} — " in out
     assert (
-        f"held: docs/superpowers/runs/{RUN}.yaml — follows plan docs/superpowers/plans/{PLAN}"
-        in out
+        f"held: {ARTIFACT_ROOT}/runs/{RUN}.yaml — follows plan {ARTIFACT_ROOT}/plans/{PLAN}" in out
     )
     assert (
-        f"held: docs/superpowers/usage/{RUN}.yaml — follows plan docs/superpowers/plans/{PLAN}"
-        in out
+        f"held: {ARTIFACT_ROOT}/usage/{RUN}.yaml — follows plan {ARTIFACT_ROOT}/plans/{PLAN}" in out
     )
-    assert f"held: docs/superpowers/journals/plans/{PLAN}.md — follows plan {PLAN}" in out
+    assert f"held: {ARTIFACT_ROOT}/journals/plans/{PLAN}.md — follows plan {PLAN}" in out
     assert (
-        "held: docs/superpowers/journals/specs/2026-09-28-thing.md — follows spec "
+        f"held: {ARTIFACT_ROOT}/journals/specs/2026-09-28-thing.md — follows spec "
         "2026-09-28-thing" in out
     )
     assert "archived:" not in out
@@ -349,7 +348,7 @@ def test_branch_no_spec_sweep_holds_the_spec(tmp_path, monkeypatch):
     result = _invoke(monkeypatch, repo, ["archive", "--branch", BRANCH, "--no-spec-sweep"])
     assert result.exit_code == 0, result.output
     assert (repo / IMPL / "plans" / PLAN).is_dir()
-    assert f"held: docs/superpowers/specs/{SPEC} — spec sweep skipped" in result.output
+    assert f"held: {ARTIFACT_ROOT}/specs/{SPEC} — spec sweep skipped" in result.output
     assert (repo / SP / "specs" / SPEC).is_file()
 
 
@@ -367,7 +366,7 @@ def test_branch_moves_a_plan_journal_whose_plan_is_already_archived(tmp_path, mo
     result = _invoke(monkeypatch, repo, ["archive", "--branch", BRANCH])
     assert result.exit_code == 0, result.output
     assert (repo / IMPL / "journals/plans" / f"{PLAN}.md").is_file()
-    assert f"archived: docs/superpowers/journals/plans/{PLAN}.md" in result.output
+    assert f"archived: {ARTIFACT_ROOT}/journals/plans/{PLAN}.md" in result.output
 
 
 def test_branch_that_touched_no_artifact_is_a_clean_no_op(tmp_path, monkeypatch):
@@ -444,8 +443,8 @@ def test_branch_moves_an_orphan_run_and_usage_whose_plan_is_archived(tmp_path, m
     assert (repo / IMPL / "usage" / f"{RUN}.yaml").is_file()
     assert not (repo / SP / "runs" / f"{RUN}.yaml").exists()
     assert not (repo / SP / "usage" / f"{RUN}.yaml").exists()
-    assert f"archived: docs/superpowers/runs/{RUN}.yaml" in result.output
-    assert f"archived: docs/superpowers/usage/{RUN}.yaml" in result.output
+    assert f"archived: {ARTIFACT_ROOT}/runs/{RUN}.yaml" in result.output
+    assert f"archived: {ARTIFACT_ROOT}/usage/{RUN}.yaml" in result.output
 
 
 def test_branch_names_why_an_orphan_run_was_not_carried(tmp_path, monkeypatch):
@@ -459,7 +458,7 @@ def test_branch_names_why_an_orphan_run_was_not_carried(tmp_path, monkeypatch):
     _merged(repo, lambda r: _run_file(r, RUN, PLAN))
     result = _invoke(monkeypatch, repo, ["archive", "--branch", BRANCH])
     assert result.exit_code == 0, result.output
-    assert f"held: docs/superpowers/runs/{RUN}.yaml — " in result.output
+    assert f"held: {ARTIFACT_ROOT}/runs/{RUN}.yaml — " in result.output
     assert "already exists" in result.output
     assert "did not move" not in result.output
 
@@ -478,7 +477,7 @@ def test_branch_holds_a_journal_whose_move_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(archive_mod, "_git_mv", boom)
     result = _invoke(monkeypatch, repo, ["archive", "--branch", BRANCH])
     assert result.exit_code == 0, result.output
-    assert "held: docs/superpowers/journals/debug/2026-09-28-bug.md — git mv" in result.output
+    assert f"held: {ARTIFACT_ROOT}/journals/debug/2026-09-28-bug.md — git mv" in result.output
     assert "boom" in result.output
 
 
@@ -492,8 +491,8 @@ def test_branch_holds_a_dirty_follower(tmp_path, monkeypatch):
     result = _invoke(monkeypatch, repo, ["archive", "--branch", BRANCH])
     assert result.exit_code == 0, result.output
     assert (
-        "held: docs/superpowers/journals/debug/2026-09-28-bug.md — worktree dirty at "
-        "docs/superpowers/journals/debug/2026-09-28-bug.md — commit or stash first"
+        f"held: {ARTIFACT_ROOT}/journals/debug/2026-09-28-bug.md — worktree dirty at "
+        f"{ARTIFACT_ROOT}/journals/debug/2026-09-28-bug.md — commit or stash first"
     ) in result.output
     assert (repo / SP / "journals/debug/2026-09-28-bug.md").is_file()
     assert not (repo / IMPL / "journals/debug/2026-09-28-bug.md").exists()
@@ -509,7 +508,7 @@ def test_branch_holds_a_dirty_plan(tmp_path, monkeypatch):
     result = _invoke(monkeypatch, repo, ["archive", "--branch", BRANCH])
     assert result.exit_code == 0, result.output
     assert (
-        f"held: docs/superpowers/plans/{PLAN} — worktree dirty at the plan path — "
+        f"held: {ARTIFACT_ROOT}/plans/{PLAN} — worktree dirty at the plan path — "
         "commit or stash first"
     ) in result.output
     assert (repo / SP / "plans" / PLAN).is_dir()

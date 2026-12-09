@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import triage_batch_cmd, triage_cmd, triage_kanban_cmd
 from fr.gh import GhError
@@ -67,7 +68,7 @@ COLLECTED = f"{REPO}/run/closeout-2026-10-02-1"  # the pass's one collected clos
 
 
 DELIVERED = CursorPosition(run="r-delivered", step="deliver", kind="deliver-done")
-DELIVERED_FILE = "docs/superpowers/runs/r-delivered.yaml"
+DELIVERED_FILE = f"{ARTIFACT_ROOT}/runs/r-delivered.yaml"
 
 
 class World(TrustAnswers):
@@ -397,7 +398,7 @@ class DriveCheckout:
 
     def _delivered(self, ref: str) -> str | None:
         """A delivered PR head with no runs of its own in `files` serves one cursor."""
-        if any(at == ref and f.startswith("docs/superpowers/runs/") for at, f in self.files):
+        if any(at == ref and f.startswith(f"{ARTIFACT_ROOT}/runs/") for at, f in self.files):
             return None
         return self.world.delivered_at(ref)
 
@@ -1133,7 +1134,7 @@ def test_an_untrusted_archive_pr_is_never_merged(
         "run: r1, archive: chore/archive-p1}\n"
     )
     _merged(world, tmp_path, events=closeout)
-    world.pr(201, "chore/archive-p1", [], files=["docs/superpowers/runs/r1.yaml"], cross_repo=True)
+    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"], cross_repo=True)
     world.pr(202, "chore/closeout-feat-batch-b1", [], author="mallory")
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + closeout))
     _drive(tmp_path, "--once", "--yes")
@@ -1153,11 +1154,11 @@ def _merged(world: World, tmp_path: Path, *, events: str = "", skill: str = "goa
 
 
 def _cursor(checkout: DriveCheckout, run: str, branch: str) -> None:
-    runs = checkout.path / "docs" / "superpowers" / "runs"
+    runs = checkout.path / ARTIFACT_ROOT / "runs"
     runs.mkdir(parents=True, exist_ok=True)
     (runs / f"{run}.yaml").write_text(
         yaml.safe_dump({"run": run, "branch": branch,
-                        "steps": {"plan": {"emitted": {"plan": f"docs/superpowers/plans/{run}"}}}})
+                        "steps": {"plan": {"emitted": {"plan": f"{ARTIFACT_ROOT}/plans/{run}"}}}})
     )  # fmt: skip
 
 
@@ -1260,8 +1261,8 @@ def test_batches_closed_out_by_hand_are_not_closed_out_again(
     for n, bid in ((101, "done"), (102, "owed")):
         world.pr(n, f"feat/batch-{bid}", [n - 100], state="MERGED",
                  merged_at=(NOW - timedelta(days=3)).isoformat(), merge_commit=f"m{n}")  # fmt: skip
-        checkout.added[f"m{n}"] = (f"docs/superpowers/journals/debug/{bid}.md",)
-    checkout.live.add("docs/superpowers/journals/debug/owed.md")
+        checkout.added[f"m{n}"] = (f"{ARTIFACT_ROOT}/journals/debug/{bid}.md",)
+    checkout.live.add(f"{ARTIFACT_ROOT}/journals/debug/owed.md")
     no_wave = [
         _batch(bid, n, events=_dispatch_event(bid)).replace("    wave: 1\n", "")
         for n, bid in ((1, "done"), (2, "owed"))
@@ -1278,7 +1279,7 @@ def test_batches_closed_out_by_hand_are_not_closed_out_again(
 def test_a_named_batch_already_archived_by_hand_is_not_closed_out(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
-    journal = "docs/superpowers/journals/debug/2026-10-01-b1.md"
+    journal = f"{ARTIFACT_ROOT}/journals/debug/2026-10-01-b1.md"
     _merged(world, tmp_path)
     world.prs[101]["merge_commit"] = "m101"
     checkout.added["m101"] = (journal, "packages/x.py")
@@ -1305,7 +1306,7 @@ def test_an_archived_batch_is_recorded_once_and_never_probed_again(
     world.config = {"post_merge": ["./scripts/install.sh"]}
     _merged(world, tmp_path)
     world.prs[101].update(merge_commit="m101", merged_at=(NOW - timedelta(days=1)).isoformat())
-    checkout.added["m101"] = ("docs/superpowers/journals/debug/2026-10-01-b1.md",)
+    checkout.added["m101"] = (f"{ARTIFACT_ROOT}/journals/debug/2026-10-01-b1.md",)
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1")))
     before = views.needs_you(world.facts(), load_judgements(tmp_path / "judgements.yaml"))
     assert [n.kind for n in before] == ["post-merge"]  # the stale row, as filed
@@ -1335,7 +1336,7 @@ def test_a_hand_opened_closeout_pr_is_adopted_then_merged(
     """gh#912: #895 was a close-out started by hand and left open. Naming its batch
     must not start a second close-out: the driver records the open PR as the
     close-out under way, and the archive step then merges it."""
-    journal = "docs/superpowers/journals/debug/2026-10-01-b1.md"
+    journal = f"{ARTIFACT_ROOT}/journals/debug/2026-10-01-b1.md"
     _merged(world, tmp_path)
     world.prs[101]["merge_commit"] = "m101"
     checkout.added["m101"] = (journal,)
@@ -1508,7 +1509,7 @@ def test_the_attributed_archive_pr_is_merged_and_the_batch_finishes(
         "run: r1, archive: chore/archive-p1}\n"
     )
     _merged(world, tmp_path, events=closeout)
-    world.pr(201, "chore/archive-p1", [], files=["docs/superpowers/runs/r1.yaml"])
+    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
     world.pr(202, "chore/archive-someone-else", [])
     world.pr(203, "chore/archive-p1-lookalike", [])  # no run file: never attributed
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + closeout))
@@ -1533,7 +1534,7 @@ def test_an_archive_pr_merged_by_hand_is_recorded_so_batch_list_reads_archived(
         "run: r1, archive: chore/archive-p1}\n"
     )
     _merged(world, tmp_path, events=closeout)
-    world.pr(201, "chore/archive-p1", [], state="MERGED", files=["docs/superpowers/runs/r1.yaml"])
+    world.pr(201, "chore/archive-p1", [], state="MERGED", files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + closeout))
     listed = CliRunner().invoke(app, ["triage", "batch", "list", "--repo", REPO,
                                       "--dir", str(tmp_path)])  # fmt: skip
@@ -1562,7 +1563,7 @@ def test_a_wave_less_archived_batch_is_adopted_by_an_unnamed_drive(
     world.issues.update({1: "closed", 2: "open"})
     world.pr(101, "feat/batch-b1", [1], state="MERGED",
              merged_at=(NOW - timedelta(days=3)).isoformat(), merge_commit="m101")  # fmt: skip
-    checkout.added["m101"] = ("docs/superpowers/journals/debug/b1.md",)
+    checkout.added["m101"] = (f"{ARTIFACT_ROOT}/journals/debug/b1.md",)
     loose = _batch("b1", 1, events=_dispatch_event("b1")).replace("    wave: 1\n", "")
     _state(tmp_path, world, loose, _batch("b2", 2))
     code, out = _drive(tmp_path, "--once", "--yes", "--single-pass")
@@ -1580,7 +1581,7 @@ def test_a_wave_less_batch_still_owed_is_not_closed_out_outside_the_selection(
     world.issues.update({1: "closed", 2: "open"})
     world.pr(101, "feat/batch-b1", [1], state="MERGED",
              merged_at=(NOW - timedelta(days=3)).isoformat(), merge_commit="m101")  # fmt: skip
-    journal = "docs/superpowers/journals/debug/b1.md"
+    journal = f"{ARTIFACT_ROOT}/journals/debug/b1.md"
     checkout.added["m101"] = (journal,)
     checkout.live.add(journal)
     checkout.released = True
@@ -1607,7 +1608,7 @@ def test_plan_mode_with_an_unreadable_clone_says_so_and_plans_no_closeout(
     _merged(world, tmp_path)
     # merged long enough ago that a close-out is due whatever the release reads
     world.prs[101].update(merge_commit="m101", merged_at=(NOW - timedelta(days=3)).isoformat())
-    checkout.added["m101"] = ("docs/superpowers/journals/debug/2026-10-01-b1.md",)
+    checkout.added["m101"] = (f"{ARTIFACT_ROOT}/journals/debug/2026-10-01-b1.md",)
     monkeypatch.setattr(checkout, "fetch", _fetch)
     before = (tmp_path / "judgements.yaml").read_text()
     code, out = _drive(tmp_path, "--once")
@@ -1629,7 +1630,7 @@ def test_an_archive_pr_retargeted_off_the_default_branch_is_reported_and_never_m
         "run: r1, archive: chore/archive-p1}\n"
     )
     _merged(world, tmp_path, events=closeout)
-    world.pr(201, "chore/archive-p1", [], files=["docs/superpowers/runs/r1.yaml"],
+    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"],
              base="release")  # fmt: skip
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + closeout))
     code, out = _drive(tmp_path, "--once", "--yes")
@@ -1665,7 +1666,7 @@ def test_head_found_open_archive_pr_gets_live_checks_not_pending(
     """merge-truth R7: an archive PR opened after the last full collect is found by
     its head alone. Its checks are read live, never assumed `pending`."""
     _closing(world, tmp_path)
-    world.pr(201, "chore/archive-p1", [], files=["docs/superpowers/runs/r1.yaml"])
+    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
     world.hidden.add(201)
     world.checks[201] = [{"name": "test", "bucket": "pass"}]
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + _CLOSEOUT_R1))
@@ -1678,7 +1679,7 @@ def test_head_found_open_archive_pr_with_red_live_checks_is_not_merged(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
     _closing(world, tmp_path)
-    world.pr(201, "chore/archive-p1", [], files=["docs/superpowers/runs/r1.yaml"])
+    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
     world.hidden.add(201)
     world.checks[201] = [{"name": "test", "bucket": "fail"}]
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + _CLOSEOUT_R1))
@@ -1693,7 +1694,7 @@ def test_linked_archive_pr_in_issue_prs_gets_the_facts_verdict(
     `facts.prs`. Path 1 scans both, so a head the close-out did not name is found."""
     _closing(world, tmp_path)
     world.issues[9] = "open"
-    world.pr(201, "chore/closeout-r1", [9], files=["docs/superpowers/runs/r1.yaml"])
+    world.pr(201, "chore/closeout-r1", [9], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + _CLOSEOUT_R1))
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
@@ -1704,7 +1705,7 @@ def test_plan_mode_never_marks_a_draft_archive_ready(
     tmp_path: Path, world: World, checkout: DriveCheckout, runner: FakeRunner
 ) -> None:
     _closing(world, tmp_path)
-    world.pr(201, "chore/archive-p1", [], files=["docs/superpowers/runs/r1.yaml"], draft=True)
+    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"], draft=True)
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + _CLOSEOUT_R1))
     code, out = _drive(tmp_path, "--once")
     assert not [c for c in world.calls if c.startswith(("pr_ready", "pr_merge"))], out
@@ -2100,7 +2101,7 @@ def test_an_archive_merged_by_file_attribution_finishes_the_batch(
         "run: r1, archive: chore/archive-p1}\n"
     )
     _merged(world, tmp_path, events=closeout)
-    world.pr(201, "chore/archive-renamed", [], files=["docs/superpowers/runs/r1.yaml"])
+    world.pr(201, "chore/archive-renamed", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + closeout))
     code, out = _drive(tmp_path, "--once", "--yes")
     assert code == 0, out
@@ -5165,7 +5166,7 @@ def _archive_conflict_yaml(head: str, delivered: str, minute: int) -> str:
 def _conflicting_archive(world: World, tmp_path: Path, events: str = "") -> None:
     """b1 closing (run r1), its archive PR #201 green and conflicting at sha-201."""
     _closing(world, tmp_path)
-    world.pr(201, "chore/archive-p1", [], files=["docs/superpowers/runs/r1.yaml"],
+    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"],
              mergeable="CONFLICTING")  # fmt: skip
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + _CLOSEOUT_R1 + events))
     path = tmp_path / "judgements.yaml"
@@ -5294,7 +5295,7 @@ def test_an_archive_pr_pushed_between_its_view_and_its_checks_is_never_merged(
     for that head. The head is read, then the checks, then the head again; a push in
     between makes the verdict pending this pass: no archive, no `pr_merge`."""
     _closing(world, tmp_path)
-    world.pr(201, "chore/archive-p1", [], files=["docs/superpowers/runs/r1.yaml"])
+    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
     events = _dispatch_event("b1") + _CLOSEOUT_R1
     _state(tmp_path, world, _batch("b1", 1, events=events))
     if found_by == "head":  # opened after the collect: found by its head alone

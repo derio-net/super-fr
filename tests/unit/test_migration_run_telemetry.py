@@ -27,6 +27,7 @@ from pathlib import Path
 import pytest
 import yaml
 from fr.artifacts import MIGRATIONS, artifact_kind, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import PRE_FRAMEWORK_VERSION
 from fr.run import units
 from fr.run.legacy import MEASURED_TOKEN_FIELDS_V4, MeasuredTokensV6
@@ -64,7 +65,7 @@ _MEASURED = """\
 
 
 def _run_file(root: Path, text: str = _V2_RUN, stem: str = "r1") -> Path:
-    path = root / "docs" / "superpowers" / "runs" / f"{stem}.yaml"
+    path = root / ARTIFACT_ROOT / "runs" / f"{stem}.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     return path

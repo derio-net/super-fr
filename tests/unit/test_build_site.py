@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.docs.globs import match as fr_match
 
 pytestmark = pytest.mark.own_artifacts
@@ -36,7 +37,7 @@ TRACKED = [
     "docs/explainers/fr-isolation.md",
     "docs/ops.md",
     "docs/reference/cli.md",
-    "docs/superpowers/specs/x.md",
+    f"{ARTIFACT_ROOT}/specs/x.md",
     "packages/fr/src/fr/docs/check.py",
     "scripts/build-site.py",
 ]
@@ -44,8 +45,8 @@ PATTERNS = ["docs/explainers/*.md", "docs/*.md", "docs/reference/*.md"]
 
 GLOB_TABLE = [
     ("docs/*.md", "docs/ops.md"),
-    ("docs/*.md", "docs/superpowers/x.md"),
-    ("docs/**", "docs/superpowers/x.md"),
+    ("docs/*.md", f"{ARTIFACT_ROOT}/x.md"),
+    ("docs/**", f"{ARTIFACT_ROOT}/x.md"),
     ("docs/**/x.md", "docs/x.md"),
     ("docs/**/x.md", "docs/a/b/x.md"),
     ("**/x.md", "x.md"),
@@ -113,7 +114,7 @@ def test_a_tracked_non_page_becomes_a_blob_url_at_the_ref() -> None:
 
 def test_a_tracked_directory_becomes_a_tree_url() -> None:
     assert _rewrite("../../packages/fr/src/fr/docs/") == f"{TREE}/packages/fr/src/fr/docs"
-    assert _rewrite("../superpowers") == f"{TREE}/docs/superpowers"
+    assert _rewrite("../superpowers") == f"{TREE}/{ARTIFACT_ROOT}"
 
 
 def test_an_untracked_relative_path_fails_the_build() -> None:

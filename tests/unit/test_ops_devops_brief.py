@@ -7,6 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run.closeout import closeout_brief
 from fr.run.model import RunState, StepRecord, save_run_state
 
@@ -14,8 +15,8 @@ from tests.unit.acceptance_helpers import write_matrix_fragments
 from tests.unit.requirements_support import row, write_matrix
 from tests.unit.test_pickup_cmd import _invoke
 
-SPEC = "docs/superpowers/specs/2026-09-30-fixture-design.md"
-PLAN = "docs/superpowers/plans/2026-09-30-fixture"
+SPEC = f"{ARTIFACT_ROOT}/specs/2026-09-30-fixture-design.md"
+PLAN = f"{ARTIFACT_ROOT}/plans/2026-09-30-fixture"
 OPS = "schema_version: 1\nops:\n  - {id: k, summary: make the key, phase: pre-merge}\n"
 
 

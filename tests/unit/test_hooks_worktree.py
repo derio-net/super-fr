@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 pytestmark = [
     pytest.mark.skipif(shutil.which("jq") is None, reason="hook scripts require jq"),
@@ -81,8 +82,8 @@ def repo(tmp_path: Path) -> Path:
     r = tmp_path / "repo"
     r.mkdir()
     subprocess.run(["git", "init", "-q", "-b", "main", str(r)], check=True)
-    (r / "docs" / "superpowers" / "plans").mkdir(parents=True)
-    (r / "docs" / "superpowers" / "plans" / ".keep").write_text("")
+    (r / ARTIFACT_ROOT / "plans").mkdir(parents=True)
+    (r / ARTIFACT_ROOT / "plans" / ".keep").write_text("")
     _git(r, "add", "-A")
     _git(r, "commit", "-qm", "init")
     return r.resolve()

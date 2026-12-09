@@ -21,6 +21,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run.model import (
     RunState,
     StepRecord,
@@ -77,7 +78,7 @@ def _git_plan(tmp_path: Path) -> Path:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     for key, value in (("user.email", "t@example.com"), ("user.name", "T")):
         subprocess.run(["git", "-C", str(tmp_path), "config", key, value], check=True)
-    plan_dir = tmp_path / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    plan_dir = tmp_path / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     plan_dir.parent.mkdir(parents=True)
     shutil.copytree(_PLAN_FIXTURE, plan_dir)
     subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
@@ -226,7 +227,7 @@ def test_the_cli_refuses_a_lost_update_with_exit_2_and_keeps_the_other_write(
         "touchy",
         "workflow: touchy\nschema: 1\nunit: run\nsteps:\n"
         "  - id: touch\n    kind: cli\n"
-        "    run: echo '# touched by another command' >> docs/superpowers/runs/r1.yaml\n"
+        f"    run: echo '# touched by another command' >> {ARTIFACT_ROOT}/runs/r1.yaml\n"
         '  - id: after\n    kind: cli\n    run: "true"\n',
     )
     started = _invoke(

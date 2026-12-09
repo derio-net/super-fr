@@ -13,6 +13,7 @@ from fr.archive import (
     archive_plan_dir,
     recording_moves,
 )
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.commands import archive_cmd
 
 from tests.unit.fakes import FakeGhClient
@@ -31,10 +32,10 @@ def _git(repo: Path, *args: str) -> None:
 
 def _tiny_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "r"
-    plan = repo / "docs/superpowers/plans/p1"
+    plan = repo / f"{ARTIFACT_ROOT}/plans/p1"
     plan.mkdir(parents=True)
     (plan / "_meta.yaml").write_text("x: 1\n")
-    j = repo / "docs/superpowers/journals/plans"
+    j = repo / f"{ARTIFACT_ROOT}/journals/plans"
     j.mkdir(parents=True)
     (j / "p1.md").write_text("# j\n")
     _git(repo, "init", "-q", "-b", "main")
@@ -47,17 +48,17 @@ def test_moves_are_recorded_only_inside_the_context(tmp_path: Path) -> None:
     repo = _tiny_repo(tmp_path)
     assert not MoveLog()
     with recording_moves() as log:
-        archive_plan_dir(repo, repo / "docs/superpowers/plans/p1")
+        archive_plan_dir(repo, repo / f"{ARTIFACT_ROOT}/plans/p1")
         archive_journal(repo, "plan", "p1")
     assert bool(log)
     assert log.moves == [
         (
-            Path("docs/superpowers/plans/p1"),
-            Path("docs/superpowers/implemented/plans/p1"),
+            Path(f"{ARTIFACT_ROOT}/plans/p1"),
+            Path(f"{ARTIFACT_ROOT}/implemented/plans/p1"),
         ),
         (
-            Path("docs/superpowers/journals/plans/p1.md"),
-            Path("docs/superpowers/implemented/journals/plans/p1.md"),
+            Path(f"{ARTIFACT_ROOT}/journals/plans/p1.md"),
+            Path(f"{ARTIFACT_ROOT}/implemented/journals/plans/p1.md"),
         ),
     ]
     # outside the context: behaves as before, records nothing
@@ -125,13 +126,13 @@ def test_after_moves_runs_for_sweep_only(tmp_path, monkeypatch, spy):
     _add_spec(
         repo,
         "2026-05-25-bm-design.md",
-        [("bm", "derio-net/test", "docs/superpowers/implemented/plans/2026-05-25-bookmarks")],
+        [("bm", "derio-net/test", f"{ARTIFACT_ROOT}/implemented/plans/2026-05-25-bookmarks")],
     )
     _seed(repo)
     _strand_plan(repo, "2026-05-25-bookmarks")
     result = _invoke(monkeypatch, repo, FakeGhClient(), ["archive", "--sweep-only"])
     assert result.exit_code == 0, result.output
-    assert (repo / "docs/superpowers/implemented/specs/2026-05-25-bm-design.md").exists()
+    assert (repo / f"{ARTIFACT_ROOT}/implemented/specs/2026-05-25-bm-design.md").exists()
     assert spy == [True]
 
 
@@ -254,7 +255,7 @@ def test_a_non_archive_error_inside_the_move_undoes_the_staged_moves(tmp_path, m
 
 
 def _usage_file(repo: Path) -> Path:
-    p = repo / "docs/superpowers/implemented/usage/old-run.yaml"
+    p = repo / f"{ARTIFACT_ROOT}/implemented/usage/old-run.yaml"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text("run: old-run\n")
     return p
@@ -300,8 +301,8 @@ def test_an_archive_that_moved_something_stages_each_refreshed_usage_file(tmp_pa
         monkeypatch, repo, FakeGhClient(), ["archive", str(plan_dir.relative_to(repo))]
     )
     assert result.exit_code == 0, result.output
-    assert "  priced: docs/superpowers/implemented/usage/old-run.yaml" in result.output
-    assert "docs/superpowers/implemented/usage/old-run.yaml" in _staged(repo)
+    assert f"  priced: {ARTIFACT_ROOT}/implemented/usage/old-run.yaml" in result.output
+    assert f"{ARTIFACT_ROOT}/implemented/usage/old-run.yaml" in _staged(repo)
 
 
 def test_a_dirty_usage_file_is_skipped_with_a_note(tmp_path, monkeypatch):
@@ -326,7 +327,7 @@ def test_a_dirty_usage_file_is_skipped_with_a_note(tmp_path, monkeypatch):
     assert result.exit_code == 0, result.output
     assert seen == [True], "skip is paths_dirty"
     assert "uncommitted changes" in result.output
-    assert "docs/superpowers/implemented/usage/old-run.yaml" not in _staged(repo)
+    assert f"{ARTIFACT_ROOT}/implemented/usage/old-run.yaml" not in _staged(repo)
 
 
 def test_a_refresh_exception_prints_a_note_and_keeps_the_exit_code(tmp_path, monkeypatch):
@@ -380,10 +381,10 @@ def test_the_unpriced_note_promises_the_next_archive_will_price_it(capsys, tmp_p
 
 _SLUG = "2026-05-25-bookmarks"
 _SPEC = "2026-05-25-bm-design.md"
-_PLAN_REL = f"docs/superpowers/plans/{_SLUG}"
-_PLAN_DONE = f"docs/superpowers/implemented/plans/{_SLUG}"
-_SPEC_REL = f"docs/superpowers/specs/{_SPEC}"
-_SPEC_DONE = f"docs/superpowers/implemented/specs/{_SPEC}"
+_PLAN_REL = f"{ARTIFACT_ROOT}/plans/{_SLUG}"
+_PLAN_DONE = f"{ARTIFACT_ROOT}/implemented/plans/{_SLUG}"
+_SPEC_REL = f"{ARTIFACT_ROOT}/specs/{_SPEC}"
+_SPEC_DONE = f"{ARTIFACT_ROOT}/implemented/specs/{_SPEC}"
 _REPORTS = (
     "docs/acceptance/report_local.html",
     "docs/acceptance/report_linked.html",

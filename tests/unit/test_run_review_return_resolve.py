@@ -22,6 +22,7 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run import units
 from fr.run.model import load_run_state
 from fr.run.telemetry import parse_timestamp
@@ -90,7 +91,7 @@ def _two_phase_plan(repo: Path) -> str:
 
     from tests.unit.test_run_cli import _FIXTURE_PLAN
 
-    plan_dir = repo / "docs" / "superpowers" / "plans" / PLAN
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / PLAN
     shutil.copytree(_FIXTURE_PLAN, plan_dir)
     meta = plan_dir / "_meta.yaml"
     meta.write_text(meta.read_text().replace("2026-05-09-fixture-minimal", PLAN))
@@ -98,7 +99,7 @@ def _two_phase_plan(repo: Path) -> str:
     second = second.replace("number: 1", "number: 2").replace("P1.", "P2.")
     second = second.replace("depends_on: []", "depends_on: [1]").replace("  skeleton: true\n", "")
     (plan_dir / "02.yaml").write_text(second)
-    return f"docs/superpowers/plans/{PLAN}"
+    return f"{ARTIFACT_ROOT}/plans/{PLAN}"
 
 
 def _at_phase_two_review(tmp_path: Path) -> tuple[Path, Path, str]:
@@ -429,7 +430,7 @@ def test_a_resumed_reviewer_is_one_reviewer(tmp_path: Path) -> None:
 # parent-side result carrying what it returned.
 
 _DEBUG_SLUG = "2026-11-29-broken-thing"
-_DEBUG_REL = f"docs/superpowers/journals/debug/{_DEBUG_SLUG}.md"
+_DEBUG_REL = f"{ARTIFACT_ROOT}/journals/debug/{_DEBUG_SLUG}.md"
 _DEBUG_SHAPE = """
 workflow: debugshape
 schema: 1

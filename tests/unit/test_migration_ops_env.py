@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from fr.artifacts import MIGRATIONS, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import ARTIFACT_KINDS, PRE_FRAMEWORK_VERSION, artifact_kind
 from fr.artifacts.validate import validate_artifact
 
@@ -21,7 +22,7 @@ V1 = (
 
 def _repo(tmp_path: Path, text: str) -> Path:
     repo = tmp_path / "repo"
-    path = repo / "docs/superpowers/plans/p/ops.yaml"
+    path = repo / f"{ARTIFACT_ROOT}/plans/p/ops.yaml"
     path.parent.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
     path.write_text(text)

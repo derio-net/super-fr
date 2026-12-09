@@ -26,6 +26,7 @@ import re
 from pathlib import Path
 
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run.model import load_run_state, run_path
 
 from tests.unit.test_run_cli import (
@@ -152,7 +153,7 @@ def test_stop_2_an_outstanding_manual_phase_is_not_idle(tmp_path: Path) -> None:
 
     assert (code, body["idle"], body["reason"]) == (0, False, "manual"), body
     # ... and it is THAT which silenced it: the operator's go makes it idle.
-    tick(repo / "docs/superpowers/plans/2026-09-20-tagged", "P1.T1.S1")
+    tick(repo / f"{ARTIFACT_ROOT}/plans/2026-09-20-tagged", "P1.T1.S1")
     assert _idle(repo, shipped, "r1").exit_code == IDLE
 
 
@@ -382,7 +383,7 @@ def test_a_failing_advance_does_not_move_the_position(tmp_path: Path) -> None:
     position stays put, and the guard therefore acts ONCE."""
     repo, shipped = _grouped(tmp_path, [(1, "agentic", ())])
     _, before = _idle_json(repo, shipped, "r1")
-    plan_meta = repo / "docs/superpowers/plans/2026-09-20-tagged/_meta.yaml"
+    plan_meta = repo / f"{ARTIFACT_ROOT}/plans/2026-09-20-tagged/_meta.yaml"
     plan_meta.write_text("not: [a plan\n")
     assert _invoke(repo, shipped, ["run", "advance", "r1"]).exit_code == 2
     assert _invoke(repo, shipped, ["run", "advance", "r1"]).exit_code == 2

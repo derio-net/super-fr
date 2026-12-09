@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 import typer
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.commands import run_cmd
 from rich.console import Console
 
@@ -35,7 +36,7 @@ def recording_console() -> Console:
     )
 
 
-def _state(*, plan: str | None = "docs/superpowers/plans/p", base_branch: str | None = None) -> Any:
+def _state(*, plan: str | None = f"{ARTIFACT_ROOT}/plans/p", base_branch: str | None = None) -> Any:
     steps = {"plan": SimpleNamespace(emitted={"plan": plan})} if plan else {}
     return SimpleNamespace(steps=steps, base_branch=base_branch)
 

@@ -14,6 +14,7 @@ import os
 import subprocess
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.record.model import RECORD_SCHEMA_VERSION
 from fr.run import units
 from fr.run.code_tree import (
@@ -68,8 +69,8 @@ def _plain_repo(tmp_path: Path) -> Path:
     _git(repo, "config", "user.name", "T")
     (repo / "src").mkdir()
     (repo / "src" / "x.py").write_text("x = 1\n")
-    (repo / "docs" / "superpowers" / "runs").mkdir(parents=True)
-    (repo / "docs" / "superpowers" / "runs" / "r1.yaml").write_text("run: r1\n")
+    (repo / ARTIFACT_ROOT / "runs").mkdir(parents=True)
+    (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").write_text("run: r1\n")
     _commit_all(repo, "seed")
     return repo
 
@@ -79,13 +80,13 @@ def _set_mtime(path: Path, at: float) -> None:
 
 
 def test_the_excluded_prefixes_are_fr_artifact_trees() -> None:
-    assert FR_ARTIFACT_PREFIXES == ("docs/superpowers/", "docs/acceptance/")
+    assert FR_ARTIFACT_PREFIXES == (f"{ARTIFACT_ROOT}/", "docs/acceptance/")
 
 
 def test_code_tree_is_stable_across_a_bookkeeping_only_commit(tmp_path: Path) -> None:
     repo = _plain_repo(tmp_path)
     before = code_tree(repo)
-    (repo / "docs" / "superpowers" / "runs" / "r1.yaml").write_text("run: r1\nstep: x\n")
+    (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").write_text("run: r1\nstep: x\n")
     (repo / "docs" / "acceptance").mkdir()
     write_matrix_fragments(repo, "rows: []\n")
     _commit_all(repo, "bookkeeping")
@@ -134,8 +135,8 @@ def test_dirty_code_paths_lists_only_uncommitted_code(tmp_path: Path) -> None:
     assert dirty_code_paths(repo) == []
     (repo / "src" / "x.py").write_text("x = 3\n")
     (repo / "src" / "new.py").write_text("y = 1\n")
-    (repo / "docs" / "superpowers" / "runs" / "r1.yaml").write_text("changed\n")
-    (repo / "docs" / "superpowers" / "runs" / "r2.yaml").write_text("new\n")
+    (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").write_text("changed\n")
+    (repo / ARTIFACT_ROOT / "runs" / "r2.yaml").write_text("new\n")
 
     assert dirty_code_paths(repo) == ["src/new.py", "src/x.py"]
 
@@ -162,7 +163,7 @@ def test_newest_code_mtime_is_the_newest_tracked_code_path_or_directory(
     base = _git(repo, "rev-parse", "HEAD").strip()
     _settle(repo, 1_000)
     _set_mtime(repo / "src" / "x.py", 1_500)
-    _set_mtime(repo / "docs" / "superpowers" / "runs" / "r1.yaml", 9_000)  # artifact
+    _set_mtime(repo / ARTIFACT_ROOT / "runs" / "r1.yaml", 9_000)  # artifact
 
     newest = newest_code_mtime(repo, base)
 
@@ -436,7 +437,7 @@ def test_an_opencode_phase_log_is_recorded_unobserved(tmp_path: Path) -> None:
 
 def test_a_phase_log_inside_the_records_dir_is_refused(tmp_path: Path) -> None:
     repo, shipped, _ = _at_code(tmp_path)
-    records_dir = repo / "docs" / "superpowers" / "runs" / "r1.records"
+    records_dir = repo / ARTIFACT_ROOT / "runs" / "r1.records"
     records_dir.mkdir(parents=True, exist_ok=True)
     (records_dir / "suite.log").write_text("4051 passed\n")
 
@@ -448,7 +449,7 @@ def test_a_phase_log_inside_the_records_dir_is_refused(tmp_path: Path) -> None:
             "--agent",
             "impl-1",
             "--evidence",
-            "tests=docs/superpowers/runs/r1.records/suite.log",
+            f"tests={ARTIFACT_ROOT}/runs/r1.records/suite.log",
         ],
     )
 
@@ -460,7 +461,7 @@ def test_a_phase_record_may_name_its_suite_log(tmp_path: Path) -> None:
     repo, shipped, _ = _at_code(tmp_path)
     log = tmp_path / "suite.log"
     log.write_text("4051 passed\n")
-    record = repo / "docs" / "superpowers" / "runs" / "r1.records" / "code__phase-1.yaml"
+    record = repo / ARTIFACT_ROOT / "runs" / "r1.records" / "code__phase-1.yaml"
     record.parent.mkdir(parents=True, exist_ok=True)
     record.write_text(
         json.dumps(
@@ -517,7 +518,7 @@ def test_tests_on_a_flat_step_that_does_not_declare_it_is_refused(tmp_path: Path
     _write_shape(shipped, "grouped", _SHAPE)
     _invoke(repo, shipped, ["run", "start", "grouped", "--branch", "b", "--run-id", "r1"])
     assert _invoke(repo, shipped, ["run", "advance", "r1"]).exit_code == 0
-    (repo / "docs" / "superpowers" / "plans" / "x").mkdir(parents=True)
+    (repo / ARTIFACT_ROOT / "plans" / "x").mkdir(parents=True)
     log = tmp_path / "suite.log"
     log.write_text("4051 passed\n")
 
@@ -525,7 +526,7 @@ def test_tests_on_a_flat_step_that_does_not_declare_it_is_refused(tmp_path: Path
         repo,
         shipped,
         ["run", "resolve", "r1", "--step", "plan", "--state", "done"]
-        + ["--emitted", "plan=docs/superpowers/plans/x", "--evidence", f"tests={log}"],
+        + ["--emitted", f"plan={ARTIFACT_ROOT}/plans/x", "--evidence", f"tests={log}"],
     )
 
     assert result.exit_code == 2, result.output
@@ -718,7 +719,7 @@ def test_reuse_passes_on_an_unchanged_code_tree(tmp_path: Path) -> None:
 
 def test_reuse_passes_after_a_bookkeeping_only_commit(tmp_path: Path) -> None:
     repo, shipped = _at_deliver_after(tmp_path)
-    note = repo / "docs" / "superpowers" / "notes.md"
+    note = repo / ARTIFACT_ROOT / "notes.md"
     note.write_text("bookkeeping\n")
     _commit_all(repo, "chore: bookkeeping")
 

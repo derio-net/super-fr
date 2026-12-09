@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.real_ghrestclient import RealGhRestClient
 from fr.run.ci_evidence import (
     CI_PENDING_EXIT,
@@ -84,8 +85,8 @@ def _world(
     if ci_yaml is not None:
         (repo / ".fr").mkdir()
         (repo / ".fr" / "ci.yaml").write_text(ci_yaml)
-    (repo / "docs" / "superpowers" / "runs").mkdir(parents=True)
-    (repo / "docs" / "superpowers" / "runs" / "r1.yaml").write_text("run: r1\n")
+    (repo / ARTIFACT_ROOT / "runs").mkdir(parents=True)
+    (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").write_text("run: r1\n")
     head = _commit(repo, "seed")
     _git(repo, "push", "-q", "origin", BRANCH)
     client = FakeGhClient()
@@ -111,7 +112,7 @@ def test_a_green_gate_on_head_is_the_witness(tmp_path: Path) -> None:
 
 def test_a_bookkeeping_commit_on_a_tested_sha_needs_no_new_run(tmp_path: Path) -> None:
     repo, client, tested = _world(tmp_path)
-    (repo / "docs" / "superpowers" / "runs" / "r1.yaml").write_text("run: r1\nstep: x\n")
+    (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").write_text("run: r1\nstep: x\n")
     head = _commit(repo, "chore(fr): run r1 — resolve")
     _git(repo, "push", "-q", "origin", BRANCH)
 
@@ -585,7 +586,7 @@ def test_the_open_pr_lookup_reads_no_files(tmp_path: Path) -> None:
 
 
 def _bookkeeping(repo: Path, n: int) -> str:
-    runs = repo / "docs" / "superpowers" / "runs" / "r1.yaml"
+    runs = repo / ARTIFACT_ROOT / "runs" / "r1.yaml"
     head = ""
     for i in range(n):
         runs.write_text(f"run: r1\nstep: {i}\n")
@@ -637,7 +638,7 @@ def _bookkept(tmp_path: Path, gate: dict[str, Any]) -> tuple[Path, FakeGhClient,
     a bookkeeping commit on the same code tree as HEAD. Returns `(repo, client, tested, head)`."""
     repo, client, tested = _world(tmp_path)
     client.commit_checks_by_sha[(REPO, tested)] = _with("green-head", "ci-ok", **gate)
-    (repo / "docs" / "superpowers" / "runs" / "r1.yaml").write_text("run: r1\nstep: x\n")
+    (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").write_text("run: r1\nstep: x\n")
     head = _commit(repo, "chore(fr): run r1 — resolve")
     _git(repo, "push", "-q", "origin", BRANCH)
     return repo, client, tested, head

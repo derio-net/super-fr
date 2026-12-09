@@ -12,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 from tests.fr_scope import (
     ADVISORY_LINE,
@@ -150,7 +151,7 @@ def test_changed_paths_no_test_reaches_are_named(tmp_path: Path) -> None:
         "scripts/install.sh",
         "plugins/super-fr/skills/x/SKILL.md",
         "packages/fr/src/fr/nobody.py",
-        "docs/superpowers/runs/r1.yaml",
+        f"{ARTIFACT_ROOT}/runs/r1.yaml",
     }
     assert unreached(index, changed) == [
         "packages/fr/src/fr/nobody.py",
@@ -577,7 +578,7 @@ def test_a_run_artifact_selects_nothing_by_its_file_name(tmp_path: Path) -> None
     selected every test that mentions `_meta.yaml` (94 files in this repo)."""
     _write(tmp_path, {**FILES, "tests/unit/test_meta.py": 'META = "_meta.yaml"\n'})
     index = ImportIndex.build(tmp_path)
-    assert select(index, {"docs/superpowers/plans/2026-01-01-x/_meta.yaml"}) == set()
+    assert select(index, {f"{ARTIFACT_ROOT}/plans/2026-01-01-x/_meta.yaml"}) == set()
     assert select(index, {"plugins/super-fr/x/_meta.yaml"}) == {"tests/unit/test_meta.py"}
 
 

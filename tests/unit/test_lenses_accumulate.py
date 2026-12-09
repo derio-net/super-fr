@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path
 from fr.lenses.accumulate import lens_set, lens_set_for
 from fr.lenses.model import LensError
@@ -132,7 +133,7 @@ def test_a_branch_that_drops_the_base_rule_still_requires_the_lens(tmp_path: Pat
 def test_frs_own_artifacts_never_match_a_rule(tmp_path: Path) -> None:
     rule = "require:\n  - paths: ['docs/**']\n    lenses: [tests]\n"
     root = lens_repo(tmp_path, base_config=rule)
-    for rel in ("docs/superpowers/plans/p/01.yaml", "docs/acceptance/features/x.yaml"):
+    for rel in (f"{ARTIFACT_ROOT}/plans/p/01.yaml", "docs/acceptance/features/x.yaml"):
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text("x: 1\n")
     commit_all(root, "artifacts only")
@@ -189,8 +190,8 @@ def test_lens_set_reads_the_runs_spec_and_plan_journals(tmp_path: Path) -> None:
     _add(root, "spec", 1, "simplicity", "two layers for one call", "spec-review")
     _add(root, "plan", 1, "tests", "a mock stands in for the parser", "implement-phase")
     steps = {
-        "brainstorm": SimpleNamespace(emitted={"spec": f"docs/superpowers/specs/{SPEC}-design.md"}),
-        "plan": SimpleNamespace(emitted={"plan": f"docs/superpowers/plans/{PLAN}"}),
+        "brainstorm": SimpleNamespace(emitted={"spec": f"{ARTIFACT_ROOT}/specs/{SPEC}-design.md"}),
+        "plan": SimpleNamespace(emitted={"plan": f"{ARTIFACT_ROOT}/plans/{PLAN}"}),
         "implement": SimpleNamespace(emitted=None),
     }
     run = SimpleNamespace(steps=steps)

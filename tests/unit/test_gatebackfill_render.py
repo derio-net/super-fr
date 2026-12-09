@@ -6,6 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.gatebackfill.model import PlanEntry, PrHit
 from fr.gatebackfill.render import decision_commands, row_reconcile, summary
 
@@ -46,7 +47,7 @@ def test_tick_on_a_live_plan_prints_one_plan_edit_per_unticked_step(tmp_path: Pa
     cmds, refusal = decision_commands(_e(f"plan:{PLAN}#p1", "tick"), repo)
 
     assert refusal is None
-    assert cmds == [f"fr plan edit docs/superpowers/plans/{PLAN} --tick P1.T1.S1"]
+    assert cmds == [f"fr plan edit {ARTIFACT_ROOT}/plans/{PLAN} --tick P1.T1.S1"]
     done, _ = decision_commands(_e(f"plan:{PLAN}#p2", "tick"), repo)
     assert done == []  # nothing left to tick
 
@@ -60,12 +61,12 @@ def test_na_prints_the_command_of_its_kind_and_needs_a_note(tmp_path: Path) -> N
 
     plan_cmd, _ = decision_commands(_e(f"plan:{PLAN}#p1", "na", note="not needed"), repo)
     assert plan_cmd == [
-        f"fr plan edit docs/superpowers/plans/{PLAN} --tick P1.T1.S1 --state - "
+        f"fr plan edit {ARTIFACT_ROOT}/plans/{PLAN} --tick P1.T1.S1 --state - "
         "--note 'n/a: not needed'"
     ]
     spec_cmd, _ = decision_commands(_e("spec:2026-05-01-thing#step1", "na", note="moot"), repo)
     assert spec_cmd == [
-        "fr closeout outcome --spec docs/superpowers/specs/2026-05-01-thing-design.md "
+        f"fr closeout outcome --spec {ARTIFACT_ROOT}/specs/2026-05-01-thing-design.md "
         "--step 1 --na --reason moot --supersede"
     ]
     row_cmd, _ = decision_commands(_e("row:a", "na", note="manual by nature"), repo)
@@ -124,7 +125,7 @@ def test_p1_r2_a_spec_tick_is_refused_with_the_command_that_records_it_ran(
     assert (
         refusal is not None
         and (
-            "record it ran: fr closeout outcome --spec docs/superpowers/specs/"
+            f"record it ran: fr closeout outcome --spec {ARTIFACT_ROOT}/specs/"
             '2026-05-01-thing-design.md --step 1 --ran --evidence "<what>" --supersede'
         )
         in refusal

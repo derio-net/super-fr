@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import journal_path
 from fr.ops.apply import ShellApplier, apply_ops
 from fr.ops.evidence import record_op
@@ -45,7 +46,7 @@ def test_a_passthrough_value_on_stderr_never_reaches_the_journal(
     tmp_path: Path, monkeypatch
 ) -> None:
     monkeypatch.setenv("FR_TEST_PASS", PASS_VALUE)
-    (tmp_path / "docs/superpowers/plans/p").mkdir(parents=True)
+    (tmp_path / f"{ARTIFACT_ROOT}/plans/p").mkdir(parents=True)
     applier = ShellApplier(tmp_path, passthrough=("FR_TEST_PASS",))
     w = World()
 
@@ -69,7 +70,7 @@ def test_record_op_masks_passthrough_values_from_the_repo_config(
     monkeypatch.setenv("FR_TEST_PASS", PASS_VALUE)
     (tmp_path / ".fr").mkdir()
     (tmp_path / ".fr/ops.yaml").write_text("env_passthrough: [FR_TEST_PASS]\n")
-    (tmp_path / "docs/superpowers/plans/p").mkdir(parents=True)
+    (tmp_path / f"{ARTIFACT_ROOT}/plans/p").mkdir(parents=True)
     record_op(tmp_path, "p", op="a", result="failed", reason=f"saw {PASS_VALUE}")
     record_op(tmp_path, "p", op="b", result="failed", reason='{"body": "leak"}')
     text = journal_path(tmp_path, "plan", "p").read_text()

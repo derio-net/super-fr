@@ -26,6 +26,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 REAL = {name: shutil.which(name) for name in ("jq", "git", "python3")}
 pytestmark = [
@@ -78,8 +79,8 @@ def _git(repo: Path, *args: str) -> None:
 @pytest.fixture
 def world(tmp_path: Path) -> dict:
     repo = tmp_path / "repo"
-    (repo / "docs" / "superpowers" / "plans").mkdir(parents=True)
-    (repo / "docs" / "superpowers" / "plans" / ".keep").write_text("")
+    (repo / ARTIFACT_ROOT / "plans").mkdir(parents=True)
+    (repo / ARTIFACT_ROOT / "plans" / ".keep").write_text("")
     (repo / "src.py").write_text("x = 1\n")
     subprocess.run([REAL["git"], "init", "-q", "-b", "main", str(repo)], check=True)
     _git(repo, "add", "-A")

@@ -7,6 +7,7 @@ shapes are real ones from this repo's transcripts, redacted.
 from __future__ import annotations
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.usage.classify import classify
 
 CASES = [
@@ -33,10 +34,10 @@ CASES = [
     ),
     ("Bash", "uv run fr acceptance set-status --id a --status ci", "paperwork", "acceptance"),
     ("Bash", "uv run fr journal check --scope plan --slug s", "paperwork", "paper_check"),
-    ("Bash", "uv run fr pickup docs/superpowers/plans/p --phase 1", "paperwork", "paper_read"),
-    ("Read", "docs/superpowers/specs/x.md", "paperwork", "paper_read"),
-    ("Read", "~/.cache/fr/worktrees/x/docs/superpowers/specs/x.md", "paperwork", "paper_read"),
-    ("Write", "~/wt/docs/superpowers/specs/x-design.md", "paperwork", "spec_write"),
+    ("Bash", f"uv run fr pickup {ARTIFACT_ROOT}/plans/p --phase 1", "paperwork", "paper_read"),
+    ("Read", f"{ARTIFACT_ROOT}/specs/x.md", "paperwork", "paper_read"),
+    ("Read", f"~/.cache/fr/worktrees/x/{ARTIFACT_ROOT}/specs/x.md", "paperwork", "paper_read"),
+    ("Write", f"~/wt/{ARTIFACT_ROOT}/specs/x-design.md", "paperwork", "spec_write"),
     ("Edit", "packages/fr/src/fr/x.py", "implementation", "code_write"),
     ("Read", "~/wt/packages/fr/src/fr/x.py", "implementation", "code_read"),
     ("Bash", "uv run pytest -q", "implementation", "verify"),
@@ -54,13 +55,13 @@ CASES = [
     ("Grep", "", "implementation", "code_read"),
     # other harnesses' tool names canonicalize to the same rules
     ("bash", "uv run pytest -q", "implementation", "verify"),
-    ("read", "docs/superpowers/plans/p/01.yaml", "paperwork", "paper_read"),
+    ("read", f"{ARTIFACT_ROOT}/plans/p/01.yaml", "paperwork", "paper_read"),
     ("terminal", "uv run fr journal add --scope plan", "paperwork", "journal_write"),
     ("write_file", "packages/fr/src/fr/x.py", "implementation", "code_write"),
     ("delegate_task", "", "other", "orchestration"),
     # p1-r2: the reviewer's unwrap / prefix shapes ...
     ("Bash", "uv run fr isolation exec --branch b -- git status", "other", "vcs"),
-    ("Bash", "F=docs/superpowers/plans/p/01.yaml && cat $F", "paperwork", "paper_read"),
+    ("Bash", f"F={ARTIFACT_ROOT}/plans/p/01.yaml && cat $F", "paperwork", "paper_read"),
     ("Bash", "export X=; git log", "other", "vcs"),
     (
         "Bash",
@@ -77,7 +78,7 @@ UNWRAP_DEPENDENT = [
     ("Bash", "fr isolation exec --branch b -- bash -lc 'git log -1'", "other", "vcs"),
     ("Bash", "GIT_PAGER=cat git log --oneline", "other", "vcs"),
     # $VAR / ${VAR} substitution: the path lives only in the stripped value
-    ("Bash", "F=docs/superpowers/plans/p/01.yaml && cat > $F <<'EOF'", "paperwork", "plan_write"),
+    ("Bash", f"F={ARTIFACT_ROOT}/plans/p/01.yaml && cat > $F <<'EOF'", "paperwork", "plan_write"),
     ("Bash", "export F=packages/fr/x.py; cat > ${F} <<'EOF'", "implementation", "code_write"),
 ]
 

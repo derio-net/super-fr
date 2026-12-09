@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import journal_path, parse_journal, spec_journal_slug
 from fr.verification import labels as labels_mod
 from fr.verification.labels import SyncOutcome
@@ -235,7 +236,7 @@ def test_p2_r2_the_spec_reviewing_step_comes_from_the_manifest(tmp_path: Path) -
 
 def test_p2_r2_the_guard_applies_on_fr_goal_light(tmp_path: Path) -> None:
     root = _at(tmp_path, past_review=True)
-    cursor = root / "docs" / "superpowers" / "runs" / f"{RUN}.yaml"
+    cursor = root / ARTIFACT_ROOT / "runs" / f"{RUN}.yaml"
     text = (
         cursor.read_text()
         .replace("fr-goal@1", "fr-goal-light@1")

@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 import yaml
 from fr.acceptance.fold import clear_fold_cache, fold
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -22,7 +23,7 @@ from tests.unit.acceptance_helpers import FRAGMENTS_REL
 runner = CliRunner()
 SLUG_A = "2026-01-01-alpha"
 SLUG_B = "2026-02-01-beta"
-SPEC_A = f"docs/superpowers/specs/{SLUG_A}-design.md"
+SPEC_A = f"{ARTIFACT_ROOT}/specs/{SLUG_A}-design.md"
 UNIT = "widget:tests/test_w.py#test_w"
 OTHER = "widget:tests/test_w.py#test_v"
 
@@ -56,7 +57,7 @@ def merged_repo(tmp_path: Path, *, branch: str = "feat/b") -> Path:
     bare = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
     root = tmp_path / "widget"
-    (root / "docs" / "superpowers" / "specs").mkdir(parents=True)
+    (root / ARTIFACT_ROOT / "specs").mkdir(parents=True)
     (root / SPEC_A).write_text("# Alpha\n\nR1. r works.\n\n## Test Plan\n\n1. x\n")
     (root / "tests").mkdir()
     (root / "tests" / "test_w.py").write_text(
@@ -216,7 +217,7 @@ def test_the_feature_falls_back_to_the_branch_run_cursors_spec(
 
     root = merged_repo(tmp_path)
     monkeypatch.setattr(amend_mod, "_branch_run_specs", lambda _root, _branch: {
-        f"docs/superpowers/specs/{SLUG_B}-design.md"
+        f"{ARTIFACT_ROOT}/specs/{SLUG_B}-design.md"
     })  # fmt: skip
 
     assert amend_mod.resolve_feature(root, None) == SLUG_B
@@ -287,7 +288,7 @@ def test_feature_flag_names_the_spec_the_row_closes(tmp_path: Path) -> None:
 
     root = merged_repo(tmp_path)
 
-    assert feature_flag(root, spec=f"docs/superpowers/specs/{SLUG_B}-design.md") == (
+    assert feature_flag(root, spec=f"{ARTIFACT_ROOT}/specs/{SLUG_B}-design.md") == (
         f"--feature {SLUG_B}"
     )
     assert feature_flag(root, "r") == f"--feature {SLUG_A}"

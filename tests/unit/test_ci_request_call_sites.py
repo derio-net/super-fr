@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ci_request import RequestReport, reached_deliver
 from fr.cli import app
 from fr.debt import sweep as _sweep
@@ -52,7 +53,7 @@ def _declare(repo: Path, settings: str | None = None) -> None:
 
 
 def _at(repo: Path, cursor: str) -> None:
-    runs = repo / "docs" / "superpowers" / "runs" / "r1.yaml"
+    runs = repo / ARTIFACT_ROOT / "runs" / "r1.yaml"
     runs.write_text(runs.read_text().replace("cursor: implement", f"cursor: {cursor}"))
     git(repo, "commit", "-qam", f"chore(fr): run r1 — at {cursor}")
 
@@ -102,7 +103,7 @@ def test_reached_deliver_reads_the_shapes_step_order(
     from fr.run.model import parse_run_state
 
     repo = _repo(tmp_path, cursor="implement")
-    text = (repo / "docs" / "superpowers" / "runs" / "r1.yaml").read_text()
+    text = (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").read_text()
     state = parse_run_state(text.replace("cursor: implement", f"cursor: {cursor}"))
     assert reached_deliver(repo, state) is want
 

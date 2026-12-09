@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts.commit import CommitOutcome, commit_paths
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 
 def _git(root: Path, *args: str) -> str:
@@ -46,7 +47,7 @@ def _repo(tmp_path: Path, *, branch: str = "feat/records") -> Path:
     return root
 
 
-def _record(root: Path, name: str = "docs/superpowers/runs/r.yaml", body: str = "x: 1\n") -> Path:
+def _record(root: Path, name: str = f"{ARTIFACT_ROOT}/runs/r.yaml", body: str = "x: 1\n") -> Path:
     p = root / name
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(body)
@@ -72,7 +73,7 @@ def test_commits_exactly_the_given_path_with_the_given_message(tmp_path: Path) -
 
     assert isinstance(outcome, CommitOutcome)
     assert outcome.committed, outcome.reason
-    assert _files_at_head(root) == ["docs/superpowers/runs/r.yaml"]
+    assert _files_at_head(root) == [f"{ARTIFACT_ROOT}/runs/r.yaml"]
     assert _git(root, "log", "-1", "--format=%s") == "chore(fr): run r — start"
     assert _git(root, "status", "--porcelain", "--", str(p)) == ""
 
@@ -86,7 +87,7 @@ def test_an_unrelated_staged_file_stays_staged_and_uncommitted(tmp_path: Path) -
     outcome = commit_paths(root, [p], "chore(fr): run r — start")
 
     assert outcome.committed, outcome.reason
-    assert _files_at_head(root) == ["docs/superpowers/runs/r.yaml"]
+    assert _files_at_head(root) == [f"{ARTIFACT_ROOT}/runs/r.yaml"]
     assert _git(root, "diff", "--cached", "--name-only") == "unrelated.md"
 
 
@@ -172,10 +173,10 @@ def test_a_relative_path_is_read_against_the_repo_root(
     _record(root)
     monkeypatch.chdir(tmp_path)
 
-    outcome = commit_paths(root, [Path("docs/superpowers/runs/r.yaml")], "m")
+    outcome = commit_paths(root, [Path(f"{ARTIFACT_ROOT}/runs/r.yaml")], "m")
 
     assert outcome.committed, outcome.reason
-    assert _files_at_head(root) == ["docs/superpowers/runs/r.yaml"]
+    assert _files_at_head(root) == [f"{ARTIFACT_ROOT}/runs/r.yaml"]
 
 
 # --- commit_records: the CLI-layer hook that never fails the write ------------
@@ -210,7 +211,7 @@ def test_commit_records_reports_a_refusal_and_returns_normally(
     err = capsys.readouterr().err
     assert err.startswith("fr: not committed (")
     assert "default branch" in err
-    assert "docs/superpowers/runs/r.yaml" in err
+    assert f"{ARTIFACT_ROOT}/runs/r.yaml" in err
     assert p.exists()
 
 
@@ -323,8 +324,8 @@ def test_a_failed_record_commit_restores_the_index(
     from fr.records_commit import commit_records
 
     root = _repo(tmp_path)
-    pre_staged = _record(root, "docs/superpowers/plans/p/_meta.yaml", "a: 1\n")
-    _git(root, "add", "--", "docs/superpowers/plans/p/_meta.yaml")  # plan_ops staged it
+    pre_staged = _record(root, f"{ARTIFACT_ROOT}/plans/p/_meta.yaml", "a: 1\n")
+    _git(root, "add", "--", f"{ARTIFACT_ROOT}/plans/p/_meta.yaml")  # plan_ops staged it
     pre_staged.write_text("a: 2\n")  # ...and the file moved on since
     fresh = _record(root)  # commit_paths itself will add this one
     unrelated = root / "unrelated.md"
@@ -339,7 +340,7 @@ def test_a_failed_record_commit_restores_the_index(
     assert _head(root) == before
     assert "fr: not committed (" in capsys.readouterr().err
     assert _git(root, "ls-files", "-s") == index_before
-    assert _git(root, "ls-files", "--", "docs/superpowers/runs/r.yaml") == ""
+    assert _git(root, "ls-files", "--", f"{ARTIFACT_ROOT}/runs/r.yaml") == ""
     assert pre_staged.read_text() == "a: 2\n" and fresh.exists()
 
 
@@ -361,7 +362,7 @@ def test_a_record_commit_waits_out_a_briefly_held_index_lock(tmp_path: Path) -> 
         timer.join()
 
     assert outcome.committed, outcome.reason
-    assert _files_at_head(root) == ["docs/superpowers/runs/r.yaml"]
+    assert _files_at_head(root) == [f"{ARTIFACT_ROOT}/runs/r.yaml"]
 
 
 def test_a_record_commit_gives_up_on_a_stuck_index_lock_quickly(

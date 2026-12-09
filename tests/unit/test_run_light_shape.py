@@ -18,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path
 from fr.record.model import RECORD_SCHEMA_VERSION
 from fr.run import units
@@ -291,7 +292,7 @@ def _plan(root: Path, slug: str, tags: list[str]) -> str:
         prose="# p\n",
     )
     commit_all(root, "plan")
-    return f"docs/superpowers/plans/{slug}"
+    return f"{ARTIFACT_ROOT}/plans/{slug}"
 
 
 def _at_light_plan(tmp_path: Path) -> Path:

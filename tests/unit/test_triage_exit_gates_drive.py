@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.commands import triage_batch_cmd
 from fr.labels import held_gates
 from fr.triage import wave_driver_snapshot
@@ -399,7 +400,7 @@ def _ledger_repo(tmp_path: Path, *, walked: bool, section: str | None = None,
     _git(tmp_path, "clone", "--quiet", str(origin), str(clone))
     for k, v in (("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
         _git(clone, "config", k, v)
-    spec = "docs/superpowers/specs/s.md"
+    spec = f"{ARTIFACT_ROOT}/specs/s.md"
     (clone / spec).parent.mkdir(parents=True)
     section = section or "strategy: candidate\n- r-live: live — needs the merged build\n"
     (clone / spec).write_text(f"# Spec\n\n## Requirements\n\nR1. x\n\n## Verification\n\n{section}")
@@ -416,14 +417,14 @@ def _ledger_repo(tmp_path: Path, *, walked: bool, section: str | None = None,
     brainstorm = StepRecord(state="done", emitted={"spec": spec})
     steps = {"brainstorm": brainstorm}
     if ops is not None:  # a plan, with or without one op (fr-ops R13)
-        plan = clone / "docs/superpowers/plans/p"
+        plan = clone / f"{ARTIFACT_ROOT}/plans/p"
         plan.mkdir(parents=True)
         (plan / "_prose.md").write_text("# p\n")
         if ops:
             (plan / "ops.yaml").write_text(
                 "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: post-merge\n"
             )
-        steps["plan"] = StepRecord(state="done", emitted={"plan": "docs/superpowers/plans/p"})
+        steps["plan"] = StepRecord(state="done", emitted={"plan": f"{ARTIFACT_ROOT}/plans/p"})
     state = RunState(run="r1", workflow="fr-goal@1", branch="feat/batch-b1",
                      started="2026-10-01T00:00:00Z", cursor="deliver",
                      steps=steps)  # fmt: skip
@@ -475,9 +476,9 @@ def test_gh1399_an_archived_run_keeps_its_gated_rows(tmp_path: Path) -> None:
 
     checkout = _ledger_repo(tmp_path, walked=False)
     clone = checkout.path
-    spec = "docs/superpowers/specs/s.md"
+    spec = f"{ARTIFACT_ROOT}/specs/s.md"
     for old, new in (
-        ("docs/superpowers/runs/r1.yaml", "docs/superpowers/implemented/runs/r1.yaml"),
+        (f"{ARTIFACT_ROOT}/runs/r1.yaml", f"{ARTIFACT_ROOT}/implemented/runs/r1.yaml"),
         (spec, archive_twin(spec)),
     ):
         (clone / new).parent.mkdir(parents=True, exist_ok=True)

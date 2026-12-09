@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 from fr._hosts import blob_url
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.record.pr_body import (
     BODY_SIZE_LIMIT,
@@ -32,8 +33,8 @@ pytestmark = pytest.mark.own_artifacts
 
 __all__ = ["_home", "quiet"]
 
-SPEC_REL = "docs/superpowers/specs/2026-12-01-gizmos-design.md"
-PLAN_REL = "docs/superpowers/plans/2026-12-01-gizmos"
+SPEC_REL = f"{ARTIFACT_ROOT}/specs/2026-12-01-gizmos-design.md"
+PLAN_REL = f"{ARTIFACT_ROOT}/plans/2026-12-01-gizmos"
 TABLE = (
     "| ID | Requirement |\n"
     "|----|-------------|\n"
@@ -93,7 +94,7 @@ def _write(root: Path, spec: str | None = SPEC, *, plan: bool = True) -> None:
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = lens_repo(tmp_path)
     _git(root, "remote", "set-url", "origin", "https://github.com/example-org/widgets.git")
-    (root / "docs" / "superpowers" / "plans").mkdir(parents=True, exist_ok=True)
+    (root / ARTIFACT_ROOT / "plans").mkdir(parents=True, exist_ok=True)
     monkeypatch.chdir(root)
     _write(root)
     _pushed(root)
@@ -175,7 +176,7 @@ def test_no_origin_means_no_link_rather_than_a_wrong_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = lens_repo(tmp_path)
-    (root / "docs" / "superpowers" / "plans").mkdir(parents=True)
+    (root / ARTIFACT_ROOT / "plans").mkdir(parents=True)
     monkeypatch.chdir(root)
     _write(root)
     body = render_pr_body(root, _state())  # type: ignore[arg-type]

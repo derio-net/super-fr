@@ -31,6 +31,7 @@ from typing import Any
 
 import pytest
 import typer
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.commands import run_cmd
 from fr.journal.model import JournalEntry
 from fr.run.model import Attempt, StepRecord
@@ -131,8 +132,8 @@ def _state(**steps: Any) -> Any:
     return SimpleNamespace(run="r1", steps=steps, base_branch=None)
 
 
-PLANNED = _state(plan=SimpleNamespace(emitted={"plan": "docs/superpowers/plans/p"}, units=None))
-SPECCED = _state(brainstorm=SimpleNamespace(emitted={"spec": "docs/superpowers/specs/s.md"}))
+PLANNED = _state(plan=SimpleNamespace(emitted={"plan": f"{ARTIFACT_ROOT}/plans/p"}, units=None))
+SPECCED = _state(brainstorm=SimpleNamespace(emitted={"spec": f"{ARTIFACT_ROOT}/specs/s.md"}))
 EMPTY = _state()
 
 
@@ -201,12 +202,12 @@ def _files(tmp: Path, **files: str) -> None:
 
 
 def _plan_dir(mp: pytest.MonkeyPatch, tmp: Path) -> None:
-    (tmp / "docs/superpowers/plans/p").mkdir(parents=True)
+    (tmp / f"{ARTIFACT_ROOT}/plans/p").mkdir(parents=True)
 
 
 def _journal(scope_dir: str, slug: str, text: str) -> Callable[[pytest.MonkeyPatch, Path], None]:
     def setup(_mp: pytest.MonkeyPatch, tmp: Path) -> None:
-        _files(tmp, **{f"docs/superpowers/journals/{scope_dir}/{slug}.md": text})
+        _files(tmp, **{f"{ARTIFACT_ROOT}/journals/{scope_dir}/{slug}.md": text})
 
     return setup
 
@@ -324,7 +325,7 @@ def _reused_state(*, unobserved: bool = False) -> Any:
 
 def _walk_inputs(
     *,
-    spec: str | None = "docs/superpowers/specs/s.md",
+    spec: str | None = f"{ARTIFACT_ROOT}/specs/s.md",
     rows: tuple[Any, ...] = (),
     error: Any = None,
 ) -> Callable[..., None]:
@@ -559,13 +560,13 @@ def _all_cases() -> list[Case]:  # noqa: PLR0915 — one table of every path
             "parse_emitted-missing",
             "emitted",
             "parse_emitted",
-            (["plan=docs/superpowers/plans/nope"], ROOT),
+            ([f"plan={ARTIFACT_ROOT}/plans/nope"], ROOT),
         ),
         Case(
             "parse_emitted-ok",
             "emitted",
             "parse_emitted",
-            (["pr=https://x.example/1", "plan=docs/superpowers/plans/p"], ROOT),
+            (["pr=https://x.example/1", f"plan={ARTIFACT_ROOT}/plans/p"], ROOT),
             setup=_plan_dir,
         ),
         # target: evidence parsing
@@ -1341,7 +1342,7 @@ def _all_cases() -> list[Case]:  # noqa: PLR0915 — one table of every path
             "read_suite_log-records-dir",
             "suite",
             "read_suite_log",
-            (DELIVER, "docs/superpowers/runs/r1.records/suite.log", ROOT),
+            (DELIVER, f"{ARTIFACT_ROOT}/runs/r1.records/suite.log", ROOT),
             kind="raises",
         ),
         Case(

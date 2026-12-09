@@ -8,6 +8,7 @@ from pathlib import Path
 import fr.git as fr_git
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.journal.model import journal_path, owed_fields, parse_journal
 from fr.spec import test_plan_steps as plan_steps
@@ -18,7 +19,7 @@ runner = CliRunner()
 _REAL_DEFAULT_BRANCH_ANSWER = fr_git.default_branch_answer
 
 SLUG = "2026-10-11-widget"
-SPEC_REL = f"docs/superpowers/specs/{SLUG}-design.md"
+SPEC_REL = f"{ARTIFACT_ROOT}/specs/{SLUG}-design.md"
 RUN_ID = "2026-10-11-feat-widget"
 
 SPEC = """# Widget
@@ -83,7 +84,7 @@ def _repo(tmp_path: Path, spec: str = SPEC) -> Path:
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     (tmp_path / SPEC_REL).parent.mkdir(parents=True)
     (tmp_path / SPEC_REL).write_text(spec)
-    cursor = tmp_path / "docs/superpowers/runs" / f"{RUN_ID}.yaml"
+    cursor = tmp_path / f"{ARTIFACT_ROOT}/runs" / f"{RUN_ID}.yaml"
     cursor.parent.mkdir(parents=True)
     cursor.write_text(
         yaml.safe_dump(
@@ -369,7 +370,7 @@ def test_an_owed_entry_written_to_an_old_stamp_journal_restamps_it(repo: Path) -
 # --- a step that names rows walks them (spec 2026-11-27-ops-gate-truth R8, R9) ---------
 
 W_SLUG = "2026-11-27-gizmo"
-W_SPEC = f"docs/superpowers/specs/{W_SLUG}-design.md"
+W_SPEC = f"{ARTIFACT_ROOT}/specs/{W_SLUG}-design.md"
 W_FRAGMENT = f"docs/acceptance/features/{W_SLUG}.yaml"
 W_TEXT = """# Gizmo
 
@@ -427,7 +428,7 @@ def _walk_repo(tmp_path: Path, *, merged: bool = False, settings: str | None = N
     bare = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
     root = tmp_path / "gizmo"
-    (root / "docs/superpowers/specs").mkdir(parents=True)
+    (root / f"{ARTIFACT_ROOT}/specs").mkdir(parents=True)
     (root / W_SPEC).write_text(W_TEXT)
     (root / ".github/workflows").mkdir(parents=True)
     (root / ".github/workflows/ci.yml").write_text("on: push\n")
@@ -607,7 +608,7 @@ def test_a_run_spec_takes_the_run_and_walks_its_rows(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _walk_repo(tmp_path)
-    cursor = root / "docs/superpowers/runs/2026-11-27-feat-gizmo.yaml"
+    cursor = root / f"{ARTIFACT_ROOT}/runs/2026-11-27-feat-gizmo.yaml"
     cursor.parent.mkdir(parents=True)
     cursor.write_text(
         yaml.safe_dump(
@@ -713,7 +714,7 @@ def test_l_errors_r8_an_unreadable_cursor_named_with_run_refuses(
 
     root = _walk_repo(tmp_path)
     monkeypatch.setattr(closeout_cmd, "_spec_of_run", lambda r, run_id: root / W_SPEC)
-    cursor = root / "docs/superpowers/runs/r-broken.yaml"
+    cursor = root / f"{ARTIFACT_ROOT}/runs/r-broken.yaml"
     cursor.parent.mkdir(parents=True)
     cursor.write_text("run: [\n")
     monkeypatch.chdir(root)

@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.debt.engine import (
     DebtConfigError,
     OwedSources,
@@ -24,7 +25,7 @@ from fr.debt.model import OwedItem
 from tests.unit.test_merge_evidence import _add_remote, _init, _publish, _write_plan
 
 NOW = datetime(2026, 10, 11, 12, 0, tzinfo=UTC)
-SP = "docs/superpowers"
+SP = ARTIFACT_ROOT
 
 
 def _commit_at(repo: Path, msg: str, iso: str) -> None:
@@ -406,7 +407,7 @@ def test_forge_why_explains_a_missing_forge(repo: Path) -> None:
 
 
 def test_debt_rows_are_listed_oldest_origin_first(repo: Path) -> None:
-    spec = "super-fr:docs/superpowers/specs/{}-x-design.md"
+    spec = f"super-fr:{ARTIFACT_ROOT}/specs/{{}}-x-design.md"
     _matrix(
         repo,
         [

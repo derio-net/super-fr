@@ -12,6 +12,7 @@ import difflib
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import (
     ARTIFACT_KINDS,
     PRE_FRAMEWORK_VERSION,
@@ -111,7 +112,7 @@ def test_the_epic_kind_is_registered_at_version_one(tmp_path: Path) -> None:
     front matter, no migration."""
     kind = artifact_kind("epic")
     assert kind.current_version == 1
-    assert kind.locator == "docs/superpowers/epics/*.md"
+    assert kind.locator == f"{ARTIFACT_ROOT}/epics/*.md"
     assert "fr_schema" in kind.stamp
     path = tmp_path / "e.md"
     path.write_text("---\nissue: derio-net/super-fr#1\n---\n# E\n")
@@ -144,36 +145,36 @@ def _seed_repo(root: Path) -> dict[str, Path]:
         p.write_text(text)
         return p
 
-    live["plan"] = w("docs/superpowers/plans/2026-01-01-live/_meta.yaml", "schema_version: 2\n")
-    w("docs/superpowers/implemented/plans/2026-01-01-done/_meta.yaml", "schema_version: 2\n")
+    live["plan"] = w(f"{ARTIFACT_ROOT}/plans/2026-01-01-live/_meta.yaml", "schema_version: 2\n")
+    w(f"{ARTIFACT_ROOT}/implemented/plans/2026-01-01-done/_meta.yaml", "schema_version: 2\n")
 
-    live["ops"] = w("docs/superpowers/plans/2026-01-01-live/ops.yaml", "ops: []\n")
-    w("docs/superpowers/implemented/plans/2026-01-01-done/ops.yaml", "ops: []\n")
+    live["ops"] = w(f"{ARTIFACT_ROOT}/plans/2026-01-01-live/ops.yaml", "ops: []\n")
+    w(f"{ARTIFACT_ROOT}/implemented/plans/2026-01-01-done/ops.yaml", "ops: []\n")
 
-    live["probes"] = w("docs/superpowers/plans/2026-01-01-live/probes.yaml", "probes: []\n")
-    w("docs/superpowers/implemented/plans/2026-01-01-done/probes.yaml", "probes: []\n")
+    live["probes"] = w(f"{ARTIFACT_ROOT}/plans/2026-01-01-live/probes.yaml", "probes: []\n")
+    w(f"{ARTIFACT_ROOT}/implemented/plans/2026-01-01-done/probes.yaml", "probes: []\n")
 
-    live["journal"] = w("docs/superpowers/journals/plans/2026-01-01-live.md", "# live\n")
-    w("docs/superpowers/implemented/journals/plans/2026-01-01-done.md", "# done\n")
+    live["journal"] = w(f"{ARTIFACT_ROOT}/journals/plans/2026-01-01-live.md", "# live\n")
+    w(f"{ARTIFACT_ROOT}/implemented/journals/plans/2026-01-01-done.md", "# done\n")
 
-    live["run"] = w("docs/superpowers/runs/2026-01-01-live.yaml", "run: live\n")
-    w("docs/superpowers/implemented/runs/2026-01-01-done.yaml", "run: done\n")
+    live["run"] = w(f"{ARTIFACT_ROOT}/runs/2026-01-01-live.yaml", "run: live\n")
+    w(f"{ARTIFACT_ROOT}/implemented/runs/2026-01-01-done.yaml", "run: done\n")
 
     live["matrix"] = w("docs/acceptance/matrix.yaml", "rows: []\n")
     live["acceptance-fragment"] = w(
         "docs/acceptance/features/2026-01-01-live.yaml", "feature: 2026-01-01-live\n"
     )
 
-    live["spec"] = w("docs/superpowers/specs/2026-01-01-live-design.md", "# live\n")
-    w("docs/superpowers/implemented/specs/2026-01-01-done-design.md", "# done\n")
+    live["spec"] = w(f"{ARTIFACT_ROOT}/specs/2026-01-01-live-design.md", "# live\n")
+    w(f"{ARTIFACT_ROOT}/implemented/specs/2026-01-01-done-design.md", "# done\n")
 
-    live["epic"] = w("docs/superpowers/epics/live.md", "# live\n")
-    w("docs/superpowers/implemented/epics/done.md", "# done\n")
+    live["epic"] = w(f"{ARTIFACT_ROOT}/epics/live.md", "# live\n")
+    w(f"{ARTIFACT_ROOT}/implemented/epics/done.md", "# done\n")
 
-    live["usage"] = w("docs/superpowers/usage/2026-01-01-live.yaml", "run: live\n")
-    w("docs/superpowers/implemented/usage/2026-01-01-done.yaml", "run: done\n")
+    live["usage"] = w(f"{ARTIFACT_ROOT}/usage/2026-01-01-live.yaml", "run: live\n")
+    w(f"{ARTIFACT_ROOT}/implemented/usage/2026-01-01-done.yaml", "run: done\n")
     live["record"] = w(
-        "docs/superpowers/runs/2026-01-01-live.records/deliver.yaml", "step: deliver\n"
+        f"{ARTIFACT_ROOT}/runs/2026-01-01-live.records/deliver.yaml", "step: deliver\n"
     )
     live["profiles"] = w(".devcontainer/fr-profiles.yaml", "default: dev\n")
     live["agents"] = w(".claude/agents/fr-spec-reviewer.md", "---\nname: fr-spec-reviewer\n---\n")
@@ -235,7 +236,7 @@ UNSTAMPED: dict[str, str] = {
         "target_repo: derio-net/super-fr\n"
         "fr_version: '>=3.0.0,<4.0.0'   # the ceiling 4.0.0 must widen\n"
         "\n"
-        "spec: docs/superpowers/specs/2026-01-01-live-design.md\n"
+        f"spec: {ARTIFACT_ROOT}/specs/2026-01-01-live-design.md\n"
         "created: '2026-01-01'\n"
         "# trailing comment\n"
     ),
@@ -715,19 +716,19 @@ def _seed_one(root: Path, kind: str, *, version: int) -> Path | None:
 
     seed_good_repo(root)
     target = {
-        "plan": root / "docs" / "superpowers" / "plans" / PLAN_SLUG / "_meta.yaml",
-        "journal": next((root / "docs" / "superpowers" / "journals").rglob("*.md")),
-        "run": next((root / "docs" / "superpowers" / "runs").glob("*.yaml")),
+        "plan": root / ARTIFACT_ROOT / "plans" / PLAN_SLUG / "_meta.yaml",
+        "journal": next((root / ARTIFACT_ROOT / "journals").rglob("*.md")),
+        "run": next((root / ARTIFACT_ROOT / "runs").glob("*.yaml")),
         "matrix": root / "docs" / "acceptance" / "matrix.yaml",
         "acceptance-fragment": next((root / "docs" / "acceptance" / "features").glob("*.yaml")),
-        "spec": next((root / "docs" / "superpowers" / "specs").glob("*.md")),
-        "usage": next((root / "docs" / "superpowers" / "usage").glob("*.yaml")),
-        "record": next((root / "docs" / "superpowers" / "runs").glob("*.records/*.yaml")),
+        "spec": next((root / ARTIFACT_ROOT / "specs").glob("*.md")),
+        "usage": next((root / ARTIFACT_ROOT / "usage").glob("*.yaml")),
+        "record": next((root / ARTIFACT_ROOT / "runs").glob("*.records/*.yaml")),
         "profiles": root / ".fr" / "profiles.yaml",  # moved by S1 R9
-        "ops": root / "docs" / "superpowers" / "plans" / PLAN_SLUG / "ops.yaml",
-        "probes": root / "docs" / "superpowers" / "plans" / PLAN_SLUG / "probes.yaml",
+        "ops": root / ARTIFACT_ROOT / "plans" / PLAN_SLUG / "ops.yaml",
+        "probes": root / ARTIFACT_ROOT / "plans" / PLAN_SLUG / "probes.yaml",
         "agents": root / ".claude" / "agents" / "fr-spec-reviewer.md",
-        "epic": next((root / "docs" / "superpowers" / "epics").glob("*.md")),
+        "epic": next((root / ARTIFACT_ROOT / "epics").glob("*.md")),
     }[kind]
     artifact_kind(kind).write_version(target, version)
     return target
@@ -803,17 +804,17 @@ def test_a_bom_spec_keeps_its_bom_and_one_front_matter_block(tmp_path: Path) -> 
 _REPO = Path(__file__).resolve().parents[2]
 
 _PRE_RESOLVER_LOCATORS = {
-    "plan": "docs/superpowers/plans/*/_meta.yaml",
-    "journal": "docs/superpowers/journals/**/*.md",
-    "run": "docs/superpowers/runs/*.yaml",
+    "plan": f"{ARTIFACT_ROOT}/plans/*/_meta.yaml",
+    "journal": f"{ARTIFACT_ROOT}/journals/**/*.md",
+    "run": f"{ARTIFACT_ROOT}/runs/*.yaml",
     "matrix": "docs/acceptance/matrix.yaml",
     "acceptance-fragment": "docs/acceptance/features/*.yaml",
-    "spec": "docs/superpowers/specs/*.md",
-    "usage": "docs/superpowers/usage/*.yaml",
-    "record": "docs/superpowers/runs/*.records/*.yaml",
+    "spec": f"{ARTIFACT_ROOT}/specs/*.md",
+    "usage": f"{ARTIFACT_ROOT}/usage/*.yaml",
+    "record": f"{ARTIFACT_ROOT}/runs/*.records/*.yaml",
     "profiles": ".fr/profiles.yaml",  # moved by S1 R9; locators[0] is the old path
-    "ops": "docs/superpowers/plans/*/ops.yaml",
-    "probes": "docs/superpowers/plans/*/probes.yaml",
+    "ops": f"{ARTIFACT_ROOT}/plans/*/ops.yaml",
+    "probes": f"{ARTIFACT_ROOT}/plans/*/probes.yaml",
     "agents": ".claude/agents/fr-*.md",
     "consumer-pipeline": ".gitlab-ci.yml",  # born after the resolver; one of three paths
 }

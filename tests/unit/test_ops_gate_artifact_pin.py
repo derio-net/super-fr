@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ops import gate as gate_mod
 from fr.ops import placement as ops_placement
 from fr.ops.gate import HostGateState, StageFailed
@@ -272,8 +273,8 @@ def _entry_text(tmp: Path, scope: str, slug: str, eid: str, kind: str = "discove
     return path.read_text()
 
 
-SPEC_JOURNAL = f"{FEATURE}/docs/superpowers/journals/specs/2026-10-22-s.md"
-PLAN_JOURNAL = f"{FEATURE}/docs/superpowers/journals/plans/p.md"
+SPEC_JOURNAL = f"{FEATURE}/{ARTIFACT_ROOT}/journals/specs/2026-10-22-s.md"
+PLAN_JOURNAL = f"{FEATURE}/{ARTIFACT_ROOT}/journals/plans/p.md"
 
 
 @pytest.fixture
@@ -479,8 +480,8 @@ def test_the_tester_walkers_head_readers_refuse_without_a_pin(
 
 # --------------------------------------------- recording a pin after the merge (R8)
 
-ARCHIVED_PLAN_JOURNAL = f"{FEATURE}/docs/superpowers/implemented/journals/plans/p.md"
-ARCHIVED_SPEC_JOURNAL = f"{FEATURE}/docs/superpowers/implemented/journals/specs/2026-10-22-s.md"
+ARCHIVED_PLAN_JOURNAL = f"{FEATURE}/{ARTIFACT_ROOT}/implemented/journals/plans/p.md"
+ARCHIVED_SPEC_JOURNAL = f"{FEATURE}/{ARTIFACT_ROOT}/implemented/journals/specs/2026-10-22-s.md"
 
 
 def _stage_entry(repo: Path, rel: str, scope: str, slug: str, eid: str) -> str:
@@ -640,7 +641,7 @@ def pin_cli(quiet_gate: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     git(fr_wt, "add", "-A")
     git(fr_wt, "commit", "-qm", "the run")
     pin = _head(fr_wt)
-    _stage_entry(fr_wt, "features/feat__x/docs/superpowers/journals/plans/p.md", "plan", "p",
+    _stage_entry(fr_wt, f"features/feat__x/{ARTIFACT_ROOT}/journals/plans/p.md", "plan", "p",
                  "gate-stage-1")  # fmt: skip
     git(fr_wt, "push", "-q", "origin", "HEAD:refs/heads/fr")
     return quiet_gate, pin
@@ -804,7 +805,7 @@ def test_a_stealth_feature_root_below_a_target_dir_is_read_at_its_prefix(
     _commit(checkout, f"tdir/features/feat__y/docs/acceptance/features/{name}", text)
     _commit(
         checkout,
-        f"{root}/docs/superpowers/journals/specs/2026-10-22-s.md",
+        f"{root}/{ARTIFACT_ROOT}/journals/specs/2026-10-22-s.md",
         _entry_text(tmp_path, "spec", "2026-10-22-s", "test-plan-step-1"),
     )
     gate, _, tree, *_ = _gate(ops_root, up=True)

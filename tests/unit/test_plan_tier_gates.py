@@ -12,6 +12,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.parser import parse as parse_plan
 from fr.plan_ops import self_review
@@ -23,13 +24,13 @@ runner = CliRunner()
 
 def _repo(tmp_path: Path) -> Path:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    (tmp_path / "docs" / "superpowers" / "specs").mkdir(parents=True)
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir()
+    (tmp_path / ARTIFACT_ROOT / "specs").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir()
     return tmp_path
 
 
 def _spec(repo: Path) -> Path:
-    p = repo / "docs" / "superpowers" / "specs" / "2026-07-04-toy.md"
+    p = repo / ARTIFACT_ROOT / "specs" / "2026-07-04-toy.md"
     p.write_text(
         "# Toy\n\n## Implementation Plans\n\n| Plan | Repo | File | Depends on |\n|--|--|--|--|\n"
     )
@@ -52,13 +53,13 @@ def _create_plan(repo: Path, monkeypatch, phases_yaml: str) -> Path:
             "--target-repo",
             "derio-net/own",
             "--spec",
-            "docs/superpowers/specs/2026-07-04-toy.md",
+            f"{ARTIFACT_ROOT}/specs/2026-07-04-toy.md",
             "--phases-file",
             str(phases_file),
         ],
     )
     assert result.exit_code == 0, result.output
-    return repo / "docs" / "superpowers" / "plans" / "2026-07-04-toy"
+    return repo / ARTIFACT_ROOT / "plans" / "2026-07-04-toy"
 
 
 def _issues(plan_dir: Path) -> list:

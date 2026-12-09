@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.isolation.rename import plan_rename, rename_branch
 from fr.isolation.sessions import read_session_index, session_index_path
 from fr.isolation.types import (
@@ -26,7 +27,7 @@ from fr.isolation.types import (
 
 OLD = "feat/hand-started"
 NEW = "feat/batch-x"
-CURSOR = "docs/superpowers/runs/2026-10-06-feat-hand-started.yaml"
+CURSOR = f"{ARTIFACT_ROOT}/runs/2026-10-06-feat-hand-started.yaml"
 
 
 def _git(cwd: Path, *args: str) -> str:

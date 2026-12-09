@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import gate_cmd
 from fr.gatebackfill import trackers as t
@@ -400,7 +401,7 @@ def _dirty_acceptance(env: Env) -> None:
 
 
 def _dirty_superpowers(env: Env) -> None:
-    d = env.root / "docs/superpowers"
+    d = env.root / ARTIFACT_ROOT
     d.mkdir(parents=True, exist_ok=True)
     (d / "scratch.txt").write_text("x\n")
 

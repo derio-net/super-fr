@@ -9,9 +9,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from fr.artifacts.paths import ARTIFACT_ROOT
+
 NOW = datetime(2026, 11, 1, 12, 0, tzinfo=UTC)
 REPO = "example-org/widgets"
-SP = "docs/superpowers"
+SP = ARTIFACT_ROOT
 OWED_LABEL = {"name": "fr:owed"}
 ME = "fr-bot"
 STRANGER = "someone-else"

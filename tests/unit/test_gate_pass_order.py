@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import gate_cmd
 from fr.verification.labels import GateOrderRefused, order_refusal, pass_gate
@@ -29,7 +30,7 @@ from tests.unit.test_triage_exit_gates_drive import (  # noqa: F401 - registers 
 from tests.unit.triage_board_fixtures import NO_BLOCKERS
 
 REPO = "derio-net/super-fr"
-SPEC = "docs/superpowers/specs/2026-11-29-o-design.md"
+SPEC = f"{ARTIFACT_ROOT}/specs/2026-11-29-o-design.md"
 SCOPED = ["gate:devops@staging", "gate:tester@staging"]
 
 

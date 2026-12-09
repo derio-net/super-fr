@@ -27,6 +27,7 @@ from pathlib import Path
 import pytest
 import typer
 from fr.artifacts import trigger
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import ARTIFACT_KINDS, ArtifactKind
 from fr.artifacts.runner import MigrationRegistry, SchemaMigration
 from fr.cli import app
@@ -43,7 +44,7 @@ runner_cli = CliRunner()
 
 def _plan(root: Path, slug: str = "p", *, fr_version: str = ">=3.0.0,<4.0.0") -> Path:
     """A live plan whose `fr_version` ceiling excludes this fr — i.e. stale."""
-    d = root / "docs" / "superpowers" / "plans" / slug
+    d = root / ARTIFACT_ROOT / "plans" / slug
     d.mkdir(parents=True, exist_ok=True)
     p = d / "_meta.yaml"
     p.write_text(
@@ -514,7 +515,7 @@ def test_subcommand_help_is_exempt_at_the_app_level(
 
 def _in_flight_plan(root: Path, slug: str = "2019-03-04-thermosiphon-rebuild") -> Path:
     """A parseable, current, HALF-DONE plan — the adoption case."""
-    d = root / "docs" / "superpowers" / "plans" / slug
+    d = root / ARTIFACT_ROOT / "plans" / slug
     d.mkdir(parents=True, exist_ok=True)
     (d / "_meta.yaml").write_text(
         f"schema_version: 2\nplan: {slug}\ntarget_repo: derio-net/super-fr\ncreated: 2019-03-04\n"
@@ -551,7 +552,7 @@ def test_the_gate_reports_in_flight_plans_with_no_run(
     )
 
     err = capsys.readouterr().err
-    assert "fr run adopt docs/superpowers/plans/2019-03-04-thermosiphon-rebuild" in err
+    assert f"fr run adopt {ARTIFACT_ROOT}/plans/2019-03-04-thermosiphon-rebuild" in err
     assert "not forced" in err
 
 
@@ -573,7 +574,7 @@ def test_the_gate_creates_no_run_of_its_own(tmp_path: Path) -> None:
         commit=lambda root, report: None,
     )
 
-    assert not (tmp_path / "docs" / "superpowers" / "runs").exists()
+    assert not (tmp_path / ARTIFACT_ROOT / "runs").exists()
 
 
 def test_a_complete_plan_is_not_offered_by_the_gate(
@@ -656,7 +657,7 @@ def test_an_unreadable_stamp_is_refused_not_waved_through(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The same hole reached through the stamp rather than a predicate."""
-    d = tmp_path / "docs" / "superpowers" / "plans" / "bad"
+    d = tmp_path / ARTIFACT_ROOT / "plans" / "bad"
     d.mkdir(parents=True)
     (d / "_meta.yaml").write_text("schema_version: two\nplan: bad\n")
 
@@ -961,7 +962,7 @@ def test_a_partial_migration_says_how_many_landed(
 
 
 def _scratch(tmp_path: Path, name: str, text: str) -> Path:
-    d = tmp_path / "docs" / "superpowers" / "runs" / "r1.records"
+    d = tmp_path / ARTIFACT_ROOT / "runs" / "r1.records"
     d.mkdir(parents=True, exist_ok=True)
     p = d / name
     p.write_text(text)
@@ -1000,7 +1001,7 @@ def test_a_non_interactive_refusal_names_an_unreadable_file_not_a_migration(
     assert bad.read_text() == text
     err = " ".join(capsys.readouterr().err.split())
     assert "must be migrated" not in err
-    assert "docs/superpowers/runs/r1.records/" + name in err
+    assert f"{ARTIFACT_ROOT}/runs/r1.records/" + name in err
     assert why in err
     assert "outside the repository" in err
 
@@ -1091,7 +1092,7 @@ class _Fixture:
         self.work_sha = _g(self.wt, "rev-parse", "HEAD")
 
     def meta(self, root: Path) -> Path:
-        return root / "docs" / "superpowers" / "plans" / "p" / "_meta.yaml"
+        return root / ARTIFACT_ROOT / "plans" / "p" / "_meta.yaml"
 
 
 def _gate(root: Path, env: dict[str, str] | None = None, **kw: object) -> tuple[int, list[str]]:
@@ -1122,7 +1123,7 @@ def test_a_workspace_migrates_and_commits_the_migration_alone(tmp_path: Path) ->
     assert subject.startswith("chore(fr): migrate")
     assert _g(fx.wt, "rev-parse", "HEAD~1") == fx.work_sha, "on top of the work (R7)"
     touched = _g(fx.wt, "show", "--name-only", "--format=", "HEAD").splitlines()
-    assert touched == ["docs/superpowers/plans/p/_meta.yaml"], "the commit is alone (R1)"
+    assert touched == [f"{ARTIFACT_ROOT}/plans/p/_meta.yaml"], "the commit is alone (R1)"
     assert f"<{CEILING_VERSION}" in fx.meta(fx.wt).read_text(), "the ceiling is widened (R8)"
     short = _g(fx.wt, "rev-parse", "--short", "HEAD")
     assert any(

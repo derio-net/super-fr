@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.gh import GhError
 from fr.ghclient import UnsupportedForgeOperation
@@ -500,7 +501,7 @@ def test_a_debug_journal_decision_overrides_the_setting_in_the_verb(
 ) -> None:
     from fr.journal.model import JournalEntry, append_journal_entry
 
-    path = repo / "docs" / "superpowers" / "journals" / "debug" / "2026-11-23-bug.md"
+    path = repo / ARTIFACT_ROOT / "journals" / "debug" / "2026-11-23-bug.md"
     path.parent.mkdir(parents=True)
     append_journal_entry(
         path,
@@ -527,7 +528,7 @@ def test_a_debug_journal_decision_overrides_the_setting_in_the_verb(
 def test_a_run_spec_settle_line_overrides_the_setting_in_the_verb(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    spec = "docs/superpowers/specs/2026-11-23-x-design.md"
+    spec = f"{ARTIFACT_ROOT}/specs/2026-11-23-x-design.md"
     (repo / spec).parent.mkdir(parents=True)
     (repo / spec).write_text(
         "# X\n\n## Verification\n\nsettle.conflicts: off — the base is frozen\n"
@@ -592,7 +593,7 @@ def test_json_refusals_and_holds_print_a_json_error(
 def _debug_journal(repo: Path, slug: str, *decisions: tuple[str, str, str]) -> None:
     from fr.journal.model import JournalEntry, append_journal_entry
 
-    path = repo / "docs" / "superpowers" / "journals" / "debug" / f"{slug}.md"
+    path = repo / ARTIFACT_ROOT / "journals" / "debug" / f"{slug}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     for eid, title, body in decisions or (("note", "a note", "b"),):
         append_journal_entry(
@@ -649,7 +650,7 @@ def test_a_failed_journal_lookup_warns_and_the_setting_applies(
 def test_a_journal_override_the_spec_outranks_is_named(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    spec = "docs/superpowers/specs/2026-11-23-x-design.md"
+    spec = f"{ARTIFACT_ROOT}/specs/2026-11-23-x-design.md"
     (repo / spec).parent.mkdir(parents=True)
     (repo / spec).write_text("# X\n\n## Verification\n\nstrategy: candidate\n")
     _debug_journal(repo, "2026-11-23-bug", ("settle-ci", "off", "runners down"))
@@ -703,7 +704,7 @@ def test_a_bad_setting_on_the_default_ref_refuses_naming_the_key(
 def test_a_run_spec_override_with_no_reason_refuses_naming_the_line(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    spec = "docs/superpowers/specs/2026-11-23-x-design.md"
+    spec = f"{ARTIFACT_ROOT}/specs/2026-11-23-x-design.md"
     (repo / spec).parent.mkdir(parents=True)
     (repo / spec).write_text("# X\n\n## Verification\n\nsettle.ci: report\n")
     run = SimpleNamespace(pr=None, steps={"brainstorm": SimpleNamespace(emitted={"spec": spec})})

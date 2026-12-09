@@ -32,6 +32,7 @@ from pathlib import Path
 import pytest
 import yaml as _yaml
 from fr.archive import archive_plan_dir, find_run_for_plan
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.run import units
 from fr.run.adopt import AdoptError, adopt_run, adoptable_plans
@@ -48,7 +49,7 @@ runner_cli = CliRunner()
 # (`<date>-feat-widget-machinery`, `<date>-feat-cogwheels`): no shared date,
 # no shared words. See the module docstring.
 PLAN_SLUG = "2019-03-04-thermosiphon-rebuild"
-SPEC_REL = "docs/superpowers/specs/2019-03-04-thermosiphon-rebuild-design.md"
+SPEC_REL = f"{ARTIFACT_ROOT}/specs/2019-03-04-thermosiphon-rebuild-design.md"
 BRANCH = "feat/widget-machinery"
 
 
@@ -65,7 +66,7 @@ def _repo(tmp_path: Path, repo_root: Path) -> tuple[Path, Path]:
     """A git repo with a superpowers tree, plus a shipped-workflows dir
     holding the REAL `fr-goal` manifest — adoption infers cursors against the
     shape that actually ships, not a convenient stand-in."""
-    sp = tmp_path / "docs" / "superpowers"
+    sp = tmp_path / ARTIFACT_ROOT
     (sp / "plans").mkdir(parents=True)
     (sp / "specs").mkdir()
     (sp / "implemented" / "plans").mkdir(parents=True)
@@ -145,7 +146,7 @@ def _write_plan(
     spec: str | None = SPEC_REL,
 ) -> Path:
     """A plan with `phases` phases, the first `complete` of them fully ticked."""
-    plan_dir = repo / "docs" / "superpowers" / "plans" / slug
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / slug
     plan_dir.mkdir(parents=True)
     meta = {
         "schema_version": 2,
@@ -344,7 +345,7 @@ def test_the_adopted_run_records_its_emitted_spec_and_plan(tmp_path: Path, repo_
     state = adopt_run(repo, plan_dir, branch=BRANCH, shipped_root=shipped)
 
     assert state.steps["brainstorm"].emitted == {"spec": spec_rel}
-    assert state.steps["plan"].emitted == {"plan": f"docs/superpowers/plans/{PLAN_SLUG}"}
+    assert state.steps["plan"].emitted == {"plan": f"{ARTIFACT_ROOT}/plans/{PLAN_SLUG}"}
     # Written where every other run file lives, and it round-trips.
     path = run_path(repo, state.run)
     assert path.is_file()
@@ -372,7 +373,7 @@ def test_archival_finds_the_adopted_run_by_emitted_plan_not_by_name(
 
     assert PLAN_SLUG not in state.run
     assert "widget-machinery" in state.run
-    assert find_run_for_plan(repo, Path("docs/superpowers/plans") / PLAN_SLUG) == state.run
+    assert find_run_for_plan(repo, Path(f"{ARTIFACT_ROOT}/plans") / PLAN_SLUG) == state.run
 
 
 def test_archiving_the_plan_moves_the_adopted_run_with_it(tmp_path: Path, repo_root: Path) -> None:
@@ -388,7 +389,7 @@ def test_archiving_the_plan_moves_the_adopted_run_with_it(tmp_path: Path, repo_r
     archive_plan_dir(repo, plan_dir)
 
     assert not run_path(repo, state.run).exists()
-    assert (repo / "docs" / "superpowers" / "implemented" / "runs" / f"{state.run}.yaml").is_file()
+    assert (repo / ARTIFACT_ROOT / "implemented" / "runs" / f"{state.run}.yaml").is_file()
 
 
 def test_adopt_refuses_when_a_run_already_exists(tmp_path: Path, repo_root: Path) -> None:
@@ -438,7 +439,7 @@ def test_cli_adopt_writes_the_run_and_reports_the_cursor(tmp_path: Path, repo_ro
 
     assert result.exit_code == 0, result.output
     assert "implement" in result.output
-    runs = list((repo / "docs" / "superpowers" / "runs").glob("*.yaml"))
+    runs = list((repo / ARTIFACT_ROOT / "runs").glob("*.yaml"))
     assert len(runs) == 1
 
 
@@ -524,7 +525,7 @@ def test_a_plan_that_already_has_a_run_is_not_offered_again(
 
 def test_a_malformed_plan_is_skipped_not_offered(tmp_path: Path, repo_root: Path) -> None:
     repo, _shipped = _repo(tmp_path, repo_root)
-    broken = repo / "docs" / "superpowers" / "plans" / "2019-01-01-broken"
+    broken = repo / ARTIFACT_ROOT / "plans" / "2019-01-01-broken"
     broken.mkdir(parents=True)
     (broken / "_meta.yaml").write_text("not: a plan\n")
 
@@ -589,7 +590,7 @@ def test_migrate_artifacts_reports_the_offer_and_creates_no_run(
     assert result.exit_code == 0, result.output
     assert PLAN_SLUG in result.output
     assert "fr run adopt" in result.output
-    assert not (repo / "docs" / "superpowers" / "runs").exists()
+    assert not (repo / ARTIFACT_ROOT / "runs").exists()
 
 
 def test_migrate_artifacts_adopt_adopts_in_flight_work(tmp_path: Path, repo_root: Path) -> None:
@@ -601,7 +602,7 @@ def test_migrate_artifacts_adopt_adopts_in_flight_work(tmp_path: Path, repo_root
     result = _invoke(repo, shipped, ["migrate", "artifacts", "--yes", "--adopt"])
 
     assert result.exit_code == 0, result.output
-    runs = list((repo / "docs" / "superpowers" / "runs").glob("*.yaml"))
+    runs = list((repo / ARTIFACT_ROOT / "runs").glob("*.yaml"))
     assert len(runs) == 1
     assert "implement" in result.output
 
@@ -618,7 +619,7 @@ def test_migrate_artifacts_adopt_gives_a_complete_plan_no_run(
     result = _invoke(repo, shipped, ["migrate", "artifacts", "--yes", "--adopt"])
 
     assert result.exit_code == 0, result.output
-    assert not (repo / "docs" / "superpowers" / "runs").exists()
+    assert not (repo / ARTIFACT_ROOT / "runs").exists()
     assert PLAN_SLUG not in result.output
 
 
@@ -631,7 +632,7 @@ def test_migrate_artifacts_adopt_without_yes_is_a_dry_run(tmp_path: Path, repo_r
 
     assert result.exit_code == 0, result.output
     assert "would adopt 1" in result.output
-    assert not (repo / "docs" / "superpowers" / "runs").exists()
+    assert not (repo / ARTIFACT_ROOT / "runs").exists()
 
 
 # --- review r5-b1/b2: `--run-id` and absolute emitted paths ---------------
@@ -666,7 +667,7 @@ def _worktree_with_plan(tmp_path: Path, repo_root: Path, *, complete: int = 0):
     _write_plan(repo, phases=2, complete=complete)
     _commit_all(repo)
     wt = _as_linked_worktree(repo)
-    return wt, shipped, wt / "docs" / "superpowers" / "plans" / PLAN_SLUG
+    return wt, shipped, wt / ARTIFACT_ROOT / "plans" / PLAN_SLUG
 
 
 def _drive_to_plan_step(wt: Path, shipped: Path, plan_dir: Path) -> None:
@@ -726,7 +727,7 @@ def test_adopt_does_not_create_a_second_run_for_a_plan_recorded_absolutely(
 
     _drive_to_plan_step(wt, shipped, plan_dir)
 
-    plan_rel = Path("docs/superpowers/plans") / PLAN_SLUG
+    plan_rel = Path(f"{ARTIFACT_ROOT}/plans") / PLAN_SLUG
     assert find_run_for_plan(wt, plan_rel) == "r-first"
     assert plan_dir not in adoptable_plans(wt)
 
@@ -745,7 +746,7 @@ def test_archive_moves_a_run_whose_plan_was_emitted_absolutely(
     archive_plan_dir(wt, plan_dir)
 
     assert not run_path(wt, "r-first").exists()
-    assert (wt / "docs" / "superpowers" / "implemented" / "runs" / "r-first.yaml").exists()
+    assert (wt / ARTIFACT_ROOT / "implemented" / "runs" / "r-first.yaml").exists()
 
 
 # --- review r5-e4: what `fr run adopt` accepts ---------------------------
@@ -765,7 +766,7 @@ def test_adopt_refuses_a_plan_outside_this_repos_plans_directory(
         "created: '2019-03-04'\n"
     )
 
-    with pytest.raises(AdoptError, match="docs/superpowers/plans"):
+    with pytest.raises(AdoptError, match=f"{ARTIFACT_ROOT}/plans"):
         adopt_run(repo, stray, branch=BRANCH, shipped_root=shipped)
 
 
@@ -774,7 +775,7 @@ def test_adopt_refuses_an_archived_plan(tmp_path: Path, repo_root: Path) -> None
     `implemented/` is frozen by definition (2026-08-30 spec §2)."""
     repo, shipped = _repo(tmp_path, repo_root)
     _write_spec(repo)
-    archived = repo / "docs" / "superpowers" / "implemented" / "plans" / PLAN_SLUG
+    archived = repo / ARTIFACT_ROOT / "implemented" / "plans" / PLAN_SLUG
     archived.mkdir(parents=True)
     (archived / "_meta.yaml").write_text(
         f"schema_version: 2\nplan: {PLAN_SLUG}\ntarget_repo: derio-net/super-fr\n"
@@ -790,7 +791,7 @@ def test_adopt_refuses_a_traversing_plan_argument(tmp_path: Path, repo_root: Pat
     repo, shipped = _repo(tmp_path, repo_root)
     _write_spec(repo)
     plan_dir = _write_plan(repo, phases=1)
-    traversal = repo / "docs" / "superpowers" / "plans" / ".." / ".." / ".." / plan_dir.name
+    traversal = repo / ARTIFACT_ROOT / "plans" / ".." / ".." / ".." / plan_dir.name
 
     with pytest.raises(AdoptError):
         adopt_run(repo, traversal, branch=BRANCH, shipped_root=shipped)
@@ -1111,13 +1112,13 @@ def test_a_plan_whose_cursor_is_still_in_the_v4_shape_is_not_offered_for_adoptio
     plan_dir = _write_plan(repo, slug=slug, phases=3, complete=1)
     assert adoptable_plans(repo) == (plan_dir,)
 
-    runs = repo / "docs" / "superpowers" / "runs"
+    runs = repo / ARTIFACT_ROOT / "runs"
     runs.mkdir(parents=True, exist_ok=True)
     stale = runs / fixture.name
     stale.write_bytes(fixture.read_bytes())
     assert artifact_kind("run").read_version(stale) < artifact_kind("run").current_version
 
-    assert find_run_for_plan(repo, Path("docs/superpowers/plans") / slug) == fixture.stem
+    assert find_run_for_plan(repo, Path(f"{ARTIFACT_ROOT}/plans") / slug) == fixture.stem
     assert adoptable_plans(repo) == ()
 
 
@@ -1391,7 +1392,7 @@ def test_migrate_adopt_adopts_every_in_flight_plan_on_one_branch(
 
     assert result.exit_code == 0, result.output
     assert "could not adopt" not in result.output
-    runs = sorted(p.stem for p in (repo / "docs" / "superpowers" / "runs").glob("*.yaml"))
+    runs = sorted(p.stem for p in (repo / ARTIFACT_ROOT / "runs").glob("*.yaml"))
     assert runs == sorted(slugs)
     again = _invoke(repo, shipped, ["migrate", "artifacts", "--adopt"])
     assert again.exit_code == 0, again.output
@@ -1455,7 +1456,7 @@ def test_adopt_run_forwards_warn_to_the_default_pr_state(
 
     adopt_run(
         repo,
-        repo / "docs" / "superpowers" / "plans" / PLAN_SLUG,
+        repo / ARTIFACT_ROOT / "plans" / PLAN_SLUG,
         branch=BRANCH,
         pr_url="https://github.com/derio-net/super-fr/pull/3",
         shipped_root=shipped,

@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -40,7 +41,7 @@ def test_status_counts_and_open_rows(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
 
 def _dated(day: str) -> str:
-    return f'"own:docs/superpowers/specs/{day}-x-design.md"'
+    return f'"own:{ARTIFACT_ROOT}/specs/{day}-x-design.md"'
 
 
 def test_open_rows_are_oldest_first_by_origin_date_not_file_position(
@@ -123,7 +124,7 @@ ADD_ARGS = [
     "--acceptance",
     "Operator can add rows",
     "--origin",
-    "own:docs/superpowers/specs/s.md",
+    f"own:{ARTIFACT_ROOT}/specs/s.md",
     "--level",
     "unit=own:tests/test_a.py",
     "--status",
@@ -262,10 +263,10 @@ def test_added_since_base_without_matrix(tmp_path: Path, monkeypatch: pytest.Mon
     _git(root, "config", "user.name", "t")
     for p in (root / FRAGMENTS_REL).glob("*.yaml"):
         p.unlink()
-    (root / "docs" / "superpowers" / "specs" / "s.md").unlink()
+    (root / ARTIFACT_ROOT / "specs" / "s.md").unlink()
     _git(root, "add", "-A")
     _git(root, "commit", "-qm", "no matrix", "--allow-empty")
-    (root / "docs" / "superpowers" / "specs" / "s.md").write_text("# s\n\n## Test Plan\n\n1. x\n")
+    (root / ARTIFACT_ROOT / "specs" / "s.md").write_text("# s\n\n## Test Plan\n\n1. x\n")
     write_matrix_fragments(root, "org: derio-net\nrepo: own\nrows:\n" + row(id="a"))
     result = _invoke(root, monkeypatch, "check", "--added-since", "HEAD")
     assert result.exit_code == 0, result.output

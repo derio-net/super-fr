@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import (
     JournalEntry,
     effective_finding_states,
@@ -145,7 +146,7 @@ def _repo_with(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *entries: Journa
     root.mkdir()
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     monkeypatch.chdir(root)
-    path = root / "docs/superpowers/journals/plans/S.md"
+    path = root / f"{ARTIFACT_ROOT}/journals/plans/S.md"
     for e in entries:
         append_journal_entry(path, "S", e)
     return path
@@ -564,8 +565,8 @@ def _plan_with_leftovers(root: Path, slug: str = "P") -> Path:
     from fr.plan_ops import PhaseSpec, create
     from fr.version_floor import CEILING_VERSION
 
-    (root / "docs/superpowers/specs").mkdir(parents=True, exist_ok=True)
-    (root / f"docs/superpowers/specs/{_SPEC_SLUG}-design.md").write_text("# x\n")
+    (root / f"{ARTIFACT_ROOT}/specs").mkdir(parents=True, exist_ok=True)
+    (root / f"{ARTIFACT_ROOT}/specs/{_SPEC_SLUG}-design.md").write_text("# x\n")
     plan_dir = create(
         repo_root=root,
         slug=slug,
@@ -576,7 +577,7 @@ def _plan_with_leftovers(root: Path, slug: str = "P") -> Path:
         prose="# x\n",
     )
     del plan_dir
-    meta = root / "docs/superpowers/plans" / slug / "_meta.yaml"
+    meta = root / f"{ARTIFACT_ROOT}/plans" / slug / "_meta.yaml"
     meta.write_text(meta.read_text().replace("spec: null", f"spec: {_SPEC_SLUG}-design.md"))
     if f"spec: {_SPEC_SLUG}-design.md" not in meta.read_text():
         meta.write_text(meta.read_text() + f"spec: {_SPEC_SLUG}-design.md\n")
@@ -739,9 +740,9 @@ def _three_journals(root: Path) -> dict[str, str]:
         ),
     )  # fmt: skip
     return {
-        "spec": f"docs/superpowers/specs/{_SPEC_SLUG}-design.md",
-        "plan": "docs/superpowers/plans/P",
-        "debug": "docs/superpowers/journals/debug/D.md",
+        "spec": f"{ARTIFACT_ROOT}/specs/{_SPEC_SLUG}-design.md",
+        "plan": f"{ARTIFACT_ROOT}/plans/P",
+        "debug": f"{ARTIFACT_ROOT}/journals/debug/D.md",
     }
 
 

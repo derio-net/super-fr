@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.run.model import run_path
 from fr.run.workspace import RunWorkspaceError, ensure_run_workspace
@@ -158,7 +159,7 @@ def test_a_forged_worktree_marker_in_a_plain_directory_is_refused(tmp_path: Path
 
     assert result.exit_code == 2, result.output
     assert "not a linked git worktree" in _flat(result.output)
-    assert not (repo / "docs" / "superpowers" / "runs").exists()
+    assert not (repo / ARTIFACT_ROOT / "runs").exists()
 
 
 @pytest.mark.parametrize("columns", ["40", "60", "80", "200"])

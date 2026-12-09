@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from fr.acceptance.model import archive_twin
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -30,22 +31,22 @@ def run_check(root: Path, monkeypatch: pytest.MonkeyPatch):
 
 @pytest.mark.parametrize("scope_dir", ["specs", "plans", "debug"])
 def test_archive_twin_journal_live_to_done(scope_dir: str) -> None:
-    live = f"docs/superpowers/journals/{scope_dir}/x.md"
-    done = f"docs/superpowers/implemented/journals/{scope_dir}/x.md"
+    live = f"{ARTIFACT_ROOT}/journals/{scope_dir}/x.md"
+    done = f"{ARTIFACT_ROOT}/implemented/journals/{scope_dir}/x.md"
     assert archive_twin(live) == done
 
 
 @pytest.mark.parametrize("scope_dir", ["specs", "plans", "debug"])
 def test_archive_twin_journal_done_to_live(scope_dir: str) -> None:
-    live = f"docs/superpowers/journals/{scope_dir}/x.md"
-    done = f"docs/superpowers/implemented/journals/{scope_dir}/x.md"
+    live = f"{ARTIFACT_ROOT}/journals/{scope_dir}/x.md"
+    done = f"{ARTIFACT_ROOT}/implemented/journals/{scope_dir}/x.md"
     assert archive_twin(done) == live
 
 
 def test_archive_twin_specs_still_work_alongside_journals() -> None:
     """The existing spec pair is unaffected by adding the journal pairs."""
-    assert archive_twin("docs/superpowers/specs/x.md") == "docs/superpowers/implemented/specs/x.md"
-    assert archive_twin("docs/superpowers/implemented/specs/x.md") == "docs/superpowers/specs/x.md"
+    assert archive_twin(f"{ARTIFACT_ROOT}/specs/x.md") == f"{ARTIFACT_ROOT}/implemented/specs/x.md"
+    assert archive_twin(f"{ARTIFACT_ROOT}/implemented/specs/x.md") == f"{ARTIFACT_ROOT}/specs/x.md"
 
 
 def test_archive_twin_unrelated_path_still_none() -> None:
@@ -54,8 +55,8 @@ def test_archive_twin_unrelated_path_still_none() -> None:
 
 def test_archive_twin_no_cross_scope_match() -> None:
     """A plans-journal path is never mistaken for a debug or specs one."""
-    assert archive_twin("docs/superpowers/journals/plans/x.md") != (
-        "docs/superpowers/implemented/journals/debug/x.md"
+    assert archive_twin(f"{ARTIFACT_ROOT}/journals/plans/x.md") != (
+        f"{ARTIFACT_ROOT}/implemented/journals/debug/x.md"
     )
 
 
@@ -70,16 +71,16 @@ def test_check_survives_debug_journal_archive(
     guarantee `test_archived_ref_downgrades_to_warning` already pins)."""
     root = make_repo(
         tmp_path,
-        row() + row(id="r2", origin='"own:docs/superpowers/journals/debug/x.md"'),
+        row() + row(id="r2", origin=f'"own:{ARTIFACT_ROOT}/journals/debug/x.md"'),
     )
-    journal = root / "docs" / "superpowers" / "journals" / "debug" / "x.md"
+    journal = root / ARTIFACT_ROOT / "journals" / "debug" / "x.md"
     journal.parent.mkdir(parents=True, exist_ok=True)
     journal.write_text("# debug journal\n")
 
     result = run_check(root, monkeypatch)
     assert result.exit_code == 0, result.output
 
-    dest = root / "docs" / "superpowers" / "implemented" / "journals" / "debug" / "x.md"
+    dest = root / ARTIFACT_ROOT / "implemented" / "journals" / "debug" / "x.md"
     dest.parent.mkdir(parents=True, exist_ok=True)
     journal.rename(dest)
 
@@ -94,13 +95,13 @@ def test_check_survives_debug_journal_archive(
 def test_twin_warning_names_no_removed_fix(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Review p2-r5: refs are resolved through the archive at read time, so the
     warning says where the ref resolved and asks for no retarget (that step is gone)."""
-    root = make_repo(tmp_path, row(origin='"own:docs/superpowers/specs/s.md"'))
-    (root / "docs/superpowers/specs/s.md").rename(root / "docs/superpowers/implemented/specs/s.md")
+    root = make_repo(tmp_path, row(origin=f'"own:{ARTIFACT_ROOT}/specs/s.md"'))
+    (root / f"{ARTIFACT_ROOT}/specs/s.md").rename(root / f"{ARTIFACT_ROOT}/implemented/specs/s.md")
     result = run_check(root, monkeypatch)
     assert result.exit_code == 0, result.output
     flat = " ".join(result.output.split())
     assert "names an archived path" in flat
-    assert "docs/superpowers/implemented/specs/s.md" in flat
+    assert f"{ARTIFACT_ROOT}/implemented/specs/s.md" in flat
     assert "retarget" not in flat
     assert "did not perform" not in flat
 
@@ -111,20 +112,20 @@ def test_a_plan_dir_ref_resolves_at_its_archived_counterpart(
     """Review p2-r5: `fr archive` moves a plan dir to implemented/plans/ and no
     longer retargets rows, so a ref to the live plan path resolves there."""
     root = make_repo(
-        tmp_path, row() + row(id="r2", origin='"own:docs/superpowers/plans/p1/_meta.yaml"')
+        tmp_path, row() + row(id="r2", origin=f'"own:{ARTIFACT_ROOT}/plans/p1/_meta.yaml"')
     )
-    done = root / "docs/superpowers/implemented/plans/p1"
+    done = root / f"{ARTIFACT_ROOT}/implemented/plans/p1"
     done.mkdir(parents=True)
     (done / "_meta.yaml").write_text("x: 1\n")
     result = run_check(root, monkeypatch)
     assert result.exit_code == 0, result.output
-    assert "docs/superpowers/implemented/plans/p1/_meta.yaml" in " ".join(result.output.split())
+    assert f"{ARTIFACT_ROOT}/implemented/plans/p1/_meta.yaml" in " ".join(result.output.split())
 
 
 def test_a_plan_dir_ref_with_no_counterpart_is_still_an_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    root = make_repo(tmp_path, row(origin='"own:docs/superpowers/plans/p1/_meta.yaml"'))
+    root = make_repo(tmp_path, row(origin=f'"own:{ARTIFACT_ROOT}/plans/p1/_meta.yaml"'))
     result = run_check(root, monkeypatch)
     assert result.exit_code == 1, result.output
     assert "ref does not resolve" in result.output

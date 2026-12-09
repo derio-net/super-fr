@@ -20,6 +20,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.git_policy.product import push_product_branch
 from fr.git_policy.push import PushRefusedError
@@ -38,9 +39,9 @@ def _asks_approved(approved_asks: None) -> None:
     """Stealth asks before every code push and PR (alacarte R7): taken as approved here."""
 
 
-SPEC = "docs/superpowers/specs/2026-01-01-y-design.md"
+SPEC = f"{ARTIFACT_ROOT}/specs/2026-01-01-y-design.md"
 FR_PATH = (
-    "docs/superpowers/", "docs/acceptance/", ".fr/", ".fr-isolation", ".claude/agents/fr-",
+    f"{ARTIFACT_ROOT}/", "docs/acceptance/", ".fr/", ".fr-isolation", ".claude/agents/fr-",
     "scripts/validate-plans.sh", ".devcontainer/fr-profiles.yaml",
 )  # fmt: skip
 NAMING = ("chore(fr)", "chore(placement)", "placement stealth", "placement quiet", "fr push",

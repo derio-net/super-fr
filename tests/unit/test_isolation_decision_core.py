@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 from tests.unit.hooks_tree import open_hooks
 
@@ -518,7 +519,7 @@ def quiet_fr_worktree(tmp_path: Path, home: Path, settings: str = "placement: qu
 
 
 def spec_in(root: Path) -> Path:
-    return root / "features" / "feat__x" / "docs" / "superpowers" / "specs" / "x-design.md"
+    return root / "features" / "feat__x" / ARTIFACT_ROOT / "specs" / "x-design.md"
 
 
 @pytest.mark.parametrize("env", [None, NO_FR], ids=["fr-resolves", "fr-absent"])
@@ -632,7 +633,7 @@ def test_a_clone_of_another_repo_or_branch_is_refused(tmp_path: Path) -> None:
 def _archived_only_repo(tmp_path: Path) -> Path:
     """No plans dir, no profile: only `docs/superpowers/implemented/plans/<x>` (#1277)."""
     repo = fr_repo(tmp_path, fr_enabled=False)
-    d = repo / "docs" / "superpowers" / "implemented" / "plans" / "x"
+    d = repo / ARTIFACT_ROOT / "implemented" / "plans" / "x"
     d.mkdir(parents=True)
     (d / "_meta.yaml").write_text("plan: x\n")
     return repo
@@ -640,7 +641,7 @@ def _archived_only_repo(tmp_path: Path) -> Path:
 
 def test_a_repo_with_only_archived_plans_is_fr_enabled(tmp_path: Path) -> None:
     repo = _archived_only_repo(tmp_path)
-    assert not (repo / "docs" / "superpowers" / "plans").exists()
+    assert not (repo / ARTIFACT_ROOT / "plans").exists()
     assert enabled(repo, NO_FR) == 0
     assert decide(repo / "src.py", env=NO_FR) == 1
 
@@ -649,10 +650,10 @@ def test_a_repo_with_only_legacy_archived_plans_is_fr_enabled(tmp_path: Path) ->
     # Independent review of #1478, item 2: the legacy `archived-plans/` home
     # (`plan-legacy-archived` in fr.artifacts.paths) is a plan home too.
     repo = fr_repo(tmp_path, fr_enabled=False)
-    d = repo / "docs" / "superpowers" / "archived-plans" / "x"
+    d = repo / ARTIFACT_ROOT / "archived-plans" / "x"
     d.mkdir(parents=True)
     (d / "_meta.yaml").write_text("plan: x\n")
-    assert not (repo / "docs" / "superpowers" / "plans").exists()
+    assert not (repo / ARTIFACT_ROOT / "plans").exists()
     assert enabled(repo, NO_FR) == 0
     assert decide(repo / "src.py", env=NO_FR) == 1
 

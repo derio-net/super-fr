@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import gate_cmd
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path
@@ -21,8 +22,8 @@ from tests.unit.fakes import FakeGhClient
 from tests.unit.requirements_support import row, write_matrix
 
 REPO = "derio-net/super-fr"
-SPEC = "docs/superpowers/specs/2026-10-22-s-design.md"
-PLAN = "docs/superpowers/plans/p"
+SPEC = f"{ARTIFACT_ROOT}/specs/2026-10-22-s-design.md"
+PLAN = f"{ARTIFACT_ROOT}/plans/p"
 OPS = """schema_version: 1
 ops:
   - id: checked
@@ -42,7 +43,7 @@ def _git(root: Path, *args: str) -> None:
 @pytest.fixture
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = tmp_path / "r"
-    (root / "docs/superpowers/specs").mkdir(parents=True)
+    (root / f"{ARTIFACT_ROOT}/specs").mkdir(parents=True)
     (root / SPEC).write_text(
         "# S\n\n## Verification\n\nstrategy: none\ngate: developer\n\n## Test Plan\n\n"
         "- [devops] walk the stage\n- [tester] click the page\n"
@@ -177,7 +178,7 @@ def test_p3_r1_an_empty_head_ref_refuses(repo: Path, forge: Any) -> None:
 
 
 def test_p3_r1_an_unreadable_cursor_is_a_refusal_not_no_run(repo: Path, forge: Any) -> None:
-    (repo / "docs/superpowers/runs/broken.yaml").write_text("run: [\n")
+    (repo / f"{ARTIFACT_ROOT}/runs/broken.yaml").write_text("run: [\n")
     forge(["gate:devops"], head_ref="feat/elsewhere")
     res = _pass("--gate", "devops")
     assert res.exit_code == 2 and "broken.yaml" in res.output
@@ -241,8 +242,8 @@ def test_p3_r6_an_unreadable_section_is_a_refusal_not_a_traceback(repo: Path, fo
 
 def test_p3_r7_an_archived_run_is_found(repo: Path, forge: Any) -> None:
     _all_recorded(repo)
-    src = repo / "docs/superpowers/runs/run-1.yaml"
-    dst = repo / "docs/superpowers/implemented/runs/run-1.yaml"
+    src = repo / f"{ARTIFACT_ROOT}/runs/run-1.yaml"
+    dst = repo / f"{ARTIFACT_ROOT}/implemented/runs/run-1.yaml"
     dst.parent.mkdir(parents=True)
     src.rename(dst)
     forge(["gate:devops"])
@@ -358,7 +359,7 @@ steps:
 def _archived_old_cursor(root: Path, run: str, branch: str) -> Path:
     """A frozen archived cursor of a shape the live model no longer reads (a pre-v5
     `steps.<step>.items`), as `implemented/runs/2026-09-09-feat-issue-464.yaml` is."""
-    path = root / f"docs/superpowers/implemented/runs/{run}.yaml"
+    path = root / f"{ARTIFACT_ROOT}/implemented/runs/{run}.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(_OLD_SHAPE.format(run=run, branch=branch))
     return path
@@ -390,7 +391,7 @@ def test_gh1869_an_unreadable_cursor_naming_the_head_ref_still_refuses(
 
 
 def test_gh1869_a_cursor_whose_branch_cannot_be_read_still_refuses(repo: Path, forge: Any) -> None:
-    (repo / "docs/superpowers/runs/nobranch.yaml").write_text("run: nobranch\nbranch: [1]\n")
+    (repo / f"{ARTIFACT_ROOT}/runs/nobranch.yaml").write_text("run: nobranch\nbranch: [1]\n")
     forge(["gate:devops"], head_ref="feat/elsewhere")
     res = _pass("--gate", "devops")
     assert res.exit_code == 2 and "nobranch.yaml" in res.output

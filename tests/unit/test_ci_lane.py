@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -31,7 +32,7 @@ import ci_lane  # noqa: E402
         [".changes/a.yaml"],
         ["README.md"],
         [".test_durations"],
-        ["docs/superpowers/runs/r.yaml", "AGENTS.md", ".changes/b.yaml"],
+        [f"{ARTIFACT_ROOT}/runs/r.yaml", "AGENTS.md", ".changes/b.yaml"],
     ],
 )
 def test_a_change_with_nothing_installable_tested_or_in_ci_is_light(paths: list[str]) -> None:

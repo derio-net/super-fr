@@ -14,7 +14,7 @@ import re
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS
 from fr.cli import app
 from fr.isolation.hostworktree import HostWorktreeTarget
 from typer.testing import CliRunner
@@ -32,7 +32,7 @@ def _fr(cwd: Path, *argv: str) -> tuple[int, str]:
     return result.exit_code, result.output
 
 
-ABSOLUTE = re.compile(r"(?<![\w.~-])/[^\s\"'`]*docs/superpowers/")
+ABSOLUTE = re.compile(rf"(?<![\w.~-])/[^\s\"'`]*{ARTIFACT_ROOT}/")
 
 
 def _bare(text: str) -> str:
@@ -60,7 +60,7 @@ def test_the_step_brief_names_no_literal_path(quiet_run: tuple[Path, Path, str])
     assert code == 0, out
     brief = json.loads(out[out.index("{") :])
     assert brief["record"] is not None
-    assert "docs/superpowers/" not in _bare(out), out
+    assert f"{ARTIFACT_ROOT}/" not in _bare(out), out
     assert "<resolved>/" in _bare(out)  # the path was there, resolved
 
 
@@ -82,7 +82,7 @@ def test_the_phase_dispatch_brief_names_no_literal_path(
     text = json.dumps(brief, sort_keys=True)
     assert brief["step"] == "implement-phase" and brief["item"] == "phase/1"
     assert brief["record"] is not None
-    assert "docs/superpowers/" not in _bare(text), text
+    assert f"{ARTIFACT_ROOT}/" not in _bare(text), text
     assert "<resolved>/" in _bare(text)  # the record path was there, resolved
 
 
@@ -107,16 +107,16 @@ def test_pickup_names_no_literal_path(quiet_run: tuple[Path, Path, str], tmp_pat
     plan = fr_root / "features" / FEATURE / KIND_DIRS["plan"] / SLUG
     code, out = _fr(worktree, "pickup", str(plan), "--phase", "1")
     assert code == 0, out
-    assert "docs/superpowers/" not in _bare(out), out
+    assert f"{ARTIFACT_ROOT}/" not in _bare(out), out
 
 
 def test_the_bare_filter_leaves_a_literal_path_in_place() -> None:
-    assert "docs/superpowers/" in _bare("read docs/superpowers/specs/x.md")
-    assert "docs/superpowers/" in _bare('{"p": "docs/superpowers/x"}')
-    assert "docs/superpowers/" not in _bare("read /home/u/.cache/fr/fr/docs/superpowers/x")
+    assert f"{ARTIFACT_ROOT}/" in _bare(f"read {ARTIFACT_ROOT}/specs/x.md")
+    assert f"{ARTIFACT_ROOT}/" in _bare(f'{{"p": "{ARTIFACT_ROOT}/x"}}')
+    assert f"{ARTIFACT_ROOT}/" not in _bare(f"read /home/u/.cache/fr/fr/{ARTIFACT_ROOT}/x")
 
 
 def test_the_batch_dispatch_brief_names_no_literal_path() -> None:
     from tests.unit.test_triage_batch_dispatch import _brief
 
-    assert "docs/superpowers/" not in _brief()
+    assert f"{ARTIFACT_ROOT}/" not in _brief()

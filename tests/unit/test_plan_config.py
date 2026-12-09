@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 LIVE = """\
 plan:
@@ -24,10 +25,10 @@ header:
     - Not Started
 """
 
-DEAD_MIDDLE = """\
+DEAD_MIDDLE = f"""\
 plan:
-  filename: "YYYY-MM-DD-{name}.md"
-  save_to: docs/superpowers/plans/
+  filename: "YYYY-MM-DD-{{name}}.md"
+  save_to: {ARTIFACT_ROOT}/plans/
 
 dispatch:
   target: github-issues
@@ -41,10 +42,10 @@ header:
     - Status
 """
 
-DEAD_EOF = """\
+DEAD_EOF = f"""\
 plan:
-  filename: "YYYY-MM-DD-{name}.md"
-  save_to: docs/superpowers/plans/
+  filename: "YYYY-MM-DD-{{name}}.md"
+  save_to: {ARTIFACT_ROOT}/plans/
 
 header:
   required:
@@ -140,7 +141,7 @@ def test_strip_only_removes_save_to_inside_plan_block() -> None:
 def test_strip_file_writes_and_reports(tmp_path: Path) -> None:
     from fr.plan_config import strip_dead_keys_file
 
-    cfg = tmp_path / "docs" / "superpowers" / "plan-config.yaml"
+    cfg = tmp_path / ARTIFACT_ROOT / "plan-config.yaml"
     cfg.parent.mkdir(parents=True)
     cfg.write_text(DEAD_MIDDLE)
     removals = strip_dead_keys_file(cfg)

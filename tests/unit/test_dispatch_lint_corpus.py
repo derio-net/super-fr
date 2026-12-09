@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.parser import Plan, PlanSchemaError, parse
 
 # Every test here reads this checkout's plans through the module's lru_cache, which the
@@ -27,8 +28,8 @@ from fr.parser import Plan, PlanSchemaError, parse
 pytestmark = [pytest.mark.own_artifacts, pytest.mark.reads_records]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-LIVE_PLANS = REPO_ROOT / "docs" / "superpowers" / "plans"
-ARCHIVED_PLANS = REPO_ROOT / "docs" / "superpowers" / "implemented" / "plans"
+LIVE_PLANS = REPO_ROOT / ARTIFACT_ROOT / "plans"
+ARCHIVED_PLANS = REPO_ROOT / ARTIFACT_ROOT / "implemented" / "plans"
 CORPUS_ROOTS = (LIVE_PLANS, ARCHIVED_PLANS)
 
 # Floors, per root and in aggregate. Today's corpus is 82 plans / 2113

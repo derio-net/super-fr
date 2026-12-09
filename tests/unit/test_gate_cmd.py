@@ -13,6 +13,7 @@ from typing import Any
 
 import pytest
 from fr.artifacts import trigger
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import gate_cmd
 from fr.verification.labels import gate_pass_comment
@@ -733,13 +734,13 @@ def _ambiguous_env(backfill_env: Any) -> tuple[Path, FakeGhClient]:
     root, fake = backfill_env
     _write_plan(root, AMBIG_PLAN, [("manual", False)])
     for rel, branch in (("runs", "feat/ops"), ("implemented/runs", "feat/ops-2")):
-        p = root / "docs/superpowers" / rel / "run-ops.yaml"
+        p = root / ARTIFACT_ROOT / rel / "run-ops.yaml"
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(
             f"run: run-ops\nworkflow: fr-goal@1\nbranch: {branch}\n"
             "started: '2026-01-01T09:00:00Z'\ncursor: deliver\nsteps:\n"
             "  plan:\n    state: done\n"
-            f"    emitted: {{plan: docs/superpowers/plans/{AMBIG_PLAN}}}\n"
+            f"    emitted: {{plan: {ARTIFACT_ROOT}/plans/{AMBIG_PLAN}}}\n"
         )
     commit_at(root, "seed", "2026-10-30T00:00:00+00:00")
     git(root, "update-ref", "refs/remotes/origin/main", "HEAD")  # published, without a push
@@ -1025,7 +1026,7 @@ def _seed_journal_and_plan(checkout: Path) -> None:
             cwd=checkout, check=True, capture_output=True,
         )  # fmt: skip
 
-    plan = checkout / "docs/superpowers/plans/corpus-minimal"
+    plan = checkout / f"{ARTIFACT_ROOT}/plans/corpus-minimal"
     shutil.copytree(_MINIMAL_PLAN, plan)
     phase = plan / "01.yaml"
     phase.write_text(phase.read_text().replace('{ state: " "', '{ state: "x"'))

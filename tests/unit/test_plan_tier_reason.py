@@ -16,6 +16,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path
 from fr.parser import Plan
 from fr.parser import parse as parse_plan
@@ -120,7 +121,7 @@ def test_with_no_spec_journal_to_record_in_it_warns_rather_than_errs(tmp_path: P
     here to record the reason: an error would be unclearable short of lowering
     the tier. Say it, as a warning (review of #834)."""
     plan = _plan(_repo(tmp_path), "hard")
-    cross = "derio-net/elsewhere:docs/superpowers/specs/2026-09-28-toy-design.md"
+    cross = f"derio-net/elsewhere:{ARTIFACT_ROOT}/specs/2026-09-28-toy-design.md"
     plan = replace(plan, meta=plan.meta.model_copy(update={"spec": cross}))
 
     issues = [i for i in _tier_issues(plan) if "tier: hard" in i.message]

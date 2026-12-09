@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run.model import (
     RunState,
     RunStateError,
@@ -35,11 +36,11 @@ def _sample_state() -> RunState:
             "isolate": StepRecord(state="done", at="2026-08-14T09:00:11Z"),
             "brainstorm": StepRecord(
                 state="done",
-                emitted={"spec": "docs/superpowers/specs/2026-08-14-x-design.md"},
+                emitted={"spec": f"{ARTIFACT_ROOT}/specs/2026-08-14-x-design.md"},
             ),
             "spec-review": StepRecord(state="done"),
             "plan": StepRecord(
-                state="done", emitted={"plan": "docs/superpowers/plans/2026-08-14-x"}
+                state="done", emitted={"plan": f"{ARTIFACT_ROOT}/plans/2026-08-14-x"}
             ),
             "plan-review": StepRecord(state="done", exit=0),
             "implement": StepRecord(state="running"),
@@ -60,18 +61,13 @@ def test_round_trip_is_byte_stable() -> None:
 
 def test_run_path_resolves_under_docs_superpowers_runs(tmp_path: Path) -> None:
     assert run_path(tmp_path, "2026-08-14-ticket-polling") == (
-        tmp_path / "docs" / "superpowers" / "runs" / "2026-08-14-ticket-polling.yaml"
+        tmp_path / ARTIFACT_ROOT / "runs" / "2026-08-14-ticket-polling.yaml"
     )
 
 
 def test_archived_run_path_resolves_under_implemented_runs(tmp_path: Path) -> None:
     assert archived_run_path(tmp_path, "2026-08-14-ticket-polling") == (
-        tmp_path
-        / "docs"
-        / "superpowers"
-        / "implemented"
-        / "runs"
-        / "2026-08-14-ticket-polling.yaml"
+        tmp_path / ARTIFACT_ROOT / "implemented" / "runs" / "2026-08-14-ticket-polling.yaml"
     )
 
 

@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run.model import load_run_state
 
 from tests.unit.test_deliver_pr_body import RUN, _at_deliver, _body, _deliver, live
@@ -26,7 +27,7 @@ PLAIN = "## Summary\n\nShips the widget. Refs #3\n"
 
 
 def _durable(root: Path) -> Path:
-    return root / "docs" / "superpowers" / "runs" / f"{RUN}.pr-body.md"
+    return root / ARTIFACT_ROOT / "runs" / f"{RUN}.pr-body.md"
 
 
 def _git(root: Path, *args: str) -> str:

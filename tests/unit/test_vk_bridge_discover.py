@@ -12,12 +12,13 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr_dispatch.metrics import NullMetrics
 
-_META_TEMPLATE = """\
+_META_TEMPLATE = f"""\
 schema_version: 2
-plan: {slug}
-spec: docs/superpowers/specs/2026-05-06-vk-rebuild-state-machine-design.md
+plan: {{slug}}
+spec: {ARTIFACT_ROOT}/specs/2026-05-06-vk-rebuild-state-machine-design.md
 target_repo: derio-net/test
 created: 2026-05-09
 """
@@ -53,7 +54,7 @@ state:
 def _write_plan(
     repo_root: Path, slug: str, *, tracking_issue: str | None, title: str = "p"
 ) -> Path:
-    plans_dir = repo_root / "docs" / "superpowers" / "plans"
+    plans_dir = repo_root / ARTIFACT_ROOT / "plans"
     plan_dir = plans_dir / slug
     plan_dir.mkdir(parents=True, exist_ok=True)
     (plan_dir / "_meta.yaml").write_text(_META_TEMPLATE.format(slug=slug))
@@ -176,7 +177,7 @@ def test_discover_plans_skips_unparseable_plan_and_keeps_going(
         tracking_issue="https://github.com/derio-net/test/issues/1",
     )
     # A broken plan: _meta.yaml exists but is invalid yaml/schema.
-    bad_dir = repo_layout / "docs" / "superpowers" / "plans" / "2026-05-09-bad"
+    bad_dir = repo_layout / ARTIFACT_ROOT / "plans" / "2026-05-09-bad"
     bad_dir.mkdir()
     (bad_dir / "_meta.yaml").write_text("not: a valid meta\nschema_version: nope\n")
 
@@ -210,7 +211,7 @@ def test_discover_plans_refuses_stale_plan_loudly_and_keeps_going(
         "2026-05-09-good",
         tracking_issue="https://github.com/derio-net/test/issues/1",
     )
-    bad_dir = repo_layout / "docs" / "superpowers" / "plans" / "2026-05-09-stale"
+    bad_dir = repo_layout / ARTIFACT_ROOT / "plans" / "2026-05-09-stale"
     bad_dir.mkdir(parents=True)
     # schema_version is Literal[2] in PlanMeta; 99 is unreachable by any
     # registered migration and fails parse() exactly like a stale/incompatible
@@ -286,7 +287,7 @@ def test_discover_plans_never_shells_out_when_refusing_a_stale_plan(
 
     from tests.unit.fakes import FakeGhClient
 
-    bad_dir = repo_layout / "docs" / "superpowers" / "plans" / "2026-05-09-stale"
+    bad_dir = repo_layout / ARTIFACT_ROOT / "plans" / "2026-05-09-stale"
     bad_dir.mkdir(parents=True)
     (bad_dir / "_meta.yaml").write_text("schema_version: 99\nplan: 2026-05-09-stale\n")
 
@@ -316,13 +317,13 @@ def test_discover_plans_includes_phase_unblocked_by_completed_dependency(
 
     from tests.unit.fakes import FakeGhClient
 
-    plans_dir = repo_layout / "docs" / "superpowers" / "plans"
+    plans_dir = repo_layout / ARTIFACT_ROOT / "plans"
     pdir = plans_dir / "2026-05-09-twophase"
     pdir.mkdir(parents=True)
     (pdir / "_meta.yaml").write_text(
         "schema_version: 2\n"
         "plan: 2026-05-09-twophase\n"
-        "spec: docs/superpowers/specs/2026-05-06-vk-rebuild-state-machine-design.md\n"
+        f"spec: {ARTIFACT_ROOT}/specs/2026-05-06-vk-rebuild-state-machine-design.md\n"
         "target_repo: derio-net/test\n"
         "created: 2026-05-09\n"
     )
@@ -384,13 +385,13 @@ def test_discover_plans_skips_whole_plan_when_a_phase_issue_unviewable(
 
     from tests.unit.fakes import FakeGhClient
 
-    plans_dir = repo_layout / "docs" / "superpowers" / "plans"
+    plans_dir = repo_layout / ARTIFACT_ROOT / "plans"
     pdir = plans_dir / "2026-05-09-twophase-badissue"
     pdir.mkdir(parents=True)
     (pdir / "_meta.yaml").write_text(
         "schema_version: 2\n"
         "plan: 2026-05-09-twophase-badissue\n"
-        "spec: docs/superpowers/specs/2026-05-06-vk-rebuild-state-machine-design.md\n"
+        f"spec: {ARTIFACT_ROOT}/specs/2026-05-06-vk-rebuild-state-machine-design.md\n"
         "target_repo: derio-net/test\n"
         "created: 2026-05-09\n"
     )

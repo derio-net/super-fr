@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import debt_cmd
 from fr.debt import sweep
@@ -28,7 +29,7 @@ def _git(cwd: Path, *a: str) -> str:
 
 def _report(*plans: tuple[str, int | None]) -> DebtReport:
     arch = tuple(
-        ArchivablePlan(name=n, command=f"fr archive docs/superpowers/plans/{n}", age_days=a)
+        ArchivablePlan(name=n, command=f"fr archive {ARTIFACT_ROOT}/plans/{n}", age_days=a)
         for n, a in plans
     )
     return DebtReport(plans=PlanDebt(archivable=arch), stale_days=14)
@@ -43,7 +44,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
     _git(work, "config", "user.email", "t@example.com")
     _git(work, "config", "user.name", "t")
     for n in ("old-plan", "held-plan", "young-plan"):
-        d = work / "docs/superpowers/plans" / n
+        d = work / f"{ARTIFACT_ROOT}/plans" / n
         d.mkdir(parents=True)
         (d / "_meta.yaml").write_text("x: 1\n")
     _git(work, "add", "-A")
@@ -76,13 +77,13 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
     )
 
     def archive(root: Path, name: str, env: dict) -> tuple[bool, str]:
-        dst = root / "docs/superpowers/implemented/plans"
+        dst = root / f"{ARTIFACT_ROOT}/implemented/plans"
         dst.mkdir(parents=True, exist_ok=True)
         _git(
             root,
             "mv",
-            f"docs/superpowers/plans/{name}",
-            f"docs/superpowers/implemented/plans/{name}",
+            f"{ARTIFACT_ROOT}/plans/{name}",
+            f"{ARTIFACT_ROOT}/implemented/plans/{name}",
         )
         return True, ""
 
@@ -178,7 +179,7 @@ def test_nothing_selected_exits_zero_without_touching_git(world: dict) -> None:
 
 
 def test_a_dirty_checkout_is_refused(world: dict) -> None:
-    (world["work"] / "docs/superpowers/plans/old-plan/_meta.yaml").write_text("x: 2\n")
+    (world["work"] / f"{ARTIFACT_ROOT}/plans/old-plan/_meta.yaml").write_text("x: 2\n")
     r = runner.invoke(app, ["debt", "archive-pr", "--yes"])
     assert r.exit_code == 1 and "uncommitted" in r.output
 
@@ -202,11 +203,11 @@ def test_a_failed_archive_never_publishes_its_stderr_in_the_pr_body(
     def archive(root: Path, name: str, env: dict) -> tuple[bool, str]:
         if name == "old-plan":
             return False, "fatal: https://x-access-token:SECRET@github.com/o/r"
-        _git(root, "mv", f"docs/superpowers/plans/{name}", f"docs/superpowers/plans/{name}-x")
+        _git(root, "mv", f"{ARTIFACT_ROOT}/plans/{name}", f"{ARTIFACT_ROOT}/plans/{name}-x")
         return True, ""
 
     world["box"]["report"] = _report(("old-plan", 30), ("other", 30))
-    (world["work"] / "docs/superpowers/plans/other").mkdir()
+    (world["work"] / f"{ARTIFACT_ROOT}/plans/other").mkdir()
     monkeypatch.setattr(debt_cmd, "_archive_one", archive)
     r = runner.invoke(app, ["debt", "archive-pr", "--yes"])
     assert "SECRET" not in r.output

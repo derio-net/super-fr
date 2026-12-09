@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.run.model import RunState, StepRecord, save_run_state
 from typer.testing import CliRunner
@@ -26,7 +27,7 @@ def _invoke(repo: Path, argv: list[str]):
 
 
 def _write_finished_run(repo: Path, run_id: str = "r1") -> None:
-    spec_dir = repo / "docs" / "superpowers" / "specs"
+    spec_dir = repo / ARTIFACT_ROOT / "specs"
     spec_dir.mkdir(parents=True, exist_ok=True)
     (spec_dir / "2026-09-30-fixture-design.md").write_text("# Fixture\n")
     state = RunState(
@@ -38,7 +39,7 @@ def _write_finished_run(repo: Path, run_id: str = "r1") -> None:
         steps={
             "brainstorm": StepRecord(
                 state="done",
-                emitted={"spec": "docs/superpowers/specs/2026-09-30-fixture-design.md"},
+                emitted={"spec": f"{ARTIFACT_ROOT}/specs/2026-09-30-fixture-design.md"},
             ),
             "deliver": StepRecord(
                 state="done", emitted={"pr": "https://github.com/derio-net/super-fr/pull/1"}

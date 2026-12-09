@@ -29,6 +29,7 @@ from fr.artifacts.fr_version import (
     needs_widening,
     widen_ceiling,
 )
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.runner import MIGRATIONS, run_migrations
 from fr.cli import app
 from fr.types import PlanMeta
@@ -45,7 +46,7 @@ REAL_CEILINGS = (">=3.0.0,<4.0.0", ">=3.7.0,<4.0.0")
 
 
 def _plan(root: Path, slug: str, *, fr_version: str | None, quote: str = "'") -> Path:
-    d = root / "docs" / "superpowers" / "plans" / slug
+    d = root / ARTIFACT_ROOT / "plans" / slug
     d.mkdir(parents=True, exist_ok=True)
     p = d / "_meta.yaml"
     line = "" if fr_version is None else f"fr_version: {quote}{fr_version}{quote}\n"
@@ -266,7 +267,7 @@ def test_rerunning_the_repair_is_a_no_op(tmp_path: Path) -> None:
 
 
 def test_archived_plans_keep_their_pre_4_0_0_ceilings(tmp_path: Path) -> None:
-    d = tmp_path / "docs" / "superpowers" / "implemented" / "plans" / "shipped"
+    d = tmp_path / ARTIFACT_ROOT / "implemented" / "plans" / "shipped"
     d.mkdir(parents=True)
     meta = d / "_meta.yaml"
     meta.write_text("schema_version: 2\nplan: shipped\nfr_version: '>=3.0.0,<4.0.0'\n")

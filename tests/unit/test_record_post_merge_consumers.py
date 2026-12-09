@@ -10,9 +10,10 @@ from pathlib import Path
 import pytest
 from fr.acceptance.fold import load_effective
 from fr.acceptance.model import Matrix, Row, Visual
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.verification.rows import SpecVerification, spec_verification
 
-SPEC = "docs/superpowers/specs/s.md"
+SPEC = f"{ARTIFACT_ROOT}/specs/s.md"
 SPEC_REF = f"super-fr:{SPEC}"
 
 

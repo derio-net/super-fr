@@ -27,6 +27,7 @@ from typing import Any
 
 import pytest
 import typer
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.commands import run_cmd
 from fr.record.model import QuestionRounds
 from fr.run.telemetry import Round
@@ -35,7 +36,7 @@ from rich.console import Console
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures/run_verdict/provenance"
 AT = "2026-01-01T00:00:00+00:00"
-SPEC = "docs/superpowers/specs/s.md"
+SPEC = f"{ARTIFACT_ROOT}/specs/s.md"
 
 
 def recording_console() -> Console:

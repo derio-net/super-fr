@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts import ARTIFACT_KINDS, MIGRATIONS, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import read_version
 from fr.artifacts.structure import validate_usage
 from fr.usage.file import UsageFile, parse_usage
@@ -30,7 +31,7 @@ captures:
 
 
 def _seed(root: Path, text: str) -> Path:
-    path = root / "docs" / "superpowers" / "usage" / "r1.yaml"
+    path = root / ARTIFACT_ROOT / "usage" / "r1.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     return path

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts import run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -29,7 +30,7 @@ def _linked_docs(root: Path, outside: Path, name: str, text: str) -> Path:
     (outside).mkdir(parents=True)
     (outside / name).write_text(text)
     (root / "docs").mkdir(exist_ok=True)
-    (root / "docs/superpowers").symlink_to(outside, target_is_directory=True)
+    (root / ARTIFACT_ROOT).symlink_to(outside, target_is_directory=True)
     return outside / name
 
 
@@ -65,8 +66,8 @@ def test_a_relocation_under_repo_refuses_a_symlinked_old_path_parent(tmp_path: P
 def test_a_relocation_refuses_a_symlinked_destination_parent(tmp_path: Path) -> None:
     root = make_repo(tmp_path)
     _feature(root)
-    (root / "docs/superpowers").mkdir(parents=True)
-    (root / "docs/superpowers/models.yaml").write_text("opencode:\n  hard: m\n")
+    (root / ARTIFACT_ROOT).mkdir(parents=True)
+    (root / f"{ARTIFACT_ROOT}/models.yaml").write_text("opencode:\n  hard: m\n")
     outside = tmp_path / "elsewhere"
     outside.mkdir()
     (root / ".fr").symlink_to(outside, target_is_directory=True)
@@ -75,4 +76,4 @@ def test_a_relocation_refuses_a_symlinked_destination_parent(tmp_path: Path) -> 
     report = run_migrations(root, dry_run=False)
     assert any("symlink" in f.error for f in report.failed if f.kind == "models-config")
     assert not (outside / "models.yaml").exists()
-    assert (root / "docs/superpowers/models.yaml").exists()
+    assert (root / f"{ARTIFACT_ROOT}/models.yaml").exists()

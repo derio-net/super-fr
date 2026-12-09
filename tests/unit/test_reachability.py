@@ -17,6 +17,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.workflow.model import parse_manifest
 
 MINIMAL = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
@@ -131,13 +132,13 @@ def _land_plan(work: Path, *, push: bool, workflow: str | None = None) -> Path:
     """
     import shutil
 
-    plan_dir = work / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    plan_dir = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     plan_dir.parent.mkdir(parents=True)
     shutil.copytree(MINIMAL, plan_dir)
     if workflow is not None:
         meta = plan_dir / "_meta.yaml"
         meta.write_text(meta.read_text().rstrip("\n") + f"\nworkflow: {workflow}\n")
-    spec_dir = work / "docs" / "superpowers" / "specs"
+    spec_dir = work / ARTIFACT_ROOT / "specs"
     spec_dir.mkdir(parents=True)
     (spec_dir / "fixture-spec-design.md").write_text("# stub spec\n")
     subprocess.run(["git", "-C", str(work), "add", "-A"], check=True)
@@ -247,14 +248,14 @@ def test_a_cross_repo_input_is_checked_through_the_tracker_when_one_is_given(
     from tests.unit.fakes import FakeGhClient
 
     work = _repo_with_origin(tmp_path)
-    plan_dir = work / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    plan_dir = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     plan_dir.parent.mkdir(parents=True)
     shutil.copytree(MINIMAL, plan_dir)
     meta = plan_dir / "_meta.yaml"
     meta.write_text(
         meta.read_text().replace(
-            "spec: docs/superpowers/specs/fixture-spec-design.md",
-            "spec: other-org/other-repo:docs/superpowers/specs/elsewhere-design.md",
+            f"spec: {ARTIFACT_ROOT}/specs/fixture-spec-design.md",
+            f"spec: other-org/other-repo:{ARTIFACT_ROOT}/specs/elsewhere-design.md",
         )
     )
     subprocess.run(["git", "-C", str(work), "add", "-A"], check=True)
@@ -275,7 +276,7 @@ def test_a_cross_repo_input_is_checked_through_the_tracker_when_one_is_given(
     assert "other-org/other-repo" in refusal
 
     present = FakeGhClient()
-    present.remote_files.add(("other-org/other-repo", "docs/superpowers/specs/elsewhere-design.md"))
+    present.remote_files.add(("other-org/other-repo", f"{ARTIFACT_ROOT}/specs/elsewhere-design.md"))
     assert check_reachable(items, work, gh=present) is None
 
 
@@ -345,7 +346,7 @@ def test_a_shape_that_does_not_need_the_plan_does_not_gate_on_it(tmp_path) -> No
 
     missing = apply_cmd._check_plan_reachable_on_origin_head(shaped_plan, other)
 
-    assert [str(p) for p in missing] == ["docs/superpowers/specs/fixture-spec-design.md"]
+    assert [str(p) for p in missing] == [f"{ARTIFACT_ROOT}/specs/fixture-spec-design.md"]
 
 
 def test_a_plan_naming_an_unresolvable_shape_raises_rather_than_defaulting(tmp_path) -> None:
@@ -431,7 +432,7 @@ def test_a_plan_declaring_no_shape_still_refuses_the_same_unmerged_tree(tmp_path
 
     missing = [str(p) for p in apply_cmd._check_plan_reachable_on_origin_head(plan, work)]
 
-    assert "docs/superpowers/specs/fixture-spec-design.md" in missing
+    assert f"{ARTIFACT_ROOT}/specs/fixture-spec-design.md" in missing
     assert any("_meta.yaml" in p for p in missing)
 
 
@@ -450,7 +451,7 @@ def _land_cross_repo_tracked_plan(work: Path) -> Path:
     Issue in a DIFFERENT repo than `target_repo`."""
     import shutil
 
-    plan_dir = work / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    plan_dir = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     plan_dir.parent.mkdir(parents=True)
     shutil.copytree(MINIMAL, plan_dir)
     phase = plan_dir / "01.yaml"
@@ -460,7 +461,7 @@ def _land_cross_repo_tracked_plan(work: Path) -> Path:
             "tracking_issue: https://github.com/other-org/other-repo/issues/7",
         )
     )
-    spec_dir = work / "docs" / "superpowers" / "specs"
+    spec_dir = work / ARTIFACT_ROOT / "specs"
     spec_dir.mkdir(parents=True)
     (spec_dir / "fixture-spec-design.md").write_text("# stub spec\n")
     subprocess.run(["git", "-C", str(work), "add", "-A"], check=True)
@@ -517,7 +518,7 @@ def test_a_plan_directory_ref_is_probed_as_a_directory_not_a_file(tmp_path: Path
     from tests.unit.fakes import FakeGhClient
 
     work = _repo_with_origin(tmp_path)
-    plan_dir = work / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    plan_dir = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     plan_dir.parent.mkdir(parents=True)
     shutil.copytree(MINIMAL, plan_dir)
     subprocess.run(["git", "-C", str(work), "add", "-A"], check=True)
@@ -532,10 +533,10 @@ def test_a_plan_directory_ref_is_probed_as_a_directory_not_a_file(tmp_path: Path
 
     present = FakeGhClient()
     present.remote_tree[
-        ("derio-net/superpowers-for-vk", "docs/superpowers/plans/v2_plan_minimal/_meta.yaml")
+        ("derio-net/superpowers-for-vk", f"{ARTIFACT_ROOT}/plans/v2_plan_minimal/_meta.yaml")
     ] = "x"
     present.remote_files.add(
-        ("derio-net/superpowers-for-vk", "docs/superpowers/specs/fixture-spec-design.md")
+        ("derio-net/superpowers-for-vk", f"{ARTIFACT_ROOT}/specs/fixture-spec-design.md")
     )
     assert check_reachable(items, work, gh=present, home_repo="some-org/elsewhere") is None
 
@@ -575,14 +576,14 @@ def test_an_unverifiable_cross_repo_input_is_reported_not_silently_passed(
     from fr_dispatch.reachability import unverifiable_inputs
 
     work = _repo_with_origin(tmp_path)
-    plan_dir = work / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    plan_dir = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     plan_dir.parent.mkdir(parents=True)
     shutil.copytree(MINIMAL, plan_dir)
     meta = plan_dir / "_meta.yaml"
     meta.write_text(
         meta.read_text().replace(
-            "spec: docs/superpowers/specs/fixture-spec-design.md",
-            "spec: other-org/other-repo:docs/superpowers/specs/elsewhere-design.md",
+            f"spec: {ARTIFACT_ROOT}/specs/fixture-spec-design.md",
+            f"spec: other-org/other-repo:{ARTIFACT_ROOT}/specs/elsewhere-design.md",
         )
     )
     subprocess.run(["git", "-C", str(work), "add", "-A"], check=True)
@@ -595,7 +596,7 @@ def test_an_unverifiable_cross_repo_input_is_reported_not_silently_passed(
     unverifiable = unverifiable_inputs(items, home_repo="derio-net/superpowers-for-vk")
 
     assert [f"{r.repo}:{r.path}" for r in unverifiable] == [
-        "other-org/other-repo:docs/superpowers/specs/elsewhere-design.md"
+        f"other-org/other-repo:{ARTIFACT_ROOT}/specs/elsewhere-design.md"
     ]
     # With a client there is nothing unverifiable — it can be asked.
     assert unverifiable_inputs(items, home_repo="derio-net/superpowers-for-vk", gh=object()) == []
@@ -611,14 +612,14 @@ def test_apply_reports_an_unverifiable_cross_repo_input(tmp_path: Path) -> None:
     from tests.unit.fakes import FakeGhClient
 
     work = _repo_with_origin(tmp_path)
-    plan_dir = work / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    plan_dir = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     plan_dir.parent.mkdir(parents=True)
     shutil.copytree(MINIMAL, plan_dir)
     meta = plan_dir / "_meta.yaml"
     meta.write_text(
         meta.read_text().replace(
-            "spec: docs/superpowers/specs/fixture-spec-design.md",
-            "spec: other-org/other-repo:docs/superpowers/specs/elsewhere-design.md",
+            f"spec: {ARTIFACT_ROOT}/specs/fixture-spec-design.md",
+            f"spec: other-org/other-repo:{ARTIFACT_ROOT}/specs/elsewhere-design.md",
         )
     )
     subprocess.run(["git", "-C", str(work), "add", "-A"], check=True)
@@ -633,7 +634,7 @@ def test_apply_reports_an_unverifiable_cross_repo_input(tmp_path: Path) -> None:
     assert "unverifiable offline" in text
     assert "other-org/other-repo" in text
     assert json_out["unverifiable_inputs"] == [
-        "other-org/other-repo:docs/superpowers/specs/elsewhere-design.md"
+        f"other-org/other-repo:{ARTIFACT_ROOT}/specs/elsewhere-design.md"
     ]
 
 
@@ -646,13 +647,13 @@ def test_a_plan_with_no_spec_declares_only_a_plan_ref(tmp_path: Path) -> None:
     from fr_dispatch.item_graph import build_items
 
     work = _repo_with_origin(tmp_path)
-    plan_dir = work / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    plan_dir = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     plan_dir.parent.mkdir(parents=True)
     shutil.copytree(MINIMAL, plan_dir)
     meta = plan_dir / "_meta.yaml"
     meta.write_text(
         meta.read_text().replace(
-            "spec: docs/superpowers/specs/fixture-spec-design.md\n", "spec: null\n"
+            f"spec: {ARTIFACT_ROOT}/specs/fixture-spec-design.md\n", "spec: null\n"
         )
     )
     subprocess.run(["git", "-C", str(work), "add", "-A"], check=True)

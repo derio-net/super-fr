@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run import code_tree as fr_code_tree
 
 pytestmark = pytest.mark.own_artifacts
@@ -72,11 +73,11 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         ".github/workflows/ci.yml": "name: CI\n",
         "docs/guide.md": "guide\n",
         "docs/ü-page.md": "non-ascii path\n",
-        "docs/superpowers/runs/r1.yaml": "run: r1\n",
-        "docs/superpowers/plans/p/_meta.yaml": "plan: p\n",
+        f"{ARTIFACT_ROOT}/runs/r1.yaml": "run: r1\n",
+        f"{ARTIFACT_ROOT}/plans/p/_meta.yaml": "plan: p\n",
         "docs/acceptance/features/f.yaml": "rows: []\n",
         "docs/acceptance/README.md": "acceptance\n",
-        "docs/superpowersx/code.md": "a sibling, not the prefix\n",
+        f"{ARTIFACT_ROOT}x/code.md": "a sibling, not the prefix\n",
         ".fr-isolation": "mode: worktree\n",
     }
     for rel, text in files.items():
@@ -121,8 +122,8 @@ def test_code_tree_equals_frs_on_the_same_commit(repo: Path) -> None:
 @pytest.mark.parametrize(
     "rel",
     [
-        "docs/superpowers/runs/r1.yaml",
-        "docs/superpowers/journals/plans/new.md",
+        f"{ARTIFACT_ROOT}/runs/r1.yaml",
+        f"{ARTIFACT_ROOT}/journals/plans/new.md",
         "docs/acceptance/features/f.yaml",
         "docs/acceptance/README.md",
         ".fr-isolation",
@@ -142,7 +143,7 @@ def test_an_artifact_only_change_keeps_the_tree(repo: Path, rel: str) -> None:
         ".github/workflows/ci.yml",
         "docs/guide.md",
         "docs/ü-page.md",
-        "docs/superpowersx/code.md",
+        f"{ARTIFACT_ROOT}x/code.md",
         "docs/new.md",
     ],
 )
@@ -552,7 +553,7 @@ def test_a_candidate_head_with_other_code_gives_no_lane(
 def test_a_candidate_head_with_an_equal_code_tree_is_trusted(repo: Path) -> None:
     """Heads differ as commits but not as code: an artifact-only step push between them."""
     tree, earlier = _tree_and_head(repo)
-    later = _commit(repo, "docs/superpowers/runs/r1.yaml", "run: r1\nstep: done\n")
+    later = _commit(repo, f"{ARTIFACT_ROOT}/runs/r1.yaml", "run: r1\nstep: done\n")
     assert later != earlier
     forge = _Forge(_hit_replies(tree, earlier))
     assert _lane(forge, repo) == {"lane": "bookkeeping", "trusted_run": str(NEWEST_CI)}
@@ -602,7 +603,7 @@ def test_an_unreadable_head_of_this_run_gives_no_lane(
 def test_this_runs_head_defaults_to_the_merge_commits_second_parent(repo: Path) -> None:
     tree_before, base = _tree_and_head(repo)
     _git(repo, "checkout", "-q", "-b", "topic")
-    head = _commit(repo, "docs/superpowers/runs/r1.yaml", "run: r1\nstep: done\n")
+    head = _commit(repo, f"{ARTIFACT_ROOT}/runs/r1.yaml", "run: r1\nstep: done\n")
     _git(repo, "checkout", "-q", "main")
     _commit(repo, "docs/acceptance/README.md", "moved on\n")
     _git(repo, "merge", "-q", "--no-ff", "-m", "merge", "topic")
@@ -789,7 +790,7 @@ def pr_clone(repo: Path) -> Path:
     _git(repo, "commit", "-q", "-m", "ci config")
     clone = repo.parent / "clone"
     _git(repo.parent, "clone", "-q", str(repo), str(clone))
-    _commit(clone, "docs/superpowers/runs/r1.yaml", "run: r1\nstep: deliver\n")
+    _commit(clone, f"{ARTIFACT_ROOT}/runs/r1.yaml", "run: r1\nstep: deliver\n")
     return clone
 
 

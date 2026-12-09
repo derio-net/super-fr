@@ -18,6 +18,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.isolation import preserve
 from fr.run.model import run_path
 
@@ -33,7 +34,7 @@ from tests.unit.test_isolation_preserve import (
 # `_hermetic_git` is autouse in its own module only — re-export it here.
 from tests.unit.test_isolation_preserve import _hermetic_git as _hermetic_git  # noqa: F401
 
-_RUN_FILE = "docs/superpowers/runs/r1.yaml"
+_RUN_FILE = f"{ARTIFACT_ROOT}/runs/r1.yaml"
 
 
 def _explain(repo: Path, run_id: str = "r1") -> str:
@@ -194,7 +195,7 @@ def test_a_set_aside_record_is_named_and_not_promised_to_up(tmp_path: Path) -> N
     assert msg.startswith("run r1 is not in this checkout: ")
     assert f"set aside at {aside}" in msg
     assert "fr isolation up" not in msg
-    assert str(aside / "files" / "docs" / "superpowers" / "runs" / "r1.yaml") in msg
+    assert str(aside / "files" / ARTIFACT_ROOT / "runs" / "r1.yaml") in msg
 
 
 # ------------------------------------------------------------ 3. never existed

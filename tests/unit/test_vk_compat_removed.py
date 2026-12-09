@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from typer.testing import CliRunner
 
 pytestmark = pytest.mark.own_artifacts
@@ -235,7 +236,7 @@ def test_apply_to_vk_is_unknown_runner() -> None:
 def test_apply_to_vk_through_the_cli_names_the_removal(tmp_path: Path, monkeypatch) -> None:
     from fr.cli import app
 
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("FR_REPO_ROOT", str(tmp_path))
     result = CliRunner().invoke(app, ["apply", "--all", "--to", "vk"])

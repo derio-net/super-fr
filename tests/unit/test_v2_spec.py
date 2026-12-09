@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from typer.testing import CliRunner
 
 FIXTURE_PLAN = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
@@ -13,9 +14,9 @@ FIXTURE_MULTI = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
 
 def _make_repo_with_spec(tmp_path: Path) -> Path:
     """Build a tmp repo with a spec referencing a local plan."""
-    plans = tmp_path / "docs" / "superpowers" / "plans"
+    plans = tmp_path / ARTIFACT_ROOT / "plans"
     plans.mkdir(parents=True)
-    specs = tmp_path / "docs" / "superpowers" / "specs"
+    specs = tmp_path / ARTIFACT_ROOT / "specs"
     specs.mkdir()
     # copy the minimal plan fixture
     shutil.copytree(FIXTURE_PLAN, plans / "2026-05-10-fixture-spec-test")
@@ -27,8 +28,8 @@ def _make_repo_with_spec(tmp_path: Path) -> Path:
         "| Plan | Repo | File | Depends on |\n"
         "|------|------|------|------------|\n"
         "| Test plan A | `derio-net/superpowers-for-vk` | "
-        "`docs/superpowers/plans/2026-05-10-fixture-spec-test/` | — |\n"
-        "| Future plan B | `derio-net/willikins` | `docs/superpowers/plans/future-b/` | A |\n"
+        f"`{ARTIFACT_ROOT}/plans/2026-05-10-fixture-spec-test/` | — |\n"
+        f"| Future plan B | `derio-net/willikins` | `{ARTIFACT_ROOT}/plans/future-b/` | A |\n"
     )
     return tmp_path
 
@@ -37,20 +38,20 @@ def test_parse_spec_extracts_4col_table(tmp_path):
     from fr.spec import parse_spec
 
     repo = _make_repo_with_spec(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-fixture-spec.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-fixture-spec.md"
     meta = parse_spec(spec_path)
     assert meta.title == "Fixture spec"
     assert len(meta.plans) == 2
     assert meta.plans[0].name == "Test plan A"
     assert meta.plans[0].repo == "derio-net/superpowers-for-vk"
-    assert meta.plans[0].file == "docs/superpowers/plans/2026-05-10-fixture-spec-test/"
+    assert meta.plans[0].file == f"{ARTIFACT_ROOT}/plans/2026-05-10-fixture-spec-test/"
 
 
 def test_compute_status_aggregates_local_plan(tmp_path):
     from fr.spec import compute_status, parse_spec
 
     repo = _make_repo_with_spec(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-fixture-spec.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-fixture-spec.md"
     meta = parse_spec(spec_path)
     st = compute_status(meta, repo)
     assert st.aggregate.plans_total == 2
@@ -78,13 +79,13 @@ def test_compute_status_reports_real_state_for_a_plan_fr_version_would_reject(
     from fr.spec import compute_status, parse_spec
 
     repo = _make_repo_with_spec(tmp_path)
-    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-05-10-fixture-spec-test"
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-fixture-spec-test"
     meta_text = (plan_dir / "_meta.yaml").read_text()
     (plan_dir / "_meta.yaml").write_text(meta_text + 'fr_version: ">=9.0.0,<10.0.0"\n')
 
     monkeypatch.setattr("fr.parser.INSTALLED_FR_VERSION", "3.0.0")
 
-    meta = parse_spec(repo / "docs" / "superpowers" / "specs" / "2026-05-10-fixture-spec.md")
+    meta = parse_spec(repo / ARTIFACT_ROOT / "specs" / "2026-05-10-fixture-spec.md")
     st = compute_status(meta, repo)
 
     plan_a = next(p for p in st.plans if p.plan_ref.name == "Test plan A")
@@ -101,14 +102,14 @@ def test_compute_status_complete_when_all_phases_complete(tmp_path):
     from fr.spec import compute_status, parse_spec
 
     repo = _make_repo_with_spec(tmp_path)
-    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-05-10-fixture-spec-test"
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-fixture-spec-test"
     # tick the only step + set completion.at
     raw = yaml.safe_load((plan_dir / "01.yaml").read_text())
     raw["state"]["steps"]["P1.T1.S1"]["state"] = "x"
     raw["state"]["completion"]["at"] = "2026-05-10T12:00:00Z"
     (plan_dir / "01.yaml").write_text(yaml.safe_dump(raw, sort_keys=False))
 
-    meta = parse_spec(repo / "docs" / "superpowers" / "specs" / "2026-05-10-fixture-spec.md")
+    meta = parse_spec(repo / ARTIFACT_ROOT / "specs" / "2026-05-10-fixture-spec.md")
     st = compute_status(meta, repo)
     plan_a = next(p for p in st.plans if p.plan_ref.name == "Test plan A")
     assert plan_a.state == "Complete"
@@ -119,7 +120,7 @@ def test_render_status_md_contains_table_and_aggregate(tmp_path):
     from fr.spec import compute_status, parse_spec, render_status_md
 
     repo = _make_repo_with_spec(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-fixture-spec.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-fixture-spec.md"
     meta = parse_spec(spec_path)
     st = compute_status(meta, repo)
     md = render_status_md(st)
@@ -135,7 +136,7 @@ def test_vk_v2_spec_status_cli_prints_markdown(tmp_path, monkeypatch):
     repo = _make_repo_with_spec(tmp_path)
     monkeypatch.chdir(repo)
     runner = CliRunner()
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-fixture-spec.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-fixture-spec.md"
     result = runner.invoke(app, ["spec", "status", str(spec_path)])
     assert result.exit_code == 0, result.output
     assert "Spec progress" in result.output
@@ -159,7 +160,7 @@ def test_parse_spec_warns_on_malformed_row(tmp_path):
     parse_spec surfaces it in `warnings` instead, and never guesses its data."""
     from fr.spec import parse_spec
 
-    specs = tmp_path / "docs" / "superpowers" / "specs"
+    specs = tmp_path / ARTIFACT_ROOT / "specs"
     specs.mkdir(parents=True)
     spec_path = specs / "2026-05-10-malformed.md"
     spec_path.write_text(
@@ -183,7 +184,7 @@ def test_parse_spec_5col_legacy_header_no_false_warning(tmp_path):
     rows warn. Regression guard for the P2.T1.S2 reorder (#379 Bug 2)."""
     from fr.spec import parse_spec
 
-    specs = tmp_path / "docs" / "superpowers" / "specs"
+    specs = tmp_path / ARTIFACT_ROOT / "specs"
     specs.mkdir(parents=True)
     spec_path = specs / "2026-05-10-legacy.md"
     spec_path.write_text(
@@ -191,7 +192,7 @@ def test_parse_spec_5col_legacy_header_no_false_warning(tmp_path):
         "## Implementation Plans\n\n"
         "| Plan | Repo | File | Status | Depends on |\n"
         "|------|------|------|--------|------------|\n"
-        "| Some plan | `derio-net/x` | `docs/superpowers/plans/x/` | Complete | — |\n"
+        f"| Some plan | `derio-net/x` | `{ARTIFACT_ROOT}/plans/x/` | Complete | — |\n"
     )
 
     meta = parse_spec(spec_path)
@@ -206,7 +207,7 @@ def test_compute_status_includes_spec_warnings(tmp_path):
     from fr.spec import compute_status, parse_spec
 
     repo = _make_repo_with_spec(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-fixture-spec.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-fixture-spec.md"
     text = spec_path.read_text()
     spec_path.write_text(text + "| Bad plan | `derio-net/y` | `bad-plan` |\n")
 
@@ -221,16 +222,16 @@ def test_resolve_local_plan_dir_falls_back_to_implemented_then_archived(tmp_path
     from fr.spec import PlanRef, _resolve_local_plan_dir
 
     ref = PlanRef(
-        name="x", repo="derio-net/test", file="docs/superpowers/plans/2026-05-10-x", depends_on="—"
+        name="x", repo="derio-net/test", file=f"{ARTIFACT_ROOT}/plans/2026-05-10-x", depends_on="—"
     )
 
-    implemented = tmp_path / "docs" / "superpowers" / "implemented" / "plans" / "2026-05-10-x"
+    implemented = tmp_path / ARTIFACT_ROOT / "implemented" / "plans" / "2026-05-10-x"
     implemented.mkdir(parents=True)
     assert _resolve_local_plan_dir(ref, tmp_path) == implemented
 
     # Legacy fallback comes after implemented/.
     shutil.rmtree(implemented.parent.parent)
-    legacy = tmp_path / "docs" / "superpowers" / "archived-plans" / "2026-05-10-x"
+    legacy = tmp_path / ARTIFACT_ROOT / "archived-plans" / "2026-05-10-x"
     legacy.mkdir(parents=True)
     assert _resolve_local_plan_dir(ref, tmp_path) == legacy
 
@@ -244,10 +245,10 @@ def test_resolve_local_plan_dir_no_double_prefix_for_implemented_cell(tmp_path):
     ref = PlanRef(
         name="x",
         repo="derio-net/test",
-        file="docs/superpowers/implemented/plans/2026-05-10-x",
+        file=f"{ARTIFACT_ROOT}/implemented/plans/2026-05-10-x",
         depends_on="—",
     )
-    legacy = tmp_path / "docs" / "superpowers" / "archived-plans" / "2026-05-10-x"
+    legacy = tmp_path / ARTIFACT_ROOT / "archived-plans" / "2026-05-10-x"
     legacy.mkdir(parents=True)
     assert _resolve_local_plan_dir(ref, tmp_path) == legacy
 
@@ -261,10 +262,10 @@ def test_resolve_local_plan_dir_legacy_form_cell_resolves(tmp_path):
     ref = PlanRef(
         name="x",
         repo="derio-net/test",
-        file="docs/superpowers/archived-plans/2026-05-10-x/",
+        file=f"{ARTIFACT_ROOT}/archived-plans/2026-05-10-x/",
         depends_on="—",
     )
-    implemented = tmp_path / "docs" / "superpowers" / "implemented" / "plans" / "2026-05-10-x"
+    implemented = tmp_path / ARTIFACT_ROOT / "implemented" / "plans" / "2026-05-10-x"
     implemented.mkdir(parents=True)
     assert _resolve_local_plan_dir(ref, tmp_path) == implemented
 
@@ -277,10 +278,10 @@ def test_resolve_local_plan_dir_annotated_cell_resolves(tmp_path):
     ref = PlanRef(
         name="x",
         repo="derio-net/test",
-        file="`docs/superpowers/archived-plans/2026-05-10-x/` (shipped via PR #146)",
+        file=f"`{ARTIFACT_ROOT}/archived-plans/2026-05-10-x/` (shipped via PR #146)",
         depends_on="—",
     )
-    implemented = tmp_path / "docs" / "superpowers" / "implemented" / "plans" / "2026-05-10-x"
+    implemented = tmp_path / ARTIFACT_ROOT / "implemented" / "plans" / "2026-05-10-x"
     implemented.mkdir(parents=True)
     assert _resolve_local_plan_dir(ref, tmp_path) == implemented
 
@@ -290,6 +291,6 @@ def test_resolve_local_plan_dir_bare_slug_cell_resolves(tmp_path):
     from fr.spec import PlanRef, _resolve_local_plan_dir
 
     ref = PlanRef(name="x", repo="derio-net/test", file="2026-05-10-x", depends_on="—")
-    active = tmp_path / "docs" / "superpowers" / "plans" / "2026-05-10-x"
+    active = tmp_path / ARTIFACT_ROOT / "plans" / "2026-05-10-x"
     active.mkdir(parents=True)
     assert _resolve_local_plan_dir(ref, tmp_path) == active

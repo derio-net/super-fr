@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ops.apply import (
     ALREADY_DONE,
     APPLIED_UNCHECKED,
@@ -435,7 +436,7 @@ from fr.cli import app  # noqa: E402
 from typer.testing import CliRunner  # noqa: E402
 
 runner = CliRunner()
-PLAN_REL = "docs/superpowers/plans/p"
+PLAN_REL = f"{ARTIFACT_ROOT}/plans/p"
 OPS = """schema_version: 1
 ops:
   - id: first
@@ -514,7 +515,7 @@ def test_cli_apply_phase_twice_second_writes_nothing(repo: Path, in_profile) -> 
     assert res.exit_code == 0, res.output
     assert (marks(repo) / "made-first").exists() and (marks(repo) / "made-second").exists()
     assert not (marks(repo) / "made-later").exists()
-    journal = next((repo / "docs/superpowers/journals").rglob("*.md"))
+    journal = next((repo / f"{ARTIFACT_ROOT}/journals").rglob("*.md"))
     before = journal.read_bytes()
     res2 = _apply("--phase", "pre-merge", "--yes")
     assert res2.exit_code == 0, res2.output

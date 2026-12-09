@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.record.model import RECORD_SCHEMA_VERSION
 
 pytestmark = pytest.mark.own_artifacts
@@ -107,7 +108,7 @@ def test_the_record_path_is_step_and_item() -> None:
     from fr.record.model import record_path
 
     p = record_path(Path("/r"), "run-1", "implement-phase", "phase/2")
-    assert p == Path("/r/docs/superpowers/runs/run-1.records/implement-phase__phase-2.yaml")
+    assert p == Path(f"/r/{ARTIFACT_ROOT}/runs/run-1.records/implement-phase__phase-2.yaml")
     assert record_path(Path("/r"), "run-1", "deliver").name == "deliver.yaml"
 
 
@@ -185,7 +186,7 @@ def test_the_record_kind_is_registered_and_validated(tmp_path: Path) -> None:
 
     kind = artifact_kind("record")
     assert kind.current_version == RECORD_SCHEMA_VERSION
-    good = tmp_path / "docs/superpowers/runs/r.records/implement-phase__phase-2.yaml"
+    good = tmp_path / f"{ARTIFACT_ROOT}/runs/r.records/implement-phase__phase-2.yaml"
     good.parent.mkdir(parents=True)
     good.write_text(SPEC_EXAMPLE)
     assert list(iter_artifact_paths(tmp_path, "record")) == [good]

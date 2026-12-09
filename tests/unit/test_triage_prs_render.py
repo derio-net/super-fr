@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.model import Facts, Judgements, PullRequest
 from fr.triage.render import render_issues
 
@@ -70,7 +71,7 @@ def test_prs_section_lists_every_open_pr_after_the_backlog() -> None:
 
 
 def test_judged_pr_shows_its_delivery_verdict_and_note() -> None:
-    prs = [_pr(2, anchor="spec", anchor_path="docs/superpowers/specs/x-design.md")]
+    prs = [_pr(2, anchor="spec", anchor_path=f"{ARTIFACT_ROOT}/specs/x-design.md")]
     judgements = _judgements(
         ("super-fr#2", {"delivery": "partial", "delivery_note": "half the spec"})
     )

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.batch_drive import (
     attributed,
     batch_item_id,
@@ -158,14 +159,14 @@ def test_attributed_accepts_the_shared_head_for_a_trusted_author_even_with_no_ru
 
 
 FILES = (
-    "D\tdocs/superpowers/runs/r.yaml",
-    "A\tdocs/superpowers/implemented/runs/r.yaml",
+    f"D\t{ARTIFACT_ROOT}/runs/r.yaml",
+    f"A\t{ARTIFACT_ROOT}/implemented/runs/r.yaml",
 )
 
 
 def _shared(**kw: Any) -> Any:
     kw.setdefault("mergeable", "MERGEABLE")
-    kw.setdefault("files", ("docs/superpowers/implemented/plans/p/_meta.yaml",))
+    kw.setdefault("files", (f"{ARTIFACT_ROOT}/implemented/plans/p/_meta.yaml",))
     kw.setdefault("trusted", True)
     return _live(900, kw.pop("head", "h900"), head_ref=FIRST, base="main", **kw)
 
@@ -219,7 +220,7 @@ def test_p6b_r1_a_code_change_the_forge_file_list_hides_is_never_auto_merged() -
     """Attack: push a code change onto the recorded file set's branch while the forge's
     `files` still shows only docs (truncated or stale): the driver's own diff sees it."""
     hidden = frozenset({*FILES, "A\tpackages/fr/src/fr/backdoor.py"})
-    snap = _under_way(_shared(files=("docs/superpowers/runs/r.yaml",)), "a",
+    snap = _under_way(_shared(files=(f"{ARTIFACT_ROOT}/runs/r.yaml",)), "a",
                       collected_diff={ITEM: hidden})  # fmt: skip
     plan = drive_pass(snap)
     assert plan.admitted == {}
@@ -228,8 +229,8 @@ def test_p6b_r1_a_code_change_the_forge_file_list_hides_is_never_auto_merged() -
 
 
 @pytest.mark.parametrize("path", [
-    "docs/superpowers/workflows/fr-goal.yaml", "docs/superpowers/verifications/x.yaml",
-    "docs/superpowers/plans/p/_meta.yaml", ".github/workflows/ci.yml",
+    f"{ARTIFACT_ROOT}/workflows/fr-goal.yaml", f"{ARTIFACT_ROOT}/verifications/x.yaml",
+    f"{ARTIFACT_ROOT}/plans/p/_meta.yaml", ".github/workflows/ci.yml",
 ])  # fmt: skip
 def test_p6b_r1_only_an_archives_paths_are_ever_auto_merged(path: str) -> None:
     """Attack: the recorded set itself carries a non-archive path (a manifest the driver
@@ -277,7 +278,7 @@ def test_p6b_r4_any_head_commit_or_author_but_the_verbs_is_never_auto_merged(
 # wave-merge-queue R16: the verb's migration commit, then the recorded head
 
 
-MOVED = "M\tdocs/superpowers/runs/r.yaml"  # modified by the migration, then moved by the archive
+MOVED = f"M\t{ARTIFACT_ROOT}/runs/r.yaml"  # modified by the migration, then moved by the archive
 
 
 def _migrated(changed: Any, commits: tuple[str, ...] = ("h900", "m0")) -> Any:
@@ -291,9 +292,9 @@ def test_r16_a_migration_commit_of_files_the_archive_moves_is_admitted() -> None
 
 @pytest.mark.parametrize("changed", [
     frozenset({MOVED, "M\tpackages/fr/src/fr/backdoor.py"}),  # a file the archive does not move
-    frozenset({"A\tdocs/superpowers/runs/r.yaml"}),  # it adds rather than modifies
-    frozenset({"D\tdocs/superpowers/runs/r.yaml"}),  # it deletes
-    frozenset({"M\tdocs/superpowers/runs/other.yaml"}),  # a live artifact the archive leaves
+    frozenset({f"A\t{ARTIFACT_ROOT}/runs/r.yaml"}),  # it adds rather than modifies
+    frozenset({f"D\t{ARTIFACT_ROOT}/runs/r.yaml"}),  # it deletes
+    frozenset({f"M\t{ARTIFACT_ROOT}/runs/other.yaml"}),  # a live artifact the archive leaves
     None,  # unreadable
 ])  # fmt: skip
 def test_r16_a_migration_commit_changing_anything_else_needs_review(changed: Any) -> None:
@@ -498,7 +499,7 @@ def _started(world: World, tmp_path: Path, *bids: str, checkout: Any = None,
         batches.append(_batch(bid, i, events=_dispatch_event(bid) + rec))
     body = f"<!-- fr:closeout-members {','.join(bids)} -->\nCloses {REPO}#7"
     world.pr(900, CMD_BRANCH, [], **{"mergeable": "MERGEABLE", "body": body,
-                                     "files": ["docs/superpowers/runs/r.yaml"], **pr})  # fmt: skip
+                                     "files": [f"{ARTIFACT_ROOT}/runs/r.yaml"], **pr})  # fmt: skip
     target = _state(tmp_path, world, *batches)
     path = target / "judgements.yaml"
     files = list(FILES)
@@ -790,7 +791,7 @@ def test_gh1569_no_collected_closeout_starts_while_an_artifact_it_does_not_archi
 ):
     """Owed, never held: retried every pass, and a Need while it waits (nothing may migrate
     it unless someone does), so the drive never polls silently."""
-    path = "docs/superpowers/runs/r.yaml"
+    path = f"{ARTIFACT_ROOT}/runs/r.yaml"
     plan = drive_pass(_landed("a", "b", closeout_waits={REPO: path}))
     assert [a for a in plan.actions if a.kind == "closeout"] == []
     (wait,) = [
@@ -815,7 +816,7 @@ def test_gh1569_the_driver_reports_the_wait_and_starts_no_session(
 
     _world_landed(world, tmp_path, "b1")
     checkout.released = True
-    stale = "docs/superpowers/runs/r.yaml"
+    stale = f"{ARTIFACT_ROOT}/runs/r.yaml"
     monkeypatch.setattr(WaveDriver, "_closeout_waits",
                         lambda self, due, repos: {REPO: stale})  # fmt: skip
 

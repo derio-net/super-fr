@@ -6,6 +6,7 @@ import json
 import subprocess
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -13,20 +14,20 @@ SLUG = "2026-05-10-x"
 
 
 def _repo(tmp_path: Path) -> Path:
-    sp = tmp_path / "docs" / "superpowers"
+    sp = tmp_path / ARTIFACT_ROOT
     for d in ("plans", "implemented/plans", "specs", "implemented/specs"):
         (sp / d).mkdir(parents=True)
     return tmp_path
 
 
 def _spec_with_legacy_cell(repo: Path) -> Path:
-    (repo / "docs/superpowers/implemented/plans" / SLUG).mkdir()
-    spec = repo / "docs/superpowers/specs/2026-05-10-fixture.md"
+    (repo / f"{ARTIFACT_ROOT}/implemented/plans" / SLUG).mkdir()
+    spec = repo / f"{ARTIFACT_ROOT}/specs/2026-05-10-fixture.md"
     spec.write_text(
         "# Fixture\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
         "|---|---|---|---|\n"
-        f"| Plan X | `derio-net/test` | `docs/superpowers/archived-plans/{SLUG}/` | — |\n"
+        f"| Plan X | `derio-net/test` | `{ARTIFACT_ROOT}/archived-plans/{SLUG}/` | — |\n"
     )
     return spec
 
@@ -80,12 +81,12 @@ def test_repair_yes_writes(tmp_path, monkeypatch):
 
 def test_repair_warns_loudly_on_unresolvable(tmp_path, monkeypatch):
     repo = _repo(tmp_path)
-    spec = repo / "docs/superpowers/specs/2026-05-10-fixture.md"
+    spec = repo / f"{ARTIFACT_ROOT}/specs/2026-05-10-fixture.md"
     spec.write_text(
         "# Fixture\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
         "|---|---|---|---|\n"
-        "| Plan X | `derio-net/test` | `docs/superpowers/archived-plans/2026-05-10-gone/` | — |\n"
+        f"| Plan X | `derio-net/test` | `{ARTIFACT_ROOT}/archived-plans/2026-05-10-gone/` | — |\n"
     )
     _git_seed(repo)
     result = _invoke(monkeypatch, repo, ["repair", "--yes"])
@@ -120,7 +121,7 @@ def test_repair_dirty_tree_refusal_with_yes(tmp_path, monkeypatch):
 
 def test_repair_legacy_layout_hard_stop(tmp_path, monkeypatch):
     repo = _repo(tmp_path)
-    (repo / "docs/superpowers/archived-plans").mkdir()
+    (repo / f"{ARTIFACT_ROOT}/archived-plans").mkdir()
     _git_seed(repo)
     result = _invoke(monkeypatch, repo, ["repair"])
     assert result.exit_code == 2
@@ -129,8 +130,8 @@ def test_repair_legacy_layout_hard_stop(tmp_path, monkeypatch):
 
 def test_repair_noop_reports_clean(tmp_path, monkeypatch):
     repo = _repo(tmp_path)
-    (repo / "docs/superpowers/implemented/plans" / SLUG).mkdir()
-    spec = repo / "docs/superpowers/specs/2026-05-10-fixture.md"
+    (repo / f"{ARTIFACT_ROOT}/implemented/plans" / SLUG).mkdir()
+    spec = repo / f"{ARTIFACT_ROOT}/specs/2026-05-10-fixture.md"
     spec.write_text(
         "# Fixture\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"

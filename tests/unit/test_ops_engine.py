@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path, op_body
 from fr.ops.engine import OrderError, exit_code, order, status
 from fr.ops.evidence import JournalEvidence, OpEvidence, fold, record_op
@@ -277,7 +278,7 @@ def test_the_latest_entry_wins() -> None:
 
 
 def test_record_op_writes_through_the_journal_engine_and_reads_back(tmp_path: Path) -> None:
-    (tmp_path / "docs/superpowers/plans/p").mkdir(parents=True)
+    (tmp_path / f"{ARTIFACT_ROOT}/plans/p").mkdir(parents=True)
     record_op(tmp_path, "p", op="a", result="attested", phase="pre-merge", attested_by="operator")
     record_op(tmp_path, "p", op="a", result="open", phase="pre-merge", reason="x")
     ev = JournalEvidence(tmp_path, "p")

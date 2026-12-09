@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 from fr.acceptance.model import Matrix, Row, Visual
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.record.model import VisualEvidence, VisualShot
 from fr.run.visual import check_visual, owed_rows
 
@@ -30,7 +31,7 @@ def _row(rid: str = "ui-row", *, post_merge: bool = False, visual: bool = True) 
         id=rid,
         capability="c",
         acceptance="a",
-        origin=("super-fr:docs/superpowers/specs/s.md#R1",),
+        origin=(f"super-fr:{ARTIFACT_ROOT}/specs/s.md#R1",),
         status="ci",
         verify="live" if post_merge else None,
         visual=Visual(states=("accepted",), interactions=("20 cap",)) if visual else None,
@@ -67,7 +68,7 @@ def _check(tmp_path: Path, rows, entries, *, fresh: bool = False, ignored: bool 
         opened=OPENED,
         fresh_required=fresh,
         repo_root=repo,
-        records_dir=repo / "docs/superpowers/runs/r1.records",
+        records_dir=repo / f"{ARTIFACT_ROOT}/runs/r1.records",
         is_ignored=lambda _p: ignored,
     )
 
@@ -91,7 +92,7 @@ def test_owed_rows_at_deliver_are_the_rows_citing_the_spec() -> None:
     other = _row("x").model_copy(update={"origin": ("super-fr:docs/other.md",)})
     matrix = Matrix(rows=(_row("a"), other, _row("b", post_merge=True)))
 
-    rows = owed_rows(matrix, spec_ref="super-fr:docs/superpowers/specs/s.md")
+    rows = owed_rows(matrix, spec_ref=f"super-fr:{ARTIFACT_ROOT}/specs/s.md")
 
     assert [r.id for r in rows] == ["a"]
 
@@ -150,7 +151,7 @@ def test_a_zero_byte_shot_is_refused(tmp_path: Path) -> None:
 
 def test_a_shot_in_the_records_dir_is_refused(tmp_path: Path) -> None:
     repo = tmp_path / "repo"
-    shot = _shot(repo / "docs/superpowers/runs/r1.records", "s.png")
+    shot = _shot(repo / f"{ARTIFACT_ROOT}/runs/r1.records", "s.png")
     result = _check(tmp_path, [_row()], [_entry("ui-row", (shot, ("accepted", "20 cap")))])
 
     assert any("records dir" in p for p in result.problems)
@@ -248,7 +249,7 @@ def test_every_image_suffix_is_accepted(tmp_path: Path, suffix: str) -> None:
 
 EXEC_ID = "a0exec0000000001"
 REV_ID = "a0rev00000000002"
-SPEC_REL = "docs/superpowers/specs/2026-09-28-widget-design.md"
+SPEC_REL = f"{ARTIFACT_ROOT}/specs/2026-09-28-widget-design.md"
 
 _VISUAL_SHAPE = """
 workflow: visual
@@ -304,7 +305,7 @@ def _setup(tmp_path: Path, *, link_row: bool = True) -> tuple[Path, Path]:
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "visual", _VISUAL_SHAPE)
-    plan_dir = repo / "docs" / "superpowers" / "plans" / PLAN_SLUG
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / PLAN_SLUG
     shutil.copytree(_FIXTURE_PLAN, plan_dir)
     write_skeleton_override(repo)
     if link_row:
@@ -330,7 +331,7 @@ def _setup(tmp_path: Path, *, link_row: bool = True) -> tuple[Path, Path]:
         repo,
         shipped,
         ["run", "resolve", "r1", "--step", "plan", "--state", "done",
-         "--emitted", f"plan=docs/superpowers/plans/{PLAN_SLUG}",
+         "--emitted", f"plan={ARTIFACT_ROOT}/plans/{PLAN_SLUG}",
          "--emitted", f"spec={SPEC_REL}"],
     )  # fmt: skip
     assert out.exit_code == 0, out.output
@@ -969,7 +970,7 @@ def test_git_ignored_does_not_cover_a_tracked_file_in_an_ignored_dir(tmp_path: P
         opened=OPENED,
         fresh_required=False,
         repo_root=repo,
-        records_dir=repo / "docs/superpowers/runs/r1.records",
+        records_dir=repo / f"{ARTIFACT_ROOT}/runs/r1.records",
         is_ignored=ignored,
     )
     assert any("not git-ignored" in p for p in result.problems)
@@ -1292,7 +1293,7 @@ def _opencode_visual(
         holder=holder,
         reviewer=reviewer,
         repo_root=repo,
-        records_dir=repo / "docs/superpowers/runs/r1.records",
+        records_dir=repo / f"{ARTIFACT_ROOT}/runs/r1.records",
         env={k: v for k, v in opencode_env(db).items() if v is not None},
     )
 

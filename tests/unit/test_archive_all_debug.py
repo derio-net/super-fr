@@ -12,13 +12,14 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from typer.testing import CliRunner
 
 from tests.unit.fakes import FakeGhClient
 from tests.unit.test_archive_cmd import _invoke, _repo, _seed
 from tests.unit.test_merge_evidence import stub_fetch
 
-SP = Path("docs") / "superpowers"
+SP = Path(ARTIFACT_ROOT)
 
 runner = CliRunner()
 
@@ -69,7 +70,7 @@ def _build(tmp_path: Path) -> Path:
     _write(repo, SP / "journals" / "plans" / "orphan-owner-plan.md", "# orphan plan journal\n")
 
     _archived_plan(repo, "run-owner-plan")
-    _run_cursor(repo, "2026-01-01-run-owner", "docs/superpowers/plans/run-owner-plan")
+    _run_cursor(repo, "2026-01-01-run-owner", f"{ARTIFACT_ROOT}/plans/run-owner-plan")
     _write(repo, SP / "usage" / "2026-01-01-run-owner.yaml", "captures: []\n")
 
     _seed(repo)  # commits everything above and publishes it to origin/main
@@ -150,7 +151,7 @@ def _build_branch_only_owners(tmp_path: Path) -> Path:
     _write(repo, SP / "journals" / "plans" / "branch-archives-owner.md", "# owner comes later\n")
     # An on-ref run cursor whose owner plan will only be archived on the branch.
     _run_cursor(
-        repo, "2026-01-01-branch-archives-owner", "docs/superpowers/plans/branch-only-run-owner"
+        repo, "2026-01-01-branch-archives-owner", f"{ARTIFACT_ROOT}/plans/branch-only-run-owner"
     )
     # An on-ref archived owner whose journal is only written on the branch.
     _archived_plan(repo, "branch-writes-journal")
@@ -161,7 +162,7 @@ def _build_branch_only_owners(tmp_path: Path) -> Path:
 
     _archived_plan(repo, "branch-only-run-owner")  # branch-only owner (journal's owner test)
     _write(repo, SP / "journals" / "plans" / "branch-writes-journal.md", "# branch-only journal\n")
-    _run_cursor(repo, "2026-01-01-branch-writes-run", "docs/superpowers/plans/branch-writes-run")
+    _run_cursor(repo, "2026-01-01-branch-writes-run", f"{ARTIFACT_ROOT}/plans/branch-writes-run")
 
     return repo
 

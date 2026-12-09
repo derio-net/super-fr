@@ -13,11 +13,12 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run import units
 from fr.run.model import load_run_state
 
 PLAN = "2026-05-09-lensed"
-PLAN_REL = f"docs/superpowers/plans/{PLAN}"
+PLAN_REL = f"{ARTIFACT_ROOT}/plans/{PLAN}"
 CHANGED = ("src/app.py", "src/auth/token.py")
 
 LENS_SHAPE = """

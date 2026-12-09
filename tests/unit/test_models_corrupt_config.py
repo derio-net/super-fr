@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.models import ModelsError, load_models
 from fr.record.model import RECORD_SCHEMA_VERSION
 
@@ -94,7 +95,7 @@ def test_run_start_warns_and_still_starts(tmp_path: Path, corrupt: Path) -> None
     assert "Traceback" not in flat
     assert flat.count("warning:") == 1
     assert str(corrupt) in flat
-    assert list((repo / "docs" / "superpowers" / "runs").glob(f"{RUN}.yaml"))
+    assert list((repo / ARTIFACT_ROOT / "runs").glob(f"{RUN}.yaml"))
 
 
 def test_run_advance_exits_2_with_the_message(tmp_path: Path, corrupt: Path) -> None:
@@ -162,7 +163,7 @@ def test_record_resolve_applies_then_reports_the_refused_advance(
         _invoke_as_harness(repo, shipped, ["run", "advance", RUN], _env(FR_HARNESS=None)).exit_code
         == 0
     )
-    path = repo / "docs" / "superpowers" / "runs" / f"{RUN}.records" / "a.yaml"
+    path = repo / ARTIFACT_ROOT / "runs" / f"{RUN}.records" / "a.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         yaml.safe_dump(
@@ -216,7 +217,7 @@ def test_record_resolve_with_a_cli_step_next_reports_the_refused_advance(
         _invoke_as_harness(repo, shipped, ["run", "advance", RUN], _env(FR_HARNESS=None)).exit_code
         == 0
     )
-    path = repo / "docs" / "superpowers" / "runs" / f"{RUN}.records" / "a.yaml"
+    path = repo / ARTIFACT_ROOT / "runs" / f"{RUN}.records" / "a.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(
         yaml.safe_dump(

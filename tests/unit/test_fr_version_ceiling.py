@@ -25,6 +25,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.parser import INSTALLED_FR_VERSION, PlanSchemaError, parse
 from packaging.version import Version
@@ -54,8 +55,8 @@ def _repo(tmp_path: Path) -> Path:
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     subprocess.run(["git", "-C", str(repo), "config", "user.email", "t@x"], check=True)
     subprocess.run(["git", "-C", str(repo), "config", "user.name", "T"], check=True)
-    (repo / "docs" / "superpowers" / "specs").mkdir(parents=True)
-    (repo / "docs" / "superpowers" / "plans").mkdir()
+    (repo / ARTIFACT_ROOT / "specs").mkdir(parents=True)
+    (repo / ARTIFACT_ROOT / "plans").mkdir()
     return repo
 
 
@@ -67,7 +68,7 @@ def _create(repo: Path, monkeypatch: pytest.MonkeyPatch, *args: str):
 
 
 def _plan_dir(repo: Path) -> Path:
-    return repo / "docs" / "superpowers" / "plans" / SLUG
+    return repo / ARTIFACT_ROOT / "plans" / SLUG
 
 
 # ── one derivation ───────────────────────────────────────────────────────────

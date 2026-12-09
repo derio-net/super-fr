@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run.model import load_run_state
 
 from tests.unit.test_run_cli import (
@@ -89,7 +90,7 @@ def _commits(repo: Path) -> int:
 
 
 def _cursor_bytes(repo: Path) -> bytes:
-    return (repo / "docs" / "superpowers" / "runs" / "r1.yaml").read_bytes()
+    return (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").read_bytes()
 
 
 def _claim(repo: Path, shipped: Path, *extra: str, agent: str = "ses_a"):

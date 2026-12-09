@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import _read_spec_stamp
 from fr.artifacts.structure import validate_spec
 from fr.epic.model import EpicError
@@ -21,7 +22,7 @@ SPEC_BODY = (
 def _spec_with_key(root: Path, key: str) -> Path:
     return write(
         root,
-        "docs/superpowers/specs/2026-11-30-x-design.md",
+        f"{ARTIFACT_ROOT}/specs/2026-11-30-x-design.md",
         f"---\nfr_schema: 2\nepic: {key}\n---\n{SPEC_BODY}",
     )
 
@@ -40,7 +41,7 @@ def test_spec_epic_reads_the_key(tmp_path: Path) -> None:
 
 def test_a_spec_without_the_key_has_none(tmp_path: Path) -> None:
     assert spec_epic(write_spec(tmp_path, "2026-11-30-y", None)) is None
-    bare = write(tmp_path, "docs/superpowers/specs/z-design.md", "# no front matter\n")
+    bare = write(tmp_path, f"{ARTIFACT_ROOT}/specs/z-design.md", "# no front matter\n")
     assert spec_epic(bare) is None
 
 

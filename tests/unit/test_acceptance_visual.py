@@ -11,6 +11,7 @@ import pytest
 import yaml
 from fr.acceptance.fold import load_effective
 from fr.acceptance.model import AcceptanceError, load_matrix
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -18,14 +19,14 @@ from tests.unit.acceptance_helpers import fragments_text, make_repo, row
 
 HEADER = "# header comment — must survive\nrows:\n"
 
-ROW = """\
-  - id: {id}
+ROW = f"""\
+  - id: {{id}}
     capability: "Cap"
     acceptance: "Operator can do X"
-    origin: ["fr:docs/superpowers/specs/x.md"]
+    origin: ["fr:{ARTIFACT_ROOT}/specs/x.md"]
     levels:
       unit: ["fr:tests/unit/test_x.py"]
-    status: {status}
+    status: {{status}}
     notes: "n"
 """
 
@@ -125,7 +126,7 @@ ADD_ARGS = [
     "--acceptance",
     "Operator can add rows",
     "--origin",
-    "own:docs/superpowers/specs/s.md",
+    f"own:{ARTIFACT_ROOT}/specs/s.md",
     "--level",
     "unit=own:tests/test_a.py",
     "--status",

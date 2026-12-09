@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.settings import SettingsError
 from fr.settings.check import RULES, Problem, check_settings
@@ -20,7 +21,7 @@ def repo(tmp_path: Path) -> Path:
 
 
 def _ops_plan(root: Path, name: str = "p") -> None:
-    plan = root / "docs" / "superpowers" / "plans" / name
+    plan = root / ARTIFACT_ROOT / "plans" / name
     plan.mkdir(parents=True, exist_ok=True)
     (plan / "ops.yaml").write_text(
         "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: pre-merge\n"

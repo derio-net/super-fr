@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.commands.ops_gate_cmd import OpsWorkspace
 from fr.ops import gate as gate_mod
 from fr.ops import product_pr
@@ -218,10 +219,10 @@ def test_an_fr_file_on_the_ops_branch_is_refused_the_code_pr_carries_product_fil
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     gate, tree, forge, _ = _stage_8_gate(ops_root, monkeypatch)
-    tree.product_committed = ["deploy/values.yaml", "docs/superpowers/journals/plans/p.md"]
+    tree.product_committed = ["deploy/values.yaml", f"{ARTIFACT_ROOT}/journals/plans/p.md"]
     with pytest.raises(StageFailed) as caught:
         gate_mod.stage_8(gate)
-    assert caught.value.code == 2 and "docs/superpowers/journals/plans/p.md" in caught.value.why
+    assert caught.value.code == 2 and f"{ARTIFACT_ROOT}/journals/plans/p.md" in caught.value.why
     assert not [c for c in tree.calls if c[0] == "push"] and _prs(forge) == []
     assert placed.closes == []
 

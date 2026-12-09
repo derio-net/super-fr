@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr_herdr import managed
 
 
@@ -83,7 +84,7 @@ def test_unenforced_os_lock_is_refused_before_entering(descriptor, monkeypatch):
 
 def test_delivered_hold_and_unfinished_cursor(descriptor, monkeypatch, tmp_path):
     monkeypatch.setattr(managed, "branch_workspace", lambda d: tmp_path)
-    runs = tmp_path / "docs/superpowers/runs"
+    runs = tmp_path / f"{ARTIFACT_ROOT}/runs"
     runs.mkdir(parents=True)
     (runs / "run.yaml").write_text(
         "run: run\nbranch: feat/test\ncursor: deliver\nsteps:\n  deliver:\n    state: done\n"

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.types import PhaseDoc
 
 from tests.unit.fakes import FakeGhClient, FakeGhError
@@ -34,7 +35,7 @@ def _phase_yaml(number: int, steps: dict[str, str], completion_at: str | None = 
 
 
 def _put_plan(gh: FakeGhClient, repo: str, root: str, slug: str, phases: dict[str, str]) -> None:
-    base = f"docs/superpowers/{root}/{slug}"
+    base = f"{ARTIFACT_ROOT}/{root}/{slug}"
     gh.remote_tree[(repo, f"{base}/_meta.yaml")] = "schema_version: 2\n"
     for name, body in phases.items():
         gh.remote_tree[(repo, f"{base}/{name}")] = body
@@ -89,7 +90,7 @@ def test_missing_meta_is_none() -> None:
 
     gh = FakeGhClient()
     # NN.yaml present but no _meta.yaml → not a v2 plan folder.
-    gh.remote_tree[("owner/repo", "docs/superpowers/plans/myplan/01.yaml")] = _phase_yaml(
+    gh.remote_tree[("owner/repo", f"{ARTIFACT_ROOT}/plans/myplan/01.yaml")] = _phase_yaml(
         1, {"P1.T1.S1": "x"}
     )
     assert _resolve_remote_plan_phases(gh, "owner/repo", "myplan", {}) is None

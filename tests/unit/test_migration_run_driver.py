@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from fr.artifacts import MIGRATIONS, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import read_version
 from fr.run.model import parse_run_state
 
@@ -21,7 +22,7 @@ V7 = (
 
 
 def _seed(root: Path, text: str) -> Path:
-    path = root / "docs" / "superpowers" / "runs" / "r1.yaml"
+    path = root / ARTIFACT_ROOT / "runs" / "r1.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     return path

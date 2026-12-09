@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 pytestmark = [
     pytest.mark.skipif(shutil.which("jq") is None, reason="hook scripts require jq"),
@@ -548,7 +549,7 @@ class TestRunStartEntersIsolation:
         [
             "fr run advance r1",
             "fr run resolve r1 --step plan --state done",
-            "fr run adopt docs/superpowers/plans/x",
+            f"fr run adopt {ARTIFACT_ROOT}/plans/x",
             "fr run status r1",
             "fr run startle",
             "fr runs start x",

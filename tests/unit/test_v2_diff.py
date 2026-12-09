@@ -1,5 +1,7 @@
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
+
 FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
 CROSS_REPO = Path(__file__).parent / "fixtures" / "v2_plan_cross_repo"
 
@@ -179,7 +181,7 @@ def test_diff_swaps_stale_dated_labels_for_normalized_ones():
         meta=plan.meta.model_copy(
             update={
                 "plan": "2026-05-27--auto--awx-deployment",
-                "spec": "docs/superpowers/specs/2026-05-27--auto--awx-deployment-design.md",
+                "spec": f"{ARTIFACT_ROOT}/specs/2026-05-27--auto--awx-deployment-design.md",
             }
         ),
     )

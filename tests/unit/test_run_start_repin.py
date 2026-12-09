@@ -15,6 +15,7 @@ import fr
 import pytest
 from fr.acceptance.ci import SCAFFOLD_PATHS
 from fr.acceptance.pin import FrPin, FrPinError
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 from tests.unit.test_consumer_pipeline_repin import SHA, _github_v2, _pinned
 from tests.unit.test_run_cli import _CLI_ONLY_SHAPE, _invoke, _repo, _write_shape
@@ -114,7 +115,7 @@ def test_a_failed_tag_read_refuses_before_any_workspace(
     assert ensured == []
     assert _git(repo, "rev-parse", "HEAD") == head
     assert (repo / REL).read_bytes() == before
-    assert not (repo / "docs" / "superpowers" / "runs").exists()
+    assert not (repo / ARTIFACT_ROOT / "runs").exists()
 
 
 def test_skip_migration_skips_the_repin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

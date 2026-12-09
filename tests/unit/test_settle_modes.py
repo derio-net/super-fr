@@ -6,13 +6,14 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry
 from fr.settle.model import SettleRefused
 from fr.settle.modes import effective_modes
 
 from tests.unit.settings_repo import land_on_main, make_repo
 
-SPEC_REL = "docs/superpowers/specs/2026-11-23-x-design.md"
+SPEC_REL = f"{ARTIFACT_ROOT}/specs/2026-11-23-x-design.md"
 
 
 @pytest.fixture
@@ -31,7 +32,7 @@ def _spec(root: Path, *lines: str) -> str:
 
 
 def _journal(root: Path, *entries: tuple[str, str, str, str]) -> Path:
-    path = root / "docs" / "superpowers" / "journals" / "debug" / "2026-11-23-bug.md"
+    path = root / ARTIFACT_ROOT / "journals" / "debug" / "2026-11-23-bug.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     for kind, eid, title, body in entries:
         append_journal_entry(
@@ -133,7 +134,7 @@ def test_a_bad_journal_decision_refuses_naming_the_entry(repo: Path, title: str,
 
 def test_a_missing_journal_or_spec_gets_the_setting(repo: Path) -> None:
     modes = effective_modes(
-        repo, spec="docs/superpowers/specs/nope.md", debug_journal=repo / "nope.md"
+        repo, spec=f"{ARTIFACT_ROOT}/specs/nope.md", debug_journal=repo / "nope.md"
     )
 
     assert modes.ci.source == "default"

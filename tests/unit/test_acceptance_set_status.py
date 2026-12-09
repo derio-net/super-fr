@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -241,11 +242,11 @@ def test_set_status_rejects_a_malformed_level_ref(
 # silent data corruption in the registry this PR exists to keep honest, and
 # until now the fixtures were two trivial rows that could not have caught it.
 
-_HOSTILE = """\
+_HOSTILE = f"""\
   - id: alpha
     capability: "Cap"
     acceptance: "Operator can do X"
-    origin: ["own:docs/superpowers/specs/s.md"]
+    origin: ["own:{ARTIFACT_ROOT}/specs/s.md"]
     levels:
       unit: ["own:tests/test_a.py"]
     status: ci
@@ -258,7 +259,7 @@ _HOSTILE = """\
   - id: beta
     capability: "Cap"
     acceptance: "Operator can do X"
-    origin: ["own:docs/superpowers/specs/s.md"]
+    origin: ["own:{ARTIFACT_ROOT}/specs/s.md"]
     levels:
       unit: ["own:tests/test_a.py"]
     status: not-implemented

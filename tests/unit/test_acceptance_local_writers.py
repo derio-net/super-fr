@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from fr.acceptance.fold import load_effective
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 from tests.unit.config_paths import profiles_file
 from tests.unit.test_record_apply import _acceptance_files, _matrix_repo, commit_all, git
@@ -43,7 +44,7 @@ def test_add_local_with_no_level_is_refused(no_ci: Path) -> None:
     before = _acceptance_files(no_ci)
     out = _fr(
         "add", "--id", "fresh", "--capability", "Cap", "--acceptance", "a",
-        "--origin", "own:docs/superpowers/specs/s.md", "--status", "local", "--notes", "n",
+        "--origin", f"own:{ARTIFACT_ROOT}/specs/s.md", "--status", "local", "--notes", "n",
     )  # fmt: skip
     assert out.exit_code == 2, out.output
     assert "level ref" in out.output

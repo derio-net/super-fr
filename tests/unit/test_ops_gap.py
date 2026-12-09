@@ -5,11 +5,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ops.gap import CommandStep, command_steps, gap_message, ops_gap, step_commands
 from fr.spec import Step, test_plan_steps
 
-SPEC_REL = "docs/superpowers/specs/2026-11-01-x-design.md"
-PLAN_REL = "docs/superpowers/plans/x"
+SPEC_REL = f"{ARTIFACT_ROOT}/specs/2026-11-01-x-design.md"
+PLAN_REL = f"{ARTIFACT_ROOT}/plans/x"
 
 
 def _steps(*items: str) -> list[Step]:

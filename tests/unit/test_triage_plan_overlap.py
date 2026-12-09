@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout
 from fr.triage.plan_overlap import (
@@ -42,8 +43,8 @@ from tests.unit.triage_board_fixtures import (
     pr,
 )
 
-RUNS = "docs/superpowers/runs"
-PLAN = "docs/superpowers/plans/2026-11-25-x"
+RUNS = f"{ARTIFACT_ROOT}/runs"
+PLAN = f"{ARTIFACT_ROOT}/plans/2026-11-25-x"
 
 
 class FakeSource:

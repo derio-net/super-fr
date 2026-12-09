@@ -9,6 +9,7 @@ import hashlib
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.journal.model import JournalEntry, appended_journal_text
 from fr.usage.compare import (
@@ -25,8 +26,8 @@ from fr.usage.compare import (
 from fr.usage.file import Capture, Figure, ModelFigures, SessionEntry, UsageFile, dump_usage
 from typer.testing import CliRunner
 
-PLAN = "docs/superpowers/plans/2026-10-01-new-thing"
-OLD_PLAN = "docs/superpowers/plans/2026-09-01-old-thing"
+PLAN = f"{ARTIFACT_ROOT}/plans/2026-10-01-new-thing"
+OLD_PLAN = f"{ARTIFACT_ROOT}/plans/2026-09-01-old-thing"
 
 V8_CURSOR = f"""schema_version: 8
 run: 2026-10-01-feat-new
@@ -138,12 +139,12 @@ def _resolution(fid: str, state: str, n: int = 1) -> JournalEntry:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    runs = tmp_path / "docs/superpowers/runs"
-    usage = tmp_path / "docs/superpowers/usage"
-    arch_runs = tmp_path / "docs/superpowers/implemented/runs"
-    arch_usage = tmp_path / "docs/superpowers/implemented/usage"
-    arch_journals = tmp_path / "docs/superpowers/implemented/journals/plans"
-    journals = tmp_path / "docs/superpowers/journals/plans"
+    runs = tmp_path / f"{ARTIFACT_ROOT}/runs"
+    usage = tmp_path / f"{ARTIFACT_ROOT}/usage"
+    arch_runs = tmp_path / f"{ARTIFACT_ROOT}/implemented/runs"
+    arch_usage = tmp_path / f"{ARTIFACT_ROOT}/implemented/usage"
+    arch_journals = tmp_path / f"{ARTIFACT_ROOT}/implemented/journals/plans"
+    journals = tmp_path / f"{ARTIFACT_ROOT}/journals/plans"
     for d in (runs, usage, arch_runs, arch_usage, arch_journals, journals):
         d.mkdir(parents=True)
     (runs / "2026-10-01-feat-new.yaml").write_text(V8_CURSOR)
@@ -166,7 +167,7 @@ def repo(tmp_path: Path) -> Path:
     )
     for base, names in (
         (tmp_path / PLAN, ("01", "02")),
-        (tmp_path / "docs/superpowers/implemented/plans/2026-09-01-old-thing", ("01", "02", "03")),
+        (tmp_path / f"{ARTIFACT_ROOT}/implemented/plans/2026-09-01-old-thing", ("01", "02", "03")),
     ):
         base.mkdir(parents=True)
         (base / "_meta.yaml").write_text("title: x\n")
@@ -315,9 +316,9 @@ def _shared_repo(repo: Path) -> None:
     cursor = V8_CURSOR.replace("2026-10-01-feat-new", "2026-10-01-feat-twin").replace(
         "feat/new", "feat/twin"
     )
-    (repo / "docs/superpowers/runs/2026-10-01-feat-twin.yaml").write_text(cursor)
+    (repo / f"{ARTIFACT_ROOT}/runs/2026-10-01-feat-twin.yaml").write_text(cursor)
     twin = SessionEntry(session="s-main", role="main", steps={"implement": _fig(turns=5)})
-    (repo / "docs/superpowers/usage/2026-10-01-feat-twin.yaml").write_text(
+    (repo / f"{ARTIFACT_ROOT}/usage/2026-10-01-feat-twin.yaml").write_text(
         _usage("2026-10-01-feat-twin", [twin])
     )
 

@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.record import apply as engine
 from fr.version_floor import CEILING_VERSION
@@ -20,7 +21,7 @@ from tests.unit.acceptance_helpers import fragments_text, write_matrix_fragments
 pytestmark = pytest.mark.own_artifacts
 
 SLUG = "2026-09-25-verbs"
-PLAN_REL = f"docs/superpowers/plans/{SLUG}"
+PLAN_REL = f"{ARTIFACT_ROOT}/plans/{SLUG}"
 
 
 def _git(root: Path, *args: str) -> str:
@@ -179,7 +180,7 @@ def test_plan_edit_rewrites_only_the_state_block_it_changes(repo: Path) -> None:
 def test_acceptance_add_and_set_status_are_one_entry_records(repo: Path, spy) -> None:
     add = [
         "acceptance", "add", "--id", "row-a", "--capability", "c", "--acceptance", "a",
-        "--origin", "super-fr:docs/superpowers/specs/spec.md", "--status", "not-implemented",
+        "--origin", f"super-fr:{ARTIFACT_ROOT}/specs/spec.md", "--status", "not-implemented",
     ]  # fmt: skip
     line = _one_line(_fr(repo, add))
     assert line == "added row row-a (not-implemented)"
@@ -231,7 +232,7 @@ def _row_record(**fields: object):
 def test_a_record_acceptance_entry_with_capability_is_create_only(repo: Path) -> None:
     create = {
         "id": "row-a", "capability": "c", "acceptance": "a",
-        "origin": ("super-fr:docs/superpowers/specs/spec.md",), "status": "not-implemented",
+        "origin": (f"super-fr:{ARTIFACT_ROOT}/specs/spec.md",), "status": "not-implemented",
     }  # fmt: skip
     target = engine.RecordTarget(message="m")
     engine.apply_record(repo, None, _row_record(**create), target=target)
@@ -291,7 +292,7 @@ def _two_step_plan(root: Path) -> Path:
     )
     _git(root, "add", "-A")
     _git(root, "commit", "-qm", "gaps plan", "--no-verify")
-    return root / "docs" / "superpowers" / "plans" / slug
+    return root / ARTIFACT_ROOT / "plans" / slug
 
 
 def test_complete_phase_verb_refuses_a_task_with_no_refactor_reason(repo: Path) -> None:

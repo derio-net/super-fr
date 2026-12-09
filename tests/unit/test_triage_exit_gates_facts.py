@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.collect import collect_facts
 from fr.triage.cursor import UnreadableCursorError, cursor_position, read_cursor
 from fr.triage.gitseam import Checkout
@@ -189,7 +190,7 @@ def test_read_cursor_reads_the_cursor_at_the_pr_head_through_gitseam(tmp_path: P
     _git(tmp_path, "init", "--quiet", "--initial-branch=main", str(repo))
     for k, v in (("user.name", "t"), ("user.email", "t@example.com"), ("commit.gpgsign", "false")):
         _git(repo, "config", k, v)
-    runs = repo / "docs/superpowers/runs"
+    runs = repo / f"{ARTIFACT_ROOT}/runs"
     runs.mkdir(parents=True)
     (runs / "other.yaml").write_text("run: other\nbranch: feat/other\ncursor: x\nsteps: {}\n")
     (runs / "r1.yaml").write_text(

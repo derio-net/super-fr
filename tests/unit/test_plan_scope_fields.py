@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.parser import parse as parse_plan
 from fr.plan_ops import PhaseSpec, create, self_review
@@ -47,8 +48,8 @@ PLAIN_PHASES = (
 
 def _repo(tmp_path: Path) -> Path:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    (tmp_path / "docs" / "superpowers" / "specs").mkdir(parents=True)
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir()
+    (tmp_path / ARTIFACT_ROOT / "specs").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir()
     return tmp_path
 
 
@@ -73,7 +74,7 @@ def _cli_create(repo: Path, monkeypatch: pytest.MonkeyPatch, phases_yaml: str, *
 
 
 def _plan_dir(repo: Path) -> Path:
-    return repo / "docs" / "superpowers" / "plans" / "2026-09-24-toy"
+    return repo / ARTIFACT_ROOT / "plans" / "2026-09-24-toy"
 
 
 # ── the model ────────────────────────────────────────────────────────────────
@@ -109,7 +110,7 @@ def test_an_archived_plans_headers_still_validate_without_the_fields() -> None:
     """Round-trip over real, frozen plan files: every archived phase header
     validates on the widened model and gains neither field when dumped
     without defaults — the byte-stability the precedent promises."""
-    archived = REPO_ROOT / "docs" / "superpowers" / "implemented" / "plans" / "opencode-adaptation"
+    archived = REPO_ROOT / ARTIFACT_ROOT / "implemented" / "plans" / "opencode-adaptation"
     phase_files = sorted(archived.glob("[0-9][0-9].yaml"))
     assert phase_files, "fixture plan went missing"
     for f in phase_files:

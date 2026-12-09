@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import status_cmd
 from typer.testing import CliRunner
@@ -25,7 +26,7 @@ from tests.unit.test_merge_evidence import _add_remote, _commit, _init, _publish
 
 pytestmark = pytest.mark.usefixtures("hermetic_git")
 
-SP = Path("docs/superpowers")
+SP = Path(ARTIFACT_ROOT)
 
 
 def _write(repo: Path, rel: str | Path, text: str) -> Path:
@@ -90,7 +91,7 @@ def _owed_repo(tmp_path: Path) -> Path:
     _spec(
         repo,
         "2026-01-01-done-spec-design.md",
-        [("done", "`docs/superpowers/implemented/plans/implemented-plan`")],
+        [("done", f"`{ARTIFACT_ROOT}/implemented/plans/implemented-plan`")],
     )
 
     _spec(repo, "2026-01-01-held-spec-design.md", [("later", "pending")])
@@ -99,7 +100,7 @@ def _owed_repo(tmp_path: Path) -> Path:
     _write(repo, SP / "journals" / "plans" / "orphan-owner-plan.md", "# orphan plan journal\n")
 
     _archived_plan(repo, "run-owner-plan")
-    _run_cursor(repo, "2026-01-01-run-owner", "docs/superpowers/plans/run-owner-plan")
+    _run_cursor(repo, "2026-01-01-run-owner", f"{ARTIFACT_ROOT}/plans/run-owner-plan")
 
     _commit(repo, "seed")
     _publish(repo)
@@ -122,7 +123,7 @@ def test_status_text_lists_owed_debug_journal_with_command(
     repo = _owed_repo(tmp_path)
     result = _invoke(monkeypatch, repo, ["status"])
     assert result.exit_code == 0, result.output
-    assert "docs/superpowers/journals/debug/on-ref.md" in result.output
+    assert f"{ARTIFACT_ROOT}/journals/debug/on-ref.md" in result.output
     assert "fr archive --all" in result.output
 
 
@@ -131,7 +132,7 @@ def test_status_text_lists_owed_spec_with_sweep_only_command(
 ) -> None:
     repo = _owed_repo(tmp_path)
     result = _invoke(monkeypatch, repo, ["status"])
-    assert "docs/superpowers/specs/2026-01-01-done-spec-design.md" in result.output
+    assert f"{ARTIFACT_ROOT}/specs/2026-01-01-done-spec-design.md" in result.output
     assert "fr archive --sweep-only" in result.output
 
 
@@ -140,8 +141,8 @@ def test_status_text_lists_orphan_journal_and_orphan_run(
 ) -> None:
     repo = _owed_repo(tmp_path)
     result = _invoke(monkeypatch, repo, ["status"])
-    assert "docs/superpowers/journals/plans/orphan-owner-plan.md" in result.output
-    assert "docs/superpowers/runs/2026-01-01-run-owner.yaml" in result.output
+    assert f"{ARTIFACT_ROOT}/journals/plans/orphan-owner-plan.md" in result.output
+    assert f"{ARTIFACT_ROOT}/runs/2026-01-01-run-owner.yaml" in result.output
 
 
 def test_status_text_prints_held_spec_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -158,7 +159,7 @@ def test_status_text_plan_block_unchanged(tmp_path: Path, monkeypatch: pytest.Mo
     repo = _owed_repo(tmp_path)
     result = _invoke(monkeypatch, repo, ["status"])
     assert "merged but not archived" in result.output
-    assert "fr archive docs/superpowers/plans/2026-01-01-merged-plan" in result.output
+    assert f"fr archive {ARTIFACT_ROOT}/plans/2026-01-01-merged-plan" in result.output
 
 
 def test_status_exits_zero_with_owed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -203,7 +204,7 @@ def _branch_only_repo(tmp_path: Path) -> Path:
     repo = _init(tmp_path / "r")
     _add_remote(repo, tmp_path / "o.git")
     _archived_plan(repo, "on-ref-journal-owner")
-    _run_cursor(repo, "2026-01-01-on-ref-run", "docs/superpowers/plans/on-ref-run-owner")
+    _run_cursor(repo, "2026-01-01-on-ref-run", f"{ARTIFACT_ROOT}/plans/on-ref-run-owner")
     _commit(repo, "seed")
     _publish(repo)
 
@@ -231,8 +232,8 @@ def test_status_ignores_branch_only_spec_journal_and_run(
     data = json.loads(result.output)
     owed_paths = {o["path"] for o in data["owed"]}
     held_specs = {h["spec"] for h in data["held"]}
-    assert "docs/superpowers/journals/plans/on-ref-journal-owner.md" not in owed_paths
-    assert "docs/superpowers/runs/2026-01-01-on-ref-run.yaml" not in owed_paths
+    assert f"{ARTIFACT_ROOT}/journals/plans/on-ref-journal-owner.md" not in owed_paths
+    assert f"{ARTIFACT_ROOT}/runs/2026-01-01-on-ref-run.yaml" not in owed_paths
     assert "2026-01-01-branch-only-spec-design.md" not in held_specs
     assert "2026-01-01-branch-only-spec-design.md" not in {
         o["path"].rsplit("/", 1)[-1] for o in data["owed"]
@@ -245,7 +246,7 @@ def test_status_json_keeps_existing_keys(tmp_path: Path, monkeypatch: pytest.Mon
     repo = _owed_repo(tmp_path)
     result = _invoke(monkeypatch, repo, ["status", "--format", "json"])
     data = json.loads(result.output)
-    assert "docs/superpowers/plans/2026-01-01-merged-plan".split("/")[-1] in data["archivable"]
+    assert f"{ARTIFACT_ROOT}/plans/2026-01-01-merged-plan".split("/")[-1] in data["archivable"]
     assert "merged_manual_open" in data
     assert "complete_unmerged" in data
     assert "in_progress" in data

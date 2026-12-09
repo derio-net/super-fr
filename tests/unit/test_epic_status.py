@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.epic.ready import OfflineIssues
 from fr.epic.status import status
 
@@ -28,9 +29,9 @@ def test_the_four_facts_per_sub_feature(tmp_path: Path) -> None:
     )
     write(
         tmp_path,
-        "docs/superpowers/runs/2026-11-30-feat-first.yaml",
+        f"{ARTIFACT_ROOT}/runs/2026-11-30-feat-first.yaml",
         "run: 2026-11-30-feat-first\nsteps:\n  brainstorm:\n    state: done\n    emitted:\n"
-        f"      spec: docs/superpowers/specs/{spec.name}\n",
+        f"      spec: {ARTIFACT_ROOT}/specs/{spec.name}\n",
     )
     first, second = status(tmp_path, "demo", Closed())
     assert (first.id, first.issue, first.spec, first.archived) == (
@@ -74,8 +75,8 @@ def test_an_archived_spec_is_reported_as_archived_and_the_run_still_matches(
     spec = write_spec(tmp_path, "2026-10-01-old", "demo#S1", archived=True)
     write(
         tmp_path,
-        "docs/superpowers/implemented/runs/old-run.yaml",
-        f"steps:\n  brainstorm:\n    emitted:\n      spec: docs/superpowers/specs/{spec.name}\n",
+        f"{ARTIFACT_ROOT}/implemented/runs/old-run.yaml",
+        f"steps:\n  brainstorm:\n    emitted:\n      spec: {ARTIFACT_ROOT}/specs/{spec.name}\n",
     )
     row = status(tmp_path, "demo", OfflineIssues())[0]
     assert row.archived and row.spec == spec.name and row.run == "old-run"

@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
 
@@ -679,7 +680,7 @@ def test_render_normalizes_dated_double_dash_slugs_in_labels():
         meta=plan.meta.model_copy(
             update={
                 "plan": "2026-05-27--auto--awx-deployment",
-                "spec": "docs/superpowers/specs/2026-05-27--auto--awx-deployment-design.md",
+                "spec": f"{ARTIFACT_ROOT}/specs/2026-05-27--auto--awx-deployment-design.md",
             }
         ),
     )
@@ -965,12 +966,12 @@ def _parse_fixture_in_repo(tmp_path, spec_ref):
     from fr import parse
 
     (tmp_path / ".git").mkdir()
-    plan_dir = tmp_path / "docs" / "superpowers" / "plans" / "2026-05-09-fixture-minimal"
+    plan_dir = tmp_path / ARTIFACT_ROOT / "plans" / "2026-05-09-fixture-minimal"
     plan_dir.parent.mkdir(parents=True)
     shutil.copytree(FIXTURE, plan_dir)
     meta = (plan_dir / "_meta.yaml").read_text()
     meta = meta.replace(
-        "spec: docs/superpowers/specs/fixture-spec-design.md",
+        f"spec: {ARTIFACT_ROOT}/specs/fixture-spec-design.md",
         f"spec: {spec_ref}",
     )
     (plan_dir / "_meta.yaml").write_text(meta)
@@ -982,34 +983,34 @@ def test_spec_url_resolves_archived_spec(tmp_path):
     URL after the spec archives — not a 404 link."""
     from fr.render import spec_url
 
-    moved = tmp_path / "docs/superpowers/implemented/specs/2026-05-10-x-design.md"
+    moved = tmp_path / f"{ARTIFACT_ROOT}/implemented/specs/2026-05-10-x-design.md"
     moved.parent.mkdir(parents=True)
     moved.write_text("# x\n")
-    plan = _parse_fixture_in_repo(tmp_path, "docs/superpowers/specs/2026-05-10-x-design.md")
+    plan = _parse_fixture_in_repo(tmp_path, f"{ARTIFACT_ROOT}/specs/2026-05-10-x-design.md")
     assert spec_url(plan) == (
         f"https://github.com/{plan.meta.target_repo}/blob/main/"
-        "docs/superpowers/implemented/specs/2026-05-10-x-design.md"
+        f"{ARTIFACT_ROOT}/implemented/specs/2026-05-10-x-design.md"
     )
 
 
 def test_spec_url_slug_form(tmp_path):
     from fr.render import spec_url
 
-    active = tmp_path / "docs/superpowers/specs/2026-05-10-x-design.md"
+    active = tmp_path / f"{ARTIFACT_ROOT}/specs/2026-05-10-x-design.md"
     active.parent.mkdir(parents=True)
     active.write_text("# x\n")
     plan = _parse_fixture_in_repo(tmp_path, "2026-05-10-x-design.md")
     assert spec_url(plan) == (
         f"https://github.com/{plan.meta.target_repo}/blob/main/"
-        "docs/superpowers/specs/2026-05-10-x-design.md"
+        f"{ARTIFACT_ROOT}/specs/2026-05-10-x-design.md"
     )
 
 
 def test_spec_url_unresolvable_falls_back_to_raw(tmp_path):
     from fr.render import spec_url
 
-    plan = _parse_fixture_in_repo(tmp_path, "docs/superpowers/specs/2026-05-10-gone.md")
+    plan = _parse_fixture_in_repo(tmp_path, f"{ARTIFACT_ROOT}/specs/2026-05-10-gone.md")
     assert spec_url(plan) == (
         f"https://github.com/{plan.meta.target_repo}/blob/main/"
-        "docs/superpowers/specs/2026-05-10-gone.md"
+        f"{ARTIFACT_ROOT}/specs/2026-05-10-gone.md"
     )

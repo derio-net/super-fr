@@ -14,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.config import protection, space
 
 from tests.unit.settings_repo import git
@@ -22,7 +23,7 @@ from tests.unit.test_migration_config_kinds import _put, _quiet
 # S1's transition behaviour, before fr 9.2 (spec 2026-11-28-s1-followups R10).
 pytestmark = pytest.mark.s1_open
 
-MODELS = "docs/superpowers/models.yaml"
+MODELS = f"{ARTIFACT_ROOT}/models.yaml"
 
 
 @pytest.fixture(autouse=True)
@@ -49,10 +50,10 @@ def test_quiet_old_path_shadow(tmp_path: Path, capsys: pytest.CaptureFixture[str
     from fr.workflow.resolve import resolve_workflow
 
     root = _with_config(tmp_path)
-    _put(root, "docs/superpowers/workflows/fr-goal.yaml", "x: 1\n")
+    _put(root, f"{ARTIFACT_ROOT}/workflows/fr-goal.yaml", "x: 1\n")
     found = space.located(root, "workflow")
     assert found == space.config_space(root).dir / "workflows"
-    assert "docs/superpowers/workflows" in capsys.readouterr().err
+    assert f"{ARTIFACT_ROOT}/workflows" in capsys.readouterr().err
     manifest = resolve_workflow("fr-goal", root)
     assert manifest.workflow == "fr-goal"
 
@@ -89,7 +90,7 @@ def test_an_old_path_executable_under_quiet_never_runs_from_the_worktree(
     tmp_path: Path,
 ) -> None:
     root = _quiet(tmp_path)
-    path = _put(root, "docs/superpowers/workflows/mine.yaml", "workflow: mine\n")
+    path = _put(root, f"{ARTIFACT_ROOT}/workflows/mine.yaml", "workflow: mine\n")
     from fr.config.degraded import usable_bytes
 
     assert usable_bytes(root, path, "run workflow shape 'mine'") is None
@@ -102,6 +103,6 @@ def test_an_empty_old_directory_left_by_the_migration_says_nothing(
     `docs/superpowers/workflows/` directory empty, and every later command still said it
     was ignoring it."""
     root = _with_config(tmp_path)
-    (root / "docs/superpowers/workflows").mkdir(parents=True)
+    (root / f"{ARTIFACT_ROOT}/workflows").mkdir(parents=True)
     assert space.located(root, "workflow") == space.config_space(root).dir / "workflows"
     assert "ignoring" not in capsys.readouterr().err

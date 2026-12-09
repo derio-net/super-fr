@@ -13,6 +13,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.usage.readers import claude_code
 
 from tests.unit.opencode_fixture import DB as OC_DB_V2
@@ -179,7 +180,7 @@ def test_hermes_actual_cost_is_exact_and_attribution_coarse() -> None:
     assert names == ["terminal", "read_file", "write_file", "terminal"]
     assert [c.target for m in record.messages for c in m.tool_calls][:3] == [
         "uv run pytest -q",
-        "docs/superpowers/specs/x.md",
+        f"{ARTIFACT_ROOT}/specs/x.md",
         "packages/fr/src/fr/x.py",
     ]
     assert {m.agent for m in record.messages} == {"main", "delegate"}

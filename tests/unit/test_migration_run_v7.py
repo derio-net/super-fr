@@ -15,6 +15,7 @@ import shutil
 from pathlib import Path
 
 from fr.artifacts import MIGRATIONS, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import read_version
 from fr.run.model import parse_run_state
 from fr.usage.file import MIGRATED_HOST, host_label, load_usage, usage_path
@@ -25,7 +26,7 @@ RUN = "2026-09-24-feat-597-593"
 
 
 def _seed(root: Path, text: str | None = None) -> Path:
-    path = root / "docs" / "superpowers" / "runs" / f"{RUN}.yaml"
+    path = root / ARTIFACT_ROOT / "runs" / f"{RUN}.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     if text is None:
         shutil.copy(V6, path)

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts.commit import commit_migration
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS
 from fr.artifacts.registry import iter_artifact_paths
 from fr.artifacts.runner import run_migrations
 from fr.isolation.hostworktree import HostWorktreeTarget
@@ -74,7 +74,7 @@ def test_a_migration_commits_only_the_callers_feature_and_reports_the_other(
     assert outcome.committed, outcome.reason
     log = git(fr_root, "log", "--format=%x00%s", "--name-only", f"{before}..HEAD")
     commits = [[n for n in b.split("\n")[1:] if n.strip()] for b in log.split("\x00")[1:]]
-    assert commits == [["features/feat__q/docs/superpowers/plans/2026-11-12-a/_meta.yaml"]]
+    assert commits == [[f"features/feat__q/{ARTIFACT_ROOT}/plans/2026-11-12-a/_meta.yaml"]]
     assert not git(fr_root, "status", "--porcelain", "--untracked-files=no").strip()
 
 

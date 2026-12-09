@@ -22,6 +22,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.config import protection, space
 
 from tests.unit.settings_repo import git
@@ -175,7 +176,7 @@ def test_an_old_path_workflow_under_quiet_is_ignored_for_the_shipped_one(
     from tests.unit.test_migration_config_kinds import _put, _quiet
 
     root = _quiet(tmp_path)
-    _put(root, "docs/superpowers/workflows/fr-goal-light.yaml", MINE_LIGHT)
+    _put(root, f"{ARTIFACT_ROOT}/workflows/fr-goal-light.yaml", MINE_LIGHT)
     git(root, "push", "-q", "origin", "HEAD:main")
     assert "REPO-OVERRIDE" not in resolve_workflow("fr-goal-light", root).description
     assert "old path" in capsys.readouterr().err

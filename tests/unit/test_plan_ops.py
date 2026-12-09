@@ -22,6 +22,7 @@ from unittest.mock import patch
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.version_floor import CEILING_VERSION
 
 FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
@@ -38,7 +39,7 @@ def _setup_plan(tmp_path: Path) -> Path:
         check=True,
     )
     subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "Test"], check=True)
-    plan_dir = tmp_path / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    plan_dir = tmp_path / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     plan_dir.parent.mkdir(parents=True)
     shutil.copytree(FIXTURE, plan_dir)
     subprocess.run(["git", "-C", str(tmp_path), "add", "-A"], check=True)
@@ -190,8 +191,8 @@ def _review_repo(tmp_path: Path) -> Path:
         check=True,
     )
     subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "Test"], check=True)
-    (tmp_path / "docs" / "superpowers" / "specs").mkdir(parents=True)
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir()
+    (tmp_path / ARTIFACT_ROOT / "specs").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir()
     return tmp_path
 
 
@@ -205,7 +206,7 @@ def _shaped_plan(tmp_path: Path, shapes: list[tuple[int, str, tuple[int, ...]]])
     from fr.plan_ops import PhaseSpec, create
 
     repo = _review_repo(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-09-20-shape.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-09-20-shape.md"
     spec_path.write_text(
         "# Shape spec\n\n"
         "## Implementation Plans\n\n"
@@ -236,7 +237,7 @@ def _shaped_plan(tmp_path: Path, shapes: list[tuple[int, str, tuple[int, ...]]])
         ],
         prose="# x\n",
     )
-    return repo / "docs" / "superpowers" / "plans" / "2026-09-20-shape"
+    return repo / ARTIFACT_ROOT / "plans" / "2026-09-20-shape"
 
 
 def _placement_issues(plan_dir: Path) -> list:
@@ -425,8 +426,8 @@ def _bare_repo(tmp_path: Path) -> Path:
         ["git", "-C", str(tmp_path), "config", "user.email", "test@example.com"], check=True
     )
     subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "Test"], check=True)
-    (tmp_path / "docs" / "superpowers" / "specs").mkdir(parents=True)
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir()
+    (tmp_path / ARTIFACT_ROOT / "specs").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir()
     return tmp_path
 
 
@@ -459,7 +460,7 @@ def test_create_installs_missing_wrapper_and_stages_it(tmp_path):
 
     staged = _staged_files(repo)
     assert "scripts/validate-plans.sh" in staged
-    assert "docs/superpowers/plans/2026-05-10-no-wrapper/_meta.yaml" in staged
+    assert f"{ARTIFACT_ROOT}/plans/2026-05-10-no-wrapper/_meta.yaml" in staged
 
 
 def test_create_with_foreign_wrapper_warns_and_leaves_it_byte_identical(tmp_path, caplog):
@@ -523,11 +524,11 @@ def _create_with_spec(repo: Path, spec: str | None) -> Path:
         ],
         prose="p",
     )
-    return repo / "docs/superpowers/plans/2026-09-26-canon/_meta.yaml"
+    return repo / f"{ARTIFACT_ROOT}/plans/2026-09-26-canon/_meta.yaml"
 
 
 def _spec_file(repo: Path, name: str = "x-design.md") -> Path:
-    p = repo / "docs" / "superpowers" / "specs" / name
+    p = repo / ARTIFACT_ROOT / "specs" / name
     p.write_text(
         "# X\n\n## Implementation Plans\n\n| Plan | Repo | File | Depends on |\n|---|---|---|---|\n"
     )
@@ -539,15 +540,15 @@ def test_create_with_full_spec_path_writes_bare_filename_and_repair_is_a_no_op(t
 
     repo = _review_repo(tmp_path)
     _spec_file(repo)
-    meta = _create_with_spec(repo, "docs/superpowers/specs/x-design.md")
+    meta = _create_with_spec(repo, f"{ARTIFACT_ROOT}/specs/x-design.md")
     assert "spec: x-design.md\n" in meta.read_text()
     assert repair_repo(repo, write=False).rewrites == []
 
 
 def test_create_stores_unresolvable_spec_verbatim(tmp_path):
     repo = _review_repo(tmp_path)
-    meta = _create_with_spec(repo, "docs/superpowers/specs/not-yet-design.md")
-    assert "spec: docs/superpowers/specs/not-yet-design.md\n" in meta.read_text()
+    meta = _create_with_spec(repo, f"{ARTIFACT_ROOT}/specs/not-yet-design.md")
+    assert f"spec: {ARTIFACT_ROOT}/specs/not-yet-design.md\n" in meta.read_text()
 
 
 def test_create_does_not_shorten_a_same_named_file_elsewhere(tmp_path):
@@ -568,12 +569,12 @@ def test_bare_spec_plan_parses_to_spec_path_before_and_after_archive(tmp_path):
 
     repo = _review_repo(tmp_path)
     spec = _spec_file(repo)
-    meta = _create_with_spec(repo, "docs/superpowers/specs/x-design.md")
+    meta = _create_with_spec(repo, f"{ARTIFACT_ROOT}/specs/x-design.md")
     plan_dir = meta.parent
-    assert parse(plan_dir).spec_path == "docs/superpowers/specs/x-design.md"
-    (repo / "docs/superpowers/implemented/specs").mkdir(parents=True)
-    shutil.move(str(spec), str(repo / "docs/superpowers/implemented/specs/x-design.md"))
-    assert parse(plan_dir).spec_path == "docs/superpowers/implemented/specs/x-design.md"
+    assert parse(plan_dir).spec_path == f"{ARTIFACT_ROOT}/specs/x-design.md"
+    (repo / f"{ARTIFACT_ROOT}/implemented/specs").mkdir(parents=True)
+    shutil.move(str(spec), str(repo / f"{ARTIFACT_ROOT}/implemented/specs/x-design.md"))
+    assert parse(plan_dir).spec_path == f"{ARTIFACT_ROOT}/implemented/specs/x-design.md"
 
 
 # --- gh#502: a writer rewrites the block it changes, not the whole file -----
@@ -689,7 +690,7 @@ def _gated_plan(tmp_path, monkeypatch, *steps: str, ops_yaml: str | None = None)
     from tests.unit.test_ops_artifacts import _plan
 
     plan_dir = _plan(tmp_path, monkeypatch)
-    spec = tmp_path / "docs/superpowers/specs/2026-10-22-toy.md"
+    spec = tmp_path / f"{ARTIFACT_ROOT}/specs/2026-10-22-toy.md"
     spec.write_text(spec.read_text() + _GATED + "\n".join(steps) + "\n")
     from tests.unit.acceptance_helpers import write_fragments
 
@@ -749,13 +750,13 @@ def test_an_op_whose_check_is_still_todo_is_an_error(tmp_path, monkeypatch):
 
 def test_an_unreadable_verification_section_skips_the_gap_warning(tmp_path, monkeypatch):
     plan = _gated_plan(tmp_path, monkeypatch, "- run `pulumi up`")
-    spec = tmp_path / "docs/superpowers/specs/2026-10-22-toy.md"
+    spec = tmp_path / f"{ARTIFACT_ROOT}/specs/2026-10-22-toy.md"
     spec.write_text(spec.read_text().replace("gate: devops", "gate: devops\ngate: nonsense!"))
     from fr.verification.exit import exit_for_spec
     from fr.verification.spec_section import SectionError
 
     with pytest.raises(SectionError):
-        exit_for_spec(tmp_path, "docs/superpowers/specs/2026-10-22-toy.md")
+        exit_for_spec(tmp_path, f"{ARTIFACT_ROOT}/specs/2026-10-22-toy.md")
     assert [i for i in _ops_issues(plan) if "ops gap" in i.message] == []
 
 
@@ -827,7 +828,7 @@ def test_a_completion_the_refactor_gate_refuses_leaves_every_phase_file_byte_ide
     from tests.plan_state import complete_phase, tick
 
     repo = _review_repo(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-09-20-gate.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-09-20-gate.md"
     spec_path.write_text(
         "# Gate spec\n\n"
         "## Implementation Plans\n\n"
@@ -858,7 +859,7 @@ def test_a_completion_the_refactor_gate_refuses_leaves_every_phase_file_byte_ide
         ],
         prose="# x\n",
     )
-    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-09-20-gate"
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-09-20-gate"
     tick(plan_dir, "P1.T1.S1")
     tick(plan_dir, "P1.T1.S2")
     before = _phase_bytes(plan_dir)

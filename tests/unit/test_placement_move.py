@@ -19,7 +19,7 @@ from typing import Any
 import pytest
 import yaml
 from fr.acceptance.fold import clear_fold_cache, effective, fold
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS
 from fr.cli import app
 from fr.placement import move, quiet, stealth
 from fr.settings import SettingsError
@@ -210,7 +210,7 @@ def test_move_to_quiet_copies_verifies_switches_and_removes(tmp_path: Path) -> N
     removal = "chore/fr-placement-move-to-quiet"
     assert git(origin, "rev-parse", "--verify", removal).strip()
     gone = git(origin, "ls-tree", "-r", "--name-only", removal).splitlines()
-    assert not [p for p in gone if p.startswith(("docs/superpowers/", "docs/acceptance/"))]
+    assert not [p for p in gone if p.startswith((f"{ARTIFACT_ROOT}/", "docs/acceptance/"))]
     assert "git history still holds" in out
     assert "fr pr create" in out
     assert not move.state_path(root).exists()

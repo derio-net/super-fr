@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.placement import stealth
@@ -28,7 +29,7 @@ def _asks_approved(approved_asks: None) -> None:
     """Stealth asks before every code push and PR (alacarte R7): taken as approved here."""
 
 
-STATE = "local--origin/features/feat__s/docs/superpowers/runs/r1.stealth.json"
+STATE = f"local--origin/features/feat__s/{ARTIFACT_ROOT}/runs/r1.stealth.json"
 
 
 def _fr(root: Path, *argv: str, env: dict[str, str] | None = None):
@@ -150,8 +151,8 @@ def _archive_in_tracking_worktree(root: Path, track: Path) -> Path:
     ref = stealth.parse_ref(f"{track}@main")
     wt = stealth.worktree_path(root, ref) / stealth.target_dir(root)
     feature = next((wt / "features").iterdir())
-    live = feature / "docs/superpowers/runs"
-    archived = feature / "docs/superpowers/implemented/runs"
+    live = feature / f"{ARTIFACT_ROOT}/runs"
+    archived = feature / f"{ARTIFACT_ROOT}/implemented/runs"
     archived.mkdir(parents=True)
     for name in ("r1.yaml", "r1.stealth.json"):
         (live / name).rename(archived / name)
@@ -163,7 +164,7 @@ def test_find_run_finds_an_archived_run(started: tuple[Path, Path, Path]) -> Non
     feature = _archive_in_tracking_worktree(root, track)
     ref = stealth.parse_ref(f"{track}@main")
     found = stealth.find_run(root, ref, "r1")
-    assert found == feature / "docs/superpowers/implemented/runs/r1.stealth.json"
+    assert found == feature / f"{ARTIFACT_ROOT}/implemented/runs/r1.stealth.json"
 
 
 def test_locate_run_names_the_feature_of_an_archived_run(
@@ -183,7 +184,7 @@ def test_a_run_both_live_and_archived_is_refused_as_two(
 ) -> None:
     root, track, _ = started
     feature = _archive_in_tracking_worktree(root, track)
-    live = feature / "docs/superpowers/runs"
+    live = feature / f"{ARTIFACT_ROOT}/runs"
     live.mkdir(parents=True, exist_ok=True)
     (live / "r1.stealth.json").write_text("{}")
     with pytest.raises(stealth.SettingsError, match="holds 2 run 'r1'"):

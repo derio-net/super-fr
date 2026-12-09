@@ -6,6 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.epic.check import Problem, check_epic, check_spec_links
 from fr.epic.model import EpicError
 
@@ -80,7 +81,7 @@ def test_an_import_whose_entry_or_journal_is_missing(tmp_path: Path) -> None:
     add_entries(tmp_path, "src", decision("origin-1"), scope="spec")
     add_entries(tmp_path, "demo", decision("d1"), decision("d2", imported="spec:src#nope"))
     assert _codes(tmp_path) == ["decision-import-dangling"]
-    (tmp_path / "docs/superpowers/journals/epics/demo.md").unlink()
+    (tmp_path / f"{ARTIFACT_ROOT}/journals/epics/demo.md").unlink()
     add_entries(tmp_path, "demo", decision("d1"), decision("d2", imported="plan:absent#x"))
     assert _codes(tmp_path) == ["decision-import-dangling"]
 
@@ -89,7 +90,7 @@ def test_an_import_resolves_through_an_archived_journal(tmp_path: Path) -> None:
     git_repo(tmp_path)
     write_epic(tmp_path)
     src = add_entries(tmp_path, "src", decision("origin-1"), scope="spec")
-    archived = tmp_path / "docs/superpowers/implemented/journals/specs/src.md"
+    archived = tmp_path / f"{ARTIFACT_ROOT}/implemented/journals/specs/src.md"
     archived.parent.mkdir(parents=True)
     src.rename(archived)
     add_entries(tmp_path, "demo", decision("d1"), decision("d2", imported="spec:src#origin-1"))

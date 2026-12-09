@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -56,7 +57,7 @@ def test_floors_in_source_tolerates_unparseable_python() -> None:
         ("packages/fr-herdr/src/fr_herdr/x.py", True),
         ("packages/fr/tests/test_x.py", False),
         ("tests/unit/test_x.py", False),
-        ("docs/superpowers/specs/x.md", False),
+        (f"{ARTIFACT_ROOT}/specs/x.md", False),
         ("packages/fr-opencode-plugin/src/index.ts", False),
         ("scripts/floors.py", False),
     ],

@@ -16,6 +16,7 @@ import yaml
 from fr.acceptance.edit import insert_row, render_row_block
 from fr.acceptance.model import Row, parse_matrix
 from fr.acceptance.report import render_report
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -29,7 +30,7 @@ def _row_text(id: str, capability: str) -> str:
         f"  - id: {id}\n"
         f'    capability: "{capability}"\n'
         '    acceptance: "Operator can do X"\n'
-        '    origin: ["own:docs/superpowers/specs/s.md"]\n'
+        f'    origin: ["own:{ARTIFACT_ROOT}/specs/s.md"]\n'
         "    levels:\n"
         '      unit: ["own:tests/test_a.py"]\n'
         "    status: ci\n"
@@ -42,7 +43,7 @@ def _new(id: str, capability: str) -> Row:
         id=id,
         capability=capability,
         acceptance="Operator can do Y",
-        origin=("own:docs/superpowers/specs/s.md",),
+        origin=(f"own:{ARTIFACT_ROOT}/specs/s.md",),
         levels={"unit": ("own:tests/test_a.py",)},
         status="not-implemented",
         notes="new",
@@ -135,7 +136,7 @@ def test_add_cli_inserts_by_capability(tmp_path: Path, monkeypatch: pytest.Monke
             "--acceptance",
             "Operator can do Y",
             "--origin",
-            "own:docs/superpowers/specs/s.md",
+            f"own:{ARTIFACT_ROOT}/specs/s.md",
             "--status",
             "not-implemented",
             "--notes",
@@ -157,7 +158,7 @@ def test_scalar_continuation_starting_with_hash_stays_in_its_row() -> None:
         "  - id: a9\n"
         '    capability: "Alpha"\n'
         '    acceptance: "Operator can do X"\n'
-        '    origin: ["own:docs/superpowers/specs/s.md"]\n'
+        f'    origin: ["own:{ARTIFACT_ROOT}/specs/s.md"]\n'
         "    levels: {}\n"
         "    status: unwired\n"
         "    notes: 'proven live in\n"

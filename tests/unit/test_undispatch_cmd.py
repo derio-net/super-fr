@@ -6,6 +6,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import undispatch_cmd
 from typer.testing import CliRunner
@@ -21,7 +22,7 @@ def _dispatched_plan_repo(tmp_path: Path, settings: str | None = None) -> Path:
     if settings is not None:
         (tmp_path / ".fr").mkdir()
         (tmp_path / ".fr" / "settings.yaml").write_text(settings)
-    plan_dir = tmp_path / "docs" / "superpowers" / "plans" / "2026-05-09-fixture-minimal"
+    plan_dir = tmp_path / ARTIFACT_ROOT / "plans" / "2026-05-09-fixture-minimal"
     shutil.copytree(FIXTURE, plan_dir)
     phase = plan_dir / "01.yaml"
     phase.write_text(

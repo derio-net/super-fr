@@ -14,6 +14,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.usage.model import Cost, Message, Tokens, ToolCall, UsageRecord
 from fr.usage.readers import claude_code
@@ -38,7 +39,7 @@ def _rec(session: str, messages: list[Message], by_model: dict[str, float] | Non
 
 
 EDIT = ToolCall(name="Edit", target="packages/fr/src/fr/x.py")
-READ_SPEC = ToolCall(name="Read", target="docs/superpowers/specs/x.md")
+READ_SPEC = ToolCall(name="Read", target=f"{ARTIFACT_ROOT}/specs/x.md")
 
 
 # (a) the split: fixed ratios only, sums back to the harness total ----------
@@ -164,7 +165,7 @@ def test_collect_of_an_unknown_session_records_unavailable(transcripts: Path) ->
 
 def _repo_with_run(root: Path) -> Path:
     repo = root / "repo"
-    runs = repo / "docs" / "superpowers" / "runs"
+    runs = repo / ARTIFACT_ROOT / "runs"
     runs.mkdir(parents=True)
     (runs / "2026-09-21-r.yaml").write_text(
         "schema_version: 6\nrun: 2026-09-21-r\nworkflow: fr-goal@1\nbranch: b\n"
@@ -272,7 +273,7 @@ def test_report_reads_sessions_added_to_the_cursor_after_collect(transcripts: Pa
         ).exit_code
         == 0
     )
-    cursor = repo / "docs" / "superpowers" / "runs" / "2026-09-21-r.yaml"
+    cursor = repo / ARTIFACT_ROOT / "runs" / "2026-09-21-r.yaml"
     cursor.write_text(
         cursor.read_text()
         + "      phase/2:\n        attempts:\n        - harness: claude-code\n"
@@ -286,7 +287,7 @@ def test_report_reads_sessions_added_to_the_cursor_after_collect(transcripts: Pa
 
 def test_an_unknown_attempt_harness_is_unavailable_not_relabelled(transcripts: Path) -> None:
     repo = _repo_with_run(transcripts)
-    cursor = repo / "docs" / "superpowers" / "runs" / "2026-09-21-r.yaml"
+    cursor = repo / ARTIFACT_ROOT / "runs" / "2026-09-21-r.yaml"
     cursor.write_text(
         cursor.read_text()
         + "      phase/2:\n        attempts:\n        - harness: codex\n"

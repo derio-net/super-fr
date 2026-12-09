@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.placement import stealth
@@ -113,8 +114,8 @@ def test_up_again_on_a_stealth_workspace_with_a_plan_needs_no_validator_wrapper(
 @pytest.mark.parametrize(
     "rel",
     [
-        'docs/superpowers/plans/ünïcode "quoted".md',  # C-quoted by default
-        "docs/superpowers/new\nline.md",  # a newline inside the name
+        f'{ARTIFACT_ROOT}/plans/ünïcode "quoted".md',  # C-quoted by default
+        f"{ARTIFACT_ROOT}/new\nline.md",  # a newline inside the name
         "Docs/Superpowers/plans/case.md",  # a case variant of fr's tree
         ".FR/settings.yaml",
     ],
@@ -195,7 +196,7 @@ def test_forge_writers_refuse_and_write_nothing(
     assert made.exit_code == 0, made.output
     from fr.artifacts.paths import artifact_root
 
-    plan = artifact_root(root) / "docs/superpowers/plans/2026-11-12-s"
+    plan = artifact_root(root) / f"{ARTIFACT_ROOT}/plans/2026-11-12-s"
     result = _fr(root, *(a.replace("{plan}", str(plan)) for a in argv))
     assert result.exit_code == 2, result.output
     assert _writes(forge) == []
@@ -253,12 +254,12 @@ def test_push_refuses_an_fr_path_added_and_removed_on_a_merged_side_branch(
     that file into the target's history although no first-parent commit touches it."""
     root, _, origin = ws
     git(root, "switch", "-qc", "side")
-    leak = root / "docs/superpowers/specs/leak.md"
+    leak = root / f"{ARTIFACT_ROOT}/specs/leak.md"
     leak.parent.mkdir(parents=True, exist_ok=True)
     leak.write_text("secret\n")
     git(root, "add", "-A")
     git(root, "commit", "-qm", "feat(s): leak")
-    git(root, "rm", "-q", "docs/superpowers/specs/leak.md")
+    git(root, "rm", "-q", f"{ARTIFACT_ROOT}/specs/leak.md")
     git(root, "commit", "-qm", "feat(s): rm")
     git(root, "switch", "-q", "feat/s")
     (root / "b.txt").write_text("b\n")
@@ -268,7 +269,7 @@ def test_push_refuses_an_fr_path_added_and_removed_on_a_merged_side_branch(
     git(root, "branch", "-qD", "side")
     result = _fr(root, "push")
     assert result.exit_code == 2, result.output
-    assert "docs/superpowers/specs/leak.md" in " ".join(result.output.split())
+    assert f"{ARTIFACT_ROOT}/specs/leak.md" in " ".join(result.output.split())
     assert "refs/heads/feat/s" not in git(origin, "show-ref")
 
 

@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 pytestmark = [
     pytest.mark.skipif(
@@ -41,8 +42,8 @@ def _plant(directory: Path) -> None:
 @pytest.fixture
 def world(tmp_path: Path) -> dict:
     repo = tmp_path / "repo"
-    (repo / "docs" / "superpowers" / "plans").mkdir(parents=True)
-    (repo / "docs" / "superpowers" / "plans" / ".keep").write_text("")
+    (repo / ARTIFACT_ROOT / "plans").mkdir(parents=True)
+    (repo / ARTIFACT_ROOT / "plans" / ".keep").write_text("")
     (repo / "docs" / "acceptance" / "features").mkdir(parents=True)  # the nag needs a fragment
     (repo / "docs" / "acceptance" / "features" / "f.yaml").write_text("rows: []\n")
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)

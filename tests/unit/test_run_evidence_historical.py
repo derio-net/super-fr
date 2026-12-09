@@ -21,6 +21,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run import units
 from fr.run.model import load_run_state, save_run_state
 from fr.test_support import build_plan_journal
@@ -151,11 +152,11 @@ def _link_visual_row(repo: Path) -> None:
     """Phase 1 links an acceptance row that carries `visual`."""
     from tests.unit.requirements_support import row, write_matrix
 
-    phase = repo / "docs" / "superpowers" / "plans" / PLAN_SLUG / "01.yaml"
+    phase = repo / ARTIFACT_ROOT / "plans" / PLAN_SLUG / "01.yaml"
     lines = phase.read_text().split("\n")
     lines.insert(lines.index("  tag: agentic") + 1, "  acceptance:\n    - ui-row")
     phase.write_text("\n".join(lines))
-    out = row("docs/superpowers/specs/x.md", rid="ui-row", status="ci")
+    out = row(f"{ARTIFACT_ROOT}/specs/x.md", rid="ui-row", status="ci")
     out["visual"] = {"states": ["accepted"], "interactions": ["20 cap"]}
     write_matrix(repo, [out])
 

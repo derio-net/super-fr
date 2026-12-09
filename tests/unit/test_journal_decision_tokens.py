@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Literal
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from pydantic import BaseModel, ConfigDict, model_validator
 from typer.testing import CliRunner
@@ -262,7 +263,7 @@ def _add_decision(env: dict[str, str] | None, *extra: str):
 
 
 def _journal(root: Path) -> str:
-    return (root / "docs/superpowers/journals/specs/s.md").read_text()
+    return (root / f"{ARTIFACT_ROOT}/journals/specs/s.md").read_text()
 
 
 class TestAdd:
@@ -279,7 +280,7 @@ class TestAdd:
         root = _repo(tmp_path, monkeypatch)
         res = _add_decision(None, "--narrows", "issue one")
         assert res.exit_code == 2, res.output
-        assert not (root / "docs/superpowers/journals/specs/s.md").exists()
+        assert not (root / f"{ARTIFACT_ROOT}/journals/specs/s.md").exists()
 
     def test_answered_by_operator_is_verified_against_the_transcript(
         self, tmp_path: Path, monkeypatch
@@ -347,7 +348,7 @@ class TestDecisionWindowInOneRecord:
         monkeypatch.setenv("FR_HARNESS", "claude-code")
         monkeypatch.setenv("FR_TRANSCRIPT_ROOT", str(tmp_path / "projects"))
         monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-q")
-        path = root / "docs/superpowers/journals/specs/s.md"
+        path = root / f"{ARTIFACT_ROOT}/journals/specs/s.md"
         record = StepRecord(
             journal=(
                 JournalItem(kind="discovery", id="brief", title="brief", body="b"),
@@ -413,7 +414,7 @@ class TestDecisionWindowInOneRecord:
                 target=engine.RecordTarget(
                     journal_scope="spec",
                     journal_slug="s",
-                    journal_file=root / "docs/superpowers/journals/specs/s.md",
+                    journal_file=root / f"{ARTIFACT_ROOT}/journals/specs/s.md",
                     message="m",
                 ),
             )

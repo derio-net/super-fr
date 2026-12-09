@@ -2,6 +2,8 @@ import subprocess
 from dataclasses import replace as dc_replace
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
+
 FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
 
 
@@ -322,7 +324,7 @@ def _writeback_repo(tmp_path: Path, fixture_name: str = "v2_plan_minimal") -> Pa
     subprocess.run(["git", "-C", str(work), "config", "user.email", "test@example.com"], check=True)
     subprocess.run(["git", "-C", str(work), "config", "user.name", "Test"], check=True)
 
-    plan_dir = work / "docs" / "superpowers" / "plans" / fixture_name
+    plan_dir = work / ARTIFACT_ROOT / "plans" / fixture_name
     plan_dir.parent.mkdir(parents=True)
     src = Path(__file__).parent / "fixtures" / fixture_name
     shutil.copytree(src, plan_dir)
@@ -534,7 +536,7 @@ def test_apply_command_all_isolates_writeback_per_plan(tmp_path, monkeypatch):
     subprocess.run(["git", "clone", "-q", str(origin), str(work)], check=True)
     subprocess.run(["git", "-C", str(work), "config", "user.email", "test@example.com"], check=True)
     subprocess.run(["git", "-C", str(work), "config", "user.name", "Test"], check=True)
-    plans_dir = work / "docs" / "superpowers" / "plans"
+    plans_dir = work / ARTIFACT_ROOT / "plans"
     plans_dir.mkdir(parents=True)
     src = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
     plan_a = plans_dir / "plan-a-first"
@@ -658,10 +660,10 @@ def test_gate_passes_when_plan_and_spec_on_origin_head(tmp_path):
 
     work, _ = _make_repo_with_origin(tmp_path)
     src_fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-    dest_plan = work / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    dest_plan = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     dest_plan.parent.mkdir(parents=True)
     shutil.copytree(src_fixture, dest_plan)
-    spec_dir = work / "docs" / "superpowers" / "specs"
+    spec_dir = work / ARTIFACT_ROOT / "specs"
     spec_dir.mkdir(parents=True)
     spec_path = spec_dir / "fixture-spec-design.md"
     spec_path.write_text("# stub spec\n")
@@ -687,10 +689,10 @@ def test_gate_reports_missing_plan_files(tmp_path):
 
     work, _ = _make_repo_with_origin(tmp_path)
     src_fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-    dest_plan = work / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    dest_plan = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     dest_plan.parent.mkdir(parents=True)
     shutil.copytree(src_fixture, dest_plan)
-    spec_dir = work / "docs" / "superpowers" / "specs"
+    spec_dir = work / ARTIFACT_ROOT / "specs"
     spec_dir.mkdir(parents=True)
     (spec_dir / "fixture-spec-design.md").write_text("# stub\n")
     subprocess.run(["git", "-C", str(work), "add", "-A"], check=True)
@@ -714,11 +716,11 @@ def test_gate_reports_missing_spec(tmp_path):
 
     work, _ = _make_repo_with_origin(tmp_path)
     src_fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-    dest_plan = work / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    dest_plan = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     dest_plan.parent.mkdir(parents=True)
     shutil.copytree(src_fixture, dest_plan)
     # Push the plan first.
-    subprocess.run(["git", "-C", str(work), "add", "docs/superpowers/plans/"], check=True)
+    subprocess.run(["git", "-C", str(work), "add", f"{ARTIFACT_ROOT}/plans/"], check=True)
     subprocess.run(["git", "-C", str(work), "commit", "-q", "-m", "land plan only"], check=True)
     subprocess.run(
         ["git", "-C", str(work), "push", "-q", "origin", "HEAD"],
@@ -726,7 +728,7 @@ def test_gate_reports_missing_spec(tmp_path):
         capture_output=True,
     )
     # Create the spec locally; do NOT commit it.
-    spec_dir = work / "docs" / "superpowers" / "specs"
+    spec_dir = work / ARTIFACT_ROOT / "specs"
     spec_dir.mkdir(parents=True)
     (spec_dir / "fixture-spec-design.md").write_text("# stub\n")
 
@@ -747,7 +749,7 @@ def test_gate_skips_spec_check_when_meta_spec_is_none(tmp_path):
 
     work, _ = _make_repo_with_origin(tmp_path)
     src_fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-    dest_plan = work / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    dest_plan = work / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     dest_plan.parent.mkdir(parents=True)
     shutil.copytree(src_fixture, dest_plan)
     # Strip the spec field from _meta.yaml.
@@ -785,8 +787,8 @@ def test_apply_one_rejects_when_gate_returns_missing(tmp_path, monkeypatch):
     shutil.copytree(src_fixture, plan_dir)
 
     stubbed_missing = [
-        Path("docs/superpowers/plans/v2_plan_minimal/_meta.yaml"),
-        Path("docs/superpowers/plans/v2_plan_minimal/01.yaml"),
+        Path(f"{ARTIFACT_ROOT}/plans/v2_plan_minimal/_meta.yaml"),
+        Path(f"{ARTIFACT_ROOT}/plans/v2_plan_minimal/01.yaml"),
     ]
     monkeypatch.setattr(
         apply_cmd,

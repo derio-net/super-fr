@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from fr.acceptance.check import resolve_identity
 from fr.acceptance.model import AcceptanceError, load_matrix
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -195,8 +196,8 @@ def test_archived_ref_downgrades_to_warning(
 ) -> None:
     """Trap 1: the close-out that archives a cited spec must not break check."""
     root = make_repo(tmp_path, row())
-    spec = root / "docs" / "superpowers" / "specs" / "s.md"
-    dest = root / "docs" / "superpowers" / "implemented" / "specs" / "s.md"
+    spec = root / ARTIFACT_ROOT / "specs" / "s.md"
+    dest = root / ARTIFACT_ROOT / "implemented" / "specs" / "s.md"
     spec.rename(dest)
     result = run_check(root, monkeypatch)
     assert result.exit_code == 0, result.output
@@ -208,7 +209,7 @@ def test_staleness_uncited_test_plan_spec_errors(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = make_repo(tmp_path, row())
-    other = root / "docs" / "superpowers" / "specs" / "uncited.md"
+    other = root / ARTIFACT_ROOT / "specs" / "uncited.md"
     other.write_text("# u\n\n## Test Plan\n\n1. y\n")
     result = run_check(root, monkeypatch)
     assert result.exit_code == 1
@@ -221,15 +222,15 @@ def test_staleness_citation_survives_archive(
 ) -> None:
     """A spec cited via its pre-archive path stays cited after the move."""
     root = make_repo(tmp_path, row())
-    spec = root / "docs" / "superpowers" / "specs" / "s.md"
-    spec.rename(root / "docs" / "superpowers" / "implemented" / "specs" / "s.md")
+    spec = root / ARTIFACT_ROOT / "specs" / "s.md"
+    spec.rename(root / ARTIFACT_ROOT / "implemented" / "specs" / "s.md")
     result = run_check(root, monkeypatch)
     assert "staleness" not in result.output
 
 
 def test_spec_without_test_plan_exempt(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = make_repo(tmp_path, row())
-    (root / "docs" / "superpowers" / "specs" / "no-plan.md").write_text("# n\n\nprose only\n")
+    (root / ARTIFACT_ROOT / "specs" / "no-plan.md").write_text("# n\n\nprose only\n")
     assert run_check(root, monkeypatch).exit_code == 0
 
 

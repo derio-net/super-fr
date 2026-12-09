@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from fr.archive import archive_plan_dir
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -28,7 +29,7 @@ def _repo(tmp_path: Path, *slugs: str) -> Path:
     repo.mkdir()
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
     for slug in slugs:
-        d = repo / "docs" / "superpowers" / "plans" / slug
+        d = repo / ARTIFACT_ROOT / "plans" / slug
         d.mkdir(parents=True)
         (d / "_meta.yaml").write_text("plan: x\n")
     _git(repo, "add", "-A")
@@ -37,25 +38,25 @@ def _repo(tmp_path: Path, *slugs: str) -> Path:
 
 
 def _plan(repo: Path, slug: str) -> Path:
-    return repo / "docs" / "superpowers" / "plans" / slug
+    return repo / ARTIFACT_ROOT / "plans" / slug
 
 
 def test_archiving_the_last_plan_leaves_a_staged_gitkeep(tmp_path: Path) -> None:
     repo = _repo(tmp_path, "a")
     archive_plan_dir(repo, _plan(repo, "a"))
-    keep = repo / "docs" / "superpowers" / "plans" / ".gitkeep"
+    keep = repo / ARTIFACT_ROOT / "plans" / ".gitkeep"
     assert keep.is_file() and not keep.is_symlink() and keep.read_bytes() == b""
-    assert "docs/superpowers/plans/.gitkeep" in _git(repo, "diff", "--cached", "--name-only")
+    assert f"{ARTIFACT_ROOT}/plans/.gitkeep" in _git(repo, "diff", "--cached", "--name-only")
     _git(repo, "commit", "-qm", "archive")
     clone = tmp_path / "clone"
     subprocess.run(["git", "clone", "-q", str(repo), str(clone)], check=True)
-    assert (clone / "docs" / "superpowers" / "plans").is_dir()
+    assert (clone / ARTIFACT_ROOT / "plans").is_dir()
 
 
 def test_archiving_one_of_two_plans_writes_no_gitkeep(tmp_path: Path) -> None:
     repo = _repo(tmp_path, "a", "b")
     archive_plan_dir(repo, _plan(repo, "a"))
-    assert not (repo / "docs" / "superpowers" / "plans" / ".gitkeep").exists()
+    assert not (repo / ARTIFACT_ROOT / "plans" / ".gitkeep").exists()
 
 
 def test_a_gitkeep_symlink_is_neither_followed_nor_replaced(tmp_path: Path) -> None:
@@ -65,7 +66,7 @@ def test_a_gitkeep_symlink_is_neither_followed_nor_replaced(tmp_path: Path) -> N
         sub = tmp_path / f"r-{target.name}"
         sub.mkdir()
         repo = _repo(sub, "a")
-        keep = repo / "docs" / "superpowers" / "plans" / ".gitkeep"
+        keep = repo / ARTIFACT_ROOT / "plans" / ".gitkeep"
         os.symlink(target, keep)
         _git(repo, "add", "-A")
         _git(repo, "commit", "-qm", "link")
@@ -79,10 +80,10 @@ def test_an_existing_untracked_gitkeep_is_staged(tmp_path: Path) -> None:
     # review p1-r1: a regular `.gitkeep` already on disk but not in the index (never
     # added, or `git rm --cached`) must still be staged by the archive that needs it.
     repo = _repo(tmp_path, "a")
-    keep = repo / "docs" / "superpowers" / "plans" / ".gitkeep"
+    keep = repo / ARTIFACT_ROOT / "plans" / ".gitkeep"
     keep.write_text("")
     archive_plan_dir(repo, _plan(repo, "a"))
-    assert "docs/superpowers/plans/.gitkeep" in _git(repo, "diff", "--cached", "--name-only")
+    assert f"{ARTIFACT_ROOT}/plans/.gitkeep" in _git(repo, "diff", "--cached", "--name-only")
 
 
 def test_a_gitkeep_that_cannot_be_staged_is_reported_not_swallowed(
@@ -91,10 +92,10 @@ def test_a_gitkeep_that_cannot_be_staged_is_reported_not_swallowed(
     # review l-errors-r1: git refuses to add an ignored path; the archive still succeeds
     # but says the live root was not staged, naming the path and git's own message.
     repo = _repo(tmp_path, "a")
-    (repo / ".gitignore").write_text("docs/superpowers/plans/.gitkeep\n")
+    (repo / ".gitignore").write_text(f"{ARTIFACT_ROOT}/plans/.gitkeep\n")
     archive_plan_dir(repo, _plan(repo, "a"))
     err = capsys.readouterr().err
-    assert "docs/superpowers/plans/.gitkeep not staged" in err
+    assert f"{ARTIFACT_ROOT}/plans/.gitkeep not staged" in err
     assert "git add failed" in err and "ignored" in err
 
 
@@ -109,10 +110,10 @@ def test_a_plan_path_reached_through_a_symlinked_root_still_keeps_the_root(
     repo = _repo(real, "a").resolve()
     link = tmp_path / "link"
     link.symlink_to(real)
-    archive_plan_dir(repo, link / "repo" / "docs" / "superpowers" / "plans" / "a")
-    keep = repo / "docs" / "superpowers" / "plans" / ".gitkeep"
+    archive_plan_dir(repo, link / "repo" / ARTIFACT_ROOT / "plans" / "a")
+    keep = repo / ARTIFACT_ROOT / "plans" / ".gitkeep"
     assert keep.is_file()
-    assert "docs/superpowers/plans/.gitkeep" in _git(repo, "diff", "--cached", "--name-only")
+    assert f"{ARTIFACT_ROOT}/plans/.gitkeep" in _git(repo, "diff", "--cached", "--name-only")
 
 
 def test_a_symlinked_live_root_is_not_written_through(
@@ -128,14 +129,14 @@ def test_a_symlinked_live_root_is_not_written_through(
     real = repo / "docs" / "elsewhere"
     (real / "a").mkdir(parents=True)
     (real / "a" / "_meta.yaml").write_text("plan: x\n")
-    (repo / "docs" / "superpowers").mkdir(parents=True)
-    os.symlink("../elsewhere", repo / "docs" / "superpowers" / "plans")
+    (repo / ARTIFACT_ROOT).mkdir(parents=True)
+    os.symlink("../elsewhere", repo / ARTIFACT_ROOT / "plans")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "init")
 
-    archive_plan_dir(repo, repo / "docs" / "superpowers" / "plans" / "a")
+    archive_plan_dir(repo, repo / ARTIFACT_ROOT / "plans" / "a")
 
     assert sorted(os.listdir(real)) == []
     err = capsys.readouterr().err
-    assert "docs/superpowers/plans/.gitkeep not staged" in err
+    assert f"{ARTIFACT_ROOT}/plans/.gitkeep not staged" in err
     assert "symbolic link" in err

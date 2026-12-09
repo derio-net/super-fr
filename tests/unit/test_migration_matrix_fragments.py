@@ -21,6 +21,7 @@ from fr.acceptance.fold import clear_fold_cache, fold
 from fr.acceptance.fragment import parse_fragment
 from fr.acceptance.legacy import parse_matrix_v5
 from fr.acceptance.logical import to_logical
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import PRE_FRAMEWORK_VERSION, artifact_kind
 from fr.artifacts.runner import MIGRATIONS, run_migrations
 
@@ -173,12 +174,12 @@ def test_an_existing_fragment_the_split_targets_gains_the_rows_it_lacks(tmp_path
 
 # --- review p2-r4: an in-flight branch that still edits matrix.yaml --------------
 
-_NEW_ROW = """\
-  - id: {id}
+_NEW_ROW = f"""\
+  - id: {{id}}
     capability: Acceptance matrix
     acceptance: A row an in-flight branch added to matrix.yaml
     origin:
-    - super-fr:docs/superpowers/specs/{spec}.md
+    - super-fr:{ARTIFACT_ROOT}/specs/{{spec}}.md
     levels:
       unit:
       - super-fr:tests/unit/test_plan_acceptance_links.py

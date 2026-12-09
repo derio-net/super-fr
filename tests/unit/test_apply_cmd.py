@@ -16,6 +16,7 @@ import subprocess
 from pathlib import Path
 
 from fr.apply import ApplyResult
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.commands import apply_cmd
 from fr.parser import parse
 from fr.workflow import reachability
@@ -74,7 +75,7 @@ def test_check_plan_reachable_skips_cross_repo_spec(monkeypatch):
     plan = parse(fixture)
     # Override spec on the loaded plan to be a cross-repo ref. The fixture's
     # spec is a same-repo ref, which would still hit `file_on_ref`.
-    cross_repo_spec = "derio-net/superpowers-for-vk:docs/superpowers/specs/some-other-design.md"
+    cross_repo_spec = f"derio-net/superpowers-for-vk:{ARTIFACT_ROOT}/specs/some-other-design.md"
     plan_with_cross_repo_spec = plan.__class__(
         dir=plan.dir,
         meta=plan.meta.model_copy(update={"spec": cross_repo_spec}),
@@ -115,7 +116,7 @@ def test_check_plan_reachable_still_checks_same_repo_spec(monkeypatch):
     plan = parse(fixture)
 
     # Same-repo spec path (no `:` separator)
-    same_repo_spec = "docs/superpowers/specs/v2-bridge-rebuild-design.md"
+    same_repo_spec = f"{ARTIFACT_ROOT}/specs/v2-bridge-rebuild-design.md"
     plan_same_repo = plan.__class__(
         dir=plan.dir,
         meta=plan.meta.model_copy(update={"spec": same_repo_spec}),
@@ -151,12 +152,12 @@ def test_apply_legacy_layout_hard_stops_before_archived_refusal(tmp_path, monkey
     from fr.cli import app
     from typer.testing import CliRunner
 
-    archived = tmp_path / "docs" / "superpowers" / "archived-plans" / "2026-05-10-done"
+    archived = tmp_path / ARTIFACT_ROOT / "archived-plans" / "2026-05-10-done"
     archived.mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("FR_REPO_ROOT", str(tmp_path))
 
-    result = CliRunner().invoke(app, ["apply", "docs/superpowers/archived-plans/2026-05-10-done"])
+    result = CliRunner().invoke(app, ["apply", f"{ARTIFACT_ROOT}/archived-plans/2026-05-10-done"])
     assert result.exit_code == 2, result.output
     assert "fr migrate dirs" in result.output
 
@@ -169,7 +170,7 @@ def _ticked_plan_repo(tmp_path: Path) -> Path:
     ticked — the bookmarks-incident shape (locally complete, never
     dispatched). Returns the plan dir."""
     fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-    plan_dir = tmp_path / "docs" / "superpowers" / "plans" / "2026-05-09-fixture-minimal"
+    plan_dir = tmp_path / ARTIFACT_ROOT / "plans" / "2026-05-09-fixture-minimal"
     shutil.copytree(fixture, plan_dir)
     phase = plan_dir / "01.yaml"
     phase.write_text(phase.read_text().replace('state: " "', "state: x"))
@@ -239,7 +240,7 @@ def test_apply_dry_run_json_suppressed_alongside_real_mutations(tmp_path):
     """Mixed plan: the JSON `suppressed` array coexists with IssueCreate
     mutations for the incomplete phases (downstream-consumer shape)."""
     fixture = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
-    plan_dir = tmp_path / "docs" / "superpowers" / "plans" / "multi"
+    plan_dir = tmp_path / ARTIFACT_ROOT / "plans" / "multi"
     shutil.copytree(fixture, plan_dir)
     phase = plan_dir / "01.yaml"
     phase.write_text(phase.read_text().replace('state: " "', "state: x"))
@@ -257,12 +258,12 @@ def test_apply_refuses_implemented_plan(tmp_path, monkeypatch):
     from fr.cli import app
     from typer.testing import CliRunner
 
-    done = tmp_path / "docs" / "superpowers" / "implemented" / "plans" / "2026-05-10-done"
+    done = tmp_path / ARTIFACT_ROOT / "implemented" / "plans" / "2026-05-10-done"
     done.mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
 
     result = CliRunner().invoke(
-        app, ["apply", "docs/superpowers/implemented/plans/2026-05-10-done"]
+        app, ["apply", f"{ARTIFACT_ROOT}/implemented/plans/2026-05-10-done"]
     )
     assert result.exit_code == 2, result.output
     assert "implemented" in result.output.lower() or "archived" in result.output.lower()
@@ -280,7 +281,7 @@ def test_check_plan_reachable_uses_resolved_spec_path(monkeypatch):
         meta=plan.meta.model_copy(update={"spec": "x-design.md"}),
         phases=plan.phases,
         repo_root=plan.repo_root,
-        spec_path="docs/superpowers/implemented/specs/x-design.md",  # parse-time resolution
+        spec_path=f"{ARTIFACT_ROOT}/implemented/specs/x-design.md",  # parse-time resolution
     )
 
     checked_paths: list[str] = []
@@ -296,7 +297,7 @@ def test_check_plan_reachable_uses_resolved_spec_path(monkeypatch):
     monkeypatch.setattr(reachability, "file_on_ref", fake_file_on_ref)
     apply_cmd._check_plan_reachable_on_origin_head(plan_slug_spec, plan.repo_root or plan.dir)
 
-    assert "docs/superpowers/implemented/specs/x-design.md" in checked_paths
+    assert f"{ARTIFACT_ROOT}/implemented/specs/x-design.md" in checked_paths
     assert "x-design.md" not in checked_paths
 
 
@@ -305,7 +306,7 @@ def test_apply_to_unknown_runner_exits_2(tmp_path, monkeypatch):
     from fr.cli import app
     from typer.testing import CliRunner
 
-    sp = tmp_path / "docs" / "superpowers" / "plans"
+    sp = tmp_path / ARTIFACT_ROOT / "plans"
     sp.mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("FR_REPO_ROOT", str(tmp_path))
@@ -332,7 +333,7 @@ def test_apply_to_requires_fr_dispatch(tmp_path, monkeypatch):
         return real(name, *a, **kw)
 
     monkeypatch.setattr("importlib.util.find_spec", fake_find_spec)
-    sp = tmp_path / "docs" / "superpowers" / "plans"
+    sp = tmp_path / ARTIFACT_ROOT / "plans"
     sp.mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("FR_REPO_ROOT", str(tmp_path))

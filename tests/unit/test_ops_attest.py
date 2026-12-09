@@ -6,11 +6,12 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
 runner = CliRunner()
-PLAN_REL = "docs/superpowers/plans/p"
+PLAN_REL = f"{ARTIFACT_ROOT}/plans/p"
 OPS = """schema_version: 1
 ops:
   - id: click-ui
@@ -36,7 +37,7 @@ class Prompt:
 
 
 def _journal(repo: Path) -> str:
-    return "".join(p.read_text() for p in (repo / "docs/superpowers/journals").rglob("*.md"))
+    return "".join(p.read_text() for p in (repo / f"{ARTIFACT_ROOT}/journals").rglob("*.md"))
 
 
 def _git(root: Path, *args: str) -> None:
@@ -77,7 +78,7 @@ def test_attest_closes_an_unverifiable_op_as_attested(repo: Path) -> None:
     res = _attest("click-ui", "--note", "toggled it, saw the banner")
     assert res.exit_code == 0, res.output
     assert "DONE (attested)" in res.output
-    body = next((repo / "docs/superpowers/journals").rglob("*.md")).read_text()
+    body = next((repo / f"{ARTIFACT_ROOT}/journals").rglob("*.md")).read_text()
     assert "attested_by: operator" in body and "toggled it, saw the banner" in body
     st = runner.invoke(app, ["ops", "status", "--plan", PLAN_REL])
     assert "DONE (attested)" in st.output and "DONE (checked)" in st.output

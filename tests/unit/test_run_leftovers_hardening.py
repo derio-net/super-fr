@@ -13,6 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 from tests.unit.test_run_leftovers_phase import (
     SPEC_SLUG,
@@ -631,7 +632,7 @@ def test_the_deliver_leftovers_gate_refuses_an_unparseable_journal(tmp_path: Pat
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(BAD_JOURNAL)
     state = SimpleNamespace(
-        run="r1", steps={"s": SimpleNamespace(emitted={"plan": "docs/superpowers/plans/P"})}
+        run="r1", steps={"s": SimpleNamespace(emitted={"plan": f"{ARTIFACT_ROOT}/plans/P"})}
     )
 
     with pytest.raises(RunRefusal) as refused:

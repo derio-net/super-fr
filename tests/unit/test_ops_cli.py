@@ -9,6 +9,7 @@ import json
 import subprocess
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -30,7 +31,7 @@ def test_the_ops_group_is_gated_by_the_artifact_trigger() -> None:
 
 # --- fr ops status ---------------------------------------------------------------
 
-PLAN_REL = "docs/superpowers/plans/p"
+PLAN_REL = f"{ARTIFACT_ROOT}/plans/p"
 
 OPS = """schema_version: 1
 ops:
@@ -82,7 +83,7 @@ def _trust_all(root: Path) -> None:
 
 
 def _run_on_branch(root: Path, branch: str = "feat/x") -> None:
-    runs = root / "docs/superpowers/runs"
+    runs = root / f"{ARTIFACT_ROOT}/runs"
     runs.mkdir(parents=True)
     from fr.artifacts import ARTIFACT_KINDS
 
@@ -214,7 +215,7 @@ def test_status_phase_filter_keeps_a_need_on_an_op_of_the_other_phase(
 
 # --- fr ops stub (spec 2026-11-01-ops-gate-probes R11) -----------------------------------
 
-STUB_SPEC_REL = "docs/superpowers/specs/2026-11-01-s-design.md"
+STUB_SPEC_REL = f"{ARTIFACT_ROOT}/specs/2026-11-01-s-design.md"
 STUB_SPEC = "# S\n\n## Test Plan\n\n1. [devops] converge `pulumi up --yes`\n2. look at it\n"
 
 
