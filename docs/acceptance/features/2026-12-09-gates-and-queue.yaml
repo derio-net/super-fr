@@ -144,3 +144,13 @@ rows:
     status: not-implemented
     notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
     scenario: tests/scenarios/queue-trains.sh
+  - id: final-gates-by-environment
+    capability: release
+    acceptance: A repo names the environments whose gates must pass before a final release;
+      a gate of any other environment is walked on the final and holds only the feature's
+      close-out. A gate with no environment always holds the final.
+    origin:
+    - spec:2026-12-09-gates-and-queue#R36b
+    levels: {}
+    status: not-implemented
+    notes: born with the spec
