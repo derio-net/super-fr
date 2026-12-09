@@ -3,7 +3,7 @@ run: 2026-12-09-feat-epics-quiet-stealth
 workflow: fr-goal@1
 branch: feat/epics-quiet-stealth
 started: '2026-12-09T11:46:07+00:00'
-cursor: plan-review
+cursor: implement
 steps:
   brainstorm:
     state: done
@@ -46,7 +46,11 @@ steps:
           returned: '2026-12-09T12:22:46+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: done
+    at: '2026-12-09T12:22:51+00:00'
+    exit: 0
+    stdout: |
+      self-review passed
   implement:
     state: pending
     members:
