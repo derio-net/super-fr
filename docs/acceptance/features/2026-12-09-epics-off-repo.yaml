@@ -69,6 +69,7 @@ rows:
     origin:
     - spec:2026-12-09-epics-off-repo#R11
     - spec:2026-12-09-epics-off-repo#R12
+    - spec:2026-12-09-epics-off-repo#R13
     levels: {}
     status: not-implemented
     notes: ''
