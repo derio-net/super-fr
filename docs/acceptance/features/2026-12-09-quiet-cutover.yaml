@@ -142,3 +142,51 @@ amendments:
     why: root renamed to docs/fr by one command (phases 2-3); tripwires hold the code
       and prose to the one spelling and the rehearsal scenario walks refuse, migrate,
       valid on the candidate
+  - row: placement-move-rehearsed
+    op: set-status
+    base: 1
+    status: unwired
+    notes: 'phase 4: unit tests cover the move (fr-config creation in one orphan commit,
+      both root names below docs/fr, a removal deleting only what it carried, the R44
+      blockers) and fr run adopt re-homing a moved plan; cutover-rehearsal.sh walks
+      it on the installed candidate; ci in phase 8'
+    why: 'phase 4: unit tests cover the move (fr-config creation in one orphan commit,
+      both root names below docs/fr, a removal deleting only what it carried, the R44
+      blockers) and fr run adopt re-homing a moved plan; cutover-rehearsal.sh walks
+      it on the installed candidate; ci in phase 8'
+  - row: placement-move-rehearsed
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_placement_move.py#test_artifacts_arrive_below_docs_fr_and_the_removal_deletes_only_what_the_move_carried
+    why: 'phase 4: unit tests cover the move (fr-config creation in one orphan commit,
+      both root names below docs/fr, a removal deleting only what it carried, the R44
+      blockers) and fr run adopt re-homing a moved plan; cutover-rehearsal.sh walks
+      it on the installed candidate; ci in phase 8'
+  - row: placement-move-rehearsed
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_placement_move.py#test_the_move_creates_fr_config_in_one_orphan_commit_holding_every_configuration_file
+    why: 'phase 4: unit tests cover the move (fr-config creation in one orphan commit,
+      both root names below docs/fr, a removal deleting only what it carried, the R44
+      blockers) and fr run adopt re-homing a moved plan; cutover-rehearsal.sh walks
+      it on the installed candidate; ci in phase 8'
+  - row: placement-move-rehearsed
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_placement_move_blockers.py#test_each_blocker_is_named_on_its_own_line_and_nothing_is_written
+    why: 'phase 4: unit tests cover the move (fr-config creation in one orphan commit,
+      both root names below docs/fr, a removal deleting only what it carried, the R44
+      blockers) and fr run adopt re-homing a moved plan; cutover-rehearsal.sh walks
+      it on the installed candidate; ci in phase 8'
+  - row: placement-move-rehearsed
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_run_adopt.py#test_a_bare_plan_slug_of_a_moved_repo_is_rehomed_into_the_callers_feature_root
+    why: 'phase 4: unit tests cover the move (fr-config creation in one orphan commit,
+      both root names below docs/fr, a removal deleting only what it carried, the R44
+      blockers) and fr run adopt re-homing a moved plan; cutover-rehearsal.sh walks
+      it on the installed candidate; ci in phase 8'
