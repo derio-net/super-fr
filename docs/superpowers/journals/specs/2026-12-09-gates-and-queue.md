@@ -5,3 +5,8 @@
 ### phase-split-2026-12-07-gates-and-queue-p2 · decision · ask: R29c to R29g, each gate as a unit, landing order, no barrier
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p3 created=2026-12-09T10:04:49+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p3 · decision · ask: R28 to R32, the continuous queue, one entry kind and its states
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
