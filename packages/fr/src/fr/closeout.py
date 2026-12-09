@@ -47,6 +47,8 @@ ArtifactKind = Literal["plan", "spec", "journal", "run", "usage"]
 SPECS_REL = Path(KIND_DIRS["spec"])
 IMPLEMENTED_PLANS_REL = Path(KIND_DIRS["plan-archived"])
 IMPLEMENTED_SPECS_REL = Path(KIND_DIRS["spec-archived"])
+EPIC_RELS = (Path(KIND_DIRS["epic"]), Path(KIND_DIRS["epic-archived"]))
+"""No archive moves an epic (spec 2026-12-09-epics-off-repo R10): only `fr epic close` does."""
 
 # dir name (e.g. "specs") -> journal scope (e.g. "spec")
 _JOURNAL_SCOPE_BY_DIR: dict[str, str] = {dirname: scope for scope, dirname in SCOPE_DIRS.items()}
@@ -96,7 +98,9 @@ def branch_artifacts(repo_root: Path, changed: Iterable[str]) -> list[BranchArti
     out (d2: added and modified are archived alike, but there is nothing
     live left to archive for a deletion). Every file under one plan dir
     collapses into a single `plan` artifact. `<run-id>.records/` (a
-    step-record dir, transient by design) is never an artifact.
+    step-record dir, transient by design) is never an artifact. Neither is an epic nor
+    an epic's journal (spec 2026-12-09-epics-off-repo R10, #1957): an epic outlives every
+    feature that touches it, and only `fr epic close` changes its state.
     """
     plans: dict[str, Path] = {}
     artifacts: list[BranchArtifact] = []
@@ -110,6 +114,8 @@ def branch_artifacts(repo_root: Path, changed: Iterable[str]) -> list[BranchArti
             continue  # deleted
         path = Path(rel)
         parts = path.parts
+        if any(_under(parts, epics) for epics in EPIC_RELS):
+            continue
 
         if _under(parts, PLANS_REL) and len(parts) > len(plans_parts) + 1:
             slug = parts[len(plans_parts)]
@@ -122,7 +128,7 @@ def branch_artifacts(repo_root: Path, changed: Iterable[str]) -> list[BranchArti
 
         if _under(parts, JOURNALS_REL):
             scope_slug = journal_scope_and_slug(path)
-            if scope_slug is not None:
+            if scope_slug is not None and scope_slug[0] != "epic":
                 artifacts.append(BranchArtifact(kind="journal", path=path, owner=scope_slug[0]))
             continue
 
