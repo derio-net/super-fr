@@ -209,6 +209,17 @@ def _push(h: Home, head: str, base: str) -> bool:
     return landed
 
 
+def to_tip(repo_root: Path) -> str:
+    """Under the placement's lock, fetch and bring the placement worktree to the fetched
+    tip; the tip. A reader that must judge the tip (the `fr epic close` preview) calls it
+    first. `EpicRootRefused` as `commit_epic` refuses."""
+    from fr.placement.quiet import fr_worktree_lock
+
+    h = home(repo_root)
+    with fr_worktree_lock(h.worktree):
+        return _to_tip(h)
+
+
 def commit_epic(repo_root: Path, build: Build, message: str, *, retry: bool) -> str | None:
     """Write the epic root through *build* and land it in one pushed commit (R3); the
     commit, or None when *build* changed nothing. *retry*: build again on the new tip
@@ -524,4 +535,5 @@ __all__ = [
     "parse_closed",
     "pending_change",
     "save",
+    "to_tip",
 ]

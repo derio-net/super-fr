@@ -260,6 +260,32 @@ def test_delivered_reads_a_closeout_at_the_ref(
 
 
 @pytest.mark.parametrize("kind", KINDS)
+def test_close_yes_judges_the_tip_not_a_stale_worktree(
+    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Another host pushed the sub-feature's spec and its close-out; this host has not
+    fetched. The preview and `close --yes` both judge the fetched tip (R3, R8)."""
+    fixture = placed(kind, tmp_path)
+    _created(fixture, monkeypatch)
+    _epic_with(fixture, ONE_SUB.format(questions=""))
+    other = second_clone(fixture, tmp_path, name="closer")
+    froot = other / fixture.prefix / paths.FEATURES_DIR / "feat__x"
+    spec = froot / paths.KIND_DIRS["spec"] / "2026-01-01-x-design.md"
+    spec.parent.mkdir(parents=True)
+    spec.write_text("---\nfr_schema: 2\nepic: demo#S1\n---\n# x\n\n## Implementation Plans\n")
+    (froot / "merged.yaml").write_text(f"- merged: {'a' * 40}\n  closeout: true\n")
+    git(other, "add", "-A")
+    git(other, "commit", "-qm", "feat/x closed out")
+    git(other, "push", "-q", "origin", f"HEAD:{fixture.branch}")
+    preview = _fr(fixture, monkeypatch, "epic", "close", "demo", "--offline")
+    assert preview.exit_code == 0, preview.output
+    assert "would record demo closed" in preview.output
+    done = _fr(fixture, monkeypatch, "epic", "close", "demo", "--offline", "--yes")
+    assert done.exit_code == 0, done.output
+    assert "epic: demo" in fixture.show(fixture.rel("closed.yaml"))
+
+
+@pytest.mark.parametrize("kind", KINDS)
 def test_an_unparseable_merged_or_closed_file_refuses(
     kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

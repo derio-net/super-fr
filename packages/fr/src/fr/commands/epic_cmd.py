@@ -240,6 +240,19 @@ def close_cmd(
 ) -> None:
     """Move a delivered epic and its journal to the archive."""
     root = resolve_repo_root()
+    if outside_repo(root) is not None:
+        # Judged on the fetched tip (R3, R8), never on the placement worktree as it stands:
+        # another host may have delivered the last sub-feature since it last fetched. With
+        # --yes the write itself judges the tip, each attempt.
+        if yes:
+            _close_off_repo(root, slug, yes, offline)
+            return
+        from fr.epic.root import to_tip
+
+        try:
+            to_tip(root)
+        except SettingsError as e:
+            _die(str(e))
     try:
         plan = close_plan(root, slug, _issues(root, offline))
     except (EpicError, SettingsError) as e:
