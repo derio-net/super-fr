@@ -1,0 +1,9 @@
+schema_version: 13
+run: 2026-12-09-fix-opencode-dispatch-reader
+step: debug
+outcome: done
+journal: []
+resolves: []
+emitted:
+  debug: docs/superpowers/journals/debug/2026-12-09-opencode-dispatch-reader.md
+evidence: {}
