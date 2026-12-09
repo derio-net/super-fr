@@ -15,3 +15,28 @@ test_under_quiet_the_validator_creates_no_fr_branch_or_worktree: fr settings pat
 ### quiet-validator-test · finding [fixed] · The test forwards FR_OLD_PATHS and uses push_quiet_switch
 
 Red first under --fr-ended once the env forwarded the flag; green on both sides at 9.1.0 and after a real bump to 9.2.0-rc.1 (17 passed).
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-09T21:48:20+00:00 -->
+### review-1 · review · Independent review of the quiet validator test fix: no in-scope findings, 2 out of scope
+
+The test passes plain and --fr-ended, still fails when --no-create is removed from validate-plans.sh, and no other test was broken at the release version (five shards green).
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-09T21:48:20+00:00 state=open review_scope=out -->
+### d-r1 · finding [open] (reviewer: out of scope) · test_run_idle_guard.py strips every FR_* variable before running the real fr, so --fr-ended never reaches it
+
+tests/integration/test_run_idle_guard.py:147-151. Not broken: the release shards passed it at 9.2; the blind spot closes once fr itself is 9.2.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-09T21:48:20+00:00 state=open review_scope=out -->
+### d-r2 · finding [open] (reviewer: out of scope) · The quiet validator test never asserts that fr answered quiet
+
+validate-plans.sh falls back to the repo literals on any non-refusal fr failure and exits 0, so a crashing child fr that creates nothing would still pass test_under_quiet_the_validator_creates_no_fr_branch_or_worktree.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-09T21:48:20+00:00 state=open resolves=d-r1 out_of_scope=true -->
+### d-r1-resolved · finding [out-of-scope] · resolves d-r1: test_run_idle_guard.py strips every FR_* variable before running the real fr, so --fr-ended never reaches it
+
+Pre-existing, not broken at the release version.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-09T21:48:20+00:00 state=open resolves=d-r2 out_of_scope=true -->
+### d-r2-resolved · finding [out-of-scope] · resolves d-r2: The quiet validator test never asserts that fr answered quiet
+
+Pre-existing weakness of the assertion, not caused by this fix.
