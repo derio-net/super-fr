@@ -1736,3 +1736,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1954.
 ### pending-readers-unplanned-resolved · finding [filed → derio-net/super-fr#1955] · resolves pending-readers-unplanned: five PENDING_READERS entries no phase of this plan converts (phase 1)
 
 Filed at deliver as derio-net/super-fr#1955; still owed until discharged.
+
+<!-- fr:journal kind=finding scope=plan id=pending-readers-unplanned-fold-resolved created=2026-12-09T10:59:43+00:00 phase=1 state=open resolves=pending-readers-unplanned-fold filed_as=derio-net/super-fr#1956 -->
+### pending-readers-unplanned-fold-resolved · finding [filed → derio-net/super-fr#1956] · resolves pending-readers-unplanned-fold: acceptance/fold.py joins PENDING_READERS and no phase of this plan converts its tip listing (phase 1)
+
+Filed at deliver as derio-net/super-fr#1956; still owed until discharged.
