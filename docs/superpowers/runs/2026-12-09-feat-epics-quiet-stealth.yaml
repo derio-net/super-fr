@@ -3,7 +3,7 @@ run: 2026-12-09-feat-epics-quiet-stealth
 workflow: fr-goal@1
 branch: feat/epics-quiet-stealth
 started: '2026-12-09T11:46:07+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -52,8 +52,8 @@ steps:
     stdout: |
       self-review passed
   implement:
-    state: running
-    at: '2026-12-09T14:16:58+00:00'
+    state: done
+    at: '2026-12-09T14:53:59+00:00'
     members:
     - implement-phase
     - review-phase
@@ -104,13 +104,20 @@ steps:
         evidence:
           visual: none
       phase/2/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-09T14:16:58+00:00'
           agent: a0866a48ac5cd10ce
           harness: claude-code
           model: claude-opus-5-5
           session: 34e9647b-d778-43cd-8c7c-d44051dba1ee
+          returned: '2026-12-09T14:53:59+00:00'
+          outcome: done
+        evidence:
+          review: review-p2
+          reviewer: a0866a48ac5cd10ce
+          visual: none
+          findings: p2-move-out-of-quiet-drops-epics,p2-r1,p2-r2,p2-r3
   journal-check:
     state: pending
   lens-review:

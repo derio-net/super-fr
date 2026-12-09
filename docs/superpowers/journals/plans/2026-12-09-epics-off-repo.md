@@ -180,3 +180,48 @@ the tree writer was generalised while going green (_commit_files for quiet, _ste
 ### no-refactor-p2-t4 · discovery · no-refactor-because P2.T4 (phase 2)
 
 docs, acceptance rows and lint: no production code to clean
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-09T14:53:56+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · A move out of quiet copies only features/ and drops the epics/ root this change introduced (phase 2)
+
+_start/_switch accept quiet -> stealth and quiet -> repo (move.py ~1842, ~1643); Ctx.epics() is None unless the source is repo, verify never looks at epics/, so the switch landed with the epics lost. No refusal like _refuse_ledgers.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-09T14:53:56+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · search_roots parses every merged.yaml uncached once per locator of every kind (phase 2)
+
+paths.search_roots calls closed_out (read + yaml.safe_load) per feature root, and iter_paths_of calls search_roots per locator per kind: kinds x locators x roots parses on validate and the CLI-entry scan.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-09T14:53:56+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · An epic-root path collision is detected only after the feature commits are written or pushed (phase 2)
+
+ctx.epics() is lazy, so its _remapped collision check ran after the quiet fr ref was written and the stealth tracking ref pushed; R12 says refuse before anything is written.
+
+<!-- fr:journal kind=discovery scope=plan id=d-frozen-migrate created=2026-12-09T14:53:56+00:00 phase=2 -->
+### d-frozen-migrate · discovery · Skipping closed-out roots in the locators changes no live reader (phase 2)
+
+Checked at review: outside repo the runner migrates only this checkout's own feature root (registry.own_feature ~988-1015; MigrationReport.elsewhere), and the fold reads merged features' fragments from git at their frozen commit (fold.py _merged_outside ~697-716), so a closed-out root was never migrated before this change either; only validation and the elsewhere report changed. A stealth --run move leaves the tracking repo's shared epic root in place (nothing lost), so it is not refused.
+
+<!-- fr:journal kind=review scope=plan id=review-p2 created=2026-12-09T14:53:56+00:00 phase=2 -->
+### review-p2 · review · phase 2 review: 3 in-scope findings fixed with tests; the executor's out note judged in scope and fixed (phase 2)
+
+Reviewer probed R11-R13, R15, R17: the closed-out rule, frozen readers, the epic move, README, docs. Raised p2-r1..p2-r3 (in), fixed in 0cfe829c3 and 005f59e62 with regression tests. The executor's note p2-move-out-of-quiet-drops-epics is the same defect as p2-r1; the reviewer judged it in scope (this change put epics on fr), so it is fixed, not filed.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-09T14:53:56+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: A move out of quiet copies only features/ and drops the epics/ root this change introduced (phase 2)
+
+0cfe829c3: _refuse_epic_root beside _refuse_ledgers refuses a move out of quiet while origin/fr or the local fr holds files below epics/, before anything is written; docs/epics.md says so. Test test_placement_move_one_done_state.py::test_a_move_out_of_quiet_refuses_while_fr_holds_an_epic_root.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-09T14:53:56+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: search_roots parses every merged.yaml uncached once per locator of every kind (phase 2)
+
+005f59e62: paths.closed_out caches per merged.yaml keyed on (mtime_ns, size); cleared by the autouse checkout-cache fixture. Test test_placement_move_one_done_state.py::test_search_roots_parses_an_unchanged_merged_cache_once.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-09T14:53:56+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: An epic-root path collision is detected only after the feature commits are written or pushed (phase 2)
+
+0cfe829c3: _copy evaluates ctx.groups() and ctx.epics() before any write. Test test_placement_move_one_done_state.py::test_two_epic_files_mapping_to_one_live_path_refuse_before_any_commit.
+
+<!-- fr:journal kind=finding scope=plan id=p2-move-out-of-quiet-drops-epics-resolved created=2026-12-09T14:53:56+00:00 phase=2 state=fixed resolves=p2-move-out-of-quiet-drops-epics -->
+### p2-move-out-of-quiet-drops-epics-resolved · finding [fixed] · resolves p2-move-out-of-quiet-drops-epics: a move out of quiet or stealth does not carry the epic root (phase 2)
+
+Same defect as p2-r1, fixed in 0cfe829c3 by the refusal and its test.
