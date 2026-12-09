@@ -25,13 +25,14 @@ set -euo pipefail
 #                final prompt to push everything that got committed
 #
 # Per repo:
-#   a. fr-enabled check (docs/superpowers/plans/ or .devcontainer/*/) — skip
+#   a. fr-enabled check (docs/fr/plans/, the old docs/superpowers/plans/, or
+#      .devcontainer/*/) — skip
 #      silently if not, this is just noise otherwise.
 #   b. must be on `main`. If `main` != `origin/main`: fast-forward it when
 #      that's safe (local is a strict ancestor of origin/main and the tree
 #      is clean); otherwise skip and report (ahead/diverged needs a human).
 #   c. `fr repair` (dry run, for visibility) then `fr repair --yes`.
-#   d. commit whatever changed under docs/superpowers/ — nothing else.
+#   d. commit whatever changed under docs/fr/ or docs/superpowers/ — nothing else.
 # Then: print a summary, ask before pushing.
 
 MODE="${1:-}"
@@ -60,11 +61,14 @@ echo "using: $(command -v fr) ($(fr --version))"
 REPORT=()       # summary lines, printed once at the end
 PUSH_QUEUE=()   # repo paths with a local commit ready to push
 
-ART_REL="docs/superpowers"  # fr-paths-fallback: this sweep runs with no fr to ask
+# The artifact root (spec 2026-12-09-quiet-cutover R47), or the old one where a repo is not
+# yet renamed (R48). This sweep runs with no fr to ask, so both are spelled here.
+ART_ROOT="docs/fr"  # fr-paths-fallback: this sweep runs with no fr to ask
+OLD_ART_ROOT="docs/superpowers"  # fr-paths-fallback: this sweep runs with no fr to ask
 
 is_fr_enabled() {
   local repo="$1"
-  [[ -d "$repo/$ART_REL/plans" ]] && return 0
+  [[ -d "$repo/$ART_ROOT/plans" || -d "$repo/$OLD_ART_ROOT/plans" ]] && return 0
   compgen -G "$repo/.devcontainer/*/" >/dev/null 2>&1 && return 0
   return 1
 }
@@ -121,13 +125,19 @@ process_repo() {
     return 0
   fi
 
-  if git -C "$repo" diff --quiet -- "$ART_REL" \
-     && git -C "$repo" diff --cached --quiet -- "$ART_REL"; then
+  # Both roots: `fr repair --yes` may itself have renamed the old one to the new one.
+  local roots=()
+  [[ -e "$repo/$ART_ROOT" || -n "$(git -C "$repo" ls-files -- "$ART_ROOT" | head -n 1)" ]] \
+    && roots+=("$ART_ROOT")
+  [[ -e "$repo/$OLD_ART_ROOT" || -n "$(git -C "$repo" ls-files -- "$OLD_ART_ROOT" | head -n 1)" ]] \
+    && roots+=("$OLD_ART_ROOT")
+  if [[ "${#roots[@]}" -eq 0 ]] || { git -C "$repo" diff --quiet -- "${roots[@]}" \
+     && git -C "$repo" diff --cached --quiet -- "${roots[@]}"; }; then
     REPORT+=("$name: nothing to repair")
     return 0
   fi
 
-  git -C "$repo" add "$ART_REL"
+  git -C "$repo" add -- "${roots[@]}"
   git -C "$repo" commit -q -m "$(cat <<'EOF'
 fix: normalize Implementation Plans table refs via fr repair
 
