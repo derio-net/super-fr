@@ -115,7 +115,7 @@ def test_up_again_on_a_stealth_workspace_with_a_plan_needs_no_validator_wrapper(
     "rel",
     [
         f'{ARTIFACT_ROOT}/plans/ünïcode "quoted".md',  # C-quoted by default
-        f"{ARTIFACT_ROOT}/new\nline.md",  # a newline inside the name
+        f"{ARTIFACT_ROOT}/plans/new\nline.md",  # a newline inside the name
         f"{ARTIFACT_ROOT.title()}/plans/case.md",  # a case variant of fr's tree
         ".FR/settings.yaml",
     ],
