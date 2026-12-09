@@ -85,3 +85,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### d-cutover-renumbered-2 · decision · cutover has eight phases after its second review: prose and mirrors are phase 3, and the earlier phase-split and tier decisions for p3 to p7 name the older numbering
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p1 created=2026-12-09T10:06:26+00:00 -->
+### phase-split-2026-12-07-cutover-p1 · decision · risk-first: the codemod lands while the constant's value is unchanged, so the flip of phase 2 is a small reviewable diff
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
