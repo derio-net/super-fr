@@ -237,14 +237,12 @@ rows:
     scenario: tests/scenarios/quiet-readers.sh
   - id: ci-reads-fr-branches
     capability: CI
-    acceptance: A repo's CI validates its artifacts, checks its acceptance matrix and
-      docs, and publishes its report when artifacts and configuration are not on the
-      product branch, and a test of those artifacts fails when it cannot reach them.
+    acceptance: Every fr command a CI job runs reads a quiet repo's artifacts and configuration
+      from the fetched fr and fr-config branches, on a detached checkout and with no
+      worktree, and refuses, naming the fetch, when one of them was not fetched; a test
+      of those artifacts fails when it cannot reach them.
     origin:
     - spec:2026-12-03-metadata-off-product-branch#R24
-    - spec:2026-12-03-metadata-off-product-branch#R25
-    - spec:2026-12-03-metadata-off-product-branch#R26
-    - spec:2026-12-03-metadata-off-product-branch#R27
     levels:
       unit:
       - super-fr:tests/unit/test_ci_quiet_reads.py#test_each_ci_command_answers_as_in_a_workspace_with_no_worktree
