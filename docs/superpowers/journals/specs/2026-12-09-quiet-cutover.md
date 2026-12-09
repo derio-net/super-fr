@@ -50,3 +50,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### phase-split-2026-12-07-cutover-p2-1 · decision · risk-first: the value of the root constant flips, with its refusal, migration and hooks, only after phase 1 made the suite independent of the literal
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-cutover-p3-1 created=2026-12-09T10:06:09+00:00 -->
+### phase-split-2026-12-07-cutover-p3-1 · decision · ask: R43, R43a, R44 and R46, the move
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
