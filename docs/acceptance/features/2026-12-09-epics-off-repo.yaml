@@ -40,9 +40,15 @@ rows:
     - spec:2026-12-09-epics-off-repo#R3
     - spec:2026-12-09-epics-off-repo#R5
     - spec:2026-12-09-epics-off-repo#R6
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_epic_root_verbs.py#test_journal_add_checks_the_fetched_tip
+      - super-fr:tests/unit/test_epic_edit_save.py#test_save_refuses_when_the_epic_moved_on_the_tip
+      int:
+      - super-fr:tests/integration/test_epic_root_writer.py#test_a_conflicting_race_rebuilds_on_the_new_tip
+    status: unwired
+    notes: the epic-root writer's races and the hand edit over an older copy are tested
+      on real git; ci once this PR's CI runs them
     verify: none
   - id: epics-quiet-delivered
     capability: epics under quiet and stealth
