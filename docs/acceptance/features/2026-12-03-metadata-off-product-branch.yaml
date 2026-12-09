@@ -249,15 +249,10 @@ rows:
       - super-fr:tests/unit/test_ci_quiet_reads.py#test_an_unfetched_artifact_branch_refuses_naming_the_ref_and_the_fetch
       - super-fr:tests/unit/test_ci_quiet_reads.py#test_an_unfetched_configuration_branch_refuses_naming_the_ref_and_the_fetch
       - super-fr:tests/unit/test_ci_quiet_reads.py#test_an_in_flight_feature_with_a_test_plan_does_not_fail_every_other_pr
-    status: unwired
-    notes: 'R24 is covered by unit tests, run with the CLI-entry migration gate live
-      on the CI side (a detached quiet checkout is read through read_space, so acceptance
-      check, summary, report and pages-check no longer exit 2 with ''cannot tell whether
-      the artifacts are current''): a detached checkout with no worktree answers as
-      a workspace does, an unfetched fr or fr-config refuses naming the fetch, and an
-      in-flight feature''s Test Plan spec does not fail the staleness guard. R25-R27
-      land with the cutover plan, and the scenario quiet-readers.sh walks the R24 part
-      on the installed candidate with the gate live'
+    status: ci
+    notes: 'R24 alone since the split into the epic (d36): its four unit tests in tests/unit/test_ci_quiet_reads.py
+      run in CI, and quiet-readers.sh walks it on the installed candidate before merge.
+      R25-R27 are the cutover spec''s row ci-off-main.'
     scenario: tests/scenarios/quiet-readers.sh
   - id: queue-forge-port
     capability: merge queue
