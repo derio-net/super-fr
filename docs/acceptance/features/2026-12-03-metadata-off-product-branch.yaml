@@ -47,20 +47,6 @@ rows:
     notes: an archived stealth run is found and names its feature, a gate stage that
       died after its push records it and pushes nothing, and an fr branch holding only
       features/ledger is fr's own (R13-R15)
-  - id: quiet-is-the-default
-    capability: artifact placement
-    acceptance: A newly initialised repo keeps fr's artifacts off its product branch
-      by default, a repo that still keeps them there is told how to move, and nothing
-      is moved unasked.
-    origin:
-    - spec:2026-12-03-metadata-off-product-branch#R39
-    - spec:2026-12-03-metadata-off-product-branch#R40
-    - spec:2026-12-03-metadata-off-product-branch#R41
-    levels: {}
-    status: not-implemented
-    notes: walked before merge by tests/scenarios/quiet-default.sh on the installed
-      candidate
-    scenario: tests/scenarios/quiet-default.sh
   - id: org-rollout-listing
     capability: artifact placement
     acceptance: Given org names at run time, the rollout script lists every fr-enabled
