@@ -23,7 +23,7 @@ import typer
 from rich.console import Console
 from rich.markup import escape
 
-from fr.artifacts.paths import KIND_DIRS, kind_dir, space_for
+from fr.artifacts.paths import KIND_DIRS, kind_dir, outside_repo, space_for
 from fr.commands.common import resolve_repo_root
 from fr.gates import Gate
 from fr.git import head_on_default_branch
@@ -352,29 +352,17 @@ def add(
         err_console.print(f"[red]invalid entry:[/red] {escape(str(e))}")
         raise typer.Exit(2) from e
 
-    orphan = _orphan_refusal(root, scope, slug, path, is_input=is_input)
-    if orphan is not None:
-        err_console.print(orphan, soft_wrap=True, markup=False)
-        raise typer.Exit(2)
+    def checks() -> str | None:
+        return _add_problem(
+            root, scope, slug, path, kind=kind, eid=eid, is_input=is_input, resolves=resolves
+        )
 
-    existing = _load(path)
-    if kind != "lens" and any(e.id == eid for e in existing):
-        err_console.print(
-            f"[red]journal entry {eid!r} already exists; use `fr journal resolve` "
-            "to change a finding[/red]"
-        )
-        raise typer.Exit(2)
-    # Review r7-m2: `resolve` refuses an unknown id, and so must `--resolves`.
-    # `effective_finding_states` deliberately tolerates a record naming a
-    # finding that is not there, so that a hand-spliced journal cannot crash the
-    # gate — which means a typo'd id here would report as open FOREVER with
-    # nothing in the file to explain it. A gate wedged by an unfindable id is
-    # the silent-stall shape this PR exists to remove, so refuse it at the door.
-    if resolves is not None and not any(e.id == resolves and e.kind == "finding" for e in existing):
-        err_console.print(
-            f"[red]no finding with id {resolves!r} in this journal[/red] — "
-            "`--resolves` must name a finding that exists"
-        )
+    # An epic's journal in the shared epic root is checked on the tip each write builds on
+    # (spec 2026-12-09-epics-off-repo R5), never on a worktree that may be behind it.
+    epic_root = scope == "epic" and outside_repo(root) is not None
+    problem = None if epic_root else checks()
+    if problem is not None:
+        err_console.print(problem, soft_wrap=True, markup=False)
         raise typer.Exit(2)
     # spec 2026-09-25 §5.C.6: a one-entry record through the step-record engine.
     from fr.record.model import JournalItem, StepRecord
@@ -409,12 +397,48 @@ def add(
         review_grammars=_running_review_grammars(root)
         if kind == "finding" and resolves is None
         else None,
+        checks=checks if epic_root else None,
     )
     if kind == "lens" and not outcome.entries:
         typer.echo(f"already recorded: lens {lens} with that reason in {scope}/{slug}")
         return
     added = outcome.entries[0].id if outcome.entries else entry.id
     typer.echo(f"added {entry.kind} {added} to {scope}/{slug}")
+
+
+def _add_problem(
+    root: Path,
+    scope: str,
+    slug: str,
+    path: Path,
+    *,
+    kind: str,
+    eid: str,
+    is_input: bool,
+    resolves: str | None,
+) -> str | None:
+    """Why `add` refuses this entry as the journal at *path* stands, or None."""
+    orphan = _orphan_refusal(root, scope, slug, path, is_input=is_input)
+    if orphan is not None:
+        return orphan
+    try:
+        existing = _load(path)
+    except JournalParseError as e:
+        return f"journal parse error: {e}"
+    if kind != "lens" and any(e.id == eid for e in existing):
+        return f"journal entry {eid!r} already exists; use `fr journal resolve` to change a finding"
+    # Review r7-m2: `resolve` refuses an unknown id, and so must `--resolves`.
+    # `effective_finding_states` deliberately tolerates a record naming a
+    # finding that is not there, so that a hand-spliced journal cannot crash the
+    # gate — which means a typo'd id here would report as open FOREVER with
+    # nothing in the file to explain it. A gate wedged by an unfindable id is
+    # the silent-stall shape this PR exists to remove, so refuse it at the door.
+    if resolves is not None and not any(e.id == resolves and e.kind == "finding" for e in existing):
+        return (
+            f"no finding with id {resolves!r} in this journal — "
+            "`--resolves` must name a finding that exists"
+        )
+    return None
 
 
 def _running_review_grammars(root: Path) -> tuple[re.Pattern[str], ...] | None:
@@ -460,6 +484,7 @@ def _apply(
     message: str,
     discharges_owed: bool = False,
     review_grammars: tuple[re.Pattern[str], ...] | None = None,
+    checks: Any = None,
 ) -> Any:
     """Hand a one-entry record to the engine; a refusal is exit 2, as before.
     Returns the engine's `ApplyOutcome`."""
@@ -477,6 +502,7 @@ def _apply(
                 message=message,
                 discharges_owed=discharges_owed,
                 review_grammars=review_grammars,
+                checks=checks,
             ),
         )
     except engine.RecordRefusedError as e:
@@ -581,30 +607,22 @@ def resolve(
             f"URL), got {tracked_by!r}[/red]"
         )
         raise typer.Exit(2)
+    epic_root = scope == "epic" and outside_repo(root) is not None
+    if epic_root:  # the shared epic root's journal: no archive, checked on the tip (R5)
+        path = journal_path(root, "epic", slug)
+
+    def checks() -> str | None:
+        return _resolve_problem(path, entry_id, state)
+
+    problem = None if epic_root else checks()
+    if problem is not None:
+        err_console.print(problem, soft_wrap=True, markup=False)
+        raise typer.Exit(2)
     try:
         entries = _load(path)
-    except JournalParseError as e:
-        err_console.print(f"[red]journal parse error:[/red] {escape(str(e))}")
-        raise typer.Exit(2) from e
+    except JournalParseError:
+        entries = []
     target = next((e for e in entries if e.id == entry_id), None)
-    if target is None:
-        err_console.print(
-            f"[red]no journal entry `{entry_id}` in {path}[/red] — nothing resolved "
-            "(`fr journal render` lists the ids this journal carries)"
-        )
-        raise typer.Exit(2)
-    if target.kind == "owed" and state != "fixed":
-        err_console.print(
-            f"[red]entry `{entry_id}` is an owed action[/red] — it is discharged with "
-            "`--state fixed --note <evidence>`, never refuted, deferred or scoped out"
-        )
-        raise typer.Exit(2)
-    if target.kind not in ("finding", "owed"):
-        err_console.print(
-            f"[red]entry `{entry_id}` is a `{target.kind}`, not a finding[/red] — only a "
-            "finding has a state to resolve"
-        )
-        raise typer.Exit(2)
     from fr.record.model import Resolution, StepRecord
 
     record_id = _record_id(entry_id, {e.id for e in entries})
@@ -626,12 +644,38 @@ def resolve(
         slug=slug,
         path=path,
         message=f"chore(fr): journal {scope}/{slug} — finding {record_id}",
-        discharges_owed=target.kind == "owed",
+        discharges_owed=target is not None and target.kind == "owed",
+        checks=checks if epic_root else None,
     )
     shown = f"deferred → {tracked_by}" if tracked_by else state
     typer.echo(f"{entry_id} → {shown} (record {record_id})")
-    if target.kind == "owed":
+    if target is not None and target.kind == "owed":
         discharge_filed(root, entries, target, note)
+
+
+def _resolve_problem(path: Path, entry_id: str, state: str) -> str | None:
+    """Why `resolve` refuses to close *entry_id* as the journal at *path* stands, or None."""
+    try:
+        entries = _load(path)
+    except JournalParseError as e:
+        return f"journal parse error: {e}"
+    target = next((e for e in entries if e.id == entry_id), None)
+    if target is None:
+        return (
+            f"no journal entry `{entry_id}` in {path} — nothing resolved "
+            "(`fr journal render` lists the ids this journal carries)"
+        )
+    if target.kind == "owed" and state != "fixed":
+        return (
+            f"entry `{entry_id}` is an owed action — it is discharged with "
+            "`--state fixed --note <evidence>`, never refuted, deferred or scoped out"
+        )
+    if target.kind not in ("finding", "owed"):
+        return (
+            f"entry `{entry_id}` is a `{target.kind}`, not a finding — only a "
+            "finding has a state to resolve"
+        )
+    return None
 
 
 def discharge_filed(

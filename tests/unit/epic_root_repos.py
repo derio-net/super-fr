@@ -88,3 +88,29 @@ def push_from(clone: Path, fixture: Placed, files: dict[str, str], message: str 
     git(clone, "commit", "-qm", message)
     git(clone, "push", "-q", "origin", f"HEAD:{fixture.branch}")
     return git(clone, "rev-parse", "HEAD").strip()
+
+
+def placement_worktree(fixture: Placed) -> Path:
+    """The git worktree that holds the placement branch (the quiet `fr` worktree, or the
+    stealth tracking worktree); made when missing."""
+    space = paths.space_for(fixture.root)
+    return space.root.parent if fixture.placement == paths.STEALTH else space.root
+
+
+def commit_placement(fixture: Placed, files: dict[Path, str], message: str = "seed") -> str:
+    """Write *files* (absolute paths in the placement worktree), commit them there and push
+    the placement branch; the commit."""
+    wt = placement_worktree(fixture)
+    for path, text in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    git(wt, "add", "-A")
+    git(wt, "commit", "-qm", message)
+    git(wt, "push", "-q", "origin", f"HEAD:{fixture.branch}")
+    git(wt, "fetch", "-q", "origin")
+    return git(wt, "rev-parse", "HEAD").strip()
+
+
+def fetch_placement(fixture: Placed) -> None:
+    """Fetch the placement branch's remote ref without moving the worktree."""
+    git(placement_worktree(fixture), "fetch", "-q", "origin")

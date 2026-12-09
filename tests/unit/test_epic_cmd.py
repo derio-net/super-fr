@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 from fr.artifacts.structure import validate_epic
@@ -299,19 +298,3 @@ def test_close_refuses_while_a_sub_feature_is_undelivered(repo: Path) -> None:
     result = _invoke("close", "demo", "--offline", "--yes")
     assert result.exit_code == 2 and "S1" in result.output
     assert (repo / "docs/superpowers/epics/demo.md").exists()
-
-
-@pytest.mark.parametrize("verb", [["create", "x"], ["check"], ["status", "x"], ["close", "x"]])
-@pytest.mark.parametrize("placement", ["quiet", "stealth"])
-def test_every_verb_refuses_outside_the_repo_placement(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, verb: list[str], placement: str
-) -> None:
-    import fr.commands.epic_cmd as epic_cmd
-
-    monkeypatch.setattr(
-        epic_cmd, "space_for", lambda root, **kw: SimpleNamespace(placement=placement)
-    )
-    result = _invoke(*verb)
-    assert result.exit_code == 2
-    assert placement in result.output
-    assert not (repo / "docs/superpowers/epics").exists()

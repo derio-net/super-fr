@@ -26,6 +26,7 @@ import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from fr.artifacts import paths
 from fr.settings import SettingsError
@@ -248,4 +249,169 @@ def commit_epic(repo_root: Path, build: Build, message: str, *, retry: bool) -> 
     )
 
 
-__all__ = ["ATTEMPTS", "Build", "EpicRootRefused", "Home", "commit_epic", "fetch", "home"]
+# --- closed (R8) -----------------------------------------------------------------
+
+CLOSED_FILE = "closed.yaml"
+"""`epics/closed.yaml`: one record `{epic: <slug>, closed: <ISO>}` per closed epic, a list
+appended to and never rewritten: "closed" under quiet and stealth (R8)."""
+
+
+def parse_closed(text: str, where: str) -> dict[str, str]:
+    """Slug -> when it closed, from a `closed.yaml` *text* read at *where*. `EpicError`
+    naming *where* when it does not parse: unreadable is never "nothing closed"."""
+    import yaml
+
+    from fr.epic.model import EpicError
+
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        raise EpicError(f"{where} does not parse ({e}): fix it on the placement branch") from e
+    if data is None:
+        return {}
+    if not isinstance(data, list):
+        raise EpicError(f"{where} is not a list of `{{epic: <slug>, closed: <ISO>}}` records")
+    out: dict[str, str] = {}
+    for item in data:
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("epic"), str)
+            or ("closed" not in item)
+        ):
+            raise EpicError(f"{where}: {item!r} is not an `{{epic: <slug>, closed: <ISO>}}` record")
+        out.setdefault(item["epic"], str(item["closed"]))
+    return out
+
+
+def closed(repo_root: Path) -> dict[str, str]:
+    """Every closed epic's slug -> when it closed: the union of `epics/closed.yaml` at the
+    placement branch's fetched ref and in the reader's epic root (R8). Empty under `repo`,
+    where a closed epic is a file below the archive. `EpicError` naming the copy that does
+    not parse, or the ref that cannot be read."""
+    from fr.artifacts.view import view_for
+    from fr.epic.model import EpicError
+
+    root = Path(repo_root)
+    if paths.outside_repo(root) is None:
+        return {}
+    view = view_for(root)
+    try:
+        at_ref = view.epic_file(CLOSED_FILE)
+    except SettingsError as e:
+        raise EpicError(f"cannot read {CLOSED_FILE}: {e}") from e
+    found = parse_closed(at_ref, f"{CLOSED_FILE} at {view.ref}") if at_ref is not None else {}
+    local = paths.epic_read_root(root) / CLOSED_FILE
+    if local.is_file():
+        for slug, when in parse_closed(local.read_text(), str(local)).items():
+            found.setdefault(slug, when)
+    return found
+
+
+def _append_closed(epic_root: Path, slug: str, when: str) -> Path:
+    path = epic_root / CLOSED_FILE
+    before = path.read_text() if path.is_file() else ""
+    if before and not before.endswith("\n"):
+        before += "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"{before}- epic: {slug}\n  closed: '{when}'\n")
+    return path
+
+
+def pending_change(repo_root: Path, path: Path) -> str | None:
+    """Why the epic root file at *path* holds a change that is not on the remote yet
+    (uncommitted, or in a local commit), or None. What `close` refuses (R8)."""
+    h = home(repo_root)
+    try:
+        rel = Path(path).resolve().relative_to(h.worktree.resolve()).as_posix()
+    except ValueError:
+        return None  # read from a snapshot of the ref: on the remote by construction
+    dirty = _git(h.worktree, "status", "--porcelain", "--", rel)
+    if dirty.stdout.strip():
+        return f"{rel} has uncommitted changes in {h.worktree}: save or discard them first"
+    ahead = _git(h.worktree, "log", "--format=%h", f"{h.tracking}..HEAD", "--", rel)
+    if ahead.stdout.strip():
+        return (
+            f"{rel} has a change in a local commit that is not on the remote "
+            f"({ahead.stdout.split()[0]}): push it (`fr push`) first"
+        )
+    return None
+
+
+# --- the verbs' builders (R4, R8) ------------------------------------------------
+
+
+def create(repo_root: Path, slug: str, title: str) -> tuple[Path, Path]:
+    """Write the empty epic *slug* and its journal header into the epic root in one pushed
+    commit (R4); `(epic, journal)`. The slug is checked against the fetched tip: a live or
+    archived epic, an epic journal, or a closed record refuses (`EpicError`)."""
+    from fr.artifacts.registry import artifact_kind
+    from fr.epic.check import epic_files
+    from fr.epic.create import new_epic_text
+    from fr.epic.model import EpicError
+    from fr.journal.model import journal_header
+
+    written: list[Path] = []
+
+    def build(epic_root: Path) -> list[Path]:
+        if epic_files(repo_root, slug):
+            raise EpicError(f"epic {slug!r} already exists (live or archived)")
+        if slug in closed(repo_root):
+            raise EpicError(f"epic {slug!r} is closed ({CLOSED_FILE}): choose another slug")
+        epic = paths.below(epic_root, "epic") / f"{slug}.md"
+        journal = paths.below(epic_root, "journal-epics") / f"{slug}.md"
+        taken = paths.below(epic_root, "journal-archived-epics") / f"{slug}.md"
+        for path in (journal, taken):
+            if path.exists():
+                raise EpicError(
+                    f"a journal for epic {slug!r} already exists at {path}: "
+                    "restore its epic file, or choose another slug"
+                )
+        for path, text in (
+            (epic, new_epic_text(title, artifact_kind("epic").current_version)),
+            (journal, journal_header(slug)),
+        ):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text)
+        written[:] = [epic, journal]
+        return written
+
+    commit_epic(repo_root, build, f"chore(epic): create {slug}", retry=True)
+    return written[0], written[1]
+
+
+def close(repo_root: Path, slug: str, issues: Any) -> str:
+    """Append `{epic: <slug>, closed: <now>}` to `epics/closed.yaml` in one pushed commit
+    (R8), re-running `close_plan`'s checks on the tip each attempt; when it closed.
+    `EpicError` naming every refusal."""
+    from datetime import UTC, datetime
+
+    from fr.epic.close import close_plan
+    from fr.epic.model import EpicError
+
+    when = datetime.now(UTC).replace(microsecond=0).isoformat()
+
+    def build(epic_root: Path) -> list[Path]:
+        plan = close_plan(repo_root, slug, issues)
+        if plan.refusals:
+            raise EpicError(f"cannot close {slug}:\n  " + "\n  ".join(plan.refusals))
+        return [_append_closed(epic_root, slug, when)]
+
+    commit_epic(repo_root, build, f"chore(epic): close {slug}", retry=True)
+    return when
+
+
+__all__ = [
+    "ATTEMPTS",
+    "CLOSED_FILE",
+    "Build",
+    "EpicRootRefused",
+    "Home",
+    "close",
+    "closed",
+    "commit_epic",
+    "create",
+    "fetch",
+    "home",
+    "parse_closed",
+    "pending_change",
+]

@@ -16,20 +16,13 @@ from fr.journal.model import append_journal_entry, journal_path, resolve_journal
 from typer.testing import CliRunner
 
 from tests.unit.epic_helpers import EPIC, decision
-from tests.unit.epic_root_repos import Placed, placed
+from tests.unit.epic_root_repos import Placed, placed, placement_worktree
 from tests.unit.settings_repo import git
 from tests.unit.stealth_repo import stealth_home
 
 __all__ = ["stealth_home"]
 
 KINDS = [paths.QUIET, paths.STEALTH]
-
-
-def placement_worktree(fixture: Placed) -> Path:
-    """The git worktree that holds the placement branch (the quiet `fr` worktree, or the
-    stealth tracking worktree)."""
-    space = paths.space_for(fixture.root)
-    return space.root.parent if fixture.placement == paths.STEALTH else space.root
 
 
 def seed_epic(fixture: Placed, slug: str = "demo", *, where: Path | None = None) -> Path:

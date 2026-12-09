@@ -60,7 +60,8 @@ def epic_files(root: Path, slug: str) -> list[tuple[Path, bool]]:
 
 
 def locate_epic(root: Path, slug: str) -> tuple[Path, bool]:
-    """The file epic *slug* resolves to, live then archived; `EpicError` when there is none."""
+    """The file epic *slug* resolves to, live then archived, and whether it is archived
+    (under quiet and stealth: closed); `EpicError` when there is none."""
     try:
         found = resolve_logical_at(f"epic:{slug}", root)
     except AcceptanceError as e:
@@ -68,13 +69,22 @@ def locate_epic(root: Path, slug: str) -> tuple[Path, bool]:
     if found is None:
         raise EpicError(f"no epic {slug!r}: neither a live nor an archived epic file")
     archived_dir = epic_dirs()[1]
-    return found.path, found.rel.as_posix().startswith(archived_dir)
+    if found.rel.as_posix().startswith(archived_dir):
+        return found.path, True
+    from fr.epic.root import closed
+
+    return found.path, slug in closed(root)  # a closed record is "archived" off repo (R8)
 
 
 def live_slugs(root: Path) -> list[str]:
-    """Every live epic's slug, in the epic root and in any feature root, sorted."""
+    """Every live epic's slug, in the epic root and in any feature root, sorted; a closed
+    one (`fr.epic.root.closed`) is not live."""
+    from fr.epic.root import closed
+
     live = epic_dirs()[0]
-    return sorted({p.stem for base in epic_roots(root) for p in (base / live).glob("*.md")})
+    shut = closed(root)
+    found = {p.stem for base in epic_roots(root) for p in (base / live).glob("*.md")}
+    return sorted(found - set(shut))
 
 
 def load_epic(root: Path, slug: str) -> LoadedEpic:

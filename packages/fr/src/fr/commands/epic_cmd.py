@@ -5,10 +5,12 @@ registered here: they arrive with the forge plan (the issue index, sub-issues), 
 them to this group.
 
 The group writes a registered artifact kind, so it is NOT in
-`fr.artifacts.trigger.READ_ONLY_COMMANDS`: the migration gate runs before it. It serves the
-`repo` placement only; every verb calls `_repo_placement_only` first. The engine is `fr.epic`,
-which imports no `typer` and no `fr.commands`; the forge enters through its `IssueStates`
-port, adapted here from the forge client.
+`fr.artifacts.trigger.READ_ONLY_COMMANDS`: the migration gate runs before it. Under the
+quiet and stealth placements every epic lives in the shared epic root on the placement
+branch, written through `fr.epic.root` (spec 2026-12-09-epics-off-repo); under `repo` it is a
+file on the branch. The engine is `fr.epic`, which imports no `typer` and no
+`fr.commands`; the forge enters through its `IssueStates` port, adapted here from the
+forge client.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from typing import TYPE_CHECKING, Annotated, NoReturn
 import typer
 
 from fr._hosts import origin_slug
-from fr.artifacts.paths import space_for
+from fr.artifacts.paths import EPIC_ROOT_DIR, outside_repo
 from fr.commands.common import resolve_repo_root
 from fr.epic.check import check_epic, check_spec_links
 from fr.epic.close import apply_close, close_plan
@@ -29,6 +31,7 @@ from fr.epic.model import EpicError
 from fr.epic.ready import IssueStates, OfflineIssues, State
 from fr.epic.status import NO_STATE, status
 from fr.git import default_branch_answer
+from fr.settings import SettingsError
 
 if TYPE_CHECKING:
     from fr.ghclient import GhClient
@@ -53,17 +56,6 @@ def _make_gh_client() -> GhClient:
 def _die(message: str) -> NoReturn:
     typer.echo(f"fr epic: {message}", err=True)
     raise typer.Exit(2)
-
-
-def _repo_placement_only(root: Path) -> None:
-    """R1: an epic is edited by many branches over its life, so it has no feature root to
-    live in under quiet or stealth. Every verb refuses there, naming the placement."""
-    placement = space_for(root, create=False).placement
-    if placement != "repo":
-        _die(
-            f"this feature serves the repo placement only, and this workspace is {placement}: "
-            "epics are not available here yet"
-        )
 
 
 class _ForgeIssues:
@@ -107,12 +99,12 @@ def create_cmd(
 ) -> None:
     """Write an empty epic file and its journal."""
     root = resolve_repo_root()
-    _repo_placement_only(root)
     try:
         epic, journal = create_epic(root, slug, title)
-    except EpicError as e:
+    except (EpicError, SettingsError) as e:
         _die(str(e))
-    typer.echo(f"fr epic: wrote {epic.relative_to(root)} and {journal.relative_to(root)}")
+    shown = [p.relative_to(root) if p.is_relative_to(root) else p for p in (epic, journal)]
+    typer.echo(f"fr epic: wrote {shown[0]} and {shown[1]}")
 
 
 @epic_app.command("check")
@@ -128,7 +120,6 @@ def check_cmd(
 ) -> None:
     """Fail (exit 1) when an epic has a problem."""
     root = resolve_repo_root()
-    _repo_placement_only(root)
     if ready is not None and slug is None:
         _die("--ready names a sub-feature of one epic: give the epic's slug")
     try:
@@ -143,7 +134,7 @@ def check_cmd(
             ):
                 found.append(f"{name}: {problem.code}: {problem.message}")
         found += [f"specs: {p.code}: {p.message}" for p in check_spec_links(root)]
-    except EpicError as e:
+    except (EpicError, SettingsError) as e:
         _die(str(e))
     if found:
         typer.echo("\n".join(found))
@@ -163,17 +154,20 @@ def status_cmd(
 ) -> None:
     """Print each sub-feature's issue, spec, plan and run."""
     root = resolve_repo_root()
-    _repo_placement_only(root)
     try:
         rows = status(root, slug, _issues(root, offline))
-    except EpicError as e:
+        shut = _closed(root).get(slug)
+    except (EpicError, SettingsError) as e:
         _die(str(e))
+    if shut is not None:
+        typer.echo(f"fr epic status: {slug} is closed ({shut})")
+    done = "(closed out)" if outside_repo(root) is not None else "(archived)"
     table = [("ID", "Slug", "Issue", "Spec", "Plan", "Run")] + [
         (
             r.id,
             r.slug,
             r.issue,
-            (f"{r.spec} (archived)" if r.archived else r.spec) or NO_STATE,
+            (f"{r.spec} {done}" if r.archived else r.spec) or NO_STATE,
             r.plan or NO_STATE,
             r.run or NO_STATE,
         )
@@ -182,6 +176,12 @@ def status_cmd(
     widths = [max(len(row[i]) for row in table) for i in range(6)]
     for row in table:
         typer.echo("  ".join(cell.ljust(w) for cell, w in zip(row, widths, strict=True)).rstrip())
+
+
+def _closed(root: Path) -> dict[str, str]:
+    from fr.epic.root import closed
+
+    return closed(root)
 
 
 def _git(root: Path, *args: str) -> str | None:
@@ -211,13 +211,15 @@ def close_cmd(
 ) -> None:
     """Move a delivered epic and its journal to the archive."""
     root = resolve_repo_root()
-    _repo_placement_only(root)
     try:
         plan = close_plan(root, slug, _issues(root, offline))
-    except EpicError as e:
+    except (EpicError, SettingsError) as e:
         _die(str(e))
     if plan.refusals:
         _die(f"cannot close {slug}:\n  " + "\n  ".join(plan.refusals))
+    if outside_repo(root) is not None:
+        _close_off_repo(root, slug, yes, offline)
+        return
     for move in plan.moves:
         typer.echo(f"would move {move.src.relative_to(root)} -> {move.dst.relative_to(root)}")
     if not yes:
@@ -252,10 +254,29 @@ def close_cmd(
 
     try:
         apply_close(plan, mover)
-    except EpicError as e:
+    except (EpicError, SettingsError) as e:
         _die(str(e))
     touched = [path for pair in moved for path in pair]
     failed = _git(root, "commit", "-q", "-m", f"chore(epic): close {slug}", "--", *touched)
     if failed is not None:
         undo(f"git commit failed: {failed}")
     typer.echo(f"fr epic close: archived {slug} in one commit")
+
+
+def _close_off_repo(root: Path, slug: str, yes: bool, offline: bool) -> None:
+    """Under quiet and stealth closing records `{epic: <slug>, closed: <ISO>}` in the epic
+    root's `closed.yaml` through R3 and moves no file (spec 2026-12-09-epics-off-repo R8). It
+    asks nothing of the product's default branch: the record lives on the placement branch."""
+    from fr.epic.root import CLOSED_FILE
+    from fr.epic.root import close as close_record
+
+    where = f"{EPIC_ROOT_DIR}/{CLOSED_FILE}"
+    if not yes:
+        typer.echo(f"would record {slug} closed in {where}")
+        typer.echo("fr epic close: a preview; run again with --yes to record and push it")
+        return
+    try:
+        when = close_record(root, slug, _issues(root, offline))
+    except (EpicError, SettingsError) as e:
+        _die(str(e))
+    typer.echo(f"fr epic close: recorded {slug} closed ({when}) in {where}")

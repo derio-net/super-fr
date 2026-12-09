@@ -54,13 +54,18 @@ def create_epic(root: Path, slug: str, title: str | None) -> tuple[Path, Path]:
 
     `EpicError` for a bad slug, a title that is not one line, a slug already taken (live
     or archived), and a journal that already exists for the slug: its entries are a record
-    this verb never replaces."""
+    this verb never replaces. Under quiet and stealth the two files go to the epic root in
+    one pushed commit (`fr.epic.root.create`), the slug checked against the fetched tip."""
     from fr.artifacts.registry import artifact_kind
 
     check_slug(slug)
     title = (title or slug.replace("-", " ").capitalize()).strip()
     if not title or any(ch in title for ch in "\r\n"):
         raise EpicError("an epic's title is one line of text")
+    if paths.outside_repo(root) is not None:  # the shared epic root (2026-12-09 R4)
+        from fr.epic.root import create
+
+        return create(root, slug, title)
     if epic_files(root, slug):
         raise EpicError(f"epic {slug!r} already exists (live or archived)")
     journal = journal_path(root, "epic", slug)
