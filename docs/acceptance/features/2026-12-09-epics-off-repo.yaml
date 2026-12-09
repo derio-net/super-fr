@@ -85,3 +85,12 @@ rows:
     status: not-implemented
     notes: ''
     verify: none
+amendments:
+  - row: move-one-done-state
+    op: reword
+    base: 0
+    acceptance: 'Moving a repo to quiet or stealth leaves one representation of done,
+      a closeout record: every archived feature and epic sits at its live path, every
+      epic in the epic root, and the closed-out history stays frozen, never validated
+      or migrated.'
+    why: the move is one-way (D24, s4); R13 makes the moved archive frozen history (s2)
