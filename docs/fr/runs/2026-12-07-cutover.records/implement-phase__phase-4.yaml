@@ -18,7 +18,7 @@ journal:
     phase: 4
   - kind: discovery
     id: p4-level-ref-bare-repo
-    title: The plan's level ref spelling derio-net/super-fr: is refused by split_ref
+    title: "The plan's level ref spelling derio-net/super-fr: is refused by split_ref"
     body: "A level ref's repo part may hold no slash, so the rows were set with super-fr:<test file>#<test>, the spelling the fragment already uses."
     phase: 4
   - kind: discovery
