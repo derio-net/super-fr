@@ -155,8 +155,11 @@ def init_quiet(root: Path) -> str:
             with transition.moving():  # a mover on both sides of S1's gate (R3)
                 return _create_from_old_switch(root)
         if probe.returncode == 0 and _origin_has_only_new_switch(probe.stdout):
+            from fr.config import transition
             from fr.placement.quiet import finish_refusal, half_written
 
+            if not transition.keeps_old_copy():
+                return _finish_memory_branch(root)
             plan = half_written(root)
             if plan is not None:
                 raise finish_refusal("fr settings init --quiet", plan)
@@ -185,8 +188,6 @@ def init_quiet(root: Path) -> str:
     if probe.returncode != 2:
         raise unreachable(probe.stderr.strip() or "git ls-remote failed", None)
     # fr's own subject goes through the commit templates (R14), like every fr commit.
-    from fr.config import transition
-
     message = fr_message(root, "chore(fr): switch this repo to the quiet placement")
     write_settings(quiet_config_space(root), render_init("quiet"), message=message)
     commit = git_answer(root, "rev-parse", "--short=12", CONFIG_REF).stdout.strip()
@@ -197,6 +198,22 @@ def init_quiet(root: Path) -> str:
         f"{QUIET_LIMITATION}\n"
         f"The policy keys are read from `{CONFIG_BRANCH}`: protect it as you protect the "
         "default branch."
+    )
+
+
+def _finish_memory_branch(root: Path) -> str:
+    """Past S1's gate, origin has `fr-config` but no `fr` (its push was refused after the
+    switch landed, review d-r3): push the `fr` branch, which every quiet command needs, and
+    touch nothing else. Before the gate this state is a half-written switch, which
+    `fr settings sync` finishes instead."""
+    from fr.git_policy.templates import fr_message
+    from fr.placement.quiet import CONFIG_BRANCH, QUIET_BRANCH, ensure_memory_branch
+
+    message = fr_message(root, "chore(fr): add the fr branch of this quiet repo", of_run=False)
+    ensure_memory_branch(root, message)
+    return (
+        f"origin already has `{CONFIG_BRANCH}`; pushed the missing `{QUIET_BRANCH}` branch: "
+        "this repo's quiet switch is complete."
     )
 
 

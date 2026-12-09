@@ -39,8 +39,9 @@ git init -q -b main "$seed" && echo tracking > "$seed/README.md" \
 
 run_fr out settings init --stealth "$track@main"
 require_exit 0 "$out"
-git --git-dir="$track" show main:local--origin/settings.yaml | grep -qx 'placement: stealth' \
-  || fail "the tracking branch lacks local--origin/settings.yaml saying placement: stealth"
+git --git-dir="$track" show main-config:local--origin/.fr/settings.yaml \
+  | grep -qx 'placement: stealth' \
+  || fail "main-config lacks local--origin/.fr/settings.yaml saying placement: stealth"
 git --git-dir="$track" show main-config:local--origin/.fr/settings.yaml | grep -qx 'placement: stealth' \
   || fail "the configuration branch lacks local--origin/.fr/settings.yaml saying placement: stealth"
 # squash-unpushed (review pr1431-r4): the squashed commit's BODY must name nothing of fr.

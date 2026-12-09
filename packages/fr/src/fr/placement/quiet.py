@@ -1434,9 +1434,9 @@ def write_switch(
 
     The legacy copy is kept only before fr 9.2: past the end of S1's transition
     (`fr.config.transition.keeps_old_copy`) only `fr-config` is written, and the old file
-    is never rewritten or deleted (spec 2026-11-28-s1-followups R4); creating the switch
-    there still creates an empty `fr` branch when origin has none (`ensure_memory_branch`),
-    which the old copy used to create."""
+    is never rewritten or deleted (spec 2026-11-28-s1-followups R4); every write there
+    still makes sure origin has the `fr` branch (`ensure_memory_branch`), which the old
+    copy used to create."""
     root = Path(root)
     net = network or _default_network(root)
     _fetch_both(root, net, None)
@@ -1445,6 +1445,9 @@ def write_switch(
     new, _ = switch_texts(root)
     if exists and (new is None or new[1] != text):
         from fr.config.change import open_change
+
+        if not transition.keeps_old_copy():  # review d-r3: a switch whose `fr` never landed
+            ensure_memory_branch(root, message, network=net, push=push)
 
         _check_config_refs(root)
         url = open_change(
@@ -1476,7 +1479,7 @@ def write_switch(
         )  # fmt: skip
     if transition.keeps_old_copy():
         write_legacy(root, text, message, network=net, push=push)
-    elif not exists:
+    else:
         ensure_memory_branch(root, message, network=net, push=push)
     _CACHE.clear()
     return None
@@ -1661,7 +1664,14 @@ def ensure_memory_branch(
     effect. Past the gate fr never writes that copy (spec 2026-11-28-s1-followups R4), but
     every quiet command still starts by creating the `fr` worktree from `origin/fr`
     (`ensure_worktree`), so a switch made without the branch left a repo that could run
-    nothing. The branch is created holding no file: there is no old copy to carry."""
+    nothing. The branch holds only the placement README (epics-off-repo R15), never the
+    old copy.
+
+    Another clone may have pushed `fr` after this one last fetched: origin then refuses the
+    push as not a fast-forward, and a refetch that finds origin's `fr` is success (the
+    created root is already deleted by `_publish`)."""
+    from fr.placement.readme import README_TEXT
+
     root = Path(root)
     net = network or _default_network(root)
     common = paths._common_dir(root)
@@ -1669,9 +1679,14 @@ def ensure_memory_branch(
     local = _git(root, "rev-parse", "--verify", "--quiet", f"{QUIET_REF}^{{commit}}")
     if remote is not None or local.returncode == 0:
         return
-    created = _orphan_commit(root, {}, message)
+    created = _orphan_commit(root, {paths.README_FILE: README_TEXT}, message)
     _git(root, "update-ref", QUIET_REF, created, "0" * 40)
-    _publish(root, QUIET_BRANCH, paths.MEMORY_REF, None, created, "an empty branch", net, push)
+    try:
+        _publish(root, QUIET_BRANCH, paths.MEMORY_REF, None, created, "a new branch", net, push)
+    except _NotFastForwardError:
+        fetched = net(["git", "fetch", "--quiet", "--no-tags", "origin", FETCH_REFSPEC])
+        if fetched.returncode != 0 or common is None or _ref_sha(common, paths.MEMORY_REF) is None:
+            raise
 
 
 def create_config_branch(
