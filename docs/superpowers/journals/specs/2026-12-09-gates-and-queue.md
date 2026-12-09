@@ -20,3 +20,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### phase-split-2026-12-07-gates-and-queue-p5 · decision · ask: R34, R34a and R34b, durable state, one lease, convergence
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p6 created=2026-12-09T10:04:56+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p6 · decision · ask: R35b, R35d, R36a and R36b, trains, the waiting list and environments
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
