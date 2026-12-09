@@ -120,3 +120,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d24 · decision · repo -> quiet is one-way; moving back to repo is not supported
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-quiet-one-way, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d25 created=2026-12-09T09:19:21+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-config-app-org-secret -->
+### d25 · decision · the configuration app's key is an org secret
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-config-app-org-secret, when the spec was split into this epic.
