@@ -39,3 +39,6 @@ Operator decision (2026-12-09): flip, not add a job (no extra compute). ci.yml's
 
 <!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-09T20:25:07+00:00 state=open review_scope=in -->
 ### d-r3 · finding [open] (reviewer: in scope) · ensure_memory_branch runs only when the switch is created: a refused fr push after fr-config landed leaves an unrecoverable quiet repo past the gate (init refuses, half_written is None, sync exits 2)
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-09T20:25:13+00:00 state=open review_scope=in -->
+### d-r4 · finding [open] (reviewer: in scope) · s1-ended.yml and test_s1_ended_workflow.py still say CI runs the open side only; the nightly now duplicates CI and no job runs unmarked tests on the open side
