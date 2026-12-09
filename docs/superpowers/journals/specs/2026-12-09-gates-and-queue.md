@@ -55,3 +55,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### tier-2026-12-07-gates-and-queue-p6 · decision · a new state machine for the only writer of main
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-07-gates-and-queue-p7 created=2026-12-09T10:05:13+00:00 -->
+### tier-2026-12-07-gates-and-queue-p7 · decision · the release path: what is tagged and installed, with its recovery rules
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
