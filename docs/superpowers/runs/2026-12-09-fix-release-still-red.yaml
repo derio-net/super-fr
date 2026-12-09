@@ -3,11 +3,13 @@ run: 2026-12-09-fix-release-still-red
 workflow: fr-debugging@1
 branch: fix/release-still-red
 started: '2026-12-09T21:43:31+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-09T21:43:43+00:00'
+    state: done
+    at: '2026-12-09T21:46:04+00:00'
+    emitted:
+      debug: docs/superpowers/journals/debug/2026-12-09-release-still-red.md
     units:
       step/debug:
         attempts:
@@ -15,6 +17,8 @@ steps:
           harness: claude-code
           model: claude-sonnet-5-5
           session: 8563496d-e3db-4b98-90b7-dd9463c21d0d
+          returned: '2026-12-09T21:46:04+00:00'
+          outcome: done
   review:
     state: pending
   deliver:

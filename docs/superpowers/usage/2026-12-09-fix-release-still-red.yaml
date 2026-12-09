@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-09-fix-release-still-red
+captures:
+- host: h-dfefa5ed
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-09T21:46:04+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 8563496d-e3db-4b98-90b7-dd9463c21d0d
+    role: main
+    models:
+      claude-sonnet-5-5:
+        input: 52
+        cache_write: 147164
+        cache_read: 3036593
+        output: 12055
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 2
+      other:
+        usd: null
+        turns: 14
+      paperwork:
+        usd: null
+        turns: 9
+    steps:
+      (outside run):
+        usd: null
+        turns: 12
+        input: 30
+        cache_write: 116204
+        cache_read: 1389520
+        output: 4274
+      debug:
+        usd: null
+        turns: 11
+        input: 22
+        cache_write: 30960
+        cache_read: 1647073
+        output: 7781
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 12
+          input: 30
+          cache_write: 116204
+          cache_read: 1389520
+          output: 4274
+        debug:
+          usd: null
+          turns: 11
+          input: 22
+          cache_write: 30960
+          cache_read: 1647073
+          output: 7781
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 10
+          input: 20
+          cache_write: 30382
+          cache_read: 1511624
+          output: 7416
