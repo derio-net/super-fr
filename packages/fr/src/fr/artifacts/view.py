@@ -290,6 +290,21 @@ class ArtifactView:
         with self._reading():
             return _cat(self.repo, sha, [rel]).get(rel)
 
+    def epic_file(self, name: str, *, commit: str | None = None) -> str | None:
+        """The file *name* directly in the epic root at the ref (`epics/closed.yaml`, spec
+        2026-12-09-epics-off-repo R8), or None when it is absent or the placement is
+        `repo`, which has no epic root of its own."""
+        if not self.prefix:
+            return None
+        if not name.strip(".") or unsafe_path(name) or "/" in name:
+            raise self._refusal(f"{name!r} is not a file of the epic root")
+        parent = self.prefix.rpartition("/")[0]
+        top = f"{parent}/{paths.EPIC_ROOT_DIR}" if parent else paths.EPIC_ROOT_DIR
+        rel = f"{top}/{name}"
+        sha = self._commit(commit)
+        with self._reading():
+            return _cat(self.repo, sha, [rel]).get(rel)
+
     def _default_branch(self) -> str | None:
         ref = self.ref or ""
         return ref.removeprefix("refs/remotes/").split("/", 1)[1] if "/" in ref else None

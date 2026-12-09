@@ -163,6 +163,16 @@ def feature_roots_of(repo_root: Path) -> tuple[Path, ...]:
     return tuple(paths.feature_roots(paths.read_space(Path(repo_root))))
 
 
+def epic_roots(repo_root: Path, roots: Sequence[Path] | None = None) -> list[Path]:
+    """Where an epic is looked for, in order (spec 2026-12-09-epics-off-repo R7): the epic
+    root (`paths.epic_read_root`), then each feature root (*roots*, default
+    `feature_roots_of`), which stay in the search for a repo whose epics have not moved yet.
+    Under `repo` the epic root is the toplevel, the one feature root."""
+    first = paths.epic_read_root(Path(repo_root))
+    rest = feature_roots_of(repo_root) if roots is None else roots
+    return [first, *(r for r in rest if r != first)]
+
+
 _EPIC_ANCHOR_RE = re.compile(r"^[DS][1-9]\d*$")
 
 
@@ -188,7 +198,10 @@ def _resolve(
         logical = parse_logical(ref)
     except AcceptanceError as e:
         return None, str(e)
-    for feature_root in feature_roots_of(repo_root) if roots is None else roots:
+    searched = list(feature_roots_of(repo_root) if roots is None else roots)
+    if logical.kind == "epic":
+        searched = epic_roots(repo_root, searched)
+    for feature_root in searched:
         for rel in candidates(logical):
             target = feature_root / rel
             if target.is_dir() if logical.kind == "plan" else target.is_file():

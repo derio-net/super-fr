@@ -35,7 +35,7 @@ import re
 import shutil
 import subprocess
 import tempfile
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -130,6 +130,10 @@ class RecordTarget:
     """The reviewer grammars this verb record may journal a finding under (review
     p1-r2): those of the branch's running review units, `()` when none runs, `None`
     when the branch has no run and there is nothing to judge."""
+    checks: Callable[[], str | None] | None = None
+    """The verb's own checks, re-run on the tip each attempt builds on when the record
+    goes to the shared epic root (spec 2026-12-09-epics-off-repo R5): a refusal they
+    return is the record's refusal, and nothing is written."""
 
 
 @dataclass
@@ -1700,6 +1704,9 @@ def apply_record(
             review_who="this run's running unit",
         )
 
+    if run_id is None and _in_epic_root(repo_root, ctx):
+        return _apply_epic(repo_root, ctx, record, target)
+
     overlay = _Overlay()
     counts: dict[str, int] = {}
     entries, journal_counts, journal_notices = _journal_writes(ctx, record, overlay, repo_root)
@@ -1831,6 +1838,56 @@ def apply_record(
         written=tuple(commit_paths),
         entries=tuple(entries),
         notices=notices + tuple(result.notices),
+    )
+
+
+def _in_epic_root(repo_root: Path, ctx: _Context) -> bool:
+    """Whether a verb record's journal is an epic's in the shared epic root: the epic
+    scope under quiet or stealth (spec 2026-12-09-epics-off-repo R5)."""
+    from fr.artifacts.paths import outside_repo
+
+    return ctx.scope == "epic" and outside_repo(repo_root) is not None
+
+
+def _apply_epic(
+    repo_root: Path, ctx: _Context, record: StepRecord, target: RecordTarget
+) -> ApplyOutcome:
+    """A verb record for an epic's journal under quiet or stealth, written through
+    `fr.epic.root.commit_epic`: each attempt runs the verb's checks and builds the
+    journal append (the validation and rendering `_journal_writes` gives every journal
+    item) on the fetched tip, and lands it in one pushed commit (R3, R5)."""
+    from fr.epic.root import commit_epic
+
+    if record.acceptance or record.ticks or record.refactor:
+        raise RecordRefusedError("an epic's journal record holds journal entries only")
+    ctx.journal_file = None  # the epic root's journal: no archive path off repo (R8)
+    got: dict[str, Any] = {}
+
+    def build(_epic_root: Path) -> list[Path]:
+        problem = target.checks() if target.checks is not None else None
+        if problem is not None:
+            raise RecordRefusedError(problem)
+        overlay = _Overlay()
+        entries, counts, notices = _journal_writes(ctx, record, overlay, repo_root)
+        overlay.write()
+        written = [p for p, text in overlay.writes.items() if text is not None]
+        got.update(entries=entries, counts=counts, notices=notices, written=written)
+        return written
+
+    from fr.settings import SettingsError
+
+    try:
+        sha = commit_epic(repo_root, build, target.message or "chore(fr): record", retry=True)
+    except SettingsError as e:
+        raise RecordRefusedError(str(e)) from e
+    return ApplyOutcome(
+        line="",
+        counts=got.get("counts", {}),
+        sha=sha[:7] if sha else None,
+        committed=sha is not None,
+        written=tuple(got.get("written", ())),
+        entries=tuple(got.get("entries", ())),
+        notices=tuple(got.get("notices", ())),
     )
 
 

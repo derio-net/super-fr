@@ -139,10 +139,11 @@ def native_herdr_cache(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
 def _fresh_checkout_caches() -> None:
     """`product_checkout_for` keeps the checkouts it named and `parse` the plans it said
     had none, per process (gh#1438); a test must never meet a previous test's answer."""
-    from fr.artifacts.paths import clear_checkout_cache
+    from fr.artifacts.paths import clear_checkout_cache, clear_closed_out_cache
     from fr.parser import clear_checkout_notices
 
     clear_checkout_cache()
+    clear_closed_out_cache()
     clear_checkout_notices()
 
 

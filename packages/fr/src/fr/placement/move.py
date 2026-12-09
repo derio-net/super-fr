@@ -49,6 +49,7 @@ from typing import TYPE_CHECKING, Any, Final
 import yaml
 
 from fr.artifacts import paths
+from fr.placement import move_paths
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:
@@ -430,13 +431,27 @@ def _spec_slug(name: str) -> str:
     return spec_slug_of(Path(name))
 
 
+EPIC_ROOT: Final = "<epic root>"
+"""`_owner`'s answer for an epic or an epic journal, live or archived: the shared epic
+root (spec 2026-12-09-epics-off-repo R11), which belongs to no feature. Not a branch name
+(`git check-ref-format` refuses it), so no feature can own it."""
+
+
+def _epic_path(rel: str) -> bool:
+    return any(_under(rel, kind) is not None for kind in paths.EPIC_KINDS)
+
+
 def _owner(rel: str, plan_spec: Mapping[str, str], run_branch: Mapping[str, str]) -> str:
-    """The branch that owns *rel*'s feature root: a run's own branch for its cursor,
-    records and usage; `moved/<spec slug>` for a spec, its plans, journals and fragment;
-    `moved/debug-<slug>` for a debug journal; `moved/repo` for anything else."""
+    """The branch that owns *rel*'s feature root: `EPIC_ROOT` for an epic and its
+    journal; a run's own branch for its cursor, records and usage; `moved/<spec slug>`
+    for a spec, its plans, journals and fragment; `moved/debug-<slug>` for a debug
+    journal; `moved/repo` for anything else."""
 
     def moved(key: str) -> str:
         return f"{MOVED}/{key}"
+
+    if _epic_path(rel):
+        return EPIC_ROOT
 
     rest = _under(rel, "acceptance-fragment")
     if rest is not None and "/" not in rest and rest.endswith(".yaml"):
@@ -481,16 +496,58 @@ def _yaml_key(data: bytes, key: str) -> str | None:
 
 @dataclass
 class Group:
-    """One feature's files (relative to its feature root, bookkeeping included) and the
-    date its fr commit carries."""
+    """One feature's files (relative to its feature root, bookkeeping included), the date
+    its fr commit carries, and, for each file the move remapped (an archived artifact
+    written at its live path, spec 2026-12-09-epics-off-repo R12), the source path it
+    came from (`sources`; a file not in it came from its own path)."""
 
     fid: str
     owner: str
     files: dict[str, tuple[str, bytes]]
     date: str | None = None
+    sources: dict[str, str] = field(default_factory=dict)
 
     def content(self) -> dict[str, bytes]:
         return {rel: data for rel, (_, data) in self.files.items() if rel not in META}
+
+    def source_paths(self) -> list[str]:
+        """Where each of the group's artifacts lives in the source: what the remove step
+        deletes."""
+        return [self.sources.get(rel, rel) for rel in self.content()]
+
+    def closed_out(self) -> bool:
+        """Whether the group's `merged.yaml` holds a `closeout: true` record (R13: a frozen
+        root, skipped by validation)."""
+        return MERGED_FILE in self.files and _closed_out_text(self.files[MERGED_FILE][1])
+
+
+def _closed_out_text(data: bytes) -> bool:
+    from fr.placement.merged import parse_cache
+
+    try:
+        records, notice = parse_cache(data.decode())
+    except UnicodeDecodeError:
+        return False
+    return notice is None and any(r.closeout for r in records)
+
+
+@dataclass
+class EpicGroup:
+    """The epic root a move writes (R11): every epic and epic journal of the source at its
+    live path, relative to the epic root, `closed.yaml` among them when an epic was
+    archived; `sources` as `Group.sources`. No `OWNER`, `BASE`, `HEADS` or `merged.yaml`:
+    the epic root belongs to no feature (R2)."""
+
+    files: dict[str, tuple[str, bytes]]
+    sources: dict[str, str] = field(default_factory=dict)
+
+    def content(self) -> dict[str, bytes]:
+        from fr.epic.root import CLOSED_FILE
+
+        return {rel: data for rel, (_, data) in self.files.items() if rel != CLOSED_FILE}
+
+    def source_paths(self) -> list[str]:
+        return [self.sources.get(rel, rel) for rel in self.content()]
 
 
 def checked_owner(root: Path, owner: str) -> str:
@@ -556,6 +613,7 @@ def _repo_groups(root: Path, ref: str) -> list[Group]:
     owned: dict[str, list[str]] = {}
     for rel in sorted(files):
         owned.setdefault(_owner(rel, plan_spec, run_branch), []).append(rel)
+    owned.pop(EPIC_ROOT, None)  # the epic root is no feature's: `_repo_epics`
     groups: list[Group] = []
     seen: dict[str, str] = {}
     for owner, rels in sorted(owned.items()):
@@ -566,6 +624,8 @@ def _repo_groups(root: Path, ref: str) -> list[Group]:
                 "rename one of the branches the runs name and retry"
             )
         seen[fid] = owner
+        body, sources = _remapped(files, rels)
+        done = move_paths.closed_out(rels)
         head = _git(root, "log", "--first-parent", "-1", "--format=%H", ref, "--", *rels)
         head_sha = head.decode().strip()
         base = _sha(root, f"{head_sha}^1") if head_sha else None
@@ -579,10 +639,51 @@ def _repo_groups(root: Path, ref: str) -> list[Group]:
             meta[paths.FEATURE_HEADS] = ("100644", f"{head_sha}\n".encode())
             if base:
                 meta[paths.FEATURE_BASE] = ("100644", f"{base}\n".encode())
-                meta[MERGED_FILE] = ("100644", record_text(head_sha, (head_sha,)).encode())
-        body = {rel: files[rel] for rel in rels}
-        groups.append(Group(fid, owner, {**body, **meta}, date))
+                text = record_text(head_sha, (head_sha,), closeout=done)
+                meta[MERGED_FILE] = ("100644", text.encode())
+        groups.append(Group(fid, owner, {**body, **meta}, date, sources))
     return groups
+
+
+def _repo_epics(root: Path, ref: str) -> EpicGroup:
+    """The epic root a move from `repo` writes (R11): every epic and epic journal at *ref*,
+    live or archived, at its live path, and `closed.yaml` with one record for each archived
+    epic, dated by the newest first-parent commit of *ref* that touched it."""
+    from fr.epic.root import CLOSED_FILE, closed_record
+
+    files = _files(root, ref, keep=lambda p: not foreign(p) and _epic_path(p))
+    body, sources = _remapped(files, sorted(files))
+    records: list[str] = []
+    for src in sorted(sources.values()):
+        rest = _under(src, "epic-archived")
+        if rest is None or "/" in rest or not rest.endswith(".md"):
+            continue
+        when = _git(root, "log", "--first-parent", "-1", "--format=%cI", ref, "--", src)
+        records.append(closed_record(_stem(rest), when.decode().strip()))
+    if records:
+        body[CLOSED_FILE] = ("100644", "".join(records).encode())
+    return EpicGroup(body, sources)
+
+
+def _remapped(
+    files: Mapping[str, tuple[str, bytes]], rels: Sequence[str]
+) -> tuple[dict[str, tuple[str, bytes]], dict[str, str]]:
+    """One feature's *rels*, each at its live path (`move_paths.live_path`, R12), and the
+    source of every remapped one; two that land on one path refuse, naming both, before
+    anything is written."""
+    body: dict[str, tuple[str, bytes]] = {}
+    sources: dict[str, str] = {}
+    for rel in rels:
+        dest = move_paths.live_path(rel)
+        if dest in body:
+            raise MoveError(
+                f"fr placement move: refused: {sources.get(dest, dest)} and {rel} both map to "
+                f"{dest} at its live path; keep one of them and retry (nothing was written)"
+            )
+        body[dest] = files[rel]
+        if dest != rel:
+            sources[dest] = rel
+    return body, sources
 
 
 def _outside_groups(ctx: Ctx, space: paths.ArtifactSpace) -> list[Group]:
@@ -597,6 +698,7 @@ def _outside_groups(ctx: Ctx, space: paths.ArtifactSpace) -> list[Group]:
             "`fr placement migrate-branch` (R28)"
         )
     _refuse_ledgers(space, view.features, ctx.to)
+    _refuse_epic_root(ctx, space)
     groups: list[Group] = []
     for feature in view.features:
         commit, why = frozen_commit(feature, space.placement, ctx.root)
@@ -643,6 +745,26 @@ def _refuse_ledgers(space: paths.ArtifactSpace, features: Iterable[Any], to: str
         )
 
 
+def _refuse_epic_root(ctx: Ctx, space: paths.ArtifactSpace) -> None:
+    """Refuse a move out of quiet while the `fr` branch holds an epic root (review p2-r1).
+    A move out of quiet copies feature roots only, so the epics, their journals and
+    `closed.yaml` would be left behind on `fr` and read by no placement; as with a ledger,
+    they are neither carried nor dropped."""
+    root = ctx.root
+    prefix = f"{paths.EPIC_ROOT_DIR}/"
+    held: set[str] = set()
+    for ref in (paths.MEMORY_REF, _FR_REF):
+        if _sha(root, ref) is not None:
+            held |= set(_tree(root, ref, prefix))
+    if held:
+        raise MoveError(
+            f"fr placement move: refused: {space.placement}'s fr branch holds an epic root "
+            f"({prefix}: {len(held)} file(s), the epics, their journals and their closed "
+            f"records); a move out of {space.placement} copies feature roots only and does "
+            f"not carry it, so the {ctx.to} placement would drop it (nothing was written)"
+        )
+
+
 # --- the move's context and state ---------------------------------------------------------
 
 
@@ -663,6 +785,7 @@ class Ctx:
     tracking: Any = None  # StealthRef
     run: str | None = None
     _groups: list[Group] | None = field(default=None, repr=False)
+    _epics: EpicGroup | None = field(default=None, repr=False)
     gate: RemoteWriteGate | None = field(default=None, repr=False)
     """The remote-write gate, built once per `move()` invocation (R3)."""
 
@@ -682,6 +805,16 @@ class Ctx:
         if self._groups is None:
             self._groups = self._read_groups()
         return self._groups
+
+    def epics(self) -> EpicGroup | None:
+        """The epic root this move writes: a move out of `repo` carries the repo's epics
+        (R11); None for any other move, which has no epic root to write."""
+        if self.run is not None or self.source != paths.REPO:
+            return None
+        if self._epics is None:
+            self.groups()  # pins `source_sha`
+            self._epics = _repo_epics(self.root, self.state["source_sha"])
+        return self._epics
 
     def _read_groups(self) -> list[Group]:
         if self.run is not None:
@@ -713,6 +846,14 @@ class Ctx:
                         f"{g.fid}; the repo layout holds one file there"
                     )
                 out[rel], owner[rel] = data, g.fid
+        epics = self.epics()
+        for rel, data in (epics.content() if epics is not None else {}).items():
+            if rel in out and out[rel] != data:
+                raise MoveError(
+                    f"fr placement move: {rel} differs between feature {owner[rel]} and the "
+                    "epic root; the repo layout holds one file there"
+                )
+            out[rel], owner[rel] = data, "the epic root"
         return out
 
     # The source's digest (review p7-r1): taken at copy, compared at verify and at switch,
@@ -840,19 +981,51 @@ def paths_cache_reset() -> None:
 # --- copy ---------------------------------------------------------------------------------
 
 
-def _commit_feature(root: Path, parent: str | None, prefix: str, group: Group, message: str) -> str:
-    """*parent* with `<prefix>/` holding exactly *group*'s files, as one commit (or
-    *parent* itself when it already does: the copy is idempotent by content)."""
+def _commit_files(
+    root: Path,
+    parent: str | None,
+    prefix: str,
+    files: Mapping[str, tuple[str, bytes]],
+    message: str,
+    date: str | None,
+    extra: Mapping[str, tuple[str, bytes]] | None = None,
+) -> str:
+    """*parent* with `<prefix>/` holding exactly *files* (keyed below it) and each path of
+    *extra* (a path of the branch's tree, such as the top-level README) set to its
+    content, as one commit; *parent* itself when it already is (the copy is idempotent by
+    content). The ONE tree writer for `features/<id>/`, `epics/` and the README."""
     have = _tree(root, parent, f"{prefix}/") if parent else {}
     fake = Path("/") / prefix
-    for rel in group.files:
+    for rel in files:
         inside(fake, rel)
-    want = {f"{prefix}/{rel}": (mode, data) for rel, (mode, data) in group.files.items()}
-    hashed = {p: (mode, _hash(root, data)) for p, (mode, data) in want.items()}
-    if have == hashed:
+    extra = dict(extra or {})
+    for rel in extra:
+        inside(Path("/"), rel)
+    want = {f"{prefix}/{rel}": (mode, data) for rel, (mode, data) in files.items()}
+    hashed = {p: (mode, _hash(root, data)) for p, (mode, data) in {**want, **extra}.items()}
+    current = dict(have)
+    for rel in extra:
+        current.update({p: v for p, v in (_tree(root, parent, rel) if parent else {}).items()
+                        if p == rel})  # fmt: skip
+    if current == hashed:
         return parent or ""
     removals = [p for p in have if p not in want]
-    return _commit_tree(root, parent, removals, want, message, group.date)
+    return _commit_tree(root, parent, removals, {**want, **extra}, message, date)
+
+
+def _commit_feature(root: Path, parent: str | None, prefix: str, group: Group, message: str) -> str:
+    """*parent* with `<prefix>/` holding exactly *group*'s files, as one commit."""
+    return _commit_files(root, parent, prefix, group.files, message, group.date)
+
+
+def _readme() -> dict[str, tuple[str, bytes]]:
+    """The placement branch's README (R15), at the top of the placement's tree."""
+    from fr.placement.readme import README_TEXT
+
+    return {paths.README_FILE: ("100644", README_TEXT.encode())}
+
+
+EPICS_MESSAGE: Final = "chore(fr): move epics"
 
 
 def _remote_branch(root: Path, branch: str) -> str | None:
@@ -874,15 +1047,24 @@ def _copy_quiet(ctx: Ctx) -> None:
             "rename it (`git branch -m fr fr-old`) and retry"
         )
     parent = local or (_sha(root, paths.MEMORY_REF) if remote else None)
+    at = local  # what refs/heads/fr holds now: absent until the first commit creates it
     source = ctx.source
     for g in sorted(ctx.groups(), key=lambda g: (g.date or "", g.fid)):
         message = _fr_message(root, f"chore(fr): move {g.fid} from placement {source}")
         new = _commit_feature(root, parent, f"{paths.FEATURES_DIR}/{g.fid}", g, message)
         if new and new != parent:
-            _git(root, "update-ref", _FR_REF, new, parent or _ZERO)
-            parent = new
-    if parent is None:
+            _git(root, "update-ref", _FR_REF, new, at or _ZERO)
+            parent = at = new
+    epics = ctx.epics()
+    if parent is None and not (epics is not None and epics.files):
         raise MoveError("fr placement move: nothing to copy (no fr artifact found)")
+    if epics is not None:  # after every feature: the epic root and the README (R11, R15)
+        message = _fr_message(root, EPICS_MESSAGE)
+        new = _commit_files(root, parent, paths.EPIC_ROOT_DIR, epics.files, message, None,
+                            _readme())  # fmt: skip
+        if new and new != parent:
+            _git(root, "update-ref", _FR_REF, new, at or _ZERO)
+            parent = at = new
     _push_branch(root, "fr")
     wt = quiet.worktree_path(root)
     if (wt / ".git").exists():
@@ -923,45 +1105,71 @@ def _tracking(ctx: Ctx) -> tuple[Any, Path, str]:
     return ref, wt, stealth.target_dir(ctx.root)
 
 
-def _copy_stealth(ctx: Ctx) -> None:
+def _stealth_commit(
+    ctx: Ctx,
+    ref: Any,
+    wt: Path,
+    base: str,
+    prefix: str,
+    files: Mapping[str, tuple[str, bytes]],
+    message: str,
+    date: str | None,
+    extra: Mapping[str, tuple[str, bytes]] | None = None,
+) -> None:
+    """`_commit_files` for a stealth tracking worktree: `<base>/<prefix>/` holding exactly
+    *files*, each path of *extra* (below *base*) set, committed and pushed through the
+    stealth push seam (privacy guard, CAS push); nothing when it already holds them."""
     from fr.placement import stealth
 
+    full = f"{base}/{prefix}"
+    extra = dict(extra or {})
+    have = _tree(wt, "HEAD", f"{full}/")
+    want = {f"{full}/{rel}": (mode, _hash(wt, data)) for rel, (mode, data) in files.items()}
+    want_extra = {f"{base}/{rel}": (mode, _hash(wt, d)) for rel, (mode, d) in extra.items()}
+    have_extra = {p: v for q in want_extra for p, v in _tree(wt, "HEAD", q).items() if p == q}
+    if have == want and have_extra == want_extra:
+        return
+    top = wt / base
+    written: list[Path] = []
+    entries = [*((f"{prefix}/{rel}", v) for rel, v in files.items()), *extra.items()]
+    for rel, (mode, data) in entries:
+        path = inside(top, rel)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        if mode == "100755":
+            path.chmod(0o755)
+        written.append(path)
+    for stale in (p for p in have if p not in want):
+        if not stale.startswith(f"{full}/"):
+            continue  # the stale pass is limited to exactly this root
+        gone = inside(top, stale.removeprefix(f"{base}/"))
+        gone.unlink(missing_ok=True)
+        written.append(gone)
+    with _dated(date):
+        outcome = stealth.commit_and_push(
+            ref,
+            wt,
+            written,
+            message,
+            stealth.plain_commit,
+            target_remote=stealth.origin_url(ctx.root),
+            target_root=ctx.root,
+        )
+    if not (outcome.committed or outcome.unchanged):
+        raise MoveError(f"fr placement move: {outcome.reason}")
+
+
+def _copy_stealth(ctx: Ctx) -> None:
     ref, wt, target = _tracking(ctx)
     for g in sorted(ctx.groups(), key=lambda g: (g.date or "", g.fid)):
-        prefix = f"{target}/{paths.FEATURES_DIR}/{g.fid}"
-        have = _tree(wt, "HEAD", f"{prefix}/")
-        want = {f"{prefix}/{rel}": (mode, _hash(wt, data)) for rel, (mode, data) in g.files.items()}
-        if have == want:
-            continue
-        froot = wt / prefix
-        inside(wt / target / paths.FEATURES_DIR, g.fid)
-        written: list[Path] = []
-        for rel, (mode, data) in g.files.items():
-            path = inside(froot, rel)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
-            if mode == "100755":
-                path.chmod(0o755)
-            written.append(path)
-        for stale in (p for p in have if p not in want):
-            if not stale.startswith(f"{prefix}/"):
-                continue  # the stale pass is limited to exactly this feature's root
-            gone = inside(froot, stale.removeprefix(f"{prefix}/"))
-            gone.unlink(missing_ok=True)
-            written.append(gone)
         message = _fr_message(ctx.root, f"chore(fr): move {g.fid} from placement {ctx.source}")
-        with _dated(g.date):
-            outcome = stealth.commit_and_push(
-                ref,
-                wt,
-                written,
-                message,
-                stealth.plain_commit,
-                target_remote=stealth.origin_url(ctx.root),
-                target_root=ctx.root,
-            )
-        if not (outcome.committed or outcome.unchanged):
-            raise MoveError(f"fr placement move: {outcome.reason}")
+        prefix = f"{paths.FEATURES_DIR}/{g.fid}"
+        _stealth_commit(ctx, ref, wt, target, prefix, g.files, message, g.date)
+    epics = ctx.epics()
+    if epics is not None:  # after every feature: the epic root and the README (R11, R15)
+        message = _fr_message(ctx.root, EPICS_MESSAGE)
+        _stealth_commit(ctx, ref, wt, target, paths.EPIC_ROOT_DIR, epics.files, message, None,
+                        _readme())  # fmt: skip
     ctx.emit(f"copied {len(ctx.groups())} feature(s) into {ref.text} ({target}/)")
 
 
@@ -1168,28 +1376,38 @@ def _dest_roots(ctx: Ctx) -> dict[str, dict[str, bytes]] | None:
     root = ctx.root
     fids = {g.fid for g in ctx.groups()}
     if ctx.to == paths.QUIET:
-        prefix = f"{paths.FEATURES_DIR}/"
-        got = _files(root, paths.MEMORY_REF, prefix)
+        reader, ref, base = root, paths.MEMORY_REF, ""
     elif ctx.to == paths.STEALTH:
         from fr.placement import stealth
 
-        wt = stealth.worktree_path(root, ctx.tracking)
-        prefix = f"{stealth.target_dir(root)}/{paths.FEATURES_DIR}/"
-        got = _files(wt, stealth._remote_ref(ctx.tracking), prefix)
+        reader = stealth.worktree_path(root, ctx.tracking)
+        ref, base = stealth._remote_ref(ctx.tracking), f"{stealth.target_dir(root)}/"
     else:
         return None
+    prefix = f"{base}{paths.FEATURES_DIR}/"
     out: dict[str, dict[str, bytes]] = {}
-    for p, (_, data) in got.items():
+    for p, (_, data) in _files(reader, ref, prefix).items():
         fid, _, rel = p.removeprefix(prefix).partition("/")
         if fid in fids:
             out.setdefault(fid, {})[rel] = data
+    if ctx.epics() is not None:  # the epic root this move wrote (R11), keyed `EPIC_ROOT`
+        prefix = f"{base}{paths.EPIC_ROOT_DIR}/"
+        got = _files(reader, ref, prefix)
+        out[EPIC_ROOT] = {p.removeprefix(prefix): d for p, (_, d) in got.items()}
     return out
 
 
 def _dest_files(ctx: Ctx) -> dict[str, bytes]:
+    from fr.epic.root import CLOSED_FILE
+
     roots = _dest_roots(ctx)
     if roots is not None:
-        return {rel: d for files in roots.values() for rel, d in files.items() if rel not in META}
+        return {
+            rel: d
+            for key, files in roots.items()
+            for rel, d in files.items()
+            if rel not in (META if key != EPIC_ROOT else {CLOSED_FILE})
+        }
     head = ctx.state.get("copy_sha") or "HEAD"
     return {
         p: d
@@ -1208,7 +1426,13 @@ def _space_validation(roots: Mapping[str, Mapping[str, bytes]]) -> tuple[int, li
     checked, issues = 0, []
     with tempfile.TemporaryDirectory() as tmp:
         for fid, files in sorted(roots.items()):
-            top = inside(Path(tmp) / paths.FEATURES_DIR, fid)
+            if MERGED_FILE in files and _closed_out_text(files[MERGED_FILE]):
+                continue  # frozen history (R13), as `fr validate artifacts` skips it
+            top = (
+                inside(Path(tmp), paths.EPIC_ROOT_DIR)
+                if fid == EPIC_ROOT
+                else inside(Path(tmp) / paths.FEATURES_DIR, fid)
+            )
             for rel, data in files.items():
                 path = inside(top, rel)
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -1231,9 +1455,17 @@ def _validate_destination(ctx: Ctx, source: Mapping[str, bytes]) -> list[str]:
     """Why the destination, AS LAID OUT, fails validation where the source does not
     (review p7-r4): its feature roots with their synthesised bookkeeping under quiet and
     stealth, the copy branch's tree under repo."""
+    roots = _dest_roots(ctx)
+    if roots is not None:
+        # A closed-out root is frozen history (R13): neither side validates it.
+        frozen = {g.fid for g in ctx.groups() if g.closed_out()}
+        source = {
+            rel: d for g in ctx.groups() if g.fid not in frozen for rel, d in g.content().items()
+        }
+        epics = ctx.epics()
+        source.update(epics.content() if epics is not None else {})
     want_checked, want = _validation(source)
     problems: list[str] = []
-    roots = _dest_roots(ctx)
     if roots is None:
         head = ctx.state.get("copy_sha") or "HEAD"
         laid = {
@@ -1249,11 +1481,27 @@ def _validate_destination(ctx: Ctx, source: Mapping[str, bytes]) -> list[str]:
             for name in sorted(META & (set(have) | set(g.files))):
                 if have.get(name) != (g.files[name][1] if name in g.files else None):
                     problems.append(f"{g.fid}/{name} differs from the bookkeeping fr synthesised")
+        problems += _epic_root_problems(ctx.epics(), roots.get(EPIC_ROOT, {}))
         checked, got = _space_validation(roots)
     if checked < want_checked:
         problems.append(f"{checked} artifact(s) validated, the source has {want_checked}")
     problems += [f"{kind}: {path}: {message}" for kind, path, message in got
                  if (kind, path, message) not in want]  # fmt: skip
+    return problems
+
+
+def _epic_root_problems(epics: EpicGroup | None, have: Mapping[str, bytes]) -> list[str]:
+    """What is wrong with the destination's epic root: a feature's bookkeeping in it, or
+    a `closed.yaml` other than the one fr synthesised (R11)."""
+    from fr.epic.root import CLOSED_FILE
+
+    if epics is None:
+        return []
+    problems = [f"{paths.EPIC_ROOT_DIR}/{name} is a feature's bookkeeping" for name in
+                sorted(META & set(have))]  # fmt: skip
+    want = epics.files[CLOSED_FILE][1] if CLOSED_FILE in epics.files else None
+    if have.get(CLOSED_FILE) != want:
+        problems.append(f"{paths.EPIC_ROOT_DIR}/{CLOSED_FILE} differs from the one fr synthesised")
     return problems
 
 
@@ -1441,7 +1689,12 @@ def _remove(ctx: Ctx) -> None:
             "the moved files there"
         )
         return
-    gone = sorted(ctx.flat())
+    ctx.flat()  # refuses two features writing one path differently, as the copy did
+    epics = ctx.epics()
+    gone = sorted(
+        {p for g in ctx.groups() for p in g.source_paths()}
+        | set(epics.source_paths() if epics is not None else [])
+    )
     branch = f"chore/fr-placement-move-to-{ctx.to}"
     ref = ctx.default_ref()
     tip = _sha(root, ref)
@@ -1511,6 +1764,11 @@ def _remove_run(ctx: Ctx) -> None:
 
 
 def _copy(ctx: Ctx) -> None:
+    if ctx.run is None:
+        # Every refusal of the source (two files on one live path, a feature's or the epic
+        # root's) fires before anything is written (R12, review p2-r3).
+        ctx.groups()
+        ctx.epics()
     if ctx.run is not None:
         _copy_run(ctx)
     elif ctx.to == paths.QUIET:
