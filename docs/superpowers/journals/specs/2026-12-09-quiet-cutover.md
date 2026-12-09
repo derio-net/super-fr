@@ -40,3 +40,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### phase-split-2026-12-07-cutover-p6-1 · decision · risk-first: the scenario that proves the whole cut-over runs over phases 2, 3 and 5 together and lands before the ops that depend on it
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=d-cutover-renumbered created=2026-12-09T10:06:04+00:00 -->
+### d-cutover-renumbered · decision · cutover has seven phases after its review: a new phase 1 puts every path behind the constant, and the old phases 1 to 6 are 2 to 7
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
