@@ -312,6 +312,29 @@ def test_a_symlinked_source_refuses(tmp_path: Path) -> None:
     assert link.is_symlink()
 
 
+def test_a_symlinked_old_root_refuses_rather_than_staying_stale(tmp_path: Path) -> None:
+    """Review p2-r5: a symlinked old root is never walked through, and it is no silent skip
+    either (the tree would stay stale for good): the rename refuses it, naming it."""
+    from fr.artifacts import root_rename
+    from fr.artifacts.runner import run_migrations
+
+    root = _old_repo(tmp_path)
+    outside = _tree_outside(tmp_path)
+    old = root / paths.OLD_ARTIFACT_ROOT
+    (outside / "tree").mkdir()
+    for child in old.iterdir():
+        child.rename(outside / "tree" / child.name)
+    old.rmdir()
+    old.symlink_to(outside / "tree", target_is_directory=True)
+    assert root_rename.is_pending(root)
+    refused = root_rename.plan(root).refusals
+    assert [p for p, _ in refused] == [old]
+    assert "symlink" in refused[0][1] and "fr migrate artifacts --yes" in refused[0][1]
+    report = run_migrations(root, dry_run=False)
+    assert [f.path for f in report.failed] == [old]
+    assert old.is_symlink() and not (root / paths.ARTIFACT_ROOT).exists()
+
+
 def test_the_config_kinds_old_paths_move_to_the_configuration_space_not_the_new_root(
     tmp_path: Path,
 ) -> None:

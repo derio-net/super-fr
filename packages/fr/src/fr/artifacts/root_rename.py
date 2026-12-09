@@ -122,7 +122,18 @@ def plan(repo_root: Path, veto: Callable[[Path], str | None] | None = None) -> R
     olds: list[Path] = []
     for base in bases(repo_root):
         old_root = base / paths.OLD_ARTIFACT_ROOT
-        if not old_root.is_dir() or old_root.is_symlink():
+        if old_root.is_symlink():
+            # Never walked through, and never a silent skip: `is_pending` would stay true
+            # and the tree stale for good (review p2-r5).
+            refusals.append(
+                (
+                    old_root,
+                    f"{paths.OLD_ARTIFACT_ROOT} is a symlink; the rename moves no file through "
+                    "a link. Replace it with a directory, then run `fr migrate artifacts --yes`",
+                )
+            )
+            continue
+        if not old_root.is_dir():
             continue
         olds.append(old_root)
         for source in _renamed(base, old_root):
