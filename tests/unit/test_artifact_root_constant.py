@@ -7,7 +7,7 @@ from fr.commands.settings_cmd import paths_answers
 
 
 def test_the_root_is_the_public_constant_with_todays_value() -> None:
-    assert paths.ARTIFACT_ROOT == "docs/superpowers"
+    assert paths.ARTIFACT_ROOT == "docs/fr"
     assert not hasattr(paths, "_SP")
 
 
@@ -21,7 +21,9 @@ def test_every_root_bearing_table_value_starts_with_the_root() -> None:
         k: v for k, v in paths.KIND_DIRS.items() if k not in config and "acceptance" not in k
     }
     assert bearing and all(_under_root(v) for v in bearing.values()), bearing
-    assert all(_under_root(v) for v in paths.LEGACY_CONFIG.values())
+    # The configuration kinds lived below the OLD root, so their old paths stay there.
+    old = paths.OLD_ARTIFACT_ROOT
+    assert all(v.startswith(f"{old}/") for v in paths.LEGACY_CONFIG.values())
     assert paths.ARTIFACT_ROOT in paths.ARTIFACT_TREES
 
 

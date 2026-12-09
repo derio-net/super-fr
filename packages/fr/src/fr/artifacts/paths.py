@@ -74,13 +74,13 @@ reads it when `SWITCH_REF` holds no settings, and writes it in step with the new
 the release R14's owed entry names."""
 LEGACY_SWITCH_SETTINGS: Final = "settings.yaml"
 
-ARTIFACT_ROOT: Final = "docs/superpowers"
+ARTIFACT_ROOT: Final = "docs/fr"
 """The repo-relative root every fr artifact kind sits under (spec 2026-12-09-quiet-cutover
 R47): tests, scripts and readers name it through this one constant."""
 OLD_ARTIFACT_ROOT: Final = "docs/superpowers"
 """The root every artifact sat under before spec 2026-12-09-quiet-cutover R47. It never moves:
 a frozen reader of an older shape (`fr.artifacts.matrix_fragments`) names it, never the live
-`ARTIFACT_ROOT`."""
+`ARTIFACT_ROOT`, and `from_old_root` is the one map from it to the live root (R48)."""
 _ACC = "docs/acceptance"
 
 # (kind, repo-relative path, shell variable suffix). The ONE table: `KIND_DIRS` and the
@@ -146,11 +146,11 @@ answers where."""
 
 LEGACY_CONFIG: Final[Mapping[str, str]] = MappingProxyType(
     {
-        "workflow": f"{ARTIFACT_ROOT}/workflows",
-        "verification": f"{ARTIFACT_ROOT}/verifications",
-        "plan-config": f"{ARTIFACT_ROOT}/plan-config.yaml",
-        "models": f"{ARTIFACT_ROOT}/models.yaml",
-        "trackers": f"{ARTIFACT_ROOT}/trackers.yaml",
+        "workflow": f"{OLD_ARTIFACT_ROOT}/workflows",
+        "verification": f"{OLD_ARTIFACT_ROOT}/verifications",
+        "plan-config": f"{OLD_ARTIFACT_ROOT}/plan-config.yaml",
+        "models": f"{OLD_ARTIFACT_ROOT}/models.yaml",
+        "trackers": f"{OLD_ARTIFACT_ROOT}/trackers.yaml",
     }
 )
 """Where the configuration kinds lived before S1 (R9, R13): repo-relative, in the product
@@ -165,6 +165,27 @@ feature root."""
 ARTIFACT_TREES: Final = (ARTIFACT_ROOT, _ACC)
 """The two repo-relative trees fr's artifacts live under (the stealth push refuses a
 commit touching one, R24)."""
+
+
+def from_old_root(rel: str) -> str | None:
+    """*rel* (repo-relative, POSIX) below `OLD_ARTIFACT_ROOT`, spelled below `ARTIFACT_ROOT`
+    instead; None when *rel* is not the old root or below it (spec 2026-12-09-quiet-cutover
+    R48). The ONE map from the old root's name to the new one: the view, a run cursor's
+    `emitted` paths, an acceptance level ref and the root rename all read through it."""
+    if rel == OLD_ARTIFACT_ROOT:
+        return ARTIFACT_ROOT
+    head = f"{OLD_ARTIFACT_ROOT}/"
+    return f"{ARTIFACT_ROOT}/{rel.removeprefix(head)}" if rel.startswith(head) else None
+
+
+def to_old_root(rel: str) -> str | None:
+    """The inverse of `from_old_root`: *rel* below `ARTIFACT_ROOT`, spelled below the old
+    root; None when it is not below the live root."""
+    if rel == ARTIFACT_ROOT:
+        return OLD_ARTIFACT_ROOT
+    head = f"{ARTIFACT_ROOT}/"
+    return f"{OLD_ARTIFACT_ROOT}/{rel.removeprefix(head)}" if rel.startswith(head) else None
+
 
 _SHELL_NAMES: Final[Mapping[str, str]] = MappingProxyType({k: f"FR_{v}" for k, _, v in _TABLE})
 
@@ -774,14 +795,15 @@ def outside_repo(repo_root: Path) -> str | None:
 
 def placement_bound(rel: str) -> bool:
     """Does the repo-relative path (or glob) *rel* name a placement-bound fr artifact?
-    `docs/superpowers/**` and `docs/acceptance/**` are, except the configuration kinds'
-    old paths (`LEGACY_CONFIG`, read in the product checkout until they move); repo
-    configuration elsewhere (`.devcontainer/`, `.claude/`, `.fr/`) is not."""
+    `docs/fr/**`, the old root `docs/superpowers/**` and `docs/acceptance/**` are, except
+    the configuration kinds' old paths (`LEGACY_CONFIG`, read in the product checkout until
+    they move); repo configuration elsewhere (`.devcontainer/`, `.claude/`, `.fr/`) is not."""
     rel = rel.removeprefix("./")
     for own in LEGACY_CONFIG.values():
         if rel == own or rel.startswith(f"{own}/"):
             return False
-    return any(rel == root or rel.startswith(f"{root}/") for root in (ARTIFACT_ROOT, _ACC))
+    trees = (ARTIFACT_ROOT, OLD_ARTIFACT_ROOT, _ACC)
+    return any(rel == root or rel.startswith(f"{root}/") for root in trees)
 
 
 _CLOSED_OUT: dict[Path, tuple[tuple[int, int], bool]] = {}

@@ -14,14 +14,15 @@ from pathlib import Path
 
 import pytest
 import yaml
-from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 
 ROOT = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.own_artifacts
 
-PLACEMENT_BOUND = re.compile(rf"{ARTIFACT_ROOT}/|docs/acceptance/|docs/fr/")
+_ROOTS = f"(?:{ARTIFACT_ROOT}|{OLD_ARTIFACT_ROOT})"
+PLACEMENT_BOUND = re.compile(rf"{_ROOTS}/|docs/acceptance/")
 SHARED_PARAGRAPH = "**Where the files go (quiet and stealth).**"
-SPEC_BY_PATH = re.compile(rf"{ARTIFACT_ROOT}/(?:implemented/)?specs/")
+SPEC_BY_PATH = re.compile(rf"{_ROOTS}/(?:implemented/)?specs/")
 
 PROSE = (
     "plugins/super-fr/agents/fr-spec-reviewer.md",
@@ -77,6 +78,7 @@ def test_no_page_or_rule_cites_a_spec_by_path() -> None:
 
 
 def test_the_shared_paragraph_is_skipped_but_nothing_else() -> None:
-    text = f"{SHARED_PARAGRAPH} {ARTIFACT_ROOT}/x\nstill {ARTIFACT_ROOT}/y\n\nafter docs/fr/z\n"
+    old = OLD_ARTIFACT_ROOT
+    text = f"{SHARED_PARAGRAPH} {ARTIFACT_ROOT}/x\nstill {old}/y\n\nafter {ARTIFACT_ROOT}/z\n"
     kept = [line for _, line in _outside_shared_paragraph(text)]
-    assert kept == ["", "after docs/fr/z"]
+    assert kept == ["", f"after {ARTIFACT_ROOT}/z"]

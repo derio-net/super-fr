@@ -27,14 +27,22 @@ import re
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 
 pytestmark = pytest.mark.own_artifacts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RESOLVER = "fr/artifacts/paths.py"
 ACCEPTANCE_ROOT = "docs/acceptance"
-_NEEDLES = (ARTIFACT_ROOT, ACCEPTANCE_ROOT)
+# The live root and the old one (spec 2026-12-09-quiet-cutover R48): code spells neither.
+_NEEDLES = (ARTIFACT_ROOT, OLD_ARTIFACT_ROOT, ACCEPTANCE_ROOT)
+
+
+def spells(text: str, needles: tuple[str, ...] = _NEEDLES) -> bool:
+    """Does *text* hold one of *needles* as whole path segments? `docs/fr` is a prefix of
+    other names (`docs/fr-config.md`), so a needle must end at a segment boundary."""
+    return any(re.search(re.escape(n) + r"(?![\w.-])", text) for n in needles)
+
 
 # Modules (relative to their package's `src/`) still allowed a literal. Empty by design.
 PENDING: tuple[str, ...] = ()
@@ -145,9 +153,7 @@ def _pairs(trees: tuple[str, ...]) -> frozenset[tuple[str, str]]:
     )
 
 
-def _artifact_join(
-    segments: list[str | None], trees: tuple[str, ...] = (ARTIFACT_ROOT, ACCEPTANCE_ROOT)
-) -> str | None:
+def _artifact_join(segments: list[str | None], trees: tuple[str, ...] = _NEEDLES) -> str | None:
     """`"docs" / <segment>` when *segments* hold a tree's head then its next segment."""
     pairs = _pairs(trees)
     for here, after in zip(segments, segments[1:]):
@@ -157,17 +163,20 @@ def _artifact_join(
 
 
 def violations(
-    source: str, root: str = ARTIFACT_ROOT, *, acceptance: bool = True
+    source: str, root: str | None = None, *, acceptance: bool = True
 ) -> list[tuple[int, str]]:
     """`(line, what)` for every artifact-path literal in *source*, one per line.
 
     Caught: a string constant that is not a docstring, and any join that puts `docs`
     before an artifact segment: a `/` chain, `Path(...)`, `.joinpath(...)`, any call's
     positional arguments (`os.path.join`) and a tuple or list of segments. *root* is the
-    artifact root whose spelling is refused (default `ARTIFACT_ROOT`), beside `docs/acceptance`
-    unless *acceptance* is false."""
-    needles = (root, ACCEPTANCE_ROOT) if acceptance else (root,)
-    bare = root.rsplit("/", 1)[-1]
+    artifact root whose spelling is refused (default: `ARTIFACT_ROOT` and `OLD_ARTIFACT_ROOT`),
+    beside `docs/acceptance` unless *acceptance* is false. A string that is exactly a root's
+    last segment is refused too, but for the live root's `fr`, an ordinary word in fr's
+    source."""
+    roots = (root,) if root is not None else (ARTIFACT_ROOT, OLD_ARTIFACT_ROOT)
+    needles = (*roots, ACCEPTANCE_ROOT) if acceptance else roots
+    bare = {r.rsplit("/", 1)[-1] for r in roots if root is not None or r == OLD_ARTIFACT_ROOT}
     tree = ast.parse(source)
     docs = _docstring_ids(tree)
     keys = _key_ids(tree)
@@ -176,9 +185,7 @@ def violations(
         what: str | None = None
         if _is_str(node) and id(node) not in docs:
             assert isinstance(node, ast.Constant)
-            if any(n in node.value for n in needles) or (
-                node.value == bare and id(node) not in keys
-            ):
+            if spells(node.value, needles) or (node.value in bare and id(node) not in keys):
                 what = repr(node.value)
         elif isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.Add)):
             what = _artifact_join(_segments(node), needles)
@@ -280,6 +287,18 @@ def test_the_scanner_takes_the_root_as_a_parameter() -> None:
     planted = 'A = "docs/x/plans"\nB = root / "docs" / "x"\nC = "docs/superpowers"\n'
     assert [line for line, _ in violations(planted, "docs/x")] == [1, 2]
     assert [line for line, _ in violations(planted)] == [3]
+
+
+def test_the_detector_flags_the_new_root_and_the_old_one() -> None:
+    planted = (
+        'A = "docs/fr/plans"\n'
+        'B = root / "docs" / "fr"\n'
+        'C = "docs/superpowers/runs"\n'
+        'D = root / "docs" / "superpowers"\n'
+        'E = "docs/fr-config.md"\n'
+        'F = "fr"\n'
+    )
+    assert [line for line, _ in violations(planted)] == [1, 2, 3, 4]
 
 
 def test_a_docs_join_not_followed_by_an_artifact_segment_is_fine() -> None:
@@ -697,7 +716,7 @@ FALLBACK_LINES: dict[str, list[str]] = {
     ],
 }
 """Every line the fallback marker may exempt, stripped of indentation."""
-_SEGMENT_JOIN = re.compile(r"""["']docs["']\s*,\s*["'](?:superpowers|acceptance)["']""")
+_SEGMENT_JOIN = re.compile(r"""["']docs["']\s*,\s*["'](?:fr|superpowers|acceptance)["']""")
 
 
 def _shell_code(source: str) -> list[tuple[int, str]]:
@@ -769,7 +788,7 @@ def _fallback_violations(
     pinned = set(allowed)
     found = []
     for number, text in lines:
-        if not (any(n in text for n in _NEEDLES) or _SEGMENT_JOIN.search(text)):
+        if not (spells(text) or _SEGMENT_JOIN.search(text)):
             continue
         here = raw[number - 1] if number <= len(raw) else ""
         above = raw[number - 2] if number >= 2 else ""

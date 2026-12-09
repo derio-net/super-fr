@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 
-from tests.unit.test_tripwire_artifact_paths import violations
+from tests.unit.test_tripwire_artifact_paths import spells, violations
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -30,6 +30,7 @@ EXEMPT_FOR_GOOD: dict[str, str] = {
     "tests/unit/test_tripwire_artifact_paths.py": "plants the literal to test its detector",
     "tests/unit/test_tripwire_artifact_root.py": "plants the literal to test this detector",
     "tests/unit/test_artifact_root_constant.py": "pins today's value of the constant",
+    "tests/unit/test_artifact_root_rename.py": "pins the value and the old root's map",
     "tests/unit/test_run_cursor_fixtures.py": "sha-pinned captured cursors",
     "packages/fr/src/fr/artifacts/matrix_fragments.py": "frozen reader of the retired v5 "
     "matrix: it inlines the root that shape was written under",
@@ -72,7 +73,12 @@ PINNED_COPIES: dict[str, str] = {
 _SCANNED_PY = ("tests", "packages", "plugins", "scripts", ".github")
 _SKIP_DIRS = {"node_modules", ".venv", "__pycache__", ".git"}
 _FALLBACK = "fr-paths-fallback"
-_SEGMENTS = re.compile(r"""["']docs["']\s*,\s*["']superpowers["']""")
+
+
+def _segments_join(root: str) -> re.Pattern[str]:
+    """`"docs", "<last segment>"` as separate string arguments, for *root*."""
+    head, _, tail = root.rpartition("/")
+    return re.compile(rf"""["']{re.escape(head)}["']\s*,\s*["']{re.escape(tail)}["']""")
 
 
 def _exempt(rel: str) -> bool:
@@ -139,7 +145,7 @@ def line_offenders(text: str, root: str = ARTIFACT_ROOT) -> list[int]:
         code = line.strip()
         if _COMMENT_LINE.match(code) or _MARKED_IN_COMMENT.search(line):
             continue
-        if root not in line and not _SEGMENTS.search(line):
+        if not spells(line, (root,)) and not _segments_join(root).search(line):
             continue
         out.append(number)
     return out

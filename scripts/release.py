@@ -961,7 +961,7 @@ def commit_body(fragments: list[changes.Fragment]) -> str:
 # -- the release commit ----------------------------------------------------------
 
 
-ARTIFACT_ROOT = "docs/superpowers"
+ARTIFACT_ROOT = "docs/fr"
 """A copy of `fr.artifacts.paths.ARTIFACT_ROOT`: the release's `prepare` job runs this script
 with no project installed. tests/unit/test_tripwire_artifact_root.py pins the two equal."""
 
