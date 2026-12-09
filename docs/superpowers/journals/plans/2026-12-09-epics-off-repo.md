@@ -225,3 +225,108 @@ Reviewer probed R11-R13, R15, R17: the closed-out rule, frozen readers, the epic
 ### p2-move-out-of-quiet-drops-epics-resolved · finding [fixed] · resolves p2-move-out-of-quiet-drops-epics: a move out of quiet or stealth does not carry the epic root (phase 2)
 
 Same defect as p2-r1, fixed in 0cfe829c3 by the refusal and its test.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-09T15:02:33+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · _put_back swallows every git return code, so a failed take-back still reports nothing was written
+
+Raised by the lens reviewer; see its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-09T15:02:33+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · edit turns any git show failure into no epic at the tip, dropping git's stderr
+
+Raised by the lens reviewer; see its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-09T15:02:33+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · save's staleness check reads a missing base commit as None
+
+Raised by the lens reviewer; see its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-09T15:02:33+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · no verb-level test races a second writer mid-attempt on epic create/close
+
+Raised by the lens reviewer; see its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1 created=2026-12-09T15:02:33+00:00 state=open review_scope=in -->
+### l-simplicity-r1 · finding [open] (reviewer: in scope) · move_paths derives the remap by kind-name surgery and adds a tri-state archived_form plus _live_dirs
+
+Raised by the lens reviewer; see its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2 created=2026-12-09T15:02:33+00:00 state=open review_scope=in -->
+### l-simplicity-r2 · finding [open] (reviewer: in scope) · epic/root.py Home.placement is a field nothing reads
+
+Raised by the lens reviewer; see its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1 created=2026-12-09T15:02:33+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r1 · finding [open] (reviewer: in scope) · docs/epics.md lists repo-only close --yes refusals without scoping them
+
+Raised by the lens reviewer; see its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2 created=2026-12-09T15:02:33+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r2 · finding [open] (reviewer: in scope) · docs/epics.md says any refused push is retried
+
+Raised by the lens reviewer; see its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3 created=2026-12-09T15:02:33+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r3 · finding [open] (reviewer: in scope) · fr epic close help and cli.md say it archives under every placement
+
+Raised by the lens reviewer; see its return.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4 created=2026-12-09T15:02:33+00:00 state=open review_scope=in -->
+### l-docs-accuracy-r4 · finding [open] (reviewer: in scope) · docs/epics.md says any move to quiet or stealth carries epics and the README
+
+Raised by the lens reviewer; see its return.
+
+<!-- fr:journal kind=review scope=plan id=review-lenses created=2026-12-09T15:02:33+00:00 -->
+### review-lenses · review · lens review: docs-accuracy 4, errors 3, simplicity 2, tests 1; all in scope, all fixed
+
+One reviewer per lens over eea939dc8..HEAD; each checked the shape file against the diff and found no contradiction. All ten findings fixed in ded3ba9d7 with tests where the behaviour changed.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-09T15:02:33+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: _put_back swallows every git return code, so a failed take-back still reports nothing was written
+
+ded3ba9d7: each take-back step checks its exit and raises naming git's words, the branch head and the base to reset to. Test test_epic_root_writer.py::test_a_take_back_that_fails_says_so.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-09T15:02:33+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: edit turns any git show failure into no epic at the tip, dropping git's stderr
+
+ded3ba9d7: edit tests presence with cat-file -e first; any other show failure names git's words.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-09T15:02:33+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: save's staleness check reads a missing base commit as None
+
+ded3ba9d7: save refuses a base commit the worktree cannot read, naming it and the way out; the copy is kept. Test test_epic_edit_save.py::test_save_refuses_a_copy_whose_base_commit_is_unknown.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-09T15:02:33+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: no verb-level test races a second writer mid-attempt on epic create/close
+
+ded3ba9d7: test_epic_root_verbs.py::test_create_rechecks_the_slug_when_another_host_creates_it_mid_attempt and ::test_close_rechecks_when_another_host_closes_it_mid_attempt push from a second clone between build and push.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r1-resolved created=2026-12-09T15:02:33+00:00 state=fixed resolves=l-simplicity-r1 -->
+### l-simplicity-r1-resolved · finding [fixed] · resolves l-simplicity-r1: move_paths derives the remap by kind-name surgery and adds a tri-state archived_form plus _live_dirs
+
+ded3ba9d7: the tri-state archived_form is gone; closed_out counts archivable files and asks live_path(rel) != rel. The remap stays derived from KIND_DIRS: a hand-written kind table would be a second list of kinds, which tests/unit/test_tripwire_artifact_kinds.py forbids.
+
+<!-- fr:journal kind=finding scope=plan id=l-simplicity-r2-resolved created=2026-12-09T15:02:33+00:00 state=fixed resolves=l-simplicity-r2 -->
+### l-simplicity-r2-resolved · finding [fixed] · resolves l-simplicity-r2: epic/root.py Home.placement is a field nothing reads
+
+ded3ba9d7: dropped.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r1-resolved created=2026-12-09T15:02:33+00:00 state=fixed resolves=l-docs-accuracy-r1 -->
+### l-docs-accuracy-r1-resolved · finding [fixed] · resolves l-docs-accuracy-r1: docs/epics.md lists repo-only close --yes refusals without scoping them
+
+ded3ba9d7: scoped to repo; the off-repo refusal (an uncommitted or unpushed epic change) stated.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r2-resolved created=2026-12-09T15:02:33+00:00 state=fixed resolves=l-docs-accuracy-r2 -->
+### l-docs-accuracy-r2-resolved · finding [fixed] · resolves l-docs-accuracy-r2: docs/epics.md says any refused push is retried
+
+ded3ba9d7: retried only when another writer pushed first; any other refusal stops at once.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r3-resolved created=2026-12-09T15:02:33+00:00 state=fixed resolves=l-docs-accuracy-r3 -->
+### l-docs-accuracy-r3-resolved · finding [fixed] · resolves l-docs-accuracy-r3: fr epic close help and cli.md say it archives under every placement
+
+ded3ba9d7: close and its --yes help now name both behaviours; cli.md regenerated.
+
+<!-- fr:journal kind=finding scope=plan id=l-docs-accuracy-r4-resolved created=2026-12-09T15:02:33+00:00 state=fixed resolves=l-docs-accuracy-r4 -->
+### l-docs-accuracy-r4-resolved · finding [fixed] · resolves l-docs-accuracy-r4: docs/epics.md says any move to quiet or stealth carries epics and the README
+
+ded3ba9d7: says a move from repo.
