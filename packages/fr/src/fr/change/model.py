@@ -23,7 +23,12 @@ SCHEMA_VERSION: Final = 1
 
 
 class ChangeError(ValueError):
-    """An invalid fragment; the message names the source and the field."""
+    """An invalid fragment; the message names the source and the field. `field` alone (never
+    the message, which may quote the file) is what a published surface may show."""
+
+    def __init__(self, message: str, field: str = "fragment") -> None:
+        super().__init__(message)
+        self.field = field
 
 
 @dataclass(frozen=True)
@@ -35,11 +40,11 @@ class Fragment:
 def check_fields(bump: object, summary: object, source: str = "fragment") -> Fragment:
     """A `Fragment` from raw values, or `ChangeError` naming *source* and the field."""
     if not isinstance(bump, str) or bump not in BUMPS:
-        raise ChangeError(f"{source}: bump: {bump!r} is not one of {', '.join(BUMPS)}")
+        raise ChangeError(f"{source}: bump: {bump!r} is not one of {', '.join(BUMPS)}", "bump")
     if not isinstance(summary, str) or not summary.strip():
-        raise ChangeError(f"{source}: summary: must be a non-empty one-line string")
+        raise ChangeError(f"{source}: summary: must be a non-empty one-line string", "summary")
     if "\n" in summary or "\r" in summary:
-        raise ChangeError(f"{source}: summary: must be a single line")
+        raise ChangeError(f"{source}: summary: must be a single line", "summary")
     return Fragment(bump, summary.strip())
 
 
@@ -49,17 +54,21 @@ def parse(text: str, source: str = "fragment") -> Fragment:
     try:
         data = yaml.load(text, Loader=StrictLoader)  # noqa: S506
     except yaml.YAMLError as e:
-        raise ChangeError(f"{source}: not valid YAML: {e}") from None
+        raise ChangeError(f"{source}: not valid YAML: {e}", "yaml") from None
     if not isinstance(data, dict):
-        raise ChangeError(f"{source}: top level must be a mapping")
+        raise ChangeError(f"{source}: top level must be a mapping", "fragment")
     for key in data:
         if key not in (*KEYS, "schema_version"):
-            raise ChangeError(f"{source}: {key}: unknown key (allowed: {', '.join(KEYS)})")
+            raise ChangeError(
+                f"{source}: {key}: unknown key (allowed: {', '.join(KEYS)})", "unknown key"
+            )
     if "schema_version" in data and data["schema_version"] != SCHEMA_VERSION:
-        raise ChangeError(f"{source}: schema_version: {data['schema_version']!r} is not 1")
+        raise ChangeError(
+            f"{source}: schema_version: {data['schema_version']!r} is not 1", "schema_version"
+        )
     for key in KEYS:
         if key not in data:
-            raise ChangeError(f"{source}: {key}: missing")
+            raise ChangeError(f"{source}: {key}: missing", key)
     return check_fields(data["bump"], data["summary"], source)
 
 

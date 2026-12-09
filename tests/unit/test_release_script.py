@@ -3091,3 +3091,128 @@ def test_publish_rereads_the_hold_and_pushes_nothing_when_one_opened_during_the_
     assert "held: the merge queue of scope" in said and "nothing is pushed" in said
     held = world.origin_hold()
     assert held is not None and held[0] == sha  # and it clears nothing
+
+
+# -- fragments on the `fr` branch (spec 2026-12-09-quiet-cutover R55) -------------------------
+
+QUIET_SWITCH = "schema: 1\nplacement: quiet\nforge:\n  labels: off\n"
+
+
+def _push_orphan(world: World, branch: str, files: dict[str, str]) -> str:
+    """Replace origin's *branch* with an orphan commit holding *files* (never the clone's
+    own refs); the new tip."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        scratch = Path(tmp)
+        _git(scratch, "init", "-q", "-b", branch)
+        for rel, text in files.items():
+            (scratch / rel).parent.mkdir(parents=True, exist_ok=True)
+            (scratch / rel).write_text(text)
+        _git(scratch, "add", "-A")
+        _git(scratch, "commit", "-q", "-m", f"seed {branch}")
+        _git(scratch, "push", "-q", "--force", str(world.origin), branch)
+        return _git(scratch, "rev-parse", "HEAD").strip()
+
+
+def _quiet_world(world: World, fragments: dict[str, tuple[str, str]]) -> str:
+    """origin goes quiet: `fr-config` holds the switch, `fr` the feature roots of
+    *fragments* (head branch -> (bump, summary)), and each is a merged PR; `fr`'s tip."""
+    from fr.artifacts.paths import KIND_DIRS
+
+    _push_orphan(world, "fr-config", {".fr/settings.yaml": QUIET_SWITCH})
+    sha = _write_fr(world, fragments)
+    world.merged = [
+        {"number": 100 + i, "headRefName": branch, "title": "t", "url": "u",
+         "mergedAt": "2999-01-01T00:00:00Z", "labels": []}
+        for i, branch in enumerate(fragments)
+    ]  # fmt: skip
+    assert KIND_DIRS["change"]
+    return sha
+
+
+def _write_fr(world: World, fragments: dict[str, tuple[str, str]]) -> str:
+    from fr.artifacts.paths import KIND_DIRS
+
+    files = {"README.md": "fr\n"}
+    for branch, (bump, summary) in fragments.items():
+        fid = branch.replace("/", "__")
+        files[f"features/{fid}/{KIND_DIRS['change']}/{fid}.yaml"] = (
+            f"schema_version: 1\nbump: {bump}\nsummary: {summary}\n"
+        )
+    return _push_orphan(world, "fr", files)
+
+
+def test_quiet_the_release_reads_the_fragments_of_the_merged_prs_and_deletes_none(
+    world: World,
+) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    sha = _quiet_world(world, {"feat/a": ("minor", "adds a"), "fix/b": ("patch", "fixes b")})
+    assert world.run() == 0
+    assert world.origin_version() == "4.24.0"
+    changed = _git(world.origin, "show", "--name-status", "--format=", "main").splitlines()
+    assert all(not line.startswith("D") for line in changed), changed
+    assert {line.split("\t")[1] for line in changed} <= {
+        "pyproject.toml",
+        "packages/demo/pyproject.toml",
+        "packages/fr-opencode-plugin/package.json",
+        "plugins/super-fr/.claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+        "uv.lock",
+    }
+    body = "\n".join(world.origin_log("%b"))
+    assert "adds a" in body and "fixes b" in body
+    assert f"fr-commit: {sha}" in body
+    (call,) = _release_calls(world)
+    notes = _arg(call, "--notes")
+    assert "adds a" in notes and "fr-commit" not in notes
+
+
+def test_quiet_a_rewritten_fragment_changes_neither_a_rerun_s_number_nor_its_notes(
+    world: World,
+) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("minor", "adds a")})
+    assert world.run() == 0
+    _git(world.origin, "tag", "-d", "v4.24.0")  # a run that died before tagging
+    world.gh_calls.clear()
+    _write_fr(world, {"feat/a": ("major", "REWRITTEN after the release")})
+    assert world.run() == 0
+    assert world.origin_version() == "4.24.0"
+    (call,) = _release_calls(world)
+    assert call[2] == "v4.24.0"
+    assert "adds a" in _arg(call, "--notes") and "REWRITTEN" not in _arg(call, "--notes")
+
+
+def test_quiet_a_merged_pr_with_no_fragment_contributes_nothing_and_is_named(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("patch", "fixes a")})
+    world.merged.append({"number": 7, "headRefName": "feat/none", "title": "t", "url": "u",
+                         "mergedAt": "2999-01-01T00:00:00Z", "labels": []})  # fmt: skip
+    assert world.run() == 0
+    assert world.origin_version() == "4.23.1"
+    assert "#7 (feat/none)" in capsys.readouterr().out
+
+
+def test_quiet_with_no_fragments_there_is_nothing_to_release(world: World) -> None:
+    _quiet_world(world, {})
+    assert world.run() == 0
+    assert world.origin_version() == BASE
+
+
+def test_quiet_an_invalid_fragment_refuses_the_release(world: World) -> None:
+    _quiet_world(world, {"feat/a": ("huge", "x")})
+    assert world.run() != 0
+    assert world.origin_version() == BASE
+
+
+def test_repo_keeps_deleting_the_fragments_it_consumed(world: World) -> None:
+    world.fragment("fix-a", "patch", "fix the thing")
+    assert world.run() == 0
+    assert (
+        "D\t.changes/fix-a.yaml"
+        in _git(world.origin, "show", "--name-status", "--format=", "main").splitlines()
+    )
+    assert "fr-commit" not in "\n".join(world.origin_log("%b"))

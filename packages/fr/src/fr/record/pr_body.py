@@ -1745,8 +1745,7 @@ def _no_lens_review(repo_root: Path, state: RunState) -> str:
 def _release_note(repo_root: Path, state: RunState) -> str:
     """The `## Release note` body: the fragment's bump and summary, read from the feature
     root (quiet, stealth) or `.changes/` (repo); one line naming the fix when there is none."""
-    from fr.change import model
-    from fr.change.read import fragment_of
+    from fr.change.read import FragmentProblemError, fragment_of
     from fr.settings import SettingsError
 
     branch = getattr(state, "branch", None)
@@ -1754,8 +1753,10 @@ def _release_note(repo_root: Path, state: RunState) -> str:
         return "The run names no branch, so its change fragment cannot be read."
     try:
         found = fragment_of(repo_root, branch)
-    except (model.ChangeError, SettingsError) as e:
-        return f"The change fragment is invalid: {e}"
+    except FragmentProblemError as e:  # the file and the field only: this text is published
+        return f"The change fragment `{e.where}` is invalid or unreadable (`{e.field}`)."
+    except SettingsError:
+        return "The change fragment cannot be read: the artifact root is unavailable."
     if found is None:
         return (
             "No change fragment. A change that needs a release adds one with "

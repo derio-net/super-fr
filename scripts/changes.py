@@ -238,3 +238,21 @@ def load_released(
         bump, summary = parse_fr_text(text, f"{fr_sha[:12]}:{rel}")
         found.append(Fragment(Path(rel), bump, summary))
     return found, missing
+
+
+def names_quiet(text: str) -> bool:
+    """Whether a switch file (`.fr/settings.yaml`) names `placement: quiet` on a live line,
+    as `fr.placement.quiet.parse_switch_text` reads it (pinned by a shared table test)."""
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        match = re.match(r"^placement:\s*([A-Za-z]+)\s*(#.*)?$", line)
+        if match:
+            return match.group(1) == "quiet"
+    return False
+
+
+def is_quiet(repo: Path) -> bool:
+    """The repo is quiet: `origin/fr-config:.fr/settings.yaml` (as last fetched) says so."""
+    text = _fr_show(repo, "refs/remotes/origin/fr-config", ".fr/settings.yaml")
+    return text is not None and names_quiet(text)

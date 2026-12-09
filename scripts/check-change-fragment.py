@@ -156,22 +156,12 @@ FR_REF = "refs/remotes/origin/fr"
 SWITCH_REF = "refs/remotes/origin/fr-config"
 
 
-def names_quiet(text: str) -> bool:
-    """Whether a switch file (`.fr/settings.yaml`) names `placement: quiet` on a live line,
-    as `fr.placement.quiet.parse_switch_text` reads it (pinned by a shared table test)."""
-    for line in text.splitlines():
-        if line.lstrip().startswith("#"):
-            continue
-        match = re.match(r"^placement:\s*([A-Za-z]+)\s*(#.*)?$", line)
-        if match:
-            return match.group(1) == "quiet"
-    return False
+names_quiet = changes.names_quiet
 
 
 def is_quiet(repo: Path) -> bool:
     """The repo's placement is quiet: `origin/fr-config:.fr/settings.yaml` says so."""
-    text = _show(repo, SWITCH_REF, ".fr/settings.yaml")
-    return text is not None and names_quiet(text)
+    return changes.is_quiet(repo)
 
 
 def head_branch(repo: Path) -> str | None:

@@ -36,6 +36,7 @@ def test_under_repo_it_reads_the_changes_file(tmp_path: Path) -> None:
     root = lens_repo(tmp_path)
     (root / ".changes").mkdir()
     (root / ".changes" / "feat-a.yaml").write_text("bump: minor\nsummary: adds the thing\n")
+    _git_commit(root, ".changes/feat-a.yaml")
     assert _section(root, "feat/a") == "**minor**: adds the thing"
     assert fragment_of(root, "feat/a") == model.Fragment("minor", "adds the thing")
 
@@ -47,7 +48,7 @@ def test_with_no_fragment_it_says_how_to_add_one(tmp_path: Path) -> None:
 
 
 def test_under_quiet_it_reads_the_feature_root(
-    quiet_repo: Path,
+    quiet_repo: Path,  # noqa: F811
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     assert _add(quiet_repo, monkeypatch, "--bump", "patch", "--summary", "fixes it").exit_code == 0
@@ -59,5 +60,69 @@ def test_an_invalid_fragment_is_named_not_rendered(tmp_path: Path) -> None:
     root = lens_repo(tmp_path)
     (root / ".changes").mkdir()
     (root / ".changes" / "feat-a.yaml").write_text("bump: huge\nsummary: x\n")
+    _git_commit(root, ".changes/feat-a.yaml")
     text = _section(root, "feat/a")
-    assert "invalid" in text and "huge" in text
+    assert "invalid" in text and "bump" in text
+
+
+def _git_commit(root: Path, rel: str) -> None:
+    from tests.unit.settings_repo import git
+
+    git(root, "add", "-f", "--", rel)
+    git(root, "commit", "-qm", "fragment")
+
+
+def test_a_symlinked_fragment_is_refused_and_its_target_never_shown(tmp_path: Path) -> None:
+    from tests.unit.settings_repo import git
+
+    root = lens_repo(tmp_path)
+    secret = tmp_path / "secret.txt"
+    secret.write_text("bump: patch\nsummary: TOP-SECRET-HOST-FILE\n")
+    (root / ".changes").mkdir()
+    (root / ".changes" / "feat-a.yaml").symlink_to(secret)
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "link")
+    text = _section(root, "feat/a")
+    assert "TOP-SECRET-HOST-FILE" not in text
+    assert "symlink" in text or "No change fragment" in text
+
+
+def test_a_symlinked_changes_directory_is_refused(tmp_path: Path) -> None:
+    from tests.unit.settings_repo import git
+
+    root = lens_repo(tmp_path)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "feat-a.yaml").write_text("bump: patch\nsummary: TOP-SECRET-HOST-FILE\n")
+    (root / ".changes").symlink_to(outside, target_is_directory=True)
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "link")
+    assert "TOP-SECRET-HOST-FILE" not in _section(root, "feat/a")
+
+
+def test_the_working_tree_is_not_read_only_a_commit_is(tmp_path: Path) -> None:
+    root = lens_repo(tmp_path)
+    (root / ".changes").mkdir()
+    (root / ".changes" / "feat-a.yaml").write_text("bump: patch\nsummary: uncommitted\n")
+    assert "No change fragment" in _section(root, "feat/a")
+
+
+def test_a_malformed_fragment_names_the_file_and_field_only(tmp_path: Path) -> None:
+    root = lens_repo(tmp_path)
+    (root / ".changes").mkdir()
+    (root / ".changes" / "feat-a.yaml").write_text(
+        "bump: patch\nsummary: x\nSECRETKEY: SECRETVALUE\n"
+    )
+    _git_commit(root, ".changes/feat-a.yaml")
+    text = _section(root, "feat/a")
+    assert "feat-a.yaml" in text and "unknown key" in text
+    assert "SECRETKEY" not in text and "SECRETVALUE" not in text
+
+
+def test_a_bad_bump_value_is_not_echoed(tmp_path: Path) -> None:
+    root = lens_repo(tmp_path)
+    (root / ".changes").mkdir()
+    (root / ".changes" / "feat-a.yaml").write_text("bump: SECRETVALUE\nsummary: x\n")
+    _git_commit(root, ".changes/feat-a.yaml")
+    text = _section(root, "feat/a")
+    assert "bump" in text and "SECRETVALUE" not in text

@@ -699,6 +699,8 @@ class Plan:
     pending: list[changes.Fragment] = field(default_factory=list)  # every pending one
     why: str = ""  # why there is nothing to release, or why an RC
     noop: str = ""  # R16's line, printed on its own: nothing installable changed
+    fr_sha: str | None = None  # quiet: the one `fr` commit the fragments were read at (R55)
+    facts: tuple[Version | None, str | None, list[dict[str, object]]] | None = None
 
 
 def _tags(repo: Path, *extra: str) -> list[str]:
@@ -795,16 +797,11 @@ def _closed_unmerged(cmds: Commands, number: int, date: str) -> dict[str, object
     return {**view, "mergedAt": date}
 
 
-def waiting_prs(repo: Path, cmds: Commands) -> list[dict[str, object]]:
-    """What still waits on a post-merge gate (exit-gates R20, R21); raises `GateStateUnknownError`.
-
-    release.py does the credentialed forge read itself (`cmds.gh_read`: every PR merged
-    into main since the last final tag, with its labels), checks it covers every PR the
-    git log names since that tag (the search index lags), writes the facts to a temp
-    file and lets fr decide from them credential-free (`cmds.decide`). A failed read, a
-    read at its limit, a PR the read misses or a failed decision is `GateStateUnknownError`.
-    A PR the log names that the forge reports closed unmerged counts as landed (spec
-    2026-11-26-landing-method R7, gh#1704): a push landing GitHub did not mark merged."""
+def merged_facts(
+    repo: Path, cmds: Commands
+) -> tuple[Version | None, str | None, list[dict[str, object]]]:
+    """`(last final tag, its date, every PR merged since)`, cross-checked against the git
+    log; raises `GateStateUnknownError` (the read is the gate's and quiet fragments' one)."""
     tag = last_final(repo)
     since = _out(repo, "log", "-1", "--format=%cI", f"refs/tags/{tag.tag}").strip() if tag else None
     args = ["pr", "list", "--state", "merged", "--base", BRANCH, "--limit", str(MERGED_PR_LIMIT)]
@@ -841,6 +838,24 @@ def waiting_prs(repo: Path, cmds: Commands) -> list[dict[str, object]]:
             raise GateStateUnknownError(
                 f"the merged-PR read misses {names}, merged since {tag.tag}"
             )
+    return tag, since, prs
+
+
+def waiting_prs(
+    repo: Path,
+    cmds: Commands,
+    facts_read: tuple[Version | None, str | None, list[dict[str, object]]] | None = None,
+) -> list[dict[str, object]]:
+    """What still waits on a post-merge gate (exit-gates R20, R21); raises `GateStateUnknownError`.
+
+    release.py does the credentialed forge read itself (`cmds.gh_read`: every PR merged
+    into main since the last final tag, with its labels), checks it covers every PR the
+    git log names since that tag (the search index lags), writes the facts to a temp
+    file and lets fr decide from them credential-free (`cmds.decide`). A failed read, a
+    read at its limit, a PR the read misses or a failed decision is `GateStateUnknownError`.
+    A PR the log names that the forge reports closed unmerged counts as landed (spec
+    2026-11-26-landing-method R7, gh#1704): a push landing GitHub did not mark merged."""
+    tag, since, prs = facts_read if facts_read is not None else merged_facts(repo, cmds)
     facts = {"last_final": tag.tag if tag else None, "since": since, "prs": prs}
     with tempfile.TemporaryDirectory(prefix="fr-release-facts-") as tmp:
         path = Path(tmp) / "facts.json"
@@ -862,6 +877,50 @@ def _final_plan(repo: Path, current: str, override: str, plan: Plan) -> Plan:
     return plan
 
 
+FR_COMMIT_RE = re.compile(r"^fr-commit: ([0-9a-f]{40})\s*$", re.MULTILINE)
+
+
+def recorded_fr_commit(repo: Path) -> str | None:
+    """The `fr-commit:` trailer of HEAD when HEAD is a release commit, else None: a rerun
+    of a release that was pushed but not tagged reads its fragments there (R55)."""
+    message = _out(repo, "log", "-1", "--format=%B", "HEAD")
+    if not message.startswith(RELEASE_PREFIX):
+        return None
+    found = FR_COMMIT_RE.search(message)
+    return found.group(1) if found else None
+
+
+def quiet_fragments(
+    repo: Path, cmds: Commands
+) -> tuple[list[changes.Fragment], str, tuple[Version | None, str | None, list[dict[str, object]]]]:
+    """Under quiet (R55): the fragments of the PRs merged since the last final tag, each read
+    at ONE `fr` commit (the one HEAD's release commit records, else `origin/fr`'s tip). A PR
+    with none contributes nothing and is named. A read that fails refuses the release."""
+    try:
+        facts = merged_facts(repo, cmds)
+    except GateStateUnknownError as exc:
+        raise ReleaseError(
+            f"the merged PRs cannot be read, so their change fragments cannot be found: {exc}"
+        ) from None
+    sha = recorded_fr_commit(repo)
+    if sha is None:
+        got = _git(
+            repo, "rev-parse", "--verify", "-q", "refs/remotes/origin/fr^{commit}", check=False
+        )
+        if got.returncode != 0:
+            raise ReleaseError(
+                "this repo is quiet but origin/fr is not fetched: `git fetch origin fr`"
+            )
+        sha = got.stdout.strip()
+    try:
+        found, missing = changes.load_released(repo, facts[2], sha)
+    except changes.FragmentError as exc:
+        raise ReleaseError(f"invalid fragment, refusing to release over it — {exc}") from None
+    for label in missing:
+        print(f"no change fragment: {label} contributes nothing to the release")
+    return found, sha, facts
+
+
 def compute(repo: Path, override: str | None, cmds: Commands | None = None) -> Plan:
     """The release the working tree asks for (exit-gates R20); raises on an invalid
     fragment or override, or when what waits cannot be read.
@@ -881,14 +940,19 @@ def compute(repo: Path, override: str | None, cmds: Commands | None = None) -> P
     newest `vX.Y.Z-rc.*`. What waits is asked only when a release is possible.
     """
     cmds = cmds or Commands()
-    try:
-        fragments = changes.load_pending(repo)
-    except changes.FragmentError as exc:
-        raise ReleaseError(f"invalid fragment, refusing to release over it — {exc}") from None
+    fr_sha: str | None = None
+    facts = None
+    if changes.is_quiet(repo):  # R55: fragments live on `fr`; nothing is deleted
+        fragments, fr_sha, facts = quiet_fragments(repo, cmds)
+    else:
+        try:
+            fragments = changes.load_pending(repo)
+        except changes.FragmentError as exc:
+            raise ReleaseError(f"invalid fragment, refusing to release over it — {exc}") from None
     current = current_version(repo)
     head = Version.parse(current)
     bump = changes.aggregate(fragments)
-    plan = Plan(current, None, bump, pending=fragments)
+    plan = Plan(current, None, bump, pending=fragments, fr_sha=fr_sha, facts=facts)
     if override is not None:
         return _final_plan(repo, current, override, plan)
     if bump is None and not head.is_rc:
@@ -906,7 +970,7 @@ def compute(repo: Path, override: str | None, cmds: Commands | None = None) -> P
     while bump is not None and tag_exists(repo, target.semver):
         target = target.bumped(bump)  # a manual tag: bump past it, never re-tag
     try:
-        waiting = waiting_prs(repo, cmds)
+        waiting = waiting_prs(repo, cmds, plan.facts)
         reason = ""
         if waiting:
             numbers = ", ".join(f"#{w.get('number')}" for w in waiting)
@@ -1122,10 +1186,11 @@ def make_release_commit(repo: Path, plan: Plan, cmds: Commands) -> None:
             f"  fix: land a PR that makes these artifacts migratable; the next push to main "
             f"retries the release"
         )
-    for f in plan.fragments:
-        _git(repo, "rm", "--quiet", "--", f.path.relative_to(repo).as_posix())
+    if plan.fr_sha is None:  # under quiet nothing is deleted: the fragments are on `fr`
+        for f in plan.fragments:
+            _git(repo, "rm", "--quiet", "--", f.path.relative_to(repo).as_posix())
     _git(repo, "add", "-A")
-    verify_staged(repo, plan.current, plan.new, plan.fragments)
+    verify_staged(repo, plan.current, plan.new, plan.fragments if plan.fr_sha is None else [])
     message = [f"{RELEASE_PREFIX}{plan.new}"]
     body = commit_body(plan.fragments)
     if plan.rc:  # an RC consumes nothing; its notes name what it previews
@@ -1134,6 +1199,8 @@ def make_release_commit(repo: Path, plan: Plan, cmds: Commands) -> None:
         body = f"{lead}\n\n{pending}" if pending else lead
     if body:
         message += ["-m", body]
+    if plan.fr_sha is not None:
+        message += ["-m", f"fr-commit: {plan.fr_sha}"]
     _git(repo, *_bot("commit", "--quiet", "--cleanup=verbatim", "-m", *message))
 
 
@@ -1228,7 +1295,7 @@ def prepare(
         override=override,
         base_sha=base,
         staged_sha=_rev(repo, "HEAD"),
-        fragments=[f.path.relative_to(repo).as_posix() for f in plan.fragments],
+        fragments=[_fragment_name(repo, f) for f in plan.fragments],
     )
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
@@ -1237,6 +1304,12 @@ def prepare(
         _git(repo, "bundle", "create", "--quiet", str(bundle), f"{base}..refs/heads/{BRANCH}")
     print(f"staged {RELEASE_PREFIX}{staged.version} at {staged.staged_sha} on {base}")
     return staged
+
+
+def _fragment_name(repo: Path, fragment: changes.Fragment) -> str:
+    """A fragment's name in the staged plan: under `.changes/`, or its path on `fr`."""
+    path = fragment.path
+    return path.relative_to(repo).as_posix() if path.is_absolute() else path.as_posix()
 
 
 def materialise(repo: Path, staged: Staged, bundle: Path, *, pin_base: bool) -> None:
@@ -1344,7 +1417,7 @@ def release_notes(repo: Path, version: str) -> str:
     for entry in log.split("\x1e"):
         found, _, body = entry.strip("\n").partition("\x00")
         if found.strip() == subject:
-            return body.strip()
+            return FR_COMMIT_RE.sub("", body).strip()
     return ""
 
 
