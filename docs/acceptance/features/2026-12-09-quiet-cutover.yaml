@@ -107,3 +107,12 @@ amendments:
     why: 'R47 half: the artifact root is the one constant ARTIFACT_ROOT and a tripwire
       lists every file that spells it in code; the rename itself and the migration land
       in phases 2-3, where it becomes ci'
+  - row: placement-move-rehearsed
+    op: reword
+    base: 0
+    acceptance: Moving a repo of super-fr's shape to the fr branch keeps the acceptance
+      matrix and every artifact equal, carries evidence files and an in-flight branch,
+      and refuses while the queue or a close-out is busy. The move is one-way (epic
+      D24, D31).
+    why: 'Operator decision 2026-12-09: drop the reverse-move check; the move is one-way
+      per D24/D31 and spec 2026-12-09-epics-off-repo R12'
