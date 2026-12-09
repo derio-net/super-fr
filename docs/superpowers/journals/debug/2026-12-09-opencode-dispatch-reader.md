@@ -23,3 +23,6 @@ Fix: StoredMessage.parts (ordinal order) and read_messages/messages in fr.run.op
 
 <!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-09T16:02:35+00:00 state=open review_scope=in -->
 ### d-r1 · finding [open] (reviewer: in scope) · fr docs check fails: docs/explainers/fr-audit.md and docs/reference/workflow-shapes.md cover touched paths and were not updated or re-stamped
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-09T16:02:39+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · parity.yaml:429/436 scope_note still says shell tool items live in opencode.db's session_message; current items are session_part rows
