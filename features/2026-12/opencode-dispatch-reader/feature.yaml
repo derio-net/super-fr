@@ -1,0 +1,19 @@
+fr_schema: 1
+branch: fix/opencode-dispatch-reader
+base: dfb29762901f492dccef2c4e1b523d756b0b993c
+heads:
+- 6b567fee6bf2ff5a97ef055a32a69fb22e097a22
+formerly:
+  features:
+  - fix__opencode-dispatch-reader
+  - moved__debug-2026-12-09-opencode-dispatch-reader
+  runs:
+    opencode-dispatch-reader: 2026-12-09-fix-opencode-dispatch-reader
+  debug:
+    opencode-dispatch-reader: 2026-12-09-opencode-dispatch-reader
+  merge_records:
+  - base: dfb29762901f492dccef2c4e1b523d756b0b993c
+    heads:
+    - 6b567fee6bf2ff5a97ef055a32a69fb22e097a22
+    branch: moved/debug-2026-12-09-opencode-dispatch-reader
+    merged: 6b567fee6bf2ff5a97ef055a32a69fb22e097a22
