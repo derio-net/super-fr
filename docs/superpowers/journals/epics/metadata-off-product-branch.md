@@ -150,3 +150,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d30 · decision · the move creates fr-config at its switch step, after copy and verify, not first: a move that stops early must not leave a repo that reads quiet over an empty fr branch (second plan review, q2-8)
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-move-switch-after-verify, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d31 created=2026-12-09T09:19:35+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-move-removes-config-copies -->
+### d31 · decision · the move's removal commit deletes the artifact trees and the product copies of the carried .fr files, and the reverse move restores both (q2-7)
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-move-removes-config-copies, when the spec was split into this epic.
