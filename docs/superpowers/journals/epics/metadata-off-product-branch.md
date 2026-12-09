@@ -25,3 +25,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d5 · decision · Verification: candidate plus a clone rehearsal; the devops gate holds the cut-over
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-verification, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d6 created=2026-12-09T09:18:37+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-settled-by-brief -->
+### d6 · decision · Taken from the brief, not asked: no hold, hard cut-over between waves, #1887 out of scope
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-settled-by-brief, when the spec was split into this epic.
