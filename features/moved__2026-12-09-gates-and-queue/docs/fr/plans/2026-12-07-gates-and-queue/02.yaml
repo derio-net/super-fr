@@ -1,0 +1,85 @@
+schema_version: 2
+phase:
+  number: 2
+  title: fr migrate artifacts rewrites the live carriers, and the skills name the
+    two gates (R29b, R57)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - devops-gate-split
+  tier: hard
+  files:
+  - packages/fr/src/fr/gates.py
+  - packages/fr/src/fr/labels.py
+  - packages/fr/src/fr/spec.py
+  - packages/fr/src/fr/verification/*.py
+  - packages/fr/src/fr/ops/*.py
+  - packages/fr/src/fr/journal/model.py
+  - packages/fr/src/fr/gatebackfill/*.py
+  - packages/fr/src/fr/commands/gate_cmd.py
+  - packages/fr/src/fr/run/closeout.py
+  - packages/fr/src/fr/record/pr_body.py
+  - packages/fr/src/fr/plan_review/checks.py
+  - packages/fr/src/fr/release_status.py
+  - packages/fr/src/fr/commands/release_cmd.py
+  - packages/fr/src/fr/triage/collect.py
+  - packages/fr/src/fr/triage/readiness.py
+  - packages/fr/src/fr/triage/lanes.py
+  - packages/fr/src/fr/triage/model.py
+  - packages/fr/src/fr/triage/batch_drive_types.py
+  - packages/fr/src/fr/artifacts/*.py
+  - packages/fr/src/fr/defaults/**
+  - plugins/super-fr/defaults/**
+  - plugins/**/*.md
+  - .opencode/**
+  - .hermes/**
+  - .claude/agents/*.md
+  - packages/fr/src/fr/agents/*
+  - tests/unit/test_gate_*.py
+  - tests/unit/test_ops_*.py
+  - tests/unit/test_migration_*.py
+  - tests/unit/test_queue_gate_labels.py
+  - tests/unit/test_release_status.py
+  - tests/unit/*.py
+  - tests/scenarios/*.sh
+  - tests/integration/test_scenarios.py
+  - docs/acceptance/features/2026-12-09-gates-and-queue.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - docs/reference/*.md
+  - AGENTS.md
+  - docs/fr/**
+  estimate_lines: 600
+tasks:
+- number: 1
+  title: fr migrate artifacts rewrites the live carriers (R57)
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: tests/unit/test_migration_gate_names.py: for a spec (`gate:` lines and Test Plan tags), a spec journal (`gate=` tokens, exit baseline) and a repo strategy manifest under `.fr/verifications/`, the registered migration rewrites `devops` to `ops-post` and leaves every other byte; for the spec and the journal it writes the kind's new stamp, and for the strategy manifest none (the `verification-config` kind is stamped by its location, artifacts/registry.py:772, so its hop is a `Repair` whose predicate is a `gate: devops` line); a file already in the new form is recognised and only stamped; a spec whose `environments:` holds a name longer than 29 characters is refused by name and left byte-identical while the others migrate; archived artifacts are not touched; the chain test of each kind (`test_the_journal_chain_from_one_reaches_...`, the spec kind's) reaches the new number hop by hop. Run: FAIL.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: add packages/fr/src/fr/artifacts/gate_names.py with one `SchemaMigration` per kind that carries a name (spec 3 to 4, journal 5 to 6) and a `Repair` for `verification-config`, registered in `MIGRATIONS` and imported by `fr/artifacts/__init__.py`; move each `current_version` in registry.py and extend each kind's validator to refuse the old name at the new stamp. Old hops keep reading through their frozen readers (the artifact-versioning rule). Then run `uv run fr migrate artifacts --yes` in this workspace and commit what it writes (this spec and its journal are subjects). Run the file and `uv run pytest tests/unit/test_validate_artifacts.py tests/unit/test_migration_runner.py -q --no-cov`: green. Under quiet every feature's live spec and journal share the `fr` branch: the migration stamps them all, and a session on the released fr then reads them as newer than itself. Say in the phase note which files it touched; the op `install-release` follows the merge at once for that reason, and a rule the cut-over plan left for this case is followed.
+  - id: P2.T1.S3
+    text: |-
+      REFACTOR and close: rewrite `devops` as a gate name in the canonical skills, agents and rules (`fr-devops-gate` keeps its name: it is the stage's skill), run `scripts/sync-opencode.py`, `scripts/sync-hermes.py`, `scripts/sync-agents-data.py` and `scripts/sync-readme.py` and the `agents` kind's hop as AGENTS.md lists them, update AGENTS.md's "Gate names" paragraph and docs/ops.md. Set the row: `uv run fr acceptance set-status --id devops-gate-split --status unwired --notes "<why>" --level unit=derio-net/super-fr:<test file>#<test>` (it becomes `ci` in phase 3) (or the step record's `acceptance:` entry). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
