@@ -40,3 +40,13 @@ Pre-existing, not broken at the release version.
 ### d-r2-resolved · finding [out-of-scope] · resolves d-r2: The quiet validator test never asserts that fr answered quiet
 
 Pre-existing weakness of the assertion, not caused by this fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved-2 created=2026-12-09T21:48:42+00:00 state=open resolves=d-r1 tracked_by=https://github.com/derio-net/super-fr/issues/1965 -->
+### d-r1-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1965] · resolves d-r1: test_run_idle_guard.py strips every FR_* variable before running the real fr, so --fr-ended never reaches it
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1965.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved-2 created=2026-12-09T21:48:42+00:00 state=open resolves=d-r2 tracked_by=https://github.com/derio-net/super-fr/issues/1966 -->
+### d-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1966] · resolves d-r2: The quiet validator test never asserts that fr answered quiet
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1966.
