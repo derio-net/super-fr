@@ -1,0 +1,13 @@
+schema_version: 13
+run: 2026-12-07-cutover
+step: implement-phase
+item: phase/2
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2, P2.T2.S1, P2.T2.S2, P2.T3.S1, P2.T3.S2]
+refactor:
+  P2.T1: "the flip moves one value and adds one map; the fixture trees were already templated by phase 1 (`@ARTIFACT_ROOT@`), so there was nothing to move or clean"
+  P2.T2: "each read goes through the one map, `from_old_root`, at its one seam (the view's `_prefixes`, `parse_run_state`, `_resolve_ref`); no duplicate logic was left"
+  P2.T3: "the rename is one module, `root_rename`, called from the runner's one tree-level step; the only cleanup, batching `_staged_moves`'s per-file `ls-files`, was done in the green step"
+journal: []
+resolves: []
+evidence: {}
