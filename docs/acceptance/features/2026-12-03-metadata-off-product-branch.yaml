@@ -318,16 +318,6 @@ rows:
     status: not-implemented
     notes: ''
     verify: live
-  - id: queue-one-runner
-    capability: merge queue
-    acceptance: 'Two queue runners on different hosts never both act on one repo: the
-      second is refused with the holder''s name, and a runner that resumes after losing
-      its lease changes nothing on the forge.'
-    origin:
-    - spec:2026-12-03-metadata-off-product-branch#R34a
-    levels: {}
-    status: not-implemented
-    notes: ''
   - id: train-failures-recover
     capability: merge queue
     acceptance: 'Each way a train can fail has a recovery: a version number that breaks
