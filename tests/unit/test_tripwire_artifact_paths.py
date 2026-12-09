@@ -27,13 +27,14 @@ import re
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 pytestmark = pytest.mark.own_artifacts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RESOLVER = "fr/artifacts/paths.py"
-_NEEDLES = ("docs/superpowers", "docs/acceptance")
-_SEGMENTS = ("superpowers", "acceptance")
+ACCEPTANCE_ROOT = "docs/acceptance"
+_NEEDLES = (ARTIFACT_ROOT, ACCEPTANCE_ROOT)
 
 # Modules (relative to their package's `src/`) still allowed a literal. Empty by design.
 PENDING: tuple[str, ...] = ()
@@ -137,20 +138,33 @@ def _key_ids(tree: ast.AST) -> set[int]:
     return out
 
 
-def _artifact_join(segments: list[str | None]) -> str | None:
-    """`"docs" / <segment>` when *segments* hold `docs` then an artifact segment."""
+def _pairs(root: str) -> frozenset[tuple[str, str]]:
+    """The `(head, tail)` first two segments of each artifact tree, for a join to match."""
+    return frozenset(
+        (parts[0], parts[1])
+        for parts in (tree.split("/") for tree in (root, ACCEPTANCE_ROOT))
+        if len(parts) > 1
+    )
+
+
+def _artifact_join(segments: list[str | None], root: str = ARTIFACT_ROOT) -> str | None:
+    """`"docs" / <segment>` when *segments* hold the root's head then its next segment."""
+    pairs = _pairs(root)
     for here, after in zip(segments, segments[1:]):
-        if here == "docs" and after in _SEGMENTS:
-            return f'"docs" / {after!r}'
+        if (here, after) in pairs:
+            return f'"{here}" / {after!r}'
     return None
 
 
-def violations(source: str) -> list[tuple[int, str]]:
+def violations(source: str, root: str = ARTIFACT_ROOT) -> list[tuple[int, str]]:
     """`(line, what)` for every artifact-path literal in *source*, one per line.
 
     Caught: a string constant that is not a docstring, and any join that puts `docs`
     before an artifact segment: a `/` chain, `Path(...)`, `.joinpath(...)`, any call's
-    positional arguments (`os.path.join`) and a tuple or list of segments."""
+    positional arguments (`os.path.join`) and a tuple or list of segments. *root* is the
+    artifact root whose spelling is refused (default `ARTIFACT_ROOT`), beside `docs/acceptance`."""
+    needles = (root, ACCEPTANCE_ROOT)
+    bare = root.rsplit("/", 1)[-1]
     tree = ast.parse(source)
     docs = _docstring_ids(tree)
     keys = _key_ids(tree)
@@ -159,16 +173,18 @@ def violations(source: str) -> list[tuple[int, str]]:
         what: str | None = None
         if _is_str(node) and id(node) not in docs:
             assert isinstance(node, ast.Constant)
-            if any(n in node.value for n in _NEEDLES) or (
-                node.value == "superpowers" and id(node) not in keys
+            if any(n in node.value for n in needles) or (
+                node.value == bare and id(node) not in keys
             ):
                 what = repr(node.value)
         elif isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.Add)):
-            what = _artifact_join(_segments(node))
+            what = _artifact_join(_segments(node), root)
         elif isinstance(node, ast.Call):
-            what = _artifact_join(_segments(node)) or _artifact_join(_arg_segments(node))
+            what = _artifact_join(_segments(node), root) or _artifact_join(
+                _arg_segments(node), root
+            )
         elif isinstance(node, (ast.Tuple, ast.List)):
-            what = _artifact_join([seg for elt in node.elts for seg in _segments(elt)])
+            what = _artifact_join([seg for elt in node.elts for seg in _segments(elt)], root)
         if what is not None:
             found.setdefault(getattr(node, "lineno", 0), what)
     return sorted(found.items())
@@ -255,6 +271,12 @@ H = Path(root, "docs") / "acceptance" / "features"
 def test_the_detector_finds_every_other_join_form() -> None:
     lines = [line for line, _ in violations(_PLANTED_OTHER_FORMS)]
     assert lines == [5, 6, 7, 8, 9, 10, 11, 12]
+
+
+def test_the_scanner_takes_the_root_as_a_parameter() -> None:
+    planted = 'A = "docs/x/plans"\nB = root / "docs" / "x"\nC = "docs/superpowers"\n'
+    assert [line for line, _ in violations(planted, "docs/x")] == [1, 2]
+    assert [line for line, _ in violations(planted)] == [3]
 
 
 def test_a_docs_join_not_followed_by_an_artifact_segment_is_fine() -> None:
