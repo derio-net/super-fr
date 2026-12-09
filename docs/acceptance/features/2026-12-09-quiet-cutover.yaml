@@ -1,0 +1,19 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-09-quiet-cutover
+repo: derio-net/super-fr
+rows:
+  - id: cutover-live
+    capability: artifact placement
+    acceptance: super-fr's own product branch holds no fr artifact after the move, its
+      matrix and debt read the same as before, and a PR that adds one is refused.
+    origin:
+    - spec:2026-12-09-quiet-cutover#R46
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: live

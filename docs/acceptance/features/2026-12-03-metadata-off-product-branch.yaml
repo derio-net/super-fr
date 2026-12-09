@@ -76,16 +76,6 @@ rows:
     notes: walked before merge by tests/scenarios/cutover-rehearsal.sh on the installed
       candidate
     scenario: tests/scenarios/cutover-rehearsal.sh
-  - id: cutover-live
-    capability: artifact placement
-    acceptance: super-fr's own product branch holds no fr artifact after the move, its
-      matrix and debt read the same as before, and a PR that adds one is refused.
-    origin:
-    - spec:2026-12-03-metadata-off-product-branch#R46
-    levels: {}
-    status: not-implemented
-    notes: ''
-    verify: live
   - id: artifact-root-docs-fr
     capability: artifact placement
     acceptance: fr's specs, plans, journals and runs live below docs/fr under every
