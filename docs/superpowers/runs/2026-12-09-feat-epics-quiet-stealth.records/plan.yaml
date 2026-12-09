@@ -1,0 +1,8 @@
+schema_version: 13
+run: 2026-12-09-feat-epics-quiet-stealth
+step: plan
+outcome: done
+journal: []
+emitted:
+  plan: docs/superpowers/plans/2026-12-09-epics-off-repo
+evidence: {}

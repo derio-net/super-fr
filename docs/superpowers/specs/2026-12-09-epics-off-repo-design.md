@@ -89,7 +89,7 @@ Users:
 | Caller | Resolver |
 |---|---|
 | `fr.journal.model.journal_path` / `archived_journal_path`, `scope == "epic"` | write |
-| `fr.journal.model.resolve_journal_read_path`, `scope == "epic"` (so `fr.epic.check._journal`, `fr journal render|check`) | read |
+| `fr.journal.model.resolve_journal_read_path`, `scope == "epic"` (so `fr.epic.check._journal`, `fr journal render` and `check`) | read |
 | `fr.epic.check.epic_files`, `locate_epic` | read |
 | `fr.epic.create`, `fr.epic.root` | write |
 | `fr.acceptance.logical._resolve` for an `epic:` ref | read; the epic root is searched before the feature roots, which stay in the search for a repo not yet moved |
