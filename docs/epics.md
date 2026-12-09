@@ -3,12 +3,13 @@ title: "Epics: chart a big design before you build it"
 tldr: |
   An epic is one file that holds the decisions and the sub-features of a design that is too
   big for one spec. This guide covers the file, how decisions link to the journal, how a
-  spec points back to an epic, and the four verbs of `fr epic`.
+  spec points back to an epic, the six verbs of `fr epic`, and where epics live under the
+  quiet and stealth placements.
 standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/epic/**
   - packages/fr/src/fr/commands/epic_cmd.py
-reviewed: 2026-11-30 new page
+reviewed: 2026-12-09 epics under quiet and stealth, the epic root, edit and save, the closed record, the move
 ---
 
 # Epics: chart a big design before you build it
@@ -21,7 +22,8 @@ An epic is not a spec. It states no requirement and builds nothing. Each sub-fea
 epic becomes its own spec later, and goes through the usual flow.
 
 An epic is not a status board either. The file stores no status. Whether a part is done is
-always read from somewhere else: its issue, or its archived spec.
+always read from somewhere else: its issue, or the state of its spec (archived under `repo`,
+closed out under quiet and stealth).
 
 ## The file
 
@@ -120,7 +122,7 @@ every live and archived spec for the key. An archived spec never gets the key ad
 epic that does not exist. It prints these problems once, on lines that start with `specs:`,
 because they belong to no one epic.
 
-## The four verbs
+## The six verbs
 
 Run them from a normal checkout. Each verb gets the repo from the current directory.
 
@@ -129,7 +131,9 @@ Run them from a normal checkout. Each verb gets the repo from the current direct
 | `fr epic create <slug> [--title T]` | Writes an empty epic and its journal. It refuses a slug with a date or a path part, a slug that is taken, a title of more than one line, and a slug that already has a journal. |
 | `fr epic check [<slug>] [--ready S<n>] [--offline]` | Checks one epic, or every live epic with no slug. |
 | `fr epic status <slug> [--offline]` | Prints each sub-feature's issue state, spec, plan and run. |
-| `fr epic close <slug> [--yes] [--offline]` | Previews, then with `--yes` moves the epic and its journal to the archive in one commit. |
+| `fr epic close <slug> [--yes] [--offline]` | Previews, then with `--yes` closes the epic. Under `repo` it moves the epic and its journal to the archive in one commit. Under quiet and stealth it adds a closed record. |
+| `fr epic edit <slug>` | Quiet and stealth only. Writes a copy of the epic for you to edit, and prints its path. |
+| `fr epic save <slug>` | Quiet and stealth only. Checks the copy, then writes it into the epic root and pushes it. |
 
 `check` prints one line per problem and exits 1 when it prints any. It exits 0 when the epic
 is clean. It exits 2 when you misuse it: an unknown epic, or `--ready` with no slug.
@@ -152,9 +156,62 @@ and for an epic with no sub-feature. With `--yes` it also refuses in these cases
 
 If a move or the commit fails, `close` puts the files back. It moves both files or neither.
 
-`create`, `check`, `status` and `close` all refuse, with exit 2, outside the `repo`
-placement. Under quiet or stealth an epic has no feature root to live in, because many
-branches edit one epic over its life. The message names the placement.
+Under `repo`, `edit` and `save` refuse with exit 2. Edit the epic on a branch and commit it.
+
+## Epics under quiet and stealth
+
+Under the quiet and stealth placements, fr keeps its artifacts on a placement branch, not
+on the product's branches. A feature's files are in `features/<feature>/` on that branch,
+and they freeze when the feature merges. An epic cannot live there: many branches change
+one epic over its life. So every epic and its journal are in one shared directory, the
+**epic root**: `epics/` at the top of the placement branch (`<target-dir>/epics/` under
+stealth). Below `epics/` the layout is the same as in a feature directory. The epic root
+belongs to no feature and never freezes.
+
+All six verbs work under quiet and stealth. Each verb that writes to the epic root does
+these steps under the placement's lock:
+
+1. It fetches the placement branch and moves the placement worktree to its tip.
+2. It makes its change on that tip, then commits and pushes it.
+3. If the remote refuses the push, it takes the commit back. `create`, `close` and
+   `fr journal add|resolve --scope epic` then try again on the new tip, three times in
+   all. Each try runs the checks of the command again on that tip.
+
+When the command stops, the epic root has the change on the remote, or it has nothing.
+
+**A hand edit.** Do not edit the epic in the placement worktree: other commands use that
+worktree. Run `fr epic edit <slug>`. It writes a copy outside every git checkout, records the
+commit it copied from, and prints the path of the copy. Edit the copy. Then run
+`fr epic save <slug>`. `save` checks the copy: its structure, its decisions and journal, and
+the cross-file rules. It refuses when the check finds a problem. It also refuses when the
+epic changed on the remote after your `edit`, and it names that commit. In both cases your
+copy stays. When the commit is on the remote, `save` deletes the copy. `save` does not try
+again.
+
+**Closed.** Under quiet and stealth, `close` moves no file. With `--yes` it adds the record
+`{epic: <slug>, closed: <time>}` to `epics/closed.yaml`. That file is a list, and fr only adds
+to it. A closed epic stays where it is. `check` with no slug skips it, `status` says it is
+closed, `create` refuses its slug, and `close` refuses it again. If `closed.yaml` does not
+parse, every verb that reads it refuses and names the file.
+
+**Delivered.** Under quiet and stealth, a sub-feature with no issue is delivered when the
+feature that holds its spec is closed out: the feature's `merged.yaml` has a record with
+`closeout: true`. `status` shows that spec as closed out. If `merged.yaml` does not parse,
+the command refuses and names the file.
+
+**Archive.** No archive or close-out command moves an epic or its journal, under any
+placement. Only `fr epic close` changes the state of an epic.
+
+**The move.** `fr placement move --to quiet` or `--to stealth` copies every epic and epic
+journal of the repo into the epic root, at their live paths. This includes the archived
+ones. For each archived epic it adds a closed record, dated by the last commit on the
+default branch that changed it. One commit, `chore(fr): move epics`, writes the epic root
+after the commits of the features. The same commit writes `README.md` at the top of the
+placement branch. The README tells you what the branch holds and which `fr` commands show
+the state. The move also puts the archived files of each feature at their live paths. It
+closes out each feature whose files all came from the archive, so a `closeout: true` record
+is the only sign that a feature is done. fr does not validate or migrate the files of a
+closed-out feature.
 
 ## Not in this release
 
