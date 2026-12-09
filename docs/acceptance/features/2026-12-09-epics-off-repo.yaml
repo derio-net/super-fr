@@ -62,9 +62,9 @@ rows:
       unit:
       - super-fr:tests/unit/test_epic_root_verbs.py#test_delivered_reads_a_closeout_at_the_ref
       - super-fr:tests/unit/test_epic_root_verbs.py#test_close_appends_a_record_and_moves_nothing
-    status: unwired
-    notes: delivered-by-close-out and the closed record are tested on real git; ci once
-      this PR's CI runs them
+    status: ci
+    notes: 'Its level tests run in CI''s full suite (ci.yml test shards; the scenario
+      through tests/integration/test_scenarios.py), green on PR #1958.'
     verify: none
   - id: archive-leaves-epics
     capability: epics under quiet and stealth
