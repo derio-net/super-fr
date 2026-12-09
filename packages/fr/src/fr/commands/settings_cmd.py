@@ -66,8 +66,8 @@ def init_cmd(
     """Write `.fr/settings.yaml` with every key commented out at its default.
 
     Writes only; commit it (and land it on the default branch) yourself. With
-    `--quiet`, create and push the `fr-config` branch instead (R3, R23), and, before
-    fr 9.2 only, the `fr` branch holding the old copy.
+    `--quiet`, create and push the `fr-config` branch instead (R3, R23) and the `fr`
+    branch (before fr 9.2 holding the old copy, from 9.2 empty).
     """
     from fr.settings.render import render_init
 
@@ -124,9 +124,10 @@ def init_cmd(
 
 def init_quiet(root: Path) -> str:
     """Create the quiet switch (`render_init("quiet")`): the orphan `fr-config` branch
-    holding `.fr/settings.yaml`, then, before fr 9.2 only, the orphan `fr` branch holding the
-    same bytes as its root `settings.yaml` (spec 2026-11-19-event-driven-a-la-carte R5, R6;
-    2026-11-28-s1-followups R4), each made with plumbing, so the checkout is never touched,
+    holding `.fr/settings.yaml`, then the orphan `fr` branch, before fr 9.2 holding the
+    same bytes as its root `settings.yaml`, from 9.2 empty (spec
+    2026-11-19-event-driven-a-la-carte R5, R6; 2026-11-28-s1-followups R4), each made with
+    plumbing, so the checkout is never touched,
     and pushed with a plain push. Refuses with no origin, or when origin or this clone
     already has either branch."""
     from fr.config.space import quiet_config_space, write_settings
@@ -154,8 +155,11 @@ def init_quiet(root: Path) -> str:
             with transition.moving():  # a mover on both sides of S1's gate (R3)
                 return _create_from_old_switch(root)
         if probe.returncode == 0 and _origin_has_only_new_switch(probe.stdout):
+            from fr.config import transition
             from fr.placement.quiet import finish_refusal, half_written
 
+            if not transition.keeps_old_copy():
+                return _finish_memory_branch(root)
             plan = half_written(root)
             if plan is not None:
                 raise finish_refusal("fr settings init --quiet", plan)
@@ -184,18 +188,32 @@ def init_quiet(root: Path) -> str:
     if probe.returncode != 2:
         raise unreachable(probe.stderr.strip() or "git ls-remote failed", None)
     # fr's own subject goes through the commit templates (R14), like every fr commit.
-    from fr.config import transition
-
     message = fr_message(root, "chore(fr): switch this repo to the quiet placement")
     write_settings(quiet_config_space(root), render_init("quiet"), message=message)
     commit = git_answer(root, "rev-parse", "--short=12", CONFIG_REF).stdout.strip()
-    also = f" and the `{QUIET_BRANCH}` branch" if transition.keeps_old_copy() else ""
+    also = f" and the `{QUIET_BRANCH}` branch"
     return (
         f"pushed the `{CONFIG_BRANCH}` branch ({commit}){also} to "
         "origin: this repo is now quiet.\n"
         f"{QUIET_LIMITATION}\n"
         f"The policy keys are read from `{CONFIG_BRANCH}`: protect it as you protect the "
         "default branch."
+    )
+
+
+def _finish_memory_branch(root: Path) -> str:
+    """Past S1's gate, origin has `fr-config` but no `fr` (its push was refused after the
+    switch landed, review d-r3): push the `fr` branch, which every quiet command needs, and
+    touch nothing else. Before the gate this state is a half-written switch, which
+    `fr settings sync` finishes instead."""
+    from fr.git_policy.templates import fr_message
+    from fr.placement.quiet import CONFIG_BRANCH, QUIET_BRANCH, ensure_memory_branch
+
+    message = fr_message(root, "chore(fr): add the fr branch of this quiet repo", of_run=False)
+    ensure_memory_branch(root, message)
+    return (
+        f"origin already has `{CONFIG_BRANCH}`; pushed the missing `{QUIET_BRANCH}` branch: "
+        "this repo's quiet switch is complete."
     )
 
 

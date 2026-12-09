@@ -20,6 +20,7 @@ from typer.testing import CliRunner
 
 from tests.unit.settings_repo import git, land_on_main, make_repo
 from tests.unit.stealth_repo import stealth_home, stealth_pair
+from tests.unit.test_settings_stealth import _push_config_settings
 
 __all__ = ["stealth_home"]
 
@@ -85,18 +86,6 @@ def test_run_start_refuses_a_disabled_shape_before_any_worktree(repo: Path) -> N
     assert git(repo, "worktree", "list") == before
 
 
-def _push_target_settings(track: Path, tmp_path: Path, text: str) -> None:
-    clone = tmp_path / "push-clone"
-    git(tmp_path, "clone", "-q", str(track), str(clone))
-    git(clone, "config", "user.name", "t")
-    git(clone, "config", "user.email", "t@example.invalid")
-    (clone / "local--origin").mkdir()
-    (clone / "local--origin/settings.yaml").write_text(text)
-    git(clone, "add", "-A")
-    git(clone, "commit", "-qm", "target settings")
-    git(clone, "push", "-q", "origin", "main")
-
-
 def test_under_stealth_run_start_reads_the_tracking_settings(tmp_path: Path) -> None:
     from fr.cli import app
     from fr.isolation.hostworktree import HostWorktreeTarget
@@ -104,7 +93,7 @@ def test_under_stealth_run_start_reads_the_tracking_settings(tmp_path: Path) -> 
 
     target, track = stealth_pair(tmp_path)
     land_on_main(target, "schema: 3\nworkflows:\n  disabled: []\n")
-    _push_target_settings(track, tmp_path, "schema: 3\nworkflows:\n  disabled: [fr-goal]\n")
+    _push_config_settings(track, tmp_path, "schema: 3\nworkflows:\n  disabled: [fr-goal]\n")
     state = HostWorktreeTarget(target).up(
         profile=None, branch="feat/s", stealth=stealth.parse_ref(f"{track}@main")
     )

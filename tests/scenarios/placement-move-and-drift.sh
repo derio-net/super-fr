@@ -91,7 +91,8 @@ expect_grep 'git history still holds' "$out" "the move says history keeps the fi
 expect_grep 'fr pr create' "$out" "the move prints the removal PR command"
 [ -f "$(git rev-parse --git-common-dir)/fr-placement-move.json" ] && fail "state file left behind"
 names="$(git --git-dir="$origin" ls-tree -r --name-only fr)"
-expect_grep '^settings.yaml$' "$names" "the switch is on origin/fr"
+git --git-dir="$origin" show fr-config:.fr/settings.yaml | grep -qx 'placement: quiet' \
+  || fail "the switch is not on origin/fr-config"
 expect_grep '^features/moved__2026-11-13-old/docs/acceptance/features/2026-11-13-old.yaml$' "$names" \
   "the archived feature's fragment is on fr"
 expect_grep '^features/moved__2026-11-13-old/merged.yaml$' "$names" "a merged: record was synthesised"

@@ -406,7 +406,7 @@ def test_this_repo_declares_ci_ok_as_its_gate() -> None:
         "tests": "ci",
         "fast_tier": (
             "uv run pytest --fr-scope {base} --fr-scope-budget 120 --fr-scope-deadline 240 "
-            "-n 4 -q --no-cov"
+            "--fr-ended -n 4 -q --no-cov"
         ),
         "request_label": "ci:run",
     }
