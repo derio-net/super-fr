@@ -17,8 +17,8 @@ git switch -qc feat/x || fail "branch"
 # --- create ---------------------------------------------------------------------------
 run_fr out epic create demo --title "Demo"
 require_exit 0 "$out"
-[ -f docs/superpowers/epics/demo.md ] || fail "create wrote no epic file"
-head -1 docs/superpowers/journals/epics/demo.md | grep -q 'fr:journal-schema=5' \
+[ -f ${ART}/epics/demo.md ] || fail "create wrote no epic file"
+head -1 ${ART}/journals/epics/demo.md | grep -q 'fr:journal-schema=5' \
   || fail "the journal was not stamped at schema 5"
 run_fr out epic create demo
 require_exit 2 "$out"
@@ -27,7 +27,7 @@ run_fr out epic create 2026-11-30-demo
 require_exit 2 "$out"
 
 # --- two operator decisions back two rows ---------------------------------------------
-cat > docs/superpowers/epics/demo.md <<'MD'
+cat > ${ART}/epics/demo.md <<'MD'
 ---
 fr_schema: 1
 ---
@@ -62,32 +62,32 @@ MD
 # transcript this fixture does not have.
 for id in d1 d2; do
   printf '\n<!-- fr:journal kind=decision scope=epic id=%s created=2026-11-30T10:00:00+00:00 decided_by=operator -->\n### %s · decision · Operator answer %s\n' \
-    "$id" "$id" "$id" >> docs/superpowers/journals/epics/demo.md
+    "$id" "$id" "$id" >> ${ART}/journals/epics/demo.md
 done
 run_fr out epic check demo --offline
 require_exit 0 "$out"
 expect_grep 'demo ok' "$out" "a clean epic passes"
 
 # --- a broken decision link is refused, naming the row --------------------------------
-sed -i.bak 's/| D2 | Use Y. | d2 |/| D2 | Use Y. | gone |/' docs/superpowers/epics/demo.md
-rm -f docs/superpowers/epics/demo.md.bak
+sed -i.bak 's/| D2 | Use Y. | d2 |/| D2 | Use Y. | gone |/' ${ART}/epics/demo.md
+rm -f ${ART}/epics/demo.md.bak
 run_fr out epic check demo --offline
 require_exit 1 "$out"
 expect_grep 'decision-entry-missing.*D2' "$out" "the refusal names the row"
-sed -i.bak 's/| D2 | Use Y. | gone |/| D2 | Use Y. | d2 |/' docs/superpowers/epics/demo.md
-rm -f docs/superpowers/epics/demo.md.bak
+sed -i.bak 's/| D2 | Use Y. | gone |/| D2 | Use Y. | d2 |/' ${ART}/epics/demo.md
+rm -f ${ART}/epics/demo.md.bak
 run_fr out epic check demo --offline
 require_exit 0 "$out"
 
 # --- the spec link and the ready check ------------------------------------------------
-mkdir -p docs/superpowers/specs docs/superpowers/implemented/specs
+mkdir -p ${ART}/specs ${ART}/implemented/specs
 printf -- '---\nfr_schema: 2\nepic: demo#S2\n---\n# Second\n\n## Implementation Plans\n' \
-  > docs/superpowers/specs/2026-11-30-second-design.md
+  > ${ART}/specs/2026-11-30-second-design.md
 run_fr out epic check demo --ready S2 --offline
 require_exit 1 "$out"
 expect_grep 'S2 needs S1 \(first\) is not delivered' "$out" "S2 is refused while S1 is undelivered"
 printf -- '---\nfr_schema: 2\nepic: demo#S1\n---\n# First\n\n## Implementation Plans\n' \
-  > docs/superpowers/implemented/specs/2026-10-01-first-design.md
+  > ${ART}/implemented/specs/2026-10-01-first-design.md
 run_fr out epic check demo --ready S2 --offline
 require_exit 0 "$out"
 run_fr out epic status demo --offline
@@ -97,12 +97,12 @@ expect_grep 'S1 +first +no issue +2026-10-01-first-design.md \(archived\)' "$out
 
 # --- a spec whose key names no epic is refused, once, under no epic ---------------------
 printf -- '---\nfr_schema: 2\nepic: nosuch#S1\n---\n# Stray\n\n## Implementation Plans\n' \
-  > docs/superpowers/specs/2026-11-30-stray-design.md
+  > ${ART}/specs/2026-11-30-stray-design.md
 run_fr out epic check --offline
 require_exit 1 "$out"
 expect_grep 'specs: spec-link-unresolved: 2026-11-30-stray-design.md names epic nosuch' "$out" \
   "check refuses a spec key that names no epic"
-rm docs/superpowers/specs/2026-11-30-stray-design.md
+rm ${ART}/specs/2026-11-30-stray-design.md
 run_fr out epic check --offline
 require_exit 0 "$out"
 
@@ -119,7 +119,7 @@ git add -A && git commit -qm "chore(s): the epic" || fail "epic commit"
 run_fr out epic close demo --offline --yes
 require_exit 2 "$out"
 expect_grep 'S2 \(second\) is not delivered' "$out" "close names the undelivered sub-feature"
-[ -f docs/superpowers/epics/demo.md ] || fail "a refused close moved the epic"
+[ -f ${ART}/epics/demo.md ] || fail "a refused close moved the epic"
 
 # --- every verb refuses outside the repo placement is pinned by tests/unit/test_epic_cmd.py
 echo "ok: epics"

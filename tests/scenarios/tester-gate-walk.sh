@@ -30,7 +30,7 @@ ORIGIN="$work/derio-net/fixture.git"
 git init -q --bare "$ORIGIN" || fail "bare origin"
 git init -q . && git symbolic-ref HEAD refs/heads/main || fail "git init"
 git remote add origin "file://localhost$ORIGIN"
-mkdir -p .devcontainer .fr docs/superpowers/specs
+mkdir -p .devcontainer .fr ${ART}/specs
 cat > .devcontainer/fr-profiles.yaml <<'YAML'
 schema_version: 2
 profiles:
@@ -53,8 +53,8 @@ git remote set-head origin main || fail "origin/HEAD"
 
 # --- the delivered feature: one run, one plan, two environments ------------------------
 git switch -q -c feat/x
-mkdir -p docs/superpowers/plans/p
-cat > docs/superpowers/specs/2026-11-30-p-design.md <<'MD'
+mkdir -p ${ART}/plans/p
+cat > ${ART}/specs/2026-11-30-p-design.md <<'MD'
 # Fixture
 
 ## Verification
@@ -70,7 +70,7 @@ gate: developer
 - [devops@prod] the production deploy is live
 - [tester@prod] (probe: history) print on production
 MD
-cat > docs/superpowers/plans/p/_meta.yaml <<'YAML'
+cat > ${ART}/plans/p/_meta.yaml <<'YAML'
 schema_version: 2
 plan: p
 spec: 2026-11-30-p-design.md
@@ -78,13 +78,13 @@ target_repo: derio-net/fixture
 fr_version: '>=4.20.0'
 created: '2026-11-30'
 YAML
-cat > docs/superpowers/plans/p/ops.yaml <<'YAML'
+cat > ${ART}/plans/p/ops.yaml <<'YAML'
 schema_version: 3
 ops:
   - {id: post-staging, summary: deploy staging, phase: post-merge, env: staging, ready: 'true', check: 'test -f "$MARKS/post-staging"', apply: 'touch "$MARKS/post-staging"'}
   - {id: post-prod, summary: deploy prod, phase: post-merge, env: prod, ready: 'true', check: 'test -f "$MARKS/post-prod"', apply: 'touch "$MARKS/post-prod"'}
 YAML
-cat > docs/superpowers/plans/p/probes.yaml <<'YAML'
+cat > ${ART}/plans/p/probes.yaml <<'YAML'
 schema_version: 1
 probes:
   - id: printed
@@ -94,33 +94,33 @@ probes:
     snapshot: echo labels 3
     compare: 'test "$(cat "$FR_SNAPSHOT")" = "labels 3" && echo history unchanged'
 YAML
-"$py" - <<'PY' || fail "could not write the run cursor"
+"$py" - <<PY || fail "could not write the run cursor"
 from pathlib import Path
 from fr.run.model import RunState, StepRecord, save_run_state
 save_run_state(Path.cwd(), RunState(
     run="run-p", workflow="fr-goal@1", branch="feat/x",
     started="2026-11-30T00:00:00+00:00", cursor="deliver",
     steps={
-        "brainstorm": StepRecord(state="done", emitted={"spec": "docs/superpowers/specs/2026-11-30-p-design.md"}),
-        "plan": StepRecord(state="done", emitted={"plan": "docs/superpowers/plans/p"}),
+        "brainstorm": StepRecord(state="done", emitted={"spec": "${ART}/specs/2026-11-30-p-design.md"}),
+        "plan": StepRecord(state="done", emitted={"plan": "${ART}/plans/p"}),
         "deliver": StepRecord(state="done", emitted={"pr": "https://github.com/derio-net/fixture/pull/5"}),
     }))
 PY
 git add -A && git commit -qm feature && git push -q origin feat/x || fail "push the feature"
 HEAD_SHA="$(git rev-parse HEAD)"
 
-"$py" - <<'PY' || fail "could not write the trust grants"
+"$py" - <<PY || fail "could not write the trust grants"
 from pathlib import Path
 from fr.ops.load import load_ops, load_ops_config
 from fr.ops.trust import fingerprint, grant_trust, head_tree, tree_digest
 from fr.tester import trust as tester_trust
 from fr.tester.probes_model import load_probes
 root = Path.cwd()
-plan = root / "docs/superpowers/plans/p"
+plan = root / "${ART}/plans/p"
 tree = head_tree(root)
 ops = load_ops(plan, root).ops
 grant_trust(root, "p", fingerprint(ops, load_ops_config(root), root, code_tree=tree_digest(tree)), tree=tree)
-# the probe grant covers the probes tester@staging names (`printed`) and nothing more
+# the probe grant covers the probes tester@staging names (\`printed\`) and nothing more
 printed = [p for p in load_probes(plan).probes if p.id == "printed"]
 fp = tester_trust.fingerprint(printed, root, code_tree=tree_digest(tree))
 tester_trust.store_grant(root, "p", fp, tree)

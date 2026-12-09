@@ -43,8 +43,8 @@ require_clean() {
 
 # feat/old: an archived spec and an acceptance row, merged into main
 enter feat/old
-mkdir -p docs/superpowers/implemented/specs
-echo "# old" > docs/superpowers/implemented/specs/2026-11-13-old-design.md
+mkdir -p ${ART}/implemented/specs
+echo "# old" > ${ART}/implemented/specs/2026-11-13-old-design.md
 git add -A && git commit -qm "docs(old): the spec" || fail "old spec"
 run_fr out acceptance init
 require_exit 0 "$out"
@@ -95,7 +95,7 @@ expect_grep '^settings.yaml$' "$names" "the switch is on origin/fr"
 expect_grep '^features/moved__2026-11-13-old/docs/acceptance/features/2026-11-13-old.yaml$' "$names" \
   "the archived feature's fragment is on fr"
 expect_grep '^features/moved__2026-11-13-old/merged.yaml$' "$names" "a merged: record was synthesised"
-expect_grep '^features/moved__2026-11-13-old/docs/superpowers/implemented/specs/' "$names" \
+expect_grep '^features/moved__2026-11-13-old/'"${ART}"'/implemented/specs/' "$names" \
   "the archived spec is on fr"
 subjects="$(git --git-dir="$origin" log --format=%s fr)"
 [ "$(printf '%s\n' "$subjects" | sort | uniq -d)" = "" ] || fail "duplicated fr commits: $subjects"

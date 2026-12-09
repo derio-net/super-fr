@@ -77,20 +77,20 @@ sid=r-s
 run_fr out run advance "$sid"
 require_exit 0 "$out"
 refuse_grep '"record": null' "$out" "the brainstorm brief carries a record template"
-expect_grep "\"path\": \"/[^\"]*/\.cache/fr/worktrees/$repo/stealth--[^\"]*/local--origin/features/feat__s/docs/superpowers/runs/$sid.records/brainstorm.yaml\"" \
+expect_grep "\"path\": \"/[^\"]*/\.cache/fr/worktrees/$repo/stealth--[^\"]*/local--origin/features/feat__s/${ART}/runs/$sid.records/brainstorm.yaml\"" \
   "$out" "the brief names the record in the tracking clone"
 run_fr paths settings paths --shell
 require_exit 0 "$paths"
 eval "$paths"
 case "$FR_SPECS_DIR" in
-  */local--origin/features/feat__s/docs/superpowers/specs) ;;
+  */local--origin/features/feat__s/${ART}/specs) ;;
   *) fail "FR_SPECS_DIR is not the stealth feature's: $FR_SPECS_DIR" ;;
 esac
 mkdir -p "$FR_SPECS_DIR" && printf '# S\n\n## Design shape\n\nnone — a scenario fixture\n' > "$FR_SPECS_DIR/2026-11-12-s-design.md"
 run_fr out run resolve "$sid" --step brainstorm --state done --answered-by agent \
   --emitted "spec=$FR_SPECS_DIR/2026-11-12-s-design.md"
 require_exit 0 "$out"
-grep -q 'spec: docs/superpowers/specs/2026-11-12-s-design.md' "$FR_RUNS_DIR/$sid.yaml" \
+grep -q 'spec: '"${ART}"'/specs/2026-11-12-s-design.md' "$FR_RUNS_DIR/$sid.yaml" \
   || fail "the cursor does not record the spec below the feature root: $(cat "$FR_RUNS_DIR/$sid.yaml")"
 # Repository configuration fr would scaffold is refused before it is written (R24, p4-r3).
 for cmd in "init agents" "init validator-wrapper" "settings init"; do
@@ -108,7 +108,7 @@ expect_grep 'git\.push: ask' "$(printf '%s' "$out" | tr '\n' ' ')" "the code pus
 fr_approved out push
 require_exit 0 "$out"
 run_id="$(git --git-dir="$track" ls-tree -r --name-only main \
-  | sed -n 's|^local--origin/features/feat__s/docs/superpowers/runs/\([^/]*\)\.yaml$|\1|p' | head -1)"
+  | sed -n 's|^local--origin/features/feat__s/'"${ART}"'/runs/\([^/]*\)\.yaml$|\1|p' | head -1)"
 [ -n "$run_id" ] || fail "no run cursor in the tracking repo"
 run_fr out run advance "$run_id"   # a state write after the code push: it records that head
 
@@ -128,9 +128,9 @@ done
 expect_grep 'fix\(s\): a follow-up' "$(git --git-dir="$origin" log --format=%B main..feat/s)" \
   "the squashed commit folds the follow-up's subject"
 tracked="$(git --git-dir="$track" ls-tree -r --name-only main)"
-expect_grep '^local--origin/features/feat__s/docs/superpowers/plans/2026-11-12-s/_meta.yaml$' \
+expect_grep '^local--origin/features/feat__s/'"${ART}"'/plans/2026-11-12-s/_meta.yaml$' \
   "$tracked" "the tracking repo holds the plan"
-expect_grep "^local--origin/features/feat__s/docs/superpowers/runs/$run_id.stealth.json$" \
+expect_grep "^local--origin/features/feat__s/${ART}/runs/$run_id.stealth.json$" \
   "$tracked" "the tracking repo holds the product head beside the cursor"
 
 # Whole runs under stealth (debug journal 2026-11-13-placement-plan-paths): a

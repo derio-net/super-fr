@@ -13,11 +13,11 @@ trap 'rm -rf "$world"' EXIT
 docs_world "$world"
 
 # A stale-stamped artifact: a plan from the first plan-folder schema.
-mkdir -p docs/superpowers/plans/old
-printf 'schema_version: 1\nplan: old\n' > docs/superpowers/plans/old/_meta.yaml
+mkdir -p ${ART}/plans/old
+printf 'schema_version: 1\nplan: old\n' > ${ART}/plans/old/_meta.yaml
 printf 'x = 2\n' > src/x.py
 git add -A && git_ci commit -qm "change covered file, add stale artifact" || fail "commit"
-snap() { git status --porcelain; git for-each-ref; git rev-parse HEAD; cat docs/superpowers/plans/old/_meta.yaml; }
+snap() { git status --porcelain; git for-each-ref; git rev-parse HEAD; cat ${ART}/plans/old/_meta.yaml; }
 before="$(snap)"
 
 run_fr out docs check

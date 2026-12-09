@@ -40,6 +40,14 @@ require_exit() { [ "$RC" -eq "$1" ] || fail "expected exit $1, got $RC: $2"; }
 
 command -v fr >/dev/null || fail "no fr on PATH"
 
+# ART: the artifact root, repo-relative, as fr itself answers it (`fr settings paths`), never
+# spelled in a scenario (spec 2026-12-09-quiet-cutover R47). Read once, at source time, from the
+# fixture repo the scenario starts in; a scenario in no repo has none, and `${ART}` then fails
+# under `set -u` where it is used.
+ART="$(fr settings paths --shell 2>/dev/null | sed -n 's/^FR_SUPERPOWERS_DIR=//p' | head -n 1)"
+ART="${ART#"$(git rev-parse --show-toplevel 2>/dev/null)"/}"
+[ -n "$ART" ] && [ "${ART#/}" = "$ART" ] || unset ART
+
 # scenario_require_fresh_repo: refuse unless the working directory is the toplevel of a
 # freshly `git init`ed repo, with no commit and no remote: the fixture
 # tests/integration/test_scenarios.py and `fr verification walk` hand a scenario (review

@@ -60,7 +60,7 @@ walk_resolve() {
   run_fr out run resolve "$1" --step "$2" "${item[@]}" --record "$RECORD"
   require_exit 0 "$out"
   BRIEF="$out"
-  refuse_grep 'features/[^ ]*/docs/superpowers/specs' "$out" "$2 names a spec by its fr-worktree path"
+  refuse_grep 'features/[^ ]*/'"${ART}"'/specs' "$out" "$2 names a spec by its fr-worktree path"
 }
 
 # walk_run <shape> <branch> <slug> <run> <phases>: from the feature workspace (cwd), a
@@ -113,7 +113,7 @@ emitted:
 evidence:
   answered_by: agent
 EOF
-  grep -q "spec: docs/superpowers/specs/$spec" "$FR_RUNS_DIR/$run.yaml" \
+  grep -q "spec: ${ART}/specs/$spec" "$FR_RUNS_DIR/$run.yaml" \
     || fail "the cursor does not record the spec below the feature root: $(cat "$FR_RUNS_DIR/$run.yaml")"
   [ ! -e "$FR_ACCEPTANCE_FRAGMENTS_DIR/$slug-design.yaml" ] \
     || fail "a -design spelled origin filed its row in a fragment of its own"
@@ -202,7 +202,7 @@ journal:
 emitted:
   plan: $FR_PLANS_DIR/$slug
 EOF
-  grep -q "plan: docs/superpowers/plans/$slug" "$FR_RUNS_DIR/$run.yaml" \
+  grep -q "plan: ${ART}/plans/$slug" "$FR_RUNS_DIR/$run.yaml" \
     || fail "the cursor does not record the plan below the feature root"
 
   if [ "$shape" = fr-goal-light ]; then
@@ -391,7 +391,7 @@ walk_closeout() {
   require_exit 0 "$out"
   expect_grep "Run this from $( [ "$FR_PLACEMENT" = stealth ] && echo "$here" || echo "$(cd "$base" && pwd -P)" )" \
     "$(printf '%s' "$out" | tr '\n' ' ')" "the brief names where to run the close-out"
-  expect_grep "run the spec's Test Plan: docs/superpowers/specs/" "$out" "the brief reads the spec where it lives"
+  expect_grep "run the spec's Test Plan: ${ART}/specs/" "$out" "the brief reads the spec where it lives"
   expect_grep "fr archive --branch $branch" "$out" "the brief archives the branch"
   refuse_grep 'housekeeping|git add -A|isolation up --branch chore/' "$out" \
     "the brief brings up no housekeeping workspace or PR under this placement"

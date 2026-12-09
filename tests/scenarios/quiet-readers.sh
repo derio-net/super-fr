@@ -51,15 +51,15 @@ require_exit 0 "$out"
 run_fr out push
 require_exit 0 "$out"
 froot="$frwt/features/feat__a"
-mkdir -p "$froot/docs/superpowers/specs" "$froot/docs/superpowers/runs" "$froot/docs/superpowers/plans"
+mkdir -p "$froot/${ART}/specs" "$froot/${ART}/runs" "$froot/${ART}/plans"
 src="$(cd "$here/../.." && pwd)"
-cp -R "$src/tests/unit/fixtures/v2_plan_minimal" "$froot/docs/superpowers/plans/$spec" \
+cp -R "$src/tests/unit/fixtures/v2_plan_minimal" "$froot/${ART}/plans/$spec" \
   || fail "copy the plan"
-sed -i.bak 's/^    at: null/    at: "2026-12-01T00:00:00+00:00"/' "$froot/docs/superpowers/plans/$spec/01.yaml" \
-  && rm -f "$froot/docs/superpowers/plans/$spec/01.yaml.bak"
-sed -i.bak "s/2026-05-09-fixture-minimal/$spec/" "$froot/docs/superpowers/plans/$spec/_meta.yaml" \
-  && rm -f "$froot/docs/superpowers/plans/$spec/_meta.yaml.bak"
-cat > "$froot/docs/superpowers/specs/$spec-design.md" <<MD
+sed -i.bak 's/^    at: null/    at: "2026-12-01T00:00:00+00:00"/' "$froot/${ART}/plans/$spec/01.yaml" \
+  && rm -f "$froot/${ART}/plans/$spec/01.yaml.bak"
+sed -i.bak "s/2026-05-09-fixture-minimal/$spec/" "$froot/${ART}/plans/$spec/_meta.yaml" \
+  && rm -f "$froot/${ART}/plans/$spec/_meta.yaml.bak"
+cat > "$froot/${ART}/specs/$spec-design.md" <<MD
 # Spec
 
 ## Requirements
@@ -71,7 +71,7 @@ R1. x
 strategy: candidate
 - r-live: live — needs the merged build
 MD
-cat > "$froot/docs/superpowers/runs/r1.yaml" <<YAML
+cat > "$froot/${ART}/runs/r1.yaml" <<YAML
 schema_version: 1
 run: r1
 workflow: fr-goal@1
@@ -82,7 +82,7 @@ steps:
   brainstorm:
     state: done
     emitted:
-      spec: docs/superpowers/specs/$spec-design.md
+      spec: ${ART}/specs/$spec-design.md
 YAML
 run_fr out journal add --scope spec --slug "$spec" --kind owed --title "step 2 is owed" \
   --body "$(printf 'what: walk it\nwhy: needs the merged build\nhow: resolve it\nowed_key: spec:%s#step2' "$spec")"
@@ -94,7 +94,7 @@ git -C "$frwt" push -q origin fr || fail "push the run"
 cd "$base" || fail "cd $base"
 git fetch -q origin && git merge -q --no-ff -m "Merge feat/a" origin/feat/a \
   && git push -q origin main && git fetch -q origin || fail "merge feat/a"
-git ls-tree -r --name-only origin/main | grep -q 'docs/superpowers/' && fail "main holds fr's artifacts"
+git ls-tree -r --name-only origin/main | grep -q ''"${ART}"'/' && fail "main holds fr's artifacts"
 
 cat > "$HOME/facts.json" <<JSON
 {"repo": "derio-net/m", "last_final": null, "since": null,
@@ -116,7 +116,7 @@ expect_grep 'fr archive --branch feat/a' "$out" "fr status lists the plan with t
 # R20: `fr spec show <slug>` names the spec's path and its link, though main holds no spec
 run_fr out spec show "$spec"
 require_exit 0 "$out"
-expect_grep "features/feat__a/docs/superpowers/specs/$spec-design\\.md" "$out" \
+expect_grep "features/feat__a/${ART}/specs/$spec-design\\.md" "$out" \
   "fr spec show prints the spec's path on the fr branch"
 expect_grep '^url: ' "$out" "fr spec show prints a url line"
 run_fr out spec show no-such-spec

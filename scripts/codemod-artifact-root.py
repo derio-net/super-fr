@@ -20,6 +20,12 @@ hand and described in the plan). The rules, in the order they act on one file:
 6. A file that now names `ARTIFACT_ROOT` without defining it imports it, after the last
    import of its leading block (ruff's isort then orders it).
 
+Shell scenario scripts (`*.sh`, applied to tests/scenarios only) follow rule 7: `docs/superpowers`
+becomes `${ART}`, the variable `tests/scenarios/_common.sh` sets from `fr settings paths`.
+Inside single quotes the quote is closed around it (`'..'"${ART}"'..'`); a quoted heredoc that
+holds the root becomes an unquoted one with its `\\`, `$` and backtick escaped, so its text
+is unchanged.
+
 Usage: codemod-artifact-root.py [--check] PATH...   (a directory is searched for `*.py`)
 """
 
@@ -27,6 +33,7 @@ from __future__ import annotations
 
 import ast
 import io
+import re
 import sys
 import tokenize
 from pathlib import Path
@@ -257,6 +264,73 @@ def _kept(path: Path) -> bool:
     return any(path.as_posix().endswith(k) for k in KEEP)
 
 
+_HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+ART = "${ART}"
+
+
+def _shell_line(line: str, in_single: bool) -> tuple[str, bool]:
+    """One shell line with the root replaced, and whether a single quote stays open."""
+    out: list[str] = []
+    i, dq = 0, False
+    while i < len(line):
+        ch = line[i]
+        if line.startswith(ROOT, i):
+            out.append(f"'\"{ART}\"'" if in_single else ART)
+            i += len(ROOT)
+            continue
+        if in_single:
+            in_single = ch != "'"
+        elif ch == "\\" and i + 1 < len(line):
+            out.append(ch + line[i + 1])
+            i += 2
+            continue
+        elif ch == "'" and not dq:
+            in_single = True
+        elif ch == '"':
+            dq = not dq
+        elif ch == "#" and not dq and (i == 0 or line[i - 1] in " \t;"):
+            out.append(line[i:])
+            break
+        out.append(ch)
+        i += 1
+    return "".join(out), in_single
+
+
+def transform_shell(source: str) -> str:
+    """Rule 7."""
+    if ROOT not in source:
+        return source
+    lines = source.splitlines(keepends=True)
+    out: list[str] = []
+    in_single = False
+    n = 0
+    while n < len(lines):
+        line = lines[n]
+        n += 1
+        new, in_single = _shell_line(line, in_single)
+        m = None if in_single else _HEREDOC.search(line.split("#", 1)[0])
+        if m is None:
+            out.append(new)
+            continue
+        delim, quoted = m.group(2), bool(m.group(1))
+        body: list[str] = []
+        while n < len(lines) and lines[n].strip() != delim:
+            body.append(lines[n])
+            n += 1
+        holds = any(ROOT in b for b in body)
+        if quoted and holds:
+            new = new.replace(f"{m.group(1)}{delim}{m.group(1)}", delim, 1)
+            body = [
+                b.replace("\\", "\\\\").replace("$", "\\$").replace("`", "\\`").replace(ROOT, ART)
+                for b in body
+            ]
+        elif holds:
+            body = [b.replace(ROOT, ART) for b in body]
+        out.append(new)
+        out.extend(body)
+    return "".join(out)
+
+
 def _files(paths: list[str]) -> list[Path]:
     out: list[Path] = []
     for raw in paths:
@@ -264,8 +338,11 @@ def _files(paths: list[str]) -> list[Path]:
         if p.is_dir():
             out.extend(
                 f
-                for f in sorted(p.rglob("*.py"))
-                if not SKIP.intersection(f.parts) and not _kept(f)
+                for f in sorted(p.rglob("*"))
+                if f.suffix in (".py", ".sh")
+                and f.is_file()
+                and not SKIP.intersection(f.parts)
+                and not _kept(f)
             )
         elif _kept(p):
             continue
@@ -279,7 +356,10 @@ def main(argv: list[str]) -> int:
     changed = 0
     for path in _files([a for a in argv if a != "--check"]):
         old = path.read_text()
-        new, report = transform(old, str(path))
+        if path.suffix == ".sh":
+            new, report = transform_shell(old), []
+        else:
+            new, report = transform(old, str(path))
         for line in report:
             print(f"manual: {line}")
         if new != old:

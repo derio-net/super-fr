@@ -17,7 +17,7 @@ unset FR_NON_INTERACTIVE FR_SKIP_MIGRATION
 world="$(mktemp -d)"
 trap 'rm -rf "$world"' EXIT
 plan=2026-11-01-widget
-meta="docs/superpowers/plans/$plan/_meta.yaml"
+meta="${ART}/plans/$plan/_meta.yaml"
 
 git init -q -b main . 2>/dev/null || fail "git init"
 git symbolic-ref HEAD refs/heads/main || fail "HEAD to main"
@@ -25,7 +25,7 @@ git config commit.gpgsign false
 printf '.fr-isolation\n' >> .git/info/exclude
 git init -q --bare -b main "$world/origin.git" || fail "bare origin"
 git remote add origin "$world/origin.git"
-mkdir -p "docs/superpowers/plans/$plan"
+mkdir -p "${ART}/plans/$plan"
 cat > "$meta" <<YAML
 schema_version: 2
 plan: $plan
@@ -33,8 +33,8 @@ target_repo: example-org/widgets
 created: '2026-11-01'
 fr_version: '>=3.0.0,<4.0.0'
 YAML
-printf '# Widget plan\n' > "docs/superpowers/plans/$plan/_prose.md"
-cat > "docs/superpowers/plans/$plan/01.yaml" <<'YAML'
+printf '# Widget plan\n' > "${ART}/plans/$plan/_prose.md"
+cat > "${ART}/plans/$plan/01.yaml" <<'YAML'
 schema_version: 2
 phase:
   number: 1
@@ -75,7 +75,7 @@ work_sha="$(git -C "$wt" rev-parse HEAD)"
 
 # 1. In the workspace, no TTY: migrate, commit alone, run the command.
 cd "$wt" || fail "cd worktree"
-out="$(fr plan self-review "docs/superpowers/plans/$plan" </dev/null 2>&1)"; RC=$?
+out="$(fr plan self-review "${ART}/plans/$plan" </dev/null 2>&1)"; RC=$?
 require_exit 0 "$out"
 expect_grep '^fr: migrated and committed 1 artifact\(s\): chore\(fr\): migrate' "$out" \
   "the gate names the commit it made"
@@ -92,7 +92,7 @@ cd "$primary" || fail "cd primary"
 git checkout -q -b feat/y || fail "branch in primary"
 head="$(git rev-parse HEAD)"
 before="$(cat "$meta")"
-out="$(fr plan self-review "docs/superpowers/plans/$plan" </dev/null 2>&1)"; RC=$?
+out="$(fr plan self-review "${ART}/plans/$plan" </dev/null 2>&1)"; RC=$?
 require_exit 2 "$out"
 flat="$(printf '%s' "$out" | tr -s '[:space:]' ' ')"
 expect_grep 'carry it: fr isolation up --branch' "$flat" "the refusal names the way to carry it"

@@ -58,7 +58,7 @@ commit_docs review
 lens_return "$world/sec.txt" security "src/app.py, src/auth/token.py" "l-security-r1 | in | a shell string"
 lens_return "$world/tests.txt" tests "src/app.py"
 lens_return "$world/outside.txt" tests "seed.md"
-cursor="docs/superpowers/runs/r1.yaml"
+cursor="${ART}/runs/r1.yaml"
 resolve=(run resolve r1 --step lens-review --state done --evidence review=lens-rev)
 
 lens_session "ses_gen1=$world/sec.txt" "ses_gen2=$world/tests.txt"

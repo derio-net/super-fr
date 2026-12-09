@@ -5,9 +5,9 @@
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 
-SPEC=docs/superpowers/specs/2026-10-14-toy.md
-mkdir -p docs/superpowers/specs docs/acceptance .fr
-matrix_fragment <<'YAML'
+SPEC=${ART}/specs/2026-10-14-toy.md
+mkdir -p ${ART}/specs docs/acceptance .fr
+matrix_fragment <<YAML
 schema_version: 5
 org: derio-net
 repo: toy
@@ -15,12 +15,12 @@ rows:
   - id: row-live
     capability: "Cap"
     acceptance: "needs the released build"
-    origin: ["toy:docs/superpowers/specs/2026-10-14-toy.md#R1"]
+    origin: ["toy:${ART}/specs/2026-10-14-toy.md#R1"]
     status: not-implemented
   - id: row-plain
     capability: "Cap"
     acceptance: "scripted"
-    origin: ["toy:docs/superpowers/specs/2026-10-14-toy.md#R1"]
+    origin: ["toy:${ART}/specs/2026-10-14-toy.md#R1"]
     status: not-implemented
 YAML
 

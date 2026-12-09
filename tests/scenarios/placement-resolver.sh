@@ -21,11 +21,11 @@ top="$(git rev-parse --show-toplevel)"
 run_fr out settings paths --shell
 require_exit 0 "$out"
 expect_grep '^FR_PLACEMENT=repo$' "$out" "the placement is repo"
-expect_grep "^FR_PLANS_DIR=.*docs/superpowers/plans'?$" "$out" "the plans dir is printed"
+expect_grep "^FR_PLANS_DIR=.*${ART}/plans'?$" "$out" "the plans dir is printed"
 eval "$out" || fail "the --shell output does not eval"
 [ "$FR_PLACEMENT" = repo ] || fail "eval set FR_PLACEMENT=$FR_PLACEMENT"
 [ "$FR_ARTIFACT_ROOT" = "$top" ] || fail "FR_ARTIFACT_ROOT=$FR_ARTIFACT_ROOT, not $top"
-[ "$FR_PLANS_DIR" = "$top/docs/superpowers/plans" ] || fail "FR_PLANS_DIR=$FR_PLANS_DIR"
+[ "$FR_PLANS_DIR" = "$top/${ART}/plans" ] || fail "FR_PLANS_DIR=$FR_PLANS_DIR"
 [ -z "$FR_FEATURE" ] || fail "FR_FEATURE=$FR_FEATURE under repo"
 
 run_fr json settings paths --json
@@ -33,5 +33,5 @@ require_exit 0 "$json"
 py="$(candidate_python)"
 plans="$(printf '%s' "$json" | "$py" -c 'import json,sys; print(json.load(sys.stdin)["FR_PLANS_DIR"])')" \
   || fail "--json does not parse: $json"
-[ "$plans" = "$top/docs/superpowers/plans" ] || fail "--json FR_PLANS_DIR=$plans"
+[ "$plans" = "$top/${ART}/plans" ] || fail "--json FR_PLANS_DIR=$plans"
 echo "ok: placement-resolver"

@@ -17,8 +17,8 @@ run_fr out verification check --all;          require_exit 0 "$out"
 # (R8), before anything is installed: a committed fixture with a run cursor, a
 # spec whose `## Verification` says `strategy: candidate`, and one row citing it
 # with a scenario.
-mkdir -p docs/superpowers/runs docs/superpowers/specs docs/acceptance scenarios
-cat > docs/superpowers/runs/w1.yaml <<'YAML'
+mkdir -p ${ART}/runs ${ART}/specs docs/acceptance scenarios
+cat > ${ART}/runs/w1.yaml <<YAML
 schema_version: 1
 run: w1
 workflow: fr-goal@1
@@ -30,10 +30,10 @@ steps:
     state: done
     at: '2026-10-06T12:00:00+00:00'
     emitted:
-      spec: docs/superpowers/specs/s.md
+      spec: ${ART}/specs/s.md
 YAML
-printf '# S\n\n## Verification\n\nstrategy: candidate\n' > docs/superpowers/specs/s.md
-matrix_fragment <<'YAML'
+printf '# S\n\n## Verification\n\nstrategy: candidate\n' > ${ART}/specs/s.md
+matrix_fragment <<YAML
 schema_version: 5
 org: o
 repo: proj
@@ -41,7 +41,7 @@ rows:
   - id: row-a
     capability: c
     acceptance: a works
-    origin: ["proj:docs/superpowers/specs/s.md#R1"]
+    origin: ["proj:${ART}/specs/s.md#R1"]
     status: not-implemented
     scenario: scenarios/row-a.sh
 YAML

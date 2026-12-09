@@ -14,7 +14,7 @@ unset FR_NON_INTERACTIVE FR_SKIP_MIGRATION
 world="$(mktemp -d)"
 trap 'rm -rf "$world"' EXIT
 plan=2026-11-01-widget
-meta="docs/superpowers/plans/$plan/_meta.yaml"
+meta="${ART}/plans/$plan/_meta.yaml"
 
 git init -q -b main . 2>/dev/null || fail "git init"
 git symbolic-ref HEAD refs/heads/main || fail "HEAD to main"
@@ -26,7 +26,7 @@ org: example-org
 repo: widgets
 rows: []
 YAML
-mkdir -p "docs/superpowers/plans/$plan"
+mkdir -p "${ART}/plans/$plan"
 cat > "$meta" <<YAML
 schema_version: 2
 plan: $plan
@@ -34,7 +34,7 @@ target_repo: example-org/widgets
 created: '2026-11-01'
 fr_version: '>=3.0.0,<4.0.0'
 YAML
-printf '# Widget plan\n' > "docs/superpowers/plans/$plan/_prose.md"
+printf '# Widget plan\n' > "${ART}/plans/$plan/_prose.md"
 git add -A && git commit -qm seed || fail "seed commit"
 head="$(git rev-parse HEAD)"
 

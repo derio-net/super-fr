@@ -27,7 +27,7 @@ ORIGIN="$work/derio-net/fixture.git"
 git init -q --bare "$ORIGIN" || fail "bare origin"
 git init -q . && git symbolic-ref HEAD refs/heads/main || fail "git init"
 git remote add origin "file://localhost$ORIGIN"
-mkdir -p .devcontainer .fr docs/superpowers/specs
+mkdir -p .devcontainer .fr ${ART}/specs
 cat > .devcontainer/fr-profiles.yaml <<'YAML'
 schema_version: 2
 profiles:
@@ -51,8 +51,8 @@ git remote set-head origin main || fail "origin/HEAD"
 # --- the delivered feature: two runs, each with its plan, ops and a [devops] step ----
 git switch -q -c feat/x
 for slug in p q; do
-  mkdir -p "docs/superpowers/plans/$slug"
-  cat > "docs/superpowers/specs/2026-10-22-$slug-design.md" <<'MD'
+  mkdir -p "${ART}/plans/$slug"
+  cat > "${ART}/specs/2026-10-22-$slug-design.md" <<'MD'
 # Fixture
 
 ## Verification
@@ -67,7 +67,7 @@ gate: developer
 MD
   # A real v2 plan: the stage's last line reads the Definition of Done from it, and a
   # plan directory with no _meta.yaml is unreadable there (exit 2, ops-gate-truth R20).
-  cat > "docs/superpowers/plans/$slug/_meta.yaml" <<YAML
+  cat > "${ART}/plans/$slug/_meta.yaml" <<YAML
 schema_version: 2
 plan: $slug
 spec: 2026-10-22-$slug-design.md
@@ -75,7 +75,7 @@ target_repo: derio-net/fixture
 fr_version: '>=4.20.0'
 created: '2026-10-22'
 YAML
-  cat > "docs/superpowers/plans/$slug/ops.yaml" <<YAML
+  cat > "${ART}/plans/$slug/ops.yaml" <<YAML
 schema_version: 1
 ops:
   - {id: pre-$slug, summary: before merge, phase: pre-merge, check: 'test -f "\$MARKS/pre-$slug"', apply: 'touch "\$MARKS/pre-$slug"'}
@@ -87,7 +87,7 @@ ops:
     apply: 'test -f "\$MARKS/allow-$slug" && touch "\$MARKS/post-$slug"'
 YAML
 done
-"$py" - <<'PY' || fail "could not write the run cursors"
+"$py" - <<PY || fail "could not write the run cursors"
 from pathlib import Path
 from fr.run.model import RunState, StepRecord, save_run_state
 for slug, pr in (("p", 5), ("q", 6)):
@@ -95,22 +95,22 @@ for slug, pr in (("p", 5), ("q", 6)):
         run=f"run-{slug}", workflow="fr-goal@1", branch="feat/x",
         started="2026-10-22T00:00:00+00:00", cursor="deliver",
         steps={
-            "brainstorm": StepRecord(state="done", emitted={"spec": f"docs/superpowers/specs/2026-10-22-{slug}-design.md"}),
-            "plan": StepRecord(state="done", emitted={"plan": f"docs/superpowers/plans/{slug}"}),
+            "brainstorm": StepRecord(state="done", emitted={"spec": f"${ART}/specs/2026-10-22-{slug}-design.md"}),
+            "plan": StepRecord(state="done", emitted={"plan": f"${ART}/plans/{slug}"}),
             "deliver": StepRecord(state="done", emitted={"pr": f"https://github.com/derio-net/fixture/pull/{pr}"}),
         }))
 PY
 git add -A && git commit -qm feature && git push -q origin feat/x || fail "push the feature"
 HEAD_SHA="$(git rev-parse HEAD)"
 
-"$py" - <<'PY' || fail "could not write the trust grants"
+"$py" - <<PY || fail "could not write the trust grants"
 from pathlib import Path
 from fr.ops.load import load_ops, load_ops_config
 from fr.ops.trust import fingerprint, grant_trust, head_tree, tree_digest
 root = Path.cwd()
 tree = head_tree(root)
 for slug in ("p", "q"):
-    ops = load_ops(root / "docs/superpowers/plans" / slug, root).ops
+    ops = load_ops(root / "${ART}/plans" / slug, root).ops
     fp = fingerprint(ops, load_ops_config(root), root, code_tree=tree_digest(tree))
     grant_trust(root, slug, fp, tree=tree)
 PY

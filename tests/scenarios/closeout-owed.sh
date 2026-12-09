@@ -18,7 +18,7 @@ export FAKE_GH_LOG="$world/gh.log"
 : > "$FAKE_GH_LOG"
 
 plan=2026-10-11-widget
-spec=docs/superpowers/specs/2026-10-11-widget-design.md
+spec=${ART}/specs/2026-10-11-widget-design.md
 key='spec:2026-10-11-widget#step2'
 
 git init -q -b main . || fail "git init"
@@ -30,7 +30,7 @@ git init -q --bare -b main "$world/origin.git" || fail "bare origin"
 # repo (github.com/example-org/widgets); `insteadOf` serves it from the bare repo.
 git remote add origin https://github.com/example-org/widgets.git
 git config url."$world/origin.git".insteadOf https://github.com/example-org/widgets.git
-mkdir -p docs/acceptance "docs/superpowers/plans/$plan" docs/superpowers/specs
+mkdir -p docs/acceptance "${ART}/plans/$plan" ${ART}/specs
 matrix_fragment <<'YAML'
 schema_version: 5
 org: example-org
@@ -49,17 +49,17 @@ cat > "$spec" <<MD
 
 | Plan | Repo | File | Depends on |
 |---|---|---|---|
-| $plan | example-org/widgets | \`docs/superpowers/plans/$plan\` | — |
+| $plan | example-org/widgets | \`${ART}/plans/$plan\` | — |
 MD
-cat > "docs/superpowers/plans/$plan/_meta.yaml" <<YAML
+cat > "${ART}/plans/$plan/_meta.yaml" <<YAML
 schema_version: 2
 plan: $plan
 spec: $spec
 target_repo: example-org/widgets
 created: '2026-10-11'
 YAML
-printf '# Widget plan\n' > "docs/superpowers/plans/$plan/_prose.md"
-cat > "docs/superpowers/plans/$plan/01.yaml" <<'YAML'
+printf '# Widget plan\n' > "${ART}/plans/$plan/_prose.md"
+cat > "${ART}/plans/$plan/01.yaml" <<'YAML'
 schema_version: 2
 phase:
   number: 1
@@ -92,12 +92,12 @@ git push -q origin main || fail "push"
 git checkout -q -b chore/closeout-widget || fail "housekeeping branch"
 
 # 1. Archive holds: two steps, neither recorded — each named with its command.
-run_fr out archive "docs/superpowers/plans/$plan"
+run_fr out archive "${ART}/plans/$plan"
 require_exit 2 "$out"
 flat="$(printf '%s' "$out" | tr -s '[:space:]' ' ')"
 expect_grep 'Test Plan step\(s\) 1, 2 have no recorded outcome' "$flat" "the hold names the steps"
 expect_grep "fr closeout outcome --spec $spec --step 2" "$flat" "the hold prints the command"
-[ -d "docs/superpowers/plans/$plan" ] || fail "a held plan moved"
+[ -d "${ART}/plans/$plan" ] || fail "a held plan moved"
 
 # 2. Record the outcomes: step 1 n/a, step 2 owed.
 run_fr out closeout outcome --spec "$spec" --step 1 --na --reason "the suite runs in CI"
@@ -112,16 +112,16 @@ require_exit 0 "$out"
 expect_grep '1 owed action\(s\) open: test-plan-step-2' "$out" "an owed step passes the check, listed"
 
 # 3. Archive moves the plan and files the owed step, whatever --no-issues says.
-run_fr out archive "docs/superpowers/plans/$plan" --no-issues
+run_fr out archive "${ART}/plans/$plan" --no-issues
 require_exit 0 "$out"
-[ ! -d "docs/superpowers/plans/$plan" ] || fail "the plan did not move"
+[ ! -d "${ART}/plans/$plan" ] || fail "the plan did not move"
 expect_grep "filed: $key -> example-org/widgets#1" "$out" "the owed step is filed"
 log="$(tr '\n' ' ' < "$FAKE_GH_LOG")"
 expect_grep 'issue create --repo example-org/widgets --title Owed: .*--label fr:owed' "$log" \
   "one fr:owed issue is created"
 expect_grep "<!-- fr-owed:$key --> --label fr:owed" "$log" "the issue carries the owed key's marker"
 [ "$(grep -c '^issue create' "$FAKE_GH_LOG")" -eq 1 ] || fail "more than one issue was filed"
-journal=docs/superpowers/implemented/journals/specs/2026-10-11-widget.md
+journal=${ART}/implemented/journals/specs/2026-10-11-widget.md
 expect_grep 'filed_as=example-org/widgets#1' "$(cat "$journal")" "the journal records where it went"
 
 # 4. The debt report lists it, once, from the journal.

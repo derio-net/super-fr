@@ -48,18 +48,18 @@ archived_lines() { printf '%s\n' "$1" | grep -E '^ *archived:' | sed 's/^ *//'; 
 
 # 1. A plan-dir dry run with --issues all: it lists the move and the owed issue it would
 #    file, writes nothing, and the real run with the same arguments agrees.
-args=(archive "docs/superpowers/plans/$plan" --issues all)
+args=(archive "${ART}/plans/$plan" --issues all)
 before="$(snapshot)"
 run_fr dry "${args[@]}" --dry-run
 dry_rc=$RC
-expect_grep "archived: docs/superpowers/plans/$plan -> " "$dry" "the dry run prints the real run's move"
+expect_grep "archived: ${ART}/plans/$plan -> " "$dry" "the dry run prints the real run's move"
 expect_grep 'would stage' "$dry" "the dry run summarises what it would stage"
 expect_grep "filed: $key -> example-org/widgets#900000" "$dry" "the dry run says it would file the owed issue"
 expect_grep "create_issue\('example-org/widgets'" "$dry" "the dry run lists the forge write it would make"
 refuse_grep 'fr-archive-dry-run-' "$dry" "the dry run printed a scratch path"
 refuse_grep 'moves staged via git mv' "$dry" "the dry run told the operator to commit moves it never made"
 unchanged "$before" "a plan dry run changed the tree, the index, HEAD, a ref or a worktree"
-[ -d "docs/superpowers/plans/$plan" ] || fail "a plan dry run moved the plan"
+[ -d "${ART}/plans/$plan" ] || fail "a plan dry run moved the plan"
 [ -z "$(forge_writes)" ] || fail "a plan dry run wrote to the forge: $(forge_writes)"
 run_fr real "${args[@]}"
 [ "$RC" -eq "$dry_rc" ] || fail "the dry run exited $dry_rc, the real run $RC"
@@ -75,9 +75,9 @@ git checkout -q main && git merge -q --no-ff chore/closeout-widget -m "merge clo
   git push -q origin main || fail "merge the outcomes"
 git checkout -q -b feat/gadget || fail "feature branch"
 gadget=2026-10-12-gadget
-cp -R "docs/superpowers/plans/$plan" "docs/superpowers/plans/$gadget"
-sed -i.bak "s/^plan: .*/plan: $gadget/" "docs/superpowers/plans/$gadget/_meta.yaml" &&
-  rm "docs/superpowers/plans/$gadget/_meta.yaml.bak"
+cp -R "${ART}/plans/$plan" "${ART}/plans/$gadget"
+sed -i.bak "s/^plan: .*/plan: $gadget/" "${ART}/plans/$gadget/_meta.yaml" &&
+  rm "${ART}/plans/$gadget/_meta.yaml.bak"
 git add -A && git commit -qm "feat: gadget plan" && git push -q origin feat/gadget || fail "gadget branch"
 git checkout -q main && git merge -q --no-ff feat/gadget -m "Merge feat/gadget" &&
   git push -q origin main || fail "merge the gadget branch"
@@ -87,7 +87,7 @@ args=(archive --branch feat/gadget)
 before="$(snapshot)"
 run_fr dry "${args[@]}" --dry-run
 dry_rc=$RC
-expect_grep "archived: docs/superpowers/plans/$gadget -> " "$dry" "the --branch dry run prints the move"
+expect_grep "archived: ${ART}/plans/$gadget -> " "$dry" "the --branch dry run prints the move"
 expect_grep 'would stage' "$dry" "the --branch dry run summarises what it would stage"
 unchanged "$before" "a --branch dry run changed the tree, the index, HEAD, a ref or a worktree"
 [ -z "$(forge_writes)" ] || fail "a --branch dry run wrote to the forge: $(forge_writes)"

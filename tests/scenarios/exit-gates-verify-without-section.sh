@@ -4,9 +4,9 @@
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 
-SPEC=docs/superpowers/specs/2026-10-14-toy.md
-PLAN=docs/superpowers/plans/2026-10-14-toy
-mkdir -p docs/superpowers/specs docs/acceptance
+SPEC=${ART}/specs/2026-10-14-toy.md
+PLAN=${ART}/plans/2026-10-14-toy
+mkdir -p ${ART}/specs docs/acceptance
 
 write_spec() {
   cat > "$SPEC" <<'YAML'
@@ -31,7 +31,7 @@ rows:
   - id: row-a
     capability: "Cap"
     acceptance: "needs the released build"
-    origin: ["toy:docs/superpowers/specs/2026-10-14-toy.md#R1"]
+    origin: ["toy:${ART}/specs/2026-10-14-toy.md#R1"]
     status: not-implemented
 $1
 YAML

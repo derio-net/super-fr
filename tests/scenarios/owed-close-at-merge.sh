@@ -26,7 +26,7 @@ run_fr out closeout outcome --spec "$spec" --step 1 --na --reason "the suite run
 require_exit 0 "$out"
 run_fr out closeout outcome --spec "$spec" --step 2 --owed --why "needs the merged build"
 require_exit 0 "$out"
-run_fr out archive "docs/superpowers/plans/$plan" --no-issues
+run_fr out archive "${ART}/plans/$plan" --no-issues
 require_exit 0 "$out"
 expect_grep "filed: $key -> example-org/widgets#1" "$out" "the owed step is filed"
 [ -z "$(git status --porcelain)" ] || { git add -A && git commit -qm archive || fail "archive commit"; }

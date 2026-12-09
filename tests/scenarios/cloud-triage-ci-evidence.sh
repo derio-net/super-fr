@@ -23,11 +23,11 @@ echo seed > seed.md && git add -A && git commit -qm seed || fail "seed commit"
 git remote add origin ../derio-net/super-fr.git
 git worktree add -q -b "$branch" "$world/ws" || fail "worktree"
 cd "$world/ws" || fail "cd ws"
-mkdir -p src .github/workflows .fr docs/superpowers/workflows
+mkdir -p src .github/workflows .fr ${ART}/workflows
 echo "x = 1" > src/x.py
 echo "on: pull_request" > .github/workflows/ci.yml
 echo "gate_checks: [ci-ok]" > .fr/ci.yaml
-cat > docs/superpowers/workflows/ci-evidence.yaml <<'YAML'
+cat > ${ART}/workflows/ci-evidence.yaml <<'YAML'
 workflow: ci-evidence
 schema: 1
 unit: run
@@ -45,14 +45,14 @@ require_exit 0 "$out"
 run_fr out run advance r1
 require_exit 0 "$out"
 
-record=docs/superpowers/runs/r1.records/verify.yaml
+record=${ART}/runs/r1.records/verify.yaml
 mkdir -p "$(dirname "$record")"
 record_version="$("$(candidate_python)" -c 'from fr.record.model import RECORD_SCHEMA_VERSION as v; print(v)')" \
   || fail "cannot read the candidate's record version"
 printf 'schema_version: %s\nrun: r1\nstep: verify\noutcome: done\nevidence: {tests: ci}\n' "$record_version" > "$record"
 git add "$record" && git commit -qm "record" || fail "record commit"
 git push -q origin "$branch" || fail "push"
-cursor=docs/superpowers/runs/r1.yaml
+cursor=${ART}/runs/r1.yaml
 
 # 1. CI still running: the captured mid-run head, shards in progress, no ci-ok yet.
 before="$(cat "$cursor")"

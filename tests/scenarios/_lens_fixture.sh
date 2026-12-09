@@ -8,9 +8,9 @@
 # with the two-step workflow `lens-walk` (design emits the spec and writes the spec
 # journal; build writes it too). Leaves the run `r1` started in that worktree.
 git_ci() { git -c user.name=scenario -c user.email=scenario@example.org "$@"; }
-LENS_SPEC=docs/superpowers/specs/2026-11-12-walk-design.md
+LENS_SPEC=${ART}/specs/2026-11-12-walk-design.md
 LENS_SLUG=2026-11-12-walk
-LENS_JOURNAL=docs/superpowers/journals/specs/$LENS_SLUG.md
+LENS_JOURNAL=${ART}/journals/specs/$LENS_SLUG.md
 
 lens_world() {
   lens_base "$@"
@@ -26,9 +26,9 @@ lens_base() {
   git symbolic-ref HEAD refs/heads/main || fail "HEAD to main"
   git init -q --bare -b main "$world/origin.git" || fail "bare origin"
   git remote add origin "$world/origin.git"
-  mkdir -p docs/superpowers/specs docs/superpowers/workflows
+  mkdir -p ${ART}/specs ${ART}/workflows
   printf '# Walk\n\n## Requirements\n\nR1. Walk.\n' > "$LENS_SPEC"
-  cat > docs/superpowers/workflows/lens-walk.yaml <<'YAML'
+  cat > ${ART}/workflows/lens-walk.yaml <<'YAML'
 workflow: lens-walk
 schema: 1
 unit: run
@@ -58,7 +58,7 @@ YAML
 # `r1` on `lens-rev` with `plan` resolved and the cursor on `lens-review`, not yet
 # advanced.
 LENS_PLAN=2026-11-12-walk
-LENS_PLAN_REL=docs/superpowers/plans/$LENS_PLAN
+LENS_PLAN_REL=${ART}/plans/$LENS_PLAN
 lens_review_world() {
   lens_review_repo "$@"
   run_fr out run start lens-rev --branch feat/walk --run-id r1
@@ -76,7 +76,7 @@ lens_review_world() {
 lens_review_repo() {
   lens_base "$@"
   local repo; repo="$(cd "$here/../.." && pwd)"
-  cat > docs/superpowers/workflows/lens-rev.yaml <<'YAML'
+  cat > ${ART}/workflows/lens-rev.yaml <<'YAML'
 workflow: lens-rev
 schema: 1
 unit: run
@@ -135,7 +135,7 @@ lens_step() {
   local step="$1" journal="$2" extra="${3:-}"
   run_fr out run advance r1
   require_exit 0 "$out"
-  local record="docs/superpowers/runs/r1.records/$step.yaml"
+  local record="${ART}/runs/r1.records/$step.yaml"
   mkdir -p "$(dirname "$record")"
   printf 'schema_version: %s\nrun: r1\nstep: %s\noutcome: done\njournal:\n%s\n%s' \
     "$RECORD_VERSION" "$step" "$journal" "$extra" > "$record"

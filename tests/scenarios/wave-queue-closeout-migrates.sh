@@ -9,7 +9,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 
 git init -q -b main . || fail "git init"
-journals=docs/superpowers/journals/plans
+journals=${ART}/journals/plans
 mkdir -p "$journals" docs/acceptance
 entry='# Journal: p
 

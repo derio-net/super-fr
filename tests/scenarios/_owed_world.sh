@@ -3,7 +3,7 @@
 # through `insteadOf` from a github.com url, a matrix naming the repo, and one merged
 # plan `$plan` for the spec `$spec`. Needs `$world` (a scratch directory) and `_common.sh`.
 plan=2026-10-11-widget
-spec=docs/superpowers/specs/2026-10-11-widget-design.md
+spec=${ART}/specs/2026-10-11-widget-design.md
 key='spec:2026-10-11-widget#step2'
 
 owed_world() {
@@ -11,7 +11,7 @@ owed_world() {
   git init -q --bare -b main "$world/origin.git" || fail "bare origin"
   git remote add origin https://github.com/example-org/widgets.git
   git config url."$world/origin.git".insteadOf https://github.com/example-org/widgets.git
-  mkdir -p docs/acceptance "docs/superpowers/plans/$plan" docs/superpowers/specs
+  mkdir -p docs/acceptance "${ART}/plans/$plan" ${ART}/specs
   matrix_fragment <<'YAML'
 schema_version: 5
 org: example-org
@@ -30,17 +30,17 @@ YAML
 
 | Plan | Repo | File | Depends on |
 |---|---|---|---|
-| $plan | example-org/widgets | \`docs/superpowers/plans/$plan\` | — |
+| $plan | example-org/widgets | \`${ART}/plans/$plan\` | — |
 MD
-  cat > "docs/superpowers/plans/$plan/_meta.yaml" <<YAML
+  cat > "${ART}/plans/$plan/_meta.yaml" <<YAML
 schema_version: 2
 plan: $plan
 spec: $spec
 target_repo: example-org/widgets
 created: '2026-10-11'
 YAML
-  printf '# Widget plan\n' > "docs/superpowers/plans/$plan/_prose.md"
-  cat > "docs/superpowers/plans/$plan/01.yaml" <<'YAML'
+  printf '# Widget plan\n' > "${ART}/plans/$plan/_prose.md"
+  cat > "${ART}/plans/$plan/01.yaml" <<'YAML'
 schema_version: 2
 phase:
   number: 1

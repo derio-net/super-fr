@@ -56,7 +56,7 @@ expect_grep 'available: .*fr-goal' "$flat" "the refusal names what is still avai
 # Only the listed shape is withdrawn: a shape left available still starts a run.
 run_fr out run start fr-goal --branch feat/y --run-id r-y
 require_exit 0 "$out"
-[ -f "$HOME/.cache/fr/worktrees/$repo/feat__y/docs/superpowers/runs/r-y.yaml" ] \
+[ -f "$HOME/.cache/fr/worktrees/$repo/feat__y/${ART}/runs/r-y.yaml" ] \
   || fail "an available shape started no run: $out"
 
 # --- s2-pr-sections ---------------------------------------------------------------------
