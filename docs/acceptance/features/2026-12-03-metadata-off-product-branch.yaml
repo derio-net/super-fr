@@ -371,23 +371,6 @@ rows:
     levels: {}
     status: not-implemented
     notes: born with the spec
-  - id: release-in-train
-    capability: release
-    acceptance: A release is the last commit of the train it releases, made by the repo's
-      own release program from the reviewed copy and tested with the train, so the default
-      branch states its newest release. The release workflow tags it after checking
-      it against the inputs it records, and runs no suite. A final that is owed with
-      no change ready lands as a train of its own, and the operator can name its number.
-    origin:
-    - spec:2026-12-03-metadata-off-product-branch#R35a
-    - spec:2026-12-03-metadata-off-product-branch#R35e
-    - spec:2026-12-03-metadata-off-product-branch#R51
-    - spec:2026-12-03-metadata-off-product-branch#R52
-    - spec:2026-12-03-metadata-off-product-branch#R56
-    levels: {}
-    status: not-implemented
-    notes: walked before merge by tests/scenarios/queue-trains.sh on the installed candidate
-    scenario: tests/scenarios/queue-trains.sh
   - id: dispatch-under-quiet
     capability: dispatch
     acceptance: A plan whose spec and plan are on the fr branch can be dispatched to
