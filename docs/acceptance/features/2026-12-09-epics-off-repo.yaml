@@ -26,9 +26,9 @@ rows:
       - super-fr:tests/unit/test_epic_root_verbs.py#test_create_writes_the_epic_root_in_one_pushed_commit
       int:
       - super-fr:tests/integration/test_scenarios.py#test_epics_quiet
-    status: unwired
-    notes: every epic verb walked under quiet and stealth by the epics-quiet scenario;
-      ci once this PR's CI runs it
+    status: ci
+    notes: 'Its level tests run in CI''s full suite (ci.yml test shards; the scenario
+      through tests/integration/test_scenarios.py), green on PR #1958.'
     verify: candidate
     scenario: tests/scenarios/epics-quiet.sh
   - id: epics-quiet-concurrency
