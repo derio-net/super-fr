@@ -72,7 +72,15 @@ def test_each_blocker_is_named_on_its_own_line_and_nothing_is_written(
     _nothing_written(root)
 
 
-@pytest.mark.parametrize("head", ["chore/archive-x", "chore/closeout-x", "chore/triage-state-x"])
+@pytest.mark.parametrize(
+    "head",
+    [
+        "chore/archive-x",
+        "chore/closeout-x",
+        "chore/triage-state-x",
+        "chore/debt-archive-sweep",  # the debt sweep's archive PR (review p4-r5)
+    ],
+)
 def test_an_open_bookkeeping_pr_blocks(tmp_path: Path, forge_url: None, head: str) -> None:
     root = repo_with_artifacts(tmp_path)
     with pytest.raises(move.MoveError, match=head):
@@ -236,3 +244,9 @@ def test_an_open_pr_list_the_forge_truncates_refuses(
     with pytest.raises(RuntimeError, match="more than"):
         move._forge_open_heads(root, SLUG)
     assert seen and seen[0] > move.OPEN_PR_LIMIT
+
+
+def test_the_debt_sweeps_head_is_read_from_its_owner() -> None:
+    from fr.debt import sweep
+
+    assert sweep.BRANCH in move.BOOKKEEPING_HEADS

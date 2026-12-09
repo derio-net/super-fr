@@ -49,6 +49,7 @@ from typing import TYPE_CHECKING, Any, Final
 import yaml
 
 from fr.artifacts import paths
+from fr.debt import sweep as _debt_sweep
 from fr.placement import move_paths
 from fr.settings import SettingsError
 
@@ -998,9 +999,16 @@ QueueBusy = Callable[[Path], list[str]]
 """The triage port the command fills (`fr.triage.move_blockers.busy`): one line per queue
 entry building, testing or green and per close-out under way. `fr.placement` imports no
 `fr.triage`."""
-BOOKKEEPING_HEADS: Final = ("chore/archive-", "chore/closeout-", "chore/triage-state-")
-"""The head prefixes of fr's archive, close-out and state-export PRs: one open means work
-the move would strand (R44)."""
+BOOKKEEPING_HEADS: Final = (
+    "chore/archive-",
+    "chore/closeout-",
+    "chore/triage-state-",
+    _debt_sweep.BRANCH,
+)
+"""The head prefixes of fr's archive, close-out, state-export and debt-sweep archive PRs:
+one open means work the move would strand (R44). The sweep's branch is read from its owner
+(review p4-r5); the triage prefixes are `fr.triage`'s, which `fr.placement` does not
+import."""
 CHANGES_DIR: Final = ".changes"
 
 
