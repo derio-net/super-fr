@@ -45,3 +45,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d9 · decision · docs/superpowers/ is renamed docs/fr/ in the same move; docs/acceptance/ keeps its name
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-docs-fr, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d10 created=2026-12-09T09:18:46+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-app-is-optional -->
+### d10 · decision · quiet needs no app; one app per org when used; installing it is a deliberate act; the release app stays separate
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-app-is-optional, when the spec was split into this epic.
