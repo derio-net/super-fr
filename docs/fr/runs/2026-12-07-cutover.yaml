@@ -8,13 +8,13 @@ steps:
   brainstorm:
     state: done
     emitted:
-      spec: docs/superpowers/specs/2026-12-09-quiet-cutover-design.md
+      spec: docs/fr/specs/2026-12-09-quiet-cutover-design.md
   spec-review:
     state: done
   plan:
     state: done
     emitted:
-      plan: docs/superpowers/plans/2026-12-07-cutover
+      plan: docs/fr/plans/2026-12-07-cutover
   plan-review:
     state: done
   implement:
@@ -40,7 +40,7 @@ steps:
         evidence:
           visual: none
       phase/2/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-09T16:49:02+00:00'
           agent: afcf2c57264cdd287
@@ -50,6 +50,10 @@ steps:
           tier: hard
           bound: claude-opus-5-5
           session: 2fb937ec-f8f6-4c29-aedc-23c3e619dc51
+          returned: '2026-12-09T19:00:16+00:00'
+          outcome: done
+        evidence:
+          visual: none
       phase/3/implement-phase:
         state: pending
       phase/4/implement-phase:
