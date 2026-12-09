@@ -108,9 +108,14 @@ rows:
       how far along they are.
     origin:
     - spec:2026-12-09-epics-off-repo#R15
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_readme.py#test_every_command_the_readme_names_is_registered
+      int:
+      - super-fr:tests/integration/test_placement_move_one_done_state.py#test_a_rerun_replaces_an_older_readme
+    status: unwired
+    notes: the move's README is read back from fr and the tracking branch and equals
+      the template; a unit test walks fr.cli:app for every command it names
     verify: none
 amendments:
   - row: move-one-done-state
