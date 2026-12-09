@@ -130,3 +130,8 @@ Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry 
 ### d26 · decision · the batch engine's refusal of a repo-placement repo ships as a major bump
 
 Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-batch-refusal-major, when the spec was split into this epic.
+
+<!-- fr:journal kind=decision scope=epic id=d27 created=2026-12-09T09:19:26+00:00 imported=spec:2026-12-03-metadata-off-product-branch#d-release-workflow-refused -->
+### d27 · decision · after the clean-up, queue.release: workflow is refused, not read as none
+
+Imported from the spec journal of 2026-12-03-metadata-off-product-branch, entry d-release-workflow-refused, when the spec was split into this epic.
