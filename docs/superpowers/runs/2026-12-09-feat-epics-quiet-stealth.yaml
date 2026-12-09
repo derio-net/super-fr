@@ -153,3 +153,4 @@ steps:
           session: 34e9647b-d778-43cd-8c7c-d44051dba1ee
 fr_version: 9.1.0
 issue: 1950
+pr: https://github.com/derio-net/super-fr/pull/1958
