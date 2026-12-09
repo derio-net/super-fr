@@ -89,7 +89,9 @@ fi
 # (spec 2026-11-28-s1-followups R7); with no fr to ask, or an fr too old to say, it has.
 FR_OLD_PATHS_ENDED_SEEN="$(printf '%s\n' "$FR_PATHS" | sed -n 's/^FR_OLD_PATHS_ENDED=//p' | head -n 1)"
 [ "$FR_OLD_PATHS_ENDED_SEEN" = 0 ] || FR_OLD_PATHS_ENDED_SEEN=1
-_fr_old_plan_config="$REPO_ROOT/docs/superpowers/plan-config.yaml"
+# The artifact root, repo-relative, for an fr that cannot answer (spec 2026-12-09-quiet-cutover R47).
+_fr_art="docs/superpowers"  # fr-paths-fallback
+_fr_old_plan_config="$REPO_ROOT/$_fr_art/plan-config.yaml"
 if [ ! -f "$FR_PLAN_CONFIG_FILE" ] && [ -f "$_fr_old_plan_config" ]; then
   if [ "$FR_OLD_PATHS_ENDED_SEEN" = 1 ]; then
     echo "fr: $_fr_old_plan_config is ignored: since fr 9.2 the plan format is read only from $FR_PLAN_CONFIG_FILE; move it with fr migrate artifacts --yes" >&2
@@ -105,9 +107,9 @@ if [ ! -f "$FR_PLAN_CONFIG_FILE" ] && [ -f "$_fr_old_plan_config" ]; then
     esac
   fi
 fi
-: "${FR_PLANS_DIR:=$REPO_ROOT/docs/superpowers/plans}"
-: "${FR_ARCHIVED_PLANS_DIR:=$REPO_ROOT/docs/superpowers/implemented/plans}"
-: "${FR_LEGACY_ARCHIVED_PLANS_DIR:=$REPO_ROOT/docs/superpowers/archived-plans}"
+: "${FR_PLANS_DIR:=$REPO_ROOT/$_fr_art/plans}"
+: "${FR_ARCHIVED_PLANS_DIR:=$REPO_ROOT/$_fr_art/implemented/plans}"
+: "${FR_LEGACY_ARCHIVED_PLANS_DIR:=$REPO_ROOT/$_fr_art/archived-plans}"
 
 FILES=()
 while [[ $# -gt 0 ]]; do

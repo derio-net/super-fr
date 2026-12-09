@@ -60,9 +60,11 @@ echo "using: $(command -v fr) ($(fr --version))"
 REPORT=()       # summary lines, printed once at the end
 PUSH_QUEUE=()   # repo paths with a local commit ready to push
 
+ART_REL="docs/superpowers"  # fr-paths-fallback: this sweep runs with no fr to ask
+
 is_fr_enabled() {
   local repo="$1"
-  [[ -d "$repo/docs/superpowers/plans" ]] && return 0
+  [[ -d "$repo/$ART_REL/plans" ]] && return 0
   compgen -G "$repo/.devcontainer/*/" >/dev/null 2>&1 && return 0
   return 1
 }
@@ -119,13 +121,13 @@ process_repo() {
     return 0
   fi
 
-  if git -C "$repo" diff --quiet -- docs/superpowers \
-     && git -C "$repo" diff --cached --quiet -- docs/superpowers; then
+  if git -C "$repo" diff --quiet -- "$ART_REL" \
+     && git -C "$repo" diff --cached --quiet -- "$ART_REL"; then
     REPORT+=("$name: nothing to repair")
     return 0
   fi
 
-  git -C "$repo" add docs/superpowers
+  git -C "$repo" add "$ART_REL"
   git -C "$repo" commit -q -m "$(cat <<'EOF'
 fix: normalize Implementation Plans table refs via fr repair
 

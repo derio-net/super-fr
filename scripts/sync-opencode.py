@@ -49,6 +49,7 @@ import sys
 from pathlib import Path
 
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.models import load_models
 from fr.types import PHASE_TIERS
 
@@ -81,7 +82,7 @@ AGENTS_MIRROR_DIR = REPO_ROOT / ".opencode" / "agent"
 # same loader, `fr.models.load_models`, rather than a second parser.
 AGENTS_MODELS_REL = Path(".fr") / "models.yaml"
 """This repo's own tier bindings (S1 R9); the old path is read while only it exists."""
-LEGACY_AGENTS_MODELS_REL = Path("docs") / "superpowers" / "models.yaml"
+LEGACY_AGENTS_MODELS_REL = Path(ARTIFACT_ROOT) / "models.yaml"
 
 
 # ---------------------------------------------------------------------------

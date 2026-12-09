@@ -34,19 +34,45 @@ EXEMPT_FOR_GOOD: dict[str, str] = {
     "scripts/codemod-artifact-root.py": "the codemod's own rules (deleted at the phase's end)",
 }
 EXEMPT_PREFIXES_FOR_GOOD: dict[str, str] = {
-    "tests/fixtures/run_cursors/": "captured cursors pinned by sha; a re-spelling changes what fr believes",
+    "tests/fixtures/run_cursors/": "cursors captured and pinned by sha",
     "tests/fixtures/github_rest/": "captures of the forge's REST answers",
     "tests/fixtures/transcripts/": "captures of harness transcripts",
     "tests/fixtures/usage/": "captures of harness session records",
     "tests/scenarios/fixtures/ci-evidence/": "captures of CI evidence",
 }
+# Exempt until phase 3 renames the root: text a script prints for an operator to copy.
+EXEMPT_UNTIL_PHASE_3: dict[str, str] = {
+    "scripts/install.sh": "prints a settings.json hook hint (prose for a manual edit)",
+}
+# A script or a TypeScript test that cannot import `fr.artifacts.paths` keeps its own copy of
+# the value, on ONE line of this shape, and `test_every_copy_equals_the_constant` pins it.
+PINNED_COPIES: dict[str, str] = {
+    "scripts/ci_lane.py": r'^ARTIFACT_ROOT = "([^"]+)"$',
+    "scripts/release.py": r'^ARTIFACT_ROOT = "([^"]+)"$',
+    "packages/fr-opencode-plugin/test/artifact-root.ts": (
+        r'^export const ARTIFACT_ROOT = "([^"]+)";$'
+    ),
+}
 _SCANNED_PY = ("tests", "packages", "plugins", "scripts", ".github")
 _SKIP_DIRS = {"node_modules", ".venv", "__pycache__", ".git"}
 _FALLBACK = "fr-paths-fallback"
+_SEGMENTS = re.compile(r"""["']docs["']\s*,\s*["']superpowers["']""")
 
 
 def _exempt(rel: str) -> bool:
-    return rel in EXEMPT_FOR_GOOD or rel.startswith(tuple(EXEMPT_PREFIXES_FOR_GOOD))
+    return (
+        rel in EXEMPT_FOR_GOOD
+        or rel in EXEMPT_UNTIL_PHASE_3
+        or rel.startswith(tuple(EXEMPT_PREFIXES_FOR_GOOD))
+    )
+
+
+def _without_pinned_copy(rel: str, text: str) -> str:
+    """*text* with the one line that is the file's pinned copy of the value blanked."""
+    pattern = PINNED_COPIES.get(rel)
+    if pattern is None:
+        return text
+    return re.sub(pattern, "", text, flags=re.MULTILINE)
 
 
 def _files(*suffixes: str, roots: tuple[str, ...] = _SCANNED_PY) -> list[Path]:
@@ -81,7 +107,9 @@ def line_offenders(text: str, root: str = ARTIFACT_ROOT) -> list[int]:
     out = []
     for number, line in enumerate(text.splitlines(), 1):
         code = line.strip()
-        if root not in line or code.startswith(("#", "//", "*", "/*")) or _FALLBACK in line:
+        if code.startswith(("#", "//", "*", "/*")) or _FALLBACK in line:
+            continue
+        if root not in line and not _SEGMENTS.search(line):
             continue
         out.append(number)
     return out
@@ -93,14 +121,14 @@ def _scan() -> dict[str, list[int]]:
         rel = _rel(path)
         if _exempt(rel) or rel == "packages/fr/src/fr/artifacts/paths.py":
             continue
-        lines = python_offenders(path.read_text())
+        lines = python_offenders(_without_pinned_copy(rel, path.read_text()))
         if lines:
             found[rel] = lines
     for path in _files(".sh", ".ts", roots=("tests", "scripts", "packages/fr-opencode-plugin")):
         rel = _rel(path)
         if _exempt(rel):
             continue
-        lines = line_offenders(path.read_text())
+        lines = line_offenders(_without_pinned_copy(rel, path.read_text()))
         if lines:
             found[rel] = lines
     return found
@@ -140,10 +168,18 @@ def test_the_line_detector_skips_comments_and_marked_fallbacks() -> None:
     assert line_offenders(text) == [2, 5]
 
 
+def test_every_copy_equals_the_constant() -> None:
+    for rel, pattern in PINNED_COPIES.items():
+        found = re.findall(pattern, (REPO_ROOT / rel).read_text(), flags=re.MULTILINE)
+        assert found == [ARTIFACT_ROOT], f"{rel} holds {found}, the constant is {ARTIFACT_ROOT}"
+
+
 def test_the_exemptions_name_files_that_exist() -> None:
     for rel in EXEMPT_FOR_GOOD:
         if rel == "scripts/codemod-artifact-root.py":
             continue  # deleted at the phase's close
+        assert (REPO_ROOT / rel).exists(), rel
+    for rel in EXEMPT_UNTIL_PHASE_3:
         assert (REPO_ROOT / rel).exists(), rel
     for prefix in EXEMPT_PREFIXES_FOR_GOOD:
         assert (REPO_ROOT / prefix).is_dir(), prefix

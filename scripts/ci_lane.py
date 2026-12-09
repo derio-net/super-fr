@@ -225,7 +225,10 @@ QUEUE_BRANCH_PREFIX = "fr-queue/"
 # constants and the hash to fr's over a fixture repo. fr leaves no prefix out under the
 # quiet placement, where its artifacts live on another branch; a repo whose CI runs this
 # script keeps them in the product, so the prefixes always apply here.
-ARTIFACT_PREFIXES: tuple[str, ...] = ("docs/superpowers/", "docs/acceptance/")
+ARTIFACT_ROOT = "docs/superpowers"
+"""A copy of `fr.artifacts.paths.ARTIFACT_ROOT`: this script runs `--no-project`, so it cannot
+import it. tests/unit/test_tripwire_artifact_root.py pins the two equal."""
+ARTIFACT_PREFIXES: tuple[str, ...] = (f"{ARTIFACT_ROOT}/", "docs/acceptance/")
 ISOLATION_MARKER = ".fr-isolation"
 
 

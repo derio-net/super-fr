@@ -961,7 +961,11 @@ def commit_body(fragments: list[changes.Fragment]) -> str:
 # -- the release commit ----------------------------------------------------------
 
 
-LIVE_PLAN_META_RE = re.compile(r"^docs/superpowers/plans/[^/]+/_meta\.yaml$")
+ARTIFACT_ROOT = "docs/superpowers"
+"""A copy of `fr.artifacts.paths.ARTIFACT_ROOT`: the release's `prepare` job runs this script
+with no project installed. tests/unit/test_tripwire_artifact_root.py pins the two equal."""
+
+LIVE_PLAN_META_RE = re.compile(rf"^{ARTIFACT_ROOT}/plans/[^/]+/_meta\.yaml$")
 """A live plan's `_meta.yaml`; `implemented/` archives are frozen, never migrated."""
 
 _FR_VERSION_LINE_RE = re.compile(
@@ -997,7 +1001,7 @@ def _plan_ceiling_widened(removed: list[str], added: list[str], new: str) -> boo
 
 LIVE_ARTIFACT_RE = re.compile(
     r"^(?!.*(?:^|/)implemented/)"
-    r"(?:docs/superpowers/(?:runs/[^/]+\.yaml|runs/[^/]+\.records/[^/]+\.yaml"
+    rf"(?:{ARTIFACT_ROOT}/(?:runs/[^/]+\.yaml|runs/[^/]+\.records/[^/]+\.yaml"
     r"|usage/[^/]+\.yaml|journals/.+\.md)"
     r"|docs/acceptance/features/[^/]+\.yaml)$"
 )
