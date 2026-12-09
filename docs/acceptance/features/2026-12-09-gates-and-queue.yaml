@@ -31,3 +31,12 @@ rows:
     levels: {}
     status: not-implemented
     notes: ''
+  - id: approval-at-labelled-head
+    capability: merge queue
+    acceptance: An approval counts for the commit the approver labelled; a push after
+      the label that changes the patch leaves the PR unapproved.
+    origin:
+    - spec:2026-12-09-gates-and-queue#R33
+    levels: {}
+    status: not-implemented
+    notes: ''
