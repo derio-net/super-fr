@@ -70,3 +70,8 @@ Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the 
 ### d-gates-and-queue-renumbered · decision · gates-and-queue has ten phases after its review; earlier phase-split and tier decisions for p2 to p7 name the old numbering
 
 Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-07-gates-and-queue-p2-1 created=2026-12-09T10:05:29+00:00 -->
+### phase-split-2026-12-07-gates-and-queue-p2-1 · decision · review-size: the migrations, skills and mirrors are split from the vocabulary change of phase 1
+
+Copied from the spec journal of 2026-12-03-metadata-off-product-branch when the spec was split into the epic metadata-off-product-branch (its decision d36).
