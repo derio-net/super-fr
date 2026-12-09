@@ -895,7 +895,13 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
     p5-r5). Its spec is the one a step emitted, else the one its plan's `_meta.yaml`
     names; a run that names neither holds, unless it is a debugging run (it has no Test
     Plan) or the repo turned the Test Plan off (review p5-r7)."""
-    from fr.archive import OUTCOME_PREFIX, _read_any_version, outcome_command, outcome_id
+    from fr.archive import (
+        OUTCOME_PREFIX,
+        _emitted,
+        _read_any_version,
+        outcome_command,
+        outcome_id,
+    )
     from fr.archive_followups import ends_of
     from fr.artifacts.view import unsafe_path
     from fr.journal.model import JournalParseError, spec_journal_slug
@@ -942,7 +948,9 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
             for key in ("spec", "plan", "debug"):
                 value = (record.emitted or {}).get(key)
                 if value and key not in emitted:
-                    emitted[key] = str(value)
+                    # A cursor only the frozen readers parse keeps its old-root bytes;
+                    # mapped as `fr archive` maps them (review p2-r8).
+                    emitted[key] = _emitted(str(value))
         journals: list[tuple[str, str]] = []
         plan: tuple[str, str] | None = None
         if "plan" in emitted:
