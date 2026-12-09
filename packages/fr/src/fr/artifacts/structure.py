@@ -451,6 +451,29 @@ def validate_fragment(path: Path) -> list[str]:
     return problems + _matrix_strategy_problems(fragment, path.parents[3])
 
 
+def validate_change(path: Path) -> list[str]:
+    """One change fragment below a feature root (spec 2026-12-09-quiet-cutover R54, R57):
+    exactly `bump` and `summary` (one line) and an optional `schema_version: 1`, and its
+    file name is its feature's id, as `fr change add` writes it."""
+    from fr.change.model import ChangeError, parse
+
+    problems: list[str] = []
+    try:
+        parse(path.read_text(), path.name)
+    except ChangeError as e:
+        problems.append(str(e))
+    except OSError, UnicodeDecodeError:
+        problems.append("file cannot be read")
+    parts = path.resolve().parts
+    if "features" in parts:
+        fid = parts[parts.index("features") + 1]
+        if path.stem != fid:
+            problems.append(
+                f"{path.name}: a change fragment is named for its feature (`{fid}.yaml`)"
+            )
+    return problems
+
+
 def validate_gate_pass(path: Path) -> list[str]:
     """A feature's `ledger/<feature-id>/gate-passes.yaml` (spec
     2026-12-03-metadata-off-product-branch R7) against its closed-world model

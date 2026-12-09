@@ -10,8 +10,10 @@ A PR that needs a release adds `.changes/<branch-slug>.yaml`:
 (`check-change-fragment.py`), the release script and the unit tests all import
 this module, so there is exactly one definition of a valid fragment.
 
-`.changes/` is super-fr's own release plumbing, not an fr artifact kind. The
-format is a deliberately tiny subset of YAML — flat `key: scalar` lines, plain
+Under the `repo` placement `.changes/` is super-fr's own release plumbing; under quiet the
+fragment is the `change-fragment` artifact on the `fr` branch, in the feature's root
+(`fr_fragment_path`), stored as the same two keys plus `schema_version: 1` (`parse_fr_text`).
+The format is a deliberately tiny subset of YAML — flat `key: scalar` lines, plain
 or quoted — parsed here with the stdlib so it runs under `uv run --no-project`.
 Anything richer (a block scalar, a continuation line, a nested value) is
 refused rather than guessed at.
@@ -31,6 +33,14 @@ from versions import BUMPS, Version  # noqa: E402
 KEYS = ("bump", "summary")
 CHANGES_DIR = ".changes"
 README = "README.md"
+
+ARTIFACT_ROOT = "docs/fr"
+"""A copy of `fr.artifacts.paths.ARTIFACT_ROOT`: the scripts run with no project installed.
+tests/unit/test_tripwire_artifact_root.py pins it equal."""
+FEATURES_DIR = "features"
+FR_CHANGES_DIR = f"{ARTIFACT_ROOT}/changes"
+"""Below a quiet or stealth feature root, `KIND_DIRS["change"]` (spec
+2026-12-09-quiet-cutover R54): `tests/unit/test_change_model.py` pins the copies."""
 
 _LINE_RE = re.compile(r"^([A-Za-z_][\w-]*)\s*:(.*)$")
 
@@ -155,3 +165,76 @@ def load_pending(repo: Path) -> list[Fragment]:
     if not directory.is_dir():
         return []
     return [parse_fragment(p) for p in sorted(directory.glob("*.yaml")) if p.name != README]
+
+
+def feature_id(branch: str) -> str:
+    """A copy of `fr.artifacts.paths.feature_id`: `feat/a-b` -> `feat__a-b`."""
+    return branch.replace("/", "__")
+
+
+_SAFE_ID = re.compile(r"[A-Za-z0-9._-]+")
+
+
+def fr_fragment_path(branch: str) -> str:
+    """The path of *branch*'s fragment on the `fr` branch. An id that is not one safe path
+    segment raises `FragmentError`: a head branch is repo content, never trusted."""
+    fid = feature_id(branch)
+    if not _SAFE_ID.fullmatch(fid) or not fid.strip(".") or ".." in branch:
+        raise FragmentError(f"branch {branch!r} cannot name a feature root")
+    return f"{FEATURES_DIR}/{fid}/{FR_CHANGES_DIR}/{fid}.yaml"
+
+
+def parse_fr_text(text: str, name: str) -> tuple[str, str]:
+    """A fragment as stored on the `fr` branch: `parse_text`'s two keys plus a leading
+    `schema_version: 1` line (the only other key accepted)."""
+    kept: list[str] = []
+    stamp: str | None = None
+    for line in text.splitlines():
+        match = _LINE_RE.match(line)
+        if match and match.group(1) == "schema_version":
+            if stamp is not None:
+                raise FragmentError(f"{name}: schema_version: duplicate key")
+            stamp = match.group(2).strip()
+            continue
+        kept.append(line)
+    if stamp is not None and stamp != "1":
+        raise FragmentError(f"{name}: schema_version: {stamp!r} is not 1")
+    return parse_text("\n".join(kept), name)
+
+
+def _fr_show(repo: Path, sha: str, rel: str) -> str | None:
+    import subprocess
+
+    done = subprocess.run(
+        ["git", "show", f"{sha}:{rel}"], cwd=repo, capture_output=True, text=True, check=False
+    )
+    return done.stdout if done.returncode == 0 else None
+
+
+def load_released(
+    repo: Path, merged_prs: list[dict[str, object]], fr_sha: str
+) -> tuple[list[Fragment], list[str]]:
+    """The fragments of *merged_prs* (each a forge fact with `headRefName` and `number`),
+    each read at the one `fr` commit *fr_sha*: `(fragments, the PRs that held none)`. An
+    invalid fragment raises `FragmentError`; a PR whose head names no safe feature root, or
+    that has no fragment, contributes nothing and is named (R55)."""
+    found: list[Fragment] = []
+    missing: list[str] = []
+    for pr in merged_prs:
+        head = pr.get("headRefName")
+        label = f"#{pr.get('number')} ({head})"
+        if not isinstance(head, str) or not head:
+            missing.append(label)
+            continue
+        try:
+            rel = fr_fragment_path(head)
+        except FragmentError:
+            missing.append(label)
+            continue
+        text = _fr_show(repo, fr_sha, rel)
+        if text is None:
+            missing.append(label)
+            continue
+        bump, summary = parse_fr_text(text, f"{fr_sha[:12]}:{rel}")
+        found.append(Fragment(Path(rel), bump, summary))
+    return found, missing

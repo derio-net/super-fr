@@ -48,6 +48,7 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.paths import LEDGER_DIR, RECORDS_SUFFIX, repo_glob, search_roots
 from fr.artifacts.structure import (
     validate_agents,
+    validate_change,
     validate_consumer_pipeline,
     validate_epic,
     validate_fragment,
@@ -687,6 +688,20 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
             validate=validate_fragment,
+        ),
+        ArtifactKind(
+            name="change-fragment",
+            # A feature's release note below its root on the `fr` branch (spec
+            # `2026-12-09-quiet-cutover` R54, R57): `bump` and `summary`, written by
+            # `fr change add` and read by the `change-fragment` job and the release. Born
+            # at 1, no migration; under `repo` the same two keys live in `.changes/` (not
+            # an artifact), so nothing is registered there.
+            current_version=1,
+            locator=repo_glob("change", "*.yaml"),
+            stamp="`schema_version` in the fragment yaml",
+            read_stamp=_read_yaml_stamp,
+            write_version=_write_yaml_stamp,
+            validate=validate_change,
         ),
         ArtifactKind(
             name="spec",

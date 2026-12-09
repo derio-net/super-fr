@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 import typer
+import yaml
 from fr.artifacts import paths
 from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.registry import ARTIFACT_KINDS
@@ -245,6 +246,45 @@ def test_migrate_branch_moves_a_repo_branch_into_quiet_and_pushes_both_sides(
     # idempotent
     drift.migrate_branch(ws, emit=lines.append)
     assert git(ws, "rev-list", "--count", f"{head}..HEAD").strip() == "1"
+
+
+def _drifted_with_changes_fragment(tmp_path: Path, text: str) -> tuple[Path, Path]:
+    root = make_repo(tmp_path)
+    ws = HostWorktreeTarget(root).up(profile=None, branch="feat/live").worktree
+    (ws / ".changes").mkdir()
+    (ws / ".changes" / "feat-live.yaml").write_text(text)
+    git(ws, "add", "--", ".changes/feat-live.yaml")
+    git(ws, "commit", "-qm", "feat(x): fragment")
+    _switch_to(root, QUIET)
+    quiet.ensure_config_branch(root)
+    return root, ws
+
+
+def test_migrate_branch_turns_a_changes_fragment_into_the_feature_roots_fragment(
+    tmp_path: Path,
+) -> None:
+    """R54: under quiet a branch's `.changes/<slug>.yaml` becomes the `change-fragment`
+    artifact in its feature root, and the file leaves the branch."""
+    root, ws = _drifted_with_changes_fragment(tmp_path, "bump: minor\nsummary: 'one: line'\n")
+    drift.migrate_branch(ws, emit=lambda _: None)
+    frwt = quiet.worktree_path(ws)
+    rel = f"features/feat__live/{KIND_DIRS['change']}/feat__live.yaml"
+    assert yaml.safe_load((frwt / rel).read_text()) == {
+        "schema_version": 1, "bump": "minor", "summary": "one: line",
+    }  # fmt: skip
+    assert not (ws / ".changes" / "feat-live.yaml").exists()
+    assert ".changes/feat-live.yaml" not in git(ws, "ls-files")
+    origin = Path(git(root, "remote", "get-url", "origin").strip())
+    assert rel in git(origin, "ls-tree", "-r", "--name-only", "fr")
+    assert ".changes/feat-live.yaml" not in git(origin, "ls-tree", "-r", "--name-only", "feat/live")
+    drift.migrate_branch(ws, emit=lambda _: None)  # idempotent
+
+
+def test_migrate_branch_leaves_a_foreign_changes_file_alone(tmp_path: Path) -> None:
+    """Another tool's file in `.changes/` (not exactly bump and summary) is not fr's."""
+    _, ws = _drifted_with_changes_fragment(tmp_path, "kind: Added\nbody: x\n")
+    drift.migrate_branch(ws, emit=lambda _: None)
+    assert (ws / ".changes" / "feat-live.yaml").is_file()
 
 
 def test_migrate_branch_refuses_outside_a_valid_workspace(tmp_path: Path) -> None:

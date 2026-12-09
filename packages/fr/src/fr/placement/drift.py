@@ -34,6 +34,7 @@ from fr.artifacts import paths
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:
+    from fr.change import model as change_model
     from fr.git_policy.writer import Prompt, RemoteWriteGate
 
 COMMAND: Final = "fr placement migrate-branch"
@@ -320,6 +321,39 @@ def _approve_push(gate: RemoteWriteGate, branch: str) -> None:
         ) from e
 
 
+def _branch_fragments(
+    root: Path, base: str, branch: str
+) -> list[tuple[str, change_model.Fragment]]:
+    """The change fragments of fr's shape (`move._is_fragment`) the branch ADDED below
+    `.changes/` since it left the default ref: `(path, fragment)`. A foreign file there
+    (another tool's) is not fr's and stays. More than one is refused: a feature has one."""
+    from fr.change import model as change_model
+    from fr.placement.move import CHANGES_DIR, _files, _is_fragment
+
+    out = _git(
+        root, "diff", "--name-only", "--no-renames", "--diff-filter=A", base, "HEAD", "--",
+        f"{CHANGES_DIR}/",
+    )  # fmt: skip
+    wanted = [n for n in (out or "").splitlines() if n]
+    if not wanted:
+        return []
+    at_head = _files(root, "HEAD", keep=set(wanted).__contains__)
+    found: list[tuple[str, change_model.Fragment]] = []
+    for rel in sorted(wanted):
+        if rel not in at_head or not _is_fragment(rel, at_head[rel][1]):
+            continue
+        try:
+            found.append((rel, change_model.parse(at_head[rel][1].decode(), rel)))
+        except (change_model.ChangeError, UnicodeDecodeError) as e:
+            raise SettingsError(f"{COMMAND}: {rel} is not a valid change fragment: {e}") from e
+    if len(found) > 1:
+        raise SettingsError(
+            f"{COMMAND}: {branch} adds {len(found)} change fragments "
+            f"({', '.join(r for r, _ in found)}); a feature has one: remove all but one"
+        )
+    return found
+
+
 def _into_outside(
     root: Path, branch: str, current: str, emit: Callable[[str], None], gate: RemoteWriteGate
 ) -> None:
@@ -337,6 +371,19 @@ def _into_outside(
 
     base, names = branch_files(root)
     remote = _remote(root)
+    fragments = _branch_fragments(root, base, branch) if base is not None else []
+    if fragments:  # R54: the fragment is the feature's `change-fragment` artifact now
+        from fr.artifacts.paths import artifact_root as _froot
+        from fr.change import model as change_model
+
+        target = paths.below(_froot(root), "change") / f"{paths.checked_feature_id(branch)}.yaml"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(change_model.dump(fragments[0][1]))
+        outcome = commit_paths(
+            root, [target], f"chore(fr): migrate {branch}'s change fragment to placement {current}"
+        )
+        if not (outcome.committed or outcome.unchanged):
+            raise SettingsError(f"{COMMAND}: {outcome.reason}")
     if names and base is not None:
         from fr.placement.move import _files, inside, refuse_foreign
 
@@ -360,6 +407,10 @@ def _into_outside(
             )
             if not (outcome.committed or outcome.unchanged):
                 raise SettingsError(f"{COMMAND}: {outcome.reason}")
+    names = [*names, *(rel for rel, _ in fragments)]
+    if names and base is not None:
+        from fr.placement.move import inside
+
         for rel in names:
             if _show(root, base, rel) is not None:
                 _run(root, "checkout", base, "--", rel)

@@ -124,6 +124,7 @@ _TABLE: Final[tuple[tuple[str, str, str], ...]] = (
     ),
     ("run", f"{ARTIFACT_ROOT}/runs", "RUNS_DIR"),
     ("run-archived", f"{ARTIFACT_ROOT}/implemented/runs", "ARCHIVED_RUNS_DIR"),
+    ("change", f"{ARTIFACT_ROOT}/changes", "CHANGES_DIR"),
     ("usage", f"{ARTIFACT_ROOT}/usage", "USAGE_DIR"),
     ("usage-archived", f"{ARTIFACT_ROOT}/implemented/usage", "ARCHIVED_USAGE_DIR"),
     ("audit-archived", f"{ARTIFACT_ROOT}/implemented/audits", "ARCHIVED_AUDITS_DIR"),

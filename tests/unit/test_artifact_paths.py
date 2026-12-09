@@ -53,6 +53,7 @@ EXPECTED_DIRS = {
     "journal-archived-epics": f"{ARTIFACT_ROOT}/implemented/journals/epics",
     "run": f"{ARTIFACT_ROOT}/runs",
     "run-archived": f"{ARTIFACT_ROOT}/implemented/runs",
+    "change": f"{ARTIFACT_ROOT}/changes",
     "usage": f"{ARTIFACT_ROOT}/usage",
     "usage-archived": f"{ARTIFACT_ROOT}/implemented/usage",
     "audit-archived": f"{ARTIFACT_ROOT}/implemented/audits",

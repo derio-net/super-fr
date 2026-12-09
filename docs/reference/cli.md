@@ -251,6 +251,8 @@ one artifact kind.
   - `fr lenses show`: Print one lens's instruction text.
   - `fr lenses check`: Fail (exit 1) when .fr/lenses.yaml has a problem.
   - `fr lenses status`: Print the feature's lens set.
+- `fr change`: Change fragments: the bump and release note of a feature.
+  - `fr change add`: Add or replace this feature's change fragment where the placement keeps it.
 - `fr epic`: Epics: a charted design with decisions and sub-features (create, check, status, close, edit, save).
   - `fr epic create`: Write an empty epic file and its journal.
   - `fr epic check`: Fail (exit 1) when an epic has a problem.

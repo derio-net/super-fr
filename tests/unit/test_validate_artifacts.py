@@ -166,6 +166,8 @@ A widget.
 Squares.
 """
 GOOD_EPIC_REL = f"{ARTIFACT_ROOT}/epics/widgets.md"
+GOOD_CHANGE_REL = f"{ARTIFACT_ROOT}/changes/feat__widget.yaml"
+GOOD_CHANGE = "schema_version: 1\nbump: patch\nsummary: fix the widget\n"
 
 GOOD_SPEC = f"""---
 fr_schema: {ARTIFACT_KINDS["spec"].current_version}
@@ -299,6 +301,7 @@ def seed_good_repo(root: Path) -> dict[str, Path]:
         "acceptance-fragment": _w(root, FRAGMENT_REL, GOOD_FRAGMENT),
         "spec": _w(root, f"{ARTIFACT_ROOT}/specs/{PLAN_SLUG}-design.md", GOOD_SPEC),
         "epic": _w(root, GOOD_EPIC_REL, GOOD_EPIC),
+        "change-fragment": _w(root, GOOD_CHANGE_REL, GOOD_CHANGE),
         "usage": _w(root, f"{ARTIFACT_ROOT}/usage/2019-03-04-feat-widget.yaml", GOOD_USAGE),
         "record": _w(root, GOOD_RECORD_REL, GOOD_RECORD),
         "profiles": _w(root, ".fr/profiles.yaml", GOOD_PROFILES),
@@ -429,6 +432,11 @@ MISSING_FIELD_CASES = {
         GOOD_EPIC_REL,
         GOOD_EPIC.replace("## Vocabulary\nA widget.\n\n", ""),
         "Vocabulary",
+    ),
+    "change-fragment": (
+        GOOD_CHANGE_REL,
+        GOOD_CHANGE.replace("bump: patch\n", ""),
+        "bump",
     ),
     "usage": (
         f"{ARTIFACT_ROOT}/usage/2019-03-04-feat-widget.yaml",

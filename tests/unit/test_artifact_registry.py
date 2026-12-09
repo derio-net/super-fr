@@ -69,7 +69,12 @@ placement branch (spec 2026-12-03-metadata-off-product-branch R7): `repo` has no
 no resolver directory holds them. Covered by `test_validate_artifacts.py` and
 `test_gate_cmd.py`."""
 
-BORN_AFTER = {"epic", *LEDGER_KINDS}
+FEATURE_ROOT_KINDS = {"change-fragment"}
+"""Kinds that live only below a quiet or stealth feature root (spec 2026-12-09-quiet-cutover
+R54): under `repo` the same release note is `.changes/<slug>.yaml`, no artifact. Born at 1
+with no migration; covered by `test_change_model.py` and `test_change_cmd.py`."""
+
+BORN_AFTER = {"epic", *LEDGER_KINDS, *FEATURE_ROOT_KINDS}
 """Kinds registered after the resolver took the locators over: they never had a
 pre-resolver locator to keep (spec 2026-11-29-epics-architect R1)."""
 
@@ -78,7 +83,10 @@ pre-resolver locator to keep (spec 2026-11-29-epics-architect R1)."""
 
 
 def test_registry_covers_every_stamped_kind() -> None:
-    assert set(ARTIFACT_KINDS) == EXPECTED_KINDS | MOVED_KINDS | CONTENT_KINDS | LEDGER_KINDS
+    assert (
+        set(ARTIFACT_KINDS)
+        == EXPECTED_KINDS | MOVED_KINDS | CONTENT_KINDS | LEDGER_KINDS | FEATURE_ROOT_KINDS
+    )
 
 
 def test_each_entry_carries_version_locator_and_callables() -> None:

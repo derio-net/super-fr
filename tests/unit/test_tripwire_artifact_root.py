@@ -76,6 +76,7 @@ _PROSE_SUFFIXES = frozenset({".py", ".sh", ".ts", ".md", ".yaml", ".yml", ".json
 PINNED_COPIES: dict[str, str] = {
     "scripts/ci_lane.py": r'^ARTIFACT_ROOT = "([^"]+)"$',
     "scripts/release.py": r'^ARTIFACT_ROOT = "([^"]+)"$',
+    "scripts/changes.py": r'^ARTIFACT_ROOT = "([^"]+)"$',
     "packages/fr-opencode-plugin/test/artifact-root.ts": (
         r'^export const ARTIFACT_ROOT = "([^"]+)";$'
     ),
