@@ -259,6 +259,8 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence) -> PlanSweep:
         branch = owner_of(space.root, froot.name)
         for plan_dir in sorted(p for p in plans_dir.iterdir() if (p / "_meta.yaml").exists()):
             name = plan_dir.name
+            if feature is not None and name in (feature.moved_archived or ()):
+                continue  # archived before the move: owes nothing (rehearse-cutover)
             sweep.plan_dirs[name] = plan_dir
             if branch:
                 sweep.branches[name] = branch
@@ -269,6 +271,13 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence) -> PlanSweep:
                 continue
             open_phases = [p.phase.number for p in plan.phases if not plan_locally_complete(p)]
             complete = bool(plan.phases) and not open_phases
+            if feature is not None and feature.moved_archived is not None:
+                agentic_open = any(
+                    p.phase.tag == "agentic" and not plan_locally_complete(p) for p in plan.phases
+                )
+                if agentic_open:  # the move vouches for what main held: that never landed
+                    sweep.in_progress.append(name)
+                    continue
             if feature is None:
                 (sweep.complete_unmerged if complete else sweep.in_progress).append(name)
                 continue

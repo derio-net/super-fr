@@ -96,6 +96,9 @@ class MergedFeature:
     """`git` (a head is on the default ref), `forge` (a merged PR), `record` (a
     corroborated record of an earlier forge read)."""
     pr: int | None = None
+    moved_archived: tuple[str, ...] | None = None
+    """Set when the feature's last record is the move's (`moved: true`) and agrees: the
+    plans it carried from the archive. None for every other feature."""
 
 
 @dataclass(frozen=True)
@@ -139,6 +142,16 @@ class CacheRecord:
     """Written by `fr placement move` for a feature it found merged but never archived
     (`moved: true`): the record orders the feature for the fold, and the archive is still
     owed, so it does not make the feature archived (rehearse-cutover)."""
+    archived: tuple[str, ...] = ()
+    """On a `moved` record: the feature's plans the move carried from the archive, which
+    owe nothing although the feature is not archived."""
+
+
+def _names(value: object) -> tuple[str, ...]:
+    """A record's `archived:` list: plan names, anything else dropped."""
+    if not isinstance(value, list):
+        return ()
+    return tuple(v for v in value if isinstance(v, str) and v and not paths.unsafe_branch(v))
 
 
 def merged_file(feature_root: Path) -> Path:
@@ -182,6 +195,7 @@ def parse_cache(text: str, where: str = MERGED_FILE) -> tuple[list[CacheRecord],
                 pr if isinstance(pr, int) and not isinstance(pr, bool) else None,
                 entry.get("closeout") is True,
                 entry.get("moved") is True,
+                _names(entry.get("archived")),
             )
         )
     return out, None
@@ -194,6 +208,7 @@ def record_text(
     *,
     closeout: bool = False,
     moved: bool = False,
+    archived: tuple[str, ...] = (),
 ) -> str:
     """The YAML appended for one record: a list item, so the file stays a valid list."""
     lines = [f"- merged: {sha}"]
@@ -205,6 +220,8 @@ def record_text(
         lines.append("  closeout: true")
     if moved:
         lines.append("  moved: true")
+    if moved and archived:
+        lines.append(f"  archived: [{', '.join(archived)}]")
     return "\n".join(lines) + "\n"
 
 
@@ -506,7 +523,8 @@ class _Judge:
                 f"{merged_file(root)}: `merged: {last.merged}` ignored: {fid} entered "
                 f"{line.ref} at {sha} (a cache, never the truth)"
             )
-        return MergedFeature(fid, root, branch, sha, heads, pos, cached, how, pr)
+        moved = last.archived if agrees and last is not None and last.moved else None
+        return MergedFeature(fid, root, branch, sha, heads, pos, cached, how, pr, moved)
 
 
 def merged_features(

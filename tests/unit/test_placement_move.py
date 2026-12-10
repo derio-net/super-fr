@@ -1120,3 +1120,70 @@ def test_one_command_judges_the_moved_features_once(
     assert judged and again is not first
     after = again.get(f"moved__{SPEC_B}")
     assert after is not None and after.cached
+
+
+def _phase(tag: str, done: bool) -> str:
+    at = "'2026-01-01'" if done else "null"
+    return (
+        f"schema_version: 2\nphase:\n  number: 1\n  title: T\n  tag: {tag}\n"
+        f"tasks: []\nstate:\n  steps: {{}}\n  completion:\n    at: {at}\n"
+    )
+
+
+def _plan_files(rel_dir: str, name: str, spec: str, phase: str) -> dict[str, str]:
+    return {
+        f"{rel_dir}/{name}/_meta.yaml": (
+            f"schema_version: 2\nplan: {name}\nspec: {spec}\ntarget_repo: {REPO}\n"
+            "fr_version: '>=1.0.0'\ncreated: '2026-01-04'\n"
+        ),
+        f"{rel_dir}/{name}/01.yaml": phase,
+    }
+
+
+def test_a_moved_features_archived_and_unbuilt_plans_owe_no_archive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A feature the move finds merged but not closed out owes its archive, but under
+    `repo` neither a plan it carried from the archive nor a plan whose agentic phase never
+    landed was archivable; after the move they are neither, and a complete live plan of the
+    same feature still is (rehearse-cutover: hermes-agent-compat, run-state-ci-cost and two
+    unbuilt epic plans appeared in fr debt after the move)."""
+    from fr.archive import MergeEvidence
+    from fr.artifacts.paths import read_space
+    from fr.closeout import plan_sweep
+    from fr.placement.merged import merged_features, parse_cache
+
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    spec = "2026-01-04-delta"
+    plans, plans_archived = KIND_DIRS["plan"], PLANS_ARCHIVED
+    _merge(
+        root,
+        "feat/delta",
+        {
+            f"{SPECS}/{spec}-design.md": "---\nfr_schema: 3\n---\n# delta\n",
+            **_plan_files(
+                plans_archived, f"{spec}-old", f"{spec}-design.md", _phase("agentic", True)
+            ),
+            **_plan_files(plans, f"{spec}-done", f"{spec}-design.md", _phase("agentic", True)),
+            **_plan_files(plans, f"{spec}-unbuilt", f"{spec}-design.md", _phase("agentic", False)),
+        },
+    )
+    git(root, "fetch", "-q", "origin")
+    _run(root, "quiet")
+
+    space = read_space(root)
+    feature = merged_features(space, root).get(f"moved__{spec}")
+    assert feature is not None and not feature.cached
+    assert feature.moved_archived == (f"{spec}-old",)
+    records, _ = parse_cache((feature.root / move.MERGED_FILE).read_text())
+    assert records[-1].archived == (f"{spec}-old",)
+
+    sweep = plan_sweep(
+        root, MergeEvidence(None, None, False, None, {}, frozenset(), frozenset(), frozenset())
+    )
+    assert f"{spec}-done" in sweep.archivable
+    assert f"{spec}-old" not in sweep.archivable
+    assert f"{spec}-unbuilt" not in sweep.archivable
+    assert f"{spec}-unbuilt" not in [n for n, _ in sweep.merged_manual_open]
+    assert f"{spec}-unbuilt" in sweep.in_progress

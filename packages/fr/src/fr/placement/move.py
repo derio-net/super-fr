@@ -682,7 +682,13 @@ def _repo_groups(root: Path, ref: str, emit: Callable[[str], None] | None = None
             meta[paths.FEATURE_HEADS] = ("100644", f"{head_sha}\n".encode())
             if base:
                 meta[paths.FEATURE_BASE] = ("100644", f"{base}\n".encode())
-                text = record_text(head_sha, (head_sha,), closeout=done, moved=not done)
+                text = record_text(
+                    head_sha,
+                    (head_sha,),
+                    closeout=done,
+                    moved=not done,
+                    archived=() if done else move_paths.archived_plans(rels),
+                )
                 meta[MERGED_FILE] = ("100644", text.encode())
         groups.append(Group(fid, owner, {**body, **meta}, date, sources))
     _migrate_groups(groups, emit or print)
