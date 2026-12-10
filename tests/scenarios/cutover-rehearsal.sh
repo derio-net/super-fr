@@ -17,6 +17,17 @@
 # the unstarted plan and its journal from `moved/<spec slug>` into its own feature root in one
 # commit on `fr`, every blob id kept.
 #
+# The fixture has the shape of this repo: live and archived plans, specs and journals, two
+# epics (one archived), two acceptance fragments (one amending the other's row, one row citing an
+# evidence file), `.fr/` configuration with an executable candidate-install, docs/triage/, and an
+# in-flight branch holding a plan change and its own fragment. Around the move: `fr acceptance
+# status` and `fr debt` read the same from a fresh clone; `fr validate artifacts` passes there;
+# `fr` holds the epic root (paths.EPIC_ROOT_DIR) and the README (paths.README_FILE) and every
+# archived feature at live paths with `closeout: true`; `fr placement migrate-branch` carries the
+# in-flight branch and `fr push` passes; `fr run adopt` leaves a cursor at `implement`; a whole
+# batch (`walk_run`, `walk_closeout`, the forge stubbed) lands and closes out, and origin holds no
+# `chore/archive-*`, `chore/closeout-*` or `chore/triage-state-*` branch (R45).
+#
 # Then the change fragment (row change-fragments-on-fr, R54, R55), in that workspace: the gate
 # script fails a PR touching a release path with no fragment, naming `fr change add`; `fr change
 # add` writes the fragment below the feature's root on `fr` and pushes it; the gate passes for
@@ -26,6 +37,7 @@
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_placement_walk.sh"
+. "$here/_ask_approve.sh"
 
 # The gate is the subject: _common.sh's bypass goes for the commands asserted below.
 unset FR_SKIP_MIGRATION
@@ -75,6 +87,10 @@ refuse_grep 'still below' "$out" "status no longer refuses the root"
 export FR_SKIP_MIGRATION=1 FR_ISOLATION_TARGET=worktree
 HOME="$(mktemp -d)" && export HOME     # the fr and feature worktrees live below it
 mv_top="$(mktemp -d)"
+# the epic root and the README's name, as fr names them (spec 2026-12-09-epics-off-repo)
+EPIC_ROOT="$("$(candidate_python)" -P -c 'from fr.artifacts import paths; print(paths.EPIC_ROOT_DIR)')"
+README="$("$(candidate_python)" -P -c 'from fr.artifacts import paths; print(paths.README_FILE)')"
+[ -n "$EPIC_ROOT" ] && [ -n "$README" ] || fail "fr names no epic root or README"
 origin="$mv_top/origin.git"
 git init -q --bare -b main "$origin" || fail "bare origin"
 git init -q -b main "$mv_top/widgets" || fail "git init the move fixture"
@@ -82,11 +98,11 @@ cd "$mv_top/widgets" || fail "cd the move fixture"
 git config commit.gpgsign false
 git remote add origin "$origin"
 slug=2026-11-02-gadget
-mkdir -p "${ART}/specs" "${ART}/plans/$slug" "${ART}/journals/plans" "${ART}/journals/specs" \
+mkdir -p src "${ART}/specs" "${ART}/plans/$slug" "${ART}/journals/plans" "${ART}/journals/specs" \
   docs/acceptance/evidence docs/triage .changes .fr
 printf -- '---\nfr_schema: 3\n---\n# Gadget\n' > "${ART}/specs/$slug-design.md"
-printf '# Journal: %s\n' "$slug" > "${ART}/journals/specs/$slug.md"
-printf '# Journal: %s\n' "$slug" > "${ART}/journals/plans/$slug.md"
+printf '<!-- fr:journal-schema=5 -->\n# Journal: %s\n' "$slug" > "${ART}/journals/specs/$slug.md"
+printf '<!-- fr:journal-schema=5 -->\n# Journal: %s\n' "$slug" > "${ART}/journals/plans/$slug.md"
 cat > "${ART}/plans/$slug/_meta.yaml" <<YAML
 schema_version: 2
 plan: $slug
@@ -124,15 +140,36 @@ state:
     observed_prs: []
 YAML
 printf 'evidence\n' > docs/acceptance/evidence/e.txt
+printf 'x = 1\n' > src/x.py
 printf '# triage\n' > docs/triage/README.md
 printf '# changes\n' > .changes/README.md
 printf 'bump: patch\nsummary: unreleased\n' > .changes/feat-x.yaml
-printf '# docs\n' > .fr/docs.yaml
-printf 'schema: 2\nplacement: repo\nforge:\n  pr_body: minimal\n' > .fr/settings.yaml
+printf 'pages:\n  - docs/*.md\n' > .fr/docs.yaml
+printf -- '---\ntitle: A\ncovers:\n  - src/*.py\nreviewed: 2026-11-11 first\n---\n# A\n' > docs/a.md
+printf 'schema: 2\nplacement: repo\nforge:\n  report_comment: off\n' > .fr/settings.yaml
 printf 'data/**\n' > .fr/isolation-allow
 printf '# plan-config\n' > .fr/plan-config.yaml
 printf '#!/bin/sh\nexit 0\n' > .fr/candidate-install
 chmod +x .fr/candidate-install
+# An archived feature (spec, plan, journals) and two epics, one of them archived beside the live one.
+old=2026-10-01-oldie
+mkdir -p "${ART}/implemented/specs" "${ART}/implemented/plans/$old" \
+  "${ART}/implemented/journals/specs" "${ART}/implemented/journals/plans"
+printf -- '---\nfr_schema: 3\n---\n# Oldie\n' > "${ART}/implemented/specs/$old-design.md"
+printf '<!-- fr:journal-schema=5 -->\n# Journal: %s\n' "$old" > "${ART}/implemented/journals/specs/$old.md"
+printf '<!-- fr:journal-schema=5 -->\n# Journal: %s\n' "$old" > "${ART}/implemented/journals/plans/$old.md"
+printf 'schema_version: 2\nplan: %s\nspec: %s-design.md\ntarget_repo: example-org/widgets\ncreated: %s\n' \
+  "$old" "$old" "'2026-10-01'" > "${ART}/implemented/plans/$old/_meta.yaml"
+run_fr out epic create big-idea --title "Big idea"
+require_exit 0 "$out"
+run_fr out epic create old-idea --title "Old idea"
+require_exit 0 "$out"
+mkdir -p "${ART}/implemented/epics" "${ART}/implemented/journals/epics"
+mv "${ART}/epics/old-idea.md" "${ART}/implemented/epics/old-idea.md" &&
+  mv "${ART}/journals/epics/old-idea.md" "${ART}/implemented/journals/epics/old-idea.md" ||
+  fail "archive the second epic"
+run_fr out init validator-wrapper     # `isolation up` refuses a plans tree without it
+require_exit 0 "$out"
 echo seed > README.md
 # the version surfaces the release script moves (scripts/version_surfaces.py), at 1.0.0
 mkdir -p packages/widgets plugins/super-fr/.claude-plugin .claude-plugin packages/fr-opencode-plugin
@@ -146,6 +183,58 @@ git add -A && git commit -qm "feat(x): a repo on the new root" || fail "move fix
 git tag -a v1.0.0 -m v1.0.0
 git push -q -u origin main v1.0.0 || fail "seed push"
 git remote set-head origin main >/dev/null
+base="$PWD"
+repo="$(basename "$base")"
+enter() {
+  cd "$base" || fail "cd $base"
+  run_fr out isolation up --branch "$1"
+  require_exit 0 "$out"
+  cd "$HOME/.cache/fr/worktrees/$repo/${1//\//__}" || fail "no workspace for $1: $out"
+}
+land() {   # merge <branch> on origin's main, as a pull request would
+  ( cd "$base" && git fetch -q origin && git merge -q --no-ff -m "Merge $1" "origin/$1" &&
+      git push -q origin main && git fetch -q origin ) || fail "merge $1"
+}
+
+# Two acceptance fragments, one amending the other's row, one row citing the evidence file.
+enter feat/rows
+run_fr out acceptance init
+require_exit 0 "$out"
+run_fr out acceptance add --id gadget-row --capability c --acceptance "the gadget holds" \
+  --origin "spec:$slug#R1" --feature "$slug" --status manual --notes n --repo derio-net/widgets \
+  --level "int=widgets:docs/acceptance/evidence/e.txt"
+require_exit 0 "$out"
+run_fr out acceptance add --id old-row --capability c --acceptance "the oldie holds" \
+  --origin "spec:$old#R1" --feature "$old" --status not-implemented --notes n --repo derio-net/widgets
+require_exit 0 "$out"
+run_fr out push
+require_exit 0 "$out"
+land feat/rows
+enter feat/amend
+run_fr out acceptance amend --id old-row --op reword --acceptance "the oldie still holds" \
+  --why "reworded by the gadget" --feature "$slug"
+require_exit 0 "$out"
+run_fr out push
+require_exit 0 "$out"
+land feat/amend
+
+# An in-flight branch: it changes a plan file and holds its own change fragment.
+enter feat/inflight
+printf '\n# changed on the in-flight branch\n' >> "${ART}/plans/$slug/01.yaml"
+printf 'bump: patch\nsummary: in flight\n' > .changes/feat-inflight.yaml
+git add -A && git commit -qm "feat(gadget): in flight" || fail "in-flight commit"
+git push -q origin feat/inflight || fail "push the in-flight branch"
+inflight="$PWD"
+
+# (1) what the move must not change, saved from the base clone's main
+cd "$base" || fail "cd $base"
+git pull -q --ff-only origin main || fail "pull main"
+strip() { printf '%s\n' "$1" | grep -Ev '^(merged|unmerged|note):|^Technical debt .* generated '; }
+run_fr acc_before acceptance status
+require_exit 0 "$acc_before"
+expect_grep 'manual: 1' "$acc_before" "the row is counted before the move"
+run_fr debt_before debt --offline
+require_exit 0 "$debt_before"
 main_tree="$(git ls-tree -r --full-tree main)"
 
 run_fr out placement move --to quiet
@@ -179,7 +268,7 @@ expect_grep '^100755 \.fr/candidate-install$' "$config" "candidate-install stays
 switch="$(git --git-dir="$origin" show fr-config:.fr/settings.yaml)"
 printf '%s\n' "$switch" | grep -qx 'placement: quiet' ||
   fail "fr-config does not switch the repo to quiet"
-printf '%s\n' "$switch" | grep -qx '  pr_body: minimal' ||
+printf '%s\n' "$switch" | grep -qx '  report_comment: off' ||
   fail "the switch lost the product's settings: $switch"
 removal=chore/fr-placement-move-to-quiet
 removed="$(git --git-dir="$origin" diff --name-only --no-renames main "$removal" | sort)"
@@ -195,6 +284,65 @@ git --git-dir="$origin" cat-file -e "$removal:.fr/isolation-allow" ||
 
 git fetch -q origin && git merge -q --no-ff -m "Merge the removal" "origin/$removal" &&
   git push -q origin main || fail "land the removal"
+
+# (3) the saved outputs equal the outputs after the move, from a fresh clone, and (4) the
+# clone validates; the removal branch holds no artifact tree and no carried `.fr/` file.
+fresh="$mv_top/fresh"
+git clone -q "$origin" "$fresh" && cd "$fresh" || fail "fresh clone"
+git config commit.gpgsign false
+run_fr acc_after acceptance status
+require_exit 0 "$acc_after"
+[ "$(strip "$acc_before")" = "$(strip "$acc_after")" ] || fail "acceptance status changed:
+--- before
+$acc_before
+--- after
+$acc_after"
+run_fr debt_after debt --offline
+require_exit 0 "$debt_after"
+[ "$(strip "$debt_before")" = "$(strip "$debt_after")" ] || fail "fr debt changed:
+--- before
+$debt_before
+--- after
+$debt_after"
+run_fr out validate artifacts
+require_exit 0 "$out"
+expect_grep 'structurally valid' "$out" "the fresh clone validates"
+refuse_grep "moved__$old" "$out" "validate skips the closed-out feature"
+left="$(git ls-tree -r --name-only main | grep -E "^(${ART}|docs/acceptance)/|^\.fr/(docs|plan-config|settings)\.yaml$|^\.fr/candidate-install$" || true)"
+[ -z "$left" ] || fail "main still holds what the move carried: $left"
+
+# (5a) the epic layout of spec 2026-12-09-epics-off-repo on `fr`: the epics and their journals
+# in the epic root, archived ones at live paths, every archived feature closed out, the README
+# at the top, and `fr validate artifacts` skipping the closed-out features.
+frfiles="$(git --git-dir="$origin" ls-tree -r --name-only fr)"
+for e in big-idea old-idea; do
+  expect_grep "^$EPIC_ROOT/${ART}/epics/$e\\.md\$" "$frfiles" "epic $e is in the epic root"
+  expect_grep "^$EPIC_ROOT/${ART}/journals/epics/$e\\.md\$" "$frfiles" "epic $e's journal came with it"
+done
+refuse_grep '/implemented/' "$frfiles" "an implemented/ path reached fr"
+expect_grep "^$README\$" "$frfiles" "the README is at the top of fr"
+git --git-dir="$origin" show "fr:features/moved__$old/merged.yaml" | grep -q 'closeout: true' ||
+  fail "the archived feature is not closed out"
+git --git-dir="$origin" ls-tree -r --name-only fr | grep -q "^features/moved__$old/merged\.yaml$" ||
+  fail "the archived feature has no merged.yaml"
+git --git-dir="$origin" ls-tree -r --name-only fr | grep -q "^features/moved__$old/${ART}/specs/$old-design\.md$" ||
+  fail "the archived spec is not at its live path"
+
+# (5) the in-flight branch: its plan file and its fragment move to its feature root, and the
+# branch then passes `fr push`'s drift check.
+cd "$inflight" || fail "cd the in-flight workspace"
+run_fr out run status
+require_exit 2 "$out"
+expect_grep 'fr placement migrate-branch' "$out" "the drift is named"
+run_fr out placement migrate-branch
+require_exit 0 "$out"
+frfiles="$(git --git-dir="$origin" ls-tree -r --name-only fr)"
+expect_grep "^features/feat__inflight/${ART}/plans/$slug/01\\.yaml\$" "$frfiles" "the plan file is in the branch's root"
+expect_grep "^features/feat__inflight/.*/changes/feat__inflight\\.yaml\$" "$frfiles" "the fragment is in the branch's root"
+[ ! -e .changes/feat-inflight.yaml ] || fail "the fragment stayed on the branch"
+run_fr out push
+require_exit 0 "$out"
+refuse_grep 'migrate-branch' "$out" "the push's drift check passes"
 before_meta="$(git --git-dir="$origin" rev-parse "fr:$src/${ART}/plans/$slug/_meta.yaml")"
 run_fr out isolation up --branch feat/adopt
 require_exit 0 "$out"
@@ -211,6 +359,11 @@ refuse_grep "^$src/${ART}/plans/" "$on_fr" "the plan left moved/<spec slug>"
 expect_grep "^$src/${ART}/specs/$slug-design\.md$" "$on_fr" "the spec stayed"
 [ "$(git --git-dir="$origin" rev-parse "fr:$dst/${ART}/plans/$slug/_meta.yaml")" = "$before_meta" ] ||
   fail "the re-home changed the plan's blob"
+# (6) the cursor adoption leaves stands at `implement` (R45: the later plans of this spec are
+# adopted this way after the real cut-over)
+cursor="$HOME/.cache/fr/worktrees/widgets/fr/$dst/${ART}/runs/$slug.yaml"
+[ -f "$cursor" ] || fail "adopt left no cursor in the caller's root: $(ls "$(dirname "$cursor")" 2>&1)"
+expect_grep '^cursor: implement$' "$(cat "$cursor")" "the cursor stands at implement"
 
 # --- the change fragment ---------------------------------------------------------------------
 scripts="$here/../../scripts"
@@ -305,4 +458,14 @@ fr_tip="$(git --git-dir="$origin" rev-parse fr)"
 expect_grep "^fr-commit: $fr_tip$" "$(git -C "$rel" log -1 --format=%B HEAD)" "the release records the fr commit it read"
 expect_grep 'adds the widget' "$(git -C "$rel" log -1 --format=%B HEAD)" "the notes are the fragment's"
 expect_grep 'from a fork' "$(git -C "$rel" log -1 --format=%B HEAD)" "the fork's PR counts through its own key"
+# (7) a batch goes out, lands and is closed out, the forge stubbed (the fake `gh` serves the
+# PR body back and refuses every other call), and the remote shows no housekeeping branch.
+cd "$base" || fail "cd $base"
+walk_fake_forge
+WALK_STATE="$origin fr "
+enter feat/batch
+WALK_HOOK=: walk_run fr-goal-light feat/batch 2026-12-01-batch rbatch 1
+walk_closeout "$base" "$origin" feat/batch rbatch
+refuse_grep 'refs/heads/chore/(archive|closeout|triage-state)-' "$(git ls-remote "$origin")" \
+  "the batch's close-out opened a housekeeping branch"
 echo "ok: cutover-rehearsal"
