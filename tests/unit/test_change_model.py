@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 from fr.change import model
 
+pytestmark = pytest.mark.own_artifacts
+
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "scripts"))
 _spec = importlib.util.spec_from_file_location("changes_script", REPO / "scripts" / "changes.py")

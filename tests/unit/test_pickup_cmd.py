@@ -10,7 +10,6 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.run.model import RunState, StepRecord, save_run_state

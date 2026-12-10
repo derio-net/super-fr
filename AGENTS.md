@@ -686,7 +686,7 @@ next session deletes the root of a checkout that no longer exists) and a pytest 
 starts one inside the session's: on the host's shared root one inner pytest spent ~30
 minutes deleting other sessions' gigabytes.
 **CI lanes** (spec `2026-11-24-ci-economy` R1, R5, R15–R17; five lanes since
-`2026-11-29-run-state-ci-cost` R3, R11). `ci.yml`'s first job,
+`2026-11-29-run-state-ci-cost` R3, R23 and `2026-12-09-quiet-cutover` R26). `ci.yml`'s first job,
 `classify`, picks one lane per run through `scripts/ci_lane.py`, and `ci-ok` (always run,
 never skipped) asks `ci_lane.py verdict` whether the jobs did what the lane asks. The
 **light** lane is a pull request that changes nothing installable, nothing under `tests/`
@@ -704,11 +704,19 @@ then re-runs the cancelled run of `ci.yml`'s `pull_request` event, since `ci.yml
 take `labeled`; `classify` reads the label from the checkout, so a branch whose label the
 default branch does not declare is refused with the fix, never re-run) from `fr push` at
 `deliver` (label only when the push moves the head), `fr pr create`, the debt sweep, the
-CI witness, `fr pr settle` and `fr pr request-ci`. Label names compare case-insensitively. The **bookkeeping** lane is a PR run whose tested code tree equals the
-one an earlier green `full`/`light` run of the same PR recorded on its `ci-ok` (a `notice`
-annotation `<lane> <tree>`), with GitHub-reported PR heads of equal code trees: only
-`classify`, `validate-artifacts`, `docs-check`, `site-build`, `artifact-tests` (the
-`own_artifacts` tests) and `ci-ok` run, and `ci-ok` names the run it trusts. Everything
+CI witness, `fr pr settle` and `fr pr request-ci`. Label names compare case-insensitively. The **reused** lane is a PR run whose head sha and full
+merge tree equal those of an earlier green `full`/`light` run of the same PR (its `ci-ok`
+recorded a `notice` annotation `<lane> <code tree> <merge tree>`), with no newer red run
+on those inputs: only `classify` and `ci-ok` run, and `ci-ok` names the run it reuses. The
+bookkeeping lane and the `artifact-tests` job are gone (R26): a repo's artifacts are off
+`main` under quiet, so a push that changes only records changes no path of the PR. A test
+that reads this repo's own artifacts or `.fr/` configuration takes the `own_artifact_root`
+or `own_config_root` fixture (`tests/own_roots.py`): the checkout under `repo`, `origin/fr`
+and `origin/fr-config` under quiet, and a failure naming the fetch when the ref is absent;
+`tests/unit/test_tripwire_own_artifacts.py` fails a marked module that skips on a missing
+artifact path. `scripts/ci_lane.py` and `scripts/build-site.py` read `.fr/ci.yaml` and
+`.fr/docs.yaml` with `git show origin/fr-config:.fr/<file>` when that branch's switch says
+quiet (R25), as data, never the checkout's own copy. Everything
 else is **full**. A newer push to a pull request cancels its older run.
 
 **The CI time-budget watcher** (`.github/workflows/ci-budget.yml` +
@@ -742,7 +750,7 @@ holds the rule.
 
 No local pre-commit hook — `.github/workflows/ci.yml` (`classify`, `defer`, `lint`, `typecheck`,
 `plan`, `collect`, `test` (sharded x7), `split-check`, `coverage`, `scoped-tests`,
-`validate-artifacts`, `artifact-tests`, `opencode-plugin-test`, `version-sync`, `change-fragment`,
+`validate-artifacts`, `opencode-plugin-test`, `version-sync`, `change-fragment`,
 `docs-check`, `site-build`, `ci-ok` jobs) is the single source of truth for the
 gate; if this file and `ci.yml` ever disagree, trust `ci.yml` and fix this
 file. Run `ruff format` then `pytest` yourself before pushing — CI is slow to

@@ -12,7 +12,6 @@ import os
 import subprocess
 from pathlib import Path
 
-import pytest
 from fr.cli import app
 from typer.testing import CliRunner
 

@@ -45,18 +45,12 @@ waits, the final `X.Y.Z` consumes the fragments. Versions parse through
    release rather than being skipped). The bump is the highest pending one; a
    `--version` override wins and must be above the current version. A version
    whose tag already exists (a manual tag) is bumped past, never re-tagged.
-3. Refuse a stale `uv.lock` (`uv lock --check`), run `bump-version.py X.Y.Z`,
-   then `fr migrate artifacts --yes` AT the new number (`_run_migrate`), `git rm`
-   the fragments, and verify the staged diff touches nothing but
-   `version_surfaces()` lines, those fragments and live plans' `fr_version`
-   ceilings widened to the new major's (`_plan_ceiling_widened`): the commit is
-   pushed with the `GITHUB_TOKEN`, so no CI ever runs on it. A plan's ceiling is
-   derived from the installed major, so only the release knows it, and a major
-   whose commit skipped the widening left this repo's own plans stale (gh#861).
-   A live artifact's stamp moving up (`_stamp_moved_up`) is admitted too: a PR
-   tested against a main from before another PR's artifact-version bump merges
-   carrying the old stamps, and the release's migration is the first thing to
-   see it (the #1058 release, which refused and released nothing).
+3. Refuse a stale `uv.lock` (`uv lock --check`), run `bump-version.py X.Y.Z`, `git rm`
+   the fragments, and verify the staged diff touches nothing but `version_surfaces()`
+   lines and those fragments: the commit is pushed with the `GITHUB_TOKEN`, so no CI ever
+   runs on it. A release migrates and commits no artifact (spec 2026-12-09-quiet-cutover
+   R27): a PR that moves a kind's version migrates its own artifacts, and a read across
+   features migrates in memory, so a path below an artifact tree refuses.
    Commit `release: vX.Y.Z` as github-actions[bot], the summaries grouped by
    bump in the body.
 4. Test the committed tree AT the new version, before the push. The diff check
@@ -174,27 +168,6 @@ def _run_lock_check(repo: Path) -> str | None:
 
 def _run_gh(args: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["gh", *args], capture_output=True, text=True)
-
-
-def _run_migrate(
-    repo: Path, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
-) -> str | None:
-    """`fr migrate artifacts --yes` in the locked env, i.e. at the bumped number: None when ok.
-
-    At a major this widens every live plan's `fr_version` ceiling; otherwise it
-    finds nothing to do. The verb never commits, so its writes ride the release
-    commit, where `verify_staged` admits the ceiling lines and nothing else.
-    """
-    r = run(
-        ["uv", "run", "--locked", "fr", "migrate", "artifacts", "--yes"],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        env=_credential_free_env(),
-    )
-    if r.returncode == 0:
-        return None
-    return "\n".join(f"{r.stdout}\n{r.stderr}".strip().splitlines()[-_TAIL_LINES:])
 
 
 _FR_VERSION_PROBE = "import importlib.metadata as m; print(m.version('fr'))"
@@ -493,7 +466,6 @@ class Commands:
     lock_check: Callable[[Path], str | None] = _run_lock_check
     gh: Callable[[list[str]], subprocess.CompletedProcess[str]] = _run_gh
     test: Callable[[Path, str], str | None] = _run_staged_tests
-    migrate: Callable[[Path], str | None] = _run_migrate
     gh_read: Callable[[list[str]], subprocess.CompletedProcess[str]] = _run_gh_read
     decide: Callable[[Path, Path], list[dict[str, object]]] = _run_release_decide
     hold_decide: Callable[[Path, Path], dict[str, object]] = _run_hold_decide
@@ -1130,109 +1102,26 @@ ARTIFACT_ROOT = "docs/fr"
 """A copy of `fr.artifacts.paths.ARTIFACT_ROOT`: the release's `prepare` job runs this script
 with no project installed. tests/unit/test_tripwire_artifact_root.py pins the two equal."""
 
-LIVE_PLAN_META_RE = re.compile(rf"^{ARTIFACT_ROOT}/plans/[^/]+/_meta\.yaml$")
-"""A live plan's `_meta.yaml`; `implemented/` archives are frozen, never migrated."""
-
-_FR_VERSION_LINE_RE = re.compile(
-    r"^(?P<lead>fr_version\s*:\s*)(?P<q>['\"]?)(?P<value>[^'\"#\n]*)(?P=q)(?P<trail>[ \t]*)$"
+ARTIFACT_TREES = (
+    f"{ARTIFACT_ROOT}/",
+    "docs/superpowers/",  # fr-paths-fallback: the old root
+    "docs/acceptance/",
 )
-
-
-def _plan_ceiling_widened(removed: list[str], added: list[str], new: str) -> bool:
-    """One `fr_version` line whose only change is its ceiling becoming `<{new major + 1}.0.0`.
-
-    The shape `fr.artifacts.fr_version.widen` writes, which this stdlib script
-    cannot import: same key, quoting and floor, the `<`/`<=` bound replaced.
-    """
-    if len(removed) != 1 or len(added) != 1:
-        return False
-    before, after = _FR_VERSION_LINE_RE.match(removed[0]), _FR_VERSION_LINE_RE.match(added[0])
-    if before is None or after is None:
-        return False
-    if any(before.group(g) != after.group(g) for g in ("lead", "q", "trail")):
-        return False
-    top = Version.parse(new).major + 1
-    ceiling = f"<{top}.0.0"
-    # Whitespace-free pieces: the repair re-joins with "," and writes each kept
-    # specifier as `str(Specifier(p))`, which drops inner spaces (`>= 4.20`).
-    old_specs = [re.sub(r"\s+", "", s) for s in before.group("value").split(",") if s.strip()]
-    new_specs = [re.sub(r"\s+", "", s) for s in after.group("value").split(",") if s.strip()]
-    bounds = [s.lstrip("<=") for s in old_specs if s.startswith("<")]
-    if not bounds or any(_major_of(b) is None or _major_of(b) >= top for b in bounds):
-        return False  # only a ceiling BELOW the new one widens; never a narrowing
-    widened = [ceiling if s.startswith("<") else s for s in old_specs]
-    return new_specs == widened
-
-
-LIVE_ARTIFACT_RE = re.compile(
-    r"^(?!.*(?:^|/)implemented/)"
-    rf"(?:{ARTIFACT_ROOT}/(?:runs/[^/]+\.yaml|runs/[^/]+\.records/[^/]+\.yaml"
-    r"|usage/[^/]+\.yaml|journals/.+\.md)"
-    r"|docs/acceptance/features/[^/]+\.yaml)$"
-)
-"""Live artifacts whose stamp a release may move: `fr.artifacts.registry`'s run,
-record, usage, journal and acceptance-fragment locators (the matrix kind is retired,
-spec 2026-11-04-repo-feature-settings R19). Plans have their own ceiling rule;
-specs (`fr_schema:` front matter) and `.devcontainer/fr-profiles.yaml` carry their
-stamp elsewhere and are left out, so their migrations still refuse. No path under
-an `implemented/` segment matches: archives are frozen."""
-
-_YAML_STAMP_RE = re.compile(r"^schema_version: (\d+)$")
-_JOURNAL_STAMP_RE = re.compile(r"^<!--[ \t]*fr:journal-schema=(\d+)[ \t]*-->[ \t]*$")
-_YAML_HEADER_RE = re.compile(r"^(?:---\s*|#.*|\s*)$")
-
-
-def _stamp_moved_up(path: str, removed: list[str], added: list[str], staged: str) -> bool:
-    """The whole change is the artifact's own stamp moving up, or a missing one inserted,
-    where `fr`'s stamp writer puts it.
-
-    A PR that merged after another PR moved an artifact's version carries its live
-    artifacts at the old stamp; the release's own migration rewrites exactly that
-    line. The carrier follows the path (a journal's header comment, else a top-level
-    `schema_version:`), the staged file must hold exactly one stamp, and it must sit
-    in the header: a journal's first non-blank line, or a YAML file's lines before
-    its first key. Anything else (a body line, a stamp moving down, a duplicate)
-    refuses."""
-    rx = _JOURNAL_STAMP_RE if path.endswith(".md") else _YAML_STAMP_RE
-    if len(added) != 1 or len(removed) > 1:
-        return False
-    new = rx.match(added[0])
-    if new is None:
-        return False
-    if removed:
-        old = rx.match(removed[0])
-        if old is None or int(new.group(1)) <= int(old.group(1)):
-            return False
-    lines = staged.split("\n")
-    if sum(1 for line in lines if rx.match(line.rstrip("\r"))) != 1:
-        return False
-    for line in lines:
-        line = line.rstrip("\r")
-        if rx.match(line):
-            return True
-        if path.endswith(".md") and line.strip():
-            return False
-        if not path.endswith(".md") and not _YAML_HEADER_RE.match(line):
-            return False
-    return False
-
-
-def _major_of(bound: str) -> int | None:
-    match = re.match(r"\d+", bound)
-    return int(match.group()) if match else None
+"""The trees fr's artifacts live in, on this repo's product branch or, under quiet, on `fr`
+(`fr.artifacts.paths.OWNED_TREES`, the old root included). A release migrates and commits
+none of them (spec 2026-12-09-quiet-cutover R27): a PR that moves an artifact's version
+migrates its own artifacts, and a read across features migrates in memory."""
 
 
 def verify_staged(repo: Path, old: str, new: str, fragments: list[changes.Fragment]) -> None:
-    """The staged diff is only version values moving `old` -> `new`, removed fragments,
-    and live plans' `fr_version` ceilings widened to `new`'s major."""
+    """The staged diff is only version values moving `old` -> `new` and removed fragments."""
     consumed = {f.path.relative_to(repo).as_posix() for f in fragments}
     bad = release_diff_problems(repo, old, new, consumed)
     if bad:
         raise ReleaseError(
-            "the release commit may carry only version values, consumed fragments, "
-            "widened live-plan ceilings and live-artifact stamps moving up "
-            "(no CI runs on it); refusing — staged outside that set:\n"
-            + "\n".join(f"  - {b}" for b in bad)
+            "the release commit may carry only version values and consumed fragments "
+            "(no CI runs on it, and a release migrates no artifact); refusing — staged "
+            "outside that set:\n" + "\n".join(f"  - {b}" for b in bad)
         )
 
 
@@ -1240,8 +1129,8 @@ def release_diff_problems(
     repo: Path, old: str, new: str, consumed: set[str], commit: str | None = None
 ) -> list[str]:
     """Every path of a release's diff outside what `make_release_commit` itself writes
-    (version values `old` -> `new`, *consumed* fragments removed, widened live-plan ceilings,
-    live-artifact stamps moving up): the staged diff, or *commit* against its first parent."""
+    (version values `old` -> `new`, *consumed* fragments removed): the staged diff, or *commit*
+    against its first parent. A path below an artifact tree is named as one."""
     per_file: dict[str, int] = {}
     for s in vs.version_surfaces(repo):
         per_file[s.file] = per_file.get(s.file, 0) + 1
@@ -1256,14 +1145,8 @@ def release_diff_problems(
         diff = [d.rstrip("\r") for d in _out(repo, "diff", *span, "-U0", "--", path).split("\n")]
         removed = [d[1:] for d in diff if d.startswith("-") and not d.startswith("---")]
         added = [d[1:] for d in diff if d.startswith("+") and not d.startswith("+++")]
-        if path not in per_file and LIVE_PLAN_META_RE.match(path) and status == "M":
-            if not _plan_ceiling_widened(removed, added, new):
-                bad.append(f"{path} (a plan line other than its fr_version ceiling)")
-            continue
-        if path not in per_file and LIVE_ARTIFACT_RE.match(path) and status == "M":
-            staged = _out(repo, "show", f"{commit or ''}:{path}")
-            if not _stamp_moved_up(path, removed, added, staged):
-                bad.append(f"{path} (a line other than its artifact stamp)")
+        if path not in per_file and path.startswith(ARTIFACT_TREES):
+            bad.append(f"{path} ({status})")
             continue
         if path not in per_file or status != "M":
             bad.append(f"{path} ({status})")
@@ -1288,14 +1171,6 @@ def make_release_commit(repo: Path, plan: Plan, cmds: Commands) -> None:
             f"{stale}\n  fix: run `uv lock` in a PR"
         )
     cmds.bump(repo, plan.new)
-    failure = cmds.migrate(repo)
-    if failure is not None:
-        raise ReleaseError(
-            f"`fr migrate artifacts --yes` failed at {plan.new}, refusing to release a tree "
-            f"whose own artifacts are stale (main and the tags are untouched):\n{failure}\n"
-            f"  fix: land a PR that makes these artifacts migratable; the next push to main "
-            f"retries the release"
-        )
     if plan.fr_sha is None:  # under quiet nothing is deleted: the fragments are on `fr`
         for f in plan.fragments:
             _git(repo, "rm", "--quiet", "--", f.path.relative_to(repo).as_posix())

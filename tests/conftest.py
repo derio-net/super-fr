@@ -121,6 +121,34 @@ def repo_root() -> Path:
     return REPO_ROOT
 
 
+@pytest.fixture(scope="session")
+def own_artifact_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A root laid out as this repo keeps its artifacts under `repo` (`docs/fr/`,
+    `docs/acceptance/`): the checkout, or under quiet the feature roots of `origin/fr`
+    merged into a session directory. FAILS, naming the fetch, when the ref is absent: a
+    test of the repo's own artifacts never passes over an empty tree (spec
+    2026-12-09-quiet-cutover R26)."""
+    from tests import own_roots
+
+    try:
+        return own_roots.own_artifact_root(REPO_ROOT, tmp_path_factory.mktemp("own-artifacts"))
+    except own_roots.OwnRootError as exc:
+        pytest.fail(str(exc), pytrace=False)
+
+
+@pytest.fixture(scope="session")
+def own_config_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A root whose `.fr/` is this repo's configuration: the checkout, or under quiet the
+    tip of `origin/fr-config` exported into a session directory. FAILS when the ref is
+    absent (R25, R26)."""
+    from tests import own_roots
+
+    try:
+        return own_roots.own_config_root(REPO_ROOT, tmp_path_factory.mktemp("own-config"))
+    except own_roots.OwnRootError as exc:
+        pytest.fail(str(exc), pytrace=False)
+
+
 @pytest.fixture
 def native_herdr_cache(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
     """Isolated real advisory-lock storage; host-share FUSE may silently ignore flock."""

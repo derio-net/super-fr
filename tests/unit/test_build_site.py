@@ -86,8 +86,8 @@ def test_routes(path: str, route: str) -> None:
     assert bs.route(path) == route
 
 
-def test_this_repos_published_urls_keep_working() -> None:
-    config = bs.load_config(REPO / ".fr" / "docs.yaml")
+def test_this_repos_published_urls_keep_working(own_config_root: Path) -> None:
+    config = bs.load_config(own_config_root / ".fr" / "docs.yaml")
     routes = {bs.route(p) for p in bs.select_pages(config, bs.tracked_files(REPO))}
     assert {"index.html", "01-fr-goal.html", "fr-isolation.html"} <= routes
     assert "guides/ops.html" in routes
@@ -882,7 +882,9 @@ def test_layout_landing_on_a_page_not_routed_to_index_is_refused(
     assert not list(out.rglob("*.html"))
 
 
-def test_this_repos_front_page_is_a_valid_landing_whose_links_all_resolve() -> None:
+def test_this_repos_front_page_is_a_valid_landing_whose_links_all_resolve(
+    own_config_root: Path,
+) -> None:
     page = "docs/explainers/index.md"
     text = (REPO / page).read_text(encoding="utf-8")
     assert bs.is_landing(bs.parse_front_matter(text))
@@ -923,7 +925,7 @@ def test_this_repos_front_page_is_a_valid_landing_whose_links_all_resolve() -> N
     )
     assert "](./acceptance/)" in text
     tracked = bs.tracked_files(REPO)
-    patterns = bs.load_config(REPO / ".fr" / "docs.yaml")
+    patterns = bs.load_config(own_config_root / ".fr" / "docs.yaml")
     hrefs = [land.hero.primary.href, *(x.href for x in land.hero.secondary)]
     hrefs += [s.link.href for s in guarantees if s.link] + [c.link.href for c in grid.cards]
     for h in hrefs:

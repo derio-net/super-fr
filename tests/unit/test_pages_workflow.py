@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -62,7 +63,7 @@ def test_a_schedule_replaces_the_triggers_on_artifacts_and_configuration() -> No
     assert dom == month == dow == "*" and minute.isdigit() and hour.isdigit()
     paths = " ".join(on["push"]["paths"])
     assert "docs/acceptance" not in paths and ".fr/" not in paths
-    assert "docs/fr" not in paths
+    assert ARTIFACT_ROOT not in paths
 
 
 def test_site_build_in_ci_fetches_full_history() -> None:

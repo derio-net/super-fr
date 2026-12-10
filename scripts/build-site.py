@@ -5,7 +5,8 @@
         scripts/build-site.py <out-dir> [--ref SHA] [--blog-craft DIR] [--repo-url URL]
 
 Reads `.fr/docs.yaml` (from `origin/fr-config` when the repo is quiet; it shares no code
-with `fr`, so the deploy needs no `fr` to build pages), renders every page it names with the blog-craft renderer at
+with `fr`, so the deploy needs no `fr` to build pages), renders every page it names with
+the blog-craft renderer at
 `<blog-craft>/tools/render_explainer.py` (`--style broadsheet --embed-fonts`) and
 writes `<out-dir>/<route>.html`. Routes: a page under `docs/explainers/` keeps its
 basename at the site root; `docs/x.md` goes to `guides/x.html` and

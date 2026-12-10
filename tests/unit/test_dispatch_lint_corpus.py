@@ -29,6 +29,23 @@ LIVE_PLANS = REPO_ROOT / ARTIFACT_ROOT / "plans"
 ARCHIVED_PLANS = REPO_ROOT / ARTIFACT_ROOT / "implemented" / "plans"
 CORPUS_ROOTS = (LIVE_PLANS, ARCHIVED_PLANS)
 
+
+@pytest.fixture(autouse=True, scope="module")
+def _corpus_from_the_artifact_roots(own_artifact_root: Path) -> Iterator[None]:
+    """Read the corpus where the repo keeps its plans: the checkout, or under quiet the
+    merged feature roots of `origin/fr`; fails, never skips, when that ref is absent."""
+    global CORPUS_ROOTS
+    before = CORPUS_ROOTS
+    CORPUS_ROOTS = (
+        own_artifact_root / ARTIFACT_ROOT / "plans",
+        own_artifact_root / ARTIFACT_ROOT / "implemented" / "plans",
+    )
+    _parse_corpus.cache_clear()
+    yield
+    CORPUS_ROOTS = before
+    _parse_corpus.cache_clear()
+
+
 # Floors, per root and in aggregate. Today's corpus is 82 plans / 2113
 # agentic steps (5 / 134 live, 77 / 1979 archived), so each floor keeps
 # real headroom — see `test_the_corpus_was_actually_read`.

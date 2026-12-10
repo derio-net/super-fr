@@ -16,7 +16,10 @@ from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 
 from tests.unit.settings_repo import git
 
-pytestmark = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+pytestmark = [
+    pytest.mark.own_artifacts,
+    pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash"),
+]
 
 SWEEP = Path(__file__).resolve().parents[2] / "scripts" / "fr-repair-sweep.sh"
 

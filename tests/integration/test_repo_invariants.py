@@ -7,6 +7,8 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 
 from tests.fixture_loader import unit_fixture
 
+pytestmark = pytest.mark.own_artifacts
+
 
 def test_v2_plan_cross_repo_fixture_exists():
     """
@@ -58,7 +60,7 @@ def test_agents_md_has_bridge_audit_rule():
 
 
 @pytest.mark.own_artifacts
-def test_v2_bridge_rebuild_spec_has_architectural_ownership_section():
+def test_v2_bridge_rebuild_spec_has_architectural_ownership_section(own_artifact_root: Path):
     """
     GIVEN this spec doc on disk
     WHEN  searching for the '## Architectural ownership' section
@@ -68,8 +70,10 @@ def test_v2_bridge_rebuild_spec_has_architectural_ownership_section():
     (Regression guard so the pattern isn't dropped from future specs that
     copy this one as a template.)
     """
-    spec = Path(
-        f"{ARTIFACT_ROOT}/implemented/specs/2026-05-17-v2-bridge-rebuild-design.md"
+    spec = (
+        own_artifact_root
+        / ARTIFACT_ROOT
+        / "implemented/specs/2026-05-17-v2-bridge-rebuild-design.md"
     ).read_text()
     # Heading present (case-insensitive on "ownership" because the section
     # header in the spec is "## Architectural ownership ...").
