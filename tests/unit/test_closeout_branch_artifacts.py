@@ -145,7 +145,9 @@ def test_branch_artifacts_collapses_plan_dir_drops_deletions_and_non_artifacts(
 
 def test_every_journal_scope_is_classified(tmp_path: Path) -> None:
     """A journal scope added to fr.journal.model.SCOPE_DIRS is classified with
-    no edit to fr.closeout: the scope map has one public owner."""
+    no edit to fr.closeout: the scope map has one public owner. The `epic` scope is the one
+    exception, by design: no archive moves an epic's journal (spec
+    2026-12-09-epics-off-repo R10)."""
     from fr.journal.model import JOURNALS_REL, SCOPE_DIRS
 
     changed = []
@@ -155,5 +157,5 @@ def test_every_journal_scope_is_classified(tmp_path: Path) -> None:
         (tmp_path / rel).write_text("x\n")
         changed.append(str(rel))
     got = branch_artifacts(tmp_path, changed)
-    assert sorted(a.owner or "" for a in got) == sorted(SCOPE_DIRS)
+    assert sorted(a.owner or "" for a in got) == sorted(set(SCOPE_DIRS) - {"epic"})
     assert all(a.kind == "journal" for a in got)

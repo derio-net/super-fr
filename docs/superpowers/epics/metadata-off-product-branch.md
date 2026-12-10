@@ -88,6 +88,7 @@ flowchart TD
 | D33 | R33 reads push times from the repository activity log, not the PR timeline. | d33 |
 | D34 | A train's push needs no bypass actor. | d34 |
 | D35 | The design is an epic: one spec, one plan, one run and one PR per sub-feature; epics off the `repo` placement join it as S2 (supersedes one spec with four plans and four runs). | d36 |
+| D36 | Q1: an epic and its journal live in one shared epic root, `epics/` on the placement branch (spec 2026-12-09-epics-off-repo). | d37 |
 
 ## Sub-features
 | ID | Slug | Issue | Needs | Builds |
@@ -101,7 +102,6 @@ flowchart TD
 ## Open questions
 | ID | Question | Blocks |
 |----|----------|--------|
-| Q1 | Where do an epic's file and its journal live under quiet and stealth, and how do `fr epic status` and `close` find and archive them? | S2 |
 
 ## Non-goals
 

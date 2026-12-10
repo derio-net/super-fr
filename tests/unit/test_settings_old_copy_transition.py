@@ -72,8 +72,28 @@ def test_quiet_init_writes_only_fr_config(repo: Path, tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     origin = tmp_path / "origin.git"
     assert "placement: quiet" in git(origin, "show", "fr-config:.fr/settings.yaml")
-    assert git(origin, "branch", "--list", "fr").strip() == ""  # no old copy
+    # No old copy: the `fr` branch exists (fr's artifacts live there), holding only its
+    # README (epics-off-repo R15).
+    sha = git(origin, "rev-parse", "refs/heads/fr").strip()
+    assert git(origin, "rev-list", "--parents", "-n1", sha).split() == [sha]  # orphan
+    assert git(origin, "ls-tree", "--name-only", sha).split() == ["README.md"]
     assert load_settings(repo).ref == "refs/remotes/origin/fr-config"
+
+
+@pytest.mark.usefixtures("ended")
+def test_a_repo_made_quiet_past_the_gate_can_create_its_fr_worktree(repo: Path) -> None:
+    """Every quiet command starts by creating the `fr` worktree from `origin/fr`. Past the
+    gate `init --quiet` once left no `fr` branch, so the next command refused with
+    "cannot create the `fr` worktree ... invalid reference: refs/remotes/origin/fr" and a
+    repo made quiet on fr 9.2 could run nothing."""
+    from fr.placement.quiet import ensure_worktree
+
+    result = _fr(repo, "settings", "init", "--quiet")
+    assert result.exit_code == 0, result.output
+    path = ensure_worktree(repo)
+    assert (path / ".git").exists()
+    assert git(path, "rev-parse", "--abbrev-ref", "HEAD").strip() == "fr"
+    assert not (path / "settings.yaml").exists()
 
 
 @pytest.mark.usefixtures("ended")
@@ -111,11 +131,50 @@ def test_quiet_init_on_a_new_switch_without_an_old_copy_is_not_half_written(
     repo: Path,
 ) -> None:
     push_config_branch(repo, QUIET)
+    push_fr_branch(repo, None)
     result = _fr(repo, "settings", "init", "--quiet")
     # The switch is complete past the gate: init says it exists, never names the sync.
     assert result.exit_code == 2, result.output
     assert "already" in result.output
     assert SYNC not in _flat(result.output)
+
+
+@pytest.mark.usefixtures("ended")
+def test_quiet_init_finishes_a_switch_whose_fr_branch_never_landed(
+    repo: Path, tmp_path: Path
+) -> None:
+    """Review d-r3: `fr-config` landed, then the `fr` push was refused (a ruleset, the
+    network). Every quiet command then fails creating its `fr` worktree, and past the gate
+    no sync exists; running `init --quiet` again pushes the missing `fr`, and nothing else."""
+    from fr.placement.quiet import ensure_worktree
+
+    push_config_branch(repo, QUIET)
+    origin = tmp_path / "origin.git"
+    config_before = git(origin, "rev-parse", "refs/heads/fr-config").strip()
+    result = _fr(repo, "settings", "init", "--quiet")
+    assert result.exit_code == 0, result.output
+    assert SYNC not in _flat(result.output)
+    assert git(origin, "rev-parse", "refs/heads/fr-config").strip() == config_before
+    sha = git(origin, "rev-parse", "refs/heads/fr").strip()
+    assert git(origin, "ls-tree", "--name-only", sha).split() == ["README.md"]
+    assert (ensure_worktree(repo) / ".git").exists()
+
+
+@pytest.mark.usefixtures("ended")
+def test_another_clone_creating_fr_first_is_not_a_failure(repo: Path, tmp_path: Path) -> None:
+    """Review d-r3: origin's `fr` appeared after this clone last fetched (another clone made
+    the repo quiet at the same moment). The empty orphan's push is refused as not a
+    fast-forward; origin has the branch, so that is success, and no stray root stays."""
+    from fr.placement.quiet import QUIET_REF, ensure_memory_branch
+
+    push_fr_branch(repo, None)
+    git(repo, "update-ref", "-d", "refs/remotes/origin/fr")  # this clone never saw it
+    theirs = git(tmp_path / "origin.git", "rev-parse", "refs/heads/fr").strip()
+    ensure_memory_branch(repo, "chore(fr): fr branch")
+    assert git(tmp_path / "origin.git", "rev-parse", "refs/heads/fr").strip() == theirs
+    assert git(repo, "rev-parse", "refs/remotes/origin/fr").strip() == theirs
+    local = git(repo, "for-each-ref", "--format=%(objectname)", QUIET_REF).strip()
+    assert local in ("", theirs)
 
 
 @pytest.mark.usefixtures("ended")

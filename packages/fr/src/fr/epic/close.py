@@ -32,12 +32,22 @@ class ClosePlan:
 
 
 def close_plan(root: Path, slug: str, issues: IssueStates) -> ClosePlan:
-    """The refusals, or the two moves, for closing epic *slug*. Moves nothing."""
+    """The refusals, or the two moves, for closing epic *slug*. Moves nothing. Under
+    quiet and stealth closing moves no file (`fr.epic.root.close` records it), so a plan
+    with no refusal holds no move either; an epic file with a change not yet on the remote
+    refuses there (spec 2026-12-09-epics-off-repo R8)."""
+    off_repo = paths.outside_repo(root) is not None
     loaded = load_epic(root, slug)
     if loaded.archived:
-        return ClosePlan((f"epic {slug} is already archived",), ())
+        done = "closed" if off_repo else "archived"
+        return ClosePlan((f"epic {slug} is already {done}",), ())
     epic = loaded.epic
     refusals: list[str] = []
+    if off_repo:  # the epic root is shared: only what is on the remote is closed (R8)
+        from fr.epic.root import pending_change
+
+        pending = pending_change(root, loaded.path)
+        refusals += [pending] if pending is not None else []
     if not epic.sub_features:
         refusals.append("the epic has no sub-feature: there is nothing it delivered")
     refusals += [
@@ -45,7 +55,7 @@ def close_plan(root: Path, slug: str, issues: IssueStates) -> ClosePlan:
         for sub, state in undelivered(epic, specs_naming(root, slug), issues)
     ]
     refusals += [f"{q.id} is open: {q.question}" for q in epic.open_questions]
-    if refusals:
+    if refusals or off_repo:  # off repo, closing moves nothing: a record (R8)
         return ClosePlan(tuple(refusals), ())
 
     found = resolve_logical_at(f"epic:{slug}", root)

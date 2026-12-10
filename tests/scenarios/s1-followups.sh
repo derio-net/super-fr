@@ -142,8 +142,10 @@ git remote set-head origin main >/dev/null
 run_fr out settings init --quiet
 require_exit 0 "$out"
 [ -n "$(git --git-dir="$fresh_origin" for-each-ref refs/heads/fr-config)" ] || fail "init made no fr-config: $out"
-[ -z "$(git --git-dir="$fresh_origin" for-each-ref refs/heads/fr)" ] \
-  || fail "R4: init wrote the old fr branch"
+[ -n "$(git --git-dir="$fresh_origin" for-each-ref refs/heads/fr)" ] \
+  || fail "init made no fr branch: a quiet command creates its fr worktree from origin/fr"
+git --git-dir="$fresh_origin" ls-tree --name-only fr | grep -qx settings.yaml \
+  && fail "R4: init wrote the old copy on the fr branch"
 
 # --- 3. the shell readers (R7, R8) ----------------------------------------------------------
 # decide <dir> <file>: the library's edit decision in a clean shell (0 allow, 1 deny)

@@ -91,12 +91,17 @@ expect_grep 'git history still holds' "$out" "the move says history keeps the fi
 expect_grep 'fr pr create' "$out" "the move prints the removal PR command"
 [ -f "$(git rev-parse --git-common-dir)/fr-placement-move.json" ] && fail "state file left behind"
 names="$(git --git-dir="$origin" ls-tree -r --name-only fr)"
-expect_grep '^settings.yaml$' "$names" "the switch is on origin/fr"
+git --git-dir="$origin" show fr-config:.fr/settings.yaml | grep -qx 'placement: quiet' \
+  || fail "the switch is not on origin/fr-config"
 expect_grep '^features/moved__2026-11-13-old/docs/acceptance/features/2026-11-13-old.yaml$' "$names" \
   "the archived feature's fragment is on fr"
 expect_grep '^features/moved__2026-11-13-old/merged.yaml$' "$names" "a merged: record was synthesised"
-expect_grep '^features/moved__2026-11-13-old/docs/superpowers/implemented/specs/' "$names" \
-  "the archived spec is on fr"
+expect_grep '^features/moved__2026-11-13-old/docs/superpowers/specs/2026-11-13-old-design.md$' "$names" \
+  "the archived spec is on fr at its live path"
+printf '%s\n' "$names" | grep -q '/implemented/' && fail "an implemented/ path reached fr"
+merged_old="$(git --git-dir="$origin" show fr:features/moved__2026-11-13-old/merged.yaml)"
+expect_grep 'closeout: true' "$merged_old" "the archived feature is closed out"
+expect_grep '^README.md$' "$names" "the move wrote the placement README"
 subjects="$(git --git-dir="$origin" log --format=%s fr)"
 [ "$(printf '%s\n' "$subjects" | sort | uniq -d)" = "" ] || fail "duplicated fr commits: $subjects"
 [ "$(git --git-dir="$origin" rev-parse main)" = "$main_before" ] || fail "the move pushed to main"

@@ -150,9 +150,10 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
     ("fr.placement.move", "_push_fr_branch"): Posture(
         "exempt", "pushes quiet's `fr` branch, fr's own bookkeeping, never a product branch"
     ),
-    ("fr.placement.quiet", "write_branch_file"): Posture(
+    ("fr.placement.quiet", "_publish"): Posture(
         "exempt",
-        "pushes quiet's `fr` or `fr-config` branch (alacarte R5, R6), fr's own bookkeeping",
+        "pushes quiet's `fr` or `fr-config` branch (alacarte R5, R6; `write_branch_file`, and "
+        "the empty `fr` of `ensure_memory_branch`), fr's own bookkeeping, never forced",
     ),
     ("fr.placement.quiet", "create_config_branch"): Posture(
         "exempt",

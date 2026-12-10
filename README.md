@@ -116,7 +116,7 @@ The skills drive `fr`, and every step they take is a command you can run yoursel
 | `fr placement` | Move fr's artifacts between placements: move, migrate-branch. |
 | `fr docs` | Docs currency: pages must keep up with the code they cover (read-only). |
 | `fr lenses` | Review lenses: the angles a feature is reviewed from (read-only). |
-| `fr epic` | Epics: a charted design with decisions and sub-features (create, check, status, close). |
+| `fr epic` | Epics: a charted design with decisions and sub-features (create, check, status, close, edit, save). |
 | `fr gate` | Post-merge gates: record that a gate passed on its PR (the gate ledger). |
 | `fr ops` | Manual operations of a plan: check, apply, attest. |
 | `fr tester` | The tester gate: walk a delivered run's post-merge tester steps. |

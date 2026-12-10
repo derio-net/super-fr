@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Row placement-quiet: the quiet placement end to end (spec
 # 2026-11-04-repo-feature-settings R2, R3, R23). In a fresh repo with a local bare
-# origin: `fr settings init --quiet` pushes the orphan `fr` branch; `fr isolation up`
+# origin: `fr settings init --quiet` pushes the orphan `fr-config` and `fr` branches; `fr isolation up`
 # (host worktree) records quiet; a plan, a journal entry and a run cursor land on `fr` under
 # features/feat__q/, the cursor resolves brainstorm with a spec below FR_SPECS_DIR (its brief
 # naming a record template there), a code commit stays on feat/q, and `fr push` pushes both. Then:
@@ -32,8 +32,10 @@ repo="$(basename "$(git rev-parse --show-toplevel)")"
 run_fr out settings init --quiet
 require_exit 0 "$out"
 expect_grep 'predates' "$out" "init --quiet states the known limitation"
-git --git-dir="$origin" show fr:settings.yaml | grep -qx 'placement: quiet' \
-  || fail "origin/fr:settings.yaml does not say placement: quiet"
+git --git-dir="$origin" show fr-config:.fr/settings.yaml | grep -qx 'placement: quiet' \
+  || fail "origin/fr-config:.fr/settings.yaml does not say placement: quiet"
+git --git-dir="$origin" rev-parse --verify -q refs/heads/fr >/dev/null \
+  || fail "init --quiet pushed no fr branch"
 
 run_fr out isolation up --branch feat/q
 require_exit 0 "$out"

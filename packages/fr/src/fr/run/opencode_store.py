@@ -8,10 +8,16 @@ disagree about what a session did.
 
 OpenCode 2 writes `session_v2` (one row per session, `parent_id` for a
 subagent) and `session_message` (one row per message: `type` is the role,
-`data` the JSON body, `seq` its order). An assistant message's
-`data.content[]` holds `reasoning`, `text` and `tool` items; a tool item is
+`data` the JSON body, `seq` its order). A message's items are `reasoning`,
+`text` and `tool` objects; a tool item is
 `{type: "tool", id, name, time: {created, ran?, completed?},
 state: {status, input, metadata, content: [{type: "text", text}], error?}}`.
+Where they live depends on when the message was written: OpenCode's migration
+`20261029002625_session_part` added `session_part` (one row per item, `data` the
+item, ordered by `ordinal`), and every message written since keeps its items
+there with `data.content` empty; a message written before keeps them inline in
+`data.content[]` and has no part rows. `read_messages` is the one place both are
+joined, so no reader asks which (measured on a live 2.4.4 store, 2026-12-09).
 The legacy `session`/`message`/`part` tables still exist in a 2.x store but
 receive nothing; they are read here for one thing only — telling a 1.x
 session (`v1-only`) apart from a session the store never held (`absent`).
@@ -24,7 +30,7 @@ import json
 import sqlite3
 from collections.abc import Iterable, Mapping
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Final, Literal
 
@@ -150,6 +156,16 @@ def parse_data(raw: object) -> Mapping[str, Any] | None:
     return data if isinstance(data, Mapping) else None
 
 
+PART_TABLE: Final = "session_part"
+PARTS_OF_MESSAGES: Final = (
+    "SELECT message_id, ordinal, data FROM session_part WHERE message_id IN ({marks}) "
+    "ORDER BY message_id, ordinal"
+)
+PARTS_OF_SESSION: Final = "SELECT message_id, ordinal, data FROM session_part WHERE session_id = ?"
+_CHUNK: Final = 500
+"""Below SQLite's oldest bound-parameter limit (999)."""
+
+
 def rows_state(db: Path, session: str) -> str:
     """Whether `session`'s message rows can be read at all: `"ok"`, `"partial"`
     (at least one row's `data` does not parse) or `"unreadable"` (the table or a
@@ -163,6 +179,16 @@ def rows_state(db: Path, session: str) -> str:
     if rows is None:
         return "unreadable"
     unreadable = any(raw is not None and parse_data(raw) is None for _, raw in rows)
+    try:
+        with closing(open_ro(db)) as con:
+            parts = (
+                con.execute(PARTS_OF_SESSION, (session,)).fetchall()
+                if PART_TABLE in _tables(con)
+                else []
+            )
+    except sqlite3.Error:
+        return "unreadable"
+    unreadable = unreadable or any(parse_data(raw) is None for _, _, raw in parts)
     return "partial" if unreadable else "ok"
 
 
@@ -174,7 +200,8 @@ def ms_to_dt(ms: object) -> _dt.datetime | None:
 
 @dataclass(frozen=True)
 class StoredMessage:
-    """One `session_message` row, `data` parsed once."""
+    """One `session_message` row, `data` parsed once, with its `session_part`
+    rows when it has any."""
 
     id: str
     session: str
@@ -182,12 +209,20 @@ class StoredMessage:
     created_ms: int | None
     data: Mapping[str, Any]
     unreadable: bool = False
-    """`data` did not parse as a JSON object: `data` is `{}` only so code that
-    reads around it does not crash — every reader that sums or observes must
-    check this flag and degrade (p4-r2), never treat the row as empty."""
+    """`data`, or one of its part rows, did not parse as a JSON object: `data`
+    is `{}` only so code that reads around it does not crash — every reader that
+    sums or observes must check this flag and degrade (p4-r2), never treat the
+    row as empty."""
+    parts: tuple[Mapping[str, Any], ...] = ()
+    """The message's `session_part` items in `ordinal` order (a current
+    message); empty for a message written before the part table."""
 
     @property
     def content(self) -> list[Mapping[str, Any]]:
+        """The message's items: its part rows when it has any, else the inline
+        `data.content[]` an older message carries."""
+        if self.parts:
+            return list(self.parts)
         items = self.data.get("content")
         return [i for i in items if isinstance(i, Mapping)] if isinstance(items, list) else []
 
@@ -204,9 +239,54 @@ def stored_message(row: tuple[Any, ...]) -> StoredMessage:
     )
 
 
+def read_messages(
+    con: sqlite3.Connection, sql: str, params: tuple[object, ...]
+) -> list[StoredMessage]:
+    """The `session_message` rows `sql` selects, each with its `session_part`
+    items attached. Raises `sqlite3.Error` when either table cannot be read as
+    queried (a renamed column is unreadable, never "no parts"); a part whose
+    `data` does not parse marks its message `unreadable`."""
+    stored = [stored_message(row) for row in con.execute(sql, params).fetchall()]
+    if not stored or PART_TABLE not in _tables(con):
+        return stored
+    found: dict[str, list[tuple[int, Mapping[str, Any] | None]]] = {}
+    ids = [m.id for m in stored]
+    for start in range(0, len(ids), _CHUNK):
+        chunk = ids[start : start + _CHUNK]
+        marks = ", ".join("?" * len(chunk))
+        for mid, ordinal, raw in con.execute(PARTS_OF_MESSAGES.format(marks=marks), chunk):
+            found.setdefault(str(mid), []).append(
+                (ordinal if isinstance(ordinal, int) else 0, parse_data(raw))
+            )
+    out: list[StoredMessage] = []
+    for message in stored:
+        rows = sorted(found.get(message.id, ()), key=lambda r: r[0])
+        if not rows:
+            out.append(message)
+            continue
+        items = tuple(item for _, item in rows if item is not None)
+        out.append(
+            replace(
+                message,
+                parts=items,
+                unreadable=message.unreadable or len(items) != len(rows),
+            )
+        )
+    return out
+
+
+def messages(db: Path, sql: str, params: tuple[object, ...]) -> list[StoredMessage] | None:
+    """`read_messages` on the store at `db`; `None` when it cannot be read."""
+    try:
+        with closing(open_ro(db)) as con:
+            return read_messages(con, sql, params)
+    except sqlite3.Error:
+        return None
+
+
 @dataclass(frozen=True)
 class ToolItem:
-    """One `tool` item of a message's `data.content[]` — the ONE place the
+    """One `tool` item of a message (a part row, or inline content) — the ONE place the
     shell, read, question and dispatch readers take a call's name, status,
     input, metadata, output and times from."""
 

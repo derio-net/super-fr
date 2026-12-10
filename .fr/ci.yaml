@@ -5,7 +5,7 @@ gate_checks: [ci-ok]
 # (gh#1940): about 120 s of CI time, nearest tests first, and nothing starts after
 # 240 s, so it ends in about 5 minutes on a loaded host; CI runs the rest.
 tests: ci
-fast_tier: "uv run pytest --fr-scope {base} --fr-scope-budget 120 --fr-scope-deadline 240 -n 4 -q --no-cov"
+fast_tier: "uv run pytest --fr-scope {base} --fr-scope-budget 120 --fr-scope-deadline 240 --fr-ended -n 4 -q --no-cov"
 # The label that asks CI to run on a draft PR (spec 2026-11-29-run-state-ci-cost R6): a
 # same-repo draft without it takes ci.yml's `deferred` lane, and fr adds it when it needs
 # CI. `scripts/ci_lane.py` reads this line from the checkout too, with the stdlib only.
