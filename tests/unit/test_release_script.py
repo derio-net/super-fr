@@ -3272,25 +3272,23 @@ def test_quiet_a_pr_with_no_provenance_facts_contributes_nothing(world: World) -
         assert world.origin_version() == BASE
 
 
-def test_a_summary_renders_as_literal_text(world: World) -> None:
-    """p5-sec-8: no link, mention, reference, code span or HTML survives as markup."""
+def test_a_quiet_summary_renders_as_one_inert_code_span(world: World) -> None:
+    """p5-sec-8, p5-r4/r5: no link, autolink, mention, reference, math or HTML survives."""
     world.land("packages/demo/src/demo/x.py", "# x\n")
-    nasty = "[x](https://evil.example) @user #123 `code` <b>b</b> <!-- fr-commit -->"
+    nasty = "[x](https://evil.example) www.evil.example $x$ @user #123 `code` <!-- fr-commit -->"
     _quiet_world(world, {"feat/a": ("patch", nasty)})
     assert world.run() == 0
     (call,) = _release_calls(world)
     notes = _arg(call, "--notes")
-    for raw in ("[x](", " @user", " #123", "`code`", "<b>", "<!--"):
-        assert raw not in notes
-    for literal in ("\\[x\\]\\(https://evil.example\\)", "\\@user", "\\#123", "\\`code\\`"):
-        assert literal in notes
+    assert f"- `` {nasty} ``" in notes, notes
 
 
-def test_escape_markdown_covers_the_metacharacters_and_list_markers() -> None:
-    esc = release.changes.escape_markdown
-    assert esc("a_b*c") == "a\\_b\\*c"
-    assert esc("- item") == "\\- item" and esc("1. item") == "1\\. item"
-    assert esc("plain text") == "plain text"
+def test_a_repo_summary_is_released_as_written(world: World) -> None:
+    """R54: under `repo` the summary was reviewed in the diff and is rendered unchanged."""
+    world.fragment("fix-a", "patch", "fixes `fr x` for [a](b)")
+    assert world.run() == 0
+    (call,) = _release_calls(world)
+    assert "- fixes `fr x` for [a](b)" in _arg(call, "--notes")
 
 
 # p5-sec-5: the trailer is trusted only on the bot's own release commit, and only when it names

@@ -53,7 +53,17 @@ def test_under_quiet_it_reads_the_feature_root(
 ) -> None:
     assert _add(quiet_repo, monkeypatch, "--bump", "patch", "--summary", "fixes it").exit_code == 0
     assert fragment_of(quiet_repo, "feat/a") == model.Fragment("patch", "fixes it")
-    assert _section(quiet_repo, "feat/a") == "**patch**: fixes it"
+    assert _section(quiet_repo, "feat/a") == "**patch**: ` fixes it `"
+
+
+def test_under_quiet_the_summary_renders_inert(
+    quiet_repo: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """p5-r3: the same rule the release uses, `inert_summary`."""
+    nasty = "[a](https://evil.example) @user #1 <!-- x -->"
+    assert _add(quiet_repo, monkeypatch, "--bump", "patch", "--summary", nasty).exit_code == 0
+    assert _section(quiet_repo, "feat/a") == f"**patch**: {model.inert_summary(nasty)}"
 
 
 def test_an_invalid_fragment_is_named_not_rendered(tmp_path: Path) -> None:

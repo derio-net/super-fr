@@ -54,6 +54,8 @@ class Fragment:
     path: Path
     bump: str
     summary: str
+    literal: bool = False
+    """Read from `fr` (quiet): rendered by `inert_summary`, never as Markdown."""
 
 
 def _quoted(raw: str) -> str:
@@ -211,24 +213,21 @@ def _fr_show(repo: Path, sha: str, rel: str) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
-def _plain(summary: str) -> str:
-    """A quiet fragment's summary without control characters (it is not reviewed in a pull
-    request itself); `escape_markdown` makes the rest inert where it is rendered."""
-    return re.sub(r"[\x00-\x1f\x7f]", "", summary).strip() or "(no summary)"
+def inert_summary(summary: str) -> str:
+    """A quiet fragment's *summary* as ONE Markdown code span (p5-r3..r5): the fragment is not
+    reviewed in a pull request, so no link, autolink (a bare URL, `www.`), mention, reference,
+    math, list or HTML in it may render as markup. Control characters and line breaks become
+    spaces; the fence is one backtick longer than any run inside, padded by a space."""
+    text = " ".join(re.sub(r"[\x00-\x1f\x7f\x85\u2028\u2029]", " ", summary).split())
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * (longest + 1)
+    return f"{fence} {text or '(no summary)'} {fence}"
 
 
-_MARKDOWN_META = re.compile(r"([\\`*_\[\]()!#|<>@~&])")
-_LIST_MARKER = re.compile(r"^(\s*)([-+]|\d+[.)])(\s)")
-
-
-def escape_markdown(text: str) -> str:
-    """*text* as literal Markdown: every metacharacter backslash-escaped, so a link, a
-    mention (`@user`), a reference (`#123`), a code span or HTML in a summary renders as the
-    characters typed (p5-sec-8). A leading list marker is escaped too."""
-    escaped = _MARKDOWN_META.sub(r"\\\1", text)
-    return _LIST_MARKER.sub(
-        lambda m: f"{m.group(1)}{m.group(2)[:-1]}\\{m.group(2)[-1]}{m.group(3)}", escaped
-    )
+def rendered(fragment: Fragment) -> str:
+    """*fragment*'s summary as the release notes show it: as written under `repo` (it was
+    reviewed in the diff, R54), `inert_summary` for a fragment read from `fr`."""
+    return inert_summary(fragment.summary) if fragment.literal else fragment.summary
 
 
 def _commit_before(repo: Path, fr_sha: str, merged_at: str) -> str | None:
@@ -283,7 +282,7 @@ def load_released(
             missing.append(label)
             continue
         bump, summary = parse_fr_text(text, f"{at[:12]}:{rel}")
-        found.append(Fragment(Path(rel), bump, _plain(summary)))
+        found.append(Fragment(Path(rel), bump, summary, literal=True))
     return found, missing
 
 

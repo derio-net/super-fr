@@ -1744,15 +1744,19 @@ def _no_lens_review(repo_root: Path, state: RunState) -> str:
 
 def _release_note(repo_root: Path, state: RunState) -> str:
     """The `## Release note` body: the fragment's bump and summary, read from the feature
-    root (quiet, stealth) or `.changes/` (repo); one line naming the fix when there is none."""
-    from fr.change.read import FragmentProblemError, fragment_of
+    root (quiet, stealth) or `.changes/` (repo); one line naming the fix when there is none.
+    Outside `repo` the summary was never reviewed in a diff: it renders as the release renders
+    it, `inert_summary`'s one code span (p5-r3)."""
+    from fr.artifacts.paths import REPO
+    from fr.change.model import inert_summary
+    from fr.change.read import FragmentProblemError, located
     from fr.settings import SettingsError
 
     branch = getattr(state, "branch", None)
     if not isinstance(branch, str) or not branch:
         return "The run names no branch, so its change fragment cannot be read."
     try:
-        found = fragment_of(repo_root, branch)
+        found, placement = located(repo_root, branch)
     except FragmentProblemError as e:  # the file and the field only: this text is published
         return f"The change fragment `{e.where}` is invalid or unreadable (`{e.field}`)."
     except SettingsError:
@@ -1762,7 +1766,8 @@ def _release_note(repo_root: Path, state: RunState) -> str:
             "No change fragment. A change that needs a release adds one with "
             '`fr change add --bump <patch|minor|major> --summary "<one line>"`.'
         )
-    return f"**{found.bump}**: {found.summary}"
+    summary = found.summary if placement == REPO else inert_summary(found.summary)
+    return f"**{found.bump}**: {summary}"
 
 
 def _review_lenses(repo_root: Path, state: RunState) -> str:

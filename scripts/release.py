@@ -1072,16 +1072,9 @@ def commit_body(fragments: list[changes.Fragment]) -> str:
     """Every summary, grouped by bump (major first)."""
     groups: list[str] = []
     for bump in reversed(changes.BUMPS):
-        summaries = [f.summary for f in fragments if f.bump == bump]
+        summaries = [changes.rendered(f) for f in fragments if f.bump == bump]
         if summaries:
-            groups.append(
-                "\n".join(
-                    [
-                        f"{GROUP_TITLES[bump]}:",
-                        *(f"- {changes.escape_markdown(s)}" for s in summaries),
-                    ]
-                )
-            )
+            groups.append("\n".join([f"{GROUP_TITLES[bump]}:", *(f"- {s}" for s in summaries)]))
     return "\n\n".join(groups)
 
 

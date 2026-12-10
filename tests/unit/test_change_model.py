@@ -110,3 +110,36 @@ def test_the_kind_is_registered_born_at_one_and_validates(tmp_path: Path) -> Non
     other = good.with_name("feat__b.yaml")
     other.write_text(model.dump(model.Fragment("patch", "x")))
     assert any("named for its feature" in p for p in kind.validate(other))
+
+
+# p5-r3..r5: a quiet summary renders as one inert code span, by one rule in both copies.
+
+NASTY = [
+    "https://evil.example",
+    "www.evil.example",
+    "$x$",
+    "[a](b)",
+    "@user",
+    "#1",
+    "<!-- x -->",
+]
+
+
+@pytest.mark.parametrize("text", NASTY)
+def test_a_summary_renders_literally_inside_a_code_span(text: str) -> None:
+    for inert in (model.inert_summary, changes.inert_summary):
+        got = inert(f"see {text} now")
+        assert got == f"` see {text} now `"
+
+
+def test_a_backtick_run_gets_a_longer_fence_and_a_newline_is_a_space() -> None:
+    for inert in (model.inert_summary, changes.inert_summary):
+        assert inert("a `b` c") == "`` a `b` c ``"
+        assert inert("a ``b`` c\nd") == "``` a ``b`` c d ```"
+        assert inert("x\x00\r y") == "` x y `"
+
+
+def test_both_copies_of_the_inert_rule_are_the_same_source() -> None:
+    import inspect
+
+    assert inspect.getsource(model.inert_summary) == inspect.getsource(changes.inert_summary)

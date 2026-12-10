@@ -45,6 +45,11 @@ def _committed(root: Path, rel: str) -> str | None:
 def fragment_of(root: Path, branch: str) -> model.Fragment | None:
     """The fragment of *branch*, None when it has none; `FragmentProblemError` when it cannot be
     read safely or is invalid."""
+    return located(root, branch)[0]
+
+
+def located(root: Path, branch: str) -> tuple[model.Fragment | None, str]:
+    """`(fragment_of(root, branch), the placement it was read under)`."""
     from fr.change.write import inside
     from fr.settings import SettingsError
 
@@ -66,10 +71,10 @@ def fragment_of(root: Path, branch: str) -> model.Fragment | None:
         try:
             text = path.read_text()
         except OSError:
-            return None
+            return None, space.placement
     if text is None:
-        return None
+        return None, space.placement
     try:
-        return model.parse(text, name)
+        return model.parse(text, name), space.placement
     except model.ChangeError as e:
         raise FragmentProblemError(name, e.field) from None

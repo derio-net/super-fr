@@ -9,6 +9,7 @@ with no `fr` installed; `tests/unit/test_change_model.py` pins both to one table
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Final
 
@@ -70,6 +71,17 @@ def parse(text: str, source: str = "fragment") -> Fragment:
         if key not in data:
             raise ChangeError(f"{source}: {key}: missing", key)
     return check_fields(data["bump"], data["summary"], source)
+
+
+def inert_summary(summary: str) -> str:
+    """A quiet fragment's *summary* as ONE Markdown code span (p5-r3..r5): the fragment is not
+    reviewed in a pull request, so no link, autolink (a bare URL, `www.`), mention, reference,
+    math, list or HTML in it may render as markup. Control characters and line breaks become
+    spaces; the fence is one backtick longer than any run inside, padded by a space."""
+    text = " ".join(re.sub(r"[\x00-\x1f\x7f\x85\u2028\u2029]", " ", summary).split())
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * (longest + 1)
+    return f"{fence} {text or '(no summary)'} {fence}"
 
 
 def dump(fragment: Fragment) -> str:
