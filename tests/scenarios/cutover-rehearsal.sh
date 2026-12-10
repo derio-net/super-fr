@@ -17,16 +17,21 @@
 # the unstarted plan and its journal from `moved/<spec slug>` into its own feature root in one
 # commit on `fr`, every blob id kept.
 #
-# The fixture has the shape of this repo: live and archived plans, specs and journals, two
-# epics (one archived), two acceptance fragments (one amending the other's row, one row citing an
-# evidence file), `.fr/` configuration with an executable candidate-install, docs/triage/, and an
-# in-flight branch holding a plan change and its own fragment. Around the move: `fr acceptance
-# status` and `fr debt` read the same from a fresh clone; `fr validate artifacts` passes there;
-# `fr` holds the epic root (paths.EPIC_ROOT_DIR) and the README (paths.README_FILE) and every
-# archived feature at live paths with `closeout: true`; `fr placement migrate-branch` carries the
-# in-flight branch and `fr push` passes; `fr run adopt` leaves a cursor at `implement`; a whole
-# batch (`walk_run`, `walk_closeout`, the forge stubbed) lands and closes out, and origin holds no
-# `chore/archive-*`, `chore/closeout-*` or `chore/triage-state-*` branch (R45).
+# The fixture has the shape of this repo: live and archived plans, specs, journals, run cursors
+# and usage files, two epics (one archived), two acceptance fragments (one amending the other's
+# row, one row citing an evidence file), `.fr/` configuration with an executable
+# candidate-install, docs/triage/, and an in-flight branch holding a plan change and its own
+# fragment. Around the move, in section H's order: `fr placement migrate-branch` carries the
+# in-flight branch while main still holds the artifacts and `fr push` passes; the removal lands,
+# the branch merges main and `fr push` still passes; `fr acceptance status` and `fr debt` read
+# the same from a fresh clone, and `fr acceptance check` and `fr validate artifacts` pass there
+# (validate skipping a closed-out root that holds a broken phase file, and failing on it once
+# the root is opened); `fr` holds the epic root (paths.EPIC_ROOT_DIR) and the README
+# (paths.README_FILE) and every archived feature at live paths with `closeout: true`; `fr run
+# adopt` leaves a cursor at `implement`; one fr-goal-light run (`walk_run`, the forge stubbed)
+# lands by merge and is closed out by the close-out its pickup brief names (`walk_closeout`:
+# `fr archive --branch`), and origin holds no `chore/archive-*`, `chore/closeout-*` or
+# `chore/triage-state-*` branch (R45).
 #
 # Then the change fragment (row change-fragments-on-fr, R54, R55), in that workspace: the gate
 # script fails a PR touching a release path with no fragment, naming `fr change add`; `fr change
@@ -97,6 +102,9 @@ git init -q -b main "$mv_top/widgets" || fail "git init the move fixture"
 cd "$mv_top/widgets" || fail "cd the move fixture"
 git config commit.gpgsign false
 git remote add origin "$origin"
+# a first commit, so that every feature's last commit has a parent, as in a real repository (the
+# move records a `merged:` cache from that commit and its parent)
+git commit -q --allow-empty -m "chore: start" || fail "first commit"
 slug=2026-11-02-gadget
 mkdir -p src "${ART}/specs" "${ART}/plans/$slug" "${ART}/journals/plans" "${ART}/journals/specs" \
   docs/acceptance/evidence docs/triage .changes .fr
@@ -160,6 +168,22 @@ printf '<!-- fr:journal-schema=5 -->\n# Journal: %s\n' "$old" > "${ART}/implemen
 printf '<!-- fr:journal-schema=5 -->\n# Journal: %s\n' "$old" > "${ART}/implemented/journals/plans/$old.md"
 printf 'schema_version: 2\nplan: %s\nspec: %s-design.md\ntarget_repo: example-org/widgets\ncreated: %s\n' \
   "$old" "$old" "'2026-10-01'" > "${ART}/implemented/plans/$old/_meta.yaml"
+# A phase file of the archived plan that no reader of a live root would accept: frozen history
+# below `implemented/` now, and in a closed-out feature root after the move, where `fr validate
+# artifacts` must skip it (check 5a).
+printf 'schema_version: [not a phase\n' > "${ART}/implemented/plans/$old/01.yaml"
+# Run cursors and usage files, one live run (its branch names its feature root after the move)
+# and one archived (its root is closed out, as every file in it came from an archived path).
+mkdir -p "${ART}/runs" "${ART}/usage" "${ART}/implemented/runs" "${ART}/implemented/usage"
+cursor_of() {   # <run id> <branch>
+  printf 'schema_version: 12\nrun: %s\nworkflow: fr-goal@1\nbranch: %s\nstarted: %s\ncursor: brainstorm\nsteps:\n  brainstorm:\n    state: pending\ndriver: standalone\n' \
+    "$1" "$2" "'2026-10-01T00:00:00+00:00'"
+}
+usage_of() { printf 'schema_version: 2\nrun: %s\ncaptures: []\n' "$1"; }
+cursor_of r-live feat/live-run > "${ART}/runs/r-live.yaml"
+usage_of r-live > "${ART}/usage/r-live.yaml"
+cursor_of r-old feat/old-run > "${ART}/implemented/runs/r-old.yaml"
+usage_of r-old > "${ART}/implemented/usage/r-old.yaml"
 run_fr out epic create big-idea --title "Big idea"
 require_exit 0 "$out"
 run_fr out epic create old-idea --title "Old idea"
@@ -233,6 +257,7 @@ strip() { printf '%s\n' "$1" | grep -Ev '^(merged|unmerged|note):|^Technical deb
 run_fr acc_before acceptance status
 require_exit 0 "$acc_before"
 expect_grep 'manual: 1' "$acc_before" "the row is counted before the move"
+expect_grep 'the oldie still holds' "$acc_before" "the amendment is folded before the move"
 run_fr debt_before debt --offline
 require_exit 0 "$debt_before"
 main_tree="$(git ls-tree -r --full-tree main)"
@@ -282,8 +307,54 @@ git --git-dir="$origin" cat-file -e "$removal:.changes/README.md" ||
 git --git-dir="$origin" cat-file -e "$removal:.fr/isolation-allow" ||
   fail "the removal deleted .fr/isolation-allow, which the edit gate reads in the product"
 
+# The live and the archived run carry their cursor and usage file, byte for byte, to the root
+# of the branch each cursor names; the archived run's root is closed out.
+for pair in "runs/r-live.yaml:feat__live-run" "usage/r-live.yaml:feat__live-run" \
+  "implemented/runs/r-old.yaml:feat__old-run" "implemented/usage/r-old.yaml:feat__old-run"; do
+  rel="${ART}/${pair%%:*}"
+  dst_rel="features/${pair#*:}/${ART}/$(printf '%s' "${pair%%:*}" | sed 's|^implemented/||')"
+  want="$(printf '%s\n' "$main_tree" | awk -v p="$rel" '$4 == p {print $3}')"
+  got="$(printf '%s\n' "$on_fr" | awk -v p="$dst_rel" '$4 == p {print $3}')"
+  [ -n "$want" ] && [ "$want" = "$got" ] || fail "$rel is not on fr at $dst_rel with its blob id"
+done
+git --git-dir="$origin" show "fr:features/feat__old-run/merged.yaml" | grep -q 'closeout: true' ||
+  fail "the archived run's root is not closed out"
+git --git-dir="$origin" show "fr:features/feat__live-run/merged.yaml" | grep -q 'closeout: true' &&
+  fail "the live run's root is closed out"
+
+# (5) the in-flight branch, while origin's main still holds the artifact tree (section H: each
+# open branch migrates before the removal lands): its plan file and its fragment move to its
+# feature root, and the branch then passes `fr push`'s drift check.
+cd "$inflight" || fail "cd the in-flight workspace"
+run_fr out run status
+require_exit 2 "$out"
+expect_grep 'fr placement migrate-branch' "$out" "the drift is named"
+git --git-dir="$origin" cat-file -e "main:${ART}/plans/$slug/01.yaml" ||
+  fail "main lost the artifact tree before the removal landed"
+run_fr out placement migrate-branch
+require_exit 0 "$out"
+frfiles="$(git --git-dir="$origin" ls-tree -r --name-only fr)"
+expect_grep "^features/feat__inflight/${ART}/plans/$slug/01\\.yaml\$" "$frfiles" "the plan file is in the branch's root"
+git --git-dir="$origin" show "fr:features/feat__inflight/${ART}/plans/$slug/01.yaml" |
+  grep -qx '# changed on the in-flight branch' || fail "the carried plan file lost the branch's change"
+expect_grep "^features/feat__inflight/.*/changes/feat__inflight\\.yaml\$" "$frfiles" "the fragment is in the branch's root"
+[ ! -e .changes/feat-inflight.yaml ] || fail "the fragment stayed on the branch"
+run_fr out push
+require_exit 0 "$out"
+refuse_grep 'migrate-branch' "$out" "the push's drift check passes"
+
+# (5b) the removal lands (through the queue, in the real cut-over); the in-flight branch takes
+# it by merging main, and still passes the drift check.
+cd "$base" || fail "cd $base"
 git fetch -q origin && git merge -q --no-ff -m "Merge the removal" "origin/$removal" &&
   git push -q origin main || fail "land the removal"
+cd "$inflight" || fail "cd the in-flight workspace"
+git fetch -q origin && git merge -q --no-edit origin/main || fail "the in-flight branch cannot take main"
+run_fr out run status
+refuse_grep 'migrate-branch' "$out" "the merged branch shows no drift"
+run_fr out push
+require_exit 0 "$out"
+refuse_grep 'migrate-branch' "$out" "the push's drift check passes after main merged"
 
 # (3) the saved outputs equal the outputs after the move, from a fresh clone, and (4) the
 # clone validates; the removal branch holds no artifact tree and no carried `.fr/` file.
@@ -304,10 +375,11 @@ require_exit 0 "$debt_after"
 $debt_before
 --- after
 $debt_after"
-run_fr out validate artifacts
+# R43: the row citing the evidence file below docs/acceptance/ still resolves.
+run_fr out acceptance check --no-fetch
 require_exit 0 "$out"
-expect_grep 'structurally valid' "$out" "the fresh clone validates"
-refuse_grep "moved__$old" "$out" "validate skips the closed-out feature"
+expect_grep 'check: 2 rows OK' "$out" "both rows resolve"
+refuse_grep 'not checked out locally|does not resolve' "$out" "the evidence ref is verified, in the own repo"
 left="$(git ls-tree -r --name-only main | grep -E "^(${ART}|docs/acceptance)/|^\.fr/(docs|plan-config|settings)\.yaml$|^\.fr/candidate-install$" || true)"
 [ -z "$left" ] || fail "main still holds what the move carried: $left"
 
@@ -327,23 +399,27 @@ git --git-dir="$origin" ls-tree -r --name-only fr | grep -q "^features/moved__$o
   fail "the archived feature has no merged.yaml"
 git --git-dir="$origin" ls-tree -r --name-only fr | grep -q "^features/moved__$old/${ART}/specs/$old-design\.md$" ||
   fail "the archived spec is not at its live path"
-
-# (5) the in-flight branch: its plan file and its fragment move to its feature root, and the
-# branch then passes `fr push`'s drift check.
-cd "$inflight" || fail "cd the in-flight workspace"
-run_fr out run status
-require_exit 2 "$out"
-expect_grep 'fr placement migrate-branch' "$out" "the drift is named"
-run_fr out placement migrate-branch
+broken="features/moved__$old/${ART}/plans/$old/01.yaml"
+expect_grep "^$broken\$" "$frfiles" "the archived plan's broken phase file moved with it"
+run_fr out validate artifacts
 require_exit 0 "$out"
-frfiles="$(git --git-dir="$origin" ls-tree -r --name-only fr)"
-expect_grep "^features/feat__inflight/${ART}/plans/$slug/01\\.yaml\$" "$frfiles" "the plan file is in the branch's root"
-expect_grep "^features/feat__inflight/.*/changes/feat__inflight\\.yaml\$" "$frfiles" "the fragment is in the branch's root"
-[ ! -e .changes/feat-inflight.yaml ] || fail "the fragment stayed on the branch"
-run_fr out push
+expect_grep 'structurally valid' "$out" "the fresh clone validates, the closed-out feature skipped"
+refuse_grep 'no product checkout' "$out" "validate reads structure only and owes no product checkout (p8-r7)"
+# The skip is what passes it: with the root's close-out taken away (in the clone's `fr` worktree
+# only), the same validation reads the root and fails on the broken phase file.
+fresh_fr="$HOME/.cache/fr/worktrees/fresh/fr"
+merged_old="features/moved__$old/merged.yaml"
+[ -f "$fresh_fr/$merged_old" ] || fail "the fresh clone reads fr from no worktree at $fresh_fr"
+grep -v 'closeout: true' "$fresh_fr/$merged_old" > "$mv_top/merged.yaml" &&
+  cp "$mv_top/merged.yaml" "$fresh_fr/$merged_old" || fail "open the closed-out root"
+run_fr out validate artifacts
+require_exit 1 "$out"
+expect_grep "moved__$old/${ART}/plans/$old/.*01\.yaml: not valid YAML" "$out" "an open root's broken phase file fails validation"
+git -C "$fresh_fr" checkout -q -- "$merged_old" || fail "restore the close-out"
+run_fr out validate artifacts
 require_exit 0 "$out"
-refuse_grep 'migrate-branch' "$out" "the push's drift check passes"
 before_meta="$(git --git-dir="$origin" rev-parse "fr:$src/${ART}/plans/$slug/_meta.yaml")"
+cd "$base" || fail "cd $base"
 run_fr out isolation up --branch feat/adopt
 require_exit 0 "$out"
 wt="$HOME/.cache/fr/worktrees/widgets/feat__adopt"
@@ -458,8 +534,8 @@ fr_tip="$(git --git-dir="$origin" rev-parse fr)"
 expect_grep "^fr-commit: $fr_tip$" "$(git -C "$rel" log -1 --format=%B HEAD)" "the release records the fr commit it read"
 expect_grep 'adds the widget' "$(git -C "$rel" log -1 --format=%B HEAD)" "the notes are the fragment's"
 expect_grep 'from a fork' "$(git -C "$rel" log -1 --format=%B HEAD)" "the fork's PR counts through its own key"
-# (7) a batch goes out, lands and is closed out, the forge stubbed (the fake `gh` serves the
-# PR body back and refuses every other call), and the remote shows no housekeeping branch.
+# (7) one run goes out, lands by merge and is closed out, the forge stubbed (the fake `gh` serves
+# the PR body back and refuses every other call), and the remote shows no housekeeping branch.
 cd "$base" || fail "cd $base"
 walk_fake_forge
 WALK_STATE="$origin fr "
@@ -467,5 +543,5 @@ enter feat/batch
 WALK_HOOK=: walk_run fr-goal-light feat/batch 2026-12-01-batch rbatch 1
 walk_closeout "$base" "$origin" feat/batch rbatch
 refuse_grep 'refs/heads/chore/(archive|closeout|triage-state)-' "$(git ls-remote "$origin")" \
-  "the batch's close-out opened a housekeeping branch"
+  "the run's close-out opened a housekeeping branch"
 echo "ok: cutover-rehearsal"
