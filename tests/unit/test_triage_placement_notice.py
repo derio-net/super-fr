@@ -77,6 +77,20 @@ def test_the_notice_prints_once_per_process(tmp_path: Path) -> None:
     assert out.getvalue().count("next major release") == 1
 
 
+def test_a_notice_marked_said_prints_nothing_until_reset(tmp_path: Path) -> None:
+    """What the suite's autouse fixture relies on (Release run 48598501913)."""
+    import io
+
+    root = make_repo(tmp_path)
+    out = io.StringIO()
+    placement_notice.mark_said()
+    placement_notice.mark_said()  # idempotent
+    assert not placement_notice.notice(SCOPE, root, stream=out)
+    placement_notice.reset()
+    assert placement_notice.notice(SCOPE, root, stream=out)
+    assert out.getvalue().count("next major release") == 1
+
+
 def test_a_quiet_repo_prints_nothing(tmp_path: Path) -> None:
     import io
 

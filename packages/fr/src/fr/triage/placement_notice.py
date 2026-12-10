@@ -36,6 +36,13 @@ def reset() -> None:
     _SAID.clear()
 
 
+def mark_said() -> None:
+    """Count the notice as printed, so this process prints it no more (tests: the suite
+    runs from this repo's own checkout, where it would otherwise print once per worker)."""
+    if not _SAID:
+        _SAID.append(True)
+
+
 def origin_slug(root: Path) -> str | None:
     """`owner/repo` of the checkout's origin, or None when its URL names no forge repo."""
     from fr._hosts import slug_from_url

@@ -223,8 +223,7 @@ def _quiet_placement_notice() -> Iterator[None]:
     call `reset()` to see it."""
     from fr.triage import placement_notice
 
-    placement_notice.reset()
-    placement_notice._SAID.append(True)
+    placement_notice.mark_said()
     yield
     placement_notice.reset()
 
