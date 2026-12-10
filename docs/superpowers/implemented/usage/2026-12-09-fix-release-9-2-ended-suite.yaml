@@ -4,55 +4,63 @@ captures:
 - host: h-37727b4e
   harness: claude-code
   mode: devcontainer
-  captured_at: '2026-12-09T21:12:57+00:00'
+  captured_at: '2026-12-09T21:32:38+00:00'
   at:
   - resolve:debug
   - deliver
+  - closeout
   sessions:
   - session: 32d74f47-7def-49e8-9077-c7cdc6aec3cf
     role: main
     models:
       claude-opus-5-5:
-        input: 676
-        cache_write: 1179267
-        cache_read: 69962289
-        output: 177394
-        usd: null
-        usd_source: none
+        input: 680
+        cache_write: 1180524
+        cache_read: 70384946
+        output: 178642
+        usd: 26.541721399999993
+        usd_source: exact
+      claude-haiku-5-5:
+        input: 0
+        cache_write: 0
+        cache_read: 0
+        output: 0
+        usd: 0.0045
+        usd_source: exact
     activity:
       implementation:
-        usd: null
+        usd: 12.733527993545591
         turns: 161
       other:
-        usd: null
-        turns: 121
+        usd: 10.63909205639169
+        turns: 123
       paperwork:
-        usd: null
+        usd: 3.173601350062727
         turns: 46
     steps:
       (outside run):
-        usd: null
-        turns: 93
-        input: 194
-        cache_write: 350006
-        cache_read: 15542647
-        output: 56290
+        usd: 6.5683270240175835
+        turns: 95
+        input: 198
+        cache_write: 351263
+        cache_read: 15965304
+        output: 57538
       debug:
-        usd: null
+        usd: 8.554270228116815
         turns: 79
         input: 158
         cache_write: 388670
         cache_read: 22068733
         output: 49536
       review:
-        usd: null
+        usd: 10.647851229462914
         turns: 141
         input: 294
         cache_write: 426353
         cache_read: 29897824
         output: 67709
       deliver:
-        usd: null
+        usd: 0.7757729184026895
         turns: 12
         input: 30
         cache_write: 14238
@@ -61,28 +69,28 @@ captures:
     steps_by_role:
       main:
         (outside run):
-          usd: null
-          turns: 72
-          input: 152
-          cache_write: 207419
-          cache_read: 12992483
-          output: 43876
+          usd: 5.2527520135804195
+          turns: 74
+          input: 156
+          cache_write: 208676
+          cache_read: 13415140
+          output: 45124
         debug:
-          usd: null
+          usd: 8.554270228116817
           turns: 79
           input: 158
           cache_write: 388670
           cache_read: 22068733
           output: 49536
         review:
-          usd: null
+          usd: 6.092529284465227
           turns: 64
           input: 134
           cache_write: 215339
           cache_read: 16855322
           output: 37118
         deliver:
-          usd: null
+          usd: 0.7757729184026895
           turns: 12
           input: 30
           cache_write: 14238
@@ -90,14 +98,14 @@ captures:
           output: 3859
       subagent:
         review:
-          usd: null
+          usd: 4.55532194499769
           turns: 77
           input: 160
           cache_write: 211014
           cache_read: 13042502
           output: 30591
         (outside run):
-          usd: null
+          usd: 1.31107501043716
           turns: 21
           input: 42
           cache_write: 142587
@@ -106,14 +114,14 @@ captures:
     units:
       step/review:
         orchestrator:
-          usd: null
+          usd: 6.092529284465227
           turns: 64
           input: 134
           cache_write: 215339
           cache_read: 16855322
           output: 37118
         agent:
-          usd: null
+          usd: 4.55532194499769
           turns: 77
           input: 160
           cache_write: 211014
@@ -121,7 +129,7 @@ captures:
           output: 30591
       step/deliver:
         orchestrator:
-          usd: null
+          usd: 0.7757729184026895
           turns: 12
           input: 30
           cache_write: 14238
@@ -129,7 +137,7 @@ captures:
           output: 3859
       (unattributed):
         subagent:
-          usd: null
+          usd: 1.31107501043716
           turns: 21
           input: 42
           cache_write: 142587
