@@ -1,0 +1,30 @@
+schema_version: 13
+run: 2026-12-10-fix-placement-notice-order
+step: review
+outcome: done
+journal:
+  - kind: review
+    id: review-1
+    title: "Review of the placement notice order fix: d-r1 (in), d-r2 (out)"
+    body: "One dispatched reviewer read tests/conftest.py's _quiet_placement_notice, placement_notice.py and the notice tests. It confirmed the fixture makes in-process tests order-independent, and that pytest sets up the conftest autouse fixture before the notice module's own _fresh, so reset() there wins. No test relies on the notice through a CLI path. It raised d-r1 (in) and d-r2 (out)."
+  - kind: finding
+    id: d-r1
+    review_scope: in
+    title: "The fixture mutates the private placement_notice._SAID; a public helper next to reset() is sturdier"
+    body: "Reviewer: conftest appends to the private list directly; renaming it would break the fixture."
+  - kind: finding
+    id: d-r2
+    review_scope: out
+    title: "A subprocess fr triage batch|queue test run from super-fr's checkout would still get the once-per-process notice"
+    body: "Reviewer: a fresh process has its own _SAID, which the fixture cannot reach; no unit test asserts on such stderr today."
+resolves:
+  - id: d-r1
+    state: fixed
+    body: "placement_notice.mark_said() (idempotent) beside reset(); the fixture calls it. test_a_notice_marked_said_prints_nothing_until_reset pins it."
+  - id: d-r2
+    state: refuted
+    body: "Not this bug class. A subprocess always starts with nothing said, so such a test would print the notice on every run and fail the first time it ran. That failure is deterministic and caught when the test is written, never order-dependent. No such test exists."
+emitted: {}
+evidence:
+  review: review-1
+  reviewer: a659c736322fc3e6c
