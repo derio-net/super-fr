@@ -21,3 +21,6 @@ code_tree.py: _dirs_holding_ignored, ctime for entries of such dirs, _deleted_co
 
 <!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-10T20:04:21+00:00 state=open review_scope=in -->
 ### d-r2 · finding [open] (reviewer: in scope) · Adding OLD_ARTIFACT_ROOT to FR_ARTIFACT_PREFIXES makes _quiet_product_artifacts newly refuse old-root files under quiet/stealth
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-10T20:04:24+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · _deleted_code_paths uses git log without -m, so deletions made inside merge commits are not named
