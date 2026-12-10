@@ -1,0 +1,101 @@
+schema_version: 13
+run: 2026-12-07-cutover
+step: review-phase
+item: phase/5
+outcome: done
+journal:
+- kind: finding
+  id: p5-r1
+  title: The release dropped every cross-repo PR, so R54's fork path never reached the release, and a fork branch named like an in-repo branch passed the gate on its fragment
+  body: Raised by the phase 5 reviewer.
+  review_scope: in
+  phase: 5
+- kind: finding
+  id: p5-r2
+  title: Fragments keyed by head branch persisted after merge, so a reused branch name re-released an earlier PR's fragment
+  body: Raised by the phase 5 reviewer.
+  review_scope: in
+  phase: 5
+- kind: finding
+  id: p5-r3
+  title: The PR body rendered the release-note summary as raw Markdown
+  body: Raised by the phase 5 reviewer.
+  review_scope: in
+  phase: 5
+- kind: finding
+  id: p5-r4
+  title: Escaping changed repo-placement release notes, against R54
+  body: Raised by the phase 5 reviewer.
+  review_scope: in
+  phase: 5
+- kind: finding
+  id: p5-r5
+  title: escape_markdown left bare URLs, www links and $ math active
+  body: Raised by the phase 5 reviewer.
+  review_scope: in
+  phase: 5
+- kind: finding
+  id: p5-r6
+  title: .changes/README.md claimed a check that does not exist
+  body: Raised by the phase 5 reviewer.
+  review_scope: in
+  phase: 5
+- kind: finding
+  id: p5-r7
+  title: recorded_fr_commit trusted the trailer by author and committer name only
+  body: Raised by the phase 5 reviewer.
+  review_scope: in
+  phase: 5
+- kind: finding
+  id: p5-r8
+  title: The cutover-rehearsal scenario was red while change-fragments-on-fr was set to ci
+  body: Raised by the phase 5 reviewer.
+  review_scope: in
+  phase: 5
+- kind: finding
+  id: p5-r9
+  title: Under quiet, adding a fragment late did not re-run the PR's failed change-fragment job
+  body: Raised by the phase 5 reviewer.
+  review_scope: in
+  phase: 5
+- kind: review
+  id: review-p5
+  phase: 5
+  title: 'Phase 5 review: 9 in-scope findings fixed; p5-sec-7 accepted by the operator'
+  body: Independent reviewer (Opus) verified the executor's security fixes p5-sec-1..6 and p5-sec-8 in code (symlink containment from the trusted root, git-blob reads, same-repo PRs, the bot trailer, fr-config protection) and raised p5-r1..p5-r9, each fixed by a fixer agent with a failing test first. After the fixes the cutover_rehearsal scenario passes and the fast tier passed 2119 (advisory). p5-sec-7 (a writer can edit a fragment on the unprotected fr branch) was put to the operator, who accepted it as a known limit with a follow-up (spec decision d-fragment-trust, R55 amended).
+resolves:
+- id: p5-r1
+  state: fixed
+  body: 'fd81cde86: a fork''s head key is <owner>:<branch>, filed under <owner>..<id> (no branch can hold ''..''); fr change add --branch alice:feat/a writes it; the gate and the release read it. Tests test_quiet_a_fork_pr_counts_through_the_fragment_filed_under_its_owner, test_quiet_a_fork_pr_named_like_a_feature_does_not_take_its_fragment, test_a_fork_pr_named_like_a_branch_here_does_not_pass_on_its_fragment.'
+- id: p5-r2
+  state: fixed
+  body: 'fd81cde86: a fragment counts only if it changed after the previous merge from the same head (read from the forge; a failed read refuses); the change-fragment CI job gains pull-requests: read and GH_TOKEN. Tests test_quiet_a_reused_head_* and test_a_reused_head_does_not_pass_on_the_earlier_prs_fragment.'
+- id: p5-r3
+  state: fixed
+  body: '21cbd80a6: quiet summaries render as one inert code span through inert_summary in the PR body and the release notes; the two copies (fr and scripts/) are pinned equal by a test. Test test_under_quiet_the_summary_renders_inert.'
+- id: p5-r4
+  state: fixed
+  body: '21cbd80a6: under repo summaries render as written. Test test_a_repo_summary_is_released_as_written.'
+- id: p5-r5
+  state: fixed
+  body: '21cbd80a6: the code-span rendering makes all of them literal. Test test_a_summary_renders_literally_inside_a_code_span (seven strings).'
+- id: p5-r6
+  state: fixed
+  body: '6075dc9fc: it describes what the code does and states the accepted limit.'
+- id: p5-r7
+  state: fixed
+  body: '2fe527452: HEAD''s diff against its first parent must also pass release_diff_problems (the staged-release check), else the release refuses. Test test_a_bot_named_commit_touching_code_is_no_release_record.'
+- id: p5-r8
+  state: fixed
+  body: '81fc93650: the probe fakes protection as confirmed, passes a same-repo and a fork PR, and asserts 1.1.0 with the fork''s notes; the scenario passes, so the row stays ci.'
+- id: p5-r9
+  state: fixed
+  body: 'fd81cde86, 27fc50359, 208ed1ea7: the gate''s failure text names gh run rerun --failed; fr change add under quiet re-runs the head PR''s failed change-fragment job through ci_request.rerun_failed_gate (a refusal is a printed line). Tests test_the_failed_change_fragment_job_of_the_heads_pr_is_re_run, test_add_under_quiet_asks_for_the_re_run_and_still_succeeds.'
+- id: p5-sec-7
+  state: out-of-scope
+  answered_by: operator
+  body: 'The operator chose ''Accept, file follow-up (Recommended)'' (spec decision d-fragment-trust): fr is unprotected by design, so a person with push access can edit another PR''s fragment after review; forks cannot, the release reads the fragment as of the merge, summaries are inert, and product code is never affected. R55 records the limit; a stronger binding is a tracked follow-up, filed at deliver.'
+evidence:
+  review: review-p5
+  reviewer: a51b911ea49ca904b
+  model: claude-opus-5-5
