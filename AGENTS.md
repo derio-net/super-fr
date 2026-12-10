@@ -470,9 +470,13 @@ uv workspace monorepo, version lockstepped across every manifest (see
     and dispatches the workflow with the branch and its commit (`Proposed`); the workflow
     (`scripts/workflows/fr-config-change.yml`, byte-equal to `.github/workflows/`, pinned by
     `tests/unit/test_config_app_workflow.py`) copies that commit's tree as the app and runs nothing
-    from the proposal. Without the app fr opens the PR itself. `scripts/setup-config-app.sh`
-    sets a repo up and refuses one whose default branch requires a review without
-    `--accept-single-approver`. Operator doc: `docs/merge-protection.md`.
+    from the proposal. The job names the environment `fr-config-app` (branch policy: the default
+    branch only, no admin bypass), whose secret `FR_CONFIG_APP_KEY` is the app's key, so no other
+    branch's workflow can read it; whoever can change the default branch's workflows, or a repo
+    admin, still can. Without the app fr opens the PR itself. `scripts/setup-config-app.sh`
+    makes the environment, stores the key from `--key`, and refuses the app's steps on a repo
+    whose default branch requires a review without `--accept-single-approver` (its ruleset step
+    still runs). Operator doc: `docs/merge-protection.md`.
     Operator-facing: `docs/explainers/fr-isolation.md`.
   - **`fr/docs`** (2026-11-11 spec, `docs-currency`) — pages must keep up with the code
     they cover. `.fr/docs.yaml` names the page globs (`pages:`, incl. `docs/explainers/*.md`,

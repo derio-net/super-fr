@@ -8,10 +8,11 @@
 # into a workspace, no script, no action, no hook (the repository below is made with an empty
 # template and is only read by git plumbing).
 #
-# The app's key is an org secret that this repo's workflows can read; that is accepted because
-# the app bypasses no rule (docs/merge-protection.md). Everything an input can reach is
-# validated before the token is minted, and an input reaches a script only as an environment
-# variable, never as part of its text.
+# The app's key is a secret of the environment `fr-config-app`, whose deployment branch policy
+# allows only the default branch, with no admin bypass: a workflow on another branch cannot
+# read it (docs/merge-protection.md). Everything an input can reach is validated before the
+# token is minted, and an input reaches a script only as an environment variable, never as
+# part of its text.
 name: fr-config-change
 
 on:
@@ -39,6 +40,7 @@ defaults:
 jobs:
   open:
     if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    environment: fr-config-app
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

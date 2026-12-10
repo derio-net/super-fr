@@ -4,9 +4,8 @@ The app opens a configuration change's pull request through the workflow
 `fr-config-change.yml`, which fr dispatches. A repo has it when its default branch holds
 that workflow and the repository variable `FR_CONFIG_APP_ID` is set (the setup command,
 `scripts/setup-config-app.sh`, creates both). fr reads the two and nothing else: the app's
-key is an org secret that only the workflow's own run can read, and no fr command asks for
-it (R22).
-"""
+key is a secret of the environment `fr-config-app`, which only the default branch's workflow
+can read, and no fr command asks for it (R22, R23)."""
 
 from __future__ import annotations
 
@@ -20,6 +19,10 @@ WORKFLOW_FILE: Final = "fr-config-change.yml"
 
 WORKFLOW_PATH: Final = f".github/workflows/{WORKFLOW_FILE}"
 """Where the setup command adds it on the default branch."""
+
+ENVIRONMENT: Final = "fr-config-app"
+"""The environment that holds the app's key; its branch policy allows only the default
+branch, and the workflow's job names it."""
 
 APP_VARIABLE: Final = "FR_CONFIG_APP_ID"
 """The repository variable that says the app is installed here."""

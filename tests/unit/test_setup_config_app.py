@@ -4,8 +4,9 @@
 Runs against a stateful stub `gh` on PATH; nothing here touches a real repo or the network.
 The sandbox `<tmp>/stub/` is the stub's world, one JSON file per piece of state; the stub
 applies every write to those files (a second run sees the first) and logs every call
-(`calls.log`) and every write body (`bodies.log`). The script holds no key, so there is
-no `curl` and no `openssl` key handling to stub.
+(`calls.log`) and every write body (`bodies.log`). The key reaches the script only as a
+path (`--key`): it is checked with the real `openssl` and handed to the stub's
+`gh secret set` on stdin.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ d="$STUB_DIR"
 echo "$*" >> "$d/calls.log"
 body() { local b; b="$(cat)"; echo "$1 $(jq -c . <<<"$b")" >> "$d/bodies.log"; printf '%s' "$b"; }
 nf() { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+E="repos/o/r/environments/fr-config-app"
 case "$*" in
   "api --paginate orgs/o/installations?per_page=100")
     [ -f "$d/installations.fail" ] && { echo "gh: Resource not accessible (HTTP 403)" >&2; exit 1; }
@@ -44,14 +46,44 @@ case "$*" in
   "api repos/o/r/branches/main/protection")
     [ -f "$d/protection.fail" ] && { echo "gh: Resource not accessible by integration (HTTP 403)" >&2; exit 1; }
     [ -f "$d/protection.json" ] && cat "$d/protection.json" || { echo "gh: Branch not protected (HTTP 404)" >&2; exit 1; } ;;
+  "api repos/o/r/branches/main") cat "$d/branch_main.json" ;;
   "api repos/o/r/contents/.github/workflows/fr-config-change.yml?ref=main")
     [ -f "$d/workflow_remote.json" ] && cat "$d/workflow_remote.json" || nf ;;
+  "api repos/o/r/contents/.github/workflows/fr-config-change.yml?ref=fr-config-app-workflow")
+    [ -f "$d/wf_branch_content.json" ] && cat "$d/wf_branch_content.json" || nf ;;
+  "api repos/o/r/compare/main...fr-config-app-workflow") cat "$d/compare.json" ;;
   "api repos/o/r/pulls?head=o:fr-config-app-workflow&state=open") cat "$d/pulls_open.json" ;;
   "api repos/o/r/git/ref/heads/main") echo '{"object":{"sha":"abc123"}}' ;;
   "api repos/o/r/git/ref/heads/fr-config-app-workflow") [ -f "$d/wf_branch" ] && echo '{"object":{"sha":"x"}}' || nf ;;
   "api -X POST repos/o/r/git/refs --input -") body POST-ref >/dev/null; touch "$d/wf_branch" ;;
-  "api -X PUT repos/o/r/contents/.github/workflows/fr-config-change.yml --input -") body PUT-contents >/dev/null ;;
+  "api -X PUT repos/o/r/contents/.github/workflows/fr-config-change.yml --input -")
+    b="$(body PUT-contents)"
+    jq '{content}' <<<"$b" > "$d/wf_branch_content.json"
+    echo '{"files":[{"filename":".github/workflows/fr-config-change.yml"}]}' > "$d/compare.json" ;;
   "api -X POST repos/o/r/pulls --input -") body POST-pull >/dev/null; echo '[{"number":1}]' > "$d/pulls_open.json" ;;
+  "api $E") [ -f "$d/env.json" ] && cat "$d/env.json" || nf ;;
+  "api -X PUT $E --input -")
+    b="$(body PUT-env)"
+    jq '{can_admins_bypass, deployment_branch_policy,
+         protection_rules: ((if .wait_timer > 0 then [{type: "wait_timer", wait_timer}] else [] end)
+           + (if (.reviewers | length) > 0 then [{type: "required_reviewers",
+                reviewers: [.reviewers[] | {type, reviewer: {id}}]}] else [] end))}' <<<"$b" > "$d/env.json" ;;
+  "api $E/deployment-branch-policies") cat "$d/policies.json" ;;
+  "api -X POST $E/deployment-branch-policies --input -")
+    b="$(body POST-policy)"
+    jq --argjson b "$b" '.branch_policies += [$b + {id: (.branch_policies | length + 900)}]' "$d/policies.json" > "$d/p.tmp" && mv "$d/p.tmp" "$d/policies.json" ;;
+  "api -X DELETE $E/deployment-branch-policies/"*)
+    s="$*"; id="${s##*/}"
+    echo "DELETE-policy $id" >> "$d/bodies.log"
+    jq --argjson id "$id" '.branch_policies |= map(select(.id != $id))' "$d/policies.json" > "$d/p.tmp" && mv "$d/p.tmp" "$d/policies.json" ;;
+  "secret list --env fr-config-app --repo o/r --json name") cat "$d/env_secrets.json" ;;
+  "secret list --repo o/r --json name") cat "$d/repo_secrets.json" ;;
+  "secret set FR_CONFIG_APP_KEY --env fr-config-app --repo o/r")
+    cat > "$d/stored_key"
+    echo "secret-set" >> "$d/bodies.log"
+    echo '[{"name":"FR_CONFIG_APP_KEY"}]' > "$d/env_secrets.json" ;;
+  "api orgs/o/actions/secrets/FR_CONFIG_APP_KEY")
+    [ -f "$d/org_secret.json" ] && cat "$d/org_secret.json" || nf ;;
   "variable list --repo o/r --json name,value") cat "$d/variables.json" ;;
   "variable set FR_CONFIG_APP_ID --body "*" --repo o/r")
     s="$*"; v="${s#*--body }"; v="${v%% --repo*}"
@@ -104,8 +136,20 @@ def sandbox(tmp_path: Path) -> Path:
     _j(d, "pulls_open.json", [])
     _j(d, "variables.json", [])
     _j(d, "rulesets.json", [])
+    _j(d, "branch_main.json", {"name": "main", "protected": False})
+    _j(d, "policies.json", {"branch_policies": []})
+    _j(d, "env_secrets.json", [])
+    _j(d, "repo_secrets.json", [])
     (d / "config_branch").write_text("")
+    key = tmp_path / "app.pem"
+    subprocess.run(
+        ["openssl", "genrsa", "-out", str(key), "2048"], check=True, capture_output=True
+    )
     return d
+
+
+def key_of(sandbox: Path) -> str:
+    return str(sandbox.parent / "app.pem")
 
 
 def run(sandbox: Path, *args: str, answers: str = "y\n" * 10) -> subprocess.CompletedProcess[str]:
@@ -136,6 +180,11 @@ def writes(sandbox: Path) -> list[str]:
     return [*out, *var]
 
 
+def full(sandbox: Path, *args: str, answers: str = "y\n" * 20) -> subprocess.CompletedProcess[str]:
+    """A run that hands the app's key over (`--key`)."""
+    return run(sandbox, "--key", key_of(sandbox), *args, answers=answers)
+
+
 def _protected(sandbox: Path) -> None:
     _j(
         sandbox,
@@ -145,45 +194,69 @@ def _protected(sandbox: Path) -> None:
 
 
 def test_a_dry_run_prints_every_step_and_writes_nothing(sandbox: Path) -> None:
-    done = run(sandbox, "--dry-run")
+    done = full(sandbox, "--dry-run")
     assert done.returncode == 0, done.stderr
+    assert "would: PUT repos/o/r/environments/fr-config-app" in done.stdout
+    assert "would: gh secret set FR_CONFIG_APP_KEY --env fr-config-app" in done.stdout
     assert "would: open a pull request adding .github/workflows/fr-config-change.yml" in done.stdout
     assert "would: gh variable set FR_CONFIG_APP_ID --body 777" in done.stdout
     assert "would: POST repos/o/r/rulesets" in done.stdout
     assert writes(sandbox) == []
 
 
-def test_the_script_holds_no_key_and_never_traces() -> None:
+def test_the_key_reaches_only_openssl_by_path_and_gh_on_stdin() -> None:
     text = SCRIPT.read_text()
-    assert "set -x" not in text and "openssl dgst" not in text and "curl" not in text
-    assert "private" not in text.lower().replace("private repo", "")
+    code = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
+    assert not [line for line in code if "set -x" in line or "curl" in line]
+    key_lines = [line for line in text.splitlines() if "KEYPATH" in line]
+    uses = [line for line in key_lines if "<\"$KEYPATH\"" in line or "-in \"$KEYPATH\"" in line]
+    assert any("gh secret set" in line and "--env" in line for line in uses)
+    assert any("openssl pkey -in \"$KEYPATH\"" in line for line in uses)
+    assert not any("echo" in line and "$KEYPATH" in line for line in key_lines)
+    assert "org secret an org owner sets" not in text
     assert subprocess.run(["bash", "-n", str(SCRIPT)], check=False).returncode == 0
 
 
 def test_bad_arguments_exit_2(sandbox: Path) -> None:
     env = {"PATH": os.environ["PATH"], "STUB_DIR": str(sandbox)}
-    for argv in ([], ["nope"], ["o/r", "--wat"], ["a/b/c"]):
+    for argv in ([], ["nope"], ["o/r", "--wat"], ["a/b/c"], ["o/r", "--key"]):
         done = subprocess.run(
             ["bash", str(SCRIPT), *argv], capture_output=True, text=True, env=env, check=False
         )
         assert done.returncode == 2, argv
 
 
-def test_a_full_setup_opens_the_workflow_pr_sets_the_variable_and_creates_the_ruleset(
+def _bodies(sandbox: Path) -> list[tuple[str, Any]]:
+    out = []
+    for line in (sandbox / "bodies.log").read_text().splitlines():
+        kind, _, rest = line.partition(" ")
+        out.append((kind, json.loads(rest) if rest.startswith(("{", "[")) else rest))
+    return out
+
+
+def test_a_full_setup_makes_the_environment_stores_the_key_and_does_the_rest(
     sandbox: Path,
 ) -> None:
-    done = run(sandbox)
+    done = full(sandbox)
     assert done.returncode == 0, done.stdout + done.stderr
-    bodies = [
-        json.loads(line.split(" ", 1)[1])
-        for line in (sandbox / "bodies.log").read_text().splitlines()
+    bodies = _bodies(sandbox)
+    env = next(b for k, b in bodies if k == "PUT-env")
+    assert env["can_admins_bypass"] is False and env["reviewers"] == [] and env["wait_timer"] == 0
+    assert env["deployment_branch_policy"] == {
+        "protected_branches": False,
+        "custom_branch_policies": True,
+    }
+    assert json.loads((sandbox / "policies.json").read_text())["branch_policies"] == [
+        {"name": "main", "type": "branch", "id": 900}
     ]
-    put = next(b for b in bodies if "content" in b)
+    assert (sandbox / "stored_key").read_text() == Path(key_of(sandbox)).read_text()
+    assert str(Path(key_of(sandbox)).read_text()[40:80]) not in done.stdout + done.stderr
+    put = next(b for k, b in bodies if k == "PUT-contents")
     import base64
 
     assert base64.b64decode(put["content"]) == SOURCE.read_bytes()
     assert put["branch"] == "fr-config-app-workflow" and "sha" not in put
-    pull = next(b for b in bodies if b.get("head") == "fr-config-app-workflow")
+    pull = next(b for k, b in bodies if k == "POST-pull")
     assert pull["base"] == "main"
     assert json.loads((sandbox / "variables.json").read_text()) == [
         {"name": "FR_CONFIG_APP_ID", "value": str(APP_ID)}
@@ -195,59 +268,202 @@ def test_a_full_setup_opens_the_workflow_pr_sets_the_variable_and_creates_the_ru
     assert set(rules) == {"deletion", "non_fast_forward", "pull_request"}
     assert rules["pull_request"]["required_approving_review_count"] == 1
     assert rules["pull_request"]["dismiss_stale_reviews_on_push"] is True
-    assert "FR_CONFIG_APP_KEY" in done.stdout and "organizations/o/settings/secrets" in done.stdout
+    assert "org secret an org owner" not in done.stdout
 
 
-def test_a_second_run_changes_nothing(sandbox: Path) -> None:
-    assert run(sandbox).returncode == 0
-    (sandbox / "calls.log").write_text("")
-    (sandbox / "bodies.log").write_text("")
-    # the workflow merged
+def _merged(sandbox: Path) -> None:
+    import base64
+
     _j(
         sandbox,
         "workflow_remote.json",
-        {"content": __import__("base64").b64encode(SOURCE.read_bytes()).decode(), "sha": "s1"},
+        {"content": base64.b64encode(SOURCE.read_bytes()).decode(), "sha": "s1"},
     )
+
+
+def _reset_logs(sandbox: Path) -> None:
+    (sandbox / "calls.log").write_text("")
+    (sandbox / "bodies.log").write_text("")
+
+
+def test_a_second_run_changes_nothing(sandbox: Path) -> None:
+    assert full(sandbox).returncode == 0
+    _reset_logs(sandbox)
+    _merged(sandbox)
+    # the forge adds parameters of its own to a ruleset it stored
+    rs = json.loads((sandbox / "rulesets.json").read_text())
+    for rule in rs[0]["rules"]:
+        if rule["type"] == "pull_request":
+            rule["parameters"]["allowed_merge_methods"] = ["merge", "squash", "rebase"]
+            rule["parameters"]["required_reviewers"] = []
+    _j(sandbox, "rulesets.json", rs)
     again = run(sandbox)
     assert again.returncode == 0, again.stdout + again.stderr
     assert writes(sandbox) == [] and "apply?" not in again.stdout
-    assert again.stdout.count("ok:") >= 3
+    assert again.stdout.count("ok:") >= 6
 
 
-def test_an_open_workflow_pr_is_not_opened_twice(sandbox: Path) -> None:
-    _j(sandbox, "pulls_open.json", [{"number": 5}])
+def test_without_a_key_the_variable_waits(sandbox: Path) -> None:
     done = run(sandbox)
-    assert done.returncode == 0
-    assert not [
-        b
-        for b in (sandbox / "bodies.log").read_text().splitlines()
-        if "fr-config-app-workflow" in b
-    ]
+    assert done.returncode == 0, done.stderr
+    assert "--key" in done.stdout and "waits" in done.stdout
+    assert not [c for c in calls(sandbox) if c.startswith("variable set")]
 
 
-def test_a_default_branch_that_requires_an_approving_review_refuses_the_workflow(
+def test_a_file_that_is_not_a_private_key_is_refused(sandbox: Path, tmp_path: Path) -> None:
+    bad = tmp_path / "bad.pem"
+    bad.write_text("-----BEGIN PRIVATE KEY-----\nnot a key\n-----END PRIVATE KEY-----\n")
+    done = run(sandbox, "--key", str(bad))
+    assert done.returncode == 1 and "not a PEM private key" in done.stderr
+    assert not (sandbox / "stored_key").exists()
+
+
+def test_a_policy_that_allows_other_branches_is_fixed(sandbox: Path) -> None:
+    _j(
+        sandbox,
+        "env.json",
+        {
+            "can_admins_bypass": False,
+            "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True},
+            "protection_rules": [],
+        },
+    )
+    _j(
+        sandbox,
+        "policies.json",
+        {"branch_policies": [{"id": 5, "name": "*", "type": "branch"}, {"id": 6, "name": "main", "type": "tag"}]},
+    )
+    done = full(sandbox)
+    assert done.returncode == 0, done.stderr
+    assert [
+        {k: v for k, v in pol.items() if k != "id"}
+        for pol in json.loads((sandbox / "policies.json").read_text())["branch_policies"]
+    ] == [{"name": "main", "type": "branch"}]
+    assert "DELETE-policy 5" in (sandbox / "bodies.log").read_text()
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"can_admins_bypass": True,
+         "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True}},
+        {"can_admins_bypass": False, "deployment_branch_policy": None},
+        {"can_admins_bypass": False,
+         "deployment_branch_policy": {"protected_branches": True, "custom_branch_policies": False}},
+    ],
+)  # fmt: skip
+def test_an_admin_bypass_or_a_policy_of_any_branch_is_fixed(
+    sandbox: Path, env: dict[str, Any]
+) -> None:
+    """As setup-release-app.sh does for `release`: the environment is PUT back."""
+    _j(sandbox, "env.json", {**env, "protection_rules": []})
+    _j(sandbox, "policies.json", {"branch_policies": [{"id": 7, "name": "main", "type": "branch"}]})
+    done = full(sandbox)
+    assert done.returncode == 0, done.stderr
+    fixed = json.loads((sandbox / "env.json").read_text())
+    assert fixed["can_admins_bypass"] is False
+    assert fixed["deployment_branch_policy"] == {
+        "protected_branches": False,
+        "custom_branch_policies": True,
+    }
+
+
+def test_reviewers_and_a_wait_already_on_the_environment_are_kept(sandbox: Path) -> None:
+    _j(
+        sandbox,
+        "env.json",
+        {
+            "can_admins_bypass": True,
+            "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True},
+            "protection_rules": [
+                {"type": "wait_timer", "wait_timer": 5},
+                {"type": "required_reviewers", "reviewers": [{"type": "User", "reviewer": {"id": 42}}]},
+            ],
+        },
+    )
+    _j(sandbox, "policies.json", {"branch_policies": [{"id": 7, "name": "main", "type": "branch"}]})
+    assert full(sandbox).returncode == 0
+    put = next(b for k, b in _bodies(sandbox) if k == "PUT-env")
+    assert put["wait_timer"] == 5 and put["reviewers"] == [{"type": "User", "id": 42}]
+
+
+def test_a_copy_of_the_key_a_branch_can_read_is_named(sandbox: Path) -> None:
+    _j(sandbox, "repo_secrets.json", [{"name": "FR_CONFIG_APP_KEY"}])
+    _j(sandbox, "org_secret.json", {"name": "FR_CONFIG_APP_KEY", "visibility": "selected"})
+    done = full(sandbox)
+    assert done.returncode == 0, done.stderr
+    assert "repository secret FR_CONFIG_APP_KEY" in done.stdout
+    assert "org secret FR_CONFIG_APP_KEY" in done.stdout
+
+
+def test_an_open_workflow_pr_from_our_branch_is_not_opened_twice(sandbox: Path) -> None:
+    assert full(sandbox).returncode == 0
+    _reset_logs(sandbox)
+    done = run(sandbox)
+    assert done.returncode == 0, done.stderr
+    assert "already open and holds only the workflow" in done.stdout
+    assert not [k for k, _ in _bodies(sandbox) if k in ("POST-pull", "POST-ref", "PUT-contents")]
+
+
+@pytest.mark.parametrize("what", ["other content", "another file"])
+def test_an_existing_workflow_branch_that_is_not_ours_is_refused(sandbox: Path, what: str) -> None:
+    """Finding p6-r5: an existing branch is read before a pull request from it is opened or
+    recommended."""
+    import base64
+
+    (sandbox / "wf_branch").write_text("")
+    content = SOURCE.read_bytes() + (b"# extra\n" if what == "other content" else b"")
+    _j(sandbox, "wf_branch_content.json", {"content": base64.b64encode(content).decode()})
+    files = [{"filename": ".github/workflows/fr-config-change.yml"}]
+    if what == "another file":
+        files.append({"filename": ".github/workflows/evil.yml"})
+    _j(sandbox, "compare.json", {"files": files})
+    for open_pr in ([], [{"number": 5}]):
+        _j(sandbox, "pulls_open.json", open_pr)
+        done = full(sandbox)
+        assert done.returncode == 1, done.stdout
+        assert "fr-config-app-workflow" in done.stderr and "Delete it" in done.stderr
+        assert "already open" not in done.stdout
+        assert not [k for k, _ in _bodies(sandbox) if k == "POST-pull"]
+
+
+def test_an_existing_workflow_branch_that_is_ours_gets_its_pull_request(sandbox: Path) -> None:
+    import base64
+
+    (sandbox / "wf_branch").write_text("")
+    _j(sandbox, "wf_branch_content.json", {"content": base64.b64encode(SOURCE.read_bytes()).decode()})
+    _j(sandbox, "compare.json", {"files": [{"filename": ".github/workflows/fr-config-change.yml"}]})
+    done = full(sandbox)
+    assert done.returncode == 0, done.stderr
+    assert [k for k, _ in _bodies(sandbox) if k == "POST-pull"] == ["POST-pull"]
+
+
+def test_a_default_branch_that_requires_an_approving_review_refuses_steps_two_to_five(
     sandbox: Path,
 ) -> None:
+    """R23 and finding p6-r7: the refusal skips the app's steps, the ruleset still runs, and
+    the script exits 1 naming what it skipped; the text names the installation (p6-r4)."""
     _protected(sandbox)
-    done = run(sandbox)
+    done = full(sandbox)
     assert done.returncode == 1
-    assert "--accept-single-approver" in done.stderr and "second identity" in done.stderr
-    assert writes(sandbox) == []  # nothing, not even the variable or the ruleset
+    err = done.stderr
+    assert "--accept-single-approver" in err and "second identity" in err
+    assert "remove o/r from" in err and "installation" in err and "fr-config-app" in err
+    assert "steps 2-5" in err and "skipped" in err
+    assert [k for k, _ in _bodies(sandbox)] == ["POST-ruleset"]
+    assert not (sandbox / "stored_key").exists()
 
 
 def test_the_flag_accepts_a_single_approver_and_adds_the_workflow(sandbox: Path) -> None:
     _protected(sandbox)
-    done = run(sandbox, "--accept-single-approver")
+    done = full(sandbox, "--accept-single-approver")
     assert done.returncode == 0, done.stderr
-    assert any(
-        "fr-config-app-workflow" in line
-        for line in (sandbox / "bodies.log").read_text().splitlines()
-    )
+    assert "POST-pull" in [k for k, _ in _bodies(sandbox)]
 
 
 def test_an_installation_with_other_permissions_is_refused(sandbox: Path) -> None:
     _j(sandbox, "installations.json", installation(permissions={**PERMS, "issues": "write"}))
-    done = run(sandbox)
+    done = full(sandbox)
     assert done.returncode == 1 and "exactly" in done.stderr and writes(sandbox) == []
 
 
@@ -255,13 +471,13 @@ def test_an_installation_on_selected_repositories_without_this_one_is_refused(
     sandbox: Path,
 ) -> None:
     _j(sandbox, "install_repos.json", {"repositories": [{"full_name": "o/other"}]})
-    done = run(sandbox)
+    done = full(sandbox)
     assert done.returncode == 1 and "not one of them" in done.stderr and writes(sandbox) == []
 
 
 def test_an_installation_on_all_repositories_needs_no_repository_list(sandbox: Path) -> None:
     _j(sandbox, "installations.json", installation(repository_selection="all"))
-    done = run(sandbox)
+    done = full(sandbox)
     assert done.returncode == 0, done.stderr
     assert not [c for c in calls(sandbox) if "user/installations" in c]
 
@@ -270,7 +486,7 @@ def test_a_credential_that_cannot_read_installations_stops_naming_the_page(
     sandbox: Path,
 ) -> None:
     (sandbox / "installations.fail").write_text("")
-    done = run(sandbox)
+    done = full(sandbox)
     assert done.returncode == 1
     assert "https://github.com/organizations/o/settings/installations" in done.stderr
     assert writes(sandbox) == []
@@ -280,36 +496,85 @@ def test_without_the_app_only_the_ruleset_is_created_and_a_second_reviewer_is_na
     sandbox: Path,
 ) -> None:
     _j(sandbox, "installations.json", {"installations": []})
-    done = run(sandbox)
+    done = full(sandbox)
     assert done.returncode == 0, done.stderr
     assert "second reviewer must approve" in done.stdout
-    assert [
-        json.loads(line.split(" ", 1)[1])["name"]
-        for line in (sandbox / "bodies.log").read_text().splitlines()
-    ] == ["protect fr-config"]
-    assert not [c for c in calls(sandbox) if c.startswith("variable set")]
+    assert [k for k, _ in _bodies(sandbox)] == ["POST-ruleset"]
+    assert not [c for c in calls(sandbox) if c.startswith(("variable set", "secret set"))]
 
 
 def test_no_ruleset_is_made_while_fr_config_does_not_exist(sandbox: Path) -> None:
     (sandbox / "config_branch").unlink()
-    done = run(sandbox)
+    done = full(sandbox)
     assert done.returncode == 0
     assert json.loads((sandbox / "rulesets.json").read_text()) == []
     assert "no fr-config branch yet" in done.stdout
 
 
 def test_a_ruleset_that_drifted_is_put_back(sandbox: Path) -> None:
-    assert run(sandbox).returncode == 0
+    assert full(sandbox).returncode == 0
     rs = json.loads((sandbox / "rulesets.json").read_text())
     rs[0]["bypass_actors"] = [{"actor_id": 1, "actor_type": "Integration", "bypass_mode": "always"}]
     _j(sandbox, "rulesets.json", rs)
-    (sandbox / "bodies.log").write_text("")
+    _reset_logs(sandbox)
     assert run(sandbox).returncode == 0
     assert json.loads((sandbox / "rulesets.json").read_text())[0]["bypass_actors"] == []
 
 
+def _ruleset(**over: Any) -> dict[str, Any]:
+    rs: dict[str, Any] = {
+        "id": 300,
+        "source_type": "Repository",
+        "name": "protect fr-config",
+        "target": "branch",
+        "enforcement": "active",
+        "conditions": {"ref_name": {"include": ["refs/heads/fr-config"], "exclude": []}},
+        "rules": [
+            {"type": "deletion"},
+            {"type": "non_fast_forward"},
+            {"type": "required_signatures"},
+            {"type": "pull_request", "parameters": {
+                "required_approving_review_count": 2, "dismiss_stale_reviews_on_push": True,
+                "require_code_owner_review": True, "require_last_push_approval": True,
+                "required_review_thread_resolution": True,
+                "allowed_merge_methods": ["merge"]}},
+        ],
+        "bypass_actors": [],
+    }  # fmt: skip
+    rs.update(over)
+    return rs
+
+
+def test_a_stronger_existing_ruleset_is_kept(sandbox: Path) -> None:
+    """Finding p6-r6: at least as strong as asked is ok, and nothing is written."""
+    _j(sandbox, "rulesets.json", [_ruleset()])
+    done = full(sandbox)
+    assert done.returncode == 0, done.stderr
+    assert "PUT-ruleset" not in [k for k, _ in _bodies(sandbox)]
+    assert json.loads((sandbox / "rulesets.json").read_text()) == [_ruleset()]
+
+
+def test_a_weaker_ruleset_is_strengthened_and_keeps_what_it_held(sandbox: Path) -> None:
+    weak = _ruleset(enforcement="evaluate")
+    weak["rules"] = [r for r in weak["rules"] if r["type"] != "deletion"]
+    weak["rules"][-1]["parameters"]["require_last_push_approval"] = False
+    _j(sandbox, "rulesets.json", [weak])
+    done = full(sandbox)
+    assert done.returncode == 0, done.stderr
+    (rs,) = json.loads((sandbox / "rulesets.json").read_text())
+    assert rs["enforcement"] == "active"
+    rules = {r["type"]: r.get("parameters") for r in rs["rules"]}
+    assert set(rules) == {"deletion", "non_fast_forward", "required_signatures", "pull_request"}
+    pr = rules["pull_request"]
+    assert pr["required_approving_review_count"] == 2 and pr["require_code_owner_review"] is True
+    assert pr["require_last_push_approval"] is True and pr["allowed_merge_methods"] == ["merge"]
+    _reset_logs(sandbox)
+    assert run(sandbox).returncode == 0
+    assert "PUT-ruleset" not in [k for k, _ in _bodies(sandbox)]
+
+
 def test_a_declined_write_stops_with_no_later_write(sandbox: Path) -> None:
-    done = run(sandbox, answers="n\n")
+    done = full(sandbox, answers="n\n")
     assert done.returncode == 1 and "declined" in done.stderr and writes(sandbox) == []
 
 
@@ -336,21 +601,31 @@ def _classic(sandbox: Path, count: int) -> None:
         ("nothing (both 404)", lambda d: None, False),
         ("rules read fails (500)", lambda d: (d / "rules.fail").write_text(""), True),
         ("protection read fails (403)", lambda d: (d / "protection.fail").write_text(""), True),
+        (
+            "protection 404 but the branch is protected",
+            lambda d: _j(d, "branch_main.json", {"name": "main", "protected": True}),
+            True,
+        ),
+        (
+            "protection 404 and the branch flag unreadable",
+            lambda d: _j(d, "branch_main.json", {"name": "main"}),
+            True,
+        ),
     ],
 )
 def test_the_review_check_reads_both_places_and_fails_closed(
     sandbox: Path, how: str, setup: Any, refused: bool
 ) -> None:
     """Finding p6-sec-6: a ruleset and classic branch protection both count; a 404 is
-    "none", any other failed read is "requires a review"."""
+    "none" only when the branch says it is not protected (p6-r10), any other failed read is
+    "requires a review"."""
     setup(sandbox)
-    done = run(sandbox)
+    done = full(sandbox)
     if refused:
         assert done.returncode == 1, how
-        assert "--accept-single-approver" in done.stderr and writes(sandbox) == [], how
-        assert run(sandbox, "--accept-single-approver").returncode == 0, how
+        assert "--accept-single-approver" in done.stderr, how
+        assert [k for k, _ in _bodies(sandbox)] == ["POST-ruleset"], how
+        assert full(sandbox, "--accept-single-approver").returncode == 0, how
     else:
         assert done.returncode == 0, (how, done.stderr)
-        assert any(
-            "fr-config-app-workflow" in b for b in (sandbox / "bodies.log").read_text().splitlines()
-        ), how
+        assert "POST-pull" in [k for k, _ in _bodies(sandbox)], how
