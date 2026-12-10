@@ -147,7 +147,7 @@ To change a shape for one repo, copy the shipped file to `.fr/workflows/` and ed
 `fr workflow check <name>` before you rely on it.
 
 Before fr 9.2, a repo that still has its override in
-`docs/fr/workflows/` keeps it until `fr migrate artifacts --yes` moves it.
+`docs/superpowers/workflows/` keeps it until `fr migrate artifacts --yes` moves it. <!-- fr-paths-fallback -->
 Each command prints a notice until then. From fr 9.2 the command exits 2 and names
 `fr migrate artifacts --yes`.
 

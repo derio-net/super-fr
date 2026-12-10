@@ -3,7 +3,7 @@
 # `fr-goal` (or `/fr-goal`/`/goal`) with no shape argument resolves this
 # manifest; `plugins/super-fr/skills/fr-goal/SKILL.md` narrates it step by
 # step and drives the cursor via `fr run start/advance/resolve`. A repo may
-# override this wholesale with `docs/fr/workflows/fr-goal.yaml`.
+# override this wholesale with `.fr/workflows/fr-goal.yaml`.
 #
 # Two divergences from spec §4.A's illustration, reconciled against what
 # the code actually does:

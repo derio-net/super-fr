@@ -1405,7 +1405,7 @@ def start_cmd(
         # RE-RESOLVE inside the workspace (review r5-e3). The first resolution
         # is a cheap name check, done before anything is provisioned so a typo
         # costs no worktree; but `advance` runs in the WORKSPACE, and a repo
-        # override lives at `docs/fr/workflows/<name>.yaml` — which is
+        # override lives at `.fr/workflows/<name>.yaml` — which is
         # a different file in the base clone and in the worktree. Starting
         # against one and advancing against the other is the "manifest changed
         # under the run" case, arranged by fr itself.

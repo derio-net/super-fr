@@ -353,7 +353,7 @@ def _agent_permission(tools: str, *, source: str = "plugins/super-fr/agents/") -
 
 
 def _tier_model(tier: str, *, models_path: Path) -> str | None:
-    """Resolve one tier's model from a repo's docs/fr/models.yaml,
+    """Resolve one tier's model from a repo's .fr/models.yaml,
     keyed `opencode` — the same file and the same loader (`fr.models.load_models`)
     `fr models` itself reads, so the two can never disagree about what the
     repo says. A missing file or a missing binding both resolve to None: the
