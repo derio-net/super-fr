@@ -1,0 +1,140 @@
+schema_version: 2
+run: 2026-12-10-fix-suite-freshness-false-positives
+captures:
+- host: h-b3861d90
+  harness: claude-code
+  mode: host-worktree
+  captured_at: '2026-12-10T20:40:54+00:00'
+  at:
+  - resolve:debug
+  - deliver
+  sessions:
+  - session: fd7bb7c3-a3c3-4046-94cb-4147e503d55f
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 170
+        cache_write: 234688
+        cache_read: 16925014
+        output: 70191
+        usd: null
+        usd_source: none
+      claude-sonnet-5-5:
+        input: 14
+        cache_write: 104556
+        cache_read: 554162
+        output: 11534
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 45
+      other:
+        usd: null
+        turns: 33
+      paperwork:
+        usd: null
+        turns: 15
+    steps:
+      (outside run):
+        usd: null
+        turns: 4
+        input: 8
+        cache_write: 105836
+        cache_read: 399537
+        output: 843
+      debug:
+        usd: null
+        turns: 31
+        input: 62
+        cache_write: 70462
+        cache_read: 5300203
+        output: 38712
+      review:
+        usd: null
+        turns: 26
+        input: 54
+        cache_write: 128073
+        cache_read: 4555381
+        output: 28105
+      deliver:
+        usd: null
+        turns: 30
+        input: 60
+        cache_write: 34873
+        cache_read: 7224055
+        output: 14065
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 4
+          input: 8
+          cache_write: 105836
+          cache_read: 399537
+          output: 843
+        debug:
+          usd: null
+          turns: 31
+          input: 62
+          cache_write: 70462
+          cache_read: 5300203
+          output: 38712
+        review:
+          usd: null
+          turns: 19
+          input: 40
+          cache_write: 23517
+          cache_read: 4001219
+          output: 16571
+        deliver:
+          usd: null
+          turns: 30
+          input: 60
+          cache_write: 34873
+          cache_read: 7224055
+          output: 14065
+      subagent:
+        review:
+          usd: null
+          turns: 7
+          input: 14
+          cache_write: 104556
+          cache_read: 554162
+          output: 11534
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 1
+          input: 2
+          cache_write: 1036
+          cache_read: 196637
+          output: 368
+      step/review:
+        orchestrator:
+          usd: null
+          turns: 19
+          input: 40
+          cache_write: 23517
+          cache_read: 4001219
+          output: 16571
+        agent:
+          usd: null
+          turns: 7
+          input: 14
+          cache_write: 104556
+          cache_read: 554162
+          output: 11534
+      step/deliver:
+        orchestrator:
+          usd: null
+          turns: 30
+          input: 60
+          cache_write: 34873
+          cache_read: 7224055
+          output: 14065
+    briefs:
+      step/review: 3515
+      toolu_01B4rrHLKGStjdz7YigNi47k: 158
