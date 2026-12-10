@@ -755,7 +755,7 @@ def _migrate_groups(groups: Sequence[Group], emit: Callable[[str], None]) -> Non
 def _content_head(root: Path, ref: str, rels: Sequence[str]) -> str:
     """The newest first-parent commit of *ref* that changed one of *rels*, "" when none did.
     A commit whose only changes to them are pure renames from the old artifact root
-    (`paths.to_old_root`, R48) is skipped: renaming `docs/superpowers` to `docs/fr` changed
+    (`paths.to_old_root`, R48) is skipped: renaming the old root to `docs/fr` changed
     no feature, and taking it as every renamed feature's head reorders the amendments the
     quiet fold applies by head (rehearse-cutover). A rename that also edits a file counts."""
     olds = {r: old for r in rels if (old := paths.to_old_root(r)) is not None}

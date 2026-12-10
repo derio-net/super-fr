@@ -265,7 +265,7 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence) -> PlanSweep:
             if branch:
                 sweep.branches[name] = branch
             try:
-                plan = parse(plan_dir)
+                plan = parse(plan_dir, say_unnamed=False)  # reads ticks only, never settings
             except PlanSchemaError:
                 sweep.in_progress.append(name)
                 continue
