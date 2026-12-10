@@ -40,12 +40,6 @@ journal:
   body: Raised by the phase 8 reviewer.
   review_scope: in
   phase: 8
-- kind: finding
-  id: p8-r7
-  title: validate in a fresh quiet clone printed a misleading no-product-checkout notice per plan
-  body: Raised by the phase 8 reviewer.
-  review_scope: out
-  phase: 8
 - kind: review
   id: review-p8
   phase: 8
