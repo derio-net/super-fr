@@ -390,3 +390,32 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_ci_lane_reused.py#test_reuses_a_green_run_of_the_same_head_sha_and_merge_tree
     why: the test moved here with the bookkeeping lane's removal
+  - row: ci-off-main
+    op: set-status
+    base: 0
+    status: ci
+    notes: 'R25-R27 unit-proven: config from fr-config, five lanes, release migrates
+      nothing, in-memory cross-feature reads'
+    why: 'R25-R27 unit-proven: config from fr-config, five lanes, release migrates nothing,
+      in-memory cross-feature reads'
+  - row: ci-off-main
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_ci_lane.py#test_request_label_is_read_from_fr_config_when_the_switch_there_says_quiet
+    why: 'R25-R27 unit-proven: config from fr-config, five lanes, release migrates nothing,
+      in-memory cross-feature reads'
+  - row: ci-off-main
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_release_script.py#test_a_staged_path_below_an_artifact_tree_refuses
+    why: 'R25-R27 unit-proven: config from fr-config, five lanes, release migrates nothing,
+      in-memory cross-feature reads'
+  - row: ci-off-main
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_artifact_view.py#test_every_returns_an_older_features_file_migrated_and_leaves_the_ref_alone
+    why: 'R25-R27 unit-proven: config from fr-config, five lanes, release migrates nothing,
+      in-memory cross-feature reads'
