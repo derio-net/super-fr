@@ -47,3 +47,21 @@ def add_cmd(
         else ""
     )
     typer.echo(f"{verb} {done.where}{tail}")
+    if done.pushed and branch is not None and ":" in branch:
+        typer.echo("a fork's PR: re-run its failed `change-fragment` job by hand", err=True)
+    elif done.pushed:
+        _rerun_gate(branch)
+
+
+def _rerun_gate(branch: str | None) -> None:
+    """p5-r9: pushing `fr` alone starts no run on the PR; re-run its failed fragment gate."""
+    from fr import ci_request
+    from fr.placement.quiet import head_branch
+
+    root = resolve_repo_root()
+    head = branch if branch is not None else head_branch(root)
+    if head is None:
+        return
+    line = ci_request.rerun_failed_gate(root, head)
+    if line is not None:
+        typer.echo(line, err=line.startswith("warning"))

@@ -273,3 +273,75 @@ def test_migrate_branch_refuses_a_symlinked_feature_root(tmp_path: Path) -> None
         drift.migrate_branch(ws, emit=lambda _: None)
     assert sorted(p.name for p in outside.iterdir()) == ["keep.txt"]
     assert (outside / "keep.txt").read_text() == "keep\n"
+
+
+# p5-r9: under quiet the add pushes `fr` alone, which starts no run on the PR: fr re-runs the
+# head's failed `change-fragment` job, best effort.
+
+
+class _Forge:
+    def __init__(self, checks: list[dict[str, object]], fail: Exception | None = None) -> None:
+        self.checks = checks
+        self.fail = fail
+        self.reran: list[int] = []
+
+    def open_pr_in_repo(self, repo: str, branch: str) -> dict[str, object] | None:
+        if self.fail is not None:
+            raise self.fail
+        return {"number": 7} if branch == "feat/a" else None
+
+    def pr_view(self, repo: str, pr: int) -> dict[str, object]:
+        return {"head_oid": "a" * 40}
+
+    def commit_checks(self, repo: str, sha: str) -> list[dict[str, object]]:
+        return self.checks
+
+    def rerun_failed_jobs(self, repo: str, run_id: int) -> None:
+        self.reran.append(run_id)
+
+
+def _check(name: str, conclusion: str, run: int) -> dict[str, object]:
+    path = ".github/workflows/ci.yml@refs/pull/7"
+    return {"name": name, "status": "completed", "conclusion": conclusion, "run_id": run,
+            "run_event": "pull_request", "run_path": path}  # fmt: skip
+
+
+def test_the_failed_change_fragment_job_of_the_heads_pr_is_re_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr import ci_request
+
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda _root: "org/demo")
+    forge = _Forge([_check("change-fragment", "failure", 11), _check("lint", "failure", 12),
+                    _check("change-fragment", "success", 13)])  # fmt: skip
+    line = ci_request.rerun_failed_gate(tmp_path, "feat/a", client=forge)
+    assert forge.reran == [11]
+    assert line is not None and "PR #7" in line and "11" in line
+    assert ci_request.rerun_failed_gate(tmp_path, "feat/none", client=forge) is None
+
+
+def test_a_forge_refusal_is_a_line_never_a_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr import ci_request
+    from fr.ghclient import UnsupportedForgeOperation
+
+    monkeypatch.setattr("fr._hosts.origin_slug", lambda _root: "org/demo")
+    forge = _Forge([], fail=UnsupportedForgeOperation("rerun", "tea"))
+    line = ci_request.rerun_failed_gate(tmp_path, "feat/a", client=forge)
+    assert line is not None and "gh run rerun" in line
+
+
+def test_add_under_quiet_asks_for_the_re_run_and_still_succeeds(
+    quiet_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[str] = []
+
+    def rerun(_root: Path, branch: str, **_kw: object) -> str:
+        asked.append(branch)
+        return "warning: could not re-run it"
+
+    monkeypatch.setattr("fr.ci_request.rerun_failed_gate", rerun)
+    res = _add(quiet_repo, monkeypatch, "--bump", "patch", "--summary", "x")
+    assert res.exit_code == 0, res.output
+    assert asked == ["feat/a"] and "could not re-run it" in res.output
