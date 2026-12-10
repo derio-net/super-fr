@@ -362,7 +362,8 @@ PROPOSAL_REFSPEC: Final = (
     "+refs/heads/fr-config-proposal/*:refs/remotes/origin/fr-config-proposal/*"
 )
 """The proposal branches fr pushes for the configuration app to copy (R21): the workflow
-deletes each once it has opened the pull request, so a reader sees only the pending ones."""
+deletes each once it has opened the pull request; the change fetch takes it with `--prune`,
+so a deleted proposal's tracking ref leaves the clone and a reader sees only the pending ones."""
 
 
 @dataclass(frozen=True)
@@ -452,7 +453,10 @@ def sync_plan(root: Path) -> SyncPlan:
     root = Path(root)
     net = _default_network(root)
     _fetch_both(root, net, None)
-    fetched = net(["git", "fetch", "--quiet", "--no-tags", "--prune", "origin", CHANGE_REFSPEC])
+    fetched = net(
+        ["git", "fetch", "--quiet", "--no-tags", "--prune", "origin", CHANGE_REFSPEC,
+         PROPOSAL_REFSPEC]
+    )  # fmt: skip
     unlabelled = change_fetch_problem(fetched)
     _CACHE.clear()
     new, old = switch_texts(root)

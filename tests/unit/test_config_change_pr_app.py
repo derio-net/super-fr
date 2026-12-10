@@ -398,3 +398,18 @@ def _plant_commit(tmp_path: Path, extra: dict[str, str]) -> str:
     git(other, "commit", "-q", "-m", "evil")
     git(other, "push", "-q", "origin", "HEAD:refs/heads/scratch-evil")
     return git(other, "rev-parse", "HEAD").strip()
+
+
+def test_the_change_fetch_prunes_a_deleted_proposal_branch(repo: Path, tmp_path: Path) -> None:
+    """Review p6-r9: the workflow deletes each proposal once it has opened the pull request;
+    the change fetch takes `PROPOSAL_REFSPEC` with `--prune`, so its tracking ref leaves the
+    clone, and a pending proposal's stays."""
+    origin = _origin(tmp_path)
+    tip = git(origin, "rev-parse", "fr-config").strip()
+    git(origin, "update-ref", "refs/heads/fr-config-proposal/settings-0123456789", tip)
+    gone = "refs/remotes/origin/fr-config-proposal/settings-9876543210"
+    git(repo, "update-ref", gone, tip)
+    quiet.sync_plan(repo)
+    refs = git(repo, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/").split()
+    assert gone not in refs
+    assert "refs/remotes/origin/fr-config-proposal/settings-0123456789" in refs
