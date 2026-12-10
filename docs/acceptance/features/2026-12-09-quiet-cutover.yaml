@@ -354,3 +354,9 @@ amendments:
     why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
       script (environment, key, ruleset) against fakes; the live proof (an app opens
       a real configuration PR) is Test Plan step 3
+  - row: ci-bookkeeping-lane
+    op: retire
+    base: 2
+    notes: 'retired: the lane no longer exists'
+    why: the bookkeeping lane, the artifact-tests job and the reads_records audit are
+      removed (spec 2026-12-09-quiet-cutover R26)
