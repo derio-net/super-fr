@@ -640,7 +640,9 @@ def rerun_failed_gate(
         )
         for run in runs:
             client.rerun_failed_jobs(repo, run)
-    except (*_FORGE_FAILURES, UnsupportedForgeOperation, CiEvidenceRefused) as e:
+    except _FORGE_FAILURES as e:
+        return f"warning: fr could not re-run `{job}` ({e}); {manual}"
+    except (UnsupportedForgeOperation, CiEvidenceRefused) as e:
         return f"warning: fr could not re-run `{job}` ({e}); {manual}"
     if not runs:
         return None
