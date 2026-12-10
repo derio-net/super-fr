@@ -30,11 +30,12 @@ def move_cmd(
     run: str | None = typer.Option(
         None, "--run", help="Move one stealth run (from its workspace) instead of the repo."
     ),
-    keep_config_from_branch: bool = typer.Option(
-        False,
+    keep_config_from_branch: str | None = typer.Option(
+        None,
         "--keep-config-from-branch",
+        metavar="SHA",
         help="With --to quiet: keep the files an existing fr-config holds beyond the "
-        "product's. Review them first: protecting fr-config makes them trusted.",
+        "product's, as reviewed at this fr-config tip. Protecting fr-config makes them trusted.",
     ),
 ) -> None:
     """Copy, verify, switch, then remove: every step idempotent and resumable.

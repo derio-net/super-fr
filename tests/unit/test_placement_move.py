@@ -747,7 +747,7 @@ def test_an_existing_fr_config_with_other_bytes_pauses_the_move_on_one_change_pr
     assert quiet.read_switch(root) is None  # not switched while the change waits
 
 
-def _seed_foreign(root: Path) -> dict[str, str]:
+def _seed_foreign(root: Path, settings: str = PRODUCT_SETTINGS) -> dict[str, str]:
     """An existing `fr-config` holding files the product does not (l-security-r2)."""
     extra = {
         ".fr/workflows/fr-goal.yaml": "# planted\nname: fr-goal\n",
@@ -755,11 +755,26 @@ def _seed_foreign(root: Path) -> dict[str, str]:
     }
     quiet.create_config_branch(
         root,
-        {**CONFIG_FILES, ".fr/settings.yaml": PRODUCT_SETTINGS, **extra},
+        {**CONFIG_FILES, ".fr/settings.yaml": settings, **extra},
         "chore(fr): seed",
         executable={".fr/candidate-install"},
     )
     return extra
+
+
+def _config_tip(root: Path) -> str:
+    return git(_origin(root), "rev-parse", "fr-config").strip()
+
+
+def _push_to_config(root: Path, tmp_path: Path, rel: str, text: str) -> None:
+    """Someone pushes *rel* to the unprotected `fr-config`."""
+    clone = tmp_path / "pusher"
+    git(tmp_path, "clone", "-q", "-b", "fr-config", str(_origin(root)), str(clone))
+    (clone / rel).parent.mkdir(parents=True, exist_ok=True)
+    (clone / rel).write_text(text)
+    git(clone, "add", rel)
+    git(clone, "-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "-qm", "push")
+    git(clone, "push", "-q", "origin", "fr-config")
 
 
 def test_an_existing_fr_config_holding_files_the_product_lacks_refuses_the_move(
@@ -788,11 +803,58 @@ def test_keep_config_from_branch_carries_on_over_files_the_operator_reviewed(
     root = repo_with_artifacts(tmp_path)
     extra = _seed_foreign(root)
 
-    out = "\n".join(_run(root, "quiet", keep_config_from_branch=True))
+    out = "\n".join(_run(root, "quiet", keep_config_from_branch=_config_tip(root)))
 
     for rel in extra:
         assert out.count(rel) == 2  # named as kept at the start and again at the carry
     assert "paused" in out  # on the switch's change PR, as without extra files
+
+
+def test_keep_config_from_branch_names_the_reviewed_tip_or_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    _seed_foreign(root)
+    tip = _config_tip(root)
+
+    with pytest.raises(move.MoveError) as e:
+        _run(root, "quiet", keep_config_from_branch="c" * 40)
+
+    assert "c" * 40 in str(e.value) and tip in str(e.value)
+    assert not move.state_path(root).exists()
+
+
+def test_a_file_pushed_to_fr_config_after_the_review_refuses_the_resumed_move(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    _seed_foreign(root)
+    reviewed = _config_tip(root)
+    assert "paused" in "\n".join(_run(root, "quiet", keep_config_from_branch=reviewed))
+    _push_to_config(root, tmp_path, ".fr/workflows/later.yaml", "# later\n")
+
+    with pytest.raises(move.MoveError) as e:
+        _run(root, "quiet", keep_config_from_branch=reviewed)
+
+    msg = str(e.value)
+    assert ".fr/workflows/later.yaml" in msg
+    assert reviewed in msg and _config_tip(root) in msg
+    assert quiet.read_switch(root) is None
+
+
+def test_a_settings_file_on_fr_config_unlike_the_switch_is_foreign(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    _seed_foreign(root, settings=PRODUCT_SETTINGS.replace("widgets-state", "planted-state"))
+
+    with pytest.raises(move.MoveError) as e:
+        _run(root, "quiet")
+
+    assert ".fr/settings.yaml" in str(e.value)
 
 
 def test_the_cli_refuses_then_keeps_with_keep_config_from_branch(
@@ -809,7 +871,8 @@ def test_the_cli_refuses_then_keeps_with_keep_config_from_branch(
     assert all(rel in refused.output for rel in extra)
 
     kept = CliRunner().invoke(
-        app, ["placement", "move", "--to", "quiet", "--keep-config-from-branch"]
+        app,
+        ["placement", "move", "--to", "quiet", "--keep-config-from-branch", _config_tip(root)],
     )
     assert "kept on fr-config" in kept.output, kept.output
 

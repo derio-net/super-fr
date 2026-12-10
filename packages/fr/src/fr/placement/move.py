@@ -833,9 +833,9 @@ class Ctx:
     _epics: EpicGroup | None = field(default=None, repr=False)
     gate: RemoteWriteGate | None = field(default=None, repr=False)
     """The remote-write gate, built once per `move()` invocation (R3)."""
-    keep_config: bool = False
-    """`--keep-config-from-branch`: the operator reviewed the files an existing `fr-config`
-    holds beyond the product's, and the move keeps them (l-security-r2)."""
+    keep_config: str | None = None
+    """`--keep-config-from-branch <sha>`: the `fr-config` tip whose files beyond the
+    product's the operator reviewed; the move keeps exactly those (l-security-r2)."""
 
     def save(self) -> None:
         path = state_path(self.root)
@@ -1897,11 +1897,17 @@ def _product_settings(ctx: Ctx) -> str | None:
 KEEP_CONFIG_FLAG: Final = "--keep-config-from-branch"
 
 
-def _foreign_config(ctx: Ctx) -> list[str]:
-    """The files an existing `fr-config` holds that the product does not carry there
-    (l-security-r2), sorted; empty when the branch does not exist. The move compares only
-    the product's files, so these would stay on the branch unreviewed, and protecting the
-    branch afterwards would make them trusted configuration."""
+KEPT_CONFIG: Final = "config_kept"
+"""The state key holding the reviewed tip and the foreign files kept at it (l-security-r2)."""
+
+
+def _foreign_config(ctx: Ctx) -> tuple[str | None, dict[str, str]]:
+    """An existing `fr-config`'s tip and the files on it the move does not carry there,
+    path -> `<mode> <blob>` (l-security-r2); `(None, {})` when the branch does not exist.
+    The move compares only what it carries, so these would stay on the branch unreviewed,
+    and protecting the branch afterwards would make them trusted configuration. The
+    branch's `.fr/settings.yaml` counts as carried only when the move writes the switch
+    and the branch's copy says the same, its placement aside."""
     from fr.config.migrate import QuietWriter
     from fr.config.space import _commit
 
@@ -1909,27 +1915,52 @@ def _foreign_config(ctx: Ctx) -> list[str]:
     writer.fetch()
     tip = _commit(ctx.root, paths.SWITCH_REF) if writer.exists() else None
     if tip is None:
-        return []
-    carried = {*_config_files(ctx), SETTINGS_REL}
-    return sorted(set(_tree(ctx.root, tip)) - carried)
+        return None, {}
+    carried = set(_config_files(ctx))
+    product_settings = _product_settings(ctx)
+    if product_settings is not None:
+        branch = writer.tip(SETTINGS_REL)
+        if branch is not None and (_to_quiet(branch) or branch) == _carried_switch(
+            product_settings
+        ):
+            carried.add(SETTINGS_REL)
+    tree = _tree(ctx.root, tip)
+    return tip, {p: f"{mode} {blob}" for p, (mode, blob) in tree.items() if p not in carried}
 
 
 def _check_foreign_config(ctx: Ctx) -> None:
-    """Refuse, naming each file, while an existing `fr-config` holds files the product does
-    not, unless the operator passed `--keep-config-from-branch` after reviewing them; then
-    name them again as kept (l-security-r2)."""
-    foreign = _foreign_config(ctx)
+    """Refuse, naming each file, while an existing `fr-config` holds files the move does not
+    carry, unless the operator reviewed them: `--keep-config-from-branch <sha>` names the tip
+    reviewed, and the files at it are recorded. A later check (the carry step, a resumed
+    move) accepts only the same files with the same bytes; anything else refuses, naming
+    the reviewed tip and the current one (l-security-r2)."""
+    tip, foreign = _foreign_config(ctx)
     if not foreign:
         return
-    listed = "\n  ".join(foreign)
-    if not ctx.keep_config:
-        raise MoveError(
-            "fr placement move: refused: fr-config already exists and holds files the product "
-            "does not. The move would keep them unreviewed, and protecting fr-config would then "
-            "trust them. Review each one on origin/fr-config, then delete it there or re-run "
-            f"with {KEEP_CONFIG_FLAG} to keep it. Nothing was switched:\n  {listed}"
+    listed = "\n  ".join(sorted(foreign))
+    recorded = ctx.state.get(KEPT_CONFIG)
+    if isinstance(recorded, dict) and recorded.get("files") == foreign:
+        ctx.emit(
+            f"kept on fr-config, reviewed by the operator at {recorded.get('tip')}:\n  {listed}"
         )
-    ctx.emit(f"kept on fr-config, reviewed by the operator ({KEEP_CONFIG_FLAG}):\n  {listed}")
+        return
+    if ctx.keep_config != tip:
+        reviewed = ctx.keep_config or (recorded.get("tip") if isinstance(recorded, dict) else None)
+        if reviewed is None:
+            raise MoveError(
+                "fr placement move: refused: fr-config already exists and holds files the "
+                "product does not. The move would keep them unreviewed, and protecting "
+                "fr-config would then trust them. Review each one on origin/fr-config at "
+                f"{tip}, then delete it there or re-run with {KEEP_CONFIG_FLAG} {tip} to keep "
+                f"it. Nothing was switched:\n  {listed}"
+            )
+        raise MoveError(
+            f"fr placement move: refused: you reviewed fr-config at {reviewed}, and it is now "
+            f"at {tip} with other files beyond the product's. Review them again, then re-run "
+            f"with {KEEP_CONFIG_FLAG} {tip}. Nothing was switched:\n  {listed}"
+        )
+    ctx.state[KEPT_CONFIG] = {"tip": tip, "files": foreign}
+    ctx.emit(f"kept on fr-config, reviewed by the operator at {tip}:\n  {listed}")
 
 
 def _carry_config(ctx: Ctx) -> None:
@@ -2304,13 +2335,14 @@ def move(
     emit: Callable[[str], None] = print,
     forge: OpenHeads | None = None,
     queue: QueueBusy | None = None,
-    keep_config_from_branch: bool = False,
+    keep_config_from_branch: str | None = None,
 ) -> str:
     """Move the repo (or, with *run*, one stealth run) to placement *to*. Returns `done`,
     `paused` (the copy into `repo` waits for its PR) or `noop`. A repo-wide move first
     refuses while work is in flight (`blockers`: *forge* and *queue* are its ports), and a
     move from `repo` to quiet while an existing `fr-config` holds files the product does not,
-    unless *keep_config_from_branch* (l-security-r2)."""
+    unless *keep_config_from_branch* names the `fr-config` tip the operator reviewed
+    (l-security-r2)."""
     from fr.placement import stealth
 
     root = Path(root)
