@@ -1931,28 +1931,44 @@ archived.
 
 The move is one way. Nothing moves a repository back from quiet to the repo
 placement. So the real cut-over follows a fixed order, and a scenario walks the
-same order on a small repository first. The order is:
+same order on a small repository first.
+
+Before the order starts, the artifacts must sit below `docs/fr/`. The default
+branch and each open branch take that rename first: run
+`fr migrate artifacts --yes`, and on an open branch merge the default branch
+before you run it. Until then, fr refuses to read the old root and names that
+command. The order is:
 
 1. Cut a final release by hand, so that no change fragment is waiting.
-2. Wait until the queue is empty and no close-out is under way.
-3. Run `fr placement move --to quiet`. It copies the artifacts, checks them,
+2. Wait until the queue is empty and no close-out is under way. Close any open
+   archive or export pull request.
+3. Copy the triage inputs below `docs/triage/` to the scope's state branch:
+   `fr triage state import --from docs/triage --repo <owner>/<repo>`. It copies
+   them into the scope's state and pushes that state to its branch.
+4. Run `fr placement move --to quiet`. It copies the artifacts, checks them,
    and then creates `fr-config` with the switch and the configuration.
-4. Create the rule for `fr-config`. When the repository uses the app that opens
-   configuration changes, create it now. Its key is an environment secret named
-   `fr-config-app`, which only the default branch can read.
-5. Run `fr placement migrate-branch` in the workspace of each open branch that
-   carries artifacts.
-6. Land the removal pull request. It deletes only what the move carried.
-7. Adopt each later plan with `fr run adopt <plan slug>` in a new workspace.
+5. Run `scripts/setup-config-app.sh <owner>/<repo>`. It creates the rule for
+   `fr-config`, with or without the app that opens configuration changes. When
+   the repository uses the app, give it `--key <path>` as well: the script then
+   also creates the environment `fr-config-app`, which only the default branch
+   can read, and stores the app's key in it.
+6. Run `fr placement migrate-branch` in the workspace of each open branch that
+   carries artifacts, while the default branch still holds them.
+7. Land the removal pull request through the queue, as any other pull request.
+   It deletes only what the move carried. Each open branch then merges the
+   default branch.
+8. Adopt each later plan with `fr run adopt <plan slug>` in a new workspace.
 
 The scenario is `tests/scenarios/cutover-rehearsal.sh`. It builds a repository
-with live and archived features, two epics, two acceptance fragments (one with
-an amendment), an evidence file, a branch still in flight, and a local remote.
-It checks that `fr acceptance status` and `fr debt` read the same after the move
-from a fresh clone, that `fr validate artifacts` passes there, that the in-flight
-branch moves with `migrate-branch`, that `fr run adopt` leaves a run at
-`implement`, and that a whole batch lands and closes out with no housekeeping
-branch on the remote. Run it with
+with live and archived features, runs and usage files, two epics, two
+acceptance fragments (one with an amendment), an evidence file, a branch still
+in flight, and a local remote. It checks that the in-flight branch moves with
+`migrate-branch` before the removal lands, and still passes `fr push` after it
+merges the default branch. From a fresh clone, `fr acceptance status` and
+`fr debt` read the same as before the move, and `fr acceptance check` and
+`fr validate artifacts` pass. `fr run adopt` leaves a run at `implement`, and
+a run lands by merge and closes out with no housekeeping branch on the remote.
+Run it with
 `uv run pytest -m "" tests/integration/test_scenarios.py -k cutover_rehearsal`.
 
 Under stealth there is no second side to commit on, because fr never commits
