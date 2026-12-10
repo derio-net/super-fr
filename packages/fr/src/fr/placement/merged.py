@@ -523,9 +523,13 @@ def merged_features(
         return MergedView(None, (), tuple(r.name for r in roots), (why,) if why and roots else ())
     git = _Git(product_root)
     tip = git.commit(ref)
+    refs = _branch_refs(git)
+    key = _view_key(space, product_root, forge, ref, tip, refs, roots)
+    if key in _VIEWS:
+        return _VIEWS[key]
     listed = git.out("rev-list", "--first-parent", "--reverse", ref) if tip else None
     history = listed.split() if listed else []
-    line = _Line(git, ref, history, {sha: i for i, sha in enumerate(history)}, _branch_refs(git))
+    line = _Line(git, ref, history, {sha: i for i, sha in enumerate(history)}, refs)
     default_branch = ref.removeprefix("refs/remotes/").split("/", 1)[-1]
     from fr.placement.quiet import owner_of
 
@@ -540,7 +544,57 @@ def merged_features(
         else:
             merged.append(feature)
     merged.sort(key=lambda f: (f.position, f.feature))
-    return MergedView(ref, tuple(merged), tuple(unmerged), tuple(judge.notices), judge.forge_state)
+    view = MergedView(ref, tuple(merged), tuple(unmerged), tuple(judge.notices), judge.forge_state)
+    if len(_VIEWS) >= _VIEWS_KEPT:
+        _VIEWS.pop(next(iter(_VIEWS)))
+    _VIEWS[key] = view
+    return view
+
+
+_VIEWS: dict[tuple[object, ...], MergedView] = {}
+"""`merged_features`' answers in this process. One `fr debt` asked twice (the acceptance
+fold and the plan sweep), each judging every feature root again: after the move, ~600 of
+them (rehearse-cutover). The key holds everything the answer reads, so a write between
+two calls (a `merged:` record appended, a branch pushed, the default ref moved) is a
+miss, never a stale answer."""
+_VIEWS_KEPT: Final = 8
+
+
+def _view_key(
+    space: paths.ArtifactSpace,
+    product_root: Path,
+    forge: MergedPrs | None,
+    ref: str,
+    tip: str | None,
+    refs: Mapping[str, str],
+    roots: list[Path],
+) -> tuple[object, ...]:
+    """What `merged_features` reads: the default ref's tip, every branch ref, the forge it
+    may ask (by repository), and each root's bookkeeping files by size and change time
+    (`stat` only, no git: the cost this cache saves)."""
+
+    def stamp(p: Path) -> tuple[int, int] | None:
+        try:
+            st = p.stat()
+        except OSError:
+            return None
+        return (st.st_size, st.st_mtime_ns)
+
+    files = (MERGED_FILE, paths.FEATURE_HEADS, paths.FEATURE_BASE, paths.FEATURE_OWNER)
+    bookkeeping = tuple(
+        (r.name, tuple(stamp(r / f) for f in files), stamp(paths.below(r, "run"))) for r in roots
+    )
+    asks = None if forge is None else (type(forge).__qualname__, getattr(forge, "_repo", id(forge)))
+    return (
+        str(space.root),
+        space.placement,
+        str(Path(product_root).resolve()),
+        asks,
+        ref,
+        tip,
+        tuple(sorted(refs.items())),
+        bookkeeping,
+    )
 
 
 # --- the fr commit a merged feature's fragments are frozen at (review p5-r5) --------

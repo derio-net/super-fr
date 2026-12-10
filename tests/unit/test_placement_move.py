@@ -1085,3 +1085,38 @@ def test_moved_features_are_judged_from_the_first_parent_line_without_git_ancest
     monkeypatch.setattr(merged._Line, "commit", lambda self, rev: self.git.commit(rev))
     slow = merged.merged_features(space, root)
     assert view_key(fast) == view_key(slow)
+
+
+def test_one_command_judges_the_moved_features_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`fr debt` asks for the merged view twice (the acceptance fold, the plan sweep);
+    the second ask is answered from the first, and a `merged:` record written between
+    two asks is read, never a stale answer (rehearse-cutover)."""
+    from fr.placement import merged
+
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    _run(root, "quiet")
+    space = paths.space_for(root)
+    merged._VIEWS.clear()
+    first = merged.merged_features(space, root)
+
+    judged: list[str] = []
+    real = merged._Judge.__call__
+
+    def counted(self: merged._Judge, froot: Path, branch: str | None) -> Any:
+        judged.append(froot.name)
+        return real(self, froot, branch)
+
+    monkeypatch.setattr(merged._Judge, "__call__", counted)
+    assert merged.merged_features(space, root) is first
+    assert not judged
+
+    beta = first.get(f"moved__{SPEC_B}")
+    assert beta is not None and not beta.cached
+    merged.append_record(beta.root, beta.sha, beta.heads)  # fr archive --branch's record
+    again = merged.merged_features(space, root)
+    assert judged and again is not first
+    after = again.get(f"moved__{SPEC_B}")
+    assert after is not None and after.cached
