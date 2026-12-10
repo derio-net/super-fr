@@ -10,3 +10,8 @@ Running the rehearse-cutover op (a mirror of origin, a clone, fr 9.2.0rc2: fr pl
 ### root-cause · root-cause · the move dates a feature by its newest touching commit, and the root rename (#1970) touched almost every feature
 
 _repo_groups takes a feature's head as git log --first-parent -1 <ref> -- <its files>. #1970 renamed docs/superpowers to docs/fr: 2605 of its 2623 changes under the two roots are R100 (no content change). So moved/2026-11-12-review-lenses got head af00dd22a (position 1226) while moved/2026-11-19-non-default-review-target, whose files are only a fragment outside the root, kept 419b065c1 (1047). The quiet fold orders amendments by that position, so review-lenses' base-0 reword applies after non-default-review-target's base-1..3 amendments, and the row is contested. A pure rename from the old root changes no feature's content and must not count as its head.
+
+<!-- fr:journal kind=repro scope=debug id=repro-2 created=2026-12-10T20:26:02+00:00 -->
+### repro-2 · repro · with the head fix the move passes; the next rehearsal step refuses: the product's .fr/ files read as stale
+
+After fr placement move --to quiet switched, fr acceptance status on the clone's main refuses 'artifacts ... must be migrated': five quiet-config files (.fr/ci.yaml, docs.yaml, lenses.yaml, triage.yaml, candidate-install) are stamp 1 in the product. The move already copied each to fr-config with the same bytes; the product copies leave only with the removal PR (op land-removal). The real move-to-quiet op runs the same compare on the base clone's main, so it would refuse there too.
