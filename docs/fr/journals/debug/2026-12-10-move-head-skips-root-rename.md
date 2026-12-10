@@ -25,3 +25,8 @@ quiet_owns (fr/config/migrate.py) owned every R11 file below the product's .fr/,
 ### root-cause-3 · root-cause · the move copied archived artifacts at their old versions into frozen roots
 
 Under repo nothing migrates or validates docs/fr/implemented/. The move writes each archived artifact at its live path in a feature root that is frozen from then on: 109 of 189 run cursors and ~460 journals were behind; hops that write a companion (run 6->7, the usage file) cannot run in memory, so ~27 cursors were skipped on every read, and 3 journals failed fr validate artifacts. Operator decision 2026-12-10: the move migrates every artifact as it copies it (_migrate_groups: one temporary tree, the disk runner once; one it cannot migrate is copied as it is and named).
+
+<!-- fr:journal kind=root-cause scope=debug id=root-cause-4 created=2026-12-10T21:53:26+00:00 -->
+### root-cause-4 · root-cause · a moved feature never archived read as archived, and 54 archived specs had a Test Plan heading fr refuses
+
+Under quiet a merged: record is what archived means (R25) and the move wrote one for every feature, so 15 merged-but-unarchived plans dropped out of fr debt; the record now carries moved: true for such a feature, which orders it without archiving it. Separately the view stamped a run's .shape.md as a cursor (YAML parse, skipped on every read), and 54 archived specs carried numbered or suffixed Test Plan headings, unread under repo, refused once moved: each is now '## Test Plan' (operator decision).
