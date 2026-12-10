@@ -70,3 +70,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1980.
 ### 3c56259ba2cb · decision · Fold the main-red installer test fix into this PR
 
 CI on #1979 and on main (since 207744f02) fails test_install_opencode_agents::...no_temp_file_survives_any[success] with a leftover node-compile-cache. Asked the operator: separate PR, fold in, or relax settle-ci. The operator chose to fold a separate commit into #1979.
+
+<!-- fr:journal kind=root-cause scope=debug id=d4932ade0203 created=2026-12-10T20:29:03+00:00 -->
+### d4932ade0203 · root-cause · The install temp-file test reached the CI runner's real npm
+
+The sandbox PATH keeps /usr/local/bin; with no devcontainer stub, install.sh step 11 runs npm install -g on the runner, whose newer npm leaves Node's node-compile-cache in TMPDIR. Reproduced locally with an npm stub that does the same.
