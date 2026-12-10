@@ -140,3 +140,8 @@ R45 asked the rehearsal to prove that a reverse move restores the artifact trees
 ### d-fragment-trust · decision · Accept the fragment trust limit on the unprotected fr branch; file a follow-up
 
 Finding p5-sec-7: under quiet, change fragments live on the unprotected fr branch, so a person with push access can edit another PR's fragment (bump or release-note summary) after its review. Mitigations in place: fork PRs cannot write fr, the PR body shows bump and summary, the release reads the fragment as of the PR's merge, summaries are rendered inert. Product code is never affected. The operator chose 'Accept, file follow-up (Recommended)': R55 records it as a known limit, p5-sec-7 closes out of scope with a tracked follow-up issue for a stronger binding (e.g. a blob id bound at deliver, or a protected fr).
+
+<!-- fr:journal kind=decision scope=spec id=d-config-app-env-secret created=2026-12-10T07:29:42+00:00 decided_by=operator -->
+### d-config-app-env-secret · decision · The configuration app's key is an environment secret limited to the default branch
+
+Finding p6-r4: as an org secret, the app key is readable by any workflow on any branch of an included repo, so one writer could mint the app token and open or approve PRs, defeating the two-person rule whatever setup refuses. The operator chose 'Environment secret (Recommended)': R23 amended so the key lives in each repo's environment fr-config-app, branch policy default branch only, no admin bypass, named by fr-config-change.yml; setup-config-app.sh creates the environment, its policy and the secret, as setup-release-app.sh does for release.
