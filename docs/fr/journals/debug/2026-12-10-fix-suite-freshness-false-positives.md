@@ -65,3 +65,8 @@ True and narrow: a directory a code path was deleted from counts by its mtime ev
 ### d-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1980] · resolves d-r5: A branch-committed deletion before the suite still counts its parent dir mtime, so cache churn there still gives the original false positive
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1980.
+
+<!-- fr:journal kind=decision scope=debug id=3c56259ba2cb created=2026-12-10T20:29:01+00:00 decided_by=operator -->
+### 3c56259ba2cb · decision · Fold the main-red installer test fix into this PR
+
+CI on #1979 and on main (since 207744f02) fails test_install_opencode_agents::...no_temp_file_survives_any[success] with a leftover node-compile-cache. Asked the operator: separate PR, fold in, or relax settle-ci. The operator chose to fold a separate commit into #1979.
