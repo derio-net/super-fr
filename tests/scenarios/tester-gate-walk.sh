@@ -30,9 +30,9 @@ ORIGIN="$work/derio-net/fixture.git"
 git init -q --bare "$ORIGIN" || fail "bare origin"
 git init -q . && git symbolic-ref HEAD refs/heads/main || fail "git init"
 git remote add origin "file://localhost$ORIGIN"
-mkdir -p .devcontainer .fr docs/superpowers/specs
-cat > .devcontainer/fr-profiles.yaml <<'YAML'
-schema_version: 2
+mkdir -p .fr docs/superpowers/specs
+cat > .fr/profiles.yaml <<'YAML'
+schema_version: 3
 profiles:
   ops: {purpose: operate, secrets: [], ops: true}
 default: ops

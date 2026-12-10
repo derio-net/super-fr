@@ -280,12 +280,15 @@ def _with_trailer(message: str, kind: FrCommitKind) -> str:
     return f"{body}\n\n{FR_COMMIT_TRAILER}: {kind}\n"
 
 
-def fr_message(repo_root: Path, message: str) -> str:
+def fr_message(repo_root: Path, message: str, *, of_run: bool = True) -> str:
     """*message* with an fr-written subject re-rendered through the templates,
     and the `Fr-Commit` trailer added to its body.
 
     Only a first line `chore(fr): <summary>` is touched; the body is kept. Raises
     `SettingsError` when the policy cannot be read: the caller refuses the commit.
+    `of_run=False` is a commit no run owns (its issue is None), so no run cursor is
+    read: under quiet that read needs the `fr` worktree, which such a commit may be
+    creating.
     """
     first, sep, rest = message.partition("\n")
     m = FR_SUBJECT.match(first)
@@ -294,6 +297,7 @@ def fr_message(repo_root: Path, message: str) -> str:
     from fr.settings import load_settings
 
     settings = load_settings(repo_root).settings
-    subject = render_subject(settings, "chore", "fr", m.group(1), run_issue(repo_root))
+    issue = run_issue(repo_root) if of_run else None
+    subject = render_subject(settings, "chore", "fr", m.group(1), issue)
     kind: FrCommitKind = "migrate" if m.group(1).startswith("migrate ") else "bookkeeping"
     return _with_trailer(subject + sep + rest, kind)

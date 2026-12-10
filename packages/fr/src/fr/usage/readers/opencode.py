@@ -43,8 +43,8 @@ from fr.run.opencode_store import (
     dispatch_prompt,
     mapping,
     open_ro,
+    read_messages,
     store_version,
-    stored_message,
     tool_items,
 )
 from fr.usage.model import Cost, Message, Tokens, ToolCall, UsageRecord, unavailable
@@ -137,8 +137,7 @@ def _read(source: Path, session: str) -> UsageRecord:
     if version == "absent":
         return unavailable(session, HARNESS, "session not in the OpenCode database")
     with closing(open_ro(source)) as con:
-        rows = con.execute(TREE_MESSAGES, (session, session)).fetchall()
-    stored = [stored_message(row) for row in rows]
+        stored = read_messages(con, TREE_MESSAGES, (session, session))
     bad = [m.id for m in stored if m.unreadable]
     if bad:
         # p4-r2: a partial sum labelled `exact` hides what could not be read.

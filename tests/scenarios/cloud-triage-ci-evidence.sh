@@ -23,11 +23,11 @@ echo seed > seed.md && git add -A && git commit -qm seed || fail "seed commit"
 git remote add origin ../derio-net/super-fr.git
 git worktree add -q -b "$branch" "$world/ws" || fail "worktree"
 cd "$world/ws" || fail "cd ws"
-mkdir -p src .github/workflows .fr docs/superpowers/workflows
+mkdir -p src .github/workflows .fr/workflows
 echo "x = 1" > src/x.py
 echo "on: pull_request" > .github/workflows/ci.yml
 echo "gate_checks: [ci-ok]" > .fr/ci.yaml
-cat > docs/superpowers/workflows/ci-evidence.yaml <<'YAML'
+cat > .fr/workflows/ci-evidence.yaml <<'YAML'
 workflow: ci-evidence
 schema: 1
 unit: run
@@ -38,7 +38,7 @@ steps:
 YAML
 printf '{"toplevel": "%s", "branch": "%s", "mode": "worktree", "created_at": "2026-10-08T00:00:00+00:00"}\n' \
   "$PWD" "$branch" > .fr-isolation
-git add -A src .github .fr docs && git commit -qm code || fail "code commit"
+git add -A src .github .fr && git commit -qm code || fail "code commit"
 
 run_fr out run start ci-evidence --branch "$branch" --run-id r1
 require_exit 0 "$out"
