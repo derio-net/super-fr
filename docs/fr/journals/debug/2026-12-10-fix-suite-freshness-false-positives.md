@@ -27,3 +27,6 @@ code_tree.py: _dirs_holding_ignored, ctime for entries of such dirs, _deleted_co
 
 <!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-10T20:04:28+00:00 state=open review_scope=in -->
 ### d-r4 · finding [open] (reviewer: in scope) · Tests rely on a 10 ms real-clock margin and omit a nested-untracked-dir case; ctime-only bumps are an untested false-positive source
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-10T20:04:31+00:00 state=open review_scope=out -->
+### d-r5 · finding [open] (reviewer: out of scope) · A branch-committed deletion before the suite still counts its parent dir mtime, so cache churn there still gives the original false positive
