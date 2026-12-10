@@ -37,8 +37,8 @@ refuse_grep 'FR_OPENCODE_DB' "$flat" "a 1.x session is not a wrong-database hint
 echo seed > seed.md && git add -A && git commit -qm seed || fail "seed commit"
 git worktree add -q -b "$branch" "$world/ws" || fail "worktree"
 cd "$world/ws" || fail "cd ws"
-mkdir -p ${OLD_ART}/workflows
-cat > ${OLD_ART}/workflows/gated.yaml <<'YAML'
+mkdir -p .fr/workflows
+cat > .fr/workflows/gated.yaml <<'YAML'
 workflow: gated
 schema: 1
 unit: run
@@ -50,7 +50,7 @@ steps:
 YAML
 printf '{"toplevel": "%s", "branch": "%s", "mode": "worktree", "created_at": "2026-10-20T00:00:00+00:00"}\n' \
   "$PWD" "$branch" > .fr-isolation
-git add -A docs && git commit -qm shape || fail "shape commit"
+git add -A .fr && git commit -qm shape || fail "shape commit"
 
 run_fr out run start gated --branch "$branch" --run-id r1
 require_exit 0 "$out"

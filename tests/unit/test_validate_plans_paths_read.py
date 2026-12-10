@@ -169,13 +169,13 @@ def test_under_quiet_the_validator_creates_no_fr_branch_or_worktree(
     import sys
 
     from tests.unit.settings_repo import git, make_repo
-    from tests.unit.test_placement_quiet import QUIET, push_fr_branch
+    from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     root = make_repo(tmp_path)
-    push_fr_branch(root, QUIET)
+    push_quiet_switch(root, QUIET)
     git(root, "checkout", "-q", "-b", "feat/q")
     fr_bin = Path(sys.executable).parent / "fr"
     assert fr_bin.is_file()
@@ -184,6 +184,9 @@ def test_under_quiet_the_validator_creates_no_fr_branch_or_worktree(
         "HOME": str(home),
         "FR_SKIP_IDENTITY": "1",
         "FR_SKIP_MIGRATION": "1",
+        # The built-from-scratch env must still carry the side of S1's gate the session
+        # tests (`--fr-ended`), or the child fr runs the open side until the release bumps it.
+        **{k: v for k, v in os.environ.items() if k == "FR_OLD_PATHS"},
     }
     res = subprocess.run(
         ["bash", str(SCRIPT)], cwd=root, env=env, capture_output=True, text=True, check=False

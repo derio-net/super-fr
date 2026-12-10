@@ -12,12 +12,12 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 scenario_require_fresh_repo
 git symbolic-ref HEAD refs/heads/main || fail "name the default branch main"
-mkdir -p .devcontainer tests docs/acceptance/features
-cat > .devcontainer/fr-profiles.yaml <<'YAML'
+mkdir -p .fr tests docs/acceptance/features
+cat > .fr/profiles.yaml <<'YAML'
+schema_version: 3
 profiles:
   dev:
     purpose: scenario
-schema_version: 2
 ci: {type: none}
 YAML
 cat > tests/test_x.py <<'PY'
@@ -121,8 +121,8 @@ require_exit 0 "$out"
 expect_grep 'bare.*local, unstamped' "$out" "check reports the unstamped row"
 
 # R3: once the repo declares CI, local is refused.
-sed 's/ci: {type: none}/ci: {type: github-actions}/' .devcontainer/fr-profiles.yaml > profiles.tmp \
-  && mv profiles.tmp .devcontainer/fr-profiles.yaml || fail "declare CI"
+sed 's/ci: {type: none}/ci: {type: github-actions}/' .fr/profiles.yaml > profiles.tmp \
+  && mv profiles.tmp .fr/profiles.yaml || fail "declare CI"
 git add -A && git commit -qm "ci" || fail "commit the CI declaration"
 run_fr out acceptance set-status --id later --status local \
   --level unit=widget:tests/test_x.py#test_y --notes "tests/test_x.py::test_y verifies it"

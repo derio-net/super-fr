@@ -7,7 +7,7 @@
 #
 # Credential free: checks are `test -f` on files OUTSIDE the repo ($MARKS; a probe that
 # names a file inside the repo is hashed into the trust, so creating it would untrust).
-# The ops profile is a fixture fr-profiles.yaml with `ops: true`, plus FR_PROFILE and
+# The ops profile is a fixture .fr/profiles.yaml with `ops: true`, plus FR_PROFILE and
 # KUBERNETES_SERVICE_HOST as container evidence. `fr ops trust` needs a terminal and is
 # refused here by design, so the grant is written by fr's own trust-writing function
 # (fr.ops.trust.grant_trust) into a pre-seeded FR_OPS_TRUST_DIR.
@@ -21,8 +21,9 @@ export FR_PROFILE=ops KUBERNETES_SERVICE_HOST=10.0.0.1
 py="$(candidate_python)"
 
 git init -q -b main . || fail "git init"
-mkdir -p .devcontainer .fr ${ART}/plans/p ${ART}/plans/cyc ${ART}/plans/idp ${ART}/plans/idapply ${ART}/plans/mut ${ART}/plans/nochk
-cat > .devcontainer/fr-profiles.yaml <<'YAML'
+mkdir -p .fr ${ART}/plans/p ${ART}/plans/cyc ${ART}/plans/idp ${ART}/plans/idapply ${ART}/plans/mut ${ART}/plans/nochk
+cat > .fr/profiles.yaml <<'YAML'
+schema_version: 3
 profiles:
   ops: {purpose: operate, secrets: [], ops: true}
 default: ops

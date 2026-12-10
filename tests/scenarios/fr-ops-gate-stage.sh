@@ -9,7 +9,7 @@
 # terminal and the interactivity check, and runs `fr ops gate` in process. Every other
 # fr the stage starts is the real candidate: `fr isolation up/exec` in host-worktree mode
 # (no docker), and `fr ops status/apply` inside that workspace as real processes. The ops
-# profile is a fixture fr-profiles.yaml (`ops: true`) plus FR_PROFILE and
+# profile is a fixture .fr/profiles.yaml (`ops: true`) plus FR_PROFILE and
 # KUBERNETES_SERVICE_HOST as container evidence. `origin` is a local bare repo reached
 # by a `file://localhost/...` URL, so fr can name its slug as on a real clone; the fake
 # merge moves the bare repo's main.
@@ -27,9 +27,9 @@ ORIGIN="$work/derio-net/fixture.git"
 git init -q --bare "$ORIGIN" || fail "bare origin"
 git init -q . && git symbolic-ref HEAD refs/heads/main || fail "git init"
 git remote add origin "file://localhost$ORIGIN"
-mkdir -p .devcontainer .fr ${ART}/specs
-cat > .devcontainer/fr-profiles.yaml <<'YAML'
-schema_version: 2
+mkdir -p .fr ${ART}/specs
+cat > .fr/profiles.yaml <<'YAML'
+schema_version: 3
 profiles:
   ops: {purpose: operate, secrets: [], ops: true}
 default: ops

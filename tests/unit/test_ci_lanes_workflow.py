@@ -290,6 +290,24 @@ def test_pyproject_has_no_reads_records_marker() -> None:
     assert "reads_records" not in pyproject
 
 
+def test_every_ci_test_run_tests_the_side_of_s1s_gate_the_release_ships() -> None:
+    """Every release from main is fr 9.2 or later, past S1's transition gate, but fr in a
+    PR checkout is still 9.1: tests that ran green on every PR turned the release red at
+    9.2.0-rc.1 for a day and a half. So every CI pytest that runs tests through this repo's
+    conftest passes `--fr-ended` (tests/conftest.py `_s1_transition_side`), which runs them
+    as fr 9.2 does. Collection runs no test, and a `--noconftest` run has no such option.
+    The flag is redundant, never wrong, once fr itself is 9.2 (gh#1796 then removes it)."""
+    missing = []
+    for name, job in JOBS.items():
+        for step in job.get("steps", []):
+            run = " ".join(str(step.get("run", "")).split())
+            if "pytest" not in run or "--collect-only" in run or "--noconftest" in run:
+                continue
+            if "--fr-ended" not in run:
+                missing.append(f"{name}: {run[:90]}")
+    assert missing == []
+
+
 # R22 ended with the job that passed it: no job passes a per-test limit.
 def test_no_job_passes_a_per_test_timeout() -> None:
     assert not [

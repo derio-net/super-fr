@@ -250,8 +250,14 @@ jobs:
       # below holds the --cov-fail-under=75 gate that addopts holds locally.
       # --clean-durations makes shard-durations.json hold exactly the tests
       # this shard ran; `split-check` compares those files to `collect`.
+      # --fr-ended: every release from main is fr 9.2+, past S1's transition gate,
+      # while a PR checkout's fr is 9.1, so CI runs the tests as the release will
+      # (tests/conftest.py `_s1_transition_side`); green PRs once left the release red
+      # at 9.2.0-rc.1. Every test-running pytest below passes it too
+      # (test_ci_lanes_workflow.py pins that); redundant once fr is 9.2 (gh#1796).
       - run: >-
           uv run pytest -o addopts="--strict-markers" --cov --cov-report=
+          --fr-ended
           -n auto --splits 7 --group $SHARD
           --splitting-algorithm least_duration
           --durations-path shard-durations.json --store-durations --clean-durations
@@ -356,7 +362,7 @@ jobs:
       - name: The tests this change reaches
         env:
           BASE_REF: ${{ github.base_ref }}
-        run: uv run pytest --fr-scope "origin/$BASE_REF" -q --no-cov -n auto
+        run: uv run pytest --fr-scope "origin/$BASE_REF" --fr-ended -q --no-cov -n auto
 
   # Runs in every lane but deferred and reused, the landed one included: on main it is the
   # strict check (ci-economy R5), which an fr-queue/** run does not make. A reused run tests
@@ -434,7 +440,7 @@ jobs:
       - name: Live delivery probe (real opencode binary)
         env:
           FR_REQUIRE_OPENCODE: "1"
-        run: uv run pytest --no-cov -q tests/integration/test_opencode_plugin_live.py
+        run: uv run pytest --no-cov -q --fr-ended tests/integration/test_opencode_plugin_live.py
 
   version-sync:
     needs: classify

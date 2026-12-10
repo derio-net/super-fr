@@ -26,9 +26,9 @@ lens_base() {
   git symbolic-ref HEAD refs/heads/main || fail "HEAD to main"
   git init -q --bare -b main "$world/origin.git" || fail "bare origin"
   git remote add origin "$world/origin.git"
-  mkdir -p ${ART}/specs ${OLD_ART}/workflows
+  mkdir -p ${ART}/specs .fr/workflows
   printf '# Walk\n\n## Requirements\n\nR1. Walk.\n' > "$LENS_SPEC"
-  cat > ${OLD_ART}/workflows/lens-walk.yaml <<'YAML'
+  cat > .fr/workflows/lens-walk.yaml <<'YAML'
 workflow: lens-walk
 schema: 1
 unit: run
@@ -76,7 +76,7 @@ lens_review_world() {
 lens_review_repo() {
   lens_base "$@"
   local repo; repo="$(cd "$here/../.." && pwd)"
-  cat > ${OLD_ART}/workflows/lens-rev.yaml <<'YAML'
+  cat > .fr/workflows/lens-rev.yaml <<'YAML'
 workflow: lens-rev
 schema: 1
 unit: run
@@ -100,7 +100,7 @@ YAML
   sed -i.bak "s/2026-05-09-fixture-minimal/$LENS_PLAN/" "$LENS_PLAN_REL/_meta.yaml" \
     && rm -f "$LENS_PLAN_REL/_meta.yaml.bak"
   mkdir -p src/auth && printf 'a = 1\n' > src/app.py && printf 't = 1\n' > src/auth/token.py
-  git add -A docs src && git_ci commit -qm feature || fail "feature commit"
+  git add -A docs .fr src && git_ci commit -qm feature || fail "feature commit"
 }
 
 # lens_opened: when the lens-review unit opened (its last attempt's dispatch).

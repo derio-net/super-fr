@@ -35,8 +35,8 @@ run_fr out verification prerelease --branch nope --dry-run
 require_exit 2 "$out"
 
 # A non-GitHub forge cannot dispatch the workflow: --dry-run refuses too.
-mkdir -p .devcontainer
-printf 'backend: gitlab\n' > .devcontainer/fr-profiles.yaml
+mkdir -p .fr
+printf 'schema_version: 3\nforge: {type: gitlab}\n' > .fr/profiles.yaml
 run_fr out verification prerelease --branch feat/x --dry-run
 require_exit 2 "$out"
 expect_grep 'dispatch_workflow' "$out" "the refusal names the unsupported operation"

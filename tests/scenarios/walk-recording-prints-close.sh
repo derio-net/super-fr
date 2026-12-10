@@ -55,9 +55,9 @@ expect_grep 'gh issue edit 7 --repo derio-net/toy --remove-label fr:awaiting-liv
   "the label-removal command is printed"
 
 # Under tracking: none nothing is printed at all.
-mkdir -p .devcontainer
-printf 'schema_version: 2\nprofiles:\n  dev:\n    purpose: x\nforge: {type: github}\ntracking: {type: none}\n' \
-  > .devcontainer/fr-profiles.yaml
+mkdir -p .fr
+printf 'schema_version: 3\nprofiles:\n  dev:\n    purpose: x\nforge: {type: github}\ntracking: {type: none}\n' \
+  > .fr/profiles.yaml
 matrix_fragment <<YAML
 schema_version: 5
 org: derio-net

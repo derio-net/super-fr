@@ -1,0 +1,133 @@
+schema_version: 2
+run: 2026-12-09-fix-release-still-red
+captures:
+- host: h-dfefa5ed
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-09T22:44:20+00:00'
+  at:
+  - resolve:debug
+  - deliver
+  - closeout
+  sessions:
+  - session: 8563496d-e3db-4b98-90b7-dd9463c21d0d
+    role: main
+    models:
+      claude-sonnet-5-5:
+        input: 128
+        cache_write: 315330
+        cache_read: 8755643
+        output: 30671
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 9
+      other:
+        usd: null
+        turns: 35
+      paperwork:
+        usd: null
+        turns: 17
+    steps:
+      (outside run):
+        usd: null
+        turns: 26
+        input: 62
+        cache_write: 124982
+        cache_read: 4016253
+        output: 9248
+      debug:
+        usd: null
+        turns: 11
+        input: 22
+        cache_write: 30960
+        cache_read: 1647073
+        output: 7781
+      review:
+        usd: null
+        turns: 12
+        input: 26
+        cache_write: 147611
+        cache_read: 1493962
+        output: 10340
+      deliver:
+        usd: null
+        turns: 9
+        input: 18
+        cache_write: 11777
+        cache_read: 1598355
+        output: 3302
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 26
+          input: 62
+          cache_write: 124982
+          cache_read: 4016253
+          output: 9248
+        debug:
+          usd: null
+          turns: 11
+          input: 22
+          cache_write: 30960
+          cache_read: 1647073
+          output: 7781
+        review:
+          usd: null
+          turns: 3
+          input: 8
+          cache_write: 5224
+          cache_read: 504996
+          output: 2558
+        deliver:
+          usd: null
+          turns: 9
+          input: 18
+          cache_write: 11777
+          cache_read: 1598355
+          output: 3302
+      subagent:
+        review:
+          usd: null
+          turns: 9
+          input: 18
+          cache_write: 142387
+          cache_read: 988966
+          output: 7782
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 10
+          input: 20
+          cache_write: 30382
+          cache_read: 1511624
+          output: 7416
+      step/review:
+        orchestrator:
+          usd: null
+          turns: 3
+          input: 8
+          cache_write: 5224
+          cache_read: 504996
+          output: 2558
+        agent:
+          usd: null
+          turns: 9
+          input: 18
+          cache_write: 142387
+          cache_read: 988966
+          output: 7782
+      step/deliver:
+        orchestrator:
+          usd: null
+          turns: 9
+          input: 18
+          cache_write: 11777
+          cache_read: 1598355
+          output: 3302
+    briefs:
+      step/review: 1513
