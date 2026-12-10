@@ -22,11 +22,14 @@ summary: one line saying what changed, as it should read in the release notes
 ## Under quiet placement
 
 A repo on the `quiet` placement keeps no `.changes/` file. `fr change add --bump <b> --summary
-<text>` writes the fragment to the `fr` branch, below the feature's root, and pushes it; the
-`change-fragment` gate and the release read it there. The release takes fragments only from PRs
-merged from this repository at a head `fr push` recorded, only from a commit on `origin/fr`, and
-only while the forge protects `fr-config`; it deletes nothing and records the `fr` commit it read
-in an `fr-commit:` trailer. A `repo` repo keeps this file format unchanged.
+<text>` writes the fragment to the `fr` branch, below the feature's root, and pushes it; for a
+fork's PR a maintainer runs `fr change add ... --branch <owner>:<branch>`. The `change-fragment`
+gate and the release read it there, by the PR's head (`<owner>:<branch>` for a fork), and count
+it only when it changed after the previous merge of a PR from the same head. The release reads
+each fragment as `origin/fr` stood at the PR's merge, at one `fr` commit it records in an
+`fr-commit:` trailer, only while the forge protects `fr-config`; it renders each summary as one
+code span and deletes nothing. Known limit: `fr` is not protected, so a person with push access
+can change a fragment after its PR's review. A `repo` repo keeps this file format unchanged.
 
 ## Never edit a version in a PR
 

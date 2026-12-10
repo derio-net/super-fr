@@ -19,9 +19,11 @@ version edit):
    equal `base + the highest bump of the added fragments`.
 
 Under a quiet repo (spec 2026-12-09-quiet-cutover R54; the switch on `origin/fr-config`) the
-fragment is not in the diff: it is the `change-fragment` artifact in the PR head branch's
-feature root on `origin/fr`, named by `GITHUB_HEAD_REF`. Rule 1 then asks that file, and rule 3
-predicts from it. A quiet repo whose `origin/fr` is not fetched is exit 2, naming the fetch.
+fragment is not in the diff: it is the `change-fragment` artifact in the PR head's feature root
+on `origin/fr`, named by `GITHUB_HEAD_REF` (a fork's as `<owner>:<branch>`, from the Actions
+event). It counts only when it changed after the previous merge from the same head (`gh`, with
+`GH_TOKEN`). Rule 1 then asks that file, and rule 3 predicts from it. A quiet repo whose
+`origin/fr` is not fetched, or whose earlier merges cannot be read, is exit 2.
 
 Stdlib only, so it runs under `uv run --no-project` (CI's interpreter).
 """
