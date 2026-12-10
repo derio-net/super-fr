@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-12-10-fix-suite-freshness-false-positives
+workflow: fr-debugging@1
+branch: fix/suite-freshness-false-positives
+started: '2026-12-10T19:52:48+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.2.0rc3
