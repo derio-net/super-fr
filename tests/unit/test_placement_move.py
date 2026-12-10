@@ -1067,9 +1067,18 @@ def test_moved_features_are_judged_from_the_first_parent_line_without_git_ancest
         asked.append((a, b))
         return real(self, a, b)
 
+    resolved: list[str] = []
+    real_commit = merged._Git.commit
+
+    def counted_commit(self: merged._Git, rev: str) -> str | None:
+        resolved.append(rev)
+        return real_commit(self, rev)
+
     monkeypatch.setattr(merged._Git, "is_ancestor", counted)
+    monkeypatch.setattr(merged._Git, "commit", counted_commit)
     fast = merged.merged_features(space, root)
     assert fast.features and not asked
+    assert not [r for r in resolved if r.startswith(("refs/heads/", "refs/remotes/origin/feat"))]
 
     monkeypatch.setattr(merged._Line, "own", lambda self, sha, base: real(
         self.git, sha, self.ref) and not real(self.git, sha, base))  # fmt: skip

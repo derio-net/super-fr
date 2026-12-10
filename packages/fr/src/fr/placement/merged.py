@@ -44,7 +44,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol
 
@@ -336,13 +336,29 @@ def remote_of(ref: str) -> str:
     return ref.removeprefix("refs/remotes/").split("/", 1)[0]
 
 
-def _live_heads(git: _Git, branch: str | None, remote: str) -> list[str]:
+def _live_heads(refs: Mapping[str, str], branch: str | None, remote: str) -> list[str]:
+    """The commits the feature's branch names, local then remote, from *refs* (every
+    branch ref, read once per view: a moved feature's `moved/...` branch never exists,
+    and asking git twice per root cost ~27 s of one `fr debt` after the move)."""
     out: list[str] = []
     if branch:
         for ref in (f"refs/heads/{branch}", f"refs/remotes/{remote}/{branch}"):
-            sha = git.commit(ref)
+            sha = refs.get(ref)
             if sha and sha not in out:
                 out.append(sha)
+    return out
+
+
+def _branch_refs(git: _Git) -> dict[str, str]:
+    """Every local and remote-tracking branch ref and the commit it names, in one read."""
+    listed = git.out(
+        "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/remotes"
+    )
+    out: dict[str, str] = {}
+    for line in (listed or "").splitlines():
+        sha, _, name = line.partition(" ")
+        if sha and name:
+            out[name] = sha
     return out
 
 
@@ -374,6 +390,8 @@ class _Line:
     ref: str
     history: list[str]
     index: dict[str, int]
+    refs: dict[str, str] = field(default_factory=dict)
+    """Every branch ref and its commit (`_branch_refs`), read once per view."""
 
     def own(self, sha: str, base: str) -> bool:
         """*sha* is on the default ref and holds a commit *base* does not. Two commits on
@@ -443,7 +461,7 @@ class _Judge:
             )
             base = None
         owned = owned_heads(root)
-        live = _live_heads(git, branch, remote_of(line.ref))
+        live = _live_heads(line.refs, branch, remote_of(line.ref))
         found: list[tuple[int, str]] = []
         if base is None:
             if live or owned or cache:
@@ -507,7 +525,7 @@ def merged_features(
     tip = git.commit(ref)
     listed = git.out("rev-list", "--first-parent", "--reverse", ref) if tip else None
     history = listed.split() if listed else []
-    line = _Line(git, ref, history, {sha: i for i, sha in enumerate(history)})
+    line = _Line(git, ref, history, {sha: i for i, sha in enumerate(history)}, _branch_refs(git))
     default_branch = ref.removeprefix("refs/remotes/").split("/", 1)[-1]
     from fr.placement.quiet import owner_of
 
