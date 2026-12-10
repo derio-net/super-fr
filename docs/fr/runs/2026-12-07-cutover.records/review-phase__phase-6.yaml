@@ -1,0 +1,106 @@
+schema_version: 13
+run: 2026-12-07-cutover
+step: review-phase
+item: phase/6
+outcome: done
+journal:
+- kind: finding
+  id: p6-r1
+  title: A re-run after a failed workflow run was a silent no-op; the workflow's 'run the fr command again' was a dead end
+  body: Raised by the phase 6 reviewer.
+  review_scope: in
+  phase: 6
+- kind: finding
+  id: p6-r2
+  title: 'Race on a refused push: the tip checked was not the tip dispatched'
+  body: Raised by the phase 6 reviewer.
+  review_scope: in
+  phase: 6
+- kind: finding
+  id: p6-r3
+  title: The workflow path regex accepted .fr/ at any depth
+  body: Raised by the phase 6 reviewer.
+  review_scope: in
+  phase: 6
+- kind: finding
+  id: p6-r4
+  title: As an org secret the app key was readable by any branch workflow of an included repo, so refusing the workflow protected nothing
+  body: Raised by the phase 6 reviewer.
+  review_scope: in
+  phase: 6
+- kind: finding
+  id: p6-r5
+  title: setup-config-app.sh trusted a pre-existing workflow branch or PR without reading it
+  body: Raised by the phase 6 reviewer.
+  review_scope: in
+  phase: 6
+- kind: finding
+  id: p6-r6
+  title: The ruleset step overwrote a stronger ruleset and was not idempotent
+  body: Raised by the phase 6 reviewer.
+  review_scope: in
+  phase: 6
+- kind: finding
+  id: p6-r7
+  title: The workflow refusal skipped the ruleset step
+  body: Raised by the phase 6 reviewer.
+  review_scope: in
+  phase: 6
+- kind: finding
+  id: p6-r8
+  title: The PR body contradicted R21 on whose approval counts
+  body: Raised by the phase 6 reviewer.
+  review_scope: in
+  phase: 6
+- kind: finding
+  id: p6-r9
+  title: PROPOSAL_REFSPEC was unused and proposal tracking refs were never pruned
+  body: Raised by the phase 6 reviewer.
+  review_scope: in
+  phase: 6
+- kind: finding
+  id: p6-r10
+  title: A classic-protection 404 read as none although GitHub returns 404 to some non-admins
+  body: Raised by the phase 6 reviewer.
+  review_scope: in
+  phase: 6
+- kind: review
+  id: review-p6
+  phase: 6
+  title: 'Phase 6 review: 10 in-scope findings fixed, p6-r4 by operator decision'
+  body: 'Independent reviewer (Opus) checked the workflow''s trigger, token, inputs and plumbing-only copy, verified p6-sec-1..6 in code, and raised p6-r1..p6-r10 as an attacker with and without write access; a fixer agent fixed each with a failing test first. p6-r4 went to the operator, who chose a default-branch-only environment secret (d-config-app-env-secret). The orchestrator also declared quiet.rehome''s push posture (6767d5aee), a red phase 4 left in test_tripwire_product_push. Fast tier after the fixes: 2027 passed (advisory).'
+resolves:
+- id: p6-r1
+  state: fixed
+  body: '0e63093ba, defd3df63: a dispatched proposal with no PR returns Proposed(pending=True) naming --repropose; every workflow refusal names the branch to delete and --repropose. Tests test_a_dispatched_proposal_with_no_pull_request_names_the_recovery, test_every_refusal_that_asks_for_a_new_run_names_the_real_recovery.'
+- id: p6-r2
+  state: fixed
+  body: '0e63093ba: _holds_tip checks the sha already read, with no second fetch, and that sha is dispatched. Test test_the_proposal_checked_is_the_proposal_dispatched.'
+- id: p6-r3
+  state: fixed
+  body: 'defd3df63: both checks anchor at ^\.fr/. Test test_a_nested_dot_fr_path_is_refused_by_both_checks.'
+- id: p6-r4
+  state: fixed
+  body: 'Operator decision d-config-app-env-secret (R23, section E and plan 06 amended): 3958f1c25 moves the key to the environment fr-config-app (default branch only, no admin bypass), the job declares it, setup creates and checks it and stores the key from --key, docs state the remaining limit. Tests test_the_job_reads_the_key_from_the_default_branch_only_environment, test_a_policy_that_allows_other_branches_is_fixed, test_a_second_run_changes_nothing.'
+- id: p6-r5
+  state: fixed
+  body: '3958f1c25: the branch must hold exactly SOURCE and change only that file, else refused. Test test_an_existing_workflow_branch_that_is_not_ours_is_refused.'
+- id: p6-r6
+  state: fixed
+  body: '3958f1c25: at least as strong is kept, weaker is strengthened by merging. Tests test_a_stronger_existing_ruleset_is_kept, test_a_weaker_ruleset_is_strengthened_and_keeps_what_it_held.'
+- id: p6-r7
+  state: fixed
+  body: '3958f1c25: steps 2-5 skipped, step 6 (ruleset) still runs, exit 1 names what was skipped. Test test_a_default_branch_that_requires_an_approving_review_refuses_steps_two_to_five.'
+- id: p6-r8
+  state: fixed
+  body: 'defd3df63: the body says the operator''s own approval satisfies the one-review rule, states what fr checked, keeps Fr-Requested-By. Test test_the_pr_body_states_what_fr_checked_and_that_the_operators_approval_counts.'
+- id: p6-r9
+  state: fixed
+  body: '73a168e52: the --prune change fetch includes it. Test test_the_change_fetch_prunes_a_deleted_proposal_branch.'
+- id: p6-r10
+  state: fixed
+  body: '3958f1c25: a 404 is none only when branches/<b> says protected false. Test test_the_review_check_reads_both_places_and_fails_closed.'
+evidence:
+  review: review-p6
+  reviewer: aaba1f7a74c3e61c3
+  model: claude-opus-5-5
