@@ -112,3 +112,58 @@ def test_a_newer_stamp_is_reported_by_text_version_and_left_alone() -> None:
 
     assert runner.text_version(KIND, text, registry=reg) == 9
     assert runner.migrate_text(KIND, text, registry=reg) == text
+
+
+# --- p7-r5: every hop a merged root may still need runs in memory ----------------------
+
+MERGED_ROOT_FLOOR = {
+    "acceptance-fragment": 2,
+    "epic": 1,
+    "journal": 5,
+    "plan": 2,
+    "record": 13,
+    "run": 12,
+    "spec": 3,
+    "usage": 2,
+}
+"""The oldest stamp a merged feature root on `fr` may hold per view-read kind: each kind's
+`current_version` when the cutover (spec 2026-12-09-quiet-cutover R27) made merged roots
+frozen. A hop from a version at or above it can meet a frozen root, so it must run through
+`migrate_text`. Lower it never; a new view-read kind adds its version at the time."""
+
+REPAIRS_KEYED_BY_FILE_NAME = {
+    ("acceptance-fragment", "design-name"): (
+        "applies only to a file named `<slug>-design.yaml`; migrate_text's scratch copy is "
+        "`artifact.yaml`, so it never runs in memory"
+    ),
+}
+
+
+def test_every_view_read_kind_has_a_merged_root_floor() -> None:
+    from fr.artifacts.view import registry_kinds
+
+    assert set(MERGED_ROOT_FLOOR) == set(registry_kinds())
+
+
+def test_every_hop_a_merged_root_may_need_runs_in_memory() -> None:
+    """A hop for a view-read kind that retires, relocates or writes a companion cannot run in
+    `migrate_text`, so a read across features would fail on every frozen root it meets."""
+    from fr.artifacts.view import registry_kinds
+
+    offenders: list[str] = []
+    for kind in sorted(registry_kinds()):
+        floor = MERGED_ROOT_FLOOR[kind]
+        for step in runner.MIGRATIONS.schema_migrations(kind):
+            if step.from_version < floor:
+                continue
+            if step.retires or step.relocates or step.companions is not None:
+                offenders.append(f"{kind} {step.from_version}->{step.to_version}: {step.summary}")
+        for repair in runner.MIGRATIONS.repairs(kind):
+            if repair.companions is None:
+                continue
+            if (kind, repair.name) not in REPAIRS_KEYED_BY_FILE_NAME:
+                offenders.append(f"{kind} repair {repair.name}: {repair.summary}")
+    assert offenders == [], (
+        "a hop for a kind the view reads must be in-memory migratable "
+        "(.claude/rules/artifact-versioning.md): " + "; ".join(offenders)
+    )

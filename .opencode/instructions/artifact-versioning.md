@@ -235,20 +235,34 @@ The moment a kind's `current_version` moves, every live artifact of that kind
 in *this* repo is stale — and `.github/workflows/acceptance-report.yml`
 installs `fr` from this checkout and runs `fr acceptance check` with `CI=true`.
 That now migrates in place and passes, but `fr validate artifacts` is exempt from
-the gate, so the `validate-artifacts` job reports a stale tree. In CI `fr validate artifacts`
-accepts a stale stamp that a registered migration moves, on every event and on `main` too
-(spec 2026-12-09-quiet-cutover R27; `--strict` turns it off): it passes and prints
-`stale, migratable`, so a live artifact that merged before a shape change no longer fails
-every other PR (#1564). One whose migration refuses, one no migration reaches and one newer
-than this fr still fail. A release migrates and commits no artifact: the release job runs no
-`fr migrate artifacts`, its commit may carry only version values and consumed fragments, and a
-read across features (`fr.artifacts.view`) migrates what it read in memory
-(`fr.artifacts.runner.migrate_text`), listing a root newer than this fr in `view.newer`. Under
-quiet only the caller's own unmerged feature root is migrated; a merged root is frozen and
+the gate, so the `validate-artifacts` job reports a stale tree. `fr validate artifacts` is
+strict by default, everywhere, CI included. This repo's `validate-artifacts` job passes
+`--allow-migratable` on every event: pull requests and the merge queue's `fr-queue/**` pushes
+(wave-merge-queue R21), and since spec 2026-12-09-quiet-cutover R27 on `main` too, because the
+release migrates nothing and a merged feature's root stays at its stamp. A stale stamp that a
+registered migration moves passes and prints `stale, migratable`, so a live artifact that
+merged before a shape change no longer fails every other PR (#1564). One whose migration
+refuses, one no migration reaches and one newer than this fr still fail. A release migrates and
+commits no artifact: the release job runs no `fr migrate artifacts`, its commit may carry only
+version values and consumed fragments, and a read across features (`fr.artifacts.view`)
+migrates what it read in memory (`fr.artifacts.runner.migrate_text`). A file it cannot read,
+and one stamped newer than this fr ("written by a newer fr; upgrade"), is a per-file problem:
+a reader of every feature names it and reads the others, and a reader gating one feature fails
+only on that feature's own file. Under quiet only the caller's own unmerged feature root is
+migrated; a merged root is frozen and
 reported. The PR that moves the version still migrates its own artifacts. So:
 
 **Any PR that moves a kind's `current_version` runs `fr migrate artifacts --yes`
 and commits the result in the same PR.**
+
+**A new hop for a kind the view reads must be in-memory migratable.** A merged feature's
+root is frozen at its stamp, so every read across features runs the hops above it through
+`migrate_text`, which cannot retire, relocate or write a companion. A `SchemaMigration` of
+such a kind (`fr.artifacts.view.registry_kinds`) from a version at or above its floor, or a
+`Repair` with `companions`, fails
+`tests/unit/test_migrate_text.py::test_every_hop_a_merged_root_may_need_runs_in_memory`,
+which names the hop. Keep such a change inside the file, or move it to a kind the view does
+not read.
 
 Dogfood it; do not hand-edit the artifacts. This already happened once, on the
 branch that built the framework: turning the gate on refused the repo's own CI

@@ -70,6 +70,19 @@ def _registry_kind(view_kind: str, key: str) -> tuple[str, str] | None:
     return None
 
 
+def registry_kinds() -> frozenset[str]:
+    """Every registry kind a read across features migrates in memory (`_as_current`): what
+    `_registry_kind` names for any view kind. A hop of one of them must run in memory
+    (`runner.migrate_text`), held by `tests/unit/test_migrate_text.py`."""
+    probes = ("a.yaml", "a.md", "p/_meta.yaml", "r.records/s.yaml")
+    return frozenset(
+        known[0]
+        for view_kind in paths.KIND_DIRS
+        for key in probes
+        if (known := _registry_kind(view_kind, key)) is not None
+    )
+
+
 class NewerStamp(Exception):  # noqa: N818 - reads as the state it names
     """A file stamped newer than this fr: its root is to be read with a newer fr (R27)."""
 
