@@ -1,2 +1,2 @@
 bump: minor
-summary: "fr's artifact root is docs/fr, renamed by fr migrate artifacts --yes; fr placement move --to quiet carries a whole repo; change fragments are fr artifacts under quiet"
+summary: "fr's artifact root is docs/fr, renamed by fr migrate artifacts --yes; fr placement move --to quiet carries a whole repo; change fragments are fr artifacts under quiet; a release migrates no artifact, a merged feature's root stays frozen and reads across features migrate it in memory"

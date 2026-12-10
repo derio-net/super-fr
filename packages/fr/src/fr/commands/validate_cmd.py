@@ -18,13 +18,10 @@ def artifacts_cmd(
         "--kind",
         help="Validate only this artifact kind (plan, journal, run, matrix, spec).",
     ),
-    allow_migratable: bool | None = typer.Option(
-        None,
-        "--allow-migratable/--strict",
-        help=(
-            "Pass a stale artifact that a registered migration moves (`stale, migratable`). "
-            "The default in CI; `--strict` fails it there too."
-        ),
+    allow_migratable: bool = typer.Option(
+        False,
+        "--allow-migratable",
+        help="Pass a stale artifact that a registered migration moves (`stale, migratable`).",
     ),
 ) -> None:
     """Structurally validate every live artifact against the version this fr writes.
@@ -38,10 +35,10 @@ def artifacts_cmd(
     `--allow-migratable` accepts an artifact that is stale but that a registered migration
     moves, and lists it as `stale, migratable`. It still fails one whose migration refuses
     it, one that no migration reaches, and one newer than this fr. The migrations are tried
-    on a scratch copy; the checkout is never written. It is the default when a CI marker is
-    set (spec 2026-12-09-quiet-cutover R27): a release migrates no artifact, so a pull request
-    merged past a version bump leaves stale files on the default branch for the next
-    fr to read in memory. `--strict` fails them there too; outside CI the default is strict.
+    on a scratch copy; the checkout is never written. The default is strict everywhere, CI
+    included. A repo whose release migrates no artifact (this repo's, spec
+    2026-12-09-quiet-cutover R27) passes it explicitly in its CI on every event, the default
+    branch included: a pull request merged past a version bump leaves stale files there.
 
     Exit 0 when everything is valid, 1 when any artifact is not, 2 for an
     unknown `--kind`. Read-only: nothing here writes.
@@ -49,12 +46,6 @@ def artifacts_cmd(
     from fr.artifacts.validate import UnknownArtifactKindError, validate_repo
     from fr.placement.drift import DriftError, refuse
 
-    if allow_migratable is None:
-        import os
-
-        from fr.ci_env import CI_ENV_VARS, ci_truthy
-
-        allow_migratable = any(ci_truthy(os.environ, name) for name in CI_ENV_VARS)
     repo_root = resolve_repo_root()
     try:
         # R28: a branch whose artifacts do not match the placement refuses here too, which

@@ -924,8 +924,10 @@ def test_cli_rejects_an_unknown_kind(tmp_path: Path) -> None:
 
 def test_this_repos_own_artifacts_are_structurally_valid() -> None:
     """What `.github/workflows/ci.yml` runs, run here too: the gate fails in
-    the test suite (fast, local) before it fails in CI."""
-    report = validate_repo(REPO_ROOT)
+    the test suite (fast, local) before it fails in CI. With the same allowance as CI
+    (`--allow-migratable`, R27): a stale file a registered migration moves passes; one a
+    migration refuses, one none reaches and one newer than this fr still fail."""
+    report = validate_repo(REPO_ROOT, allow_migratable=True)
     assert report.ok, "\n".join(str(i) for i in report.issues)
     assert report.checked > 0
 
@@ -1341,7 +1343,7 @@ def test_the_gate_pass_validator(tmp_path: Path, text: str, problem: str | None)
         assert found and problem in "\n".join(found), found
 
 
-# --- the default branch in CI accepts a stale but migratable artifact (R27) -----------
+# --- strict by default everywhere; this repo's CI passes --allow-migratable (R27, p7-r3) ---
 
 
 def _stale_plan_repo(tmp_path: Path) -> None:
@@ -1356,29 +1358,31 @@ def _stale_plan_repo(tmp_path: Path) -> None:
     )
 
 
-def test_in_ci_a_stale_but_migratable_artifact_passes_by_default(
+def test_in_ci_a_stale_artifact_still_fails_by_default(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A release no longer migrates the tree (R27), so a PR merged past a version bump
-    leaves stale files on the default branch: CI reports them, it does not fail on them."""
+    """p7-r3: a CI marker does not loosen the check; a consumer's CI stays strict."""
     _stale_plan_repo(tmp_path)
     monkeypatch.setenv("CI", "true")
 
-    result = _invoke(tmp_path, ["validate", "artifacts"])
+    assert _invoke(tmp_path, ["validate", "artifacts"]).exit_code == 1
+
+
+def test_allow_migratable_passes_the_same_artifact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stale_plan_repo(tmp_path)
+    monkeypatch.setenv("CI", "true")
+
+    result = _invoke(tmp_path, ["validate", "artifacts", "--allow-migratable"])
 
     assert result.exit_code == 0, result.output
     assert "stale, migratable" in result.output
 
 
-def test_strict_refuses_the_same_artifact_even_in_ci(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _stale_plan_repo(tmp_path)
-    monkeypatch.setenv("CI", "true")
-
-    result = _invoke(tmp_path, ["validate", "artifacts", "--strict"])
-
-    assert result.exit_code == 1, result.output
+def test_strict_is_not_an_option_any_more(tmp_path: Path) -> None:
+    seed_good_repo(tmp_path)
+    assert _invoke(tmp_path, ["validate", "artifacts", "--strict"]).exit_code == 2
 
 
 def test_outside_ci_a_stale_artifact_still_fails(

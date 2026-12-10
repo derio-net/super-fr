@@ -159,10 +159,10 @@ def test_validate_artifacts_runs_in_every_lane_but_deferred_and_reused() -> None
     job = JOBS["validate-artifacts"]
     assert _needs("validate-artifacts") == ["classify"]
     assert job["if"] == f"{NOT_DEFERRED} && {NOT_REUSED}"
-    # R27: one step on every event; `fr validate artifacts` is lenient about a migratable
-    # stale artifact by itself when a CI marker is set, so no event needs its own step.
+    # R27 (p7-r3): one step on every event, main included, passing `--allow-migratable`
+    # explicitly: `fr validate artifacts` is strict by default everywhere, CI too.
     steps = [s for s in job["steps"] if str(s.get("run", "")).startswith("fr validate")]
-    assert [s["run"] for s in steps] == ["fr validate artifacts"]
+    assert [s["run"] for s in steps] == ["fr validate artifacts --allow-migratable"]
     assert "if" not in steps[0]
 
 

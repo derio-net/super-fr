@@ -390,14 +390,14 @@ jobs:
       # instruction is the same (`fr migrate artifacts --yes`, committed in the
       # same PR; see .claude/rules/artifact-versioning.md).
       #
-      # In CI `fr validate artifacts` accepts a stale artifact that a registered migration
-      # moves (`stale, migratable`; spec 2026-12-09-quiet-cutover R27) on every event, the
-      # default branch included: a release migrates no artifact now, so a pull request merged
-      # past a version bump leaves stale files there until a workspace that owns them
-      # migrates, and a read across features migrates in memory. One that no migration
-      # reaches, one a migration refuses and one newer than this fr still fail.
+      # `fr validate artifacts` is strict by default; this job passes `--allow-migratable`
+      # (`stale, migratable`) on every event, the default branch included (spec
+      # 2026-12-09-quiet-cutover R27): this repo's release migrates no artifact, so a pull
+      # request merged past a version bump leaves stale files there until a workspace that
+      # owns them migrates, and a read across features migrates in memory. One that no
+      # migration reaches, one a migration refuses and one newer than this fr still fail.
       - name: Every live artifact is valid, or stale and migratable
-        run: fr validate artifacts
+        run: fr validate artifacts --allow-migratable
 
   opencode-plugin-test:
     needs: classify
