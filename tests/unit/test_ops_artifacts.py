@@ -16,6 +16,7 @@ from typing import get_args
 
 import pytest
 from fr.artifacts import ARTIFACT_KINDS, MIGRATIONS, iter_paths_of, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.structure import validate_journal
 from fr.cli import app
 from fr.journal.model import (
@@ -66,11 +67,11 @@ def _op_entry(eid: str = "op-a-1", result: str = "done") -> JournalEntry:
 def test_ops_is_a_registered_kind_at_version_three() -> None:
     kind = ARTIFACT_KINDS["ops"]
     assert kind.current_version == 3
-    assert kind.locator == "docs/superpowers/plans/*/ops.yaml"
+    assert kind.locator == f"{ARTIFACT_ROOT}/plans/*/ops.yaml"
 
 
 def test_the_ops_kind_locates_and_validates_a_plans_ops_yaml(tmp_path: Path) -> None:
-    path = tmp_path / "docs/superpowers/plans/p/ops.yaml"
+    path = tmp_path / f"{ARTIFACT_ROOT}/plans/p/ops.yaml"
     path.parent.mkdir(parents=True)
     path.write_text(GOOD_OPS)
     kind = ARTIFACT_KINDS["ops"]
@@ -135,7 +136,7 @@ def test_the_journal_kind_is_reachable_from_version_two() -> None:
 
 
 def test_the_journal_migration_to_three_is_stamp_only(tmp_path: Path) -> None:
-    path = tmp_path / "docs/superpowers/journals/plans/p.md"
+    path = tmp_path / f"{ARTIFACT_ROOT}/journals/plans/p.md"
     path.parent.mkdir(parents=True)
     body = (
         "# Journal: p\n\n"
@@ -150,7 +151,7 @@ def test_the_journal_migration_to_three_is_stamp_only(tmp_path: Path) -> None:
 
 
 def test_a_version_two_journal_with_an_op_entry_is_refused(tmp_path: Path) -> None:
-    path = tmp_path / "docs/superpowers/journals/plans/p.md"
+    path = tmp_path / f"{ARTIFACT_ROOT}/journals/plans/p.md"
     path.parent.mkdir(parents=True)
     path.write_text("<!-- fr:journal-schema=2 -->\n# Journal: p\n\n" + serialize_entry(_op_entry()))
     before = path.read_bytes()
@@ -329,9 +330,9 @@ def test_self_review_refuses_a_floor_that_admits_an_earlier_rc(tmp_path: Path, m
 
 def _plan(tmp_path: Path, monkeypatch) -> Path:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    specs = tmp_path / "docs/superpowers/specs"
+    specs = tmp_path / f"{ARTIFACT_ROOT}/specs"
     specs.mkdir(parents=True)
-    (tmp_path / "docs/superpowers/plans").mkdir()
+    (tmp_path / f"{ARTIFACT_ROOT}/plans").mkdir()
     (specs / "2026-10-22-toy.md").write_text(
         "# Toy\n\n## Implementation Plans\n\n| Plan | Repo | File | Depends on |\n|--|--|--|--|\n"
     )
@@ -346,11 +347,11 @@ def _plan(tmp_path: Path, monkeypatch) -> Path:
         app,
         [
             "plan", "create", "--slug", "2026-10-22-toy", "--target-repo", "derio-net/own",
-            "--spec", "docs/superpowers/specs/2026-10-22-toy.md", "--phases-file", str(phases),
+            "--spec", f"{ARTIFACT_ROOT}/specs/2026-10-22-toy.md", "--phases-file", str(phases),
         ],
     )  # fmt: skip
     assert result.exit_code == 0, result.output
-    return tmp_path / "docs/superpowers/plans/2026-10-22-toy"
+    return tmp_path / f"{ARTIFACT_ROOT}/plans/2026-10-22-toy"
 
 
 def _floor_errors(plan_dir: Path) -> list[str]:
@@ -396,7 +397,7 @@ def test_self_review_counts_step_text_ops_too(tmp_path: Path, monkeypatch) -> No
 def test_journal_add_refuses_an_op_entry(tmp_path: Path, monkeypatch) -> None:
     """`op` entries are written only by `fr ops` (R17), never by `fr journal add`."""
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    (tmp_path / "docs/superpowers/plans/p").mkdir(parents=True)
+    (tmp_path / f"{ARTIFACT_ROOT}/plans/p").mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     result = runner.invoke(
         app,
@@ -414,7 +415,7 @@ def test_a_handoff_collapses_op_and_op_trust_entries(tmp_path: Path) -> None:
     from fr.journal.model import compose_handoff
     from fr.ops.trust import grant_trust
 
-    (tmp_path / "docs/superpowers/plans/p").mkdir(parents=True)
+    (tmp_path / f"{ARTIFACT_ROOT}/plans/p").mkdir(parents=True)
     grant_trust(tmp_path, "p", {"a": "0" * 64})
     path = journal_path(tmp_path, "plan", "p")
     append_journal_entry(path, "p", _op_entry())

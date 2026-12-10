@@ -1,4 +1,4 @@
-"""Capture a run's usage into `docs/superpowers/usage/<run-id>.yaml` (spec §5.B.3).
+"""Capture a run's usage into `docs/fr/usage/<run-id>.yaml` (spec §5.B.3).
 
 Three capture points, all riding calls that already happen and costing no
 inference: `fr run resolve --step deliver`, the first `fr run resolve` on a

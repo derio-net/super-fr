@@ -16,7 +16,7 @@ import os
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import FEATURE_OWNER, FEATURES_DIR, ArtifactSpace, space_for
+from fr.artifacts.paths import ARTIFACT_ROOT, FEATURE_OWNER, FEATURES_DIR, ArtifactSpace, space_for
 from fr.cli import app
 from fr.commands import isolation_cmd
 from fr.isolation.marker import valid_workspace
@@ -50,7 +50,7 @@ def _owner(space_root: Path, fid: str, branch: str, slug: str | None = None) -> 
     feature = space_root / FEATURES_DIR / fid
     (feature / RUNS_REL).mkdir(parents=True, exist_ok=True)
     (feature / FEATURE_OWNER).write_text(branch + "\n")
-    plan = f"docs/superpowers/plans/{slug or branch.rsplit('/', 1)[-1]}"
+    plan = f"{ARTIFACT_ROOT}/plans/{slug or branch.rsplit('/', 1)[-1]}"
     state = RunState(
         run="run-1",
         workflow="fr-goal@1",
@@ -201,7 +201,7 @@ def test_a_run_of_another_branch_does_not_lend_its_slug(tmp_path: Path) -> None:
         branch="feat/other",
         started="2026-12-01T00:00:00+00:00",
         cursor="plan",
-        steps={"plan": StepRecord(state="done", emitted={"plan": "docs/superpowers/plans/theirs"})},
+        steps={"plan": StepRecord(state="done", emitted={"plan": f"{ARTIFACT_ROOT}/plans/theirs"})},
     )
     runs = fr_wt / FEATURES_DIR / "feat__x" / RUNS_REL
     (runs / "run-2.yaml").write_text(dump_run_state(other))

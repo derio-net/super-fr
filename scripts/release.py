@@ -45,18 +45,12 @@ waits, the final `X.Y.Z` consumes the fragments. Versions parse through
    release rather than being skipped). The bump is the highest pending one; a
    `--version` override wins and must be above the current version. A version
    whose tag already exists (a manual tag) is bumped past, never re-tagged.
-3. Refuse a stale `uv.lock` (`uv lock --check`), run `bump-version.py X.Y.Z`,
-   then `fr migrate artifacts --yes` AT the new number (`_run_migrate`), `git rm`
-   the fragments, and verify the staged diff touches nothing but
-   `version_surfaces()` lines, those fragments and live plans' `fr_version`
-   ceilings widened to the new major's (`_plan_ceiling_widened`): the commit is
-   pushed with the `GITHUB_TOKEN`, so no CI ever runs on it. A plan's ceiling is
-   derived from the installed major, so only the release knows it, and a major
-   whose commit skipped the widening left this repo's own plans stale (gh#861).
-   A live artifact's stamp moving up (`_stamp_moved_up`) is admitted too: a PR
-   tested against a main from before another PR's artifact-version bump merges
-   carrying the old stamps, and the release's migration is the first thing to
-   see it (the #1058 release, which refused and released nothing).
+3. Refuse a stale `uv.lock` (`uv lock --check`), run `bump-version.py X.Y.Z`, `git rm`
+   the fragments, and verify the staged diff touches nothing but `version_surfaces()`
+   lines and those fragments: the commit is pushed with the `GITHUB_TOKEN`, so no CI ever
+   runs on it. A release migrates and commits no artifact (spec 2026-12-09-quiet-cutover
+   R27): a PR that moves a kind's version migrates its own artifacts, and a read across
+   features migrates in memory, so a path below an artifact tree refuses.
    Commit `release: vX.Y.Z` as github-actions[bot], the summaries grouped by
    bump in the body.
 4. Test the committed tree AT the new version, before the push. The diff check
@@ -101,6 +95,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -173,27 +168,6 @@ def _run_lock_check(repo: Path) -> str | None:
 
 def _run_gh(args: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["gh", *args], capture_output=True, text=True)
-
-
-def _run_migrate(
-    repo: Path, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
-) -> str | None:
-    """`fr migrate artifacts --yes` in the locked env, i.e. at the bumped number: None when ok.
-
-    At a major this widens every live plan's `fr_version` ceiling; otherwise it
-    finds nothing to do. The verb never commits, so its writes ride the release
-    commit, where `verify_staged` admits the ceiling lines and nothing else.
-    """
-    r = run(
-        ["uv", "run", "--locked", "fr", "migrate", "artifacts", "--yes"],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        env=_credential_free_env(),
-    )
-    if r.returncode == 0:
-        return None
-    return "\n".join(f"{r.stdout}\n{r.stderr}".strip().splitlines()[-_TAIL_LINES:])
 
 
 _FR_VERSION_PROBE = "import importlib.metadata as m; print(m.version('fr'))"
@@ -360,7 +334,9 @@ STATUS_SCHEMA = 1
 STATUS_TOKEN_VAR = "FR_RELEASE_STATUS_TOKEN"
 MERGED_PR_LIMIT = 1000
 """`gh pr list --limit`: a read that returns this many may be truncated, so it refuses."""
-MERGED_PR_FIELDS = "number,title,url,mergedAt,headRefName,labels"
+MERGED_PR_FIELDS = (
+    "number,title,url,mergedAt,headRefName,labels,isCrossRepository,headRepositoryOwner"
+)
 
 
 def _run_gh_read(args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -428,6 +404,43 @@ def _run_release_decide(
     return waiting
 
 
+def _run_protection(
+    repo: Path, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+) -> str | None:
+    """Why the `fr-config` branch is not confirmed protected, None when it is (R21-R23, spec
+    2026-12-09-quiet-cutover R55): release.py reads the branch's effective rules with the
+    workflow token (`gh api`), and `fr release protection --from-json` judges them
+    credential-free by the rule check fr itself uses. Anything that cannot be read or judged
+    is a reason: quiet fragments are trusted only from a branch the forge protects."""
+    slug = os.environ.get("GITHUB_REPOSITORY", "").strip()
+    if not slug:
+        named = _run_gh_read(["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"])
+        slug = named.stdout.strip() if named.returncode == 0 else ""
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", slug):
+        return "the repository's name cannot be read, so its rules cannot be asked"
+    got = _run_gh_read(["api", f"repos/{slug}/rules/branches/fr-config"])
+    if got.returncode != 0:
+        return f"the branch's rules cannot be read: {(got.stderr or got.stdout).strip()[:200]}"
+    with tempfile.TemporaryDirectory(prefix="fr-release-rules-") as tmp:
+        path = Path(tmp) / "rules.json"
+        path.write_text(got.stdout)
+        gh_config = Path(tmp) / "gh"
+        gh_config.mkdir()
+        env = {**_credential_free_env(), "GH_CONFIG_DIR": str(gh_config)}
+        r = run(
+            ["uv", "run", "--locked", "fr", "release", "protection", "--from-json", str(path),
+             "--json"],
+            cwd=repo, capture_output=True, text=True, env=env,
+        )  # fmt: skip
+    try:
+        doc = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        return f"`fr release protection` gave no answer: {(r.stderr or r.stdout).strip()[:200]}"
+    if doc.get("enforced") is True:
+        return None
+    return str(doc.get("reason") or "not enforced")
+
+
 def _run_hold_decide(
     repo: Path, facts: Path, run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
 ) -> dict[str, object]:
@@ -453,12 +466,12 @@ class Commands:
     lock_check: Callable[[Path], str | None] = _run_lock_check
     gh: Callable[[list[str]], subprocess.CompletedProcess[str]] = _run_gh
     test: Callable[[Path, str], str | None] = _run_staged_tests
-    migrate: Callable[[Path], str | None] = _run_migrate
     gh_read: Callable[[list[str]], subprocess.CompletedProcess[str]] = _run_gh_read
     decide: Callable[[Path, Path], list[dict[str, object]]] = _run_release_decide
     hold_decide: Callable[[Path, Path], dict[str, object]] = _run_hold_decide
     shard: Callable[..., str | None] = _run_shard_tests
     collect: Callable[[Path, Path], str | None] = _run_collect
+    protection: Callable[[Path], str | None] = _run_protection
 
 
 # -- git ---------------------------------------------------------------------
@@ -699,6 +712,8 @@ class Plan:
     pending: list[changes.Fragment] = field(default_factory=list)  # every pending one
     why: str = ""  # why there is nothing to release, or why an RC
     noop: str = ""  # R16's line, printed on its own: nothing installable changed
+    fr_sha: str | None = None  # quiet: the one `fr` commit the fragments were read at (R55)
+    facts: tuple[Version | None, str | None, list[dict[str, object]]] | None = None
 
 
 def _tags(repo: Path, *extra: str) -> list[str]:
@@ -795,16 +810,11 @@ def _closed_unmerged(cmds: Commands, number: int, date: str) -> dict[str, object
     return {**view, "mergedAt": date}
 
 
-def waiting_prs(repo: Path, cmds: Commands) -> list[dict[str, object]]:
-    """What still waits on a post-merge gate (exit-gates R20, R21); raises `GateStateUnknownError`.
-
-    release.py does the credentialed forge read itself (`cmds.gh_read`: every PR merged
-    into main since the last final tag, with its labels), checks it covers every PR the
-    git log names since that tag (the search index lags), writes the facts to a temp
-    file and lets fr decide from them credential-free (`cmds.decide`). A failed read, a
-    read at its limit, a PR the read misses or a failed decision is `GateStateUnknownError`.
-    A PR the log names that the forge reports closed unmerged counts as landed (spec
-    2026-11-26-landing-method R7, gh#1704): a push landing GitHub did not mark merged."""
+def merged_facts(
+    repo: Path, cmds: Commands
+) -> tuple[Version | None, str | None, list[dict[str, object]]]:
+    """`(last final tag, its date, every PR merged since)`, cross-checked against the git
+    log; raises `GateStateUnknownError` (the read is the gate's and quiet fragments' one)."""
     tag = last_final(repo)
     since = _out(repo, "log", "-1", "--format=%cI", f"refs/tags/{tag.tag}").strip() if tag else None
     args = ["pr", "list", "--state", "merged", "--base", BRANCH, "--limit", str(MERGED_PR_LIMIT)]
@@ -841,6 +851,24 @@ def waiting_prs(repo: Path, cmds: Commands) -> list[dict[str, object]]:
             raise GateStateUnknownError(
                 f"the merged-PR read misses {names}, merged since {tag.tag}"
             )
+    return tag, since, prs
+
+
+def waiting_prs(
+    repo: Path,
+    cmds: Commands,
+    facts_read: tuple[Version | None, str | None, list[dict[str, object]]] | None = None,
+) -> list[dict[str, object]]:
+    """What still waits on a post-merge gate (exit-gates R20, R21); raises `GateStateUnknownError`.
+
+    release.py does the credentialed forge read itself (`cmds.gh_read`: every PR merged
+    into main since the last final tag, with its labels), checks it covers every PR the
+    git log names since that tag (the search index lags), writes the facts to a temp
+    file and lets fr decide from them credential-free (`cmds.decide`). A failed read, a
+    read at its limit, a PR the read misses or a failed decision is `GateStateUnknownError`.
+    A PR the log names that the forge reports closed unmerged counts as landed (spec
+    2026-11-26-landing-method R7, gh#1704): a push landing GitHub did not mark merged."""
+    tag, since, prs = facts_read if facts_read is not None else merged_facts(repo, cmds)
     facts = {"last_final": tag.tag if tag else None, "since": since, "prs": prs}
     with tempfile.TemporaryDirectory(prefix="fr-release-facts-") as tmp:
         path = Path(tmp) / "facts.json"
@@ -862,6 +890,102 @@ def _final_plan(repo: Path, current: str, override: str, plan: Plan) -> Plan:
     return plan
 
 
+FR_COMMIT_RE = re.compile(r"^fr-commit: ([0-9a-f]{40})\s*$", re.MULTILINE)
+
+
+def recorded_fr_commit(repo: Path) -> str | None:
+    """The `fr-commit:` trailer of HEAD, None when HEAD carries none: a rerun of a release that
+    was pushed but not tagged reads its fragments there (R55). A trailer is a record only on a
+    release commit the bot made (author and committer `BOT_NAME`, p5-sec-5) whose diff
+    against its first parent is a release's own (`release_diff_problems`, p5-r7: names are
+    free); on any other commit it is refused, never read and never ignored."""
+    message = _out(repo, "log", "-1", "--format=%B", "HEAD")
+    found = FR_COMMIT_RE.search(message)
+    if found is None:
+        return None
+    names = _out(repo, "log", "-1", "--format=%an%n%cn%n%P", "HEAD").split("\n")
+    why = None
+    if [n.strip() for n in names[:2]] != [BOT_NAME, BOT_NAME]:
+        why = f"it was not made by {BOT_NAME}"
+    elif not message.startswith(RELEASE_PREFIX) or len(names[2].split()) != 1:
+        why = "it is no single-parent `release: v` commit"
+    else:
+        new = Version.parse(current_version(repo)).semver
+        parent = _git(repo, "show", "HEAD^1:pyproject.toml", check=False).stdout
+        old = tomllib.loads(parent).get("project", {}).get("version") if parent else None
+        bad = (
+            [f"{vs.ROOT_PYPROJECT} (unreadable at HEAD^1)"]
+            if not isinstance(old, str)
+            else release_diff_problems(repo, old, new, set(), "HEAD")
+        )
+        if bad:
+            why = "its diff is not a release's own: " + ", ".join(bad[:5])
+    if why is not None:
+        raise ReleaseError(
+            f"HEAD carries an fr-commit trailer, but it is not a release commit ({why}); "
+            "refusing to read fragments at the commit it names"
+        )
+    return found.group(1)
+
+
+def merged_from_head(cmds: Commands, head: str) -> list[dict[str, object]]:
+    """Every PR merged into main from a head branch named *head*, at any time (p5-r2: the
+    previous merge from a reused head); a read that fails or may be truncated refuses."""
+    args = ["pr", "list", "--state", "merged", "--base", BRANCH, "--head", head,
+            "--limit", str(MERGED_PR_LIMIT), "--json", MERGED_PR_FIELDS]  # fmt: skip
+    r = cmds.gh_read(args)
+    try:
+        prs = json.loads(r.stdout or "[]") if r.returncode == 0 else None
+    except json.JSONDecodeError:
+        prs = None
+    if not isinstance(prs, list) or not all(isinstance(p, dict) for p in prs):
+        raise ReleaseError(
+            f"the PRs merged from {head!r} cannot be read, so its fragment's freshness cannot "
+            f"be told: {(r.stderr or r.stdout).strip()[:200]}"
+        )
+    if len(prs) >= MERGED_PR_LIMIT:
+        raise ReleaseError(f"the PRs merged from {head!r} reached the read's limit")
+    return [p for p in prs if p.get("headRefName") == head]
+
+
+def quiet_fragments(
+    repo: Path, cmds: Commands
+) -> tuple[list[changes.Fragment], str, tuple[Version | None, str | None, list[dict[str, object]]]]:
+    """Under quiet (R55): the fragments of the PRs merged since the last final tag, each read
+    at ONE `fr` commit (the one HEAD's release commit records, else `origin/fr`'s tip). A PR
+    with none contributes nothing and is named. A read that fails refuses the release."""
+    try:
+        facts = merged_facts(repo, cmds)
+    except GateStateUnknownError as exc:
+        raise ReleaseError(
+            f"the merged PRs cannot be read, so their change fragments cannot be found: {exc}"
+        ) from None
+    tip = _git(repo, "rev-parse", "--verify", "-q", "refs/remotes/origin/fr^{commit}", check=False)
+    if tip.returncode != 0:
+        raise ReleaseError("this repo is quiet but origin/fr is not fetched: `git fetch origin fr`")
+    sha = recorded_fr_commit(repo)
+    if sha is None:
+        sha = tip.stdout.strip()
+    else:
+        ancestor = _git(
+            repo, "merge-base", "--is-ancestor", sha, "refs/remotes/origin/fr", check=False
+        )
+        if ancestor.returncode != 0:
+            raise ReleaseError(
+                f"the release commit at HEAD records fr-commit {sha}, which is not on origin/fr: "
+                "refusing to read fragments anywhere else"
+            )
+    try:
+        found, missing = changes.load_released(
+            repo, facts[2], sha, lambda head: merged_from_head(cmds, head)
+        )
+    except changes.FragmentError as exc:
+        raise ReleaseError(f"invalid fragment, refusing to release over it — {exc}") from None
+    for label in missing:
+        print(f"no change fragment: {label} contributes nothing to the release")
+    return found, sha, facts
+
+
 def compute(repo: Path, override: str | None, cmds: Commands | None = None) -> Plan:
     """The release the working tree asks for (exit-gates R20); raises on an invalid
     fragment or override, or when what waits cannot be read.
@@ -881,14 +1005,27 @@ def compute(repo: Path, override: str | None, cmds: Commands | None = None) -> P
     newest `vX.Y.Z-rc.*`. What waits is asked only when a release is possible.
     """
     cmds = cmds or Commands()
-    try:
-        fragments = changes.load_pending(repo)
-    except changes.FragmentError as exc:
-        raise ReleaseError(f"invalid fragment, refusing to release over it — {exc}") from None
+    fr_sha: str | None = None
+    facts = None
+    if changes.is_quiet(repo):  # R55: fragments live on `fr`; nothing is deleted
+        unprotected = cmds.protection(repo)  # p5-sec-6: never trust an unprotected branch
+        if unprotected is not None:
+            raise ReleaseError(
+                "this repo is quiet, but the `fr-config` branch (the switch, and so the trust "
+                f"in `fr`) is not confirmed protected: {unprotected}\n"
+                "  fix: protect fr-config with a ruleset requiring an approved pull request "
+                "(blocking force-push and deletion)"
+            )
+        fragments, fr_sha, facts = quiet_fragments(repo, cmds)
+    else:
+        try:
+            fragments = changes.load_pending(repo)
+        except changes.FragmentError as exc:
+            raise ReleaseError(f"invalid fragment, refusing to release over it — {exc}") from None
     current = current_version(repo)
     head = Version.parse(current)
     bump = changes.aggregate(fragments)
-    plan = Plan(current, None, bump, pending=fragments)
+    plan = Plan(current, None, bump, pending=fragments, fr_sha=fr_sha, facts=facts)
     if override is not None:
         return _final_plan(repo, current, override, plan)
     if bump is None and not head.is_rc:
@@ -906,7 +1043,7 @@ def compute(repo: Path, override: str | None, cmds: Commands | None = None) -> P
     while bump is not None and tag_exists(repo, target.semver):
         target = target.bumped(bump)  # a manual tag: bump past it, never re-tag
     try:
-        waiting = waiting_prs(repo, cmds)
+        waiting = waiting_prs(repo, cmds, plan.facts)
         reason = ""
         if waiting:
             numbers = ", ".join(f"#{w.get('number')}" for w in waiting)
@@ -952,7 +1089,7 @@ def commit_body(fragments: list[changes.Fragment]) -> str:
     """Every summary, grouped by bump (major first)."""
     groups: list[str] = []
     for bump in reversed(changes.BUMPS):
-        summaries = [f.summary for f in fragments if f.bump == bump]
+        summaries = [changes.rendered(f) for f in fragments if f.bump == bump]
         if summaries:
             groups.append("\n".join([f"{GROUP_TITLES[bump]}:", *(f"- {s}" for s in summaries)]))
     return "\n\n".join(groups)
@@ -961,125 +1098,55 @@ def commit_body(fragments: list[changes.Fragment]) -> str:
 # -- the release commit ----------------------------------------------------------
 
 
-LIVE_PLAN_META_RE = re.compile(r"^docs/superpowers/plans/[^/]+/_meta\.yaml$")
-"""A live plan's `_meta.yaml`; `implemented/` archives are frozen, never migrated."""
+ARTIFACT_ROOT = "docs/fr"
+"""A copy of `fr.artifacts.paths.ARTIFACT_ROOT`: the release's `prepare` job runs this script
+with no project installed. tests/unit/test_tripwire_artifact_root.py pins the two equal."""
 
-_FR_VERSION_LINE_RE = re.compile(
-    r"^(?P<lead>fr_version\s*:\s*)(?P<q>['\"]?)(?P<value>[^'\"#\n]*)(?P=q)(?P<trail>[ \t]*)$"
+ARTIFACT_TREES = (
+    f"{ARTIFACT_ROOT}/",
+    "docs/superpowers/",  # fr-paths-fallback: the old root
+    "docs/acceptance/",
 )
-
-
-def _plan_ceiling_widened(removed: list[str], added: list[str], new: str) -> bool:
-    """One `fr_version` line whose only change is its ceiling becoming `<{new major + 1}.0.0`.
-
-    The shape `fr.artifacts.fr_version.widen` writes, which this stdlib script
-    cannot import: same key, quoting and floor, the `<`/`<=` bound replaced.
-    """
-    if len(removed) != 1 or len(added) != 1:
-        return False
-    before, after = _FR_VERSION_LINE_RE.match(removed[0]), _FR_VERSION_LINE_RE.match(added[0])
-    if before is None or after is None:
-        return False
-    if any(before.group(g) != after.group(g) for g in ("lead", "q", "trail")):
-        return False
-    top = Version.parse(new).major + 1
-    ceiling = f"<{top}.0.0"
-    # Whitespace-free pieces: the repair re-joins with "," and writes each kept
-    # specifier as `str(Specifier(p))`, which drops inner spaces (`>= 4.20`).
-    old_specs = [re.sub(r"\s+", "", s) for s in before.group("value").split(",") if s.strip()]
-    new_specs = [re.sub(r"\s+", "", s) for s in after.group("value").split(",") if s.strip()]
-    bounds = [s.lstrip("<=") for s in old_specs if s.startswith("<")]
-    if not bounds or any(_major_of(b) is None or _major_of(b) >= top for b in bounds):
-        return False  # only a ceiling BELOW the new one widens; never a narrowing
-    widened = [ceiling if s.startswith("<") else s for s in old_specs]
-    return new_specs == widened
-
-
-LIVE_ARTIFACT_RE = re.compile(
-    r"^(?!.*(?:^|/)implemented/)"
-    r"(?:docs/superpowers/(?:runs/[^/]+\.yaml|runs/[^/]+\.records/[^/]+\.yaml"
-    r"|usage/[^/]+\.yaml|journals/.+\.md)"
-    r"|docs/acceptance/features/[^/]+\.yaml)$"
-)
-"""Live artifacts whose stamp a release may move: `fr.artifacts.registry`'s run,
-record, usage, journal and acceptance-fragment locators (the matrix kind is retired,
-spec 2026-11-04-repo-feature-settings R19). Plans have their own ceiling rule;
-specs (`fr_schema:` front matter) and `.devcontainer/fr-profiles.yaml` carry their
-stamp elsewhere and are left out, so their migrations still refuse. No path under
-an `implemented/` segment matches: archives are frozen."""
-
-_YAML_STAMP_RE = re.compile(r"^schema_version: (\d+)$")
-_JOURNAL_STAMP_RE = re.compile(r"^<!--[ \t]*fr:journal-schema=(\d+)[ \t]*-->[ \t]*$")
-_YAML_HEADER_RE = re.compile(r"^(?:---\s*|#.*|\s*)$")
-
-
-def _stamp_moved_up(path: str, removed: list[str], added: list[str], staged: str) -> bool:
-    """The whole change is the artifact's own stamp moving up, or a missing one inserted,
-    where `fr`'s stamp writer puts it.
-
-    A PR that merged after another PR moved an artifact's version carries its live
-    artifacts at the old stamp; the release's own migration rewrites exactly that
-    line. The carrier follows the path (a journal's header comment, else a top-level
-    `schema_version:`), the staged file must hold exactly one stamp, and it must sit
-    in the header: a journal's first non-blank line, or a YAML file's lines before
-    its first key. Anything else (a body line, a stamp moving down, a duplicate)
-    refuses."""
-    rx = _JOURNAL_STAMP_RE if path.endswith(".md") else _YAML_STAMP_RE
-    if len(added) != 1 or len(removed) > 1:
-        return False
-    new = rx.match(added[0])
-    if new is None:
-        return False
-    if removed:
-        old = rx.match(removed[0])
-        if old is None or int(new.group(1)) <= int(old.group(1)):
-            return False
-    lines = staged.split("\n")
-    if sum(1 for line in lines if rx.match(line.rstrip("\r"))) != 1:
-        return False
-    for line in lines:
-        line = line.rstrip("\r")
-        if rx.match(line):
-            return True
-        if path.endswith(".md") and line.strip():
-            return False
-        if not path.endswith(".md") and not _YAML_HEADER_RE.match(line):
-            return False
-    return False
-
-
-def _major_of(bound: str) -> int | None:
-    match = re.match(r"\d+", bound)
-    return int(match.group()) if match else None
+"""The trees fr's artifacts live in, on this repo's product branch or, under quiet, on `fr`
+(`fr.artifacts.paths.OWNED_TREES`, the old root included). A release migrates and commits
+none of them (spec 2026-12-09-quiet-cutover R27): a PR that moves an artifact's version
+migrates its own artifacts, and a read across features migrates in memory."""
 
 
 def verify_staged(repo: Path, old: str, new: str, fragments: list[changes.Fragment]) -> None:
-    """The staged diff is only version values moving `old` -> `new`, removed fragments,
-    and live plans' `fr_version` ceilings widened to `new`'s major."""
+    """The staged diff is only version values moving `old` -> `new` and removed fragments."""
     consumed = {f.path.relative_to(repo).as_posix() for f in fragments}
+    bad = release_diff_problems(repo, old, new, consumed)
+    if bad:
+        raise ReleaseError(
+            "the release commit may carry only version values and consumed fragments "
+            "(no CI runs on it, and a release migrates no artifact); refusing — staged "
+            "outside that set:\n" + "\n".join(f"  - {b}" for b in bad)
+        )
+
+
+def release_diff_problems(
+    repo: Path, old: str, new: str, consumed: set[str], commit: str | None = None
+) -> list[str]:
+    """Every path of a release's diff outside what `make_release_commit` itself writes
+    (version values `old` -> `new`, *consumed* fragments removed): the staged diff, or *commit*
+    against its first parent. A path below an artifact tree is named as one."""
     per_file: dict[str, int] = {}
     for s in vs.version_surfaces(repo):
         per_file[s.file] = per_file.get(s.file, 0) + 1
+    span = ["--cached"] if commit is None else [f"{commit}^1", commit]
     bad: list[str] = []
-    for line in _out(repo, "diff", "--cached", "--name-status", "--no-renames").splitlines():
+    for line in _out(repo, "diff", *span, "--name-status", "--no-renames").splitlines():
         status, path = line.split("\t", 1)
         if path in consumed and status == "D":
             continue
         # `split("\n")`, never `splitlines()`: that also breaks on \x85, U+2028 and
         # friends, leaving the rest of a changed line unprefixed and so unchecked.
-        diff = [
-            d.rstrip("\r") for d in _out(repo, "diff", "--cached", "-U0", "--", path).split("\n")
-        ]
+        diff = [d.rstrip("\r") for d in _out(repo, "diff", *span, "-U0", "--", path).split("\n")]
         removed = [d[1:] for d in diff if d.startswith("-") and not d.startswith("---")]
         added = [d[1:] for d in diff if d.startswith("+") and not d.startswith("+++")]
-        if path not in per_file and LIVE_PLAN_META_RE.match(path) and status == "M":
-            if not _plan_ceiling_widened(removed, added, new):
-                bad.append(f"{path} (a plan line other than its fr_version ceiling)")
-            continue
-        if path not in per_file and LIVE_ARTIFACT_RE.match(path) and status == "M":
-            staged = _out(repo, "show", f":{path}")
-            if not _stamp_moved_up(path, removed, added, staged):
-                bad.append(f"{path} (a line other than its artifact stamp)")
+        if path not in per_file and path.startswith(ARTIFACT_TREES):
+            bad.append(f"{path} ({status})")
             continue
         if path not in per_file or status != "M":
             bad.append(f"{path} ({status})")
@@ -1092,13 +1159,7 @@ def verify_staged(repo: Path, old: str, new: str, fragments: list[changes.Fragme
             or any(was not in r for r in removed)
         ):
             bad.append(f"{path} (a line other than its version value)")
-    if bad:
-        raise ReleaseError(
-            "the release commit may carry only version values, consumed fragments, "
-            "widened live-plan ceilings and live-artifact stamps moving up "
-            "(no CI runs on it); refusing — staged outside that set:\n"
-            + "\n".join(f"  - {b}" for b in bad)
-        )
+    return bad
 
 
 def make_release_commit(repo: Path, plan: Plan, cmds: Commands) -> None:
@@ -1110,18 +1171,11 @@ def make_release_commit(repo: Path, plan: Plan, cmds: Commands) -> None:
             f"{stale}\n  fix: run `uv lock` in a PR"
         )
     cmds.bump(repo, plan.new)
-    failure = cmds.migrate(repo)
-    if failure is not None:
-        raise ReleaseError(
-            f"`fr migrate artifacts --yes` failed at {plan.new}, refusing to release a tree "
-            f"whose own artifacts are stale (main and the tags are untouched):\n{failure}\n"
-            f"  fix: land a PR that makes these artifacts migratable; the next push to main "
-            f"retries the release"
-        )
-    for f in plan.fragments:
-        _git(repo, "rm", "--quiet", "--", f.path.relative_to(repo).as_posix())
+    if plan.fr_sha is None:  # under quiet nothing is deleted: the fragments are on `fr`
+        for f in plan.fragments:
+            _git(repo, "rm", "--quiet", "--", f.path.relative_to(repo).as_posix())
     _git(repo, "add", "-A")
-    verify_staged(repo, plan.current, plan.new, plan.fragments)
+    verify_staged(repo, plan.current, plan.new, plan.fragments if plan.fr_sha is None else [])
     message = [f"{RELEASE_PREFIX}{plan.new}"]
     body = commit_body(plan.fragments)
     if plan.rc:  # an RC consumes nothing; its notes name what it previews
@@ -1130,6 +1184,8 @@ def make_release_commit(repo: Path, plan: Plan, cmds: Commands) -> None:
         body = f"{lead}\n\n{pending}" if pending else lead
     if body:
         message += ["-m", body]
+    if plan.fr_sha is not None:
+        message += ["-m", f"fr-commit: {plan.fr_sha}"]
     _git(repo, *_bot("commit", "--quiet", "--cleanup=verbatim", "-m", *message))
 
 
@@ -1224,7 +1280,7 @@ def prepare(
         override=override,
         base_sha=base,
         staged_sha=_rev(repo, "HEAD"),
-        fragments=[f.path.relative_to(repo).as_posix() for f in plan.fragments],
+        fragments=[_fragment_name(repo, f) for f in plan.fragments],
     )
     if out is not None:
         out.mkdir(parents=True, exist_ok=True)
@@ -1233,6 +1289,12 @@ def prepare(
         _git(repo, "bundle", "create", "--quiet", str(bundle), f"{base}..refs/heads/{BRANCH}")
     print(f"staged {RELEASE_PREFIX}{staged.version} at {staged.staged_sha} on {base}")
     return staged
+
+
+def _fragment_name(repo: Path, fragment: changes.Fragment) -> str:
+    """A fragment's name in the staged plan: under `.changes/`, or its path on `fr`."""
+    path = fragment.path
+    return path.relative_to(repo).as_posix() if path.is_absolute() else path.as_posix()
 
 
 def materialise(repo: Path, staged: Staged, bundle: Path, *, pin_base: bool) -> None:
@@ -1340,7 +1402,7 @@ def release_notes(repo: Path, version: str) -> str:
     for entry in log.split("\x1e"):
         found, _, body = entry.strip("\n").partition("\x00")
         if found.strip() == subject:
-            return body.strip()
+            return FR_COMMIT_RE.sub("", body).strip()
     return ""
 
 

@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
+
 from tests.unit.test_archive_branch import (
     BRANCH,
     IMPL,
@@ -43,7 +45,7 @@ def test_a_planless_delivered_run_of_the_branch_is_archived(tmp_path, monkeypatc
     assert (repo / IMPL / "runs" / f"{RUN}.yaml").is_file()
     assert (repo / IMPL / "usage" / f"{RUN}.yaml").is_file()
     assert not (repo / SP / "runs" / f"{RUN}.yaml").exists()
-    assert f"archived: docs/superpowers/runs/{RUN}.yaml" in result.output
+    assert f"archived: {ARTIFACT_ROOT}/runs/{RUN}.yaml" in result.output
 
 
 def test_a_planless_run_of_another_branch_stays_held(tmp_path, monkeypatch):
@@ -110,5 +112,5 @@ def test_a_planless_cursor_whose_destination_exists_stays_held(tmp_path, monkeyp
     result = _invoke(monkeypatch, repo, ["archive", "--branch", BRANCH])
     assert result.exit_code == 0, result.output
     out = " ".join(result.output.split())
-    assert f"names no plan, and docs/superpowers/implemented/runs/{RUN}.yaml already exists" in out
+    assert f"names no plan, and {ARTIFACT_ROOT}/implemented/runs/{RUN}.yaml already exists" in out
     assert (repo / SP / "runs" / f"{RUN}.yaml").is_file()

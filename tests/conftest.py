@@ -12,7 +12,6 @@ from typing import Any
 
 import pytest
 
-from tests import records_audit
 from tests.unit.fixture_templates import (
     FixtureTemplates,
     build_paths,
@@ -23,8 +22,6 @@ from tests.unit.fixture_templates import (
 from tests.unit.fixture_templates import install as install_templates
 
 REPO_ROOT = Path(__file__).parent.parent
-records_audit.install(REPO_ROOT)
-"""Every session audits reads of this checkout's records (spec run-state-ci-cost R20)."""
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 OPERATOR_HOME = Path(os.environ.get("HOME") or Path.home())
 """The home the suite started with: the operator's own, which no test may write
@@ -122,6 +119,34 @@ def _session_home_off_the_operators_machine(
 @pytest.fixture
 def repo_root() -> Path:
     return REPO_ROOT
+
+
+@pytest.fixture(scope="session")
+def own_artifact_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A root laid out as this repo keeps its artifacts under `repo` (`docs/fr/`,
+    `docs/acceptance/`): the checkout, or under quiet the feature roots of `origin/fr`
+    merged into a session directory. FAILS, naming the fetch, when the ref is absent: a
+    test of the repo's own artifacts never passes over an empty tree (spec
+    2026-12-09-quiet-cutover R26)."""
+    from tests import own_roots
+
+    try:
+        return own_roots.own_artifact_root(REPO_ROOT, tmp_path_factory.mktemp("own-artifacts"))
+    except own_roots.OwnRootError as exc:
+        pytest.fail(str(exc), pytrace=False)
+
+
+@pytest.fixture(scope="session")
+def own_config_root(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A root whose `.fr/` is this repo's configuration: the checkout, or under quiet the
+    tip of `origin/fr-config` exported into a session directory. FAILS when the ref is
+    absent (R25, R26)."""
+    from tests import own_roots
+
+    try:
+        return own_roots.own_config_root(REPO_ROOT, tmp_path_factory.mktemp("own-config"))
+    except own_roots.OwnRootError as exc:
+        pytest.fail(str(exc), pytrace=False)
 
 
 @pytest.fixture
@@ -952,7 +977,6 @@ def reap_gone_roots(parent: Path) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    records_audit.register(config)
     # pytest deletes, at exit, every old numbered dir of its temp root that no live
     # session locks. The default root is shared by every session on the host, so each
     # exit could spend minutes deleting other sessions' gigabytes (gh#1940): a session

@@ -16,6 +16,7 @@ import pytest
 import yaml
 from fr.artifacts import trigger
 from fr.artifacts.fr_version import CEILING_REPAIR
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.plan_vk_version import (
     ARCHIVE_LOCATOR,
     REPAIR_NAME,
@@ -193,8 +194,8 @@ def test_a_second_run_is_a_no_op(tmp_path: Path) -> None:
 
 # --- registered, and reaching the archive through all four walks (R11, R12) ----
 
-LIVE = "docs/superpowers/plans/{}/_meta.yaml"
-ARCHIVED = "docs/superpowers/implemented/plans/{}/_meta.yaml"
+LIVE = f"{ARTIFACT_ROOT}/plans/{{}}/_meta.yaml"
+ARCHIVED = f"{ARTIFACT_ROOT}/implemented/plans/{{}}/_meta.yaml"
 CARRIER = "schema_version: 2\nplan: {slug}\nspec: {slug}-design.md\nvk_version: '1.0'\ncreated: x\n"
 BLOCK = "schema_version: 2\nplan: bad\nspec: bad-design.md\nvk_version: >-\n  1.0\n  more\n"
 
@@ -242,7 +243,7 @@ def test_a_repair_accepts_extra_locators() -> None:
 def test_the_shipped_registry_holds_the_repair_and_only_it_reaches_the_archive() -> None:
     named = {r.name: r for r in MIGRATIONS.repairs("plan")}
     assert named[REPAIR_NAME].extra_locators == (ARCHIVE_LOCATOR,)
-    assert ARCHIVE_LOCATOR == "docs/superpowers/implemented/plans/*/_meta.yaml"
+    assert ARCHIVE_LOCATOR == f"{ARTIFACT_ROOT}/implemented/plans/*/_meta.yaml"
     assert CEILING_REPAIR.extra_locators == ()
     assert [r.name for r in MIGRATIONS.repairs("plan") if r.extra_locators] == [REPAIR_NAME]
 
@@ -400,7 +401,6 @@ def test_a_held_archived_file_is_held_like_any_other(repo) -> None:
 
 # --- this repo, after its own migration (R13) -----------------------------
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
 _PHASE_ZERO = "numbers its first phase 0 (00.yaml); PhaseHeader.number is ge=1 on origin/main too"
 
@@ -413,23 +413,21 @@ ARCHIVED_PLANS_THAT_DO_NOT_PARSE: dict[str, str] = {
 not `vk_version`, by slug, with the reason. History is not rewritten for them."""
 
 
-@pytest.mark.reads_records
-def test_no_plan_in_this_repo_carries_vk_version() -> None:
+def test_no_plan_in_this_repo_carries_vk_version(own_artifact_root: Path) -> None:
     metas = [
-        *REPO_ROOT.glob("docs/superpowers/plans/*/_meta.yaml"),
-        *REPO_ROOT.glob("docs/superpowers/implemented/plans/*/_meta.yaml"),
+        *own_artifact_root.glob(f"{ARTIFACT_ROOT}/plans/*/_meta.yaml"),
+        *own_artifact_root.glob(f"{ARTIFACT_ROOT}/implemented/plans/*/_meta.yaml"),
     ]
     assert metas
-    carriers = [str(p.relative_to(REPO_ROOT)) for p in metas if has_vk_version(p)]
+    carriers = [str(p.relative_to(own_artifact_root)) for p in metas if has_vk_version(p)]
     assert carriers == [], "run `fr migrate artifacts --yes`"
 
 
-@pytest.mark.reads_records
-def test_every_archived_plan_in_this_repo_parses() -> None:
+def test_every_archived_plan_in_this_repo_parses(own_artifact_root: Path) -> None:
     from fr.parser import parse
 
     failures: list[str] = []
-    for meta in sorted(REPO_ROOT.glob("docs/superpowers/implemented/plans/*/_meta.yaml")):
+    for meta in sorted(own_artifact_root.glob(f"{ARTIFACT_ROOT}/implemented/plans/*/_meta.yaml")):
         if yaml.safe_load(meta.read_text()).get("schema_version") != 2:
             continue
         slug = meta.parent.name
@@ -442,14 +440,16 @@ def test_every_archived_plan_in_this_repo_parses() -> None:
     assert failures == [], "\n".join(failures)
 
 
-@pytest.mark.reads_records
 @pytest.mark.parametrize("slug", sorted(ARCHIVED_PLANS_THAT_DO_NOT_PARSE))
-def test_every_allowlisted_archived_plan_still_fails_to_parse(slug: str) -> None:
+def test_every_allowlisted_archived_plan_still_fails_to_parse(
+    slug: str, own_artifact_root: Path
+) -> None:
     # An entry that parses again is stale: remove it from the allowlist.
     from fr.parser import parse
 
+    plan = own_artifact_root / f"{ARTIFACT_ROOT}/implemented/plans" / slug
     with pytest.raises(Exception, match="phase.number|greater than or equal to 1"):
-        parse(REPO_ROOT / "docs/superpowers/implemented/plans" / slug, enforce_fr_version=False)
+        parse(plan, enforce_fr_version=False)
 
 
 def test_the_cli_does_not_call_the_repo_current_beside_an_unrepairable_file(

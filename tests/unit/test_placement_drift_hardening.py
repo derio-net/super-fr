@@ -157,7 +157,8 @@ def test_the_moves_own_branches_pass_validate_in_ci(
     git(root, "fetch", "-q", "origin")
     git(root, "switch", "-q", "chore/fr-placement-move-to-quiet")
     assert drift.branch_drift(root) is None  # deletion only
-    assert _validate_in_ci(root, monkeypatch)[0] == 0
+    code, out = _validate_in_ci(root, monkeypatch)
+    assert code == 0, out
 
     git(root, "switch", "-q", "main")
     tm._land(root, "chore/fr-placement-move-to-quiet")

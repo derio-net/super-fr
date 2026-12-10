@@ -17,7 +17,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
   default), isolation lifecycle. Entrypoint `fr = "fr.cli:app"`.
   - **`fr journal`** (`fr/journal/`, `commands/journal_cmd.py`) — scope-keyed
     (`spec|plan|debug|epic`) durable run-state under
-    `docs/superpowers/journals/{specs,plans,debug,epics}/` (one subdir per scope so
+    `docs/fr/journals/{specs,plans,debug,epics}/` (one subdir per scope so
     the tree is glanceable; archived to `implemented/journals/<scope>/`).
     `add` (create-only on `--id` — re-adding an existing id fails loudly and
     directs the caller to `resolve`) / `resolve` (appends a
@@ -42,7 +42,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     was copied from); `input` is valid on an epic-scope `discovery` too. An epic-scope
     entry, or one carrying either token, stamps the journal 5 on write.
   - **`fr/epic`** (spec `2026-11-29-epics-architect`) — the `epic` artifact kind
-    (`docs/superpowers/epics/<slug>.md`, stamp `fr_schema` in the front matter, born
+    (`docs/fr/epics/<slug>.md`, stamp `fr_schema` in the front matter, born
     at 1): `model.py` (`parse_epic`, `Epic`, the three tables, `needs_cycle`), its
     structure validator `fr.artifacts.structure.validate_epic` (R3), `check.py`
     (`check_epic`: the decisions and their journal entries, R6/R7, and the cross-file
@@ -120,7 +120,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     Author-facing doc: `docs/verification-strategies.md`; this
     repo's own contract and scenarios are `.fr/candidate-install` and
     `tests/scenarios/`, run in CI by `tests/integration/test_scenarios.py`.
-  - **`fr/run`** — the durable cursor (`docs/superpowers/runs/<run-id>.yaml`,
+  - **`fr/run`** — the durable cursor (`docs/fr/runs/<run-id>.yaml`,
     git-tracked), driven by `fr run {start,adopt,status,advance,resolve,check,cost}`
     (`model.py`'s `RunState`/`StepRecord`, `commands/run_cmd.py`). `advance`
     executes a `kind: cli` step directly and never a `kind: agent` one — it
@@ -364,7 +364,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     missing ones and prices sessions an archived one captured while they were
     still open, gh#756). Driver skill: `fr-audit`. Dollars always come from the harness; fr invents no list price.
     §5.B persists it: `file.py` is the `usage` artifact kind
-    (`docs/superpowers/usage/<run-id>.yaml`, one capture per host, host label
+    (`docs/fr/usage/<run-id>.yaml`, one capture per host, host label
     `h-<sha256(run+hostname)[:8]>`, an ALLOWLIST projection — never a
     `model_dump` of a record, which holds raw commands and paths), `capture.py`
     writes it at `resolve --step deliver`, a new host's first resolve and
@@ -404,7 +404,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     foreign issue gets a comment and labels only). Operator doc: `docs/gate-backfill.md`.
   - **`fr/record`** (2026-09-25 spec, `lean-cost-aware-process` §5.C) — step
     records: one YAML per agent step at
-    `docs/superpowers/runs/<run-id>.records/<step>[__<item>].yaml` (artifact kind
+    `docs/fr/runs/<run-id>.records/<step>[__<item>].yaml` (artifact kind
     `record`, transient: committed while the step runs, deleted by the resolve
     that applies it). `model.py` (`StepRecord`; `allowed_sections` reads the
     step's `emits:` — `journal:<scope>`, `plan:ticks`, `acceptance`, the tokens in
@@ -464,6 +464,19 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`tests/unit/test_tripwire_shipped_env.py`; every other test uses `FR_SHIPPED_DEFAULTS_DIR`,
     see `tests/unit/shipped_env.py`). The dormant transition code is removed once a 9.2 final
     has shipped (owed entry `s1-remove-transition-code` in the spec journal).
+    **The configuration app** (2026-12-09 spec `quiet-cutover` R21-R23): when a repo's default branch
+    holds `.github/workflows/fr-config-change.yml` and the variable `FR_CONFIG_APP_ID` is set
+    (`fr.config.app.app_available`), `change.open_change` pushes `fr-config-proposal/<kind>-<hash>`
+    and dispatches the workflow with the branch and its commit (`Proposed`); the workflow
+    (`scripts/workflows/fr-config-change.yml`, byte-equal to `.github/workflows/`, pinned by
+    `tests/unit/test_config_app_workflow.py`) copies that commit's tree as the app and runs nothing
+    from the proposal. The job names the environment `fr-config-app` (branch policy: the default
+    branch only, no admin bypass), whose secret `FR_CONFIG_APP_KEY` is the app's key, so no other
+    branch's workflow can read it; whoever can change the default branch's workflows, or a repo
+    admin, still can. Without the app fr opens the PR itself. `scripts/setup-config-app.sh`
+    makes the environment, stores the key from `--key`, and refuses the app's steps on a repo
+    whose default branch requires a review without `--accept-single-approver` (its ruleset step
+    still runs). Operator doc: `docs/merge-protection.md`.
     Operator-facing: `docs/explainers/fr-isolation.md`.
   - **`fr/docs`** (2026-11-11 spec, `docs-currency`) — pages must keep up with the code
     they cover. `.fr/docs.yaml` names the page globs (`pages:`, incl. `docs/explainers/*.md`,
@@ -673,14 +686,14 @@ next session deletes the root of a checkout that no longer exists) and a pytest 
 starts one inside the session's: on the host's shared root one inner pytest spent ~30
 minutes deleting other sessions' gigabytes.
 **CI lanes** (spec `2026-11-24-ci-economy` R1, R5, R15–R17; five lanes since
-`2026-11-29-run-state-ci-cost` R3, R11). `ci.yml`'s first job,
+`2026-11-29-run-state-ci-cost` R3, R23 and `2026-12-09-quiet-cutover` R26). `ci.yml`'s first job,
 `classify`, picks one lane per run through `scripts/ci_lane.py`, and `ci-ok` (always run,
 never skipped) asks `ci_lane.py verdict` whether the jobs did what the lane asks. The
 **light** lane is a pull request that changes nothing installable, nothing under `tests/`
 and nothing under `.github/`: its `scoped-tests` job runs `--fr-scope` against the base
 instead of `plan`, `collect`, the shards, `split-check` and `coverage`. The **landed** lane
 is a push to `main` whose sha already passed this workflow on an `fr-queue/**` push: only
-`validate-artifacts` (strict) and `ci-ok` run again, and `ci-ok` names the run it trusts.
+`validate-artifacts` and `ci-ok` run again, and `ci-ok` names the run it trusts.
 The **deferred** lane is a same-repo draft PR without `.fr/ci.yaml`'s `request_label`
 (`ci:run` here; `classify` reads the draft flag and labels live from the forge): only
 `classify`, `defer` (the one PR-run job with a write scope, `actions: write`, which
@@ -691,11 +704,19 @@ then re-runs the cancelled run of `ci.yml`'s `pull_request` event, since `ci.yml
 take `labeled`; `classify` reads the label from the checkout, so a branch whose label the
 default branch does not declare is refused with the fix, never re-run) from `fr push` at
 `deliver` (label only when the push moves the head), `fr pr create`, the debt sweep, the
-CI witness, `fr pr settle` and `fr pr request-ci`. Label names compare case-insensitively. The **bookkeeping** lane is a PR run whose tested code tree equals the
-one an earlier green `full`/`light` run of the same PR recorded on its `ci-ok` (a `notice`
-annotation `<lane> <tree>`), with GitHub-reported PR heads of equal code trees: only
-`classify`, `validate-artifacts`, `docs-check`, `site-build`, `artifact-tests` (the
-`own_artifacts` tests) and `ci-ok` run, and `ci-ok` names the run it trusts. Everything
+CI witness, `fr pr settle` and `fr pr request-ci`. Label names compare case-insensitively. The **reused** lane is a PR run whose head sha and full
+merge tree equal those of an earlier green `full`/`light` run of the same PR (its `ci-ok`
+recorded a `notice` annotation `<lane> <code tree> <merge tree>`), with no newer red run
+on those inputs: only `classify` and `ci-ok` run, and `ci-ok` names the run it reuses. The
+bookkeeping lane and the `artifact-tests` job are gone (R26): a repo's artifacts are off
+`main` under quiet, so a push that changes only records changes no path of the PR. A test
+that reads this repo's own artifacts or `.fr/` configuration takes the `own_artifact_root`
+or `own_config_root` fixture (`tests/own_roots.py`): the checkout under `repo`, `origin/fr`
+and `origin/fr-config` under quiet, and a failure naming the fetch when the ref is absent;
+`tests/unit/test_tripwire_own_artifacts.py` fails a marked module that skips on a missing
+artifact path. `scripts/ci_lane.py` and `scripts/build-site.py` read `.fr/ci.yaml` and
+`.fr/docs.yaml` with `git show origin/fr-config:.fr/<file>` when that branch's switch says
+quiet (R25), as data, never the checkout's own copy. Everything
 else is **full**. A newer push to a pull request cancels its older run.
 
 **The CI time-budget watcher** (`.github/workflows/ci-budget.yml` +
@@ -729,7 +750,7 @@ holds the rule.
 
 No local pre-commit hook — `.github/workflows/ci.yml` (`classify`, `defer`, `lint`, `typecheck`,
 `plan`, `collect`, `test` (sharded x7), `split-check`, `coverage`, `scoped-tests`,
-`validate-artifacts`, `artifact-tests`, `opencode-plugin-test`, `version-sync`, `change-fragment`,
+`validate-artifacts`, `opencode-plugin-test`, `version-sync`, `change-fragment`,
 `docs-check`, `site-build`, `ci-ok` jobs) is the single source of truth for the
 gate; if this file and `ci.yml` ever disagree, trust `ci.yml` and fix this
 file. Run `ruff format` then `pytest` yourself before pushing — CI is slow to
@@ -844,9 +865,9 @@ tripwire will catch drift anyway:
 ## This repo dogfoods fr-isolation on itself
 
 super-fr is itself fr-enabled — `.devcontainer/dev` + `.devcontainer/admin`
-profiles exist, and `docs/superpowers/plans/` holds its live plans.
-Any one qualifies it (so does a plan archive, `docs/superpowers/implemented/plans/` or the legacy
-`docs/superpowers/archived-plans/`). Both the Claude Code PreToolUse hook and
+profiles exist, and `docs/fr/plans/` holds its live plans.
+Any one qualifies it (so does a plan archive, `docs/fr/implemented/plans/` or the legacy
+`archived-plans/`). Both the Claude Code PreToolUse hook and
 the OpenCode 2 plugin (`.opencode/plugins/fr-isolation-required.ts`, thin
 re-export of `packages/fr-opencode-plugin`) block file-writing tools
 outside a valid `.fr-isolation` workspace — editing this repo's own source is
@@ -925,11 +946,10 @@ consumer adoption: `docs/merge-protection.md`.
 On every push to `main`, `.github/workflows/release.yml` runs
 `scripts/release.py` as a **job graph** (spec `2026-11-01-ci-speed` §3.D):
 `prepare` → `collect` + six `test` shards → `split-check` → `publish`.
-`prepare` takes the highest pending bump, runs `bump-version.py` and then
-`fr migrate artifacts --yes` at the new number (at a major that widens this
-repo's own live plans' `fr_version` ceilings, which only the release can know;
-gh#861, and that moves the stamp of a live artifact a PR merged with after
-another PR bumped its kind — the #1058 release), `git rm`s the consumed
+`prepare` takes the highest pending bump, runs `bump-version.py`, migrates and commits no
+artifact (spec `2026-12-09-quiet-cutover` R27: `verify_staged` refuses a path below an
+artifact tree, and a plan's `fr_version` ceiling is widened by the next fr that reads it, in
+memory), `git rm`s the consumed
 fragments and commits `release: vX.Y.Z` locally, handing it on as a plan and a
 git bundle. `collect` and each shard check out exactly that commit (refusing any
 other, with `origin/main` pinned to its base) and **run the whole suite between
@@ -1046,7 +1066,7 @@ id, all dangling once no repo owns the name). Retiring beat awarding it to a
 winner: no repo owns an org-level namespace, so the same trap is closed for
 `optionality-fr` and any future derio-net plugin, and `<org>--<repo>` makes
 the 1:1 rule self-documenting. Root cause in
-`docs/superpowers/implemented/journals/debug/2026-07-23-marketplace-config-clobber.md`.
+`docs/fr/implemented/journals/debug/2026-07-23-marketplace-config-clobber.md`.
 
 Invariants for any installer touching `~/.claude/plugins`, pinned by
 `tests/integration/test_install_marketplace_namespace.py`:
@@ -1112,7 +1132,7 @@ exists and how it's checked, not a restatement:
   modules, the largest when it was added (`run_cmd.py`, `triage_batch_cmd.py`, `isolation/local.py`, `plan_ops.py`,
   `triage/batch_drive.py`) may not grow past their budget, and a budget may not sit more than 400
   lines above its module. When it fails, move the new code into the module the architecture report
-  (`docs/superpowers/audits/2026-11-16-architecture-review.md`) names, or change the budget in the
+  (`docs/fr/audits/2026-11-16-architecture-review.md`) names, or change the budget in the
   same diff and say why in the PR.
 - **third-party-privacy** (2026-09-19) — live-verification evidence is
   redacted at capture time: hostnames, orgs, repo names and usernames outside
@@ -1139,7 +1159,7 @@ exists and how it's checked, not a restatement:
   plan and spec are merged to `origin/HEAD` (the runner works from its own
   checkout of main). See
   the spec `2026-05-17-dispatch-reachability-gate`.
-- `docs/superpowers/implemented/{specs,plans,audits}/` is a real archive, not
+- `docs/fr/implemented/{specs,plans,audits}/` is a real archive, not
   a dead folder — grep it before assuming there's no prior art for a design
   question; specs in particular tend to record the *rationale* a diff alone
   won't show.

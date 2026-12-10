@@ -12,16 +12,19 @@ import shutil
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def _legacy_repo(tmp_path: Path) -> Path:
     """A superpowers tree with a legacy archived-plans/ dir and one plan."""
-    (tmp_path / "docs" / "superpowers" / "archived-plans").mkdir(parents=True)
-    plan = tmp_path / "docs" / "superpowers" / "plans" / "2026-05-09-fixture-minimal"
+    (tmp_path / ARTIFACT_ROOT / "archived-plans").mkdir(parents=True)
+    plan = tmp_path / ARTIFACT_ROOT / "plans" / "2026-05-09-fixture-minimal"
     shutil.copytree(FIXTURE, plan)
     return tmp_path
 
@@ -38,7 +41,7 @@ def test_require_migrated_layout_raises_on_legacy(tmp_path):
 def test_require_migrated_layout_noop_when_migrated(tmp_path):
     from fr.commands.common import require_migrated_layout
 
-    (tmp_path / "docs" / "superpowers" / "implemented" / "plans").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "implemented" / "plans").mkdir(parents=True)
     require_migrated_layout(tmp_path)  # must not raise
 
 
@@ -51,10 +54,10 @@ def test_require_migrated_layout_noop_without_superpowers_tree(tmp_path):
 @pytest.mark.parametrize(
     "argv",
     [
-        ["apply", "docs/superpowers/plans/2026-05-09-fixture-minimal"],
-        ["apply", "docs/superpowers/plans/2026-05-09-fixture-minimal", "--yes"],
-        ["pickup", "docs/superpowers/plans/2026-05-09-fixture-minimal", "--phase", "1"],
-        ["plan", "self-review", "docs/superpowers/plans/2026-05-09-fixture-minimal"],
+        ["apply", f"{ARTIFACT_ROOT}/plans/2026-05-09-fixture-minimal"],
+        ["apply", f"{ARTIFACT_ROOT}/plans/2026-05-09-fixture-minimal", "--yes"],
+        ["pickup", f"{ARTIFACT_ROOT}/plans/2026-05-09-fixture-minimal", "--phase", "1"],
+        ["plan", "self-review", f"{ARTIFACT_ROOT}/plans/2026-05-09-fixture-minimal"],
     ],
 )
 def test_verbs_hard_stop_on_legacy_layout(tmp_path, monkeypatch, argv):
@@ -69,7 +72,7 @@ def test_verbs_hard_stop_on_legacy_layout(tmp_path, monkeypatch, argv):
 
 def test_spec_status_hard_stops_on_legacy_layout(tmp_path, monkeypatch):
     repo = _legacy_repo(tmp_path)
-    spec = repo / "docs" / "superpowers" / "specs"
+    spec = repo / ARTIFACT_ROOT / "specs"
     spec.mkdir(parents=True)
     spec_file = spec / "2026-05-09-x-design.md"
     spec_file.write_text(
@@ -88,7 +91,7 @@ def test_guard_fires_on_legacy_archived_specs_too(tmp_path):
     (review finding, 2026-06-06)."""
     from fr.commands.common import require_migrated_layout
 
-    (tmp_path / "docs" / "superpowers" / "archived-specs").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "archived-specs").mkdir(parents=True)
     with pytest.raises(Exception) as exc_info:
         require_migrated_layout(tmp_path)
     assert getattr(exc_info.value, "exit_code", None) == 2

@@ -501,6 +501,11 @@ _fr_is_enabled() {
   for _fr_cfg in "$1"/.devcontainer/*/devcontainer.json; do
     [ -f "$_fr_cfg" ] && return 0
   done
+  # Either artifact root, for good (spec 2026-12-09-quiet-cutover R48): a repo not yet renamed
+  # to docs/fr stays gated.
+  [ -d "$1/docs/fr/plans" ] && return 0  # fr-paths-fallback
+  [ -d "$1/docs/fr/implemented/plans" ] && return 0  # fr-paths-fallback
+  [ -d "$1/docs/fr/archived-plans" ] && return 0  # fr-paths-fallback
   [ -d "$1/docs/superpowers/plans" ] && return 0  # fr-paths-fallback
   [ -d "$1/docs/superpowers/implemented/plans" ] && return 0  # fr-paths-fallback
   [ -d "$1/docs/superpowers/archived-plans" ] && return 0  # fr-paths-fallback

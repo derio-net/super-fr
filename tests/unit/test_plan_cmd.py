@@ -6,8 +6,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
+
+from tests.fixture_loader import unit_fixture
 
 
 def _git_repo(tmp_path: Path) -> Path:
@@ -103,8 +106,8 @@ def test_plan_create_commits_the_plan_journal_and_wrapper(
     assert _git(repo, "status", "--porcelain", "--", "docs", "scripts") == ""
     for path in (
         "scripts/validate-plans.sh",
-        "docs/superpowers/journals/plans/2026-09-25-p.md",
-        "docs/superpowers/plans/2026-09-25-p/_meta.yaml",
+        f"{ARTIFACT_ROOT}/journals/plans/2026-09-25-p.md",
+        f"{ARTIFACT_ROOT}/plans/2026-09-25-p/_meta.yaml",
     ):
         # Format, kept (robust per path rather than assuming HEAD is "the
         # one commit" this invocation made).
@@ -124,7 +127,7 @@ def test_plan_edit_tick_and_complete_each_commit(
     monkeypatch.chdir(repo)
     monkeypatch.setenv("FR_SKIP_MIGRATION", "1")
     assert _create(repo, tmp_path).exit_code == 0
-    plan = "docs/superpowers/plans/2026-09-25-p"
+    plan = f"{ARTIFACT_ROOT}/plans/2026-09-25-p"
 
     # Directory-scoped, not a specific file: `tick` writes the owning phase
     # yaml, `--complete-phase` may touch a different one — either way `git
@@ -164,7 +167,7 @@ def test_plan_rework_and_rework_add_each_commit(
     repo = _feature_repo(tmp_path)
     monkeypatch.chdir(repo)
     monkeypatch.setenv("FR_SKIP_MIGRATION", "1")
-    spec = repo / "docs" / "superpowers" / "specs" / "2026-09-25-p-design.md"
+    spec = repo / ARTIFACT_ROOT / "specs" / "2026-09-25-p-design.md"
     spec.parent.mkdir(parents=True)
     spec.write_text(
         "# Spec\n\n## Implementation Plans\n\n"
@@ -178,22 +181,22 @@ def test_plan_rework_and_rework_add_each_commit(
         app,
         [
             "plan", "create", "--slug", "2026-09-25-p", "--target-repo", "o/r",
-            "--phases-file", str(phases), "--spec", "docs/superpowers/specs/2026-09-25-p-design.md",
+            "--phases-file", str(phases), "--spec", f"{ARTIFACT_ROOT}/specs/2026-09-25-p-design.md",
         ],
     )  # fmt: skip
     assert res.exit_code == 0, res.output
     (repo / "unrelated.md").write_text("executor's own work\n")
     _git(repo, "add", "--", "unrelated.md")
 
-    res = CliRunner().invoke(app, ["plan", "rework", "docs/superpowers/plans/2026-09-25-p"])
+    res = CliRunner().invoke(app, ["plan", "rework", f"{ARTIFACT_ROOT}/plans/2026-09-25-p"])
 
     assert res.exit_code == 0, res.output
     # Outcome, not cadence (operator steer, p3-steer): fr's record paths are
     # clean when the command returns, whatever number of commits it took.
     assert _git(repo, "status", "--porcelain", "--", "docs") == ""
     for path in (
-        "docs/superpowers/plans/2026-09-25-p-rework-1/_meta.yaml",
-        "docs/superpowers/specs/2026-09-25-p-design.md",
+        f"{ARTIFACT_ROOT}/plans/2026-09-25-p-rework-1/_meta.yaml",
+        f"{ARTIFACT_ROOT}/specs/2026-09-25-p-design.md",
     ):
         # Format, kept (robust per path rather than assuming HEAD is "the
         # one commit").
@@ -208,7 +211,7 @@ def test_plan_rework_and_rework_add_each_commit(
     res = CliRunner().invoke(
         app,
         [
-            "plan", "rework-add", "docs/superpowers/plans/2026-09-25-p-rework-1",
+            "plan", "rework-add", f"{ARTIFACT_ROOT}/plans/2026-09-25-p-rework-1",
             "--item", "i", "--source", "s", "--track", "development",
         ],
     )  # fmt: skip
@@ -221,7 +224,7 @@ def test_plan_rework_and_rework_add_each_commit(
             "-1",
             "--format=%s",
             "--",
-            "docs/superpowers/plans/2026-09-25-p-rework-1/_meta.yaml",
+            f"{ARTIFACT_ROOT}/plans/2026-09-25-p-rework-1/_meta.yaml",
         )
         == "chore(fr): plan 2026-09-25-p-rework-1 — rework-add"
     )
@@ -251,7 +254,7 @@ def test_staged_among_commits_nothing_when_git_cannot_answer(
     assert plan_cmd._staged_among(repo, [foreign, repo / "README.md"]) is None
 
 
-_FIXTURE_PLAN = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+_FIXTURE_PLAN = unit_fixture("v2_plan_minimal")
 
 
 @pytest.mark.parametrize("verb", ["self-review", "proportionality"])
@@ -264,7 +267,7 @@ def test_a_parse_error_quoting_rich_markup_is_reported_not_raised(
     import shutil
 
     repo = _git_repo(tmp_path)
-    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-05-09-fixture"
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-05-09-fixture"
     shutil.copytree(_FIXTURE_PLAN, plan_dir)
     phase = plan_dir / "01.yaml"
     phase.write_text(phase.read_text().replace("tag: agentic", 'tag: "[/red]"'))

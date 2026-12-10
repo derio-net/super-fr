@@ -11,6 +11,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.version_floor import CEILING_VERSION
 
 
@@ -20,13 +21,13 @@ def _make_repo(tmp_path: Path) -> Path:
         ["git", "-C", str(tmp_path), "config", "user.email", "test@example.com"], check=True
     )
     subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "Test"], check=True)
-    (tmp_path / "docs" / "superpowers" / "specs").mkdir(parents=True)
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir()
+    (tmp_path / ARTIFACT_ROOT / "specs").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir()
     return tmp_path
 
 
 def _make_spec(repo: Path, slug: str = "test-spec") -> Path:
-    spec_path = repo / "docs" / "superpowers" / "specs" / f"2026-05-10-{slug}.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / f"2026-05-10-{slug}.md"
     spec_path.write_text(
         "# Test spec\n\n"
         "## Implementation Plans\n\n"
@@ -62,7 +63,7 @@ class TestPlanCreateInitializesJournal:
         repo = _make_repo(tmp_path)
         spec = _make_spec(repo)
         _create_plan(repo, "2026-07-22-lc", spec)
-        jpath = repo / "docs/superpowers/journals/plans/2026-07-22-lc.md"
+        jpath = repo / f"{ARTIFACT_ROOT}/journals/plans/2026-07-22-lc.md"
         assert jpath.exists(), "plan create must initialize the plan journal"
 
     def test_created_journal_parses_empty(self, tmp_path: Path) -> None:
@@ -71,7 +72,7 @@ class TestPlanCreateInitializesJournal:
         repo = _make_repo(tmp_path)
         spec = _make_spec(repo)
         _create_plan(repo, "2026-07-22-lc", spec)
-        jpath = repo / "docs/superpowers/journals/plans/2026-07-22-lc.md"
+        jpath = repo / f"{ARTIFACT_ROOT}/journals/plans/2026-07-22-lc.md"
         assert parse_journal(jpath.read_text()) == []
 
     def test_plan_without_journal_still_parses(self, tmp_path: Path) -> None:
@@ -80,9 +81,9 @@ class TestPlanCreateInitializesJournal:
 
         repo = _make_repo(tmp_path)
         spec = _make_spec(repo)
-        plan_dir = repo / "docs/superpowers/plans/2026-07-22-lc"
+        plan_dir = repo / f"{ARTIFACT_ROOT}/plans/2026-07-22-lc"
         _create_plan(repo, "2026-07-22-lc", spec)
-        (repo / "docs/superpowers/journals/plans/2026-07-22-lc.md").unlink()
+        (repo / f"{ARTIFACT_ROOT}/journals/plans/2026-07-22-lc.md").unlink()
         assert parse(plan_dir) is not None
 
 
@@ -93,13 +94,13 @@ class TestArchiveMovesPlanJournal:
         repo = _make_repo(tmp_path)
         spec = _make_spec(repo)
         _create_plan(repo, "2026-07-22-lc", spec)
-        plan_dir = repo / "docs/superpowers/plans/2026-07-22-lc"
+        plan_dir = repo / f"{ARTIFACT_ROOT}/plans/2026-07-22-lc"
         subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
         subprocess.run(["git", "-C", str(repo), "commit", "-qm", "seed"], check=True)
 
         archive_plan_dir(repo, plan_dir)
-        assert not (repo / "docs/superpowers/journals/plans/2026-07-22-lc.md").exists()
-        assert (repo / "docs/superpowers/implemented/journals/plans/2026-07-22-lc.md").exists()
+        assert not (repo / f"{ARTIFACT_ROOT}/journals/plans/2026-07-22-lc.md").exists()
+        assert (repo / f"{ARTIFACT_ROOT}/implemented/journals/plans/2026-07-22-lc.md").exists()
 
     def test_archive_no_journal_is_noop(self, tmp_path: Path) -> None:
         from fr.archive import archive_plan_dir
@@ -107,8 +108,8 @@ class TestArchiveMovesPlanJournal:
         repo = _make_repo(tmp_path)
         spec = _make_spec(repo)
         _create_plan(repo, "2026-07-22-lc", spec)
-        plan_dir = repo / "docs/superpowers/plans/2026-07-22-lc"
-        (repo / "docs/superpowers/journals/plans/2026-07-22-lc.md").unlink()
+        plan_dir = repo / f"{ARTIFACT_ROOT}/plans/2026-07-22-lc"
+        (repo / f"{ARTIFACT_ROOT}/journals/plans/2026-07-22-lc.md").unlink()
         subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
         subprocess.run(["git", "-C", str(repo), "commit", "-qm", "seed"], check=True)
         # No journal to move — must not raise.
@@ -123,7 +124,7 @@ class TestSpecJournalFollowsSpec:
         # A spec is "fully implemented" when every plan row is non-blocking; a
         # manual row (File cell `—`) never blocks, so this spec qualifies for
         # the sweep.
-        spec = repo / "docs/superpowers/specs/2026-05-10-solo.md"
+        spec = repo / f"{ARTIFACT_ROOT}/specs/2026-05-10-solo.md"
         spec.write_text(
             "# Solo spec\n\n"
             "## Implementation Plans\n\n"
@@ -131,7 +132,7 @@ class TestSpecJournalFollowsSpec:
             "|------|------|------|------------|\n"
             "| Manual step | `derio-net/test` | — | — |\n"
         )
-        sjournal = repo / "docs/superpowers/journals/specs/2026-05-10-solo.md"
+        sjournal = repo / f"{ARTIFACT_ROOT}/journals/specs/2026-05-10-solo.md"
         sjournal.parent.mkdir(parents=True, exist_ok=True)
         sjournal.write_text("# Journal: 2026-05-10-solo\n")
         subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
@@ -141,7 +142,7 @@ class TestSpecJournalFollowsSpec:
         moved_specs = [m for m in result.moves if m.kind == "spec"]
         assert moved_specs, "spec with no open plan rows should archive"
         assert not sjournal.exists()
-        assert (repo / "docs/superpowers/implemented/journals/specs/2026-05-10-solo.md").exists()
+        assert (repo / f"{ARTIFACT_ROOT}/implemented/journals/specs/2026-05-10-solo.md").exists()
         assert spec  # spec fixture used
 
     def test_spec_journal_moves_for_design_named_spec(self, tmp_path: Path) -> None:
@@ -152,7 +153,7 @@ class TestSpecJournalFollowsSpec:
         from fr.archive import spec_archive_sweep
 
         repo = _make_repo(tmp_path)
-        spec = repo / "docs/superpowers/specs/2026-05-10-widget-design.md"
+        spec = repo / f"{ARTIFACT_ROOT}/specs/2026-05-10-widget-design.md"
         spec.write_text(
             "# Widget spec\n\n"
             "## Implementation Plans\n\n"
@@ -161,7 +162,7 @@ class TestSpecJournalFollowsSpec:
             "| Manual step | `derio-net/test` | — | — |\n"
         )
         # Journal keyed by the bare slug, NOT the `-design` filename stem.
-        sjournal = repo / "docs/superpowers/journals/specs/2026-05-10-widget.md"
+        sjournal = repo / f"{ARTIFACT_ROOT}/journals/specs/2026-05-10-widget.md"
         sjournal.parent.mkdir(parents=True, exist_ok=True)
         sjournal.write_text("# Journal: 2026-05-10-widget\n")
         subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
@@ -170,14 +171,14 @@ class TestSpecJournalFollowsSpec:
         result = spec_archive_sweep(repo, gh=None)
         assert [m for m in result.moves if m.kind == "spec"], "design-named spec should archive"
         assert not sjournal.exists(), "the bare-slug journal must move with its spec"
-        assert (repo / "docs/superpowers/implemented/journals/specs/2026-05-10-widget.md").exists()
+        assert (repo / f"{ARTIFACT_ROOT}/implemented/journals/specs/2026-05-10-widget.md").exists()
 
     def test_spec_without_journal_is_noop(self, tmp_path: Path) -> None:
         """Back-compat: a spec that never had a journal archives cleanly."""
         from fr.archive import spec_archive_sweep
 
         repo = _make_repo(tmp_path)
-        spec = repo / "docs/superpowers/specs/2026-05-10-bare-design.md"
+        spec = repo / f"{ARTIFACT_ROOT}/specs/2026-05-10-bare-design.md"
         spec.write_text(
             "# Bare spec\n\n"
             "## Implementation Plans\n\n"

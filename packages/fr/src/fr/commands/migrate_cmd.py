@@ -6,11 +6,13 @@ import os
 import shlex
 from collections.abc import Callable, Iterable
 from pathlib import Path
+from typing import Any
 
 import typer
 from rich.console import Console
 from rich.markup import escape
 
+from fr.artifacts.root_rename import summary_line
 from fr.commands.common import require_migrated_layout
 from fr.config.movers import mover
 from fr.git_policy.templates import FR_COMMIT_TRAILER
@@ -94,7 +96,7 @@ def dirs_cmd(
 ) -> None:
     """Migrate the legacy archived-plans/ layout to implemented/{plans,specs}/.
 
-    Renames docs/superpowers/archived-plans -> implemented/plans (v1 flat
+    Renames archived-plans -> implemented/plans (v1 flat
     archives ride along untouched) and moves every spec whose plans are all
     implemented into implemented/specs/. Moves are `git mv`; committing is
     the operator's job. This is the ONLY verb exempt from the legacy-layout
@@ -222,7 +224,12 @@ def artifacts_cmd(
         raise typer.Exit(2) from e
 
     verb = "migrated" if yes else "would migrate"
+    renamed = _root_renames(report)
+    for old, new, count in renamed:
+        typer.echo(summary_line(old, new, count, verb, lambda p: _rel(p, repo_root)))
     for action in report.applied:
+        if action.kind == ROOT_RENAME_KIND:
+            continue
         # Plain echo, not rich: rich soft-wraps and splits long paths.
         typer.echo(f"  {verb}: {_rel(action.path, repo_root)} · {action.summary}")
     for skip in report.skipped:
@@ -284,7 +291,7 @@ def artifacts_cmd(
                     "Already committed and pushed to the configuration branch: " + " ".join(outside)
                 )
             typer.echo("Commit them yourself when you are ready:")
-            typer.echo(f"  git add -- {' '.join(shlex.quote(r) for r in inside)}")
+            typer.echo(f"  {_add_command(inside, repo_root, many=bool(renamed))}")
             typer.echo(
                 f"  git commit -m {shlex.quote(_migrate_subject(repo_root))}"
                 f" -m {shlex.quote(f'{FR_COMMIT_TRAILER}: migrate')}"
@@ -321,14 +328,25 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
     def below(top: Path) -> Callable[[Path], bool]:
         return lambda p: p.resolve().is_relative_to(top)
 
+    from fr.artifacts import root_rename
+
     verb = "migrated" if yes else "would migrate"
+
+    def say_renamed(rename: root_rename.RootRename) -> None:
+        # The epic root written before the artifact root moved (review p2-r7): its own
+        # `<old root>/` renamed as path moves, here and nowhere else (R14).
+        for old, new, count in root_rename.summary_of(rename):
+            typer.echo(root_rename.summary_line(old, new, count, f"{verb} (epic root)", str))
+
     if not yes:
         top = _epic_root(repo_root)
         assert top is not None
+        rename = root_rename.plan_at([top])
+        say_renamed(rename)
         report = run_migrations(repo_root, dry_run=True, owned=below(top))
         for action in report.applied:
             typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
-        return len(report.applied)
+        return len(rename.moves) + len(report.applied)
     from fr.artifacts.paths import is_snapshot, read_space
 
     if is_snapshot(read_space(repo_root)):
@@ -343,14 +361,22 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
         )
         raise typer.Exit(2)
     done: list[MigrationReport] = []
+    renamed: list[root_rename.RootRename] = []
 
     def build(epic_root: Path) -> list[Path]:
+        rename = root_rename.plan_at([epic_root])
+        if rename.refusals:
+            where, why = rename.refusals[0]
+            raise SettingsError(f"{where} could not be renamed: {why}")
+        root_rename.apply(rename)
+        renamed[:] = [rename]
+        moved = [p for m in rename.moves for p in (m.source, m.dest)]
         report = run_migrations(repo_root, dry_run=False, owned=below(epic_root.resolve()))
         done[:] = [report]
         if report.failed:
             failure = report.failed[0]
             raise SettingsError(f"{failure.path} could not be migrated: {failure.error}")
-        return list(report.changed_paths)
+        return [*moved, *report.changed_paths]
 
     try:
         sha = commit_epic(repo_root, build, _migrate_subject(repo_root), retry=False)
@@ -358,11 +384,14 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
         err_console.print(f"[red]epic root not migrated:[/red] {escape(str(e))}", soft_wrap=True)
         raise typer.Exit(2) from e
     applied = done[0].applied if done else ()
+    moves = len(renamed[0].moves) if renamed and sha is not None else 0
+    if moves:
+        say_renamed(renamed[0])
     for action in applied:
         typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
     if sha is not None:
-        typer.echo(f"epic root: {len(applied)} migrated, committed and pushed ({sha[:12]})")
-    return len(applied)
+        typer.echo(f"epic root: {moves + len(applied)} migrated, committed and pushed ({sha[:12]})")
+    return moves + len(applied)
 
 
 def _offer_adoption(repo_root: Path, *, adopt: bool, yes: bool) -> None:
@@ -413,6 +442,42 @@ def _offer_adoption(repo_root: Path, *, adopt: bool, yes: bool) -> None:
 def _resolve(path: Path) -> Path:
     """A `--path` argument as an absolute path: relative ones are the caller's cwd's."""
     return path if path.is_absolute() else Path.cwd() / path
+
+
+ROOT_RENAME_KIND = "artifact-root"
+"""`fr.artifacts.root_rename.ACTION_KIND`, the kind of every move of the root rename."""
+
+
+def _root_renames(report: Any) -> list[tuple[Path, Path, int]]:
+    """`(old root, new root, files moved)` per base the root rename moved (spec
+    2026-12-09-quiet-cutover R48): thousands of moves are reported as one line each."""
+    from fr.artifacts.root_rename import summary
+
+    return summary(report.applied)
+
+
+def _add_command(inside: list[str], repo_root: Path, *, many: bool) -> str:
+    """The `git add` that stages exactly *inside* (repo-relative), and nothing else. A root
+    rename moves thousands of files, so their list goes to a pathspec file in the git
+    directory and the command reads it (review p2-r6): naming a whole root instead would
+    sweep an operator's unrelated file below it into the commit."""
+    if many:
+        import subprocess
+
+        done = subprocess.run(
+            ["git", "-C", str(repo_root), "rev-parse", "--git-path", "fr-migrate.pathspec"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if done.returncode == 0 and done.stdout.strip():
+            spec = (Path(repo_root) / done.stdout.strip()).resolve()
+            spec.write_bytes(b"".join(r.encode() + b"\0" for r in inside))
+            return (
+                "git --literal-pathspecs add --pathspec-file-nul "
+                f"--pathspec-from-file={shlex.quote(str(spec))}"
+            )
+    return f"git add -- {' '.join(shlex.quote(r) for r in inside)}"
 
 
 def _commit_paths(paths: Iterable[Path], repo_root: Path) -> tuple[list[str], list[str]]:

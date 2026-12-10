@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.errors import TriageError
 
 from tests.unit.test_triage_exit_gates_drive import _git, _ledger_repo
@@ -24,8 +25,8 @@ def test_the_modules_under_test_import() -> None:
 
 def _corrupt(checkout: Any, text: str, name: str = "bad") -> None:
     clone = checkout.path
-    (clone / f"docs/superpowers/runs/{name}.yaml").write_text(text)
-    _git(clone, "add", "docs/superpowers")
+    (clone / f"{ARTIFACT_ROOT}/runs/{name}.yaml").write_text(text)
+    _git(clone, "add", ARTIFACT_ROOT)
     _git(clone, "commit", "--quiet", "-m", "bad cursor")
     _git(clone, "push", "--quiet", "origin", "HEAD:main")
     _git(clone, "fetch", "--quiet", "origin")
@@ -37,7 +38,7 @@ def test_r4_read_cursors_names_the_malformed_cursor(tmp_path: Path, text: str) -
 
     checkout = _ledger_repo(tmp_path, walked=True)
     _corrupt(checkout, text)
-    with pytest.raises(TriageError, match=r"docs/superpowers/runs/bad\.yaml"):
+    with pytest.raises(TriageError, match=rf"{ARTIFACT_ROOT}/runs/bad\.yaml"):
         read_cursors(checkout, "origin/main")
 
 
@@ -105,7 +106,7 @@ def test_r4_a_clean_ref_still_reads(tmp_path: Path) -> None:
 
 # -- R1: the ledger read computes each instance's gate_blockers once ------------------------
 
-SPEC = "docs/superpowers/specs/s.md"
+SPEC = f"{ARTIFACT_ROOT}/specs/s.md"
 TESTER = "strategy: candidate\ngate: tester\n- r-live: live — needs the merged build\n"
 
 
@@ -127,7 +128,7 @@ def _plan_repo(
     spec = clone / SPEC
     spec.write_text(spec.read_text() + f"\n## Test Plan\n\n- {step} (rows: r-live) click it\n")
     if ops is not None:
-        (clone / "docs/superpowers/plans/p/ops.yaml").write_text(ops)
+        (clone / f"{ARTIFACT_ROOT}/plans/p/ops.yaml").write_text(ops)
     if outcome:
         entry = JournalEntry(
             kind="discovery",
@@ -138,7 +139,7 @@ def _plan_repo(
             body="ran it",
         )
         append_journal_entry(journal_path(clone, "spec", "s"), "s", entry)
-    _git(clone, "add", "docs/superpowers")
+    _git(clone, "add", ARTIFACT_ROOT)
     _git(clone, "commit", "--quiet", "-m", "test plan")
     _git(clone, "push", "--quiet", "origin", "HEAD:main")
     _git(clone, "fetch", "--quiet", "origin")
@@ -227,10 +228,10 @@ def test_r1_gate_blockers_uses_a_given_exit_and_does_not_read_one(
     root = tmp_path / "tree"
     checkout.snapshot_paths(
         "origin/main",
-        ("docs", ".fr", "docs/superpowers/runs"),
+        ("docs", ".fr", f"{ARTIFACT_ROOT}/runs"),
         root,
     )
-    state = parse_run_state((root / "docs/superpowers/runs/r1.yaml").read_text())
+    state = parse_run_state((root / f"{ARTIFACT_ROOT}/runs/r1.yaml").read_text())
     held = exit_mod.run_exit(root, state)
 
     def boom(*a: Any, **k: Any) -> Any:
@@ -244,8 +245,8 @@ def test_r1_an_outcome_in_the_archived_spec_journal_clears_the_blocker(tmp_path:
     """p1-r5: the archived spec journal is snapshotted and read."""
     checkout = _plan_repo(tmp_path, outcome=True)
     clone = checkout.path
-    live = clone / "docs/superpowers/journals/specs/s.md"
-    arch = clone / "docs/superpowers/implemented/journals/specs/s.md"
+    live = clone / f"{ARTIFACT_ROOT}/journals/specs/s.md"
+    arch = clone / f"{ARTIFACT_ROOT}/implemented/journals/specs/s.md"
     arch.parent.mkdir(parents=True)
     _git(clone, "mv", str(live), str(arch))
     _git(clone, "commit", "--quiet", "-m", "archive journal")
@@ -258,8 +259,8 @@ def test_r1_a_spec_journal_that_does_not_parse_holds_the_gate(tmp_path: Path) ->
     """p1-r5: an unreadable journal records no outcome."""
     checkout = _plan_repo(tmp_path, outcome=True)
     clone = checkout.path
-    (clone / "docs/superpowers/journals/specs/s.md").write_text("not a journal\n\x00: [\n")
-    _git(clone, "add", "docs/superpowers/journals")
+    (clone / f"{ARTIFACT_ROOT}/journals/specs/s.md").write_text("not a journal\n\x00: [\n")
+    _git(clone, "add", f"{ARTIFACT_ROOT}/journals")
     _git(clone, "commit", "--quiet", "-m", "break journal")
     _git(clone, "push", "--quiet", "origin", "HEAD:main")
     _git(clone, "fetch", "--quiet", "origin")

@@ -325,3 +325,244 @@ def test_the_usage_lines_run_the_gate_the_way_ci_does() -> None:
     usage = [ln for ln in text.splitlines() if "check-change-fragment.py <base-ref>" in ln]
     assert usage, "the docstring and the argv error both carry a usage line"
     assert all("uv run --no-project python scripts/check-change-fragment.py" in u for u in usage)
+
+
+# --- under quiet: the fragment is read on `origin/fr` by head branch (R54) -----------------
+
+QUIET_SWITCH = "schema: 1\nplacement: quiet\nforge:\n  labels: off\n"
+
+
+@pytest.fixture(autouse=True)
+def _no_actions_env(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
+    """No event, no run id, and a forge that knows no earlier merge (tests add some)."""
+    for var in ("GITHUB_EVENT_PATH", "GITHUB_RUN_ID", "GITHUB_HEAD_REF", "GITHUB_REPOSITORY"):
+        monkeypatch.delenv(var, raising=False)
+    earlier: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        gate,
+        "merged_from_head",
+        lambda _repo, head: [p for p in earlier if p["headRefName"] == head],
+    )
+    return earlier
+
+
+FR_FRAGMENT = "schema_version: 1\nbump: {bump}\nsummary: {summary}\n"
+
+
+def _orphan(origin: Path, branch: str, files: dict[str, str], work: Path) -> None:
+    scratch = work / f"orphan-{branch}"
+    scratch.mkdir()
+    _git(scratch, "init", "-q", "-b", branch)
+    for rel, text in files.items():
+        (scratch / rel).parent.mkdir(parents=True, exist_ok=True)
+        (scratch / rel).write_text(text)
+    _git(scratch, "add", "-A")
+    _git(scratch, "commit", "-q", "-m", f"seed {branch}")
+    _git(scratch, "push", "-q", str(origin), branch)
+
+
+def _quiet(
+    repo: Path, tmp_path: Path, fragments: dict[str, str] | None, *, fetch_fr: bool = True
+) -> None:
+    """Make *repo* a clone of a quiet repo: a bare origin with `main`, `fr-config` (the
+    switch) and `fr` (the feature roots in *fragments*, branch -> fragment text), fetched."""
+    from fr.artifacts.paths import KIND_DIRS
+
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    _git(repo, "remote", "add", "origin", str(origin))
+    _git(repo, "push", "-q", "origin", "main")
+    _orphan(origin, "fr-config", {".fr/settings.yaml": QUIET_SWITCH}, tmp_path)
+    files = {"README.md": "fr\n"}
+    for branch, text in (fragments or {}).items():
+        fid = gate.changes.fragment_id(branch)
+        files[f"features/{fid}/{KIND_DIRS['change']}/{fid}.yaml"] = text
+    _orphan(origin, "fr", files, tmp_path)
+    refs = [
+        "+refs/heads/main:refs/remotes/origin/main",
+        "+refs/heads/fr-config:refs/remotes/origin/fr-config",
+    ]
+    if fetch_fr:
+        refs.append("+refs/heads/fr:refs/remotes/origin/fr")
+    _git(repo, "fetch", "-q", "origin", *refs)
+
+
+def _detached(repo: Path, monkeypatch: pytest.MonkeyPatch, head: str = "feat/demo") -> None:
+    """As CI checks a PR out: a detached HEAD, the head branch named by the environment."""
+    _git(repo, "checkout", "-q", "--detach")
+    monkeypatch.setenv("GITHUB_HEAD_REF", head)
+
+
+def test_quiet_passes_when_the_feature_root_holds_the_fragment(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {"feat/demo": FR_FRAGMENT.format(bump="patch", summary="a change")})
+    _detached(repo, monkeypatch)
+    assert gate.check(repo, "main") == []
+
+
+def test_quiet_fails_naming_fr_change_add_when_it_does_not(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {})
+    _detached(repo, monkeypatch)
+    errors = gate.check(repo, "main")
+    assert errors and "fr change add" in "\n".join(errors)
+    assert ".changes/" not in "\n".join(errors)
+
+
+def test_quiet_reads_the_fragment_of_the_pr_head_branch_not_another(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {"feat/other": FR_FRAGMENT.format(bump="patch", summary="x")})
+    _detached(repo, monkeypatch)
+    assert gate.check(repo, "main")  # feat/demo has none
+    _detached(repo, monkeypatch, head="feat/other")  # the fork case: `fr change add --branch`
+    assert gate.check(repo, "main") == []
+
+
+def test_quiet_floors_name_the_release_the_fragment_predicts(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    floor = _write("packages/demo/src/demo/new.py", 'F = ">=4.24.0,<5.0.0"\n')
+    _commit(repo, floor)
+    _quiet(repo, tmp_path, {"feat/demo": FR_FRAGMENT.format(bump="patch", summary="x")})
+    _detached(repo, monkeypatch)
+    blob = "\n".join(gate.check(repo, "main"))
+    assert "4.24.0" in blob and "4.23.1" in blob
+    # a minor fragment predicts 4.24.0
+    _quiet_fragment_to(tmp_path, "feat/demo", FR_FRAGMENT.format(bump="minor", summary="x"))
+    _git(repo, "fetch", "-q", "origin", "+refs/heads/fr:refs/remotes/origin/fr")
+    assert gate.check(repo, "main") == []
+
+
+def _quiet_fragment_to(tmp_path: Path, branch: str, text: str) -> None:
+    from fr.artifacts.paths import KIND_DIRS
+
+    fid = branch.replace("/", "__")
+    scratch = tmp_path / "orphan-fr"
+    path = scratch / f"features/{fid}/{KIND_DIRS['change']}/{fid}.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    _git(scratch, "add", "-A")
+    _git(scratch, "commit", "-q", "-m", "fragment")
+    _git(scratch, "push", "-q", str(tmp_path / "origin.git"), "fr")
+
+
+def test_quiet_without_origin_fr_fetched_exits_two_naming_the_fetch(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {}, fetch_fr=False)
+    _detached(repo, monkeypatch)
+    assert gate.main(["main"], repo=repo) == 2
+    assert "git fetch origin fr" in capsys.readouterr().err
+
+
+def test_quiet_rejects_an_invalid_fragment(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {"feat/demo": FR_FRAGMENT.format(bump="huge", summary="x")})
+    _detached(repo, monkeypatch)
+    assert "bump" in "\n".join(gate.check(repo, "main"))
+
+
+def test_under_a_repo_switch_the_diff_rule_is_unchanged(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {})
+    _git(repo, "update-ref", "-d", "refs/remotes/origin/fr-config")  # no switch: `repo`
+    _detached(repo, monkeypatch)
+    assert "fragment" in "\n".join(gate.check(repo, "main"))
+    _git(repo, "checkout", "-q", "feat/demo")
+    _commit(repo, FRAG_PATCH)
+    _detached(repo, monkeypatch)
+    assert gate.check(repo, "main") == []
+
+
+def test_the_script_copy_of_the_switch_reader_agrees_with_fr(tmp_path: Path) -> None:
+    """The job runs with no project, so the script reads the switch itself; fr's own reader
+    answers the same on the same bytes."""
+    from fr.placement.quiet import parse_switch_text
+
+    for text in (QUIET_SWITCH, "schema: 1\nplacement: repo\n", "schema: 1\n",
+                 "# placement: quiet\nschema: 1\n"):  # fmt: skip
+        fr_says = parse_switch_text(text) is not None
+        assert gate.names_quiet(text) is fr_says, text
+
+
+# p5-r1: a fork's PR reads the fragment filed under `<owner>:<branch>`, never a branch here.
+
+
+def _fork_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, owner: str = "alice") -> None:
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": {
+        "head": {"ref": "feat/demo", "user": {"login": owner},
+                 "repo": {"full_name": f"{owner}/demo"}},
+        "base": {"ref": "main", "repo": {"full_name": "org/demo"}},
+    }}))  # fmt: skip
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+
+
+def test_a_fork_pr_named_like_a_branch_here_does_not_pass_on_its_fragment(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {"feat/demo": FR_FRAGMENT.format(bump="patch", summary="here")})
+    _detached(repo, monkeypatch)
+    _fork_event(tmp_path, monkeypatch)
+    blob = "\n".join(gate.check(repo, "main"))
+    assert "--branch alice:feat/demo" in blob
+
+
+def test_a_fork_pr_passes_on_the_fragment_a_maintainer_filed_for_it(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {"alice:feat/demo": FR_FRAGMENT.format(bump="patch", summary="f")})
+    _detached(repo, monkeypatch)
+    _fork_event(tmp_path, monkeypatch)
+    assert gate.check(repo, "main") == []
+
+
+# p5-r2: a fragment the previous PR from a reused head wrote is not this PR's.
+
+
+def test_a_reused_head_does_not_pass_on_the_earlier_prs_fragment(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    _no_actions_env: list[dict[str, object]],
+) -> None:
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {"feat/demo": FR_FRAGMENT.format(bump="patch", summary="old")})
+    _detached(repo, monkeypatch)
+    later = "2999-01-01T00:00:00Z"  # merged after the fragment was written
+    _no_actions_env.append(
+        {"number": 1, "headRefName": "feat/demo", "isCrossRepository": False, "mergedAt": later}
+    )
+    monkeypatch.setenv("GITHUB_RUN_ID", "42")
+    blob = "\n".join(gate.check(repo, "main"))
+    assert "previous PR from this head" in blob and "gh run rerun 42 --failed" in blob
+    _no_actions_env[0]["mergedAt"] = "2000-01-01T00:00:00Z"  # merged before it: fresh
+    assert gate.check(repo, "main") == []
+
+
+def test_an_earlier_fork_merge_does_not_stale_a_branch_here(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    _no_actions_env: list[dict[str, object]],
+) -> None:
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {"feat/demo": FR_FRAGMENT.format(bump="patch", summary="mine")})
+    _detached(repo, monkeypatch)
+    _no_actions_env.append({"number": 1, "headRefName": "feat/demo", "isCrossRepository": True,
+                            "headRepositoryOwner": {"login": "bob"},
+                            "mergedAt": "2999-01-01T00:00:00Z"})  # fmt: skip
+    assert gate.check(repo, "main") == []

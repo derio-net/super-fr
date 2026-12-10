@@ -12,6 +12,7 @@ import dataclasses
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry
 from fr.ops import gate as gate_mod
 from fr.ops import placement as ops_placement
@@ -164,7 +165,7 @@ def test_a_pending_update_is_settled_through_the_artifact_checkout(quiet: tuple)
     """Review p4-r7: the pending commit's plan journal is read from the artifact branch,
     never from the product tree (whose fake `show` refuses any ref but the PR head)."""
     gate, tree, seed, checkout, pin = quiet
-    journal = seed / FEATURE / "docs/superpowers/journals/plans/p.md"
+    journal = seed / FEATURE / f"{ARTIFACT_ROOT}/journals/plans/p.md"
     journal.parent.mkdir(parents=True, exist_ok=True)
     append_journal_entry(
         journal,

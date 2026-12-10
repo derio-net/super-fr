@@ -6,6 +6,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
+
 from tests.unit.test_run_cli import (
     _GATE_SHAPE,
     _clear_cli_gate,
@@ -29,7 +31,7 @@ def _drifted(tmp_path: Path) -> tuple[Path, Path]:
 
 
 def _run_file(repo: Path) -> Path:
-    return repo / "docs" / "superpowers" / "runs" / "r1.yaml"
+    return repo / ARTIFACT_ROOT / "runs" / "r1.yaml"
 
 
 def _head_subject(repo: Path) -> str:

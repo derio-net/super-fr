@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.structure import validate_epic
 from fr.cli import app
 from fr.git import pinned_head_on_default_branch
@@ -56,7 +57,7 @@ def test_the_group_has_exactly_the_six_verbs() -> None:
 def test_create_writes_a_valid_empty_epic_and_its_journal(repo: Path) -> None:
     result = _invoke("create", "demo", "--title", "Demo")
     assert result.exit_code == 0, result.output
-    epic = repo / "docs/superpowers/epics/demo.md"
+    epic = repo / f"{ARTIFACT_ROOT}/epics/demo.md"
     text = epic.read_text()
     assert text.startswith("---\nfr_schema: 1\n---\n# Demo\n")
     assert [h for h in text.splitlines() if h.startswith("## ")] == [
@@ -68,7 +69,7 @@ def test_create_writes_a_valid_empty_epic_and_its_journal(repo: Path) -> None:
         "## Non-goals",
     ]
     assert validate_epic(epic) == []
-    journal = (repo / "docs/superpowers/journals/epics/demo.md").read_text()
+    journal = (repo / f"{ARTIFACT_ROOT}/journals/epics/demo.md").read_text()
     assert journal.startswith("<!-- fr:journal-schema=5 -->\n# Journal: demo\n")
     assert _invoke("check", "demo", "--offline").exit_code == 0
 
@@ -77,7 +78,7 @@ def test_create_writes_a_valid_empty_epic_and_its_journal(repo: Path) -> None:
 def test_create_refuses_a_bad_slug(repo: Path, slug: str) -> None:
     result = _invoke("create", slug)
     assert result.exit_code == 2
-    assert not (repo / "docs/superpowers/epics").exists()
+    assert not (repo / f"{ARTIFACT_ROOT}/epics").exists()
 
 
 def test_create_refuses_an_existing_slug_live_or_archived(repo: Path) -> None:
@@ -131,14 +132,14 @@ def test_create_never_replaces_an_existing_journal(repo: Path) -> None:
     result = _invoke("create", "demo")
     assert result.exit_code == 2 and "journal" in result.output
     assert journal.read_text() == before
-    assert not (repo / "docs/superpowers/epics/demo.md").exists()
+    assert not (repo / f"{ARTIFACT_ROOT}/epics/demo.md").exists()
 
 
 def test_create_refuses_a_title_of_more_than_one_line(repo: Path) -> None:
     result = _invoke("create", "demo", "--title", "T\n## Non-goals")
     assert result.exit_code == 2 and "one line" in result.output
-    assert not (repo / "docs/superpowers/epics/demo.md").exists()
-    assert not (repo / "docs/superpowers/journals/epics/demo.md").exists()
+    assert not (repo / f"{ARTIFACT_ROOT}/epics/demo.md").exists()
+    assert not (repo / f"{ARTIFACT_ROOT}/journals/epics/demo.md").exists()
 
 
 def test_check_ready_refuses_with_the_reasons(repo: Path) -> None:
@@ -195,14 +196,14 @@ def test_close_previews_then_moves_and_commits(repo: Path) -> None:
 
     preview = _invoke("close", "demo", "--offline")
     assert preview.exit_code == 0 and "--yes" in preview.output
-    assert (repo / "docs/superpowers/epics/demo.md").exists()
+    assert (repo / f"{ARTIFACT_ROOT}/epics/demo.md").exists()
 
     with pinned_head_on_default_branch(repo, False):
         done = _invoke("close", "demo", "--offline", "--yes")
     assert done.exit_code == 0, done.output
-    assert (repo / "docs/superpowers/implemented/epics/demo.md").exists()
-    assert (repo / "docs/superpowers/implemented/journals/epics/demo.md").exists()
-    assert not (repo / "docs/superpowers/epics/demo.md").exists()
+    assert (repo / f"{ARTIFACT_ROOT}/implemented/epics/demo.md").exists()
+    assert (repo / f"{ARTIFACT_ROOT}/implemented/journals/epics/demo.md").exists()
+    assert not (repo / f"{ARTIFACT_ROOT}/epics/demo.md").exists()
     last = subprocess.run(
         ["git", "-C", str(repo), "log", "-1", "--format=%s", "--name-status"],
         capture_output=True,
@@ -222,9 +223,9 @@ def _delivered_and_committed(repo: Path, *, journal: bool = True) -> None:
     _full(repo)
     write_spec(repo, "2026-10-01-a", "demo#S1", archived=True)
     write_spec(repo, "2026-10-02-b", "demo#S2", archived=True)
-    paths = ["docs/superpowers/epics", "docs/superpowers/implemented"]
+    paths = [f"{ARTIFACT_ROOT}/epics", f"{ARTIFACT_ROOT}/implemented"]
     if journal:
-        paths.append("docs/superpowers/journals")
+        paths.append(f"{ARTIFACT_ROOT}/journals")
     subprocess.run(["git", "-C", str(repo), "add", "--", *paths], check=True)
     subprocess.run(["git", "-C", str(repo), "commit", "-qm", "epic"], check=True)
 
@@ -265,12 +266,12 @@ def test_close_refuses_an_uncommitted_journal_before_any_move(repo: Path) -> Non
         result = _invoke("close", "demo", "--offline", "--yes")
     assert result.exit_code == 2 and "is not committed" in result.output
     assert _git_state(repo) == before
-    assert (repo / "docs/superpowers/epics/demo.md").exists()
+    assert (repo / f"{ARTIFACT_ROOT}/epics/demo.md").exists()
 
 
 def test_close_refuses_an_epic_with_uncommitted_changes(repo: Path) -> None:
     _delivered_and_committed(repo)
-    epic = repo / "docs/superpowers/epics/demo.md"
+    epic = repo / f"{ARTIFACT_ROOT}/epics/demo.md"
     epic.write_text(epic.read_text() + "\nA late note.\n")
     before = _git_state(repo)
     with pinned_head_on_default_branch(repo, False):
@@ -289,12 +290,12 @@ def test_close_undoes_its_moves_when_the_commit_fails(repo: Path) -> None:
         result = _invoke("close", "demo", "--offline", "--yes")
     assert result.exit_code == 2 and "git commit failed" in result.output
     assert _git_state(repo) == before
-    assert (repo / "docs/superpowers/epics/demo.md").exists()
-    assert not (repo / "docs/superpowers/implemented/epics/demo.md").exists()
+    assert (repo / f"{ARTIFACT_ROOT}/epics/demo.md").exists()
+    assert not (repo / f"{ARTIFACT_ROOT}/implemented/epics/demo.md").exists()
 
 
 def test_close_refuses_while_a_sub_feature_is_undelivered(repo: Path) -> None:
     _full(repo)
     result = _invoke("close", "demo", "--offline", "--yes")
     assert result.exit_code == 2 and "S1" in result.output
-    assert (repo / "docs/superpowers/epics/demo.md").exists()
+    assert (repo / f"{ARTIFACT_ROOT}/epics/demo.md").exists()

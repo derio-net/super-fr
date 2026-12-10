@@ -43,8 +43,8 @@ require_clean() {
 
 # feat/old: an archived spec and an acceptance row, merged into main
 enter feat/old
-mkdir -p docs/superpowers/implemented/specs
-echo "# old" > docs/superpowers/implemented/specs/2026-11-13-old-design.md
+mkdir -p ${ART}/implemented/specs
+echo "# old" > ${ART}/implemented/specs/2026-11-13-old-design.md
 git add -A && git commit -qm "docs(old): the spec" || fail "old spec"
 run_fr out acceptance init
 require_exit 0 "$out"
@@ -96,7 +96,7 @@ git --git-dir="$origin" show fr-config:.fr/settings.yaml | grep -qx 'placement: 
 expect_grep '^features/moved__2026-11-13-old/docs/acceptance/features/2026-11-13-old.yaml$' "$names" \
   "the archived feature's fragment is on fr"
 expect_grep '^features/moved__2026-11-13-old/merged.yaml$' "$names" "a merged: record was synthesised"
-expect_grep '^features/moved__2026-11-13-old/docs/superpowers/specs/2026-11-13-old-design.md$' "$names" \
+expect_grep '^features/moved__2026-11-13-old/'"${ART}"'/specs/2026-11-13-old-design.md$' "$names" \
   "the archived spec is on fr at its live path"
 printf '%s\n' "$names" | grep -q '/implemented/' && fail "an implemented/ path reached fr"
 merged_old="$(git --git-dir="$origin" show fr:features/moved__2026-11-13-old/merged.yaml)"

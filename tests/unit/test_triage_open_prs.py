@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.collect import collect_facts
 from fr.triage.errors import ForgeError, TriageError
 from fr.triage.model import Scope, load_facts
@@ -110,14 +111,14 @@ def test_open_pr_anchor_uses_spec_before_debug_and_reads_its_head_body() -> None
     pr = _pr(2)
     pr["headRefName"] = "feature/spec"
     pr["files"] = [
-        {"path": "docs/superpowers/journals/debug/incident.md"},
-        {"path": "docs/superpowers/specs/intent.md"},
+        {"path": f"{ARTIFACT_ROOT}/journals/debug/incident.md"},
+        {"path": f"{ARTIFACT_ROOT}/specs/intent.md"},
     ]
     forge = FakeForge(
         issues={"example.com/repo": []},
         prs={"example.com/repo": [pr]},
         file_bodies={
-            ("example.com/repo", "docs/superpowers/specs/intent.md", "feature/spec"): "intent"
+            ("example.com/repo", f"{ARTIFACT_ROOT}/specs/intent.md", "feature/spec"): "intent"
         },
     )
 
@@ -125,14 +126,14 @@ def test_open_pr_anchor_uses_spec_before_debug_and_reads_its_head_body() -> None
 
     assert (got.anchor, got.anchor_path, got.anchor_body, got.anchor_reason) == (
         "spec",
-        "docs/superpowers/specs/intent.md",
+        f"{ARTIFACT_ROOT}/specs/intent.md",
         "intent",
         None,
     )
     assert forge.anchor_reads() == [
         {
             "repo": "example.com/repo",
-            "path": "docs/superpowers/specs/intent.md",
+            "path": f"{ARTIFACT_ROOT}/specs/intent.md",
             "ref": "feature/spec",
         }
     ]
@@ -140,27 +141,27 @@ def test_open_pr_anchor_uses_spec_before_debug_and_reads_its_head_body() -> None
 
 def test_open_pr_anchor_accepts_debug_journal_and_plan_meta_spec_ref() -> None:
     debug = _pr(2)
-    debug["files"] = [{"path": "docs/superpowers/journals/debug/incident.md"}]
+    debug["files"] = [{"path": f"{ARTIFACT_ROOT}/journals/debug/incident.md"}]
     meta = _pr(3)
-    meta["files"] = [{"path": "docs/superpowers/plans/intent/_meta.yaml"}]
+    meta["files"] = [{"path": f"{ARTIFACT_ROOT}/plans/intent/_meta.yaml"}]
     forge = FakeForge(
         issues={"example.com/repo": []},
         prs={"example.com/repo": [debug, meta]},
         file_bodies={
-            ("example.com/repo", "docs/superpowers/journals/debug/incident.md", "topic"): "symptom",
+            ("example.com/repo", f"{ARTIFACT_ROOT}/journals/debug/incident.md", "topic"): "symptom",
             (
                 "example.com/repo",
-                "docs/superpowers/plans/intent/_meta.yaml",
+                f"{ARTIFACT_ROOT}/plans/intent/_meta.yaml",
                 "topic",
-            ): "spec: docs/superpowers/specs/intent.md\n",
+            ): f"spec: {ARTIFACT_ROOT}/specs/intent.md\n",
         },
     )
 
     prs = collect_facts(forge, SCOPE, now=NOW).prs
 
     assert [(p.anchor, p.anchor_path) for p in prs] == [
-        ("debug", "docs/superpowers/journals/debug/incident.md"),
-        ("spec", "docs/superpowers/specs/intent.md"),
+        ("debug", f"{ARTIFACT_ROOT}/journals/debug/incident.md"),
+        ("spec", f"{ARTIFACT_ROOT}/specs/intent.md"),
     ]
 
 
@@ -168,12 +169,12 @@ def test_open_pr_anchor_is_unanchored_without_a_matching_file_or_after_forge_err
     none = _pr(2)
     none["files"] = [{"path": "src/engine.py"}]
     broken = _pr(3)
-    broken["files"] = [{"path": "docs/superpowers/specs/intent.md"}]
+    broken["files"] = [{"path": f"{ARTIFACT_ROOT}/specs/intent.md"}]
     forge = FakeForge(
         issues={"example.com/repo": []},
         prs={"example.com/repo": [none, broken]},
         file_bodies={
-            ("example.com/repo", "docs/superpowers/specs/intent.md", "topic"): ForgeError(
+            ("example.com/repo", f"{ARTIFACT_ROOT}/specs/intent.md", "topic"): ForgeError(
                 "HTTP 502"
             )
         },
@@ -186,17 +187,17 @@ def test_open_pr_anchor_is_unanchored_without_a_matching_file_or_after_forge_err
         ("unanchored", "HTTP 502"),
     ]
     assert forge.anchor_reads() == [
-        {"repo": "example.com/repo", "path": "docs/superpowers/specs/intent.md", "ref": "topic"}
+        {"repo": "example.com/repo", "path": f"{ARTIFACT_ROOT}/specs/intent.md", "ref": "topic"}
     ]
 
 
 def test_open_pr_anchor_body_is_capped_and_cross_repo_closing_ref_is_not_an_anchor() -> None:
     pr = _pr(2, refs=[{"repository": {"owner": {"login": "other"}, "name": "repo"}, "number": 8}])
-    pr["files"] = [{"path": "docs/superpowers/specs/intent.md"}]
+    pr["files"] = [{"path": f"{ARTIFACT_ROOT}/specs/intent.md"}]
     forge = FakeForge(
         issues={"example.com/repo": []},
         prs={"example.com/repo": [pr]},
-        file_bodies={("example.com/repo", "docs/superpowers/specs/intent.md", "topic"): "x" * 2001},
+        file_bodies={("example.com/repo", f"{ARTIFACT_ROOT}/specs/intent.md", "topic"): "x" * 2001},
     )
 
     got = collect_facts(forge, SCOPE, now=NOW).prs[0]
@@ -210,7 +211,7 @@ def test_closing_issue_anchor_wins_before_file_anchors() -> None:
         2,
         refs=[{"repository": {"owner": {"login": "example.com"}, "name": "repo"}, "number": 8}],
     )
-    pr["files"] = [{"path": "docs/superpowers/specs/intent.md"}]
+    pr["files"] = [{"path": f"{ARTIFACT_ROOT}/specs/intent.md"}]
     forge = FakeForge(
         issues={"example.com/repo": [{"number": 8, "title": "issue", "labels": [], "url": "u"}]},
         prs={"example.com/repo": [pr]},

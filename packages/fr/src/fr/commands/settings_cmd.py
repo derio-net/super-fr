@@ -622,4 +622,9 @@ def check_cmd() -> None:
         for problem in problems:
             typer.echo(f"{problem.id}: {problem.message}", err=True)
         raise typer.Exit(2)
+    from fr.config.protection import setup_notice
+
+    notice = setup_notice(resolve_repo_root())
+    if notice:
+        typer.echo(notice, err=True)
     typer.echo("settings ok")

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ops import gate as gate_mod
 from fr.ops import placement as ops_placement
 from fr.ops import placement_writes
@@ -119,7 +120,7 @@ def test_finish_commits_through_the_placement_and_never_the_ops_branch(
     assert len(placed.commits) == 1 and f"DevOps stage {n}" in placed.commits[0]
     assert placed.pushes == pushes  # FIRST_PUSHED_STAGE holds for the artifact branch too
     assert n in _host(ops_root).stages()
-    journal = (ops_root / "docs/superpowers/journals/plans/p.md").read_text()
+    journal = (ops_root / f"{ARTIFACT_ROOT}/journals/plans/p.md").read_text()
     assert f"gate-stage-{n}" in journal  # the audit entry is still written
 
 
@@ -337,8 +338,8 @@ def _stage_gate() -> Any:
     return SimpleNamespace(target=SimpleNamespace(slug="p", run=_state()))
 
 
-SPEC_JOURNAL = f"{FEATURE}/docs/superpowers/journals/specs/2026-10-22-s.md"
-PLAN_JOURNAL = f"{FEATURE}/docs/superpowers/journals/plans/p.md"
+SPEC_JOURNAL = f"{FEATURE}/{ARTIFACT_ROOT}/journals/specs/2026-10-22-s.md"
+PLAN_JOURNAL = f"{FEATURE}/{ARTIFACT_ROOT}/journals/plans/p.md"
 FRAGMENT = f"{FEATURE}/docs/acceptance/features/2026-10-22-s.yaml"
 
 
@@ -380,7 +381,7 @@ def test_commit_evidence_commits_only_the_stages_own_paths(
 
 @pytest.mark.parametrize(
     "stray",
-    [f"{FEATURE}/OWNER", f"{FEATURE}/notes.md", f"{FEATURE}/docs/superpowers/plans/p/ops.yaml"],
+    [f"{FEATURE}/OWNER", f"{FEATURE}/notes.md", f"{FEATURE}/{ARTIFACT_ROOT}/plans/p/ops.yaml"],
 )
 def test_a_stray_uncommitted_file_under_the_feature_root_refuses_and_commits_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stray: str

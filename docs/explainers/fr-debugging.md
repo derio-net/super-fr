@@ -129,7 +129,7 @@ milestone review.
 ## What goes in the debug journal?
 
 The agent records the investigation in a `debug`-scope journal,
-`docs/superpowers/journals/debug/<slug>.md`. (Date the slug yourself if you want a date
+`docs/fr/journals/debug/<slug>.md`. (Date the slug yourself if you want a date
 in the name.) It appends to the journal **as it goes**, and does not write it up at the
 end.
 

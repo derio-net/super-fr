@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import triage_batch_cmd
 from fr.triage import wave_driver_snapshot
@@ -251,7 +252,7 @@ def test_p6_r9_a_rerun_on_a_branch_with_its_own_pr_resumes_and_records_the_ancho
     _reads(monkeypatch, {})
     _landed(world, tmp_path, "b1", "b2")
     world.pr(300, BRANCH, [], body="<!-- fr:closeout-members zz -->")  # pushed, then a crash
-    checkout.status["sha-300"] = frozenset({"D\tdocs/superpowers/runs/r.yaml"})
+    checkout.status["sha-300"] = frozenset({f"D\t{ARTIFACT_ROOT}/runs/r.yaml"})
 
     code, out = _closeout(tmp_path, "--yes", "--branch", BRANCH)
 
@@ -260,7 +261,7 @@ def test_p6_r9_a_rerun_on_a_branch_with_its_own_pr_resumes_and_records_the_ancho
     (marker,) = load_judgements(tmp_path / "judgements.yaml").closeouts
     # p6b-r3: membership recomputed (planned ∩ owed), never read from the body's "zz"
     assert (marker.head, marker.members, marker.files) == (
-        "sha-300", ["b1", "b2"], ["D\tdocs/superpowers/runs/r.yaml"])  # fmt: skip
+        "sha-300", ["b1", "b2"], [f"D\t{ARTIFACT_ROOT}/runs/r.yaml"])  # fmt: skip
 
 
 def test_p6b_r3_a_rerun_never_resumes_a_pr_that_is_not_the_repos_own(
@@ -371,13 +372,13 @@ def test_gh1496_the_markers_own_session_re_records_a_handed_back_head(
     _reads(monkeypatch, {})
     _landed(world, tmp_path, "b1", "b2")
     world.pr(300, BRANCH, [])
-    archive = frozenset({"D\tdocs/superpowers/runs/r.yaml"})
+    archive = frozenset({f"D\t{ARTIFACT_ROOT}/runs/r.yaml"})
     checkout.status["sha-300"] = archive
     code, out = _closeout(tmp_path, "--yes", "--branch", BRANCH)
     assert code == 0 and "resumed PR #300" in out, out
     assert {b: len(e) for b, e in _closeouts(tmp_path).items()} == {"b1": 1, "b2": 1}
     world.prs[300]["head_oid"] = "sha-301"  # the session's rebased fix
-    checkout.status["sha-301"] = archive | {"A\tdocs/superpowers/implemented/runs/r.yaml"}
+    checkout.status["sha-301"] = archive | {f"A\t{ARTIFACT_ROOT}/implemented/runs/r.yaml"}
 
     code, out = _closeout(tmp_path, "--yes", "--branch", BRANCH)
 
@@ -385,7 +386,7 @@ def test_gh1496_the_markers_own_session_re_records_a_handed_back_head(
     assert "nothing to close out" not in out and "at sha-301" in out
     (marker,) = load_judgements(tmp_path / "judgements.yaml").closeouts
     assert (marker.head, marker.members) == ("sha-301", ["b1", "b2"])
-    assert "A\tdocs/superpowers/implemented/runs/r.yaml" in marker.files
+    assert f"A\t{ARTIFACT_ROOT}/implemented/runs/r.yaml" in marker.files
     assert {b: len(e) for b, e in _closeouts(tmp_path).items()} == {"b1": 1, "b2": 1}
 
 
@@ -397,7 +398,7 @@ def test_gh1496_another_markers_batches_stay_closed_out(
     _reads(monkeypatch, {})
     _landed(world, tmp_path, "b1")
     world.pr(300, BRANCH, [])
-    checkout.status["sha-300"] = frozenset({"D\tdocs/superpowers/runs/r.yaml"})
+    checkout.status["sha-300"] = frozenset({f"D\t{ARTIFACT_ROOT}/runs/r.yaml"})
     assert _closeout(tmp_path, "--yes", "--branch", BRANCH)[0] == 0
 
     code, out = _closeout(tmp_path, "--yes")  # no --branch: not that marker's session

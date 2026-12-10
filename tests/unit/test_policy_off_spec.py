@@ -7,6 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.settings import DISABLED, spec_policy_problems
 
 from tests.unit.settings_repo import land_on_main, make_repo
@@ -18,7 +19,7 @@ GATE_SPEC = "# S\n\n## Verification\n\nstrategy: none\ngate: tester\n"
 
 
 def _spec(root: Path, text: str) -> Path:
-    path = root / "docs" / "superpowers" / "specs" / "2026-11-07-x-design.md"
+    path = root / ARTIFACT_ROOT / "specs" / "2026-11-07-x-design.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     return path
@@ -100,7 +101,7 @@ def test_resolve_refuses_the_spec_at_brainstorm_and_leaves_the_record(tmp_path: 
         fr(root, ["run", "start", "fr-goal", "--branch", "feat/x", "--run-id", RUN]).exit_code == 0
     )
     assert "blocked on operator gate" in fr(root, ["run", "advance", RUN]).output
-    spec_rel = "docs/superpowers/specs/2026-09-25-x-design.md"
+    spec_rel = f"{ARTIFACT_ROOT}/specs/2026-09-25-x-design.md"
     (root / spec_rel).parent.mkdir(parents=True, exist_ok=True)
     (root / spec_rel).write_text(PLAN_SPEC)
     seed_requirements(root, spec_rel)

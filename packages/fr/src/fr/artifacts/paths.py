@@ -74,37 +74,60 @@ reads it when `SWITCH_REF` holds no settings, and writes it in step with the new
 the release R14's owed entry names."""
 LEGACY_SWITCH_SETTINGS: Final = "settings.yaml"
 
-_SP = "docs/superpowers"
+ARTIFACT_ROOT: Final = "docs/fr"
+"""The repo-relative root every fr artifact kind sits under (spec 2026-12-09-quiet-cutover
+R47): tests, scripts and readers name it through this one constant."""
+OLD_ARTIFACT_ROOT: Final = "docs/superpowers"
+"""The root every artifact sat under before spec 2026-12-09-quiet-cutover R47. It never moves:
+a frozen reader of an older shape (`fr.artifacts.matrix_fragments`) names it, never the live
+`ARTIFACT_ROOT`, and `from_old_root` is the one map from it to the live root (R48)."""
 _ACC = "docs/acceptance"
 
 # (kind, repo-relative path, shell variable suffix). The ONE table: `KIND_DIRS` and the
 # `fr settings paths` names are both derived from it.
 _TABLE: Final[tuple[tuple[str, str, str], ...]] = (
-    ("superpowers", _SP, "SUPERPOWERS_DIR"),
-    ("archive", f"{_SP}/implemented", "ARCHIVE_DIR"),
-    ("spec", f"{_SP}/specs", "SPECS_DIR"),
-    ("spec-archived", f"{_SP}/implemented/specs", "ARCHIVED_SPECS_DIR"),
-    ("epic", f"{_SP}/epics", "EPICS_DIR"),
-    ("epic-archived", f"{_SP}/implemented/epics", "ARCHIVED_EPICS_DIR"),
-    ("plan", f"{_SP}/plans", "PLANS_DIR"),
-    ("plan-archived", f"{_SP}/implemented/plans", "ARCHIVED_PLANS_DIR"),
-    ("plan-legacy-archived", f"{_SP}/archived-plans", "LEGACY_ARCHIVED_PLANS_DIR"),
-    ("spec-legacy-archived", f"{_SP}/archived-specs", "LEGACY_ARCHIVED_SPECS_DIR"),
-    ("journal", f"{_SP}/journals", "JOURNALS_DIR"),
-    ("journal-specs", f"{_SP}/journals/specs", "SPEC_JOURNALS_DIR"),
-    ("journal-plans", f"{_SP}/journals/plans", "PLAN_JOURNALS_DIR"),
-    ("journal-debug", f"{_SP}/journals/debug", "DEBUG_JOURNALS_DIR"),
-    ("journal-epics", f"{_SP}/journals/epics", "EPIC_JOURNALS_DIR"),
-    ("journal-archived", f"{_SP}/implemented/journals", "ARCHIVED_JOURNALS_DIR"),
-    ("journal-archived-specs", f"{_SP}/implemented/journals/specs", "ARCHIVED_SPEC_JOURNALS_DIR"),
-    ("journal-archived-plans", f"{_SP}/implemented/journals/plans", "ARCHIVED_PLAN_JOURNALS_DIR"),
-    ("journal-archived-debug", f"{_SP}/implemented/journals/debug", "ARCHIVED_DEBUG_JOURNALS_DIR"),
-    ("journal-archived-epics", f"{_SP}/implemented/journals/epics", "ARCHIVED_EPIC_JOURNALS_DIR"),
-    ("run", f"{_SP}/runs", "RUNS_DIR"),
-    ("run-archived", f"{_SP}/implemented/runs", "ARCHIVED_RUNS_DIR"),
-    ("usage", f"{_SP}/usage", "USAGE_DIR"),
-    ("usage-archived", f"{_SP}/implemented/usage", "ARCHIVED_USAGE_DIR"),
-    ("audit-archived", f"{_SP}/implemented/audits", "ARCHIVED_AUDITS_DIR"),
+    ("superpowers", ARTIFACT_ROOT, "SUPERPOWERS_DIR"),
+    ("archive", f"{ARTIFACT_ROOT}/implemented", "ARCHIVE_DIR"),
+    ("spec", f"{ARTIFACT_ROOT}/specs", "SPECS_DIR"),
+    ("spec-archived", f"{ARTIFACT_ROOT}/implemented/specs", "ARCHIVED_SPECS_DIR"),
+    ("epic", f"{ARTIFACT_ROOT}/epics", "EPICS_DIR"),
+    ("epic-archived", f"{ARTIFACT_ROOT}/implemented/epics", "ARCHIVED_EPICS_DIR"),
+    ("plan", f"{ARTIFACT_ROOT}/plans", "PLANS_DIR"),
+    ("plan-archived", f"{ARTIFACT_ROOT}/implemented/plans", "ARCHIVED_PLANS_DIR"),
+    ("plan-legacy-archived", f"{ARTIFACT_ROOT}/archived-plans", "LEGACY_ARCHIVED_PLANS_DIR"),
+    ("spec-legacy-archived", f"{ARTIFACT_ROOT}/archived-specs", "LEGACY_ARCHIVED_SPECS_DIR"),
+    ("journal", f"{ARTIFACT_ROOT}/journals", "JOURNALS_DIR"),
+    ("journal-specs", f"{ARTIFACT_ROOT}/journals/specs", "SPEC_JOURNALS_DIR"),
+    ("journal-plans", f"{ARTIFACT_ROOT}/journals/plans", "PLAN_JOURNALS_DIR"),
+    ("journal-debug", f"{ARTIFACT_ROOT}/journals/debug", "DEBUG_JOURNALS_DIR"),
+    ("journal-epics", f"{ARTIFACT_ROOT}/journals/epics", "EPIC_JOURNALS_DIR"),
+    ("journal-archived", f"{ARTIFACT_ROOT}/implemented/journals", "ARCHIVED_JOURNALS_DIR"),
+    (
+        "journal-archived-specs",
+        f"{ARTIFACT_ROOT}/implemented/journals/specs",
+        "ARCHIVED_SPEC_JOURNALS_DIR",
+    ),
+    (
+        "journal-archived-plans",
+        f"{ARTIFACT_ROOT}/implemented/journals/plans",
+        "ARCHIVED_PLAN_JOURNALS_DIR",
+    ),
+    (
+        "journal-archived-debug",
+        f"{ARTIFACT_ROOT}/implemented/journals/debug",
+        "ARCHIVED_DEBUG_JOURNALS_DIR",
+    ),
+    (
+        "journal-archived-epics",
+        f"{ARTIFACT_ROOT}/implemented/journals/epics",
+        "ARCHIVED_EPIC_JOURNALS_DIR",
+    ),
+    ("run", f"{ARTIFACT_ROOT}/runs", "RUNS_DIR"),
+    ("run-archived", f"{ARTIFACT_ROOT}/implemented/runs", "ARCHIVED_RUNS_DIR"),
+    ("change", f"{ARTIFACT_ROOT}/changes", "CHANGES_DIR"),
+    ("usage", f"{ARTIFACT_ROOT}/usage", "USAGE_DIR"),
+    ("usage-archived", f"{ARTIFACT_ROOT}/implemented/usage", "ARCHIVED_USAGE_DIR"),
+    ("audit-archived", f"{ARTIFACT_ROOT}/implemented/audits", "ARCHIVED_AUDITS_DIR"),
     ("workflow", ".fr/workflows", "WORKFLOWS_DIR"),
     ("verification", ".fr/verifications", "VERIFICATIONS_DIR"),
     ("plan-config", ".fr/plan-config.yaml", "PLAN_CONFIG_FILE"),
@@ -124,11 +147,11 @@ answers where."""
 
 LEGACY_CONFIG: Final[Mapping[str, str]] = MappingProxyType(
     {
-        "workflow": f"{_SP}/workflows",
-        "verification": f"{_SP}/verifications",
-        "plan-config": f"{_SP}/plan-config.yaml",
-        "models": f"{_SP}/models.yaml",
-        "trackers": f"{_SP}/trackers.yaml",
+        "workflow": f"{OLD_ARTIFACT_ROOT}/workflows",
+        "verification": f"{OLD_ARTIFACT_ROOT}/verifications",
+        "plan-config": f"{OLD_ARTIFACT_ROOT}/plan-config.yaml",
+        "models": f"{OLD_ARTIFACT_ROOT}/models.yaml",
+        "trackers": f"{OLD_ARTIFACT_ROOT}/trackers.yaml",
     }
 )
 """Where the configuration kinds lived before S1 (R9, R13): repo-relative, in the product
@@ -140,9 +163,60 @@ EPIC_KINDS: Final = frozenset({"epic", "epic-archived", "journal-epics", "journa
 2026-12-09-epics-off-repo R2): `kind_dir` answers `<root>/epics/<rel>` for them, never a
 feature root."""
 
-ARTIFACT_TREES: Final = (_SP, _ACC)
-"""The two repo-relative trees fr's artifacts live under (the stealth push refuses a
-commit touching one, R24)."""
+ARTIFACT_TREES: Final = (ARTIFACT_ROOT, _ACC)
+"""The two repo-relative trees fr's artifacts live under."""
+OWNED_TREES: Final = (ARTIFACT_ROOT, OLD_ARTIFACT_ROOT, _ACC)
+"""Every repo-relative tree that is fr's: the two artifact trees and the old root an
+unmigrated repo, or an old branch, still holds (spec 2026-12-09-quiet-cutover R48).
+`placement_bound` reads it: the move carries every tracked file below the trees (R43),
+`audits/`, `brainstorms/` and `debugging/` included, which no kind locates."""
+FR_WRITTEN_BELOW_ROOT: Final = ("audits", "brainstorms", "debugging", "changes")
+"""The folders below the artifact root that fr or its skills write and no kind locates: the
+audit pages, brainstorm notes, debugging write-ups and the change fragment (spec
+2026-12-09-quiet-cutover R54). Add a name here, once, when fr starts writing another."""
+_OWN_BELOW_ROOT: Final = tuple(
+    sorted(
+        {
+            rel.removeprefix(f"{ARTIFACT_ROOT}/").split("/", 1)[0]
+            for rel in KIND_DIRS.values()
+            if rel.startswith(f"{ARTIFACT_ROOT}/")
+        }
+        | set(FR_WRITTEN_BELOW_ROOT)
+        | {rel.removeprefix(f"{OLD_ARTIFACT_ROOT}/") for rel in LEGACY_CONFIG.values()}
+    )
+)
+OWNED_DIRS: Final = (
+    OLD_ARTIFACT_ROOT,
+    *(f"{ARTIFACT_ROOT}/{name}" for name in _OWN_BELOW_ROOT),
+    _ACC,
+)
+"""What the stealth push's leak refusal (R24) claims (review p2-r2): the whole old root (no
+target keeps a `docs/superpowers` of its own), every folder or file fr writes below the new
+root (`KIND_DIRS`, `FR_WRITTEN_BELOW_ROOT`, the configuration kinds' names), and
+`docs/acceptance`. Not the whole new root: `docs/fr/` is also where a French-language target
+keeps its own docs, and a path fr never writes there (`docs/fr/index.md`) is the target's.
+Each entry is a folder or a file: a reader matches `entry` itself and `entry/...`."""
+
+
+def from_old_root(rel: str) -> str | None:
+    """*rel* (repo-relative, POSIX) below `OLD_ARTIFACT_ROOT`, spelled below `ARTIFACT_ROOT`
+    instead; None when *rel* is not the old root or below it (spec 2026-12-09-quiet-cutover
+    R48). The ONE map from the old root's name to the new one: the view, a run cursor's
+    `emitted` paths, an acceptance level ref and the root rename all read through it."""
+    if rel == OLD_ARTIFACT_ROOT:
+        return ARTIFACT_ROOT
+    head = f"{OLD_ARTIFACT_ROOT}/"
+    return f"{ARTIFACT_ROOT}/{rel.removeprefix(head)}" if rel.startswith(head) else None
+
+
+def to_old_root(rel: str) -> str | None:
+    """The inverse of `from_old_root`: *rel* below `ARTIFACT_ROOT`, spelled below the old
+    root; None when it is not below the live root."""
+    if rel == ARTIFACT_ROOT:
+        return OLD_ARTIFACT_ROOT
+    head = f"{ARTIFACT_ROOT}/"
+    return f"{OLD_ARTIFACT_ROOT}/{rel.removeprefix(head)}" if rel.startswith(head) else None
+
 
 _SHELL_NAMES: Final[Mapping[str, str]] = MappingProxyType({k: f"FR_{v}" for k, _, v in _TABLE})
 
@@ -752,14 +826,14 @@ def outside_repo(repo_root: Path) -> str | None:
 
 def placement_bound(rel: str) -> bool:
     """Does the repo-relative path (or glob) *rel* name a placement-bound fr artifact?
-    `docs/superpowers/**` and `docs/acceptance/**` are, except the configuration kinds'
-    old paths (`LEGACY_CONFIG`, read in the product checkout until they move); repo
-    configuration elsewhere (`.devcontainer/`, `.claude/`, `.fr/`) is not."""
+    `docs/fr/**`, the old root `docs/superpowers/**` and `docs/acceptance/**` are, except
+    the configuration kinds' old paths (`LEGACY_CONFIG`, read in the product checkout until
+    they move); repo configuration elsewhere (`.devcontainer/`, `.claude/`, `.fr/`) is not."""
     rel = rel.removeprefix("./")
     for own in LEGACY_CONFIG.values():
         if rel == own or rel.startswith(f"{own}/"):
             return False
-    return any(rel == root or rel.startswith(f"{root}/") for root in (_SP, _ACC))
+    return any(rel == root or rel.startswith(f"{root}/") for root in OWNED_TREES)
 
 
 _CLOSED_OUT: dict[Path, tuple[tuple[int, int], bool]] = {}

@@ -24,9 +24,10 @@ a `pre_tool_call` hook on `write_file` / `patch`, merged into
 it catches git/gh mutations alone: make your edits with `write_file` / `patch`.
 
 A repo is **fr-enabled** when it has a `.devcontainer/<profile>/` profile, a
-`docs/superpowers/plans/` directory, or a plan archive: `docs/superpowers/implemented/plans/`
-or the legacy `docs/superpowers/archived-plans/` (the archive survives when the last live
-plan is archived).
+`plans/` directory, or a plan archive (`implemented/plans/` or the legacy
+`archived-plans/`; the archive survives when the last live plan is archived),
+below either artifact root: `docs/fr/`, or `docs/superpowers/` in a repo not yet <!-- fr-paths-fallback -->
+renamed by `fr migrate artifacts --yes`. The gate accepts both roots for good.
 
 ## Why
 

@@ -41,8 +41,8 @@ workspace. Dispatch is for phase-sized work handed to someone or something else.
 ## A worked example
 
 ```bash
-fr status docs/superpowers/plans/2026-11-11-webhook-limiter
-fr apply  docs/superpowers/plans/2026-11-11-webhook-limiter
+fr status docs/fr/plans/2026-11-11-webhook-limiter
+fr apply  docs/fr/plans/2026-11-11-webhook-limiter
 ```
 
 `fr status` is the read-only audit. A locally complete plan shows "would refuse create":
@@ -54,7 +54,7 @@ The plan and its spec must already be on the default branch, because the runner 
 from its own checkout of it. Otherwise this exits 2 (see "What do you check before you dispatch?" below):
 
 ```bash
-fr apply docs/superpowers/plans/2026-11-11-webhook-limiter --to cncd --yes
+fr apply docs/fr/plans/2026-11-11-webhook-limiter --to cncd --yes
 ```
 
 `--to cncd` queues the phases. It adds `fr:ready` and `runner:cncd` labels, checks the

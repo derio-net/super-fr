@@ -5,7 +5,7 @@ folder, validates them against the pydantic schemas in `fr.types`,
 and returns an immutable `Plan` dataclass.
 
 Design rationale lives in:
-  docs/superpowers/specs/2026-05-06-vk-rebuild-state-machine-design.md
+  docs/fr/specs/2026-05-06-vk-rebuild-state-machine-design.md
 
 Key invariants enforced here:
   - The directory must contain `_meta.yaml` (otherwise it's not a v2 plan).
@@ -202,7 +202,7 @@ def _enforce_fr_version(plan_dir: Path, declared: object) -> None:
         )
 
 
-def parse(plan_dir: Path, *, enforce_fr_version: bool = True) -> Plan:
+def parse(plan_dir: Path, *, enforce_fr_version: bool = True, say_unnamed: bool = True) -> Plan:
     """Load and validate a v2 plan folder.
 
     Raises `PlanSchemaError` for any of:
@@ -224,6 +224,13 @@ def parse(plan_dir: Path, *, enforce_fr_version: bool = True) -> Plan:
     `drop-vk-version` repair, `fr.artifacts.plan_vk_version`) still reports
     its real state instead of `PlanSchemaError` degrading it to
     `state="Missing"`.
+
+    `say_unnamed` (review p8-r7, spec 2026-12-09-quiet-cutover R25) defaults to on: a
+    quiet or stealth plan whose product checkout cannot be named is said on stderr
+    (gh#1438). The structure read of `fr validate artifacts` passes `False`: it reads no
+    settings, fold or repo config, so the advice to run from the feature's workspace is
+    wrong there, and a fresh quiet clone printed it once per live plan. `Plan.checkout_unnamed`
+    is set either way.
     """
     plan_dir = Path(plan_dir).resolve()
     if not plan_dir.is_dir():
@@ -309,7 +316,8 @@ def parse(plan_dir: Path, *, enforce_fr_version: bool = True) -> Plan:
         named = product_checkout_for(layout, repo_root)
         if named is None:
             checkout_unnamed = True
-            _say_checkout_unnamed(plan_dir, repo_root)
+            if say_unnamed:
+                _say_checkout_unnamed(plan_dir, repo_root)
         else:
             repo_root = named
 

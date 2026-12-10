@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import journal_path
 from fr.run import units
 from fr.run.model import load_run_state
@@ -31,7 +32,7 @@ from tests.unit.test_run_cli import (
     _write_shape,
 )
 
-_SPEC = "docs/superpowers/specs/2026-09-21-x-design.md"
+_SPEC = f"{ARTIFACT_ROOT}/specs/2026-09-21-x-design.md"
 _DONE = ["run", "resolve", "r1", "--step", "brainstorm", "--state", "done"]
 
 

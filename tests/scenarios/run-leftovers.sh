@@ -22,8 +22,8 @@ unset FR_HARNESS CLAUDE_CODE_SESSION_ID OPENCODE_SESSION_ID FR_OPENCODE_DB
 world="$root/w" && mkdir -p "$world"
 
 PLAN=2026-12-01-walk
-PLAN_REL=docs/superpowers/plans/$PLAN
-JOURNAL=docs/superpowers/journals/plans/$PLAN.md
+PLAN_REL=${ART}/plans/$PLAN
+JOURNAL=${ART}/journals/plans/$PLAN.md
 
 lens_base "$world"
 mkdir -p .fr/workflows && cat > .fr/workflows/leftovers-walk.yaml <<'YAML'
@@ -131,7 +131,7 @@ print(s.cursor, *(f"{k}={s.steps[k].state}" for k in sys.argv[1:]))' "$@" || fai
 resolve_record() {
   local step="$1" item="$2" body="$3" name="$1" itemline=""
   if [ "$item" != "-" ]; then name="${step}__${item/\//-}"; itemline="item: $item"; fi
-  local record="docs/superpowers/runs/r1.records/$name.yaml"
+  local record="${ART}/runs/r1.records/$name.yaml"
   mkdir -p "$(dirname "$record")"
   printf 'schema_version: %s\nrun: r1\nstep: %s\n%s\noutcome: done\n%s\n' \
     "$RECORD_VERSION" "$step" "$itemline" "$body" > "$record"

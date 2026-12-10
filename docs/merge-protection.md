@@ -5,11 +5,16 @@ tldr: |
 standalone_style: broadsheet
 covers:
   - scripts/setup-release-app.sh
+  - scripts/setup-config-app.sh
+  - scripts/workflows/fr-config-change.yml
+  - .github/workflows/fr-config-change.yml
+  - packages/fr/src/fr/config/change.py
+  - packages/fr/src/fr/config/app.py
   - .github/workflows/release.yml
   - packages/fr/src/fr/triage/intake.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
-reviewed: 2026-12-09 still true; CI's test-running pytest steps pass --fr-ended (fix/release-9-2-ended-suite), which the page does not name; 2026-12-01 bookkeeping-lane-cost lens fixes, the audit's fast path and its stated limits (stat, a path naming neither tree, a leftover thread), the lane's measured cost and the timeout rule, and the reused lane refuses a re-run, a cancelled re-run and a failed git read; 2026-11-30 bookkeeping-lane-cost, artifact-tests runs the reads_records tests with a runtime audit, a 10-minute job, a per-test timeout and a budget test, and a new reused lane (R18-R23); 2026-12-01 still true; artifact-tests gets timeout-minutes 30 (queue-followups-2, #1868), which the page does not name; 2026-11-30 forge-text-redaction (the brief's two rules are reworded; fr triage issue show reads an issue with outside text withheld); 2026-11-30 run-state-ci-cost lens fixes, settle refuses when no re-run started, the label is read after a fetch, fork pull requests get no write and no token, a re-run that defers again is not re-run, a failed deferral is named; 2026-11-29 run-state-ci-cost, a new CI on demand section describes the deferred draft lane, the request label, fr pr request-ci and the bookkeeping lane (R18); 2026-11-29 the proof token is minted with metadata read alone (l-security-r3); 2026-11-29 the guard job and the environment required in both modes, and the script confirms before it mints (release-app-hardening-2); 2026-11-26 landing-method, the push landing paragraph says only a merge commit lands by push and a configured merge_method wins over the forge's default (R2, R8); 2026-11-23 still true; release.yml now runs its suite on Python 3.14, which the page does not name (ci-single-python, #1589); 2026-11-23 admit reads the issue's own host (URL key or --host), and dispatch re-reads an admit-pinned member live before it starts a batch (triage-hardening lens fixes); 2026-11-22 in issue intake, ready-fr admits only with a trusted fr triage admit marker that matches the content, and an ineligible issue's title is withheld (triage-hardening); 2026-11-23 a drained hold push starts the release on main through hold-relay, so the hold branch never reaches the release environment; 2026-11-22 the release app is a dedicated super-fr-release app, never frank's derio-fr-automation; the variable is replaced when it names another app; 2026-11-21 after lens review, both-modes environment note, conditional key prompt and deferred bypass; the key is a release environment secret; one setup script replaces the two stages; the security model and the runbook are rewritten (release-app-hardening); 2026-11-21 the wave driver has its own queue (no forge merge queue, no branch update), queue.land push needs a bypass actor or land merge, and ci-ok runs on fr-queue/**; 2026-11-20 the release job has a third authenticated push, the clear of a drained merge queue hold, and release.yml also starts on a drained hold push (wave merge queue)
+reviewed: 2026-12-10 quiet-cutover lens fixes, the ruleset step shows fr-config and trusts only a reviewed tip (--trust-fr-config), and the move refuses foreign fr-config files without --keep-config-from-branch (l-security-r2); 2026-12-10 quiet-cutover phase 6, a new section describes the configuration app, its workflow and its setup command (R21-R23); 2026-12-09 still true; CI's test-running pytest steps pass --fr-ended (fix/release-9-2-ended-suite), which the page does not name; 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-01 bookkeeping-lane-cost lens fixes, the audit's fast path and its stated limits (stat, a path naming neither tree, a leftover thread), the lane's measured cost and the timeout rule, and the reused lane refuses a re-run, a cancelled re-run and a failed git read; 2026-11-30 bookkeeping-lane-cost, artifact-tests runs the reads_records tests with a runtime audit, a 10-minute job, a per-test timeout and a budget test, and a new reused lane (R18-R23); 2026-12-01 still true; artifact-tests gets timeout-minutes 30 (queue-followups-2, #1868), which the page does not name; 2026-11-30 forge-text-redaction (the brief's two rules are reworded; fr triage issue show reads an issue with outside text withheld); 2026-11-30 run-state-ci-cost lens fixes, settle refuses when no re-run started, the label is read after a fetch, fork pull requests get no write and no token, a re-run that defers again is not re-run, a failed deferral is named; 2026-11-29 run-state-ci-cost, a new CI on demand section describes the deferred draft lane, the request label, fr pr request-ci and the bookkeeping lane (R18); 2026-11-29 the proof token is minted with metadata read alone (l-security-r3); 2026-11-29 the guard job and the environment required in both modes, and the script confirms before it mints (release-app-hardening-2); 2026-11-26 landing-method, the push landing paragraph says only a merge commit lands by push and a configured merge_method wins over the forge's default (R2, R8); 2026-11-23 still true; release.yml now runs its suite on Python 3.14, which the page does not name (ci-single-python, #1589); 2026-11-23 admit reads the issue's own host (URL key or --host), and dispatch re-reads an admit-pinned member live before it starts a batch (triage-hardening lens fixes); 2026-11-22 in issue intake, ready-fr admits only with a trusted fr triage admit marker that matches the content, and an ineligible issue's title is withheld (triage-hardening); 2026-11-23 a drained hold push starts the release on main through hold-relay, so the hold branch never reaches the release environment; 2026-11-22 the release app is a dedicated super-fr-release app, never frank's derio-fr-automation; the variable is replaced when it names another app; 2026-11-21 after lens review, both-modes environment note, conditional key prompt and deferred bypass; the key is a release environment secret; one setup script replaces the two stages; the security model and the runbook are rewritten (release-app-hardening); 2026-11-21 the wave driver has its own queue (no forge merge queue, no branch update), queue.land push needs a bypass actor or land merge, and ci-ok runs on fr-queue/**; 2026-11-20 the release job has a third authenticated push, the clear of a drained merge queue hold, and release.yml also starts on a drained hold push (wave merge queue)
 ---
 
 # Merge protection for `main`
@@ -210,6 +215,123 @@ Roll back one step at a time, in the reverse order.
 4. Read the audit log of the org and the repo. Look for pushes, tags and releases by the app during the leak.
 5. Delete the `.pem` file when the script offers.
 
+## The configuration app
+
+This section is about a second app. It is not the release app. The release app pushes the
+release commit. The configuration app opens the pull requests that change a repo's
+configuration branch, `fr-config`, when the repo uses the quiet placement.
+
+### Why it exists
+
+A pull request that fr opens with your own credential has you as its author. You cannot
+approve your own pull request. So a rule on `fr-config` that asks for one approval would
+block every change. The configuration app is a second identity. It opens the pull request,
+so your approval counts.
+
+### How a change moves
+
+1. fr pushes the change as the branch `fr-config-proposal/<kind>-<hash>`.
+2. fr asks the forge to run the workflow `fr-config-change.yml`. It gives the workflow the
+   branch name and the commit that the branch holds.
+3. The workflow makes the app's token. It copies the tree of that exact commit onto its own
+   commit on `fr-config-change/<kind>-<hash>`.
+4. The workflow opens the pull request into `fr-config` and deletes the proposal branch.
+5. You review the pull request, approve it and merge it.
+
+The workflow only copies a tree. It never checks out the proposal and never runs a file
+from it. It refuses the run when the branch is not at the named commit, or when the branch
+is not built on `fr-config`. It also refuses a result that changes anything outside the
+top-level `.fr/`, makes a link, or deletes a file outside it. A `.fr/` below another directory
+is outside it. It writes the commit message itself. The message
+names the person who asked for the run in a `Fr-Requested-By` line. Its pull request body
+says what fr checked and what it did not check.
+
+The key of the app never reaches your host, and fr never reads it. The key is a secret named
+`FR_CONFIG_APP_KEY` in the repo's environment `fr-config-app`. The branch policy of that
+environment allows only the default branch, and admins cannot bypass it. The workflow names
+the environment, so only a run of the default branch's workflow can read the key. A workflow
+on any other branch cannot read it. An org secret or a repository secret would not do this:
+every workflow on every branch of a repo it reaches can read it. So keep no copy of the key in
+one. The setup script names any copy it finds. The app bypasses no rule: its token pushes
+nowhere that a person with write access cannot push. The app holds three permissions and no
+more: contents write, pull requests write and metadata read. With pull requests write, its
+token can also approve a pull request.
+
+A repo without the app keeps the old way. There, fr opens the pull request with your credential,
+and the configuration's executable parts stay degraded until a second person approves.
+The app serves a repo when the default branch holds the workflow and the repository variable
+`FR_CONFIG_APP_ID` is set.
+
+### The one limit
+
+The app is a second identity, and its token can open and approve pull requests. The
+environment keeps the key away from other branches, but not from everyone. A repo admin can
+still reach the key. So can a person who can change the default branch's workflows. Such a
+person can have the app open a pull request against any branch and then approve it alone.
+This costs nothing on a repo whose default branch asks for no review. On a repo whose default
+branch requires an approving review, it weakens the two-person rule for product code. So the
+setup command refuses the app's steps there unless you pass `--accept-single-approver`. A repo
+that cannot accept that should leave the app out. Remove the repo from the app's installation.
+Keep no copy of the key that the repo's workflows can read.
+
+### Set up a repo
+
+An org owner creates the app once per org, with the three permissions above, and installs it
+on the repos that adopt quiet. Then, for each repo:
+
+```bash
+scripts/setup-config-app.sh <owner>/<repo> --key <app>.pem   # --dry-run shows each step first
+```
+
+The script uses your own `gh`. The key goes only to `openssl`, by its path, to check that it
+is a private key, and to `gh secret set --env`, on standard input. The script never prints it.
+The first run of the workflow proves that the key is the app's. Delete the `.pem` file after
+that. The script does these steps, and each one does nothing when the state is already right:
+
+1. It finds the app's installation. It checks the three permissions, and that the
+   installation covers the repo. When your credential cannot read installations, it stops and
+   names the page that shows them.
+2. It creates the environment `fr-config-app`, or corrects it. The branch policy allows only
+   the default branch, with no admin bypass. Existing reviewers or a wait timer stay.
+3. It stores the key from `--key` as the environment secret `FR_CONFIG_APP_KEY`. Without
+   `--key`, it waits. It names any repository secret or org secret of that name. A workflow
+   on any branch can read those.
+4. It opens a pull request that adds the workflow to the default branch. The branch
+   `fr-config-app-workflow` may exist already. Then the script first checks that it holds
+   only this workflow, byte for byte. If not, it refuses and names the branch to delete.
+5. It sets the variable `FR_CONFIG_APP_ID`, but only after the key is stored.
+6. It creates the ruleset `protect fr-config` when the branch exists. The ruleset asks for a
+   pull request and one approval that a later push cannot keep. It allows no force-push, no
+   deletion and no bypass actor. A
+   ruleset of that name that is at least as strong stays as it is. A weaker one gets what it
+   lacks, and keeps everything else it holds.
+7. Before it creates or strengthens the ruleset, the script shows what the ruleset will trust.
+   It prints the tip of `fr-config`, each file on it, and each commit that no merged pull
+   request brought. Then it asks you to trust that tip. With `--yes`, give
+   `--trust-fr-config <sha>` instead, with the tip that you reviewed. If the tip moves before
+   the question or before the write, the script refuses. A ruleset that is already strong
+   enough causes no question.
+
+The ruleset makes all files on `fr-config` trusted configuration: workflows, verification
+strategies and an executable `candidate-install`. So the move to quiet also checks
+`fr-config`.
+
+Suppose `fr-config` exists already and holds files that the product does not carry. Then `fr placement move --to quiet` refuses and names each file. Review the files on
+`origin/fr-config`. Delete each one there, or run the move again with
+`--keep-config-from-branch <sha>`, where `<sha>` is the tip that you reviewed. The move
+records these files. If a file changes or a new file arrives later, the move refuses again
+and names the two tips.
+
+Before step 2, the script reads both the rulesets and the classic branch protection of the
+default branch. A failed read counts as a required review. A 404 on the protection counts as
+none only when the branch itself says it is not protected. Suppose a review is required and
+`--accept-single-approver` is not given. Then the script skips steps 2 to 5 and still does
+step 6. It then exits with an error that names the skipped steps.
+
+With no app installed, the script creates the ruleset alone and says that a second reviewer
+must approve the configuration pull requests. `fr settings check` prints a notice that names
+the script when the rule is missing. The notice never fails the check.
+
 ## Adopt this in another repo
 
 Copy the pieces that the repo needs:
@@ -320,65 +442,12 @@ forge that is not GitHub, fr writes nothing. It prints the label to add and the
 `gh run rerun` command instead. A draft that nobody requests CI for stays deferred
 until you mark it ready or run this command.
 
-**The bookkeeping lane.** After `deliver`, a push often changes only fr's own
-artifacts. `classify` then looks for an earlier green `full` or `light` run of the
-same pull request whose tested code tree is equal. If it finds one, the run takes the
-`bookkeeping` lane. It runs `validate-artifacts`, `docs-check`, `site-build` and
-`artifact-tests`. It skips the jobs that read only the code tree, because the trusted
-run tested that same tree. The `ci-ok` log names the run that it trusts. A
-`bookkeeping` run is never trusted itself.
-
-**The tests that `artifact-tests` runs.** A bookkeeping push changes only files under
-`docs/superpowers/` and `docs/acceptance/`. So `artifact-tests` runs only the tests that
-read those files in this checkout: the tests marked `reads_records`. A runtime audit
-keeps the marker true.
-
-`tests/records_audit.py` adds one audit hook to each test process.
-The hook sees each `open`, `os.listdir` and `os.scandir` call under those two folders.
-When a test makes such a call and does not have the marker, the test fails, and the error
-names the path. A read while a module is collected fails every test of that module. The
-audit runs in every session, so the shards of the full lane find a new reader that has no
-marker.
-
-The hook checks a path only when its text contains `superpowers` or `acceptance`. Other
-paths cost almost nothing. A read from a thread that a test starts is charged to that test.
-
-The audit does not see these reads. Mark such a test by hand:
-
-- A read by a subprocess, for example an fr process that reads records through `git`.
-- A check that only stats a path, for example `Path.exists`, `is_file` or `is_dir`. Python
-  does not audit `os.stat`.
-- A read through a path whose text does not contain `superpowers` or `acceptance`. Examples
-  are a symlink with a different name, or a relative path opened from inside a records
-  folder.
-- A read that a module or session fixture or a process cache makes once. The audit charges
-  it to the first test that caused it.
-
-A thread that an earlier test left running can read a record. The audit then charges that
-read to the test that runs at that time.
-
-**The time limits of `artifact-tests`.** The job has 10 minutes. Each test has 120
-seconds (`--timeout=120`), so a test that hangs fails with its name. A slow reader asks
-for more in its marker, `reads_records(timeout=300)`. Only this job uses a per-test
-limit.
-
-A unit test, `tests/unit/test_records_budget.py`, adds the recorded durations of
-the marked tests from `.test_durations`. The test fails when the sum is more than half of
-the job's limit on four workers. On 2026-12-01 the sum was about 136 worker-seconds for 53
-tests. The limit is 1,200. The test prints the sum (run it with `-s` and without `-n`). The
-sum does not include the time that the job uses to collect the tests.
-
-The same file checks the timeout of each marked test. A busy runner can make a test four
-times slower than its recorded duration. When four times the recorded duration is more than
-120 seconds, the marker must ask for a timeout. That timeout must be at least four times the
-recorded duration, and less than the job's 600 seconds.
-
 **The reused lane.** When you mark a green draft ready, nothing that a job checks has
 changed. `classify` then chooses the `reused` lane. It chooses this lane only when all of
 these are true:
 
-- An earlier `full` or `light` run of this pull request is trusted, as for the
-  bookkeeping lane.
+- An earlier `full` or `light` run of this pull request, whose `ci-ok` passed and
+  recorded the same code tree, is trusted.
 - That run tested the same pull request head sha as this run.
 - That run recorded the same full merge tree as this run. The full tree includes the
   records, so a base that moved gives no `reused` lane.
@@ -386,15 +455,16 @@ these are true:
   red run is never hidden by an older green run. An unfinished run does not count.
 - A cancelled or skipped run does not count when it is the first try of that run. A
   cancelled or skipped re-run stops the `reused` lane, because its earlier try can be red.
-- A green `bookkeeping` or `reused` run on the same inputs does not count. It relied on an
-  older trusted run, and `classify` looks at that run.
+- A green `reused` run on the same inputs does not count. It relied on an older trusted
+  run, and `classify` looks at that run.
 - This run is the first try (`GITHUB_RUN_ATTEMPT` is 1). "Re-run all jobs" keeps the run's
   id, so `classify` cannot see that the earlier try was red. A re-run never takes the
   `reused` lane.
 
-If a read fails, `classify` chooses neither `reused` nor `bookkeeping`. This includes a
-failed `git` read and a `ci-ok` record that it cannot read. The log names the cause. It tries
-`reused` first. In the `reused` lane, every job except `classify` and `ci-ok` is skipped.
+If a read fails, `classify` does not choose `reused`. This includes a
+failed `git` read and a `ci-ok` record that it cannot read. The log names the cause. For a
+pull request that is not deferred, `classify` tries `reused` before the `light` and `full`
+lanes. In the `reused` lane, every job except `classify` and `ci-ok` is skipped.
 `ci-ok` names the run that it reuses. A `reused` run is never trusted itself. Each
 `ci-ok` records `<lane> <code tree> <merge tree>` for the runs that come after it.
 

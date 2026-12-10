@@ -28,7 +28,7 @@ git add -A && git commit -qm seed || fail "seed commit"
 git push -q -u origin main || fail "seed push"
 git remote set-head origin main >/dev/null
 repo="$(basename "$(git rev-parse --show-toplevel)")"
-[ ! -d .devcontainer ] && [ ! -d docs/superpowers/plans ] || fail "the fixture must have no profile and no plans dir"
+[ ! -d .devcontainer ] && [ ! -d ${ART}/plans ] || fail "the fixture must have no profile and no plans dir"
 
 # decide <dir> <file> [env...]: the library's edit decision in a clean shell (0 allow, 1 deny)
 decide() {

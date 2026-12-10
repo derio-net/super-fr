@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from typer.testing import CliRunner
 
-FIXTURE = Path(__file__).parent.parent / "unit" / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 @pytest.fixture()
@@ -105,7 +106,7 @@ def test_vk_v2_apply_all_walks_plans_dir(tmp_path, monkeypatch):
     from tests.unit.fakes import FakeGhClient
 
     # Build a tmp repo-shaped tree with two plan folders
-    plans = tmp_path / "docs" / "superpowers" / "plans"
+    plans = tmp_path / ARTIFACT_ROOT / "plans"
     plans.mkdir(parents=True)
     shutil.copytree(FIXTURE, plans / "first")
     shutil.copytree(FIXTURE, plans / "second")

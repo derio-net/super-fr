@@ -944,7 +944,7 @@ class LocalWorktreeDevcontainerTarget:
         re-introduce the invisible-leak bug).
 
         Before destroying anything it preserves fr's own records under
-        `docs/superpowers/` (#575, spec §3.D) — `preserve=False` discards them,
+        `docs/fr/` (#575, spec §3.D) — `preserve=False` discards them,
         and is accepted only together with `force`. Returns what it ended.
         """
         report = self._down_worktree_tail(state, force, preserve=preserve)

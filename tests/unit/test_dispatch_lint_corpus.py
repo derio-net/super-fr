@@ -19,17 +19,32 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.parser import Plan, PlanSchemaError, parse
 
-# Every test here reads this checkout's plans through the module's lru_cache, which the
-# records audit charges only to the first test that fills it in a worker (R20's cache
-# limit), so the whole module is marked reads_records.
-pytestmark = [pytest.mark.own_artifacts, pytest.mark.reads_records]
+pytestmark = pytest.mark.own_artifacts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-LIVE_PLANS = REPO_ROOT / "docs" / "superpowers" / "plans"
-ARCHIVED_PLANS = REPO_ROOT / "docs" / "superpowers" / "implemented" / "plans"
+LIVE_PLANS = REPO_ROOT / ARTIFACT_ROOT / "plans"
+ARCHIVED_PLANS = REPO_ROOT / ARTIFACT_ROOT / "implemented" / "plans"
 CORPUS_ROOTS = (LIVE_PLANS, ARCHIVED_PLANS)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _corpus_from_the_artifact_roots(own_artifact_root: Path) -> Iterator[None]:
+    """Read the corpus where the repo keeps its plans: the checkout, or under quiet the
+    merged feature roots of `origin/fr`; fails, never skips, when that ref is absent."""
+    global CORPUS_ROOTS
+    before = CORPUS_ROOTS
+    CORPUS_ROOTS = (
+        own_artifact_root / ARTIFACT_ROOT / "plans",
+        own_artifact_root / ARTIFACT_ROOT / "implemented" / "plans",
+    )
+    _parse_corpus.cache_clear()
+    yield
+    CORPUS_ROOTS = before
+    _parse_corpus.cache_clear()
+
 
 # Floors, per root and in aggregate. Today's corpus is 82 plans / 2113
 # agentic steps (5 / 134 live, 77 / 1979 archived), so each floor keeps
@@ -219,7 +234,6 @@ def dispatch_gate_hits() -> list[tuple[str, str]]:
 
 
 # 450: four times its CI duration (101 s, 2026-12-03), below the job's 600 s.
-@pytest.mark.reads_records(timeout=450)
 def test_the_dispatch_gate_scores_zero_on_this_repos_own_plans():
     """Zero VERDICTS over every plan folder this repo has ever written.
 

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import ARTIFACT_KINDS, iter_artifact_paths
 from fr.artifacts.validate import validate_repo
 from fr.usage.file import (
@@ -68,7 +69,7 @@ def _write(root: Path, rel: str, text: str) -> Path:
 def test_usage_is_a_registered_kind_at_version_two() -> None:
     kind = ARTIFACT_KINDS["usage"]
     assert kind.current_version == 2
-    assert kind.locator == "docs/superpowers/usage/*.yaml"
+    assert kind.locator == f"{ARTIFACT_ROOT}/usage/*.yaml"
 
 
 def test_the_spec_example_round_trips() -> None:
@@ -81,7 +82,7 @@ def test_the_spec_example_round_trips() -> None:
 
 
 def test_validate_artifacts_accepts_a_usage_file(tmp_path: Path) -> None:
-    _write(tmp_path, f"docs/superpowers/usage/{RUN}.yaml", SPEC_EXAMPLE)
+    _write(tmp_path, f"{ARTIFACT_ROOT}/usage/{RUN}.yaml", SPEC_EXAMPLE)
     assert list(iter_artifact_paths(tmp_path, "usage"))
     report = validate_repo(tmp_path)
     assert report.ok, [str(i) for i in report.issues]
@@ -89,7 +90,7 @@ def test_validate_artifacts_accepts_a_usage_file(tmp_path: Path) -> None:
 
 def test_validate_artifacts_rejects_a_duplicate_key(tmp_path: Path) -> None:
     doubled = SPEC_EXAMPLE.replace("    at: [deliver]\n", "    at: [deliver]\n    at: [closeout]\n")
-    _write(tmp_path, f"docs/superpowers/usage/{RUN}.yaml", doubled)
+    _write(tmp_path, f"{ARTIFACT_ROOT}/usage/{RUN}.yaml", doubled)
     report = validate_repo(tmp_path)
     assert not report.ok
     assert any("duplicate" in str(i) for i in report.issues if i.kind == "usage")

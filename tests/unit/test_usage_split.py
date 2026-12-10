@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.usage.file import Figure, SessionEntry, session_entry
 from fr.usage.model import Cost, Message, Tokens, UsageRecord
 from fr.usage.rollup import OUTSIDE, message_dollars, rollup, windows_from_cursor
@@ -467,7 +468,7 @@ def test_a_refreshed_v1_file_validates_and_writes_no_token_fields_on_steps(
 
     steps = yaml.safe_load(text)["captures"][0]["sessions"][0]["steps"]
     assert steps and all(set(f) == {"usd", "turns"} for f in steps.values())
-    path = tmp_path / "docs" / "superpowers" / "usage" / "r.yaml"
+    path = tmp_path / ARTIFACT_ROOT / "usage" / "r.yaml"
     path.parent.mkdir(parents=True)
     path.write_text(text)
     assert validate_usage(path) == []

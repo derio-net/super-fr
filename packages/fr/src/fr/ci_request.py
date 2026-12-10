@@ -594,3 +594,56 @@ def request_at_call_site(
     for line in report.manual_lines:
         say(line)
     return report
+
+
+FRAGMENT_JOB = "change-fragment"
+"""`ci.yml`'s change-fragment gate (spec 2026-12-09-quiet-cutover R54)."""
+
+
+def rerun_failed_gate(
+    repo_root: Path, branch: str, *, job: str = FRAGMENT_JOB, client: Any = None
+) -> str | None:
+    """Re-run the failed *job* of *branch*'s open PR at its head (p5-r9): under quiet `fr
+    change add` pushes `fr` alone, which starts no run on the PR, so a gate that already failed
+    for want of the fragment would stay red. Best effort: a line saying what happened, or None
+    when there is nothing to re-run (no PR in this repository, no failed *job*). Never raises
+    for the forge: a refusal is a line naming `gh run rerun <id> --failed`."""
+    from fr import _hosts
+    from fr.run.ci_evidence import CiEvidenceRefused
+
+    repo = _hosts.origin_slug(repo_root)
+    if not repo:
+        return None
+    manual = f"re-run the PR's failed `{job}` job by hand (`gh run rerun <id> --failed`)"
+    try:
+        if client is None:
+            from fr.hostclient import client_for
+
+            client = client_for(repo_root)
+        found = client.open_pr_in_repo(repo, branch)  # never a fork's (l-security-r2)
+        if not found:
+            return None
+        pr = int(found["number"])
+        head = str(client.pr_view(repo, pr).get("head_oid") or "")
+        if not head:
+            return None
+        runs = sorted(
+            {
+                int(c.get("run_id") or 0)
+                for c in client.commit_checks(repo, head)
+                if c.get("name") == job
+                and _rerunnable(c)
+                and _finished(c)
+                and c.get("conclusion") == "failure"
+            }
+            - {0}
+        )
+        for run in runs:
+            client.rerun_failed_jobs(repo, run)
+    except _FORGE_FAILURES as e:
+        return f"warning: fr could not re-run `{job}` ({e}); {manual}"
+    except (UnsupportedForgeOperation, CiEvidenceRefused) as e:
+        return f"warning: fr could not re-run `{job}` ({e}); {manual}"
+    if not runs:
+        return None
+    return f"re-ran the failed `{job}` job of PR #{pr} (run {', '.join(map(str, runs))})"

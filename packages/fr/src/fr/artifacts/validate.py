@@ -25,7 +25,7 @@ those used to escape as a traceback or — worse, for the directory — be filte
 out by `iter_paths_of`'s `is_file()` and never mentioned again.
 
 **Workflow manifests are deliberately NOT an artifact kind** (review r5-e11).
-`docs/superpowers/workflows/*.yaml` is a repo-authored *shape*, not a
+`.fr/workflows/*.yaml` is a repo-authored *shape*, not a
 generated artifact: it has no stamp, no migration and no `current_version`,
 and `fr workflow check` is its validator. Registering it would mean inventing
 all three. But a repo whose shapes do not parse is broken in exactly the way
@@ -306,6 +306,23 @@ def _agents_set_issues(repo_root: Path) -> list[ValidationIssue]:
 STALE_MIGRATABLE = "stale, migratable"
 
 
+def _old_root_issue(repo_root: Path, allow_migratable: bool) -> ValidationIssue | None:
+    """A tree whose own artifacts are still below the old root is stale (spec
+    2026-12-09-quiet-cutover R48), whatever their stamps: the root rename moves it."""
+    from fr.artifacts import root_rename
+    from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
+
+    if not root_rename.is_pending(repo_root):
+        return None
+    head = STALE_MIGRATABLE if allow_migratable else "stale"
+    return ValidationIssue(
+        kind=root_rename.ACTION_KIND,
+        path=Path(repo_root) / OLD_ARTIFACT_ROOT,
+        message=f"{head}: below the old artifact root; `fr migrate artifacts --yes` renames "
+        f"it to {ARTIFACT_ROOT}",
+    )
+
+
 def validate_repo(
     repo_root: Path, *, kind_name: str | None = None, allow_migratable: bool = False
 ) -> ValidationReport:
@@ -360,6 +377,9 @@ def validate_repo(
         issues.extend(_agents_set_issues(repo_root))
     if kind_name is None:
         issues.extend(_workflow_issues(repo_root))
+        old_root = _old_root_issue(repo_root, allow_migratable)
+        if old_root is not None:
+            (passed if old_root.message.startswith(STALE_MIGRATABLE) else issues).append(old_root)
     return ValidationReport(issues=tuple(issues), checked=checked, migratable=tuple(passed))
 
 

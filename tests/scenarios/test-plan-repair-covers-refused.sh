@@ -8,7 +8,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 git init -q -b main . 2>/dev/null || fail "git init"
 git config commit.gpgsign false
-specs=docs/superpowers/specs
+specs=${ART}/specs
 mkdir -p "$specs"
 
 # mkspec <name> <heading> <sibling>: one spec, two steps under the heading, a sibling after it.

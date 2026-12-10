@@ -88,3 +88,376 @@ rows:
       (d36); the cutover plan's phase 7 extends quiet-readers.sh with the CI section
       and walks it before merge
     scenario: tests/scenarios/quiet-readers.sh
+amendments:
+  - row: artifact-root-docs-fr
+    op: set-status
+    base: 0
+    status: unwired
+    notes: 'R47 half: the artifact root is the one constant ARTIFACT_ROOT and a tripwire
+      lists every file that spells it in code; the rename itself and the migration land
+      in phases 2-3, where it becomes ci'
+    why: 'R47 half: the artifact root is the one constant ARTIFACT_ROOT and a tripwire
+      lists every file that spells it in code; the rename itself and the migration land
+      in phases 2-3, where it becomes ci'
+  - row: artifact-root-docs-fr
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_tripwire_artifact_root.py#test_no_file_spells_the_artifact_root
+    why: 'R47 half: the artifact root is the one constant ARTIFACT_ROOT and a tripwire
+      lists every file that spells it in code; the rename itself and the migration land
+      in phases 2-3, where it becomes ci'
+  - row: placement-move-rehearsed
+    op: reword
+    base: 0
+    acceptance: Moving a repo of super-fr's shape to the fr branch keeps the acceptance
+      matrix and every artifact equal, carries evidence files and an in-flight branch,
+      and refuses while the queue or a close-out is busy. The move is one-way (epic
+      D24, D31).
+    why: 'Operator decision 2026-12-09: drop the reverse-move check; the move is one-way
+      per D24/D31 and spec 2026-12-09-epics-off-repo R12'
+  - row: artifact-root-docs-fr
+    op: set-status
+    base: 2
+    status: ci
+    notes: root renamed to docs/fr by one command (phases 2-3); tripwires hold the code
+      and prose to the one spelling and the rehearsal scenario walks refuse, migrate,
+      valid on the candidate
+    why: root renamed to docs/fr by one command (phases 2-3); tripwires hold the code
+      and prose to the one spelling and the rehearsal scenario walks refuse, migrate,
+      valid on the candidate
+  - row: artifact-root-docs-fr
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_tripwire_artifact_root.py#test_no_prose_names_the_old_root
+    why: root renamed to docs/fr by one command (phases 2-3); tripwires hold the code
+      and prose to the one spelling and the rehearsal scenario walks refuse, migrate,
+      valid on the candidate
+  - row: artifact-root-docs-fr
+    op: add-level
+    base: 4
+    level: int
+    ref: super-fr:tests/integration/test_scenarios.py#test_cutover_rehearsal
+    why: root renamed to docs/fr by one command (phases 2-3); tripwires hold the code
+      and prose to the one spelling and the rehearsal scenario walks refuse, migrate,
+      valid on the candidate
+  - row: placement-move-rehearsed
+    op: set-status
+    base: 1
+    status: unwired
+    notes: 'phase 4: unit tests cover the move (fr-config creation in one orphan commit,
+      both root names below docs/fr, a removal deleting only what it carried, the R44
+      blockers) and fr run adopt re-homing a moved plan; cutover-rehearsal.sh walks
+      it on the installed candidate; ci in phase 8'
+    why: 'phase 4: unit tests cover the move (fr-config creation in one orphan commit,
+      both root names below docs/fr, a removal deleting only what it carried, the R44
+      blockers) and fr run adopt re-homing a moved plan; cutover-rehearsal.sh walks
+      it on the installed candidate; ci in phase 8'
+  - row: placement-move-rehearsed
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_placement_move.py#test_artifacts_arrive_below_docs_fr_and_the_removal_deletes_only_what_the_move_carried
+    why: 'phase 4: unit tests cover the move (fr-config creation in one orphan commit,
+      both root names below docs/fr, a removal deleting only what it carried, the R44
+      blockers) and fr run adopt re-homing a moved plan; cutover-rehearsal.sh walks
+      it on the installed candidate; ci in phase 8'
+  - row: placement-move-rehearsed
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_placement_move.py#test_the_move_creates_fr_config_in_one_orphan_commit_holding_every_configuration_file
+    why: 'phase 4: unit tests cover the move (fr-config creation in one orphan commit,
+      both root names below docs/fr, a removal deleting only what it carried, the R44
+      blockers) and fr run adopt re-homing a moved plan; cutover-rehearsal.sh walks
+      it on the installed candidate; ci in phase 8'
+  - row: placement-move-rehearsed
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_placement_move_blockers.py#test_each_blocker_is_named_on_its_own_line_and_nothing_is_written
+    why: 'phase 4: unit tests cover the move (fr-config creation in one orphan commit,
+      both root names below docs/fr, a removal deleting only what it carried, the R44
+      blockers) and fr run adopt re-homing a moved plan; cutover-rehearsal.sh walks
+      it on the installed candidate; ci in phase 8'
+  - row: placement-move-rehearsed
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_run_adopt.py#test_a_bare_plan_slug_of_a_moved_repo_is_rehomed_into_the_callers_feature_root
+    why: 'phase 4: unit tests cover the move (fr-config creation in one orphan commit,
+      both root names below docs/fr, a removal deleting only what it carried, the R44
+      blockers) and fr run adopt re-homing a moved plan; cutover-rehearsal.sh walks
+      it on the installed candidate; ci in phase 8'
+  - row: cutover-live
+    op: set-status
+    base: 0
+    status: walk-owed
+    notes: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a quiet
+      default branch tracking an artifact; this repo''s invariant for docs/triage and
+      .changes); the live proof is Test Plan step 1, recorded by op land-removal'
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a quiet default
+      branch tracking an artifact; this repo''s invariant for docs/triage and .changes);
+      the live proof is Test Plan step 1, recorded by op land-removal'
+  - row: cutover-live
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_placement_drift.py#test_validate_artifacts_in_ci_fails_a_quiet_default_branch_that_tracks_an_artifact
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a quiet default
+      branch tracking an artifact; this repo''s invariant for docs/triage and .changes);
+      the live proof is Test Plan step 1, recorded by op land-removal'
+  - row: cutover-live
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/integration/test_repo_invariants.py#test_a_quiet_switch_means_this_repo_tracks_nothing_below_docs_triage_or_changes
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a quiet default
+      branch tracking an artifact; this repo''s invariant for docs/triage and .changes);
+      the live proof is Test Plan step 1, recorded by op land-removal'
+  - row: placement-move-rehearsed
+    op: reword
+    base: 6
+    acceptance: Moving a repo of super-fr's shape to the fr branch keeps the acceptance
+      matrix and every artifact equal, carries evidence files and an in-flight branch,
+      and refuses while the queue or a close-out is busy. The move is one-way.
+    why: the move is one-way (operator decision d-no-reverse-move, epic D24/D31); the
+      plan already dropped the reverse move
+  - row: change-fragments-on-fr
+    op: set-status
+    base: 0
+    status: ci
+    notes: fr change add, the gate, the PR-body note and the release by placement are
+      unit-tested; the cutover rehearsal scenario walks them end to end
+    why: fr change add, the gate, the PR-body note and the release by placement are
+      unit-tested; the cutover rehearsal scenario walks them end to end
+  - row: change-fragments-on-fr
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_change_cmd.py#test_quiet_writes_commits_and_pushes_the_fragment_in_the_feature_root
+    why: fr change add, the gate, the PR-body note and the release by placement are
+      unit-tested; the cutover rehearsal scenario walks them end to end
+  - row: change-fragments-on-fr
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_release_script.py#test_quiet_the_release_reads_the_fragments_of_the_merged_prs_and_deletes_none
+    why: fr change add, the gate, the PR-body note and the release by placement are
+      unit-tested; the cutover rehearsal scenario walks them end to end
+  - row: cutover-live
+    op: set-status
+    base: 3
+    status: walk-owed
+    notes: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a PR adding
+      an artifact to a quiet repo; this repo''s invariant refuses a branch adding below
+      docs/triage or .changes once quiet); review p4-r8 made both PR-only (R46); the
+      live proof is Test Plan step 1, recorded by op land-removal'
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a PR adding
+      an artifact to a quiet repo; this repo''s invariant refuses a branch adding below
+      docs/triage or .changes once quiet); review p4-r8 made both PR-only (R46); the
+      live proof is Test Plan step 1, recorded by op land-removal'
+  - row: cutover-live
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_placement_drift.py#test_validate_artifacts_in_ci_fails_a_pr_adding_an_artifact_to_a_quiet_repo
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a PR adding
+      an artifact to a quiet repo; this repo''s invariant refuses a branch adding below
+      docs/triage or .changes once quiet); review p4-r8 made both PR-only (R46); the
+      live proof is Test Plan step 1, recorded by op land-removal'
+  - row: cutover-live
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/integration/test_repo_invariants.py#test_a_quiet_switch_means_this_branch_adds_nothing_below_docs_triage_or_changes
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a PR adding
+      an artifact to a quiet repo; this repo''s invariant refuses a branch adding below
+      docs/triage or .changes once quiet); review p4-r8 made both PR-only (R46); the
+      live proof is Test Plan step 1, recorded by op land-removal'
+  - row: cutover-live
+    op: drop-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_placement_drift.py#test_validate_artifacts_in_ci_fails_a_quiet_default_branch_that_tracks_an_artifact
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a PR adding
+      an artifact to a quiet repo; this repo''s invariant refuses a branch adding below
+      docs/triage or .changes once quiet); review p4-r8 made both PR-only (R46); the
+      live proof is Test Plan step 1, recorded by op land-removal'
+  - row: cutover-live
+    op: drop-level
+    base: 7
+    level: unit
+    ref: super-fr:tests/integration/test_repo_invariants.py#test_a_quiet_switch_means_this_repo_tracks_nothing_below_docs_triage_or_changes
+    why: 'phase 4: the tripwires exist (fr validate artifacts in CI fails a PR adding
+      an artifact to a quiet repo; this repo''s invariant refuses a branch adding below
+      docs/triage or .changes once quiet); review p4-r8 made both PR-only (R46); the
+      live proof is Test Plan step 1, recorded by op land-removal'
+  - row: config-change-by-app
+    op: set-status
+    base: 0
+    status: walk-owed
+    notes: unit tests pin the proposal, the dispatch, the workflow's checks and the
+      setup script against fakes; the live proof (an app opens a real configuration
+      PR) is Test Plan step 3
+    why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
+      script against fakes; the live proof (an app opens a real configuration PR) is
+      Test Plan step 3
+  - row: config-change-by-app
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_config_change_pr_app.py#test_with_the_app_fr_pushes_a_proposal_and_dispatches_the_workflow
+    why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
+      script against fakes; the live proof (an app opens a real configuration PR) is
+      Test Plan step 3
+  - row: config-change-by-app
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_config_app_workflow.py#test_the_validation_accepts_fr_s_own_names_and_hands_on_the_suffix
+    why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
+      script against fakes; the live proof (an app opens a real configuration PR) is
+      Test Plan step 3
+  - row: config-change-by-app
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_setup_config_app.py#test_a_full_setup_opens_the_workflow_pr_sets_the_variable_and_creates_the_ruleset
+    why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
+      script against fakes; the live proof (an app opens a real configuration PR) is
+      Test Plan step 3
+  - row: config-change-by-app
+    op: set-status
+    base: 4
+    status: walk-owed
+    notes: unit tests pin the proposal, the dispatch, the workflow's checks and the
+      setup script (environment, key, ruleset) against fakes; the live proof (an app
+      opens a real configuration PR) is Test Plan step 3
+    why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
+      script (environment, key, ruleset) against fakes; the live proof (an app opens
+      a real configuration PR) is Test Plan step 3
+  - row: config-change-by-app
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_setup_config_app.py#test_a_full_setup_makes_the_environment_stores_the_key_and_does_the_rest
+    why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
+      script (environment, key, ruleset) against fakes; the live proof (an app opens
+      a real configuration PR) is Test Plan step 3
+  - row: config-change-by-app
+    op: drop-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_setup_config_app.py#test_a_full_setup_opens_the_workflow_pr_sets_the_variable_and_creates_the_ruleset
+    why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
+      script (environment, key, ruleset) against fakes; the live proof (an app opens
+      a real configuration PR) is Test Plan step 3
+  - row: ci-bookkeeping-lane
+    op: retire
+    base: 2
+    notes: 'retired: the lane no longer exists'
+    why: the bookkeeping lane, the artifact-tests job and the reads_records audit are
+      removed (spec 2026-12-09-quiet-cutover R26)
+  - row: records-marker-audit
+    op: retire
+    base: 0
+    notes: 'retired: the lane no longer exists'
+    why: the bookkeeping lane, the artifact-tests job and the reads_records audit are
+      removed (spec 2026-12-09-quiet-cutover R26)
+  - row: bookkeeping-lane-budget
+    op: retire
+    base: 0
+    notes: 'retired: the lane no longer exists'
+    why: the bookkeeping lane, the artifact-tests job and the reads_records audit are
+      removed (spec 2026-12-09-quiet-cutover R26)
+  - row: bookkeeping-test-timeout
+    op: retire
+    base: 0
+    notes: 'retired: the lane no longer exists'
+    why: the bookkeeping lane, the artifact-tests job and the reads_records audit are
+      removed (spec 2026-12-09-quiet-cutover R26)
+  - row: ci-ready-reuse
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_ci_lane_bookkeeping.py#test_reuses_a_green_run_of_the_same_head_sha_and_merge_tree
+    why: the test moved to test_ci_lane_reused.py with the bookkeeping lane's removal
+  - row: ci-ready-reuse
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_ci_lane_reused.py#test_reuses_a_green_run_of_the_same_head_sha_and_merge_tree
+    why: the test moved here with the bookkeeping lane's removal
+  - row: ci-off-main
+    op: set-status
+    base: 0
+    status: ci
+    notes: 'R25-R27 unit-proven: config from fr-config, five lanes, release migrates
+      nothing, in-memory cross-feature reads'
+    why: 'R25-R27 unit-proven: config from fr-config, five lanes, release migrates nothing,
+      in-memory cross-feature reads'
+  - row: ci-off-main
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_ci_lane.py#test_request_label_is_read_from_fr_config_when_the_switch_there_says_quiet
+    why: 'R25-R27 unit-proven: config from fr-config, five lanes, release migrates nothing,
+      in-memory cross-feature reads'
+  - row: ci-off-main
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_release_script.py#test_a_staged_path_below_an_artifact_tree_refuses
+    why: 'R25-R27 unit-proven: config from fr-config, five lanes, release migrates nothing,
+      in-memory cross-feature reads'
+  - row: ci-off-main
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_artifact_view.py#test_every_returns_an_older_features_file_migrated_and_leaves_the_ref_alone
+    why: 'R25-R27 unit-proven: config from fr-config, five lanes, release migrates nothing,
+      in-memory cross-feature reads'
+  - row: placement-move-rehearsed
+    op: set-status
+    base: 7
+    status: ci
+    notes: 'walked in CI by tests/scenarios/cutover-rehearsal.sh on the installed candidate:
+      acceptance status and debt equal after the move from a fresh clone, validate passes,
+      the epic root and archived features sit at their live paths on fr, an in-flight
+      branch is carried, adopt leaves a cursor at implement, a batch lands and closes
+      out with no housekeeping branch; the move is one-way (D24, D31)'
+    why: 'walked in CI by tests/scenarios/cutover-rehearsal.sh on the installed candidate:
+      acceptance status and debt equal after the move from a fresh clone, validate passes,
+      the epic root and archived features sit at their live paths on fr, an in-flight
+      branch is carried, adopt leaves a cursor at implement, a batch lands and closes
+      out with no housekeeping branch; the move is one-way (D24, D31)'
+  - row: placement-move-rehearsed
+    op: add-level
+    base: 8
+    level: int
+    ref: super-fr:tests/integration/test_scenarios.py#test_cutover_rehearsal
+    why: 'walked in CI by tests/scenarios/cutover-rehearsal.sh on the installed candidate:
+      acceptance status and debt equal after the move from a fresh clone, validate passes,
+      the epic root and archived features sit at their live paths on fr, an in-flight
+      branch is carried, adopt leaves a cursor at implement, a batch lands and closes
+      out with no housekeeping branch; the move is one-way (D24, D31)'
+  - row: placement-move-rehearsed
+    op: set-status
+    base: 9
+    status: ci
+    notes: 'walked in CI by tests/scenarios/cutover-rehearsal.sh on the installed candidate,
+      in section H''s order: an in-flight branch is carried by migrate-branch before
+      the removal lands and passes fr push after merging main; from a fresh clone acceptance
+      status and debt read the same, acceptance check and validate pass (a closed-out
+      root skipped); runs, usage files, epics and archived features sit at their live
+      paths on fr; adopt leaves a cursor at implement; one run lands by merge and closes
+      out with no housekeeping branch; the move is one-way (D24, D31)'
+    why: 'walked in CI by tests/scenarios/cutover-rehearsal.sh on the installed candidate,
+      in section H''s order: an in-flight branch is carried by migrate-branch before
+      the removal lands and passes fr push after merging main; from a fresh clone acceptance
+      status and debt read the same, acceptance check and validate pass (a closed-out
+      root skipped); runs, usage files, epics and archived features sit at their live
+      paths on fr; adopt leaves a cursor at implement; one run lands by merge and closes
+      out with no housekeeping branch; the move is one-way (D24, D31)'

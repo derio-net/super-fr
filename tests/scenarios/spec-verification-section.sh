@@ -5,13 +5,13 @@
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 
-SPEC=docs/superpowers/specs/2026-10-06-toy.md
-PLAN=docs/superpowers/plans/2026-10-06-toy
-mkdir -p docs/superpowers/specs docs/acceptance
+SPEC=${ART}/specs/2026-10-06-toy.md
+PLAN=${ART}/plans/2026-10-06-toy
+mkdir -p ${ART}/specs docs/acceptance
 
 # A matrix still at schema 3, carrying the legacy spelling (the retired shape on
 # purpose: `fr migrate artifacts --yes` carries it all the way to a fragment).
-cat > docs/acceptance/matrix.yaml <<'YAML'
+cat > docs/acceptance/matrix.yaml <<YAML
 schema_version: 3
 org: derio-net
 repo: toy
@@ -19,13 +19,13 @@ rows:
   - id: row-live
     capability: "Cap"
     acceptance: "needs the released build"
-    origin: ["toy:docs/superpowers/specs/2026-10-06-toy.md#R1"]
+    origin: ["toy:${ART}/specs/2026-10-06-toy.md#R1"]
     status: not-implemented
     verify: post-merge
   - id: row-cand
     capability: "Cap"
     acceptance: "scripted"
-    origin: ["toy:docs/superpowers/specs/2026-10-06-toy.md#R1"]
+    origin: ["toy:${ART}/specs/2026-10-06-toy.md#R1"]
     status: not-implemented
 YAML
 
@@ -90,7 +90,7 @@ expect_grep 'scenario' "$out" "the refusal asks for a scenario"
 
 # The reason satisfies it; the scenario path is the row's own.
 write_spec "- row-live: live — needs the released build"
-matrix_fragment 2026-10-06-toy <<'YAML'
+matrix_fragment 2026-10-06-toy <<YAML
 schema_version: 5
 org: derio-net
 repo: toy
@@ -98,13 +98,13 @@ rows:
   - id: row-live
     capability: "Cap"
     acceptance: "needs the released build"
-    origin: ["toy:docs/superpowers/specs/2026-10-06-toy.md#R1"]
+    origin: ["toy:${ART}/specs/2026-10-06-toy.md#R1"]
     status: not-implemented
     verify: live
   - id: row-cand
     capability: "Cap"
     acceptance: "scripted"
-    origin: ["toy:docs/superpowers/specs/2026-10-06-toy.md#R1"]
+    origin: ["toy:${ART}/specs/2026-10-06-toy.md#R1"]
     status: not-implemented
     scenario: tests/scenarios/row-cand.sh
 YAML

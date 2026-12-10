@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from pydantic import ValidationError
 
 
@@ -169,16 +170,16 @@ class TestJournalPath:
         expected = {"spec": "specs", "plan": "plans", "debug": "debug"}
         for scope, sub in expected.items():
             p = journal_path(root, scope, "2026-07-22-foo")  # type: ignore[arg-type]
-            assert p == root / f"docs/superpowers/journals/{sub}/2026-07-22-foo.md"
+            assert p == root / f"{ARTIFACT_ROOT}/journals/{sub}/2026-07-22-foo.md"
 
     def test_archived_path_per_scope_subdir(self) -> None:
         from fr.journal.model import archived_journal_path
 
         root = Path("/repo")
         p = archived_journal_path(root, "plan", "2026-07-22-foo")
-        assert p == root / "docs/superpowers/implemented/journals/plans/2026-07-22-foo.md"
+        assert p == root / f"{ARTIFACT_ROOT}/implemented/journals/plans/2026-07-22-foo.md"
         d = archived_journal_path(root, "debug", "2026-07-24-bug")
-        assert d == root / "docs/superpowers/implemented/journals/debug/2026-07-24-bug.md"
+        assert d == root / f"{ARTIFACT_ROOT}/implemented/journals/debug/2026-07-24-bug.md"
 
 
 def _entry(**kw: object):

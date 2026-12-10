@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import pr_cmd
 from fr.git_policy import ask as ask_mod
@@ -182,7 +183,7 @@ def test_deliver_under_pr_auto_accepts_any_pr(tmp_path: Path) -> None:
 
 
 def _record_pr(repo: Path, url: str) -> None:
-    cursor = repo / "docs" / "superpowers" / "runs" / "r1.yaml"
+    cursor = repo / ARTIFACT_ROOT / "runs" / "r1.yaml"
     cursor.write_text(cursor.read_text() + f"pr: {url}\n")
     git(repo, "commit", "-qam", "chore(fr): run r1 — pr create")
 

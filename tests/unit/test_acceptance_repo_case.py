@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from fr.acceptance.model import same_repo
 from fr.acceptance.report import LinkBuilder
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.requirements import origin_fragment
 from typer.testing import CliRunner
@@ -23,7 +24,7 @@ from tests.unit.acceptance_helpers import make_repo, row
 
 runner = CliRunner()
 
-UPPER = row(origin='"OWN:docs/superpowers/specs/s.md"', unit='"OWN:tests/test_a.py"')
+UPPER = row(origin=f'"OWN:{ARTIFACT_ROOT}/specs/s.md"', unit='"OWN:tests/test_a.py"')
 
 
 def _check(root: Path, monkeypatch: pytest.MonkeyPatch):

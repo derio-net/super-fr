@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run import deliver
 from fr.run.model import load_run_state
 from fr.run.writes import RUN_WRITES, RunWrites
@@ -132,7 +133,7 @@ def _deliver_flags(root: Path, tests: str = "suite.log"):
 
 
 def _body(root: Path) -> Path:
-    return root / "docs" / "superpowers" / "runs" / f"{RUN}.records" / "pr-body.md"
+    return root / ARTIFACT_ROOT / "runs" / f"{RUN}.records" / "pr-body.md"
 
 
 def _deliver_twice(root: Path, live: dict[str, str], deliver=_deliver_record):  # type: ignore[no-untyped-def]

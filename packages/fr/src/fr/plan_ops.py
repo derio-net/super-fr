@@ -348,7 +348,7 @@ def create(
 
         # Initialize the plan journal (2026-07-22 fr-goal-subagent-execution
         # spec §A). A plan-scoped journal is a sibling of the plan folder under
-        # docs/superpowers/journals/; it holds per-phase discoveries and review
+        # docs/fr/journals/; it holds per-phase discoveries and review
         # findings written during execution. Only created here (not repaired),
         # so a hand-deleted journal on an existing folder stays absent —
         # parsing a plan never depends on its journal (back-compat).
@@ -375,7 +375,7 @@ def create(
 
     # A repo scaffolded before its first plan never got a tracked
     # scripts/validate-plans.sh (`fr init scaffold` only writes one when
-    # docs/superpowers/plans/ already exists at scaffold time). Installing it
+    # docs/fr/plans/ already exists at scaffold time). Installing it
     # here means the wrapper lands in the SAME commit as this plan, so the
     # first-plan PR carries it to the default branch and a later `fr
     # isolation up --base origin/<default>` is never refused over it

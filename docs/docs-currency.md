@@ -62,7 +62,7 @@ must_cover:
   and that no page covers. So a new skill without a page fails. It is optional.
 
 Globs are segment-aware: `*` and `?` stay inside one path segment, and `**` spans segments. So
-`docs/*.md` does not reach `docs/superpowers/x.md`, and `packages/fr/src/fr/docs/**` reaches
+`docs/*.md` does not reach `docs/fr/x.md`, and `packages/fr/src/fr/docs/**` reaches
 everything below that directory.
 
 ## The front matter

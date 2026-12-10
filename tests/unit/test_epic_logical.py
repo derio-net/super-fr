@@ -13,6 +13,7 @@ from fr.acceptance.logical import (
     resolution_problem,
     resolve_logical,
 )
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 from tests.unit.epic_helpers import EPIC, write, write_epic
 
@@ -28,12 +29,12 @@ def test_epic_is_a_logical_kind() -> None:
     assert "epic" in LOGICAL_KINDS
     assert is_logical("epic:demo") and is_logical("epic:demo#D1")
     assert parse_logical("epic:demo#S1").kind == "epic"
-    assert epic_dirs() == ("docs/superpowers/epics/", "docs/superpowers/implemented/epics/")
+    assert epic_dirs() == (f"{ARTIFACT_ROOT}/epics/", f"{ARTIFACT_ROOT}/implemented/epics/")
 
 
 def test_a_slug_resolves_live_then_archived(repo: Path) -> None:
-    assert resolve_logical("epic:demo", repo) == Path("docs/superpowers/epics/demo.md")
-    assert resolve_logical("epic:old", repo) == Path("docs/superpowers/implemented/epics/old.md")
+    assert resolve_logical("epic:demo", repo) == Path(f"{ARTIFACT_ROOT}/epics/demo.md")
+    assert resolve_logical("epic:old", repo) == Path(f"{ARTIFACT_ROOT}/implemented/epics/old.md")
 
 
 @pytest.mark.parametrize("anchor", ["D1", "D2", "S1", "S2"])
@@ -55,16 +56,16 @@ def test_an_unknown_epic_does_not_resolve(repo: Path) -> None:
 
 
 def test_an_unparseable_epic_resolves_nothing_and_says_so(tmp_path: Path) -> None:
-    write(tmp_path, "docs/superpowers/epics/bad.md", "no front matter\n")
+    write(tmp_path, f"{ARTIFACT_ROOT}/epics/bad.md", "no front matter\n")
     assert resolve_logical("epic:bad#D1", tmp_path) is None
     assert "bad" in (resolution_problem("epic:bad#D1", tmp_path) or "")
 
 
 def test_spec_and_plan_refs_are_unchanged(tmp_path: Path) -> None:
-    write(tmp_path, "docs/superpowers/specs/s-design.md", "x\n")
-    write(tmp_path, "docs/superpowers/plans/p/_meta.yaml", "x\n")
-    assert resolve_logical("spec:s#R99", tmp_path) == Path("docs/superpowers/specs/s-design.md")
-    assert resolve_logical("plan:p", tmp_path) == Path("docs/superpowers/plans/p")
+    write(tmp_path, f"{ARTIFACT_ROOT}/specs/s-design.md", "x\n")
+    write(tmp_path, f"{ARTIFACT_ROOT}/plans/p/_meta.yaml", "x\n")
+    assert resolve_logical("spec:s#R99", tmp_path) == Path(f"{ARTIFACT_ROOT}/specs/s-design.md")
+    assert resolve_logical("plan:p", tmp_path) == Path(f"{ARTIFACT_ROOT}/plans/p")
     assert resolution_problem("spec:nope", tmp_path) is not None
 
 

@@ -13,6 +13,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.usage.file import archived_usage_path, load_usage
 from typer.testing import CliRunner
@@ -82,7 +83,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("FR_TRANSCRIPT_ROOT", str(tmp_path / "projects"))
     monkeypatch.setenv("FR_HOSTNAME", "laptop.corp.example")
     repo = tmp_path / "repo"
-    runs = repo / "docs" / "superpowers" / "implemented" / "runs"
+    runs = repo / ARTIFACT_ROOT / "implemented" / "runs"
     runs.mkdir(parents=True)
     (runs / "2026-09-01-feat-old.yaml").write_text(WITH_FIGURES)
     (runs / "2026-09-21-feat-new.yaml").write_text(WITH_TRANSCRIPT)
@@ -90,7 +91,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def _hashes(repo: Path) -> dict[str, str]:
-    runs = repo / "docs" / "superpowers" / "implemented" / "runs"
+    runs = repo / ARTIFACT_ROOT / "implemented" / "runs"
     return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(runs.iterdir())}
 
 
@@ -177,7 +178,7 @@ def test_a_run_naming_no_session_is_recorded_unavailable_never_empty(repo: Path)
     kept no figures must not become `sessions: []`, which reads as a free run."""
     from fr.usage.file import NO_SESSION_FOUND
 
-    runs = repo / "docs" / "superpowers" / "implemented" / "runs"
+    runs = repo / ARTIFACT_ROOT / "implemented" / "runs"
     (runs / "2026-09-22-feat-sessionless.yaml").write_text(NO_SESSIONS)
 
     result = _backfill(repo)
@@ -250,7 +251,7 @@ def test_refresh_archived_reports_an_unreadable_cursor_in_failed(
     repo: Path, tmp_path: Path
 ) -> None:
     _unpriced_then_exited(repo, tmp_path)
-    cursor = repo / "docs/superpowers/implemented/runs/2026-09-21-feat-new.yaml"
+    cursor = repo / f"{ARTIFACT_ROOT}/implemented/runs/2026-09-21-feat-new.yaml"
     cursor.write_text(": : not yaml [")
     report = _refresh(repo)
     assert [r for r, _ in report.failed] == ["2026-09-21-feat-new"]
@@ -269,7 +270,7 @@ def test_refresh_archived_skips_a_file_the_skip_predicate_names(repo: Path, tmp_
 def test_a_priced_usage_file_is_skipped_without_reading_its_cursor(repo: Path) -> None:
     """p1-r1: the cursor is parsed only once the usage file has something to price."""
     assert _backfill(repo).exit_code == 0  # transcript present: priced
-    cursor = repo / "docs/superpowers/implemented/runs/2026-09-21-feat-new.yaml"
+    cursor = repo / f"{ARTIFACT_ROOT}/implemented/runs/2026-09-21-feat-new.yaml"
     cursor.write_text(": : not yaml [")
     report = _refresh(repo)
     assert report.failed == [] and report.refreshed == []

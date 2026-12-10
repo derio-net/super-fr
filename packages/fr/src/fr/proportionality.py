@@ -35,7 +35,7 @@ Four sections, each naming candidates for a human to judge:
    matrix's own `repo` key only (never the origin-remote fallback, which
    would render one HEAD differently in two clones).
 
-fr's own artifacts (`docs/superpowers/**`, `docs/acceptance/**`) are exempt
+fr's own artifacts (`docs/fr/**`, `docs/acceptance/**`) are exempt
 everywhere: as candidates, because a plan, journal or run is bookkeeping the
 estimate never covered; and as *referencers*, because a journal that narrates
 "added x.json" does not make anything load it.

@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.version_floor import CEILING_VERSION
 
 from tests.integration.test_fr_goal_shape import (
@@ -41,7 +42,7 @@ RUN = "r1"
 LAST_BRIEF: dict[str, object] = {}
 """The `implement-phase phase/1` brief the last `started_run` printed."""
 SLUG = "2026-09-25-rec"
-PLAN_REL = f"docs/superpowers/plans/{SLUG}"
+PLAN_REL = f"{ARTIFACT_ROOT}/plans/{SLUG}"
 SEEDED_ROW = "req-r1"
 """The matrix row `requirements_support.seed_requirements` writes."""
 fr = _fr
@@ -207,7 +208,7 @@ def write_record(root: Path, data: dict[str, object], name: str | None = None) -
     step = str(data.get("step", "implement-phase"))
     item = data.get("item")
     name = name or (f"{step}__{str(item).replace('/', '-')}" if item else step)
-    path = root / "docs" / "superpowers" / "runs" / f"{RUN}.records" / f"{name}.yaml"
+    path = root / ARTIFACT_ROOT / "runs" / f"{RUN}.records" / f"{name}.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(data, sort_keys=False))
     return path

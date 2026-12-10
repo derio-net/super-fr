@@ -10,11 +10,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from fr.archive import merge_evidence
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.closeout import owed_artifacts
 
 from tests.unit.test_merge_evidence import _add_remote, _commit, _init, _publish, _write_plan
 
-SP = Path("docs/superpowers")
+SP = Path(ARTIFACT_ROOT)
 
 
 def _write(repo: Path, rel: str | Path, text: str) -> Path:
@@ -83,7 +84,7 @@ def _build_repo(tmp_path: Path) -> Path:
     _spec(
         repo,
         "2026-01-01-done-spec-design.md",
-        [("done", "`docs/superpowers/implemented/plans/implemented-plan`")],
+        [("done", f"`{ARTIFACT_ROOT}/implemented/plans/implemented-plan`")],
     )
 
     # 5. A held spec: a pending-slice row holds it, deterministically.
@@ -103,7 +104,7 @@ def _build_repo(tmp_path: Path) -> Path:
 
     # 8. An orphan run cursor: its emitted plan is already archived.
     _archived_plan(repo, "run-owner-plan")
-    _run_cursor(repo, "2026-01-01-run-owner", "docs/superpowers/plans/run-owner-plan")
+    _run_cursor(repo, "2026-01-01-run-owner", f"{ARTIFACT_ROOT}/plans/run-owner-plan")
 
     _commit(repo, "seed")
     _publish(repo)
@@ -122,8 +123,8 @@ def _owed(repo: Path):
 def test_debug_journal_on_ref_is_owed(tmp_path: Path) -> None:
     repo = _build_repo(tmp_path)
     paths = {str(o.path) for o in _owed(repo).owed if o.kind == "debug_journal"}
-    assert "docs/superpowers/journals/debug/on-ref.md" in paths
-    assert "docs/superpowers/journals/debug/local-only.md" not in paths
+    assert f"{ARTIFACT_ROOT}/journals/debug/on-ref.md" in paths
+    assert f"{ARTIFACT_ROOT}/journals/debug/local-only.md" not in paths
 
 
 def test_debug_journal_owed_command_is_archive_all(tmp_path: Path) -> None:
@@ -136,22 +137,22 @@ def test_archivable_plan_is_owed(tmp_path: Path) -> None:
     repo = _build_repo(tmp_path)
     plans = {(str(o.path), o.clear) for o in _owed(repo).owed if o.kind == "plan"}
     assert (
-        "docs/superpowers/plans/2026-01-01-done-plan",
-        "fr archive docs/superpowers/plans/2026-01-01-done-plan",
+        f"{ARTIFACT_ROOT}/plans/2026-01-01-done-plan",
+        f"fr archive {ARTIFACT_ROOT}/plans/2026-01-01-done-plan",
     ) in plans
 
 
 def test_merged_manual_open_plan_is_not_owed(tmp_path: Path) -> None:
     repo = _build_repo(tmp_path)
     plan_paths = {str(o.path) for o in _owed(repo).owed if o.kind == "plan"}
-    assert "docs/superpowers/plans/2026-01-01-manual-open" not in plan_paths
+    assert f"{ARTIFACT_ROOT}/plans/2026-01-01-manual-open" not in plan_paths
 
 
 def test_fully_implemented_spec_is_owed(tmp_path: Path) -> None:
     repo = _build_repo(tmp_path)
     specs = {str(o.path): o.clear for o in _owed(repo).owed if o.kind == "spec"}
     assert (
-        specs.get("docs/superpowers/specs/2026-01-01-done-spec-design.md")
+        specs.get(f"{ARTIFACT_ROOT}/specs/2026-01-01-done-spec-design.md")
         == "fr archive --sweep-only"
     )
 
@@ -169,19 +170,19 @@ def test_held_spec_is_not_owed_but_reported_held(tmp_path: Path) -> None:
 def test_orphan_plan_journal_is_owed(tmp_path: Path) -> None:
     repo = _build_repo(tmp_path)
     paths = {(str(o.path), o.clear) for o in _owed(repo).owed if o.kind == "orphan_journal"}
-    assert ("docs/superpowers/journals/plans/orphan-owner-plan.md", "fr archive --all") in paths
+    assert (f"{ARTIFACT_ROOT}/journals/plans/orphan-owner-plan.md", "fr archive --all") in paths
 
 
 def test_orphan_spec_journal_is_owed(tmp_path: Path) -> None:
     repo = _build_repo(tmp_path)
     paths = {str(o.path) for o in _owed(repo).owed if o.kind == "orphan_journal"}
-    assert "docs/superpowers/journals/specs/orphan-owner-spec.md" in paths
+    assert f"{ARTIFACT_ROOT}/journals/specs/orphan-owner-spec.md" in paths
 
 
 def test_orphan_run_cursor_is_owed(tmp_path: Path) -> None:
     repo = _build_repo(tmp_path)
     paths = {(str(o.path), o.clear) for o in _owed(repo).owed if o.kind == "orphan_run"}
-    assert ("docs/superpowers/runs/2026-01-01-run-owner.yaml", "fr archive --all") in paths
+    assert (f"{ARTIFACT_ROOT}/runs/2026-01-01-run-owner.yaml", "fr archive --all") in paths
 
 
 def test_owed_makes_no_forge_call(tmp_path: Path) -> None:
@@ -205,11 +206,11 @@ def _build_ref_gate_repo(tmp_path: Path) -> Path:
 
     # An on-ref spec whose row is merely still active (not pending, not
     # cross-repo) — silent: the plan blocks already report the live plan.
-    (repo / "docs/superpowers/plans/2026-01-01-active-plan").mkdir(parents=True)
+    (repo / f"{ARTIFACT_ROOT}/plans/2026-01-01-active-plan").mkdir(parents=True)
     _spec(
         repo,
         "2026-01-01-active-spec-design.md",
-        [("active", "`docs/superpowers/plans/2026-01-01-active-plan`")],
+        [("active", f"`{ARTIFACT_ROOT}/plans/2026-01-01-active-plan`")],
     )
 
     # An on-ref journal (plan scope) whose owner will be archived AFTER
@@ -225,7 +226,7 @@ def _build_ref_gate_repo(tmp_path: Path) -> Path:
     _run_cursor(
         repo,
         "2026-01-01-branch-only-owner-run",
-        "docs/superpowers/plans/branch-only-owner-run-plan",
+        f"{ARTIFACT_ROOT}/plans/branch-only-owner-run-plan",
     )
 
     # An on-ref archived owner whose run cursor will be written AFTER
@@ -237,7 +238,7 @@ def _build_ref_gate_repo(tmp_path: Path) -> Path:
     _spec(
         repo,
         "2026-01-01-branch-plan-spec-design.md",
-        [("later", "`docs/superpowers/implemented/plans/branch-only-spec-plan`")],
+        [("later", f"`{ARTIFACT_ROOT}/implemented/plans/branch-only-spec-plan`")],
     )
 
     _commit(repo, "seed")
@@ -250,7 +251,7 @@ def _build_ref_gate_repo(tmp_path: Path) -> Path:
     _run_cursor(
         repo,
         "2026-01-01-branch-only-run",
-        "docs/superpowers/plans/branch-only-run-owner",
+        f"{ARTIFACT_ROOT}/plans/branch-only-run-owner",
     )
     _archived_plan(repo, "branch-only-spec-plan")
 
@@ -286,25 +287,25 @@ def test_on_ref_pending_slice_spec_is_held(tmp_path: Path) -> None:
 def test_orphan_journal_owner_archived_only_on_branch_is_not_owed(tmp_path: Path) -> None:
     repo = _build_ref_gate_repo(tmp_path)
     paths = {str(o.path) for o in _owed(repo).owed if o.kind == "orphan_journal"}
-    assert "docs/superpowers/journals/plans/branch-only-owner.md" not in paths
+    assert f"{ARTIFACT_ROOT}/journals/plans/branch-only-owner.md" not in paths
 
 
 def test_orphan_journal_itself_only_on_branch_is_not_owed(tmp_path: Path) -> None:
     repo = _build_ref_gate_repo(tmp_path)
     paths = {str(o.path) for o in _owed(repo).owed if o.kind == "orphan_journal"}
-    assert "docs/superpowers/journals/plans/branch-only-journal.md" not in paths
+    assert f"{ARTIFACT_ROOT}/journals/plans/branch-only-journal.md" not in paths
 
 
 def test_orphan_run_owner_archived_only_on_branch_is_not_owed(tmp_path: Path) -> None:
     repo = _build_ref_gate_repo(tmp_path)
     paths = {str(o.path) for o in _owed(repo).owed if o.kind == "orphan_run"}
-    assert "docs/superpowers/runs/2026-01-01-branch-only-owner-run.yaml" not in paths
+    assert f"{ARTIFACT_ROOT}/runs/2026-01-01-branch-only-owner-run.yaml" not in paths
 
 
 def test_orphan_run_cursor_itself_only_on_branch_is_not_owed(tmp_path: Path) -> None:
     repo = _build_ref_gate_repo(tmp_path)
     paths = {str(o.path) for o in _owed(repo).owed if o.kind == "orphan_run"}
-    assert "docs/superpowers/runs/2026-01-01-branch-only-run.yaml" not in paths
+    assert f"{ARTIFACT_ROOT}/runs/2026-01-01-branch-only-run.yaml" not in paths
 
 
 def test_spec_rows_resolved_only_on_branch_is_not_owed(tmp_path: Path) -> None:

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 from fr.acceptance.fold import load_effective
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import effective_finding_states, journal_path, parse_journal
 from fr.parser import parse
 from fr.run import units
@@ -408,7 +409,7 @@ def test_a_drop_keyed_by_a_create_item_is_refused(tmp_path: Path) -> None:
         "fresh",
         capability="c",
         acceptance="a",
-        origin=("own:docs/superpowers/specs/s.md",),
+        origin=(f"own:{ARTIFACT_ROOT}/specs/s.md",),
         status="not-implemented",
     )
     target = RecordTarget(

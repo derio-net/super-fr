@@ -73,8 +73,8 @@ def test_request_label_is_none_without_the_file(tmp_path: Path) -> None:
     assert ci_lane.request_label(tmp_path) is None
 
 
-def test_this_repo_declares_ci_run_as_its_request_label() -> None:
-    assert 'request_label: "ci:run"' in (REPO / ".fr" / "ci.yaml").read_text("utf-8")
+def test_this_repo_declares_ci_run_as_its_request_label(own_config_root: Path) -> None:
+    assert 'request_label: "ci:run"' in (own_config_root / ".fr" / "ci.yaml").read_text("utf-8")
     assert ci_lane.request_label(REPO) == "ci:run"
 
 

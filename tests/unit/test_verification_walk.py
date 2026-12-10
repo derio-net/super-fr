@@ -16,6 +16,7 @@ from pathlib import Path
 import click
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.run.model import RunState, StepRecord, save_run_state
 from typer.testing import CliRunner
@@ -24,7 +25,7 @@ from tests.unit.acceptance_helpers import write_matrix_fragments
 
 runner = CliRunner()
 RUN = "w1"
-SPEC = "docs/superpowers/specs/s.md"
+SPEC = f"{ARTIFACT_ROOT}/specs/s.md"
 SPEC_REF = f"proj:{SPEC}"
 
 INSTALL = """#!/bin/sh
@@ -73,7 +74,7 @@ def _repo(
         path.write_text(install)
         path.chmod(path.stat().st_mode | stat.S_IXUSR)
     rows = {"ok": "echo fine", "bad": "echo broke; exit 3"} if rows is None else rows
-    (root / "docs/superpowers/specs").mkdir(parents=True)
+    (root / f"{ARTIFACT_ROOT}/specs").mkdir(parents=True)
     (root / SPEC).write_text(f"# S\n\n## Verification\n\nstrategy: {strategy}\n")
     matrix_rows = []
     for rid, body in rows.items():

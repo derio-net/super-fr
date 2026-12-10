@@ -22,6 +22,7 @@ import pytest
 import yaml
 from fr.acceptance.fold import load_effective
 from fr.acceptance.model import AcceptanceError, Row, load_matrix, parse_matrix
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -60,7 +61,7 @@ def _new(id: str, capability: str = "demo") -> Row:
         id=id,
         capability=capability,
         acceptance="Probe.",
-        origin=("own:docs/superpowers/specs/s.md",),
+        origin=(f"own:{ARTIFACT_ROOT}/specs/s.md",),
         levels={"unit": ("own:tests/test_a.py",)},
         status="not-implemented",
         notes="n",
@@ -75,7 +76,7 @@ FLUSH = (
     "  capability: demo\n"
     "  acceptance: A row whose notes fit on one line.\n"
     "  origin:\n"
-    "  - own:docs/superpowers/specs/s.md\n"
+    f"  - own:{ARTIFACT_ROOT}/specs/s.md\n"
     "  status: not-implemented\n"
     "  notes: Short.\n"
 )
@@ -130,7 +131,7 @@ def test_add_appends_to_a_flush_left_matrix(
         "--acceptance",
         "Probe.",
         "--origin",
-        "own:docs/superpowers/specs/s.md",
+        f"own:{ARTIFACT_ROOT}/specs/s.md",
         "--status",
         "not-implemented",
         "--notes",
@@ -205,7 +206,7 @@ def test_enclosing_node_names_the_test_a_line_sits_in() -> None:
         ("own:tests/test_a.py#test_a", False),
         ("own:tests/test_a.py", False),
         ("own:.github/workflows/ci.yml#L40", False),
-        ("own:docs/superpowers/specs/s.md#L3", False),
+        (f"own:{ARTIFACT_ROOT}/specs/s.md#L3", False),
     ],
 )
 def test_line_anchor_error_refuses_only_line_anchors_into_python(ref: str, refused: bool) -> None:
@@ -502,9 +503,9 @@ def test_the_repair_never_rewrites_inside_a_longer_repo_name(tmp_path: Path) -> 
     header = "org: derio-net\nrepo: fr\nrows:\n"
     root = make_matrix_repo(
         tmp_path,
-        row(id="r1", origin='"fr:docs/superpowers/specs/s.md"', unit='"fr:tests/test_a.py#L1"')
+        row(id="r1", origin=f'"fr:{ARTIFACT_ROOT}/specs/s.md"', unit='"fr:tests/test_a.py#L1"')
         + row(
-            id="r2", origin='"fr:docs/superpowers/specs/s.md"', unit='"super-fr:tests/test_a.py#L1"'
+            id="r2", origin=f'"fr:{ARTIFACT_ROOT}/specs/s.md"', unit='"super-fr:tests/test_a.py#L1"'
         ),
         name="fr",
         header=header,

@@ -45,14 +45,14 @@ require_exit 0 "$out"
 run_fr out run advance r1
 require_exit 0 "$out"
 
-record=docs/superpowers/runs/r1.records/verify.yaml
+record=${ART}/runs/r1.records/verify.yaml
 mkdir -p "$(dirname "$record")"
 record_version="$("$(candidate_python)" -c 'from fr.record.model import RECORD_SCHEMA_VERSION as v; print(v)')" \
   || fail "cannot read the candidate's record version"
 printf 'schema_version: %s\nrun: r1\nstep: verify\noutcome: done\nevidence: {tests: ci}\n' "$record_version" > "$record"
 git add "$record" && git commit -qm "record" || fail "record commit"
 git push -q origin "$branch" || fail "push"
-cursor=docs/superpowers/runs/r1.yaml
+cursor=${ART}/runs/r1.yaml
 
 # 1. CI still running: the captured mid-run head, shards in progress, no ci-ok yet.
 before="$(cat "$cursor")"

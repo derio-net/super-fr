@@ -25,6 +25,7 @@ from pathlib import Path
 import pytest
 import yaml
 from fr.artifacts import artifact_kind, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run.legacy import RunStateV4, parse_run_state_v4
 from fr.usage.file import load_usage, usage_path
 from fr.version_floor import CEILING_VERSION
@@ -55,7 +56,7 @@ def _plan(repo: Path, plan_rel: str, *, phases: int) -> None:
     from fr.plan_ops import PhaseSpec, create
 
     slug = Path(plan_rel).name
-    spec_rel = f"docs/superpowers/specs/{slug}-design.md"
+    spec_rel = f"{ARTIFACT_ROOT}/specs/{slug}-design.md"
     (repo / spec_rel).parent.mkdir(parents=True, exist_ok=True)
     (repo / spec_rel).write_text(
         "# Scenery\n\n## Implementation Plans\n\n"
@@ -101,7 +102,7 @@ def _in_flight(tmp_path: Path, name: str) -> tuple[Path, Path, str]:
     manifest = yaml.safe_load(_SHIPPED_FR_GOAL.read_text())
     manifest["steps"] = [s for s in manifest["steps"] if s["id"] in legacy.steps]
     (shipped / "fr-goal.yaml").write_text(yaml.safe_dump(manifest, sort_keys=False))
-    dest = repo / "docs" / "superpowers" / "runs" / Path(name).name
+    dest = repo / ARTIFACT_ROOT / "runs" / Path(name).name
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes((FIXTURES / name).read_bytes())
     plan_rel = legacy.steps["plan"].emitted["plan"]  # type: ignore[index]
@@ -114,7 +115,7 @@ def _migrate(repo: Path) -> None:
     report = run_migrations(repo, dry_run=False)
     assert report.ok, [(f.path.name, f.error) for f in report.failed]
     kind = artifact_kind("run")
-    for path in (repo / "docs" / "superpowers" / "runs").glob("*.yaml"):
+    for path in (repo / ARTIFACT_ROOT / "runs").glob("*.yaml"):
         assert kind.read_version(path) == kind.current_version
 
 
@@ -141,7 +142,7 @@ def test_a_held_unit_is_still_refused_and_still_names_its_holder_after_the_migra
     repo, shipped, run_id = _in_flight(tmp_path, HELD)
     (held,) = (_legacy(HELD).steps["implement"].dispatch or {})[HELD_KEY]
     _migrate(repo)
-    cursor = repo / "docs" / "superpowers" / "runs" / f"{run_id}.yaml"
+    cursor = repo / ARTIFACT_ROOT / "runs" / f"{run_id}.yaml"
     before = cursor.read_bytes()
 
     result = _invoke(repo, shipped, ["run", "advance", run_id])

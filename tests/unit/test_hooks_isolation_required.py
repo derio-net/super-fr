@@ -19,6 +19,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 from tests.unit.hooks_tree import open_hooks
 
@@ -282,20 +283,20 @@ def test_drifted_checkout_denies_naming_both_branches(tmp_path: Path) -> None:
 
 def test_a_repo_with_only_archived_plans_blocks_a_base_edit(tmp_path: Path) -> None:
     repo = fr_repo(tmp_path, fr_enabled=False)
-    d = repo / "docs" / "superpowers" / "implemented" / "plans" / "x"
+    d = repo / ARTIFACT_ROOT / "implemented" / "plans" / "x"
     d.mkdir(parents=True)
     (d / "_meta.yaml").write_text("plan: x\n")
-    assert not (repo / "docs" / "superpowers" / "plans").exists()
+    assert not (repo / ARTIFACT_ROOT / "plans").exists()
     assert decision(run_hook(payload(repo / "a.py"), env={"PATH": "/usr/bin:/bin"})) == "deny"
 
 
 def test_a_repo_with_only_legacy_archived_plans_blocks_a_base_edit(tmp_path: Path) -> None:
     # Independent review of #1478, item 2: the legacy `archived-plans/` plan home.
     repo = fr_repo(tmp_path, fr_enabled=False)
-    d = repo / "docs" / "superpowers" / "archived-plans" / "x"
+    d = repo / ARTIFACT_ROOT / "archived-plans" / "x"
     d.mkdir(parents=True)
     (d / "_meta.yaml").write_text("plan: x\n")
-    assert not (repo / "docs" / "superpowers" / "plans").exists()
+    assert not (repo / ARTIFACT_ROOT / "plans").exists()
     assert decision(run_hook(payload(repo / "a.py"), env={"PATH": "/usr/bin:/bin"})) == "deny"
 
 

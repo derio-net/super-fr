@@ -8,6 +8,7 @@ from collections.abc import Generator
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 
 @pytest.fixture()
@@ -38,14 +39,14 @@ def tmp_repo(tmp_path: Path) -> Generator[Path]:
 @pytest.fixture()
 def dispatch_config(tmp_repo: Path) -> Path:
     """Create a dispatch-enabled plan-config.yaml."""
-    config_dir = tmp_repo / "docs" / "superpowers"
+    config_dir = tmp_repo / ARTIFACT_ROOT
     config_dir.mkdir(parents=True)
     config_file = config_dir / "plan-config.yaml"
     config_file.write_text(
-        textwrap.dedent("""\
+        textwrap.dedent(f"""\
         plan:
-          filename: "YYYY-MM-DD-{name}.md"
-          save_to: docs/superpowers/plans/
+          filename: "YYYY-MM-DD-{{name}}.md"
+          save_to: {ARTIFACT_ROOT}/plans/
 
         header:
           required:
@@ -71,14 +72,14 @@ def dispatch_config(tmp_repo: Path) -> Path:
 @pytest.fixture()
 def phased_plan(tmp_repo: Path) -> Path:
     """Create a phased plan file for dispatch testing."""
-    plans_dir = tmp_repo / "docs" / "superpowers" / "plans"
+    plans_dir = tmp_repo / ARTIFACT_ROOT / "plans"
     plans_dir.mkdir(parents=True, exist_ok=True)
     plan_file = plans_dir / "2026-04-12-test-feature.md"
     plan_file.write_text(
-        textwrap.dedent("""\
+        textwrap.dedent(f"""\
         # Test Feature Implementation Plan
 
-        **Spec:** `docs/superpowers/specs/2026-04-12-test-feature.md`
+        **Spec:** `{ARTIFACT_ROOT}/specs/2026-04-12-test-feature.md`
         **Status:** Not Started
 
         **Goal:** Implement the test feature.
@@ -118,14 +119,14 @@ def phased_plan_distinct_names(tmp_repo: Path) -> Path:
     three-tier label scheme produces visibly different `spec:` and `plan:`
     label values. The default `phased_plan` fixture uses matching names,
     which masks derivation bugs."""
-    plans_dir = tmp_repo / "docs" / "superpowers" / "plans"
+    plans_dir = tmp_repo / ARTIFACT_ROOT / "plans"
     plans_dir.mkdir(parents=True, exist_ok=True)
     plan_file = plans_dir / "2026-04-27-myspec-phase-2-extras.md"
     plan_file.write_text(
-        textwrap.dedent("""\
+        textwrap.dedent(f"""\
         # Myspec Phase 2 Extras
 
-        **Spec:** `docs/superpowers/specs/2026-04-27-myspec-design.md`
+        **Spec:** `{ARTIFACT_ROOT}/specs/2026-04-27-myspec-design.md`
         **Status:** Not Started
 
         **Goal:** Exercise the spec/plan label derivation.
@@ -147,7 +148,7 @@ def phased_plan_no_spec(tmp_repo: Path) -> Path:
     """A phased plan with no `**Spec:**` field. Dispatch must fall back to
     the legacy single-label `plan:<full-slug>` scheme; no `spec:` label
     should be emitted."""
-    plans_dir = tmp_repo / "docs" / "superpowers" / "plans"
+    plans_dir = tmp_repo / ARTIFACT_ROOT / "plans"
     plans_dir.mkdir(parents=True, exist_ok=True)
     plan_file = plans_dir / "2026-04-12-spec-less-feature.md"
     plan_file.write_text(

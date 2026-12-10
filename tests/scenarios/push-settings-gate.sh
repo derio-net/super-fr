@@ -35,8 +35,8 @@ require_exit 0 "$out"
 run_fr out isolation up --branch feat/old
 require_exit 0 "$out"
 cd "$HOME/.cache/fr/worktrees/$repo/feat__old" || fail "no worktree for feat/old: $out"
-mkdir -p docs/superpowers/implemented/specs
-echo "# old" > docs/superpowers/implemented/specs/2026-11-13-old-design.md
+mkdir -p ${ART}/implemented/specs
+echo "# old" > ${ART}/implemented/specs/2026-11-13-old-design.md
 git add -A && git commit -qm "docs(old): the spec" || fail "old spec"
 run_fr out acceptance init
 require_exit 0 "$out"

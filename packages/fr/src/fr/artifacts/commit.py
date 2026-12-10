@@ -516,6 +516,7 @@ def _staged_moves(repo_root: Path, report: MigrationReport) -> tuple[Path, ...]:
     tracked (the untracked allowlist is renamed, not committed)."""
     top = Path(repo_root).resolve()
     drop: set[Path] = set()
+    sources: dict[str, PlannedAction] = {}
     for action in report.applied:
         dest = action.moved_to
         if dest is None:
@@ -525,10 +526,16 @@ def _staged_moves(repo_root: Path, report: MigrationReport) -> tuple[Path, ...]:
             if not action.removed:
                 drop.add(action.path)  # a kept source (stealth, R10 amended): unchanged here
         source = action.path if action.path.is_absolute() else top / action.path
-        rel = source.resolve().relative_to(top).as_posix()
-        tracked = _git(repo_root, "ls-files", "--", rel)
-        if tracked.returncode == 0 and not tracked.stdout.strip():
-            drop.update({action.path, dest})
+        sources[source.resolve().relative_to(top).as_posix()] = action
+    if sources:
+        # One `ls-files` for every move (the root rename moves thousands of files, R48).
+        listed = _git(repo_root, "ls-files", "-z", "--", *sources)
+        if listed.returncode == 0:
+            tracked = set(listed.stdout.split("\0"))
+            for rel, action in sources.items():
+                if rel not in tracked:
+                    assert action.moved_to is not None
+                    drop.update({action.path, action.moved_to})
     return tuple(p for p in report.changed_paths if p not in drop)
 
 

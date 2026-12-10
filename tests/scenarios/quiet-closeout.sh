@@ -133,8 +133,8 @@ dslug=2026-12-08-d
 enter feat/d
 dws="$(pwd)"
 droot="$frwt/features/feat__d"
-mkdir -p "$droot/docs/superpowers/specs" "$droot/docs/superpowers/runs"
-cat > "$droot/docs/superpowers/specs/$dslug-design.md" <<MD
+mkdir -p "$droot/${ART}/specs" "$droot/${ART}/runs"
+cat > "$droot/${ART}/specs/$dslug-design.md" <<MD
 # D
 
 ## Requirements
@@ -148,7 +148,7 @@ cat > "$droot/docs/superpowers/specs/$dslug-design.md" <<MD
 1. Run the widget and see it spin.
 2. Read the log.
 MD
-cat > "$droot/docs/superpowers/runs/rd.yaml" <<YAML
+cat > "$droot/${ART}/runs/rd.yaml" <<YAML
 run: rd
 workflow: fr-goal@1
 branch: feat/d
@@ -158,7 +158,7 @@ steps:
   brainstorm:
     state: done
     emitted:
-      spec: docs/superpowers/specs/$dslug-design.md
+      spec: ${ART}/specs/$dslug-design.md
   deliver: {state: done}
 YAML
 run_fr out journal add --scope spec --slug "$dslug" --kind discovery --id test-plan-step-1 \
@@ -187,7 +187,7 @@ PY
 expect_grep '^## Requirements$' "$body" "the rendered PR body has a Requirements section"
 expect_grep '^<details>$' "$body" "the requirements are collapsed"
 printf '%s\n' "$body" | grep -qxF '| R1 | It spins. |' || fail "the spec's requirements table is not whole"
-expect_grep "https://git.example/derio-net/q/blob/$pushed/features/feat__d/docs/superpowers/specs/$dslug-design.md" \
+expect_grep "https://git.example/derio-net/q/blob/$pushed/features/feat__d/${ART}/specs/$dslug-design.md" \
   "$body" "the link names the spec below the feature root at the pushed fr commit"
 expect_grep '^## Test Plan$' "$body" "the rendered PR body has a Test Plan section"
 
@@ -232,11 +232,11 @@ eslug=2026-12-08-e
 enter feat/e
 ews="$(pwd)"
 eroot="$frwt/features/feat__e"
-mkdir -p "$eroot/docs/superpowers/specs" "$eroot/docs/superpowers/runs"
-sed "s/^# D$/# E/" "$droot/docs/superpowers/specs/$dslug-design.md" \
-  > "$eroot/docs/superpowers/specs/$eslug-design.md"
+mkdir -p "$eroot/${ART}/specs" "$eroot/${ART}/runs"
+sed "s/^# D$/# E/" "$droot/${ART}/specs/$dslug-design.md" \
+  > "$eroot/${ART}/specs/$eslug-design.md"
 sed -e "s/^run: rd$/run: re/" -e "s#feat/d#feat/e#" -e "s/$dslug/$eslug/" \
-  "$droot/docs/superpowers/runs/rd.yaml" > "$eroot/docs/superpowers/runs/re.yaml"
+  "$droot/${ART}/runs/rd.yaml" > "$eroot/${ART}/runs/re.yaml"
 run_fr out journal add --scope spec --slug "$eslug" --kind discovery --id test-plan-step-1 \
   --title "Test Plan step 1: ran" --body "Evidence: it spun"
 require_exit 0 "$out"
@@ -294,7 +294,7 @@ cd "$ews" || fail "cd $ews"
 frozen_e="$(git --git-dir="$origin" rev-parse fr:features/feat__e)"
 run_fr out closeout outcome --run re --step 2 --ran --evidence "the log is clean"
 require_exit 0 "$out"
-git --git-dir="$origin" show "fr:ledger/feat__e/docs/superpowers/journals/specs/$eslug.md" \
+git --git-dir="$origin" show "fr:ledger/feat__e/${ART}/journals/specs/$eslug.md" \
   | grep -q 'test-plan-step-2' || fail "e's outcome is not in its ledger root on origin's fr"
 [ "$(git --git-dir="$origin" rev-parse fr:features/feat__e)" = "$frozen_e" ] \
   || fail "recording e's outcome after the merge changed e's own root"

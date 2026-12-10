@@ -399,7 +399,7 @@ surfaces:
 
   - id: deliver-tests-provenance
     kind: interaction
-    summary: fr-goal's `deliver` names the log of a full suite the ORCHESTRATOR itself ran during delivery (`--evidence tests=<log>`, debug journal 2026-09-21 C5). `fr run resolve --step deliver` ties the log's bytes to one of the orchestrator's own completed shell commands that wrote it (`>`, `>>` or `tee`) since the unit opened, read from the harness's session store; a log composed with an edit tool, written by a subagent, or by a failing command is refused. On every harness, a log under `docs/superpowers/runs/*.records/` is refused and `fr validate artifacts` flags any non-record file there (gh#638). An unreadable session store records the log as unverified with a warning, never silently.
+    summary: fr-goal's `deliver` names the log of a full suite the ORCHESTRATOR itself ran during delivery (`--evidence tests=<log>`, debug journal 2026-09-21 C5). `fr run resolve --step deliver` ties the log's bytes to one of the orchestrator's own completed shell commands that wrote it (`>`, `>>` or `tee`) since the unit opened, read from the harness's session store; a log composed with an edit tool, written by a subagent, or by a failing command is refused. On every harness, a log under `docs/fr/runs/*.records/` is refused and `fr validate artifacts` flags any non-record file there (gh#638). An unreadable session store records the log as unverified with a warning, never silently.
     harnesses:
       claude-code:
         state: enforced
@@ -585,7 +585,7 @@ surfaces:
 
   - id: usage-capture
     kind: interaction
-    summary: A run's cost is persisted in `docs/superpowers/usage/<run-id>.yaml` (spec 2026-09-25-lean-cost-aware-process §5.B) — one capture per host, taken at `fr run resolve --step deliver`, at the first resolve on a host with no capture yet, and at `fr archive`, each committed with the cursor and never failing its step. Read on any checkout by `fr run cost`. Captures read the harness's own session store, so `fr run` / `fr usage` execute on the harness host (§5.B.6); the per-mode cells below say where that is. Replaces `main-session-cost` (run 7 removed `StepRecord.main_session`).
+    summary: A run's cost is persisted in `docs/fr/usage/<run-id>.yaml` (spec 2026-09-25-lean-cost-aware-process §5.B) — one capture per host, taken at `fr run resolve --step deliver`, at the first resolve on a host with no capture yet, and at `fr archive`, each committed with the cursor and never failing its step. Read on any checkout by `fr run cost`. Captures read the harness's own session store, so `fr run` / `fr usage` execute on the harness host (§5.B.6); the per-mode cells below say where that is. Replaces `main-session-cost` (run 7 removed `StepRecord.main_session`).
     harnesses:
       claude-code:
         state: partial

@@ -12,14 +12,15 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path
 from fr.run.closeout import CloseoutNotReadyError, closeout_brief
 from fr.run.model import RunState, StepRecord
 from fr.test_support import build_plan_journal
 
 SPEC_SLUG = "2026-09-30-fixture"
-SPEC_REL = f"docs/superpowers/specs/{SPEC_SLUG}-design.md"
-PLAN_REL = f"docs/superpowers/plans/{SPEC_SLUG}"
+SPEC_REL = f"{ARTIFACT_ROOT}/specs/{SPEC_SLUG}-design.md"
+PLAN_REL = f"{ARTIFACT_ROOT}/plans/{SPEC_SLUG}"
 PR_URL = "https://github.com/derio-net/super-fr/pull/1"
 BRANCH = "feat/x"
 

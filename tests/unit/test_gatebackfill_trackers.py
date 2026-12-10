@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from fr.archive_followups import owned_owed_key
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.gatebackfill import trackers as t
 
 from tests.unit.gatebackfill_fixtures import ME
@@ -69,7 +70,7 @@ def test_discharge_command_per_key_kind(tmp_path: Path) -> None:
     assert row_cmd.startswith("fr acceptance set-status --id ops-walk --status walked --walk ")
     for flag in ("--harness", "--model", "--strategy"):
         assert f'{flag} "<' in row_cmd
-    spec = tmp_path / "docs/superpowers/specs" / "2026-10-20-widget-design.md"
+    spec = tmp_path / f"{ARTIFACT_ROOT}/specs" / "2026-10-20-widget-design.md"
     spec.parent.mkdir(parents=True)
     spec.write_text("# Widget\n")
     out = t.discharge_command("spec:2026-10-20-widget#step4", repo_root=tmp_path)
@@ -77,7 +78,7 @@ def test_discharge_command_per_key_kind(tmp_path: Path) -> None:
     assert out.endswith("--supersede") and "--evidence" in out
     _write_plan(tmp_path, "2026-10-20-ops", [("manual", False)])
     plan = t.discharge_command("plan:2026-10-20-ops#p1", repo_root=tmp_path)
-    assert plan.startswith("fr plan edit docs/superpowers/plans/2026-10-20-ops --tick P1.")
+    assert plan.startswith(f"fr plan edit {ARTIFACT_ROOT}/plans/2026-10-20-ops --tick P1.")
     assert t.discharge_command("issue:example-org/widgets#9", repo_root=tmp_path) == (
         "close example-org/widgets#9 by hand"
     )

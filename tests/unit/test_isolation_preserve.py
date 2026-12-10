@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import isolation_cmd
 from fr.isolation import preserve
@@ -104,7 +105,7 @@ def _write_run(
         "cursor": cursor,
         "steps": {k: {"state": v} for k, v in states.items()},
     }
-    path = wt / "docs" / "superpowers" / "runs" / f"{run_id}.yaml"
+    path = wt / ARTIFACT_ROOT / "runs" / f"{run_id}.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(doc, sort_keys=False))
     return path
@@ -138,7 +139,7 @@ def test_branch_runs_active_run_of_this_branch(tmp_path: Path) -> None:
     _write_run(tmp_path, "r1")
     (run,) = preserve.branch_runs(tmp_path, BRANCH)
     assert (run.id, run.cursor, run.active, run.unreadable) == ("r1", "plan", True, False)
-    assert run.file == "docs/superpowers/runs/r1.yaml"
+    assert run.file == f"{ARTIFACT_ROOT}/runs/r1.yaml"
 
 
 def test_branch_runs_finished_run_is_not_active(tmp_path: Path) -> None:
@@ -172,7 +173,7 @@ def test_branch_runs_not_running_for_other_states(tmp_path: Path, state: str) ->
 
 
 def test_branch_runs_unreadable_file_counts_as_running(tmp_path: Path) -> None:
-    runs = tmp_path / "docs" / "superpowers" / "runs"
+    runs = tmp_path / ARTIFACT_ROOT / "runs"
     runs.mkdir(parents=True)
     (runs / "bad.yaml").write_text("run: [unclosed\n  : : :\n")
     (run,) = preserve.branch_runs(tmp_path, BRANCH)
@@ -196,7 +197,7 @@ def test_branch_runs_ignores_a_foreign_branchs_run(tmp_path: Path) -> None:
     ],
 )
 def test_branch_runs_unreadable_file_is_active_and_labelled(tmp_path: Path, body: str) -> None:
-    path = tmp_path / "docs" / "superpowers" / "runs" / "weird.yaml"
+    path = tmp_path / ARTIFACT_ROOT / "runs" / "weird.yaml"
     path.parent.mkdir(parents=True)
     path.write_text(body)
     (run,) = preserve.branch_runs(tmp_path, BRANCH)
@@ -208,7 +209,7 @@ def test_branch_runs_unreadable_file_is_active_and_labelled(tmp_path: Path, body
 
 
 def test_branch_runs_never_raises_on_an_unreadable_path(tmp_path: Path) -> None:
-    (tmp_path / "docs" / "superpowers" / "runs" / "dir.yaml").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "runs" / "dir.yaml").mkdir(parents=True)
     (run,) = preserve.branch_runs(tmp_path, BRANCH)
     assert run.unreadable and run.active and run.id == "dir"
 
@@ -267,7 +268,7 @@ def test_hazard_detail_force_sentence_names_preserved_records() -> None:
     text = _hazard_detail(BRANCH, "is dirty", [], "Commit.")
     assert (
         "uncommitted changes do not survive, except fr's own records under "
-        "`docs/superpowers/`, which are preserved and restored by the next `up`"
+        f"`{ARTIFACT_ROOT}/`, which are preserved and restored by the next `up`"
     ) in text
 
 
@@ -277,7 +278,7 @@ def test_hazard_detail_force_sentence_names_preserved_records() -> None:
 def _dirty_everything(wt: Path) -> None:
     """A tracked edit, a rename, a deletion, untracked + non-ASCII files, and a
     change OUTSIDE docs/superpowers/ that must not be preserved."""
-    sp = wt / "docs" / "superpowers"
+    sp = wt / ARTIFACT_ROOT
     sp.mkdir(parents=True, exist_ok=True)
     (sp / "a.md").write_text("a0\n")
     (sp / "old.md").write_text("old\n")
@@ -285,7 +286,7 @@ def _dirty_everything(wt: Path) -> None:
     (wt / "src.py").write_text("x = 0\n")
     _commit(wt, "base")
     (sp / "a.md").write_text("a1\n")
-    _git(wt, "mv", "docs/superpowers/old.md", "docs/superpowers/new.md")
+    _git(wt, "mv", f"{ARTIFACT_ROOT}/old.md", f"{ARTIFACT_ROOT}/new.md")
     (sp / "gone.md").unlink()
     (sp / "journals").mkdir()
     (sp / "journals" / "ñandú.md").write_text("ñ\n")
@@ -297,7 +298,7 @@ def test_force_down_preserves_only_docs_superpowers(tmp_path: Path) -> None:
     repo, _, target, st = _upped(tmp_path)
     _dirty_everything(st.worktree)
     head = _git(st.worktree, "rev-parse", "HEAD")
-    a_blob = _git(st.worktree, "rev-parse", "HEAD:docs/superpowers/a.md")
+    a_blob = _git(st.worktree, "rev-parse", f"HEAD:{ARTIFACT_ROOT}/a.md")
 
     report = target.down(st, force=True)
 
@@ -307,22 +308,22 @@ def test_force_down_preserves_only_docs_superpowers(tmp_path: Path) -> None:
     assert tomb["head"] == head and tomb["worktree"] == str(st.worktree)
     files = {f["path"]: f["base_blob"] for f in tomb["files"]}
     assert set(files) == {
-        "docs/superpowers/a.md",
-        "docs/superpowers/new.md",
-        "docs/superpowers/journals/ñandú.md",
-        "docs/superpowers/runs/r1.yaml",
+        f"{ARTIFACT_ROOT}/a.md",
+        f"{ARTIFACT_ROOT}/new.md",
+        f"{ARTIFACT_ROOT}/journals/ñandú.md",
+        f"{ARTIFACT_ROOT}/runs/r1.yaml",
     }
-    assert files["docs/superpowers/a.md"] == a_blob
-    assert files["docs/superpowers/runs/r1.yaml"] is None
+    assert files[f"{ARTIFACT_ROOT}/a.md"] == a_blob
+    assert files[f"{ARTIFACT_ROOT}/runs/r1.yaml"] is None
     # p4-f6/f16: a rename's SOURCE half is recorded as deleted, so a restore
     # does not leave both halves behind.
-    assert tomb["deleted"] == ["docs/superpowers/gone.md", "docs/superpowers/old.md"]
+    assert tomb["deleted"] == [f"{ARTIFACT_ROOT}/gone.md", f"{ARTIFACT_ROOT}/old.md"]
     assert tomb["runs"] == [
-        {"id": "r1", "cursor": "plan", "active": True, "file": "docs/superpowers/runs/r1.yaml"}
+        {"id": "r1", "cursor": "plan", "active": True, "file": f"{ARTIFACT_ROOT}/runs/r1.yaml"}
     ]
     copied = _tomb_dir(repo) / "files"
-    assert (copied / "docs/superpowers/a.md").read_text() == "a1\n"
-    assert (copied / "docs/superpowers/journals/ñandú.md").read_text() == "ñ\n"
+    assert (copied / f"{ARTIFACT_ROOT}/a.md").read_text() == "a1\n"
+    assert (copied / f"{ARTIFACT_ROOT}/journals/ñandú.md").read_text() == "ñ\n"
     assert not (copied / "src.py").exists()
     assert report.preserved_dir == _tomb_dir(repo)
     assert report.ended_runs == [("r1", "plan")]
@@ -382,7 +383,7 @@ def test_nothing_to_record_writes_nothing(tmp_path: Path) -> None:
 
 def test_second_teardown_merges(tmp_path: Path) -> None:
     repo, runner, _, st = _upped(tmp_path)
-    sp = st.worktree / "docs" / "superpowers"
+    sp = st.worktree / ARTIFACT_ROOT
     sp.mkdir(parents=True)
     (sp / "a.md").write_text("a1\n")
     _write_run(st.worktree, "r1")
@@ -399,10 +400,10 @@ def test_second_teardown_merges(tmp_path: Path) -> None:
 
     tomb = _tomb(repo)
     paths = {f["path"] for f in tomb["files"]}
-    assert {"docs/superpowers/a.md", "docs/superpowers/b.md"} <= paths
+    assert {f"{ARTIFACT_ROOT}/a.md", f"{ARTIFACT_ROOT}/b.md"} <= paths
     assert {r["id"] for r in tomb["runs"]} == {"r1", "r2"}
     assert tomb["head"] != first_head
-    assert (_tomb_dir(repo) / "files" / "docs/superpowers/b.md").read_text() == "b2\n"
+    assert (_tomb_dir(repo) / "files" / f"{ARTIFACT_ROOT}/b.md").read_text() == "b2\n"
 
 
 def test_gc_reap_preserves_into_the_workspaces_own_repo(tmp_path: Path) -> None:
@@ -452,18 +453,18 @@ def _teardown_then_checkout(tmp_path: Path, mutate: Any = None) -> tuple[Path, R
     fr, so the test controls what the checkout holds before `restore`."""
     repo, runner, target, st = _upped(tmp_path)
     _write_run(st.worktree, "r1", cursor="spec")
-    gone = st.worktree / "docs" / "superpowers" / "gone.md"
+    gone = st.worktree / ARTIFACT_ROOT / "gone.md"
     gone.write_text("gone\n")
     _commit(st.worktree, "cursor at spec")
     _write_run(st.worktree, "r1", cursor="plan")  # advanced → dirty
     gone.unlink()
-    (st.worktree / "docs" / "superpowers" / "new.md").write_text("new\n")
+    (st.worktree / ARTIFACT_ROOT / "new.md").write_text("new\n")
     target.down(st, force=True)
     wt = tmp_path / "again"
     _git(repo, "worktree", "add", "-q", str(wt), BRANCH)
     if mutate is not None:
         mutate(wt)
-    return repo, runner, wt, "docs/superpowers/runs/r1.yaml"
+    return repo, runner, wt, f"{ARTIFACT_ROOT}/runs/r1.yaml"
 
 
 def test_restore_absent_copied_base_blob_overwritten_deletion_reported(
@@ -474,9 +475,9 @@ def test_restore_absent_copied_base_blob_overwritten_deletion_reported(
     result = preserve.restore(repo, BRANCH, wt, runner)
     assert result is not None
     assert "cursor: plan" in (wt / run_path).read_text(), "base_blob match overwritten"
-    assert (wt / "docs/superpowers/new.md").read_text() == "new\n", "absent copied back"
+    assert (wt / f"{ARTIFACT_ROOT}/new.md").read_text() == "new\n", "absent copied back"
     # p4-d1: restore never deletes — the recorded deletion is reported instead.
-    assert (wt / "docs/superpowers/gone.md").exists(), "restore never deletes"
+    assert (wt / f"{ARTIFACT_ROOT}/gone.md").exists(), "restore never deletes"
     assert result.conflicts == []
     err = capsys.readouterr().err
     assert "isolation: restored 2 preserved file(s) (run r1 at plan)" in err
@@ -485,12 +486,12 @@ def test_restore_absent_copied_base_blob_overwritten_deletion_reported(
 
 def test_restore_identical_is_a_noop(tmp_path: Path) -> None:
     def same(wt: Path) -> None:
-        (wt / "docs/superpowers/new.md").write_text("new\n")
+        (wt / f"{ARTIFACT_ROOT}/new.md").write_text("new\n")
 
     repo, runner, wt, _ = _teardown_then_checkout(tmp_path, same)
     result = preserve.restore(repo, BRANCH, wt, runner)
     assert result is not None
-    assert "docs/superpowers/new.md" not in result.restored
+    assert f"{ARTIFACT_ROOT}/new.md" not in result.restored
     assert result.conflicts == []
 
 
@@ -498,15 +499,15 @@ def test_restore_other_content_is_a_conflict_and_cache_kept(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def other(wt: Path) -> None:
-        (wt / "docs/superpowers/new.md").write_text("someone else\n")
+        (wt / f"{ARTIFACT_ROOT}/new.md").write_text("someone else\n")
 
     repo, runner, wt, _ = _teardown_then_checkout(tmp_path, other)
     result = preserve.restore(repo, BRANCH, wt, runner)
     assert result is not None
-    assert result.conflicts == ["docs/superpowers/new.md"]
-    assert (wt / "docs/superpowers/new.md").read_text() == "someone else\n"
-    assert (_tomb_dir(repo) / "files/docs/superpowers/new.md").read_text() == "new\n"
-    assert "docs/superpowers/new.md" in capsys.readouterr().err
+    assert result.conflicts == [f"{ARTIFACT_ROOT}/new.md"]
+    assert (wt / f"{ARTIFACT_ROOT}/new.md").read_text() == "someone else\n"
+    assert (_tomb_dir(repo) / f"files/{ARTIFACT_ROOT}/new.md").read_text() == "new\n"
+    assert f"{ARTIFACT_ROOT}/new.md" in capsys.readouterr().err
 
 
 def test_restore_refuses_a_non_descendant_head(
@@ -524,7 +525,7 @@ def test_restore_refuses_a_non_descendant_head(
     result = preserve.restore(repo, BRANCH, wt, runner)
 
     assert result is not None and result.restored == []
-    assert not (wt / "docs/superpowers/runs/r1.yaml").exists()
+    assert not (wt / f"{ARTIFACT_ROOT}/runs/r1.yaml").exists()
     err = capsys.readouterr().err
     (aside,) = _declined_dirs(repo)  # p4-n3: declined → moved aside
     assert str(aside) in err and old_head[:12] in err and orphan[:12] in err
@@ -555,7 +556,7 @@ def test_up_restores_only_when_it_creates_the_worktree(
     monkeypatch.setattr(preserve, "restore", spy)
     st2 = target.up(None, BRANCH)
     assert calls == [st2.worktree]
-    assert "cursor: plan" in (st2.worktree / "docs/superpowers/runs/r1.yaml").read_text()
+    assert "cursor: plan" in (st2.worktree / f"{ARTIFACT_ROOT}/runs/r1.yaml").read_text()
     target.up(None, BRANCH)  # reuse: no second restore
     assert calls == [st2.worktree]
 
@@ -663,7 +664,7 @@ def test_p4_f1_down_after_a_restore_starts_a_fresh_tombstone(tmp_path: Path) -> 
     """down → up (restores) → commit fixes → down → up must NOT re-delete or
     revert what the operator committed after the first restore."""
     repo, _, target, st = _upped(tmp_path)
-    sp = st.worktree / "docs/superpowers"
+    sp = st.worktree / ARTIFACT_ROOT
     sp.mkdir(parents=True, exist_ok=True)
     (sp / "F.md").write_text("f0\n")
     (sp / "J.md").write_text("j0\n")
@@ -672,10 +673,10 @@ def test_p4_f1_down_after_a_restore_starts_a_fresh_tombstone(tmp_path: Path) -> 
     (sp / "J.md").write_text("j1\n")
     target.down(st, force=True)
     wt = target.up(None, BRANCH).worktree
-    assert (wt / "docs/superpowers/F.md").exists(), "p4-d1: restore never deletes"
-    _git(wt, "checkout", "HEAD", "--", "docs/superpowers/F.md")
+    assert (wt / f"{ARTIFACT_ROOT}/F.md").exists(), "p4-d1: restore never deletes"
+    _git(wt, "checkout", "HEAD", "--", f"{ARTIFACT_ROOT}/F.md")
     _commit(wt, "keep F, commit J")
-    (wt / "docs/superpowers/J.md").write_text("j0\n")
+    (wt / f"{ARTIFACT_ROOT}/J.md").write_text("j0\n")
     _commit(wt, "revert J to j0")
     _write_run(wt, "r1")
     st2 = load_state(repo, BRANCH)
@@ -684,17 +685,17 @@ def test_p4_f1_down_after_a_restore_starts_a_fresh_tombstone(tmp_path: Path) -> 
 
     tomb = _tomb(repo)
     assert tomb["deleted"] == [] and "restored_at" not in tomb
-    assert {f["path"] for f in tomb["files"]} == {"docs/superpowers/runs/r1.yaml"}
-    assert not (_tomb_dir(repo) / "files/docs/superpowers/J.md").exists()
+    assert {f["path"] for f in tomb["files"]} == {f"{ARTIFACT_ROOT}/runs/r1.yaml"}
+    assert not (_tomb_dir(repo) / f"files/{ARTIFACT_ROOT}/J.md").exists()
     wt3 = target.up(None, BRANCH).worktree
-    assert (wt3 / "docs/superpowers/F.md").exists(), "committed F must not be re-deleted"
-    assert (wt3 / "docs/superpowers/J.md").read_text() == "j0\n", "committed J not reverted"
-    assert (wt3 / "docs/superpowers/runs/r1.yaml").exists()
+    assert (wt3 / f"{ARTIFACT_ROOT}/F.md").exists(), "committed F must not be re-deleted"
+    assert (wt3 / f"{ARTIFACT_ROOT}/J.md").read_text() == "j0\n", "committed J not reverted"
+    assert (wt3 / f"{ARTIFACT_ROOT}/runs/r1.yaml").exists()
 
 
 def test_p4_f2_partial_remove_then_retry_keeps_the_staged_cursor(tmp_path: Path) -> None:
     repo, runner, target, st = _upped(tmp_path)
-    sp = st.worktree / "docs/superpowers"
+    sp = st.worktree / ARTIFACT_ROOT
     (sp / "specs").mkdir(parents=True, exist_ok=True)
     (sp / "specs/p.md").write_text("p\n")
     _commit(st.worktree, "plan")
@@ -712,28 +713,28 @@ def test_p4_f2_partial_remove_then_retry_keeps_the_staged_cursor(tmp_path: Path)
     assert report.ended_runs == [("r1", "plan")], "the first attempt's run is still named"
     tomb = _tomb(repo)
     assert tomb["deleted"] == [], "no deletions the first attempt did not record"
-    assert "docs/superpowers/runs/r1.yaml" in {f["path"] for f in tomb["files"]}
+    assert f"{ARTIFACT_ROOT}/runs/r1.yaml" in {f["path"] for f in tomb["files"]}
     assert not (_tomb_dir(repo) / "staging").exists()
     wt = target.up(None, BRANCH).worktree
-    assert (wt / "docs/superpowers/specs/p.md").exists()
-    assert "cursor: plan" in (wt / "docs/superpowers/runs/r1.yaml").read_text()
+    assert (wt / f"{ARTIFACT_ROOT}/specs/p.md").exists()
+    assert "cursor: plan" in (wt / f"{ARTIFACT_ROOT}/runs/r1.yaml").read_text()
 
 
 def test_p4_f3_a_gitignored_cursor_is_preserved(tmp_path: Path) -> None:
     repo, _, target, st = _upped(tmp_path)
-    (st.worktree / ".gitignore").write_text("docs/superpowers/runs/\n")
+    (st.worktree / ".gitignore").write_text(f"{ARTIFACT_ROOT}/runs/\n")
     _commit(st.worktree, "ignore runs")
     _write_run(st.worktree, "r1")
-    ignored = st.worktree / "docs/superpowers/journals/j.md"
-    (st.worktree / ".gitignore").write_text("docs/superpowers/runs/\ndocs/superpowers/journals/\n")
+    ignored = st.worktree / f"{ARTIFACT_ROOT}/journals/j.md"
+    (st.worktree / ".gitignore").write_text(f"{ARTIFACT_ROOT}/runs/\n{ARTIFACT_ROOT}/journals/\n")
     _commit(st.worktree, "ignore journals")
     ignored.parent.mkdir(parents=True)
     ignored.write_text("j\n")
     report = target.down(st, force=True)
     assert report.preserved_dir is not None and report.unpreserved_runs == []
     wt = target.up(None, BRANCH).worktree
-    assert "cursor: plan" in (wt / "docs/superpowers/runs/r1.yaml").read_text()
-    assert (wt / "docs/superpowers/journals/j.md").read_text() == "j\n"
+    assert "cursor: plan" in (wt / f"{ARTIFACT_ROOT}/runs/r1.yaml").read_text()
+    assert (wt / f"{ARTIFACT_ROOT}/journals/j.md").read_text() == "j\n"
 
 
 def test_p4_f4_failed_commit_keeps_staging_says_why_and_is_found_again(
@@ -754,20 +755,20 @@ def test_p4_f4_failed_commit_keeps_staging_says_why_and_is_found_again(
     isolation_cmd._echo_ended_runs(report)
     err = capsys.readouterr().err
     assert str(staging) in err and "--no-preserve" not in err
-    assert (staging / "files/docs/superpowers/runs/r1.yaml").is_file()
+    assert (staging / f"files/{ARTIFACT_ROOT}/runs/r1.yaml").is_file()
 
     monkeypatch.setattr(preserve, "commit", real)
     wt = target.up(None, BRANCH).worktree
     err = capsys.readouterr().err
     assert str(staging) in err, "up points at the orphaned staging"
     assert "merges them" in err, "not declined: the next down does merge it (p4-n8)"
-    (wt / "docs/superpowers").mkdir(parents=True, exist_ok=True)
-    (wt / "docs/superpowers/x.md").write_text("x\n")
+    (wt / ARTIFACT_ROOT).mkdir(parents=True, exist_ok=True)
+    (wt / f"{ARTIFACT_ROOT}/x.md").write_text("x\n")
     st2 = load_state(repo, BRANCH)
     assert st2 is not None
     target.down(st2, force=True)
     paths = {f["path"] for f in _tomb(repo)["files"]}
-    assert {"docs/superpowers/runs/r1.yaml", "docs/superpowers/x.md"} <= paths
+    assert {f"{ARTIFACT_ROOT}/runs/r1.yaml", f"{ARTIFACT_ROOT}/x.md"} <= paths
     assert not staging.exists()
 
 
@@ -782,7 +783,7 @@ def test_p4_f5_cold_start_recreation_does_not_restore(
     _git(repo, "push", "-q", "origin", "HEAD:main")
     capsys.readouterr()
     wt = target.up(None, BRANCH).worktree
-    assert not (wt / "docs/superpowers/runs/r1.yaml").exists()
+    assert not (wt / f"{ARTIFACT_ROOT}/runs/r1.yaml").exists()
     err = capsys.readouterr().err
     (aside,) = _declined_dirs(repo)  # p4-n3: declined → moved aside
     assert str(aside) in err and "cp -R" in err
@@ -793,24 +794,24 @@ def test_p4_f6_rename_source_is_recorded_and_reported(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     repo, _, target, st = _upped(tmp_path)
-    sp = st.worktree / "docs/superpowers"
+    sp = st.worktree / ARTIFACT_ROOT
     sp.mkdir(parents=True, exist_ok=True)
     (sp / "old.md").write_text("o\n")
     _commit(st.worktree, "o")
-    _git(st.worktree, "mv", "docs/superpowers/old.md", "docs/superpowers/new name\nx.md")
+    _git(st.worktree, "mv", f"{ARTIFACT_ROOT}/old.md", f"{ARTIFACT_ROOT}/new name\nx.md")
     target.down(st, force=True)
-    assert "docs/superpowers/old.md" in _tomb(repo)["deleted"]
+    assert f"{ARTIFACT_ROOT}/old.md" in _tomb(repo)["deleted"]
     capsys.readouterr()
     wt = target.up(None, BRANCH).worktree
     # p4-d1: the source half is reported, never re-deleted.
-    assert (wt / "docs/superpowers/old.md").exists()
-    assert "were not re-deleted: docs/superpowers/old.md" in capsys.readouterr().err
-    assert (wt / "docs/superpowers/new name\nx.md").read_text() == "o\n"
+    assert (wt / f"{ARTIFACT_ROOT}/old.md").exists()
+    assert f"were not re-deleted: {ARTIFACT_ROOT}/old.md" in capsys.readouterr().err
+    assert (wt / f"{ARTIFACT_ROOT}/new name\nx.md").read_text() == "o\n"
 
 
 def test_p4_f7_non_regular_entries_are_skipped_not_fatal(tmp_path: Path) -> None:
     repo, _, target, st = _upped(tmp_path)
-    sp = st.worktree / "docs/superpowers"
+    sp = st.worktree / ARTIFACT_ROOT
     sp.mkdir(parents=True, exist_ok=True)
     os.symlink("/nonexistent/target", sp / "dangling")
     (sp / "real").mkdir()
@@ -825,10 +826,10 @@ def test_p4_f7_non_regular_entries_are_skipped_not_fatal(tmp_path: Path) -> None
     report = target.down(st, force=True)
 
     assert not st.worktree.exists()
-    assert {"docs/superpowers/dangling", "docs/superpowers/linkdir"} <= set(report.skipped)
-    assert any(p.startswith("docs/superpowers/nested") for p in report.skipped)
+    assert {f"{ARTIFACT_ROOT}/dangling", f"{ARTIFACT_ROOT}/linkdir"} <= set(report.skipped)
+    assert any(p.startswith(f"{ARTIFACT_ROOT}/nested") for p in report.skipped)
     paths = {f["path"] for f in _tomb(repo)["files"]}
-    assert "docs/superpowers/real/f.md" in paths and "docs/superpowers/runs/r1.yaml" in paths
+    assert f"{ARTIFACT_ROOT}/real/f.md" in paths and f"{ARTIFACT_ROOT}/runs/r1.yaml" in paths
 
 
 def test_p4_f8_a_vanished_head_is_named_and_nothing_restored(
@@ -868,7 +869,7 @@ def test_p4_f9_tombstone_is_written_before_staging_is_removed(
 def test_p4_f10_git_less_fallback_when_status_fails(tmp_path: Path) -> None:
     repo, runner, target, st = _upped(tmp_path)
     _write_run(st.worktree, "r1")
-    (st.worktree / "docs/superpowers/n.md").write_text("n\n")
+    (st.worktree / f"{ARTIFACT_ROOT}/n.md").write_text("n\n")
     runner.fail = ["git", "--no-optional-locks", "status"]
     report = target.down(st, force=True)
     # The injection must have fired, or this test proves nothing about the fallback
@@ -876,8 +877,8 @@ def test_p4_f10_git_less_fallback_when_status_fails(tmp_path: Path) -> None:
     assert any(c[: len(runner.fail)] == runner.fail for c in runner.calls)
     assert report.preserved_dir is not None
     files = {f["path"]: f["base_blob"] for f in _tomb(repo)["files"]}
-    assert files["docs/superpowers/n.md"] is None
-    assert files["docs/superpowers/runs/r1.yaml"] is None
+    assert files[f"{ARTIFACT_ROOT}/n.md"] is None
+    assert files[f"{ARTIFACT_ROOT}/runs/r1.yaml"] is None
 
 
 def test_p4_f11_clean_down_and_identical_restore_are_silent(
@@ -926,8 +927,8 @@ def test_p4_f13_external_down_refuses_no_preserve_without_force(
 
 def test_p4_f14_cli_names_preserved_files_without_a_run(host_cli: Path) -> None:
     wt = _wt(host_cli)
-    (wt / "docs/superpowers").mkdir(parents=True)
-    (wt / "docs/superpowers/n.md").write_text("n\n")
+    (wt / ARTIFACT_ROOT).mkdir(parents=True)
+    (wt / f"{ARTIFACT_ROOT}/n.md").write_text("n\n")
     res = cli.invoke(
         app, ["isolation", "down", "--repo", str(host_cli), "--branch", BRANCH, "--force"]
     )
@@ -966,16 +967,16 @@ def test_p4_d1_restore_never_deletes_and_reports_it(
     capsys.readouterr()
     result = preserve.restore(repo, BRANCH, wt, runner)
     assert result is not None
-    assert (wt / "docs/superpowers/gone.md").exists(), "restore never deletes"
-    assert _tomb(repo)["deleted"] == ["docs/superpowers/gone.md"]
+    assert (wt / f"{ARTIFACT_ROOT}/gone.md").exists(), "restore never deletes"
+    assert _tomb(repo)["deleted"] == [f"{ARTIFACT_ROOT}/gone.md"]
     assert (
-        "isolation: 1 path(s) deleted before teardown were not re-deleted: docs/superpowers/gone.md"
+        f"isolation: 1 path(s) deleted before teardown were not re-deleted: {ARTIFACT_ROOT}/gone.md"
     ) in capsys.readouterr().err
 
 
 def test_p4_n1_clean_tree_partial_remove_is_protected(tmp_path: Path) -> None:
     repo, runner, target, st = _upped(tmp_path)
-    sp = st.worktree / "docs/superpowers/specs"
+    sp = st.worktree / f"{ARTIFACT_ROOT}/specs"
     sp.mkdir(parents=True)
     (sp / "p.md").write_text("p\n")
     _commit(st.worktree, "spec")
@@ -990,12 +991,12 @@ def test_p4_n1_clean_tree_partial_remove_is_protected(tmp_path: Path) -> None:
     tomb_path = _tomb_dir(repo) / "teardown.json"
     assert not tomb_path.exists() or _tomb(repo)["deleted"] == []
     wt = target.up(None, BRANCH).worktree
-    assert (wt / "docs/superpowers/specs/p.md").exists()
+    assert (wt / f"{ARTIFACT_ROOT}/specs/p.md").exists()
 
 
 def test_p4_n2_intact_retry_drops_stale_staged_entries(tmp_path: Path) -> None:
     repo, runner, target, st = _upped(tmp_path)
-    sp = st.worktree / "docs/superpowers"
+    sp = st.worktree / ARTIFACT_ROOT
     sp.mkdir(parents=True, exist_ok=True)
     (sp / "D.md").write_text("d\n")
     (sp / "J.md").write_text("j0\n")
@@ -1007,7 +1008,7 @@ def test_p4_n2_intact_retry_drops_stale_staged_entries(tmp_path: Path) -> None:
     with pytest.raises(IsolationError):
         target.down(st, force=True)
     runner.fail = None
-    _git(st.worktree, "checkout", "HEAD", "--", "docs/superpowers/D.md", "docs/superpowers/J.md")
+    _git(st.worktree, "checkout", "HEAD", "--", f"{ARTIFACT_ROOT}/D.md", f"{ARTIFACT_ROOT}/J.md")
     _commit(st.worktree, "cursor")
     (sp / "K.md").write_text("k\n")
 
@@ -1015,12 +1016,12 @@ def test_p4_n2_intact_retry_drops_stale_staged_entries(tmp_path: Path) -> None:
 
     tomb = _tomb(repo)
     paths = {f["path"] for f in tomb["files"]}
-    assert "docs/superpowers/J.md" not in paths, "the tree's J wins over the stale copy"
-    assert "docs/superpowers/K.md" in paths
+    assert f"{ARTIFACT_ROOT}/J.md" not in paths, "the tree's J wins over the stale copy"
+    assert f"{ARTIFACT_ROOT}/K.md" in paths
     assert tomb["deleted"] == [], "D exists in the tree: the stale deletion is dropped"
     wt = target.up(None, BRANCH).worktree
-    assert (wt / "docs/superpowers/D.md").exists()
-    assert (wt / "docs/superpowers/J.md").read_text() == "j0\n"
+    assert (wt / f"{ARTIFACT_ROOT}/D.md").exists()
+    assert (wt / f"{ARTIFACT_ROOT}/J.md").read_text() == "j0\n"
 
 
 def test_p4_n3_a_declined_tombstone_is_moved_aside(
@@ -1036,17 +1037,17 @@ def test_p4_n3_a_declined_tombstone_is_moved_aside(
     assert str(aside) in capsys.readouterr().err
     assert "declined_at" in json.loads((aside / "teardown.json").read_text())
     assert not (_tomb_dir(repo) / "teardown.json").exists()
-    (st2.worktree / "docs/superpowers").mkdir(parents=True, exist_ok=True)
-    (st2.worktree / "docs/superpowers/new.md").write_text("n\n")
+    (st2.worktree / ARTIFACT_ROOT).mkdir(parents=True, exist_ok=True)
+    (st2.worktree / f"{ARTIFACT_ROOT}/new.md").write_text("n\n")
     _commit(st2.worktree, "new work")
-    (st2.worktree / "docs/superpowers/new.md").write_text("n2\n")
+    (st2.worktree / f"{ARTIFACT_ROOT}/new.md").write_text("n2\n")
     st2b = load_state(repo, BRANCH)
     assert st2b is not None
     target.down(st2b, force=True)
     assert "old" not in {r["id"] for r in _tomb(repo)["runs"]}
     st3 = target.up(None, BRANCH)
-    assert not (st3.worktree / "docs/superpowers/runs/old.yaml").exists()
-    assert (st3.worktree / "docs/superpowers/new.md").read_text() == "n2\n"
+    assert not (st3.worktree / f"{ARTIFACT_ROOT}/runs/old.yaml").exists()
+    assert (st3.worktree / f"{ARTIFACT_ROOT}/new.md").read_text() == "n2\n"
 
 
 def test_p4_n3_commit_starts_fresh_over_an_unrelated_prior_head(tmp_path: Path) -> None:
@@ -1054,8 +1055,8 @@ def test_p4_n3_commit_starts_fresh_over_an_unrelated_prior_head(tmp_path: Path) 
     tree = _git(repo, "rev-parse", "HEAD^{tree}")
     orphan = _git(repo, "commit-tree", tree, "-m", "unrelated")
     root = _tomb_dir(repo)
-    (root / "files/docs/superpowers").mkdir(parents=True)
-    (root / "files/docs/superpowers/stale.md").write_text("s\n")
+    (root / f"files/{ARTIFACT_ROOT}").mkdir(parents=True)
+    (root / f"files/{ARTIFACT_ROOT}/stale.md").write_text("s\n")
     (root / "teardown.json").write_text(
         json.dumps(
             {
@@ -1063,7 +1064,7 @@ def test_p4_n3_commit_starts_fresh_over_an_unrelated_prior_head(tmp_path: Path) 
                 "branch": BRANCH,
                 "head": orphan,
                 "runs": [{"id": "stale", "cursor": "x", "active": True, "file": "f"}],
-                "files": [{"path": "docs/superpowers/stale.md", "base_blob": None}],
+                "files": [{"path": f"{ARTIFACT_ROOT}/stale.md", "base_blob": None}],
                 "deleted": [],
             }
         )
@@ -1072,7 +1073,7 @@ def test_p4_n3_commit_starts_fresh_over_an_unrelated_prior_head(tmp_path: Path) 
     preserve.commit(preserve.stage(st, runner), forced=True)
     tomb = _tomb(repo)
     assert {r["id"] for r in tomb["runs"]} == {"r1"}
-    assert "docs/superpowers/stale.md" not in {f["path"] for f in tomb["files"]}
+    assert f"{ARTIFACT_ROOT}/stale.md" not in {f["path"] for f in tomb["files"]}
 
 
 def test_p4_n4_commit_keeps_the_prior_head_when_git_less(tmp_path: Path) -> None:
@@ -1081,7 +1082,7 @@ def test_p4_n4_commit_keeps_the_prior_head_when_git_less(tmp_path: Path) -> None
     preserve.commit(preserve.stage(st, runner), forced=True)
     h1 = _tomb(repo)["head"]
     assert h1
-    (st.worktree / "docs/superpowers/n.md").write_text("n\n")
+    (st.worktree / f"{ARTIFACT_ROOT}/n.md").write_text("n\n")
     record = preserve.stage(st, runner)
     record.head = None  # what the git-less fallback yields
     preserve.commit(record, forced=True)
@@ -1110,22 +1111,22 @@ def test_p4_n5_a_promoted_but_unrecorded_copy_survives_a_retry(tmp_path: Path) -
     preserve.mark_removal_attempted(record)
     root = _tomb_dir(repo)
     # the crash window: promoted by os.replace, tombstone never written
-    dst = root / "files/docs/superpowers/runs/r1.yaml"
+    dst = root / f"files/{ARTIFACT_ROOT}/runs/r1.yaml"
     dst.parent.mkdir(parents=True)
-    os.replace(root / "staging/files/docs/superpowers/runs/r1.yaml", dst)
+    os.replace(root / f"staging/files/{ARTIFACT_ROOT}/runs/r1.yaml", dst)
     _git(repo, "worktree", "remove", "--force", str(st.worktree))
 
     preserve.commit(preserve.stage(st, runner), forced=True)
 
-    assert "docs/superpowers/runs/r1.yaml" in {f["path"] for f in _tomb(repo)["files"]}
+    assert f"{ARTIFACT_ROOT}/runs/r1.yaml" in {f["path"] for f in _tomb(repo)["files"]}
     assert "cursor: plan" in dst.read_text()
 
 
 def test_p4_n6_ignored_caches_and_oversize_are_skipped(tmp_path: Path) -> None:
     repo, _, target, st = _upped(tmp_path)
-    (st.worktree / ".gitignore").write_text("docs/superpowers/scratch/\n")
+    (st.worktree / ".gitignore").write_text(f"{ARTIFACT_ROOT}/scratch/\n")
     _commit(st.worktree, "ignore scratch")
-    scratch = st.worktree / "docs/superpowers/scratch"
+    scratch = st.worktree / f"{ARTIFACT_ROOT}/scratch"
     for cache in (".venv", "__pycache__", "node_modules"):
         (scratch / cache).mkdir(parents=True)
         (scratch / cache / "x").write_text("x\n")
@@ -1137,9 +1138,9 @@ def test_p4_n6_ignored_caches_and_oversize_are_skipped(tmp_path: Path) -> None:
     report = target.down(st, force=True)
 
     paths = {f["path"] for f in _tomb(repo)["files"]}
-    assert "docs/superpowers/scratch/keep.md" in paths
+    assert f"{ARTIFACT_ROOT}/scratch/keep.md" in paths
     assert not any(("/.venv/" in p or "__pycache__" in p or "node_modules" in p) for p in paths)
-    assert "docs/superpowers/scratch/huge.bin" not in paths
+    assert f"{ARTIFACT_ROOT}/scratch/huge.bin" not in paths
     assert any("huge.bin" in s for s in report.skipped)
     assert any(".venv" in s for s in report.skipped)
 
@@ -1150,7 +1151,7 @@ def test_p4_n6_restore_refuses_a_destination_outside_the_worktree(
     repo, runner, wt, run_path = _teardown_then_checkout(tmp_path)
     outside = tmp_path / "outside"
     outside.mkdir()
-    runs = wt / "docs/superpowers/runs"
+    runs = wt / f"{ARTIFACT_ROOT}/runs"
     shutil.rmtree(runs)
     runs.symlink_to(outside)
     capsys.readouterr()
@@ -1182,8 +1183,8 @@ def _lineage_break(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Pat
     monkeypatch.setattr(preserve, "restore", real)
     assert "restored_at" not in _tomb(repo)
     _git(st2.worktree, "commit", "--allow-empty", "--amend", "-qm", "rewritten")
-    (st2.worktree / "docs/superpowers").mkdir(parents=True, exist_ok=True)
-    (st2.worktree / "docs/superpowers/other.md").write_text("o\n")
+    (st2.worktree / ARTIFACT_ROOT).mkdir(parents=True, exist_ok=True)
+    (st2.worktree / f"{ARTIFACT_ROOT}/other.md").write_text("o\n")
     st2b = load_state(repo, BRANCH)
     return repo, target, st2b
 
@@ -1197,9 +1198,9 @@ def test_p4_n7_fresh_commit_over_an_unrestored_tombstone_sets_it_aside(
     (aside,) = _aside_dirs(repo)
     moved = json.loads((aside / "teardown.json").read_text())
     assert moved["set_aside_reason"] == "lineage-break" and "set_aside_at" in moved
-    assert "cursor: plan" in (aside / "files/docs/superpowers/runs/r1.yaml").read_text()
+    assert "cursor: plan" in (aside / f"files/{ARTIFACT_ROOT}/runs/r1.yaml").read_text()
     tomb = _tomb(repo)
-    assert {f["path"] for f in tomb["files"]} == {"docs/superpowers/other.md"}
+    assert {f["path"] for f in tomb["files"]} == {f"{ARTIFACT_ROOT}/other.md"}
 
 
 def test_p4_n7_no_rmtree_touches_an_unrestored_record_on_the_fresh_path(

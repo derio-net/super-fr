@@ -14,6 +14,7 @@ import pytest
 import yaml
 from click.exceptions import Exit
 from fr.acceptance.model import Matrix, Row
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.commands import run_cmd
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path, owed_body
 from fr.record.pr_body import premature_closes, unaccounted
@@ -377,7 +378,7 @@ def test_p3_r4_an_unparseable_journal_refuses_the_deliver_gates_naming_it(
 
     assert exc.value.exit_code == 2
     err = capsys.readouterr().err.replace("\n", " ")
-    assert "docs/superpowers/journals/specs/s.md" in err and "does not parse" in err
+    assert f"{ARTIFACT_ROOT}/journals/specs/s.md" in err and "does not parse" in err
 
 
 def test_the_gate_refuses_a_gated_row_close_under_a_remap_to_pre_merge(
@@ -446,7 +447,7 @@ def test_a_row_the_pending_record_sets_names_the_record(
     _commit(root)
 
     token = deliver.RECORD_ROWS.set(
-        ("docs/superpowers/runs/r.records/deliver.yaml", {"owed-row": "unwired"})
+        (f"{ARTIFACT_ROOT}/runs/r.records/deliver.yaml", {"owed-row": "unwired"})
     )
     try:
         with pytest.raises(Exit) as exc:
@@ -457,7 +458,7 @@ def test_a_row_the_pending_record_sets_names_the_record(
 
     assert exc.value.exit_code == 2
     err = " ".join(capsys.readouterr().err.split())
-    assert "the record docs/superpowers/runs/r.records/deliver.yaml sets this row unwired" in err
+    assert f"the record {ARTIFACT_ROOT}/runs/r.records/deliver.yaml sets this row unwired" in err
     assert "wins over the fragment" in err
     # the usual fixes still follow
     assert "--status local" in err

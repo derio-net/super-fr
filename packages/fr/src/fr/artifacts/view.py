@@ -21,7 +21,8 @@ from __future__ import annotations
 
 import os
 import subprocess
-from collections.abc import Iterator
+import sys
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cached_property
@@ -34,6 +35,82 @@ from fr.settings import SettingsError
 class ViewUnreachable(SettingsError):  # noqa: N818 - reads as the state it names
     """The view could not read its ref (R3): never an empty answer that reads as "none
     exist". The message names the placement, the ref and the fetch that fixes it."""
+
+
+class ViewFileError(ViewUnreachable):
+    """One file of one feature root could not be read as this fr's shape (a migration or a
+    parser refused it). A gating read fails with it, naming the feature and the file, so a
+    file planted on `fr` never reads as "that feature has none"."""
+
+
+@dataclass(frozen=True)
+class FileProblem:
+    """A file `every(..., problems=...)` skipped: its feature, its key, and why."""
+
+    feature: str
+    key: str
+    why: str
+
+    def line(self) -> str:
+        return f"skipped {self.key} of feature {self.feature or '(the default branch)'}: {self.why}"
+
+
+def _registry_kind(view_kind: str, key: str) -> tuple[str, str] | None:
+    """(registry kind, file suffix) of the file *key* of *view_kind*, or None for a file no
+    registered kind stamps (a plan's other files, a spec's attachments)."""
+    suffix = ".md" if key.endswith(".md") else ".yaml"
+    if view_kind == "run":
+        return ("record" if ".records/" in key else "run", suffix)
+    if view_kind == "plan":
+        return ("plan", suffix) if key.endswith("_meta.yaml") else None
+    if view_kind.startswith("journal"):
+        return ("journal", suffix)
+    from fr.artifacts.registry import ARTIFACT_KINDS
+
+    same = ARTIFACT_KINDS.get(view_kind)
+    if same is not None and same.viewed_as_itself:
+        return (view_kind, suffix)
+    return None
+
+
+def registry_kinds() -> frozenset[str]:
+    """Every registry kind a read across features migrates in memory (`_as_current`): what
+    `_registry_kind` names for any view kind. A hop of one of them must run in memory
+    (`runner.migrate_text`), held by `tests/unit/test_migrate_text.py`."""
+    probes = ("a.yaml", "a.md", "p/_meta.yaml", "r.records/s.yaml")
+    return frozenset(
+        known[0]
+        for view_kind in paths.KIND_DIRS
+        for key in probes
+        if (known := _registry_kind(view_kind, key)) is not None
+    )
+
+
+class NewerStamp(Exception):  # noqa: N818 - reads as the state it names
+    """A file stamped newer than this fr: its root is to be read with a newer fr (R27)."""
+
+
+def _as_current(view_kind: str, key: str, text: str) -> str:
+    """*text* as this fr reads it (`runner.migrate_text`); a file no kind stamps and one
+    that declares no stamp come back as they are. One stamped newer than this fr raises
+    `NewerStamp`: this fr cannot read it, and a closed-world parser would misread it."""
+    from fr.artifacts import runner
+    from fr.artifacts.registry import PRE_FRAMEWORK_VERSION
+
+    known = _registry_kind(view_kind, key)
+    if known is None:
+        return text
+    kind, suffix = known
+    version = runner.text_version(kind, text, suffix=suffix)  # an unreadable carrier raises
+    current = runner.MIGRATIONS.kind(kind).current_version
+    if version > current:
+        raise NewerStamp(
+            f"written by a newer fr ({kind} stamp {version}, this fr reads {current}); "
+            "upgrade fr to read this feature root"
+        )
+    if version == PRE_FRAMEWORK_VERSION:
+        return text
+    return runner.migrate_text(kind, text, suffix=suffix)
 
 
 @dataclass(frozen=True)
@@ -122,6 +199,25 @@ def _cat(repo: Path, commit: str, rels: list[str]) -> dict[str, str]:
         found[rel] = out[pos : pos + size].decode("utf-8", "surrogateescape")
         pos += size + 1
     return found
+
+
+def _prefixes(kind: str) -> tuple[str, ...]:
+    """*kind*'s directories below a feature root, the live one first, then the same
+    directory below the old root (spec 2026-12-09-quiet-cutover R48): a merged feature root
+    is frozen and never rewritten, so one written before the rename is read under the old
+    root's name. A kind below neither root (the acceptance fragments) has one."""
+    rel = paths.KIND_DIRS[kind]
+    old = paths.to_old_root(rel)
+    return (rel, old) if old is not None else (rel,)
+
+
+def _first_wins(per_prefix: list[dict[str, str]]) -> dict[str, str]:
+    """One mapping from mappings in prefix order: an earlier (the live root's) key wins."""
+    out: dict[str, str] = {}
+    for found in per_prefix:
+        for key, text in found.items():
+            out.setdefault(key, text)
+    return dict(sorted(out.items()))
 
 
 @dataclass(frozen=True)
@@ -214,10 +310,11 @@ class ArtifactView:
 
     def show(self, kind: str, name: str, *, branch: str, commit: str | None = None) -> str | None:
         """*name* below *kind*'s directory of *branch*'s feature, or None when absent."""
-        rel = f"{self._root(branch)}{paths.KIND_DIRS[kind]}/{name}"
+        rels = [f"{self._root(branch)}{d}/{name}" for d in _prefixes(kind)]
         sha = self._commit(commit)
         with self._reading():
-            return _cat(self.repo, sha, [rel]).get(rel)
+            found = _cat(self.repo, sha, rels)
+        return next((found[r] for r in rels if r in found), None)
 
     def files(
         self, kind: str, *, branch: str, commit: str | None = None, below: str = ""
@@ -226,13 +323,17 @@ class ArtifactView:
         directory; with *below* (a name or path inside it, no `..`) only what sits there,
         so a reader of one plan folder reads one plan, not every plan."""
         sha = self._commit(commit)
-        base = f"{self._root(branch)}{paths.KIND_DIRS[kind]}/"
         sub = below.strip("/")
         if ".." in sub.split("/"):
             raise self._refusal(f"{below!r} is not below the {kind} directory")
-        with self._reading():
-            texts = _cat(self.repo, sha, _ls(self.repo, sha, f"{base}{sub}" if sub else base))
-        return {rel.removeprefix(base): text for rel, text in sorted(texts.items())}
+        found = []
+        for d in _prefixes(kind):
+            base = f"{self._root(branch)}{d}/"
+            with self._reading():
+                names = _ls(self.repo, sha, f"{base}{sub}" if sub else base)
+                texts = _cat(self.repo, sha, names)
+            found.append({rel.removeprefix(base): text for rel, text in texts.items()})
+        return _first_wins(found)
 
     def ledger_prefix(self, feature: str) -> str:
         """*feature*'s ledger root below the ref's tree (`ledger/<id>`, beside `features/`),
@@ -253,10 +354,13 @@ class ArtifactView:
             raise self._refusal(f"{feature!r} is not a feature id")
         root = self.ledger_prefix(feature)
         sha = self._commit(commit)
-        base = f"{root}{paths.KIND_DIRS[kind]}/"
-        with self._reading():
-            texts = _cat(self.repo, sha, _ls(self.repo, sha, base))
-        return {rel.removeprefix(base): text for rel, text in sorted(texts.items())}
+        found = []
+        for d in _prefixes(kind):
+            base = f"{root}{d}/"
+            with self._reading():
+                texts = _cat(self.repo, sha, _ls(self.repo, sha, base))
+            found.append({rel.removeprefix(base): text for rel, text in texts.items()})
+        return _first_wins(found)
 
     def ledger_file(self, name: str, *, feature: str, commit: str | None = None) -> str | None:
         """The file *name* directly in *feature*'s ledger root (`gate-passes.yaml`, R7), or
@@ -305,6 +409,23 @@ class ArtifactView:
         with self._reading():
             return _cat(self.repo, sha, [rel]).get(rel)
 
+    @cached_property
+    def _held(self) -> frozenset[str]:
+        """Every file below a feature root at the ref's tip, keyed as the repo layout keys
+        it (`features/<id>/` dropped); empty under `repo`, whose tree is the checkout's."""
+        if not self.prefix:
+            return frozenset()
+        sha = self._commit(None)
+        with self._reading():
+            names = _ls(self.repo, sha, self.prefix)
+        return frozenset(n.removeprefix(f"{self.prefix}/").partition("/")[2] for n in names)
+
+    def holds(self, rel: str) -> bool:
+        """Whether some feature root at the ref's tip holds the repo-layout path *rel*: how a
+        reader of a moved checkout (spec 2026-12-09-quiet-cutover R43) finds a file the
+        product branch no longer has. Always False under `repo`."""
+        return rel in self._held
+
     def _default_branch(self) -> str | None:
         ref = self.ref or ""
         return ref.removeprefix("refs/remotes/").split("/", 1)[1] if "/" in ref else None
@@ -323,29 +444,75 @@ class ArtifactView:
         found = {owners[rel]: text.strip().splitlines() for rel, text in texts.items()}
         return [FeatureRef(i, found[i][0] if found.get(i) else None) for i in ids]
 
-    def every(self, kind: str, *, commit: str | None = None) -> dict[str, dict[str, str]]:
+    def every(
+        self,
+        kind: str,
+        *,
+        commit: str | None = None,
+        problems: list[FileProblem] | None = None,
+    ) -> dict[str, dict[str, str]]:
         """The files of *kind* per feature id (keyed as `files` keys them); a feature with
-        none is left out."""
-        sha = self._commit(commit)
-        rel = paths.KIND_DIRS[kind]
-        if not self.prefix:
-            with self._reading():
-                texts = _cat(self.repo, sha, _ls(self.repo, sha, rel))
-            got = {name.removeprefix(f"{rel}/"): t for name, t in sorted(texts.items())}
-            return {"": got} if got else {}
+        none is left out. Each file comes back migrated in memory to this fr's shape
+        (spec 2026-12-09-quiet-cutover R27): a merged feature's root is frozen, so what is
+        returned is never what the ref holds. A file that cannot be migrated or parsed, and
+        one stamped newer than this fr ("written by a newer fr; upgrade"), fails the read
+        with `ViewFileError` naming the feature and the file; a reader passes *problems*
+        and gets the other files, the bad one skipped and listed there, never dropped
+        unreported (`readable` prints each). A reader gating ONE feature passes *problems*
+        too and fails only on that feature's own files (`own_problems`)."""
         out: dict[str, dict[str, str]] = {}
+        for fid, files in self._every_raw(kind, commit=commit).items():
+            good: dict[str, str] = {}
+            for key, text in files.items():
+                try:
+                    good[key] = _as_current(kind, key, text)
+                except Exception as e:  # a migration or a parser of any kind refused this file
+                    shown = str(e) if isinstance(e, NewerStamp) else f"{type(e).__name__}: {e}"
+                    why = " ".join(shown.split())[:300]
+                    if problems is None:
+                        raise ViewFileError(
+                            f"cannot read {key} of feature {fid or '(the default branch)'} "
+                            f"as this fr's {kind} shape: {why}"
+                        ) from e
+                    problems.append(FileProblem(fid, key, why))
+            if good:
+                out[fid] = good
+        return out
+
+    def readable(self, kind: str, *, commit: str | None = None) -> dict[str, dict[str, str]]:
+        """`every(kind)` for a reader of every feature that is informational (a listing, a
+        search, a lookup by run): a file it cannot read is skipped, and one line naming
+        the feature and the file is printed on stderr for each (`say_skipped`)."""
+        problems: list[FileProblem] = []
+        out = self.every(kind, commit=commit, problems=problems)
+        say_skipped(problems)
+        return out
+
+    def _every_raw(self, kind: str, *, commit: str | None = None) -> dict[str, dict[str, str]]:
+        sha = self._commit(commit)
+        dirs = _prefixes(kind)
+        if not self.prefix:
+            found = []
+            for rel in dirs:
+                with self._reading():
+                    texts = _cat(self.repo, sha, _ls(self.repo, sha, rel))
+                found.append({name.removeprefix(f"{rel}/"): t for name, t in texts.items()})
+            got = _first_wins(found)
+            return {"": got} if got else {}
         with self._reading():
             names = _ls(self.repo, sha, self.prefix)
         mine = []
         for name in names:
             fid, _, below = name.removeprefix(f"{self.prefix}/").partition("/")
-            if below.startswith(f"{rel}/"):
-                mine.append((fid, below.removeprefix(f"{rel}/"), name))
+            for rank, rel in enumerate(dirs):
+                if below.startswith(f"{rel}/"):
+                    mine.append((fid, rank, below.removeprefix(f"{rel}/"), name))
         with self._reading():
-            texts = _cat(self.repo, sha, [name for _, _, name in mine])
-        for fid, key, name in mine:
+            texts = _cat(self.repo, sha, [name for *_, name in mine])
+        out: dict[str, dict[str, str]] = {}
+        for fid, _, key, name in sorted(mine, key=lambda m: m[1]):  # the live root first
             if name in texts:
-                out.setdefault(fid, {})[key] = texts[name]
+                out.setdefault(fid, {}).setdefault(key, texts[name])
         return {fid: dict(sorted(files.items())) for fid, files in sorted(out.items())}
 
     def snapshot(
@@ -395,6 +562,26 @@ class ArtifactView:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(text.encode("utf-8", "surrogateescape"))
         return dest
+
+
+def say_skipped(problems: Iterable[FileProblem]) -> None:
+    """One line on stderr for each file a read across features skipped (p7-r1)."""
+    for p in problems:
+        print(f"fr: {p.line()}", file=sys.stderr)
+
+
+def own_problems(problems: Iterable[FileProblem], features: Iterable[str]) -> None:
+    """For a reader gating *features*: `ViewFileError` on the first problem of one of them,
+    the others printed by `say_skipped` (another feature's bad file never fails it)."""
+    wanted = set(features)
+    theirs: list[FileProblem] = []
+    for p in problems:
+        if p.feature in wanted:
+            raise ViewFileError(
+                f"cannot read {p.key} of feature {p.feature or '(the default branch)'}: {p.why}"
+            )
+        theirs.append(p)
+    say_skipped(theirs)
 
 
 def view_for(repo_root: Path) -> ArtifactView:

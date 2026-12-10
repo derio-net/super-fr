@@ -26,6 +26,7 @@ import textwrap
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.run import units
 from fr.run.model import load_run_state
@@ -181,7 +182,7 @@ def _workspace(tmp_path: Path, branch: str) -> Path:
 
     root = tmp_path / "workspace"
     git(base, "worktree", "add", "-q", "-b", branch, str(root))
-    (root / "docs" / "superpowers").mkdir(parents=True, exist_ok=True)
+    (root / ARTIFACT_ROOT).mkdir(parents=True, exist_ok=True)
     (root / ".fr-isolation").write_text(
         json.dumps(
             {
@@ -279,10 +280,10 @@ def test_the_shipped_shape_walks_from_start_past_the_gated_brainstorm(tmp_path: 
     # The spec must EXIST to be recorded (review r5-e2): a run records
     # artifacts that were actually written, and the `brainstorm` agent writes
     # this file before it resolves the step.
-    spec = root / "docs" / "superpowers" / "specs" / "2026-08-27-x-design.md"
+    spec = root / ARTIFACT_ROOT / "specs" / "2026-08-27-x-design.md"
     spec.parent.mkdir(parents=True, exist_ok=True)
     spec.write_text("# x design\n")
-    seed_requirements(root, "docs/superpowers/specs/2026-08-27-x-design.md")
+    seed_requirements(root, f"{ARTIFACT_ROOT}/specs/2026-08-27-x-design.md")
 
     resolved = _fr(
         root,
@@ -297,7 +298,7 @@ def test_the_shipped_shape_walks_from_start_past_the_gated_brainstorm(tmp_path: 
             "--answered-by",
             "agent",
             "--emitted",
-            "spec=docs/superpowers/specs/2026-08-27-x-design.md",
+            f"spec={ARTIFACT_ROOT}/specs/2026-08-27-x-design.md",
         ],
     )
     assert resolved.exit_code == 0, resolved.output
@@ -322,11 +323,11 @@ def test_the_implement_steps_brief_tells_a_harness_to_fan_out_per_phase(tmp_path
     (root / "docs").mkdir(parents=True, exist_ok=True)
     (root / "docs" / "spec.md").write_text("# spec\n")
     seed_requirements(root, "docs/spec.md")
-    (root / "docs" / "superpowers" / "plans" / "2026-08-27-x").mkdir(parents=True, exist_ok=True)
+    (root / ARTIFACT_ROOT / "plans" / "2026-08-27-x").mkdir(parents=True, exist_ok=True)
     for step, emitted in (
         ("brainstorm", "spec=docs/spec.md"),
         ("spec-review", None),
-        ("plan", "plan=docs/superpowers/plans/2026-08-27-x"),
+        ("plan", f"plan={ARTIFACT_ROOT}/plans/2026-08-27-x"),
     ):
         _fr(root, ["run", "advance", "r1"])
         argv = ["run", "resolve", "r1", "--step", step, "--state", "done"]
@@ -394,7 +395,7 @@ def _toy_plan(root: Path) -> str:
         slug,
         {n: f"review-size: toy phase {n}" for n in (2, 3)},
     )
-    return f"docs/superpowers/plans/{slug}"
+    return f"{ARTIFACT_ROOT}/plans/{slug}"
 
 
 def _walk_brief(output: str) -> dict:
@@ -902,9 +903,9 @@ def test_a_phases_file_tier_reaches_the_dispatch_brief(tmp_path: Path, monkeypat
     inheriting phase 1's or omitting the key.
     """
     root = _workspace(tmp_path, "feat/tier")
-    (root / "docs" / "superpowers" / "specs").mkdir(parents=True, exist_ok=True)
-    (root / "docs" / "superpowers" / "plans").mkdir(parents=True, exist_ok=True)
-    spec_rel = "docs/superpowers/specs/2026-09-20-tier-join-design.md"
+    (root / ARTIFACT_ROOT / "specs").mkdir(parents=True, exist_ok=True)
+    (root / ARTIFACT_ROOT / "plans").mkdir(parents=True, exist_ok=True)
+    spec_rel = f"{ARTIFACT_ROOT}/specs/2026-09-20-tier-join-design.md"
     (root / spec_rel).write_text(
         "# Tier join\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
@@ -934,7 +935,7 @@ def test_a_phases_file_tier_reaches_the_dispatch_brief(tmp_path: Path, monkeypat
         ],
     )
     assert created.exit_code == 0, created.output
-    plan_rel = f"docs/superpowers/plans/{slug}"
+    plan_rel = f"{ARTIFACT_ROOT}/plans/{slug}"
     write_phase_splits(
         root, spec_rel, slug, {1: "tier: declares the hard tier", 2: "review-size: toy phase 2"}
     )

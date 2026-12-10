@@ -49,10 +49,12 @@ from typing import TYPE_CHECKING, Any, Final
 import yaml
 
 from fr.artifacts import paths
+from fr.debt import sweep as _debt_sweep
 from fr.placement import move_paths
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:
+    from fr.config.change import Opened
     from fr.git_policy.writer import Prompt, RemoteWriteGate
 
 STEPS: Final = ("copy", "verify", "switch", "remove")
@@ -588,12 +590,50 @@ def inside(base: Path, rel: str) -> Path:
     return path
 
 
+def _renamed(
+    files: Mapping[str, tuple[str, bytes]],
+) -> tuple[dict[str, tuple[str, bytes]], dict[str, str]]:
+    """*files* keyed at the live root's name (`paths.from_old_root`, spec
+    2026-12-09-quiet-cutover R47, R48), and the source path of each one renamed, so a repo
+    still on the old root moves below `docs/fr/` too. Two that land on one path refuse,
+    naming both, before anything is written."""
+    out: dict[str, tuple[str, bytes]] = {}
+    old_of: dict[str, str] = {}
+    for rel in sorted(files):
+        new = paths.from_old_root(rel) or rel
+        if new in out:
+            raise MoveError(
+                f"fr placement move: refused: {old_of.get(new, new)} and {rel} both name "
+                f"{new} below the artifact root; keep one of them and retry (nothing was "
+                "written)"
+            )
+        out[new] = files[rel]
+        if new != rel:
+            old_of[new] = rel
+    return out, old_of
+
+
+def _composed(
+    body: Mapping[str, Any], sources: Mapping[str, str], old_of: Mapping[str, str]
+) -> dict[str, str]:
+    """`Group.sources` for *body*: each file's path in the source tree, through the live
+    path map (*sources*) and then the old root's name (*old_of*)."""
+    out: dict[str, str] = {}
+    for dest in body:
+        mid = sources.get(dest, dest)
+        src = old_of.get(mid, mid)
+        if src != dest:
+            out[dest] = src
+    return out
+
+
 def _repo_groups(root: Path, ref: str) -> list[Group]:
     """Every placement-bound artifact at *ref* (the default ref), grouped by feature, with
-    the bookkeeping a feature root carries synthesised from the default ref's history."""
+    the bookkeeping a feature root carries synthesised from the default ref's history.
+    Below either root's name: the groups key every file at the live root's name."""
     from fr.placement.merged import record_text
 
-    files = _files(root, ref, keep=lambda p: not foreign(p))
+    files, old_of = _renamed(_files(root, ref, keep=lambda p: not foreign(p)))
     plan_spec: dict[str, str] = {}
     run_branch: dict[str, str] = {}
     default = ref.rsplit("/", 1)[-1]
@@ -624,9 +664,11 @@ def _repo_groups(root: Path, ref: str) -> list[Group]:
                 "rename one of the branches the runs name and retry"
             )
         seen[fid] = owner
-        body, sources = _remapped(files, rels)
+        body, live = _remapped(files, rels)
+        sources = _composed(body, live, old_of)
         done = move_paths.closed_out(rels)
-        head = _git(root, "log", "--first-parent", "-1", "--format=%H", ref, "--", *rels)
+        real = [old_of.get(r, r) for r in rels]
+        head = _git(root, "log", "--first-parent", "-1", "--format=%H", ref, "--", *real)
         head_sha = head.decode().strip()
         base = _sha(root, f"{head_sha}^1") if head_sha else None
         meta: dict[str, tuple[str, bytes]] = {
@@ -651,14 +693,17 @@ def _repo_epics(root: Path, ref: str) -> EpicGroup:
     epic, dated by the newest first-parent commit of *ref* that touched it."""
     from fr.epic.root import CLOSED_FILE, closed_record
 
-    files = _files(root, ref, keep=lambda p: not foreign(p) and _epic_path(p))
-    body, sources = _remapped(files, sorted(files))
+    named, old_of = _renamed(_files(root, ref, keep=lambda p: not foreign(p)))
+    files = {p: v for p, v in named.items() if _epic_path(p)}
+    body, live = _remapped(files, sorted(files))
+    sources = _composed(body, live, old_of)
     records: list[str] = []
-    for src in sorted(sources.values()):
+    for src in sorted(live.values()):
         rest = _under(src, "epic-archived")
         if rest is None or "/" in rest or not rest.endswith(".md"):
             continue
-        when = _git(root, "log", "--first-parent", "-1", "--format=%cI", ref, "--", src)
+        real = old_of.get(src, src)
+        when = _git(root, "log", "--first-parent", "-1", "--format=%cI", ref, "--", real)
         records.append(closed_record(_stem(rest), when.decode().strip()))
     if records:
         body[CLOSED_FILE] = ("100644", "".join(records).encode())
@@ -788,6 +833,9 @@ class Ctx:
     _epics: EpicGroup | None = field(default=None, repr=False)
     gate: RemoteWriteGate | None = field(default=None, repr=False)
     """The remote-write gate, built once per `move()` invocation (R3)."""
+    keep_config: str | None = None
+    """`--keep-config-from-branch <sha>`: the `fr-config` tip whose files beyond the
+    product's the operator reviewed; the move keeps exactly those (l-security-r2)."""
 
     def save(self) -> None:
         path = state_path(self.root)
@@ -943,6 +991,137 @@ def dirty_workspaces(root: Path) -> list[str]:
         if status:
             first = status.splitlines()[0][3:]
             out.append(f"{where}{f' ({branch})' if branch else ''}: {first}")
+    return out
+
+
+# --- what is in flight: the move waits for it (spec 2026-12-09-quiet-cutover R44) -------
+
+OpenHeads = Callable[[str], list[str]]
+"""The forge port: the head branch of every open PR of the repo `owner/repo`; raises when
+the forge cannot be read."""
+QueueBusy = Callable[[Path], list[str]]
+"""The triage port the command fills (`fr.triage.move_blockers.busy`): one line per queue
+entry building, testing or green and per close-out under way. `fr.placement` imports no
+`fr.triage`."""
+BOOKKEEPING_HEADS: Final = (
+    "chore/archive-",
+    "chore/closeout-",
+    "chore/triage-state-",
+    _debt_sweep.BRANCH,
+)
+"""The head prefixes of fr's archive, close-out, state-export and debt-sweep archive PRs:
+one open means work the move would strand (R44). The sweep's branch is read from its owner
+(review p4-r5); the triage prefixes are `fr.triage`'s, which `fr.placement` does not
+import."""
+CHANGES_DIR: Final = ".changes"
+
+
+def _origin_slug(root: Path) -> str | None:
+    """`owner/repo` of origin, or None when its URL names no forge (a local bare remote, as
+    `fr.config.change` reads it): then there is no PR to read."""
+    from fr._hosts import slug_from_url
+
+    url = _git(root, "config", "--get", "remote.origin.url", check=False).decode().strip()
+    if not url or not ("://" in url or "@" in url) or url.startswith("file://"):
+        return None
+    slug = slug_from_url(url)
+    return slug.removesuffix(".git") if slug else None
+
+
+OPEN_PR_LIMIT: Final = 1000
+"""The most open PRs the move reads; a repo with more refuses rather than read a cut list."""
+
+
+def _forge_open_heads(root: Path, slug: str) -> list[str]:
+    """The default `OpenHeads`: the forge client for origin's URL. Asks for one more than
+    `OPEN_PR_LIMIT` and raises when it gets it: a truncated list is not every open PR
+    (review p4-r9)."""
+    from fr.hostclient import client_for_url
+
+    url = _git(root, "config", "--get", "remote.origin.url").decode().strip()
+    client = client_for_url(url)
+    prs = client.list_open_prs(slug, OPEN_PR_LIMIT + 1)
+    if len(prs) > OPEN_PR_LIMIT:
+        raise RuntimeError(f"{slug} has more than {OPEN_PR_LIMIT} open PRs; fr reads no more")
+    return [str(pr.get("headRefName") or "") for pr in prs]
+
+
+FRAGMENT_KEYS: Final = frozenset({"bump", "summary"})
+"""A change fragment's keys, as `scripts/changes.py` defines them: exactly these two."""
+
+
+def _is_fragment(rel: str, data: bytes) -> bool:
+    """Whether *rel* (below `.changes/`) is one of fr's change fragments: a YAML file
+    directly in `.changes/` whose mapping has exactly `bump` and `summary` (review p4-r2).
+    Another tool's files there (changie's, a changelog) are not."""
+    import yaml
+
+    name = rel.removeprefix(f"{CHANGES_DIR}/")
+    if "/" in name or not name.endswith((".yaml", ".yml")):
+        return False
+    try:
+        doc = yaml.safe_load(data.decode())
+    except UnicodeDecodeError, yaml.YAMLError:
+        return False
+    return isinstance(doc, dict) and set(doc) == FRAGMENT_KEYS
+
+
+def _unreleased_fragments(root: Path) -> list[str]:
+    """Every change fragment of fr's shape (`_is_fragment`) on the default ref: one no
+    release consumed yet. Raises `MoveError` when the default ref cannot be read (review
+    p4-r9): fr cannot tell then that none is pending."""
+    from fr.placement.merged import default_ref
+
+    ref, why = default_ref(root)
+    if ref is None or _sha(root, ref) is None:
+        raise MoveError(
+            f"the default branch could not be read ({why or f'{ref} names no commit'}); fr "
+            "will not move while it cannot tell whether a change fragment is unreleased"
+        )
+    found = _files(root, ref, f"{CHANGES_DIR}/")
+    return sorted(p for p, (_, data) in found.items() if _is_fragment(p, data))
+
+
+def blockers(
+    root: Path,
+    *,
+    forge: OpenHeads | None,
+    queue: QueueBusy | None,
+    emit: Callable[[str], None] = print,
+) -> list[str]:
+    """Why a move must wait, one line per blocker (R44): a queue entry in flight and a
+    close-out under way (*queue*, when given), an open archive, close-out or triage-state PR
+    (*forge*, or the forge client when None; skipped, saying so, for an origin that names no
+    forge), and each unreleased change fragment on the default branch. A forge that cannot be
+    read is a blocker: fr cannot tell that no such PR is open."""
+    out = list(queue(Path(root)) if queue is not None else [])
+    slug = _origin_slug(Path(root))
+    if slug is None:
+        emit("open PRs not read: origin is no forge URL, so there is no PR to read")
+    else:
+        try:
+            heads = forge(slug) if forge is not None else _forge_open_heads(Path(root), slug)
+        except Exception as e:  # noqa: BLE001 — any failure is "cannot tell", a blocker
+            out.append(
+                f"the open PRs of {slug} could not be read ({str(e).strip() or type(e).__name__}); "
+                "fr will not move while it cannot tell whether an archive, close-out or "
+                "triage-state PR is open"
+            )
+        else:
+            out += [
+                f"open PR from {head}: an archive, close-out or triage-state PR; merge or close it"
+                for head in sorted(heads)
+                if head.startswith(BOOKKEEPING_HEADS)
+            ]
+    try:
+        fragments = _unreleased_fragments(Path(root))
+    except MoveError as e:
+        out.append(str(e))
+    else:
+        out += [
+            f"{rel} is an unreleased change fragment on the default branch; cut the release first"
+            for rel in fragments
+        ]
     return out
 
 
@@ -1596,17 +1775,62 @@ def _settle_switch(
         )
     paths_cache_reset()
     if url is not None:
+        from fr.config.change import describe
+
         # spec §B, decision p2-config-changes-by-pr: an existing fr-config changes by review
         raise _PausedError(
-            f"paused: opened {url} to change the switch on `{quiet.CONFIG_BRANCH}`; merge it, "
+            f"paused: {describe(url)} to change the switch on `{quiet.CONFIG_BRANCH}`; merge it, "
             f"then re-run `fr placement move --to {to}` to finish"
         )
 
 
 def _to_quiet(text: str | None) -> str | None:
+    """The switch saying quiet: *text* with its placement line set to quiet and every other
+    key kept (review p4-r1), the commented defaults when there is none, or None when *text*
+    already says quiet."""
     from fr.settings.render import render_init
 
-    return render_init("quiet") if text is None or not _QUIET_LINE.search(text) else None
+    if text is not None and _QUIET_LINE.search(text):
+        return None
+    return render_init("quiet") if text is None else _with_quiet(text)
+
+
+_LIVE_PLACEMENT: Final = re.compile(r"(?m)^placement:.*$")
+_COMMENTED_PLACEMENT: Final = re.compile(r"(?m)^#placement: repo$")
+
+
+def _with_quiet(text: str) -> str:
+    """*text* naming `placement: quiet` in place of its live (or commented-default) placement
+    line, or with the line appended when it names none."""
+    for pattern in (_LIVE_PLACEMENT, _COMMENTED_PLACEMENT):
+        if pattern.search(text):
+            return pattern.sub("placement: quiet", text, count=1)
+    return f"{text}{'' if not text or text.endswith(chr(10)) else chr(10)}placement: quiet\n"
+
+
+def _carried_switch(text: str | None) -> str:
+    """The switch the move creates `fr-config` with: the product's `.fr/settings.yaml`
+    *text* with placement quiet and every other key kept (R43a, review p4-r1), checked as
+    every switch reader checks it. Raises `MoveError` when it is no valid quiet switch."""
+    from fr.placement import quiet
+    from fr.settings import SettingsError
+
+    switch = _to_quiet(text) or text
+    assert switch is not None
+    try:
+        parsed = quiet.parse_switch_text(switch, source=f"{SETTINGS_REL} (carried)")
+    except SettingsError as e:
+        parsed, problem = None, str(e)
+    else:
+        problem = "it names no quiet placement"
+    if parsed is not None and parsed[0].forge.report_comment == "on":
+        parsed, problem = None, "forge.report_comment: on is refused under quiet (R22)"
+    if parsed is None:
+        raise MoveError(
+            f"fr placement move: refused: the product's {SETTINGS_REL} cannot become the quiet "
+            f"switch ({problem}); fix it on the default branch first (nothing was switched)"
+        )
+    return switch
 
 
 def _to_repo(text: str | None) -> str | None:
@@ -1636,6 +1860,167 @@ def refuse_live_quiet(root: Path) -> None:
         )
 
 
+CARRIED: Final = "config_carried"
+"""The state key holding the product's `.fr/` files the move carried to `fr-config` (R43a):
+what the remove step deletes from the product besides the artifact trees."""
+
+
+def _config_files(ctx: Ctx) -> dict[str, tuple[str, bytes]]:
+    """Every configuration file of the product at the copied commit that quiet keeps on
+    `fr-config` (`fr.config.migrate.quiet_carries`), keyed by its repo path `.fr/<name>`."""
+    from fr.config.migrate import quiet_carries
+    from fr.config.space import SPACE_DIR
+
+    ctx.groups()  # pins `source_sha`
+    top = f"{SPACE_DIR}/"
+    got = _files(ctx.root, ctx.state["source_sha"], top)
+    return {p: v for p, v in got.items() if quiet_carries(p.removeprefix(top))}
+
+
+SETTINGS_REL: Final = paths.SWITCH_SETTINGS
+"""The product's settings file: the move carries it to `fr-config` as the switch (R43a)."""
+
+
+def _product_settings(ctx: Ctx) -> str | None:
+    """The product's `.fr/settings.yaml` at the copied commit, or None when it has none."""
+    got = _files(ctx.root, ctx.state["source_sha"], keep=SETTINGS_REL.__eq__)
+    if SETTINGS_REL not in got:
+        return None
+    try:
+        return got[SETTINGS_REL][1].decode()
+    except UnicodeDecodeError:
+        raise MoveError(
+            f"fr placement move: refused: {SETTINGS_REL} is not UTF-8 text (nothing was switched)"
+        ) from None
+
+
+KEEP_CONFIG_FLAG: Final = "--keep-config-from-branch"
+
+
+KEPT_CONFIG: Final = "config_kept"
+"""The state key holding the reviewed tip and the foreign files kept at it (l-security-r2)."""
+
+
+def _foreign_config(ctx: Ctx) -> tuple[str | None, dict[str, str]]:
+    """An existing `fr-config`'s tip and the files on it the move does not carry there,
+    path -> `<mode> <blob>` (l-security-r2); `(None, {})` when the branch does not exist.
+    The move compares only what it carries, so these would stay on the branch unreviewed,
+    and protecting the branch afterwards would make them trusted configuration. The
+    branch's `.fr/settings.yaml` counts as carried only when the move writes the switch
+    and the branch's copy says the same, its placement aside."""
+    from fr.config.migrate import QuietWriter
+    from fr.config.space import _commit
+
+    writer = QuietWriter(ctx.root)
+    writer.fetch()
+    tip = _commit(ctx.root, paths.SWITCH_REF) if writer.exists() else None
+    if tip is None:
+        return None, {}
+    carried = set(_config_files(ctx))
+    product_settings = _product_settings(ctx)
+    if product_settings is not None:
+        branch = writer.tip(SETTINGS_REL)
+        if branch is not None and (_to_quiet(branch) or branch) == _carried_switch(
+            product_settings
+        ):
+            carried.add(SETTINGS_REL)
+    tree = _tree(ctx.root, tip)
+    return tip, {p: f"{mode} {blob}" for p, (mode, blob) in tree.items() if p not in carried}
+
+
+def _check_foreign_config(ctx: Ctx) -> None:
+    """Refuse, naming each file, while an existing `fr-config` holds files the move does not
+    carry, unless the operator reviewed them: `--keep-config-from-branch <sha>` names the tip
+    reviewed, and the files at it are recorded. A later check (the carry step, a resumed
+    move) accepts only the same files with the same bytes; anything else refuses, naming
+    the reviewed tip and the current one (l-security-r2)."""
+    tip, foreign = _foreign_config(ctx)
+    if not foreign:
+        return
+    listed = "\n  ".join(sorted(foreign))
+    recorded = ctx.state.get(KEPT_CONFIG)
+    if isinstance(recorded, dict) and recorded.get("files") == foreign:
+        ctx.emit(
+            f"kept on fr-config, reviewed by the operator at {recorded.get('tip')}:\n  {listed}"
+        )
+        return
+    if ctx.keep_config != tip:
+        reviewed = ctx.keep_config or (recorded.get("tip") if isinstance(recorded, dict) else None)
+        if reviewed is None:
+            raise MoveError(
+                "fr placement move: refused: fr-config already exists and holds files the "
+                "product does not. The move would keep them unreviewed, and protecting "
+                "fr-config would then trust them. Review each one on origin/fr-config at "
+                f"{tip}, then delete it there or re-run with {KEEP_CONFIG_FLAG} {tip} to keep "
+                f"it. Nothing was switched:\n  {listed}"
+            )
+        raise MoveError(
+            f"fr placement move: refused: you reviewed fr-config at {reviewed}, and it is now "
+            f"at {tip} with other files beyond the product's. Review them again, then re-run "
+            f"with {KEEP_CONFIG_FLAG} {tip}. Nothing was switched:\n  {listed}"
+        )
+    ctx.state[KEPT_CONFIG] = {"tip": tip, "files": foreign}
+    ctx.emit(f"kept on fr-config, reviewed by the operator at {tip}:\n  {listed}")
+
+
+def _carry_config(ctx: Ctx) -> None:
+    """Create `fr-config` holding the switch and every configuration file in one orphan
+    commit (spec 2026-12-09-quiet-cutover R43a): no pull request, since the branch has no
+    rule yet. When it exists, a file it lacks or holds with other bytes goes through a
+    change PR (R21) and the move pauses before the switch. Records what it carried."""
+    from fr.config import migrate
+    from fr.config.space import SPACE_DIR, quiet_config_space
+
+    root = ctx.root
+    found = _config_files(ctx)
+    top = f"{SPACE_DIR}/"
+    texts: dict[str, str] = {}
+    for rel, (_, data) in found.items():
+        try:
+            texts[rel.removeprefix(top)] = data.decode()
+        except UnicodeDecodeError:
+            raise MoveError(
+                f"fr placement move: refused: {rel} is not UTF-8 text, and fr carries "
+                "configuration to `fr-config` as text (nothing was switched)"
+            ) from None
+    executable = {rel.removeprefix(top) for rel, (mode, _) in found.items() if mode == "100755"}
+    writer = migrate.QuietWriter(root)
+    product_settings = _product_settings(ctx)
+    switch = _carried_switch(product_settings)
+    created = migrate.create_quiet_space(
+        writer,
+        quiet_config_space(root),
+        switch,
+        texts,
+        message=_fr_message(root, f"chore(fr): create {top} ({len(texts) + 1} files)"),
+        executable=executable,
+    )
+    ctx.state[CARRIED] = sorted({*found, *([SETTINGS_REL] if product_settings else [])})
+    if created:
+        ctx.emit(f"created fr-config: the switch and {len(texts)} configuration file(s)")
+        return
+    _check_foreign_config(ctx)  # again: the branch may have moved since the move started
+    urls: list[Opened] = []
+    tip = writer.tip(SETTINGS_REL)
+    # A switch that differs only in its placement is the switch step's to change.
+    if product_settings is not None and (None if tip is None else _to_quiet(tip) or tip) != switch:
+        message = _fr_message(root, f"chore(fr): carry {SETTINGS_REL} to fr-config")
+        urls.append(writer.propose(SETTINGS_REL, switch, message))
+    for name, text in sorted(texts.items()):
+        rel = f"{top}{name}"
+        if writer.tip(rel) != text:
+            message = _fr_message(root, f"chore(fr): carry {rel} to fr-config")
+            urls.append(writer.propose(rel, text, message, executable=name in executable))
+    if urls:
+        from fr.config.change import describe
+
+        raise _PausedError(
+            f"paused: {', '.join(describe(u) for u in urls)} to change `fr-config`; merge "
+            f"{'it' if len(urls) == 1 else 'them'}, then re-run `fr placement move --to "
+            f"{ctx.to}` to finish"
+        )
+
+
 def _switch(ctx: Ctx) -> None:
     root = ctx.root
     if ctx.run is not None:
@@ -1645,6 +2030,8 @@ def _switch(ctx: Ctx) -> None:
         return
     ctx.check_source("switch")
     if ctx.to == paths.QUIET:
+        if ctx.source == paths.REPO:
+            _carry_config(ctx)
         _settle_switch(
             root, _to_quiet, "chore(fr): switch this repo to the quiet placement", ctx.to
         )
@@ -1694,6 +2081,7 @@ def _remove(ctx: Ctx) -> None:
     gone = sorted(
         {p for g in ctx.groups() for p in g.source_paths()}
         | set(epics.source_paths() if epics is not None else [])
+        | set(ctx.state.get(CARRIED, []))
     )
     branch = f"chore/fr-placement-move-to-{ctx.to}"
     ref = ctx.default_ref()
@@ -1779,6 +2167,34 @@ def _copy(ctx: Ctx) -> None:
         _copy_repo(ctx)
     if ctx.run is None:
         ctx.state["source_print"] = ctx.copied_print()  # what verify and switch compare
+    if ctx.run is None and ctx.source == paths.REPO:
+        for name in carrying_branches(ctx.root, ctx.default_ref()):
+            ctx.emit(
+                f"carry {name}: it changes fr artifacts; run `fr placement migrate-branch` in "
+                "its workspace once the move is done (R28)"
+            )
+
+
+def carrying_branches(root: Path, ref: str) -> list[str]:
+    """Every branch of origin (as last fetched) whose diff against the default ref *ref*
+    adds or changes a path below an artifact tree, under either root name (spec
+    2026-12-09-quiet-cutover R46): the branches `fr placement migrate-branch` must carry.
+    fr's own branches (`fr`, `fr-config`, its change and move branches) are not listed."""
+    default = ref.rsplit("/", 1)[-1]
+    own = {"HEAD", default, *_QUIET_BRANCHES, COPY_BRANCH}
+    found: list[str] = []
+    listed = _git(root, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/")
+    for full in sorted(listed.decode().split()):
+        name = full.removeprefix("refs/remotes/origin/")
+        if name in own or name.startswith(
+            ("fr-config-change/", "fr-config-proposal/", "chore/fr-placement-move-")
+        ):
+            continue
+        out = _git(root, "diff", "--name-only", "--no-renames", "--diff-filter=d",
+                   f"{ref}...{full}", check=False)  # fmt: skip
+        if any(paths.placement_bound(n) for n in out.decode().splitlines()):
+            found.append(name)
+    return found
 
 
 STEP_FUNCS: dict[str, Callable[[Ctx], None]] = {
@@ -1917,9 +2333,16 @@ def move(
     tracking: str | None = None,
     run: str | None = None,
     emit: Callable[[str], None] = print,
+    forge: OpenHeads | None = None,
+    queue: QueueBusy | None = None,
+    keep_config_from_branch: str | None = None,
 ) -> str:
     """Move the repo (or, with *run*, one stealth run) to placement *to*. Returns `done`,
-    `paused` (the copy into `repo` waits for its PR) or `noop`."""
+    `paused` (the copy into `repo` waits for its PR) or `noop`. A repo-wide move first
+    refuses while work is in flight (`blockers`: *forge* and *queue* are its ports), and a
+    move from `repo` to quiet while an existing `fr-config` holds files the product does not,
+    unless *keep_config_from_branch* names the `fr-config` tip the operator reviewed
+    (l-security-r2)."""
     from fr.placement import stealth
 
     root = Path(root)
@@ -1931,6 +2354,13 @@ def move(
             "fr placement move: refused while a workspace has uncommitted work (R27); commit "
             "or discard it first:\n  " + "\n  ".join(dirty)
         )
+    if run is None:
+        busy = blockers(root, forge=forge, queue=queue, emit=emit)
+        if busy:
+            raise MoveError(
+                "fr placement move: refused while work is in flight (R44); nothing was "
+                "written:\n  " + "\n  ".join(busy)
+            )
     path = state_path(root)
     if path.is_file():
         state = json.loads(path.read_text())
@@ -1943,6 +2373,7 @@ def move(
             )
         ref = stealth.parse_ref(state["tracking"]) if state.get("tracking") else None
         ctx = Ctx(root, to, state["from"], state, emit, ref, run)
+        ctx.keep_config = keep_config_from_branch
         ctx.gate = _move_gate(ctx)  # the settings, read once when the move starts (R3)
         emit(f"resuming the move to {to} (done: {', '.join(state['done']) or 'nothing'})")
     else:
@@ -1950,7 +2381,10 @@ def move(
         if fresh is None:
             return "noop"
         ctx = fresh
+        ctx.keep_config = keep_config_from_branch
         ctx.gate = _move_gate(ctx)
+        if ctx.to == paths.QUIET and ctx.source == paths.REPO and ctx.run is None:
+            _check_foreign_config(ctx)  # before any state is recorded: nothing to undo
         if ctx.source == paths.QUIET and ctx.run is None:
             ctx.groups()  # a ledger on fr refuses here, before any state is recorded
         ctx.save()

@@ -10,6 +10,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.closeout import BranchArtifact, branch_artifacts
 from fr.isolation.landing import branch_changed_paths, branch_changes_present
 from fr.isolation.runner import subprocess_runner
@@ -40,8 +41,8 @@ def _repo(tmp_path: Path) -> Path:
     repo = tmp_path / "repo"
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
-    _write(repo, "docs/superpowers/plans/existing-plan/_meta.yaml", "schema_version: 2\n")
-    _write(repo, "docs/superpowers/specs/existing-spec-design.md", "# existing\n")
+    _write(repo, f"{ARTIFACT_ROOT}/plans/existing-plan/_meta.yaml", "schema_version: 2\n")
+    _write(repo, f"{ARTIFACT_ROOT}/specs/existing-spec-design.md", "# existing\n")
     _commit(repo, "seed")
     _git(repo, "remote", "add", "origin", str(origin))
     _git(repo, "push", "-q", "origin", "main")
@@ -52,9 +53,9 @@ def _repo(tmp_path: Path) -> Path:
 def test_branch_changed_paths_matches_branch_changes_present(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     _git(repo, "checkout", "-q", "-b", "feat")
-    _write(repo, "docs/superpowers/journals/debug/x.md", "# x\n")
-    _write(repo, "docs/superpowers/plans/existing-plan/_meta.yaml", "schema_version: 2\nx: 1\n")
-    (repo / "docs/superpowers/specs/existing-spec-design.md").unlink()
+    _write(repo, f"{ARTIFACT_ROOT}/journals/debug/x.md", "# x\n")
+    _write(repo, f"{ARTIFACT_ROOT}/plans/existing-plan/_meta.yaml", "schema_version: 2\nx: 1\n")
+    (repo / f"{ARTIFACT_ROOT}/specs/existing-spec-design.md").unlink()
     _commit(repo, "feat work")
 
     changed = branch_changed_paths(subprocess_runner, repo, "feat", "origin/main")
@@ -63,9 +64,9 @@ def test_branch_changed_paths_matches_branch_changes_present(tmp_path: Path) -> 
     assert sorted(changed) == sorted(verified.changed)
     assert sorted(changed) == sorted(
         [
-            "docs/superpowers/journals/debug/x.md",
-            "docs/superpowers/plans/existing-plan/_meta.yaml",
-            "docs/superpowers/specs/existing-spec-design.md",
+            f"{ARTIFACT_ROOT}/journals/debug/x.md",
+            f"{ARTIFACT_ROOT}/plans/existing-plan/_meta.yaml",
+            f"{ARTIFACT_ROOT}/specs/existing-spec-design.md",
         ]
     )
 
@@ -75,61 +76,61 @@ def test_branch_artifacts_collapses_plan_dir_drops_deletions_and_non_artifacts(
 ) -> None:
     repo = _repo(tmp_path)
     _git(repo, "checkout", "-q", "-b", "feat")
-    _write(repo, "docs/superpowers/plans/new-plan/_meta.yaml", "schema_version: 2\n")
-    _write(repo, "docs/superpowers/plans/new-plan/01.yaml", "tasks: []\n")
-    _write(repo, "docs/superpowers/specs/new-spec-design.md", "# new\n")
-    _write(repo, "docs/superpowers/journals/specs/new-spec.md", "# journal\n")
-    _write(repo, "docs/superpowers/journals/plans/new-plan.md", "# journal\n")
-    _write(repo, "docs/superpowers/journals/debug/dbg.md", "# journal\n")
-    _write(repo, "docs/superpowers/runs/2026-09-28-run.yaml", "run: x\n")
-    _write(repo, "docs/superpowers/runs/2026-09-28-run.records/step.yaml", "outcome: done\n")
-    _write(repo, "docs/superpowers/usage/2026-09-28-run.yaml", "usage: x\n")
+    _write(repo, f"{ARTIFACT_ROOT}/plans/new-plan/_meta.yaml", "schema_version: 2\n")
+    _write(repo, f"{ARTIFACT_ROOT}/plans/new-plan/01.yaml", "tasks: []\n")
+    _write(repo, f"{ARTIFACT_ROOT}/specs/new-spec-design.md", "# new\n")
+    _write(repo, f"{ARTIFACT_ROOT}/journals/specs/new-spec.md", "# journal\n")
+    _write(repo, f"{ARTIFACT_ROOT}/journals/plans/new-plan.md", "# journal\n")
+    _write(repo, f"{ARTIFACT_ROOT}/journals/debug/dbg.md", "# journal\n")
+    _write(repo, f"{ARTIFACT_ROOT}/runs/2026-09-28-run.yaml", "run: x\n")
+    _write(repo, f"{ARTIFACT_ROOT}/runs/2026-09-28-run.records/step.yaml", "outcome: done\n")
+    _write(repo, f"{ARTIFACT_ROOT}/usage/2026-09-28-run.yaml", "usage: x\n")
     _write(repo, "packages/fr/src/fr/closeout.py", "# not an artifact\n")
-    (repo / "docs/superpowers/specs/existing-spec-design.md").unlink()
+    (repo / f"{ARTIFACT_ROOT}/specs/existing-spec-design.md").unlink()
     _commit(repo, "feat work")
 
     changed = branch_changed_paths(subprocess_runner, repo, "feat", "origin/main")
     artifacts = branch_artifacts(repo, changed)
 
     assert (
-        BranchArtifact(kind="plan", path=Path("docs/superpowers/plans/new-plan"), owner="new-plan")
+        BranchArtifact(kind="plan", path=Path(f"{ARTIFACT_ROOT}/plans/new-plan"), owner="new-plan")
         in artifacts
     )
     assert (
         BranchArtifact(
-            kind="spec", path=Path("docs/superpowers/specs/new-spec-design.md"), owner=None
+            kind="spec", path=Path(f"{ARTIFACT_ROOT}/specs/new-spec-design.md"), owner=None
         )
         in artifacts
     )
     assert (
         BranchArtifact(
-            kind="journal", path=Path("docs/superpowers/journals/specs/new-spec.md"), owner="spec"
+            kind="journal", path=Path(f"{ARTIFACT_ROOT}/journals/specs/new-spec.md"), owner="spec"
         )
         in artifacts
     )
     assert (
         BranchArtifact(
             kind="journal",
-            path=Path("docs/superpowers/journals/plans/new-plan.md"),
+            path=Path(f"{ARTIFACT_ROOT}/journals/plans/new-plan.md"),
             owner="plan",
         )
         in artifacts
     )
     assert (
         BranchArtifact(
-            kind="journal", path=Path("docs/superpowers/journals/debug/dbg.md"), owner="debug"
+            kind="journal", path=Path(f"{ARTIFACT_ROOT}/journals/debug/dbg.md"), owner="debug"
         )
         in artifacts
     )
     assert (
         BranchArtifact(
-            kind="run", path=Path("docs/superpowers/runs/2026-09-28-run.yaml"), owner=None
+            kind="run", path=Path(f"{ARTIFACT_ROOT}/runs/2026-09-28-run.yaml"), owner=None
         )
         in artifacts
     )
     assert (
         BranchArtifact(
-            kind="usage", path=Path("docs/superpowers/usage/2026-09-28-run.yaml"), owner=None
+            kind="usage", path=Path(f"{ARTIFACT_ROOT}/usage/2026-09-28-run.yaml"), owner=None
         )
         in artifacts
     )
@@ -137,7 +138,7 @@ def test_branch_artifacts_collapses_plan_dir_drops_deletions_and_non_artifacts(
     assert sum(1 for a in artifacts if a.kind == "plan") == 1
     # deleted spec, the records file, and the non-artifact path are all dropped
     kept_paths = {a.path for a in artifacts}
-    assert Path("docs/superpowers/specs/existing-spec-design.md") not in kept_paths
+    assert Path(f"{ARTIFACT_ROOT}/specs/existing-spec-design.md") not in kept_paths
     assert not any("records" in str(a.path) for a in artifacts)
     assert Path("packages/fr/src/fr/closeout.py") not in kept_paths
     assert len(artifacts) == 7

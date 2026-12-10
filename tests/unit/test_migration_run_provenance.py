@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 import yaml
 from fr.artifacts import MIGRATIONS, artifact_kind, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import PRE_FRAMEWORK_VERSION
 from fr.run.model import parse_run_state
 
@@ -40,7 +41,7 @@ steps:
 
 
 def _run_file(root: Path, text: str = _V1_RUN, stem: str = "r1") -> Path:
-    path = root / "docs" / "superpowers" / "runs" / f"{stem}.yaml"
+    path = root / ARTIFACT_ROOT / "runs" / f"{stem}.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     return path
@@ -134,7 +135,6 @@ def test_a_run_file_that_is_not_run_state_is_reported_never_stamped(tmp_path: Pa
     assert artifact_kind("run").read_version(healthy) == artifact_kind("run").current_version
 
 
-@pytest.mark.reads_records
 def test_this_repos_own_run_cursors_are_current(repo_root: Path) -> None:
     """Dogfooding, per the rule: the moment `current_version` moved, this
     repo's own live cursors went stale — including the cursor of the very run

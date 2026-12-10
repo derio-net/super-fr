@@ -51,15 +51,16 @@ require_exit 0 "$out"
 run_fr out push
 require_exit 0 "$out"
 froot="$frwt/features/feat__a"
-mkdir -p "$froot/docs/superpowers/specs" "$froot/docs/superpowers/runs" "$froot/docs/superpowers/plans"
+mkdir -p "$froot/${ART}/specs" "$froot/${ART}/runs" "$froot/${ART}/plans"
 src="$(cd "$here/../.." && pwd)"
-cp -R "$src/tests/unit/fixtures/v2_plan_minimal" "$froot/docs/superpowers/plans/$spec" \
+cp -R "$src/tests/unit/fixtures/v2_plan_minimal" "$froot/${ART}/plans/$spec" \
   || fail "copy the plan"
-sed -i.bak 's/^    at: null/    at: "2026-12-01T00:00:00+00:00"/' "$froot/docs/superpowers/plans/$spec/01.yaml" \
-  && rm -f "$froot/docs/superpowers/plans/$spec/01.yaml.bak"
-sed -i.bak "s/2026-05-09-fixture-minimal/$spec/" "$froot/docs/superpowers/plans/$spec/_meta.yaml" \
-  && rm -f "$froot/docs/superpowers/plans/$spec/_meta.yaml.bak"
-cat > "$froot/docs/superpowers/specs/$spec-design.md" <<MD
+template_root "$froot/${ART}/plans/$spec" || fail "template the plan"
+sed -i.bak 's/^    at: null/    at: "2026-12-01T00:00:00+00:00"/' "$froot/${ART}/plans/$spec/01.yaml" \
+  && rm -f "$froot/${ART}/plans/$spec/01.yaml.bak"
+sed -i.bak "s/2026-05-09-fixture-minimal/$spec/" "$froot/${ART}/plans/$spec/_meta.yaml" \
+  && rm -f "$froot/${ART}/plans/$spec/_meta.yaml.bak"
+cat > "$froot/${ART}/specs/$spec-design.md" <<MD
 # Spec
 
 ## Requirements
@@ -71,7 +72,7 @@ R1. x
 strategy: candidate
 - r-live: live — needs the merged build
 MD
-cat > "$froot/docs/superpowers/runs/r1.yaml" <<YAML
+cat > "$froot/${ART}/runs/r1.yaml" <<YAML
 schema_version: 1
 run: r1
 workflow: fr-goal@1
@@ -82,7 +83,7 @@ steps:
   brainstorm:
     state: done
     emitted:
-      spec: docs/superpowers/specs/$spec-design.md
+      spec: ${ART}/specs/$spec-design.md
 YAML
 run_fr out journal add --scope spec --slug "$spec" --kind owed --title "step 2 is owed" \
   --body "$(printf 'what: walk it\nwhy: needs the merged build\nhow: resolve it\nowed_key: spec:%s#step2' "$spec")"
@@ -94,7 +95,7 @@ git -C "$frwt" push -q origin fr || fail "push the run"
 cd "$base" || fail "cd $base"
 git fetch -q origin && git merge -q --no-ff -m "Merge feat/a" origin/feat/a \
   && git push -q origin main && git fetch -q origin || fail "merge feat/a"
-git ls-tree -r --name-only origin/main | grep -q 'docs/superpowers/' && fail "main holds fr's artifacts"
+git ls-tree -r --name-only origin/main | grep -q ''"${ART}"'/' && fail "main holds fr's artifacts"
 
 cat > "$HOME/facts.json" <<JSON
 {"repo": "derio-net/m", "last_final": null, "since": null,
@@ -116,7 +117,7 @@ expect_grep 'fr archive --branch feat/a' "$out" "fr status lists the plan with t
 # R20: `fr spec show <slug>` names the spec's path and its link, though main holds no spec
 run_fr out spec show "$spec"
 require_exit 0 "$out"
-expect_grep "features/feat__a/docs/superpowers/specs/$spec-design\\.md" "$out" \
+expect_grep "features/feat__a/${ART}/specs/$spec-design\\.md" "$out" \
   "fr spec show prints the spec's path on the fr branch"
 expect_grep '^url: ' "$out" "fr spec show prints a url line"
 run_fr out spec show no-such-spec
@@ -139,6 +140,34 @@ refuse_grep 'detached HEAD' "$ci_out" "acceptance check answers on a detached ch
 refuse_grep 'cannot tell whether the artifacts' "$ci_out" "the migration gate does not refuse a detached checkout"
 [ ! -e "$cihome/.cache/fr/worktrees" ] || fail "CI made a worktree under its HOME"
 [ "$(git -C "$ci" worktree list | wc -l | tr -d ' ')" = 1 ] || fail "CI left a linked worktree"
+
+# R25: the repo's configuration is only on `origin/fr-config`; the detached checkout holds
+# none of it. CI's readers (`fr docs check`, `scripts/ci_lane.py`) answer from that branch,
+# as data, and never from the checkout's own `.fr/`.
+cfg="$(mktemp -d)/cfg"
+git clone -q "$origin" "$cfg" || fail "clone for the configuration"
+git -C "$cfg" checkout -q fr-config || fail "settings init --quiet made no fr-config branch"
+mkdir -p "$cfg/.fr"
+grep -q 'placement: quiet' "$cfg/.fr/settings.yaml" || fail "fr-config does not say quiet"
+printf 'request_label: ci:run\n' > "$cfg/.fr/ci.yaml"
+printf 'pages:\n  - docs/*.md\n' > "$cfg/.fr/docs.yaml"
+git -C "$cfg" add -A && git -C "$cfg" -c user.name=t -c user.email=t@example.com commit -qm "config" \
+  && git -C "$cfg" push -q origin fr-config || fail "push fr-config"
+git -C "$ci" fetch -q origin "+refs/heads/fr-config:refs/remotes/origin/fr-config" || fail "fetch fr-config"
+[ ! -e "$ci/.fr/ci.yaml" ] || fail "the checkout holds its own configuration"
+label="$(cd "$ci" && python3 -I -c "import sys; sys.path.insert(0, '$src/scripts'); import ci_lane; from pathlib import Path; print(ci_lane.request_label(Path('.')))" 2>&1)"
+[ "$label" = "ci:run" ] || fail "ci_lane read the request label as: $label"
+# a checkout's own copy never overrides the branch's
+mkdir -p "$ci/.fr" && printf 'request_label: wrong\n' > "$ci/.fr/ci.yaml"
+label="$(cd "$ci" && python3 -I -c "import sys; sys.path.insert(0, '$src/scripts'); import ci_lane; from pathlib import Path; print(ci_lane.request_label(Path('.')))" 2>&1)"
+[ "$label" = "ci:run" ] || fail "the checkout's own ci.yaml decided the label: $label"
+rm -rf "$ci/.fr"
+ci_out="$(cd "$ci" && env -u FR_SKIP_MIGRATION HOME="$cihome" CI=true fr docs check 2>&1)"; ci_rc=$?
+[ "$ci_rc" -le 1 ] || fail "fr docs check on a detached checkout exited $ci_rc: $ci_out"
+refuse_grep 'no such file\|not found' "$ci_out" "fr docs check reads .fr/docs.yaml from fr-config"
+ci_out="$(cd "$ci" && env -u FR_SKIP_MIGRATION HOME="$cihome" CI=true fr acceptance check 2>&1)"; ci_rc=$?
+refuse_grep 'detached HEAD' "$ci_out" "acceptance check answers with the configuration only on fr-config"
+[ ! -e "$cihome/.cache/fr/worktrees" ] || fail "CI made a worktree reading the configuration"
 
 # the fr branch not fetched: unknown, never no row owed
 git update-ref -d refs/remotes/origin/fr || fail "drop the remote-tracking ref"

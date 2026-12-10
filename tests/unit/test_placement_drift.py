@@ -15,6 +15,8 @@ from typing import Any
 
 import pytest
 import typer
+import yaml
+from fr.artifacts import paths
 from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.registry import ARTIFACT_KINDS
 from fr.artifacts.trigger import ensure_artifacts_current
@@ -246,6 +248,45 @@ def test_migrate_branch_moves_a_repo_branch_into_quiet_and_pushes_both_sides(
     assert git(ws, "rev-list", "--count", f"{head}..HEAD").strip() == "1"
 
 
+def _drifted_with_changes_fragment(tmp_path: Path, text: str) -> tuple[Path, Path]:
+    root = make_repo(tmp_path)
+    ws = HostWorktreeTarget(root).up(profile=None, branch="feat/live").worktree
+    (ws / ".changes").mkdir()
+    (ws / ".changes" / "feat-live.yaml").write_text(text)
+    git(ws, "add", "--", ".changes/feat-live.yaml")
+    git(ws, "commit", "-qm", "feat(x): fragment")
+    _switch_to(root, QUIET)
+    quiet.ensure_config_branch(root)
+    return root, ws
+
+
+def test_migrate_branch_turns_a_changes_fragment_into_the_feature_roots_fragment(
+    tmp_path: Path,
+) -> None:
+    """R54: under quiet a branch's `.changes/<slug>.yaml` becomes the `change-fragment`
+    artifact in its feature root, and the file leaves the branch."""
+    root, ws = _drifted_with_changes_fragment(tmp_path, "bump: minor\nsummary: 'one: line'\n")
+    drift.migrate_branch(ws, emit=lambda _: None)
+    frwt = quiet.worktree_path(ws)
+    rel = f"features/feat__live/{KIND_DIRS['change']}/feat__live.yaml"
+    assert yaml.safe_load((frwt / rel).read_text()) == {
+        "schema_version": 1, "bump": "minor", "summary": "one: line",
+    }  # fmt: skip
+    assert not (ws / ".changes" / "feat-live.yaml").exists()
+    assert ".changes/feat-live.yaml" not in git(ws, "ls-files")
+    origin = Path(git(root, "remote", "get-url", "origin").strip())
+    assert rel in git(origin, "ls-tree", "-r", "--name-only", "fr")
+    assert ".changes/feat-live.yaml" not in git(origin, "ls-tree", "-r", "--name-only", "feat/live")
+    drift.migrate_branch(ws, emit=lambda _: None)  # idempotent
+
+
+def test_migrate_branch_leaves_a_foreign_changes_file_alone(tmp_path: Path) -> None:
+    """Another tool's file in `.changes/` (not exactly bump and summary) is not fr's."""
+    _, ws = _drifted_with_changes_fragment(tmp_path, "kind: Added\nbody: x\n")
+    drift.migrate_branch(ws, emit=lambda _: None)
+    assert (ws / ".changes" / "feat-live.yaml").is_file()
+
+
 def test_migrate_branch_refuses_outside_a_valid_workspace(tmp_path: Path) -> None:
     root, _ = drifted(tmp_path)
     with pytest.raises(SettingsError, match="valid workspace"):
@@ -326,3 +367,91 @@ def test_migrate_branch_refuses_to_write_through_a_symlinked_directory(tmp_path:
     with pytest.raises(SettingsError, match="symlink"):
         drift.migrate_branch(ws, emit=lambda _: None)
     assert list(outside.iterdir()) == []
+
+
+# --- R46: below either root name, and on the default branch in CI -----------------------
+
+
+def _quiet_branch_with(tmp_path: Path, rel: str) -> Path:
+    root = make_repo(tmp_path)
+    _switch_to(root, QUIET)
+    git(root, "checkout", "-q", "-b", "feat/leak")
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / rel).write_text("x\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "chore(x): a file")
+    return root
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        f"{paths.OLD_ARTIFACT_ROOT}/specs/x-design.md",
+        f"{paths.ARTIFACT_ROOT}/specs/x-design.md",
+        f"{paths.ARTIFACT_ROOT}/brainstorms/x.md",
+        "docs/acceptance/evidence/x.txt",
+    ],
+)
+def test_a_quiet_branch_adding_a_file_below_any_artifact_tree_is_drift(
+    tmp_path: Path, rel: str
+) -> None:
+    root = _quiet_branch_with(tmp_path, rel)
+    found = drift.branch_drift(root)
+    assert found is not None and rel in found.files
+
+
+@pytest.mark.parametrize("rel", ["docs/triage/README.md", ".changes/feat-x.yaml"])
+def test_a_consumers_triage_or_changes_directory_is_not_fr_s_to_refuse(
+    tmp_path: Path, rel: str
+) -> None:
+    root = _quiet_branch_with(tmp_path, rel)
+    assert drift.branch_drift(root) is None
+
+
+def _quiet_main_tracking(tmp_path: Path, rel: str) -> Path:
+    root = make_repo(tmp_path)
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / rel).write_text("x\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "chore(x): tracked")
+    git(root, "push", "-q", "origin", "main")
+    _switch_to(root, QUIET)
+    git(root, "fetch", "-q", "origin")
+    return root
+
+
+def test_in_ci_a_quiet_default_branch_that_still_tracks_an_artifact_is_not_drift(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p4-r8: R46's tripwire fails a PR that ADDS such a file. `main` between the
+    switch and the merge of the removal PR still tracks its artifacts, and every merge
+    there must stay green."""
+    monkeypatch.setenv("CI", "true")
+    root = _quiet_main_tracking(tmp_path, f"{paths.ARTIFACT_ROOT}/specs/x-design.md")
+    assert drift.branch_drift(root) is None
+
+
+def test_validate_artifacts_in_ci_fails_a_pr_adding_an_artifact_to_a_quiet_repo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rel = f"{paths.ARTIFACT_ROOT}/specs/x-design.md"
+    root = _quiet_main_tracking(tmp_path, f"{paths.ARTIFACT_ROOT}/specs/old-design.md")
+    git(root, "checkout", "-q", "-b", "feat/leak")
+    (root / rel).write_text("x\n")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "chore(x): a new artifact")
+    monkeypatch.setenv("FR_REPO_ROOT", str(root))
+    result = CliRunner().invoke(app, ["validate", "artifacts"], env={"CI": "true"})
+    assert result.exit_code == 2, result.output
+    assert rel in result.output
+    assert "old-design.md" not in result.output  # main's own file is not the PR's
+
+
+def test_outside_ci_a_quiet_default_branch_that_tracks_an_artifact_is_not_drift(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The base clone between the move and its removal PR: every command must still run."""
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    root = _quiet_main_tracking(tmp_path, f"{paths.ARTIFACT_ROOT}/specs/x-design.md")
+    assert drift.branch_drift(root) is None

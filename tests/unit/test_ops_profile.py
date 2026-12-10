@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.isolation.scaffold import scaffold_profile as _scaffold_profile
 from fr.ops.profile import in_ops_profile, refusal_route
 
@@ -217,5 +218,5 @@ def test_p2_r11_no_ops_removes_the_key_and_the_shape(repo: Path) -> None:
 def test_p2_r12_the_route_names_the_plan_when_known(repo: Path) -> None:
     _declare(repo)
     text = refusal_route(repo, slug="my-plan")
-    assert "--plan docs/superpowers/plans/my-plan" in text
+    assert f"--plan {ARTIFACT_ROOT}/plans/my-plan" in text
     assert "--plan" not in refusal_route(repo)

@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 from fr.artifacts import MIGRATIONS, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import ARTIFACT_KINDS
 
 V2 = """---
@@ -28,7 +29,7 @@ strategy: none
 
 def _spec(tmp_path: Path, text: str) -> Path:
     subprocess.run(["git", "init", "-q", "-b", "main", str(tmp_path)], check=True)
-    path = tmp_path / "docs/superpowers/specs/x-design.md"
+    path = tmp_path / f"{ARTIFACT_ROOT}/specs/x-design.md"
     path.parent.mkdir(parents=True)
     path.write_text(text)
     return path

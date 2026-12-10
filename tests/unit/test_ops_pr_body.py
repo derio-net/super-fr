@@ -7,6 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ops.evidence import record_op
 from fr.record.pr_body import REQUIRED_SECTIONS, render_pr_body
 from fr.run.model import RunState, StepRecord, load_run_state
@@ -43,7 +44,7 @@ def _no_probe(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("fr.ops.engine.run_probe", boom)
 
 
-def _state(plan: str = "docs/superpowers/plans/p") -> RunState:
+def _state(plan: str = f"{ARTIFACT_ROOT}/plans/p") -> RunState:
     return RunState(
         run="run-1",
         workflow="fr-goal@1",
@@ -64,7 +65,7 @@ def test_the_section_sits_right_after_post_merge_owed() -> None:
 
 
 def test_a_plan_without_ops_renders_none(tmp_path: Path) -> None:
-    (tmp_path / "docs/superpowers/plans/p").mkdir(parents=True)
+    (tmp_path / f"{ARTIFACT_ROOT}/plans/p").mkdir(parents=True)
     body = render_pr_body(tmp_path, _state())
     assert _section(body) == "None."
     assert body.index("## Post-merge verification owed") < body.index("## Manual operations")
@@ -78,7 +79,7 @@ def test_a_run_with_no_plan_renders_none(tmp_path: Path) -> None:
 
 
 def test_each_op_shows_its_phase_last_recorded_state_and_command(tmp_path: Path) -> None:
-    plan = tmp_path / "docs/superpowers/plans/p"
+    plan = tmp_path / f"{ARTIFACT_ROOT}/plans/p"
     plan.mkdir(parents=True)
     (plan / "ops.yaml").write_text(OPS)
     record_op(tmp_path, "p", op="create-key", result="done", phase="pre-merge")
@@ -99,7 +100,7 @@ def test_each_op_shows_its_phase_last_recorded_state_and_command(tmp_path: Path)
 
 
 def test_an_unreadable_ops_yaml_says_so_and_does_not_crash(tmp_path: Path) -> None:
-    plan = tmp_path / "docs/superpowers/plans/p"
+    plan = tmp_path / f"{ARTIFACT_ROOT}/plans/p"
     plan.mkdir(parents=True)
     (plan / "ops.yaml").write_text("schema_version: 1\nops: [ {id: \n")
     assert _section(render_pr_body(tmp_path, _state())).startswith("Not available:")
@@ -124,11 +125,11 @@ def test_deliver_never_refuses_on_open_ops(tmp_path: Path, monkeypatch) -> None:
 
 
 def test_p3_r5_an_unreadable_ops_yaml_names_a_repo_relative_path(tmp_path: Path) -> None:
-    plan = tmp_path / "docs/superpowers/plans/p"
+    plan = tmp_path / f"{ARTIFACT_ROOT}/plans/p"
     plan.mkdir(parents=True)
     (plan / "ops.yaml").write_text("schema_version: 1\nops: [ {id: \n")
     section = _section(render_pr_body(tmp_path, _state()))
-    assert "docs/superpowers/plans/p/ops.yaml" in section
+    assert f"{ARTIFACT_ROOT}/plans/p/ops.yaml" in section
     assert str(tmp_path) not in section
     for prefix in ("/Users/", "/home/", "/var/folders/", "/private/", "/tmp/"):
         assert prefix not in section, section

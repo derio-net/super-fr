@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from fr.acceptance.model import parse_matrix
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import JournalEntry
 from fr.phase_sizing import (
     WAIVING,
@@ -15,7 +16,7 @@ from fr.phase_sizing import (
 )
 from fr.types import PhaseHeader
 
-SPEC = "docs/superpowers/specs/x-design.md"
+SPEC = f"{ARTIFACT_ROOT}/specs/x-design.md"
 SPEC_REF = f"super-fr:{SPEC}"
 PLAN = "2026-09-28-x"
 
@@ -81,7 +82,7 @@ def test_an_unknown_row_id_contributes_nothing() -> None:
 
 
 def test_an_origin_naming_the_archived_spec_twin_counts() -> None:
-    archived = SPEC.replace("docs/superpowers/specs/", "docs/superpowers/implemented/specs/")
+    archived = SPEC.replace(f"{ARTIFACT_ROOT}/specs/", f"{ARTIFACT_ROOT}/implemented/specs/")
     m = parse_matrix(
         "org: derio-net\nrepo: super-fr\nrows:\n"
         "  - id: a\n    capability: C\n    acceptance: A\n"

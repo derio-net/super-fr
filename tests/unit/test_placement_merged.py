@@ -1110,7 +1110,7 @@ def test_p4_r8_an_unreadable_placement_ref_refuses_never_writes_to_the_own_root(
     quiet.feature("a", rows=[_row(ROW)])
     quiet.merge("a")
 
-    def unreachable(self: Any, kind: str) -> Any:
+    def unreachable(self: Any, kind: str, **_kw: Any) -> Any:
         raise ViewUnreachable("cannot read origin/fr")
 
     monkeypatch.setattr(ArtifactView, "every", unreachable)

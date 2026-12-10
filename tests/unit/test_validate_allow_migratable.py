@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.validate import validate_repo
 from fr.cli import app
 from typer.testing import CliRunner
@@ -28,7 +29,7 @@ LENS_ENTRY = (
 
 
 def _journal(root: Path, text: str, name: str = "p") -> Path:
-    path = root / "docs/superpowers/journals/plans" / f"{name}.md"
+    path = root / f"{ARTIFACT_ROOT}/journals/plans" / f"{name}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     return path
@@ -68,7 +69,7 @@ def test_a_stamp_no_migration_reaches_still_fails(tmp_path: Path) -> None:
     from fr.artifacts.registry import ARTIFACT_KINDS
 
     stale = ARTIFACT_KINDS["plan"].current_version - 1
-    plan = tmp_path / "docs/superpowers/plans/p/_meta.yaml"
+    plan = tmp_path / f"{ARTIFACT_ROOT}/plans/p/_meta.yaml"
     plan.parent.mkdir(parents=True)
     plan.write_text(f"schema_version: {stale}\nplan: p\ntarget_repo: o/r\n")
     report = validate_repo(tmp_path, kind_name="plan", allow_migratable=True)
@@ -106,7 +107,7 @@ def test_the_cli_flag_exits_zero_and_names_stale_migratable(
 
 
 def _stale_in(fr_root: Path, text: str, name: str = "p") -> Path:
-    path = fr_root / "docs/superpowers/journals/plans" / f"{name}.md"
+    path = fr_root / f"{ARTIFACT_ROOT}/journals/plans" / f"{name}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     return path

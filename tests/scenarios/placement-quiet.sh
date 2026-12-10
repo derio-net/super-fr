@@ -51,7 +51,7 @@ run_fr out journal add --scope plan --slug 2026-11-12-q --kind discovery --title
 require_exit 0 "$out"
 run_fr out run start fr-goal --branch feat/q
 require_exit 0 "$out"
-cursor="$(ls "$frwt"/features/feat__q/docs/superpowers/runs/*.yaml 2>/dev/null | head -1)"
+cursor="$(ls "$frwt"/features/feat__q/${ART}/runs/*.yaml 2>/dev/null | head -1)"
 [ -n "$cursor" ] || fail "no run cursor below the feature path: $out"
 run_id="$(basename "$cursor" .yaml)"
 
@@ -61,20 +61,20 @@ run_id="$(basename "$cursor" .yaml)"
 run_fr out run advance "$run_id"
 require_exit 0 "$out"
 refuse_grep '"record": null' "$out" "the brainstorm brief carries a record template"
-expect_grep "\"path\": \"/[^\"]*/\.cache/fr/worktrees/$repo/fr/features/feat__q/docs/superpowers/runs/$run_id.records/brainstorm.yaml\"" \
+expect_grep "\"path\": \"/[^\"]*/\.cache/fr/worktrees/$repo/fr/features/feat__q/${ART}/runs/$run_id.records/brainstorm.yaml\"" \
   "$out" "the brief names the record below the feature path"
 run_fr paths settings paths --shell
 require_exit 0 "$paths"
 eval "$paths"
 case "$FR_SPECS_DIR" in
-  */.cache/fr/worktrees/$repo/fr/features/feat__q/docs/superpowers/specs) ;;
+  */.cache/fr/worktrees/$repo/fr/features/feat__q/${ART}/specs) ;;
   *) fail "FR_SPECS_DIR is not the quiet feature's: $FR_SPECS_DIR" ;;
 esac
 mkdir -p "$FR_SPECS_DIR" && printf '# Q\n\n## Design shape\n\nnone — a scenario fixture\n' > "$FR_SPECS_DIR/2026-11-12-q-design.md"
 run_fr out run resolve "$run_id" --step brainstorm --state done --answered-by agent \
-  --emitted spec=docs/superpowers/specs/2026-11-12-q-design.md
+  --emitted spec=${ART}/specs/2026-11-12-q-design.md
 require_exit 0 "$out"
-grep -q 'spec: docs/superpowers/specs/2026-11-12-q-design.md' "$cursor" \
+grep -q 'spec: '"${ART}"'/specs/2026-11-12-q-design.md' "$cursor" \
   || fail "the cursor does not record the logical spec path: $(cat "$cursor")"
 echo code > code.txt
 git add code.txt && git commit -qm "feat(q): a code change" || fail "code commit"
@@ -89,7 +89,7 @@ git --git-dir="$origin" log --format=%s feat/q | grep -q '^feat(q): a code chang
   || fail "origin feat/q lacks the code commit"
 refuse_grep '^chore\(fr\)' "$(git --git-dir="$origin" log --format=%s main..feat/q)" \
   "no chore(fr) commit on feat/q"
-expect_grep '^features/feat__q/docs/superpowers/plans/2026-11-12-q/_meta.yaml$' \
+expect_grep '^features/feat__q/'"${ART}"'/plans/2026-11-12-q/_meta.yaml$' \
   "$(git --git-dir="$origin" ls-tree -r --name-only fr)" "origin fr holds the plan"
 root="$(git --git-dir="$origin" rev-list --max-parents=0 fr)"
 for c in $(git --git-dir="$origin" rev-list fr ^"$root"); do

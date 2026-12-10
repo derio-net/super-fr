@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import (
     JournalEntry,
     append_journal_entry,
@@ -35,7 +36,7 @@ def _state(
     evidence: str | None, *, with_step: bool = True, step_state: str = "done"
 ) -> SimpleNamespace:
     steps = {
-        "plan": SimpleNamespace(emitted={"plan": f"docs/superpowers/plans/{PLAN}"}, units=None),
+        "plan": SimpleNamespace(emitted={"plan": f"{ARTIFACT_ROOT}/plans/{PLAN}"}, units=None),
     }
     if with_step:
         units = {"step/lens-review": UnitRecord(evidence={"lenses": evidence} if evidence else {})}

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.gatebackfill.candidates import collect_candidates, gate_for, split_key
 from fr.gatebackfill.model import BackfillError, PlanEntry, PlanFile, parse_manifest
 
@@ -430,7 +431,7 @@ def test_row_spec_finds_a_spec_in_a_feature_root_outside_the_repo(
     from fr.gatebackfill.candidates import row_spec
 
     outside = tmp_path / "elsewhere" / "features" / "feat__x"
-    spec = outside / "docs/superpowers/specs/2026-01-01-thing-design.md"
+    spec = outside / f"{ARTIFACT_ROOT}/specs/2026-01-01-thing-design.md"
     spec.parent.mkdir(parents=True)
     spec.write_text("# spec\n")
     repo = tmp_path / "product"

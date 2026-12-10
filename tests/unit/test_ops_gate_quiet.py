@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import FEATURE_OWNER, FEATURES_DIR
+from fr.artifacts.paths import ARTIFACT_ROOT, FEATURE_OWNER, FEATURES_DIR
 from fr.commands.gate_cmd import RunLookupError
 from fr.ops import placement as ops_placement
 from fr.placement import quiet, stealth
@@ -150,10 +150,10 @@ def test_stealth_with_a_ref_that_lacks_the_run_refuses(
 def test_a_gate_target_defaults_to_repo_and_the_runs_branch() -> None:
     from fr.ops.gate import GateTarget
 
-    t = GateTarget(_state(), "o/r", 5, "docs/superpowers/plans/p", "ops", Path("/x"))
+    t = GateTarget(_state(), "o/r", 5, f"{ARTIFACT_ROOT}/plans/p", "ops", Path("/x"))
     assert (t.placement, t.feature_branch, t.stealth_ref) == ("repo", "feat/x", None)
     t = GateTarget(
-        _state(), "o/r", 5, "docs/superpowers/plans/p", "ops", Path("/x"), "quiet", "feat/o"
+        _state(), "o/r", 5, f"{ARTIFACT_ROOT}/plans/p", "ops", Path("/x"), "quiet", "feat/o"
     )
     assert t.feature_branch == "feat/o"
 
@@ -169,7 +169,7 @@ def _delivered(run: str = "run-1") -> RunState:
         started="2026-12-01T00:00:00+00:00",
         cursor="deliver",
         steps={
-            "plan": StepRecord(state="done", emitted={"plan": "docs/superpowers/plans/p"}),
+            "plan": StepRecord(state="done", emitted={"plan": f"{ARTIFACT_ROOT}/plans/p"}),
             "deliver": StepRecord(
                 state="done", emitted={"pr": "https://github.com/derio-net/super-fr/pull/5"}
             ),
@@ -337,14 +337,14 @@ def _quiet_target(root: Path) -> object:
     from fr.ops.gate import GateTarget
 
     return GateTarget(
-        _delivered(), "o/r", 5, "docs/superpowers/plans/x", "ops", root, "quiet", "feat/x"
+        _delivered(), "o/r", 5, f"{ARTIFACT_ROOT}/plans/x", "ops", root, "quiet", "feat/x"
     )
 
 
 def _quiet_feature(tmp_path: Path) -> Path:
     root, fr_wt = quiet_base(tmp_path)
     state = _delivered()
-    state.steps["plan"] = StepRecord(state="done", emitted={"plan": "docs/superpowers/plans/x"})
+    state.steps["plan"] = StepRecord(state="done", emitted={"plan": f"{ARTIFACT_ROOT}/plans/x"})
     _put(fr_wt / FEATURES_DIR / "feat__x", RUNS_REL, state, "feat/x")
     return root
 

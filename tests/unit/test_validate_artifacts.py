@@ -30,6 +30,7 @@ import os
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import ARTIFACT_KINDS, artifact_kind
 from fr.artifacts.validate import validate_artifact, validate_repo
 from fr.cli import app
@@ -55,9 +56,9 @@ def _w(root: Path, rel: str, text: str) -> Path:
 
 PLAN_SLUG = "2019-03-04-thermosiphon-rebuild"
 
-GOOD_META = """schema_version: 2
+GOOD_META = f"""schema_version: 2
 plan: 2019-03-04-thermosiphon-rebuild
-spec: docs/superpowers/specs/2019-03-04-thermosiphon-rebuild-design.md
+spec: {ARTIFACT_ROOT}/specs/2019-03-04-thermosiphon-rebuild-design.md
 target_repo: derio-net/super-fr
 created: '2019-03-04'
 """
@@ -119,14 +120,14 @@ steps:
 
 GOOD_MATRIX = (
     f"schema_version: {ARTIFACT_KINDS['matrix'].current_version}\n"  # built, never typed
-    + """org: derio-net
+    + f"""org: derio-net
 repo: super-fr
 rows:
   - id: a-row
     capability: A capability
     acceptance: It works.
     origin:
-      - super-fr:docs/superpowers/specs/2019-03-04-thermosiphon-rebuild-design.md
+      - super-fr:{ARTIFACT_ROOT}/specs/2019-03-04-thermosiphon-rebuild-design.md
     levels:
       unit:
         - super-fr:tests/unit/test_thing.py
@@ -164,7 +165,9 @@ A widget.
 ## Non-goals
 Squares.
 """
-GOOD_EPIC_REL = "docs/superpowers/epics/widgets.md"
+GOOD_EPIC_REL = f"{ARTIFACT_ROOT}/epics/widgets.md"
+GOOD_CHANGE_REL = f"{ARTIFACT_ROOT}/changes/feat__widget.yaml"
+GOOD_CHANGE = "schema_version: 1\nbump: patch\nsummary: fix the widget\n"
 
 GOOD_SPEC = f"""---
 fr_schema: {ARTIFACT_KINDS["spec"].current_version}
@@ -284,21 +287,22 @@ GOOD_PIPELINE = (
 
 def seed_good_repo(root: Path) -> dict[str, Path]:
     """One structurally valid live artifact per registered kind."""
-    plan_dir = root / "docs" / "superpowers" / "plans" / PLAN_SLUG
-    meta = _w(root, f"docs/superpowers/plans/{PLAN_SLUG}/_meta.yaml", GOOD_META)
-    _w(root, f"docs/superpowers/plans/{PLAN_SLUG}/_prose.md", "# Prose\n")
-    _w(root, f"docs/superpowers/plans/{PLAN_SLUG}/01.yaml", GOOD_PHASE)
+    plan_dir = root / ARTIFACT_ROOT / "plans" / PLAN_SLUG
+    meta = _w(root, f"{ARTIFACT_ROOT}/plans/{PLAN_SLUG}/_meta.yaml", GOOD_META)
+    _w(root, f"{ARTIFACT_ROOT}/plans/{PLAN_SLUG}/_prose.md", "# Prose\n")
+    _w(root, f"{ARTIFACT_ROOT}/plans/{PLAN_SLUG}/01.yaml", GOOD_PHASE)
     assert plan_dir.is_dir()
     return {
         "plan": meta,
-        "journal": _w(root, f"docs/superpowers/journals/plans/{PLAN_SLUG}.md", GOOD_JOURNAL),
-        "ops": _w(root, f"docs/superpowers/plans/{PLAN_SLUG}/ops.yaml", GOOD_OPS),
-        "probes": _w(root, f"docs/superpowers/plans/{PLAN_SLUG}/probes.yaml", GOOD_PROBES),
-        "run": _w(root, "docs/superpowers/runs/2019-03-04-feat-widget.yaml", GOOD_RUN),
+        "journal": _w(root, f"{ARTIFACT_ROOT}/journals/plans/{PLAN_SLUG}.md", GOOD_JOURNAL),
+        "ops": _w(root, f"{ARTIFACT_ROOT}/plans/{PLAN_SLUG}/ops.yaml", GOOD_OPS),
+        "probes": _w(root, f"{ARTIFACT_ROOT}/plans/{PLAN_SLUG}/probes.yaml", GOOD_PROBES),
+        "run": _w(root, f"{ARTIFACT_ROOT}/runs/2019-03-04-feat-widget.yaml", GOOD_RUN),
         "acceptance-fragment": _w(root, FRAGMENT_REL, GOOD_FRAGMENT),
-        "spec": _w(root, f"docs/superpowers/specs/{PLAN_SLUG}-design.md", GOOD_SPEC),
+        "spec": _w(root, f"{ARTIFACT_ROOT}/specs/{PLAN_SLUG}-design.md", GOOD_SPEC),
         "epic": _w(root, GOOD_EPIC_REL, GOOD_EPIC),
-        "usage": _w(root, "docs/superpowers/usage/2019-03-04-feat-widget.yaml", GOOD_USAGE),
+        "change-fragment": _w(root, GOOD_CHANGE_REL, GOOD_CHANGE),
+        "usage": _w(root, f"{ARTIFACT_ROOT}/usage/2019-03-04-feat-widget.yaml", GOOD_USAGE),
         "record": _w(root, GOOD_RECORD_REL, GOOD_RECORD),
         "profiles": _w(root, ".fr/profiles.yaml", GOOD_PROFILES),
         # The `agents` kind is a pair: one alone is reported missing its sibling.
@@ -364,10 +368,10 @@ def test_the_archive_is_never_validated(tmp_path: Path) -> None:
     """`implemented/` records what shipped; a validator that failed on it would
     make CI red over history nobody may rewrite (spec §2 non-goals)."""
     seed_good_repo(tmp_path)
-    _w(tmp_path, "docs/superpowers/implemented/specs/2018-01-01-old-design.md", "no title here\n")
+    _w(tmp_path, f"{ARTIFACT_ROOT}/implemented/specs/2018-01-01-old-design.md", "no title here\n")
     _w(
         tmp_path,
-        "docs/superpowers/implemented/plans/2018-01-01-old/_meta.yaml",
+        f"{ARTIFACT_ROOT}/implemented/plans/2018-01-01-old/_meta.yaml",
         "schema_version: 2\n",
     )
     assert validate_repo(tmp_path).ok
@@ -376,7 +380,7 @@ def test_the_archive_is_never_validated(tmp_path: Path) -> None:
 # --- 2. a missing required field names the file AND the field -------------
 
 GOOD_RECORD_REL = (
-    "docs/superpowers/runs/2019-03-04-feat-widget.records/implement-phase__phase-1.yaml"
+    f"{ARTIFACT_ROOT}/runs/2019-03-04-feat-widget.records/implement-phase__phase-1.yaml"
 )
 GOOD_RECORD = (
     f"schema_version: {RECORD_SCHEMA_VERSION}\n"
@@ -390,27 +394,27 @@ GOOD_RECORD = (
 
 MISSING_FIELD_CASES = {
     "plan": (
-        f"docs/superpowers/plans/{PLAN_SLUG}/_meta.yaml",
+        f"{ARTIFACT_ROOT}/plans/{PLAN_SLUG}/_meta.yaml",
         GOOD_META.replace("target_repo: derio-net/super-fr\n", ""),
         "target_repo",
     ),
     "journal": (
-        f"docs/superpowers/journals/plans/{PLAN_SLUG}.md",
+        f"{ARTIFACT_ROOT}/journals/plans/{PLAN_SLUG}.md",
         GOOD_JOURNAL.replace("kind=discovery ", ""),
         "kind",
     ),
     "ops": (
-        f"docs/superpowers/plans/{PLAN_SLUG}/ops.yaml",
+        f"{ARTIFACT_ROOT}/plans/{PLAN_SLUG}/ops.yaml",
         GOOD_OPS.replace("    phase: post-merge\n", ""),
         "phase",
     ),
     "probes": (
-        f"docs/superpowers/plans/{PLAN_SLUG}/probes.yaml",
+        f"{ARTIFACT_ROOT}/plans/{PLAN_SLUG}/probes.yaml",
         GOOD_PROBES.replace("  - id: tank-full\n    run:", "  - run:"),
         "id",
     ),
     "run": (
-        "docs/superpowers/runs/2019-03-04-feat-widget.yaml",
+        f"{ARTIFACT_ROOT}/runs/2019-03-04-feat-widget.yaml",
         GOOD_RUN.replace("cursor: implement\n", ""),
         "cursor",
     ),
@@ -420,7 +424,7 @@ MISSING_FIELD_CASES = {
         "status",
     ),
     "spec": (
-        f"docs/superpowers/specs/{PLAN_SLUG}-design.md",
+        f"{ARTIFACT_ROOT}/specs/{PLAN_SLUG}-design.md",
         GOOD_SPEC.replace("# Thermosiphon rebuild\n", "Thermosiphon rebuild\n"),
         "title",
     ),
@@ -429,8 +433,13 @@ MISSING_FIELD_CASES = {
         GOOD_EPIC.replace("## Vocabulary\nA widget.\n\n", ""),
         "Vocabulary",
     ),
+    "change-fragment": (
+        GOOD_CHANGE_REL,
+        GOOD_CHANGE.replace("bump: patch\n", ""),
+        "bump",
+    ),
     "usage": (
-        "docs/superpowers/usage/2019-03-04-feat-widget.yaml",
+        f"{ARTIFACT_ROOT}/usage/2019-03-04-feat-widget.yaml",
         GOOD_USAGE.replace("    at: [deliver]\n", ""),
         "at",
     ),
@@ -509,7 +518,7 @@ def test_a_cross_reference_that_does_not_resolve_is_caught(tmp_path: Path) -> No
     seed_good_repo(tmp_path)
     _w(
         tmp_path,
-        "docs/superpowers/runs/2019-03-04-feat-widget.yaml",
+        f"{ARTIFACT_ROOT}/runs/2019-03-04-feat-widget.yaml",
         GOOD_RUN.replace("cursor: implement", "cursor: nonesuch"),
     )
     report = validate_repo(tmp_path)
@@ -524,7 +533,7 @@ def test_a_cross_reference_that_does_not_resolve_is_caught(tmp_path: Path) -> No
 # names for a git-tracked, hand-editable artifact, which is why these are typed
 # YAML and not captures: they are files fr would never write.
 
-RUN_PATH = "docs/superpowers/runs/2019-03-04-feat-widget.yaml"
+RUN_PATH = f"{ARTIFACT_ROOT}/runs/2019-03-04-feat-widget.yaml"
 
 
 def _run_with_units(units_yaml: str, *, step: str = "implement") -> str:
@@ -732,7 +741,7 @@ def test_an_unknown_stamp_version_fails(tmp_path: Path) -> None:
     seed_good_repo(tmp_path)
     _w(
         tmp_path,
-        "docs/superpowers/runs/2019-03-04-feat-widget.yaml",
+        f"{ARTIFACT_ROOT}/runs/2019-03-04-feat-widget.yaml",
         GOOD_RUN.replace(RUN_STAMP, "schema_version: two\n"),
     )
     report = validate_repo(tmp_path)
@@ -764,7 +773,7 @@ def test_a_stale_stamp_is_reported_as_stale(tmp_path: Path) -> None:
     seed_good_repo(tmp_path)
     _w(
         tmp_path,
-        f"docs/superpowers/plans/{PLAN_SLUG}/_meta.yaml",
+        f"{ARTIFACT_ROOT}/plans/{PLAN_SLUG}/_meta.yaml",
         GOOD_META.replace("schema_version: 2", "schema_version: 1"),
     )
     report = validate_repo(tmp_path)
@@ -820,7 +829,7 @@ def test_a_duplicated_section_block_is_caught(tmp_path: Path) -> None:
     seed_good_repo(tmp_path)
     spliced = _splice_like_commit_7ece5a9(SPLICEABLE_SPEC, "## Test Plan\n\n1. New step.\n\n")
     assert spliced.count("## 2. Goal") == 2, "the fixture must actually be duplicated"
-    path = _w(tmp_path, f"docs/superpowers/specs/{PLAN_SLUG}-design.md", spliced)
+    path = _w(tmp_path, f"{ARTIFACT_ROOT}/specs/{PLAN_SLUG}-design.md", spliced)
 
     issues = validate_artifact(artifact_kind("spec"), path)
     rendered = "\n".join(str(i) for i in issues)
@@ -843,7 +852,7 @@ def test_a_heading_fused_mid_sentence_is_caught(tmp_path: Path) -> None:
         "## Implementation Plans` into `PlanRef(plan, repo, file, …)`; `PlanMeta` carries\n"
         "`target_repo` and `parent_plan`.\n"
     )
-    path = _w(tmp_path, f"docs/superpowers/specs/{PLAN_SLUG}-design.md", fused)
+    path = _w(tmp_path, f"{ARTIFACT_ROOT}/specs/{PLAN_SLUG}-design.md", fused)
 
     issues = validate_artifact(artifact_kind("spec"), path)
     assert issues, "a heading fused mid-sentence passed validation"
@@ -855,7 +864,7 @@ def test_a_legitimate_inline_mention_of_a_heading_is_not_flagged(tmp_path: Path)
     specs in this repo do it, and a validator that fails them is a validator
     that gets switched off."""
     seed_good_repo(tmp_path)
-    path = _w(tmp_path, f"docs/superpowers/specs/{PLAN_SLUG}-design.md", SPLICEABLE_SPEC)
+    path = _w(tmp_path, f"{ARTIFACT_ROOT}/specs/{PLAN_SLUG}-design.md", SPLICEABLE_SPEC)
     assert validate_artifact(artifact_kind("spec"), path) == ()
 
 
@@ -863,7 +872,7 @@ def test_headings_inside_a_code_fence_are_not_sections(tmp_path: Path) -> None:
     seed_good_repo(tmp_path)
     path = _w(
         tmp_path,
-        f"docs/superpowers/specs/{PLAN_SLUG}-design.md",
+        f"{ARTIFACT_ROOT}/specs/{PLAN_SLUG}-design.md",
         GOOD_SPEC + "\n```\n# Before\n...\n# Before\n```\n",
     )
     assert validate_artifact(artifact_kind("spec"), path) == ()
@@ -913,11 +922,12 @@ def test_cli_rejects_an_unknown_kind(tmp_path: Path) -> None:
 # --- this repo's own artifacts -------------------------------------------
 
 
-@pytest.mark.reads_records(timeout=300)
 def test_this_repos_own_artifacts_are_structurally_valid() -> None:
     """What `.github/workflows/ci.yml` runs, run here too: the gate fails in
-    the test suite (fast, local) before it fails in CI."""
-    report = validate_repo(REPO_ROOT)
+    the test suite (fast, local) before it fails in CI. With the same allowance as CI
+    (`--allow-migratable`, R27): a stale file a registered migration moves passes; one a
+    migration refuses, one none reaches and one newer than this fr still fail."""
+    report = validate_repo(REPO_ROOT, allow_migratable=True)
     assert report.ok, "\n".join(str(i) for i in report.issues)
     assert report.checked > 0
 
@@ -959,12 +969,12 @@ def test_a_duplicated_key_in_a_fragment_is_caught_not_silently_dropped(tmp_path:
     [
         (
             "plan",
-            f"docs/superpowers/plans/{PLAN_SLUG}/_meta.yaml",
+            f"{ARTIFACT_ROOT}/plans/{PLAN_SLUG}/_meta.yaml",
             GOOD_META + "plan: 2019-03-04-thermosiphon-rebuild\n",
         ),
         (
             "run",
-            "docs/superpowers/runs/2019-03-04-feat-widget.yaml",
+            f"{ARTIFACT_ROOT}/runs/2019-03-04-feat-widget.yaml",
             "cursor: implement\n" + GOOD_RUN,
         ),
         # review r5-c4: a plan is a FOLDER of YAML carriers and `NN.yaml` is
@@ -973,7 +983,7 @@ def test_a_duplicated_key_in_a_fragment_is_caught_not_silently_dropped(tmp_path:
         # `parse()`'s `yaml.safe_load` reports nothing.
         (
             "plan phase",
-            f"docs/superpowers/plans/{PLAN_SLUG}/01.yaml",
+            f"{ARTIFACT_ROOT}/plans/{PLAN_SLUG}/01.yaml",
             GOOD_PHASE
             + 'state:\n  steps:\n    P1.T1.S1:\n      state: " "\n      ticked_at: null\n'
             "      note: null\n  completion:\n    at: null\n    note: null\n"
@@ -1014,11 +1024,11 @@ def test_a_duplicate_state_block_in_a_phase_file_un_ticks_steps_invisibly(
         '      state: " "\n      ticked_at: null\n      note: null\n'
         "  completion:\n    at: null\n    note: null\n    observed_prs: []\n"
     )
-    _w(tmp_path, f"docs/superpowers/plans/{PLAN_SLUG}/01.yaml", ticked + unticked_tail)
+    _w(tmp_path, f"{ARTIFACT_ROOT}/plans/{PLAN_SLUG}/01.yaml", ticked + unticked_tail)
 
     # PyYAML really does drop the ticked block, silently.
     loaded = _yaml.safe_load(
-        (tmp_path / "docs" / "superpowers" / "plans" / PLAN_SLUG / "01.yaml").read_text()
+        (tmp_path / ARTIFACT_ROOT / "plans" / PLAN_SLUG / "01.yaml").read_text()
     )
     assert loaded["state"]["steps"]["P1.T1.S1"]["state"] == " "
 
@@ -1065,7 +1075,7 @@ def test_an_artifact_path_that_is_a_directory_is_reported(tmp_path: Path) -> Non
     """`iter_paths_of`'s `is_file()` filter made this silent — the plan simply
     stopped being validated, and nothing said so."""
     seed_good_repo(tmp_path)
-    meta = tmp_path / "docs" / "superpowers" / "plans" / PLAN_SLUG / "_meta.yaml"
+    meta = tmp_path / ARTIFACT_ROOT / "plans" / PLAN_SLUG / "_meta.yaml"
     meta.unlink()
     meta.mkdir()
 
@@ -1331,3 +1341,55 @@ def test_the_gate_pass_validator(tmp_path: Path, text: str, problem: str | None)
         assert found == []
     else:
         assert found and problem in "\n".join(found), found
+
+
+# --- strict by default everywhere; this repo's CI passes --allow-migratable (R27, p7-r3) ---
+
+
+def _stale_plan_repo(tmp_path: Path) -> None:
+    """A journal one hop behind (3 -> 4 is a registered, in-file migration)."""
+    seed_good_repo(tmp_path)
+    journal = tmp_path / f"{ARTIFACT_ROOT}/journals/plans/p.md"
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    journal.write_text(
+        "<!-- fr:journal-schema=3 -->\n# Journal: p\n\n"
+        "<!-- fr:journal kind=discovery scope=plan id=d1 created=2026-01-01T00:00:00 -->\n"
+        "### d1 · discovery · t\n\nbody\n"
+    )
+
+
+def test_in_ci_a_stale_artifact_still_fails_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p7-r3: a CI marker does not loosen the check; a consumer's CI stays strict."""
+    _stale_plan_repo(tmp_path)
+    monkeypatch.setenv("CI", "true")
+
+    assert _invoke(tmp_path, ["validate", "artifacts"]).exit_code == 1
+
+
+def test_allow_migratable_passes_the_same_artifact(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stale_plan_repo(tmp_path)
+    monkeypatch.setenv("CI", "true")
+
+    result = _invoke(tmp_path, ["validate", "artifacts", "--allow-migratable"])
+
+    assert result.exit_code == 0, result.output
+    assert "stale, migratable" in result.output
+
+
+def test_strict_is_not_an_option_any_more(tmp_path: Path) -> None:
+    seed_good_repo(tmp_path)
+    assert _invoke(tmp_path, ["validate", "artifacts", "--strict"]).exit_code == 2
+
+
+def test_outside_ci_a_stale_artifact_still_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stale_plan_repo(tmp_path)
+    for name in ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "JENKINS_URL"):
+        monkeypatch.delenv(name, raising=False)
+
+    assert _invoke(tmp_path, ["validate", "artifacts"]).exit_code == 1

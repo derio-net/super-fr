@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.version_floor import CEILING_VERSION
 
 
 @pytest.fixture()
 def tmp_repo(tmp_path, monkeypatch):
     """Tmp repo with docs/superpowers/{specs,plans} + a stub spec."""
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir(parents=True)
-    (tmp_path / "docs" / "superpowers" / "specs").mkdir()
-    spec_path = tmp_path / "docs" / "superpowers" / "specs" / "2026-05-10-fixture.md"
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "specs").mkdir()
+    spec_path = tmp_path / ARTIFACT_ROOT / "specs" / "2026-05-10-fixture.md"
     spec_path.write_text(
         "# Fixture spec\n\n"
         "## Implementation Plans\n\n"
@@ -38,7 +39,7 @@ def test_full_lifecycle_create_apply_tick_complete(tmp_repo, monkeypatch):
     create(
         repo_root=tmp_repo,
         slug="2026-05-10-lifecycle",
-        spec="docs/superpowers/specs/2026-05-10-fixture.md",
+        spec=f"{ARTIFACT_ROOT}/specs/2026-05-10-fixture.md",
         target_repo="derio-net/superpowers-for-vk",
         fr_version=f">=1.0.0,<{CEILING_VERSION}",
         phases=[
@@ -51,7 +52,7 @@ def test_full_lifecycle_create_apply_tick_complete(tmp_repo, monkeypatch):
         ],
         prose="# Lifecycle test\n",
     )
-    plan_dir = tmp_repo / "docs" / "superpowers" / "plans" / "2026-05-10-lifecycle"
+    plan_dir = tmp_repo / ARTIFACT_ROOT / "plans" / "2026-05-10-lifecycle"
     assert plan_dir.is_dir()
     plan = parse(plan_dir)
 
@@ -122,13 +123,13 @@ def test_full_lifecycle_manual_phase(tmp_repo):
     create(
         repo_root=tmp_repo,
         slug="2026-05-10-manual",
-        spec="docs/superpowers/specs/2026-05-10-fixture.md",
+        spec=f"{ARTIFACT_ROOT}/specs/2026-05-10-fixture.md",
         target_repo="derio-net/superpowers-for-vk",
         fr_version=f">=1.0.0,<{CEILING_VERSION}",
         phases=[PhaseSpec(number=1, title="Manual setup", tag="manual")],
         prose="# Manual\n",
     )
-    plan_dir = tmp_repo / "docs" / "superpowers" / "plans" / "2026-05-10-manual"
+    plan_dir = tmp_repo / ARTIFACT_ROOT / "plans" / "2026-05-10-manual"
 
     # Dispatch
     gh = FakeGhClient()

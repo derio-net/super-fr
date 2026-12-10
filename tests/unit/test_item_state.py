@@ -13,6 +13,7 @@ from typing import get_args
 
 import pytest
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.test_render_characterization import build_observed, build_plan_dir
 
 
@@ -252,7 +253,7 @@ def test_phase_item_decision_reports_queued_for_an_undispatched_phase(tmp_path: 
 # label-side vocabulary — would hand a human-only phase to an agent runner.
 # The seam therefore returns a DECISION carrying both.
 
-_FIXTURE_MINIMAL = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+_FIXTURE_MINIMAL = unit_fixture("v2_plan_minimal")
 
 
 def _manual_plan_dir(tmp_path: Path) -> Path:

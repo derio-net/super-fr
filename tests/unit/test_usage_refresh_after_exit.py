@@ -18,6 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.usage.file import archived_usage_path, dump_usage, load_usage, usage_path
 from typer.testing import CliRunner
@@ -69,7 +70,7 @@ def _delivered_and_archived(tmp_path: Path) -> Path:
         }
     )
     usage_path(repo, RUN).write_text(dump_usage(relabelled))
-    _archive_run(repo, Path("docs/superpowers/plans/2026-09-30-fixture"))
+    _archive_run(repo, Path(f"{ARTIFACT_ROOT}/plans/2026-09-30-fixture"))
     return repo
 
 

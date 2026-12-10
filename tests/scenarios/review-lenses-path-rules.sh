@@ -57,13 +57,13 @@ expect_grep '"file": "src/auth/token.py"' "$out" "the brief names the matching f
 run_fr out journal add --scope plan --slug "$LENS_PLAN" --global --kind review --id lens-rev \
   --title "lens review"
 require_exit 0 "$out"
-cursor="$(cat docs/superpowers/runs/r1.yaml)"
+cursor="$(cat ${ART}/runs/r1.yaml)"
 run_fr out run resolve r1 --step lens-review --state done --evidence review=lens-rev \
   --evidence reviewer=tests=ses_gen2
 require_exit 2 "$out"
 expect_grep 'lens security has no reviewer named for it' "$out" "the rule lens is owed a reviewer"
 expect_grep 'path rule src/auth/\*\* \(matches src/auth/token.py\)' "$out" \
   "the refusal names the rule and the file"
-[ "$(cat docs/superpowers/runs/r1.yaml)" = "$cursor" ] || fail "a refused resolve moved the cursor"
+[ "$(cat ${ART}/runs/r1.yaml)" = "$cursor" ] || fail "a refused resolve moved the cursor"
 cd "$start" || fail "back"
 echo "ok: review-lenses-path-rules"

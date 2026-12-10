@@ -15,6 +15,7 @@ from fr.acceptance.fragment import (
     parse_fragment,
 )
 from fr.acceptance.model import AcceptanceError, Row
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 SRC = f"{FRAGMENTS_DIR}/2026-11-04-widget.yaml"
 
@@ -149,9 +150,9 @@ def test_parses_are_independent_copies() -> None:
 @pytest.mark.parametrize(
     "path",
     [
-        "docs/superpowers/specs/2026-11-04-repo-feature-settings-design.md",
-        "docs/superpowers/implemented/specs/2026-11-04-repo-feature-settings-design.md",
-        "docs/superpowers/specs/2026-11-04-repo-feature-settings.md",
+        f"{ARTIFACT_ROOT}/specs/2026-11-04-repo-feature-settings-design.md",
+        f"{ARTIFACT_ROOT}/implemented/specs/2026-11-04-repo-feature-settings-design.md",
+        f"{ARTIFACT_ROOT}/specs/2026-11-04-repo-feature-settings.md",
     ],
 )
 def test_the_fragment_slug_of_a_spec_is_its_stem_without_design(path: str) -> None:

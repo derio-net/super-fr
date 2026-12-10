@@ -22,6 +22,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import status_cmd
 from fr.isolation.local import LocalWorktreeDevcontainerTarget
@@ -45,7 +46,7 @@ from tests.unit.test_merge_evidence import (
 pytestmark = pytest.mark.own_artifacts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-RUNS_REL = Path("docs") / "superpowers" / "runs"
+RUNS_REL = Path(ARTIFACT_ROOT) / "runs"
 
 
 # --- #811: an unpulled base clone --------------------------------------------
@@ -223,7 +224,7 @@ def _run_state(*, plan: bool) -> RunState:
     steps = {"deliver": StepRecord(state="done", emitted={"pr": "https://example.com/pr/1"})}
     if plan:
         steps["plan"] = StepRecord(
-            state="done", emitted={"plan": "docs/superpowers/plans/2026-09-29-feature"}
+            state="done", emitted={"plan": f"{ARTIFACT_ROOT}/plans/2026-09-29-feature"}
         )
     return RunState(
         run="r1",
@@ -323,7 +324,7 @@ def test_the_wrapper_names_the_fix_when_no_validator_is_installed(tmp_path: Path
 
 
 def _plan_md(root: Path, name: str, body: str) -> Path:
-    path = root / "docs" / "superpowers" / "plans" / name
+    path = root / ARTIFACT_ROOT / "plans" / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(body)
     return path

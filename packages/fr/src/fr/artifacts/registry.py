@@ -1,6 +1,6 @@
 """The artifact registry — the ONE place that enumerates artifact kinds.
 
-Spec: `docs/superpowers/specs/2026-08-30-artifact-migration-framework-design.md`
+Spec: `docs/fr/specs/2026-08-30-artifact-migration-framework-design.md`
 §3.A. A node's installed `fr` changes whenever the plugin updates, mid-flight;
 the artifacts on disk do not change with it. So every generated artifact
 declares the version it was written for, and the migration runner (Phase 2),
@@ -13,7 +13,7 @@ Three properties this module exists to guarantee:
    artifact in the wild today predates this framework, so absence *is* the
    pre-framework era — and is itself information. No flag day.
 2. **Archived artifacts are excluded.** No locator reaches
-   `docs/superpowers/implemented/**`: those record what shipped, and rewriting
+   `docs/fr/implemented/**`: those record what shipped, and rewriting
    them would falsify history (spec §2 non-goals). The live locators are
    rooted at the live directories, so the archive is unreachable by
    construction; `iter_artifact_paths` re-checks anyway, because a future
@@ -40,7 +40,7 @@ import re
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
@@ -48,6 +48,7 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.paths import LEDGER_DIR, RECORDS_SUFFIX, repo_glob, search_roots
 from fr.artifacts.structure import (
     validate_agents,
+    validate_change,
     validate_consumer_pipeline,
     validate_epic,
     validate_fragment,
@@ -135,6 +136,10 @@ class ArtifactKind:
     first, and a location-stamped kind (`location_stamp`) reads its version from which
     of them a file matched. A kind with a content stamp may list several fixed paths,
     whose order means nothing (`consumer-pipeline`, spec 2026-12-02-consumer-ci-pin R2)."""
+    viewed_as_itself: bool = False
+    """A read across features (`fr.artifacts.view`) reads every file of the view kind of
+    this same name as this kind, and migrates it in memory (`view._registry_kind`). The
+    view kinds whose files map otherwise (`run`, `plan`, the journals) say so there."""
     roots: Callable[[Path, int], list[Path]] | None = None
     """Where `locators[i]` (or `locator`, as index 0, for a kind with no `locators`) is
     globbed for the checkout at the given repo root; None reads `search_roots`. A moved
@@ -185,6 +190,9 @@ def no_stamp_write(path: Path, version: int) -> None:
 # Read through `yaml.safe_load` (correct for any scalar style); write by line
 # surgery (byte-stable). The two halves deliberately do not share a code path:
 # reading wants a parser, writing must not use one.
+
+if TYPE_CHECKING:
+    from fr.artifacts.paths import ArtifactSpace
 
 _TOP_LEVEL_KEY = "schema_version"
 
@@ -687,6 +695,21 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
             validate=validate_fragment,
+            viewed_as_itself=True,
+        ),
+        ArtifactKind(
+            name="change-fragment",
+            # A feature's release note below its root on the `fr` branch (spec
+            # `2026-12-09-quiet-cutover` R54, R57): `bump` and `summary`, written by
+            # `fr change add` and read by the `change-fragment` job and the release. Born
+            # at 1, no migration; under `repo` the same two keys live in `.changes/` (not
+            # an artifact), so nothing is registered there.
+            current_version=1,
+            locator=repo_glob("change", "*.yaml"),
+            stamp="`schema_version` in the fragment yaml",
+            read_stamp=_read_yaml_stamp,
+            write_version=_write_yaml_stamp,
+            validate=validate_change,
         ),
         ArtifactKind(
             name="spec",
@@ -703,6 +726,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_spec_stamp,
             write_version=_write_spec_stamp,
             validate=validate_spec,
+            viewed_as_itself=True,
         ),
         ArtifactKind(
             name="epic",
@@ -715,6 +739,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_epic_stamp,
             write_version=_write_epic_stamp,
             validate=validate_epic,
+            viewed_as_itself=True,
         ),
         ArtifactKind(
             name="usage",
@@ -728,6 +753,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
             validate=validate_usage,
+            viewed_as_itself=True,
         ),
         ArtifactKind(
             name="record",
@@ -895,7 +921,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             #    `s<k>` ids (2026-11-29-batch-ci-evidence-truth R10).
             # 9: fr-spec-reviewer flags post-merge operator prose (post-merge-steps R6).
             # 10: fr-spec-reviewer reads the spec journal and the records directory
-            #     through `fr settings paths --shell`, not `docs/superpowers/` literals
+            #     through `fr settings paths --shell`, not `docs/fr/` literals
             #     (2026-12-03-metadata-off-product-branch R19).
             current_version=10,
             locator=".claude/agents/fr-*.md",
@@ -967,6 +993,11 @@ def iter_paths_of(repo_root: Path, kind: ArtifactKind) -> Iterator[Path]:
     """
     # Under quiet a placement-bound kind lives below every feature root of the fr
     # worktree, the same relative layout (review p3-r4); repo output is unchanged.
+    # A locator below the artifact root also globs the same pattern below the OLD root
+    # (spec 2026-12-09-quiet-cutover R48): a tree not yet renamed is planned, and its stale
+    # stamps are reported, before `fr migrate artifacts --yes` moves it.
+    from fr.artifacts.paths import to_old_root
+
     seen: set[Path] = set()
     for index, locator in enumerate(kind.all_locators):
         roots = (
@@ -974,8 +1005,10 @@ def iter_paths_of(repo_root: Path, kind: ArtifactKind) -> Iterator[Path]:
             if kind.roots is not None
             else search_roots(repo_root, locator)
         )
-        for root in roots:
-            for path in sorted(root.glob(locator)):
+        old = to_old_root(locator)
+        patterns = (locator,) if old is None else (locator, old)
+        for root, pattern in ((r, p) for r in roots for p in patterns):
+            for path in sorted(root.glob(pattern)):
                 if path in seen or ARCHIVE_SEGMENT in path.relative_to(root).parts:
                     continue
                 if kind.owns is not None and not kind.owns(path):
@@ -985,13 +1018,26 @@ def iter_paths_of(repo_root: Path, kind: ArtifactKind) -> Iterator[Path]:
                     yield path
 
 
+def _merged(space: ArtifactSpace, repo_root: Path) -> bool:
+    """Whether the feature *space* names has merged to the default ref (`merged_features`).
+    A default ref git cannot read judges nothing merged: the root stays the caller's own."""
+    from fr.placement.merged import merged_features
+
+    return (
+        space.feature is not None
+        and merged_features(space, repo_root).get(space.feature) is not None
+    )
+
+
 def own_feature(repo_root: Path) -> Callable[[Path], bool]:
     """Whether an artifact path is this checkout's to MIGRATE. Under quiet only its own
     feature root (the one `space_for` checked the OWNER of) is: another feature's root
     belongs to another branch's workspace, which may be editing it, and R23 ties each
     commit's one feature path to the branch making it. Its stale artifacts are reported
     and migrated when that workspace next runs fr. Validation still reads every root.
-    Everything is this checkout's under `repo`. A detached checkout with no `fr` worktree
+    Its own root counts only while that feature has not merged: a merged root is frozen
+    (spec 2026-12-09-quiet-cutover R27), so it is reported like another's. Everything is
+    this checkout's under `repo`. A detached checkout with no `fr` worktree
     (a forge's CI, spec 2026-12-03-metadata-off-product-branch R24, review p7-r1) is
     read through `read_space`: its feature-less snapshot holds no feature of its own, so
     only the repo configuration in the product checkout is migrated there, and the gate
@@ -1006,6 +1052,8 @@ def own_feature(repo_root: Path) -> Callable[[Path], bool]:
     features = (space.root / FEATURES_DIR).resolve()
     epics = (space.root / EPIC_ROOT_DIR).resolve()
     mine = feature_root(space).resolve() if space.feature is not None else None
+    if mine is not None and _merged(space, repo_root):
+        mine = None  # a merged root is frozen, the caller's own too (spec 2026-12-09 R27)
 
     def owned(path: Path) -> bool:
         resolved = path.resolve()

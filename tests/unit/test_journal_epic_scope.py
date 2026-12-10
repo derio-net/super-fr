@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.journal.model import (
     JournalEntry,
@@ -41,10 +42,10 @@ def _entry(**over: object) -> JournalEntry:
 
 def test_the_epic_journal_paths(tmp_path: Path) -> None:
     assert journal_path(tmp_path, "epic", "x") == (
-        tmp_path / "docs/superpowers/journals/epics/x.md"
+        tmp_path / f"{ARTIFACT_ROOT}/journals/epics/x.md"
     )
     assert archived_journal_path(tmp_path, "epic", "x") == (
-        tmp_path / "docs/superpowers/implemented/journals/epics/x.md"
+        tmp_path / f"{ARTIFACT_ROOT}/implemented/journals/epics/x.md"
     )
 
 
@@ -111,7 +112,7 @@ def test_input_is_valid_on_an_epic_discovery_and_still_not_on_a_plan_one() -> No
 def _repo(tmp_path: Path, *, epic: str | None = "x") -> Path:
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     if epic is not None:
-        epics = tmp_path / "docs/superpowers/epics"
+        epics = tmp_path / f"{ARTIFACT_ROOT}/epics"
         epics.mkdir(parents=True)
         (epics / f"{epic}.md").write_text("---\nfr_schema: 1\n---\n# X\n")
     return tmp_path
@@ -131,7 +132,7 @@ def test_journal_add_refuses_an_epic_entry_for_an_epic_that_does_not_exist(
     assert res.exit_code == 2, res.output
     out = " ".join(res.output.split())
     assert "no epic named 'y'" in out and "Known: x" in out
-    assert not (root / "docs/superpowers/journals/epics/y.md").exists()
+    assert not (root / f"{ARTIFACT_ROOT}/journals/epics/y.md").exists()
 
 
 def test_journal_add_takes_an_epic_brief_before_the_epic_exists(
@@ -145,7 +146,7 @@ def test_journal_add_takes_an_epic_brief_before_the_epic_exists(
         + ["--id", "brief", "--title", "t", "--input"],
     )
     assert res.exit_code == 0, res.output
-    (entry,) = parse_journal((root / "docs/superpowers/journals/epics/y.md").read_text())
+    (entry,) = parse_journal((root / f"{ARTIFACT_ROOT}/journals/epics/y.md").read_text())
     assert entry.input is True
 
 
@@ -171,7 +172,7 @@ def test_journal_add_writes_an_epic_journal(
         + ["--id", "d1", "--title", "t"],
     )
     assert res.exit_code == 0, res.output
-    path = root / "docs/superpowers/journals/epics/x.md"
+    path = root / f"{ARTIFACT_ROOT}/journals/epics/x.md"
     (entry,) = parse_journal(path.read_text())
     assert entry.scope == "epic" and entry.id == "d1"
 
@@ -186,7 +187,7 @@ def test_journal_add_takes_supersedes_and_imported(
     assert first.exit_code == 0, first.output
     second = runner.invoke(app, base + ["--id", "d2", "--title", "u", "--supersedes", "d1"])
     assert second.exit_code == 0, second.output
-    entries = parse_journal((root / "docs/superpowers/journals/epics/x.md").read_text())
+    entries = parse_journal((root / f"{ARTIFACT_ROOT}/journals/epics/x.md").read_text())
     assert [(e.id, e.imported, e.supersedes) for e in entries] == [
         ("d1", "spec:s#e1", None),
         ("d2", None, "d1"),
@@ -227,7 +228,7 @@ def test_the_journal_kind_is_at_version_five() -> None:
 def test_journal_four_to_five_is_registered_and_stamp_only(tmp_path: Path) -> None:
     from fr.artifacts import run_migrations
 
-    path = tmp_path / "docs/superpowers/journals/plans/p.md"
+    path = tmp_path / f"{ARTIFACT_ROOT}/journals/plans/p.md"
     path.parent.mkdir(parents=True)
     path.write_text("<!-- fr:journal-schema=4 -->\n" + _BODY)
     report = run_migrations(tmp_path, dry_run=False)
@@ -250,7 +251,7 @@ def test_the_hop_refuses_a_version_four_journal_holding_epic_material(
     from fr.artifacts import run_migrations
     from fr.artifacts.structure import validate_journal
 
-    path = tmp_path / "docs/superpowers/journals/epics/p.md"
+    path = tmp_path / f"{ARTIFACT_ROOT}/journals/epics/p.md"
     path.parent.mkdir(parents=True)
     path.write_text("<!-- fr:journal-schema=4 -->\n# Journal: p\n\n" + serialize_entry(entry))
     before = path.read_bytes()

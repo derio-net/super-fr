@@ -1,7 +1,7 @@
 """`fr archive` library — gate check, git mv, spec-archival sweep.
 
 The lifecycle step the 2026-06-05 postmortem found missing: completed
-plans move to `docs/superpowers/implemented/plans/`, and a spec whose
+plans move to `docs/fr/implemented/plans/`, and a spec whose
 rows are all implemented follows to `implemented/specs/`. Moves are
 `git mv` (rename history survives); committing is the operator's job.
 
@@ -84,7 +84,7 @@ PLANS_REL = Path(KIND_DIRS["plan"])
 
 
 def completed_unarchived_plans(repo_root: Path) -> list[str]:
-    """Plan-dir names under ``docs/superpowers/plans/`` that are fully locally
+    """Plan-dir names under ``docs/fr/plans/`` that are fully locally
     complete (#334).
 
     A plan counts iff it has at least one phase and *every* phase satisfies
@@ -230,7 +230,7 @@ def merge_evidence(repo_root: Path, *, fetch: bool) -> MergeEvidence:
 
     With ``fetch=True`` the default remote is fetched first through ``_fetch``;
     a failure degrades to the local ref with ``fetch_error`` set. The ref's
-    ``docs/superpowers/plans`` tree is materialised with ``git archive`` and
+    ``docs/fr/plans`` tree is materialised with ``git archive`` and
     parsed per phase — the evidence is plan CONTENT on the ref, not commit
     ancestry, so a squash merge counts.
     """
@@ -468,7 +468,7 @@ def _keep_live_root(repo_root: Path, plan_dir: Path) -> None:
     """Leave a staged `.gitkeep` when archiving emptied the live plans root (super-fr#1277).
 
     Git tracks no empty directory, so without it a fresh clone has no
-    `docs/superpowers/plans` and the edit gate reads the repo as not fr-enabled. Acts only
+    `docs/fr/plans` and the edit gate reads the repo as not fr-enabled. Acts only
     on the root `fr archive` itself reads. A `.gitkeep` that exists as anything but a
     regular file (a symlink included, dangling or not) is left alone and unstaged, and the
     create refuses to follow one; an existing regular one is staged, so an untracked copy
@@ -713,9 +713,18 @@ def find_run_for_plan(repo_root: Path, plan_rel: Path) -> str | None:
         if state is None:
             continue
         for record in state.steps.values():
-            if record.emitted and record.emitted.get("plan", "").rstrip("/") == target:
+            if record.emitted and _emitted(record.emitted.get("plan", "")) == target:
                 return state.run
     return None
+
+
+def _emitted(path: str) -> str:
+    """An `emitted` path as the live model reads it: below the new root (spec
+    2026-12-09-quiet-cutover R48; the frozen readers keep a cursor's old-root bytes)."""
+    from fr.artifacts.paths import from_old_root
+
+    path = path.rstrip("/")
+    return from_old_root(path) or path
 
 
 def emitted_plan(cursor: Path) -> str | None:
@@ -734,7 +743,7 @@ def emitted_plan(cursor: Path) -> str | None:
     for record in state.steps.values():
         plan = (record.emitted or {}).get("plan")
         if plan:
-            return str(plan).rstrip("/")
+            return _emitted(str(plan))
     return None
 
 

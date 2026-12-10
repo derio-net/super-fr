@@ -3,19 +3,21 @@ blocks in step text, and the repo runbook, read only for an explicit selection."
 
 from __future__ import annotations
 
-import shutil
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ops.load import OpsLoadError, load_ops, load_ops_config
 
+from tests.fixture_loader import copy_fixture_tree
+
 FIXTURES = Path(__file__).parent / "fixtures" / "ops"
-PLAN = Path("docs/superpowers/plans/p")
+PLAN = Path(f"{ARTIFACT_ROOT}/plans/p")
 
 
 def _repo(tmp_path: Path, name: str) -> Path:
     root = tmp_path / name
-    shutil.copytree(FIXTURES / name, root)
+    copy_fixture_tree(FIXTURES / name, root)
     return root
 
 

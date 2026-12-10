@@ -22,7 +22,14 @@ from tests.conftest import REPO_ROOT, link_state, runner_packages, uv_tool_bin_d
 
 pytestmark = pytest.mark.own_artifacts
 
-INSTALL = REPO_ROOT / ".fr" / "candidate-install"
+
+def _install(config_root: Path) -> Path:
+    """The candidate-install contract: this repo's `.fr/candidate-install`, from the
+    checkout under `repo` and from `origin/fr-config` under quiet (spec
+    2026-12-09-quiet-cutover R25); the `own_config_root` fixture fails when it is absent."""
+    return config_root / ".fr" / "candidate-install"
+
+
 SCENARIOS = REPO_ROOT / "tests" / "scenarios"
 
 
@@ -49,13 +56,16 @@ def _env(prefix: Path) -> dict[str, str]:
 
 
 @pytest.fixture(scope="module")
-def installed(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+def installed(tmp_path_factory: pytest.TempPathFactory, own_config_root: Path) -> Iterator[Path]:
     """The candidate installed into a throwaway prefix, once for the module."""
     real = uv_tool_bin_dir(os.environ) / "fr"
     before = link_state(real)
     prefix = tmp_path_factory.mktemp("candidate-prefix")
     done = subprocess.run(
-        [str(INSTALL), str(prefix), str(REPO_ROOT)], capture_output=True, text=True, check=False
+        [str(_install(own_config_root)), str(prefix), str(REPO_ROOT)],
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert done.returncode == 0, done.stderr[-2000:]
     assert done.stdout.strip().splitlines()[-1] == "fr", done.stdout
@@ -162,7 +172,9 @@ chmod +x "$UV_TOOL_BIN_DIR/fr"
 """
 
 
-def test_a_git_source_installs_every_package_from_its_subdirectory(tmp_path: Path) -> None:
+def test_a_git_source_installs_every_package_from_its_subdirectory(
+    tmp_path: Path, own_config_root: Path
+) -> None:
     """`git+<url>@<ref>` names each package by `#subdirectory=packages/<pkg>`,
     and the git list covers exactly the packages the checkout derivation finds."""
     stub = tmp_path / "bin" / "uv"
@@ -174,7 +186,7 @@ def test_a_git_source_installs_every_package_from_its_subdirectory(tmp_path: Pat
     source = "git+https://example.invalid/org/repo@rc/feat-x/abc123def456"
 
     done = subprocess.run(
-        [str(INSTALL), str(tmp_path / "prefix"), source],
+        [str(_install(own_config_root)), str(tmp_path / "prefix"), source],
         env=env,
         capture_output=True,
         text=True,
@@ -191,9 +203,13 @@ def test_a_git_source_installs_every_package_from_its_subdirectory(tmp_path: Pat
         assert f"{pkg} @ {base}#subdirectory=packages/{pkg}" in argv, pkg
 
 
-def test_the_install_refuses_a_source_without_the_package(tmp_path: Path) -> None:
+def test_the_install_refuses_a_source_without_the_package(
+    tmp_path: Path, own_config_root: Path
+) -> None:
     done = subprocess.run(
-        [str(INSTALL), str(tmp_path / "prefix"), str(tmp_path)], capture_output=True, text=True
+        [str(_install(own_config_root)), str(tmp_path / "prefix"), str(tmp_path)],
+        capture_output=True,
+        text=True,
     )
     assert done.returncode == 2
     assert "packages/fr" in done.stderr
@@ -299,6 +315,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "archive-dry-run",
         "wave-queue-release-hold",
         "config-homes",
+        "cutover-rehearsal",
         "spec-requirements-table",
         "ops-gate-quiet",
     }
@@ -316,6 +333,13 @@ def test_config_homes_past_the_gate(installed: Path, tmp_path: Path) -> None:
     itself): it asserts the refusals where the pre-9.2 run asserted the transition
     (spec 2026-11-28-s1-followups R10)."""
     _scenario("config-homes", installed, tmp_path, FR_OLD_PATHS="refuse")
+
+
+def test_cutover_rehearsal(installed: Path, tmp_path: Path) -> None:
+    """A repo on the old artifact root is refused, migrated to the new root and valid there
+    (spec 2026-12-09-quiet-cutover R47, R48), then moved to quiet, with an in-flight branch
+    carried, a plan adopted and a batch landed and closed out (R43-R45)."""
+    _scenario("cutover-rehearsal", installed, tmp_path)
 
 
 def test_s1_followups(installed: Path, tmp_path: Path) -> None:

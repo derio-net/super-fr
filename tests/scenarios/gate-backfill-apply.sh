@@ -23,13 +23,13 @@ cat > "$FAKE_GH_STATE" <<JSON
 JSON
 
 plan=2026-10-11-widget
-spec=docs/superpowers/specs/2026-10-11-widget-design.md
+spec=${ART}/specs/2026-10-11-widget-design.md
 
 git symbolic-ref HEAD refs/heads/main || fail "HEAD to main"
 git init -q --bare -b main "$world/origin.git" || fail "bare origin"
 git remote add origin https://github.com/example-org/widgets.git
 git config url."$world/origin.git".insteadOf https://github.com/example-org/widgets.git
-mkdir -p docs/acceptance "docs/superpowers/plans/$plan" docs/superpowers/specs src
+mkdir -p docs/acceptance "${ART}/plans/$plan" ${ART}/specs src
 matrix_fragment <<YAML
 schema_version: 5
 org: example-org
@@ -55,18 +55,18 @@ cat > "$spec" <<MD
 
 | Plan | Repo | File | Depends on |
 |---|---|---|---|
-| $plan | example-org/widgets | \`docs/superpowers/plans/$plan\` | — |
+| $plan | example-org/widgets | \`${ART}/plans/$plan\` | — |
 MD
-cat > "docs/superpowers/plans/$plan/_meta.yaml" <<YAML
+cat > "${ART}/plans/$plan/_meta.yaml" <<YAML
 schema_version: 2
 plan: $plan
 spec: $spec
 target_repo: example-org/widgets
 created: '2026-10-11'
 YAML
-printf '# Widget plan\n' > "docs/superpowers/plans/$plan/_prose.md"
+printf '# Widget plan\n' > "${ART}/plans/$plan/_prose.md"
 phase() { # <n> <tag> <state>
-cat > "docs/superpowers/plans/$plan/0$1.yaml" <<YAML
+cat > "${ART}/plans/$plan/0$1.yaml" <<YAML
 schema_version: 2
 phase:
   number: $1

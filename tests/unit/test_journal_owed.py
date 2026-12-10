@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts import ARTIFACT_KINDS, MIGRATIONS, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.structure import validate_journal
 from fr.cli import app
 from fr.journal.model import (
@@ -194,7 +195,7 @@ def test_the_journal_kind_is_reachable_from_version_one() -> None:
 
 
 def test_the_journal_migration_is_stamp_only(tmp_path: Path) -> None:
-    path = tmp_path / "docs/superpowers/journals/plans/p.md"
+    path = tmp_path / f"{ARTIFACT_ROOT}/journals/plans/p.md"
     path.parent.mkdir(parents=True)
     body = (
         "# Journal: p\n\n"
@@ -213,7 +214,7 @@ def test_the_journal_migration_is_stamp_only(tmp_path: Path) -> None:
 
 
 def test_an_old_stamp_journal_with_an_owed_entry_is_refused(tmp_path: Path) -> None:
-    path = tmp_path / "docs/superpowers/journals/specs/2026-10-11-x.md"
+    path = tmp_path / f"{ARTIFACT_ROOT}/journals/specs/2026-10-11-x.md"
     path.parent.mkdir(parents=True)
     path.write_text("<!-- fr:journal-schema=1 -->\n# Journal: x\n\n" + serialize_entry(_owed()))
     before = path.read_bytes()

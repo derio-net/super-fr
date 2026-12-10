@@ -8,15 +8,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fr.artifacts.paths import OLD_ARTIFACT_ROOT
 from fr.commands.migrate_cmd import _commit_paths
 
 
 def test_only_paths_inside_the_product_are_named(tmp_path: Path) -> None:
     product = tmp_path / "work"
     config = tmp_path / "fr-config"
-    paths = [product / "docs/superpowers/models.yaml", config / ".fr/models.yaml"]
+    paths = [product / f"{OLD_ARTIFACT_ROOT}/models.yaml", config / ".fr/models.yaml"]
     inside, outside = _commit_paths(paths, product)
-    assert inside == ["docs/superpowers/models.yaml"]
+    assert inside == [f"{OLD_ARTIFACT_ROOT}/models.yaml"]
     assert outside == [str(config / ".fr/models.yaml")]
 
 

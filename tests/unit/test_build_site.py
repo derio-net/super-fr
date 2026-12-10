@@ -14,6 +14,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.docs.globs import match as fr_match
 
 pytestmark = pytest.mark.own_artifacts
@@ -36,7 +37,7 @@ TRACKED = [
     "docs/explainers/fr-isolation.md",
     "docs/ops.md",
     "docs/reference/cli.md",
-    "docs/superpowers/specs/x.md",
+    f"{ARTIFACT_ROOT}/specs/x.md",
     "packages/fr/src/fr/docs/check.py",
     "scripts/build-site.py",
 ]
@@ -44,8 +45,8 @@ PATTERNS = ["docs/explainers/*.md", "docs/*.md", "docs/reference/*.md"]
 
 GLOB_TABLE = [
     ("docs/*.md", "docs/ops.md"),
-    ("docs/*.md", "docs/superpowers/x.md"),
-    ("docs/**", "docs/superpowers/x.md"),
+    ("docs/*.md", f"{ARTIFACT_ROOT}/x.md"),
+    ("docs/**", f"{ARTIFACT_ROOT}/x.md"),
     ("docs/**/x.md", "docs/x.md"),
     ("docs/**/x.md", "docs/a/b/x.md"),
     ("**/x.md", "x.md"),
@@ -85,8 +86,8 @@ def test_routes(path: str, route: str) -> None:
     assert bs.route(path) == route
 
 
-def test_this_repos_published_urls_keep_working() -> None:
-    config = bs.load_config(REPO / ".fr" / "docs.yaml")
+def test_this_repos_published_urls_keep_working(own_config_root: Path) -> None:
+    config = bs.load_config(own_config_root / ".fr" / "docs.yaml")
     routes = {bs.route(p) for p in bs.select_pages(config, bs.tracked_files(REPO))}
     assert {"index.html", "01-fr-goal.html", "fr-isolation.html"} <= routes
     assert "guides/ops.html" in routes
@@ -113,7 +114,8 @@ def test_a_tracked_non_page_becomes_a_blob_url_at_the_ref() -> None:
 
 def test_a_tracked_directory_becomes_a_tree_url() -> None:
     assert _rewrite("../../packages/fr/src/fr/docs/") == f"{TREE}/packages/fr/src/fr/docs"
-    assert _rewrite("../superpowers") == f"{TREE}/docs/superpowers"
+    # the artifact root, as a page in docs/explainers/ links it
+    assert _rewrite(f"../{ARTIFACT_ROOT.rsplit('/', 1)[-1]}") == f"{TREE}/{ARTIFACT_ROOT}"
 
 
 def test_an_untracked_relative_path_fails_the_build() -> None:
@@ -880,7 +882,9 @@ def test_layout_landing_on_a_page_not_routed_to_index_is_refused(
     assert not list(out.rglob("*.html"))
 
 
-def test_this_repos_front_page_is_a_valid_landing_whose_links_all_resolve() -> None:
+def test_this_repos_front_page_is_a_valid_landing_whose_links_all_resolve(
+    own_config_root: Path,
+) -> None:
     page = "docs/explainers/index.md"
     text = (REPO / page).read_text(encoding="utf-8")
     assert bs.is_landing(bs.parse_front_matter(text))
@@ -921,7 +925,7 @@ def test_this_repos_front_page_is_a_valid_landing_whose_links_all_resolve() -> N
     )
     assert "](./acceptance/)" in text
     tracked = bs.tracked_files(REPO)
-    patterns = bs.load_config(REPO / ".fr" / "docs.yaml")
+    patterns = bs.load_config(own_config_root / ".fr" / "docs.yaml")
     hrefs = [land.hero.primary.href, *(x.href for x in land.hero.secondary)]
     hrefs += [s.link.href for s in guarantees if s.link] + [c.link.href for c in grid.cards]
     for h in hrefs:
@@ -1689,3 +1693,84 @@ def test_the_article_bar_follows_the_broadsheet_column() -> None:
     """R15: the bar's text starts where the 720px article column does, at any width."""
     css = re.sub(r"\s+", "", (bs.SITE_DIR / "bar.css").read_text(encoding="utf-8"))
     assert "padding:.7remmax(1.25rem,calc((100%-720px)/2+1.25rem))" in css
+
+
+# ── R25: the page globs are read where the repo keeps its configuration ───────────────────
+
+
+def _g(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@e.invalid", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _quiet_clone(tmp_path: Path, *, config: str | None) -> Path:
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    _g(origin, "init", "-q", "-b", "main")
+    (origin / "docs").mkdir()
+    (origin / "docs" / "a.md").write_text("---\ntitle: a\n---\n\nB\n")
+    _g(origin, "add", "-A")
+    _g(origin, "commit", "-q", "-m", "main")
+    _g(origin, "checkout", "-q", "--orphan", "fr")
+    _g(origin, "rm", "-rfq", ".")
+    (origin / "features").mkdir()
+    (origin / "features" / "x").write_text("x\n")
+    _g(origin, "add", "-A")
+    _g(origin, "commit", "-q", "-m", "fr")
+    if config is not None:
+        _g(origin, "checkout", "-q", "--orphan", "fr-config")
+        _g(origin, "rm", "-rfq", ".")
+        (origin / ".fr").mkdir()
+        (origin / ".fr" / "settings.yaml").write_text("placement: quiet\n")
+        (origin / ".fr" / "docs.yaml").write_text(config)
+        _g(origin, "add", "-A")
+        _g(origin, "commit", "-q", "-m", "config")
+    _g(origin, "checkout", "-q", "main")
+    clone = tmp_path / "clone"
+    _g(tmp_path, "clone", "-q", str(origin), str(clone))
+    return clone
+
+
+def test_the_page_globs_come_from_fr_config_when_the_switch_there_says_quiet(
+    tmp_path: Path,
+) -> None:
+    clone = _quiet_clone(tmp_path, config="pages:\n  - docs/*.md\n")
+    assert not (clone / ".fr").exists()
+    assert bs.docs_patterns(clone) == ["docs/*.md"]
+
+
+def test_a_quiet_repo_ignores_a_docs_yaml_the_checkout_itself_holds(tmp_path: Path) -> None:
+    clone = _quiet_clone(tmp_path, config="pages:\n  - docs/*.md\n")
+    (clone / ".fr").mkdir()
+    (clone / ".fr" / "docs.yaml").write_text("pages:\n  - evil/*.md\n")
+    assert bs.docs_patterns(clone) == ["docs/*.md"]
+
+
+def test_an_unfetched_fr_config_fails_naming_the_fetch(tmp_path: Path) -> None:
+    clone = _quiet_clone(tmp_path, config=None)
+    with pytest.raises(bs.ConfigRefMissingError, match="git fetch origin fr-config"):
+        bs.docs_patterns(clone)
+
+
+def test_the_unfetched_ref_exits_2_not_1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _, craft = _mini_repo(tmp_path)
+    clone = _quiet_clone(tmp_path, config=None)
+    # main() builds REPO; point it at the clone through the module's one root
+    bs_root = bs.REPO
+    try:
+        bs.REPO = clone
+        assert bs.main([str(tmp_path / "out"), "--blog-craft", str(craft)]) == 2
+    finally:
+        bs.REPO = bs_root
+    assert "git fetch origin fr-config" in capsys.readouterr().err
+
+
+def test_under_repo_the_checkout_file_is_read(tmp_path: Path) -> None:
+    root, _ = _mini_repo(tmp_path)
+    assert bs.docs_patterns(root) == ["docs/*.md"]

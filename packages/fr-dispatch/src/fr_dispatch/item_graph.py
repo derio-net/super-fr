@@ -186,7 +186,7 @@ def _repo_relative_spec_path(path: Path) -> str:
     """A spec's path relative to its repo root.
 
     `SpecMeta.path` is whatever the caller opened — usually absolute. Specs
-    live under `docs/superpowers/specs/`, so the last `docs` segment is the
+    live under `docs/fr/specs/`, so the last `docs` segment is the
     repo-relative anchor. Falls back to the bare filename when the path has
     no `docs` segment at all (a spec read from somewhere unconventional);
     an `ArtifactRef.path` is documented repo-relative, so guessing an

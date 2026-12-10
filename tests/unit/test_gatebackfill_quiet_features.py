@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 from fr.acceptance.fold import clear_fold_cache
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS
 from fr.cli import app
 from fr.gatebackfill import candidates, delivery, render, trackers
 from fr.gatebackfill.candidates import Candidate
@@ -70,7 +70,7 @@ def test_status_lists_another_features_owed_artifacts_and_its_archive_command(
     assert result.exit_code == 0, result.output
     flat = " ".join(result.output.split())
     assert "fr archive --branch feat/b" in flat  # the archivable plan of feature b
-    assert "fr archive docs/superpowers/plans" not in flat
+    assert f"fr archive {ARTIFACT_ROOT}/plans" not in flat
     # feature a's debug journal, spec, orphan journal and run, and feature b's run: a merged
     # feature owes its live artifacts until its `merged:` record (R25), which neither has
     assert "owed (5)" in flat

@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.record.model import RECORD_SCHEMA_VERSION
 from fr.run import ci_evidence
 from fr.run.ci_evidence import CI_PENDING_EXIT, CiEvidenceRefused, CiPending
@@ -60,7 +61,7 @@ def _raising(monkeypatch: pytest.MonkeyPatch, exc: Exception) -> None:
 
 
 def _cursor(repo: Path) -> bytes:
-    return (repo / "docs" / "superpowers" / "runs" / "r1.yaml").read_bytes()
+    return (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").read_bytes()
 
 
 def test_a_done_phase_records_the_ci_witness(tmp_path: Path, green: list[Path]) -> None:
@@ -75,7 +76,7 @@ def test_a_done_phase_records_the_ci_witness(tmp_path: Path, green: list[Path]) 
 
 def test_a_phase_record_may_say_tests_ci(tmp_path: Path, green: list[Path]) -> None:
     repo, shipped, _ = _at_code(tmp_path)
-    record = repo / "docs" / "superpowers" / "runs" / "r1.records" / "code__phase-1.yaml"
+    record = repo / ARTIFACT_ROOT / "runs" / "r1.records" / "code__phase-1.yaml"
     record.parent.mkdir(parents=True, exist_ok=True)
     record.write_text(
         json.dumps(
@@ -147,7 +148,7 @@ def test_a_pending_gate_through_a_record_restores_every_byte(
 ) -> None:
     repo, shipped, _ = _at_code(tmp_path)
     _raising(monkeypatch, CiPending(CI_SHA))
-    record = repo / "docs" / "superpowers" / "runs" / "r1.records" / "code__phase-1.yaml"
+    record = repo / ARTIFACT_ROOT / "runs" / "r1.records" / "code__phase-1.yaml"
     record.parent.mkdir(parents=True, exist_ok=True)
     body = {
         "schema_version": RECORD_SCHEMA_VERSION,

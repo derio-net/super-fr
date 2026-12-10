@@ -18,6 +18,13 @@ version edit):
    under `packages/*/src` whose lower bound is newer than the base version must
    equal `base + the highest bump of the added fragments`.
 
+Under a quiet repo (spec 2026-12-09-quiet-cutover R54; the switch on `origin/fr-config`) the
+fragment is not in the diff: it is the `change-fragment` artifact in the PR head's feature root
+on `origin/fr`, named by `GITHUB_HEAD_REF` (a fork's as `<owner>:<branch>`, from the Actions
+event). It counts only when it changed after the previous merge from the same head (`gh`, with
+`GH_TOKEN`). Rule 1 then asks that file, and rule 3 predicts from it. A quiet repo whose
+`origin/fr` is not fetched, or whose earlier merges cannot be read, is exit 2.
+
 Stdlib only, so it runs under `uv run --no-project` (CI's interpreter).
 """
 
@@ -143,6 +150,165 @@ def fragment_slug(repo: Path) -> str:
     return branch.replace("/", "-")
 
 
+class GateEnvError(Exception):
+    """The checkout cannot answer the gate's question (exit 2, not a PR failure)."""
+
+
+FR_REF = "refs/remotes/origin/fr"
+SWITCH_REF = "refs/remotes/origin/fr-config"
+
+
+names_quiet = changes.names_quiet
+
+
+def is_quiet(repo: Path) -> bool:
+    """The repo's placement is quiet: `origin/fr-config:.fr/settings.yaml` says so."""
+    return changes.is_quiet(repo)
+
+
+def head_branch(repo: Path) -> str | None:
+    branch = os.environ.get("GITHUB_HEAD_REF") or ""
+    if not branch:
+        branch = _git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip()
+    return None if not branch or branch == "HEAD" else branch
+
+
+def _event_pr() -> dict[str, object] | None:
+    """The `pull_request` of the Actions event (`GITHUB_EVENT_PATH`), None outside one."""
+    import json
+
+    path = os.environ.get("GITHUB_EVENT_PATH") or ""
+    try:
+        doc = json.loads(Path(path).read_text()) if path else None
+    except OSError, ValueError:
+        raise GateEnvError(f"the Actions event file {path} cannot be read") from None
+    pr = doc.get("pull_request") if isinstance(doc, dict) else None
+    return pr if isinstance(pr, dict) else None
+
+
+def head_key(repo: Path) -> str | None:
+    """The key the PR's fragment is filed under (p5-r1): its head branch, or `<owner>:<branch>`
+    when the event names a head repository other than the base's (a fork; a deleted fork's
+    head repository is null, and counts as one)."""
+    branch = head_branch(repo)
+    pr = _event_pr()
+    if branch is None or pr is None:
+        return branch
+    head, base = pr.get("head"), pr.get("base")
+    head_repo = head.get("repo") if isinstance(head, dict) else None
+    base_repo = base.get("repo") if isinstance(base, dict) else None
+    same = (
+        isinstance(head_repo, dict)
+        and isinstance(base_repo, dict)
+        and head_repo.get("full_name") == base_repo.get("full_name")
+    )
+    if same:
+        return branch
+    user = head.get("user") if isinstance(head, dict) else None
+    login = user.get("login") if isinstance(user, dict) else None
+    if not isinstance(login, str) or not login:
+        raise GateEnvError("the fork PR's head owner cannot be read from the Actions event")
+    return f"{login}:{branch}"
+
+
+def merged_from_head(repo: Path, head: str) -> list[dict[str, object]]:
+    """The PRs merged from a head branch named *head*, at any time, read with `gh` (CI gives
+    the job `GH_TOKEN`); `GateEnvError` when they cannot be read (p5-r2)."""
+    import json
+
+    fields = "number,mergedAt,headRefName,isCrossRepository,headRepositoryOwner"
+    args = ["gh", "pr", "list", "--state", "merged", "--head", head, "--limit", "1000",
+            "--json", fields]  # fmt: skip
+    slug = os.environ.get("GITHUB_REPOSITORY") or ""
+    if slug:
+        args += ["--repo", slug]
+    try:
+        done = subprocess.run(args, cwd=repo, capture_output=True, text=True, check=False)
+        prs = json.loads(done.stdout or "[]") if done.returncode == 0 else None
+    except OSError, ValueError:
+        prs = None
+        done = None
+    if not isinstance(prs, list) or not all(isinstance(p, dict) for p in prs):
+        why = (done.stderr or done.stdout).strip()[:200] if done is not None else "no `gh`"
+        raise GateEnvError(
+            f"the PRs merged from {head!r} cannot be read, so the fragment's freshness cannot "
+            f"be told (`gh` with GH_TOKEN): {why}"
+        )
+    if len(prs) >= 1000:
+        raise GateEnvError(f"the PRs merged from {head!r} reached the read's limit")
+    return [p for p in prs if p.get("headRefName") == head]
+
+
+def read_feature_fragment(repo: Path) -> tuple[str, changes.Fragment | None, str | None]:
+    """`(head key, its fragment on origin/fr or None, why invalid or stale or None)`; raises
+    `GateEnvError` when the head, `origin/fr` or the head's earlier merges cannot be read.
+    A fragment last changed at or before the previous merge of a PR from the same head is
+    that PR's, not this one's (p5-r2)."""
+    key = head_key(repo)
+    if key is None:
+        raise GateEnvError(
+            "the PR's head branch is unknown (HEAD is detached and GITHUB_HEAD_REF is unset)"
+        )
+    if (
+        subprocess.run(
+            ["git", "rev-parse", "--verify", "-q", f"{FR_REF}^{{commit}}"],
+            cwd=repo,
+            capture_output=True,
+        ).returncode
+        != 0
+    ):
+        raise GateEnvError(
+            f"this repo is quiet but origin/fr is not fetched; run `git fetch origin fr` "
+            f"(`fetch-depth: 0` in CI) to read the fragment of {key}"
+        )
+    try:
+        rel = changes.fr_fragment_path(key)
+    except changes.FragmentError as exc:
+        return key, None, str(exc)
+    text = _show(repo, FR_REF, rel)
+    if text is None:
+        return key, None, None
+    try:
+        bump, summary = changes.parse_fr_text(text, f"origin/fr:{rel}")
+    except changes.FragmentError as exc:
+        return key, None, str(exc)
+    previous = changes.previous_merge(merged_from_head(repo, key.rpartition(":")[2]), key, None)
+    if not changes.is_fresh(changes.last_change(repo, FR_REF, rel), previous):
+        return key, None, None  # the earlier PR's: this one still needs its own
+    return key, changes.Fragment(Path(rel), bump, summary, literal=True), None
+
+
+def check_quiet_fragment(
+    diff: Diff, found: tuple[str, changes.Fragment | None, str | None]
+) -> tuple[list[str], list[changes.Fragment]]:
+    """Rule 1 under quiet: a bump-required path needs the head branch's fragment on `fr`."""
+    branch, fragment, invalid = found
+    required = [p for p in diff.status if requires_bump(p)]
+    if invalid is not None:
+        return [f"invalid fragment — {invalid}"], []
+    if required and fragment is None:
+        lines = [
+            "user-observable changes need a change fragment in the feature's root on `fr`.",
+            f'  fix: run `fr change add --bump patch --summary "<one line>" --branch {branch}` '
+            "(minor or major if warranted; the branch may be omitted in its own workspace, "
+            "and a fork's head is `<owner>:<branch>`). A fragment the previous PR from this "
+            "head wrote does not count: write this PR's own.",
+            *_rerun_line(),
+            "  paths requiring a release:",
+            *(f"    - {p}" for p in required),
+        ]
+        return ["\n".join(lines)], []
+    return [], [fragment] if fragment is not None else []
+
+
+def _rerun_line() -> list[str]:
+    """How to re-run this job once the fragment is on `fr`: writing it pushes `fr` alone, so
+    no new run starts on the PR (p5-r9)."""
+    run = os.environ.get("GITHUB_RUN_ID") or ""
+    how = f"`gh run rerun {run} --failed`" if run.isdigit() else "re-run the failed job"
+    return [f"  then: {how} (a write to `fr` starts no run on the PR)"]
+
+
 def check_fragments(diff: Diff) -> tuple[list[str], list[changes.Fragment]]:
     """Rule 1. Returns (errors, the valid fragments this diff adds)."""
     errors: list[str] = []
@@ -225,7 +391,10 @@ def check(repo: Path, base_ref: str) -> list[str]:
     """Every gate failure for `<base_ref>...HEAD` in `repo`; empty means pass."""
     repo = Path(repo)
     diff = read_diff(repo, base_ref)
-    errors, added = check_fragments(diff)
+    if is_quiet(repo):
+        errors, added = check_quiet_fragment(diff, read_feature_fragment(repo))
+    else:
+        errors, added = check_fragments(diff)
     base_surfaces = surfaces_at(repo, diff.base)
     errors += check_versions(base_surfaces, surfaces_at(repo, "HEAD"))
     base = base_version(base_surfaces)
@@ -242,7 +411,11 @@ def main(argv: list[str] | None = None, repo: Path | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    errors = check(repo or REPO, args[0])
+    try:
+        errors = check(repo or REPO, args[0])
+    except GateEnvError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     if not errors:
         print("ok — change-fragment gate passed")
         return 0

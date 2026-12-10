@@ -14,6 +14,7 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.git_policy import ask as ask_mod
 from fr.git_policy import push as push_mod
@@ -23,7 +24,7 @@ from tests.unit.settings_repo import git, land_on_main, make_repo
 
 runner = CliRunner()
 BRANCH = "feat/x"
-SPEC = "docs/superpowers/specs/2026-11-07-x-design.md"
+SPEC = f"{ARTIFACT_ROOT}/specs/2026-11-07-x-design.md"
 FORCE = ("-f", "--force", "--force-with-lease", "--force-if-includes", "--mirror")
 
 
@@ -272,7 +273,7 @@ ASK = "git:\n  push: ask\n"
 def _seed_run(repo: Path, *, issue: int | None = None) -> None:
     (repo / SPEC).parent.mkdir(parents=True, exist_ok=True)
     (repo / SPEC).write_text("# X — design\n")
-    runs = repo / "docs" / "superpowers" / "runs"
+    runs = repo / ARTIFACT_ROOT / "runs"
     runs.mkdir(parents=True, exist_ok=True)
     (runs / "r1.yaml").write_text(
         "schema_version: 11\nrun: r1\nworkflow: fr-goal@1\nbranch: feat/x\n"
@@ -497,7 +498,7 @@ def test_a_push_to_a_branch_whose_recorded_pr_merged_is_refused(
     monkeypatch.setattr("fr.hostclient.client_for", lambda root: Forge())
     repo = _feature(make_repo(tmp_path))
     _seed_run(repo)
-    cursor = repo / "docs" / "superpowers" / "runs" / "r1.yaml"
+    cursor = repo / ARTIFACT_ROOT / "runs" / "r1.yaml"
     cursor.write_text(cursor.read_text() + "pr: https://example.com/o/r/pull/7\n")
     git(repo, "commit", "-qam", "chore(fr): run r1 — pr create")
 
@@ -521,7 +522,7 @@ def test_an_unreadable_recorded_pr_is_named_on_stderr_and_does_not_refuse_the_pu
     monkeypatch.setattr("fr.hostclient.client_for", lambda root: Forge())
     repo = _feature(make_repo(tmp_path))
     _seed_run(repo)
-    cursor = repo / "docs" / "superpowers" / "runs" / "r1.yaml"
+    cursor = repo / ARTIFACT_ROOT / "runs" / "r1.yaml"
     cursor.write_text(cursor.read_text() + "pr: https://example.com/o/r/pull/7\n")
     git(repo, "commit", "-qam", "chore(fr): run r1 — pr create")
 
@@ -545,7 +546,7 @@ def test_a_recorded_pr_the_adapter_answers_none_for_is_named_too(
     monkeypatch.setattr("fr.hostclient.client_for", lambda root: Forge())
     repo = _feature(make_repo(tmp_path))
     _seed_run(repo)
-    cursor = repo / "docs" / "superpowers" / "runs" / "r1.yaml"
+    cursor = repo / ARTIFACT_ROOT / "runs" / "r1.yaml"
     cursor.write_text(cursor.read_text() + "pr: https://example.com/o/r/pull/7\n")
     git(repo, "commit", "-qam", "chore(fr): run r1 — pr create")
 
@@ -730,7 +731,7 @@ def test_moving_code_into_the_journals_tree_makes_the_request_stale(
     _answered(monkeypatch, True)
     rid = _request_id(_push(repo).output)
     _approve(repo, rid)
-    git(repo, "mv", "a", "docs/superpowers/journals/specs/a.md")
+    git(repo, "mv", "a", f"{ARTIFACT_ROOT}/journals/specs/a.md")
     git(repo, "commit", "-qm", "feat(x): move a")
 
     result = _push(repo)

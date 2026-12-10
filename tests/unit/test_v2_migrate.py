@@ -6,24 +6,27 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 from fr.cli import app
 from fr.version_floor import CEILING_VERSION
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
+
 
 def _make_repo(tmp_path: Path) -> Path:
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir(parents=True)
-    (tmp_path / "docs" / "superpowers" / "implemented" / "plans").mkdir(parents=True)
-    (tmp_path / "docs" / "superpowers" / "specs").mkdir()
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "implemented" / "plans").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "specs").mkdir()
     return tmp_path
 
 
 def _write_v1_plan(repo: Path, *, slug: str, status: str = "Complete") -> Path:
     """Write a minimal v1 phased plan markdown file."""
-    p = repo / "docs" / "superpowers" / "plans" / f"{slug}.md"
+    p = repo / ARTIFACT_ROOT / "plans" / f"{slug}.md"
     p.write_text(
         f"# {slug.replace('-', ' ').title()}\n\n"
-        f"**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         f"**Status:** {status}\n\n"
         f"## Phase 1: Setup [agentic]\n"
         f"**Depends on:** —\n\n"
@@ -45,7 +48,7 @@ def test_migrate_dry_run_lists_outcomes_without_writing(tmp_path):
     assert outcomes[0].reason == "migrated (dry run)"
     # Original .md still in place; no folder created
     assert md.exists()
-    assert not (repo / "docs" / "superpowers" / "plans" / "2026-05-10-fixture-v1").exists()
+    assert not (repo / ARTIFACT_ROOT / "plans" / "2026-05-10-fixture-v1").exists()
 
 
 def test_migrate_apply_creates_v2_folder_and_archives_md(tmp_path):
@@ -60,7 +63,7 @@ def test_migrate_apply_creates_v2_folder_and_archives_md(tmp_path):
     assert outcomes[0].reason == "migrated"
 
     # New folder exists
-    new = repo / "docs" / "superpowers" / "plans" / "2026-05-10-fixture-v1"
+    new = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-fixture-v1"
     assert new.is_dir()
     assert (new / "_meta.yaml").exists()
     assert (new / "_prose.md").exists()
@@ -85,12 +88,12 @@ def test_migrate_stores_canonical_spec_ref(tmp_path):
     from fr.migrate import migrate_repo
 
     repo = _make_repo(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-test-design.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-test-design.md"
     spec_path.write_text("# test\n")
-    md = repo / "docs" / "superpowers" / "plans" / "2026-05-10-fixture-v1.md"
+    md = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-fixture-v1.md"
     md.write_text(
         "# 2026 05 10 Fixture V1\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test-design.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test-design.md`\n"
         "**Status:** Complete\n\n"
         "## Phase 1: Setup [agentic]\n"
         "**Depends on:** —\n\n"
@@ -100,10 +103,10 @@ def test_migrate_stores_canonical_spec_ref(tmp_path):
 
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
 
-    new = repo / "docs" / "superpowers" / "plans" / "2026-05-10-fixture-v1"
+    new = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-fixture-v1"
     meta_text = (new / "_meta.yaml").read_text()
     assert "spec: 2026-05-10-test-design.md\n" in meta_text
-    assert "docs/superpowers/specs" not in meta_text
+    assert f"{ARTIFACT_ROOT}/specs" not in meta_text
 
 
 def test_migrate_skips_in_progress_by_default(tmp_path):
@@ -146,13 +149,13 @@ def test_migrate_rewrites_spec_table_drops_status_column(tmp_path):
     from fr.migrate import migrate_repo
 
     repo = _make_repo(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-test.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-test.md"
     spec_path.write_text(
         "# test\n\n"
         "## Implementation Plans\n\n"
         "| Plan | Repo | File | Status | Depends on |\n"
         "|------|------|------|--------|------------|\n"
-        "| Some plan | `derio-net/x` | `docs/superpowers/plans/x/` | Complete | — |\n"
+        f"| Some plan | `derio-net/x` | `{ARTIFACT_ROOT}/plans/x/` | Complete | — |\n"
     )
 
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
@@ -171,14 +174,14 @@ def test_migrate_rewrites_file_cells_md_to_folder(tmp_path):
 
     repo = _make_repo(tmp_path)
     _write_v1_plan(repo, slug="2026-05-10-cells-fixture")
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-test.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-test.md"
     spec_path.write_text(
         "# test\n\n"
         "## Implementation Plans\n\n"
         "| Plan | Repo | File | Status | Depends on |\n"
         "|------|------|------|--------|------------|\n"
         "| The plan | `derio-net/x` "
-        "| `docs/superpowers/plans/2026-05-10-cells-fixture.md` | Complete | — |\n"
+        f"| `{ARTIFACT_ROOT}/plans/2026-05-10-cells-fixture.md` | Complete | — |\n"
     )
 
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
@@ -194,13 +197,13 @@ def test_migrate_leaves_file_cells_when_folder_does_not_exist(tmp_path):
     from fr.migrate import migrate_repo
 
     repo = _make_repo(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-test.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-test.md"
     spec_path.write_text(
         "# test\n\n"
         "## Implementation Plans\n\n"
         "| Plan | Repo | File | Status | Depends on |\n"
         "|------|------|------|--------|------------|\n"
-        "| Cross-repo | `derio-net/y` | `docs/superpowers/plans/never-here.md` | Complete | — |\n"
+        f"| Cross-repo | `derio-net/y` | `{ARTIFACT_ROOT}/plans/never-here.md` | Complete | — |\n"
     )
 
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
@@ -214,10 +217,10 @@ def test_resolve_spec_file_same_repo_path(tmp_path):
     from fr.migrate import _resolve_spec_file
 
     repo = _make_repo(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-x.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-x.md"
     spec_path.write_text("# x\n")
 
-    assert _resolve_spec_file("docs/superpowers/specs/2026-05-10-x.md", repo) == spec_path
+    assert _resolve_spec_file(f"{ARTIFACT_ROOT}/specs/2026-05-10-x.md", repo) == spec_path
 
 
 def test_resolve_spec_file_none_when_no_spec_ref(tmp_path):
@@ -231,14 +234,14 @@ def test_resolve_spec_file_none_for_cross_repo_notation(tmp_path):
     from fr.migrate import _resolve_spec_file
 
     repo = _make_repo(tmp_path)
-    assert _resolve_spec_file("derio-net/other-repo:docs/superpowers/specs/x.md", repo) is None
+    assert _resolve_spec_file(f"derio-net/other-repo:{ARTIFACT_ROOT}/specs/x.md", repo) is None
 
 
 def test_ensure_spec_plan_row_creates_section_when_absent(tmp_path):
     from fr.migrate import _ensure_spec_plan_row
 
     repo = _make_repo(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-x.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-x.md"
     spec_path.write_text("# Title\n\nSome prose.\n")
 
     result = _ensure_spec_plan_row(
@@ -256,13 +259,13 @@ def test_ensure_spec_plan_row_noop_when_section_exists(tmp_path):
     from fr.migrate import _ensure_spec_plan_row
 
     repo = _make_repo(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-x.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-x.md"
     spec_path.write_text(
         "# test\n\n"
         "## Implementation Plans\n\n"
         "| Plan | Repo | File | Status | Depends on |\n"
         "|------|------|------|--------|------------|\n"
-        "| Some plan | `derio-net/x` | `docs/superpowers/plans/x/` | Complete | — |\n"
+        f"| Some plan | `derio-net/x` | `{ARTIFACT_ROOT}/plans/x/` | Complete | — |\n"
     )
     before = spec_path.read_text()
 
@@ -281,7 +284,7 @@ def test_migrate_creates_missing_spec_table(tmp_path):
 
     repo = _make_repo(tmp_path)
     _write_v1_plan(repo, slug="2026-05-10-tablefix")
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-test.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-test.md"
     spec_path.write_text("# test\n\nSome prose, no table yet.\n")
 
     outcomes = migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
@@ -299,14 +302,14 @@ def test_migrate_does_not_duplicate_row_when_spec_table_exists(tmp_path):
 
     repo = _make_repo(tmp_path)
     _write_v1_plan(repo, slug="2026-05-10-cells-fixture")
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-test.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-test.md"
     spec_path.write_text(
         "# test\n\n"
         "## Implementation Plans\n\n"
         "| Plan | Repo | File | Status | Depends on |\n"
         "|------|------|------|--------|------------|\n"
         "| The plan | `derio-net/x` "
-        "| `docs/superpowers/plans/2026-05-10-cells-fixture.md` | Complete | — |\n"
+        f"| `{ARTIFACT_ROOT}/plans/2026-05-10-cells-fixture.md` | Complete | — |\n"
     )
 
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
@@ -372,13 +375,13 @@ def test_migrate_preserves_freeform_track(tmp_path):
     from fr.migrate import migrate_repo
 
     repo = _make_repo(tmp_path)
-    p = repo / "docs" / "superpowers" / "plans" / "2026-05-10-base-rework-2.md"
+    p = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-base-rework-2.md"
     p.write_text(
         "# Base — Rework 2\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "**Parent plan:** "
-        "`docs/superpowers/archived-plans/2026-05-08-base.md` (merged + archived)\n\n"
+        f"`{ARTIFACT_ROOT}/archived-plans/2026-05-08-base.md` (merged + archived)\n\n"
         "---\n\n"
         "## Origin\n\n"
         "| # | Item | Source | Track |\n"
@@ -393,7 +396,7 @@ def test_migrate_preserves_freeform_track(tmp_path):
     )
 
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
-    new = repo / "docs" / "superpowers" / "plans" / "2026-05-10-base-rework-2"
+    new = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-base-rework-2"
     plan = parse(new)
     assert plan.meta.origin_items[0].track == "development (future-triggered)"
     assert plan.meta.origin_items[1].track == "decision → development"
@@ -409,15 +412,15 @@ def test_migrate_does_not_treat_rework_substring_as_rework(tmp_path):
 
     repo = _make_repo(tmp_path)
     # Slug contains "rework" but does NOT end with `-rework-N`
-    p = repo / "docs" / "superpowers" / "plans" / "2026-05-10-vk-plan-rework-feature.md"
+    p = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-vk-plan-rework-feature.md"
     p.write_text(
         "# A plan adding rework support\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         # Even if the markdown body mentions a parent_plan (illustrative
         # example for the docs), the migration should NOT pick it up
         # because the slug isn't a rework slug.
-        "**Parent plan:** `docs/superpowers/archived-plans/2026-04-08-foo.md`\n\n"
+        f"**Parent plan:** `{ARTIFACT_ROOT}/archived-plans/2026-04-08-foo.md`\n\n"
         "## Phase 1: Build [agentic]\n"
         "**Depends on:** —\n\n"
         "### Task 1: t\n\n"
@@ -425,7 +428,7 @@ def test_migrate_does_not_treat_rework_substring_as_rework(tmp_path):
     )
 
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
-    new = repo / "docs" / "superpowers" / "plans" / "2026-05-10-vk-plan-rework-feature"
+    new = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-vk-plan-rework-feature"
     plan = parse(new)
     assert plan.meta.parent_plan is None, (
         f"non-rework plan got parent_plan={plan.meta.parent_plan!r} — rework detection is too loose"
@@ -438,13 +441,13 @@ def test_migrate_rework_extracts_origin_table(tmp_path):
     from fr.migrate import migrate_repo
 
     repo = _make_repo(tmp_path)
-    p = repo / "docs" / "superpowers" / "plans" / "2026-05-10-base-rework-1.md"
+    p = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-base-rework-1.md"
     p.write_text(
         "# Base — Rework 1\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "**Parent plan:** "
-        "`docs/superpowers/archived-plans/2026-05-08-base.md` (merged + archived)\n\n"
+        f"`{ARTIFACT_ROOT}/archived-plans/2026-05-08-base.md` (merged + archived)\n\n"
         "---\n\n"
         "## Origin\n\n"
         "| # | Item | Source | Track |\n"
@@ -459,7 +462,7 @@ def test_migrate_rework_extracts_origin_table(tmp_path):
     )
 
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
-    new = repo / "docs" / "superpowers" / "plans" / "2026-05-10-base-rework-1"
+    new = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-base-rework-1"
     plan = parse(new)
     assert plan.meta.parent_plan is not None
     assert "2026-05-08-base" in plan.meta.parent_plan
@@ -474,7 +477,7 @@ def test_migrate_skips_already_migrated(tmp_path):
     repo = _make_repo(tmp_path)
     _write_v1_plan(repo, slug="2026-05-10-already")
     # Pre-create the v2 folder to simulate prior migration
-    (repo / "docs" / "superpowers" / "plans" / "2026-05-10-already").mkdir()
+    (repo / ARTIFACT_ROOT / "plans" / "2026-05-10-already").mkdir()
 
     outcomes = migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
     assert outcomes[0].reason.startswith("skipped (folder already exists)")
@@ -485,10 +488,10 @@ def test_migrate_rejects_per_phase_target_repo_conflict(tmp_path):
     from fr.migrate import MigrationError, migrate_repo
 
     repo = _make_repo(tmp_path)
-    p = repo / "docs" / "superpowers" / "plans" / "2026-05-10-multi-target.md"
+    p = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-multi-target.md"
     p.write_text(
         "# Multi target\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "## Phase 1: First [agentic]\n"
         "**Target repo:** derio-net/repo-a\n"
@@ -520,7 +523,7 @@ def test_migrate_cli_default_is_dry_run(tmp_path, monkeypatch):
     assert "(dry-run; pass --yes to apply)" in result.output
     # Original .md still in place
     assert md.exists()
-    assert not (repo / "docs" / "superpowers" / "plans" / "2026-05-10-cli-default").exists()
+    assert not (repo / ARTIFACT_ROOT / "plans" / "2026-05-10-cli-default").exists()
 
 
 def test_migrate_flat_plan_emits_single_phase_yaml(tmp_path):
@@ -534,10 +537,10 @@ def test_migrate_flat_plan_emits_single_phase_yaml(tmp_path):
     from fr.migrate import migrate_repo
 
     repo = _make_repo(tmp_path)
-    p = repo / "docs" / "superpowers" / "plans" / "2026-05-10-flat-plan.md"
+    p = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-flat-plan.md"
     p.write_text(
         "# Flat Plan\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "### Task 1: Bootstrap\n\n"
         "- [x] **Step 1: Do the thing** Some details.\n"
@@ -547,7 +550,7 @@ def test_migrate_flat_plan_emits_single_phase_yaml(tmp_path):
     )
 
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
-    new = repo / "docs" / "superpowers" / "plans" / "2026-05-10-flat-plan"
+    new = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-flat-plan"
     assert (new / "01.yaml").exists(), "flat plan must produce 01.yaml"
 
     plan = parse(new)
@@ -587,10 +590,10 @@ def test_migrate_step_bold_paragraph_format(tmp_path):
     from fr.migrate import migrate_repo
 
     repo = _make_repo(tmp_path)
-    p = repo / "docs" / "superpowers" / "plans" / "2026-05-10-bold-paragraph.md"
+    p = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-bold-paragraph.md"
     p.write_text(
         "# Bold Paragraph\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "### Task 1: Bootstrap\n\n"
         "**Step 1: Do the first thing**\n\n"
@@ -599,7 +602,7 @@ def test_migrate_step_bold_paragraph_format(tmp_path):
         "More body.\n"
     )
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
-    plan = parse(repo / "docs" / "superpowers" / "plans" / "2026-05-10-bold-paragraph")
+    plan = parse(repo / ARTIFACT_ROOT / "plans" / "2026-05-10-bold-paragraph")
     task = plan.phases[0].tasks[0]
     assert len(task.steps) == 2
     assert task.steps[0].text.startswith("Do the first thing")
@@ -617,16 +620,16 @@ def test_migrate_step_bold_prefix_format(tmp_path):
     from fr.migrate import migrate_repo
 
     repo = _make_repo(tmp_path)
-    p = repo / "docs" / "superpowers" / "plans" / "2026-05-10-bold-prefix.md"
+    p = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-bold-prefix.md"
     p.write_text(
         "# Bold Prefix\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "### Task 1: Enter goal\n\n"
         "- [x] **Step 1:** Create goal verbatim from spec — `level: company`, `status: active`.\n"
     )
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
-    plan = parse(repo / "docs" / "superpowers" / "plans" / "2026-05-10-bold-prefix")
+    plan = parse(repo / ARTIFACT_ROOT / "plans" / "2026-05-10-bold-prefix")
     task = plan.phases[0].tasks[0]
     assert len(task.steps) == 1
     assert "Create goal verbatim from spec" in task.steps[0].text
@@ -646,10 +649,10 @@ def test_migrate_phase_with_step_subsections_fallback(tmp_path):
     from fr.migrate import migrate_repo
 
     repo = _make_repo(tmp_path)
-    p = repo / "docs" / "superpowers" / "plans" / "2026-05-10-step-subsections.md"
+    p = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-step-subsections.md"
     p.write_text(
         "# Step Subsections\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "## Phase 1: Bootstrap [agentic]\n"
         "**Depends on:** —\n\n"
@@ -660,7 +663,7 @@ def test_migrate_phase_with_step_subsections_fallback(tmp_path):
         "- [x] **Add .gitignore**\n"
     )
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
-    plan = parse(repo / "docs" / "superpowers" / "plans" / "2026-05-10-step-subsections")
+    plan = parse(repo / ARTIFACT_ROOT / "plans" / "2026-05-10-step-subsections")
     phase = plan.phases[0]
     assert len(phase.tasks) == 2, "fallback should synthesize a task per ### Step"
     assert "Create repo" in phase.tasks[0].title
@@ -678,17 +681,17 @@ def test_migrate_task_with_no_parseable_steps_fallback(tmp_path):
     from fr.migrate import migrate_repo
 
     repo = _make_repo(tmp_path)
-    p = repo / "docs" / "superpowers" / "plans" / "2026-05-10-task-body-fallback.md"
+    p = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-task-body-fallback.md"
     p.write_text(
         "# Task Body Fallback\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "### Task 1: Research candidates\n\n"
         "Evaluated: ElevenLabs, XTTS, Bark. Tested with sample content.\n"
         "Documented in `docs/decisions/tts-evaluation.md`.\n"
     )
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
-    plan = parse(repo / "docs" / "superpowers" / "plans" / "2026-05-10-task-body-fallback")
+    plan = parse(repo / ARTIFACT_ROOT / "plans" / "2026-05-10-task-body-fallback")
     task = plan.phases[0].tasks[0]
     assert len(task.steps) == 1, "task with no parseable steps must get one synthetic step"
     assert "Evaluated: ElevenLabs" in task.steps[0].text
@@ -705,8 +708,8 @@ def test_migrate_force_re_migrates_existing_folder(tmp_path):
     # First migration succeeds normally.
     out1 = migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
     assert out1[0].reason == "migrated"
-    folder = repo / "docs" / "superpowers" / "plans" / "2026-05-10-force-target"
-    archive = repo / "docs" / "superpowers" / "plans" / "2026-05-10-force-target.md.v1-archive"
+    folder = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-force-target"
+    archive = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-force-target.md.v1-archive"
     assert folder.is_dir()
     assert archive.exists()
 
@@ -739,10 +742,10 @@ def test_migrate_task_body_fallback_with_phase_tag_suffix(tmp_path):
     from fr.migrate import migrate_repo
 
     repo = _make_repo(tmp_path)
-    p = repo / "docs" / "superpowers" / "plans" / "2026-05-10-tagged-task.md"
+    p = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-tagged-task.md"
     p.write_text(
         "# Tagged Task\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "## Phase 1: Stage [agentic]\n"
         "**Depends on:** —\n\n"
@@ -750,7 +753,7 @@ def test_migrate_task_body_fallback_with_phase_tag_suffix(tmp_path):
         "Plain prose body, no recognised step markers.\n"
     )
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
-    plan = parse(repo / "docs" / "superpowers" / "plans" / "2026-05-10-tagged-task")
+    plan = parse(repo / ARTIFACT_ROOT / "plans" / "2026-05-10-tagged-task")
     task = plan.phases[0].tasks[0]
     assert task.title == "Bootstrap"
     # Fallback must find the body even though md_text has `[agentic]` suffix
@@ -769,10 +772,10 @@ def test_migrate_fallback_ignores_fenced_code_block_examples(tmp_path):
     from fr.migrate import migrate_repo
 
     repo = _make_repo(tmp_path)
-    p = repo / "docs" / "superpowers" / "plans" / "2026-05-10-fenced-examples.md"
+    p = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-fenced-examples.md"
     p.write_text(
         "# Fenced Examples\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "## Phase 1: Documentation [agentic]\n"
         "**Depends on:** —\n\n"
@@ -785,7 +788,7 @@ def test_migrate_fallback_ignores_fenced_code_block_examples(tmp_path):
         "End of section.\n"
     )
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
-    plan = parse(repo / "docs" / "superpowers" / "plans" / "2026-05-10-fenced-examples")
+    plan = parse(repo / ARTIFACT_ROOT / "plans" / "2026-05-10-fenced-examples")
     phase = plan.phases[0]
     # Only ONE synthetic task — the fenced examples must not register.
     assert len(phase.tasks) == 1, (
@@ -804,8 +807,8 @@ def test_migrate_force_dry_run_does_not_destroy(tmp_path):
     _write_v1_plan(repo, slug="2026-05-10-force-dryrun")
     migrate_repo(repo, dry_run=False, target_repo="derio-net/test")  # initial migration
 
-    folder = repo / "docs" / "superpowers" / "plans" / "2026-05-10-force-dryrun"
-    archive = repo / "docs" / "superpowers" / "plans" / "2026-05-10-force-dryrun.md.v1-archive"
+    folder = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-force-dryrun"
+    archive = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-force-dryrun.md.v1-archive"
     yaml_before = (folder / "01.yaml").read_text()
 
     outcomes = migrate_repo(repo, dry_run=True, force=True, target_repo="derio-net/test")
@@ -821,7 +824,7 @@ def test_migrate_force_dry_run_does_not_destroy(tmp_path):
 
 
 def _plans(repo: Path) -> Path:
-    return repo / "docs" / "superpowers" / "plans"
+    return repo / ARTIFACT_ROOT / "plans"
 
 
 def test_migrate_fails_loud_without_target_repo(tmp_path):
@@ -860,7 +863,7 @@ def test_migrate_phase_zero_v1_plan_fails_loud(tmp_path):
     p = _plans(repo) / "2026-05-10-zero-phase.md"
     p.write_text(
         "# Zero Phase\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "## Phase 0: Bootstrap [agentic]\n"
         "**Depends on:** —\n\n"
@@ -884,7 +887,7 @@ def test_migrate_recovers_prose_depends_on(tmp_path):
     p = _plans(repo) / "2026-05-10-prose-deps.md"
     p.write_text(
         "# Prose Deps\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "## Phase 1: Bootstrap [agentic]\n"
         "**Depends on:** —\n\n"
@@ -912,7 +915,7 @@ def test_migrate_recovers_multi_phase_prose_depends_on(tmp_path):
     p = _plans(repo) / "2026-05-10-multi-prose-deps.md"
     p.write_text(
         "# Multi Prose Deps\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "## Phase 1: A [agentic]\n**Depends on:** —\n\n### Task 1: t\n\n- [x] **Step 1: a** d.\n\n"
         "## Phase 3: B [agentic]\n**Depends on:** —\n\n### Task 1: t\n\n- [x] **Step 1: b** d.\n\n"
@@ -936,7 +939,7 @@ def test_migrate_prose_depends_on_ignores_unrelated_digits(tmp_path):
     p = _plans(repo) / "2026-05-10-noisy-deps.md"
     p.write_text(
         "# Noisy Deps\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "## Phase 1: A [agentic]\n**Depends on:** —\n\n### Task 1: t\n\n- [x] **Step 1: a** d.\n\n"
         "## Phase 2: B [agentic]\n\n### Task 1: t\n\n- [x] **Step 1: b** d.\n\n"
@@ -959,7 +962,7 @@ def test_migrate_preserves_task_intro_with_manual_operation_block(tmp_path):
     p = _plans(repo) / "2026-05-10-manual-op.md"
     p.write_text(
         "# Manual Op\n\n"
-        "**Spec:** `docs/superpowers/specs/2026-05-10-test.md`\n"
+        f"**Spec:** `{ARTIFACT_ROOT}/specs/2026-05-10-test.md`\n"
         "**Status:** Complete\n\n"
         "## Phase 1: Bootstrap [agentic]\n"
         "**Depends on:** —\n\n"
@@ -1001,12 +1004,12 @@ def _legacy_layout_repo(tmp_path: Path) -> Path:
     implemented, one still active)."""
     import shutil as _shutil
 
-    sp = tmp_path / "docs" / "superpowers"
+    sp = tmp_path / ARTIFACT_ROOT
     (sp / "plans").mkdir(parents=True)
     (sp / "archived-plans").mkdir()
     (sp / "specs").mkdir()
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     # A completed v2 plan archived under the legacy dir.
     _shutil.copytree(fixture, sp / "archived-plans" / "2026-05-01-done-plan")
     # A v1 flat archive rides along untouched.
@@ -1017,12 +1020,12 @@ def _legacy_layout_repo(tmp_path: Path) -> Path:
     (sp / "specs" / "2026-05-01-done-design.md").write_text(
         "# Done design\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n|---|---|---|---|\n"
-        "| done | derio-net/test | `docs/superpowers/plans/2026-05-01-done-plan` | — |\n"
+        f"| done | derio-net/test | `{ARTIFACT_ROOT}/plans/2026-05-01-done-plan` | — |\n"
     )
     (sp / "specs" / "2026-06-01-active-design.md").write_text(
         "# Active design\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n|---|---|---|---|\n"
-        "| active | derio-net/test | `docs/superpowers/plans/2026-06-01-active-plan` | — |\n"
+        f"| active | derio-net/test | `{ARTIFACT_ROOT}/plans/2026-06-01-active-plan` | — |\n"
     )
 
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
@@ -1043,7 +1046,7 @@ def test_migrate_dirs_dry_run_plans_moves_without_touching_fs(tmp_path, monkeypa
     assert result.exit_code == 0, result.output
     assert "archived-plans" in result.output and "implemented/plans" in result.output
     assert "dry-run" in result.output
-    sp = repo / "docs" / "superpowers"
+    sp = repo / ARTIFACT_ROOT
     assert (sp / "archived-plans").is_dir(), "dry-run must not move anything"
     assert not (sp / "implemented").exists()
 
@@ -1054,7 +1057,7 @@ def test_migrate_dirs_yes_moves_layout_and_implemented_specs(tmp_path, monkeypat
     runner = CliRunner()
     result = runner.invoke(app, ["migrate", "dirs", "--yes"])
     assert result.exit_code == 0, result.output
-    sp = repo / "docs" / "superpowers"
+    sp = repo / ARTIFACT_ROOT
     assert not (sp / "archived-plans").exists()
     assert (sp / "implemented" / "plans" / "2026-05-01-done-plan").is_dir()
     assert (sp / "implemented" / "plans" / "2026-04-01-old-flat.md").is_file()
@@ -1082,7 +1085,7 @@ def test_migrate_dirs_moves_archived_specs_entries(tmp_path, monkeypatch):
     """Legacy archived-specs/ entries ride along into implemented/specs/
     (review finding, 2026-06-06)."""
     repo = _legacy_layout_repo(tmp_path)
-    legacy_specs = repo / "docs" / "superpowers" / "archived-specs"
+    legacy_specs = repo / ARTIFACT_ROOT / "archived-specs"
     legacy_specs.mkdir()
     (legacy_specs / "2026-04-01-old-design.md").write_text("# old design\n")
     (legacy_specs / "plan-config.yaml").write_text("x: 1\n")
@@ -1095,7 +1098,7 @@ def test_migrate_dirs_moves_archived_specs_entries(tmp_path, monkeypatch):
     monkeypatch.chdir(repo)
     result = CliRunner().invoke(app, ["migrate", "dirs", "--yes"])
     assert result.exit_code == 0, result.output
-    sp = repo / "docs" / "superpowers"
+    sp = repo / ARTIFACT_ROOT
     assert (sp / "implemented" / "specs" / "2026-04-01-old-design.md").is_file()
     assert (sp / "implemented" / "specs" / "plan-config.yaml").is_file()
     assert not (sp / "archived-specs").exists()
@@ -1110,20 +1113,20 @@ def test_archive_path_variants_legacy_form_cell():
     from fr.migrate import _archive_path_variants
 
     active, implemented, legacy = _archive_path_variants(
-        "docs/superpowers/archived-plans/2026-05-10-x/"
+        f"{ARTIFACT_ROOT}/archived-plans/2026-05-10-x/"
     )
-    assert active == "docs/superpowers/plans/2026-05-10-x"
-    assert implemented == "docs/superpowers/implemented/plans/2026-05-10-x"
-    assert legacy == "docs/superpowers/archived-plans/2026-05-10-x"
+    assert active == f"{ARTIFACT_ROOT}/plans/2026-05-10-x"
+    assert implemented == f"{ARTIFACT_ROOT}/implemented/plans/2026-05-10-x"
+    assert legacy == f"{ARTIFACT_ROOT}/archived-plans/2026-05-10-x"
 
 
 def test_archive_path_variants_bare_slug_cell():
     from fr.migrate import _archive_path_variants
 
     active, implemented, legacy = _archive_path_variants("2026-05-10-x")
-    assert active == "docs/superpowers/plans/2026-05-10-x"
-    assert implemented == "docs/superpowers/implemented/plans/2026-05-10-x"
-    assert legacy == "docs/superpowers/archived-plans/2026-05-10-x"
+    assert active == f"{ARTIFACT_ROOT}/plans/2026-05-10-x"
+    assert implemented == f"{ARTIFACT_ROOT}/implemented/plans/2026-05-10-x"
+    assert legacy == f"{ARTIFACT_ROOT}/archived-plans/2026-05-10-x"
 
 
 def test_archive_path_variants_placeholder():
@@ -1140,7 +1143,7 @@ def test_spec_fully_implemented_cross_repo_slug_row(tmp_path):
 
     from tests.unit.fakes import FakeGhClient
 
-    spec = tmp_path / "docs" / "superpowers" / "specs" / "2026-05-10-fixture.md"
+    spec = tmp_path / ARTIFACT_ROOT / "specs" / "2026-05-10-fixture.md"
     spec.parent.mkdir(parents=True)
     spec.write_text(
         "# Fixture\n\n## Implementation Plans\n\n"
@@ -1149,7 +1152,7 @@ def test_spec_fully_implemented_cross_repo_slug_row(tmp_path):
         "| Remote plan | `derio-net/other` | `2026-05-10-x` | — |\n"
     )
     gh = FakeGhClient()
-    gh.remote_files = {("derio-net/other", "docs/superpowers/implemented/plans/2026-05-10-x")}
+    gh.remote_files = {("derio-net/other", f"{ARTIFACT_ROOT}/implemented/plans/2026-05-10-x")}
     implemented, note = _spec_fully_implemented(spec, tmp_path, gh)
     assert implemented, note
 
@@ -1165,7 +1168,7 @@ def test_spec_fully_implemented_degrades_on_a_propagating_glab_error(tmp_path):
 
     from tests.unit.fakes import FakeGhClient
 
-    spec = tmp_path / "docs" / "superpowers" / "specs" / "2026-05-10-fixture.md"
+    spec = tmp_path / ARTIFACT_ROOT / "specs" / "2026-05-10-fixture.md"
     spec.parent.mkdir(parents=True)
     spec.write_text(
         "# Fixture\n\n## Implementation Plans\n\n"
@@ -1195,7 +1198,7 @@ def test_spec_fully_implemented_names_a_tea_login_page(tmp_path):
 
     from tests.unit.fakes import FakeGhClient
 
-    spec = tmp_path / "docs" / "superpowers" / "specs" / "2026-05-10-fixture.md"
+    spec = tmp_path / ARTIFACT_ROOT / "specs" / "2026-05-10-fixture.md"
     spec.parent.mkdir(parents=True)
     spec.write_text(
         "# Fixture\n\n## Implementation Plans\n\n"
@@ -1226,7 +1229,7 @@ def test_migrate_dirs_repairs_stale_refs_in_passing(tmp_path, monkeypatch):
     from fr.cli import app
     from typer.testing import CliRunner
 
-    sp = tmp_path / "docs" / "superpowers"
+    sp = tmp_path / ARTIFACT_ROOT
     (sp / "plans").mkdir(parents=True)
     (sp / "specs").mkdir()
     legacy_plan = sp / "archived-plans" / "2026-05-10-old"
@@ -1240,7 +1243,7 @@ def test_migrate_dirs_repairs_stale_refs_in_passing(tmp_path, monkeypatch):
         "# S\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
         "|---|---|---|---|\n"
-        "| Old | `derio-net/test` | `docs/superpowers/archived-plans/2026-05-10-old/` | — |\n"
+        f"| Old | `derio-net/test` | `{ARTIFACT_ROOT}/archived-plans/2026-05-10-old/` | — |\n"
     )
     for cmd in (
         ["git", "init", "-q"],
@@ -1262,7 +1265,7 @@ def test_migrate_dirs_repairs_stale_refs_in_passing(tmp_path, monkeypatch):
 # --- plan-config dead-key stripping during migration (2026-06-16 cleanup) ----
 
 _DEAD_PLAN_CONFIG = (
-    'plan:\n  filename: "YYYY-MM-DD-{name}.md"\n  save_to: docs/superpowers/plans/\n\n'
+    f'plan:\n  filename: "YYYY-MM-DD-{{name}}.md"\n  save_to: {ARTIFACT_ROOT}/plans/\n\n'
     "dispatch:\n  target: github-issues\n  owner: derio-net\n\n"
     "header:\n  required:\n    - Status\n"
 )
@@ -1273,7 +1276,8 @@ def test_migrate_apply_strips_plan_config_dead_keys(tmp_path):
 
     repo = _make_repo(tmp_path)
     _write_v1_plan(repo, slug="2026-05-10-x")
-    cfg = repo / "docs" / "superpowers" / "plan-config.yaml"
+    cfg = repo / OLD_ARTIFACT_ROOT / "plan-config.yaml"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
     cfg.write_text(_DEAD_PLAN_CONFIG)
 
     outcomes = migrate_repo(repo, dry_run=False, target_repo="derio-net/test")
@@ -1289,7 +1293,8 @@ def test_migrate_dry_run_reports_plan_config_without_writing(tmp_path):
 
     repo = _make_repo(tmp_path)
     _write_v1_plan(repo, slug="2026-05-10-x")
-    cfg = repo / "docs" / "superpowers" / "plan-config.yaml"
+    cfg = repo / OLD_ARTIFACT_ROOT / "plan-config.yaml"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
     cfg.write_text(_DEAD_PLAN_CONFIG)
 
     outcomes = migrate_repo(repo, dry_run=True, target_repo="derio-net/test")
@@ -1321,7 +1326,7 @@ def test_is_pending_placeholder():
         "-",
         "",
         "2026-05-10-x",
-        "docs/superpowers/plans/2026-05-10-x/",
+        f"{ARTIFACT_ROOT}/plans/2026-05-10-x/",
         "pendingish",  # word boundary: must NOT match
         "depending",
         # A real plan slug beginning with the token is NOT a placeholder: the
@@ -1336,7 +1341,7 @@ def test_is_pending_placeholder():
 
 def _sliced_spec(tmp_path, *, pending_repo="derio-net/other"):
     """A spec whose rows are one archived plan + one pending slice."""
-    sp = tmp_path / "docs" / "superpowers"
+    sp = tmp_path / ARTIFACT_ROOT
     (sp / "specs").mkdir(parents=True)
     (sp / "implemented" / "plans" / "2026-07-01-a").mkdir(parents=True)
     (sp / "implemented" / "plans" / "2026-07-01-a" / "_meta.yaml").write_text(
@@ -1347,7 +1352,7 @@ def _sliced_spec(tmp_path, *, pending_repo="derio-net/other"):
         "# Sliced\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n|---|---|---|---|\n"
         "| Slice A | `derio-net/super-fr` | "
-        "`docs/superpowers/implemented/plans/2026-07-01-a/` | — |\n"
+        f"`{ARTIFACT_ROOT}/implemented/plans/2026-07-01-a/` | — |\n"
         f"| Slice B | `{pending_repo}` | `pending` | — |\n"
     )
     return spec
@@ -1389,7 +1394,7 @@ def test_spec_fully_implemented_no_pending_row_still_sweeps(tmp_path):
     qualifies — this change is a pure superset."""
     from fr.migrate import _spec_fully_implemented
 
-    sp = tmp_path / "docs" / "superpowers"
+    sp = tmp_path / ARTIFACT_ROOT
     (sp / "specs").mkdir(parents=True)
     (sp / "implemented" / "plans" / "2026-07-01-a").mkdir(parents=True)
     (sp / "implemented" / "plans" / "2026-07-01-a" / "_meta.yaml").write_text(
@@ -1400,7 +1405,7 @@ def test_spec_fully_implemented_no_pending_row_still_sweeps(tmp_path):
         "# Done\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n|---|---|---|---|\n"
         "| Slice A | `derio-net/super-fr` | "
-        "`docs/superpowers/implemented/plans/2026-07-01-a/` | — |\n"
+        f"`{ARTIFACT_ROOT}/implemented/plans/2026-07-01-a/` | — |\n"
     )
     assert _spec_fully_implemented(spec, tmp_path, None) == (True, None)
 
@@ -1417,7 +1422,7 @@ def test_spec_archive_sweep_holds_pending_spec(tmp_path):
     assert all("2026-07-01-sliced.md" not in str(m.src) for m in result.moves)
     assert any("pending" in n.lower() and "2026-07-01-sliced" in n for n in result.notes)
     # still on disk under specs/
-    assert (tmp_path / "docs" / "superpowers" / "specs" / "2026-07-01-sliced.md").is_file()
+    assert (tmp_path / ARTIFACT_ROOT / "specs" / "2026-07-01-sliced.md").is_file()
 
 
 def test_migrate_dirs_holds_pending_spec(tmp_path, monkeypatch):
@@ -1437,7 +1442,7 @@ def test_migrate_dirs_holds_pending_spec(tmp_path, monkeypatch):
     from typer.testing import CliRunner
 
     _sliced_spec(tmp_path)  # archived row + pending Slice B
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir(parents=True, exist_ok=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir(parents=True, exist_ok=True)
     for cmd in (
         ["git", "init", "-q"],
         ["git", "add", "-A"],
@@ -1448,7 +1453,7 @@ def test_migrate_dirs_holds_pending_spec(tmp_path, monkeypatch):
     monkeypatch.setenv("FR_REPO_ROOT", str(tmp_path))
     result = CliRunner().invoke(app, ["migrate", "dirs", "--yes"])
     assert result.exit_code == 0, result.output
-    sp = tmp_path / "docs" / "superpowers"
+    sp = tmp_path / ARTIFACT_ROOT
     assert (sp / "specs" / "2026-07-01-sliced.md").is_file()
     assert not (sp / "implemented" / "specs" / "2026-07-01-sliced.md").exists()
 
@@ -1460,7 +1465,7 @@ def test_migrate_archive_move_is_staged_in_git_repo(tmp_path):
 
     repo = _make_repo(tmp_path)
     _write_v1_plan(repo, slug="2026-05-10-archive-staging")
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-test.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-test.md"
     spec_path.write_text("# test\n")
     for cmd in (
         ["git", "init", "-q"],
@@ -1488,7 +1493,7 @@ def test_migrate_stages_new_plan_files_in_git_repo(tmp_path):
 
     repo = _make_repo(tmp_path)
     _write_v1_plan(repo, slug="2026-05-10-stage-plan-files")
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-test.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-test.md"
     spec_path.write_text("# test\n\nSome prose, no table yet.\n")
     for cmd in (
         ["git", "init", "-q"],

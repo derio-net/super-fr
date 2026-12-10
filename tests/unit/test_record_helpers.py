@@ -6,6 +6,7 @@ import ast
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 from tests.unit.record_helpers import write_record
 
@@ -34,14 +35,14 @@ MODULES = [
 
 def test_write_record_writes_the_exact_bytes_at_the_default_stem(tmp_path: Path) -> None:
     path = write_record(tmp_path, "x: 1\n")
-    expected = tmp_path / "docs/superpowers/runs/r1.records/implement-phase__phase-1.yaml"
+    expected = tmp_path / f"{ARTIFACT_ROOT}/runs/r1.records/implement-phase__phase-1.yaml"
     assert path == expected
     assert path.read_bytes() == b"x: 1\n"
 
 
 def test_a_stem_changes_the_file_name(tmp_path: Path) -> None:
     path = write_record(tmp_path, "x: 1\n", stem="deliver")
-    assert path == tmp_path / "docs/superpowers/runs/r1.records/deliver.yaml"
+    assert path == tmp_path / f"{ARTIFACT_ROOT}/runs/r1.records/deliver.yaml"
 
 
 def _places_a_record(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:

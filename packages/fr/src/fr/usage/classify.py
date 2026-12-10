@@ -164,7 +164,7 @@ def _unwrap(command: str) -> str:
 
     A stripped `VAR=value` is not thrown away: its value is substituted for
     `$VAR` / `${VAR}` in the rest, because the value is often the only place
-    the path lives (`F=docs/superpowers/plans/x && cat $F`)."""
+    the path lives (`F=docs/fr/plans/x && cat $F`)."""
     c = command.strip()
     c = re.sub(r"^(cd\s+\S+\s*&&\s*)+", "", c)
     wrapped = re.search(r"fr isolation exec(?:\s+--?[\w-]+(?:\s+[^-\s]\S*)?)*\s+--\s+(.*)", c, re.S)

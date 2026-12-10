@@ -1109,3 +1109,38 @@ def test_r7_an_owed_gates_steps_are_left_open_and_its_rows_linked_not_held(
     ledger = yaml.safe_load(git(quiet.root, "show", f"origin/fr:ledger/feat__a/{frag_rel}"))
     (link,) = ledger["amendments"]
     assert link["row"] == ROW and TRACKER in link.get("issues", []), link
+
+
+def test_a_frozen_cursor_naming_the_plan_below_the_old_root_is_read(quiet: Product) -> None:
+    """Review p2-r8: a cursor only the frozen readers parse keeps its old-root `emitted`
+    bytes; the close-out maps them as `fr archive` does (`archive._emitted`), so the plan is
+    the feature's and its spec's Test Plan is checked, never a hold over the path."""
+    from fr.artifacts.paths import to_old_root
+    from fr.closeout import close_out
+    from fr.run.model import RunStateError, parse_run_state
+
+    quiet.feature("a")
+    froot = quiet.feature_root("a")
+    write_spec_side(froot, "a", outcomes=(1,), finding=False)
+    _plan_run(froot, meta_spec=f"{KIND_DIRS['spec']}/{_spec_name('a')}")
+    cursor = froot / KIND_DIRS["run"] / "ra.yaml"
+    live = f"{KIND_DIRS['plan']}/{_slug('a')}"
+    old = to_old_root(live)
+    assert old is not None
+    main_session = (
+        "  deliver:\n    state: done\n    main_session: {input_tokens: 1, "
+        "cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 1, "
+        "turns: 1, sessions: 1}\n"
+    )
+    text = cursor.read_text().replace(live, old).replace("  deliver: {state: done}\n", main_session)
+    cursor.write_text("schema_version: 6\n" + text)
+    with pytest.raises(RunStateError):
+        parse_run_state(cursor.read_text())
+    quiet.fr_commit("a", "chore(fr): seed a")
+    quiet.merge("a")
+    git(quiet.root, "fetch", "-q", "origin")
+
+    out = close_out(quiet.root, feature="feat__a", forge=FakeForge())
+
+    assert not any("which is not a plan" in h.reason for h in out.holds), out.holds
+    assert any("step 2" in h.reason for h in out.holds), out.holds

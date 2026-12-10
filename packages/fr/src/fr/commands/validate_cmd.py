@@ -35,8 +35,10 @@ def artifacts_cmd(
     `--allow-migratable` accepts an artifact that is stale but that a registered migration
     moves, and lists it as `stale, migratable`. It still fails one whose migration refuses
     it, one that no migration reaches, and one newer than this fr. The migrations are tried
-    on a scratch copy; the checkout is never written. A branch's CI uses it on pull requests
-    and on the merge queue's pushes, never on the default branch.
+    on a scratch copy; the checkout is never written. The default is strict everywhere, CI
+    included. A repo whose release migrates no artifact (this repo's, spec
+    2026-12-09-quiet-cutover R27) passes it explicitly in its CI on every event, the default
+    branch included: a pull request merged past a version bump leaves stale files there.
 
     Exit 0 when everything is valid, 1 when any artifact is not, 2 for an
     unknown `--kind`. Read-only: nothing here writes.
@@ -93,7 +95,7 @@ def plans_cmd(ctx: typer.Context) -> None:
     The same script the super-fr plugin ships as `scripts/validate-plans.sh`,
     carried inside the fr package so a repo's committed wrapper can reach it on
     any harness — not only where the Claude Code marketplace put a copy (gh#826).
-    No FILE validates every plan under docs/superpowers/. Exits with the
+    No FILE validates every plan under docs/fr/. Exits with the
     validator's own code: 0 valid, 1 with the problems on stderr.
     """
     import importlib.resources

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 FRAGMENTS_REL = "docs/acceptance/features"
 
@@ -168,7 +169,7 @@ ROW_TMPL = """\
 
 def row(
     id: str = "r1",
-    origin: str = '"own:docs/superpowers/specs/s.md"',
+    origin: str = f'"own:{ARTIFACT_ROOT}/specs/s.md"',
     unit: str = '"own:tests/test_a.py"',
     status: str = "ci",
 ) -> str:
@@ -190,10 +191,10 @@ def make_repo(
     a repo with no CI config refuses that status)."""
     root = tmp_path / name
     (root / "docs" / "acceptance").mkdir(parents=True)
-    (root / "docs" / "superpowers" / "specs").mkdir(parents=True)
-    (root / "docs" / "superpowers" / "implemented" / "specs").mkdir(parents=True)
+    (root / ARTIFACT_ROOT / "specs").mkdir(parents=True)
+    (root / ARTIFACT_ROOT / "implemented" / "specs").mkdir(parents=True)
     (root / "tests").mkdir()
-    (root / "docs" / "superpowers" / "specs" / "s.md").write_text("# s\n\n## Test Plan\n\n1. x\n")
+    (root / ARTIFACT_ROOT / "specs" / "s.md").write_text("# s\n\n## Test Plan\n\n1. x\n")
     (root / "tests" / "test_a.py").write_text("def test_a(): pass\n")
     write_matrix_fragments(root, header + matrix_rows)
     if git:

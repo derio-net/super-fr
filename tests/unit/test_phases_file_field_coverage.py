@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.types import PhaseHeader
 from typer.testing import CliRunner
@@ -34,13 +35,13 @@ runner = CliRunner()
 
 def _repo(tmp_path: Path) -> Path:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    (tmp_path / "docs" / "superpowers" / "specs").mkdir(parents=True)
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir()
+    (tmp_path / ARTIFACT_ROOT / "specs").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir()
     return tmp_path
 
 
 def _spec(repo: Path) -> Path:
-    p = repo / "docs" / "superpowers" / "specs" / "2026-07-04-toy.md"
+    p = repo / ARTIFACT_ROOT / "specs" / "2026-07-04-toy.md"
     p.write_text(
         "# Toy\n\n## Implementation Plans\n\n| Plan | Repo | File | Depends on |\n|--|--|--|--|\n"
     )
@@ -58,7 +59,7 @@ def _create_via_cli(repo: Path, phases_file: Path) -> Any:
             "--target-repo",
             "derio-net/own",
             "--spec",
-            "docs/superpowers/specs/2026-07-04-toy.md",
+            f"{ARTIFACT_ROOT}/specs/2026-07-04-toy.md",
             "--phases-file",
             str(phases_file),
         ],
@@ -144,7 +145,7 @@ def test_every_optional_phase_header_field_survives_phases_file(
     result = _create_via_cli(repo, phases_file)
     assert result.exit_code == 0, result.output
 
-    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-07-04-toy"
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-07-04-toy"
     loaded_header = yaml.safe_load((plan_dir / "02.yaml").read_text())["phase"]
     bare_header = yaml.safe_load((plan_dir / "01.yaml").read_text())["phase"]
 
@@ -181,7 +182,7 @@ def test_tier_survives_phases_file(tmp_path: Path, monkeypatch: Any) -> None:
     assert result.exit_code == 0, result.output
 
     doc = yaml.safe_load(
-        (repo / "docs" / "superpowers" / "plans" / "2026-07-04-toy" / "01.yaml").read_text()
+        (repo / ARTIFACT_ROOT / "plans" / "2026-07-04-toy" / "01.yaml").read_text()
     )
     assert doc["phase"]["tier"] == "hard"
 
@@ -210,4 +211,4 @@ def test_an_invalid_tier_is_refused_without_stranding_the_folder(
     assert result.exit_code != 0
     assert "hrad" in result.output
     assert "mechanical" in result.output and "standard" in result.output and "hard" in result.output
-    assert not (repo / "docs" / "superpowers" / "plans" / "2026-07-04-toy").exists()
+    assert not (repo / ARTIFACT_ROOT / "plans" / "2026-07-04-toy").exists()

@@ -4,7 +4,7 @@ An [OpenCode](https://opencode.ai) 2.x plugin carrying super-fr's harness half
 on OpenCode: the isolation gates, the discipline backstops, the session
 bindings, and a status line. It is the OpenCode counterpart of super-fr's
 Claude Code hooks, ported surface by surface (spec
-`docs/superpowers/specs/2026-10-20-opencode-2-support-design.md`).
+`docs/fr/specs/2026-10-20-opencode-2-support-design.md`).
 
 It targets the V2 plugin API only (`export default {id, setup}` /
 `{id, setup}` for the TUI). An OpenCode 1.x binary is refused loudly, by name,
@@ -36,7 +36,7 @@ permissive; parity first, improvement separately.
 
 It blocks every non-read-only file-writing tool call against tracked source in
 an fr-enabled repository (one with a `.devcontainer/*/devcontainer.json`
-profile or a `docs/superpowers/plans/` tree). It recursively reads known path
+profile or a `docs/fr/plans/` tree). It recursively reads known path
 arguments, finds absolute paths in other arguments, and parses `apply_patch`
 headers with OpenCode's own grammar. Relative paths resolve from
 `ctx.location.directory`, matching OpenCode. An unparseable patch target is

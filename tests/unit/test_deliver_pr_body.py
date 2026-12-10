@@ -7,6 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run.model import load_run_state
 
 from tests.unit import fixture_templates
@@ -111,7 +112,7 @@ def _deliver(root: Path):
 
 
 def _body(root: Path) -> Path:
-    return root / "docs" / "superpowers" / "runs" / f"{RUN}.records" / "pr-body.md"
+    return root / ARTIFACT_ROOT / "runs" / f"{RUN}.records" / "pr-body.md"
 
 
 @pytest.fixture
@@ -198,8 +199,8 @@ def test_an_unreadable_pr_refuses_and_changes_nothing_but_the_render(
     after = snapshot(root)
     changed = {k for k in after if before.get(k) != after[k]} | (set(before) - set(after))
     assert changed <= {
-        f"docs/superpowers/runs/{RUN}.records/pr-body.md",
-        f"docs/superpowers/runs/{RUN}.records/deliver.yaml",
+        f"{ARTIFACT_ROOT}/runs/{RUN}.records/pr-body.md",
+        f"{ARTIFACT_ROOT}/runs/{RUN}.records/deliver.yaml",
     }
 
 

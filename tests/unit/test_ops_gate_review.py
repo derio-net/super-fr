@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path
 from fr.ops.evidence import record_op
 from fr.ops.gate import run
@@ -258,7 +259,7 @@ def test_closeout_outcome_supersedes_an_owed_step(tmp_path: Path, monkeypatch) -
     from fr.cli import app
 
     root = tmp_path / "r"
-    (root / "docs/superpowers/specs").mkdir(parents=True)
+    (root / f"{ARTIFACT_ROOT}/specs").mkdir(parents=True)
     (root / SPEC).write_text("# S\n\n## Test Plan\n\n- [devops] walk it\n")
     steps = {"brainstorm": StepRecord(state="done", emitted={"spec": SPEC})}
     save_run_state(root, RunState(run="r1", workflow="fr-goal@1", branch="feat/x",
@@ -386,7 +387,7 @@ def test_evidence_planted_in_the_archived_journal_closes_nothing(ops_root: Path)
 
 def test_a_pr_touching_the_archived_journals_is_refused(ops_root: Path) -> None:
     gate, host, *_ = _gate(ops_root)
-    host.changed = ["docs/superpowers/implemented/journals/plans/p.md"]
+    host.changed = [f"{ARTIFACT_ROOT}/implemented/journals/plans/p.md"]
     result = run(gate)
     assert result.failed == 1 and result.code == 2
     assert "implemented/journals/plans/p.md" in result.why
@@ -396,7 +397,7 @@ def test_a_pr_touching_the_archived_journals_is_refused(ops_root: Path) -> None:
 def test_a_malformed_journal_at_the_head_is_a_refusal(ops_root: Path) -> None:
     gate, host, tree, *_ = _gate(ops_root)
     bad = "<!-- fr:journal kind=nope scope=plan id=x created=2026 -->\n### x\n"
-    tree.head_files["docs/superpowers/journals/plans/p.md"] = bad
+    tree.head_files[f"{ARTIFACT_ROOT}/journals/plans/p.md"] = bad
     result = run(gate)
     assert result.failed == 1 and result.code == 2 and "journal" in result.why
     assert not any("apply" in a for a, _ in host.calls)

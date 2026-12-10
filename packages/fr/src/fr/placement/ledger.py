@@ -56,12 +56,13 @@ class LedgerTarget:
 def _features_of_slug(repo_root: Path, slug: str) -> dict[str, str | None]:
     """Feature id -> its branch, for every feature at the placement ref whose fragments or
     specs carry *slug*: the fragment `<slug>.yaml` or a spec `<slug>[-design].md`."""
-    from fr.artifacts.view import view_for
+    from fr.artifacts.view import FileProblem, say_skipped, view_for
 
     view = view_for(repo_root)
+    problems: list[FileProblem] = []
     try:
-        frags = view.every("acceptance-fragment")
-        specs = view.every("spec")
+        frags = view.every("acceptance-fragment", problems=problems)
+        specs = view.every("spec", problems=problems)
         owners = {f.id: f.branch for f in view.features()}
     except SettingsError as e:  # ViewUnreachable among them: never "no feature" (p4-r8)
         raise LedgerRefused(
@@ -71,6 +72,9 @@ def _features_of_slug(repo_root: Path, slug: str) -> dict[str, str | None]:
     names = {f"{slug}.md", f"{slug}-design.md"}
     found = {fid for fid, files in frags.items() if f"{slug}.yaml" in files}
     found |= {fid for fid, files in specs.items() if names & set(files)}
+    # a file it cannot read still names its feature by where it is; the rest are named (p7-r1)
+    found |= {p.feature for p in problems if p.key in names | {f"{slug}.yaml"}}
+    say_skipped(problems)
     return {fid: owners.get(fid) for fid in sorted(found)}
 
 

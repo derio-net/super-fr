@@ -33,6 +33,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run import units
 from fr.run.model import load_run_state
 from fr.test_support import build_plan_journal
@@ -644,7 +645,7 @@ def _at_deliver(
     _write_shape(shipped, "grouped", shape)
     _started_grouped_with_plan(repo, shipped)
     # The report reads the plan at HEAD (review p3-f4), as delivery commits it.
-    _git(repo, "add", "docs/superpowers/plans")
+    _git(repo, "add", f"{ARTIFACT_ROOT}/plans")
     _git(repo, "commit", "-qm", "plan")
     assert _invoke(repo, shipped, ["run", "advance", "r1"]).exit_code == 0  # deliver
     # Written after the unit opened, so the unobservable `tests` path accepts it.
@@ -678,7 +679,7 @@ def test_deliver_derives_and_stores_the_proportionality_witness(tmp_path: Path) 
     record = load_run_state(repo, "r1").steps["deliver"]
     stored = units.evidence_of(record, "step/deliver")["proportionality"]
     merge_base = _git(repo, "merge-base", "HEAD", "origin/main")
-    report = build_report(repo, parse(repo / "docs/superpowers/plans" / PLAN_SLUG), None)
+    report = build_report(repo, parse(repo / f"{ARTIFACT_ROOT}/plans" / PLAN_SLUG), None)
     assert stored == f"{merge_base}:{hashlib.sha256(report.encode()).hexdigest()}"
     assert report.splitlines()[0].count(merge_base) == 1
 
@@ -886,7 +887,7 @@ def test_every_derived_witness_is_evaluated_and_every_refusal_reported(
     _write_shape(shipped, "grouped", _TWO_DERIVED_SHAPE)
     plan_rel = _plan_with_tags(repo, [(1, "agentic", ()), (2, "agentic", ())])
     _started_grouped_with_plan(repo, shipped, plan_rel)
-    _git(repo, "add", "docs/superpowers")
+    _git(repo, "add", ARTIFACT_ROOT)
     _git(repo, "commit", "-qm", "plan")
     assert _invoke(repo, shipped, ["run", "advance", "r1"]).exit_code == 0
     (repo / "suite.log").write_text("1 passed\n")

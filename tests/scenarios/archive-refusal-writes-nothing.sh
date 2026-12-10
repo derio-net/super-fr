@@ -15,7 +15,7 @@ export FAKE_GH_LOG="$world/gh.log"
 git init -q -b main . || fail "git init"
 owed_world
 # An unticked [manual] phase holds the plan.
-cat > "docs/superpowers/plans/$plan/02.yaml" <<'YAML'
+cat > "${ART}/plans/$plan/02.yaml" <<'YAML'
 schema_version: 2
 phase:
   number: 2
@@ -55,11 +55,11 @@ before="$(snapshot)"
 git checkout -q -b feat/widget || fail "feature branch"
 for flags in "" "--issues all"; do
   # shellcheck disable=SC2086
-  run_fr out archive "docs/superpowers/plans/$plan" $flags
+  run_fr out archive "${ART}/plans/$plan" $flags
   require_exit 2 "$out"
   expect_grep 'refusing to archive' "$out" "the archive refuses ($flags)"
   [ "$(snapshot)" = "$before" ] || fail "a refused archive changed the tree or the index ($flags)"
-  [ ! -e "docs/superpowers/journals" ] || fail "a refusal wrote a journal ($flags)"
+  [ ! -e "${ART}/journals" ] || fail "a refusal wrote a journal ($flags)"
   refuse_grep '^(issue (create|comment|close)|label create)' "$(cat "$FAKE_GH_LOG")" \
     "a refusal wrote to the forge ($flags)"
 done

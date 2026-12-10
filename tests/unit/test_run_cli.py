@@ -21,6 +21,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.run import cli_step, units
 from fr.run.model import load_run_state
@@ -28,6 +29,7 @@ from fr.version_floor import CEILING_VERSION
 from fr_dispatch.work_item import run_item_id
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.requirements_support import (
     DESIGN_SHAPE_SECTION,
     seed_requirements,
@@ -230,8 +232,8 @@ at all; it only decides dispatch granularity."""
 def _resolve_plan_done(repo: Path, shipped: Path, *extra: str):
     """Resolve `_AGENT_SHAPE`'s `plan` step `done`, naming the plan it declares
     it emits — gh#587 refuses a `done` that names none."""
-    (repo / "docs" / "superpowers" / "plans" / "p").mkdir(parents=True, exist_ok=True)
-    argv = [*_PLAN_DONE, "--emitted", "plan=docs/superpowers/plans/p", *extra]
+    (repo / ARTIFACT_ROOT / "plans" / "p").mkdir(parents=True, exist_ok=True)
+    argv = [*_PLAN_DONE, "--emitted", f"plan={ARTIFACT_ROOT}/plans/p", *extra]
     return _invoke(repo, shipped, argv)
 
 
@@ -288,7 +290,7 @@ def test_start_run_id_derivation_yields_a_single_path_segment(tmp_path: Path) ->
     )
     assert result.exit_code == 0, result.output
     # find the one run file written
-    runs = list((repo / "docs" / "superpowers" / "runs").glob("*.yaml"))
+    runs = list((repo / ARTIFACT_ROOT / "runs").glob("*.yaml"))
     assert len(runs) == 1
     run_id = runs[0].stem
     assert "/" not in run_id
@@ -648,7 +650,7 @@ def test_resolve_done_completes_the_step_and_advances_the_cursor(tmp_path: Path)
     _write_shape(shipped, "agentic-two-step", _AGENT_TWO_STEP_SHAPE)
     # `--emitted` records artifacts that were actually written (review r5-e2),
     # so the fixture writes the one it is about to report. Assertions unchanged.
-    spec = repo / "docs" / "superpowers" / "specs" / "2026-08-14-x-design.md"
+    spec = repo / ARTIFACT_ROOT / "specs" / "2026-08-14-x-design.md"
     spec.parent.mkdir(parents=True, exist_ok=True)
     spec.write_text(SHAPED_SPEC)
     _invoke(repo, shipped, ["run", "start", "agentic-two-step", "--branch", "b", "--run-id", "r1"])
@@ -667,14 +669,14 @@ def test_resolve_done_completes_the_step_and_advances_the_cursor(tmp_path: Path)
             "--answered-by",
             "agent",
             "--emitted",
-            "spec=docs/superpowers/specs/2026-08-14-x-design.md",
+            f"spec={ARTIFACT_ROOT}/specs/2026-08-14-x-design.md",
         ],
     )
     assert result.exit_code == 0, result.output
     state = load_run_state(repo, "r1")
     assert state.steps["brainstorm"].state == "done"
     assert state.steps["brainstorm"].emitted == {
-        "spec": "docs/superpowers/specs/2026-08-14-x-design.md"
+        "spec": f"{ARTIFACT_ROOT}/specs/2026-08-14-x-design.md"
     }
     assert state.cursor == "after"
 
@@ -736,9 +738,9 @@ def test_resolve_never_invokes_a_model_either(tmp_path: Path, monkeypatch) -> No
     _write_shape(shipped, "agentic", _AGENT_SHAPE)
     _invoke(repo, shipped, ["run", "start", "agentic", "--branch", "b", "--run-id", "r1"])
     _invoke(repo, shipped, ["run", "advance", "r1"])
-    (repo / "docs" / "superpowers" / "plans" / "p").mkdir(parents=True)
+    (repo / ARTIFACT_ROOT / "plans" / "p").mkdir(parents=True)
     _forbid_execution(monkeypatch, run_cmd, _boom)  # see the advance tests
-    result = _invoke(repo, shipped, [*_PLAN_DONE, "--emitted", "plan=docs/superpowers/plans/p"])
+    result = _invoke(repo, shipped, [*_PLAN_DONE, "--emitted", f"plan={ARTIFACT_ROOT}/plans/p"])
     assert result.exit_code == 0, result.output
 
 
@@ -1187,7 +1189,7 @@ def test_a_spec_review_brief_carries_the_s_rule(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "specshape", _FLAT_REVIEW_SHAPE)
-    spec_rel = "docs/superpowers/specs/2026-09-24-x-design.md"
+    spec_rel = f"{ARTIFACT_ROOT}/specs/2026-09-24-x-design.md"
     (repo / spec_rel).parent.mkdir(parents=True, exist_ok=True)
     (repo / spec_rel).write_text(SHAPED_SPEC)
     _invoke(repo, shipped, ["run", "start", "specshape", "--branch", "b", "--run-id", "r1"])
@@ -1393,7 +1395,7 @@ def test_advance_reports_a_cursor_with_no_step_record_instead_of_tracebacking(
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "cli-only", _CLI_ONLY_SHAPE)
     _invoke(repo, shipped, ["run", "start", "cli-only", "--branch", "b", "--run-id", "r1"])
-    run_file = repo / "docs" / "superpowers" / "runs" / "r1.yaml"
+    run_file = repo / ARTIFACT_ROOT / "runs" / "r1.yaml"
     run_file.write_text(run_file.read_text().replace("  hello:", "  gone:"))
 
     result = _invoke(repo, shipped, ["run", "advance", "r1"])
@@ -1414,7 +1416,7 @@ def test_resolving_a_non_cursor_step_does_not_rewind_the_cursor(tmp_path: Path) 
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "three-agents", _THREE_AGENT_SHAPE)
     _invoke(repo, shipped, ["run", "start", "three-agents", "--branch", "b", "--run-id", "r1"])
-    run_file = repo / "docs" / "superpowers" / "runs" / "r1.yaml"
+    run_file = repo / ARTIFACT_ROOT / "runs" / "r1.yaml"
     run_file.write_text(
         run_file.read_text()
         .replace("cursor: first", "cursor: third")
@@ -1492,7 +1494,7 @@ def test_start_refuses_a_run_id_with_a_slash(tmp_path: Path) -> None:
     )
 
     assert result.exit_code == 2, result.output
-    assert not (repo / "docs" / "superpowers" / "runs" / "weird").exists()
+    assert not (repo / ARTIFACT_ROOT / "runs" / "weird").exists()
 
 
 def test_the_run_id_rule_is_at_least_as_strict_as_run_item_ids() -> None:
@@ -1571,7 +1573,7 @@ def test_an_absolute_emitted_plan_path_is_stored_repo_relative(tmp_path: Path) -
     from fr.archive import find_run_for_plan
 
     repo, shipped = _started_emitter(tmp_path)
-    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-08-31-demo"
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-08-31-demo"
     plan_dir.mkdir(parents=True)
 
     result = _invoke(
@@ -1594,8 +1596,8 @@ def test_an_absolute_emitted_plan_path_is_stored_repo_relative(tmp_path: Path) -
 
     assert result.exit_code == 0, result.output
     state = load_run_state(repo, "r1")
-    assert (state.steps["plan"].emitted or {})["plan"] == "docs/superpowers/plans/2026-08-31-demo"
-    assert find_run_for_plan(repo, Path("docs/superpowers/plans/2026-08-31-demo")) == "r1"
+    assert (state.steps["plan"].emitted or {})["plan"] == f"{ARTIFACT_ROOT}/plans/2026-08-31-demo"
+    assert find_run_for_plan(repo, Path(f"{ARTIFACT_ROOT}/plans/2026-08-31-demo")) == "r1"
 
 
 def test_an_emitted_path_outside_the_repo_is_refused(tmp_path: Path) -> None:
@@ -1627,7 +1629,7 @@ def test_a_non_repo_tracked_artifact_is_stored_verbatim(tmp_path: Path) -> None:
     """`pr` is a URL and `report`/`journal:*` have no repo path — rewriting
     them as repo-relative would be nonsense."""
     repo, shipped = _started_emitter(tmp_path)
-    (repo / "docs" / "superpowers" / "plans" / "p").mkdir(parents=True)
+    (repo / ARTIFACT_ROOT / "plans" / "p").mkdir(parents=True)
 
     result = _invoke(
         repo,
@@ -1643,7 +1645,7 @@ def test_a_non_repo_tracked_artifact_is_stored_verbatim(tmp_path: Path) -> None:
             "--emitted",
             "pr=https://github.com/acme/demo/pull/7",
             "--emitted",
-            "plan=docs/superpowers/plans/p",
+            f"plan={ARTIFACT_ROOT}/plans/p",
         ],
     )
 
@@ -1672,13 +1674,13 @@ def test_advance_on_a_finished_run_does_not_reopen_its_last_step(tmp_path: Path)
     assert _invoke(repo, shipped, ["run", "advance", "r1"]).exit_code == 0
     assert _invoke(repo, shipped, ["run", "advance", "r1"]).exit_code == 0
     assert load_run_state(repo, "r1").steps["bye"].state == "done"
-    before = (repo / "docs" / "superpowers" / "runs" / "r1.yaml").read_text()
+    before = (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").read_text()
 
     result = _invoke(repo, shipped, ["run", "advance", "r1"])
 
     assert result.exit_code == 0, result.output
     assert "complete" in result.output
-    assert (repo / "docs" / "superpowers" / "runs" / "r1.yaml").read_text() == before
+    assert (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").read_text() == before
 
 
 def test_a_finished_agent_run_is_not_re_dispatched(tmp_path: Path) -> None:
@@ -1826,7 +1828,7 @@ def test_start_refuses_a_second_run_of_the_same_shape_on_this_branch(tmp_path: P
     assert result.exit_code == 2, result.output
     assert "already has a" in result.output
     assert "fr run status r1" in result.output
-    assert not (repo / "docs" / "superpowers" / "runs" / "r2.yaml").exists()
+    assert not (repo / ARTIFACT_ROOT / "runs" / "r2.yaml").exists()
 
 
 def test_a_run_inherited_from_the_base_branch_does_not_block_a_new_branch(
@@ -1854,7 +1856,7 @@ def test_a_run_inherited_from_the_base_branch_does_not_block_a_new_branch(
     # `main` carries it, naming a DIFFERENT branch. Planted as a file rather
     # than created by a second `fr run start`, because that is how it really
     # arrives — via git, not the CLI.
-    runs = repo / "docs" / "superpowers" / "runs"
+    runs = repo / ARTIFACT_ROOT / "runs"
     runs.mkdir(parents=True, exist_ok=True)
     (runs / "old.yaml").write_text(
         "run: old\n"
@@ -1872,7 +1874,7 @@ def test_a_run_inherited_from_the_base_branch_does_not_block_a_new_branch(
     )
 
     assert result.exit_code == 0, result.output
-    assert (repo / "docs" / "superpowers" / "runs" / "new.yaml").exists()
+    assert (repo / ARTIFACT_ROOT / "runs" / "new.yaml").exists()
 
 
 def test_a_different_shape_on_the_same_branch_is_allowed(tmp_path: Path) -> None:
@@ -1914,7 +1916,7 @@ def test_start_refuses_a_shape_that_does_not_validate(tmp_path: Path) -> None:
 
     assert result.exit_code == 2, result.output
     assert "ghost" in result.output
-    assert not (repo / "docs" / "superpowers" / "runs").exists()
+    assert not (repo / ARTIFACT_ROOT / "runs").exists()
 
 
 # =========================================================================
@@ -1951,14 +1953,14 @@ def _resolve(repo: Path, shipped: Path, *emitted: str):
 def test_an_emitted_path_containing_an_equals_sign_is_not_truncated(tmp_path: Path) -> None:
     """Split on the FIRST `=` only. A path may legitimately contain one."""
     repo, shipped = _emitting_repo(tmp_path)
-    odd = repo / "docs" / "superpowers" / "plans" / "a=b"
+    odd = repo / ARTIFACT_ROOT / "plans" / "a=b"
     odd.mkdir(parents=True)
 
-    result = _resolve(repo, shipped, "plan=docs/superpowers/plans/a=b", _PR)
+    result = _resolve(repo, shipped, f"plan={ARTIFACT_ROOT}/plans/a=b", _PR)
 
     assert result.exit_code == 0, result.output
     emitted = load_run_state(repo, "r1").steps["plan"].emitted or {}
-    assert emitted["plan"] == "docs/superpowers/plans/a=b"
+    assert emitted["plan"] == f"{ARTIFACT_ROOT}/plans/a=b"
 
 
 @pytest.mark.parametrize("pair", ["plan=", "=x", "   =x", "plan=   "])
@@ -1979,10 +1981,10 @@ def test_an_artifact_the_step_does_not_emit_is_refused_naming_the_declared_ones(
     """An artifact the manifest never mentions is a shape/agent mismatch. The
     run would carry a key nothing will ever read."""
     repo, shipped = _emitting_repo(tmp_path)
-    (repo / "docs" / "superpowers" / "specs").mkdir(parents=True)
-    (repo / "docs" / "superpowers" / "specs" / "x.md").write_text(SHAPED_SPEC)
+    (repo / ARTIFACT_ROOT / "specs").mkdir(parents=True)
+    (repo / ARTIFACT_ROOT / "specs" / "x.md").write_text(SHAPED_SPEC)
 
-    result = _resolve(repo, shipped, "spec=docs/superpowers/specs/x.md")
+    result = _resolve(repo, shipped, f"spec={ARTIFACT_ROOT}/specs/x.md")
 
     assert result.exit_code == 2, result.output
     assert "does not emit 'spec'" in result.output
@@ -1992,13 +1994,13 @@ def test_an_artifact_the_step_does_not_emit_is_refused_naming_the_declared_ones(
 def test_the_same_artifact_given_twice_is_refused(tmp_path: Path) -> None:
     repo, shipped = _emitting_repo(tmp_path)
     for name in ("a", "b"):
-        (repo / "docs" / "superpowers" / "plans" / name).mkdir(parents=True)
+        (repo / ARTIFACT_ROOT / "plans" / name).mkdir(parents=True)
 
     result = _resolve(
         repo,
         shipped,
-        "plan=docs/superpowers/plans/a",
-        "plan=docs/superpowers/plans/b",
+        f"plan={ARTIFACT_ROOT}/plans/a",
+        f"plan={ARTIFACT_ROOT}/plans/b",
     )
 
     assert result.exit_code == 2, result.output
@@ -2008,7 +2010,7 @@ def test_the_same_artifact_given_twice_is_refused(tmp_path: Path) -> None:
 def test_an_emitted_artifact_that_does_not_exist_is_refused(tmp_path: Path) -> None:
     repo, shipped = _emitting_repo(tmp_path)
 
-    result = _resolve(repo, shipped, "plan=docs/superpowers/plans/never-written")
+    result = _resolve(repo, shipped, f"plan={ARTIFACT_ROOT}/plans/never-written")
 
     assert result.exit_code == 2, result.output
     assert "does not exist" in result.output
@@ -2027,15 +2029,15 @@ def test_symlinked_roots_on_both_sides_still_resolve_relative(tmp_path: Path) ->
     # `repo` is reached through the SYMLINK; the artifact is named through the
     # REAL path. Only resolving both sides makes them the same repository.
     assert str(repo).startswith(str(link))
-    (repo / "docs" / "superpowers" / "plans" / "p").mkdir(parents=True)
-    through_real = repo.resolve() / "docs" / "superpowers" / "plans" / "p"
+    (repo / ARTIFACT_ROOT / "plans" / "p").mkdir(parents=True)
+    through_real = repo.resolve() / ARTIFACT_ROOT / "plans" / "p"
     assert str(through_real).startswith(str(real))
 
     result = _resolve(repo, shipped, f"plan={through_real}", _PR)
 
     assert result.exit_code == 0, result.output
     emitted = load_run_state(repo, "r1").steps["plan"].emitted or {}
-    assert emitted["plan"] == "docs/superpowers/plans/p"
+    assert emitted["plan"] == f"{ARTIFACT_ROOT}/plans/p"
 
 
 # =========================================================================
@@ -2068,7 +2070,7 @@ def test_amending_emitted_on_a_completed_run_is_still_allowed(tmp_path: Path) ->
     repo = _repo(tmp_path, branch="feat/x")
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "agentic", _AGENT_SHAPE)
-    (repo / "docs" / "superpowers" / "plans" / "right").mkdir(parents=True)
+    (repo / ARTIFACT_ROOT / "plans" / "right").mkdir(parents=True)
     # `_resolve_plan_done` records `plans/p` — the wrong one this amends.
     assert (
         _invoke(
@@ -2092,13 +2094,13 @@ def test_amending_emitted_on_a_completed_run_is_still_allowed(tmp_path: Path) ->
             "--state",
             "done",
             "--emitted",
-            "plan=docs/superpowers/plans/right",
+            f"plan={ARTIFACT_ROOT}/plans/right",
         ],
     )
 
     assert result.exit_code == 0, result.output
     state = load_run_state(repo, "r1")
-    assert state.steps["plan"].emitted == {"plan": "docs/superpowers/plans/right"}
+    assert state.steps["plan"].emitted == {"plan": f"{ARTIFACT_ROOT}/plans/right"}
     assert state.steps["plan"].state == "done"
     assert state.cursor == before_cursor, "amending must not move the cursor"
 
@@ -2129,7 +2131,7 @@ def test_an_unparseable_run_file_exits_two_never_tracebacks(tmp_path: Path, verb
         ).exit_code
         == 0
     )
-    (repo / "docs" / "superpowers" / "runs" / "r1.yaml").write_text("cursor: [unclosed\n")
+    (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").write_text("cursor: [unclosed\n")
     argv = ["run", verb, "r1"]
     if verb == "resolve":
         argv += ["--step", "hello", "--state", "done"]
@@ -2272,7 +2274,7 @@ steps:
     needs: [journal:plan]
 """
 
-_FIXTURE_PLAN = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+_FIXTURE_PLAN = unit_fixture("v2_plan_minimal")
 
 
 def _git_side(base: Path) -> tuple[str, str, bool, tuple[str, ...]]:
@@ -2395,7 +2397,7 @@ def _walk_grouped_with_plan(
         from tests.unit.skeleton_override import write_skeleton_override
 
         slug = "2026-05-09-fixture-minimal"
-        plan_dir = repo / "docs" / "superpowers" / "plans" / slug
+        plan_dir = repo / ARTIFACT_ROOT / "plans" / slug
         shutil.copytree(_FIXTURE_PLAN, plan_dir)
         # One agentic phase, marked skeleton: first-class since 2026-09-26, so
         # the override is not needed; kept as harmless plumbing, see the helper.
@@ -2429,11 +2431,11 @@ def _walk_grouped_with_plan(
             "--state",
             "done",
             "--emitted",
-            f"plan=docs/superpowers/plans/{slug}",
+            f"plan={ARTIFACT_ROOT}/plans/{slug}",
         ],
     )
     assert result.exit_code == 0, result.output
-    return f"docs/superpowers/plans/{slug}"
+    return f"{ARTIFACT_ROOT}/plans/{slug}"
 
 
 def test_advance_grouped_step_dispatches_the_first_pending_member(tmp_path: Path) -> None:
@@ -2484,7 +2486,7 @@ def test_advance_grouped_step_member_brief_resolved_tier_is_none_when_the_phase_
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "grouped", _GROUPED_SHAPE)
     slug = "2026-05-09-fixture-minimal-notier"
-    dest = repo / "docs" / "superpowers" / "plans" / slug
+    dest = repo / ARTIFACT_ROOT / "plans" / slug
     shutil.copytree(_FIXTURE_PLAN, dest)
     phase_file = dest / "01.yaml"
     phase_file.write_text(phase_file.read_text().replace("  tier: standard\n", ""))
@@ -2502,7 +2504,7 @@ def test_advance_grouped_step_member_brief_resolved_tier_is_none_when_the_phase_
             "--state",
             "done",
             "--emitted",
-            f"plan=docs/superpowers/plans/{slug}",
+            f"plan={ARTIFACT_ROOT}/plans/{slug}",
         ],
     )
     assert resolved.exit_code == 0, resolved.output
@@ -2917,7 +2919,7 @@ def test_advance_warns_when_the_orchestrator_is_not_on_its_bound_model(tmp_path:
     observation, and a mismatch is said out loud on every `advance` — the
     run is not refused, because the operator's `/model` choice outranks it."""
     repo = _repo(tmp_path)
-    (repo / "docs" / "superpowers").mkdir(parents=True, exist_ok=True)
+    (repo / ARTIFACT_ROOT).mkdir(parents=True, exist_ok=True)
     (repo / ".fr" / "models.yaml").write_text("claude-code:\n  orchestrator: claude-opus-5\n")
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "agentic", _AGENT_SHAPE)
@@ -2940,7 +2942,7 @@ def test_advance_warns_when_the_orchestrator_is_not_on_its_bound_model(tmp_path:
 
 def test_advance_is_silent_when_the_orchestrator_matches_its_binding(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
-    (repo / "docs" / "superpowers").mkdir(parents=True, exist_ok=True)
+    (repo / ARTIFACT_ROOT).mkdir(parents=True, exist_ok=True)
     (repo / ".fr" / "models.yaml").write_text("claude-code:\n  orchestrator: claude-opus-5\n")
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "agentic", _AGENT_SHAPE)
@@ -3154,7 +3156,7 @@ def _write_run(repo: Path, text: str, run_id: str = "r9") -> Path:
 
     data = v4_to_v5(yaml.safe_load(text))
     data = {"schema_version": artifact_kind("run").current_version, **data}
-    path = repo / "docs" / "superpowers" / "runs" / f"{run_id}.yaml"
+    path = repo / ARTIFACT_ROOT / "runs" / f"{run_id}.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(data, sort_keys=False))
     return path
@@ -3421,8 +3423,8 @@ def _gated_agent_blocked(tmp_path: Path, root: Path, session: str) -> tuple[Path
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "gated-agent", _GATED_AGENT_SHAPE)
-    (repo / "docs" / "superpowers" / "specs").mkdir(parents=True, exist_ok=True)
-    (repo / "docs" / "superpowers" / "specs" / "2026-09-21-x-design.md").write_text(SHAPED_SPEC)
+    (repo / ARTIFACT_ROOT / "specs").mkdir(parents=True, exist_ok=True)
+    (repo / ARTIFACT_ROOT / "specs" / "2026-09-21-x-design.md").write_text(SHAPED_SPEC)
     argv = ["run", "start", "gated-agent", "--branch", "b", "--run-id", "r1"]
     _invoke_measurable(repo, shipped, argv, root, session)
     _invoke_measurable(repo, shipped, ["run", "advance", "r1"], root, session)
@@ -3433,7 +3435,7 @@ def _gated_agent_blocked(tmp_path: Path, root: Path, session: str) -> tuple[Path
 
 _RESOLVE_BRAINSTORM = [
     "run", "resolve", "r1", "--step", "brainstorm", "--state", "done",
-    "--emitted", "spec=docs/superpowers/specs/2026-09-21-x-design.md",
+    "--emitted", f"spec={ARTIFACT_ROOT}/specs/2026-09-21-x-design.md",
 ]  # fmt: skip
 
 
@@ -3680,7 +3682,7 @@ def test_a_new_run_is_born_stamped_with_the_current_run_version(tmp_path: Path) 
     _write_shape(shipped, "cli-only", _CLI_ONLY_SHAPE)
     _invoke(repo, shipped, ["run", "start", "cli-only", "--branch", "b", "--run-id", "r1"])
 
-    path = repo / "docs" / "superpowers" / "runs" / "r1.yaml"
+    path = repo / ARTIFACT_ROOT / "runs" / "r1.yaml"
     written = _yaml.safe_load(path.read_text())
     assert written["schema_version"] == artifact_kind("run").current_version
     assert artifact_kind("run").read_version(path) == artifact_kind("run").current_version
@@ -3795,7 +3797,7 @@ def test_gates_never_renders_blank_on_a_pre_provenance_cursor(tmp_path: Path) ->
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"
     _clear_cli_gate(repo, shipped)
-    path = repo / "docs" / "superpowers" / "runs" / "r1.yaml"
+    path = repo / ARTIFACT_ROOT / "runs" / "r1.yaml"
     raw = _yaml.safe_load(path.read_text())
     del raw["steps"]["brainstorm"]["answered_by"]  # simulate a pre-field cursor
     path.write_text(_yaml.safe_dump(raw, sort_keys=False))
@@ -5596,14 +5598,14 @@ def _walk_to_implement(repo: Path, shipped: Path):
     shipped.mkdir(parents=True, exist_ok=True)
     shutil.copy(_SHIPPED_FR_GOAL, shipped / "fr-goal.yaml")
 
-    spec_rel = "docs/superpowers/specs/2026-09-20-fixture-design.md"
+    spec_rel = f"{ARTIFACT_ROOT}/specs/2026-09-20-fixture-design.md"
     (repo / spec_rel).parent.mkdir(parents=True, exist_ok=True)
     (repo / spec_rel).write_text(SHAPED_SPEC)
     seed_requirements(repo, spec_rel)
     from tests.unit.skeleton_override import write_skeleton_override
 
     slug = "2026-05-09-fixture-minimal"
-    plan_rel = f"docs/superpowers/plans/{slug}"
+    plan_rel = f"{ARTIFACT_ROOT}/plans/{slug}"
     shutil.copytree(_FIXTURE_PLAN, repo / plan_rel)
     write_skeleton_override(repo)  # harmless: a one-phase plan needs no override
 
@@ -5693,9 +5695,9 @@ def _plan_with_tags(
     """
     from fr.plan_ops import PhaseSpec, create
 
-    specs = repo / "docs" / "superpowers" / "specs"
+    specs = repo / ARTIFACT_ROOT / "specs"
     specs.mkdir(parents=True, exist_ok=True)
-    spec_rel = f"docs/superpowers/specs/{slug}-design.md"
+    spec_rel = f"{ARTIFACT_ROOT}/specs/{slug}-design.md"
     (repo / spec_rel).write_text(
         "---\nfr_schema: 3\n---\n"  # current spec kind: a real `fr` must not refuse it
         "# Tagged\n\n## Implementation Plans\n\n"
@@ -5726,7 +5728,7 @@ def _plan_with_tags(
         ],
         prose="# x\n",
     )
-    return f"docs/superpowers/plans/{slug}"
+    return f"{ARTIFACT_ROOT}/plans/{slug}"
 
 
 def test_run_start_binds_the_session_when_given_one(
@@ -5890,7 +5892,7 @@ def test_run_start_warns_but_succeeds_when_attach_fails(
     )
 
     assert result.exit_code == 0, result.output
-    assert (repo / "docs" / "superpowers" / "runs" / "r1.yaml").is_file()
+    assert (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").is_file()
     assert "feat/x" in result.stderr
     assert "could not bind session" in result.stderr
 
@@ -5913,14 +5915,14 @@ def test_advance_refusing_a_running_agent_step_executes_and_writes_nothing(
     _invoke(repo, shipped, ["run", "start", "agentic", "--branch", "b", "--run-id", "r1"])
     _forbid_execution(monkeypatch, run_cmd, _boom)  # see the test above
     _invoke(repo, shipped, ["run", "advance", "r1"])
-    before = (repo / "docs" / "superpowers" / "runs" / "r1.yaml").read_text()
+    before = (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").read_text()
 
     result = _invoke(repo, shipped, ["run", "advance", "r1"])
 
     assert result.exit_code == 2, result.output
     state = load_run_state(repo, "r1")
     assert state.steps["plan"].state == "running"
-    assert (repo / "docs" / "superpowers" / "runs" / "r1.yaml").read_text() == before
+    assert (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").read_text() == before
 
 
 def test_advance_refusing_a_running_unit_leaves_the_run_file_alone(tmp_path: Path) -> None:
@@ -5939,12 +5941,12 @@ def test_advance_refusing_a_running_unit_leaves_the_run_file_alone(tmp_path: Pat
     _started_grouped_with_plan(repo, shipped)
     _seed_journal(repo, shipped)
     _invoke(repo, shipped, ["run", "advance", "r1"])
-    before = (repo / "docs" / "superpowers" / "runs" / "r1.yaml").read_text()
+    before = (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").read_text()
 
     result = _invoke(repo, shipped, ["run", "advance", "r1"])
 
     assert result.exit_code == 2, result.output
-    assert (repo / "docs" / "superpowers" / "runs" / "r1.yaml").read_text() == before
+    assert (repo / ARTIFACT_ROOT / "runs" / "r1.yaml").read_text() == before
 
 
 def test_resolve_composite_member_id_teaches_the_two_flags(tmp_path: Path) -> None:
@@ -6608,7 +6610,7 @@ def _git_out(repo: Path, *args: str) -> str:
 
 
 def _runs_clean(repo: Path) -> str:
-    return _git_out(repo, "status", "--porcelain", "--", "docs/superpowers/runs")
+    return _git_out(repo, "status", "--porcelain", "--", f"{ARTIFACT_ROOT}/runs")
 
 
 def _head_files(repo: Path) -> list[str]:
@@ -6630,10 +6632,10 @@ def _assert_fr_commit(repo: Path, run_id: str, verb: str) -> None:
     # commit" at HEAD (operator steer, p3-steer): a single invocation may
     # commit more than once (e.g. an early commit before a dispatch brief,
     # then the wrapping decorator's own commit in `finally`).
-    subject = _git_out(repo, "log", "-1", "--format=%s", "--", "docs/superpowers/runs")
+    subject = _git_out(repo, "log", "-1", "--format=%s", "--", f"{ARTIFACT_ROOT}/runs")
     assert subject.startswith(f"chore(fr): run {run_id} — {verb} "), subject
     assert _head_files(repo) and all(
-        f.startswith("docs/superpowers/") for f in _head_files(repo)
+        f.startswith(f"{ARTIFACT_ROOT}/") for f in _head_files(repo)
     ), _head_files(repo)
     assert _runs_clean(repo) == ""
 
@@ -6648,7 +6650,7 @@ def test_start_advance_and_resolve_each_commit_the_cursor(tmp_path: Path) -> Non
     )
     assert res.exit_code == 0, res.output
     _assert_fr_commit(repo, "r1", "start")
-    assert _head_files(repo) == ["docs/superpowers/runs/r1.yaml"]
+    assert _head_files(repo) == [f"{ARTIFACT_ROOT}/runs/r1.yaml"]
 
     res = _invoke(repo, shipped, ["run", "advance", "r1"])
     assert res.exit_code == 0, res.output
@@ -6698,12 +6700,12 @@ def test_no_questions_resolve_commits_cursor_and_spec_journal_together(tmp_path:
     # "exactly one" (per-phase batching is planned in feat/lean-cost-aware-
     # process and would land here as more than one).
     assert _runs_clean(repo) == ""
-    assert _git_out(repo, "status", "--porcelain", "--", "docs/superpowers/journals") == ""
+    assert _git_out(repo, "status", "--porcelain", "--", f"{ARTIFACT_ROOT}/journals") == ""
     # Format, kept (operator steer): the journal write landed under an fr
     # commit with the same "resolve" subject as the cursor's — i.e. they
     # were committed together, located by path rather than by assuming
     # exactly one new commit landed.
-    journal_subject = _git_out(repo, "log", "-1", "--format=%s", "--", "docs/superpowers/journals")
+    journal_subject = _git_out(repo, "log", "-1", "--format=%s", "--", f"{ARTIFACT_ROOT}/journals")
     assert journal_subject.startswith("chore(fr): run r1 — resolve "), journal_subject
     _assert_fr_commit(repo, "r1", "resolve")
     # p3-steer (c): at most one commit-report line per invocation.
@@ -6738,7 +6740,7 @@ def test_on_the_default_branch_the_cursor_lands_but_is_not_committed(tmp_path: P
 def _subject(repo: Path) -> str:
     # Path-scoped for the same reason as `_assert_fr_commit` (p3-steer): do
     # not assume HEAD is "the one commit" this invocation made.
-    return _git_out(repo, "log", "-1", "--format=%s", "--", "docs/superpowers/runs")
+    return _git_out(repo, "log", "-1", "--format=%s", "--", f"{ARTIFACT_ROOT}/runs")
 
 
 def test_commit_subject_of_a_grouped_member_advance_claim_and_resolve(tmp_path: Path) -> None:
@@ -6830,10 +6832,10 @@ steps:
 def _resolved_to_deliver(repo: Path, shipped: Path) -> None:
     """Start `closeout`, resolving `brainstorm` and `plan` with real
     artifacts on disk (rule 5's existence check), leaving `deliver` dispatched."""
-    spec_dir = repo / "docs" / "superpowers" / "specs"
+    spec_dir = repo / ARTIFACT_ROOT / "specs"
     spec_dir.mkdir(parents=True, exist_ok=True)
     (spec_dir / "2026-09-30-fixture-design.md").write_text(SHAPED_SPEC)
-    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-09-30-fixture"
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-09-30-fixture"
     plan_dir.mkdir(parents=True, exist_ok=True)
     (plan_dir / "_meta.yaml").write_text("plan: 2026-09-30-fixture\n")
     shape = write_shape_file(repo, "r1")  # what `deliver` asks of a spec with a design shape
@@ -6856,7 +6858,7 @@ def _resolved_to_deliver(repo: Path, shipped: Path) -> None:
             "--answered-by",
             "agent",
             "--emitted",
-            "spec=docs/superpowers/specs/2026-09-30-fixture-design.md",
+            f"spec={ARTIFACT_ROOT}/specs/2026-09-30-fixture-design.md",
         ],
     )
     assert resolved_spec.exit_code == 0, resolved_spec.output
@@ -6873,7 +6875,7 @@ def _resolved_to_deliver(repo: Path, shipped: Path) -> None:
             "--state",
             "done",
             "--emitted",
-            "plan=docs/superpowers/plans/2026-09-30-fixture",
+            f"plan={ARTIFACT_ROOT}/plans/2026-09-30-fixture",
         ],
     )
     assert resolved_plan.exit_code == 0, resolved_plan.output
@@ -7088,11 +7090,11 @@ def test_a_gate_on_a_harness_with_no_question_reader_records_unobserved(
 
 # --- gh#778: the operator's raw input rides the member briefs ---------------
 
-_OI_SPEC = "docs/superpowers/specs/2026-09-28-x-design.md"
+_OI_SPEC = f"{ARTIFACT_ROOT}/specs/2026-09-28-x-design.md"
 
 
 def _seed_spec_journal(repo: Path, text: str) -> None:
-    p = repo / "docs/superpowers/journals/specs/2026-09-28-x.md"
+    p = repo / f"{ARTIFACT_ROOT}/journals/specs/2026-09-28-x.md"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(text)
 

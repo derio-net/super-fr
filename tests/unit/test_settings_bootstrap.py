@@ -6,6 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -50,7 +51,7 @@ def test_acceptance_add_works_on_a_never_fetched_remote(
             "--acceptance",
             "Operator can bootstrap",
             "--origin",
-            "own:docs/superpowers/specs/s.md",
+            f"own:{ARTIFACT_ROOT}/specs/s.md",
             "--level",
             "unit=own:tests/test_a.py",
             "--status",

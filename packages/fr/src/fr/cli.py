@@ -31,6 +31,7 @@ from fr.commands import dod_cmd as _dod_cmd  # noqa: F401 — `fr run dod` on ru
 from fr.commands.acceptance_cmd import acceptance_app
 from fr.commands.apply_cmd import apply_command
 from fr.commands.archive_cmd import archive_command
+from fr.commands.change_cmd import change_app
 from fr.commands.closeout_cmd import closeout_app
 from fr.commands.cloud_cmd import cloud_app
 from fr.commands.debt_cmd import debt_app
@@ -132,6 +133,7 @@ app.add_typer(settings_app, name="settings")
 app.add_typer(placement_app, name="placement")
 app.add_typer(docs_app, name="docs")
 app.add_typer(lenses_app, name="lenses")
+app.add_typer(change_app, name="change")
 app.add_typer(epic_app, name="epic")
 app.add_typer(gate_app, name="gate")
 app.add_typer(ops_app, name="ops")

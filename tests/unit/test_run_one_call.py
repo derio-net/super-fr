@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run import units
 from fr.run.model import load_run_state
 
@@ -180,7 +181,7 @@ def _record(repo: Path, outcome: str = "done", **extra: object) -> Path:
         "outcome": outcome,
         **extra,
     }
-    path = repo / "docs" / "superpowers" / "runs" / f"{RUN}.records" / "a.yaml"
+    path = repo / ARTIFACT_ROOT / "runs" / f"{RUN}.records" / "a.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump(data, sort_keys=False))
     _git(repo, "add", "-A")
@@ -349,7 +350,7 @@ def test_n_a_chain_refused_after_an_applied_record_exits_2_with_the_record_commi
     start = ["run", "start", "grouped", "--branch", "b", "--run-id", RUN]
     assert _invoke(repo, shipped, start).exit_code == 0
     assert _invoke(repo, shipped, ["run", "advance", RUN]).exit_code == 0  # plan: running
-    path = repo / "docs" / "superpowers" / "runs" / f"{RUN}.records" / "plan.yaml"
+    path = repo / ARTIFACT_ROOT / "runs" / f"{RUN}.records" / "plan.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {
         "schema_version": RECORD_SCHEMA_VERSION,
@@ -371,7 +372,7 @@ def test_n_a_chain_refused_after_an_applied_record_exits_2_with_the_record_commi
     assert "dispatch brief" not in out.output
     assert not path.exists()
     assert any("resolve plan" in s for s in _subjects(repo))
-    assert _git(repo, "status", "--porcelain", "--", "docs/superpowers/runs") == ""
+    assert _git(repo, "status", "--porcelain", "--", f"{ARTIFACT_ROOT}/runs") == ""
     state = load_run_state(repo, RUN)
     assert state.steps["plan"].state == "done"
     assert state.cursor == "implement"
@@ -391,7 +392,7 @@ def test_o_a_deliver_record_on_the_closeout_shape_prints_the_handoff_once(
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "closeout", _CLOSEOUT_SHAPE)
     _resolved_to_deliver(repo, shipped)
-    path = repo / "docs" / "superpowers" / "runs" / f"{RUN}.records" / "deliver.yaml"
+    path = repo / ARTIFACT_ROOT / "runs" / f"{RUN}.records" / "deliver.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {
         "schema_version": RECORD_SCHEMA_VERSION,

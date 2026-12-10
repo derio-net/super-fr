@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { decideShell } from "../src/guard";
+import { ARTIFACT_ROOT } from "./artifact-root";
 
 const FIXTURES = resolve(import.meta.dir, "../../../tests/fixtures/hooks");
 
@@ -66,7 +67,7 @@ function collapse(value: string): string {
 beforeAll(() => {
   for (const key of ENV_KEYS) saved[key] = process.env[key];
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), "fr-guard-verdicts-")));
-  execFileSync("bash", [join(FIXTURES, "guard-world.sh"), join(tmp, "world")], { stdio: "pipe" });
+  execFileSync("bash", [join(FIXTURES, "guard-world.sh"), join(tmp, "world"), ARTIFACT_ROOT], { stdio: "pipe" });
   root = realpathSync(join(tmp, "world"));
 });
 

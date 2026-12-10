@@ -550,10 +550,10 @@ def test_the_cloud_setup_script_installs_the_newest_stable_release(tmp_path: Pat
     assert _installed(res) == "v1.2.0", res.stdout + res.stderr
 
 
-def test_the_wave_drivers_post_merge_installs_main_explicitly() -> None:
+def test_the_wave_drivers_post_merge_installs_main_explicitly(own_config_root: Path) -> None:
     import yaml
 
-    config = yaml.safe_load((REPO_ROOT / ".fr" / "triage.yaml").read_text())
+    config = yaml.safe_load((own_config_root / ".fr" / "triage.yaml").read_text())
     assert config["post_merge"] == ["./scripts/install.sh", "--version", "main"]
 
 

@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 import yaml
 from fr.acceptance.fold import clear_fold_cache, load_effective
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -24,7 +25,7 @@ from tests.unit.acceptance_helpers import FRAGMENTS_REL, fragment_text
 
 runner = CliRunner()
 SLUG = "2026-01-01-widget"
-SPEC = f"docs/superpowers/specs/{SLUG}-design.md"
+SPEC = f"{ARTIFACT_ROOT}/specs/{SLUG}-design.md"
 
 
 def _git(root: Path, *args: str) -> str:
@@ -35,10 +36,10 @@ def _git(root: Path, *args: str) -> str:
 
 def _repo(tmp_path: Path, *, remote: bool = True, fragment: str | None = None) -> Path:
     root = tmp_path / "widget"
-    (root / "docs" / "superpowers" / "specs").mkdir(parents=True)
+    (root / ARTIFACT_ROOT / "specs").mkdir(parents=True)
     (root / SPEC).write_text("# Widget\n\n## Test Plan\n\n1. x\n")
-    (root / "docs" / "superpowers" / "journals" / "debug").mkdir(parents=True)
-    (root / "docs/superpowers/journals/debug/2026-01-02-bug.md").write_text("# bug\n")
+    (root / ARTIFACT_ROOT / "journals" / "debug").mkdir(parents=True)
+    (root / f"{ARTIFACT_ROOT}/journals/debug/2026-01-02-bug.md").write_text("# bug\n")
     (root / "tests").mkdir()
     (root / "tests" / "test_w.py").write_text("def test_w():\n    pass\n")
     (root / ".github" / "workflows").mkdir(parents=True)
@@ -115,7 +116,7 @@ def test_a_row_with_no_single_origin_spec_is_refused_unless_feature_names_one(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _repo(tmp_path)
-    debug = "widget:docs/superpowers/journals/debug/2026-01-02-bug.md"
+    debug = f"widget:{ARTIFACT_ROOT}/journals/debug/2026-01-02-bug.md"
 
     refused = _add(root, monkeypatch, "b1", debug)
     assert refused.exit_code == 2

@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.parser import parse as parse_plan
 from fr.plan_ops import self_review
 
 from tests.unit.acceptance_helpers import write_matrix_fragments
 from tests.unit.test_plan_acceptance_links import _create_plan, _repo
 
-SPEC_REL = "docs/superpowers/specs/2026-07-04-toy.md"
+SPEC_REL = f"{ARTIFACT_ROOT}/specs/2026-07-04-toy.md"
 ORIGIN = f"own:{SPEC_REL}#R1"
 
 

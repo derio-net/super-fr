@@ -31,6 +31,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import archive_cmd, isolation_cmd
 from fr.isolation.hostworktree import HostWorktreeTarget
@@ -38,13 +39,14 @@ from fr.isolation.runner import subprocess_runner
 from fr.isolation.types import IsolationState, save_state
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.fakes import FakeGhClient
 from tests.unit.requirements_support import write_shape_file
 from tests.unit.shipped_env import defaults_root
 
 runner_cli = CliRunner()
 
-FIXTURE_PLAN = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE_PLAN = unit_fixture("v2_plan_minimal")
 SLUG = "2026-09-30-e2e"
 
 _SHAPE = """
@@ -99,8 +101,8 @@ def fixture(tmp_path: Path) -> tuple[Path, Path, Path]:
     _git(base, "config", "user.email", "t@example.com")
     _git(base, "config", "user.name", "T")
     for d in ("plans", "specs", "implemented/plans"):
-        (base / "docs" / "superpowers" / d).mkdir(parents=True, exist_ok=True)
-    (base / "docs" / "superpowers" / "plans" / ".gitkeep").write_text("")
+        (base / ARTIFACT_ROOT / d).mkdir(parents=True, exist_ok=True)
+    (base / ARTIFACT_ROOT / "plans" / ".gitkeep").write_text("")
     _git(base, "add", "-A")
     _git(base, "commit", "-qm", "seed")
     _git(base, "remote", "add", "origin", str(origin))
@@ -134,21 +136,21 @@ def _seed_plan_and_spec(workspace: Path) -> tuple[Path, Path]:
     copied rather than hand-typed so the fixture stays in lockstep with the
     schema. Left un-ticked; P1.T1.S1 is ticked via `fr plan edit` below so
     that tick is one of fr's own `chore(fr):` commits, not a fixture detail."""
-    plan_dir = workspace / "docs" / "superpowers" / "plans" / SLUG
+    plan_dir = workspace / ARTIFACT_ROOT / "plans" / SLUG
     shutil.copytree(FIXTURE_PLAN, plan_dir)
     import yaml
 
     meta = yaml.safe_load((plan_dir / "_meta.yaml").read_text())
     meta["plan"] = SLUG
-    meta["spec"] = f"docs/superpowers/specs/{SLUG}-design.md"
+    meta["spec"] = f"{ARTIFACT_ROOT}/specs/{SLUG}-design.md"
     (plan_dir / "_meta.yaml").write_text(yaml.safe_dump(meta, sort_keys=False))
 
-    spec_path = workspace / "docs" / "superpowers" / "specs" / f"{SLUG}-design.md"
+    spec_path = workspace / ARTIFACT_ROOT / "specs" / f"{SLUG}-design.md"
     spec_path.parent.mkdir(parents=True, exist_ok=True)
     spec_path.write_text(
         f"# {SLUG}\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n|---|---|---|---|\n"
-        f"| {SLUG} | (this repo) | `docs/superpowers/plans/{SLUG}` | — |\n"
+        f"| {SLUG} | (this repo) | `{ARTIFACT_ROOT}/plans/{SLUG}` | — |\n"
         "\n## Design shape\n\nnone — an e2e fixture has no structure to draw\n"
     )
     # spec 2026-11-24-show-me-visuals R9, R11: the run's shape file `deliver` asks for
@@ -291,7 +293,7 @@ def test_squash_merged_delivery_leaves_no_hazard_fr_caused(
     monkeypatch.setattr(archive_cmd, "_make_gh_client", lambda: FakeGhClient())
     monkeypatch.chdir(base)
     monkeypatch.setenv("FR_REPO_ROOT", str(base))
-    archived_plan_dir = base / "docs" / "superpowers" / "plans" / SLUG
+    archived_plan_dir = base / ARTIFACT_ROOT / "plans" / SLUG
     archive = runner_cli.invoke(app, ["archive", str(archived_plan_dir)])
     assert "dirty" not in archive.output.lower(), archive.output
     assert archive.exit_code == 0, archive.output

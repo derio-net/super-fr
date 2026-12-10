@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run import units
 from fr.run.model import load_run_state
 from fr.run.telemetry import parse_timestamp
@@ -263,7 +264,7 @@ def _at_deliver(tmp_path: Path, *, root: Path | None = None, session: str = "s-d
 
 def _journal_clean(repo: Path) -> None:
     """`deliver` needs `journal:plan`; the fixture journal already exists."""
-    assert (repo / "docs" / "superpowers" / "journals" / "plans" / f"{PLAN_SLUG}.md").exists()
+    assert (repo / ARTIFACT_ROOT / "journals" / "plans" / f"{PLAN_SLUG}.md").exists()
 
 
 def _deliver(repo: Path, shipped: Path, root: Path | None, session: str, *evidence: str):
@@ -428,7 +429,7 @@ def test_unobservable_needs_a_fresh_log_and_says_it_could_not_verify(tmp_path: P
 # unchanged); `spec-review` -> the run's emitted spec's journal, no phase.
 
 _SPEC_SLUG = "2026-09-24-x"
-_SPEC_REL = f"docs/superpowers/specs/{_SPEC_SLUG}-design.md"
+_SPEC_REL = f"{ARTIFACT_ROOT}/specs/{_SPEC_SLUG}-design.md"
 
 _SPEC_SHAPE = """
 workflow: specshape

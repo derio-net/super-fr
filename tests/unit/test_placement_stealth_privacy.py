@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.types import IsolationError
@@ -194,7 +195,7 @@ def test_pr_create_opens_one_minimal_draft_and_nothing_else(
     assert [name for name, _ in forge.calls] == ["create_pr", "pr_status_by_url"]
     assert not [n for n, _ in forge.calls if "label" in n or "comment" in n or "issue" in n]
     # the PR url is state: it went to the tracking repo, not the target
-    cursor = git(track, "show", "main:local--origin/features/feat__s/docs/superpowers/runs/r1.yaml")
+    cursor = git(track, "show", f"main:local--origin/features/feat__s/{ARTIFACT_ROOT}/runs/r1.yaml")
     assert "pull/7" in cursor
 
 
@@ -213,7 +214,7 @@ def test_push_sends_the_code_only(ws: tuple[Path, Path, Path]) -> None:
     assert git(origin, "log", "--format=%s", "main..feat/s").splitlines() == ["feat(s): code"]
     names = git(origin, "ls-tree", "-r", "--name-only", "feat/s").splitlines()
     assert not [n for n in names if n.startswith("docs/")]
-    assert "local--origin/features/feat__s/docs/superpowers/runs/r1.yaml" in tracked_files(track)
+    assert f"local--origin/features/feat__s/{ARTIFACT_ROOT}/runs/r1.yaml" in tracked_files(track)
 
 
 # --- review p4-r7: the target's visibility is read through its own forge client ----------

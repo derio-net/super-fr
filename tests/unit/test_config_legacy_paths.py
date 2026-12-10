@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 from fr.config import space
 
 # S1's transition behaviour, before fr 9.2 (spec 2026-11-28-s1-followups R10).
@@ -81,19 +82,19 @@ STRATEGY = (REPO / "plugins/super-fr/defaults/verifications/candidate.yaml").rea
 
 READERS = {
     "models": (
-        "docs/superpowers/models.yaml",
+        f"{OLD_ARTIFACT_ROOT}/models.yaml",
         ".fr/models.yaml",
         "opencode:\n  hard: m\n",
         _read_models,
     ),
     "trackers": (
-        "docs/superpowers/trackers.yaml",
+        f"{OLD_ARTIFACT_ROOT}/trackers.yaml",
         ".fr/trackers.yaml",
         "github: {}\n",
         _read_trackers,
     ),
     "plan-config": (
-        "docs/superpowers/plan-config.yaml",
+        f"{OLD_ARTIFACT_ROOT}/plan-config.yaml",
         ".fr/plan-config.yaml",
         "plan: {}\n",
         _read_plan_config,
@@ -105,13 +106,13 @@ READERS = {
         _read_profiles,
     ),
     "workflow": (
-        "docs/superpowers/workflows/mine.yaml",
+        f"{OLD_ARTIFACT_ROOT}/workflows/mine.yaml",
         ".fr/workflows/mine.yaml",
         WORKFLOW,
         _read_workflow,
     ),
     "verification": (
-        "docs/superpowers/verifications/candidate.yaml",
+        f"{OLD_ARTIFACT_ROOT}/verifications/candidate.yaml",
         ".fr/verifications/candidate.yaml",
         STRATEGY,
         _read_strategy,
@@ -146,7 +147,7 @@ def test_a_file_at_its_new_path_is_read_silently_and_wins(
 
 
 def test_located_prefers_the_new_path_when_both_exist(root: Path) -> None:
-    _put(root, "docs/superpowers/models.yaml", "a: {}\n")
+    _put(root, f"{OLD_ARTIFACT_ROOT}/models.yaml", "a: {}\n")
     new = _put(root, ".fr/models.yaml", "b: {}\n")
     assert space.located(root, "models") == new
 
@@ -170,10 +171,10 @@ def _old_plan_config(root: Path) -> Path:
     does not: the verdict on a plan without one shows which format was read."""
     _put(
         root,
-        "docs/superpowers/plan-config.yaml",
+        f"{OLD_ARTIFACT_ROOT}/plan-config.yaml",
         "header:\n  required:\n    - Status\n    - Owner\n",
     )
-    return _put(root, "docs/superpowers/plans/2026-01-01-x.md", "# X\n\n**Status:** Not Started\n")
+    return _put(root, f"{ARTIFACT_ROOT}/plans/2026-01-01-x.md", "# X\n\n**Status:** Not Started\n")
 
 
 def _open_side_fr(bin_dir: Path, *lines: str) -> Path:
@@ -199,7 +200,7 @@ def test_validate_plans_reads_the_old_plan_config_with_a_notice(
     done = _validate(root, plan, env)
     assert NOTICE in done.stderr, done.stderr + done.stdout
     assert done.returncode != 0 and OWNER_MISSING in done.stdout + done.stderr
-    (root / "docs/superpowers/plan-config.yaml").unlink()
+    (root / f"{OLD_ARTIFACT_ROOT}/plan-config.yaml").unlink()
     control = _validate(root, plan, env)  # the shipped default asks for no Owner
     assert control.returncode == 0, control.stdout + control.stderr
 

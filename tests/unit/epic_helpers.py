@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path
 
 EPIC = """\
@@ -56,7 +57,7 @@ def write(root: Path, rel: str, text: str) -> Path:
 
 
 def write_epic(root: Path, slug: str = "demo", text: str = EPIC, *, archived: bool = False) -> Path:
-    base = "docs/superpowers/implemented/epics" if archived else "docs/superpowers/epics"
+    base = f"{ARTIFACT_ROOT}/implemented/epics" if archived else f"{ARTIFACT_ROOT}/epics"
     return write(root, f"{base}/{slug}.md", text)
 
 
@@ -88,7 +89,7 @@ def add_entries(root: Path, slug: str, *entries: JournalEntry, scope: str = "epi
 
 
 def write_spec(root: Path, name: str, epic_key: str | None, *, archived: bool = False) -> Path:
-    base = "docs/superpowers/implemented/specs" if archived else "docs/superpowers/specs"
+    base = f"{ARTIFACT_ROOT}/implemented/specs" if archived else f"{ARTIFACT_ROOT}/specs"
     front = (
         f"---\nfr_schema: 2\nepic: {epic_key}\n---\n" if epic_key else "---\nfr_schema: 2\n---\n"
     )

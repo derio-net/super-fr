@@ -20,6 +20,7 @@ from typing import Any
 import fr.cli  # noqa: F401 - the command modules load in the CLI's order
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import triage_batch_cmd
 from fr.gh import GhError
@@ -55,7 +56,7 @@ from tests.unit.test_triage_driver_pass import (  # noqa: F401 - fixtures
 pytestmark = pytest.mark.own_artifacts
 
 ITEM = f"{REPO}/run/batch-b3"
-RUNS_DIR = "docs/superpowers/runs"
+RUNS_DIR = f"{ARTIFACT_ROOT}/runs"
 CURSOR_PATH = f"{RUNS_DIR}/2026-10-08-feat-batch-b3.yaml"
 
 
@@ -243,7 +244,7 @@ def _drifting(
     for n, version in cursors.items():
         world.issues[n] = "open"
         world.pr(100 + n, f"feat/batch-b{n}", [n],
-                 files=[f"docs/superpowers/runs/r-b{n}.yaml"])  # fmt: skip
+                 files=[f"{ARTIFACT_ROOT}/runs/r-b{n}.yaml"])  # fmt: skip
         ev = ("      - {kind: dispatch, at: 2026-10-01T10:00:00Z, runner: claude-cloud, "
               f"handle: h, branch: feat/batch-b{n}}}\n")  # fmt: skip
         batches.append(_batch(f"b{n}", n, events=ev))
@@ -410,8 +411,8 @@ def test_a_pr_carrying_another_runs_cursor_is_judged_by_its_own_branchs_cursor(
     with no cursor of its branch is reported, not judged."""
     ws, state = _workspace(tmp_path, "ws")
     _drifting(world, state, cursors={3: "6.0.2", 4: "6.0.2"})
-    other = "docs/superpowers/runs/2026-01-01-feat-other.yaml"
-    own = "docs/superpowers/runs/r-b3.yaml"
+    other = f"{ARTIFACT_ROOT}/runs/2026-01-01-feat-other.yaml"
+    own = f"{ARTIFACT_ROOT}/runs/r-b3.yaml"
     world.prs[103]["files"] = [other, own]
     world.prs[104]["files"] = [other]
     VIEW_TREES["sha-103"] = {

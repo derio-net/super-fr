@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import parse_journal
 from fr.spec import declares_nothing_to_walk, test_plan_steps
 
@@ -22,7 +23,7 @@ __all__ = ["live"]
 
 pytestmark = pytest.mark.own_artifacts
 
-JOURNAL = Path("docs/superpowers/journals/specs/spec.md")
+JOURNAL = Path(f"{ARTIFACT_ROOT}/journals/specs/spec.md")
 
 
 @pytest.mark.parametrize(

@@ -276,7 +276,7 @@ def gc_run_hold(worktree: Path, branch: str) -> str | None:
 
 
 def branch_runs(worktree: Path, branch: str) -> list[BranchRun]:
-    """This branch's run files under `docs/superpowers/runs/`, read with plain
+    """This branch's run files under `docs/fr/runs/`, read with plain
     `yaml.safe_load` — never the live `extra="forbid"` model, so an old stamp or
     a half-written file still reads. NEVER raises.
 
@@ -379,7 +379,7 @@ def _now() -> str:
 
 
 def _safe(path: Any) -> TypeGuard[str]:
-    """A repo-relative path under docs/superpowers/ that cannot escape the
+    """A repo-relative path under docs/fr/ that cannot escape the
     worktree — anything else read from disk is refused (p4-f15)."""
     if not isinstance(path, str) or not path.startswith(RECORDS_PREFIX):
         return False
@@ -392,7 +392,7 @@ def _safe(path: Any) -> TypeGuard[str]:
 
 def _porcelain(run: Runner, worktree: Path) -> list[tuple[str, str, str | None]] | None:
     """(XY, path, rename-source) per `git status --porcelain=v1 -z -uall
-    --ignored=matching` entry under docs/superpowers/ — ignored entries too, so
+    --ignored=matching` entry under docs/fr/ — ignored entries too, so
     a gitignored cursor is not silently left behind (p4-f3). None when git
     status fails (the caller falls back to a git-less copy, p4-f10)."""
     try:
@@ -506,7 +506,7 @@ def _collect(run: Runner, worktree: Path, runs: list[BranchRun]) -> _Collector:
     c = _Collector(worktree)
     entries = _porcelain(run, worktree)
     if entries is None:
-        # git cannot read the tree (p4-f10): copy docs/superpowers/ wholesale,
+        # git cannot read the tree (p4-f10): copy docs/fr/ wholesale,
         # base_blob null, so a restore only fills absent paths or reports a
         # conflict — never overwrites on a guess.
         if below(worktree, "superpowers").is_dir():
@@ -542,7 +542,7 @@ def _collect(run: Runner, worktree: Path, runs: list[BranchRun]) -> _Collector:
 def stage(
     state: IsolationState, run: Runner, runs: list[BranchRun] | None = None
 ) -> PreserveRecord:
-    """Copy every changed, untracked or ignored path under `docs/superpowers/`
+    """Copy every changed, untracked or ignored path under `docs/fr/`
     (plus every run file of the branch) into `staging/`, with its HEAD blob.
     Writes NO tombstone — that is `commit`'s, after the verified removal.
     Raises `IsolationError` when it cannot copy: the caller aborts the down

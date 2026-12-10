@@ -2,7 +2,7 @@
 
 `*` and `?` stay inside one path segment; `**` spans segments. `fnmatch`, where
 `*` crosses `/`, is deliberately not used: `docs/*.md` must not reach
-`docs/superpowers/x.md`. `scripts/build-site.py` carries a copy of this matcher
+`docs/fr/x.md`. `scripts/build-site.py` carries a copy of this matcher
 because it runs without `fr`; a test keeps the two page sets equal.
 """
 

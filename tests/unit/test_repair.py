@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 from fr.repair import repair_repo
 
 SLUG = "2026-05-10-x"
@@ -20,12 +21,12 @@ SLUG = "2026-05-10-x"
 def repo(tmp_path: Path) -> Path:
     (tmp_path / ".git").mkdir()
     for d in ("plans", "implemented/plans", "specs", "implemented/specs"):
-        (tmp_path / "docs/superpowers" / d).mkdir(parents=True)
+        (tmp_path / ARTIFACT_ROOT / d).mkdir(parents=True)
     return tmp_path
 
 
 def _spec_with_cell(repo: Path, cell: str, name: str = "2026-05-10-fixture.md") -> Path:
-    spec = repo / "docs/superpowers/specs" / name
+    spec = repo / f"{ARTIFACT_ROOT}/specs" / name
     spec.write_text(
         "# Fixture\n\nProse stays untouched.\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
@@ -36,10 +37,10 @@ def _spec_with_cell(repo: Path, cell: str, name: str = "2026-05-10-fixture.md") 
 
 
 def test_repair_rewrites_legacy_cell_preserving_annotation(repo: Path) -> None:
-    (repo / "docs/superpowers/implemented/plans" / SLUG).mkdir()
+    (repo / f"{ARTIFACT_ROOT}/implemented/plans" / SLUG).mkdir()
     spec = _spec_with_cell(
         repo,
-        f"`docs/superpowers/archived-plans/{SLUG}/` (shipped via PR #146, archived 2026-05-17)",
+        f"`{ARTIFACT_ROOT}/archived-plans/{SLUG}/` (shipped via PR #146, archived 2026-05-17)",
     )
     result = repair_repo(repo, write=True)
     text = spec.read_text()
@@ -53,17 +54,17 @@ def test_repair_rewrites_legacy_cell_preserving_annotation(repo: Path) -> None:
 
 
 def test_repair_rewrites_meta_refs(repo: Path) -> None:
-    plan = repo / "docs/superpowers/plans/2026-05-10-x-rework-1"
+    plan = repo / f"{ARTIFACT_ROOT}/plans/2026-05-10-x-rework-1"
     plan.mkdir()
-    (repo / "docs/superpowers/implemented/plans" / SLUG).mkdir()
+    (repo / f"{ARTIFACT_ROOT}/implemented/plans" / SLUG).mkdir()
     spec = _spec_with_cell(repo, f"`{SLUG}`")
     meta = plan / "_meta.yaml"
     meta.write_text(
         "schema_version: 2\n"
         "plan: 2026-05-10-x-rework-1\n"
-        f"spec: docs/superpowers/specs/{spec.name}\n"
+        f"spec: {ARTIFACT_ROOT}/specs/{spec.name}\n"
         "target_repo: derio-net/test\n"
-        f"parent_plan: docs/superpowers/archived-plans/{SLUG}/\n"
+        f"parent_plan: {ARTIFACT_ROOT}/archived-plans/{SLUG}/\n"
         "origin_items: []\n"
     )
     result = repair_repo(repo, write=True)
@@ -80,7 +81,7 @@ def test_repair_rewrites_meta_refs(repo: Path) -> None:
 
 
 def test_repair_unresolvable_ref_warns_loudly_and_leaves_ref(repo: Path) -> None:
-    spec = _spec_with_cell(repo, "`docs/superpowers/archived-plans/2026-05-10-gone/`")
+    spec = _spec_with_cell(repo, f"`{ARTIFACT_ROOT}/archived-plans/2026-05-10-gone/`")
     before = spec.read_text()
     result = repair_repo(repo, write=True)
     assert spec.read_text() == before  # untouched
@@ -88,14 +89,14 @@ def test_repair_unresolvable_ref_warns_loudly_and_leaves_ref(repo: Path) -> None
     w = result.warnings[0]
     assert spec.name in w
     assert "2026-05-10-gone" in w
-    assert "docs/superpowers/plans/2026-05-10-gone" in w  # every tried path named
-    assert "docs/superpowers/implemented/plans/2026-05-10-gone" in w
-    assert "docs/superpowers/archived-plans/2026-05-10-gone" in w
+    assert f"{ARTIFACT_ROOT}/plans/2026-05-10-gone" in w  # every tried path named
+    assert f"{ARTIFACT_ROOT}/implemented/plans/2026-05-10-gone" in w
+    assert f"{ARTIFACT_ROOT}/archived-plans/2026-05-10-gone" in w
 
 
 def test_repair_idempotent(repo: Path) -> None:
-    (repo / "docs/superpowers/implemented/plans" / SLUG).mkdir()
-    spec = _spec_with_cell(repo, f"docs/superpowers/archived-plans/{SLUG}/")
+    (repo / f"{ARTIFACT_ROOT}/implemented/plans" / SLUG).mkdir()
+    spec = _spec_with_cell(repo, f"{ARTIFACT_ROOT}/archived-plans/{SLUG}/")
     repair_repo(repo, write=True)
     after_first = spec.read_text()
     second = repair_repo(repo, write=True)
@@ -104,8 +105,8 @@ def test_repair_idempotent(repo: Path) -> None:
 
 
 def test_repair_dry_run_writes_nothing(repo: Path) -> None:
-    (repo / "docs/superpowers/implemented/plans" / SLUG).mkdir()
-    spec = _spec_with_cell(repo, f"docs/superpowers/archived-plans/{SLUG}/")
+    (repo / f"{ARTIFACT_ROOT}/implemented/plans" / SLUG).mkdir()
+    spec = _spec_with_cell(repo, f"{ARTIFACT_ROOT}/archived-plans/{SLUG}/")
     before = spec.read_text()
     result = repair_repo(repo, write=False)
     assert spec.read_text() == before
@@ -115,20 +116,20 @@ def test_repair_dry_run_writes_nothing(repo: Path) -> None:
 def test_repair_cross_repo_unresolved_mentions_per_repo_scope(repo: Path) -> None:
     """An unresolvable row may be cross-repo — the warning says so
     instead of guessing."""
-    _spec_with_cell(repo, "`docs/superpowers/plans/2026-05-10-remote/`")
+    _spec_with_cell(repo, f"`{ARTIFACT_ROOT}/plans/2026-05-10-remote/`")
     result = repair_repo(repo, write=True)
     assert result.warnings
     assert "own repo" in result.warnings[0] or "cross-repo" in result.warnings[0]
 
 
 def test_repair_walks_implemented_specs_too(repo: Path) -> None:
-    (repo / "docs/superpowers/implemented/plans" / SLUG).mkdir()
-    spec = repo / "docs/superpowers/implemented/specs/2026-05-10-done.md"
+    (repo / f"{ARTIFACT_ROOT}/implemented/plans" / SLUG).mkdir()
+    spec = repo / f"{ARTIFACT_ROOT}/implemented/specs/2026-05-10-done.md"
     spec.write_text(
         "# Done\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
         "|---|---|---|---|\n"
-        f"| Plan X | `derio-net/test` | `docs/superpowers/archived-plans/{SLUG}/` | — |\n"
+        f"| Plan X | `derio-net/test` | `{ARTIFACT_ROOT}/archived-plans/{SLUG}/` | — |\n"
     )
     result = repair_repo(repo, write=True)
     assert f"`{SLUG}`" in spec.read_text()
@@ -142,7 +143,7 @@ def test_repair_normalizes_mislabeled_header(repo: Path) -> None:
     """A header that mislabels its own columns (e.g. `Phases | Status |
     Created` over Repo/File/Depends-on data) is rewritten to the canonical
     `Plan | Repo | File | Depends on` form — the row data is untouched."""
-    spec = repo / "docs/superpowers/specs/2026-05-10-bad-header.md"
+    spec = repo / f"{ARTIFACT_ROOT}/specs/2026-05-10-bad-header.md"
     spec.write_text(
         "# Bad header\n\n## Implementation Plans\n\n"
         "| Plan | Phases | Status | Created |\n"
@@ -158,7 +159,7 @@ def test_repair_normalizes_mislabeled_header(repo: Path) -> None:
 
 
 def test_repair_normalizes_mislabeled_header_in_implemented_specs(repo: Path) -> None:
-    spec = repo / "docs/superpowers/implemented/specs/2026-05-10-done.md"
+    spec = repo / f"{ARTIFACT_ROOT}/implemented/specs/2026-05-10-done.md"
     spec.write_text(
         "# Done\n\n## Implementation Plans\n\n"
         "| Plan | Target repo | Slug | Status |\n"
@@ -171,7 +172,7 @@ def test_repair_normalizes_mislabeled_header_in_implemented_specs(repo: Path) ->
 
 
 def test_repair_header_already_canonical_no_rewrite(repo: Path) -> None:
-    spec = _spec_with_cell(repo, "`docs/superpowers/plans/2026-05-10-x/`")
+    spec = _spec_with_cell(repo, f"`{ARTIFACT_ROOT}/plans/2026-05-10-x/`")
     before = spec.read_text()
     result = repair_repo(repo, write=True)
     assert spec.read_text().splitlines()[4] == before.splitlines()[4]  # header line untouched
@@ -179,7 +180,7 @@ def test_repair_header_already_canonical_no_rewrite(repo: Path) -> None:
 
 
 def test_repair_header_normalization_idempotent(repo: Path) -> None:
-    spec = repo / "docs/superpowers/specs/2026-05-10-bad-header.md"
+    spec = repo / f"{ARTIFACT_ROOT}/specs/2026-05-10-bad-header.md"
     spec.write_text(
         "# Bad header\n\n## Implementation Plans\n\n"
         "| Plan | Phases | Status | Created |\n"
@@ -196,7 +197,7 @@ def test_repair_header_normalization_idempotent(repo: Path) -> None:
 def test_repair_leaves_non_canonical_column_count_untouched(repo: Path) -> None:
     """A 5-column header (the pre-migrate `Status` column) is out of scope
     for this repair — that's `migrate.py`'s job, not a mislabeling."""
-    spec = repo / "docs/superpowers/specs/2026-05-10-five-col.md"
+    spec = repo / f"{ARTIFACT_ROOT}/specs/2026-05-10-five-col.md"
     spec.write_text(
         "# Five col\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Status | Depends on |\n"
@@ -210,7 +211,7 @@ def test_repair_leaves_non_canonical_column_count_untouched(repo: Path) -> None:
 
 
 def test_repair_header_dry_run_writes_nothing(repo: Path) -> None:
-    spec = repo / "docs/superpowers/specs/2026-05-10-bad-header.md"
+    spec = repo / f"{ARTIFACT_ROOT}/specs/2026-05-10-bad-header.md"
     spec.write_text(
         "# Bad header\n\n## Implementation Plans\n\n"
         "| Plan | Phases | Status | Created |\n"
@@ -227,7 +228,7 @@ def test_repair_meta_null_and_tilde_are_placeholders(repo: Path) -> None:
     """`spec: null` / `~` / `none` are sentinels, not refs — no warning, no
     rewrite ('none' parity with self_review's placeholder list; spuriously
     warned in the 2026-06-06 fleet sweep on frank + willikins)."""
-    plan = repo / "docs/superpowers/plans/2026-05-10-nullspec"
+    plan = repo / f"{ARTIFACT_ROOT}/plans/2026-05-10-nullspec"
     plan.mkdir()
     meta = plan / "_meta.yaml"
     meta.write_text(
@@ -242,15 +243,15 @@ def test_repair_meta_null_and_tilde_are_placeholders(repo: Path) -> None:
 def test_repair_warns_on_ambiguous_slug_across_roots(repo: Path) -> None:
     """Spec promise: same slug under two roots → active wins AND a
     warning names both (review finding 1, 2026-06-06)."""
-    (repo / "docs/superpowers/plans" / SLUG).mkdir()
-    (repo / "docs/superpowers/implemented/plans" / SLUG).mkdir()
-    _spec_with_cell(repo, f"docs/superpowers/archived-plans/{SLUG}/")
+    (repo / f"{ARTIFACT_ROOT}/plans" / SLUG).mkdir()
+    (repo / f"{ARTIFACT_ROOT}/implemented/plans" / SLUG).mkdir()
+    _spec_with_cell(repo, f"{ARTIFACT_ROOT}/archived-plans/{SLUG}/")
     result = repair_repo(repo, write=True)
     assert len(result.rewrites) == 1  # still rewrites (active wins)
     assert any(
         "ambiguous" in w
-        and f"docs/superpowers/plans/{SLUG}" in w
-        and f"docs/superpowers/implemented/plans/{SLUG}" in w
+        and f"{ARTIFACT_ROOT}/plans/{SLUG}" in w
+        and f"{ARTIFACT_ROOT}/implemented/plans/{SLUG}" in w
         for w in result.warnings
     ), result.warnings
 
@@ -258,36 +259,37 @@ def test_repair_warns_on_ambiguous_slug_across_roots(repo: Path) -> None:
 def test_repair_never_touches_fenced_blocks_after_table(repo: Path) -> None:
     """A code fence abutting the table (no blank line) must not be
     rewritten even if it contains 4-column pipe rows (review finding 2)."""
-    (repo / "docs/superpowers/implemented/plans" / SLUG).mkdir()
-    spec = repo / "docs/superpowers/specs/2026-05-10-fenced.md"
+    (repo / f"{ARTIFACT_ROOT}/implemented/plans" / SLUG).mkdir()
+    spec = repo / f"{ARTIFACT_ROOT}/specs/2026-05-10-fenced.md"
     spec.write_text(
         "# F\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
         "|---|---|---|---|\n"
-        f"| Plan X | `derio-net/test` | `docs/superpowers/archived-plans/{SLUG}/` | — |\n"
+        f"| Plan X | `derio-net/test` | `{ARTIFACT_ROOT}/archived-plans/{SLUG}/` | — |\n"
         "```\n"
-        f"| fake | row | `docs/superpowers/archived-plans/{SLUG}/` | — |\n"
+        f"| fake | row | `{ARTIFACT_ROOT}/archived-plans/{SLUG}/` | — |\n"
         "```\n"
     )
     repair_repo(repo, write=True)
     text = spec.read_text()
     assert f"| Plan X | `derio-net/test` | `{SLUG}` | — |" in text  # real row fixed
     assert (
-        f"| fake | row | `docs/superpowers/archived-plans/{SLUG}/` | — |" in text
+        f"| fake | row | `{ARTIFACT_ROOT}/archived-plans/{SLUG}/` | — |" in text
     )  # fence untouched
 
 
 # --- plan-config dead-key stripping (2026-06-16 cleanup) ---------------------
 
 _DEAD_PLAN_CONFIG = (
-    'plan:\n  filename: "YYYY-MM-DD-{name}.md"\n  save_to: docs/superpowers/plans/\n\n'
+    f'plan:\n  filename: "YYYY-MM-DD-{{name}}.md"\n  save_to: {ARTIFACT_ROOT}/plans/\n\n'
     "dispatch:\n  target: github-issues\n  owner: derio-net\n\n"
     "header:\n  required:\n    - Status\n"
 )
 
 
 def _write_plan_config(repo: Path, text: str) -> Path:
-    cfg = repo / "docs/superpowers/plan-config.yaml"
+    cfg = repo / f"{OLD_ARTIFACT_ROOT}/plan-config.yaml"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
     cfg.write_text(text)
     return cfg
 
@@ -328,13 +330,13 @@ def test_repair_quiet_on_pending_row(repo: Path) -> None:
     """A `pending`/`tbd` placeholder row is an intentional decided-but-unbuilt
     slice (#351/#359): repair leaves it untouched with NO unresolved-ref
     warning and NO rewrite."""
-    (repo / "docs/superpowers/implemented/plans" / SLUG).mkdir()
-    spec = repo / "docs/superpowers/specs" / "2026-05-10-sliced.md"
+    (repo / f"{ARTIFACT_ROOT}/implemented/plans" / SLUG).mkdir()
+    spec = repo / f"{ARTIFACT_ROOT}/specs" / "2026-05-10-sliced.md"
     spec.write_text(
         "# Sliced\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
         "|---|---|---|---|\n"
-        f"| Slice A | `derio-net/test` | `docs/superpowers/implemented/plans/{SLUG}/` | — |\n"
+        f"| Slice A | `derio-net/test` | `{ARTIFACT_ROOT}/implemented/plans/{SLUG}/` | — |\n"
         "| Slice B | `derio-net/other` | `pending` | — |\n"
     )
     result = repair_repo(repo, write=True)
@@ -350,7 +352,7 @@ def test_repair_quiet_on_pending_row(repo: Path) -> None:
 
 
 def _plan_with_spec(repo: Path, slug: str, spec: str) -> Path:
-    plan = repo / "docs/superpowers/plans" / slug
+    plan = repo / f"{ARTIFACT_ROOT}/plans" / slug
     plan.mkdir()
     meta = plan / "_meta.yaml"
     meta.write_text(f"plan: {slug}\nspec: {spec}\n")
@@ -358,14 +360,14 @@ def _plan_with_spec(repo: Path, slug: str, spec: str) -> Path:
 
 
 def _bare_spec(repo: Path, name: str = "x-design.md") -> Path:
-    p = repo / "docs/superpowers/specs" / name
+    p = repo / f"{ARTIFACT_ROOT}/specs" / name
     p.write_text("# X\n")
     return p
 
 
 def test_scoped_repair_touches_only_named_plans(repo: Path) -> None:
     _bare_spec(repo)
-    full = "docs/superpowers/specs/x-design.md"
+    full = f"{ARTIFACT_ROOT}/specs/x-design.md"
     a = _plan_with_spec(repo, "2026-09-01-a", full)
     b = _plan_with_spec(repo, "2026-09-02-b", full)
     before_b = b.read_bytes()
@@ -377,7 +379,7 @@ def test_scoped_repair_touches_only_named_plans(repo: Path) -> None:
 
 def test_unscoped_repair_still_rewrites_every_plan(repo: Path) -> None:
     _bare_spec(repo)
-    full = "docs/superpowers/specs/x-design.md"
+    full = f"{ARTIFACT_ROOT}/specs/x-design.md"
     a = _plan_with_spec(repo, "2026-09-01-a", full)
     b = _plan_with_spec(repo, "2026-09-02-b", full)
     repair_repo(repo, write=True)
@@ -386,30 +388,31 @@ def test_unscoped_repair_still_rewrites_every_plan(repo: Path) -> None:
 
 
 def test_scoped_repair_only_rewrites_named_file_cell_rows(repo: Path) -> None:
-    (repo / "docs/superpowers/implemented/plans" / "2026-09-01-a").mkdir()
-    (repo / "docs/superpowers/plans" / "2026-09-02-b").mkdir()
-    spec = repo / "docs/superpowers/specs/2026-09-fixture.md"
+    (repo / f"{ARTIFACT_ROOT}/implemented/plans" / "2026-09-01-a").mkdir()
+    (repo / f"{ARTIFACT_ROOT}/plans" / "2026-09-02-b").mkdir()
+    spec = repo / f"{ARTIFACT_ROOT}/specs/2026-09-fixture.md"
     spec.write_text(
         "# F\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n|---|---|---|---|\n"
-        "| Free label | `o/r` | `docs/superpowers/plans/2026-09-01-a/` | — |\n"
-        "| 2026-09-01-a | `o/r` | `docs/superpowers/plans/2026-09-02-b/` | — |\n"
-        "| Gone | `o/r` | `docs/superpowers/plans/2026-09-03-missing/` | — |\n"
+        f"| Free label | `o/r` | `{ARTIFACT_ROOT}/plans/2026-09-01-a/` | — |\n"
+        f"| 2026-09-01-a | `o/r` | `{ARTIFACT_ROOT}/plans/2026-09-02-b/` | — |\n"
+        f"| Gone | `o/r` | `{ARTIFACT_ROOT}/plans/2026-09-03-missing/` | — |\n"
     )
     result = repair_repo(repo, write=True, only_plans=frozenset({"2026-09-01-a"}))
     text = spec.read_text()
     assert "| Free label | `o/r` | `2026-09-01-a` | — |" in text
     # Name cell matches the scope but the File cell slug does not: untouched.
-    assert "`docs/superpowers/plans/2026-09-02-b/`" in text
+    assert f"`{ARTIFACT_ROOT}/plans/2026-09-02-b/`" in text
     assert "2026-09-03-missing/" in text
     assert len(result.rewrites) == 1
     assert not result.warnings
 
 
 def test_scoped_repair_skips_plan_config_and_header_repair(repo: Path) -> None:
-    cfg = repo / "docs/superpowers/plan-config.yaml"
+    cfg = repo / f"{OLD_ARTIFACT_ROOT}/plan-config.yaml"
+    cfg.parent.mkdir(parents=True, exist_ok=True)
     cfg.write_text("plan:\n  save_to: docs/x\n")
-    spec = repo / "docs/superpowers/specs/2026-09-hdr.md"
+    spec = repo / f"{ARTIFACT_ROOT}/specs/2026-09-hdr.md"
     spec.write_text(
         "# H\n\n## Implementation Plans\n\n| Name | Where | Path | After |\n|---|---|---|---|\n"
     )
@@ -433,19 +436,19 @@ def test_canonical_spec_ref_shortens_only_the_same_file(repo: Path) -> None:
     other = repo / "notes"
     other.mkdir()
     (other / "x-design.md").write_text("# other\n")
-    assert canonical_spec_ref("docs/superpowers/specs/x-design.md", repo) == "x-design.md"
+    assert canonical_spec_ref(f"{ARTIFACT_ROOT}/specs/x-design.md", repo) == "x-design.md"
     assert canonical_spec_ref("x-design.md", repo) == "x-design.md"
     # same name, different file: resolution by slug would repoint it — leave verbatim
     assert canonical_spec_ref("notes/x-design.md", repo) == "notes/x-design.md"
     # unresolvable and cross-repo refs are left verbatim
-    assert canonical_spec_ref("docs/superpowers/specs/nope.md", repo) == (
-        "docs/superpowers/specs/nope.md"
+    assert canonical_spec_ref(f"{ARTIFACT_ROOT}/specs/nope.md", repo) == (
+        f"{ARTIFACT_ROOT}/specs/nope.md"
     )
-    cross = "owner/repo:docs/superpowers/specs/x-design.md"
+    cross = f"owner/repo:{ARTIFACT_ROOT}/specs/x-design.md"
     assert canonical_spec_ref(cross, repo) == cross
     # a spec that moved to implemented/ still canonicalizes a stale full path
-    (repo / "docs/superpowers/implemented/specs/y-design.md").write_text("# y\n")
-    assert canonical_spec_ref("docs/superpowers/specs/y-design.md", repo) == "y-design.md"
+    (repo / f"{ARTIFACT_ROOT}/implemented/specs/y-design.md").write_text("# y\n")
+    assert canonical_spec_ref(f"{ARTIFACT_ROOT}/specs/y-design.md", repo) == "y-design.md"
 
 
 def test_canonical_spec_ref_keeps_a_repo_escaping_relative_ref_verbatim(repo: Path) -> None:
@@ -454,7 +457,7 @@ def test_canonical_spec_ref_keeps_a_repo_escaping_relative_ref_verbatim(repo: Pa
     from fr.refs import canonical_spec_ref
 
     _bare_spec(repo)
-    escaping = "../sibling/docs/superpowers/specs/x-design.md"
+    escaping = f"../sibling/{ARTIFACT_ROOT}/specs/x-design.md"
     assert canonical_spec_ref(escaping, repo) == escaping
 
 
@@ -482,7 +485,7 @@ def test_canonical_spec_ref_tolerates_a_relative_repo_root(
     rel_root = Path(repo.name)
     outside = str(tmp_path.parent / "elsewhere" / "x-design.md")
     assert canonical_spec_ref(outside, rel_root) == outside
-    assert canonical_spec_ref("docs/superpowers/specs/x-design.md", rel_root) == "x-design.md"
+    assert canonical_spec_ref(f"{ARTIFACT_ROOT}/specs/x-design.md", rel_root) == "x-design.md"
 
 
 def test_canonical_spec_ref_still_canonicalizes_an_in_repo_dotdot(repo: Path) -> None:
@@ -491,7 +494,7 @@ def test_canonical_spec_ref_still_canonicalizes_an_in_repo_dotdot(repo: Path) ->
 
     _bare_spec(repo)
     assert (
-        canonical_spec_ref("docs/superpowers/../superpowers/specs/x-design.md", repo)
+        canonical_spec_ref(f"{ARTIFACT_ROOT}/../superpowers/specs/x-design.md", repo)
         == "x-design.md"
     )
 
@@ -501,7 +504,7 @@ def test_repair_leaves_a_repo_escaping_ref_byte_identical(repo: Path) -> None:
     `spec:` that names a foreign path just because a same-named local spec
     exists."""
     _bare_spec(repo)
-    escaping = "../sibling/docs/superpowers/specs/x-design.md"
+    escaping = f"../sibling/{ARTIFACT_ROOT}/specs/x-design.md"
     meta = _plan_with_spec(repo, "2026-09-01-a", escaping)
     before = meta.read_bytes()
     repair_repo(repo, write=True)
@@ -525,14 +528,14 @@ def test_full_path_spec_ref_still_resolves(repo: Path) -> None:
     from fr.refs import resolve_spec_ref
 
     spec = _bare_spec(repo)
-    res = resolve_spec_ref("docs/superpowers/specs/x-design.md", repo)
+    res = resolve_spec_ref(f"{ARTIFACT_ROOT}/specs/x-design.md", repo)
     assert res.path is not None and res.path.resolve() == spec.resolve()
 
 
 def test_repair_still_rewrites_a_full_path_whose_spec_moved(repo: Path) -> None:
     """#686 s2-1: the stale full path is exactly what `fr repair` exists for."""
-    (repo / "docs/superpowers/implemented/specs/x-design.md").write_text("# X\n")
-    meta = _plan_with_spec(repo, "2026-09-01-a", "docs/superpowers/specs/x-design.md")
+    (repo / f"{ARTIFACT_ROOT}/implemented/specs/x-design.md").write_text("# X\n")
+    meta = _plan_with_spec(repo, "2026-09-01-a", f"{ARTIFACT_ROOT}/specs/x-design.md")
     repair_repo(repo, write=True)
     assert meta.read_text() == "plan: 2026-09-01-a\nspec: x-design.md\n"
 
@@ -541,8 +544,8 @@ def test_repair_still_shortens_an_ambiguous_lifecycle_path(repo: Path) -> None:
     """#686 r2-f1: a full path into a lifecycle root is shortened, as before the
     guard — readers resolve by slug, so keeping it would only keep a warning."""
     _bare_spec(repo)
-    (repo / "docs/superpowers/implemented/specs/x-design.md").write_text("# X old\n")
-    meta = _plan_with_spec(repo, "2026-09-01-a", "docs/superpowers/implemented/specs/x-design.md")
+    (repo / f"{ARTIFACT_ROOT}/implemented/specs/x-design.md").write_text("# X old\n")
+    meta = _plan_with_spec(repo, "2026-09-01-a", f"{ARTIFACT_ROOT}/implemented/specs/x-design.md")
     result = repair_repo(repo, write=True)
     assert meta.read_text() == "plan: 2026-09-01-a\nspec: x-design.md\n"
     assert any("ambiguous" in w for w in result.warnings)
@@ -554,8 +557,8 @@ def test_repair_does_not_warn_ambiguous_about_a_ref_it_keeps_verbatim(repo: Path
     so an "ambiguous — resolved to the active one" warning describes a
     resolution that never happens."""
     _bare_spec(repo)
-    (repo / "docs/superpowers/implemented/specs/x-design.md").write_text("# X old\n")
-    escaping = "../sibling/docs/superpowers/specs/x-design.md"
+    (repo / f"{ARTIFACT_ROOT}/implemented/specs/x-design.md").write_text("# X old\n")
+    escaping = f"../sibling/{ARTIFACT_ROOT}/specs/x-design.md"
     meta = _plan_with_spec(repo, "2026-09-01-a", escaping)
     before = meta.read_bytes()
     result = repair_repo(repo, write=True)
@@ -570,5 +573,5 @@ def test_canonical_spec_ref_escape_test_reads_the_path_token(repo: Path) -> None
     from fr.refs import canonical_spec_ref
 
     _bare_spec(repo)
-    decorated = "`../sibling/docs/superpowers/specs/x-design.md` (sibling's copy)"
+    decorated = f"`../sibling/{ARTIFACT_ROOT}/specs/x-design.md` (sibling's copy)"
     assert canonical_spec_ref(decorated, repo) == decorated

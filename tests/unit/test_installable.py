@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -66,7 +67,7 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     "path",
     [
         "docs/x",
-        "docs/superpowers/runs/a.yaml",
+        f"{ARTIFACT_ROOT}/runs/a.yaml",
         "tests/x",
         "tests/unit/test_x.py",
         ".github/x",

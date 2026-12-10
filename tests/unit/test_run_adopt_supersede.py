@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 import yaml as _yaml
 from fr.archive import find_run_for_plan
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.structure import validate_run
 from fr.run import units
 from fr.run.adopt import (
@@ -62,7 +63,7 @@ def _fresh(repo: Path, shipped: Path, plan_dir: Path, *, run_id: str = "new-run"
     adoption = infer_adoption(
         plan=plan,
         spec_rel=SPEC_REL,
-        plan_rel=f"docs/superpowers/plans/{plan_dir.name}",
+        plan_rel=f"{ARTIFACT_ROOT}/plans/{plan_dir.name}",
         pr_state=lambda _u: None,
     )
     return build_run_state(
@@ -329,7 +330,7 @@ def test_supersede_with_no_existing_run_is_a_plain_adopt(tmp_path: Path, repo_ro
 
     assert result.exit_code == 0, result.output
     assert run_path(repo, "new-run").is_file()
-    assert find_run_for_plan(repo, Path("docs/superpowers/plans") / PLAN_SLUG) == "new-run"
+    assert find_run_for_plan(repo, Path(f"{ARTIFACT_ROOT}/plans") / PLAN_SLUG) == "new-run"
 
 
 def test_supersede_preview_lists_the_closed_holds_and_writes_nothing(
@@ -353,7 +354,7 @@ def test_supersede_yes_replaces_the_run_in_one_commit_and_carries_provenance(
     tmp_path: Path, repo_root: Path
 ) -> None:
     repo, shipped, plan_dir = _old_run(tmp_path, repo_root)
-    usage = repo / "docs" / "superpowers" / "usage" / "old-run.yaml"
+    usage = repo / ARTIFACT_ROOT / "usage" / "old-run.yaml"
     usage.parent.mkdir(parents=True)
     usage.write_text("schema_version: 1\nrun: old-run\ncaptures: []\n")
     _git(repo, "add", "-A")
@@ -420,7 +421,7 @@ def test_supersede_refuses_while_the_old_run_has_a_step_record(
     tmp_path: Path, repo_root: Path
 ) -> None:
     repo, shipped, plan_dir = _old_run(tmp_path, repo_root)
-    records = repo / "docs" / "superpowers" / "runs" / "old-run.records"
+    records = repo / ARTIFACT_ROOT / "runs" / "old-run.records"
     records.mkdir()
     (records / "implement-phase__phase-2.yaml").write_text("run: old-run\n")
     before = run_path(repo, "old-run").read_bytes()
@@ -437,7 +438,7 @@ def test_a_pr_body_rendering_alone_does_not_refuse_a_supersede(
     tmp_path: Path, repo_root: Path
 ) -> None:
     repo, shipped, plan_dir = _old_run(tmp_path, repo_root)
-    records = repo / "docs" / "superpowers" / "runs" / "old-run.records"
+    records = repo / ARTIFACT_ROOT / "runs" / "old-run.records"
     records.mkdir()
     (records / "pr-body.md").write_text("rendered\n")
 
@@ -590,7 +591,7 @@ def _rewrite_old(repo: Path, *, to: str, run: str, plan: str | None = None) -> P
 
 
 def _snapshot(repo: Path) -> dict[str, bytes]:
-    root = repo / "docs" / "superpowers"
+    root = repo / ARTIFACT_ROOT
     return {str(p.relative_to(repo)): p.read_bytes() for p in root.rglob("*.yaml")}
 
 
@@ -599,7 +600,7 @@ def test_supersede_refuses_a_traversal_run_id_and_touches_nothing(
 ) -> None:
     repo, shipped, plan_dir = _old_run(tmp_path, repo_root)
     # An archived cursor the crafted `run:` points at, which must survive.
-    victim = repo / "docs" / "superpowers" / "implemented" / "runs" / "victim.yaml"
+    victim = repo / ARTIFACT_ROOT / "implemented" / "runs" / "victim.yaml"
     victim.parent.mkdir(parents=True)
     victim.write_text(run_path(repo, "old-run").read_text())
     _rewrite_old(repo, to="old-run", run="../implemented/runs/victim")
@@ -621,10 +622,10 @@ def test_supersede_refuses_a_run_file_whose_name_disagrees_with_its_run_field(
     # `a-copy.yaml` names the plan but says `run: other-run`; the real
     # `other-run.yaml` is a DIFFERENT run (another plan). Superseding onto the
     # derived id `other-run` must neither read, delete nor overwrite it.
-    other = _rewrite_old(repo, to="other-run", run="other-run", plan="docs/superpowers/plans/x")
+    other = _rewrite_old(repo, to="other-run", run="other-run", plan=f"{ARTIFACT_ROOT}/plans/x")
     _rewrite_old_copy = other.read_text()
     (other.parent / "a-copy.yaml").write_text(
-        _rewrite_old_copy.replace("docs/superpowers/plans/x", str(plan_dir.relative_to(repo)))
+        _rewrite_old_copy.replace(f"{ARTIFACT_ROOT}/plans/x", str(plan_dir.relative_to(repo)))
     )
     _commit_all(repo)
     assert find_run_for_plan(repo, plan_dir.relative_to(repo)) == "other-run"
@@ -664,7 +665,7 @@ def test_supersede_moves_a_branch_derived_id_to_the_plan_slug_with_its_usage(
         repo, shipped, ["run", "adopt", str(plan_dir), "--branch", BRANCH, "--run-id", OLD_RUN]
     )
     assert first.exit_code == 0, first.output
-    usage = repo / "docs" / "superpowers" / "usage" / f"{OLD_RUN}.yaml"
+    usage = repo / ARTIFACT_ROOT / "usage" / f"{OLD_RUN}.yaml"
     usage.parent.mkdir(parents=True)
     usage.write_text(f"schema_version: 1\nrun: {OLD_RUN}\ncaptures: []\n")
     _git(repo, "add", "-A")

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import isolation_cmd
 from fr.isolation.branchrefs import BranchDecision, RemoteView, classify_branch
@@ -588,8 +589,8 @@ def test_remote_row_checks_the_validator_wrapper_in_origin_ref(
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     repo, _origin = make_repo_with_origin(tmp_path)
     _git(repo, "checkout", "-q", "-b", "feat/x")
-    (repo / "docs" / "superpowers" / "plans").mkdir(parents=True)
-    _commit(repo, "docs/superpowers/plans/p.md")
+    (repo / ARTIFACT_ROOT / "plans").mkdir(parents=True)
+    _commit(repo, f"{ARTIFACT_ROOT}/plans/p.md")
     _git(repo, "push", "-q", "origin", "feat/x")
     _git(repo, "checkout", "-q", "main")
     _git(repo, "branch", "-q", "-D", "feat/x")

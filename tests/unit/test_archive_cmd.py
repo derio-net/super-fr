@@ -14,18 +14,20 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import archive_cmd
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.fakes import FakeGhClient
 from tests.unit.test_merge_evidence import _add_remote, _git, _publish, _write_plan, stub_fetch
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def _repo(tmp_path: Path) -> Path:
-    sp = tmp_path / "docs" / "superpowers"
+    sp = tmp_path / ARTIFACT_ROOT
     (sp / "plans").mkdir(parents=True)
     (sp / "specs").mkdir()
     (sp / "implemented" / "plans").mkdir(parents=True)
@@ -33,14 +35,14 @@ def _repo(tmp_path: Path) -> Path:
 
 
 def _add_plan(repo: Path, slug: str, *, ticked: bool, spec_name: str | None = None) -> Path:
-    plan_dir = repo / "docs" / "superpowers" / "plans" / slug
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / slug
     shutil.copytree(FIXTURE, plan_dir)
     import yaml as _yaml
 
     meta = _yaml.safe_load((plan_dir / "_meta.yaml").read_text())
     meta["plan"] = slug
     if spec_name:
-        meta["spec"] = f"docs/superpowers/specs/{spec_name}"
+        meta["spec"] = f"{ARTIFACT_ROOT}/specs/{spec_name}"
     (plan_dir / "_meta.yaml").write_text(_yaml.safe_dump(meta, sort_keys=False))
     if ticked:
         phase = plan_dir / "01.yaml"
@@ -50,7 +52,7 @@ def _add_plan(repo: Path, slug: str, *, ticked: bool, spec_name: str | None = No
 
 def _add_spec(repo: Path, name: str, rows: list[tuple[str, str, str]]) -> Path:
     """rows: (plan-name, repo-cell, file-cell)."""
-    spec = repo / "docs" / "superpowers" / "specs" / name
+    spec = repo / ARTIFACT_ROOT / "specs" / name
     lines = [
         f"# {name}\n",
         "## Implementation Plans\n",
@@ -115,7 +117,7 @@ def test_archive_moves_ticked_undispatched_plan(tmp_path, monkeypatch):
     )
     assert result.exit_code == 0, result.output
     assert not plan_dir.exists()
-    moved = repo / "docs" / "superpowers" / "implemented" / "plans" / "2026-05-25-bookmarks"
+    moved = repo / ARTIFACT_ROOT / "implemented" / "plans" / "2026-05-25-bookmarks"
     assert moved.is_dir()
     # git mv staged the rename
     porcelain = subprocess.run(
@@ -174,14 +176,14 @@ def test_archive_moves_spec_when_last_local_plan_archives(tmp_path, monkeypatch)
     _add_spec(
         repo,
         "2026-05-25-bm-design.md",
-        [("bm", "derio-net/test", "docs/superpowers/plans/2026-05-25-bookmarks")],
+        [("bm", "derio-net/test", f"{ARTIFACT_ROOT}/plans/2026-05-25-bookmarks")],
     )
     _seed(repo)
     result = _invoke(
         monkeypatch, repo, FakeGhClient(), ["archive", str(plan_dir.relative_to(repo))]
     )
     assert result.exit_code == 0, result.output
-    sp = repo / "docs" / "superpowers"
+    sp = repo / ARTIFACT_ROOT
     assert (sp / "implemented" / "specs" / "2026-05-25-bm-design.md").is_file()
     assert not (sp / "specs" / "2026-05-25-bm-design.md").exists()
 
@@ -196,8 +198,8 @@ def test_archive_leaves_spec_with_active_plan(tmp_path, monkeypatch):
         repo,
         "2026-05-25-bm-design.md",
         [
-            ("bm", "derio-net/test", "docs/superpowers/plans/2026-05-25-bookmarks"),
-            ("second", "derio-net/test", "docs/superpowers/plans/2026-06-01-second"),
+            ("bm", "derio-net/test", f"{ARTIFACT_ROOT}/plans/2026-05-25-bookmarks"),
+            ("second", "derio-net/test", f"{ARTIFACT_ROOT}/plans/2026-06-01-second"),
         ],
     )
     _seed(repo)
@@ -205,7 +207,7 @@ def test_archive_leaves_spec_with_active_plan(tmp_path, monkeypatch):
         monkeypatch, repo, FakeGhClient(), ["archive", str(plan_dir.relative_to(repo))]
     )
     assert result.exit_code == 0, result.output
-    assert (repo / "docs" / "superpowers" / "specs" / "2026-05-25-bm-design.md").is_file()
+    assert (repo / ARTIFACT_ROOT / "specs" / "2026-05-25-bm-design.md").is_file()
 
 
 def test_archive_resolves_cross_repo_row_via_gh(tmp_path, monkeypatch):
@@ -219,18 +221,18 @@ def test_archive_resolves_cross_repo_row_via_gh(tmp_path, monkeypatch):
         repo,
         "2026-05-25-bm-design.md",
         [
-            ("bm", "derio-net/test", "docs/superpowers/plans/2026-05-25-bookmarks"),
-            ("remote", "derio-net/other", "docs/superpowers/plans/2026-05-02-remote-plan"),
+            ("bm", "derio-net/test", f"{ARTIFACT_ROOT}/plans/2026-05-25-bookmarks"),
+            ("remote", "derio-net/other", f"{ARTIFACT_ROOT}/plans/2026-05-02-remote-plan"),
         ],
     )
     _seed(repo)
     gh = FakeGhClient()
     gh.remote_files.add(
-        ("derio-net/other", "docs/superpowers/implemented/plans/2026-05-02-remote-plan")
+        ("derio-net/other", f"{ARTIFACT_ROOT}/implemented/plans/2026-05-02-remote-plan")
     )
     result = _invoke(monkeypatch, repo, gh, ["archive", str(plan_dir.relative_to(repo))])
     assert result.exit_code == 0, result.output
-    sp = repo / "docs" / "superpowers"
+    sp = repo / ARTIFACT_ROOT
     assert (sp / "implemented" / "specs" / "2026-05-25-bm-design.md").is_file()
 
 
@@ -243,15 +245,15 @@ def test_archive_keeps_spec_when_cross_repo_row_unresolved(tmp_path, monkeypatch
         repo,
         "2026-05-25-bm-design.md",
         [
-            ("bm", "derio-net/test", "docs/superpowers/plans/2026-05-25-bookmarks"),
-            ("remote", "derio-net/other", "docs/superpowers/plans/2026-05-02-remote-plan"),
+            ("bm", "derio-net/test", f"{ARTIFACT_ROOT}/plans/2026-05-25-bookmarks"),
+            ("remote", "derio-net/other", f"{ARTIFACT_ROOT}/plans/2026-05-02-remote-plan"),
         ],
     )
     _seed(repo)
     gh = FakeGhClient()  # remote_files empty -> unresolved
     result = _invoke(monkeypatch, repo, gh, ["archive", str(plan_dir.relative_to(repo))])
     assert result.exit_code == 0, result.output
-    assert (repo / "docs" / "superpowers" / "specs" / "2026-05-25-bm-design.md").is_file()
+    assert (repo / ARTIFACT_ROOT / "specs" / "2026-05-25-bm-design.md").is_file()
     assert "confirm and re-run" in result.output or "unresolved" in result.output
 
 
@@ -269,14 +271,14 @@ def test_archive_all_sweeps_and_decides_specs_at_end(tmp_path, monkeypatch):
         repo,
         "2026-05-01-ab-design.md",
         [
-            ("a", "derio-net/test", "docs/superpowers/plans/2026-05-01-a"),
-            ("b", "derio-net/test", "docs/superpowers/plans/2026-05-02-b"),
+            ("a", "derio-net/test", f"{ARTIFACT_ROOT}/plans/2026-05-01-a"),
+            ("b", "derio-net/test", f"{ARTIFACT_ROOT}/plans/2026-05-02-b"),
         ],
     )
     _seed(repo)
     result = _invoke(monkeypatch, repo, FakeGhClient(), ["archive", "--all"])
     assert result.exit_code == 0, result.output
-    sp = repo / "docs" / "superpowers"
+    sp = repo / ARTIFACT_ROOT
     assert (sp / "implemented" / "plans" / "2026-05-01-a").is_dir()
     assert (sp / "implemented" / "plans" / "2026-05-02-b").is_dir()
     assert (sp / "implemented" / "specs" / "2026-05-01-ab-design.md").is_file()
@@ -323,7 +325,7 @@ def test_archive_moves_run_state_file_alongside_its_plan(tmp_path, monkeypatch):
     """
     repo = _repo(tmp_path)
     plan_dir = _add_plan(repo, "2026-08-20-goal-output", ticked=True)
-    runs_dir = repo / "docs" / "superpowers" / "runs"
+    runs_dir = repo / ARTIFACT_ROOT / "runs"
     runs_dir.mkdir(parents=True)
     run_id = "2026-08-24-feat-fr-goal-composable-workflow"
     run_file = runs_dir / f"{run_id}.yaml"
@@ -337,10 +339,10 @@ def test_archive_moves_run_state_file_alongside_its_plan(tmp_path, monkeypatch):
         "  isolate: {state: done}\n"
         "  brainstorm:\n"
         "    state: done\n"
-        "    emitted: {spec: docs/superpowers/specs/2026-08-20-goal-output-design.md}\n"
+        f"    emitted: {{spec: {ARTIFACT_ROOT}/specs/2026-08-20-goal-output-design.md}}\n"
         "  plan:\n"
         "    state: done\n"
-        "    emitted: {plan: docs/superpowers/plans/2026-08-20-goal-output}\n"
+        f"    emitted: {{plan: {ARTIFACT_ROOT}/plans/2026-08-20-goal-output}}\n"
         "  plan-review: {state: pending}\n"
     )
     # spec 2026-11-04-repo-feature-settings R10: the durable `forge.pr_body: minimal`
@@ -355,9 +357,9 @@ def test_archive_moves_run_state_file_alongside_its_plan(tmp_path, monkeypatch):
     )
     assert result.exit_code == 0, result.output
     assert not run_file.exists()
-    moved = repo / "docs" / "superpowers" / "implemented" / "runs" / f"{run_id}.yaml"
+    moved = repo / ARTIFACT_ROOT / "implemented" / "runs" / f"{run_id}.yaml"
     assert moved.is_file()
-    assert "plan: docs/superpowers/plans/2026-08-20-goal-output" in moved.read_text()
+    assert f"plan: {ARTIFACT_ROOT}/plans/2026-08-20-goal-output" in moved.read_text()
     assert not body.exists()
     kept = moved.with_name(f"{run_id}.pr-body.md")
     assert kept.read_text() == "## Findings\n\nNone.\n"
@@ -380,7 +382,7 @@ def test_archive_does_not_move_an_unrelated_run_file_of_the_same_name(tmp_path, 
     proof the lookup is data-keyed, not name-keyed."""
     repo = _repo(tmp_path)
     plan_dir = _add_plan(repo, "2026-08-20-goal-output", ticked=True)
-    runs_dir = repo / "docs" / "superpowers" / "runs"
+    runs_dir = repo / ARTIFACT_ROOT / "runs"
     runs_dir.mkdir(parents=True)
     decoy = runs_dir / "2026-08-20-goal-output.yaml"
     decoy.write_text(
@@ -398,7 +400,7 @@ def test_archive_does_not_move_an_unrelated_run_file_of_the_same_name(tmp_path, 
     )
     assert result.exit_code == 0, result.output
     assert decoy.exists()
-    assert not (repo / "docs" / "superpowers" / "implemented" / "runs").exists()
+    assert not (repo / ARTIFACT_ROOT / "implemented" / "runs").exists()
 
 
 def test_archive_is_a_no_op_when_no_run_file_exists(tmp_path, monkeypatch):
@@ -411,7 +413,7 @@ def test_archive_is_a_no_op_when_no_run_file_exists(tmp_path, monkeypatch):
         monkeypatch, repo, FakeGhClient(), ["archive", str(plan_dir.relative_to(repo))]
     )
     assert result.exit_code == 0, result.output
-    assert not (repo / "docs" / "superpowers" / "implemented" / "runs").exists()
+    assert not (repo / ARTIFACT_ROOT / "implemented" / "runs").exists()
 
 
 # --- 2026-06-06 review fixes ---
@@ -423,17 +425,17 @@ def test_archive_all_sweeps_stranded_spec_with_no_plan_moves(tmp_path, monkeypat
     plan moved this run, diverging from `fr migrate dirs`)."""
     repo = _repo(tmp_path)
     # Plan already archived; spec left behind (e.g. unresolved back then).
-    implemented = repo / "docs" / "superpowers" / "implemented" / "plans" / "2026-05-01-a"
+    implemented = repo / ARTIFACT_ROOT / "implemented" / "plans" / "2026-05-01-a"
     shutil.copytree(FIXTURE, implemented)
     _add_spec(
         repo,
         "2026-05-01-a-design.md",
-        [("a", "derio-net/test", "docs/superpowers/plans/2026-05-01-a")],
+        [("a", "derio-net/test", f"{ARTIFACT_ROOT}/plans/2026-05-01-a")],
     )
     _seed(repo)
     result = _invoke(monkeypatch, repo, FakeGhClient(), ["archive", "--all"])
     assert result.exit_code == 0, result.output
-    sp = repo / "docs" / "superpowers"
+    sp = repo / ARTIFACT_ROOT
     assert (sp / "implemented" / "specs" / "2026-05-01-a-design.md").is_file()
 
 
@@ -441,7 +443,7 @@ def test_archive_refuses_plan_dir_outside_repo(tmp_path, monkeypatch):
     """Out-of-repo plan dir: clean exit 2, not a ValueError traceback."""
     repo = _repo(tmp_path / "repo-a")
     _seed(repo)
-    other = tmp_path / "repo-b" / "docs" / "superpowers" / "plans" / "2026-05-25-elsewhere"
+    other = tmp_path / "repo-b" / ARTIFACT_ROOT / "plans" / "2026-05-25-elsewhere"
     shutil.copytree(FIXTURE, other)
     phase = other / "01.yaml"
     phase.write_text(phase.read_text().replace('state: " "', "state: x"))
@@ -462,7 +464,7 @@ def test_archive_repairs_stale_refs_in_passing(tmp_path, monkeypatch):
     spec = _add_spec(
         repo,
         "2026-06-06-fixture-spec.md",
-        [("Plan X", "`derio-net/test`", "docs/superpowers/plans/2026-06-06-done/")],
+        [("Plan X", "`derio-net/test`", f"{ARTIFACT_ROOT}/plans/2026-06-06-done/")],
     )
     plan_dir = _add_plan(repo, "2026-06-06-done", ticked=True, spec_name=spec.name)
     _seed(repo)
@@ -471,10 +473,10 @@ def test_archive_repairs_stale_refs_in_passing(tmp_path, monkeypatch):
     )
     assert result.exit_code == 0, result.output
     # spec moved too (single row, now implemented) — find it wherever it lives
-    moved_spec = repo / "docs" / "superpowers" / "implemented" / "specs" / spec.name
+    moved_spec = repo / ARTIFACT_ROOT / "implemented" / "specs" / spec.name
     text = (moved_spec if moved_spec.exists() else spec).read_text()
     assert "| `2026-06-06-done` |" in text
-    assert "docs/superpowers/plans/2026-06-06-done" not in text
+    assert f"{ARTIFACT_ROOT}/plans/2026-06-06-done" not in text
 
 
 # --- #710: repair runs once per invocation, however many places would call it ---
@@ -488,7 +490,7 @@ def test_archive_runs_repair_once_when_sweep_moves_a_spec(tmp_path, monkeypatch)
     spec = _add_spec(
         repo,
         "2026-06-06-fixture-spec.md",
-        [("Plan X", "`derio-net/test`", "docs/superpowers/plans/2026-06-06-done/")],
+        [("Plan X", "`derio-net/test`", f"{ARTIFACT_ROOT}/plans/2026-06-06-done/")],
     )
     plan_dir = _add_plan(repo, "2026-06-06-done", ticked=True, spec_name=spec.name)
     _seed(repo)
@@ -519,7 +521,7 @@ def test_sweep_only_runs_repair_once_when_sweep_moves_a_spec(tmp_path, monkeypat
     _add_spec(
         repo,
         "2026-05-25-bm-design.md",
-        [("bm", "derio-net/test", "docs/superpowers/implemented/plans/2026-05-25-bookmarks")],
+        [("bm", "derio-net/test", f"{ARTIFACT_ROOT}/implemented/plans/2026-05-25-bookmarks")],
     )
     _seed(repo)
     _strand_plan(repo, "2026-05-25-bookmarks")
@@ -556,7 +558,7 @@ def test_no_spec_sweep_flag_skips_sweep(tmp_path, monkeypatch):
     _add_spec(
         repo,
         "2026-05-25-bm-design.md",
-        [("bm", "derio-net/test", "docs/superpowers/plans/2026-05-25-bookmarks")],
+        [("bm", "derio-net/test", f"{ARTIFACT_ROOT}/plans/2026-05-25-bookmarks")],
     )
     _seed(repo)
     result = _invoke(
@@ -566,7 +568,7 @@ def test_no_spec_sweep_flag_skips_sweep(tmp_path, monkeypatch):
         ["archive", str(plan_dir.relative_to(repo)), "--no-spec-sweep"],
     )
     assert result.exit_code == 0, result.output
-    sp = repo / "docs" / "superpowers"
+    sp = repo / ARTIFACT_ROOT
     # plan archived …
     assert (sp / "implemented" / "plans" / "2026-05-25-bookmarks").is_dir()
     assert not plan_dir.exists()
@@ -585,8 +587,8 @@ def _strand_plan(repo: Path, slug: str) -> None:
     removed afterwards, and no CLI could finish the job)."""
     import subprocess
 
-    src = repo / "docs" / "superpowers" / "plans" / slug
-    dst = repo / "docs" / "superpowers" / "implemented" / "plans" / slug
+    src = repo / ARTIFACT_ROOT / "plans" / slug
+    dst = repo / ARTIFACT_ROOT / "implemented" / "plans" / slug
     subprocess.run(["git", "-C", str(repo), "mv", str(src), str(dst)], check=True)
     subprocess.run(
         [
@@ -613,7 +615,7 @@ def test_sweep_only_archives_stranded_eligible_spec(tmp_path, monkeypatch):
         repo,
         "2026-05-25-bm-design.md",
         # Row already points at the ARCHIVED plan — the stranded state.
-        [("bm", "derio-net/test", "docs/superpowers/implemented/plans/2026-05-25-bookmarks")],
+        [("bm", "derio-net/test", f"{ARTIFACT_ROOT}/implemented/plans/2026-05-25-bookmarks")],
     )
     _seed(repo)
     # Seed AFTER the fixture so the tree is clean (moves stage changes).
@@ -621,7 +623,7 @@ def test_sweep_only_archives_stranded_eligible_spec(tmp_path, monkeypatch):
     result = _invoke(monkeypatch, repo, FakeGhClient(), ["archive", "--sweep-only"])
 
     assert result.exit_code == 0, result.output
-    sp = repo / "docs" / "superpowers"
+    sp = repo / ARTIFACT_ROOT
     assert (sp / "implemented" / "specs" / "2026-05-25-bm-design.md").is_file()
     assert not (sp / "specs" / "2026-05-25-bm-design.md").exists()
 
@@ -634,8 +636,8 @@ def test_sweep_only_leaves_ineligible_spec_with_a_note(tmp_path, monkeypatch):
         repo,
         "2026-05-25-bm-design.md",
         [
-            ("bm", "derio-net/test", "docs/superpowers/implemented/plans/2026-05-25-bookmarks"),
-            ("second", "derio-net/test", "docs/superpowers/plans/2026-06-01-active"),
+            ("bm", "derio-net/test", f"{ARTIFACT_ROOT}/implemented/plans/2026-05-25-bookmarks"),
+            ("second", "derio-net/test", f"{ARTIFACT_ROOT}/plans/2026-06-01-active"),
         ],
     )
     _seed(repo)
@@ -644,14 +646,14 @@ def test_sweep_only_leaves_ineligible_spec_with_a_note(tmp_path, monkeypatch):
     result = _invoke(monkeypatch, repo, FakeGhClient(), ["archive", "--sweep-only"])
 
     assert result.exit_code == 0, result.output
-    assert (repo / "docs" / "superpowers" / "specs" / "2026-05-25-bm-design.md").is_file()
+    assert (repo / ARTIFACT_ROOT / "specs" / "2026-05-25-bm-design.md").is_file()
 
 
 def test_sweep_only_refuses_plan_dir_and_all_and_force(tmp_path, monkeypatch):
     repo = _repo(tmp_path)
     _seed(repo)
     for argv in (
-        ["archive", "--sweep-only", "docs/superpowers/plans/x"],
+        ["archive", "--sweep-only", f"{ARTIFACT_ROOT}/plans/x"],
         ["archive", "--sweep-only", "--all"],
         ["archive", "--sweep-only", "--force"],
         ["archive", "--sweep-only", "--no-spec-sweep"],
@@ -713,7 +715,7 @@ def test_archive_all_skips_unlanded_plans_and_archives_landed_ones(tmp_path, mon
     _commit(repo, "branch-only plan")
     result = _invoke(monkeypatch, repo, FakeGhClient(), ["archive", "--all"])
     assert result.exit_code == 0, result.output
-    sp = repo / "docs" / "superpowers"
+    sp = repo / ARTIFACT_ROOT
     assert (sp / "implemented" / "plans" / "2026-05-01-landed").is_dir()
     assert (sp / "plans" / "2026-05-02-unmerged").is_dir()
     assert "2026-05-02-unmerged: skipped" in result.output
@@ -736,7 +738,7 @@ def test_archive_moves_a_landed_plan_whose_manual_phase_is_ticked_only_locally(
     )
     assert result.exit_code == 0, result.output
     assert not plan_dir.exists()
-    assert (repo / "docs" / "superpowers" / "implemented" / "plans" / name).is_dir()
+    assert (repo / ARTIFACT_ROOT / "implemented" / "plans" / name).is_dir()
 
 
 def test_archive_force_still_archives_a_single_unlanded_plan(tmp_path, monkeypatch):
@@ -778,7 +780,7 @@ def test_archive_single_plan_fetches_once(tmp_path, monkeypatch, _hermetic):
 
 
 def _live_plan_with_full_spec(repo: Path, slug: str) -> Path:
-    spec = repo / "docs" / "superpowers" / "specs" / "other-design.md"
+    spec = repo / ARTIFACT_ROOT / "specs" / "other-design.md"
     spec.write_text("# other\n")
     return _add_plan(repo, slug, ticked=False, spec_name=spec.name)
 
@@ -798,13 +800,13 @@ def test_single_plan_archive_canonicalizes_the_archived_plans_own_spec(tmp_path,
     """#686 r2-f3: the positive half of scoping — the archived plan's own
     full-path `spec:` is still repaired to the bare form."""
     repo = _repo(tmp_path)
-    spec = repo / "docs" / "superpowers" / "specs" / "done-design.md"
+    spec = repo / ARTIFACT_ROOT / "specs" / "done-design.md"
     spec.write_text("# done\n")
     done = _add_plan(repo, "2026-09-01-done", ticked=True, spec_name=spec.name)
     _seed(repo)
     result = _invoke(monkeypatch, repo, FakeGhClient(), ["archive", str(done.relative_to(repo))])
     assert result.exit_code == 0, result.output
-    archived = repo / "docs" / "superpowers" / "implemented" / "plans" / done.name
+    archived = repo / ARTIFACT_ROOT / "implemented" / "plans" / done.name
     assert "spec: done-design.md\n" in (archived / "_meta.yaml").read_text()
 
 
@@ -823,12 +825,12 @@ def test_sweep_only_still_repairs_repo_wide(tmp_path, monkeypatch):
     spec = _add_spec(
         repo, "2026-09-fixture.md", [("Plan X", "`derio-net/test`", "2026-09-03-gone")]
     )
-    (repo / "docs/superpowers/implemented/plans/2026-09-03-gone").mkdir()
+    (repo / f"{ARTIFACT_ROOT}/implemented/plans/2026-09-03-gone").mkdir()
     other = _live_plan_with_full_spec(repo, "2026-09-02-other")
     _seed(repo)
     result = _invoke(monkeypatch, repo, FakeGhClient(), ["archive", "--sweep-only"])
     assert result.exit_code == 0, result.output
-    assert (repo / "docs/superpowers/implemented/specs" / spec.name).exists()
+    assert (repo / f"{ARTIFACT_ROOT}/implemented/specs" / spec.name).exists()
     assert "spec: other-design.md" in (other / "_meta.yaml").read_text()
 
 
@@ -844,7 +846,7 @@ def test_single_plan_archive_repairs_refs_to_specs_its_own_sweep_moved(tmp_path,
     spec = _add_spec(
         repo,
         "y-design.md",
-        [("Plan B", "`derio-net/test`", "docs/superpowers/plans/2026-09-03-b/")],
+        [("Plan B", "`derio-net/test`", f"{ARTIFACT_ROOT}/plans/2026-09-03-b/")],
     )
     other = _live_plan_with_full_spec(repo, "2026-09-02-other")
     _seed(repo)
@@ -854,12 +856,12 @@ def test_single_plan_archive_repairs_refs_to_specs_its_own_sweep_moved(tmp_path,
     result = _invoke(monkeypatch, repo, FakeGhClient(), ["archive", str(done.relative_to(repo))])
 
     assert result.exit_code == 0, result.output
-    moved = repo / "docs/superpowers/implemented/specs" / spec.name
+    moved = repo / f"{ARTIFACT_ROOT}/implemented/specs" / spec.name
     assert moved.exists()
-    b_meta = repo / "docs/superpowers/implemented/plans" / stranded.name / "_meta.yaml"
+    b_meta = repo / f"{ARTIFACT_ROOT}/implemented/plans" / stranded.name / "_meta.yaml"
     assert "spec: y-design.md\n" in b_meta.read_text()
     assert "`2026-09-03-b`" in moved.read_text()
-    assert "docs/superpowers/plans/2026-09-03-b/" not in moved.read_text()
+    assert f"{ARTIFACT_ROOT}/plans/2026-09-03-b/" not in moved.read_text()
     assert (other / "_meta.yaml").read_bytes() == before
 
 
@@ -924,7 +926,7 @@ def test_a_refused_archive_writes_nothing_even_with_issues_all(tmp_path, monkeyp
     assert result.exit_code == 2, result.output
     assert _tree_state(repo) == before
     assert _forge_writes(gh) == []
-    assert not (repo / "docs/superpowers/journals").exists()
+    assert not (repo / f"{ARTIFACT_ROOT}/journals").exists()
 
 
 def test_a_placement_refusal_writes_nothing(tmp_path, monkeypatch):

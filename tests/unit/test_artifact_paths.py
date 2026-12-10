@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from fr.artifacts import paths
 from fr.artifacts.paths import (
+    ARTIFACT_ROOT,
     CONFIG_KINDS,
     EPIC_KINDS,
     KIND_DIRS,
@@ -30,31 +31,32 @@ from fr.settings import SettingsError
 from tests.unit.settings_repo import git, make_repo
 
 EXPECTED_DIRS = {
-    "superpowers": "docs/superpowers",
-    "archive": "docs/superpowers/implemented",
-    "spec": "docs/superpowers/specs",
-    "spec-archived": "docs/superpowers/implemented/specs",
-    "epic": "docs/superpowers/epics",
-    "epic-archived": "docs/superpowers/implemented/epics",
-    "plan": "docs/superpowers/plans",
-    "plan-archived": "docs/superpowers/implemented/plans",
-    "plan-legacy-archived": "docs/superpowers/archived-plans",
-    "spec-legacy-archived": "docs/superpowers/archived-specs",
-    "journal": "docs/superpowers/journals",
-    "journal-specs": "docs/superpowers/journals/specs",
-    "journal-plans": "docs/superpowers/journals/plans",
-    "journal-debug": "docs/superpowers/journals/debug",
-    "journal-epics": "docs/superpowers/journals/epics",
-    "journal-archived": "docs/superpowers/implemented/journals",
-    "journal-archived-specs": "docs/superpowers/implemented/journals/specs",
-    "journal-archived-plans": "docs/superpowers/implemented/journals/plans",
-    "journal-archived-debug": "docs/superpowers/implemented/journals/debug",
-    "journal-archived-epics": "docs/superpowers/implemented/journals/epics",
-    "run": "docs/superpowers/runs",
-    "run-archived": "docs/superpowers/implemented/runs",
-    "usage": "docs/superpowers/usage",
-    "usage-archived": "docs/superpowers/implemented/usage",
-    "audit-archived": "docs/superpowers/implemented/audits",
+    "superpowers": ARTIFACT_ROOT,
+    "archive": f"{ARTIFACT_ROOT}/implemented",
+    "spec": f"{ARTIFACT_ROOT}/specs",
+    "spec-archived": f"{ARTIFACT_ROOT}/implemented/specs",
+    "epic": f"{ARTIFACT_ROOT}/epics",
+    "epic-archived": f"{ARTIFACT_ROOT}/implemented/epics",
+    "plan": f"{ARTIFACT_ROOT}/plans",
+    "plan-archived": f"{ARTIFACT_ROOT}/implemented/plans",
+    "plan-legacy-archived": f"{ARTIFACT_ROOT}/archived-plans",
+    "spec-legacy-archived": f"{ARTIFACT_ROOT}/archived-specs",
+    "journal": f"{ARTIFACT_ROOT}/journals",
+    "journal-specs": f"{ARTIFACT_ROOT}/journals/specs",
+    "journal-plans": f"{ARTIFACT_ROOT}/journals/plans",
+    "journal-debug": f"{ARTIFACT_ROOT}/journals/debug",
+    "journal-epics": f"{ARTIFACT_ROOT}/journals/epics",
+    "journal-archived": f"{ARTIFACT_ROOT}/implemented/journals",
+    "journal-archived-specs": f"{ARTIFACT_ROOT}/implemented/journals/specs",
+    "journal-archived-plans": f"{ARTIFACT_ROOT}/implemented/journals/plans",
+    "journal-archived-debug": f"{ARTIFACT_ROOT}/implemented/journals/debug",
+    "journal-archived-epics": f"{ARTIFACT_ROOT}/implemented/journals/epics",
+    "run": f"{ARTIFACT_ROOT}/runs",
+    "run-archived": f"{ARTIFACT_ROOT}/implemented/runs",
+    "change": f"{ARTIFACT_ROOT}/changes",
+    "usage": f"{ARTIFACT_ROOT}/usage",
+    "usage-archived": f"{ARTIFACT_ROOT}/implemented/usage",
+    "audit-archived": f"{ARTIFACT_ROOT}/implemented/audits",
     # repo configuration, `.fr/` in the configuration space since S1 R9
     "workflow": ".fr/workflows",
     "verification": ".fr/verifications",
@@ -132,7 +134,7 @@ def test_feature_roots_of_a_quiet_space_with_no_features_is_empty(tmp_path: Path
 
 def test_records_dir_sits_beside_its_cursor(tmp_path: Path) -> None:
     space = ArtifactSpace("repo", tmp_path, None)
-    assert records_dir("r1", space) == tmp_path / "docs/superpowers/runs/r1.records"
+    assert records_dir("r1", space) == tmp_path / f"{ARTIFACT_ROOT}/runs/r1.records"
 
 
 def test_feature_id_is_the_isolation_branch_slug() -> None:

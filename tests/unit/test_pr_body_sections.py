@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.record.pr_body import (
     PR_SECTION_HEADINGS,
     REQUIRED_SECTIONS,
@@ -23,7 +24,7 @@ pytestmark = pytest.mark.own_artifacts
 
 __all__ = ["live"]
 
-SPEC = "docs/superpowers/specs/2026-11-28-x-design.md"
+SPEC = f"{ARTIFACT_ROOT}/specs/2026-11-28-x-design.md"
 
 
 def _settings(**sections: str):

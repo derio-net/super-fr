@@ -77,7 +77,7 @@ def _under(parts: tuple[str, ...], rel: Path) -> bool:
 
 def journal_scope_and_slug(path: Path) -> tuple[str, str] | None:
     """`(scope, slug)` for a live journal path
-    (`docs/superpowers/journals/<scope-dir>/<slug>.md`), or `None` when
+    (`docs/fr/journals/<scope-dir>/<slug>.md`), or `None` when
     `path` doesn't have that shape. The one classifier `branch_artifacts` and
     `owed_artifacts` both use, so a journal's scope is derived in exactly one
     place (2026-09-28-closeout-always §C)."""
@@ -200,7 +200,7 @@ def _plan_merged(name: str, plan: Plan, evidence: MergeEvidence) -> bool:
 
 
 def plan_sweep(repo_root: Path, evidence: MergeEvidence) -> PlanSweep:
-    """Bucket every plan dir under `docs/superpowers/plans/` by `evidence`
+    """Bucket every plan dir under `docs/fr/plans/` by `evidence`
     (already fetched by the caller — this never fetches)."""
     from fr.artifacts.paths import outside_repo
 
@@ -321,7 +321,7 @@ class OwedArtifacts:
 
 
 def _ref_tree(repo_root: Path, ref: str) -> frozenset[str] | None:
-    """Every file path under `docs/superpowers/` on `ref`, ONE `git ls-tree`
+    """Every file path under `docs/fr/` on `ref`, ONE `git ls-tree`
     call reused by every owed/held check below — the bulk-read counterpart of
     `fr.archive._plans_on_ref`'s one-shot materialization (review finding
     #3: no more one `file_on_ref` subprocess per candidate).
@@ -533,9 +533,11 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
     `_FEATURE_KINDS` (repo-relative path -> text), read through the view in one pass per
     kind. `merged_features` decides "merged" (as `_feature_sweep` does for plans); a
     feature whose `merged:` record agrees is archived and left out. `ViewUnreachable`
-    when the ref cannot be read: unread is never "owes nothing"."""
+    when the ref cannot be read: unread is never "owes nothing". `ViewFileError` when a
+    file of one of those merged features cannot be read; another feature's is named on
+    stderr and skipped."""
     from fr.artifacts.paths import space_for
-    from fr.artifacts.view import view_for
+    from fr.artifacts.view import FileProblem, own_problems, view_for
     from fr.placement.merged import merged_features
 
     merged = merged_features(space_for(repo_root), repo_root)
@@ -543,7 +545,10 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
     if not live:
         return []
     view = view_for(repo_root)
-    per_kind = {kind: view.every(kind) for kind in _FEATURE_KINDS}
+    problems: list[FileProblem] = []
+    per_kind = {kind: view.every(kind, problems=problems) for kind in _FEATURE_KINDS}
+    # a merged feature's own bad file fails the read; another feature's is named (p7-r1)
+    own_problems(problems, [f.feature for f in live])
     return [
         (
             f,
@@ -895,7 +900,13 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
     p5-r5). Its spec is the one a step emitted, else the one its plan's `_meta.yaml`
     names; a run that names neither holds, unless it is a debugging run (it has no Test
     Plan) or the repo turned the Test Plan off (review p5-r7)."""
-    from fr.archive import OUTCOME_PREFIX, _read_any_version, outcome_command, outcome_id
+    from fr.archive import (
+        OUTCOME_PREFIX,
+        _emitted,
+        _read_any_version,
+        outcome_command,
+        outcome_id,
+    )
     from fr.archive_followups import ends_of
     from fr.artifacts.view import unsafe_path
     from fr.journal.model import JournalParseError, spec_journal_slug
@@ -942,7 +953,9 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
             for key in ("spec", "plan", "debug"):
                 value = (record.emitted or {}).get(key)
                 if value and key not in emitted:
-                    emitted[key] = str(value)
+                    # A cursor only the frozen readers parse keeps its old-root bytes;
+                    # mapped as `fr archive` maps them (review p2-r8).
+                    emitted[key] = _emitted(str(value))
         journals: list[tuple[str, str]] = []
         plan: tuple[str, str] | None = None
         if "plan" in emitted:

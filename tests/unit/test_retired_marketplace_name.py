@@ -23,6 +23,7 @@ import ast
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.isolation.local import IsolationError, LocalWorktreeDevcontainerTarget
 from fr.plan_validator_wrapper import REPAIR_COMMAND
 
@@ -91,7 +92,7 @@ def test_the_scan_allows_only_the_recognizer_tuple() -> None:
 
 def test_a_worktree_missing_its_wrapper_names_the_real_repair_command(tmp_path: Path) -> None:
     worktree = tmp_path / "wt"
-    (worktree / "docs" / "superpowers" / "plans").mkdir(parents=True)
+    (worktree / ARTIFACT_ROOT / "plans").mkdir(parents=True)
 
     with pytest.raises(IsolationError) as exc:
         LocalWorktreeDevcontainerTarget(tmp_path)._ensure_validator_wrapper_in_worktree(worktree)

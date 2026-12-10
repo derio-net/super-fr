@@ -1,7 +1,7 @@
 """The isolation precondition of `fr run start` — spec §4.B, review fix r2-f5.
 
 **A run is born in its workspace.** `fr run start` ensures isolation itself
-and writes `docs/superpowers/runs/<run-id>.yaml` inside the resulting
+and writes `docs/fr/runs/<run-id>.yaml` inside the resulting
 worktree; isolation is never a *step* the run performs on itself.
 
 That distinction is the whole fix. With an `isolate` step, `fr run start`

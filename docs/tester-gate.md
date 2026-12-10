@@ -151,7 +151,7 @@ after its tag:
 ```
 
 ```yaml
-# docs/superpowers/plans/<slug>/probes.yaml
+# docs/fr/plans/<slug>/probes.yaml
 schema_version: 1
 probes:
   - id: deployed

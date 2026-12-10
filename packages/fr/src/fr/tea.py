@@ -5,7 +5,7 @@ function names/signatures where the operation maps 1:1). Functions raise
 TeaError on failure. Everything goes through `tea` — writes through its
 subcommands, reads through `tea api` — so tea's existing auth (`tea login
 add`) is the only credential, same architecture as `fr.gh`/`fr.glab` (see
-docs/superpowers/specs/2026-07-09-multi-backend-git-host-adapters-design.md).
+docs/fr/specs/2026-07-09-multi-backend-git-host-adapters-design.md).
 
 Concrete differences from `gh`/`glab`, verified directly against the
 installed `tea` binary's `--help` output and Gitea's live swagger spec

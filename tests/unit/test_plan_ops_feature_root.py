@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from fr import plan_rework
-from fr.artifacts.paths import QUIET, ArtifactSpace
+from fr.artifacts.paths import ARTIFACT_ROOT, QUIET, ArtifactSpace
 
 
 def test_a_quiet_feature_root_is_found_below_the_real_repo_root(
@@ -14,9 +14,9 @@ def test_a_quiet_feature_root_is_found_below_the_real_repo_root(
 ) -> None:
     root = tmp_path / "tracking"
     froot = root / "features" / "feat__x"
-    parent = froot / "docs/superpowers/implemented/plans/2026-01-01-p"
+    parent = froot / f"{ARTIFACT_ROOT}/implemented/plans/2026-01-01-p"
     parent.mkdir(parents=True)
-    (froot / "docs/superpowers/plans/2026-01-01-p-rework-1").mkdir(parents=True)
+    (froot / f"{ARTIFACT_ROOT}/plans/2026-01-01-p-rework-1").mkdir(parents=True)
     monkeypatch.setattr(plan_rework, "space_for", lambda r: ArtifactSpace(QUIET, root, "feat__x"))
 
     assert plan_rework._feature_root_of(parent, root) == froot

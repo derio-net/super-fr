@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ops.gate import StageFailed
 from fr.ops.refresh import Drift, drift
 
@@ -24,8 +25,8 @@ def test_drift_differs_only_when_something_moved() -> None:
 
 # ----------------------------------------------------------------------- drift (R1, R2, R5)
 
-PLAN = "docs/superpowers/plans/p"
-SPEC = "docs/superpowers/specs/2026-11-27-s-design.md"
+PLAN = f"{ARTIFACT_ROOT}/plans/p"
+SPEC = f"{ARTIFACT_ROOT}/specs/2026-11-27-s-design.md"
 OPS = """schema_version: 1
 ops:
   - {id: pre, summary: create the thing, phase: pre-merge, check: 'false', apply: 'true'}

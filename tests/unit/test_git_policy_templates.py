@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts.commit import commit_paths, migration_commit_message
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.git_policy.templates import (
     fr_commit_kind,
     fr_message,
@@ -47,7 +48,7 @@ CUSTOM = parse_settings(
 PRODUCER_SUBJECTS = (
     "chore(fr): migrate 2 artifacts to fr 6.1.0",
     "chore(fr): record",
-    "chore(fr): verification set — d1 (docs/superpowers/specs/s.md)",
+    f"chore(fr): verification set — d1 ({ARTIFACT_ROOT}/specs/s.md)",
     "chore(fr): verification set — d1: row -> candidate",
     "chore(fr): run r1 — branch renamed to feat/x by batch adopt",
     "chore(fr): scaffold dev devcontainer profile",
@@ -236,7 +237,7 @@ def test_a_message_fr_did_not_write_is_left_alone(tmp_path: Path) -> None:
 
 def test_the_runs_issue_selects_the_with_issue_template(tmp_path: Path) -> None:
     repo = _feature(make_repo(tmp_path))
-    runs = repo / "docs" / "superpowers" / "runs"
+    runs = repo / ARTIFACT_ROOT / "runs"
     runs.mkdir(parents=True)
     (runs / "r1.yaml").write_text(
         "schema_version: 11\nrun: r1\nworkflow: fr-goal@1\nbranch: feat/x\n"
@@ -250,7 +251,7 @@ def test_the_runs_issue_selects_the_with_issue_template(tmp_path: Path) -> None:
 
 def test_another_branchs_run_issue_is_not_used(tmp_path: Path) -> None:
     repo = _feature(make_repo(tmp_path))
-    runs = repo / "docs" / "superpowers" / "runs"
+    runs = repo / ARTIFACT_ROOT / "runs"
     runs.mkdir(parents=True)
     (runs / "r1.yaml").write_text(
         "schema_version: 11\nrun: r1\nworkflow: fr-goal@1\nbranch: feat/other\n"

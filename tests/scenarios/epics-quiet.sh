@@ -39,9 +39,9 @@ walk() {
 # --- create: one pushed commit on the placement branch, below the epic root ------------------
 run_fr out epic create demo --title "Demo"
 require_exit 0 "$out"
-on_fr "${pfx}epics/docs/superpowers/epics/demo.md" | grep -q '^fr_schema:' \
+on_fr "${pfx}epics/${ART}/epics/demo.md" | grep -q '^fr_schema:' \
   || fail "the placement branch holds no epic below epics/: $out"
-on_fr "${pfx}epics/docs/superpowers/journals/epics/demo.md" | head -1 | grep -q 'fr:journal-schema=5' \
+on_fr "${pfx}epics/${ART}/journals/epics/demo.md" | head -1 | grep -q 'fr:journal-schema=5' \
   || fail "the placement branch holds no stamped epic journal"
 git --git-dir="$bare" log -1 --format=%s "$ref" | grep -q 'chore(epic): create demo' \
   || fail "the create commit is not the placement branch's tip"
@@ -52,7 +52,7 @@ expect_grep 'already exists' "$out" "a second create of the slug is refused"
 # --- a journal entry lands on the epic root too ---------------------------------------
 run_fr out journal add --scope epic --slug demo --kind discovery --title "a finding" --body b
 require_exit 0 "$out"
-on_fr "${pfx}epics/docs/superpowers/journals/epics/demo.md" | grep -q 'a finding' \
+on_fr "${pfx}epics/${ART}/journals/epics/demo.md" | grep -q 'a finding' \
   || fail "the epic journal entry did not reach the placement branch: $out"
 
 # --- the readers ----------------------------------------------------------------------
@@ -74,7 +74,7 @@ awk 'sub_ && /^\|[- |]+\|$/ { print; print "| S1 | first | | | The first part. |
 grep -q '| S1 | first |' "$copy" || fail "the scenario's edit did not apply: $(cat "$copy")"
 run_fr out epic save demo
 require_exit 0 "$out"
-on_fr "${pfx}epics/docs/superpowers/epics/demo.md" | grep -q '| S1 | first |' \
+on_fr "${pfx}epics/${ART}/epics/demo.md" | grep -q '| S1 | first |' \
   || fail "the saved edit did not reach the placement branch: $out"
 [ ! -e "$copy" ] || fail "save left the copy behind"
 
@@ -86,9 +86,9 @@ frwt="$(mktemp -d)/closer"
 git clone -q -b "$ref" "$bare" "$frwt" || fail "clone the placement branch"
 git -C "$frwt" config user.email t@example.com && git -C "$frwt" config user.name t
 froot="$frwt/${pfx}features/feat__x"
-mkdir -p "$froot/docs/superpowers/specs"
+mkdir -p "$froot/${ART}/specs"
 printf -- '---\nfr_schema: 2\nepic: demo#S1\n---\n# First\n\n## Implementation Plans\n' \
-  > "$froot/docs/superpowers/specs/2026-12-01-first-design.md"
+  > "$froot/${ART}/specs/2026-12-01-first-design.md"
 printf -- '- merged: %s\n  closeout: true\n' "$(printf 'a%.0s' $(seq 40))" > "$froot/merged.yaml"
 git -C "$frwt" add -A && git -C "$frwt" commit -qm "chore(fr): feat/x closed out" \
   && git -C "$frwt" push -q origin "$ref" || fail "close out feat/x on the placement branch"

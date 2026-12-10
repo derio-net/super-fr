@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from pydantic import ValidationError
 
 
@@ -339,11 +340,11 @@ def test_local_error_refuses_a_missing_test_name(repo: Path) -> None:
 def test_local_error_refuses_an_archived_twin(repo: Path) -> None:
     from fr.acceptance.local import local_error
 
-    twin = repo / "docs" / "superpowers" / "implemented" / "specs" / "s.md"
+    twin = repo / ARTIFACT_ROOT / "implemented" / "specs" / "s.md"
     twin.parent.mkdir(parents=True)
     twin.write_text("# s\n")
     # an archived twin resolves only as a warning; a warning does not count (R2)
-    why = local_error(_row(levels={"unit": ["demo:docs/superpowers/specs/s.md"]}), repo, own="demo")
+    why = local_error(_row(levels={"unit": [f"demo:{ARTIFACT_ROOT}/specs/s.md"]}), repo, own="demo")
     assert why is not None
 
 

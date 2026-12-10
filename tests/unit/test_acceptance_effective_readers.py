@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 from fr.acceptance.fold import clear_fold_cache, fold, has_fragments, load_effective
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -24,8 +25,8 @@ from tests.unit.acceptance_helpers import FRAGMENTS_REL, write_fragments
 
 runner = CliRunner()
 SLUG = "2026-01-01-widget"
-LIVE = f"docs/superpowers/specs/{SLUG}-design.md"
-ARCHIVED = f"docs/superpowers/implemented/specs/{SLUG}-design.md"
+LIVE = f"{ARTIFACT_ROOT}/specs/{SLUG}-design.md"
+ARCHIVED = f"{ARTIFACT_ROOT}/implemented/specs/{SLUG}-design.md"
 
 ROWS = [
     {
@@ -228,7 +229,7 @@ def test_the_staleness_guard_counts_a_retired_rows_origin(
     2026-11-14-retire-vibekanban R9)."""
     root = _repo(tmp_path)
     later = "2026-02-01-removal"
-    spec = root / f"docs/superpowers/specs/{later}-design.md"
+    spec = root / f"{ARTIFACT_ROOT}/specs/{later}-design.md"
     spec.write_text("# Removal\n\n## Requirements\n\nR1. Gone.\n")
     path = root / FRAGMENTS_REL / f"{later}.yaml"
     path.write_text(

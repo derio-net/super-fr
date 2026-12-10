@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS
 from fr.run.model import RunState, StepRecord, dump_run_state
 from fr.triage import ledger
 from fr.triage.batch_drive_types import GatedRow
@@ -28,8 +28,8 @@ from tests.unit.test_triage_exit_gates_drive import ISSUE
 
 __all__ = ["_home", "quiet"]
 
-SPEC = "docs/superpowers/specs/s.md"
-PLAN = "docs/superpowers/plans/p"
+SPEC = f"{ARTIFACT_ROOT}/specs/s.md"
+PLAN = f"{ARTIFACT_ROOT}/plans/p"
 BRANCH = "feat/a"
 SECTION = "strategy: candidate\n- r-live: live — needs the merged build\n"
 
@@ -240,9 +240,9 @@ def test_the_exit_reads_the_configuration_of_the_config_space(
     ("spec", "plan", "what"),
     [
         (".fr/settings.yaml", PLAN, "spec"),
-        ("docs/superpowers/specs/../../../.fr/settings.yaml", PLAN, "spec"),
+        (f"{ARTIFACT_ROOT}/specs/../../../.fr/settings.yaml", PLAN, "spec"),
         (SPEC, ".fr/verifications", "plan"),
-        (SPEC, "docs/superpowers/plans/../../../.fr", "plan"),
+        (SPEC, f"{ARTIFACT_ROOT}/plans/../../../.fr", "plan"),
     ],
 )
 def test_a_cursor_naming_a_path_outside_its_kind_directory_is_refused(

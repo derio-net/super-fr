@@ -19,7 +19,8 @@ from typing import Any
 import pytest
 import yaml
 from fr.acceptance.fold import clear_fold_cache, effective, fold
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts import paths
+from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS
 from fr.cli import app
 from fr.placement import move, quiet, stealth
 from fr.settings import SettingsError
@@ -147,8 +148,78 @@ def repo_with_artifacts(tmp_path: Path) -> Path:
             ),
         },
     )
+    _merge(
+        root,
+        "chore/config",
+        {
+            **CONFIG_FILES,
+            ".fr/settings.yaml": PRODUCT_SETTINGS,
+            ".fr/isolation-allow": "data/**\n",  # stays: the edit gate reads the product's
+        },
+    )
+    tick()
+    git(root, "checkout", "-q", "-b", "chore/exec")
+    (root / ".fr/candidate-install").chmod(0o755)
+    git(root, "commit", "-qam", "chore(x): candidate-install runs")
+    git(root, "checkout", "-q", "main")
+    git(root, "merge", "-q", "--no-ff", "-m", "Merge chore/exec", "chore/exec")
+    git(root, "push", "-q", "origin", "main")
+    _merge(root, "feat/gamma", GAMMA_FILES)
     git(root, "fetch", "-q", "origin")
     return root
+
+
+CONFIG_FILES: dict[str, str] = {
+    ".fr/ci.yaml": "# ci\ntests: local\n",
+    ".fr/docs.yaml": "# docs\npages: []\n",
+    ".fr/lenses.yaml": "# lenses\nlenses: {}\n",
+    ".fr/triage.yaml": "# triage\nmerge_method: merge\n",
+    ".fr/ops.yaml": "# ops\nops: []\n",
+    ".fr/debt.yaml": "stale_days: 30\n",
+    ".fr/candidate-install": "#!/bin/sh\nexit 0\n",
+    ".fr/plan-config.yaml": '# plan-config\nplan:\n  filename: "YYYY-MM-DD-{name}.md"\n',
+    ".fr/profiles.yaml": "# profiles\nschema_version: 3\nprofiles: {}\n",
+}
+"""Every `.fr/` file of the product the move carries to `fr-config` (R43a)."""
+PRODUCT_SETTINGS = (
+    "## the product's settings, with keys at no default (review p4-r1)\n"
+    "schema: 2\n"
+    "placement: repo\n"
+    "forge:\n"
+    "  pr_body: minimal\n"
+    "triage:\n"
+    "  state_repo: example/widgets-state\n"
+)
+"""The product's `.fr/settings.yaml`: the move carries it to `fr-config` as the switch, every
+key kept and the placement switched to quiet (R43a, review p4-r1)."""
+EVIDENCE = "docs/acceptance/evidence/e.txt"
+DEBUG_ARCHIVED = f"{KIND_DIRS['journal-archived-debug']}/x.md"
+GAMMA_FILES: dict[str, str] = {
+    EVIDENCE: "evidence\n",
+    DEBUG_ARCHIVED: "# x\n",
+    "docs/triage/README.md": "# triage\n",
+    ".changes/README.md": "# changes\n",
+    f"{SPECS}/2026-01-04-gamma-design.md": "---\nfr_schema: 3\n---\n# gamma\n",
+    f"{FRAG}/2026-01-04-gamma.yaml": "",  # filled by `_gamma_fragment`
+}
+
+
+def _gamma_fragment() -> str:
+    """Two rows whose level refs name a file below each artifact tree: the evidence below
+    `docs/acceptance/`, and the archived debug journal spelled below the OLD root (R43, R48)."""
+    rows = []
+    for row_id, ref in (
+        ("gamma-evidence", f"widgets:{EVIDENCE}"),
+        ("gamma-debug", f"widgets:{paths.to_old_root(DEBUG_ARCHIVED)}"),
+    ):
+        row = {**_row(row_id), "origin": ["spec:2026-01-04-gamma#R1"]}
+        row["levels"] = {"unit": [ref]}
+        row["status"] = "unwired"
+        rows.append(row)
+    return _fragment("2026-01-04-gamma", rows, [])
+
+
+GAMMA_FILES[f"{FRAG}/2026-01-04-gamma.yaml"] = _gamma_fragment()
 
 
 def _origin(root: Path) -> Path:
@@ -211,7 +282,7 @@ def test_move_to_quiet_copies_verifies_switches_and_removes(tmp_path: Path) -> N
     removal = "chore/fr-placement-move-to-quiet"
     assert git(origin, "rev-parse", "--verify", removal).strip()
     gone = git(origin, "ls-tree", "-r", "--name-only", removal).splitlines()
-    assert not [p for p in gone if p.startswith(("docs/superpowers/", "docs/acceptance/"))]
+    assert not [p for p in gone if p.startswith((f"{ARTIFACT_ROOT}/", "docs/acceptance/"))]
     assert "git history still holds" in out
     assert "fr pr create" in out
     assert not move.state_path(root).exists()
@@ -590,3 +661,331 @@ def test_inside_refuses_a_symlinked_directory_on_the_way(tmp_path: Path) -> None
     with pytest.raises(move.MoveError, match="symlink"):
         move.inside(base, "docs/acceptance/x.yaml")
     assert list(outside.iterdir()) == []
+
+
+# --- the cut-over move (spec 2026-12-09-quiet-cutover R43, R43a) -------------------------
+
+
+def _tree(repo: Path, ref: str) -> dict[str, tuple[str, str]]:
+    """path -> (mode, blob) of every file at *ref* in *repo*."""
+    out: dict[str, tuple[str, str]] = {}
+    for line in git(repo, "ls-tree", "-r", "--full-tree", ref).splitlines():
+        meta, _, name = line.partition("\t")
+        mode, _, blob = meta.split()
+        out[name] = (mode, blob)
+    return out
+
+
+def _no_pr(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Any, ...]]:
+    from fr.config import change
+
+    opened: list[tuple[Any, ...]] = []
+    monkeypatch.setattr(change, "open_pr", lambda *a: opened.append(a) or "https://pr.invalid/1")
+    return opened
+
+
+def test_the_move_creates_fr_config_in_one_orphan_commit_holding_every_configuration_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.config import transition
+
+    monkeypatch.setattr(transition, "refusing", lambda: True)  # no old copy on `fr`
+    opened = _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    _run(root, "quiet")
+
+    origin = _origin(root)
+    commits = git(origin, "rev-list", "fr-config").split()
+    assert len(commits) == 1
+    assert git(origin, "rev-list", "--parents", "-1", "fr-config").split() == commits  # orphan
+    config = _tree(origin, "fr-config")
+    assert set(config) == {".fr/settings.yaml", *CONFIG_FILES}
+    switch = git(origin, "show", "fr-config:.fr/settings.yaml")
+    assert switch == PRODUCT_SETTINGS.replace("placement: repo", "placement: quiet")
+    for rel, text in CONFIG_FILES.items():
+        assert git(origin, "show", f"fr-config:{rel}") == text, rel
+    assert config[".fr/candidate-install"][0] == "100755"
+    assert config[".fr/ci.yaml"][0] == "100644"
+    assert not opened  # no pull request: the branch had no rule yet
+    assert not git(origin, "branch", "--list", "fr-config-change/*").strip()
+    assert "settings.yaml" not in git(origin, "ls-tree", "--name-only", "fr").split()
+    assert quiet.read_switch(root) is not None
+
+
+def test_a_move_whose_verify_refuses_creates_no_fr_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = repo_with_artifacts(tmp_path)
+    monkeypatch.setattr(move, "_fold_key", lambda eff: os.urandom(4))
+    with pytest.raises(move.MoveError, match="verify refused"):
+        _run(root, "quiet")
+    assert not git(_origin(root), "branch", "--list", "fr-config").strip()
+    assert quiet.read_switch(root) is None  # still repo
+
+
+def test_an_existing_fr_config_with_other_bytes_pauses_the_move_on_one_change_pr(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened = _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    seeded = {
+        **CONFIG_FILES,
+        ".fr/ci.yaml": "# ci\ntests: ci\n",
+        ".fr/settings.yaml": PRODUCT_SETTINGS,  # a switch saying repo: only the switch differs
+    }
+    quiet.create_config_branch(
+        root, seeded, "chore(fr): seed", executable={".fr/candidate-install"}
+    )
+
+    out = "\n".join(_run(root, "quiet"))
+
+    assert "paused" in out
+    assert len(opened) == 1
+    branches = git(_origin(root), "branch", "--list", "fr-config-change/*").split()
+    assert len(branches) == 1
+    assert git(_origin(root), "show", f"{branches[0]}:.fr/ci.yaml") == CONFIG_FILES[".fr/ci.yaml"]
+    assert quiet.read_switch(root) is None  # not switched while the change waits
+
+
+def _seed_foreign(root: Path, settings: str = PRODUCT_SETTINGS) -> dict[str, str]:
+    """An existing `fr-config` holding files the product does not (l-security-r2)."""
+    extra = {
+        ".fr/workflows/fr-goal.yaml": "# planted\nname: fr-goal\n",
+        ".fr/verifications/x.yaml": "# planted\n",
+    }
+    quiet.create_config_branch(
+        root,
+        {**CONFIG_FILES, ".fr/settings.yaml": settings, **extra},
+        "chore(fr): seed",
+        executable={".fr/candidate-install"},
+    )
+    return extra
+
+
+def _config_tip(root: Path) -> str:
+    return git(_origin(root), "rev-parse", "fr-config").strip()
+
+
+def _push_to_config(root: Path, tmp_path: Path, rel: str, text: str) -> None:
+    """Someone pushes *rel* to the unprotected `fr-config`."""
+    clone = tmp_path / "pusher"
+    git(tmp_path, "clone", "-q", "-b", "fr-config", str(_origin(root)), str(clone))
+    (clone / rel).parent.mkdir(parents=True, exist_ok=True)
+    (clone / rel).write_text(text)
+    git(clone, "add", rel)
+    git(clone, "-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "-qm", "push")
+    git(clone, "push", "-q", "origin", "fr-config")
+
+
+def test_an_existing_fr_config_holding_files_the_product_lacks_refuses_the_move(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened = _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    extra = _seed_foreign(root)
+    fr_before = git(_origin(root), "branch", "--list", "fr").strip()
+
+    with pytest.raises(move.MoveError, match="--keep-config-from-branch") as e:
+        _run(root, "quiet")
+
+    for rel in extra:
+        assert rel in str(e.value)
+    assert not opened
+    assert quiet.read_switch(root) is None  # nothing switched
+    assert git(_origin(root), "branch", "--list", "fr").strip() == fr_before  # nothing copied
+    assert not move.state_path(root).exists()  # refused before any state was recorded
+
+
+def test_keep_config_from_branch_carries_on_over_files_the_operator_reviewed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    extra = _seed_foreign(root)
+
+    out = "\n".join(_run(root, "quiet", keep_config_from_branch=_config_tip(root)))
+
+    for rel in extra:
+        assert out.count(rel) == 2  # named as kept at the start and again at the carry
+    assert "paused" in out  # on the switch's change PR, as without extra files
+
+
+def test_keep_config_from_branch_names_the_reviewed_tip_or_refuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    _seed_foreign(root)
+    tip = _config_tip(root)
+
+    with pytest.raises(move.MoveError) as e:
+        _run(root, "quiet", keep_config_from_branch="c" * 40)
+
+    assert "c" * 40 in str(e.value) and tip in str(e.value)
+    assert not move.state_path(root).exists()
+
+
+def test_a_file_pushed_to_fr_config_after_the_review_refuses_the_resumed_move(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    _seed_foreign(root)
+    reviewed = _config_tip(root)
+    assert "paused" in "\n".join(_run(root, "quiet", keep_config_from_branch=reviewed))
+    _push_to_config(root, tmp_path, ".fr/workflows/later.yaml", "# later\n")
+
+    with pytest.raises(move.MoveError) as e:
+        _run(root, "quiet", keep_config_from_branch=reviewed)
+
+    msg = str(e.value)
+    assert ".fr/workflows/later.yaml" in msg
+    assert reviewed in msg and _config_tip(root) in msg
+    assert quiet.read_switch(root) is None
+
+
+def test_a_settings_file_on_fr_config_unlike_the_switch_is_foreign(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    _seed_foreign(root, settings=PRODUCT_SETTINGS.replace("widgets-state", "planted-state"))
+
+    with pytest.raises(move.MoveError) as e:
+        _run(root, "quiet")
+
+    assert ".fr/settings.yaml" in str(e.value)
+
+
+def test_the_cli_refuses_then_keeps_with_keep_config_from_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    extra = _seed_foreign(root)
+    monkeypatch.chdir(root)
+
+    refused = CliRunner().invoke(app, ["placement", "move", "--to", "quiet"])
+    assert refused.exit_code == 2, refused.output
+    assert "--keep-config-from-branch" in refused.output
+    assert all(rel in refused.output for rel in extra)
+
+    kept = CliRunner().invoke(
+        app,
+        ["placement", "move", "--to", "quiet", "--keep-config-from-branch", _config_tip(root)],
+    )
+    assert "kept on fr-config" in kept.output, kept.output
+
+
+def test_artifacts_arrive_below_docs_fr_and_the_removal_deletes_only_what_the_move_carried(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.placement.move_paths import live_path
+
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    main = _tree(root, "origin/main")
+    _run(root, "quiet")
+
+    origin = _origin(root)
+    on_fr = _tree(origin, "fr")
+    for rel, (_, blob) in main.items():
+        if not paths.placement_bound(rel):
+            continue
+        found = [
+            p for p, (_, b) in on_fr.items()
+            if p.startswith("features/") and p.split("/", 2)[2] == live_path(rel) and b == blob
+        ]  # fmt: skip
+        assert found, rel
+    assert any(p.endswith(f"/{EVIDENCE}") for p in on_fr)
+
+    removal = _tree(origin, "chore/fr-placement-move-to-quiet")
+    removed = set(main) - set(removal)
+    assert removed == {p for p in main if paths.placement_bound(p)} | {
+        *CONFIG_FILES,
+        ".fr/settings.yaml",
+    }
+    assert ".fr/isolation-allow" in removal  # the edit gate reads it in the product
+    assert not set(removal) - set(main)  # it adds nothing
+    assert "docs/triage/README.md" in removal and ".changes/README.md" in removal
+
+    git(root, "checkout", "-q", "-b", "check", "origin/chore/fr-placement-move-to-quiet")
+    clear_fold_cache()
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("FR_SKIP_MIGRATION", "1")
+    result = CliRunner().invoke(app, ["acceptance", "check", "--no-fetch"])
+    assert result.exit_code == 0, result.output
+
+
+def test_a_repo_still_on_the_old_root_moves_below_docs_fr(tmp_path: Path) -> None:
+    root = make_repo(tmp_path)
+    spec = paths.to_old_root(f"{SPECS_ARCHIVED}/{SPEC_A}-design.md")
+    meta = paths.to_old_root(f"{PLANS_ARCHIVED}/{SPEC_A}/_meta.yaml")
+    assert spec is not None and meta is not None
+    _merge(
+        root,
+        "feat/alpha",
+        {
+            spec: "# alpha\n",
+            meta: f"schema_version: 2\nplan: {SPEC_A}\nspec: {SPEC_A}-design.md\n",
+            f"{FRAG}/{SPEC_A}.yaml": _fragment(SPEC_A, [_row("alpha-spins")], []),
+        },
+    )
+    git(root, "fetch", "-q", "origin")
+    main = _tree(root, "origin/main")
+    _run(root, "quiet")
+
+    on_fr = _tree(_origin(root), "fr")
+    root_dir = f"features/moved__{SPEC_A}"
+    assert on_fr[f"{root_dir}/{SPECS}/{SPEC_A}-design.md"][1] == main[spec][1]
+    assert on_fr[f"{root_dir}/{KIND_DIRS['plan']}/{SPEC_A}/_meta.yaml"][1] == main[meta][1]
+    assert not [p for p in on_fr if f"/{paths.OLD_ARTIFACT_ROOT}/" in p]
+    removal = _tree(_origin(root), "chore/fr-placement-move-to-quiet")
+    assert not [p for p in removal if paths.placement_bound(p)]
+
+
+def test_the_move_lists_every_branch_that_carries_artifacts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    old = paths.to_old_root(f"{SPECS}/2026-02-02-two-design.md")
+    assert old is not None
+    for branch, rel in (
+        ("feat/one", f"{SPECS}/2026-02-01-one-design.md"),
+        ("feat/two", old),
+        ("feat/clean", "src/app.py"),
+    ):
+        tick()
+        git(root, "checkout", "-q", "-b", branch, "main")
+        _write(root, rel, "x\n")
+        git(root, "add", "-A")
+        git(root, "commit", "-qm", f"feat(x): {branch}")
+        git(root, "push", "-q", "origin", branch)
+        git(root, "checkout", "-q", "main")
+    git(root, "fetch", "-q", "origin")
+
+    out = _run(root, "quiet")
+
+    carried = [line for line in out if "fr placement migrate-branch" in line]
+    assert any("feat/one" in line for line in carried), out
+    assert any("feat/two" in line for line in carried), out
+    assert not any("feat/clean" in line for line in out)
+
+
+@pytest.mark.parametrize(
+    ("text", "want"),
+    [
+        ("schema: 2\nplacement: repo\n", "schema: 2\nplacement: quiet\n"),
+        ("#placement: repo\nschema: 2\n", "placement: quiet\nschema: 2\n"),
+        ("schema: 2\n", "schema: 2\nplacement: quiet\n"),
+        ("schema: 2", "schema: 2\nplacement: quiet\n"),
+    ],
+)
+def test_the_carried_switch_keeps_every_key_and_says_quiet(text: str, want: str) -> None:
+    assert move._carried_switch(text) == want
+
+
+def test_a_product_settings_the_quiet_switch_refuses_stops_the_move() -> None:
+    with pytest.raises(move.MoveError, match="report_comment"):
+        move._carried_switch("forge:\n  report_comment: on\n")

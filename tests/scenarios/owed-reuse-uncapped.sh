@@ -23,11 +23,11 @@ require_exit 0 "$out"
 run_fr out closeout outcome --spec "$spec" --step 2 --owed --why "needs the merged build"
 require_exit 0 "$out"
 [ -z "$(git status --porcelain)" ] || { git add -A && git commit -qm outcomes || fail "outcomes commit"; }
-journal=docs/superpowers/implemented/journals/specs/2026-10-11-widget.md
+journal=${ART}/implemented/journals/specs/2026-10-11-widget.md
 
 # 1. More open issues than the limit: the owed one is found by its label and reused.
 export FAKE_GH_MODE=many
-run_fr out archive "docs/superpowers/plans/$plan" --no-issues
+run_fr out archive "${ART}/plans/$plan" --no-issues
 require_exit 0 "$out"
 expect_grep "reused: $key -> example-org/widgets#7" "$out" "the existing owed issue is reused"
 refuse_grep '^issue create' "$(cat "$FAKE_GH_LOG")" "a duplicate was filed"
@@ -37,7 +37,7 @@ expect_grep 'filed_as=example-org/widgets#7' "$(cat "$journal")" "the journal re
 git reset -q --hard HEAD && git clean -fdq || fail "reset to the committed outcomes"
 : > "$FAKE_GH_LOG"
 export FAKE_GH_MODE=limit
-run_fr out archive "docs/superpowers/plans/$plan" --no-issues
+run_fr out archive "${ART}/plans/$plan" --no-issues
 require_exit 0 "$out"
 expect_grep 'reached its limit of 200' "$out" "the warning names the limit"
 refuse_grep '^issue create' "$(cat "$FAKE_GH_LOG")" "an issue was filed at the limit"

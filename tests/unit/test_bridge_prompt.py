@@ -16,9 +16,10 @@ ownership. Item 2 (deps gate) is conditional on `phase.depends_on`.
 from __future__ import annotations
 
 from dataclasses import replace as dc_replace
-from pathlib import Path
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def _plan_with_phase(

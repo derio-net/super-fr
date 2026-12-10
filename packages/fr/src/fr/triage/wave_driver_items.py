@@ -30,7 +30,7 @@ def _cursors(view: ArtifactView) -> list[object]:
 
     out: list[object] = []
     try:
-        found = view.every("run")
+        found = view.readable("run")  # a bad file of any feature: named, skipped
     except SettingsError as exc:
         raise TriageError(str(exc)) from exc
     for files in found.values():

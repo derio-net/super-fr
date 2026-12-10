@@ -1,0 +1,115 @@
+schema_version: 2
+phase:
+  number: 2
+  title: The artifact root is docs/fr under every placement (R47, R48)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - artifact-root-docs-fr
+  tier: hard
+  files:
+  - packages/fr/src/fr/artifacts/*.py
+  - packages/fr/src/fr/run/model.py
+  - packages/fr/src/fr/acceptance/check.py
+  - packages/fr-opencode-plugin/src/marker.ts
+  - packages/fr-opencode-plugin/test/*.ts
+  - plugins/super-fr/hooks/lib/fr-isolation-decision.sh
+  - scripts/validate-plans.sh
+  - scripts/install.sh
+  - .claude/rules/*.md
+  - .opencode/**
+  - tests/unit/fixtures/**
+  - tests/unit/*.py
+  - tests/integration/test_install_sh.py
+  - docs/superpowers/**
+  - docs/fr/**
+  - docs/acceptance/features/2026-12-09-quiet-cutover.yaml
+  - docs/explainers/*.md
+  - docs/*.md
+  - docs/reference/*.md
+  - AGENTS.md
+  estimate_lines: 900
+tasks:
+- number: 1
+  title: 'Smoke: the root constant reads docs/fr, and a quiet feature root is read below it (R47)'
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: tests/unit/test_artifact_root_rename.py, on the `Product` and `quiet` fixtures of tests/unit/test_placement_merged.py: `test_the_root_is_docs_fr` (`paths.ARTIFACT_ROOT == "docs/fr"`, `paths.OLD_ARTIFACT_ROOT == "docs/superpowers"`, every value of `paths.KIND_DIRS` and `paths.ARTIFACT_TREES` that named the old root starts with the new one, and `docs/acceptance` keeps its name), `test_a_feature_root_below_docs_fr_is_read_by_the_view` (`view_for(root).show("run", "r.yaml", branch="feat/a")` finds `features/feat__a/docs/fr/runs/r.yaml`), and in tests/unit/test_tripwire_artifact_paths.py that the scanner flags a literal `docs/fr` and a `"docs" / "fr"` join as well as the old name. Run `uv run pytest tests/unit/test_artifact_root_rename.py tests/unit/test_tripwire_artifact_paths.py -q --no-cov`: FAIL.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: in packages/fr/src/fr/artifacts/paths.py set `ARTIFACT_ROOT = "docs/fr"` and add `OLD_ARTIFACT_ROOT = "docs/superpowers"`, with one function that maps a path below the old root to the new one; `LEGACY_CONFIG` (paths.py:115) is built from `OLD_ARTIFACT_ROOT`, because the configuration kinds lived below the old name; the tripwire's needles cover both names. The kind key `"superpowers"` and `FR_SUPERPOWERS_DIR` keep their names. Move the fixture trees that are physically below `tests/unit/fixtures/ops/*/docs/superpowers/` to `docs/fr/` with `git mv`. Re-run: green. Commit. Order inside this phase: from this commit until the commit of `uv run fr migrate artifacts --yes` at the end of task 3, fr cannot find this plan or its cursor, so no fr bookkeeping command runs in between; the ticks and the record of tasks 1 to 3 are written after that migration commit.
+- number: 2
+  title: The old root is read through one map, and a repo still on it is stale for the migration gate (R48)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: same file, four reads of the old root. (a) The refusal is the migration gate's: in tests/unit/test_migration_trigger.py, a `repo`-placement fixture whose artifacts are below `docs/superpowers/` counts as stale for `fr.artifacts.trigger`, so the gate's context table, its exemption list and its six-line refusal apply unchanged: an interactive or workspace context migrates, a refusing context names `fr migrate artifacts --yes`, and `fr migrate`, `fr validate artifacts` and the commands of `READ_ONLY_COMMANDS` still run; while it plans, the registry's locators find the artifacts below the old root through the map. (b) A quiet feature root on `origin/fr` still below `docs/superpowers/` is read by the view (a merged root is frozen and never rewritten: the view maps the old root's name on read). (c) Live run cursors name the old root in their bytes, and the rename changes no byte (R48): `parse_run_state` (run/model.py:574) normalises the `spec`, `plan` and `debug` values of every step record's `emitted` from the old root to the new one in memory, and the file's bytes stay as they are until the cursor's next write. On a captured cursor that names the old root: `verification/exit.py`'s `run_plan_dir` (:131) finds the plan folder (today it would return `None` and the gate the plan's ops add would vanish without a word), `fr pickup` (commands/pickup_cmd.py:330) finds the run of a plan, `fr ops gate` (commands/ops_gate_cmd.py:425) finds the plan, and the archive's comparison (archive.py:715) matches. (d) 36 acceptance level refs name `super-fr:docs/superpowers/...`: `acceptance/check.py`'s `_resolve_ref` (:190) resolves such a ref below the new root under every placement, `repo` included, so `fr acceptance check` passes on this plan's own PR; pin it in tests/unit/test_acceptance_archive_twin.py. Run: FAIL.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: make `fr.artifacts.trigger` count an existing old root as stale and give the registry's locators the old-root map for planning; add `_prefixes(kind)`, a new function of `fr.artifacts.view` that yields the new directory, then the old one; normalise the three `emitted` path values in `parse_run_state`, the one seam every reader of a cursor passes (no reader gets a map of its own, and the frozen legacy readers are not edited); use the map in `_resolve_ref`. Re-run, with tests/unit/test_run_state.py and tests/unit/test_migration_trigger.py: green.
+- number: 3
+  title: fr migrate artifacts renames the root as byte-identical path moves (R48, R57)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      RED: tests/unit/test_artifact_root_rename.py: on a `repo` fixture with live and archived artifacts (`repo_with_artifacts` of tests/unit/test_placement_move.py) plus files no kind locates (`audits/`, `brainstorms/`, `debugging/`, a `runs/*.shape.md`), `fr migrate artifacts --yes` leaves no tracked path below `docs/superpowers/`, every blob id below `docs/fr/` equals the blob id of its old path (`git ls-tree -r`), the commit is its own (`chore(fr): migrate ...`), `fr validate artifacts` passes afterwards, and a second run changes nothing. Both roots present, the state each of this repo's 13 open branches reaches after it merges the renamed default branch: the migration moves the files still below the old root, leaves one root, and every blob is equal; when a destination already exists with a different blob, it refuses and names the path, and moves nothing. One file with uncommitted changes below the old root holds the whole rename: it is named and nothing is moved. Under quiet the migration renames only the caller's own unmerged feature root. Run: FAIL.
+  - id: P2.T3.S2
+    text: |-
+      GREEN: add packages/fr/src/fr/artifacts/root_rename.py and a tree-level step of the migration runner (packages/fr/src/fr/artifacts/runner.py) that runs it before the per-kind chains. It is not a `Repair`: a `Repair` is per file and per kind (runner.py:172), `iter_paths_of` never yields `implemented/`, and no kind locates `audits/`, `brainstorms/`, `debugging/` or `runs/*.shape.md`. The step applies when the old root exists in this space, plans one move per tracked file (old path to mapped path), checks every refusal before the first move, writes no stamp, and gives the runner its own planned action that stages the old and the new paths, inside the runner's own commit. Its all-or-nothing veto is a new rule beside the per-file hold of the other migrations: state it in .claude/rules/artifact-versioning.md (item 3 of the gate's refusals) in this step. Re-run, then `uv run pytest tests/unit/test_validate_artifacts.py tests/unit/test_migration_runner.py tests/unit/test_artifact_registry.py -q --no-cov`: green. Then run `uv run fr migrate artifacts --yes` in this workspace and commit what it writes (the rename of this repo's own root, as the artifact-versioning rule asks), and write the ticks and the record of tasks 1 to 3.
+- number: 4
+  title: Hooks, the OpenCode plugin, validate-plans.sh and the plan hook accept either root (R48)
+  steps:
+  - id: P2.T4.S1
+    text: |-
+      RED: in tests/unit/test_isolation_decision_core.py (and the hook's shell tests beside it) add: a repo whose only fr marker is `docs/fr/plans/` is fr-enabled, and so is one with `docs/superpowers/plans/`, `docs/fr/implemented/plans/` or the legacy `archived-plans/`; in packages/fr-opencode-plugin/test add the same four cases for `marker.ts`; in tests/unit/test_validate_plans_paths_read.py add that `scripts/validate-plans.sh` (:108) defaults to `docs/fr/plans` and falls back to `docs/superpowers/plans` when only that exists; and for scripts/install.sh's plan hook (:922): a settings file that holds fr's own older hook, whose pattern names only `*/docs/superpowers/plans/*.md`, is not skipped as `already present`: its command is replaced by the one that matches both roots, and a hook fr did not write is left alone. Run the Python tests and `bun test` in packages/fr-opencode-plugin: FAIL.
+  - id: P2.T4.S2
+    text: |-
+      GREEN: add the `docs/fr` forms to `_fr_is_enabled` in plugins/super-fr/hooks/lib/fr-isolation-decision.sh, to `marker.ts` and to scripts/validate-plans.sh; in scripts/install.sh print the hook with both roots and replace an fr-owned older one. Re-run both suites: green.
+  - id: P2.T4.S3
+    text: |-
+      REFACTOR and close: the row `artifact-root-docs-fr` stays `unwired` until phase 3 adds its scenario; put in the phase note what the migration of task 3 moved in this repo (the count of paths, and that every blob id is unchanged). Format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src`), update the pages `uv run fr docs check` names, then run the repo's fast tier from `.fr/ci.yaml` (`fast_tier`). Commit.
+state:
+  steps:
+    P2.T1.S1:
+      state: x
+      ticked_at: '2026-12-09T19:00:14+00:00'
+      note: null
+    P2.T1.S2:
+      state: x
+      ticked_at: '2026-12-09T19:00:14+00:00'
+      note: null
+    P2.T2.S1:
+      state: x
+      ticked_at: '2026-12-09T19:00:14+00:00'
+      note: null
+    P2.T2.S2:
+      state: x
+      ticked_at: '2026-12-09T19:00:14+00:00'
+      note: null
+    P2.T3.S1:
+      state: x
+      ticked_at: '2026-12-09T19:00:14+00:00'
+      note: null
+    P2.T3.S2:
+      state: x
+      ticked_at: '2026-12-09T19:00:14+00:00'
+      note: null
+    P2.T4.S1:
+      state: x
+      ticked_at: '2026-12-09T19:00:14+00:00'
+      note: null
+    P2.T4.S2:
+      state: x
+      ticked_at: '2026-12-09T19:00:14+00:00'
+      note: null
+    P2.T4.S3:
+      state: x
+      ticked_at: '2026-12-09T19:00:14+00:00'
+      note: null
+  completion:
+    at: '2026-12-09T19:00:14+00:00'
+    note: null
+    observed_prs: []

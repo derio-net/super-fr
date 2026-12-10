@@ -19,6 +19,18 @@ summary: one line saying what changed, as it should read in the release notes
 - **Add** a new fragment. Modifying or deleting an existing one does not satisfy
   the gate — it belongs to the PR that added it, until the release consumes it.
 
+## Under quiet placement
+
+A repo on the `quiet` placement keeps no `.changes/` file. `fr change add --bump <b> --summary
+<text>` writes the fragment to the `fr` branch, below the feature's root, and pushes it; for a
+fork's PR a maintainer runs `fr change add ... --branch <owner>:<branch>`. The `change-fragment`
+gate and the release read it there, by the PR's head (`<owner>:<branch>` for a fork), and count
+it only when it changed after the previous merge of a PR from the same head. The release reads
+each fragment as `origin/fr` stood at the PR's merge, at one `fr` commit it records in an
+`fr-commit:` trailer, only while the forge protects `fr-config`; it renders each summary as one
+code span and deletes nothing. Known limit: `fr` is not protected, so a person with push access
+can change a fragment after its PR's review. A `repo` repo keeps this file format unchanged.
+
 ## Never edit a version in a PR
 
 Every version surface (`scripts/version_surfaces.py`) must be byte-for-byte the

@@ -35,7 +35,7 @@ done
 light="$(cat docs/acceptance/features/2026-09-29-fr-goal-light-path.yaml)"
 expect_grep '^repo: derio-net/super-fr$' "$light" "every fragment carries the repo's identity"
 expect_grep 'spec:2026-09-29-fr-goal-light-path#R1' "$light" "a spec path became a logical ref"
-refuse_grep 'docs/superpowers/implemented/specs/' "$light" "no spec path is left in a row origin"
+refuse_grep ''"${ART}"'/implemented/specs/' "$light" "no spec path is left in a row origin"
 legacy="$(cat docs/acceptance/features/legacy.yaml)"
 expect_grep 'id: acceptance-report-dual' "$legacy" "a two-spec row is legacy"
 expect_grep 'id: runner-unit-refusal' "$legacy" "a debug-journal row is legacy"

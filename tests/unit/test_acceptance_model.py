@@ -14,6 +14,7 @@ from fr.acceptance.model import (
     load_matrix,
     split_ref,
 )
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 # ── ref grammar (trap 3: fragments kept for URLs, split out for checks) ────
 
@@ -40,11 +41,11 @@ def test_split_ref_rejects_malformed(bad: str) -> None:
 
 
 def test_archive_twin_live_to_done() -> None:
-    assert archive_twin("docs/superpowers/specs/x.md") == "docs/superpowers/implemented/specs/x.md"
+    assert archive_twin(f"{ARTIFACT_ROOT}/specs/x.md") == f"{ARTIFACT_ROOT}/implemented/specs/x.md"
 
 
 def test_archive_twin_done_to_live() -> None:
-    assert archive_twin("docs/superpowers/implemented/specs/x.md") == "docs/superpowers/specs/x.md"
+    assert archive_twin(f"{ARTIFACT_ROOT}/implemented/specs/x.md") == f"{ARTIFACT_ROOT}/specs/x.md"
 
 
 def test_archive_twin_other_paths_have_none() -> None:
@@ -55,14 +56,14 @@ def test_archive_twin_other_paths_have_none() -> None:
 
 HEADER = "# header comment — must survive\nrows:\n"
 
-ROW = """\
-  - id: {id}
+ROW = f"""\
+  - id: {{id}}
     capability: "Cap"
     acceptance: "Operator can do X"
-    origin: ["fr:docs/superpowers/specs/x.md"]
+    origin: ["fr:{ARTIFACT_ROOT}/specs/x.md"]
     levels:
       unit: ["fr:tests/unit/test_x.py"]
-    status: {status}
+    status: {{status}}
     notes: "n"
 """
 

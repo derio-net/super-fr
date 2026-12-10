@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ghclient import UnsupportedForgeOperation
 from fr.run.model import load_run_state
 
@@ -106,7 +107,7 @@ def _witness(root: Path) -> str | None:
 
 
 def _cursor(root: Path) -> bytes:
-    return (root / "docs" / "superpowers" / "runs" / f"{RUN}.yaml").read_bytes()
+    return (root / ARTIFACT_ROOT / "runs" / f"{RUN}.yaml").read_bytes()
 
 
 def _settle_line(root: Path, *lines: str) -> None:

@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import artifact_root, space_for
+from fr.artifacts.paths import ARTIFACT_ROOT, artifact_root, space_for
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.types import IsolationError, load_state
 from fr.placement import stealth
@@ -97,9 +97,9 @@ def test_run_start_with_stealth_records_it(tmp_path: Path, monkeypatch: pytest.M
     assert state.tracking == f"{track}@main"
     marker = json.loads((state.worktree / ".fr-isolation").read_text())
     assert marker["tracking"]["ref"] == f"{track}@main"
-    runs = artifact_root(state.worktree) / "docs/superpowers/runs"
+    runs = artifact_root(state.worktree) / f"{ARTIFACT_ROOT}/runs"
     assert list(runs.glob("*.yaml")), "the cursor is in the tracking worktree"
-    assert not (state.worktree / "docs/superpowers/runs").exists()
+    assert not (state.worktree / f"{ARTIFACT_ROOT}/runs").exists()
 
 
 def test_up_from_the_tracking_repo_with_target_records_the_same(

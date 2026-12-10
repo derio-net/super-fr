@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import space_for
+from fr.artifacts.paths import ARTIFACT_ROOT, space_for
 from fr.settings import SettingsError, load_settings
 from fr.settings.load import SERVABLE_PLACEMENTS
 
@@ -189,7 +189,7 @@ def test_settings_paths_prints_the_quiet_answers(
     fr_root = _home / ".cache" / "fr" / "worktrees" / "work" / "fr"
     assert answers["FR_PLACEMENT"] == "quiet"
     assert answers["FR_FEATURE"] == "feat__q"
-    assert answers["FR_PLANS_DIR"] == str(fr_root / "features/feat__q/docs/superpowers/plans")
+    assert answers["FR_PLANS_DIR"] == str(fr_root / f"features/feat__q/{ARTIFACT_ROOT}/plans")
     # the worktree was created on demand from origin/fr, on a local `fr` branch
     assert (fr_root / "settings.yaml").is_file()
     assert git(fr_root, "symbolic-ref", "--short", "HEAD").strip() == "fr"

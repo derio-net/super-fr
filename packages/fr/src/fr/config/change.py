@@ -9,6 +9,13 @@ configuration branch through the forge client. Under stealth the pull request go
 TRACKING repo, never the target. The legacy copy (R6) is not written then: once the pull
 request merges, the next fr read brings it in step (`fr.placement.quiet._read`).
 
+With the configuration app (spec 2026-12-09-quiet-cutover R21-R23) fr does not open the
+pull request: it pushes the same change as `fr-config-proposal/<kind>-<hash>` and
+dispatches the workflow `fr-config-change.yml`, which copies that tree onto
+`fr-config-change/<kind>-<hash>` and opens the pull request as the app, so the operator can
+approve it. fr never holds the app's key. A repo without the workflow or the repository
+variable `FR_CONFIG_APP_ID` keeps the path above, under the operator's own credential.
+
 The branch names the change's kind and the content's hash (`fr-config-change/<kind>-<hash>`),
 so a retry of the same change reuses its branch. A change whose pull request is already
 open is not proposed again (its URL is the answer), and one whose pull request was closed
@@ -21,15 +28,50 @@ from __future__ import annotations
 import hashlib
 import os
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from fr.settings import SettingsError
 
+if TYPE_CHECKING:
+    from fr.ghclient import GhClient
+
 CHANGE_PREFIX: Final = "fr-config-change/"
 """The branch prefix of a pending configuration change (spec §B)."""
+
+PROPOSAL_PREFIX: Final = "fr-config-proposal/"
+"""The branch fr pushes for the configuration app to copy (R21)."""
+
+
+@dataclass(frozen=True)
+class Proposed:
+    """A change fr proposed as a branch and handed to the configuration app: the workflow
+    opens the pull request, so there is no URL yet (R21)."""
+
+    branch: str
+    pending: bool = False
+    """fr dispatched this proposal earlier and the proposal branch is still at the commit it
+    named, with no pull request from its change branch: the workflow run is still going, or
+    it failed (review p6-r1)."""
+
+    def __str__(self) -> str:
+        if not self.pending:
+            return f"`{self.branch}`, whose pull request the configuration app opens"
+        head = f"{CHANGE_PREFIX}{self.branch.removeprefix(PROPOSAL_PREFIX)}"
+        return (
+            f"`{self.branch}`, sent to the configuration app earlier; no pull request from "
+            f"`{head}` exists yet. If the repo's fr-config-change workflow run for it failed, "
+            "fix what it names and send it again with `fr migrate artifacts --yes "
+            f"--repropose` ({REPROPOSE_ENV}=1 for any other command)"
+        )
+
+
+Opened = str | Proposed
+"""What `open_change` answers: the pull request's URL, or the proposal handed to the app."""
 
 _TIMEOUT_S: Final = 60
 
@@ -49,7 +91,12 @@ def change_kind(rel: str) -> str:
 
     below = rel.rsplit(f"{SPACE_DIR}/", 1)[-1]
     stem = below.rsplit(".", 1)[0] if "." in below.rsplit("/", 1)[-1] else below
-    kind = "".join(c if c.isalnum() or c in "-_" else "-" for c in stem.replace("/", "-"))
+    # lowercase ASCII letters, digits and hyphens: the app's workflow takes no other name
+    kind = "".join(
+        c if (c.isascii() and c.isalnum()) or c == "-" else "-"
+        for c in stem.replace("/", "-").lower()
+    )
+    kind = "-".join(part for part in kind.split("-") if part)
     return kind.strip("-") or "config"
 
 
@@ -58,6 +105,12 @@ def change_branch(rel: str, text: str) -> str:
     bytes (review p4-r12)."""
     digest = hashlib.sha256(f"{rel}\0{text}".encode()).hexdigest()[:10]
     return f"{CHANGE_PREFIX}{change_kind(rel)}-{digest}"
+
+
+def describe(result: Opened) -> str:
+    """How a caller says what `open_change` did: `opened <url>`, or `proposed <branch>...`
+    for a change handed to the configuration app."""
+    return f"proposed {result}" if isinstance(result, Proposed) else f"opened {result}"
 
 
 def _forge_open_pr(remote: str, head: str, base: str, title: str, body: str) -> str:
@@ -153,12 +206,12 @@ prs_for_head: PrsForHead = _forge_prs_for_head
 
 
 def _earlier_proposal(
-    cwd: Path, remote: str, head: str, base: str, rel: str, text: str
+    cwd: Path, remote: str, head: str, base: str, rel: str, expect: tuple[str, str]
 ) -> str | None:
     """The URL of an earlier OPEN pull request to reuse, or None (propose). A pull request
     counts only when its head is in the target repo and it merges into *base*; an open one
-    also only when origin's *head* holds *rel* = *text* exactly. One closed unmerged
-    refuses, naming it and how to propose it again. Any other is ignored."""
+    also only when origin's *head* is exactly the change fr builds for *rel* (`_holds`).
+    One closed unmerged refuses, naming it and how to propose it again. Any other is ignored."""
     if os.environ.get(REPROPOSE_ENV):
         return None
     trusted = [
@@ -167,7 +220,7 @@ def _earlier_proposal(
         if pr.get("same_repo") is True and str(pr.get("base", "")) == base
     ]
     for pr in trusted:
-        if str(pr.get("state", "")).upper() == "OPEN" and _already_proposed(cwd, head, rel, text):
+        if str(pr.get("state", "")).upper() == "OPEN" and _holds(cwd, head, expect):
             return str(pr.get("url", ""))
     for pr in trusted:
         if str(pr.get("state", "")).upper() == "CLOSED":
@@ -177,6 +230,60 @@ def _earlier_proposal(
                 "command. Reopen it, or propose it again with `fr migrate artifacts --yes "
                 f"--repropose` ({REPROPOSE_ENV}=1 for any other command)"
             )
+    return None
+
+
+ForgeFor = Callable[[str], "tuple[GhClient, str] | None"]
+"""(remote URL) -> (the forge client, the repository's slug), or None when *remote* is no
+forge URL (a local path): the seam through which the app is looked for and dispatched
+(tests replace it)."""
+
+
+def _forge_for(remote: str) -> tuple[GhClient, str] | None:
+    from fr._hosts import slug_from_url
+    from fr.hostclient import client_for_url
+
+    slug = slug_from_url(remote) if "://" in remote or "@" in remote else None
+    if not slug:
+        return None
+    return client_for_url(remote), slug.removesuffix(".git")
+
+
+forge_for: ForgeFor = _forge_for
+
+_DEGRADED_SAID: list[bool] = []
+
+
+def reset_said() -> None:
+    """Forget that the degraded notice was printed (the tests' seam)."""
+    _DEGRADED_SAID.clear()
+
+
+def _say_degraded() -> None:
+    if _DEGRADED_SAID:
+        return
+    _DEGRADED_SAID.append(True)
+    print(
+        "fr: this repo has no configuration app (its default branch lacks "
+        "fr-config-change.yml, or the variable FR_CONFIG_APP_ID is unset), so fr opens the "
+        "pull request under your own credential and executable configuration stays "
+        "degraded until a second reviewer approves it; see docs/merge-protection.md and "
+        "scripts/setup-config-app.sh",
+        file=sys.stderr,
+    )
+
+
+def _app_client(remote: str) -> tuple[GhClient, str] | None:
+    """The forge client and slug when the configuration app serves *remote*, else None."""
+    from fr.config.app import app_available
+    from fr.hostclient import FORGE_ERRORS
+
+    try:
+        found = forge_for(remote)
+        if found is not None and app_available(*found):
+            return found
+    except FORGE_ERRORS:
+        return None
     return None
 
 
@@ -278,37 +385,71 @@ def open_change(
     text: str,
     message: str,
     executable: bool = False,
-) -> str:
+) -> Opened:
     """Propose *rel* = *text* on *base_branch* (its last fetched tip *base_ref* in the
     clone *cwd*): commit it on `change_branch(rel, text)`, push that branch to origin
     (plain, never forced; a branch already holding the same change is reused), and open
-    a pull request into *base_branch*. Returns the pull request's URL. *product* is the
+    a pull request into *base_branch*. Returns the pull request's URL, or, when the repo has
+    the configuration app, a `Proposed`: the change is pushed as `fr-config-proposal/...`
+    and the app's workflow is dispatched to open the pull request (R21). *product* is the
     checkout whose `git.pr` applies (decision p2-config-pr-honours-git-pr): under `ask`
     the operator's approval comes first, as for `fr pr create`, and nothing is pushed
     without it."""
     base_sha = _run(cwd, "rev-parse", "--verify", f"{base_ref}^{{commit}}")
     head = change_branch(rel, text)
-    earlier = _earlier_proposal(cwd, remote, head, base_branch, rel, text)
-    if earlier:
-        return earlier
-    approved = _approve(product, head, f"{base_sha[:12]}+{head.rsplit('-', 1)[-1]}")
     # Every commit fr pushes here is fr-written: the template seam renders its subject and
     # adds the `Fr-Commit` trailer (idempotent, so a caller that already rendered is fine).
+    from fr.config.space import CONFIG_BRANCH
     from fr.git_policy.templates import fr_message
 
     message = fr_message(product, message)
     commit = _commit_on(cwd, base_sha, rel, text, message, executable=executable)
+    expect = (base_sha, _run(cwd, "rev-parse", f"{commit}^{{tree}}"))
+    earlier = _earlier_proposal(cwd, remote, head, base_branch, rel, expect)
+    if earlier:
+        return earlier
+    proposal = f"{PROPOSAL_PREFIX}{head.removeprefix(CHANGE_PREFIX)}"
+    app = _app_client(remote) if base_branch == CONFIG_BRANCH else None
+    if app is None:
+        if base_branch == CONFIG_BRANCH:
+            _say_degraded()
+    elif _sent(cwd, proposal):
+        return Proposed(proposal, pending=not _has_pr(remote, head, base_branch))
+    approved = _approve(product, head, f"{base_sha[:12]}+{head.rsplit('-', 1)[-1]}")
+    target = head if app is None else proposal
     pushed = _timed(
-        ["git", "push", "--quiet", "origin", f"{commit}:refs/heads/{head}"],
+        ["git", "push", "--quiet", "origin", f"{commit}:refs/heads/{target}"],
         cwd=cwd,
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
     )
-    if pushed.returncode != 0 and not _already_proposed(cwd, head, rel, text):
-        raise SettingsError(
-            f"origin refused the push of `{head}`: "
-            f"{(pushed.stderr or pushed.stdout or 'git push failed').strip()}. Nothing was "
-            "forced; the configuration branch is unchanged"
-        )
+    tip = commit
+    if pushed.returncode != 0:
+        # A branch of that name is already there. It is fr's only when it is exactly the
+        # change fr builds: the base's child with the whole expected tree. Anything else
+        # (another file, another parent) is someone else's content, and the app would open
+        # it as fr's request (finding p6-sec-1).
+        held = _remote_tip(cwd, target)
+        # the commit checked is the commit dispatched: no second read between (p6-r2)
+        if held is None or not _holds_tip(cwd, held, expect):
+            why = (
+                f"`{target}` already exists and is not the change fr built (its parent and "
+                "tree differ); nothing was forced or sent: delete that branch or change the "
+                "file again"
+                if held is not None
+                else "Nothing was forced; the configuration branch is unchanged"
+            )
+            raise SettingsError(
+                f"origin refused the push of `{target}`: "
+                f"{(pushed.stderr or pushed.stdout or 'git push failed').strip()}. {why}"
+            )
+        tip = held
+    if app is not None:
+        _dispatch(cwd, app, proposal, tip)
+        if approved is not None:
+            from fr.git_policy import ask
+
+            ask.consume(approved, "pr", head)
+        return Proposed(proposal)
     subject = message.splitlines()[0] if message.strip() else f"chore(fr): change {rel}"
     body = (
         f"fr proposes this change to `{rel}` on `{base_branch}` (spec "
@@ -324,18 +465,99 @@ def open_change(
     return url
 
 
-def _already_proposed(cwd: Path, head: str, rel: str, text: str) -> bool:
-    """Origin's *head* already holds *rel* = *text* (a retry of the same change)."""
+_SENT_FILE: Final = "fr-config-dispatched"
+"""A note in the clone's git dir, one proposal branch per line, of each workflow run the
+forge accepted (never pushed, and no ref: a ref would read as product history to
+`quiet._check_config_refs`): a retry after a refused run has no line and dispatches again."""
+
+
+def _sent_path(cwd: Path) -> Path:
+    path = Path(_run(cwd, "rev-parse", "--git-path", _SENT_FILE))
+    return path if path.is_absolute() else cwd / path
+
+
+def _sent(cwd: Path, proposal: str) -> bool:
+    """The forge accepted the dispatch for the commit *proposal* holds on origin now (the
+    note names the commit fr verified): sending it again would open nothing new. Another
+    commit on that branch is not noted, so it is checked again. `--repropose` sends it
+    again."""
+    if os.environ.get(REPROPOSE_ENV):
+        return False
+    tip = _remote_tip(cwd, proposal)
+    try:
+        lines = _sent_path(cwd).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+    return tip is not None and f"{proposal} {tip}" in lines
+
+
+def _dispatch(cwd: Path, app: tuple[GhClient, str], proposal: str, commit: str) -> None:
+    """Ask the forge to run the app's workflow on *proposal*. A refusal says so and leaves
+    the proposal branch for the retry."""
+    from fr.config.app import WORKFLOW_FILE
+    from fr.ghclient import UnsupportedForgeOperation
+    from fr.hostclient import FORGE_ERRORS
+
+    errors: tuple[type[Exception], ...] = (UnsupportedForgeOperation, *FORGE_ERRORS)
+    client, slug = app
+    try:
+        client.dispatch_workflow(
+            slug, WORKFLOW_FILE, inputs={"proposal": proposal, "commit": commit}
+        )
+    except errors as e:
+        raise SettingsError(
+            f"fr pushed `{proposal}` but the forge refused the workflow run of "
+            f"{WORKFLOW_FILE} ({str(e).strip()}). The proposal branch stays: run the same "
+            "command again to dispatch it"
+        ) from e
+    with _sent_path(cwd).open("a", encoding="utf-8") as noted:
+        noted.write(f"{proposal} {commit}\n")
+
+
+def _remote_tip(cwd: Path, head: str) -> str | None:
+    """The commit origin's *head* is at now, fetched, or None when there is none."""
     fetched = _timed(
         ["git", "-C", str(cwd), "fetch", "--quiet", "--no-tags", "origin", f"refs/heads/{head}"],
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
     )
     if fetched.returncode != 0:
-        return False
+        return None
     shown = subprocess.run(
-        ["git", "-C", str(cwd), "show", f"FETCH_HEAD:{rel}"],
+        ["git", "-C", str(cwd), "rev-parse", "--verify", "FETCH_HEAD^{commit}"],
         capture_output=True,
         text=True,
         check=False,
     )
-    return shown.returncode == 0 and shown.stdout == text
+    return shown.stdout.strip() if shown.returncode == 0 else None
+
+
+def _holds(cwd: Path, head: str, expect: tuple[str, str]) -> bool:
+    """Origin's *head* is exactly the change fr builds (`_holds_tip` of its tip now)."""
+    tip = _remote_tip(cwd, head)
+    return tip is not None and _holds_tip(cwd, tip, expect)
+
+
+def _has_pr(remote: str, head: str, base: str) -> bool:
+    """A pull request from *head* (in the target repo) into *base* exists, in any state."""
+    return any(
+        pr.get("same_repo") is True and str(pr.get("base", "")) == base
+        for pr in prs_for_head(remote, head)
+    )
+
+
+def _holds_tip(cwd: Path, tip: str, expect: tuple[str, str]) -> bool:
+    """The fetched commit *tip* is exactly the change fr builds: a commit whose only parent
+    is the base *expect*[0] and whose whole tree is *expect*[1]."""
+    parents = subprocess.run(
+        ["git", "-C", str(cwd), "rev-list", "--parents", "-n", "1", tip],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.split()
+    tree = subprocess.run(
+        ["git", "-C", str(cwd), "rev-parse", f"{tip}^{{tree}}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    return parents[1:] == [expect[0]] and tree == expect[1]

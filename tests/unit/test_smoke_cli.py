@@ -31,3 +31,10 @@ def test_the_tester_gate_answers_its_help() -> None:
     result = CliRunner().invoke(app, ["tester", "gate", "--help"])
     assert result.exit_code == 0, result.output
     assert "--run" in result.output and "--reset-step" in result.output
+
+
+@pytest.mark.smoke
+def test_change_add_answers_its_help() -> None:
+    result = CliRunner().invoke(app, ["change", "add", "--help"])
+    assert result.exit_code == 0, result.output
+    assert "--bump" in result.output and "--branch" in result.output

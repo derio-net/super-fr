@@ -7,6 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage import pr_gates
 from fr.triage.batch_drive import Snapshot, drive_pass
 from fr.triage.batch_drive_types import GatedRow, GateLedger, LooseLedger
@@ -206,7 +207,7 @@ def _cursor_pr(
     from tests.unit.test_triage_exit_gates_drive import _git
 
     clone = checkout.path
-    path = clone / "docs/superpowers/runs/r1.yaml"
+    path = clone / f"{ARTIFACT_ROOT}/runs/r1.yaml"
     doc = yaml.safe_load(path.read_text())
     if pr is None:
         doc.pop("pr", None)
@@ -214,14 +215,14 @@ def _cursor_pr(
         doc["pr"] = pr
     path.write_text(yaml.safe_dump(doc))
     if extra is not None:
-        (clone / f"docs/superpowers/runs/{extra}.yaml").write_text(
+        (clone / f"{ARTIFACT_ROOT}/runs/{extra}.yaml").write_text(
             yaml.safe_dump({**doc, "run": extra})
         )
     if archived:
-        twin = clone / "docs/superpowers/implemented/runs/r1.yaml"
+        twin = clone / f"{ARTIFACT_ROOT}/implemented/runs/r1.yaml"
         twin.parent.mkdir(parents=True, exist_ok=True)
         twin.write_text(yaml.safe_dump(doc))
-    _git(clone, "add", "docs/superpowers")
+    _git(clone, "add", ARTIFACT_ROOT)
     _git(clone, "commit", "--quiet", "-m", "cursor")
     _git(clone, "push", "--quiet", "origin", "HEAD:main")
     _git(clone, "fetch", "--quiet", "origin")

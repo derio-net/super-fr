@@ -13,7 +13,7 @@ start:** "I'm using fr-plan to create the implementation plan."
 
 ## Format (v2 plan-as-folder)
 
-**Where the files go (quiet and stealth).** Under the default `repo` placement fr's artifacts live in the checkout, at the `docs/superpowers/…` paths named here. Under quiet or stealth they do not: run `fr settings paths --shell` in the workspace and use its answers — `FR_SPECS_DIR`, `FR_PLANS_DIR`, `FR_PLAN_JOURNALS_DIR`, `FR_DEBUG_JOURNALS_DIR` and the rest — for every path a skill names below `docs/superpowers/`. They point into the repo's `fr` worktree (quiet) or the tracking clone (stealth), the two places outside the workspace where the edit gate lets you write. A file you write by hand there (the spec) is committed in that checkout, never in the product worktree, where `fr push` refuses it. fr's own commands (`fr plan create`, `fr journal add`, `fr run …`) already follow the placement. A plan is a directory under `docs/superpowers/plans/<slug>/` (`$FR_PLANS_DIR/<slug>/` under quiet or stealth; `fr plan create` puts it there) containing:
+**Where the files go (quiet and stealth).** Under the default `repo` placement fr's artifacts live in the checkout, at the `docs/fr/…` paths named here. Under quiet or stealth they do not: run `fr settings paths --shell` in the workspace and use its answers — `FR_SPECS_DIR`, `FR_PLANS_DIR`, `FR_PLAN_JOURNALS_DIR`, `FR_DEBUG_JOURNALS_DIR` and the rest — for every path a skill names below `docs/fr/`. They point into the repo's `fr` worktree (quiet) or the tracking clone (stealth), the two places outside the workspace where the edit gate lets you write. A file you write by hand there (the spec) is committed in that checkout, never in the product worktree, where `fr push` refuses it. fr's own commands (`fr plan create`, `fr journal add`, `fr run …`) already follow the placement. A plan is a directory under `docs/fr/plans/<slug>/` (`$FR_PLANS_DIR/<slug>/` under quiet or stealth; `fr plan create` puts it there) containing:
 
 - `_meta.yaml` — schema_version, plan slug, spec ref, target_repo, fr_version,
   created date, optional rework metadata (`parent_plan`, `prior_rework`,
@@ -21,7 +21,7 @@ start:** "I'm using fr-plan to create the implementation plan."
   - **`spec` ref notation:** a same-repo spec is the bare filename (`<file>.md`;
     `fr plan create --spec` shortens a full path, as `fr repair` does); a spec
     in **another repo** MUST use the cross-repo form `<owner>/<repo>:<path-in-that-repo>` (e.g.
-    `derio-net/frank:docs/superpowers/specs/<file>.md`). Without the
+    `derio-net/frank:docs/fr/specs/<file>.md`). Without the
     `owner/repo:` prefix, `fr apply`'s reachability gate reads it as a missing
     same-repo file and refuses to dispatch. `fr plan self-review` warns when a
     same-repo-form spec doesn't resolve locally (#248).
@@ -44,11 +44,11 @@ number). The renderer / observer / diff / apply chain depends on this shape.
 5. Scaffold the plan folder (under quiet or stealth, `--spec "$FR_SPECS_DIR/<spec-file>.md"`):
    ```bash
    fr plan create --slug <YYYY-MM-DD-slug> --target-repo <owner/repo> \
-       --spec docs/superpowers/specs/<spec-file>.md \
+       --spec docs/fr/specs/<spec-file>.md \
        --phases-file "$TMPDIR/<slug>-phases.yaml" \
        --prose-file "$TMPDIR/<slug>-prose.md"
    ```
-   Both inputs are scratch: write them to `$TMPDIR`, **never inside the repository** — drafts in the plan folder get committed and hold up `fr archive`, and every file under `docs/superpowers/runs/<run>.records/` is read as a step record, so a phase list there makes every `fr` command refuse.
+   Both inputs are scratch: write them to `$TMPDIR`, **never inside the repository** — drafts in the plan folder get committed and hold up `fr archive`, and every file under `docs/fr/runs/<run>.records/` is read as a step record, so a phase list there makes every `fr` command refuse.
    `fr plan create` ALSO appends a row to the spec's `## Implementation Plans`
    table — there is no separate spec-index step.
 6. Iterate on the prose / per-phase yaml via the Edit tool.
@@ -91,7 +91,7 @@ number). The renderer / observer / diff / apply chain depends on this shape.
 - Use BEGIN/END markers for full-file embeds, not nested fences.
 - **Cross-repo completeness:** If the spec lists multiple plans across repos, write ALL of them
   before offering the execution handoff. For each target repo: scaffold the plan in that repo's
-  `docs/superpowers/plans/` directory. `fr plan create` updates the spec table automatically.
+  `docs/fr/plans/` directory. `fr plan create` updates the spec table automatically.
 - **Lenses:** When the work gives you a reason to want the whole feature examined under a concern (shipped: `security`, `tests`, `errors`, `simplicity`; `fr lenses list` shows the repo's set), add one in your step record: `journal: [{kind: lens, lens: <id>, title: "<why, one line>"}]`. A lens is never removed, and the lens review before `deliver` examines the whole diff under each one.
 
 ## Dependency declarations

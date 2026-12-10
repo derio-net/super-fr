@@ -14,6 +14,7 @@ import re
 from typing import Any
 
 from fr.debt.model import AcceptanceDebt, DebtReport, DebtRow, SourceStatus
+from fr.inert import inert_cell
 from fr.settings import DISABLED
 
 MARKER = "<!-- fr-technical-debt -->"
@@ -197,7 +198,19 @@ def _encode(report: DebtReport) -> str:
 
 
 def _cell(s: str) -> str:
-    s = redact(" ".join((s or "").split())).replace("|", "\\|").replace("<", "&lt;")
+    """One published table cell: redacted, cut to `CELL_LIMIT`, then one code span
+    (`fr.inert`): a row, a journal entry and a plan name are read from the unreviewed
+    `fr` branch under quiet, so no mention, link, image or HTML in them may render
+    (l-security-r1). Under every placement, so the issue reads the same everywhere. A
+    `<!--` is broken apart first: the marker and the figures block are found in the raw
+    body, where a code span does not hide one."""
+    flat = redact(" ".join((s or "").split())).replace("<!--", "< !--")
+    return inert_cell(flat, limit=CELL_LIMIT)
+
+
+def _term(s: str) -> str:
+    """A cell's text for the terminal: redacted and cut, no Markdown."""
+    s = redact(" ".join((s or "").split()))
     return s if len(s) <= CELL_LIMIT else s[: CELL_LIMIT - 1] + "…"
 
 
@@ -278,7 +291,7 @@ def _plans_section(report: DebtReport) -> list[str]:
                 [
                     a.name,
                     f"{a.age_days} days ago" if a.age_days is not None else "unknown",
-                    f"`{a.command}`",
+                    a.command,
                 ]
                 for a in p.archivable
             ],
@@ -365,7 +378,7 @@ def text(report: DebtReport) -> str:
         out.append("  unavailable (the matrix could not be read)")
     else:
         out.append(f"  {_counts_line(acc.by_status)}")
-        out += [f"  {r.id} [{_status(r)}] {_cell(r.acceptance)}" for r in acc.rows if r.is_debt]
+        out += [f"  {r.id} [{_status(r)}] {_term(r.acceptance)}" for r in acc.rows if r.is_debt]
         out += [f"  {r.id} [{_walked(r.walked_at)}]" for r in acc.rows if r.status == "walked"]
         out += [
             f"  {r.id} [local {r.local_at[:10] if r.local_at else 'undated'}]"

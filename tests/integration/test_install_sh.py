@@ -810,7 +810,6 @@ class TestMarketplaceRsyncSkipsLocalState:
 
     STRAYS = (".coverage", ".coverage.host.1234.XyZ", ".venv-container/bin/python")
 
-    @pytest.mark.reads_records
     def test_local_state_never_reaches_the_marketplace(
         self, fake_home: Path, tmp_path: Path
     ) -> None:
@@ -1026,7 +1025,9 @@ class TestFrHerdrOnPath:
         assert not (path_bin / "fr-herdr").exists() and not (path_bin / "fr-herdr").is_symlink()
 
 
-def _candidate_install(tmp_path: Path, *, old_uv: bool) -> tuple[Path, list[str]]:
+def _candidate_install(
+    tmp_path: Path, config_root: Path, *, old_uv: bool
+) -> tuple[Path, list[str]]:
     bin_dir = tmp_path / "stub"
     bin_dir.mkdir()
     log = tmp_path / "argv"
@@ -1045,7 +1046,7 @@ def _candidate_install(tmp_path: Path, *, old_uv: bool) -> tuple[Path, list[str]
     uv.chmod(0o755)
     prefix = tmp_path / "prefix"
     result = subprocess.run(
-        [str(REPO_ROOT / ".fr" / "candidate-install"), str(prefix), str(REPO_ROOT)],
+        [str(config_root / ".fr" / "candidate-install"), str(prefix), str(REPO_ROOT)],
         capture_output=True,
         text=True,
         env={"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "UV_STUB_LOG": str(log)},
@@ -1055,18 +1056,20 @@ def _candidate_install(tmp_path: Path, *, old_uv: bool) -> tuple[Path, list[str]
 
 
 def test_candidate_install_without_the_flag_links_fr_herdr_from_the_tool_env(
-    tmp_path: Path,
+    tmp_path: Path, own_config_root: Path
 ) -> None:
-    prefix, argv = _candidate_install(tmp_path, old_uv=True)
+    prefix, argv = _candidate_install(tmp_path, own_config_root, old_uv=True)
     assert "--with-executables-from" not in argv
     assert os.readlink(prefix / "bin" / "fr-herdr") == str(
         prefix / "uv-tools" / "fr" / "bin" / "fr-herdr"
     )
 
 
-def test_candidate_install_asks_for_fr_herdrs_executables(tmp_path: Path) -> None:
+def test_candidate_install_asks_for_fr_herdrs_executables(
+    tmp_path: Path, own_config_root: Path
+) -> None:
     """`.fr/candidate-install` installs into `<prefix>/bin`, which is on the walk's PATH:
     the flag alone puts `fr-herdr` there (when this uv has the flag)."""
-    _, argv = _candidate_install(tmp_path, old_uv=False)
+    _, argv = _candidate_install(tmp_path, own_config_root, old_uv=False)
     assert argv[argv.index("--with-executables-from") + 1] == "fr-herdr"
     assert "--refresh" in argv

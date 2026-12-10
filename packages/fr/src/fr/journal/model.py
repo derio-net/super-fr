@@ -404,7 +404,7 @@ IMPORTED_RE = re.compile(
 
 
 def journal_path(repo_root: Path, scope: JournalScope, slug: str) -> Path:
-    """Active journal path: ``docs/superpowers/journals/<scope-dir>/<slug>.md``.
+    """Active journal path: ``docs/fr/journals/<scope-dir>/<slug>.md``.
 
     The scope names a subdirectory (``specs`` / ``plans`` / ``debug``) so the
     tree is glanceable and a debug-slug can never be mistaken for a plan-slug.

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts import MIGRATIONS, artifact_kind, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import PRE_FRAMEWORK_VERSION
 from fr.record.model import RECORD_SCHEMA_VERSION, JournalItem, parse_record
 
@@ -90,7 +91,7 @@ def _brainstorm(tmp_path: Path, evidence: dict[str, str] | None, **extra: object
         fr(root, ["run", "start", "fr-goal", "--branch", "feat/x", "--run-id", RUN]).exit_code == 0
     )
     assert "blocked on operator gate" in fr(root, ["run", "advance", RUN]).output
-    spec_rel = "docs/superpowers/specs/2026-09-25-x-design.md"
+    spec_rel = f"{ARTIFACT_ROOT}/specs/2026-09-25-x-design.md"
     (root / spec_rel).parent.mkdir(parents=True, exist_ok=True)
     (root / spec_rel).write_text("# x design\n")
     seed_requirements(root, spec_rel)
@@ -111,7 +112,7 @@ def _brainstorm(tmp_path: Path, evidence: dict[str, str] | None, **extra: object
     rec = write_record(root, data)
     out = fr(root, ["run", "resolve", RUN, "--step", "brainstorm", "--record", str(rec)])
     assert out.exit_code == 0, out.output
-    journal = root / "docs/superpowers/journals/specs/2026-09-25-x.md"
+    journal = root / f"{ARTIFACT_ROOT}/journals/specs/2026-09-25-x.md"
     return {e.id: e for e in parse_journal(journal.read_text())}
 
 

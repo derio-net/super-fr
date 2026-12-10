@@ -177,11 +177,12 @@ def test_hermes_actual_cost_is_exact_and_attribution_coarse() -> None:
     assert record.cost.usd == pytest.approx(0.048 + 0.002)
     names = [c.name for m in record.messages for c in m.tool_calls]
     assert names == ["terminal", "read_file", "write_file", "terminal"]
-    assert [c.target for m in record.messages for c in m.tool_calls][:3] == [
+    recorded = [  # fr-captured-root: state.db records the middle path
         "uv run pytest -q",
-        "docs/superpowers/specs/x.md",
+        "docs/superpowers/specs/x.md",  # fr-captured-root
         "packages/fr/src/fr/x.py",
     ]
+    assert [c.target for m in record.messages for c in m.tool_calls][:3] == recorded
     assert {m.agent for m in record.messages} == {"main", "delegate"}
 
 

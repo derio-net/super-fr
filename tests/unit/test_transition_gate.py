@@ -12,6 +12,7 @@ from pathlib import Path
 
 import fr
 import pytest
+from fr.artifacts.paths import OLD_ARTIFACT_ROOT
 from fr.config import transition
 
 pytestmark = pytest.mark.own_artifacts
@@ -56,10 +57,12 @@ def test_the_environment_never_extends_the_transition(monkeypatch: pytest.Monkey
 
 
 def test_old_path_refusal_names_both_paths_and_the_migration() -> None:
-    err = transition.old_path_refusal("docs/superpowers/plan-config.yaml", ".fr/plan-config.yaml")
+    err = transition.old_path_refusal(
+        f"{OLD_ARTIFACT_ROOT}/plan-config.yaml", ".fr/plan-config.yaml"
+    )
     assert isinstance(err, transition.TransitionError)
     text = str(err)
-    assert "docs/superpowers/plan-config.yaml" in text
+    assert f"{OLD_ARTIFACT_ROOT}/plan-config.yaml" in text
     assert ".fr/plan-config.yaml" in text
     assert "fr migrate artifacts --yes" in text
 

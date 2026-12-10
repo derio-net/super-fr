@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path, parse_journal
 from fr.run.model import load_run_state, run_path
 
@@ -29,7 +30,7 @@ from tests.unit.test_run_cli import (
 )
 
 PLAN_SLUG = "2026-05-09-fixture-minimal"
-SPEC_REL = "docs/superpowers/specs/2026-10-06-x-design.md"
+SPEC_REL = f"{ARTIFACT_ROOT}/specs/2026-10-06-x-design.md"
 USER_STD = "opencode:\n  mechanical: prov/mech\n  standard: prov/std\n  hard: prov/hard\n"
 CATALOGUE = [
     bf.ent("mech", "m", "2026-01-01", 5.0),

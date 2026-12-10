@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.isolation.scaffold import (
     BASE_IMAGE,
@@ -130,10 +131,10 @@ def test_scaffold_commit_is_scoped(repo: Path) -> None:
 
 def test_scaffold_plan_repo_installs_validator_wrapper(repo: Path) -> None:
     _initial_commit(repo)
-    plans = repo / "docs" / "superpowers" / "plans"
+    plans = repo / ARTIFACT_ROOT / "plans"
     plans.mkdir(parents=True)
     (plans / ".gitkeep").write_text("")
-    _git(repo, "add", "docs/superpowers/plans/.gitkeep")
+    _git(repo, "add", f"{ARTIFACT_ROOT}/plans/.gitkeep")
     _git(repo, "commit", "-qm", "add plans dir")
 
     res = scaffold(repo)
@@ -159,7 +160,7 @@ def test_scaffold_without_plans_does_not_install_validator_wrapper(repo: Path) -
 
 def test_scaffold_plan_repo_refuses_custom_validator(repo: Path) -> None:
     _initial_commit(repo)
-    (repo / "docs" / "superpowers" / "plans").mkdir(parents=True)
+    (repo / ARTIFACT_ROOT / "plans").mkdir(parents=True)
     scripts = repo / "scripts"
     scripts.mkdir()
     custom = scripts / "validate-plans.sh"
@@ -178,7 +179,7 @@ def test_scaffold_plan_repo_refuses_custom_validator_that_mentions_super_fr(
     repo: Path,
 ) -> None:
     _initial_commit(repo)
-    (repo / "docs" / "superpowers" / "plans").mkdir(parents=True)
+    (repo / ARTIFACT_ROOT / "plans").mkdir(parents=True)
     scripts = repo / "scripts"
     scripts.mkdir()
     custom = scripts / "validate-plans.sh"
@@ -194,7 +195,7 @@ def test_scaffold_plan_repo_refuses_custom_validator_that_mentions_super_fr(
 
 def test_scaffold_plan_repo_commits_existing_untracked_wrapper(repo: Path) -> None:
     _initial_commit(repo)
-    plans = repo / "docs" / "superpowers" / "plans"
+    plans = repo / ARTIFACT_ROOT / "plans"
     plans.mkdir(parents=True)
     (plans / ".gitkeep").write_text("")
     wrapper = repo / "scripts" / "validate-plans.sh"
@@ -207,7 +208,7 @@ def test_scaffold_plan_repo_commits_existing_untracked_wrapper(repo: Path) -> No
         '/scripts/validate-plans.sh" "$@"\n'
     )
     wrapper.chmod(0o755)
-    _git(repo, "add", "docs/superpowers/plans/.gitkeep")
+    _git(repo, "add", f"{ARTIFACT_ROOT}/plans/.gitkeep")
     _git(repo, "commit", "-qm", "plans")
 
     res = scaffold(repo)
@@ -220,7 +221,7 @@ def test_scaffold_plan_repo_commits_existing_untracked_wrapper(repo: Path) -> No
 
 def test_scaffold_plan_repo_commits_existing_wrapper_mode_fix(repo: Path) -> None:
     _initial_commit(repo)
-    plans = repo / "docs" / "superpowers" / "plans"
+    plans = repo / ARTIFACT_ROOT / "plans"
     plans.mkdir(parents=True)
     (plans / ".gitkeep").write_text("")
     wrapper = repo / "scripts" / "validate-plans.sh"
@@ -233,7 +234,7 @@ def test_scaffold_plan_repo_commits_existing_wrapper_mode_fix(repo: Path) -> Non
         '/scripts/validate-plans.sh" "$@"\n'
     )
     wrapper.chmod(0o644)
-    _git(repo, "add", "docs/superpowers/plans/.gitkeep", "scripts/validate-plans.sh")
+    _git(repo, "add", f"{ARTIFACT_ROOT}/plans/.gitkeep", "scripts/validate-plans.sh")
     _git(repo, "commit", "-qm", "plans and non-executable wrapper")
 
     res = scaffold(repo)

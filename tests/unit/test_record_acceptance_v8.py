@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from fr.acceptance.fold import load_effective
 from fr.artifacts import MIGRATIONS, artifact_kind, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import PRE_FRAMEWORK_VERSION
 from fr.record import legacy
 from fr.record.model import RECORD_SCHEMA_VERSION, AcceptanceItem, RecordError, parse_record
@@ -76,7 +77,7 @@ def test_a_create_writes_every_new_field(tmp_path: Path) -> None:
             "id": "fresh",
             "capability": "Cap",
             "acceptance": "Operator can X",
-            "origin": ["own:docs/superpowers/specs/s.md"],
+            "origin": [f"own:{ARTIFACT_ROOT}/specs/s.md"],
             "status": "not-implemented",
             "verify": "candidate",
             "scenario": "tests/scenarios/x.sh",

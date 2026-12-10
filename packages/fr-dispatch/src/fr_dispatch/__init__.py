@@ -133,7 +133,7 @@ def discover_plans(
     metrics: MetricsPusher | None = None,
     failures: list[str] | None = None,
 ) -> list[Plan]:
-    """Walk `docs/superpowers/plans/` in `repo`, return plans with a ready phase.
+    """Walk `docs/fr/plans/` in `repo`, return plans with a ready phase.
 
     Returns `[]` (no exception) if the checkout is missing or the plans
     directory is absent. The per-plan I9 boundary still holds — one bad

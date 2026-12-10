@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.journal.model import (
     JournalEntry,
@@ -31,7 +32,7 @@ from tests.unit.acceptance_helpers import write_matrix_fragments
 
 runner = CliRunner()
 
-SPEC_REL = "docs/superpowers/specs/2026-09-28-toy-design.md"
+SPEC_REL = f"{ARTIFACT_ROOT}/specs/2026-09-28-toy-design.md"
 SPEC_SLUG = "2026-09-28-toy"
 PLAN = "2026-09-28-toy"
 
@@ -74,8 +75,8 @@ MATRIX = (
 
 def _repo(tmp_path: Path, *, matrix: bool = True, requirements: str | None = REQUIREMENTS) -> Path:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    (tmp_path / "docs" / "superpowers" / "specs").mkdir(parents=True)
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir()
+    (tmp_path / ARTIFACT_ROOT / "specs").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir()
     if matrix:
         (tmp_path / "docs" / "acceptance").mkdir(parents=True)
         write_matrix_fragments(tmp_path, MATRIX)

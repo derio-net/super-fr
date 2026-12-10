@@ -36,15 +36,18 @@ from pathlib import Path
 import pytest
 import yaml as _yaml
 from fr.archive import completed_unarchived_plans, merge_evidence
+from fr.artifacts.paths import ARTIFACT_ROOT
+
+from tests.fixture_loader import unit_fixture
 
 pytestmark = pytest.mark.own_artifacts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def _add_plan(repo: Path, slug: str, *, complete: bool) -> None:
-    plan_dir = repo / "docs" / "superpowers" / "plans" / slug
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / slug
     shutil.copytree(FIXTURE, plan_dir)
     meta = _yaml.safe_load((plan_dir / "_meta.yaml").read_text())
     meta["plan"] = slug
@@ -55,13 +58,13 @@ def _add_plan(repo: Path, slug: str, *, complete: bool) -> None:
 
 
 def test_predicate_flags_completed_plan(tmp_path: Path) -> None:
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir(parents=True)
     _add_plan(tmp_path, "2026-01-01-done", complete=True)
     assert completed_unarchived_plans(tmp_path) == ["2026-01-01-done"]
 
 
 def test_predicate_ignores_in_progress_plan(tmp_path: Path) -> None:
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir(parents=True)
     _add_plan(tmp_path, "2026-01-02-wip", complete=False)
     assert completed_unarchived_plans(tmp_path) == []
 
@@ -80,7 +83,7 @@ def _offenders(repo: Path) -> list[str] | None:
     evidence = merge_evidence(repo, fetch=False)
     if evidence.ref is None:
         return None
-    plans_dir = repo / "docs" / "superpowers" / "plans"
+    plans_dir = repo / ARTIFACT_ROOT / "plans"
     return sorted(n for n in evidence.complete_on_ref if (plans_dir / n / "_meta.yaml").exists())
 
 
@@ -88,7 +91,7 @@ def _offenders(repo: Path) -> list[str] | None:
 def test_incomplete_on_main_completed_in_tree_is_not_flagged(tmp_path: Path) -> None:
     """Finding #1: the PR that FINISHES a plan landed incomplete on main must
     not be red-flagged — main is still incomplete there."""
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir(parents=True)
     _add_plan(tmp_path, "2026-03-01-multi", complete=False)
     _git(tmp_path, "init", "-q", "-b", "main")
     _git(tmp_path, "add", "-A")
@@ -96,7 +99,7 @@ def test_incomplete_on_main_completed_in_tree_is_not_flagged(tmp_path: Path) -> 
     _git(tmp_path, "remote", "add", "origin", str(tmp_path))
     _git(tmp_path, "fetch", "-q", "origin")
     # Complete it in the working tree (this branch finishes the work).
-    phase = tmp_path / "docs" / "superpowers" / "plans" / "2026-03-01-multi" / "01.yaml"
+    phase = tmp_path / ARTIFACT_ROOT / "plans" / "2026-03-01-multi" / "01.yaml"
     phase.write_text(phase.read_text().replace('state: " "', "state: x"))
     assert completed_unarchived_plans(tmp_path) == ["2026-03-01-multi"]  # complete in tree
     assert _offenders(tmp_path) == []  # but not complete on main → not an offender
@@ -106,7 +109,7 @@ def test_incomplete_on_main_completed_in_tree_is_not_flagged(tmp_path: Path) -> 
 def test_complete_on_main_still_in_tree_is_flagged(tmp_path: Path) -> None:
     """A plan complete on origin/main and still sitting in plans/ is the
     merged-but-unarchived offender."""
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir(parents=True)
     _add_plan(tmp_path, "2026-03-02-done", complete=True)
     _git(tmp_path, "init", "-q", "-b", "main")
     _git(tmp_path, "add", "-A")
@@ -121,8 +124,8 @@ def test_complete_on_main_but_archived_in_tree_is_not_flagged(tmp_path: Path) ->
     """The PR that ARCHIVES a stale plan passes: the dir is gone from the
     working-tree plans/, so it is not an offender even though main still has
     it complete."""
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir(parents=True)
-    (tmp_path / "docs" / "superpowers" / "implemented" / "plans").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "implemented" / "plans").mkdir(parents=True)
     _add_plan(tmp_path, "2026-03-03-done", complete=True)
     _git(tmp_path, "init", "-q", "-b", "main")
     _git(tmp_path, "add", "-A")
@@ -130,7 +133,7 @@ def test_complete_on_main_but_archived_in_tree_is_not_flagged(tmp_path: Path) ->
     _git(tmp_path, "remote", "add", "origin", str(tmp_path))
     _git(tmp_path, "fetch", "-q", "origin")
     # This branch archives it → removed from plans/ in the working tree.
-    shutil.rmtree(tmp_path / "docs" / "superpowers" / "plans" / "2026-03-03-done")
+    shutil.rmtree(tmp_path / ARTIFACT_ROOT / "plans" / "2026-03-03-done")
     assert _offenders(tmp_path) == []
 
 
@@ -138,7 +141,7 @@ def test_complete_on_main_but_archived_in_tree_is_not_flagged(tmp_path: Path) ->
 def test_no_default_ref_means_skip_not_pass(tmp_path: Path) -> None:
     """A checkout with no remote-tracking default ref must SKIP the backstop,
     never pass it silently: `_offenders` answers None, not []."""
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir(parents=True)
     _add_plan(tmp_path, "2026-03-04-done", complete=True)
     _git(tmp_path, "init", "-q", "-b", "main")
     _git(tmp_path, "add", "-A")
@@ -153,10 +156,10 @@ def _reminder(offenders: list[str]) -> str | None:
     blanket form is how one closeout archived another run's plan (#660/#664)."""
     if not offenders:
         return None
-    commands = "; ".join(f"fr archive docs/superpowers/plans/{name}" for name in offenders)
+    commands = "; ".join(f"fr archive {ARTIFACT_ROOT}/plans/{name}" for name in offenders)
     return (
         "merged-but-unarchived plan(s), complete on origin/main but still in "
-        f"docs/superpowers/plans/: {offenders}. Each run's closeout "
+        f"{ARTIFACT_ROOT}/plans/: {offenders}. Each run's closeout "
         f"(`fr pickup --run <id>`) archives it; or, by hand: {commands}"
     )
 
@@ -165,8 +168,8 @@ def test_reminder_names_each_plan_and_never_archive_all() -> None:
     assert _reminder([]) is None
     text = _reminder(["2026-01-01-a", "2026-01-02-b"])
     assert text is not None
-    assert "fr archive docs/superpowers/plans/2026-01-01-a" in text
-    assert "fr archive docs/superpowers/plans/2026-01-02-b" in text
+    assert f"fr archive {ARTIFACT_ROOT}/plans/2026-01-01-a" in text
+    assert f"fr archive {ARTIFACT_ROOT}/plans/2026-01-02-b" in text
     assert "--all" not in text
 
 

@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.debt.engine import compute, journal_owed
 from fr.journal.model import (
@@ -335,7 +336,7 @@ def test_journal_owed_reads_an_unparseable_journal_as_nothing(tmp_path: Path) ->
     path.write_text("<!-- fr:journal kind=owed scope=spec id=x created=c state=open -->\n")
     items, discharged, unreadable = journal_owed(tmp_path)
     assert items == [] and discharged == set()
-    assert unreadable == ["docs/superpowers/journals/specs/bad.md"]
+    assert unreadable == [f"{ARTIFACT_ROOT}/journals/specs/bad.md"]
 
 
 @pytest.mark.parametrize(

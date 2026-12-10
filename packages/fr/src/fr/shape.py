@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from fr.run.model import RunState
 
 SHAPE_FILE_SUFFIX = ".shape.md"
-"""``docs/superpowers/runs/<run-id>.shape.md``: the run's shape file (R9)."""
+"""``docs/fr/runs/<run-id>.shape.md``: the run's shape file (R9)."""
 
 DESIGN_SHAPE_HEADING = "## Design shape"
 

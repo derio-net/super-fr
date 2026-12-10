@@ -13,6 +13,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import ARTIFACT_KINDS, artifact_kind
 from fr.artifacts.runner import MIGRATIONS, run_migrations
 from fr.artifacts.validate import validate_artifact
@@ -50,7 +51,7 @@ Prose.
 
 
 def _spec(root: Path, text: str, name: str = "x-design.md", *, archived: bool = False) -> Path:
-    d = root / "docs" / "superpowers" / ("implemented/specs" if archived else "specs")
+    d = root / ARTIFACT_ROOT / ("implemented/specs" if archived else "specs")
     d.mkdir(parents=True, exist_ok=True)
     path = d / name
     path.write_bytes(text.encode())

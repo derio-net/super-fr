@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import isolation_cmd
 from fr.isolation.hostworktree import HostWorktreeTarget
@@ -297,7 +298,7 @@ def test_up_no_devcontainer_points_at_fr_init(repo: Path, fake_run: list) -> Non
 
 
 def test_up_plan_repo_without_validator_wrapper_exits_2(repo: Path, fake_run: list) -> None:
-    plans = repo / "docs" / "superpowers" / "plans"
+    plans = repo / ARTIFACT_ROOT / "plans"
     plans.mkdir(parents=True)
     (plans / ".gitkeep").write_text("")
     subprocess.run(["git", "-C", str(repo), "add", "docs"], check=True)
@@ -320,7 +321,7 @@ def test_up_plan_repo_without_validator_wrapper_exits_2(repo: Path, fake_run: li
     res = runner.invoke(app, ["isolation", "up", "--repo", str(repo), "--branch", "b"])
 
     assert res.exit_code == 2
-    assert "docs/superpowers/plans" in res.output
+    assert f"{ARTIFACT_ROOT}/plans" in res.output
     assert "no scripts/validate-plans.sh there" in res.output
     assert "fr init validator-wrapper" in res.output
     assert "in the working tree" not in res.output
@@ -331,7 +332,7 @@ def test_up_plan_repo_without_validator_wrapper_exits_2(repo: Path, fake_run: li
 def test_up_uses_base_ref_validator_even_when_base_checkout_lacks_wrapper(
     repo: Path, fake_run: list
 ) -> None:
-    plans = repo / "docs" / "superpowers" / "plans"
+    plans = repo / ARTIFACT_ROOT / "plans"
     plans.mkdir(parents=True)
     (plans / ".gitkeep").write_text("")
     wrapper = repo / "scripts" / "validate-plans.sh"
@@ -389,7 +390,7 @@ def test_up_uses_base_ref_validator_even_when_base_checkout_lacks_wrapper(
 def test_up_plan_repo_with_executable_validator_wrapper_continues(
     repo: Path, fake_run: list
 ) -> None:
-    plans = repo / "docs" / "superpowers" / "plans"
+    plans = repo / ARTIFACT_ROOT / "plans"
     plans.mkdir(parents=True)
     (plans / ".gitkeep").write_text("")
     subprocess.run(["git", "-C", str(repo), "add", "docs"], check=True)
@@ -438,7 +439,7 @@ def test_up_plan_repo_with_executable_validator_wrapper_continues(
 def test_up_plan_repo_with_uncommitted_validator_wrapper_exits_2(
     repo: Path, fake_run: list
 ) -> None:
-    plans = repo / "docs" / "superpowers" / "plans"
+    plans = repo / ARTIFACT_ROOT / "plans"
     plans.mkdir(parents=True)
     (plans / ".gitkeep").write_text("")
     subprocess.run(["git", "-C", str(repo), "add", "docs"], check=True)
@@ -465,7 +466,7 @@ def test_up_plan_repo_with_uncommitted_validator_wrapper_exits_2(
     res = runner.invoke(app, ["isolation", "up", "--repo", str(repo), "--branch", "b"])
 
     assert res.exit_code == 2
-    assert "docs/superpowers/plans in HEAD" in res.output
+    assert f"{ARTIFACT_ROOT}/plans in HEAD" in res.output
     assert "no scripts/validate-plans.sh there" in res.output
     assert "fr init validator-wrapper" in res.output
     assert "in the working tree" not in res.output
@@ -476,7 +477,7 @@ def test_up_plan_repo_with_uncommitted_validator_wrapper_exits_2(
 def test_up_plan_repo_base_ref_without_validator_wrapper_exits_2(
     repo: Path, fake_run: list
 ) -> None:
-    plans = repo / "docs" / "superpowers" / "plans"
+    plans = repo / ARTIFACT_ROOT / "plans"
     plans.mkdir(parents=True)
     (plans / ".gitkeep").write_text("")
     subprocess.run(["git", "-C", str(repo), "add", "docs"], check=True)
@@ -547,7 +548,7 @@ def test_up_existing_worktree_without_validator_wrapper_exits_2(
     worktree = tmp_path / "existing-worktree"
     (worktree / ".devcontainer" / "dev").mkdir(parents=True)
     (worktree / ".devcontainer" / "dev" / "devcontainer.json").write_text('{"image": "x"}')
-    (worktree / "docs" / "superpowers" / "plans").mkdir(parents=True)
+    (worktree / ARTIFACT_ROOT / "plans").mkdir(parents=True)
 
     res = runner.invoke(
         app,

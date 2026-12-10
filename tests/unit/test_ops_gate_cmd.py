@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import ops_gate_cmd
 from fr.run.model import RunState, StepRecord, save_run_state
@@ -336,10 +337,10 @@ def test_the_host_materialises_the_head_paths_skipping_absent_ones(tmp_path: Pat
     from fr.commands.ops_gate_cmd import HostCheckout
 
     repo = tmp_path / "repo"
-    (repo / "docs/superpowers/plans/p").mkdir(parents=True)
-    (repo / "docs/superpowers/plans/p/ops.yaml").write_text("schema_version: 2\nnone: x\n")
-    (repo / "docs/superpowers/specs").mkdir(parents=True)
-    (repo / "docs/superpowers/specs/s.md").write_text("# S\n")
+    (repo / f"{ARTIFACT_ROOT}/plans/p").mkdir(parents=True)
+    (repo / f"{ARTIFACT_ROOT}/plans/p/ops.yaml").write_text("schema_version: 2\nnone: x\n")
+    (repo / f"{ARTIFACT_ROOT}/specs").mkdir(parents=True)
+    (repo / f"{ARTIFACT_ROOT}/specs/s.md").write_text("# S\n")
     (repo / "other.txt").write_text("not asked for\n")
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
@@ -351,13 +352,13 @@ def test_the_host_materialises_the_head_paths_skipping_absent_ones(tmp_path: Pat
     head = subprocess.run(
         ["git", "-C", str(repo), "rev-parse", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
-    (repo / "docs/superpowers/specs/s.md").write_text("# changed after the commit\n")
+    (repo / f"{ARTIFACT_ROOT}/specs/s.md").write_text("# changed after the commit\n")
     out = HostCheckout(repo).materialise(
-        head, ["docs/superpowers/specs", "docs/superpowers/plans/p", ".fr"]
+        head, [f"{ARTIFACT_ROOT}/specs", f"{ARTIFACT_ROOT}/plans/p", ".fr"]
     )
     try:
-        assert (out / "docs/superpowers/specs/s.md").read_text() == "# S\n"
-        assert (out / "docs/superpowers/plans/p/ops.yaml").is_file()
+        assert (out / f"{ARTIFACT_ROOT}/specs/s.md").read_text() == "# S\n"
+        assert (out / f"{ARTIFACT_ROOT}/plans/p/ops.yaml").is_file()
         assert not (out / "other.txt").exists() and not (out / ".fr").exists()
     finally:
         shutil.rmtree(out)
@@ -389,10 +390,10 @@ def test_the_host_materialises_a_non_ascii_path(tmp_path: Path) -> None:
 
     from fr.commands.ops_gate_cmd import HostCheckout
 
-    repo, head = _committed_repo(tmp_path, {"docs/superpowers/specs/café-é.md": "# É\n"})
-    out = HostCheckout(repo).materialise(head, ["docs/superpowers/specs"])
+    repo, head = _committed_repo(tmp_path, {f"{ARTIFACT_ROOT}/specs/café-é.md": "# É\n"})
+    out = HostCheckout(repo).materialise(head, [f"{ARTIFACT_ROOT}/specs"])
     try:
-        assert (out / "docs/superpowers/specs/café-é.md").read_text() == "# É\n"
+        assert (out / f"{ARTIFACT_ROOT}/specs/café-é.md").read_text() == "# É\n"
     finally:
         shutil.rmtree(out)
 
@@ -406,7 +407,7 @@ def test_the_host_removes_its_scratch_tree_when_git_fails(
     from fr.commands.ops_gate_cmd import HostCheckout
     from fr.triage import gitseam
 
-    repo, head = _committed_repo(tmp_path, {"docs/superpowers/specs/s.md": "# S\n"})
+    repo, head = _committed_repo(tmp_path, {f"{ARTIFACT_ROOT}/specs/s.md": "# S\n"})
     made: list[str] = []
     real = tempfile.mkdtemp
 
@@ -420,7 +421,7 @@ def test_the_host_removes_its_scratch_tree_when_git_fails(
     monkeypatch.setattr(tempfile, "mkdtemp", mkdtemp)
     monkeypatch.setattr(gitseam, "git_bytes", boom)
     with pytest.raises(gitseam.GitError):
-        HostCheckout(repo).materialise(head, ["docs/superpowers/specs"])
+        HostCheckout(repo).materialise(head, [f"{ARTIFACT_ROOT}/specs"])
     assert made and not Path(made[0]).exists()
 
 
@@ -434,7 +435,7 @@ def test_the_host_refuses_an_archive_member_outside_its_tree(
     from fr.commands.ops_gate_cmd import HostCheckout
     from fr.triage import gitseam
 
-    repo, head = _committed_repo(tmp_path, {"docs/superpowers/specs/s.md": "# S\n"})
+    repo, head = _committed_repo(tmp_path, {f"{ARTIFACT_ROOT}/specs/s.md": "# S\n"})
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:
         data = b"escaped\n"
@@ -443,7 +444,7 @@ def test_the_host_refuses_an_archive_member_outside_its_tree(
         tar.addfile(info, io.BytesIO(data))
     monkeypatch.setattr(gitseam, "git_bytes", lambda *_a, **_k: buf.getvalue())
     with pytest.raises(gitseam.GitError, match="outside the tree"):
-        HostCheckout(repo).materialise(head, ["docs/superpowers/specs"])
+        HostCheckout(repo).materialise(head, [f"{ARTIFACT_ROOT}/specs"])
     assert not (tmp_path / "escaped.txt").exists()
 
 

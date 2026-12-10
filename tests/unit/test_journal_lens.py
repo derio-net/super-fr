@@ -14,6 +14,7 @@ from typing import get_args
 
 import pytest
 from fr.artifacts import ARTIFACT_KINDS, MIGRATIONS, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.structure import validate_journal
 from fr.journal.model import (
     JournalEntry,
@@ -156,7 +157,7 @@ _BODY = (
 
 
 def test_a_v3_journal_migrates_byte_identically_apart_from_its_stamp(tmp_path: Path) -> None:
-    path = tmp_path / "docs/superpowers/journals/plans/p.md"
+    path = tmp_path / f"{ARTIFACT_ROOT}/journals/plans/p.md"
     path.parent.mkdir(parents=True)
     path.write_text("<!-- fr:journal-schema=3 -->\n" + _BODY)
     report = run_migrations(tmp_path, dry_run=False)
@@ -168,7 +169,7 @@ def test_a_v3_journal_migrates_byte_identically_apart_from_its_stamp(tmp_path: P
 def test_a_v3_journal_already_holding_a_lens_entry_is_refused_and_left_alone(
     tmp_path: Path,
 ) -> None:
-    path = tmp_path / "docs/superpowers/journals/plans/p.md"
+    path = tmp_path / f"{ARTIFACT_ROOT}/journals/plans/p.md"
     path.parent.mkdir(parents=True)
     path.write_text("<!-- fr:journal-schema=3 -->\n# Journal: p\n\n" + serialize_entry(_lens()))
     before = path.read_bytes()

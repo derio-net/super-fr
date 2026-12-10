@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import status_cmd
 from fr.parser import parse as parse_plan
@@ -20,12 +21,13 @@ from fr.plan_ops import PhaseSpec, create, self_review
 from fr.version_floor import CEILING_VERSION
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.acceptance_helpers import write_matrix_fragments
 from tests.unit.fakes import FakeGhClient
 
 runner = CliRunner()
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 MATRIX = """\
 org: derio-net
@@ -50,8 +52,8 @@ rows:
 
 def _repo(tmp_path: Path, *, matrix: bool = True) -> Path:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    (tmp_path / "docs" / "superpowers" / "specs").mkdir(parents=True)
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir()
+    (tmp_path / ARTIFACT_ROOT / "specs").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir()
     if matrix:
         (tmp_path / "docs" / "acceptance").mkdir(parents=True)
         write_matrix_fragments(tmp_path, MATRIX)
@@ -59,7 +61,7 @@ def _repo(tmp_path: Path, *, matrix: bool = True) -> Path:
 
 
 def _spec(repo: Path, *, test_plan: bool = True) -> Path:
-    p = repo / "docs" / "superpowers" / "specs" / "2026-07-04-toy.md"
+    p = repo / ARTIFACT_ROOT / "specs" / "2026-07-04-toy.md"
     body = "# Toy\n\n"
     if test_plan:
         body += "## Test Plan\n\n1. walk\n\n"
@@ -72,7 +74,7 @@ def _create_plan(repo: Path, acceptance: tuple[str, ...] = ()) -> Path:
     plan = create(
         repo_root=repo,
         slug="2026-07-04-toy",
-        spec="docs/superpowers/specs/2026-07-04-toy.md",
+        spec=f"{ARTIFACT_ROOT}/specs/2026-07-04-toy.md",
         target_repo="derio-net/own",
         fr_version=f">=3.0.0,<{CEILING_VERSION}",
         phases=[
@@ -140,14 +142,14 @@ def test_create_phases_file_passes_acceptance(tmp_path: Path, monkeypatch) -> No
             "--target-repo",
             "derio-net/own",
             "--spec",
-            "docs/superpowers/specs/2026-07-04-toy.md",
+            f"{ARTIFACT_ROOT}/specs/2026-07-04-toy.md",
             "--phases-file",
             str(phases_file),
         ],
     )
     assert result.exit_code == 0, result.output
     doc = yaml.safe_load(
-        (repo / "docs" / "superpowers" / "plans" / "2026-07-04-toy" / "01.yaml").read_text()
+        (repo / ARTIFACT_ROOT / "plans" / "2026-07-04-toy" / "01.yaml").read_text()
     )
     assert doc["phase"]["acceptance"] == ["row-a"]
 
@@ -177,13 +179,13 @@ def test_create_phases_file_passes_skeleton(tmp_path: Path, monkeypatch) -> None
             "--target-repo",
             "derio-net/own",
             "--spec",
-            "docs/superpowers/specs/2026-07-04-toy.md",
+            f"{ARTIFACT_ROOT}/specs/2026-07-04-toy.md",
             "--phases-file",
             str(phases_file),
         ],
     )
     assert result.exit_code == 0, result.output
-    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-07-04-toy"
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-07-04-toy"
     assert yaml.safe_load((plan_dir / "01.yaml").read_text())["phase"]["skeleton"] is True
     assert "skeleton" not in (plan_dir / "02.yaml").read_text()
 
@@ -313,7 +315,7 @@ def test_complete_phase_broken_matrix_does_not_block(tmp_path: Path) -> None:
 
 
 def _status_repo(tmp_path: Path, *, matrix: bool) -> Path:
-    plan_dir = tmp_path / "docs" / "superpowers" / "plans" / "2026-05-09-fixture-minimal"
+    plan_dir = tmp_path / ARTIFACT_ROOT / "plans" / "2026-05-09-fixture-minimal"
     shutil.copytree(FIXTURE, plan_dir)
     if matrix:
         (tmp_path / "docs" / "acceptance").mkdir(parents=True)

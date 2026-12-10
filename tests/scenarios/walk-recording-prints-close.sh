@@ -7,7 +7,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 
 mkdir -p docs/acceptance
-matrix_fragment <<'YAML'
+matrix_fragment <<YAML
 schema_version: 5
 org: derio-net
 repo: toy
@@ -15,14 +15,14 @@ rows:
   - id: row-a
     capability: "Cap"
     acceptance: "needs the released build"
-    origin: ["toy:docs/superpowers/specs/2026-10-06-toy.md#R1"]
+    origin: ["toy:${ART}/specs/2026-10-06-toy.md#R1"]
     status: walk-owed
     verify: live
     issues: ["derio-net/toy#7"]
   - id: row-b
     capability: "Cap"
     acceptance: "also carries issue 7"
-    origin: ["toy:docs/superpowers/specs/2026-10-06-toy.md#R1"]
+    origin: ["toy:${ART}/specs/2026-10-06-toy.md#R1"]
     status: walk-owed
     verify: live
     issues: ["derio-net/toy#7"]
@@ -58,7 +58,7 @@ expect_grep 'gh issue edit 7 --repo derio-net/toy --remove-label fr:awaiting-liv
 mkdir -p .fr
 printf 'schema_version: 3\nprofiles:\n  dev:\n    purpose: x\nforge: {type: github}\ntracking: {type: none}\n' \
   > .fr/profiles.yaml
-matrix_fragment <<'YAML'
+matrix_fragment <<YAML
 schema_version: 5
 org: derio-net
 repo: toy
@@ -66,7 +66,7 @@ rows:
   - id: row-c
     capability: "Cap"
     acceptance: "tracked nowhere"
-    origin: ["toy:docs/superpowers/specs/2026-10-06-toy.md#R1"]
+    origin: ["toy:${ART}/specs/2026-10-06-toy.md#R1"]
     status: walk-owed
     verify: live
     issues: ["derio-net/toy#9"]

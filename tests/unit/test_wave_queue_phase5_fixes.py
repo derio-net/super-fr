@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.model import Batch, load_judgements
 from fr.triage.views import NEED_LABELS, needs_you
 from fr.triage.wave_queue import (
@@ -153,7 +154,7 @@ def test_p5_r3_an_ejected_archive_entry_goes_back_to_its_batchs_closeout_session
     messenger = MessengerRunner()
     monkeypatch.setattr(triage_batch_cmd, "load_runner", lambda name: messenger)
     _closing(world, tmp_path)
-    world.pr(201, "chore/archive-p1", [], files=["docs/superpowers/runs/r1.yaml"])
+    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
     world.checks[201] = [{"name": "test", "bucket": "pass"}]
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + _closeout_r1()))
     messenger.status[CLOSEOUT_B1] = "idle"

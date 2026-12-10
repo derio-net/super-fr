@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 from fr.acceptance.scaffold import init
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -130,13 +131,13 @@ def test_init_on_the_default_branch_writes_but_says_it_did_not_commit(
 @pytest.mark.parametrize(
     "ref",
     [
-        "own:docs/superpowers/plans/2026-09-29-basket/01.yaml",
-        "own:docs/superpowers/runs/r1.yaml",
-        "own:docs/superpowers/journals/plans/p.md",
-        "own:docs/superpowers/specs/s.md",
-        "own:./docs/superpowers/plans/p/01.yaml",
-        "own:docs/./superpowers/runs/r1.yaml",
-        "own:tests/../docs/superpowers/runs/r1.yaml",
+        f"own:{ARTIFACT_ROOT}/plans/2026-09-29-basket/01.yaml",
+        f"own:{ARTIFACT_ROOT}/runs/r1.yaml",
+        f"own:{ARTIFACT_ROOT}/journals/plans/p.md",
+        f"own:{ARTIFACT_ROOT}/specs/s.md",
+        f"own:./{ARTIFACT_ROOT}/plans/p/01.yaml",
+        f"own:{ARTIFACT_ROOT.partition('/')[0]}/./{ARTIFACT_ROOT.partition('/')[2]}/runs/r1.yaml",
+        f"own:tests/../{ARTIFACT_ROOT}/runs/r1.yaml",
     ],
 )
 def test_add_refuses_a_level_ref_into_the_pipeline(
@@ -150,7 +151,7 @@ def test_add_refuses_a_level_ref_into_the_pipeline(
         [
             "acceptance", "add", "--id", "basket-single-phase", "--capability", "Cap",
             "--acceptance", "The run delivers the feature in one phase",
-            "--origin", "own:docs/superpowers/specs/s.md", "--level", f"unit={ref}",
+            "--origin", f"own:{ARTIFACT_ROOT}/specs/s.md", "--level", f"unit={ref}",
             "--status", "not-implemented",
         ],
     )  # fmt: skip
@@ -169,7 +170,7 @@ def test_set_status_refuses_adding_a_pipeline_level_ref(
         app,
         [
             "acceptance", "set-status", "--id", "r1", "--status", "unwired",
-            "--notes", "x", "--level", "int=own:docs/superpowers/plans/p/01.yaml",
+            "--notes", "x", "--level", f"int=own:{ARTIFACT_ROOT}/plans/p/01.yaml",
         ],
     )  # fmt: skip
     assert result.exit_code == 2, result.output
@@ -189,7 +190,7 @@ def test_live_evidence_under_docs_acceptance_is_still_a_level_ref(
         app,
         [
             "acceptance", "add", "--id", "r2", "--capability", "Cap",
-            "--acceptance", "Operator can do Y", "--origin", "own:docs/superpowers/specs/s.md",
+            "--acceptance", "Operator can do Y", "--origin", f"own:{ARTIFACT_ROOT}/specs/s.md",
             "--level", "int=own:docs/acceptance/evidence/live.md", "--status", "unwired",
         ],
     )  # fmt: skip
@@ -203,7 +204,7 @@ def test_a_legacy_pipeline_ref_does_not_block_moving_its_row(
     still move, so no existing matrix is stranded (no matrix version bump)."""
     root = make_repo(
         tmp_path,
-        row(unit='"own:docs/superpowers/specs/s.md"', status="not-implemented"),
+        row(unit=f'"own:{ARTIFACT_ROOT}/specs/s.md"', status="not-implemented"),
     )
     monkeypatch.setenv("FR_REPO_ROOT", str(root))
     result = runner.invoke(
@@ -215,7 +216,7 @@ def test_a_legacy_pipeline_ref_does_not_block_moving_its_row(
 @pytest.mark.parametrize(
     "ref",
     [
-        "own:docs/superpowers-notes/x.md",
+        f"own:{ARTIFACT_ROOT}-notes/x.md",
         "own:tests/test_superpowers.py",
         "own:docs/acceptance/e.md",
     ],

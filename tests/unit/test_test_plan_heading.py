@@ -11,6 +11,7 @@ the line and the fix.
 from __future__ import annotations
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.spec import (
     TestPlanHeadingError,
     find_test_plan_heading,
@@ -108,9 +109,9 @@ def test_steps_refuse_a_near_miss_naming_the_file_line_and_fix() -> None:
     text = _spec("## 6. Test Plan (post-merge)")
     line = text.splitlines().index("## 6. Test Plan (post-merge)") + 1
     with pytest.raises(TestPlanHeadingError) as err:
-        test_plan_steps(text, source="docs/superpowers/specs/x-design.md")
+        test_plan_steps(text, source=f"{ARTIFACT_ROOT}/specs/x-design.md")
     msg = str(err.value)
-    assert f"docs/superpowers/specs/x-design.md:{line}" in msg
+    assert f"{ARTIFACT_ROOT}/specs/x-design.md:{line}" in msg
     assert "## 6. Test Plan (post-merge)" in msg
     assert 'rename it to "## Test Plan"' in msg
 
@@ -155,7 +156,7 @@ def test_validate_artifacts_reports_a_near_miss_in_a_live_spec(tmp_path) -> None
 def test_validate_artifacts_never_reads_an_archived_spec() -> None:
     from fr.artifacts.registry import ARTIFACT_KINDS
 
-    assert ARTIFACT_KINDS["spec"].locator == "docs/superpowers/specs/*.md"
+    assert ARTIFACT_KINDS["spec"].locator == f"{ARTIFACT_ROOT}/specs/*.md"
 
 
 def test_the_repair_renames_a_level_two_near_miss_and_keeps_its_suffix(tmp_path) -> None:  # noqa: ANN001
@@ -287,9 +288,9 @@ def test_archive_holds_a_plan_whose_spec_heading_is_a_near_miss(tmp_path, monkey
     repo = ao._plan_repo(tmp_path, outcomes=[], test_plan=f"\n{NEAR}\n\n1. Walk it.\n")
     result = ao._archive(monkeypatch, repo, FakeGhClient())
     assert result.exit_code == 2, result.output
-    assert (repo / "docs/superpowers/plans" / ao.PLAN).is_dir(), "nothing moved"
+    assert (repo / f"{ARTIFACT_ROOT}/plans" / ao.PLAN).is_dir(), "nothing moved"
     out = " ".join(result.output.split())
-    assert f"docs/superpowers/specs/{ao.SPEC_NAME}:" in out
+    assert f"{ARTIFACT_ROOT}/specs/{ao.SPEC_NAME}:" in out
     assert 'rename it to "## Test Plan"' in out
 
 
@@ -340,13 +341,13 @@ def test_the_staleness_guard_refuses_a_live_near_miss(tmp_path, monkeypatch) -> 
     from tests.unit.test_acceptance_cmd import run_check
 
     root = make_repo(tmp_path, row())
-    (root / "docs/superpowers/specs/near.md").write_text(_near_spec())
+    (root / f"{ARTIFACT_ROOT}/specs/near.md").write_text(_near_spec())
     result = run_check(root, monkeypatch)
     assert result.exit_code == 1
     out = " ".join(result.output.split())
-    assert "docs/superpowers/specs/near.md:" in out and 'rename it to "## Test Plan"' in out
+    assert f"{ARTIFACT_ROOT}/specs/near.md:" in out and 'rename it to "## Test Plan"' in out
     # ...and still owes it rows: a near-miss is a Test Plan, uncited.
-    assert "staleness: docs/superpowers/specs/near.md has a Test Plan" in out
+    assert f"staleness: {ARTIFACT_ROOT}/specs/near.md has a Test Plan" in out
 
 
 def test_the_staleness_guard_never_judges_an_archived_near_miss(tmp_path, monkeypatch) -> None:  # noqa: ANN001
@@ -354,7 +355,7 @@ def test_the_staleness_guard_never_judges_an_archived_near_miss(tmp_path, monkey
     from tests.unit.test_acceptance_cmd import run_check
 
     root = make_repo(tmp_path, row())
-    archived = root / "docs/superpowers/implemented/specs"
+    archived = root / f"{ARTIFACT_ROOT}/implemented/specs"
     archived.mkdir(parents=True, exist_ok=True)
     (archived / "old.md").write_text(_near_spec())
     result = run_check(root, monkeypatch)
@@ -369,16 +370,16 @@ def test_debt_never_reads_a_near_miss_spec_as_zero(tmp_path) -> None:  # noqa: A
     from fr.debt.engine import compute, spec_heading_problems
 
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    specs = tmp_path / "docs/superpowers/specs"
+    specs = tmp_path / f"{ARTIFACT_ROOT}/specs"
     specs.mkdir(parents=True)
     (specs / "ok.md").write_text(_spec("## Test Plan"))
     (specs / "near.md").write_text(_near_spec())
-    archived = tmp_path / "docs/superpowers/implemented/specs"
+    archived = tmp_path / f"{ARTIFACT_ROOT}/implemented/specs"
     archived.mkdir(parents=True)
     (archived / "old.md").write_text(_near_spec())
 
     [problem] = spec_heading_problems(tmp_path)
-    assert problem.startswith("docs/superpowers/specs/near.md:")
+    assert problem.startswith(f"{ARTIFACT_ROOT}/specs/near.md:")
     report = compute(tmp_path, forge=None, now=datetime(2026, 11, 2, tzinfo=UTC))
     assert report.sources["specs"].state == "unavailable"
     assert "near.md" in report.sources["specs"].why
@@ -398,11 +399,11 @@ def test_the_closeout_brief_says_to_fix_the_heading_first(tmp_path) -> None:  # 
         run_extras=RunExtras(
             run_id="r",
             pr=None,
-            spec_path="docs/superpowers/specs/s.md",
+            spec_path=f"{ARTIFACT_ROOT}/specs/s.md",
             plan_path=None,
             has_test_plan=True,
             out_of_scope=[],
-            test_plan_problem='docs/superpowers/specs/s.md:9: … rename it to "## Test Plan"',
+            test_plan_problem=f'{ARTIFACT_ROOT}/specs/s.md:9: … rename it to "## Test Plan"',
         ),
     )
     assert "FIX FIRST" in brief and 'rename it to "## Test Plan"' in brief
@@ -474,7 +475,7 @@ def test_the_demotion_keywords_are_exactly_the_sections_fr_reads_by_keyword() ->
 
 
 def _undecodable_spec(root) -> tuple:  # noqa: ANN001
-    d = root / "docs" / "superpowers" / "specs"
+    d = root / ARTIFACT_ROOT / "specs"
     d.mkdir(parents=True, exist_ok=True)
     spec = d / "2026-01-01-x-design.md"
     good = _near_spec().encode()

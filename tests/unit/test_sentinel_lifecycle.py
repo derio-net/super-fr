@@ -33,6 +33,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.isolation.types import IsolationState, save_state, stamp_sentinel_workspace
 
 pytestmark = [
@@ -283,7 +284,7 @@ def test_external_mode_end_to_end(world: World) -> None:
     stays fresh — and a fresh sentinel is never healed. Without the marker
     allowance every command in the only checkout the session has is denied."""
     repo = world.repo("pod")
-    (repo / "docs" / "superpowers" / "plans").mkdir(parents=True)  # fr-enabled
+    (repo / ARTIFACT_ROOT / "plans").mkdir(parents=True)  # fr-enabled
     (repo / ".fr-isolation").write_text(
         json.dumps({"toplevel": str(repo.resolve()), "branch": "feat/x", "mode": "external"})
     )

@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.gates import POST_MERGE_GATES, PRE_MERGE_HOLD_GATES
 from fr.ops.load import plan_has_ops
 from fr.run.model import RunState, StepRecord
@@ -13,8 +14,8 @@ from fr.verification.labels import desired_labels
 
 from tests.unit.requirements_support import row, write_matrix
 
-SPEC = "docs/superpowers/specs/s.md"
-PLAN = "docs/superpowers/plans/p"
+SPEC = f"{ARTIFACT_ROOT}/specs/s.md"
+PLAN = f"{ARTIFACT_ROOT}/plans/p"
 OPS = """schema_version: 1
 ops:
   - id: create-key
@@ -34,7 +35,7 @@ LEGACY_STEP = """\
 
 
 def _repo(tmp_path: Path, *, gate: str = "developer", ops: str | None = None) -> RunState:
-    (tmp_path / "docs/superpowers/specs").mkdir(parents=True)
+    (tmp_path / f"{ARTIFACT_ROOT}/specs").mkdir(parents=True)
     (tmp_path / SPEC).write_text(f"# S\n\n## Verification\n\nstrategy: none\ngate: {gate}\n")
     write_matrix(tmp_path, [row(SPEC, rid="r1")])
     (tmp_path / PLAN).mkdir(parents=True)
@@ -89,7 +90,7 @@ def test_a_legacy_step_block_counts_as_an_op(tmp_path: Path) -> None:
 
 def test_an_archived_plan_still_promotes(tmp_path: Path) -> None:
     state = _repo(tmp_path, ops="post-merge")
-    archived = tmp_path / "docs/superpowers/implemented/plans/p"
+    archived = tmp_path / f"{ARTIFACT_ROOT}/implemented/plans/p"
     archived.parent.mkdir(parents=True)
     (tmp_path / PLAN).rename(archived)
     assert "devops" in run_exit(tmp_path, state).gates

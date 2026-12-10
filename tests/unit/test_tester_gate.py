@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ops.gate import GateTarget, HostGateState
 from fr.tester import gate as tg
 from fr.tester.state import HostTesterState
@@ -453,7 +454,7 @@ def test_publish_pushes_with_the_shared_lease_and_archives_when_last(ops_root: P
     assert _ops_state(ops_root).pushed() == tree.head()  # the next push leases on it
     (archive,) = _fr(tree, "archive")
     assert archive[:3] == ["archive", "--branch", "feat/x"]
-    assert (ops_root / "docs/superpowers/implemented/plans/p").is_dir()
+    assert (ops_root / f"{ARTIFACT_ROOT}/implemented/plans/p").is_dir()
     assert forge.open_prs[OPS_BRANCH] == 9  # the housekeeping PR
     assert _tester_state(ops_root).finished() == {"tester"}
 
@@ -594,7 +595,7 @@ def test_the_archive_runs_once_across_both_walkers(ops_root: Path) -> None:
 
     _spec(ops_root, "- [tester] click the page\n")
     gate, host, tree, forge, *_ = _setup(ops_root, answers=["ran ok"])
-    dest = ops_root / "docs/superpowers/implemented/plans/p"
+    dest = ops_root / f"{ARTIFACT_ROOT}/implemented/plans/p"
     dest.parent.mkdir(parents=True)
     shutil.move(str(ops_root / PLAN), dest)
     result = tg.run(gate)
@@ -929,7 +930,7 @@ def test_a_held_archive_opens_no_pr_and_a_rerun_archives(ops_root: Path) -> None
     def held_archive(args: Sequence[str], *, terminal: bool = False) -> tuple[int, str]:
         if list(args)[:1] == ["archive"]:
             tree.calls.append(("fr", (list(args), terminal)))
-            return 0, "  held: docs/superpowers/plans/p — phase 3 [manual] is unticked\n"
+            return 0, f"  held: {ARTIFACT_ROOT}/plans/p — phase 3 [manual] is unticked\n"
         return real(args, terminal=terminal)
 
     tree.fr = held_archive  # type: ignore[method-assign]
@@ -945,7 +946,7 @@ def test_a_held_archive_opens_no_pr_and_a_rerun_archives(ops_root: Path) -> None
     again.view = gate.view  # type: ignore[method-assign]
     result = tg.run(again)
     assert result.ok, result.why
-    assert (ops_root / "docs/superpowers/implemented/plans/p").is_dir()  # archived now
+    assert (ops_root / f"{ARTIFACT_ROOT}/implemented/plans/p").is_dir()  # archived now
     assert forge_again.open_prs[OPS_BRANCH] == 9
     assert _tester_state(ops_root).finished() == {"tester"}
 

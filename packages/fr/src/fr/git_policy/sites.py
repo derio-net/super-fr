@@ -155,6 +155,12 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         "pushes quiet's `fr` or `fr-config` branch (alacarte R5, R6; `write_branch_file`, and "
         "the empty `fr` of `ensure_memory_branch`), fr's own bookkeeping, never forced",
     ),
+    ("fr.placement.quiet", "rehome"): Posture(
+        "exempt",
+        "pushes quiet's `fr` branch only: `fr run adopt` re-homing an unstarted plan of a moved "
+        "repo between two feature roots (spec 2026-12-09-quiet-cutover R45), fr's own "
+        "bookkeeping, never a product branch",
+    ),
     ("fr.placement.quiet", "create_config_branch"): Posture(
         "exempt",
         "creates quiet's `fr-config` branch (S1 R10): one orphan commit of fr's configuration, "
@@ -162,8 +168,10 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
     ),
     ("fr.config.change", "open_change"): Posture(
         "exempt",
-        "pushes only `fr-config-change/<kind>-<hash>`, fr's own head for a configuration PR, "
-        "never a product branch; the PR it heads asks through git.pr (`_forge_open_pr`)",
+        "pushes only `fr-config-change/<kind>-<hash>` (fr's own head for a configuration PR) or, "
+        "when the configuration app serves the repo, `fr-config-proposal/<kind>-<hash>` for "
+        "the app's workflow to copy (R21), never a product branch; the PR it heads asks "
+        "through git.pr (`_forge_open_pr`, or `open_change` before the dispatch)",
     ),
     ("fr.triage.gitseam", "push_ref_cas"): Posture(
         "exempt",

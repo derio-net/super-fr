@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from fr.acceptance.model import Walk
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path
 from fr.ops.evidence import record_op
 from fr.ops.holds import GateItem, devops_blockers, gate_blockers, gate_items
@@ -15,8 +16,8 @@ from fr.run.model import RunState, StepRecord
 
 from tests.unit.requirements_support import row, write_matrix
 
-SPEC = "docs/superpowers/specs/2026-11-27-g-design.md"
-PLAN = "docs/superpowers/plans/p"
+SPEC = f"{ARTIFACT_ROOT}/specs/2026-11-27-g-design.md"
+PLAN = f"{ARTIFACT_ROOT}/plans/p"
 SECTION = """## Verification
 
 strategy: none
@@ -51,7 +52,7 @@ def _walk(outcome: str = "pass", at: str = "2026-11-27T10:00:00Z", harness: str 
 
 def _repo(tmp_path: Path, *, rd: dict | None = None, rt: dict | None = None) -> Path:
     root = tmp_path / "r"
-    (root / "docs/superpowers/specs").mkdir(parents=True)
+    (root / f"{ARTIFACT_ROOT}/specs").mkdir(parents=True)
     (root / SPEC).write_text(f"# G\n\n{SECTION}\n{TEST_PLAN}")
     write_matrix(
         root,

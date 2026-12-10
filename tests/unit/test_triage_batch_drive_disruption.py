@@ -20,6 +20,7 @@ from typing import Any
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.commands import triage_batch_cmd
 from fr.triage import gitseam
 from fr.triage.code_identity import running
@@ -363,7 +364,7 @@ def _closing(world: World, tmp_path: Path) -> None:
         "run: r1, archive: chore/archive-p1}\n"
     )
     _merged(world, tmp_path, events=closeout)
-    world.pr(201, "chore/archive-p1", [], files=["docs/superpowers/runs/r1.yaml"])
+    world.pr(201, "chore/archive-p1", [], files=[f"{ARTIFACT_ROOT}/runs/r1.yaml"])
     _state(tmp_path, world, _batch("b1", 1, events=_dispatch_event("b1") + closeout))
 
 

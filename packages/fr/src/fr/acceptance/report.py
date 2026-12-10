@@ -321,6 +321,11 @@ def render_markdown(
     source). Links use `[repo:name](url)` via the same LinkBuilder."""
     from collections import Counter
 
+    from fr.inert import inert_cell, inert_span, inert_url
+
+    # Row text (a capability, an acceptance, a note, an id, a ref) is read from the
+    # unreviewed `fr` branch under quiet and reaches a PR comment and the job summary:
+    # each is one code span and each URL is percent-encoded (l-security-r1).
     reasons = local or {}
     rows = matrix.rows
     counts = Counter(r.status for r in rows)
@@ -332,7 +337,8 @@ def render_markdown(
         repo, path, _ = split_ref(ref)
         # Angle-bracket the destination (CommonMark `<...>` form) so a URL with
         # a space or unbalanced paren can't break the link.
-        return f"[{md_cell(repo)}:{md_cell(Path(path).name)}](<{links.url(ref)}>)"
+        text = inert_cell(f"{repo}:{Path(path).name}")
+        return f"[{text}](<{inert_url(links.url(ref))}>)"
 
     out = [
         f"# Acceptance coverage — {md_cell(links.own_repo)}",
@@ -361,7 +367,7 @@ def render_markdown(
     out.append("")
 
     for i, (cap, cap_rows) in enumerate(caps.items(), 1):
-        out.append(f"## {i:02d} · {md_cell(cap)}")
+        out.append(f"## {i:02d} · {inert_span(cap)}")
         out.append("")
         out.append("| Acceptance | Origin | Levels | Automation | Evidence / notes |")
         out.append("| --- | --- | --- | --- | --- |")
@@ -371,16 +377,16 @@ def render_markdown(
             for lv in LEVELS:
                 refs = r.levels[lv]
                 if refs:
-                    chips.append(f"[{LEVEL_LABEL[lv]}](<{links.url(refs[0])}>)")
+                    chips.append(f"[{LEVEL_LABEL[lv]}](<{inert_url(links.url(refs[0]))}>)")
                 else:
                     chips.append(f"~~{LEVEL_LABEL[lv]}~~")
             origins = " ".join(ref_link(o) for o in r.origin) or "—"
             evidence = " ".join(ref_link(x) for lv in LEVELS for x in r.levels[lv])
-            note = md_cell(r.notes)
+            note = inert_cell(r.notes)
             if evidence:
                 note = f"{note}<br>{evidence}" if note else evidence
             out.append(
-                f"| {md_cell(r.acceptance)} | {origins} | {' '.join(chips)} "
+                f"| {inert_cell(r.acceptance)} | {origins} | {' '.join(chips)} "
                 f"| {md_cell(label)} | {note} |"
             )
         out.append("")
@@ -392,9 +398,11 @@ def render_markdown(
         out.append(f"### {md_cell(title)}")
         out.append("")
         for r in items:
+            suffix = inert_span(_suffix(r, reasons))
+            note = f" _{inert_span(r.notes)}_" if r.notes.strip() else ""
             out.append(
-                f"- **{md_cell(r.id)}**{md_cell(_suffix(r, reasons))} — {md_cell(r.acceptance)}. "
-                f"_{md_cell(r.notes)}_"
+                f"- **{inert_span(r.id)}**{' ' + suffix if suffix else ''} — "
+                f"{inert_span(r.acceptance)}.{note}"
             )
         out.append("")
 

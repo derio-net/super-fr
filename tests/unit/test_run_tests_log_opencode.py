@@ -27,6 +27,7 @@ import time
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.validate import validate_repo
 from fr.harness.long_commands import LONG_COMMAND_RULES
 from fr.run.telemetry import _detaches, orchestrator_wrote_since
@@ -401,7 +402,7 @@ def test_a_tests_log_inside_the_runs_records_dir_is_refused(tmp_path: Path) -> N
     """`<run>.records/` holds step records and fr's own pr-body render, and fr
     empties it; a log written there was committed and reached `main` twice."""
     repo, shipped, _ = _at_deliver(tmp_path)
-    records = repo / "docs" / "superpowers" / "runs" / "r1.records"
+    records = repo / ARTIFACT_ROOT / "runs" / "r1.records"
     records.mkdir(parents=True, exist_ok=True)
     time.sleep(0.01)
     (records / "full-suite.log").write_text("ok\n")
@@ -410,7 +411,7 @@ def test_a_tests_log_inside_the_runs_records_dir_is_refused(tmp_path: Path) -> N
         repo,
         shipped,
         tmp_path / "absent.db",
-        "tests=docs/superpowers/runs/r1.records/full-suite.log",
+        f"tests={ARTIFACT_ROOT}/runs/r1.records/full-suite.log",
     )
 
     assert result.exit_code == 2, result.output
@@ -421,7 +422,7 @@ def test_a_tests_log_inside_the_runs_records_dir_is_refused(tmp_path: Path) -> N
 @pytest.mark.parametrize(
     ("rel", "refused"),
     [
-        pytest.param("docs/superpowers/runs/r1.records/out/full-suite.log", True, id="nested"),
+        pytest.param(f"{ARTIFACT_ROOT}/runs/r1.records/out/full-suite.log", True, id="nested"),
         pytest.param("build/coverage.records/full-suite.log", False, id="unrelated-dir"),
     ],
 )
@@ -442,7 +443,7 @@ def test_the_records_refusal_matches_exactly_the_runs_records_dirs(
 
 
 def test_validate_flags_a_file_in_a_records_dir_that_is_not_a_record(tmp_path: Path) -> None:
-    records = tmp_path / "docs" / "superpowers" / "runs" / "r1.records"
+    records = tmp_path / ARTIFACT_ROOT / "runs" / "r1.records"
     records.mkdir(parents=True)
     (records / "full-suite.log").write_text("ok\n")
     (records / "pr-body.md").write_text("fr's own render\n")
@@ -456,13 +457,12 @@ def test_validate_flags_a_file_in_a_records_dir_that_is_not_a_record(tmp_path: P
     assert validate_repo(tmp_path, kind_name="record").issues == report.issues
 
 
-@pytest.mark.reads_records
 def test_this_repos_records_dirs_hold_only_records() -> None:
     """The two logs #638 found on `main` are gone, and stay gone."""
     root = Path(__file__).resolve().parents[2]
     stray = [
         p
-        for d in (root / "docs" / "superpowers" / "runs").glob("*.records")
+        for d in (root / ARTIFACT_ROOT / "runs").glob("*.records")
         for p in d.iterdir()
         if p.suffix != ".yaml" and p.name != "pr-body.md"
     ]

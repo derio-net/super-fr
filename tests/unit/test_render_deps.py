@@ -6,9 +6,10 @@ All six tests are INITIALLY RED — `_lifecycle_label` doesn't know about deps y
 from __future__ import annotations
 
 from dataclasses import replace as dc_replace
-from pathlib import Path
 
-MULTI_PHASE = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+from tests.fixture_loader import unit_fixture
+
+MULTI_PHASE = unit_fixture("v2_plan_multi_phase")
 
 
 def _make_plan_with_phases(phases_data):

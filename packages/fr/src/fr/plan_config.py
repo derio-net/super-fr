@@ -1,4 +1,4 @@
-"""Strip dead keys from a repo's `docs/superpowers/plan-config.yaml`.
+"""Strip dead keys from a repo's `plan-config.yaml`.
 
 The per-repo plan-config carries keys that no code reads:
 

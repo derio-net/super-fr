@@ -23,7 +23,7 @@ agents self-gate on each item":
   projection slipped through.
 
 Backend-parameterized (GitHub/GitLab/Gitea) as of the multi-backend
-design (see docs/superpowers/specs/
+design (see docs/fr/specs/
 2026-07-09-multi-backend-git-host-adapters-design.md §7): the noun
 ("GitHub Issue"/"GitLab Issue"/"Gitea Issue"), the tag (`gh#`/`gl#`/
 `gt#`), and the dependency-check verify command are all resolved from

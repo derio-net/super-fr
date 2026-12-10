@@ -28,7 +28,7 @@ expect_grep '--run' "$out" "fr ops gate takes --run"
 git init -q --bare "$ORIGIN" || fail "bare origin"
 git init -q . && git symbolic-ref HEAD refs/heads/main || fail "git init"
 git remote add origin "file://localhost$ORIGIN"
-mkdir -p .fr docs/superpowers/specs
+mkdir -p .fr ${ART}/specs
 cat > .fr/profiles.yaml <<'YAML'
 schema_version: 3
 profiles:
@@ -51,8 +51,8 @@ git remote set-head origin main || fail "origin/HEAD"
 
 # --- the delivered feature: devops-gated, a command step, a plan with no op ------------
 git switch -q -c feat/x
-mkdir -p docs/superpowers/plans/g
-cat > docs/superpowers/specs/2026-11-01-g-design.md <<'MD'
+mkdir -p ${ART}/plans/g
+cat > ${ART}/specs/2026-11-01-g-design.md <<'MD'
 # Fixture
 
 ## Verification
@@ -65,16 +65,16 @@ gate: devops
 - converge the stack with `pulumi up --yes`
 - [tester] click the page with `make check`
 MD
-printf 'the plan folder, with no ops carrier\n' > docs/superpowers/plans/g/README.md
-"$py" - <<'PY' || fail "could not write the run cursor"
+printf 'the plan folder, with no ops carrier\n' > ${ART}/plans/g/README.md
+"$py" - <<PY || fail "could not write the run cursor"
 from pathlib import Path
 from fr.run.model import RunState, StepRecord, save_run_state
 save_run_state(Path.cwd(), RunState(
     run="run-g", workflow="fr-goal@1", branch="feat/x",
     started="2026-11-01T00:00:00+00:00", cursor="deliver",
     steps={
-        "brainstorm": StepRecord(state="done", emitted={"spec": "docs/superpowers/specs/2026-11-01-g-design.md"}),
-        "plan": StepRecord(state="done", emitted={"plan": "docs/superpowers/plans/g"}),
+        "brainstorm": StepRecord(state="done", emitted={"spec": "${ART}/specs/2026-11-01-g-design.md"}),
+        "plan": StepRecord(state="done", emitted={"plan": "${ART}/plans/g"}),
         "deliver": StepRecord(state="done", emitted={"pr": "https://github.com/derio-net/fixture/pull/7"}),
     }))
 PY
@@ -236,7 +236,7 @@ refuse_grep 'ops workspace chore/ops-g up' "$OUT" "an ops workspace was brought 
 [ "$(git worktree list | wc -l | tr -d ' ')" = 1 ] || fail "a worktree exists: $(git worktree list)"
 
 # --- `none:` on the PR branch lets stage 1 past the check (R4) -------------------------
-printf 'schema_version: 2\nnone: the stack is converged by hand on purpose\n' > docs/superpowers/plans/g/ops.yaml
+printf 'schema_version: 2\nnone: the stack is converged by hand on purpose\n' > ${ART}/plans/g/ops.yaml
 git add -A && git commit -qm "ops: none" && git push -q origin feat/x || fail "push the acknowledgement"
 forge_at "$(git rev-parse HEAD)"
 # (the op set's trust grant is the next check, and no grant is written here: stage 1 stops
@@ -246,8 +246,8 @@ refuse_grep 'ops gap' "$OUT" "a none: acknowledgement is still refused"
 expect_grep 'ops workspace chore/ops-g up' "$OUT" "stage 1 brings the workspace up past the gap check"
 
 # --- a pointed step is probed; the grammar re-prompts an unpointed one (R8, R10) ---------
-mkdir -p docs/superpowers/plans/h
-cat > docs/superpowers/specs/2026-11-01-h-design.md <<'MD'
+mkdir -p ${ART}/plans/h
+cat > ${ART}/specs/2026-11-01-h-design.md <<'MD'
 # Fixture
 
 ## Verification
@@ -261,7 +261,7 @@ gate: developer
 - [devops] look at the dashboard
 - [devops] (op: bad) confirm nothing drifted
 MD
-cat > docs/superpowers/plans/h/ops.yaml <<'YAML'
+cat > ${ART}/plans/h/ops.yaml <<'YAML'
 schema_version: 2
 ops:
   - id: good
@@ -276,27 +276,27 @@ ops:
     check: 'test -f "$MARKS/applied" && ! test -f "$MARKS/drift" || { echo drift found; false; }'
     apply: 'touch "$MARKS/applied"'
 YAML
-"$py" - <<'PY' || fail "could not write the run cursor"
+"$py" - <<PY || fail "could not write the run cursor"
 from pathlib import Path
 from fr.run.model import RunState, StepRecord, save_run_state
 save_run_state(Path.cwd(), RunState(
     run="run-h", workflow="fr-goal@1", branch="feat/x",
     started="2026-11-01T00:00:00+00:00", cursor="deliver",
     steps={
-        "brainstorm": StepRecord(state="done", emitted={"spec": "docs/superpowers/specs/2026-11-01-h-design.md"}),
-        "plan": StepRecord(state="done", emitted={"plan": "docs/superpowers/plans/h"}),
+        "brainstorm": StepRecord(state="done", emitted={"spec": "${ART}/specs/2026-11-01-h-design.md"}),
+        "plan": StepRecord(state="done", emitted={"plan": "${ART}/plans/h"}),
         "deliver": StepRecord(state="done", emitted={"pr": "https://github.com/derio-net/fixture/pull/8"}),
     }))
 PY
 git add -A && git commit -qm "feature h" && git push -q origin feat/x || fail "push feature h"
 HEAD_H="$(git rev-parse HEAD)"
-"$py" - <<'PY' || fail "could not write the trust grant"
+"$py" - <<PY || fail "could not write the trust grant"
 from pathlib import Path
 from fr.ops.load import load_ops, load_ops_config
 from fr.ops.trust import fingerprint, grant_trust, head_tree, tree_digest
 root = Path.cwd()
 tree = head_tree(root)
-ops = load_ops(root / "docs/superpowers/plans/h", root).ops
+ops = load_ops(root / "${ART}/plans/h", root).ops
 fp = fingerprint(ops, load_ops_config(root), root, code_tree=tree_digest(tree))
 grant_trust(root, "h", fp, tree=tree)
 PY

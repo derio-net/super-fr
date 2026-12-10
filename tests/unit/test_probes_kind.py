@@ -5,12 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 
 from fr.artifacts import MIGRATIONS
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import ARTIFACT_KINDS, artifact_kind
 from fr.artifacts.validate import validate_artifact
 
 
 def _probes(tmp_path: Path, text: str) -> Path:
-    path = tmp_path / "docs/superpowers/plans/p/probes.yaml"
+    path = tmp_path / f"{ARTIFACT_ROOT}/plans/p/probes.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     return path

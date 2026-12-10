@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.approval import First, Unlabelled
 from fr.triage.batch import ForeignPr, QueueEntry, batch_item_id
 from fr.triage.batch_drive import (
@@ -46,7 +47,7 @@ REPO = "derio-net/super-fr"
 SID = "s-11111111"  # this scope's id: the export head names it (gh#1101)
 NOW = datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
 DISPATCHED = "2026-10-01T10:00:00Z"
-RUNS = "docs/superpowers/runs"
+RUNS = f"{ARTIFACT_ROOT}/runs"
 
 
 def _batch(bid: str, n: int, *, wave: int | None = 1, **kw: Any) -> Batch:
@@ -447,15 +448,15 @@ def test_a_merged_batch_without_a_wave_is_still_closed_out() -> None:
 @pytest.mark.parametrize(
     ("added", "live", "archived"),
     [
-        (["docs/superpowers/journals/debug/d.md"], set(), True),
-        (["docs/superpowers/journals/debug/d.md"], {"docs/superpowers/journals/debug/d.md"}, False),
-        (["docs/superpowers/plans/p/_meta.yaml", "docs/superpowers/runs/r.yaml"],
-         {"docs/superpowers/runs/r.yaml"}, False),
-        (["docs/superpowers/plans/p/_meta.yaml", "docs/superpowers/specs/s.md",
-          "docs/superpowers/usage/r.yaml", "packages/x.py"], {"packages/x.py"}, True),
+        ([f"{ARTIFACT_ROOT}/journals/debug/d.md"], set(), True),
+        ([f"{ARTIFACT_ROOT}/journals/debug/d.md"], {f"{ARTIFACT_ROOT}/journals/debug/d.md"}, False),
+        ([f"{ARTIFACT_ROOT}/plans/p/_meta.yaml", f"{ARTIFACT_ROOT}/runs/r.yaml"],
+         {f"{ARTIFACT_ROOT}/runs/r.yaml"}, False),
+        ([f"{ARTIFACT_ROOT}/plans/p/_meta.yaml", f"{ARTIFACT_ROOT}/specs/s.md",
+          f"{ARTIFACT_ROOT}/usage/r.yaml", "packages/x.py"], {"packages/x.py"}, True),
         # no evidence: the PR added no run artifact (or the merge is unknown)
         ([], set(), False),
-        (["packages/x.py", "docs/superpowers/implemented/specs/s.md"], set(), False),
+        (["packages/x.py", f"{ARTIFACT_ROOT}/implemented/specs/s.md"], set(), False),
     ],
 )  # fmt: skip
 def test_is_archived_needs_an_added_run_artifact_and_none_still_live(
@@ -480,7 +481,7 @@ def test_find_run_picks_the_cursor_naming_the_batch_branch() -> None:
         {
             "run": "r-x",
             "branch": "feat/batch-x",
-            "steps": {"plan": {"emitted": {"plan": "docs/superpowers/plans/2026-10-01-x"}}},
+            "steps": {"plan": {"emitted": {"plan": f"{ARTIFACT_ROOT}/plans/2026-10-01-x"}}},
         },
         "not a mapping",
     ]
@@ -522,7 +523,7 @@ def _archive(n: int, head_ref: str, **kw: Any) -> LivePr:
 
 def test_an_attributed_ready_green_archive_pr_is_merged() -> None:
     b = _closed("x", 1, archive="chore/archive-2026-10-01-x", run="r-x")
-    pr = _archive(7, "chore/archive-2026-10-01-x", files=("docs/superpowers/runs/r-x.yaml",))
+    pr = _archive(7, "chore/archive-2026-10-01-x", files=(f"{ARTIFACT_ROOT}/runs/r-x.yaml",))
     got = drive_pass(_snap([b], {"x": "merged"}, archives={REPO: (pr,)}))
     assert got.actions == ()  # R32: no merge action; the PR is a queue entry between waves
     (entry,) = got.admitted.values()
@@ -655,8 +656,8 @@ def test_attribution_by_head_or_by_the_run_file() -> None:
     b = _closed("x", 1, run="r-x")
     event = b.events[-1]
     by_branch = _archive(1, "chore/closeout-feat-batch-x")
-    by_file = _archive(2, "chore/archive-other", files=("docs/superpowers/runs/r-x.yaml",))
-    stray = _archive(3, "feat/thing", files=("docs/superpowers/runs/r-x.yaml",))
+    by_file = _archive(2, "chore/archive-other", files=(f"{ARTIFACT_ROOT}/runs/r-x.yaml",))
+    stray = _archive(3, "feat/thing", files=(f"{ARTIFACT_ROOT}/runs/r-x.yaml",))
     assert attributed(by_branch, b, event)  # type: ignore[arg-type]
     assert attributed(by_file, b, event)  # type: ignore[arg-type]
     assert not attributed(stray, b, event)  # type: ignore[arg-type]
@@ -782,8 +783,8 @@ def test_head_only_attribution_is_the_branch_named_closeout_alone() -> None:
     b = _closed("x", 1, archive="chore/archive-2026-10-01-x", run="r-x")
     event = b.events[-1]
     bare = _archive(1, "chore/archive-2026-10-01-x")
-    by_run = _archive(2, "chore/archive-2026-10-01-x", files=("docs/superpowers/runs/r-x.yaml",))
-    journal = "docs/superpowers/journals/plans/2026-10-01-x.md"
+    by_run = _archive(2, "chore/archive-2026-10-01-x", files=(f"{ARTIFACT_ROOT}/runs/r-x.yaml",))
+    journal = f"{ARTIFACT_ROOT}/journals/plans/2026-10-01-x.md"
     by_journal = _archive(3, "chore/archive-2026-10-01-x", files=(journal,))
     run_head = _archive(4, "chore/closeout-r-x")
     branch_head = _archive(5, "chore/closeout-feat-batch-x")

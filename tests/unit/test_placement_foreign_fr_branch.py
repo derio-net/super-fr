@@ -14,7 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import outside_repo
+from fr.artifacts.paths import ARTIFACT_ROOT, outside_repo
 from fr.placement import move, quiet
 from fr.settings import SettingsError
 
@@ -96,7 +96,7 @@ def _push_fr(root: Path, files: dict[str, str], *, orphan: bool = True) -> None:
 
 
 FEATURE_WRITE = {
-    "features/f1/docs/superpowers/specs/s.md": "# s\n",
+    f"features/f1/{ARTIFACT_ROOT}/specs/s.md": "# s\n",
     "ledger/f0/docs/acceptance/features/s.yaml": "x: 1\n",
 }
 

@@ -48,7 +48,7 @@ fr isolation gc [--repo <path>] [--dry-run] [--format json]                     
 | wedged container | `restart` | kept | kept |
 | pause the work, free RAM/CPU | `stop`; the next `exec` resumes it (stderr notice) | kept | kept |
 | profile changed (feature, image, env) | `rebuild` (`--no-cache` for a clean image) | kept | lost (container recreated) |
-| different profile, or the work is done | `down` (+ `up --profile <p>`); mid-work that needs `--force`, so only the operator can ask for it | worktree removed; uncommitted files lost except fr's records under `docs/superpowers/` (preserved) | lost |
+| different profile, or the work is done | `down` (+ `up --profile <p>`); mid-work that needs `--force`, so only the operator can ask for it | worktree removed; uncommitted files lost except fr's records under `docs/fr/` (preserved) | lost |
 
 - **Branch base (#322, #438):** a local `<B>` is reused (behind/diverged from `origin/<B>` → `WARNING`, never rebased); else an existing
   `origin/<B>` is fetched and checked out; else a NEW branch is cut from freshly-fetched `origin/<default>`, never the base repo's HEAD. `--base
@@ -107,7 +107,7 @@ scripts). **OpenCode:** no status-line hook (anomalyco/opencode#37464); run `--f
   refuses an open PR, a dirty worktree (#435), content not on `origin/<default>` (#467).
 - **`--force` is operator-requested-and-informed only.** It bypasses all three. An agent must never reach for it on its own initiative — only after
   the operator asks — and first names what would be destroyed: `git worktree remove --force` drops the worktree and fr's record; the branch
-  and its commits stay; uncommitted changes do not, except fr's records under `docs/superpowers/` (run cursor, journals), preserved unless
+  and its commits stay; uncommitted changes do not, except fr's records under `docs/fr/` (run cursor, journals), preserved unless
   `--no-preserve`. Restore is additive, only when the next `up --branch` re-creates the worktree: a file changed since teardown is a reported
   conflict (copy kept); recorded deletions are reported, never re-applied; an unrelated re-created branch gets nothing (set aside). A
   refusal names the active run it would end. **Prose with no tripwire.**

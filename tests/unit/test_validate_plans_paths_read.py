@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -25,7 +26,7 @@ def _fake_fr(bindir: Path, body: str) -> None:
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     root = tmp_path / "repo"
-    (root / "docs/superpowers/plans").mkdir(parents=True)
+    (root / f"{ARTIFACT_ROOT}/plans").mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(root)], check=True)
     return root
 
@@ -82,7 +83,7 @@ def test_a_working_fr_supplies_the_directories(repo: Path, tmp_path: Path) -> No
 def _repo_with_a_plan(root: Path) -> Path:
     """A repo-placement checkout holding one plan with no header, so the validator must
     actually read the literal plans dir to fail: `exit 1` proves it validated."""
-    plan = root / "docs/superpowers/plans/2026-01-01-x.md"
+    plan = root / f"{ARTIFACT_ROOT}/plans/2026-01-01-x.md"
     plan.write_text("# x\n")
     return plan
 
@@ -205,8 +206,10 @@ OLD_PROFILE = 'plan:\n  filename: "YYYY-MM-DD--{layer}--{details}.md"\n'
 def _repo_with_only_the_old_plan_config(root: Path) -> None:
     """A plan whose name passes the default profile and fails the old file's `{layer}` one,
     so the exit code says which profile validated it."""
-    (root / "docs/superpowers/plan-config.yaml").write_text(OLD_PROFILE)
-    (root / "docs/superpowers/plans/2026-01-01-x.md").write_text("# x\n\n**Status:** Draft\n")
+    # The configuration kinds lived below the OLD root (LEGACY_CONFIG).
+    (root / f"{OLD_ARTIFACT_ROOT}").mkdir(parents=True, exist_ok=True)
+    (root / f"{OLD_ARTIFACT_ROOT}/plan-config.yaml").write_text(OLD_PROFILE)
+    (root / f"{ARTIFACT_ROOT}/plans/2026-01-01-x.md").write_text("# x\n\n**Status:** Draft\n")
 
 
 def _paths_fr(bindir: Path, ended: str | None) -> None:
@@ -242,3 +245,40 @@ def test_without_a_usable_fr_the_transition_counts_as_ended(repo: Path) -> None:
     res = _run(repo, None)
     assert res.returncode == 0, (res.stdout, res.stderr)
     assert "fr migrate artifacts --yes" in res.stderr
+
+
+# --- R48: the fr-absent fallback reads the new root, and the old one while only it exists ---
+
+
+def test_without_fr_the_validator_reads_the_new_root(repo: Path) -> None:
+    _repo_with_a_plan(repo)  # below docs/fr
+    res = _run(repo, None)
+    assert res.returncode == 1, (res.stdout, res.stderr)
+    assert "2026-01-01-x" in res.stdout + res.stderr
+
+
+@pytest.mark.parametrize("answers", [False, True], ids=["fr-absent", "fr-answers-repo"])
+def test_a_repo_still_on_the_old_root_is_refused(tmp_path: Path, answers: bool) -> None:
+    """R48, review p2-r1: like every reader, the validator refuses a repo whose artifacts sit
+    only below the old root, exit 2, naming `fr migrate artifacts --yes`, whether or not an
+    `fr` answered: validating the empty new root would report nothing."""
+    root = tmp_path / "old"
+    (root / f"{OLD_ARTIFACT_ROOT}/plans").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    (root / f"{OLD_ARTIFACT_ROOT}/plans/2026-01-01-x.md").write_text("# x\n")
+    bindir = tmp_path / "bin" if answers else None
+    if bindir is not None:
+        _paths_fr(bindir, "0")
+    res = _run(root, bindir)
+    assert res.returncode == 2, (res.stdout, res.stderr)
+    assert "fr migrate artifacts --yes" in res.stderr
+    assert OLD_ARTIFACT_ROOT in res.stderr
+
+
+def test_an_old_root_holding_only_configuration_is_not_refused(repo: Path) -> None:
+    """The configuration kinds' old files below the old root are no artifacts: only their
+    movers read them, and the new root exists."""
+    _repo_with_only_the_old_plan_config(repo)
+    (repo / f"{ARTIFACT_ROOT}").mkdir(exist_ok=True)
+    res = _run(repo, None)
+    assert res.returncode != 2, (res.stdout, res.stderr)

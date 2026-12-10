@@ -28,7 +28,7 @@ standalone_style: broadsheet
 covers:
   - plugins/super-fr/skills/fr-goal/SKILL.md
   - plugins/super-fr/defaults/workflows/fr-goal.yaml
-reviewed: 2026-12-08 metadata-off-product-branch R17 phase 6, the PR body shows the spec's requirements table, Test Plan and the plan's phases with pinned links, and the discharged section reads the feature root under quiet; 2026-12-08 phase 5 review, only the close-out's own record, flagged closeout true, answers already, and a hold or refusal lists the issues it filed (p5-r1, p5-r4); 2026-12-08 metadata-off-product-branch phase 5, `fr closeout feature` closes a merged quiet or stealth feature out in one commit on the placement branch, holds loudly on a step with no outcome, says already closed out the second time (R8-R12); 2026-12-02 the hand-off needs a readable transcript and a changed set is asked again (run-leftovers-phase lens review); a reclassified in-scope finding or the run's own out-of-scope note is a leftover, carried to a generated phase; lens leftovers return the run once; the over-budget question (run-leftovers-phase); 2026-12-02 quiet switch corrected to fr-config (hygiene sweep R9); 2026-12-02 post-merge-steps still true after the merged push-settings-gate; 2026-12-01 still true; the skill adds one sentence that a post-merge step is an ops.yaml op or the driver's, never spec or PR-body prose, which the resolves and deliver refuse (post-merge-steps R7); 2026-12-01 lens l-docs-accuracy-r1, out-of-run commands ask before their first write whose setting asks (under git.pr ask alone, the ops and tester gates' housekeeping PR after the pushes) and a no stops before that write; 2026-12-01 review p3-r5, under ask the driver pushes no branch and opens no pull request (it still pushes its own lease and state ref); a configuration change asks under git.pr only; 2026-12-01 git.push and git.pr ask also stop the commands that write outside a run, on the terminal, and the triage driver holds such a repo (push-settings-gate R10); 2026-11-30 still true after forge-text-redaction (fr-goal reads an issue through fr triage issue show); 2026-11-30 a round-1 answer in the operator's own words may earn a second round (answer-reopened-scope, batch-ci-evidence-truth R14-R17); fr pr settle exits 2 after 45 minutes pending on one head (R11-R13); 2026-11-30 closeout-across-release phase 2, the close-out brief brings the housekeeping workspace up before the Test Plan, and the page follows the brief's order, the housekeeping PR body carrying the printed Closes lines (lens review); 2026-11-29 still true; the skill now says a draft's CI is deferred until deliver under a declared request label, and fr pr request-ci requests it (run-state-ci-cost R18), which this page does not describe; 2026-11-28 a spec's `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8); stealth forces git.push and git.pr to ask; no per-phase push, the first push at deliver asks, with its resume and transcript limits (alacarte R7-R10); 2026-11-25 the shipped shapes moved to `plugins/super-fr/defaults/workflows/` (S1 R15), and a repo's own shape lives in `.fr/workflows/` in its configuration space, used under quiet or stealth only while that branch is protected (S1 R7, R9); 2026-11-24 the spec carries a design shape, the lens reviewers read the run shape file, and the PR shows it as Shape of the change (show-me-visuals); 2026-11-23 the settle check is the last deliver check, after the description read-back; a merged PR settles and a closed one is refused (lens review); the agent settles the PR before and after deliver, three fix rounds at most (R9, R10); deliver checks that the draft PR has settled, merges cleanly and has finished CI, under git.settle (pr-readiness-wait); 2026-11-21 a devops-gated deliver hands off to fr ops gate --run (gh#1614); 2026-11-19 a repo may declare CI its default suite evidence, and a log marked advisory is refused (local-suite-cost); 2026-11-15 an owed action discharged on a branch closes its issue at merge, through the PR body (repo placement, an issue in this repo); quiet and stealth close at once
+reviewed: 2026-12-10 quiet-cutover phase 8, adds the cut-over order and the rehearsal scenario (cutover-rehearsal), the move is one-way; 2026-12-09 quiet-cutover phase 4, the move creates fr-config with the configuration at its switch, carries either root below docs/fr, removes only what it carried, refuses while work is in flight and lists the branches to carry; fr run adopt <plan slug> takes a plan of a moved repo (R43-R46); 2026-12-08 metadata-off-product-branch R17 phase 6, the PR body shows the spec's requirements table, Test Plan and the plan's phases with pinned links, and the discharged section reads the feature root under quiet; 2026-12-08 phase 5 review, only the close-out's own record, flagged closeout true, answers already, and a hold or refusal lists the issues it filed (p5-r1, p5-r4); 2026-12-08 metadata-off-product-branch phase 5, `fr closeout feature` closes a merged quiet or stealth feature out in one commit on the placement branch, holds loudly on a step with no outcome, says already closed out the second time (R8-R12); 2026-12-02 the hand-off needs a readable transcript and a changed set is asked again (run-leftovers-phase lens review); a reclassified in-scope finding or the run's own out-of-scope note is a leftover, carried to a generated phase; lens leftovers return the run once; the over-budget question (run-leftovers-phase); 2026-12-02 quiet switch corrected to fr-config (hygiene sweep R9); 2026-12-02 post-merge-steps still true after the merged push-settings-gate; 2026-12-01 still true; the skill adds one sentence that a post-merge step is an ops.yaml op or the driver's, never spec or PR-body prose, which the resolves and deliver refuse (post-merge-steps R7); 2026-12-01 lens l-docs-accuracy-r1, out-of-run commands ask before their first write whose setting asks (under git.pr ask alone, the ops and tester gates' housekeeping PR after the pushes) and a no stops before that write; 2026-12-01 review p3-r5, under ask the driver pushes no branch and opens no pull request (it still pushes its own lease and state ref); a configuration change asks under git.pr only; 2026-12-01 git.push and git.pr ask also stop the commands that write outside a run, on the terminal, and the triage driver holds such a repo (push-settings-gate R10); 2026-11-30 still true after forge-text-redaction (fr-goal reads an issue through fr triage issue show); 2026-11-30 a round-1 answer in the operator's own words may earn a second round (answer-reopened-scope, batch-ci-evidence-truth R14-R17); fr pr settle exits 2 after 45 minutes pending on one head (R11-R13); 2026-11-30 closeout-across-release phase 2, the close-out brief brings the housekeeping workspace up before the Test Plan, and the page follows the brief's order, the housekeeping PR body carrying the printed Closes lines (lens review); 2026-11-29 still true; the skill now says a draft's CI is deferred until deliver under a declared request label, and fr pr request-ci requests it (run-state-ci-cost R18), which this page does not describe; 2026-11-28 a spec's `## Requirements` is now the `| ID | Requirement |` table, and `fr migrate artifacts` rewrites an `R<n>.` list into it (spec kind 2, spec-requirements-table R8); stealth forces git.push and git.pr to ask; no per-phase push, the first push at deliver asks, with its resume and transcript limits (alacarte R7-R10); 2026-11-25 the shipped shapes moved to `plugins/super-fr/defaults/workflows/` (S1 R15), and a repo's own shape lives in `.fr/workflows/` in its configuration space, used under quiet or stealth only while that branch is protected (S1 R7, R9); 2026-11-24 the spec carries a design shape, the lens reviewers read the run shape file, and the PR shows it as Shape of the change (show-me-visuals); 2026-11-23 the settle check is the last deliver check, after the description read-back; a merged PR settles and a closed one is refused (lens review); the agent settles the PR before and after deliver, three fix rounds at most (R9, R10); deliver checks that the draft PR has settled, merges cleanly and has finished CI, under git.settle (pr-readiness-wait); 2026-11-21 a devops-gated deliver hands off to fr ops gate --run (gh#1614); 2026-11-19 a repo may declare CI its default suite evidence, and a log marked advisory is refused (local-suite-cost); 2026-11-15 an owed action discharged on a branch closes its issue at merge, through the PR body (repo placement, an issue in this repo); quiet and stealth close at once
 ---
 
 ## What does fr-goal do?
@@ -313,7 +313,7 @@ writes the plan; it is not a hope carried through the run
 
 ### How does the run keep its place?
 
-Starting a run creates `docs/superpowers/runs/<run-id>.yaml` inside the isolated
+Starting a run creates `docs/fr/runs/<run-id>.yaml` inside the isolated
 workspace. It holds the shape's name, the branch and the **cursor**: the step
 the run is on now. It also holds one record per step, with its state (pending,
 running, blocked on a gate, done or failed) and the paths of whatever that step
@@ -341,7 +341,7 @@ paid to write things `fr` could have written in one go.
 
 So each agent step now
 keeps a **step record**: a small YAML file under
-`docs/superpowers/runs/<run-id>.records/`. The dispatch brief hands it over
+`docs/fr/runs/<run-id>.records/`. The dispatch brief hands it over
 pre-filled (and `fr pickup` shows it), with only the sections that step may
 carry; the shape's own `emits:` decides which. The agent adds ticks, journal
 entries, finding resolutions and evidence as the work happens. It commits the
@@ -552,7 +552,7 @@ Someone tears down a pod, the harness prunes a session, or you pick a run up
 on another machine.
 
 So `fr` captures the run's usage once per host into
-`docs/superpowers/usage/<run-id>.yaml`. It does this at `deliver`, and on the
+`docs/fr/usage/<run-id>.yaml`. It does this at `deliver`, and on the
 first resolve a new host makes. fr commits the file beside the cursor and
 archives it with it. It holds figures per session, per model and per step,
 with dollars where the harness reports them. It holds no hostname, path or
@@ -1439,13 +1439,13 @@ for a flag that bends this one.
 |---|---|---|
 | Goal and autonomy request | Operator prompt | Defines scope and activates the skill. |
 | Workflow shape | `.fr/workflows/<name>.yaml`, else the shipped copy | Defines the steps, their kinds, gates, and dispatch granularity. |
-| Run record | `docs/superpowers/runs/<run-id>.yaml` | Tracks the cursor, each step's outcome, and what it emitted. |
+| Run record | `docs/fr/runs/<run-id>.yaml` | Tracks the cursor, each step's outcome, and what it emitted. |
 | Product decisions | One question round (rarely two) | Constrains the spec and all later work. |
 | Devcontainer profile | `.devcontainer/<profile>/devcontainer.json` | Defines isolated execution. |
 | Profile secrets | `~/.config/fr/secrets/<repo>/<profile>.env` | Exposes only configured runtime secrets. |
 | Spec | `$FR_SPECS_DIR` (`fr settings paths --shell`) | Records design, acceptance tests, and optional manual Test Plan. |
 | Acceptance matrix | `docs/acceptance/features/<spec-slug>.yaml`, one fragment per feature, folded into the effective matrix (never stored) | Tracks each business promise and the evidence proving it. |
-| Plan | `docs/superpowers/plans/<slug>/` | Defines phases, TDD steps, and acceptance-test links. |
+| Plan | `docs/fr/plans/<slug>/` | Defines phases, TDD steps, and acceptance-test links. |
 | Model per phase tier | `~/.config/fr/models.yaml` | Chooses which model implements a phase of a given difficulty. |
 | Manual-phase placement | Dependency on human action | Selects back-loaded continuation or front-loaded pause. |
 | Repository topology | Local and cross-repo spec references | Produces one plan and PR per repository. |
@@ -1555,7 +1555,7 @@ From then on fr writes every record into a second worktree of `fr`, at
 `~/.cache/fr/worktrees/<repo>/fr`, below `features/<feature-id>/`. The feature
 id is the branch name with `/` written as `__` (`feat/q` becomes `feat__q`).
 Below that the layout is the usual one, so a plan sits at
-`features/feat__q/docs/superpowers/plans/<slug>/`. Acceptance rows work the
+`features/feat__q/docs/fr/plans/<slug>/`. Acceptance rows work the
 same way: `fr acceptance add` and `set-status` write this feature's fragment
 there. `fr acceptance init` creates only that directory, with no CI workflow,
 rule file or `.gitignore` lines on the product branch.
@@ -1645,7 +1645,7 @@ fr clones the tracking repository to
 `~/.cache/fr/worktrees/<repo>/stealth--<tracking-slug>`. Each target has its own
 directory there, named `<host>--<owner>--<repo>` from the target's remote
 (`local--<name>` for a local path). Below it the layout is quiet's:
-`features/<feature-id>/docs/superpowers/...`, with the same `OWNER` file. fr
+`features/<feature-id>/docs/fr/...`, with the same `OWNER` file. fr
 also refuses a branch whose id another branch holds, as under quiet.
 
 fr commits every state write in that clone. It pushes each one to the tracking
@@ -1837,7 +1837,11 @@ of fr's files, archived features included, in four steps: **copy**, **verify**,
 Out of `repo`, the copy reads the default branch and gives each feature its own
 path. Each path gets an `OWNER`, a `BASE` and a `merged:` record worked out
 from the default branch's history. So a feature merged long ago still reads as
-merged, in the same order.
+merged, in the same order. A repository that still keeps its files below the
+old root, `docs/superpowers/`, moves too: every file lands below `docs/fr/`,
+with the same bytes. After the copy, the move lists each branch on origin that
+changes fr's files, with the command that carries it,
+`fr placement migrate-branch`.
 
 Verify then re-reads the destination. It refuses
 unless its files and its acceptance fold are the same as the source's. It also
@@ -1849,14 +1853,24 @@ first, so it never switches on a copy that is missing a feature.
 
 Only then does the switch happen. It is the quiet switch written on
 `fr-config` (and, before fr 9.2, in step on `fr`), or, moving back, a new
-commit there that writes `placement: repo`, never a force push. When
-`fr-config` already exists, a change to its switch goes through a pull request
-that fr opens. The move then pauses, and you run it again after that pull
-request merges.
-Remove opens a branch that deletes the files from the default branch, pushes
-it, and prints the `fr pr create` command for its pull request. It pushes
-nothing to the default branch itself, and it reminds you that git history
-still holds the files.
+commit there that writes `placement: repo`, never a force push. A move from
+`repo` to quiet creates `fr-config` itself at this step: one commit that holds
+the switch and every configuration file of `.fr/` (`.fr/profiles.yaml` and
+`.fr/plan-config.yaml` too, an executable file still executable). The switch is
+the repository's own `.fr/settings.yaml` with its placement set to quiet and
+every other key kept, so no setting goes back to its default. Only
+`.fr/isolation-allow` stays in the product: the edit gate reads it from the
+working tree. It opens no
+pull request, because the branch has no rule yet; you add the rule after the
+move. A move that stops before the switch leaves no `fr-config` behind. When
+`fr-config` already exists, a file it lacks or holds with other bytes, and a
+change to its switch, go through a pull request that fr opens. The move then
+pauses, and you run it again after that pull request merges.
+Remove opens a branch that deletes from the default branch the two trees fr
+keeps its files in and the `.fr/` files the move carried to `fr-config`, and
+nothing else. It pushes that branch and prints the `fr pr create` command for
+its pull request. It pushes nothing to the default branch itself, and it
+reminds you that git history still holds the files.
 
 A move back into `repo` lands through a pull request
 too. So that move pauses after its copy and finishes when you run it again
@@ -1864,7 +1878,7 @@ after the merge. CI recognises that pull request by what it holds: it accepts
 it under quiet because its files are exactly the merged features `fr` holds,
 byte for byte, and nothing more.
 
-A move copies only fr's own files, the ones below `docs/superpowers/` and
+A move copies only fr's own files, the ones below `docs/fr/` and
 `docs/acceptance/`. It may find anything else where it copies from, such as a
 `.github/workflows/` file or a `.gitattributes` planted on `fr`. The move then
 refuses, naming the path, before it writes anything;
@@ -1876,7 +1890,19 @@ even between a step's commit and its push) completes when you re-run the same
 command, and a different move refuses until it does.
 
 A move refuses while any
-workspace of the repository has uncommitted work. A move to stealth checks
+workspace of the repository has uncommitted work. It also refuses while other
+work is in flight, and names each thing it waits for: a merge-queue entry
+that is building, testing or green, a close-out under way, an open archive,
+close-out, triage-state or debt-sweep pull request, and one of fr's change
+fragments (a `.changes/<name>.yaml` that holds exactly `bump` and `summary`)
+that no release has used yet. Other files below `.changes/`, such as another
+changelog tool's, do not stop it. It reads the queue and the close-outs from
+this host's triage cache and from every triage state branch on origin and on
+the state repositories the scopes name, so a driver on another host counts
+too. Anything it cannot read (the open pull requests, the default branch, a
+triage state) also stops it, with the reason. When origin is not a forge URL (a
+local bare repository), there is no pull request to read, and the move says
+so. A move to stealth checks
 that the tracking repository is reachable and no more visible than the target
 before it writes, and it puts nothing of fr's on the target. A move from quiet
 to stealth refuses while any quiet feature has not merged yet, and lists them,
@@ -1893,6 +1919,73 @@ artifacts` (which is how CI notices) refuse, naming
 files to where the placement keeps them, as one commit on each side, and
 pushes both. Run again after an interrupted push, it pushes what it already
 committed.
+
+A plan that no run had started when the repository moved sits in the path the
+move gave its spec, `moved/<spec slug>`. In a new workspace, `fr run adopt
+<plan slug>` finds it there, moves the plan and its journal into the
+workspace's own path in one commit on `fr`, and adopts it. The spec, its
+journal and its acceptance rows stay where they are, and the run names the
+spec by its slug. Adoption refuses, and moves nothing, when two paths hold a
+plan of that name, when a run already took the plan, or when the plan is
+archived.
+
+The cut-over is one way, by the operator's decision. `fr placement move --to repo`
+can still write the switch back, but fr does not support that as a way out of the
+cut-over, and the scenario below does not test it. The command refuses while
+a merged feature has a ledger on `fr`, or while `fr` holds an epic root, because
+the repo placement has no place for either and the move would drop them. So the
+real cut-over follows a fixed order, and a scenario walks the same order on a
+small repository first.
+
+Before the order starts, the artifacts must sit below `docs/fr/`. The default
+branch and each open branch take that rename first: run
+`fr migrate artifacts --yes`, and on an open branch merge the default branch
+before you run it. Until then, fr refuses to read the old root and names that
+command. The order is:
+
+1. Cut a final release by hand, so that no change fragment is waiting.
+2. Wait until the queue is empty and no close-out is under way. Close any open
+   archive or export pull request.
+3. Copy the triage inputs below `docs/triage/` to the scope's state branch:
+   `fr triage state import --from docs/triage --repo <owner>/<repo>`. It copies
+   them into the scope's state and pushes that state to its branch.
+4. Run `fr placement move --to quiet`. It copies the artifacts, checks them,
+   and then creates `fr-config` with the switch and the configuration. If
+   `fr-config` already exists and holds files that the product does not, the
+   move stops and lists them. Nobody reviewed those files. Read them on
+   `origin/fr-config`, then delete them there, or keep them with
+   `--keep-config-from-branch <sha>`, where `<sha>` is the tip you read. The
+   move stops again if that tip or those files change.
+5. Run `scripts/setup-config-app.sh <owner>/<repo>`. It creates the rule for
+   `fr-config`, with or without the app that opens configuration changes.
+   Before it protects the branch, it shows the tip of `fr-config`, its files and
+   the commits that no pull request brought, and asks you to trust that tip.
+   With `--yes`, give `--trust-fr-config <sha>` instead. When
+   the app is installed on the repository, the script also creates the
+   environment `fr-config-app`, which only the default branch can read. Give
+   `--key <path>` as well to store the app's key in that environment. If the
+   default branch requires an approving review, the script refuses the app
+   steps, because the app is a second identity that weakens the two-person
+   guarantee. Run it again with `--accept-single-approver` to accept that, or
+   remove the repository from the app's installation.
+6. Run `fr placement migrate-branch` in the workspace of each open branch that
+   carries artifacts, while the default branch still holds them.
+7. Land the removal pull request through the queue, as any other pull request.
+   It deletes only what the move carried. Each open branch then merges the
+   default branch.
+8. Adopt each later plan with `fr run adopt <plan slug>` in a new workspace.
+
+The scenario is `tests/scenarios/cutover-rehearsal.sh`. It builds a repository
+with live and archived features, runs and usage files, two epics, two
+acceptance fragments (one with an amendment), an evidence file, a branch still
+in flight, and a local remote. It checks that the in-flight branch moves with
+`migrate-branch` before the removal lands, and still passes `fr push` after it
+merges the default branch. From a fresh clone, `fr acceptance status` and
+`fr debt` read the same as before the move, and `fr acceptance check` and
+`fr validate artifacts` pass. `fr run adopt` leaves a run at `implement`, and
+a run lands by merge and closes out with no housekeeping branch on the remote.
+Run it with
+`uv run pytest -m "" tests/integration/test_scenarios.py -k cutover_rehearsal`.
 
 Under stealth there is no second side to commit on, because fr never commits
 its own files on the target's branch, and pushes it only through `fr push`, on

@@ -16,14 +16,15 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import OLD_ARTIFACT_ROOT
 from fr.models import load_models
 from fr.models import resolve as resolve_binding
 
 # `REPO_MODELS.exists()` is a stat, which the records audit cannot see (R20): marked by hand.
-pytestmark = [pytest.mark.own_artifacts, pytest.mark.reads_records]
+pytestmark = pytest.mark.own_artifacts
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-REPO_MODELS = REPO_ROOT / "docs" / "superpowers" / "models.yaml"
+REPO_MODELS = REPO_ROOT / OLD_ARTIFACT_ROOT / "models.yaml"
 
 
 def test_repo_override_ships_no_hermes_bindings() -> None:

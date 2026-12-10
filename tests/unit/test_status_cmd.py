@@ -12,14 +12,16 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import status_cmd
 from typer.testing import CliRunner
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.fakes import FakeGhClient
 from tests.unit.test_merge_evidence import _add_remote, _publish, stub_fetch
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 _MUTATION_METHODS = {
     "create_issue",
@@ -39,7 +41,7 @@ def _hermetic(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _plan_repo(tmp_path: Path, *, tick: bool = False, tracking: str | None = None) -> Path:
     """The fixture plan, committed and landed on a FILE-PATH origin/main."""
-    plan_dir = tmp_path / "docs" / "superpowers" / "plans" / "2026-05-09-fixture-minimal"
+    plan_dir = tmp_path / ARTIFACT_ROOT / "plans" / "2026-05-09-fixture-minimal"
     shutil.copytree(FIXTURE, plan_dir)
     if tick:
         phase = plan_dir / "01.yaml"
@@ -134,7 +136,7 @@ def test_status_surfaces_reverse_drift(tmp_path, monkeypatch):
 
 
 def test_status_exit_5_on_parse_error(tmp_path, monkeypatch):
-    bad = tmp_path / "docs" / "superpowers" / "plans" / "broken"
+    bad = tmp_path / ARTIFACT_ROOT / "plans" / "broken"
     bad.mkdir(parents=True)
     (bad / "_meta.yaml").write_text("schema_version: 2\n")  # missing required fields
     gh = FakeGhClient()

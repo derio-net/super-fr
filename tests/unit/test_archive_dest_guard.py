@@ -14,14 +14,17 @@ from pathlib import Path
 
 import pytest
 from fr.archive import ArchiveError, archive_plan_dir
+from fr.artifacts.paths import ARTIFACT_ROOT
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def _seeded_repo_with_duplicate(tmp_path: Path) -> Path:
     slug = "2026-02-02-dup"
-    plans = tmp_path / "docs" / "superpowers" / "plans" / slug
-    implemented = tmp_path / "docs" / "superpowers" / "implemented" / "plans" / slug
+    plans = tmp_path / ARTIFACT_ROOT / "plans" / slug
+    implemented = tmp_path / ARTIFACT_ROOT / "implemented" / "plans" / slug
     shutil.copytree(FIXTURE, plans)
     shutil.copytree(FIXTURE, implemented)
     for cmd in (
@@ -35,17 +38,9 @@ def _seeded_repo_with_duplicate(tmp_path: Path) -> Path:
 
 def test_archive_refuses_when_destination_exists(tmp_path: Path) -> None:
     repo = _seeded_repo_with_duplicate(tmp_path)
-    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-02-02-dup"
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-02-02-dup"
     with pytest.raises(ArchiveError, match="already exists"):
         archive_plan_dir(repo, plan_dir)
     # The tree must be untouched — no nested implemented/plans/X/X.
-    nested = (
-        repo
-        / "docs"
-        / "superpowers"
-        / "implemented"
-        / "plans"
-        / "2026-02-02-dup"
-        / "2026-02-02-dup"
-    )
+    nested = repo / ARTIFACT_ROOT / "implemented" / "plans" / "2026-02-02-dup" / "2026-02-02-dup"
     assert not nested.exists()

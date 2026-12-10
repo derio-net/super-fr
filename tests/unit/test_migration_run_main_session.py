@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts import ARTIFACT_KINDS, MIGRATIONS, run_migrations
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.structure import validate_run
 from fr.run.legacy import MainSessionUsageV6 as MainSessionUsage
 from fr.run.legacy import StepRecordV6 as StepRecord
@@ -83,7 +84,7 @@ def test_the_five_to_six_hop_is_registered() -> None:
 def test_a_captured_v5_cursor_migrates_to_six_changing_only_the_stamp(tmp_path: Path) -> None:
     """The 5 -> 6 hop alone is stamp-only: its `fn` leaves the body byte-identical
     (the chain then carries the cursor on to 7, which is `test_migration_run_v7`'s)."""
-    path = tmp_path / "docs" / "superpowers" / "runs" / V5.name
+    path = tmp_path / ARTIFACT_ROOT / "runs" / V5.name
     path.parent.mkdir(parents=True)
     before = V5.read_bytes()
     path.write_bytes(before)
@@ -99,7 +100,7 @@ def test_a_captured_v5_cursor_migrates_to_six_changing_only_the_stamp(tmp_path: 
 
 
 def test_an_unreadable_v5_cursor_is_refused_and_left_on_five(tmp_path: Path) -> None:
-    path = tmp_path / "docs" / "superpowers" / "runs" / "broken.yaml"
+    path = tmp_path / ARTIFACT_ROOT / "runs" / "broken.yaml"
     path.parent.mkdir(parents=True)
     path.write_text("schema_version: 5\nrun: broken\ncursor: a\n")  # missing required fields
 

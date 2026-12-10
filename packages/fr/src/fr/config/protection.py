@@ -102,7 +102,8 @@ def fix_text(branch: str) -> str:
         f"protect {branch} with a ruleset requiring pull requests with at least one approving "
         "review, set to dismiss stale approvals on push or to require approval of the most "
         f"recent push (and blocking force-pushes and deletion); {BYPASS_LIMIT}; GitHub needs a "
-        "public repo or a paid plan for a private one"
+        "public repo or a paid plan for a private one. `scripts/setup-config-app.sh "
+        "<owner>/<repo>` creates this ruleset (docs/merge-protection.md)"
     )
 
 
@@ -220,6 +221,13 @@ def _judge(reply: object) -> str | None:
         counted = any(_counts_an_approval(r) for r in reply)
         missing.append(STALE_APPROVAL if counted else APPROVAL_MISSING)
     return "; ".join(missing) if missing else None
+
+
+def judge_rules(reply: object) -> str | None:
+    """Why the effective rules *reply* (`GET repos/<repo>/rules/branches/<b>`, parsed) do not
+    enforce an approved-pull-request rule, None when they do: the one check, for a caller that
+    read the forge itself (`scripts/release.py`, via `fr release protection`)."""
+    return _judge(reply)
 
 
 def _counts_an_approval(rule: dict[str, Any]) -> bool:
@@ -357,6 +365,29 @@ def protection_of(space: ConfigSpace, client: object | None = None) -> Answer | 
                 f"the rules of {branch} on {repo} could not be read: {exc}"
             ) from exc
     return branch_protection(client, repo, branch)
+
+
+def setup_notice(root: Path) -> str | None:
+    """A line naming `scripts/setup-config-app.sh` when *root*'s configuration branch is
+    unprotected on a forge, else None. A notice for `fr settings check`, never a problem:
+    an unprotected quiet consumer is not failed by it. Anything fr cannot read says nothing."""
+    try:
+        from fr.config.space import config_space
+
+        space = config_space(root)
+        if space.placement == _REPO:
+            return None
+        found = config_target(space)
+        answer = protection_of(space)
+    except Exception:  # noqa: BLE001 — a notice never fails a check
+        return None
+    if found is None or not isinstance(answer, NotEnforced):
+        return None
+    repo, branch = found
+    return (
+        f"notice: {branch} on {repo} is not protected ({answer.reason}); "
+        f"run `scripts/setup-config-app.sh {repo}` (docs/merge-protection.md)"
+    )
 
 
 def require_protected(space: ConfigSpace, client: object | None, what: str) -> None:

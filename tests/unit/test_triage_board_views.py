@@ -13,6 +13,7 @@ import re
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.batch_drive import drive_pass
 from fr.triage.model import Facts, Judgements
 from fr.triage.render import render_backlog, render_issues, wave_table
@@ -758,7 +759,7 @@ def test_held_archive_conflict_is_an_archive_conflict_need() -> None:
     the operator's: an `archive-conflict` Need, never `failing-ci` or `merge-conflict`.
     Once the head moves, it is not."""
     merged = pr(10, "feat/batch-m", state="MERGED", merged_at="2026-10-01T09:00:00Z")
-    archive = pr(30, "chore/archive-m", files=["docs/superpowers/runs/r-m.yaml"])
+    archive = pr(30, "chore/archive-m", files=[f"{ARTIFACT_ROOT}/runs/r-m.yaml"])
     closeout = {"kind": "closeout", "at": "2026-10-01T10:00:00Z", "runner": "fake",
                 "handle": "c", "run": "r-m", "archive": "chore/archive-m"}  # fmt: skip
     held = {"kind": "archive_conflict", "at": "2026-10-01T11:00:00Z", "head": "sha-30",

@@ -17,6 +17,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -30,7 +31,7 @@ RUN = "2026-09-21-r"
 
 def _repo(root: Path) -> Path:
     repo = root / "repo"
-    runs = repo / "docs" / "superpowers" / "runs"
+    runs = repo / ARTIFACT_ROOT / "runs"
     runs.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     (runs / f"{RUN}.yaml").write_text(
@@ -113,4 +114,4 @@ def test_fr_usage_report_renders_the_audit_page_for_a_run(tmp_path: Path) -> Non
         text=True,
         check=True,
     ).stdout.splitlines()
-    assert tracked == [f"?? docs/superpowers/runs/{RUN}.yaml"]
+    assert tracked == [f"?? {ARTIFACT_ROOT}/runs/{RUN}.yaml"]

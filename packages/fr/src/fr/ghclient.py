@@ -186,7 +186,7 @@ class GhClient(Protocol):
         takes a PR URL directly rather than deriving PRs from an Issue, and
         its `state` vocabulary includes `MERGED` as a third value (not
         collapsed into `CLOSED`) since the caller branches on it
-        separately. See docs/superpowers/specs/
+        separately. See docs/fr/specs/
         2026-07-09-multi-backend-git-host-adapters-design.md §6 — added
         so no caller shells out to a literal `gh pr view` subprocess.
         """
@@ -285,6 +285,13 @@ class GhClient(Protocol):
         `fr migrate dirs`) to resolve cross-repo plan rows — the
         2026-06-05 spec's narrow gh-contents lookup.
         """
+        ...
+
+    def repo_variable(self, repo: str, name: str) -> str | None:
+        """The value of *repo*'s Actions variable *name*, or None when it is not set (or the
+        forge has no such thing: glab and tea answer None). Read-only. fr reads one,
+        `FR_CONFIG_APP_ID`, to learn whether the configuration app serves the repo
+        (spec 2026-12-09-quiet-cutover R21)."""
         ...
 
     def list_dir(self, repo: str, path: str) -> list[str]:

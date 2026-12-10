@@ -15,12 +15,12 @@ from __future__ import annotations
 import contextlib
 from dataclasses import replace as dc_replace
 from io import BytesIO
-from pathlib import Path
 from typing import Any
 
 import pytest
 from fr_dispatch.metrics import MetricsPusher
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.fakes import FakeGhClient
 from tests.unit.test_tick_workitem import FakeRunner
 
@@ -38,7 +38,7 @@ def bridge_metrics() -> MetricsPusher:
     )
 
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 @pytest.fixture

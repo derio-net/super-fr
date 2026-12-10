@@ -27,8 +27,8 @@ state is "archived". Under quiet and stealth it is "closed out".
 
 ## The file
 
-An epic lives at `docs/superpowers/epics/<slug>.md`. A finished epic moves to
-`docs/superpowers/implemented/epics/`. The slug has no date, because an epic lives for months.
+An epic lives at `docs/fr/epics/<slug>.md`. A finished epic moves to
+`docs/fr/implemented/epics/`. The slug has no date, because an epic lives for months.
 
 The file starts with front matter. `fr_schema` is the version stamp. `issue` is optional and
 names the epic's issue in this repo, written in full as `<owner>/<repo>#<n>`. Then comes a title, then six sections in this order:
@@ -79,7 +79,7 @@ files.
 
 ## Decisions and the journal
 
-Each epic has a journal at `docs/superpowers/journals/epics/<slug>.md`. The journal is the
+Each epic has a journal at `docs/fr/journals/epics/<slug>.md`. The journal is the
 log. The file is the current truth.
 
 Every row of `## Decisions` names, in its `Journal` cell, the id of a `decision` entry in that

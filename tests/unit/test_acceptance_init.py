@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -181,8 +182,8 @@ def test_check_warns_on_uncovered_matrix_path(
     wf_dir.mkdir(parents=True, exist_ok=True)
     wf_dir.joinpath("acceptance-report.yml").write_text(
         "on:\n  pull_request:\n    paths:\n"
-        "      - docs/acceptance/**\n      - docs/superpowers/specs/**\n"
-        "      - docs/superpowers/implemented/specs/**\n"
+        f"      - docs/acceptance/**\n      - {ARTIFACT_ROOT}/specs/**\n"
+        f"      - {ARTIFACT_ROOT}/implemented/specs/**\n"
     )
     result = _invoke(root, monkeypatch, "check")
     assert result.exit_code == 0, result.output
@@ -198,8 +199,8 @@ def test_check_no_warning_when_covered(tmp_path: Path, monkeypatch: pytest.Monke
     wf_dir.mkdir(parents=True, exist_ok=True)
     wf_dir.joinpath("acceptance-report.yml").write_text(
         "on:\n  pull_request:\n    paths:\n"
-        "      - docs/acceptance/**\n      - docs/superpowers/specs/**\n"
-        "      - docs/superpowers/implemented/specs/**\n      - scripts/**\n"
+        f"      - docs/acceptance/**\n      - {ARTIFACT_ROOT}/specs/**\n"
+        f"      - {ARTIFACT_ROOT}/implemented/specs/**\n      - scripts/**\n"
         "      - tests/**\n"
     )
     result = _invoke(root, monkeypatch, "check")
@@ -221,7 +222,7 @@ def test_check_glob_star_does_not_span_slash(
     wf_dir.joinpath("acceptance-report.yml").write_text(
         "on:\n  pull_request:\n    paths:\n"
         "      - docs/*.md\n"  # does NOT cover docs/sub/x.md in Actions
-        "      - docs/acceptance/**\n      - docs/superpowers/**\n      - tests/**\n"
+        f"      - docs/acceptance/**\n      - {ARTIFACT_ROOT}/**\n      - tests/**\n"
     )
     result = _invoke(root, monkeypatch, "check")
     assert result.exit_code == 0, result.output
@@ -256,11 +257,9 @@ def test_check_no_workflow_no_coverage_warning(
 def test_backfill_protocol(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = make_repo(tmp_path, row(id="a"))
     # an uncited spec with a Test Plan
-    (root / "docs" / "superpowers" / "specs" / "uncited.md").write_text(
-        "# u\n\n## Test Plan\n\n1. y\n"
-    )
+    (root / ARTIFACT_ROOT / "specs" / "uncited.md").write_text("# u\n\n## Test Plan\n\n1. y\n")
     # a live plan with no acceptance links
-    plan = root / "docs" / "superpowers" / "plans" / "2026-01-01-toy"
+    plan = root / ARTIFACT_ROOT / "plans" / "2026-01-01-toy"
     plan.mkdir(parents=True)
     (plan / "01.yaml").write_text(
         "schema_version: 2\nphase:\n  number: 1\n  title: T\n  tag: agentic\n"

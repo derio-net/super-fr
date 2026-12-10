@@ -1,7 +1,7 @@
 """Where a batch's run stands at its PR's head (spec 2026-10-14-exit-gates R17, R18, §D).
 
 The board's Developer and Reviewer lanes are decided from the run cursor at the batch
-PR's head (`docs/superpowers/runs/<run-id>.yaml`), never from session status.
+PR's head (`docs/fr/runs/<run-id>.yaml`), never from session status.
 `cursor_position` reads a parsed cursor document, pure and version-tolerant: a raw
 mapping, because a cursor at a PR head may be written by an older or newer `fr` than
 this one, and the three facts it needs (a `blocked` step, a done `deliver`, a `manual`

@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { fakeCtx, load } from "./fake";
+import { ARTIFACT_ROOT } from "./artifact-root";
 
 let root: string;
 let base: string;
@@ -22,7 +23,7 @@ function git(cwd: string, ...args: string[]): void {
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "fr-wiring-")));
   base = join(root, "base");
-  mkdirSync(join(base, "docs", "superpowers", "plans"), { recursive: true });
+  mkdirSync(join(base, ARTIFACT_ROOT, "plans"), { recursive: true });
   git(base, "init", "-q");
   writeFileSync(join(base, "f"), "x\n");
   git(base, "add", "f");

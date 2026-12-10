@@ -1,7 +1,7 @@
 #!/bin/bash
 # Build the sandbox the guard verdict table (guard-verdicts.yaml) is judged in.
 #
-#   bash guard-world.sh <root>
+#   bash guard-world.sh <root> <artifact-root>
 #
 # ONE builder for both engines: the Python loader (tests/unit/test_hooks_guard.py)
 # runs the bash guard in it, and the TypeScript loader
@@ -28,6 +28,7 @@
 set -eu
 
 root=$1
+art=${2:?"usage: guard-world.sh <root> <artifact-root>"}
 mkdir -p "$root"
 root=$(cd "$root" && pwd -P)
 
@@ -44,14 +45,14 @@ mkrepo() {
 mkdir -p "$root/home/.cache/fr/worktrees/base" "$root/sentinels" "$root/scratch" "$root/elsewhere"
 
 mkrepo "$root/base"
-mkdir -p "$root/base/docs/superpowers/plans" "$root/base/sub"
+mkdir -p "$root/base/$art/plans" "$root/base/sub"
 g -C "$root/base" worktree add -q -b feat "$root/home/.cache/fr/worktrees/base/feat"
 wt="$root/home/.cache/fr/worktrees/base/feat"
 printf '{"toplevel": "%s", "mode": "worktree", "branch": "feat"}\n' "$wt" >"$wt/.fr-isolation"
 g -C "$root/base" worktree add -q -b unmarked "$root/base-wt-unmarked"
 
 mkrepo "$root/other"
-mkdir -p "$root/other/docs/superpowers/plans"
+mkdir -p "$root/other/$art/plans"
 
 mkrepo "$root/plain"
 mkdir -p "$root/plain/sub"

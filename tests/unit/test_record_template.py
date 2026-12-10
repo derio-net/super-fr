@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.record.model import parse_record
 
 from tests.unit.record_support import (
@@ -76,7 +77,7 @@ def test_pickup_carries_the_template_for_the_runs_unit(tmp_path: Path) -> None:
     assert out.exit_code == 0, out.output
     assert "## Step record" in out.stdout
     assert f"run: {RUN}" in out.stdout and "item: phase/1" in out.stdout
-    assert "--record docs/superpowers/runs/r1.records/implement-phase__phase-1.yaml" in out.stdout
+    assert f"--record {ARTIFACT_ROOT}/runs/r1.records/implement-phase__phase-1.yaml" in out.stdout
 
 
 _SHIPPED_MANIFEST = (
@@ -248,7 +249,7 @@ def test_pickup_makes_the_records_dir_its_template_points_into(tmp_path: Path) -
     import shutil
 
     root = started_run(tmp_path)
-    records = root / "docs/superpowers/runs/r1.records"
+    records = root / f"{ARTIFACT_ROOT}/runs/r1.records"
     shutil.rmtree(records, ignore_errors=True)
 
     assert _pickup(root).exit_code == 0
@@ -274,7 +275,7 @@ def test_pickup_on_a_drifted_cursor_keeps_the_record_and_warns_once(tmp_path: Pa
 
     assert out.exit_code == 0, out.output
     assert "## Step record" in out.stdout
-    assert "--record docs/superpowers/runs/r1.records/implement-phase__phase-1.yaml" in out.stdout
+    assert f"--record {ARTIFACT_ROOT}/runs/r1.records/implement-phase__phase-1.yaml" in out.stdout
     warning = " ".join(out.stderr.split())
     assert warning.count("fr run reshape") == 1
     assert "after-deliver" in warning

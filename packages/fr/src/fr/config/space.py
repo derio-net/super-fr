@@ -37,6 +37,7 @@ from typing import TYPE_CHECKING, Final
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from fr.config.change import Opened
     from fr.settings import SettingsError
 
 _REPO: Final = "repo"
@@ -404,7 +405,7 @@ def stealth_config_space(root: Path, tracking: str, target: str) -> ConfigSpace:
     )
 
 
-def write_settings(space: ConfigSpace, text: str, *, message: str) -> str | None:
+def write_settings(space: ConfigSpace, text: str, *, message: str) -> Opened | None:
     """The one writer of the settings file (spec 2026-11-19-event-driven-a-la-carte R6).
 
     Under `repo` it writes `.fr/settings.yaml` in the product working tree (committing is

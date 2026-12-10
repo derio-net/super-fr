@@ -185,6 +185,13 @@ EXEMPT_COMMANDS: Final[frozenset[str]] = frozenset({"migrate", *READ_ONLY_COMMAN
 default) has to stay a preview rather than becoming its own trigger. The rest
 are `READ_ONLY_COMMANDS`."""
 
+OLD_ROOT_READERS: Final[frozenset[str]] = frozenset({"status", "debt", "usage", "gate", "lenses"})
+"""The exempt commands that READ artifacts (spec 2026-12-09-quiet-cutover R48, review
+p2-r1). The gate never migrates for them, so on a repo still below the old root they would
+read an empty new root and report nothing: `refuse_only_old_root` refuses them instead. The
+other exempt commands read no artifact (or, `validate` and `migrate`, are the diagnostic and
+the remedy) and must work on an unmigrated repo."""
+
 SKIP_ENV_VAR: Final[str] = "FR_SKIP_MIGRATION"
 """Recovery escape for when a migration is the thing that is broken."""
 
@@ -492,6 +499,17 @@ def ensure_artifacts_current(
             _refuse_drift(gate_root(), emit)
 
     if is_exempt(argv=argv, invoked_subcommand=invoked_subcommand, env=environ):
+        tokens = sys.argv[1:] if argv is None else argv
+        if (
+            invoked_subcommand in OLD_ROOT_READERS
+            and not skip_requested(environ)
+            and not _asks_for_help(tokens)
+        ):
+            try:
+                reader_root = gate_root()
+            except Exception, SystemExit:
+                return  # no repository to read: the command says so itself
+            refuse_only_old_root(reader_root, invoked_subcommand, emit)
         return
 
     root = gate_root()
@@ -722,8 +740,7 @@ def _migrate_in_place(
                 ],
             ) from e
 
-    for action in report.applied:
-        emit(f"  migrated: {_rel(action.path, root)} · {action.summary}")
+    _emit_applied(report, root, emit)
     _emit_unrepairable(report, root, emit)
     if report.failed:
         for failure in report.failed:
@@ -774,8 +791,7 @@ def _migrate_and_commit(
             ],
         ) from e
 
-    for action in report.applied:
-        emit(f"  migrated: {_rel(action.path, root)} · {action.summary}")
+    _emit_applied(report, root, emit)
     for skipped in report.skipped:
         emit(f"  skipped (another writer got there first): {_rel(skipped.path, root)}")
     for other in report.elsewhere:
@@ -832,6 +848,41 @@ def _migrate_and_commit(
                 f"{SKIP_ENV_VAR}=1 to bypass this check.",
             ],
         )
+
+
+def refuse_only_old_root(root: Path, command: str, emit: Callable[[str], None]) -> None:
+    """Refuse `fr <command>`, exit 2, when this checkout's artifacts sit only below the old
+    root (`root_rename.only_old_root`): for one minor release a reader that finds only the old
+    root refuses, naming `fr migrate artifacts --yes` (R48). Nothing is written."""
+    from fr.artifacts import paths, root_rename
+
+    try:
+        old = root_rename.only_old_root(root)
+    except Exception:
+        return  # a placement it cannot read is the command's own error to report
+    if old is None:
+        return
+    raise _refuse(
+        emit,
+        [
+            f"fr {command}: this repository's artifacts are still below {_rel(old, root)}/, "
+            f"and fr reads them below {paths.ARTIFACT_ROOT}/ now (nothing was read).",
+            "  Rename the root with `fr migrate artifacts --yes`, commit it, then run "
+            f"`fr {command}` again.",
+        ],
+    )
+
+
+def _emit_applied(report: MigrationReport, root: Path, emit: Callable[[str], None]) -> None:
+    """One line per migrated artifact, but the root rename as one line per base with its
+    count (review p2-r4): it moves every file below the old root, thousands in a repo."""
+    from fr.artifacts import root_rename
+
+    for old, new, count in root_rename.summary(report.applied):
+        emit(root_rename.summary_line(old, new, count, "migrated", lambda p: _rel(p, root)))
+    for action in report.applied:
+        if action.kind != root_rename.ACTION_KIND:
+            emit(f"  migrated: {_rel(action.path, root)} · {action.summary}")
 
 
 def _emit_unrepairable(report: MigrationReport, root: Path, emit: Callable[[str], None]) -> None:

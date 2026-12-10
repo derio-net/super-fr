@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.run.model import save_run_state
 from typer.testing import CliRunner
@@ -30,7 +31,7 @@ def _no_gate_run(tmp_path: Path) -> Path:
     root = _repo(tmp_path)
     (root / PLAN / "ops.yaml").unlink()
     (root / PLAN / "02.yaml").write_text(MANUAL.format(n=2, tick="x"))
-    spec = next((root / "docs/superpowers/specs").glob("*.md"))
+    spec = next((root / f"{ARTIFACT_ROOT}/specs").glob("*.md"))
     spec.write_text("# G\n\n## Verification\n\nstrategy: none\ngate: developer\n")
     save_run_state(root, _state())
     return root

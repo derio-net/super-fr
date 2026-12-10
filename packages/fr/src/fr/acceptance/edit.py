@@ -20,7 +20,7 @@ is semantically identical (`yaml.safe_load` equal before and after). Narrowing
 it further would mean a round-tripping YAML library, which is not worth a
 dependency.
 
-Spec: `docs/superpowers/specs/2026-09-18-harness-parity-matrix-design.md` §3.G.2.
+Spec: `docs/fr/specs/2026-09-18-harness-parity-matrix-design.md` §3.G.2.
 """
 
 from __future__ import annotations

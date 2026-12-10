@@ -14,6 +14,7 @@ from __future__ import annotations
 from typing import Any, get_args
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr_dispatch.work_item import Unit
 
 
@@ -22,7 +23,7 @@ def _invoke_apply(tmp_path, monkeypatch, runner: str):
     from fr.commands import apply_cmd
     from typer.testing import CliRunner
 
-    plans = tmp_path / "docs" / "superpowers" / "plans"
+    plans = tmp_path / ARTIFACT_ROOT / "plans"
     (plans / "some-plan").mkdir(parents=True)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("FR_REPO_ROOT", str(tmp_path))

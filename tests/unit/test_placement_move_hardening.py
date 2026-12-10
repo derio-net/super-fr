@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 from fr.acceptance.fold import clear_fold_cache, effective, fold
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.placement import move, quiet
 
 from tests.unit.settings_repo import git
@@ -235,7 +236,7 @@ def test_foreign_names_what_is_not_an_fr_artifact() -> None:
     assert not move.foreign(f"{FRAG}/x.yaml")
     assert move.foreign(".github/workflows/x.yml")
     assert move.foreign(".gitattributes")
-    assert move.foreign("docs/superpowers/specs/.gitattributes")
+    assert move.foreign(f"{ARTIFACT_ROOT}/specs/.gitattributes")
     assert move.foreign("src/app.py")
     with pytest.raises(move.MoveError, match="not an fr artifact"):
         move.refuse_foreign([f"{FRAG}/x.yaml", ".gitattributes"], "the test")
@@ -300,7 +301,7 @@ def test_quiet_to_stealth_moves_once_every_feature_merged(
     assert before.matrix.rows
 
 
-SP = "docs/superpowers/specs"
+SP = f"{ARTIFACT_ROOT}/specs"
 
 
 @pytest.mark.parametrize(

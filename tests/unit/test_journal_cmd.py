@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.version_floor import CEILING_VERSION
 from typer.testing import CliRunner
@@ -44,7 +45,7 @@ def _add(root: Path, *args: str):
 
 def _journal_file(root: Path, slug: str) -> Path:
     # These CLI tests all use --scope plan → journals/plans/<slug>.md.
-    return root / "docs/superpowers/journals/plans" / f"{slug}.md"
+    return root / f"{ARTIFACT_ROOT}/journals/plans" / f"{slug}.md"
 
 
 class TestAdd:
@@ -602,7 +603,7 @@ class TestCheckRequireReviews:
     def _write_plan_phases(self, root: Path, slug: str, phases):
         from fr.plan_ops import create
 
-        (root / "docs" / "superpowers" / "specs").mkdir(parents=True, exist_ok=True)
+        (root / ARTIFACT_ROOT / "specs").mkdir(parents=True, exist_ok=True)
         create(
             repo_root=root,
             slug=slug,
@@ -612,7 +613,7 @@ class TestCheckRequireReviews:
             phases=phases,
             prose="# x\n",
         )
-        return root / "docs" / "superpowers" / "plans" / slug
+        return root / ARTIFACT_ROOT / "plans" / slug
 
     def test_require_reviews_is_inert_when_all_phases_incomplete(
         self, tmp_path: Path, monkeypatch
@@ -667,7 +668,7 @@ class TestCheckRequireReviews:
                 "--scope",
                 "plan",
                 "--plan-dir",
-                "docs/superpowers/plans/RR2",
+                f"{ARTIFACT_ROOT}/plans/RR2",
             ],
         )
 
@@ -705,7 +706,7 @@ class TestCheckRequireReviews:
         self._write_plan(root, "RR5")
         self._seed_open_finding("RR5", "f5")
 
-        for bad in (".", "", "docs/superpowers/plans/RR5/.."):
+        for bad in (".", "", f"{ARTIFACT_ROOT}/plans/RR5/.."):
             res = runner.invoke(
                 app,
                 ["journal", "check", "--scope", "plan", "--plan-dir", bad, "--require-reviews"],
@@ -742,7 +743,7 @@ class TestCheckRequireReviews:
 
         res = runner.invoke(
             app,
-            ["journal", "check", "--scope", "spec", "--plan-dir", "docs/superpowers/plans/RR6"],
+            ["journal", "check", "--scope", "spec", "--plan-dir", f"{ARTIFACT_ROOT}/plans/RR6"],
         )
 
         assert res.exit_code == 2, res.output
@@ -765,7 +766,7 @@ class TestCheckRequireReviews:
             app,
             [
                 "journal", "check", "--scope", "plan", "--slug", "RR7",
-                "--plan-dir", "docs/superpowers/plans/SOMETHING-ELSE",
+                "--plan-dir", f"{ARTIFACT_ROOT}/plans/SOMETHING-ELSE",
             ],
         )  # fmt: skip
 
@@ -947,7 +948,7 @@ class TestCheckRequireReviews:
             app,
             [
                 "journal", "check", "--scope", "plan", "--slug", "RR12",
-                "--plan-dir", "docs/superpowers/plans/RR12-does-not-exist",
+                "--plan-dir", f"{ARTIFACT_ROOT}/plans/RR12-does-not-exist",
                 "--require-reviews",
             ],
         )  # fmt: skip
@@ -962,7 +963,7 @@ class TestCheckRequireReviews:
         the gate must fail closed rather than treat it as zero phases."""
         root = _init_repo(tmp_path)
         monkeypatch.chdir(root)
-        empty_dir = root / "docs" / "superpowers" / "plans" / "RR13-empty"
+        empty_dir = root / ARTIFACT_ROOT / "plans" / "RR13-empty"
         empty_dir.mkdir(parents=True)
         runner.invoke(
             app,
@@ -976,7 +977,7 @@ class TestCheckRequireReviews:
             app,
             [
                 "journal", "check", "--scope", "plan", "--slug", "RR13",
-                "--plan-dir", "docs/superpowers/plans/RR13-empty",
+                "--plan-dir", f"{ARTIFACT_ROOT}/plans/RR13-empty",
                 "--require-reviews",
             ],
         )  # fmt: skip
@@ -998,7 +999,7 @@ class TestCheckRequireReviews:
         """
         root = _init_repo(tmp_path)
         monkeypatch.chdir(root)
-        bad = root / "docs" / "superpowers" / "plans" / "RR23"
+        bad = root / ARTIFACT_ROOT / "plans" / "RR23"
         bad.mkdir(parents=True)
         # A `_meta.yaml` that parses as YAML but fails PlanMeta validation, so
         # the error carries pydantic's bracketed detail.
@@ -1008,7 +1009,7 @@ class TestCheckRequireReviews:
             app,
             [
                 "journal", "check", "--scope", "plan", "--slug", "RR23",
-                "--plan-dir", "docs/superpowers/plans/RR23", "--require-reviews",
+                "--plan-dir", f"{ARTIFACT_ROOT}/plans/RR23", "--require-reviews",
             ],
         )  # fmt: skip
 
@@ -1256,7 +1257,7 @@ class TestHandoff:
     def _write_plan(self, root: Path, slug: str = "H") -> Path:
         from fr.plan_ops import PhaseSpec, create
 
-        (root / "docs" / "superpowers" / "specs").mkdir(parents=True, exist_ok=True)
+        (root / ARTIFACT_ROOT / "specs").mkdir(parents=True, exist_ok=True)
         create(
             repo_root=root,
             slug=slug,
@@ -1269,7 +1270,7 @@ class TestHandoff:
             ],
             prose="# x\n",
         )
-        return root / "docs" / "superpowers" / "plans" / slug
+        return root / ARTIFACT_ROOT / "plans" / slug
 
     def _write_journal(self, root: Path, slug: str = "H") -> None:
         from fr.journal.model import JournalEntry, journal_path, serialize_entry
@@ -1339,12 +1340,12 @@ class TestHandoff:
 
     # --- 2026-09-29 §A: the handoff carries no operator input ---------------
 
-    _SPEC = "docs/superpowers/specs/2026-01-01-x-design.md"
+    _SPEC = f"{ARTIFACT_ROOT}/specs/2026-01-01-x-design.md"
 
     def _plan_with_spec(self, root: Path, journal: str | None) -> None:
         from fr.plan_ops import PhaseSpec, create
 
-        specs = root / "docs" / "superpowers" / "specs"
+        specs = root / ARTIFACT_ROOT / "specs"
         specs.mkdir(parents=True, exist_ok=True)
         (root / self._SPEC).write_text("# spec\n")
         create(
@@ -1357,7 +1358,7 @@ class TestHandoff:
             prose="# x\n",
         )
         if journal is not None:
-            p = root / "docs/superpowers/journals/specs/2026-01-01-x.md"
+            p = root / f"{ARTIFACT_ROOT}/journals/specs/2026-01-01-x.md"
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(journal)
 
@@ -1950,7 +1951,7 @@ class TestResolveOutOfScope:
 
 
 def _spec_file(root: Path, slug: str) -> Path:
-    return root / "docs/superpowers/journals/specs" / f"{slug}.md"
+    return root / f"{ARTIFACT_ROOT}/journals/specs" / f"{slug}.md"
 
 
 class TestAddInput:
@@ -1989,7 +1990,7 @@ class TestAddInput:
         assert res.exit_code == 2, res.output
         assert "No such option" not in res.output
         assert "`input` is only valid" in res.output
-        assert not (root / "docs/superpowers/journals").exists()
+        assert not (root / f"{ARTIFACT_ROOT}/journals").exists()
 
 
 class TestRetiredJournalFlags:
@@ -2006,7 +2007,7 @@ class TestRetiredJournalFlags:
         )
         assert res.exit_code == 2, res.output
         assert "No such option" in res.output
-        assert not (root / "docs/superpowers/journals").exists()
+        assert not (root / f"{ARTIFACT_ROOT}/journals").exists()
 
     def test_resolve_unconfirmed_is_an_unknown_state(self, tmp_path: Path, monkeypatch) -> None:
         root = _init_repo(tmp_path)
@@ -2325,7 +2326,7 @@ class TestJournalCommits:
         monkeypatch.setenv("FR_SKIP_MIGRATION", "1")
         base = ["--scope", "plan", "--slug", "S"]
 
-        journal = "docs/superpowers/journals/plans/S.md"
+        journal = f"{ARTIFACT_ROOT}/journals/plans/S.md"
 
         res = runner.invoke(
             app,
@@ -2373,7 +2374,7 @@ class TestAddRefusesAnOrphanSlug:
     ) -> None:
         root = _init_repo(tmp_path)
         monkeypatch.chdir(root)
-        specs = root / "docs/superpowers/specs"
+        specs = root / f"{ARTIFACT_ROOT}/specs"
         specs.mkdir(parents=True, exist_ok=True)
         (specs / "2026-09-26-real-design.md").write_text("# real\n")
 
@@ -2381,12 +2382,12 @@ class TestAddRefusesAnOrphanSlug:
 
         assert res.exit_code == 2
         assert "2026-09-26-real" in res.output
-        assert not (root / "docs/superpowers/journals/specs").exists()
+        assert not (root / f"{ARTIFACT_ROOT}/journals/specs").exists()
 
     def test_a_spec_slug_naming_a_spec_is_accepted(self, tmp_path: Path, monkeypatch) -> None:
         root = _init_repo(tmp_path)
         monkeypatch.chdir(root)
-        specs = root / "docs/superpowers/specs"
+        specs = root / f"{ARTIFACT_ROOT}/specs"
         specs.mkdir(parents=True, exist_ok=True)
         (specs / "2026-09-26-real-design.md").write_text("# real\n")
 
@@ -2419,7 +2420,7 @@ class TestAddRefusesAnOrphanSlug:
     ) -> None:
         root = _init_repo(tmp_path)
         monkeypatch.chdir(root)
-        (root / "docs/superpowers/plans/2026-09-26-real").mkdir(parents=True)
+        (root / f"{ARTIFACT_ROOT}/plans/2026-09-26-real").mkdir(parents=True)
 
         assert self._decision(root, "plan", "2026-09-26-real", "--global").exit_code == 0
 

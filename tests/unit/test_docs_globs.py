@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.docs.globs import match
 
 
@@ -14,7 +15,7 @@ def test_the_package_imports() -> None:
 
 def test_a_star_stays_inside_one_segment() -> None:
     assert match("docs/*.md", "docs/ops.md")
-    assert not match("docs/*.md", "docs/superpowers/x.md")
+    assert not match("docs/*.md", f"{ARTIFACT_ROOT}/x.md")
     assert not match("docs/*.md", "docs/explainers/a.md")
 
 

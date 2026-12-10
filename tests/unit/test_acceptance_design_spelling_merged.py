@@ -15,6 +15,7 @@ import pytest
 from fr.acceptance.amend import merged_row_edits
 from fr.acceptance.fold import clear_fold_cache, default_ref_fold, fold_texts
 from fr.artifacts.commit import commit_migration
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.runner import run_migrations
 from fr.cli import app
 from typer.testing import CliRunner
@@ -73,8 +74,8 @@ def _merged(tmp_path: Path, files: dict[str, str], mode: str = "branch") -> Path
     bare = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(bare)], check=True)
     root = tmp_path / "widget"
-    (root / "docs" / "superpowers" / "specs").mkdir(parents=True)
-    (root / "docs" / "superpowers" / "specs" / f"{SLUG}-design.md").write_text(
+    (root / ARTIFACT_ROOT / "specs").mkdir(parents=True)
+    (root / ARTIFACT_ROOT / "specs" / f"{SLUG}-design.md").write_text(
         "# Alpha\n\nR1. r works.\n\n## Test Plan\n\n1. x\n"
     )
     (root / "tests").mkdir()

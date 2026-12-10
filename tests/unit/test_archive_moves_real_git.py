@@ -7,6 +7,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.gitseam import Worktree
 
 
@@ -28,10 +29,10 @@ def test_the_moves_are_the_archives_classification_of_the_merged_branch(tmp_path
     _git(work, "push", "--quiet", "origin", "main")
     _git(work, "checkout", "--quiet", "-b", "feat/x")
     files = {
-        "docs/superpowers/specs/2026-10-01-x-design.md": "spec\n",
-        "docs/superpowers/plans/2026-10-01-x/_meta.yaml": "p\n",
-        "docs/superpowers/journals/plans/2026-10-01-x.md": "j\n",
-        "docs/superpowers/runs/r-x.yaml": "r\n",
+        f"{ARTIFACT_ROOT}/specs/2026-10-01-x-design.md": "spec\n",
+        f"{ARTIFACT_ROOT}/plans/2026-10-01-x/_meta.yaml": "p\n",
+        f"{ARTIFACT_ROOT}/journals/plans/2026-10-01-x.md": "j\n",
+        f"{ARTIFACT_ROOT}/runs/r-x.yaml": "r\n",
         "docs/acceptance/features/2026-10-01-x-design.yaml": "f\n",
         "src.py": "code\n",
     }
@@ -47,8 +48,8 @@ def test_the_moves_are_the_archives_classification_of_the_merged_branch(tmp_path
 
     moves = Worktree(work).archive_moves("feat/x", "origin/main")
     assert moves is not None and sorted(moves) == [
-        "docs/superpowers/journals/plans/2026-10-01-x.md",
-        "docs/superpowers/plans/2026-10-01-x",
-        "docs/superpowers/runs/r-x.yaml",
-        "docs/superpowers/specs/2026-10-01-x-design.md",
+        f"{ARTIFACT_ROOT}/journals/plans/2026-10-01-x.md",
+        f"{ARTIFACT_ROOT}/plans/2026-10-01-x",
+        f"{ARTIFACT_ROOT}/runs/r-x.yaml",
+        f"{ARTIFACT_ROOT}/specs/2026-10-01-x-design.md",
     ]  # no fragment, no source file

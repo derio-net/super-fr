@@ -7,6 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import debt_cmd
 from fr.debt import sweep
@@ -63,8 +64,8 @@ def test_the_real_fr_archive_moves_the_plan_and_the_sweep_opens_a_draft_pr(world
     (pr,) = _calls(world["gh"], "create_pr")
     assert pr["draft"] is True and "`2026-01-01-old`" in pr["body"]
     tree = _git(world["bare"], "ls-tree", "-r", "--name-only", sweep.BRANCH)
-    assert "docs/superpowers/implemented/plans/2026-01-01-old/_meta.yaml" in tree
-    assert "docs/superpowers/plans/2026-01-01-old/_meta.yaml" not in tree
+    assert f"{ARTIFACT_ROOT}/implemented/plans/2026-01-01-old/_meta.yaml" in tree
+    assert f"{ARTIFACT_ROOT}/plans/2026-01-01-old/_meta.yaml" not in tree
     assert _git(world["repo"], "rev-parse", "--abbrev-ref", "HEAD") == "main"
 
 
@@ -74,7 +75,7 @@ def test_a_failed_archive_leaves_nothing_staged_or_untracked(
     repo: Path = world["repo"]
 
     def half_done(root: Path, name: str, env: dict) -> tuple[bool, str]:
-        _git(root, "mv", f"docs/superpowers/plans/{name}", f"docs/superpowers/plans/{name}-x")
+        _git(root, "mv", f"{ARTIFACT_ROOT}/plans/{name}", f"{ARTIFACT_ROOT}/plans/{name}-x")
         (root / "docs" / "stray.md").write_text("left behind\n")
         return False, "boom"
 

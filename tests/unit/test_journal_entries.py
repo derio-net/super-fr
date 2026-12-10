@@ -6,6 +6,7 @@ import ast
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal import entries_at, journal_entries, journal_path, serialize_entry
 from fr.journal.model import JournalEntry
 
@@ -35,7 +36,7 @@ def test_an_active_journal_is_read(tmp_path: Path) -> None:
 
 
 def test_an_archived_journal_is_read_when_no_active_one_exists(tmp_path: Path) -> None:
-    _write(tmp_path, "docs/superpowers/implemented/journals/plans/s.md", [_entry("a1")])
+    _write(tmp_path, f"{ARTIFACT_ROOT}/implemented/journals/plans/s.md", [_entry("a1")])
     assert [e.id for e in journal_entries(tmp_path, "plan", "s")] == ["a1"]
 
 

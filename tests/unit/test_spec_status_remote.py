@@ -6,6 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.spec import compute_status, parse_spec
 
 from tests.unit.fakes import FakeGhClient, FakeGhError
@@ -35,20 +36,20 @@ def _phase_yaml(number: int, steps: dict[str, str], completion_at: str | None = 
 
 
 def _spec_with_crossrepo_row(tmp_path: Path) -> Path:
-    specs = tmp_path / "docs" / "superpowers" / "specs"
+    specs = tmp_path / ARTIFACT_ROOT / "specs"
     specs.mkdir(parents=True)
     spec_path = specs / "s.md"
     spec_path.write_text(
         "# S\n\n## Implementation Plans\n\n"
         "| Plan | Repo | File | Depends on |\n"
         "|------|------|------|------------|\n"
-        "| Remote plan | `owner/repo` | `docs/superpowers/plans/myplan/` | — |\n"
+        f"| Remote plan | `owner/repo` | `{ARTIFACT_ROOT}/plans/myplan/` | — |\n"
     )
     return spec_path
 
 
 def _put_plan(gh: FakeGhClient, root: str, phases: dict[str, str]) -> None:
-    base = f"docs/superpowers/{root}/myplan"
+    base = f"{ARTIFACT_ROOT}/{root}/myplan"
     gh.remote_tree[("owner/repo", f"{base}/_meta.yaml")] = "schema_version: 2\n"
     for name, body in phases.items():
         gh.remote_tree[("owner/repo", f"{base}/{name}")] = body

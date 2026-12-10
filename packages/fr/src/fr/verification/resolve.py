@@ -30,7 +30,7 @@ PLUGIN_VERIFICATIONS_REL = _shipped.plugin_rel("verifications")
 
 def repo_verifications_dir(repo_root: Path) -> Path:
     """The repo's own strategies for the product checkout *repo_root*: `.fr/verifications/`
-    in its configuration space, or the old `docs/superpowers/verifications/` while only
+    in its configuration space, or the old `verifications/` below the old root while only
     that one exists (spec 2026-11-19-event-driven-a-la-carte R9, R13)."""
     from fr.config.space import located
 

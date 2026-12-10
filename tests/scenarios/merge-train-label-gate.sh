@@ -47,9 +47,9 @@ git -C "$seed" add -A && git -C "$seed" commit -qm "seed" && git -C "$seed" push
   || fail "seed main"
 # The batch's run has delivered (its cursor at the head records `deliver` done): the
 # driver asks for an approval only of a delivered PR (2026-11-24-batch-merge-readiness R2).
-mkdir -p "$seed/docs/superpowers/runs"
+mkdir -p "$seed/${ART}/runs"
 printf 'run: r1\nbranch: feat/batch-b1\ncursor: deliver\nsteps:\n  deliver: {state: done}\n' \
-  > "$seed/docs/superpowers/runs/r1.yaml"
+  > "$seed/${ART}/runs/r1.yaml"
 git -C "$seed" checkout -qb feat/batch-b1 && printf 'a\n' > "$seed/a.txt" \
   && git -C "$seed" add -A && git -C "$seed" commit -qm "b1: the change" \
   && git -C "$seed" push -q origin feat/batch-b1 || fail "seed the batch branch"

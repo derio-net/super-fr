@@ -146,7 +146,7 @@ ARCHIVE_DIRS = (
 )
 RUN_ARTIFACT_DIRS = tuple(f"{d}/" for d in ARCHIVE_DIRS)
 """Where a run's live artifacts sit until its close-out archives them under
-`docs/superpowers/implemented/` (`fr archive --branch`)."""
+`docs/fr/implemented/` (`fr archive --branch`)."""
 
 ARCHIVE_WAIT = "archive PR"
 """How an archive PR's waiting line starts (merge-truth R9): `views.needs_you` reads a warn
@@ -760,10 +760,10 @@ def next_collected_item(repo: str, snap: Snapshot) -> tuple[str, str]:
     return collected_candidate(repo, snap.batches, snap.repos, snap.closeouts, snap.now.date())
 
 
-def _collected_under_way(repo: str, snap: Snapshot) -> bool:
+def collected_under_way(repo: str, closeouts: Iterable[CollectedCloseout]) -> bool:
     """R15: a collected close-out of *repo* was started (its marker) and has not ended
-    (merged, or closed with no archive): the next one waits for it."""
-    return any(c.repo == repo and not c.merged and not c.closed for c in snap.closeouts)
+    (merged, or closed with no archive): the next one, and a placement move, wait for it."""
+    return any(c.repo == repo and not c.merged and not c.closed for c in closeouts)
 
 
 def wave_group(prefix: str, wave: int | None) -> str:
@@ -775,7 +775,7 @@ def wave_group(prefix: str, wave: int | None) -> str:
 
 def find_run(cursors: Iterable[object], branch: str) -> tuple[str, str | None] | None:
     """The run id (and plan slug, if one was emitted) of the cursor whose `branch` is
-    *branch*, from the parsed `docs/superpowers/runs/*.yaml` documents; None when no
+    *branch*, from the parsed `docs/fr/runs/*.yaml` documents; None when no
     cursor names it (a debug batch, or a run that left none)."""
     for doc in cursors:
         if not isinstance(doc, Mapping) or doc.get("branch") != branch:
@@ -818,7 +818,7 @@ def closeout_brief(batch: Batch, *, run: str | None, checkout: Path) -> str:
 
 def archive_allowed(entry: str) -> bool:
     """Whether one `<status>\t<path>` change is what an archive makes (R15's auto-merge
-    allowlist): anything under `docs/superpowers/implemented/`, a deletion out of a live
+    allowlist): anything under `docs/fr/implemented/`, a deletion out of a live
     artifact directory. Never an acceptance fragment (an archive rewrites no row: rows
     cite fr artifacts logically, spec 2026-11-04 R18), a workflow or verification
     manifest, nor anything else."""
@@ -1550,7 +1550,7 @@ def drive_pass(snap: Snapshot) -> Pass:
                                   "Need names it)"))  # fmt: skip
             continue
         name, item_id = next_collected_item(repo, snap)
-        if repo in started or _collected_under_way(repo, snap) or item_id in snap.existing:
+        if repo in started or collected_under_way(repo, snap.closeouts) or item_id in snap.existing:
             continue  # one at a time; a live session of this item is not started twice
         taking = tuple(collecting[(repo, group)])
         if (migrating := snap.closeout_waits.get(repo)) is not None:  # gh#1569: owed, not held

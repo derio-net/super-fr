@@ -160,6 +160,10 @@ def _body_settings(repo_root: Path) -> Settings:
         return parse_settings({}, source="defaults")
 
 
+HEADING_RELEASE_NOTE = "## Release note"
+"""The bump and summary of the feature's change fragment (spec 2026-12-09-quiet-cutover R54);
+never required, like the lenses: an older live body that lacks it still passes."""
+
 HEADING_REVIEW_LENSES = "## Review lenses"
 """Rendered after the findings sections, never required: a live body older than the
 section must still pass `missing_sections` (spec 2026-11-12-review-lenses R12)."""
@@ -194,7 +198,7 @@ FR_MARKER_PREFIXES = ("<!-- fr-", "<!-- fr:", _RENDER_MARKER)
 """How every fr marker comment begins (`<!-- fr-technical-debt -->`, `<!-- fr:gate-pass`,
 the render's own stamp): under `forge.pr_body: minimal` the live PR carries none (R10)."""
 DURABLE_PR_BODY_SUFFIX = ".pr-body.md"
-"""`docs/superpowers/runs/<run-id>.pr-body.md`: the full render kept under
+"""`docs/fr/runs/<run-id>.pr-body.md`: the full render kept under
 `forge.pr_body: minimal`, beside the cursor and archived with it (R10)."""
 
 
@@ -755,7 +759,10 @@ def _changed_journals(repo_root: Path) -> tuple[str, list[str]]:
 
 def _fixed_at_default(repo_root: Path, default: str, rel: str) -> set[str]:
     """The owed ids already fixed in this journal at the default ref, read at its
-    live and its archived path (a journal archived on the branch was live there)."""
+    live and its archived path (a journal archived on the branch was live there),
+    each also below the old artifact root (spec 2026-12-09-quiet-cutover R48: a branch
+    that renames the root moves every journal, and the default ref still holds it there)."""
+    from fr.artifacts.paths import to_old_root
     from fr.journal.model import IMPLEMENTED_JOURNALS_REL, JOURNALS_REL
 
     path = Path(rel)
@@ -765,8 +772,10 @@ def _fixed_at_default(repo_root: Path, default: str, rel: str) -> set[str]:
     tail = path.relative_to(top)
     fixed: set[str] = set()
     for where in (JOURNALS_REL, IMPLEMENTED_JOURNALS_REL):
-        then = _journal_at(repo_root, default, (where / tail).as_posix())
-        fixed |= _fixed_owed(then or [])
+        now = (where / tail).as_posix()
+        for spelled in dict.fromkeys((now, to_old_root(now))):
+            if spelled is not None:
+                fixed |= _fixed_owed(_journal_at(repo_root, default, spelled) or [])
     return fixed
 
 
@@ -1738,6 +1747,34 @@ def _no_lens_review(repo_root: Path, state: RunState) -> str:
     return "This workflow has no lens review."
 
 
+def _release_note(repo_root: Path, state: RunState) -> str:
+    """The `## Release note` body: the fragment's bump and summary, read from the feature
+    root (quiet, stealth) or `.changes/` (repo); one line naming the fix when there is none.
+    Outside `repo` the summary was never reviewed in a diff: it renders as the release renders
+    it, `inert_summary`'s one code span (p5-r3)."""
+    from fr.artifacts.paths import REPO
+    from fr.change.model import inert_summary
+    from fr.change.read import FragmentProblemError, located
+    from fr.settings import SettingsError
+
+    branch = getattr(state, "branch", None)
+    if not isinstance(branch, str) or not branch:
+        return "The run names no branch, so its change fragment cannot be read."
+    try:
+        found, placement = located(repo_root, branch)
+    except FragmentProblemError as e:  # the file and the field only: this text is published
+        return f"The change fragment `{e.where}` is invalid or unreadable (`{e.field}`)."
+    except SettingsError:
+        return "The change fragment cannot be read: the artifact root is unavailable."
+    if found is None:
+        return (
+            "No change fragment. A change that needs a release adds one with "
+            '`fr change add --bump <patch|minor|major> --summary "<one line>"`.'
+        )
+    summary = found.summary if placement == REPO else inert_summary(found.summary)
+    return f"**{found.bump}**: {summary}"
+
+
 def _review_lenses(repo_root: Path, state: RunState) -> str:
     """The `## Review lenses` body (spec 2026-11-12-review-lenses R12, §3.D). Not a
     required section: an older live body that lacks it still passes `missing_sections`."""
@@ -2087,6 +2124,7 @@ def render_pr_body(repo_root: Path, state: RunState) -> str:
         HEADING_SHAPE,
         shape_section(repo_root, state),
     ]
+    parts += [HEADING_RELEASE_NOTE, _release_note(repo_root, state)]
     parts += [HEADING_REVIEW_LENSES, _review_lenses(repo_root, state)]
     historical = _historical(state)
     if historical is not None:

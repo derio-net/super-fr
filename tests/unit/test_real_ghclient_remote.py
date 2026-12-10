@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 from fr import gh as _gh
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.gh import GhError
 from fr.real_ghclient import RealGhClient
 
@@ -17,10 +18,10 @@ def test_list_dir_builds_contents_jq_and_splits(monkeypatch: pytest.MonkeyPatch)
         return "01.yaml\n02.yaml\n_meta.yaml\n"
 
     monkeypatch.setattr(_gh, "_run_gh", fake_run)
-    out = RealGhClient().list_dir("owner/repo", "docs/superpowers/plans/p")
+    out = RealGhClient().list_dir("owner/repo", f"{ARTIFACT_ROOT}/plans/p")
     assert out == ["01.yaml", "02.yaml", "_meta.yaml"]
     assert seen == [
-        ["api", "repos/owner/repo/contents/docs/superpowers/plans/p", "--jq", ".[].name"]
+        ["api", f"repos/owner/repo/contents/{ARTIFACT_ROOT}/plans/p", "--jq", ".[].name"]
     ]
 
 
@@ -29,7 +30,7 @@ def test_list_dir_gherror_is_empty(monkeypatch: pytest.MonkeyPatch) -> None:
         raise GhError("404")
 
     monkeypatch.setattr(_gh, "_run_gh", boom)
-    assert RealGhClient().list_dir("owner/repo", "docs/superpowers/plans/nope") == []
+    assert RealGhClient().list_dir("owner/repo", f"{ARTIFACT_ROOT}/plans/nope") == []
 
 
 def test_read_file_uses_raw_accept_header(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -40,12 +41,12 @@ def test_read_file_uses_raw_accept_header(monkeypatch: pytest.MonkeyPatch) -> No
         return "phase:\n  number: 1\n"
 
     monkeypatch.setattr(_gh, "_run_gh", fake_run)
-    out = RealGhClient().read_file("owner/repo", "docs/superpowers/plans/p/01.yaml")
+    out = RealGhClient().read_file("owner/repo", f"{ARTIFACT_ROOT}/plans/p/01.yaml")
     assert out == "phase:\n  number: 1\n"
     assert seen == [
         [
             "api",
-            "repos/owner/repo/contents/docs/superpowers/plans/p/01.yaml",
+            f"repos/owner/repo/contents/{ARTIFACT_ROOT}/plans/p/01.yaml",
             "-H",
             "Accept: application/vnd.github.raw",
         ]
@@ -58,4 +59,4 @@ def test_read_file_propagates_gherror(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(_gh, "_run_gh", boom)
     with pytest.raises(GhError):
-        RealGhClient().read_file("owner/repo", "docs/superpowers/plans/p/missing.yaml")
+        RealGhClient().read_file("owner/repo", f"{ARTIFACT_ROOT}/plans/p/missing.yaml")

@@ -419,7 +419,6 @@ def _render(state: Path) -> Any:
     return CliRunner().invoke(app, ["triage", "backlog", "--repo", REPO, "--dir", str(state)])
 
 
-@pytest.mark.reads_records
 def test_render_probes_no_runner_that_gives_no_notes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -433,7 +432,6 @@ def test_render_probes_no_runner_that_gives_no_notes(
     assert herdr.asked == []  # its statuses would be discarded: it is never asked
 
 
-@pytest.mark.reads_records
 def test_render_reads_a_cloud_mailbox_without_writing_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

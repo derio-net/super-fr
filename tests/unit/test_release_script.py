@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -19,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.release_status import hold_verdict
 
 pytestmark = pytest.mark.own_artifacts
@@ -36,8 +36,8 @@ import version_surfaces as vs  # noqa: E402
 
 BASE = "4.23.0"
 BOT = "github-actions[bot]"
-PLAN_META = "docs/superpowers/plans/demo/_meta.yaml"
-ARCHIVED_META = "docs/superpowers/implemented/plans/old/_meta.yaml"
+PLAN_META = f"{ARTIFACT_ROOT}/plans/demo/_meta.yaml"
+ARCHIVED_META = f"{ARTIFACT_ROOT}/implemented/plans/old/_meta.yaml"
 
 
 def _git(repo: Path, *args: str) -> str:
@@ -153,14 +153,15 @@ class World:
         self.test_calls: list[tuple[str, str]] = []  # (version tested, origin's version then)
         self.test_failure: str | None = None
         self.before_push: Callable[[int], None] = lambda n: None
-        self.migrate_calls: list[str] = []  # the version on disk when migrate ran
-        self.migrate_failure: str | None = None
         self.waiting: list[dict[str, object]] = []  # `fr release status --json`'s waiting
         self.status_calls = 0  # decisions asked of fr
         self.merged: list[dict[str, object]] = []  # what `gh pr list --state merged` reads
+        self.earlier: list[dict[str, object]] = []  # merged before the last final (`--head`)
+        self.head_read_fails = False
         self.read_calls: list[list[str]] = []
         self.decided: list[dict[str, object]] = []  # the JSON fr decided from
         self.hold_facts: list[dict[str, object]] = []  # the facts the hold's verdict read
+        self.protection_reason: str | None = None  # why `fr-config` is unprotected, if it is
 
     # -- other people's pushes -------------------------------------------
     def land(self, rel: str, text: str, message: str = "a merged PR") -> None:
@@ -278,17 +279,6 @@ class World:
                 self.missing_releases.discard(args[2])
             return subprocess.CompletedProcess(["gh", *args], 0, "", "")
 
-        def migrate(repo: Path) -> str | None:
-            # What `fr migrate artifacts --yes` does at the bumped number: widen
-            # every LIVE plan's ceiling to the installed major's (never archives).
-            installed = next(iter({s.value for s in vs.version_surfaces(repo)}))
-            self.migrate_calls.append(installed)
-            ceiling = f"<{int(installed.split('.')[0]) + 1}.0.0"
-            for meta in (repo / "docs/superpowers/plans").glob("*/_meta.yaml"):
-                text = meta.read_text()
-                meta.write_text(re.sub(r"<\d+\.0\.0", ceiling, text))
-            return self.migrate_failure
-
         def test(repo: Path, new: str) -> str | None:
             self.test_calls.append((new, self.origin_version()))
             assert {vs.spelling("x.json", s.value) for s in vs.version_surfaces(repo)} == {new}
@@ -296,6 +286,12 @@ class World:
 
         def gh_read(args: list[str]) -> subprocess.CompletedProcess[str]:
             self.read_calls.append(list(args))
+            if "--head" in args:  # p5-r2: every PR merged from one head, at any time
+                if self.head_read_fails:
+                    return subprocess.CompletedProcess(["gh", *args], 1, "", "HTTP 502")
+                head = args[args.index("--head") + 1]
+                prs = [p for p in [*self.earlier, *self.merged] if p.get("headRefName") == head]
+                return subprocess.CompletedProcess(["gh", *args], 0, json.dumps(prs), "")
             return subprocess.CompletedProcess(["gh", *args], 0, json.dumps(self.merged), "")
 
         def decide(repo: Path, facts: Path) -> list[dict[str, object]]:
@@ -311,12 +307,15 @@ class World:
             held, warnings = hold_verdict(doc["hold"])
             return {"held": None if held is None else held.to_json(), "warnings": list(warnings)}
 
+        def protection(repo: Path) -> str | None:
+            return self.protection_reason
+
         return release.Commands(
+            protection=protection,
             bump=bump,
             lock_check=lock_check,
             gh=gh,
             test=test,
-            migrate=migrate,
             gh_read=gh_read,
             decide=decide,
             hold_decide=hold_decide,
@@ -807,179 +806,71 @@ def test_the_default_test_command_reports_the_pytest_tail_when_red(tmp_path: Pat
     assert failure is not None and "415 failed" in failure
 
 
-# -- a major migrates this repo's own live plans in the release commit (#861) ---
+# -- a release migrates nothing and commits no artifact (spec 2026-12-09-quiet-cutover R27) ---
+
+RUN_CURSOR = f"{ARTIFACT_ROOT}/runs/2026-10-06-feat-x.yaml"
+USAGE_FILE = f"{ARTIFACT_ROOT}/usage/2026-10-06-feat-x.yaml"
+DEBUG_JOURNAL = f"{ARTIFACT_ROOT}/journals/debug/2026-10-06-x.md"
+FRAGMENT = "docs/acceptance/features/2026-11-04-repo-feature-settings.yaml"
+RECORD = f"{ARTIFACT_ROOT}/runs/2026-10-06-feat-x.records/deliver.yaml"
 
 
-def test_a_major_release_widens_the_live_plans_ceiling_in_the_release_commit(
-    world: World,
-) -> None:
+def test_the_release_has_no_migrate_step_and_no_artifact_allowance() -> None:
+    import dataclasses
+
+    assert "migrate" not in {f.name for f in dataclasses.fields(release.Commands)}
+    for gone in (
+        "_run_migrate",
+        "_plan_ceiling_widened",
+        "_stamp_moved_up",
+        "LIVE_PLAN_META_RE",
+        "LIVE_ARTIFACT_RE",
+    ):
+        assert not hasattr(release, gone), gone
+
+
+def test_a_major_release_leaves_every_live_plan_as_it_is(world: World) -> None:
     world.fragment("feat-x", "major", "a breaking change")
 
     assert world.run() == 0
 
-    # Migrated AT the new number, so the repair widens to the new major's ceiling.
-    assert world.migrate_calls == ["5.0.0"]
-    assert "'>=4.20.0,<6.0.0'" in (world.origin_show(PLAN_META) or "")
-    # Archives record what shipped: never rewritten.
+    # Nothing migrates at the new number: the next fr to read a plan widens its ceiling in
+    # memory, and a PR that moves a version migrates its own artifacts (R27).
+    assert "'>=4.20.0,<5.0.0'" in (world.origin_show(PLAN_META) or "")
     assert "<4.0.0" in (world.origin_show(ARCHIVED_META) or "")
     assert world.origin_log()[0] == "release: v5.0.0"
 
 
-def test_a_minor_release_migrates_nothing_and_still_releases(world: World) -> None:
+@pytest.mark.parametrize(
+    "rel",
+    [PLAN_META, ARCHIVED_META, RUN_CURSOR, USAGE_FILE, DEBUG_JOURNAL, FRAGMENT, RECORD],
+    ids=["plan", "archived-plan", "cursor", "usage", "journal", "fragment", "record"],
+)
+def test_a_staged_path_below_an_artifact_tree_refuses(
+    world: World, capsys: pytest.CaptureFixture[str], rel: str
+) -> None:
+    world.land(rel, "schema_version: 8\nslug: x\n")
     world.fragment("feat-b", "minor", "add the feature")
 
-    assert world.run() == 0
-
-    assert world.migrate_calls == ["4.24.0"]
-    assert "'>=4.20.0,<5.0.0'" in (world.origin_show(PLAN_META) or "")
-
-
-def test_a_failed_migration_refuses_the_release(
-    world: World, capsys: pytest.CaptureFixture[str]
-) -> None:
-    world.fragment("feat-x", "major", "a breaking change")
-    world.migrate_failure = "FAILED: docs/superpowers/plans/demo/_meta.yaml"
-    before = world.origin_log("%H")
-
-    assert world.run() == release.EXIT_REFUSED
-
-    assert "demo/_meta.yaml" in capsys.readouterr().err
-    assert world.origin_log("%H") == before
-    assert world.test_calls == []
-
-
-@pytest.mark.parametrize(
-    "edit",
-    [
-        ("fr_version: '>=4.20.0,<5.0.0'", "fr_version: '>=4.0.0,<6.0.0'"),  # the floor moved
-        ("fr_version: '>=4.20.0,<5.0.0'", "fr_version: '>=4.20.0,<7.0.0'"),  # not the new major
-        ("slug: demo", "slug: smuggled"),  # another line of a plan
-    ],
-    ids=["floor", "wrong-ceiling", "other-line"],
-)
-def test_a_plan_edit_other_than_the_ceiling_widening_refuses(
-    world: World, capsys: pytest.CaptureFixture[str], edit: tuple[str, str]
-) -> None:
-    world.fragment("feat-x", "major", "a breaking change")
-
     def smuggle(n: int) -> None:
-        path = world.clone / PLAN_META
-        path.write_text(path.read_text().replace(*edit))
-
-    world.before_push = smuggle  # runs inside bump, before migrate and the check
-    original = world.commands()
-
-    def migrate_nothing(repo: Path) -> str | None:  # leave the smuggled edit as-is
-        return None
-
-    cmds = release.Commands(
-        bump=original.bump,
-        lock_check=original.lock_check,
-        gh=original.gh,
-        test=original.test,
-        migrate=migrate_nothing,
-        gh_read=original.gh_read,
-        decide=original.decide,
-    )
-    assert release.main([], repo=world.clone, commands=cmds) != 0
-
-    assert PLAN_META in capsys.readouterr().err
-    assert world.origin_version() == BASE
-
-
-def test_widening_an_archived_plan_refuses(
-    world: World, capsys: pytest.CaptureFixture[str]
-) -> None:
-    world.fragment("feat-x", "major", "a breaking change")
-
-    def smuggle(n: int) -> None:
-        path = world.clone / ARCHIVED_META
-        path.write_text(path.read_text().replace("<4.0.0", "<6.0.0"))
+        path = world.clone / rel
+        path.write_text(path.read_text().replace("schema_version: 8", "schema_version: 9"))
 
     world.before_push = smuggle
     assert world.run() != 0
 
-    assert ARCHIVED_META in capsys.readouterr().err
+    assert rel in capsys.readouterr().err
     assert world.origin_version() == BASE
 
 
-def test_the_default_migrate_command_applies_fr_migrate_in_the_locked_env(
-    tmp_path: Path,
-) -> None:
-    run = _FakeRun("5.0.0")
-
-    assert release._run_migrate(tmp_path, run=run) is None
-
-    assert run.calls == [["uv", "run", "--locked", "fr", "migrate", "artifacts", "--yes"]]
-
-
-def test_the_default_migrate_command_reports_a_failure(tmp_path: Path) -> None:
-    def run(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(cmd, 2, "  FAILED: plans/x/_meta.yaml\n", "boom")
-
-    failure = release._run_migrate(tmp_path, run=run)
-
-    assert failure is not None and "plans/x/_meta.yaml" in failure and "boom" in failure
-
-
-# The allowlist checked against what the REAL repair writes, not a fake's regex.
-@pytest.mark.parametrize(
-    "line",
-    [
-        "fr_version: '>=4.20.0,<5.0.0'",
-        'fr_version: ">=4.20.0,<5.0.0"',
-        "fr_version: '>=4.20.0, <5.0.0'",
-        "fr_version: '>= 4.20, < 5.0.0'",
-        "fr_version: '>=4.20.0,<=4.99.0'",
-        "fr_version: '>=4.20.0,<5.0.0,!=4.21.0'",
-    ],
-)
-def test_the_real_ceiling_repair_output_is_admitted(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, line: str
-) -> None:
-    from fr.artifacts import fr_version
-    from packaging.version import Version
-
-    monkeypatch.setattr(fr_version, "installed_fr_version", lambda: Version("5.0.0"))
-    meta = tmp_path / "_meta.yaml"
-    meta.write_text(f"slug: demo\n{line}\n")
-
-    fr_version.widen(meta)
-
-    after = meta.read_text().splitlines()[1]
-    assert after != line
-    assert release._plan_ceiling_widened([line], [after], "5.0.0")
-
-
-@pytest.mark.parametrize(
-    ("before", "after"),
-    [
-        ("fr_version: '>=4.20.0,<9.0.0'", "fr_version: '>=4.20.0,<6.0.0'"),  # a narrowing
-        ("fr_version: '>=4.20.0,<6.0.0'", "fr_version: '>=4.20.0,<6.0.0 '"),  # trail moved
-        ("fr_version: '>=4.20.0'", "fr_version: '>=4.20.0,<6.0.0'"),  # a ceiling added
-        ("fr_version: '>=4.20.0,<5.0.0'", 'fr_version: ">=4.20.0,<6.0.0"'),  # quoting moved
-        ("slug: demo", "slug: other"),  # not an fr_version line
-    ],
-    ids=["narrowing", "trail", "added-ceiling", "quoting", "other-key"],
-)
-def test_anything_but_a_ceiling_widening_is_refused(before: str, after: str) -> None:
-    assert not release._plan_ceiling_widened([before], [after], "5.0.0")
-
-
-def test_two_changed_plan_lines_are_refused() -> None:
-    lines = ["fr_version: '>=4.20.0,<5.0.0'", "fr_version: '>=4.20.0,<5.0.0'"]
-    widened = [s.replace("<5.0.0", "<6.0.0") for s in lines]
-    assert not release._plan_ceiling_widened(lines, widened, "5.0.0")
-
-
-def test_adding_or_deleting_a_live_plan_refuses(
+def test_an_added_or_deleted_artifact_refuses(
     world: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
     world.fragment("feat-x", "major", "a breaking change")
 
     def smuggle(n: int) -> None:
         (world.clone / PLAN_META).unlink()
-        extra = world.clone / "docs/superpowers/plans/new/_meta.yaml"
+        extra = world.clone / f"{ARTIFACT_ROOT}/plans/new/_meta.yaml"
         extra.parent.mkdir(parents=True)
         extra.write_text("fr_version: '>=5.0.0,<6.0.0'\n")
 
@@ -989,211 +880,6 @@ def test_adding_or_deleting_a_live_plan_refuses(
     err = capsys.readouterr().err
     assert f"{PLAN_META} (D)" in err and "plans/new/_meta.yaml (A)" in err
     assert world.origin_version() == BASE
-
-
-# -- a PR that merged past an artifact-version bump: the release migrates its stamps ---
-#
-# The #1058 release: #1041 moved the `run` and `usage` stamps and migrated main's own
-# artifacts; #1058, tested against the main before it, merged afterwards carrying
-# its run cursor and usage file at the old stamps. The release's own `fr migrate
-# artifacts --yes` then rewrote both stamp lines and verify_staged refused them,
-# so nothing released. A stamp-only rewrite of a LIVE artifact is as mechanical
-# as a widened plan ceiling, and the staged tree is still tested before the push.
-
-RUN_CURSOR = "docs/superpowers/runs/2026-10-06-feat-x.yaml"
-USAGE_FILE = "docs/superpowers/usage/2026-10-06-feat-x.yaml"
-DEBUG_JOURNAL = "docs/superpowers/journals/debug/2026-10-06-x.md"
-ARCHIVED_RUN = "docs/superpowers/implemented/runs/2026-09-01-old.yaml"
-
-
-def _migrating(world: World, rewrite: Callable[[Path], None]) -> release.Commands:
-    original = world.commands()
-
-    def migrate(repo: Path) -> str | None:
-        failure = original.migrate(repo)
-        rewrite(repo)
-        return failure
-
-    return release.Commands(
-        bump=original.bump,
-        lock_check=original.lock_check,
-        gh=original.gh,
-        test=original.test,
-        migrate=migrate,
-        gh_read=original.gh_read,
-        decide=original.decide,
-    )
-
-
-def _bump_stamps(repo: Path) -> None:
-    for rel, old, new in (
-        (RUN_CURSOR, "schema_version: 8\n", "schema_version: 9\n"),
-        (USAGE_FILE, "schema_version: 1\n", "schema_version: 2\n"),
-        (DEBUG_JOURNAL, "<!-- fr:journal-schema=2 -->", "<!-- fr:journal-schema=3 -->"),
-    ):
-        path = repo / rel
-        path.write_text(path.read_text().replace(old, new, 1))
-
-
-def _land_stale_artifacts(world: World) -> None:
-    world.land(RUN_CURSOR, "schema_version: 8\nrun: 2026-10-06-feat-x\nbranch: feat/x\n")
-    world.land(USAGE_FILE, "schema_version: 1\nrun: 2026-10-06-feat-x\ncaptures: []\n")
-    world.land(DEBUG_JOURNAL, "<!-- fr:journal-schema=2 -->\n# x\n\nbody\n")
-
-
-def test_a_stamp_only_migration_of_live_artifacts_rides_the_release_commit(
-    world: World,
-) -> None:
-    _land_stale_artifacts(world)
-    world.fragment("feat-b", "minor", "add the feature")
-
-    cmds = _migrating(world, _bump_stamps)
-    assert release.main([], repo=world.clone, commands=cmds) == 0
-
-    assert world.origin_log()[0] == "release: v4.24.0"
-    assert (world.origin_show(RUN_CURSOR) or "").startswith("schema_version: 9\n")
-    assert (world.origin_show(USAGE_FILE) or "").startswith("schema_version: 2\n")
-    assert (world.origin_show(DEBUG_JOURNAL) or "").startswith("<!-- fr:journal-schema=3 -->")
-    assert world.test_calls  # the migrated tree was still tested before the push
-
-
-def test_inserting_a_missing_stamp_rides_the_release_commit(world: World) -> None:
-    world.land(USAGE_FILE, "run: 2026-10-06-feat-x\ncaptures: []\n")
-    world.fragment("feat-b", "minor", "add the feature")
-
-    def insert(repo: Path) -> None:
-        path = repo / USAGE_FILE
-        path.write_text("schema_version: 2\n" + path.read_text())
-
-    assert release.main([], repo=world.clone, commands=_migrating(world, insert)) == 0
-    assert (world.origin_show(USAGE_FILE) or "").startswith("schema_version: 2\n")
-
-
-@pytest.mark.parametrize(
-    ("rel", "old", "new"),
-    [
-        (RUN_CURSOR, "branch: feat/x\n", "branch: feat/y\n"),  # a body line
-        (RUN_CURSOR, "schema_version: 8\n", "schema_version: 7\n"),  # a stamp moving down
-        (RUN_CURSOR, "schema_version: 8\n", "schema_version: 9\nextra: 1\n"),  # stamp + body
-        (ARCHIVED_RUN, "schema_version: 4\n", "schema_version: 9\n"),  # an archive
-        ("README.md", "# demo\n", "schema_version: 2\n# demo\n"),  # not an artifact
-    ],
-    ids=["body-line", "stamp-down", "stamp-plus-body", "archived", "not-an-artifact"],
-)
-def test_a_migration_beyond_a_live_stamp_refuses(
-    world: World, capsys: pytest.CaptureFixture[str], rel: str, old: str, new: str
-) -> None:
-    _land_stale_artifacts(world)
-    world.land(ARCHIVED_RUN, "schema_version: 4\nrun: old\n")
-    world.fragment("feat-b", "minor", "add the feature")
-
-    def rewrite(repo: Path) -> None:
-        path = repo / rel
-        path.write_text(path.read_text().replace(old, new, 1))
-
-    assert release.main([], repo=world.clone, commands=_migrating(world, rewrite)) != 0
-
-    assert rel in capsys.readouterr().err
-    assert world.origin_version() == BASE
-
-
-FRAGMENT = "docs/acceptance/features/2026-11-04-repo-feature-settings.yaml"
-RECORD = "docs/superpowers/runs/2026-10-06-feat-x.records/deliver.yaml"
-
-
-@pytest.mark.parametrize(
-    ("rel", "before", "after"),
-    [
-        (FRAGMENT, "schema_version: 1\nrows: []\n", "schema_version: 2\nrows: []\n"),
-        (RECORD, "schema_version: 7\nstep: deliver\n", "schema_version: 8\nstep: deliver\n"),
-        (
-            USAGE_FILE,
-            "---\n# usage\nrun: x\n",
-            "---\n# usage\nschema_version: 2\nrun: x\n",
-        ),  # inserted after the leading document marker and comments, as the writer does
-    ],
-    ids=["fragment", "record", "insert-after-header"],
-)
-def test_more_live_stamp_moves_ride_the_release_commit(
-    world: World, rel: str, before: str, after: str
-) -> None:
-    world.land(rel, before)
-    world.fragment("feat-b", "minor", "add the feature")
-
-    def rewrite(repo: Path) -> None:
-        (repo / rel).write_text(after)
-
-    assert release.main([], repo=world.clone, commands=_migrating(world, rewrite)) == 0
-    assert world.origin_show(rel) == after
-
-
-@pytest.mark.parametrize(
-    ("rel", "before", "after"),
-    [
-        (RUN_CURSOR, "schema_version: 8\nrun: x\n", "<!-- fr:journal-schema=9 -->\nrun: x\n"),
-        (
-            DEBUG_JOURNAL,
-            "<!-- fr:journal-schema=2 -->\n# x\n",
-            "schema_version: 3\n# x\n",
-        ),  # a YAML stamp in a journal
-        (
-            USAGE_FILE,
-            "schema_version: 1\nrun: x\n",
-            "schema_version: 1\nrun: x\nschema_version: 2\n",
-        ),
-        (USAGE_FILE, "run: x\ncaptures: []\n", "run: x\nschema_version: 2\ncaptures: []\n"),
-        (RUN_CURSOR, "schema_version: 8\nrun: x\n", "run: x\nschema_version: 9\n"),
-        (
-            "docs/superpowers/journals/implemented/old.md",
-            "<!-- fr:journal-schema=2 -->\n# x\n",
-            "<!-- fr:journal-schema=3 -->\n# x\n",
-        ),
-    ],
-    ids=[
-        "journal-stamp-in-yaml",
-        "yaml-stamp-in-journal",
-        "duplicate-stamp",
-        "inserted-below-a-key",
-        "moved-below-a-key",
-        "implemented-journal",
-    ],
-)
-def test_a_stamp_change_that_is_not_the_writers_refuses(
-    world: World, capsys: pytest.CaptureFixture[str], rel: str, before: str, after: str
-) -> None:
-    world.land(rel, before)
-    world.fragment("feat-b", "minor", "add the feature")
-
-    def rewrite(repo: Path) -> None:
-        (repo / rel).write_text(after)
-
-    assert release.main([], repo=world.clone, commands=_migrating(world, rewrite)) != 0
-    assert rel in capsys.readouterr().err
-    assert world.origin_version() == BASE
-
-
-def test_a_crlf_artifacts_stamp_move_rides_the_release_commit(world: World) -> None:
-    world.land(USAGE_FILE, "schema_version: 1\r\nrun: x\r\n")
-    world.fragment("feat-b", "minor", "add the feature")
-
-    def rewrite(repo: Path) -> None:
-        (repo / USAGE_FILE).write_bytes(b"schema_version: 2\r\nrun: x\r\n")
-
-    assert release.main([], repo=world.clone, commands=_migrating(world, rewrite)) == 0
-
-
-def test_a_change_hidden_behind_a_unicode_line_separator_refuses(
-    world: World, capsys: pytest.CaptureFixture[str]
-) -> None:
-    # splitlines() would cut the added line at U+2028 and never check its tail.
-    world.land(RUN_CURSOR, "schema_version: 8\nrun: x\n")
-    world.fragment("feat-b", "minor", "add the feature")
-
-    def rewrite(repo: Path) -> None:
-        (repo / RUN_CURSOR).write_text("schema_version: 9 branch: smuggled\nrun: x\n")
-
-    assert release.main([], repo=world.clone, commands=_migrating(world, rewrite)) != 0
-    assert RUN_CURSOR in capsys.readouterr().err
 
 
 # -- no credential is readable by the staged tests (spec 2026-10-11 §F) ----------
@@ -2767,13 +2453,6 @@ def test_the_old_any_commit_check_is_gone() -> None:
     assert not hasattr(release, "_merged_since")
 
 
-def test_the_live_artifacts_are_the_fragments_not_the_retired_matrix() -> None:
-    """Spec 2026-11-04-repo-feature-settings R19: the matrix kind is retired."""
-    assert release.LIVE_ARTIFACT_RE.match(FRAGMENT)
-    assert not release.LIVE_ARTIFACT_RE.match("docs/acceptance/matrix.yaml")
-    assert not release.LIVE_ARTIFACT_RE.match("docs/acceptance/features/sub/x.yaml")
-
-
 # -- the merge queue's hold (spec 2026-11-19-wave-merge-queue R17-R19, §G) -------------------
 
 
@@ -3090,3 +2769,344 @@ def test_publish_rereads_the_hold_and_pushes_nothing_when_one_opened_during_the_
     assert "held: the merge queue of scope" in said and "nothing is pushed" in said
     held = world.origin_hold()
     assert held is not None and held[0] == sha  # and it clears nothing
+
+
+# -- fragments on the `fr` branch (spec 2026-12-09-quiet-cutover R55) -------------------------
+
+QUIET_SWITCH = "schema: 1\nplacement: quiet\nforge:\n  labels: off\n"
+
+
+def _push_files(world: World, branch: str, files: dict[str, str]) -> str:
+    """Set origin's *branch* to hold exactly *files*: a new commit on top of what it held (a
+    first commit when it held nothing), never forced; the new tip."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        scratch = Path(tmp) / "s"
+        have = subprocess.run(["git", "rev-parse", "-q", "--verify", f"refs/heads/{branch}"],
+                              cwd=world.origin, capture_output=True).returncode == 0  # fmt: skip
+        if have:
+            _git(Path(tmp), "clone", "-q", "-b", branch, str(world.origin), str(scratch))
+            _git(scratch, "rm", "-q", "-r", "--ignore-unmatch", ".")
+        else:
+            scratch.mkdir()
+            _git(scratch, "init", "-q", "-b", branch)
+        for rel, text in files.items():
+            (scratch / rel).parent.mkdir(parents=True, exist_ok=True)
+            (scratch / rel).write_text(text)
+        _git(scratch, "add", "-A")
+        _git(scratch, "commit", "-q", "--allow-empty", "-m", f"state of {branch}")
+        _git(scratch, "push", "-q", str(world.origin), branch)
+        return _git(scratch, "rev-parse", "HEAD").strip()
+
+
+def _oid(branch: str) -> str:
+    import hashlib
+
+    return hashlib.sha1(branch.encode()).hexdigest()
+
+
+def _pr(number: int, branch: str, **extra: object) -> dict[str, object]:
+    """A merged PR as `gh pr list` reports it: from this repo, at the head `fr push` recorded."""
+    return {"number": number, "headRefName": branch, "title": "t", "url": "u",
+            "mergedAt": (datetime.now(UTC) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "labels": [], "isCrossRepository": False,
+            **extra}  # fmt: skip
+
+
+def _quiet_world(world: World, fragments: dict[str, tuple[str, str]]) -> str:
+    """origin goes quiet: `fr-config` holds the switch, `fr` the feature roots of
+    *fragments* (head branch -> (bump, summary)), and each is a merged PR; `fr`'s tip."""
+    _push_files(world, "fr-config", {".fr/settings.yaml": QUIET_SWITCH})
+    sha = _write_fr(world, fragments)
+    world.merged = [_pr(100 + i, branch) for i, branch in enumerate(fragments)]
+    return sha
+
+
+def _write_fr(world: World, fragments: dict[str, tuple[str, str]]) -> str:
+    from fr.artifacts.paths import KIND_DIRS
+
+    files = {"README.md": "fr\n"}
+    for branch, (bump, summary) in fragments.items():
+        fid = release.changes.fragment_id(branch)
+        files[f"features/{fid}/{KIND_DIRS['change']}/{fid}.yaml"] = (
+            f"schema_version: 1\nbump: {bump}\nsummary: {json.dumps(summary)}\n"
+        )
+    return _push_files(world, "fr", files)
+
+
+def test_quiet_the_release_reads_the_fragments_of_the_merged_prs_and_deletes_none(
+    world: World,
+) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    sha = _quiet_world(world, {"feat/a": ("minor", "adds a"), "fix/b": ("patch", "fixes b")})
+    assert world.run() == 0
+    assert world.origin_version() == "4.24.0"
+    changed = _git(world.origin, "show", "--name-status", "--format=", "main").splitlines()
+    assert all(not line.startswith("D") for line in changed), changed
+    assert {line.split("\t")[1] for line in changed} <= {
+        "pyproject.toml",
+        "packages/demo/pyproject.toml",
+        "packages/fr-opencode-plugin/package.json",
+        "plugins/super-fr/.claude-plugin/plugin.json",
+        ".claude-plugin/marketplace.json",
+        "uv.lock",
+    }
+    body = "\n".join(world.origin_log("%b"))
+    assert "adds a" in body and "fixes b" in body
+    assert f"fr-commit: {sha}" in body
+    (call,) = _release_calls(world)
+    notes = _arg(call, "--notes")
+    assert "adds a" in notes and "fr-commit" not in notes
+
+
+def test_quiet_a_rewritten_fragment_changes_neither_a_rerun_s_number_nor_its_notes(
+    world: World,
+) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("minor", "adds a")})
+    assert world.run() == 0
+    _git(world.origin, "tag", "-d", "v4.24.0")  # a run that died before tagging
+    world.gh_calls.clear()
+    _write_fr(world, {"feat/a": ("major", "REWRITTEN after the release")})
+    assert world.run() == 0
+    assert world.origin_version() == "4.24.0"
+    (call,) = _release_calls(world)
+    assert call[2] == "v4.24.0"
+    assert "adds a" in _arg(call, "--notes") and "REWRITTEN" not in _arg(call, "--notes")
+
+
+def test_quiet_a_merged_pr_with_no_fragment_contributes_nothing_and_is_named(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("patch", "fixes a")})
+    world.merged.append(_pr(7, "feat/none"))
+    assert world.run() == 0
+    assert world.origin_version() == "4.23.1"
+    assert "#7 (feat/none)" in capsys.readouterr().out
+
+
+def test_quiet_with_no_fragments_there_is_nothing_to_release(world: World) -> None:
+    _quiet_world(world, {})
+    assert world.run() == 0
+    assert world.origin_version() == BASE
+
+
+def test_quiet_an_invalid_fragment_refuses_the_release(world: World) -> None:
+    _quiet_world(world, {"feat/a": ("huge", "x")})
+    assert world.run() != 0
+    assert world.origin_version() == BASE
+
+
+def test_repo_keeps_deleting_the_fragments_it_consumed(world: World) -> None:
+    world.fragment("fix-a", "patch", "fix the thing")
+    assert world.run() == 0
+    assert (
+        "D\t.changes/fix-a.yaml"
+        in _git(world.origin, "show", "--name-status", "--format=", "main").splitlines()
+    )
+    assert "fr-commit" not in "\n".join(world.origin_log("%b"))
+
+
+# p5-sec-4: provenance. A fragment counts for a PR merged from THIS repo, at a head fr recorded.
+
+
+def _fork(number: int, branch: str, owner: str = "alice", **extra: object) -> dict[str, object]:
+    return _pr(number, branch, isCrossRepository=True,
+               headRepositoryOwner={"login": owner}, **extra)  # fmt: skip
+
+
+def test_quiet_a_fork_pr_named_like_a_feature_does_not_take_its_fragment(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("major", "the branch here")})
+    world.merged = [_fork(100, "feat/a")]
+    assert world.run() == 0
+    assert world.origin_version() == BASE
+    assert "#100 (alice:feat/a)" in capsys.readouterr().out
+
+
+def test_quiet_a_fork_pr_counts_through_the_fragment_filed_under_its_owner(
+    world: World,
+) -> None:
+    """p5-r1: `fr change add --branch alice:feat/a` is what the release reads for it."""
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"alice:feat/a": ("minor", "from a fork")})
+    world.merged = [_fork(100, "feat/a")]
+    assert world.run() == 0
+    assert world.origin_version() == "4.24.0"
+    (call,) = _release_calls(world)
+    assert "from a fork" in _arg(call, "--notes")
+
+
+def _iso(delta: timedelta) -> str:
+    return (datetime.now(UTC) + delta).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_quiet_a_reused_head_in_the_read_does_not_release_the_earlier_prs_fragment_twice(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """p5-r2: two `fix/typo` PRs since the last final, one fragment (the first's)."""
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"fix/typo": ("minor", "the first PR's")})
+    world.merged = [_pr(90, "fix/typo", mergedAt=_iso(timedelta(hours=1))), _pr(100, "fix/typo")]
+    assert world.run() == 0
+    assert world.origin_version() == "4.24.0"
+    assert "#100 (fix/typo), whose fragment is the earlier PR's" in capsys.readouterr().out
+    (call,) = _release_calls(world)
+    assert _arg(call, "--notes").count("the first PR's") == 1
+
+
+def test_quiet_a_reused_head_merged_before_the_last_final_is_asked_of_the_forge(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"fix/typo": ("minor", "the first PR's")})
+    world.merged = [_pr(100, "fix/typo")]
+    world.earlier = [_pr(90, "fix/typo", mergedAt=_iso(timedelta(hours=1)))]
+    assert world.run() == 0
+    assert world.origin_version() == BASE
+    assert "#100 (fix/typo), whose fragment is the earlier PR's" in capsys.readouterr().out
+    assert any("--head" in c and "fix/typo" in c for c in world.read_calls)
+
+
+def test_quiet_a_reused_head_counts_its_own_fresh_fragment(world: World) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"fix/typo": ("minor", "the second PR's")})  # written after #90 merged
+    world.merged = [_pr(100, "fix/typo")]
+    world.earlier = [_pr(90, "fix/typo", mergedAt=_iso(-timedelta(hours=1)))]
+    assert world.run() == 0
+    assert world.origin_version() == "4.24.0"
+
+
+def test_quiet_a_failed_head_read_refuses_the_release(world: World) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"fix/typo": ("minor", "x")})
+    world.head_read_fails = True
+    assert world.run() != 0
+    assert world.origin_version() == BASE
+
+
+def test_quiet_a_fragment_changed_on_fr_after_the_merge_is_not_the_one_released(
+    world: World,
+) -> None:
+    """p5-sec-7 (partly): the content read is the content at the merge, not a later rewrite."""
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("patch", "reviewed text")})
+    world.merged = [_pr(100, "feat/a", mergedAt="2000-01-01T00:00:00Z")]  # before any commit
+    assert world.run() == 0
+    assert world.origin_version() == BASE
+
+
+def test_quiet_a_pr_with_no_provenance_facts_contributes_nothing(world: World) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("major", "x")})
+    for key in ("isCrossRepository", "mergedAt"):
+        pr = _pr(100, "feat/a")
+        del pr[key]
+        world.merged = [pr]
+        assert world.run() == 0
+        assert world.origin_version() == BASE
+
+
+def test_a_quiet_summary_renders_as_one_inert_code_span(world: World) -> None:
+    """p5-sec-8, p5-r4/r5: no link, autolink, mention, reference, math or HTML survives."""
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    nasty = "[x](https://evil.example) www.evil.example $x$ @user #123 `code` <!-- fr-commit -->"
+    _quiet_world(world, {"feat/a": ("patch", nasty)})
+    assert world.run() == 0
+    (call,) = _release_calls(world)
+    notes = _arg(call, "--notes")
+    assert f"- `` {nasty} ``" in notes, notes
+
+
+def test_a_repo_summary_is_released_as_written(world: World) -> None:
+    """R54: under `repo` the summary was reviewed in the diff and is rendered unchanged."""
+    world.fragment("fix-a", "patch", "fixes `fr x` for [a](b)")
+    assert world.run() == 0
+    (call,) = _release_calls(world)
+    assert "- fixes `fr x` for [a](b)" in _arg(call, "--notes")
+
+
+# p5-sec-5: the trailer is trusted only on the bot's own release commit, and only when it names
+# a commit that is on origin/fr.
+
+
+def _sync_clone(world: World) -> None:
+    _git(world.clone, "fetch", "-q", "origin")
+    _git(world.clone, "reset", "-q", "--hard", "origin/main")
+
+
+def test_a_commit_without_a_trailer_records_nothing(world: World) -> None:
+    world.land("x.txt", "x\n", message="release: v9.9.9")
+    _sync_clone(world)
+    assert release.recorded_fr_commit(world.clone) is None
+
+
+def test_a_trailer_on_a_release_commit_by_someone_else_refuses(world: World) -> None:
+    _quiet_world(world, {"feat/a": ("minor", "adds a")})
+    world.land("x.txt", "x\n", message=f"release: v9.9.9\n\nfr-commit: {'e' * 40}")
+    _sync_clone(world)
+    with pytest.raises(release.ReleaseError, match="fr-commit"):
+        release.recorded_fr_commit(world.clone)
+
+
+def test_a_bot_named_commit_touching_code_is_no_release_record(world: World) -> None:
+    """p5-r7: names are free. A commit under the bot's name whose diff is not a release's
+    own (version surfaces and the release's bookkeeping) is no record: refused, never read."""
+    _quiet_world(world, {"feat/a": ("minor", "adds a")})
+    _git(world.other, "pull", "-q", "--ff-only", "origin", "main")
+    (world.other / "packages/demo/src/demo/evil.py").parent.mkdir(parents=True, exist_ok=True)
+    (world.other / "packages/demo/src/demo/evil.py").write_text("# evil\n")
+    _git(world.other, "add", "-A")
+    _git(
+        world.other, *release._bot("commit", "-q", "-m",
+                                   f"release: v9.9.9\n\nfr-commit: {'e' * 40}"),
+    )  # fmt: skip
+    _git(world.other, "push", "-q", "origin", "HEAD:main")
+    _sync_clone(world)
+    with pytest.raises(release.ReleaseError, match="not a release commit"):
+        release.recorded_fr_commit(world.clone)
+    assert world.run() != 0
+    assert world.origin_version() == BASE
+
+
+def test_a_bot_release_commit_naming_a_commit_not_on_origin_fr_refuses(world: World) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("minor", "adds a")})
+    assert world.run() == 0
+    _git(world.origin, "tag", "-d", "v4.24.0")
+    # fr is replaced by an unrelated history: the recorded commit is no ancestor of its tip
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        _git(Path(tmp), "init", "-q", "-b", "fr")
+        (Path(tmp) / "f").write_text("x")
+        _git(Path(tmp), "add", "-A")
+        _git(Path(tmp), "commit", "-q", "-m", "unrelated")
+        _git(Path(tmp), "push", "-q", "--force", str(world.origin), "fr")
+    assert world.run() != 0
+    assert "v4.24.0" not in world.origin_tags()
+
+
+# p5-sec-6: quiet is trusted only when the forge protects fr-config.
+
+
+def test_quiet_an_unconfirmed_protection_refuses_naming_the_branch(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"feat/a": ("minor", "adds a")})
+    world.protection_reason = "no ruleset on this branch"
+    assert world.run() != 0
+    assert world.origin_version() == BASE
+    err = capsys.readouterr().err
+    assert "fr-config" in err and "no ruleset on this branch" in err
+
+
+def test_repo_asks_nothing_of_the_forge_about_protection(world: World) -> None:
+    world.protection_reason = "would refuse if asked"
+    world.fragment("fix-a", "patch", "fix the thing")
+    assert world.run() == 0

@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import KIND_DIRS, shell_name
+from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS, shell_name
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -42,7 +42,7 @@ def test_shell_prints_the_placement_root_feature_and_every_kind(repo: Path) -> N
     for kind, rel in KIND_DIRS.items():
         assert got[shell_name(kind)] == str(repo / rel)
     assert len(got) == 4 + len(KIND_DIRS)
-    assert got["FR_PLANS_DIR"] == str(repo / "docs/superpowers/plans")
+    assert got["FR_PLANS_DIR"] == str(repo / f"{ARTIFACT_ROOT}/plans")
 
 
 def test_shell_values_round_trip_through_eval_with_a_space(
@@ -56,7 +56,7 @@ def test_shell_values_round_trip_through_eval_with_a_space(
     assert result.exit_code == 0, result.output
     script = f'{result.output}\nprintf "%s\\n" "$FR_ARTIFACT_ROOT" "$FR_PLANS_DIR"'
     done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True)
-    assert done.stdout.splitlines() == [str(root), str(root / "docs/superpowers/plans")]
+    assert done.stdout.splitlines() == [str(root), str(root / f"{ARTIFACT_ROOT}/plans")]
 
 
 def test_json_prints_the_same_keys_as_an_object(repo: Path) -> None:

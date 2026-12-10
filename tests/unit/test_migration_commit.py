@@ -32,6 +32,7 @@ from fr.artifacts.commit import (
     on_default_branch,
     uncommitted_veto,
 )
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.runner import MigrationReport, PlannedAction
 from fr.cli import app
 from fr.version_floor import CEILING_VERSION
@@ -51,7 +52,7 @@ def _git(root: Path, *args: str) -> str:
 
 
 def _plan(root: Path, slug: str = "p", *, fr_version: str = ">=3.0.0,<4.0.0") -> Path:
-    d = root / "docs" / "superpowers" / "plans" / slug
+    d = root / ARTIFACT_ROOT / "plans" / slug
     d.mkdir(parents=True, exist_ok=True)
     p = d / "_meta.yaml"
     p.write_text(
@@ -125,7 +126,7 @@ def test_the_commit_contains_only_the_paths_the_migration_rewrote(tmp_path: Path
 
     assert outcome.committed
     assert _git(root, "rev-parse", "HEAD") != before
-    assert _committed_paths(root) == ["docs/superpowers/plans/p/_meta.yaml"]
+    assert _committed_paths(root) == [f"{ARTIFACT_ROOT}/plans/p/_meta.yaml"]
 
 
 def test_an_unrelated_modified_file_stays_modified_and_uncommitted(tmp_path: Path) -> None:
@@ -174,7 +175,7 @@ def test_the_migrated_content_is_what_landed(tmp_path: Path) -> None:
 
     commit_migration(root, _migrate(root))
 
-    assert f"<{CEILING_VERSION}" in _at_head(root, "docs/superpowers/plans/p/_meta.yaml")
+    assert f"<{CEILING_VERSION}" in _at_head(root, f"{ARTIFACT_ROOT}/plans/p/_meta.yaml")
 
 
 # --- the cases that must not commit --------------------------------------
@@ -317,7 +318,7 @@ def test_the_cli_entry_gate_commits_the_migration_it_made(
     assert result.exit_code == 0, result.output
     assert "claude-code" in result.output, "the typed command must still run"
     assert _git(root, "rev-parse", "HEAD") != before
-    assert _committed_paths(root) == ["docs/superpowers/plans/p/_meta.yaml"]
+    assert _committed_paths(root) == [f"{ARTIFACT_ROOT}/plans/p/_meta.yaml"]
     assert _at_head(root, "unrelated-modified.md") == "original\n"
     assert _at_head(root, "unrelated-staged.md") == "original\n"
 
@@ -386,7 +387,7 @@ def test_an_artifact_the_operator_is_editing_is_held_back_not_swept_in(tmp_path:
     both remain available.
     """
     root = _repo(tmp_path)
-    meta = root / "docs" / "superpowers" / "plans" / "p" / "_meta.yaml"
+    meta = root / ARTIFACT_ROOT / "plans" / "p" / "_meta.yaml"
     meta.write_text(meta.read_text() + "workflow: fr-goal@1\n")  # half-typed, unsaved anywhere
 
     report = run_migrations(root, dry_run=False, veto=uncommitted_veto(root))
@@ -401,7 +402,7 @@ def test_an_artifact_the_operator_is_editing_is_held_back_not_swept_in(tmp_path:
 def test_the_veto_only_holds_back_the_file_the_operator_touched(tmp_path: Path) -> None:
     """Invariant 3 again: one artifact's hold is one artifact's hold."""
     root = _repo(tmp_path)
-    edited = root / "docs" / "superpowers" / "plans" / "p" / "_meta.yaml"
+    edited = root / ARTIFACT_ROOT / "plans" / "p" / "_meta.yaml"
     untouched = _plan(root, "zzz-other")
     _git(root, "add", "-A")
     _git(root, "commit", "-qm", "second plan")
@@ -418,7 +419,7 @@ def test_an_unrelated_dirty_file_does_not_hold_back_a_clean_artifact(tmp_path: P
     state for in-flight work; only a dirty ARTIFACT is a conflict."""
     root = _repo(tmp_path)
     _dirty(root)
-    meta = root / "docs" / "superpowers" / "plans" / "p" / "_meta.yaml"
+    meta = root / ARTIFACT_ROOT / "plans" / "p" / "_meta.yaml"
 
     report = run_migrations(root, dry_run=False, veto=uncommitted_veto(root))
 
@@ -437,7 +438,7 @@ def test_the_gate_never_commits_the_operators_edit_to_a_migrated_artifact(
     half-typed line landed in a `chore(fr): migrate ...` commit they never made.
     """
     root = _repo(tmp_path)
-    meta = root / "docs" / "superpowers" / "plans" / "p" / "_meta.yaml"
+    meta = root / ARTIFACT_ROOT / "plans" / "p" / "_meta.yaml"
     meta.write_text(meta.read_text() + "workflow: fr-goal@1\n")
     before_head = _git(root, "rev-parse", "HEAD")
     before_text = meta.read_text()
@@ -460,7 +461,7 @@ def test_the_gate_never_commits_on_the_default_branch(
     """r4-f5, end to end: the base clone on `main` is left exactly as it was."""
     root = _repo(tmp_path, branch="main")
     before_head = _git(root, "rev-parse", "HEAD")
-    meta = root / "docs" / "superpowers" / "plans" / "p" / "_meta.yaml"
+    meta = root / ARTIFACT_ROOT / "plans" / "p" / "_meta.yaml"
     before_text = meta.read_text()
 
     argv = ["models", "get", "--harness", "claude-code"]
@@ -807,7 +808,7 @@ def test_the_gate_refuses_on_a_detached_head(tmp_path: Path) -> None:
     """And the gate refuses BEFORE migrating, so the rebase's tree is not
     rewritten under it either."""
     root = _repo(tmp_path)
-    plan = root / "docs" / "superpowers" / "plans" / "p" / "_meta.yaml"
+    plan = root / ARTIFACT_ROOT / "plans" / "p" / "_meta.yaml"
     before = plan.read_text()
     _git(root, "checkout", "-q", "--detach")
 
@@ -842,11 +843,11 @@ def test_a_v6_cursor_whose_usage_file_is_being_edited_is_held_back(tmp_path: Pat
 
     run = "2026-09-24-feat-597-593"
     root = _repo(tmp_path)
-    cursor = root / "docs" / "superpowers" / "runs" / f"{run}.yaml"
+    cursor = root / ARTIFACT_ROOT / "runs" / f"{run}.yaml"
     cursor.parent.mkdir(parents=True)
     fixtures = Path(__file__).resolve().parents[1] / "fixtures" / "run_cursors" / "v6"
     shutil.copy(fixtures / f"{run}.yaml", cursor)
-    usage = root / "docs" / "superpowers" / "usage" / f"{run}.yaml"
+    usage = root / ARTIFACT_ROOT / "usage" / f"{run}.yaml"
     usage.parent.mkdir(parents=True)
     usage.write_text("schema_version: 1\nrun: x\n")
     _git(root, "add", "-A")
@@ -905,7 +906,7 @@ _ARCHIVED_CARRIER = "schema_version: 2\nplan: {0}\nvk_version: '1.0'\n"
 
 
 def _archived(root: Path, slug: str) -> Path:
-    p = root / "docs" / "superpowers" / "implemented" / "plans" / slug / "_meta.yaml"
+    p = root / ARTIFACT_ROOT / "implemented" / "plans" / slug / "_meta.yaml"
     p.parent.mkdir(parents=True)
     p.write_text(_ARCHIVED_CARRIER.format(slug))
     return p
@@ -923,8 +924,8 @@ def test_live_and_archived_repairs_land_in_one_commit(tmp_path: Path) -> None:
     assert outcome.committed
     assert int(_git(root, "rev-list", "--count", "HEAD")) == int(before) + 1
     assert _committed_paths(root) == [
-        "docs/superpowers/implemented/plans/old/_meta.yaml",
-        "docs/superpowers/plans/p/_meta.yaml",
+        f"{ARTIFACT_ROOT}/implemented/plans/old/_meta.yaml",
+        f"{ARTIFACT_ROOT}/plans/p/_meta.yaml",
     ]
     assert _git(root, "status", "--porcelain") == ""
 
@@ -932,7 +933,7 @@ def test_live_and_archived_repairs_land_in_one_commit(tmp_path: Path) -> None:
 def test_an_ignored_archived_file_is_repaired_and_left_out_of_the_commit(tmp_path: Path) -> None:
     # `git add` refuses an ignored path; one refusal used to lose the whole commit.
     root = _repo(tmp_path)
-    (root / ".gitignore").write_text("docs/superpowers/implemented/plans/local/\n")
+    (root / ".gitignore").write_text(f"{ARTIFACT_ROOT}/implemented/plans/local/\n")
     _git(root, "add", "-A")
     _git(root, "commit", "-qm", "ignore")
     ignored = _archived(root, "local")
@@ -940,6 +941,6 @@ def test_an_ignored_archived_file_is_repaired_and_left_out_of_the_commit(tmp_pat
     outcome = commit_migration(root, _migrate(root))
 
     assert outcome.committed, outcome.reason
-    assert _committed_paths(root) == ["docs/superpowers/plans/p/_meta.yaml"]
+    assert _committed_paths(root) == [f"{ARTIFACT_ROOT}/plans/p/_meta.yaml"]
     assert "vk_version" not in ignored.read_text()
     assert _git(root, "status", "--porcelain") == ""

@@ -133,7 +133,14 @@ artifacts` (preview), `fr migrate artifacts --yes` (apply) and
    file back, reports it, and migrates the rest. Commit or stash your edit, or
    run the migration yourself. (The alternative — migrate it but leave it out
    of the commit — was rejected: it rewrites a file you have open and leaves no
-   sign it did.)
+   sign it did.) **The root rename is the one exception, and it holds everything**
+   (spec `2026-12-09-quiet-cutover` R48, `fr.artifacts.root_rename`): it is a step
+   of the whole tree, run before the per-kind chains, that moves every file below
+   `docs/superpowers/` (the old root) to `docs/fr/` without changing a byte. One file with
+   uncommitted changes below the old root, or a destination that already holds
+   different bytes, refuses the whole rename: the file is named, nothing moves,
+   and no chain runs. A half-renamed tree would split one feature's artifacts
+   across two roots.
 4. **An artifact it cannot inspect** — an unreadable stamp, a repair predicate
    that raises, a `_meta.yaml` that is empty or truncated. Unknown state is not
    "current"; the gate refuses and names the file.
@@ -228,15 +235,34 @@ The moment a kind's `current_version` moves, every live artifact of that kind
 in *this* repo is stale — and `.github/workflows/acceptance-report.yml`
 installs `fr` from this checkout and runs `fr acceptance check` with `CI=true`.
 That now migrates in place and passes, but `fr validate artifacts` is exempt from
-the gate, so the `validate-artifacts` job still fails a stale tree on `main`. On a pull
-request and on the merge queue's `fr-queue/**` pushes it runs with `--allow-migratable`
-(wave-merge-queue R21): a stale stamp that a registered migration moves passes and prints
-`stale, migratable`, so a live artifact that merged before a shape change no longer fails
-every other PR (#1564). One whose migration refuses, one no migration reaches and one newer
-than this fr still fail. The PR that moves the version still migrates its own artifacts. So:
+the gate, so the `validate-artifacts` job reports a stale tree. `fr validate artifacts` is
+strict by default, everywhere, CI included. This repo's `validate-artifacts` job passes
+`--allow-migratable` on every event: pull requests and the merge queue's `fr-queue/**` pushes
+(wave-merge-queue R21), and since spec 2026-12-09-quiet-cutover R27 on `main` too, because the
+release migrates nothing and a merged feature's root stays at its stamp. A stale stamp that a
+registered migration moves passes and prints `stale, migratable`, so a live artifact that
+merged before a shape change no longer fails every other PR (#1564). One whose migration
+refuses, one no migration reaches and one newer than this fr still fail. A release migrates and
+commits no artifact: the release job runs no `fr migrate artifacts`, its commit may carry only
+version values and consumed fragments, and a read across features (`fr.artifacts.view`)
+migrates what it read in memory (`fr.artifacts.runner.migrate_text`). A file it cannot read,
+and one stamped newer than this fr ("written by a newer fr; upgrade"), is a per-file problem:
+a reader of every feature names it and reads the others, and a reader gating one feature fails
+only on that feature's own file. Under quiet only the caller's own unmerged feature root is
+migrated; a merged root is frozen and
+reported. The PR that moves the version still migrates its own artifacts. So:
 
 **Any PR that moves a kind's `current_version` runs `fr migrate artifacts --yes`
 and commits the result in the same PR.**
+
+**A new hop for a kind the view reads must be in-memory migratable.** A merged feature's
+root is frozen at its stamp, so every read across features runs the hops above it through
+`migrate_text`, which cannot retire, relocate or write a companion. A `SchemaMigration` of
+such a kind (`fr.artifacts.view.registry_kinds`) from a version at or above its floor, or a
+`Repair` with `companions`, fails
+`tests/unit/test_migrate_text.py::test_every_hop_a_merged_root_may_need_runs_in_memory`,
+which names the hop. Keep such a change inside the file, or move it to a kind the view does
+not read.
 
 Dogfood it; do not hand-edit the artifacts. This already happened once, on the
 branch that built the framework: turning the gate on refused the repo's own CI
@@ -264,17 +290,20 @@ patch the file by hand.
 
 ## What this rule does not cover
 
-Archived artifacts under `docs/superpowers/implemented/`. They record what
+Archived artifacts under `docs/fr/implemented/`. They record what
 shipped and are frozen (spec §2 non-goals): no locator reaches them, no
 migration rewrites them, and `fr validate artifacts` does not check them. A
 migration that "fixes" history is a bug, not a courtesy.
 
-**The single exception** is the `drop-vk-version` plan repair
+**The exceptions are two, each decided by the operator.** The first is the `drop-vk-version` plan repair
 (`fr.artifacts.plan_vk_version`, spec `2026-11-12-remove-vk-compat-design.md`
 R11), authorised by the operator. It removes one retired key from archived
 `_meta.yaml` files through `Repair.extra_locators`, so archived plans stay
 readable by `fr status` and gate backfill. It is repair-only (no stamp, no
 validation), and an archived file it cannot rewrite is reported by
 `fr migrate artifacts`, left byte-identical, and holds nothing: it never makes
-the repo stale. A second archive-reaching repair needs the same explicit
-decision.
+the repo stale. The second is the artifact-root rename
+(`fr.artifacts.root_rename`, spec `2026-12-09-quiet-cutover` R48): it moves the files
+below `implemented/` along with the rest of the old root, as a path move that changes
+no byte, so it does not rewrite their content. A third archive-reaching change needs
+the same explicit decision.

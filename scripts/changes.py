@@ -10,8 +10,10 @@ A PR that needs a release adds `.changes/<branch-slug>.yaml`:
 (`check-change-fragment.py`), the release script and the unit tests all import
 this module, so there is exactly one definition of a valid fragment.
 
-`.changes/` is super-fr's own release plumbing, not an fr artifact kind. The
-format is a deliberately tiny subset of YAML — flat `key: scalar` lines, plain
+Under the `repo` placement `.changes/` is super-fr's own release plumbing; under quiet the
+fragment is the `change-fragment` artifact on the `fr` branch, in the feature's root
+(`fr_fragment_path`), stored as the same two keys plus `schema_version: 1` (`parse_fr_text`).
+The format is a deliberately tiny subset of YAML — flat `key: scalar` lines, plain
 or quoted — parsed here with the stdlib so it runs under `uv run --no-project`.
 Anything richer (a block scalar, a continuation line, a nested value) is
 refused rather than guessed at.
@@ -21,7 +23,9 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -31,6 +35,14 @@ from versions import BUMPS, Version  # noqa: E402
 KEYS = ("bump", "summary")
 CHANGES_DIR = ".changes"
 README = "README.md"
+
+ARTIFACT_ROOT = "docs/fr"
+"""A copy of `fr.artifacts.paths.ARTIFACT_ROOT`: the scripts run with no project installed.
+tests/unit/test_tripwire_artifact_root.py pins it equal."""
+FEATURES_DIR = "features"
+FR_CHANGES_DIR = f"{ARTIFACT_ROOT}/changes"
+"""Below a quiet or stealth feature root, `KIND_DIRS["change"]` (spec
+2026-12-09-quiet-cutover R54): `tests/unit/test_change_model.py` pins the copies."""
 
 _LINE_RE = re.compile(r"^([A-Za-z_][\w-]*)\s*:(.*)$")
 
@@ -44,6 +56,8 @@ class Fragment:
     path: Path
     bump: str
     summary: str
+    literal: bool = False
+    """Read from `fr` (quiet): rendered by `inert_summary`, never as Markdown."""
 
 
 def _quoted(raw: str) -> str:
@@ -155,3 +169,223 @@ def load_pending(repo: Path) -> list[Fragment]:
     if not directory.is_dir():
         return []
     return [parse_fragment(p) for p in sorted(directory.glob("*.yaml")) if p.name != README]
+
+
+def feature_id(branch: str) -> str:
+    """A copy of `fr.artifacts.paths.feature_id`: `feat/a-b` -> `feat__a-b`."""
+    return branch.replace("/", "__")
+
+
+_SAFE_ID = re.compile(r"[A-Za-z0-9._-]+")
+
+
+_OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+FORK_SEPARATOR = ".."
+"""Between a fork's owner and its branch's id in a fork fragment's id (p5-r1): no branch can
+hold `..` (`git check-ref-format`), so no branch of this repository has an id with it, and a
+fork's fragment can never be another branch's. A copy of `fr.change.write.FORK_SEPARATOR`."""
+
+
+def fragment_id(key: str) -> str:
+    """The feature id a fragment of *key* is filed under: a head branch of this repository
+    (`feat/a` -> `feat__a`), or a fork's head `<owner>:<branch>` (`alice:feat/a` ->
+    `alice..feat__a`, p5-r1). A key that is not one safe path segment raises `FragmentError`:
+    a head branch is repo content, never trusted."""
+    owner, sep, branch = key.rpartition(":")
+    if sep and not _OWNER.fullmatch(owner):
+        raise FragmentError(f"head {key!r}: {owner!r} is not a forge account name")
+    fid = feature_id(branch)
+    if not _SAFE_ID.fullmatch(fid) or not fid.strip(".") or ".." in branch or ":" in branch:
+        raise FragmentError(f"branch {branch!r} cannot name a feature root")
+    return f"{owner}{FORK_SEPARATOR}{fid}" if sep else fid
+
+
+def fr_fragment_path(key: str) -> str:
+    """The path of the fragment of *key* (`fragment_id`) on the `fr` branch."""
+    fid = fragment_id(key)
+    return f"{FEATURES_DIR}/{fid}/{FR_CHANGES_DIR}/{fid}.yaml"
+
+
+def head_key(pr: dict[str, object]) -> str | None:
+    """The key a merged PR's fragment is filed under (p5-r1): its head branch when it was
+    merged from this repository, `<owner>:<branch>` (the forge's `headRepositoryOwner`) from a
+    fork, None when the facts cannot tell which."""
+    head = pr.get("headRefName")
+    if not isinstance(head, str) or not head:
+        return None
+    cross = pr.get("isCrossRepository")
+    if cross is False:
+        return head
+    owner = pr.get("headRepositoryOwner")
+    login = owner.get("login") if isinstance(owner, dict) else None
+    if cross is True and isinstance(login, str) and _OWNER.fullmatch(login):
+        return f"{login}:{head}"
+    return None
+
+
+def _when(stamp: object) -> datetime | None:
+    if not isinstance(stamp, str) or not stamp:
+        return None
+    try:
+        when = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return when if when.tzinfo is not None else None
+
+
+def previous_merge(prs: list[dict[str, object]], key: str, before: object) -> datetime | None:
+    """The newest merge among *prs* of a PR whose head is *key*, earlier than *before* (an ISO
+    time; None: any): a fragment last changed at or before it belongs to that PR (p5-r2)."""
+    limit = _when(before) if before is not None else None
+    times = [
+        when
+        for pr in prs
+        if head_key(pr) == key
+        and (when := _when(pr.get("mergedAt"))) is not None
+        and (limit is None or when < limit)
+    ]
+    return max(times, default=None)
+
+
+def last_change(repo: Path, ref: str, rel: str) -> datetime | None:
+    """When *rel* last changed on *ref* (its newest commit's committer date), None if never."""
+    import subprocess
+
+    done = subprocess.run(
+        ["git", "log", "-1", "--format=%cI", ref, "--", rel],
+        cwd=repo, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    return _when(done.stdout.strip()) if done.returncode == 0 else None
+
+
+def is_fresh(changed: datetime | None, previous: datetime | None) -> bool:
+    """A fragment counts for a PR only when it changed after the previous merge of a PR from
+    the same head (p5-r2): a reused branch name does not inherit the last PR's fragment."""
+    return changed is not None and (previous is None or changed > previous)
+
+
+def parse_fr_text(text: str, name: str) -> tuple[str, str]:
+    """A fragment as stored on the `fr` branch: `parse_text`'s two keys plus a leading
+    `schema_version: 1` line (the only other key accepted)."""
+    kept: list[str] = []
+    stamp: str | None = None
+    for line in text.splitlines():
+        match = _LINE_RE.match(line)
+        if match and match.group(1) == "schema_version":
+            if stamp is not None:
+                raise FragmentError(f"{name}: schema_version: duplicate key")
+            stamp = match.group(2).strip()
+            continue
+        kept.append(line)
+    if stamp is not None and stamp != "1":
+        raise FragmentError(f"{name}: schema_version: {stamp!r} is not 1")
+    return parse_text("\n".join(kept), name)
+
+
+def _fr_show(repo: Path, sha: str, rel: str) -> str | None:
+    import subprocess
+
+    done = subprocess.run(
+        ["git", "show", f"{sha}:{rel}"], cwd=repo, capture_output=True, text=True, check=False
+    )
+    return done.stdout if done.returncode == 0 else None
+
+
+def inert_summary(summary: str) -> str:
+    """A quiet fragment's *summary* as ONE Markdown code span (p5-r3..r5): the fragment is not
+    reviewed in a pull request, so no link, autolink (a bare URL, `www.`), mention, reference,
+    math, list or HTML in it may render as markup. Control characters and line breaks become
+    spaces; the fence is one backtick longer than any run inside, padded by a space."""
+    text = " ".join(re.sub(r"[\x00-\x1f\x7f\x85\u2028\u2029]", " ", summary).split())
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * (longest + 1)
+    return f"{fence} {text or '(no summary)'} {fence}"
+
+
+def rendered(fragment: Fragment) -> str:
+    """*fragment*'s summary as the release notes show it: as written under `repo` (it was
+    reviewed in the diff, R54), `inert_summary` for a fragment read from `fr`."""
+    return inert_summary(fragment.summary) if fragment.literal else fragment.summary
+
+
+def _commit_before(repo: Path, fr_sha: str, merged_at: str) -> str | None:
+    """The newest commit of `fr` up to *fr_sha* whose committer date is not after *merged_at*
+    (the PR's merge): a fragment changed on `fr` after the merge is not the one reviewed."""
+    import subprocess
+
+    got = subprocess.run(
+        ["git", "rev-list", "-1", f"--before={merged_at}", fr_sha],
+        cwd=repo, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    out = got.stdout.strip()
+    return out if got.returncode == 0 and re.fullmatch(r"[0-9a-f]{40}", out) else None
+
+
+def load_released(
+    repo: Path,
+    merged_prs: list[dict[str, object]],
+    fr_sha: str,
+    earlier: Callable[[str], list[dict[str, object]]] = lambda _head: [],
+) -> tuple[list[Fragment], list[str]]:
+    """The fragments of *merged_prs* (each a forge fact), each read on `fr` as it stood at
+    the PR's merge (never after, and never later than *fr_sha*): `(fragments, the PRs that
+    contribute none)` (R55).
+
+    A PR's fragment is filed under its `head_key`: its branch when merged from this
+    repository, `<owner>:<branch>` from a fork (p5-r1), which a maintainer writes with `fr
+    change add --branch <owner>:<branch>` (a fork contributor cannot write `fr`). It counts
+    only when it changed after the previous merge of a PR from the same head (p5-r2), read
+    from *merged_prs* and *earlier* (head branch -> the forge's merged PRs from it, at any
+    time; it raises when it cannot read them). `fr` is not protected: a person with write
+    access can still change a fragment, so the merge-time read stops a change AFTER the
+    review, not a forged commit dated before it (journal p5-sec-7, decision
+    d-fragment-trust). An invalid fragment raises `FragmentError`; a PR that fails any test
+    contributes nothing and is named."""
+    found: list[Fragment] = []
+    missing: list[str] = []
+    asked: dict[str, list[dict[str, object]]] = {}
+    for pr in merged_prs:
+        head = pr.get("headRefName")
+        key = head_key(pr)
+        label = f"#{pr.get('number')} ({key or head})"
+        merged_at = pr.get("mergedAt")
+        if key is None or not isinstance(head, str) or not isinstance(merged_at, str):
+            missing.append(label)
+            continue
+        try:
+            rel = fr_fragment_path(key)
+        except FragmentError:
+            missing.append(label)
+            continue
+        at = _commit_before(repo, fr_sha, merged_at)
+        text = None if at is None else _fr_show(repo, at, rel)
+        if text is None or at is None:
+            missing.append(label)
+            continue
+        if head not in asked:
+            asked[head] = earlier(head)
+        previous = previous_merge([*merged_prs, *asked[head]], key, merged_at)
+        if not is_fresh(last_change(repo, at, rel), previous):
+            missing.append(f"{label}, whose fragment is the earlier PR's from that head")
+            continue
+        bump, summary = parse_fr_text(text, f"{at[:12]}:{rel}")
+        found.append(Fragment(Path(rel), bump, summary, literal=True))
+    return found, missing
+
+
+def names_quiet(text: str) -> bool:
+    """Whether a switch file (`.fr/settings.yaml`) names `placement: quiet` on a live line,
+    as `fr.placement.quiet.parse_switch_text` reads it (pinned by a shared table test)."""
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        match = re.match(r"^placement:\s*([A-Za-z]+)\s*(#.*)?$", line)
+        if match:
+            return match.group(1) == "quiet"
+    return False
+
+
+def is_quiet(repo: Path) -> bool:
+    """The repo is quiet: `origin/fr-config:.fr/settings.yaml` (as last fetched) says so."""
+    text = _fr_show(repo, "refs/remotes/origin/fr-config", ".fr/settings.yaml")
+    return text is not None and names_quiet(text)

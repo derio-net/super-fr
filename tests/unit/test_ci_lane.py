@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -31,7 +32,7 @@ import ci_lane  # noqa: E402
         [".changes/a.yaml"],
         ["README.md"],
         [".test_durations"],
-        ["docs/superpowers/runs/r.yaml", "AGENTS.md", ".changes/b.yaml"],
+        [f"{ARTIFACT_ROOT}/runs/r.yaml", "AGENTS.md", ".changes/b.yaml"],
     ],
 )
 def test_a_change_with_nothing_installable_tested_or_in_ci_is_light(paths: list[str]) -> None:
@@ -308,7 +309,6 @@ JOBS = (
     "change-fragment",
     "docs-check",
     "site-build",
-    "artifact-tests",
 )
 SHARDS = ("plan", "collect", "test", "split-check", "coverage")
 
@@ -469,3 +469,133 @@ def test_the_script_parses_on_the_runners_older_python() -> None:
     for name in ("ci_lane.py", "installable.py"):
         source = (Path(__file__).resolve().parents[2] / "scripts" / name).read_text()
         ast.parse(source, feature_version=(3, 10))
+
+
+# ── R25: the request label is read where the repo keeps its configuration ──────────────
+
+
+def _commit_all(repo: Path, msg: str = "c") -> None:
+    _git(repo, "add", "-A")
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@e.invalid", "commit", "-q", "-m", msg)
+
+
+def _quiet_ci(tmp_path: Path, *, config: str | None, fr_branch: bool = True) -> Path:
+    """A detached CI checkout of a quiet repo: `origin` has `main` (no `.fr/`), an `fr`
+    branch and, when *config* is given, `fr-config` holding the switch and `.fr/ci.yaml`."""
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    _git(origin, "init", "-q", "-b", "main")
+    (origin / "README.md").write_text("x\n")
+    _commit_all(origin, "main")
+    if fr_branch:
+        _git(origin, "checkout", "-q", "--orphan", "fr")
+        _git(origin, "rm", "-rfq", ".")
+        (origin / "features").mkdir()
+        (origin / "features" / "a").write_text("a\n")
+        _commit_all(origin, "fr")
+    if config is not None:
+        _git(origin, "checkout", "-q", "--orphan", "fr-config")
+        _git(origin, "rm", "-rfq", ".")
+        (origin / ".fr").mkdir()
+        (origin / ".fr" / "settings.yaml").write_text("placement: quiet\n")
+        (origin / ".fr" / "ci.yaml").write_text(config)
+        _commit_all(origin, "config")
+    _git(origin, "checkout", "-q", "main")
+    clone = tmp_path / "clone"
+    _git(tmp_path, "clone", "-q", str(origin), str(clone))
+    return clone
+
+
+def test_request_label_is_read_from_fr_config_when_the_switch_there_says_quiet(
+    tmp_path: Path,
+) -> None:
+    clone = _quiet_ci(tmp_path, config='request_label: "ci:run"\n')
+    assert not (clone / ".fr").exists()
+    assert ci_lane.request_label(clone) == "ci:run"
+
+
+def test_a_quiet_repo_ignores_a_configuration_file_the_checkout_itself_holds(
+    tmp_path: Path,
+) -> None:
+    """The pull request's own branch never decides which configuration is trusted."""
+    clone = _quiet_ci(tmp_path, config='request_label: "ci:run"\n')
+    (clone / ".fr").mkdir()
+    (clone / ".fr" / "ci.yaml").write_text('request_label: "pr:chosen"\n')
+    assert ci_lane.request_label(clone) == "ci:run"
+
+
+def test_a_missing_fr_config_ref_exits_2_naming_the_fetch(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    clone = _quiet_ci(tmp_path, config=None)  # origin/fr holds artifacts; fr-config unfetched
+    with pytest.raises(SystemExit) as exc:
+        ci_lane.request_label(clone)
+    assert exc.value.code == 2
+    assert "git fetch origin fr-config" in capsys.readouterr().err
+
+
+def test_under_repo_the_checkout_file_is_read(tmp_path: Path) -> None:
+    clone = _quiet_ci(tmp_path, config=None, fr_branch=False)
+    (clone / ".fr").mkdir()
+    (clone / ".fr" / "ci.yaml").write_text('request_label: "ci:run"\n')
+    assert ci_lane.request_label(clone) == "ci:run"
+
+
+def test_a_configuration_branch_naming_repo_leaves_the_checkout_file_in_force(
+    tmp_path: Path,
+) -> None:
+    clone = _quiet_ci(tmp_path, config='request_label: "elsewhere"\n')
+    _git(clone, "remote", "set-url", "origin", str(tmp_path / "nowhere"))  # no network use
+    origin = tmp_path / "origin"
+    _git(origin, "checkout", "-q", "fr-config")
+    (origin / ".fr" / "settings.yaml").write_text("placement: repo\n")
+    _commit_all(origin, "repo")
+    _git(origin, "checkout", "-q", "main")
+    _git(clone, "remote", "set-url", "origin", str(origin))
+    _git(clone, "fetch", "-q", "origin")
+    (clone / ".fr").mkdir()
+    (clone / ".fr" / "ci.yaml").write_text('request_label: "here"\n')
+    assert ci_lane.request_label(clone) == "here"
+
+
+# ── R26: five lanes ──────────────────────────────────────────────────────────
+
+
+def test_there_are_five_lanes_and_no_bookkeeping_one() -> None:
+    assert ci_lane.LANES == ("full", "light", "landed", "deferred", "reused")
+    assert "bookkeeping" not in ci_lane.LANE_RULES
+    assert not hasattr(ci_lane, "BOOKKEEPING")
+    assert not hasattr(ci_lane, "bookkeeping_lane")
+    assert not hasattr(ci_lane, "bookkeeping_run")
+    assert not hasattr(ci_lane, "BOOKKEEPING_REQUIRED")
+
+
+def test_the_verdict_refuses_a_bookkeeping_lane_as_unknown() -> None:
+    ok, reason = ci_lane.verdict("bookkeeping", {"classify": {"result": "success", "outputs": {}}})
+    assert ok is False and "bookkeeping" in reason
+
+
+def test_p7_r7_an_undecodable_config_file_fails_closed_the_same_in_both_scripts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`ci_lane.config_text` and `build-site.py`'s `config_text` read `.fr/<rel>` alike: a
+    file that is not UTF-8 is never "absent" (None) and never falls through to the fetch
+    check; both refuse, naming the file."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("build_site_p7r7", REPO / "scripts/build-site.py")
+    assert spec is not None and spec.loader is not None
+    bs = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault("build_site_p7r7", bs)
+    spec.loader.exec_module(bs)
+
+    _git(tmp_path, "init", "-q")
+    (tmp_path / ".fr").mkdir()
+    (tmp_path / ".fr" / "ci.yaml").write_bytes(b"request_label: \xff\xfe\n")
+
+    with pytest.raises(SystemExit) as stop:
+        ci_lane.config_text(tmp_path, "ci.yaml")
+    assert stop.value.code == 2
+    assert ".fr/ci.yaml is not UTF-8 text" in capsys.readouterr().err
+    with pytest.raises(bs.BuildError, match=r"\.fr/ci\.yaml is not UTF-8 text"):
+        bs.config_text(tmp_path, "ci.yaml")

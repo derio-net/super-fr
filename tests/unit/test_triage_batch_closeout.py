@@ -16,6 +16,7 @@ from datetime import date
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.batch_closeout import (
     MIGRATION_SUBJECT,
     Member,
@@ -313,7 +314,7 @@ def _closeout_repo(tmp_path: Any) -> Any:
     checkout = _ledger_repo(tmp_path, walked=True)
     clone = checkout.path
     _git(clone, "checkout", "--quiet", "--", ".")
-    spec = clone / "docs/superpowers/specs/s.md"
+    spec = clone / f"{ARTIFACT_ROOT}/specs/s.md"
     spec.write_text(spec.read_text() + "\n## Test Plan\n\n1. One.\n2. Two.\n3. Three.\n")
     journal = journal_path(clone, "spec", "s")
     for entry in (
@@ -395,13 +396,13 @@ def _member(batch: str) -> Member:
     return Member(batch=batch, branch=f"feat/batch-{batch}", run=f"r-{batch}")
 
 
-RUN_A = "docs/superpowers/runs/r-a.yaml"
-PLAN_A = "docs/superpowers/plans/plan-a/_meta.yaml"
-JOURNAL_A = "docs/superpowers/journals/plans/plan-a.md"
-OTHER = "docs/superpowers/runs/r-other.yaml"
-SPEC_A = "docs/superpowers/specs/2026-10-01-spec-a-design.md"  # stem `<slug>-design`
+RUN_A = f"{ARTIFACT_ROOT}/runs/r-a.yaml"
+PLAN_A = f"{ARTIFACT_ROOT}/plans/plan-a/_meta.yaml"
+JOURNAL_A = f"{ARTIFACT_ROOT}/journals/plans/plan-a.md"
+OTHER = f"{ARTIFACT_ROOT}/runs/r-other.yaml"
+SPEC_A = f"{ARTIFACT_ROOT}/specs/2026-10-01-spec-a-design.md"  # stem `<slug>-design`
 FRAGMENT = "docs/acceptance/features/2026-10-01-spec-a-design.yaml"  # the archive never moves it
-MOVES_A = [RUN_A, "docs/superpowers/plans/plan-a", JOURNAL_A, SPEC_A]
+MOVES_A = [RUN_A, f"{ARTIFACT_ROOT}/plans/plan-a", JOURNAL_A, SPEC_A]
 
 
 def test_the_stale_artifacts_the_archive_moves_are_migrated_as_their_own_commit_first() -> None:
@@ -447,8 +448,8 @@ def test_a_refused_migration_is_undone_and_the_archive_goes_on_as_it_would() -> 
 
 def test_owned_stale_is_the_archives_move_set_exactly_and_a_plan_folder_covers_its_files() -> None:
     assert owned_stale(
-        [RUN_A, PLAN_A, JOURNAL_A, SPEC_A, FRAGMENT, "docs/superpowers/runs/r-ab.yaml",
-         "docs/superpowers/runs/r-a.records/x.yaml", "docs/superpowers/plans/plan-ab/_meta.yaml"],
+        [RUN_A, PLAN_A, JOURNAL_A, SPEC_A, FRAGMENT, f"{ARTIFACT_ROOT}/runs/r-ab.yaml",
+         f"{ARTIFACT_ROOT}/runs/r-a.records/x.yaml", f"{ARTIFACT_ROOT}/plans/plan-ab/_meta.yaml"],
         MOVES_A,
     ) == [RUN_A, PLAN_A, JOURNAL_A, SPEC_A]  # fmt: skip
 
@@ -459,12 +460,12 @@ def test_gh1569_only_a_stale_artifact_the_closeouts_own_migration_leaves_alone_i
     """R16 migrates what the archive moves; the rest still makes `fr archive` refuse."""
     from fr.triage.batch_closeout import unowned_stale
 
-    stale = ["docs/superpowers/runs/r.yaml", "docs/superpowers/plans/p/_meta.yaml",
-             "docs/superpowers/runs/other.yaml"]  # fmt: skip
-    moves = [["docs/superpowers/runs/r.yaml"], ["docs/superpowers/plans/p"]]
-    assert unowned_stale(stale, moves) == ["docs/superpowers/runs/other.yaml"]
+    stale = [f"{ARTIFACT_ROOT}/runs/r.yaml", f"{ARTIFACT_ROOT}/plans/p/_meta.yaml",
+             f"{ARTIFACT_ROOT}/runs/other.yaml"]  # fmt: skip
+    moves = [[f"{ARTIFACT_ROOT}/runs/r.yaml"], [f"{ARTIFACT_ROOT}/plans/p"]]
+    assert unowned_stale(stale, moves) == [f"{ARTIFACT_ROOT}/runs/other.yaml"]
     assert unowned_stale(stale[:2], moves) == []
-    assert unowned_stale(stale, [["docs/superpowers/runs/r.yaml"], None]) is None
+    assert unowned_stale(stale, [[f"{ARTIFACT_ROOT}/runs/r.yaml"], None]) is None
 
 
 # ------------------------- spec 2026-12-03 R7: a pass whose walks are owed records no run
@@ -546,7 +547,7 @@ def test_the_closeout_read_names_each_missing_steps_gate_tag(tmp_path: Any) -> N
 
     checkout = _closeout_repo(tmp_path)
     clone = checkout.path
-    spec = clone / "docs/superpowers/specs/s.md"
+    spec = clone / f"{ARTIFACT_ROOT}/specs/s.md"
     spec.write_text(spec.read_text().replace("2. Two.", "2. [tester] Two."))
     _git(clone, "commit", "--quiet", "-am", "tag")
     _git(clone, "push", "--quiet", "origin", "HEAD:main")

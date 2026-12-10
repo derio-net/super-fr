@@ -21,6 +21,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.artifacts.registry import ARTIFACT_KINDS, ArtifactKind, read_version
 from fr.artifacts.runner import (
     MIGRATIONS,
@@ -53,7 +54,7 @@ def _registry(current_version: int = 3) -> MigrationRegistry:
 
 
 def _plan(root: Path, slug: str, *, version: int | None = 1, extra: str = "") -> Path:
-    d = root / "docs" / "superpowers" / "plans" / slug
+    d = root / ARTIFACT_ROOT / "plans" / slug
     d.mkdir(parents=True, exist_ok=True)
     p = d / "_meta.yaml"
     head = "" if version is None else f"schema_version: {version}\n"
@@ -62,7 +63,7 @@ def _plan(root: Path, slug: str, *, version: int | None = 1, extra: str = "") ->
 
 
 def _archived_plan(root: Path, slug: str, *, version: int = 1) -> Path:
-    d = root / "docs" / "superpowers" / "implemented" / "plans" / slug
+    d = root / ARTIFACT_ROOT / "implemented" / "plans" / slug
     d.mkdir(parents=True, exist_ok=True)
     p = d / "_meta.yaml"
     p.write_text(f"schema_version: {version}\nplan: {slug}\n")
@@ -419,7 +420,7 @@ def test_is_stale_short_circuits_and_agrees_with_the_plan(tmp_path: Path) -> Non
 
 def _seed_closed_world(root: Path) -> dict[str, Path]:
     paths: dict[str, Path] = {}
-    run = root / "docs" / "superpowers" / "runs" / "r1.yaml"
+    run = root / ARTIFACT_ROOT / "runs" / "r1.yaml"
     run.parent.mkdir(parents=True)
     run.write_text(
         "run: r1\nworkflow: fr-goal@1\nbranch: b\nstarted: '2026-08-30T00:00:00'\n"
@@ -430,11 +431,11 @@ def _seed_closed_world(root: Path) -> dict[str, Path]:
     matrix.parent.mkdir(parents=True)
     matrix.write_text("org: derio-net\nrepo: super-fr\nrows:\n")
     paths["matrix"] = matrix
-    journal = root / "docs" / "superpowers" / "journals" / "plans" / "j.md"
+    journal = root / ARTIFACT_ROOT / "journals" / "plans" / "j.md"
     journal.parent.mkdir(parents=True)
     journal.write_text("<!-- fr:journal kind=discovery scope=plan id=d created=2026-08-30 -->\n")
     paths["journal"] = journal
-    spec = root / "docs" / "superpowers" / "specs" / "s-design.md"
+    spec = root / ARTIFACT_ROOT / "specs" / "s-design.md"
     spec.parent.mkdir(parents=True)
     spec.write_text("# A spec\n\n## Implementation Plans\n")
     paths["spec"] = spec
@@ -515,7 +516,6 @@ def test_the_run_kind_is_reachable_from_version_one() -> None:
     assert chain[-1].to_version == ARTIFACT_KINDS["run"].current_version
 
 
-@pytest.mark.reads_records
 def test_this_repos_own_artifacts_plan_only_safe_actions() -> None:
     """The runner against super-fr itself: nothing archived, nothing closed-world.
     The only live actions it may plan are plan repairs and the spec 1 -> 2 rewrite.
@@ -551,7 +551,7 @@ def test_this_repos_own_artifacts_plan_only_safe_actions() -> None:
 
 def _unstamped_plan(root: Path, slug: str, body: str) -> Path:
     """A `_meta.yaml` carrying no `schema_version` at all — reads as version 1."""
-    d = root / "docs" / "superpowers" / "plans" / slug
+    d = root / ARTIFACT_ROOT / "plans" / slug
     d.mkdir(parents=True, exist_ok=True)
     p = d / "_meta.yaml"
     p.write_text(body)
@@ -703,7 +703,7 @@ def test_migrating_a_v2_run_cursor_stamps_it_current_and_rewrites_no_body(
 ) -> None:
     """A v2 cursor rides the WHOLE chain, and every hop is stamp-only — so the
     body is byte-identical at the end whatever `current_version` happens to be."""
-    path = tmp_path / "docs" / "superpowers" / "runs" / "r1.yaml"
+    path = tmp_path / ARTIFACT_ROOT / "runs" / "r1.yaml"
     path.parent.mkdir(parents=True)
     text = (
         "schema_version: 2\nrun: r1\nworkflow: fr-goal@1\nbranch: b\n"
@@ -730,7 +730,7 @@ def test_migrating_a_v2_run_cursor_stamps_it_current_and_rewrites_no_body(
 def test_the_dispatch_holder_migration_refuses_an_unreadable_cursor_and_migrates_the_rest(
     tmp_path: Path,
 ) -> None:
-    runs = tmp_path / "docs" / "superpowers" / "runs"
+    runs = tmp_path / ARTIFACT_ROOT / "runs"
     runs.mkdir(parents=True)
     broken = runs / "broken.yaml"
     broken.write_text("schema_version: 2\nrun: broken\ncursor: a\n")  # missing required fields
@@ -768,7 +768,7 @@ def _captured_cursors() -> list[str]:
 
 def _install(root: Path, name: str, *, text: str | None = None) -> Path:
     """Copy the captured cursor `name` into `root`'s live runs directory."""
-    dest = root / "docs" / "superpowers" / "runs" / Path(name).name
+    dest = root / ARTIFACT_ROOT / "runs" / Path(name).name
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes((RUN_CURSORS / name).read_bytes() if text is None else text.encode())
     return dest
@@ -877,7 +877,7 @@ def test_a_migration_declares_its_companion_paths_so_the_veto_checks_them(
     """A companion the operator is editing is held back exactly like the
     artifact itself: nothing is written, the artifact is that path's failure."""
     reg = _registry(current_version=2)
-    companion = tmp_path / "docs" / "superpowers" / "usage" / "a.yaml"
+    companion = tmp_path / ARTIFACT_ROOT / "usage" / "a.yaml"
     companion.parent.mkdir(parents=True)
     companion.write_text("mine: editing\n")
     reg.register(
@@ -904,7 +904,7 @@ def test_a_stamp_failure_after_a_companion_write_reports_the_companion(tmp_path:
     """The body and companion were written, the stamp did not take: the
     failure names what landed, so it is never an unseen uncommitted file."""
     reg = _registry(current_version=2)
-    companion = tmp_path / "docs" / "superpowers" / "usage" / "a.yaml"
+    companion = tmp_path / ARTIFACT_ROOT / "usage" / "a.yaml"
     reg.register(SchemaMigration("plan", 1, 2, _writes_companion(companion)))
     meta = _unstamped_plan(
         tmp_path, "dup", "schema_version: 2\nplan: dup\ntarget_repo: x\nschema_version: 1\n"
@@ -920,7 +920,7 @@ def test_a_stamp_write_that_raises_is_that_artifacts_failure_not_the_runs(
     tmp_path: Path,
 ) -> None:
     reg = _registry(current_version=2)
-    companion = tmp_path / "docs" / "superpowers" / "usage" / "a.yaml"
+    companion = tmp_path / ARTIFACT_ROOT / "usage" / "a.yaml"
     kind = reg.kinds["plan"]
 
     def boom(path: Path, version: int) -> None:

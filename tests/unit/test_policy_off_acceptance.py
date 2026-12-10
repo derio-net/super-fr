@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from fr.acceptance.fold import load_effective
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.settings import DISABLED
 from typer.testing import CliRunner
@@ -127,12 +128,12 @@ def test_self_review_and_proportionality_say_disabled(repo: Path) -> None:
     from fr import proportionality
     from fr.plan_review.checks import _acceptance_link_issues
 
-    spec = repo / "docs" / "superpowers" / "specs" / "s.md"
+    spec = repo / ARTIFACT_ROOT / "specs" / "s.md"
     spec.parent.mkdir(parents=True)
     spec.write_text("# S\n\n## Test Plan\n\n1. x\n")
     plan: Any = SimpleNamespace(
         repo_root=repo,
-        spec_path="docs/superpowers/specs/s.md",
+        spec_path=f"{ARTIFACT_ROOT}/specs/s.md",
         spec_file=spec,  # `Plan.spec_file`: the spec below the plan's artifact root
         meta=SimpleNamespace(spec=""),
         phases=[],
@@ -168,7 +169,7 @@ def test_p2_r6_the_staleness_guard_demands_no_rows_under_acceptance_off(repo: Pa
     from fr.acceptance.check import check
 
     _with_matrix(repo)
-    spec = repo / "docs" / "superpowers" / "specs" / "2026-11-07-x-design.md"
+    spec = repo / ARTIFACT_ROOT / "specs" / "2026-11-07-x-design.md"
     spec.parent.mkdir(parents=True, exist_ok=True)
     spec.write_text("# S\n\n## Test Plan\n\n1. x\n")
     result = check(load_effective(repo), repo)

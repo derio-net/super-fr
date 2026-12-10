@@ -13,6 +13,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from fr.acceptance.anchors import collected_node_at, is_python, line_of, node_line
 from fr.acceptance.fold import Held
@@ -25,6 +26,7 @@ from fr.acceptance.model import (
     split_ref,
 )
 from fr.artifacts.paths import KIND_DIRS
+from fr.settings import SettingsError
 
 SPEC_DIRS = (KIND_DIRS["spec"], KIND_DIRS["spec-archived"])
 LIVE_SPEC_DIR = SPEC_DIRS[0]
@@ -58,7 +60,7 @@ def spec_test_plan(root: Path, spec: Path) -> tuple[bool, str | None]:
 
 
 # Generalized beyond the original github.com-only pattern (multi-backend
-# design, docs/superpowers/specs/
+# design, docs/fr/specs/
 # 2026-07-09-multi-backend-git-host-adapters-design.md §10) — without
 # this, `fr acceptance init` hard-fails on a fresh GitLab/Gitea repo
 # before it could even write the matrix that would make org/repo
@@ -168,7 +170,7 @@ def archived_counterpart(path: str) -> str | None:
     """Where `fr archive` moves `path`, or None (review p2-r5).
 
     Refs are not retargeted at archive time any more (spec 2026-11-04 R18), so a
-    path ref into `docs/superpowers/{specs,journals,plans}/` is resolved at READ
+    path ref into `docs/fr/{specs,journals,plans}/` is resolved at READ
     time against its archived twin. The mapping is the archive's own, not
     restated: `archive_twin` for specs and journals (derived from
     `fr.journal.model`), and the plan roots `fr archive` moves between
@@ -187,11 +189,42 @@ def archived_counterpart(path: str) -> str | None:
     return None
 
 
-def _resolve_ref(row_id: str, ref: str, base: Path, result: CheckResult) -> None:
+def _in_view(base: Path, path: str, views: dict[Path, Any]) -> bool:
+    """Whether the artifact view of *base* (spec 2026-12-03 R1) holds *path*, a file below an
+    artifact tree that the checkout no longer has: after `fr placement move` the product
+    branch holds neither tree, and the file lives in a feature root (spec
+    2026-12-09-quiet-cutover R43). An archived path is held at its live path, where the move
+    wrote it (spec 2026-12-09-epics-off-repo R12). A view fr cannot read holds nothing."""
+    from fr.artifacts.paths import placement_bound
+    from fr.artifacts.view import view_for
+    from fr.placement.move_paths import live_path
+
+    if not placement_bound(path):
+        return False
+    try:
+        if base not in views:
+            views[base] = view_for(base)
+        view = views[base]
+        return bool(view.holds(path) or view.holds(live_path(path)))
+    except SettingsError:
+        return False
+
+
+def _resolve_ref(
+    row_id: str, ref: str, base: Path, result: CheckResult, views: dict[Path, Any] | None = None
+) -> None:
     _, path, frag = split_ref(ref)  # fragment stripped for existence (trap 3)
+    if not (base / path).exists():
+        # A ref below the old root names the file the root rename moved (spec
+        # 2026-12-09-quiet-cutover R48): the fragment's bytes keep the old spelling.
+        from fr.artifacts.paths import from_old_root
+
+        path = from_old_root(path) or path
     if (base / path).exists():
         if frag and is_python(path):
             _check_python_anchor(row_id, ref, base / path, result)
+        return
+    if _in_view(base, path, {} if views is None else views):
         return
     twin = archived_counterpart(path)
     if twin and (base / twin).exists():
@@ -357,6 +390,7 @@ def check(
     )
 
     roots = feature_roots_of(root)
+    views: dict[Path, Any] = {}
     skipped: list[tuple[str, str]] = []
     for r in matrix.rows:
         for ref in r.refs():
@@ -383,7 +417,7 @@ def check(
             if base is None:
                 missing_repos.add(repo)
                 continue
-            _resolve_ref(r.id, ref, base, result)
+            _resolve_ref(r.id, ref, base, result, views)
     if held is not None and skipped:
         n_refs, n_rows = len(skipped), len({row_id for row_id, _ in skipped})
         one = n_refs == 1

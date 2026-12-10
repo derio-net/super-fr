@@ -7,6 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.record.pr_body import REQUIRED_SECTIONS, missing_sections, render_pr_body
 
 from tests.unit.settings_repo import land_on_main, make_repo
@@ -17,7 +18,7 @@ pytestmark = pytest.mark.own_artifacts
 __all__ = ["live"]
 
 HEADING = "## PR settle"
-SPEC = "docs/superpowers/specs/2026-11-23-x-design.md"
+SPEC = f"{ARTIFACT_ROOT}/specs/2026-11-23-x-design.md"
 
 
 def _state(spec: str | None = SPEC) -> SimpleNamespace:
@@ -87,7 +88,7 @@ def test_deliver_refuses_a_malformed_override_and_keeps_the_cursor(
     spec.write_text(spec.read_text() + "\n## Verification\n\nsettle.ci: report\n")
     commit_all(root, "bad override")
     (root / "suite.log").write_text("n passed\n")
-    cursor = root / "docs" / "superpowers" / "runs" / f"{RUN}.yaml"
+    cursor = root / ARTIFACT_ROOT / "runs" / f"{RUN}.yaml"
     before = cursor.read_bytes()
 
     _rec, out = _deliver(root)

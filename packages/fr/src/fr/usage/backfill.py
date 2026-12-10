@@ -2,7 +2,7 @@
 (spec `2026-09-25-lean-cost-aware-process-design.md` §5.B.5).
 
 Run by the operator. It READS every archived run cursor
-(`docs/superpowers/implemented/runs/*.yaml`, any version) and whatever
+(`docs/fr/implemented/runs/*.yaml`, any version) and whatever
 transcripts are still on this host, and writes a NEW
 `implemented/usage/<run>.yaml` with one `at: backfill` capture. It never
 writes a run cursor — archived artifacts are frozen history.

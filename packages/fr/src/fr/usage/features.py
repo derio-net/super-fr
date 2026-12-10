@@ -30,7 +30,7 @@ def every(repo: Path, kind: str) -> dict[str, dict[str, str]]:
     sha = view.tip()
     key = (view.repo.as_posix(), sha, kind)
     if key not in _memo:
-        _memo[key] = view.every(kind, commit=sha)
+        _memo[key] = view.readable(kind, commit=sha)  # a bad file: named, skipped
     return _memo[key]
 
 

@@ -47,7 +47,7 @@ __all__ = ["MIGRATION_NAME", "RECORD_STATUS_SPLIT_MIGRATION", "split_record_stat
 
 
 def _repo_root(path: Path) -> Path:
-    """`<root>/docs/superpowers/runs/<run>.records/<step>.yaml` → `<root>`."""
+    """`<root>/docs/fr/runs/<run>.records/<step>.yaml` → `<root>`."""
     return path.parents[4]
 
 

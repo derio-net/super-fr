@@ -23,12 +23,14 @@ from dataclasses import replace as dc_replace
 from pathlib import Path
 from typing import Any
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr_dispatch.metrics import NullMetrics
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.fakes import FakeGhClient
 
-MINIMAL = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-MULTI = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+MINIMAL = unit_fixture("v2_plan_minimal")
+MULTI = unit_fixture("v2_plan_multi_phase")
 
 REPO = "derio-net/superpowers-for-vk"
 
@@ -278,7 +280,7 @@ def test_workitem_declares_its_inputs_and_workflow():
     assert item.workflow == "fr-goal"
     kinds = {ref.kind: ref for ref in item.inputs}
     assert kinds["plan"].path.endswith("v2_plan_minimal")
-    assert kinds["spec"].path == "docs/superpowers/specs/fixture-spec-design.md"
+    assert kinds["spec"].path == f"{ARTIFACT_ROOT}/specs/fixture-spec-design.md"
     # Same-repo spec: attributed to the plan's own target repo.
     assert kinds["spec"].repo == plan.meta.target_repo
 
@@ -305,8 +307,8 @@ def test_a_cross_repo_spec_input_names_the_other_repo_and_stays_repo_relative(tm
     meta = plan_dir / "_meta.yaml"
     meta.write_text(
         meta.read_text().replace(
-            "spec: docs/superpowers/specs/fixture-spec-design.md",
-            "spec: other-org/other-repo:docs/superpowers/specs/elsewhere-design.md",
+            f"spec: {ARTIFACT_ROOT}/specs/fixture-spec-design.md",
+            f"spec: other-org/other-repo:{ARTIFACT_ROOT}/specs/elsewhere-design.md",
         )
     )
     plan = parse(plan_dir)
@@ -314,7 +316,7 @@ def test_a_cross_repo_spec_input_names_the_other_repo_and_stays_repo_relative(tm
 
     refs = {ref.kind: ref for ref in plan_artifact_refs(plan)}
     assert refs["spec"].repo == "other-org/other-repo"
-    assert refs["spec"].path == "docs/superpowers/specs/elsewhere-design.md"
+    assert refs["spec"].path == f"{ARTIFACT_ROOT}/specs/elsewhere-design.md"
     assert ":" not in refs["spec"].path
     # The plan itself still lives in the plan's own repo.
     assert refs["plan"].repo == plan.meta.target_repo
@@ -707,7 +709,7 @@ def test_tick_never_creates_issues_and_never_writes_tracking_back(tmp_path):
     from fr import parse
     from fr_dispatch import tick
 
-    plan_dir = tmp_path / "docs" / "superpowers" / "plans" / "v2_plan_minimal"
+    plan_dir = tmp_path / ARTIFACT_ROOT / "plans" / "v2_plan_minimal"
     plan_dir.parent.mkdir(parents=True)
     shutil.copytree(MINIMAL, plan_dir)
 

@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.isolation.gc import GcSweeper
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.landing import branch_changed_paths, branch_changes_present
@@ -4046,7 +4047,7 @@ def test_verify_merge_reverted_fast_forward_uses_the_recorded_base_sha(
 # to docs/superpowers/implemented/… on the default branch, so the branch's added
 # paths are absent from base under their ORIGINAL name.
 
-_SP = "docs/superpowers"
+_SP = ARTIFACT_ROOT
 _ARCHIVED_DOCS = {
     # S5: all FIVE archived kinds, not just three — a run cursor and a usage
     # capture behave the same as plans/specs/journals for this generic
@@ -4340,9 +4341,9 @@ def _commit_cursor(wt: Path, branch: str, states: dict[str, str]) -> None:
         "cursor": next(iter(states)),
         "steps": {k: {"state": v} for k, v in states.items()},
     }
-    runs = wt / "docs" / "superpowers" / "runs"
+    runs = wt / ARTIFACT_ROOT / "runs"
     runs.mkdir(parents=True, exist_ok=True)
-    _commit_in_worktree(wt, "docs/superpowers/runs/r9.yaml", yaml.safe_dump(doc, sort_keys=False))
+    _commit_in_worktree(wt, f"{ARTIFACT_ROOT}/runs/r9.yaml", yaml.safe_dump(doc, sort_keys=False))
     # Pushed, so the hazard guard (changes not on origin) has nothing to refuse.
     subprocess.run(["git", "-C", str(wt), "push", "-q", "origin", "HEAD:main"], check=True)
 
@@ -4391,9 +4392,9 @@ def test_gc_keeps_merged_workspace_with_an_unreadable_cursor(
 ) -> None:
     repo, _runner, target, up = _gc_env(tmp_path, monkeypatch, pr_by_branch={"feat/bad": _MERGED})
     wt = up("feat/bad")
-    runs = wt / "docs" / "superpowers" / "runs"
+    runs = wt / ARTIFACT_ROOT / "runs"
     runs.mkdir(parents=True)
-    _commit_in_worktree(wt, "docs/superpowers/runs/bad.yaml", body)
+    _commit_in_worktree(wt, f"{ARTIFACT_ROOT}/runs/bad.yaml", body)
     # Pushed, so only the R9 guard (not the unpushed-changes hazard) can keep it.
     subprocess.run(["git", "-C", str(wt), "push", "-q", "origin", "HEAD:main"], check=True)
 
@@ -4425,8 +4426,8 @@ def test_gc_keeps_merged_workspace_with_a_running_unit(
             }
         },
     }
-    (wt / "docs" / "superpowers" / "runs").mkdir(parents=True)
-    _commit_in_worktree(wt, "docs/superpowers/runs/r9u.yaml", yaml.safe_dump(doc, sort_keys=False))
+    (wt / ARTIFACT_ROOT / "runs").mkdir(parents=True)
+    _commit_in_worktree(wt, f"{ARTIFACT_ROOT}/runs/r9u.yaml", yaml.safe_dump(doc, sort_keys=False))
     subprocess.run(["git", "-C", str(wt), "push", "-q", "origin", "HEAD:main"], check=True)
 
     (action,) = [a for a in target.gc(dry_run=dry_run) if a.branch == "feat/unit"]

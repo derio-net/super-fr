@@ -64,7 +64,7 @@ def _collection(manifest_path: Path, args: list[str]) -> list[RepoEntry]:
 
 
 def _sync_one(repo: str, root: Path, *, yes: bool, force: bool) -> None:
-    """Instrument one checkout (review p4-r9). The old `docs/superpowers/plan-config.yaml`
+    """Instrument one checkout (review p4-r9). The old `plan-config.yaml` below the old root
     is read through the mover helper `fr.config.space.old_path`, so it counts as the
     repo's file until it moves (R13) on both sides of S1's transition gate (spec
     2026-11-28-s1-followups R3), and `--force` under `repo` writes the new path and

@@ -10,7 +10,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 
 git init -q -b main . || fail "git init"
-journals=docs/superpowers/journals/plans
+journals=${ART}/journals/plans
 mkdir -p "$journals"
 body='# Journal: p
 
@@ -48,8 +48,8 @@ expect_grep 'future\.md: written for journal artifact version 99' "$out" "a newe
 rm "$journals/future.md"
 
 # an older plan stamp that no registered migration reaches
-mkdir -p docs/superpowers/plans/p
-printf 'schema_version: 1\nplan: p\ntarget_repo: example-org/demo\n' > docs/superpowers/plans/p/_meta.yaml
+mkdir -p ${ART}/plans/p
+printf 'schema_version: 1\nplan: p\ntarget_repo: example-org/demo\n' > ${ART}/plans/p/_meta.yaml
 run_fr out validate artifacts --kind plan --allow-migratable
 require_exit 1 "$out"
 expect_grep 'no registered migration reaches' "$out" "an unreachable stamp still fails"

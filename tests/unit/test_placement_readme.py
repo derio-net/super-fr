@@ -8,6 +8,7 @@ import re
 
 import click
 import typer
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.placement.readme import README_TEXT
 
@@ -39,5 +40,5 @@ def test_every_command_the_readme_names_is_registered() -> None:
 def test_the_readme_names_the_layout_and_what_done_means() -> None:
     for needle in ("features/", "ledger/", "epics/", "closeout: true", "closed.yaml"):
         assert needle in README_TEXT, needle
-    assert "docs/superpowers" not in README_TEXT
+    assert ARTIFACT_ROOT not in README_TEXT
     assert README_TEXT.endswith("\n")

@@ -1,8 +1,8 @@
-from pathlib import Path
-
 import pytest
 
-FIXTURE_DIR = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE_DIR = unit_fixture("v2_plan_minimal")
 
 
 def test_planmeta_loads_minimal_fixture():
@@ -168,7 +168,7 @@ def test_parse_multi_phase_sorts_numerically(tmp_path):
     """01.yaml, 02.yaml, 10.yaml must order [1, 2, 10] (numeric, not lex)."""
     from fr import parse
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     assert [p.phase.number for p in plan.phases] == [1, 2, 10]
 
@@ -177,7 +177,7 @@ def test_parse_corrupt_yaml_raises_planschemaerror():
     """Syntactically broken phase yaml surfaces as PlanSchemaError naming the file."""
     from fr import PlanSchemaError, parse
 
-    bad = Path(__file__).parent / "fixtures" / "v2_plan_corrupt_yaml"
+    bad = unit_fixture("v2_plan_corrupt_yaml")
     with pytest.raises(PlanSchemaError, match="01.yaml"):
         parse(bad)
 
@@ -186,7 +186,7 @@ def test_parse_schema_failure_in_phase_raises_planschemaerror():
     """Phase yaml that parses but fails pydantic validation → PlanSchemaError."""
     from fr import PlanSchemaError, parse
 
-    bad = Path(__file__).parent / "fixtures" / "v2_plan_bad_tag"
+    bad = unit_fixture("v2_plan_bad_tag")
     with pytest.raises(PlanSchemaError, match="01.yaml"):
         parse(bad)
 
@@ -195,7 +195,7 @@ def test_parse_state_key_mismatch_raises_planschemaerror_via_parse():
     """state.steps key mismatch in fixture → PlanSchemaError (not naked ValidationError)."""
     from fr import PlanSchemaError, parse
 
-    bad = Path(__file__).parent / "fixtures" / "v2_plan_state_mismatch"
+    bad = unit_fixture("v2_plan_state_mismatch")
     with pytest.raises(PlanSchemaError, match="01.yaml"):
         parse(bad)
 
@@ -204,7 +204,7 @@ def test_parse_rework_loads_origin_items_and_parent_links():
     """Rework fixture round-trips parent_plan, prior_rework, origin_items."""
     from fr import parse
 
-    rework = Path(__file__).parent / "fixtures" / "v2_plan_rework"
+    rework = unit_fixture("v2_plan_rework")
     plan = parse(rework)
     assert plan.meta.parent_plan is not None
     assert "fixture-parent" in plan.meta.parent_plan
@@ -264,7 +264,7 @@ def test_parse_populates_prose_and_phase_texts():
     """parse() carries _prose.md and raw NN.yaml texts onto the Plan."""
     from fr import parse
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     assert plan.prose == (multi / "_prose.md").read_text()
     assert set(plan.phase_texts) == {1, 2, 10}

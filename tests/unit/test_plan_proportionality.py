@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path
 from fr.parser import parse as parse_plan
@@ -67,7 +68,7 @@ def _repo(
         _git(repo, "remote", "add", "origin", str(bare))
         _git(repo, "push", "-q", "origin", "main")
     _git(repo, "checkout", "-q", "-b", "feat/x")
-    (repo / "docs" / "superpowers" / "plans").mkdir(parents=True)
+    (repo / ARTIFACT_ROOT / "plans").mkdir(parents=True)
     create(
         repo_root=repo,
         slug=SLUG,
@@ -91,7 +92,7 @@ def _repo(
 
 
 def _plan(repo: Path):
-    return parse_plan(repo / "docs" / "superpowers" / "plans" / SLUG)
+    return parse_plan(repo / ARTIFACT_ROOT / "plans" / SLUG)
 
 
 def _journal(
@@ -235,13 +236,13 @@ def test_a_stem_under_four_characters_does_not_count_as_a_reference(tmp_path: Pa
 
 def test_fr_artifacts_are_exempt_from_the_unreferenced_check(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
-    _write(repo, "docs/superpowers/journals/plans/other.md", "# j\n")
+    _write(repo, f"{ARTIFACT_ROOT}/journals/plans/other.md", "# j\n")
     _write(repo, "docs/acceptance/report_linked.md", "# r\n")
     _commit_all(repo, "work")
 
     report = build_report(repo, _plan(repo), None)
 
-    assert "docs/superpowers" not in _section(report, "Unreferenced new files")
+    assert ARTIFACT_ROOT not in _section(report, "Unreferenced new files")
     assert "docs/acceptance" not in _section(report, "Unreferenced new files")
 
 
@@ -323,12 +324,12 @@ def test_with_no_phase_declaring_files_the_section_says_so(tmp_path: Path) -> No
 
 def test_fr_artifacts_are_never_out_of_plan(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
-    _write(repo, "docs/superpowers/runs/r.yaml", "x: 1\n")
+    _write(repo, f"{ARTIFACT_ROOT}/runs/r.yaml", "x: 1\n")
     _commit_all(repo, "work")
 
     section = _section(build_report(repo, _plan(repo), None), "Out-of-plan touches")
 
-    assert "docs/superpowers" not in section
+    assert ARTIFACT_ROOT not in section
 
 
 # ── section 3: size ──────────────────────────────────────────────────────────
@@ -431,7 +432,7 @@ def test_the_cli_always_exits_zero(
     _commit_all(repo, "work")
     monkeypatch.chdir(repo)
 
-    result = runner.invoke(app, ["plan", "proportionality", f"docs/superpowers/plans/{SLUG}"])
+    result = runner.invoke(app, ["plan", "proportionality", f"{ARTIFACT_ROOT}/plans/{SLUG}"])
 
     assert result.exit_code == 0, result.output
     assert result.output.strip()
@@ -442,7 +443,7 @@ def test_the_cli_passes_base_through(tmp_path: Path, monkeypatch: pytest.MonkeyP
     monkeypatch.chdir(repo)
 
     result = runner.invoke(
-        app, ["plan", "proportionality", f"docs/superpowers/plans/{SLUG}", "--base", "main"]
+        app, ["plan", "proportionality", f"{ARTIFACT_ROOT}/plans/{SLUG}", "--base", "main"]
     )
 
     assert result.exit_code == 0, result.output
@@ -543,7 +544,7 @@ def test_an_uncommitted_plan_edit_does_not_change_the_report(tmp_path: Path) -> 
     _write(repo, "README.md", "readme, edited\n")
     _commit_all(repo, "work")
     before = build_report(repo, _plan(repo), None)
-    phase = repo / "docs" / "superpowers" / "plans" / SLUG / "01.yaml"
+    phase = repo / ARTIFACT_ROOT / "plans" / SLUG / "01.yaml"
     phase.write_text(phase.read_text().replace("- src/**", "- '**'"))
 
     assert build_report(repo, _plan(repo), None) == before
@@ -551,7 +552,7 @@ def test_an_uncommitted_plan_edit_does_not_change_the_report(tmp_path: Path) -> 
 
 def test_a_plan_not_committed_at_head_is_one_line(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
-    _git(repo, "rm", "-q", "-r", "--cached", "docs/superpowers/plans")
+    _git(repo, "rm", "-q", "-r", "--cached", f"{ARTIFACT_ROOT}/plans")
     _git(repo, "commit", "-q", "-m", "untrack the plan")  # files stay on disk
 
     result = run_report(repo, _plan(repo), None)
@@ -628,7 +629,7 @@ def test_a_binary_file_counts_zero_lines(tmp_path: Path) -> None:
 # ── ## Phases: agentic phases against the spec's asks (2026-09-28 phase-sizing §D)
 
 SIZED = "2026-09-28-sized"
-SIZED_SPEC = "docs/superpowers/specs/2026-09-28-sized-design.md"
+SIZED_SPEC = f"{ARTIFACT_ROOT}/specs/2026-09-28-sized-design.md"
 SIZED_REQUIREMENTS = """\
 ## Requirements
 
@@ -685,7 +686,7 @@ def _sized_repo(
     _write(repo, SIZED_SPEC, body)
     if matrix != "":
         write_matrix_fragments(repo, matrix or _sized_matrix())
-    (repo / "docs" / "superpowers" / "plans").mkdir(parents=True, exist_ok=True)
+    (repo / ARTIFACT_ROOT / "plans").mkdir(parents=True, exist_ok=True)
     create(
         repo_root=repo,
         slug=SIZED,
@@ -719,13 +720,13 @@ def _split(repo: Path, n: int, title: str, *, commit: bool = True) -> None:
 
 
 def _phases_report(repo: Path) -> str:
-    plan = parse_plan(repo / "docs" / "superpowers" / "plans" / SIZED)
+    plan = parse_plan(repo / ARTIFACT_ROOT / "plans" / SIZED)
     return _section(build_report(repo, plan, "main"), "Phases")
 
 
 def test_the_phases_section_follows_size(tmp_path: Path) -> None:
     repo = _sized_repo(tmp_path, [(("row-r1",), "agentic")])
-    plan = parse_plan(repo / "docs" / "superpowers" / "plans" / SIZED)
+    plan = parse_plan(repo / ARTIFACT_ROOT / "plans" / SIZED)
     report = build_report(repo, plan, "main")
     assert report.index("## Size") < report.index("## Phases")
 
@@ -841,9 +842,9 @@ def test_a_plan_with_no_spec_says_asks_cannot_be_counted(tmp_path: Path) -> None
 def test_r2_an_uncommitted_meta_spec_edit_does_not_change_the_report(tmp_path: Path) -> None:
     repo = _sized_repo(tmp_path, [(("row-r1",), "agentic")])
     before = _phases_report(repo)
-    meta = repo / "docs" / "superpowers" / "plans" / SIZED / "_meta.yaml"
+    meta = repo / ARTIFACT_ROOT / "plans" / SIZED / "_meta.yaml"
     meta.write_text(meta.read_text().replace("2026-09-28-sized-design.md", "other-design.md"))
-    _write(repo, "docs/superpowers/specs/other-design.md", "# other\n")
+    _write(repo, f"{ARTIFACT_ROOT}/specs/other-design.md", "# other\n")
     assert _phases_report(repo) == before
 
 
@@ -853,7 +854,7 @@ def test_r2_an_uncommitted_archive_move_of_the_spec_does_not_change_the_report(
     repo = _sized_repo(tmp_path, [(("row-r1",), "agentic")])
     before = _phases_report(repo)
     assert "1 agentic phase serves" in before
-    archived = SIZED_SPEC.replace("docs/superpowers/specs/", "docs/superpowers/implemented/specs/")
+    archived = SIZED_SPEC.replace(f"{ARTIFACT_ROOT}/specs/", f"{ARTIFACT_ROOT}/implemented/specs/")
     (repo / archived).parent.mkdir(parents=True, exist_ok=True)
     _git(repo, "mv", SIZED_SPEC, archived)
     assert _phases_report(repo) == before
@@ -861,7 +862,7 @@ def test_r2_an_uncommitted_archive_move_of_the_spec_does_not_change_the_report(
 
 def test_r2_a_spec_archived_at_head_is_found_under_its_archive_root(tmp_path: Path) -> None:
     repo = _sized_repo(tmp_path, [(("row-r1",), "agentic")])
-    archived = SIZED_SPEC.replace("docs/superpowers/specs/", "docs/superpowers/implemented/specs/")
+    archived = SIZED_SPEC.replace(f"{ARTIFACT_ROOT}/specs/", f"{ARTIFACT_ROOT}/implemented/specs/")
     (repo / archived).parent.mkdir(parents=True, exist_ok=True)
     _git(repo, "mv", SIZED_SPEC, archived)
     _commit_all(repo, "archive spec")

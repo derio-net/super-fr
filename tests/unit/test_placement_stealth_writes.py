@@ -12,6 +12,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.types import IsolationError, IsolationState
@@ -112,7 +113,7 @@ def test_run_start_commits_and_pushes_the_cursor_to_the_tracking_repo(
     result = _fr(ws, "run", "start", "tiny", "--branch", "feat/s", "--run-id", "r1")
     assert result.exit_code == 0, result.output
     files = tracked_files(track)
-    assert f"{FEATURE}/docs/superpowers/runs/r1.yaml" in files
+    assert f"{FEATURE}/{ARTIFACT_ROOT}/runs/r1.yaml" in files
     assert f"{FEATURE}/OWNER" in files
     assert git(state.worktree, "rev-parse", "HEAD") == head  # nothing on the product branch
     assert git(state.worktree, "status", "--porcelain").strip() == ""
@@ -160,7 +161,7 @@ def test_a_refused_push_fails_the_resolve_and_moves_nothing(
     local_before = git(wt, "rev-parse", "HEAD")
     from fr.artifacts.paths import artifact_root
 
-    record = artifact_root(state.worktree) / "docs/superpowers/runs/r1.records/work.yaml"
+    record = artifact_root(state.worktree) / f"{ARTIFACT_ROOT}/runs/r1.records/work.yaml"
     record.parent.mkdir(parents=True, exist_ok=True)
     record.write_text("schema_version: 13\nrun: r1\nstep: work\noutcome: done\n")
     bytes_before = _snapshot(wt)
@@ -209,7 +210,7 @@ def test_a_lost_race_is_replayed_on_the_new_tip(
     assert result.exit_code == 0, result.output
     files = tracked_files(track)
     assert "local--elsewhere/x.txt" in files
-    assert f"{FEATURE}/docs/superpowers/runs/r1.yaml" in files
+    assert f"{FEATURE}/{ARTIFACT_ROOT}/runs/r1.yaml" in files
 
 
 # --- review p4-r2: a commit the tracking clone refuses is fatal, and touches nothing else
@@ -241,7 +242,7 @@ def test_a_stray_edit_in_the_tracking_clone_fails_the_write_with_exit_2(
     assert result.exit_code == 2, result.output
     assert "README.md" in " ".join(result.output.split())
     assert git(track, "rev-parse", "main") == remote_before
-    assert not (wt / FEATURE / "docs/superpowers/plans/2026-11-12-s").exists()  # restored
+    assert not (wt / FEATURE / f"{ARTIFACT_ROOT}/plans/2026-11-12-s").exists()  # restored
     assert (wt / "README.md").read_text() == "someone's hand edit\n"  # never touched
 
 
@@ -254,7 +255,7 @@ def test_a_concurrent_workspaces_pending_file_does_not_block_and_survives_a_roll
 
     ok = _fr(ws, "run", "start", "tiny", "--branch", "feat/s", "--run-id", "r1")
     assert ok.exit_code == 0, ok.output  # another feature's pending write is not a stray
-    assert f"{FEATURE}/docs/superpowers/runs/r1.yaml" in tracked_files(track)
+    assert f"{FEATURE}/{ARTIFACT_ROOT}/runs/r1.yaml" in tracked_files(track)
 
     _decline_pushes(track)
     failed = _fr(ws, "plan", "create", "--slug", "2026-11-12-s", "--target-repo", "derio-net/s")
@@ -287,6 +288,6 @@ def test_the_migration_veto_sees_the_tracking_clone(
 
     state, _, _ = ws
     assert _fr(ws, "run", "start", "tiny", "--branch", "feat/s", "--run-id", "r1").exit_code == 0
-    cursor = _tracking_wt(state) / FEATURE / "docs/superpowers/runs/r1.yaml"
+    cursor = _tracking_wt(state) / FEATURE / f"{ARTIFACT_ROOT}/runs/r1.yaml"
     cursor.write_text(cursor.read_text() + "# an edit in progress\n")
     assert uncommitted_veto(state.worktree)(cursor) is not None

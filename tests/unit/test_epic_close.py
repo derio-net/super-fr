@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.epic.close import apply_close, close_plan
 from fr.epic.model import EpicError
 from fr.epic.ready import OfflineIssues
@@ -77,10 +78,10 @@ def test_a_delivered_epic_plans_the_two_moves(repo: Path) -> None:
     assert [
         (m.src.relative_to(repo).as_posix(), m.dst.relative_to(repo).as_posix()) for m in plan.moves
     ] == [
-        ("docs/superpowers/epics/demo.md", "docs/superpowers/implemented/epics/demo.md"),
+        (f"{ARTIFACT_ROOT}/epics/demo.md", f"{ARTIFACT_ROOT}/implemented/epics/demo.md"),
         (
-            "docs/superpowers/journals/epics/demo.md",
-            "docs/superpowers/implemented/journals/epics/demo.md",
+            f"{ARTIFACT_ROOT}/journals/epics/demo.md",
+            f"{ARTIFACT_ROOT}/implemented/journals/epics/demo.md",
         ),
     ]
 

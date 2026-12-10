@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 from fr import archive_followups as af
 from fr import archive_preview as ap
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import archive_cmd
 from fr.ghclient import GhClient
@@ -189,7 +190,7 @@ def merged_repo(tmp_path: Path, _hermetic: list[str]) -> Path:  # noqa: F811
 def test_plan_dry_run_matches_the_real_run_and_changes_nothing(
     merged_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    plan = "docs/superpowers/plans/2026-06-01-p"
+    plan = f"{ARTIFACT_ROOT}/plans/2026-06-01-p"
     before = _state(merged_repo)
     dry = _invoke(monkeypatch, merged_repo, ["archive", plan, "--dry-run"])
     assert dry.exit_code == 0, dry.output
@@ -207,7 +208,7 @@ def test_archive_reads_no_git_ignored_file(
 ) -> None:
     """The scratch tree omits ignored files, so a dry run is only faithful if `fr archive`
     never reads one: a poisoned ignored file changes nothing in the output."""
-    plan = "docs/superpowers/plans/2026-06-01-p"
+    plan = f"{ARTIFACT_ROOT}/plans/2026-06-01-p"
     clean = _invoke(monkeypatch, merged_repo, ["archive", plan, "--dry-run"])
     (merged_repo / ".gitignore").write_text("poison.txt\n.fr-poison/\n")
     (merged_repo / "poison.txt").write_text("x" * 100)
@@ -237,12 +238,12 @@ def test_all_and_sweep_only_dry_runs_change_nothing_and_exit_as_the_real_run(
 def test_a_refused_plan_exits_with_the_real_runs_code(
     merged_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    plan = merged_repo / "docs/superpowers/plans/2026-06-01-p"
+    plan = merged_repo / f"{ARTIFACT_ROOT}/plans/2026-06-01-p"
     (plan / "01.yaml").write_text((plan / "01.yaml").read_text().replace("state: x", 'state: " "'))
     _commit(merged_repo, "unfinish")
     _publish(merged_repo)
     before = _state(merged_repo)
-    rel = "docs/superpowers/plans/2026-06-01-p"
+    rel = f"{ARTIFACT_ROOT}/plans/2026-06-01-p"
     dry = _invoke(monkeypatch, merged_repo, ["archive", rel, "--dry-run"])
     real = _invoke(monkeypatch, merged_repo, ["archive", rel])
     assert dry.exit_code == real.exit_code == 2
@@ -262,7 +263,7 @@ def test_dry_run_never_prompts_and_lists_the_open_ends(
         "builtins.input", lambda *_a: (_ for _ in ()).throw(AssertionError("prompted"))
     )
     before = _state(repo)
-    out = _invoke(monkeypatch, repo, ["archive", f"docs/superpowers/plans/{SLUG}", "--dry-run"])
+    out = _invoke(monkeypatch, repo, ["archive", f"{ARTIFACT_ROOT}/plans/{SLUG}", "--dry-run"])
     assert out.exit_code == 0, out.output
     assert f"plan/{SLUG}/f1: first open" in out.output
     assert f"plan/{SLUG}/f2: second, scoped out" in out.output
@@ -297,11 +298,11 @@ def test_branch_dry_run_previews_the_moves_and_exits_as_the_real_run(
     tb._merged(repo, lambda r: tb._plan(r, plan, ticked=True))
     before = _state(repo)
     dry = _invoke(monkeypatch, repo, ["archive", "--branch", tb.BRANCH, "--dry-run"])
-    assert f"archived: docs/superpowers/plans/{plan}" in dry.output, dry.output
+    assert f"archived: {ARTIFACT_ROOT}/plans/{plan}" in dry.output, dry.output
     assert "would stage" in dry.output and f"implemented/plans/{plan}" in dry.output
     assert _state(repo) == before
     real = _invoke(monkeypatch, repo, ["archive", "--branch", tb.BRANCH])
-    assert f"archived: docs/superpowers/plans/{plan}" in real.output, real.output
+    assert f"archived: {ARTIFACT_ROOT}/plans/{plan}" in real.output, real.output
     assert dry.exit_code == real.exit_code == 0
 
 
@@ -594,7 +595,7 @@ def test_a_dry_run_on_the_default_branch_previews_the_owed_entries_the_real_run_
 def test_dry_run_output_names_no_scratch_path(
     merged_repo: Path, monkeypatch: pytest.MonkeyPatch, absolute: bool
 ) -> None:
-    plan = "docs/superpowers/plans/2026-06-01-p"
+    plan = f"{ARTIFACT_ROOT}/plans/2026-06-01-p"
     arg = str(merged_repo / plan) if absolute else plan
     out = _invoke(monkeypatch, merged_repo, ["archive", arg, "--dry-run"])
     assert out.exit_code == 0, out.output

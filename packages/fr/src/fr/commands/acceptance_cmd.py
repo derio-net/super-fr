@@ -1,6 +1,6 @@
 """`fr acceptance ...` CLI — the acceptance-matrix registry and gate.
 
-Spec: docs/superpowers/specs/2026-07-04-acceptance-matrix-design.md §4.
+Spec: docs/fr/specs/2026-07-04-acceptance-matrix-design.md §4.
 """
 
 from __future__ import annotations

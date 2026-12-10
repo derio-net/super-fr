@@ -19,6 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.spec import parse_spec
 from fr.workflow.model import parse_manifest
 
@@ -35,7 +36,7 @@ SPEC_SHAPE = parse_manifest(
 
 
 def _spec_file(tmp_path: Path) -> Path:
-    spec_dir = tmp_path / "docs" / "superpowers" / "specs"
+    spec_dir = tmp_path / ARTIFACT_ROOT / "specs"
     spec_dir.mkdir(parents=True)
     path = spec_dir / f"{SPEC_SLUG}.md"
     path.write_text(
@@ -131,7 +132,7 @@ def test_the_cross_repo_items_input_names_the_specs_home_repo_not_a_local_path(
     (ref,) = cross_item.inputs
     assert ref.kind == "spec"
     assert ref.repo == HOME_REPO  # the spec's OWN repo, not CROSS_REPO
-    assert ref.path == f"docs/superpowers/specs/{SPEC_SLUG}.md"
+    assert ref.path == f"{ARTIFACT_ROOT}/specs/{SPEC_SLUG}.md"
     assert ":" not in ref.path  # a real repo-relative path, not "owner/repo:path" notation
 
 
@@ -157,7 +158,7 @@ def test_a_malformed_repo_cell_surfaces_as_a_tick_failure_not_a_silent_drop(
     same way any other per-row dispatch failure is."""
     from fr_dispatch import tick
 
-    spec_dir = tmp_path / "docs" / "superpowers" / "specs"
+    spec_dir = tmp_path / ARTIFACT_ROOT / "specs"
     spec_dir.mkdir(parents=True)
     path = spec_dir / f"{SPEC_SLUG}.md"
     path.write_text(

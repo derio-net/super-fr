@@ -1,8 +1,9 @@
-from pathlib import Path
-
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
-FIXTURE = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+from tests.fixture_loader import unit_fixture
+
+FIXTURE = unit_fixture("v2_plan_minimal")
 
 
 def test_render_body_uses_repo_relative_path_not_absolute():
@@ -288,7 +289,7 @@ def test_manual_phase_complete_requires_completion_at_and_note():
     from fr import parse
     from fr.render import _phase_complete
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     manual = next(p for p in plan.phases if p.phase.tag == "manual")
 
@@ -412,7 +413,7 @@ def test_archive_decision_true_when_all_phases_complete():
     from fr.render import render
     from fr.states import GhState, PhaseObservation, PrObservation
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
 
     completed_phases = []
@@ -454,7 +455,7 @@ def test_archive_decision_false_when_any_phase_incomplete():
     from fr.render import render
     from fr.states import GhState
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     rendered = render(plan, GhState(phases={}))
     assert rendered.archive_decision is False
@@ -466,7 +467,7 @@ def test_manual_phase_label_is_manual():
     from fr.render import _lifecycle_label
     from fr.states import GhState
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     # Phase 10 in this fixture is tagged manual
     manual_phase = next(p for p in plan.phases if p.phase.tag == "manual")
@@ -483,7 +484,7 @@ def test_render_body_blocked_by_uses_issue_number_not_phase_number():
     from fr import parse
     from fr.render import render_body
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     phase2 = next(p for p in plan.phases if p.phase.number == 2)
     # Fixture precondition: phase2 already depends on phase1.
@@ -508,7 +509,7 @@ def test_render_body_blocked_by_cross_repo_dep():
     from fr import parse
     from fr.render import render_body
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     phase2 = next(p for p in plan.phases if p.phase.number == 2)
 
@@ -534,7 +535,7 @@ def test_render_body_blocked_by_missing_predecessor_falls_back_to_phase_number()
     from fr import parse
     from fr.render import render_body
 
-    multi = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    multi = unit_fixture("v2_plan_multi_phase")
     plan = parse(multi)
     phase2 = next(p for p in plan.phases if p.phase.number == 2)
 
@@ -679,7 +680,7 @@ def test_render_normalizes_dated_double_dash_slugs_in_labels():
         meta=plan.meta.model_copy(
             update={
                 "plan": "2026-05-27--auto--awx-deployment",
-                "spec": "docs/superpowers/specs/2026-05-27--auto--awx-deployment-design.md",
+                "spec": f"{ARTIFACT_ROOT}/specs/2026-05-27--auto--awx-deployment-design.md",
             }
         ),
     )
@@ -965,12 +966,12 @@ def _parse_fixture_in_repo(tmp_path, spec_ref):
     from fr import parse
 
     (tmp_path / ".git").mkdir()
-    plan_dir = tmp_path / "docs" / "superpowers" / "plans" / "2026-05-09-fixture-minimal"
+    plan_dir = tmp_path / ARTIFACT_ROOT / "plans" / "2026-05-09-fixture-minimal"
     plan_dir.parent.mkdir(parents=True)
     shutil.copytree(FIXTURE, plan_dir)
     meta = (plan_dir / "_meta.yaml").read_text()
     meta = meta.replace(
-        "spec: docs/superpowers/specs/fixture-spec-design.md",
+        f"spec: {ARTIFACT_ROOT}/specs/fixture-spec-design.md",
         f"spec: {spec_ref}",
     )
     (plan_dir / "_meta.yaml").write_text(meta)
@@ -982,34 +983,34 @@ def test_spec_url_resolves_archived_spec(tmp_path):
     URL after the spec archives — not a 404 link."""
     from fr.render import spec_url
 
-    moved = tmp_path / "docs/superpowers/implemented/specs/2026-05-10-x-design.md"
+    moved = tmp_path / f"{ARTIFACT_ROOT}/implemented/specs/2026-05-10-x-design.md"
     moved.parent.mkdir(parents=True)
     moved.write_text("# x\n")
-    plan = _parse_fixture_in_repo(tmp_path, "docs/superpowers/specs/2026-05-10-x-design.md")
+    plan = _parse_fixture_in_repo(tmp_path, f"{ARTIFACT_ROOT}/specs/2026-05-10-x-design.md")
     assert spec_url(plan) == (
         f"https://github.com/{plan.meta.target_repo}/blob/main/"
-        "docs/superpowers/implemented/specs/2026-05-10-x-design.md"
+        f"{ARTIFACT_ROOT}/implemented/specs/2026-05-10-x-design.md"
     )
 
 
 def test_spec_url_slug_form(tmp_path):
     from fr.render import spec_url
 
-    active = tmp_path / "docs/superpowers/specs/2026-05-10-x-design.md"
+    active = tmp_path / f"{ARTIFACT_ROOT}/specs/2026-05-10-x-design.md"
     active.parent.mkdir(parents=True)
     active.write_text("# x\n")
     plan = _parse_fixture_in_repo(tmp_path, "2026-05-10-x-design.md")
     assert spec_url(plan) == (
         f"https://github.com/{plan.meta.target_repo}/blob/main/"
-        "docs/superpowers/specs/2026-05-10-x-design.md"
+        f"{ARTIFACT_ROOT}/specs/2026-05-10-x-design.md"
     )
 
 
 def test_spec_url_unresolvable_falls_back_to_raw(tmp_path):
     from fr.render import spec_url
 
-    plan = _parse_fixture_in_repo(tmp_path, "docs/superpowers/specs/2026-05-10-gone.md")
+    plan = _parse_fixture_in_repo(tmp_path, f"{ARTIFACT_ROOT}/specs/2026-05-10-gone.md")
     assert spec_url(plan) == (
         f"https://github.com/{plan.meta.target_repo}/blob/main/"
-        "docs/superpowers/specs/2026-05-10-gone.md"
+        f"{ARTIFACT_ROOT}/specs/2026-05-10-gone.md"
     )

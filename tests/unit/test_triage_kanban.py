@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, get_args
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage import kanban
 from fr.triage.batch import batch_item_id
 from fr.triage.batch_drive import Action, ActionKind, closeout_item_id
@@ -808,7 +809,7 @@ def test_card_names_an_existing_linked_archive_pr_and_its_wait(
     by the trust rule attribution uses, names it and what it waits on, and never says
     "no archive PR", even with the close-out session idle."""
     closeout = {**ARCHIVE, "run": "r-m"}
-    archive = pr(30, "chore/closeout-r-m", files=["docs/superpowers/runs/r-m.yaml"],
+    archive = pr(30, "chore/closeout-r-m", files=[f"{ARTIFACT_ROOT}/runs/r-m.yaml"],
                  checks=checks)  # fmt: skip
     card = _idle_card(
         [batch("m", [1], events=[dispatch("m"), closeout])],
@@ -823,7 +824,7 @@ def test_card_names_an_existing_linked_archive_pr_and_its_wait(
 
 def test_a_linked_archive_pr_from_a_foreign_author_is_not_the_cards() -> None:
     closeout = {**ARCHIVE, "run": "r-m"}
-    archive = pr(30, "chore/closeout-r-m", files=["docs/superpowers/runs/r-m.yaml"],
+    archive = pr(30, "chore/closeout-r-m", files=[f"{ARTIFACT_ROOT}/runs/r-m.yaml"],
                  author="mallory")  # fmt: skip
     card = _idle_card(
         [batch("m", [1], events=[dispatch("m"), closeout])],
@@ -837,7 +838,7 @@ def test_a_linked_archive_pr_from_a_foreign_author_is_not_the_cards() -> None:
 
 def test_the_card_says_a_conflicting_archive_pr_conflicts() -> None:
     closeout = {**ARCHIVE, "run": "r-m"}
-    archive = pr(30, "chore/closeout-r-m", files=["docs/superpowers/runs/r-m.yaml"],
+    archive = pr(30, "chore/closeout-r-m", files=[f"{ARTIFACT_ROOT}/runs/r-m.yaml"],
                  mergeable="CONFLICTING")  # fmt: skip
     card = _idle_card(
         [batch("m", [1], events=[dispatch("m"), closeout])],
@@ -856,7 +857,7 @@ def _closing_archive(
     events: list[dict[str, Any]] | None = None, **archive_kw: Any
 ) -> tuple[Facts, Judgements]:
     closeout = {**ARCHIVE, "run": "r-m"}
-    archive = pr(30, "chore/closeout-r-m", files=["docs/superpowers/runs/r-m.yaml"],
+    archive = pr(30, "chore/closeout-r-m", files=[f"{ARTIFACT_ROOT}/runs/r-m.yaml"],
                  **archive_kw)  # fmt: skip
     f = facts([issue(1, state="closed", prs=[pr(10, "feat/batch-m", state="MERGED")]),
                issue(2, prs=[archive])])  # fmt: skip

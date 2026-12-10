@@ -53,7 +53,7 @@ def _find(ports: DriverPorts, batches: list[Batch], batch_id: str) -> Batch:
 def _orchestrator(repo_root: Path | None) -> Callable[[str], str | None]:
     """The `resolve_launch` orchestrator rung (spec 2026-09-27-triage-batch-launch
     §A): the ORCHESTRATOR tier binding for a harness, repo-over-user, read from
-    *repo_root*'s own `docs/superpowers/models.yaml` (the checkout the run will
+    *repo_root*'s own `.fr/models.yaml` (the checkout the run will
     work in, not the dispatcher's cwd) when one is known."""
     repo_cfg = load_models(repo_models_path(repo_root)) if repo_root else {}
     user_cfg = load_models(default_models_path())

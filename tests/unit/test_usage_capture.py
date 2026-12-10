@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.usage.file import archived_usage_path, host_label, load_usage, usage_path
 from typer.testing import CliRunner
@@ -45,8 +46,8 @@ steps:
 """
 
 EMITS = {
-    "brainstorm": ["--emitted", "spec=docs/superpowers/specs/2026-09-30-fixture-design.md"],
-    "plan": ["--emitted", "plan=docs/superpowers/plans/2026-09-30-fixture"],
+    "brainstorm": ["--emitted", f"spec={ARTIFACT_ROOT}/specs/2026-09-30-fixture-design.md"],
+    "plan": ["--emitted", f"plan={ARTIFACT_ROOT}/plans/2026-09-30-fixture"],
     "review": [],
     "deliver": ["--emitted", "pr=https://github.com/derio-net/super-fr/pull/1"],
 }
@@ -80,10 +81,10 @@ def _setup(tmp_path: Path) -> tuple[Path, Path]:
     repo = _repo(tmp_path)
     shipped = tmp_path / "shipped"
     _write_shape(shipped, "capture", SHAPE)
-    spec_dir = repo / "docs" / "superpowers" / "specs"
+    spec_dir = repo / ARTIFACT_ROOT / "specs"
     spec_dir.mkdir(parents=True, exist_ok=True)
     (spec_dir / "2026-09-30-fixture-design.md").write_text("# Fixture\n" + DESIGN_SHAPE_SECTION)
-    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-09-30-fixture"
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-09-30-fixture"
     plan_dir.mkdir(parents=True, exist_ok=True)
     (plan_dir / "_meta.yaml").write_text("plan: 2026-09-30-fixture\n")
     shape = write_shape_file(repo, RUN)  # what `deliver` asks of a spec with a design shape
@@ -135,10 +136,10 @@ def test_resolving_deliver_captures_every_readable_session_in_the_cursors_commit
 
     # the SAME commit as the cursor move, and nothing left over
     changed = _git(repo, "show", "--name-only", "--format=", "HEAD").split()
-    assert f"docs/superpowers/usage/{RUN}.yaml" in changed
-    assert f"docs/superpowers/runs/{RUN}.yaml" in changed
+    assert f"{ARTIFACT_ROOT}/usage/{RUN}.yaml" in changed
+    assert f"{ARTIFACT_ROOT}/runs/{RUN}.yaml" in changed
     assert (
-        _git(repo, "status", "--porcelain", "--", "docs/superpowers/usage", "docs/superpowers/runs")
+        _git(repo, "status", "--porcelain", "--", f"{ARTIFACT_ROOT}/usage", f"{ARTIFACT_ROOT}/runs")
         == ""
     )
     assert "laptop.corp.example" not in usage_path(repo, RUN).read_text()
@@ -316,7 +317,7 @@ def test_archive_never_captures_the_closeout_session_and_moves_the_file(
     for step in ("brainstorm", "plan", "review", "deliver"):
         assert _step(repo, shipped, step, CLAUDE_CODE_SESSION_ID="deliver-session").exit_code == 0
 
-    _archive_run(repo, Path("docs/superpowers/plans/2026-09-30-fixture"))
+    _archive_run(repo, Path(f"{ARTIFACT_ROOT}/plans/2026-09-30-fixture"))
 
     assert not usage_path(repo, RUN).exists()
     archived = load_usage(archived_usage_path(repo, RUN))
@@ -330,7 +331,7 @@ def test_archive_never_captures_the_closeout_session_and_moves_the_file(
     assert CC_SESSION not in by_id, "the closeout session is never captured"
     assert "deliver-session" in by_id, "the delivering session is kept"
     staged = _git(repo, "diff", "--cached", "--name-only").split()
-    assert f"docs/superpowers/implemented/usage/{RUN}.yaml" in staged
+    assert f"{ARTIFACT_ROOT}/implemented/usage/{RUN}.yaml" in staged
 
 
 # --- no session found: an explicit placeholder, never `sessions: []` ---------

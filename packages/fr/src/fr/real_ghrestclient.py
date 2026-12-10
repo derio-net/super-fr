@@ -1218,6 +1218,16 @@ class RealGhRestClient:
             raise
         return True
 
+    def repo_variable(self, repo: str, name: str) -> str | None:
+        try:
+            raw = self._api(f"repos/{repo}/actions/variables/{_q(name)}")
+        except GhError as exc:
+            if _is_404(exc):
+                return None
+            raise
+        value = raw.get("value") if isinstance(raw, dict) else None
+        return value if isinstance(value, str) else None
+
     def list_dir(self, repo: str, path: str) -> list[str]:
         try:
             raw = self._api(f"repos/{repo}/contents/{path}")

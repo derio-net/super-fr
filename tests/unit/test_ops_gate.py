@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ghclient import UnsupportedForgeOperation
 from fr.journal.model import (
     JournalEntry,
@@ -36,12 +37,13 @@ from fr.ops.gate import (
 from fr.run.model import RunState, StepRecord, save_run_state
 from fr.triage.approval import release_marker
 
+from tests.fixture_loader import unit_fixture
 from tests.unit.requirements_support import row, write_matrix
 
 REPO = "derio-net/super-fr"
-SPEC = "docs/superpowers/specs/2026-10-22-s-design.md"
+SPEC = f"{ARTIFACT_ROOT}/specs/2026-10-22-s-design.md"
 SPEC_SLUG = "2026-10-22-s"
-PLAN = "docs/superpowers/plans/p"
+PLAN = f"{ARTIFACT_ROOT}/plans/p"
 HEAD = "a" * 40
 TIP = "c" * 40  # the default branch's tip, where a merged PR's ops workspace is cut
 OPS = """schema_version: 1
@@ -81,7 +83,7 @@ def _state() -> RunState:
 @pytest.fixture
 def ops_root(tmp_path: Path) -> Path:
     root = tmp_path / "ops"
-    (root / "docs/superpowers/specs").mkdir(parents=True)
+    (root / f"{ARTIFACT_ROOT}/specs").mkdir(parents=True)
     (root / SPEC).write_text(
         "# S\n\n## Verification\n\nstrategy: none\ngate: developer\n\n## Test Plan\n\n"
         "- [devops] walk the stage\n- [tester] click the page\n"
@@ -96,7 +98,7 @@ def ops_root(tmp_path: Path) -> Path:
 
 def _plan_folder(root: Path) -> None:
     """The plan as a real folder: `_meta.yaml` and a ticked agentic phase 1."""
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     for name in ("_meta.yaml", "01.yaml"):
         shutil.copy(fixture / name, root / PLAN / name)
     phase = root / PLAN / "01.yaml"
@@ -131,7 +133,7 @@ class FakeTree:
 
     def snapshot_head(self) -> None:
         """Freeze the tree's current journals as what the PR head carries (p4-r2)."""
-        for path in self.path.glob("docs/superpowers/journals/**/*.md"):
+        for path in self.path.glob(f"{ARTIFACT_ROOT}/journals/**/*.md"):
             self.head_files[path.relative_to(self.path).as_posix()] = path.read_text()
 
     def show(self, ref: str, path: str) -> str | None:
@@ -185,7 +187,7 @@ class FakeTree:
         if args[:1] == ["archive"] and (self.archive_code or not self.fr_archive_moves):
             return self.archive_code, ""
         if args[:1] == ["archive"]:
-            dest = self.path / "docs/superpowers/implemented/plans/p"
+            dest = self.path / f"{ARTIFACT_ROOT}/implemented/plans/p"
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(self.path / PLAN), dest)
             live = journal_path(self.path, "plan", "p")
@@ -2243,7 +2245,7 @@ def test_stage_8_reports_a_held_archive_and_still_publishes(ops_root: Path) -> N
     def held_archive(args: Sequence[str], *, terminal: bool = False) -> tuple[int, str]:
         if list(args)[:1] == ["archive"]:
             tree.calls.append(("fr", (list(args), terminal)))
-            return 0, "  held: docs/superpowers/plans/p — phase 3 [manual] is unticked\n"
+            return 0, f"  held: {ARTIFACT_ROOT}/plans/p — phase 3 [manual] is unticked\n"
         return real(args, terminal=terminal)
 
     tree.fr = held_archive  # type: ignore[method-assign]
@@ -2472,7 +2474,7 @@ def test_r20_a_held_archive_leaves_its_manual_phase_owed_on_the_ran_path(ops_roo
 
     def held_archive(args: Sequence[str], *, terminal: bool = False) -> tuple[int, str]:
         if list(args)[:1] == ["archive"]:
-            return 0, "  held: docs/superpowers/plans/p — phase 2 [manual] is unticked\n"
+            return 0, f"  held: {ARTIFACT_ROOT}/plans/p — phase 2 [manual] is unticked\n"
         return real(args, terminal=terminal)
 
     tree.fr = held_archive  # type: ignore[method-assign]
@@ -2561,7 +2563,7 @@ def test_p3_r1_a_manual_tick_the_head_carries_at_the_archived_location_is_exclud
     gate, host, tree, forge, _, said = _gate(ops_root, up=True, forge=FakeForge(state="MERGED"))
     _all_recorded(ops_root, tree)
     text = (ops_root / PLAN / "02.yaml").read_text()
-    tree.head_files["docs/superpowers/implemented/plans/p/02.yaml"] = text
+    tree.head_files[f"{ARTIFACT_ROOT}/implemented/plans/p/02.yaml"] = text
 
     run(gate)
 

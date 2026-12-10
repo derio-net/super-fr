@@ -12,6 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr_dispatch.testing import run_item
 from fr_herdr import managed, opencode, runner
 
@@ -41,7 +42,7 @@ def prepare() -> managed.Descriptor:
         "fixture",
     )
     git("checkout", "-b", "feat/scenario")
-    runs = Path("docs/superpowers/runs")
+    runs = Path(f"{ARTIFACT_ROOT}/runs")
     runs.mkdir(parents=True)
     (runs / "scenario.yaml").write_text(
         "run: scenario\nbranch: feat/scenario\ncursor: deliver\n"

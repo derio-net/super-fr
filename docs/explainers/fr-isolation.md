@@ -133,7 +133,7 @@ hook points; while a pipeline is live, a sibling guard judges the shell.)
 
 Before step 1 the hook asks whether the repo is fr-enabled at all. That answer is not only
 "has a devcontainer profile, a plans directory or an archived-plans directory". The archive
-directory (`docs/superpowers/implemented/plans/`, or the older `docs/superpowers/archived-plans/`) counts because Git keeps no empty folder: once
+directory (`docs/fr/implemented/plans/`, or the older `archived-plans/`) counts because Git keeps no empty folder: once
 the last live plan is archived, a fresh clone may have no plans directory left (`fr archive`
 now leaves a `.gitkeep` there too). A repo on the **quiet** placement keeps
 neither in its checkout, so the hook also reads the switch directly. It looks for the last
@@ -173,7 +173,7 @@ and branch that marker names. The `fr-config` worktree sits beside the `fr` work
 branch `fr-config`, and its files must all be below `.fr/`. The stealth configuration clone
 has a `stealth--…-config` name, is on the tracking branch plus `-config`, and holds only
 `<target-dir>/.fr/`. The skills ask `fr settings paths --shell` for the directories
-(`FR_SPECS_DIR`, `FR_PLANS_DIR` and the rest) rather than writing to `docs/superpowers/` in
+(`FR_SPECS_DIR`, `FR_PLANS_DIR` and the rest) rather than writing to `docs/fr/` in
 the workspace.
 
 There are three ways around the gate, all deliberate:
@@ -323,7 +323,7 @@ fr isolation down --branch feat/rate-limit               # after the PR merges
 The container is disposable; the worktree is the work. So the verbs that touch only the
 container (`restart`, `stop`, `rebuild`) never touch your uncommitted files or the run's
 cursor, and a changed profile is a rebuild, not a teardown. Even a forced `down` keeps fr's
-own records under `docs/superpowers/` (unless you pass `--no-preserve`). It preserves them
+own records under `docs/fr/` (unless you pass `--no-preserve`). It preserves them
 inside the repository's git directory, and the `up --branch` that re-creates the worktree
 puts them back.
 

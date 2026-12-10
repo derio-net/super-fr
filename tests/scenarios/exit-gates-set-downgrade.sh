@@ -6,10 +6,10 @@
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 
-SPEC=docs/superpowers/specs/2026-10-14-toy.md
+SPEC=${ART}/specs/2026-10-14-toy.md
 RUN=r1
-mkdir -p docs/superpowers/specs docs/superpowers/runs docs/acceptance
-matrix_fragment <<'YAML'
+mkdir -p ${ART}/specs ${ART}/runs docs/acceptance
+matrix_fragment <<YAML
 schema_version: 5
 org: derio-net
 repo: toy
@@ -17,7 +17,7 @@ rows:
   - id: row-live
     capability: "Cap"
     acceptance: "needs the released build"
-    origin: ["toy:docs/superpowers/specs/2026-10-14-toy.md#R1"]
+    origin: ["toy:${ART}/specs/2026-10-14-toy.md#R1"]
     status: not-implemented
 YAML
 cat > "$SPEC" <<'MD'
@@ -36,7 +36,7 @@ Prose stays put.
 MD
 
 write_cursor() {  # <spec-review state>
-  cat > docs/superpowers/runs/$RUN.yaml <<YAML
+  cat > ${ART}/runs/$RUN.yaml <<YAML
 schema_version: 10
 run: $RUN
 workflow: fr-goal@1
@@ -67,7 +67,7 @@ expect_grep '^strategy: none$' "$(cat "$SPEC")" "the strategy line was rewritten
 refuse_grep '^strategy: candidate$' "$(cat "$SPEC")" "the old strategy line is gone"
 expect_grep 'Prose stays put' "$(cat "$SPEC")" "the rest of the spec is untouched"
 diff <(printf '%s\n' "$before") "$SPEC" | grep -c '^[<>]' | grep -qx 2 || fail "more than one line changed"
-expect_grep 'exit-change-1' "$(cat docs/superpowers/journals/specs/*.md)" "the reason is journalled"
+expect_grep 'exit-change-1' "$(cat ${ART}/journals/specs/*.md)" "the reason is journalled"
 [ -z "$(git status --porcelain)" ] || fail "the change was not committed"
 
 # A row line and its gate are inserted beside their kind.

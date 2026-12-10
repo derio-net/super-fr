@@ -18,6 +18,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -55,7 +56,7 @@ def _add(root: Path, row_id: str, capability: str) -> None:
         "--acceptance",
         f"Operator can {row_id}",
         "--origin",
-        "own:docs/superpowers/specs/s.md",
+        f"own:{ARTIFACT_ROOT}/specs/s.md",
         "--status",
         "not-implemented",
         "--notes",

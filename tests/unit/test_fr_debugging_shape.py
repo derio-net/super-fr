@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import JournalEntry, append_journal_entry, journal_path, parse_journal
 from fr.record.model import RECORD_SCHEMA_VERSION
 from fr.workflow.artifacts import REPO_TRACKED_ARTIFACTS
@@ -26,7 +27,7 @@ pytestmark = pytest.mark.own_artifacts
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RUN = "r1"
 SLUG = "2026-11-25-broken-thing"
-JOURNAL_REL = f"docs/superpowers/journals/debug/{SLUG}.md"
+JOURNAL_REL = f"{ARTIFACT_ROOT}/journals/debug/{SLUG}.md"
 
 
 def _git(root: Path, *args: str) -> None:
@@ -274,7 +275,7 @@ def test_deliver_gates_pass_with_tests_docs_and_settle_only(tmp_path: Path) -> N
     # gate passed with no plan — and the PR body it rendered lists the debug journal.
     assert "cannot read the PR" in out.output
     assert "proportionality" not in out.output
-    body = (root / "docs/superpowers/runs/r1.records/pr-body.md").read_text()
+    body = (root / f"{ARTIFACT_ROOT}/runs/r1.records/pr-body.md").read_text()
     assert "d-r1" in body
 
 

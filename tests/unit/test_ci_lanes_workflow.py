@@ -22,8 +22,6 @@ LIGHT = "needs.classify.outputs.lane == 'light'"
 NOT_LANDED = "needs.classify.outputs.lane != 'landed'"
 NOT_DEFERRED = "needs.classify.outputs.lane != 'deferred'"
 DEFERRED = "needs.classify.outputs.lane == 'deferred'"
-BOOKKEEPING = "needs.classify.outputs.lane == 'bookkeeping'"
-NOT_BOOKKEEPING = "needs.classify.outputs.lane != 'bookkeeping'"
 NOT_REUSED = "needs.classify.outputs.lane != 'reused'"
 
 
@@ -128,7 +126,7 @@ def test_scoped_tests_runs_the_fr_scope_tier_in_the_light_lane() -> None:
     assert step["env"]["BASE_REF"] == "${{ github.base_ref }}"
 
 
-# R5, R17, and run-state-ci-cost R13: the code jobs skip in the bookkeeping lane too.
+# R5, R17: the code jobs skip in the landed, deferred and reused lanes.
 @pytest.mark.parametrize(
     "job",
     sorted(
@@ -139,7 +137,6 @@ def test_scoped_tests_runs_the_fr_scope_tier_in_the_light_lane() -> None:
             "defer",
             "scoped-tests",
             "validate-artifacts",
-            "artifact-tests",
             *SHARD_JOBS,
         }
     ),
@@ -149,7 +146,7 @@ def test_every_other_job_needs_classify_and_skips_in_the_landed_and_deferred_lan
 ) -> None:
     assert "classify" in _needs(job)
     both = f"{NOT_LANDED} && {NOT_DEFERRED}"
-    code = f"{both} && {NOT_BOOKKEEPING} && {NOT_REUSED}"
+    code = f"{both} && {NOT_REUSED}"
     expected = {
         "change-fragment": f"github.event_name == 'pull_request' && {code}",
         "docs-check": f"{both} && {NOT_REUSED}",
@@ -162,20 +159,11 @@ def test_validate_artifacts_runs_in_every_lane_but_deferred_and_reused() -> None
     job = JOBS["validate-artifacts"]
     assert _needs("validate-artifacts") == ["classify"]
     assert job["if"] == f"{NOT_DEFERRED} && {NOT_REUSED}"
-    strict = [s for s in job["steps"] if s.get("run") == "fr validate artifacts"]
-    assert len(strict) == 1
-    # Review p2-r1: the strict step must run on a push to main (the landed lane's guarantee,
-    # R5) and the lenient one only on a pull request or a queue push.
-    assert strict[0]["if"] == (
-        "github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/fr-queue/')"
-    )
-    lenient = [
-        s for s in job["steps"] if s.get("run") == "fr validate artifacts --allow-migratable"
-    ]
-    assert len(lenient) == 1
-    assert lenient[0]["if"] == (
-        "github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/fr-queue/')"
-    )
+    # R27 (p7-r3): one step on every event, main included, passing `--allow-migratable`
+    # explicitly: `fr validate artifacts` is strict by default everywhere, CI too.
+    steps = [s for s in job["steps"] if str(s.get("run", "")).startswith("fr validate")]
+    assert [s["run"] for s in steps] == ["fr validate artifacts --allow-migratable"]
+    assert "if" not in steps[0]
 
 
 def test_classify_runs_on_the_runners_own_python() -> None:
@@ -191,8 +179,7 @@ def test_classify_runs_on_the_runners_own_python() -> None:
 
 def test_change_fragment_keeps_its_own_condition() -> None:
     assert JOBS["change-fragment"]["if"] == (
-        f"github.event_name == 'pull_request' && {NOT_LANDED} && {NOT_DEFERRED}"
-        f" && {NOT_BOOKKEEPING} && {NOT_REUSED}"
+        f"github.event_name == 'pull_request' && {NOT_LANDED} && {NOT_DEFERRED} && {NOT_REUSED}"
     )
 
 
@@ -216,7 +203,7 @@ def test_split_check_saves_the_plan_on_main_as_before() -> None:
 # Lens review l-security-r2: the jobs this feature added hold read-only tokens and keep
 # no credential in the checkout that runs a pull request's code.
 # ci-ok's notice is a workflow command and needs no write scope (run-state-ci-cost R17).
-@pytest.mark.parametrize("job", ["classify", "scoped-tests", "artifact-tests", "ci-ok"])
+@pytest.mark.parametrize("job", ["classify", "scoped-tests", "ci-ok"])
 def test_the_lane_jobs_keep_no_credential_in_their_checkout(job: str) -> None:
     assert _checkout(job)["with"]["persist-credentials"] is False
     assert JOBS[job]["permissions"].get("contents") == "read"
@@ -269,25 +256,11 @@ def test_ci_ok_needs_defer() -> None:
 @pytest.mark.parametrize("job", sorted(set(JOBS) - {"classify", "defer", "ci-ok"}))
 def test_every_other_job_is_skipped_in_the_deferred_lane(job: str) -> None:
     cond = str(JOBS[job].get("if", ""))
-    assert NOT_DEFERRED in cond or cond in (FULL, LIGHT, BOOKKEEPING), f"{job}: {cond!r}"
+    assert NOT_DEFERRED in cond or cond in (FULL, LIGHT), f"{job}: {cond!r}"
 
 
-# ── The bookkeeping lane (spec 2026-11-29-run-state-ci-cost R11-R13, R16) ──
-
-# R13: every job that reads only the code tree, which equals the trusted run's.
-SKIPPED_IN_BOOKKEEPING = (
-    "lint",
-    "typecheck",
-    "plan",
-    "collect",
-    "test",
-    "split-check",
-    "coverage",
-    "scoped-tests",
-    "opencode-plugin-test",
-    "version-sync",
-    "change-fragment",
-)
+# ── Five lanes: the bookkeeping lane and `artifact-tests` are gone (spec
+# 2026-12-09-quiet-cutover R26) ──
 
 
 def _runs_in(job: str, lane: str, event: str = "pull_request") -> bool:
@@ -305,19 +278,16 @@ def _runs_in(job: str, lane: str, event: str = "pull_request") -> bool:
     return bool(eval(expr, {"__builtins__": {}}))  # noqa: S307 - our own workflow file
 
 
-def test_artifact_tests_runs_the_reads_records_tests_in_the_bookkeeping_lane() -> None:
-    job = JOBS["artifact-tests"]
-    assert _needs("artifact-tests") == ["classify"]
-    assert job["if"] == BOOKKEEPING
-    # R13, R22 (amendment 2026-11-30): ten minutes, and a per-test limit inside them.
-    assert job["timeout-minutes"] == 10
-    assert job["permissions"] == {"contents": "read"}
-    assert _checkout("artifact-tests")["with"]["persist-credentials"] is False
-    runs = [s["run"] for s in job["steps"] if "run" in s and "pytest" in s["run"]]
-    assert runs == [
-        'uv run pytest -o addopts="--strict-markers" -m reads_records --no-cov -n 4 --timeout=120'
-        " --fr-ended"
-    ]
+def test_ci_yml_has_no_artifact_tests_job_and_no_bookkeeping_lane() -> None:
+    assert "artifact-tests" not in JOBS
+    assert "artifact-tests" not in _needs("ci-ok")
+    assert "bookkeeping" not in CI.read_text("utf-8")
+    assert "reads_records" not in CI.read_text("utf-8")
+
+
+def test_pyproject_has_no_reads_records_marker() -> None:
+    pyproject = (CI.parents[2] / "pyproject.toml").read_text("utf-8")
+    assert "reads_records" not in pyproject
 
 
 def test_every_ci_test_run_tests_the_side_of_s1s_gate_the_release_ships() -> None:
@@ -338,15 +308,14 @@ def test_every_ci_test_run_tests_the_side_of_s1s_gate_the_release_ships() -> Non
     assert missing == []
 
 
-# R22: only artifact-tests passes a per-test limit; no other job, so no other session.
-def test_no_other_job_passes_a_per_test_timeout() -> None:
-    passing = {
+# R22 ended with the job that passed it: no job passes a per-test limit.
+def test_no_job_passes_a_per_test_timeout() -> None:
+    assert not [
         job
         for job, spec in JOBS.items()
         for step in spec.get("steps", [])
         if "--timeout" in str(step.get("run", ""))
-    }
-    assert passing == {"artifact-tests"}
+    ]
 
 
 # R23: the reused lane runs nothing but the classifier and ci-ok.
@@ -357,32 +326,12 @@ def test_every_job_but_classify_and_ci_ok_skips_in_the_reused_lane(event: str) -
     assert JOBS["ci-ok"]["if"] == "always()"
 
 
-@pytest.mark.parametrize("job", SKIPPED_IN_BOOKKEEPING)
-def test_the_code_jobs_skip_in_the_bookkeeping_lane(job: str) -> None:
-    assert not _runs_in(job, "bookkeeping")
-    assert NOT_BOOKKEEPING in JOBS[job]["if"] or JOBS[job]["if"] in (FULL, LIGHT)
-
-
-@pytest.mark.parametrize(
-    "job", ["validate-artifacts", "docs-check", "site-build", "artifact-tests"]
-)
-def test_the_artifact_jobs_run_in_the_bookkeeping_lane(job: str) -> None:
-    assert _runs_in(job, "bookkeeping")
-
-
-@pytest.mark.parametrize("lane", ["full", "light", "landed", "deferred"])
-def test_artifact_tests_runs_in_no_other_lane(lane: str) -> None:
-    for event in ("pull_request", "push", "merge_group"):
-        assert not _runs_in("artifact-tests", lane, event)
-
-
-# The other lanes keep their jobs: adding `bookkeeping` to a condition must not skip a
-# job in a lane that ran it before.
+# The other lanes keep their jobs.
 @pytest.mark.parametrize(
     ("lane", "jobs"),
     [
-        ("full", set(JOBS) - {"defer", "scoped-tests", "artifact-tests", "ci-ok"}),
-        ("light", set(JOBS) - {"defer", "artifact-tests", "ci-ok", *SHARD_JOBS}),
+        ("full", set(JOBS) - {"defer", "scoped-tests", "ci-ok"}),
+        ("light", set(JOBS) - {"defer", "ci-ok", *SHARD_JOBS}),
         ("landed", {"classify", "validate-artifacts"}),
         ("deferred", {"classify", "defer"}),
     ],
@@ -390,10 +339,6 @@ def test_artifact_tests_runs_in_no_other_lane(lane: str) -> None:
 def test_each_other_lane_runs_the_jobs_it_ran_before(lane: str, jobs: set[str]) -> None:
     ran = {job for job in set(JOBS) - {"ci-ok"} if _runs_in(job, lane)}
     assert ran == jobs
-
-
-def test_ci_ok_needs_artifact_tests() -> None:
-    assert "artifact-tests" in _needs("ci-ok")
 
 
 # R12: ci-ok records `<lane> <tree>` on its own check run before the verdict.
@@ -428,7 +373,7 @@ def test_classify_passes_the_head_ref_and_the_merge_sha_on_a_pull_request() -> N
         'ci_lane.py classify --base "$BASE_REF" --pr "$PR" --repo "$REPO"'
         ' --head-ref "$HEAD_REF" --merge-sha "$GITHUB_SHA" --head-sha "$HEAD_SHA"'
     ) in pr_branch
-    # R16: only the pull_request branch reaches the deferred and bookkeeping code.
+    # R16: only the pull_request branch reaches the deferred and reused code.
     assert run.count("classify") == 1 and run.count("--head-ref") == 1
 
 

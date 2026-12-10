@@ -1,1 +1,1 @@
-[31mdeliver: cannot derive proportionality evidence — plan docs/superpowers/plans/p does not parse: phase [1] has no tasks[0m
+[31mdeliver: cannot derive proportionality evidence — plan {{ARTIFACT_ROOT}}/plans/p does not parse: phase [1] has no tasks[0m

@@ -7,7 +7,10 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.version_floor import CEILING_VERSION
+
+from tests.fixture_loader import unit_fixture
 
 
 def _make_repo(tmp_path: Path) -> Path:
@@ -18,15 +21,15 @@ def _make_repo(tmp_path: Path) -> Path:
         check=True,
     )
     subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "Test"], check=True)
-    (tmp_path / "docs" / "superpowers" / "specs").mkdir(parents=True)
-    (tmp_path / "docs" / "superpowers" / "plans").mkdir()
-    (tmp_path / "docs" / "superpowers" / "archived-plans").mkdir()
+    (tmp_path / ARTIFACT_ROOT / "specs").mkdir(parents=True)
+    (tmp_path / ARTIFACT_ROOT / "plans").mkdir()
+    (tmp_path / ARTIFACT_ROOT / "archived-plans").mkdir()
     return tmp_path
 
 
 def _make_spec(repo: Path, slug: str = "test-spec") -> Path:
     """Create a spec file with an empty Implementation Plans table."""
-    spec_path = repo / "docs" / "superpowers" / "specs" / f"2026-05-10-{slug}.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / f"2026-05-10-{slug}.md"
     spec_path.write_text(
         "# Test spec\n\n"
         "## Implementation Plans\n\n"
@@ -63,8 +66,8 @@ def test_create_scaffolds_folder_and_appends_spec_row(tmp_path):
         prose="# Test create\n",
     )
     assert plan.meta.plan == "2026-05-10-fixture-create"
-    assert (repo / "docs" / "superpowers" / "plans" / plan.meta.plan / "_meta.yaml").exists()
-    assert (repo / "docs" / "superpowers" / "plans" / plan.meta.plan / "01.yaml").exists()
+    assert (repo / ARTIFACT_ROOT / "plans" / plan.meta.plan / "_meta.yaml").exists()
+    assert (repo / ARTIFACT_ROOT / "plans" / plan.meta.plan / "01.yaml").exists()
     # Spec table now has the row
     assert plan.meta.plan in spec_path.read_text()
 
@@ -102,7 +105,7 @@ def test_create_appends_row_even_when_spec_body_backticks_the_slug(tmp_path):
 
     repo = _make_repo(tmp_path)
     slug = "2026-05-10-backtick-slug"
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-design.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-design.md"
     # The slug appears backticked in the body, BEFORE the (empty) table.
     spec_path.write_text(
         f"# Design\n\n**Slug:** `{slug}`\n\n"
@@ -136,7 +139,7 @@ def test_append_spec_row_idempotent_within_table(tmp_path):
     from fr.spec_table import append_spec_row
 
     repo = _make_repo(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "s.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "s.md"
     spec_path.write_text(
         "# S\n\nMentions `plan-x` in prose.\n\n"
         "## Implementation Plans\n\n"
@@ -171,7 +174,7 @@ def test_create_appends_missing_section_with_header_and_row(tmp_path, body):
     from fr.spec_table import _CANONICAL_HEADER_LINE, _CANONICAL_HEADER_SEPARATOR
 
     repo = _make_repo(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-no-section.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-no-section.md"
     spec_path.write_text(body)
     create(**_create_args(repo, spec_path, "2026-05-10-add-section"))
     assert spec_path.read_text() == (
@@ -195,7 +198,7 @@ def test_create_rerun_adds_missing_section_once(tmp_path):
     from fr.plan_ops import create
 
     repo = _make_repo(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-no-section.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-no-section.md"
     spec_path.write_text("# Test spec\n\nSome prose.\n")
     args = _create_args(repo, spec_path, "2026-05-10-rerun")
     create(**args)
@@ -217,7 +220,7 @@ def test_create_rejects_spec_with_mislabeled_table_header(tmp_path):
     from fr.plan_ops import PhaseSpec, PlanEditError, create
 
     repo = _make_repo(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-bad-header.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-bad-header.md"
     spec_path.write_text(
         "# Test spec\n\n"
         "## Implementation Plans\n\n"
@@ -238,7 +241,7 @@ def test_create_rejects_spec_with_mislabeled_table_header(tmp_path):
         )
     # Preflight failure — no folder created, and the spec's bad header
     # untouched (no row silently written under the wrong labels).
-    assert not (repo / "docs" / "superpowers" / "plans" / slug).exists()
+    assert not (repo / ARTIFACT_ROOT / "plans" / slug).exists()
     assert slug not in spec_path.read_text()
 
 
@@ -253,7 +256,7 @@ def test_create_no_table_error_names_the_header_and_creates_nothing(tmp_path):
     from fr.plan_ops import PhaseSpec, PlanEditError, create
 
     repo = _make_repo(tmp_path)
-    spec_path = repo / "docs" / "superpowers" / "specs" / "2026-05-10-no-table.md"
+    spec_path = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-no-table.md"
     spec_path.write_text("# Test spec\n\n## Implementation Plans\n\nJust prose.\n")
     spec_before = spec_path.read_bytes()
     slug = "2026-05-10-no-table-plan"
@@ -268,7 +271,7 @@ def test_create_no_table_error_names_the_header_and_creates_nothing(tmp_path):
             prose="# x\n",
         )
     assert _HEADER in str(exc.value)
-    assert not (repo / "docs" / "superpowers" / "plans" / slug).exists()
+    assert not (repo / ARTIFACT_ROOT / "plans" / slug).exists()
     assert spec_path.read_bytes() == spec_before  # #662: the spec is untouched
 
 
@@ -298,7 +301,7 @@ def test_rework_on_sectionless_spec_names_the_header(tmp_path):
     from fr.plan_ops import PlanEditError, rework_create
 
     repo = _make_repo(tmp_path)
-    spec = repo / "docs" / "superpowers" / "specs" / "2026-05-10-bare.md"
+    spec = repo / ARTIFACT_ROOT / "specs" / "2026-05-10-bare.md"
     spec.write_text("# S\n\nprose\n")
     parent = _make_archived_parent_plan(repo, "2026-05-08-parent", spec)
     with pytest.raises(PlanEditError) as exc:
@@ -347,7 +350,7 @@ def test_create_rerun_after_spec_is_written_appends_row_and_canonicalizes(tmp_pa
     from fr.plan_ops import PhaseSpec, create
 
     repo = _make_repo(tmp_path)
-    spec_rel = "docs/superpowers/specs/2026-05-10-later-spec.md"
+    spec_rel = f"{ARTIFACT_ROOT}/specs/2026-05-10-later-spec.md"
     args = dict(
         repo_root=repo,
         slug="2026-05-10-later",
@@ -358,7 +361,7 @@ def test_create_rerun_after_spec_is_written_appends_row_and_canonicalizes(tmp_pa
         prose="# x\n",
     )
     create(**args)
-    meta_p = repo / "docs" / "superpowers" / "plans" / "2026-05-10-later" / "_meta.yaml"
+    meta_p = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-later" / "_meta.yaml"
     assert yaml.safe_load(meta_p.read_text())["spec"] == spec_rel
 
     spec_path = _make_spec(repo, slug="later-spec")
@@ -378,14 +381,14 @@ def test_create_rerun_canonicalization_keeps_created_and_stages_meta(tmp_path):
     args = dict(
         repo_root=repo,
         slug="2026-05-10-dated",
-        spec="docs/superpowers/specs/2026-05-10-dated-spec.md",
+        spec=f"{ARTIFACT_ROOT}/specs/2026-05-10-dated-spec.md",
         target_repo="derio-net/test",
         fr_version=f">=1.0.0,<{CEILING_VERSION}",
         phases=[PhaseSpec(number=1, title="t", tasks=())],
         prose="# x\n",
     )
     create(**args)
-    meta_p = repo / "docs" / "superpowers" / "plans" / "2026-05-10-dated" / "_meta.yaml"
+    meta_p = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-dated" / "_meta.yaml"
     meta_p.write_text(
         "".join(
             "created: '2020-01-01'\n" if ln.startswith("created:") else ln
@@ -407,7 +410,7 @@ def test_create_rerun_canonicalization_keeps_created_and_stages_meta(tmp_path):
         capture_output=True,
         text=True,
     ).stdout
-    assert "docs/superpowers/plans/2026-05-10-dated/_meta.yaml" in staged
+    assert f"{ARTIFACT_ROOT}/plans/2026-05-10-dated/_meta.yaml" in staged
 
 
 @pytest.mark.parametrize("corrupt", ["spec: 2026\n", "spec: [unclosed\n"])
@@ -428,7 +431,7 @@ def test_create_rerun_over_a_corrupted_spec_line_is_a_collision(tmp_path, corrup
         prose="# x\n",
     )
     create(**args)
-    meta_p = repo / "docs" / "superpowers" / "plans" / "2026-05-10-corrupt" / "_meta.yaml"
+    meta_p = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-corrupt" / "_meta.yaml"
     meta_p.write_text(
         "".join(
             corrupt if ln.startswith("spec:") else ln
@@ -480,7 +483,7 @@ def test_create_rejects_existing_folder_with_stale_extra_phase(tmp_path):
         **base,
         phases=[PhaseSpec(number=1, title="a", tasks=()), PhaseSpec(number=2, title="b", tasks=())],
     )
-    folder = repo / "docs" / "superpowers" / "plans" / "2026-05-10-stale"
+    folder = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-stale"
     assert (folder / "02.yaml").exists()
     # Re-run for phase 1 only — 02.yaml would become a stale orphan.
     with pytest.raises(PlanEditError, match="already exists"):
@@ -496,7 +499,7 @@ def test_tick_marks_step_and_records_timestamp(tmp_path):
 
     from tests.plan_state import tick
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
@@ -519,7 +522,7 @@ def test_tick_idempotent(tmp_path, monkeypatch):
     counter = itertools.count(1)
     monkeypatch.setattr(fr.plan_ops, "_now_iso", lambda: f"2026-01-01T00:00:0{next(counter)}+00:00")
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
@@ -534,7 +537,7 @@ def test_tick_idempotent(tmp_path, monkeypatch):
 def test_tick_skipped_requires_note(tmp_path):
     from tests.plan_state import tick
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
@@ -558,7 +561,7 @@ def test_complete_phase_agentic_refuses_unticked(tmp_path):
 
     from tests.plan_state import complete_phase
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
@@ -573,7 +576,7 @@ def test_complete_phase_agentic_succeeds_after_ticking(tmp_path):
 
     from tests.plan_state import complete_phase, tick
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
@@ -589,7 +592,7 @@ def test_complete_phase_manual_requires_note(tmp_path):
 
     from tests.plan_state import complete_phase
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    fixture = unit_fixture("v2_plan_multi_phase")
     dest = tmp_path / "v2_plan_multi_phase"
     shutil.copytree(fixture, dest)
 
@@ -605,7 +608,7 @@ def test_complete_phase_manual_succeeds_with_note(tmp_path):
 
     from tests.plan_state import complete_phase
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    fixture = unit_fixture("v2_plan_multi_phase")
     dest = tmp_path / "v2_plan_multi_phase"
     shutil.copytree(fixture, dest)
 
@@ -623,8 +626,8 @@ def test_complete_phase_manual_succeeds_with_note(tmp_path):
 
 def _make_archived_parent_plan(repo: Path, slug: str, spec_path: Path) -> Path:
     """Copy minimal fixture into archived-plans/ as a 'completed parent'."""
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-    dest = repo / "docs" / "superpowers" / "archived-plans" / slug
+    fixture = unit_fixture("v2_plan_minimal")
+    dest = repo / ARTIFACT_ROOT / "archived-plans" / slug
     shutil.copytree(fixture, dest)
     # Update _meta to reference the new spec
     import yaml as _yaml
@@ -659,8 +662,8 @@ def test_rework_create_collision_check_across_directories(tmp_path):
     parent = _make_archived_parent_plan(repo, "2026-05-08-parent", spec)
 
     # Create a fake `-rework-1` in BOTH plans/ and archived-plans/ to trigger collision
-    (repo / "docs" / "superpowers" / "plans" / "2026-05-08-parent-rework-1").mkdir()
-    (repo / "docs" / "superpowers" / "archived-plans" / "2026-05-08-parent-rework-1").mkdir()
+    (repo / ARTIFACT_ROOT / "plans" / "2026-05-08-parent-rework-1").mkdir()
+    (repo / ARTIFACT_ROOT / "archived-plans" / "2026-05-08-parent-rework-1").mkdir()
 
     with pytest.raises(PlanEditError, match="ambiguous rework state"):
         rework_create(parent)
@@ -692,7 +695,7 @@ def test_rework_add_origin_appends_with_auto_id(tmp_path):
 def test_rework_add_origin_rejects_non_rework_plan(tmp_path):
     from fr.plan_ops import PlanEditError, rework_add_origin
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
@@ -713,8 +716,8 @@ def test_rework_list_filters_by_parent_plan(tmp_path):
     rework_create(parent)
 
     # Also place a non-rework plan in plans/ (the multi_phase fixture)
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
-    shutil.copytree(fixture, repo / "docs" / "superpowers" / "plans" / "non-rework")
+    fixture = unit_fixture("v2_plan_multi_phase")
+    shutil.copytree(fixture, repo / ARTIFACT_ROOT / "plans" / "non-rework")
 
     records = rework_list(repo)
     assert len(records) == 1
@@ -741,7 +744,7 @@ def test_yaml_dump_coerces_step_text_to_literal_block(tmp_path):
 
     from tests.plan_state import tick
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
     phase = dest / "01.yaml"
@@ -760,7 +763,7 @@ def test_self_review_minimal_plan_has_no_issues(tmp_path):
     from fr import parse
     from fr.plan_ops import self_review
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    fixture = unit_fixture("v2_plan_minimal")
     dest = tmp_path / "v2_plan_minimal"
     shutil.copytree(fixture, dest)
 
@@ -771,7 +774,7 @@ def test_self_review_detects_manual_complete_without_note(tmp_path):
     from fr import parse
     from fr.plan_ops import self_review
 
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+    fixture = unit_fixture("v2_plan_multi_phase")
     dest = tmp_path / "v2_plan_multi_phase"
     shutil.copytree(fixture, dest)
 
@@ -837,7 +840,7 @@ def _purity_plan(tmp_path, *, phase1_tag="agentic", step_text="Run the test suit
         ],
         prose="# x\n",
     )
-    return repo / "docs" / "superpowers" / "plans" / "2026-06-04-purity"
+    return repo / ARTIFACT_ROOT / "plans" / "2026-06-04-purity"
 
 
 def _purity_issues(plan_dir):
@@ -1236,7 +1239,7 @@ def test_plan_self_review_cli_exits_1_and_names_both_escapes(tmp_path, monkeypat
     repo = plan_dir.parents[3]
     # `_make_repo` scaffolds the pre-migration `archived-plans/`, which the
     # CLI's layout guard hard-stops on before any command runs.
-    (repo / "docs" / "superpowers" / "archived-plans").rmdir()
+    (repo / ARTIFACT_ROOT / "archived-plans").rmdir()
     monkeypatch.chdir(repo)
 
     result = CliRunner().invoke(app, ["plan", "self-review", str(plan_dir)])
@@ -1291,7 +1294,7 @@ def test_create_rejects_phase_zero_before_writing(tmp_path):
             ],
             prose="# x\n",
         )
-    folder = repo / "docs" / "superpowers" / "plans" / "2026-06-04-zero-phase"
+    folder = repo / ARTIFACT_ROOT / "plans" / "2026-06-04-zero-phase"
     assert not folder.exists(), "phase-0 rejection must not strand a half-built folder"
 
 
@@ -1359,14 +1362,14 @@ def test_self_review_warns_on_unresolvable_same_repo_spec(tmp_path):
         phases=[PhaseSpec(number=1, title="t", tasks=())],
         prose="# x\n",
     )
-    meta = repo / "docs" / "superpowers" / "plans" / "2026-05-10-specwarn" / "_meta.yaml"
+    meta = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-specwarn" / "_meta.yaml"
     meta.write_text(
         meta.read_text().replace(
             f"spec: {spec_path.name}",
-            "spec: willikins/docs/superpowers/specs/nope.md",
+            f"spec: willikins/{ARTIFACT_ROOT}/specs/nope.md",
         )
     )
-    plan = parse(repo / "docs" / "superpowers" / "plans" / "2026-05-10-specwarn")
+    plan = parse(repo / ARTIFACT_ROOT / "plans" / "2026-05-10-specwarn")
     issues = self_review(plan)
     assert any(i.severity == "warn" and "cross-repo" in i.message.lower() for i in issues), [
         str(i) for i in issues
@@ -1389,14 +1392,14 @@ def test_self_review_no_spec_warning_for_valid_cross_repo_form(tmp_path):
         phases=[PhaseSpec(number=1, title="t", tasks=())],
         prose="# x\n",
     )
-    meta = repo / "docs" / "superpowers" / "plans" / "2026-05-10-xrepo" / "_meta.yaml"
+    meta = repo / ARTIFACT_ROOT / "plans" / "2026-05-10-xrepo" / "_meta.yaml"
     meta.write_text(
         meta.read_text().replace(
             f"spec: {spec_path.relative_to(repo)}",
-            "spec: derio-net/frank:docs/superpowers/specs/x-design.md",
+            f"spec: derio-net/frank:{ARTIFACT_ROOT}/specs/x-design.md",
         )
     )
-    plan = parse(repo / "docs" / "superpowers" / "plans" / "2026-05-10-xrepo")
+    plan = parse(repo / ARTIFACT_ROOT / "plans" / "2026-05-10-xrepo")
     issues = self_review(plan)
     assert not any("cross-repo" in i.message.lower() for i in issues), [str(i) for i in issues]
 
@@ -1404,8 +1407,8 @@ def test_self_review_no_spec_warning_for_valid_cross_repo_form(tmp_path):
 def test_is_cross_repo_spec_helper():
     from fr._urls import is_cross_repo_spec
 
-    assert is_cross_repo_spec("derio-net/frank:docs/superpowers/specs/x.md") is True
-    assert is_cross_repo_spec("docs/superpowers/specs/x.md") is False
+    assert is_cross_repo_spec(f"derio-net/frank:{ARTIFACT_ROOT}/specs/x.md") is True
+    assert is_cross_repo_spec(f"{ARTIFACT_ROOT}/specs/x.md") is False
     assert is_cross_repo_spec("willikins/docs/specs/x.md") is False  # no colon
 
 
@@ -1415,8 +1418,8 @@ def test_is_cross_repo_spec_helper():
 
 def _make_implemented_parent_plan(repo: Path, slug: str, spec_path: Path) -> Path:
     """Copy minimal fixture into implemented/plans/ as a 'completed parent'."""
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-    dest = repo / "docs" / "superpowers" / "implemented" / "plans" / slug
+    fixture = unit_fixture("v2_plan_minimal")
+    dest = repo / ARTIFACT_ROOT / "implemented" / "plans" / slug
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(fixture, dest)
     import yaml as _yaml
@@ -1448,7 +1451,7 @@ def test_rework_number_scans_implemented_plans(tmp_path):
     repo = _make_repo(tmp_path)
     spec = _make_spec(repo)
     parent = _make_implemented_parent_plan(repo, "2026-05-08-parent", spec)
-    (repo / "docs" / "superpowers" / "implemented" / "plans" / "2026-05-08-parent-rework-1").mkdir(
+    (repo / ARTIFACT_ROOT / "implemented" / "plans" / "2026-05-08-parent-rework-1").mkdir(
         parents=True
     )
 
@@ -1464,8 +1467,8 @@ def test_clear_tracking_issue_nulls_field_and_returns_true(tmp_path):
     from fr.plan_ops import clear_tracking_issue, set_tracking_issue
 
     repo = _make_repo(tmp_path)
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-05-09-fixture-minimal"
+    fixture = unit_fixture("v2_plan_minimal")
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-05-09-fixture-minimal"
     shutil.copytree(fixture, plan_dir)
 
     url = "https://github.com/derio-net/test/issues/7"
@@ -1482,8 +1485,8 @@ def test_clear_tracking_issue_noop_when_already_null(tmp_path):
     from fr.plan_ops import clear_tracking_issue
 
     repo = _make_repo(tmp_path)
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-05-09-fixture-minimal"
+    fixture = unit_fixture("v2_plan_minimal")
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-05-09-fixture-minimal"
     shutil.copytree(fixture, plan_dir)
 
     before = (plan_dir / "01.yaml").read_text()
@@ -1510,7 +1513,7 @@ def test_create_writes_bare_slug_file_cell(tmp_path):
     )
     table = spec_path.read_text()
     assert "| `2026-06-06-slugcell` |" in table or "| 2026-06-06-slugcell |" in table
-    assert "docs/superpowers/plans/2026-06-06-slugcell" not in table
+    assert f"{ARTIFACT_ROOT}/plans/2026-06-06-slugcell" not in table
 
 
 def test_rework_create_from_archived_spec_appends_row(tmp_path):
@@ -1522,7 +1525,7 @@ def test_rework_create_from_archived_spec_appends_row(tmp_path):
     repo = _make_repo(tmp_path)
     spec = _make_spec(repo)
     parent = _make_archived_parent_plan(repo, "2026-06-06-parent", spec)
-    moved = repo / "docs" / "superpowers" / "implemented" / "specs" / spec.name
+    moved = repo / ARTIFACT_ROOT / "implemented" / "specs" / spec.name
     moved.parent.mkdir(parents=True, exist_ok=True)
     spec.rename(moved)
 
@@ -1546,7 +1549,7 @@ def test_rework_create_writes_canonical_refs(tmp_path):
     # spec-table File cell: bare rework slug
     table = spec.read_text()
     assert "2026-06-06-canon-rework-1" in table
-    assert "docs/superpowers/plans/2026-06-06-canon-rework-1" not in table
+    assert f"{ARTIFACT_ROOT}/plans/2026-06-06-canon-rework-1" not in table
 
 
 def test_self_review_resolves_slug_form_spec(tmp_path):
@@ -1559,12 +1562,12 @@ def test_self_review_resolves_slug_form_spec(tmp_path):
 
     repo = _make_repo(tmp_path)
     spec = _make_spec(repo)
-    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-06-06-slugspec"
-    fixture = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-06-06-slugspec"
+    fixture = unit_fixture("v2_plan_minimal")
     shutil.copytree(fixture, plan_dir)
     meta = (plan_dir / "_meta.yaml").read_text()
     meta = meta.replace(
-        "spec: docs/superpowers/specs/fixture-spec-design.md",
+        f"spec: {ARTIFACT_ROOT}/specs/fixture-spec-design.md",
         f"spec: {spec.name}",
     )
     (plan_dir / "_meta.yaml").write_text(meta)
@@ -1625,7 +1628,7 @@ def _skeleton_plan(tmp_path, *, skeleton_on=()):
         ],
         prose="# x\n",
     )
-    return repo / "docs" / "superpowers" / "plans" / slug
+    return repo / ARTIFACT_ROOT / "plans" / slug
 
 
 def _skeleton_issues(plan_dir):
@@ -1687,7 +1690,7 @@ def test_self_review_errors_when_first_phase_is_manual_only(tmp_path):
         ],
         prose="# x\n",
     )
-    plan_dir = repo / "docs" / "superpowers" / "plans" / "2026-09-09-manual-only"
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / "2026-09-09-manual-only"
 
     assert _skeleton_issues(plan_dir) == []
 
@@ -1785,7 +1788,7 @@ def _sole_skeleton_plan(tmp_path, *, with_manual=False, marked=True):
         phases=phases,
         prose="# x\n",
     )
-    return repo / "docs" / "superpowers" / "plans" / slug
+    return repo / ARTIFACT_ROOT / "plans" / slug
 
 
 @pytest.mark.parametrize("with_manual", [False, True])
@@ -1852,7 +1855,7 @@ def _refactor_plan(tmp_path, *, step_texts=(), tag="agentic", ticked=False):
     spec_path = _make_spec(repo)
     slug = "2026-09-09-refactor"
     texts = step_texts or ("RED: add the test", "GREEN: implement it")
-    plan_dir = repo / "docs" / "superpowers" / "plans" / slug
+    plan_dir = repo / ARTIFACT_ROOT / "plans" / slug
     create(
         repo_root=repo,
         slug=slug,

@@ -40,12 +40,12 @@ run_fr out plan create --slug p --target-repo derio-net/fixture
 require_exit 0 "$out"
 feature="$frwt/features/feat__x"
 [ -f "$feature/OWNER" ] || fail "the feature root records no owner"
-cat > "$feature/docs/superpowers/plans/p/ops.yaml" <<'YAML'
+cat > "$feature/${ART}/plans/p/ops.yaml" <<'YAML'
 schema_version: 1
 ops:
   - {id: post, summary: after merge, phase: post-merge, check: 'true', apply: 'true'}
 YAML
-"$py" - "$feature" <<'PY' || fail "could not write the run cursor"
+"$py" - "$feature" <<PY || fail "could not write the run cursor"
 import sys
 from pathlib import Path
 from fr.run.model import RUNS_REL, RunState, StepRecord, dump_run_state
@@ -55,12 +55,12 @@ cursor.write_text(dump_run_state(RunState(
     run="run-1", workflow="fr-goal@1", branch="feat/x",
     started="2026-12-01T00:00:00+00:00", cursor="deliver",
     steps={
-        "plan": StepRecord(state="done", emitted={"plan": "docs/superpowers/plans/p"}),
+        "plan": StepRecord(state="done", emitted={"plan": "${ART}/plans/p"}),
         "deliver": StepRecord(state="done", emitted={"pr": "https://github.com/derio-net/fixture/pull/5"}),
     })))
 PY
 cd "$base" || fail "cd $base"
-[ ! -e "$base/docs/superpowers/runs" ] || fail "the base clone holds a run"
+[ ! -e "$base/${ART}/runs" ] || fail "the base clone holds a run"
 
 cat > "$work/drive.py" <<'PY'
 import sys

@@ -27,6 +27,7 @@ from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -439,4 +440,158 @@ def test_every_test_module_that_resolves_the_root_is_marked() -> None:
         f"{len(flagged)} test module(s) resolve this checkout's root without the "
         "`own_artifacts` mark; add `pytestmark = pytest.mark.own_artifacts` "
         "(merged into an existing pytestmark):\n" + "\n".join(flagged)
+    )
+
+
+# --- R26: a test that reads the artifacts fails when it cannot reach them -------------
+
+ARTIFACT_TREE_TOKENS = (
+    "ARTIFACT_ROOT",
+    ARTIFACT_ROOT,
+    "docs/superpowers",
+    "acceptance",
+    "own_artifact",
+)
+PRESENCE_CALLS = frozenset({"exists", "is_dir", "is_file", "glob", "rglob", "iterdir", "listdir"})
+
+
+def _names_artifact_tree(text: str) -> bool:
+    return any(token in text for token in ARTIFACT_TREE_TOKENS)
+
+
+def _presence_test(cond: ast.expr, defs: Mapping[str, str]) -> bool:
+    """Whether *cond* tests whether a path below an artifact tree is there: it calls a
+    presence check, and its text (or the definition of a module-level name it uses)
+    names an artifact tree."""
+    calls = any(
+        isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Attribute)
+        and n.func.attr in PRESENCE_CALLS
+        for n in ast.walk(cond)
+    )
+    if not calls:
+        return False
+    text = (
+        ast.unparse(cond)
+        + " "
+        + " ".join(defs.get(n.id, "") for n in ast.walk(cond) if isinstance(n, ast.Name))
+    )
+    return _names_artifact_tree(text)
+
+
+def _is_skip(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "skip"
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "pytest"
+    )
+
+
+def empty_tree_passes(sources: Mapping[str, str]) -> list[str]:
+    """`path:line` of each skip or early return, in an `own_artifacts` module, whose
+    condition is the absence of a path below an artifact tree: a `pytest.skip` or
+    `skipif`, or an `if <presence check>: return`/`skip`. A skip for a missing tool, tag,
+    renderer checkout, consumed fragment or default ref names no artifact tree and stays."""
+    found: list[str] = []
+    for path, src in sorted(sources.items()):
+        tree = ast.parse(src, filename=path)
+        if not _is_marked(tree):
+            continue
+        defs = {
+            t.id: ast.unparse(stmt.value)
+            for stmt in tree.body
+            if isinstance(stmt, ast.Assign) and stmt.value is not None
+            for t in stmt.targets
+            if isinstance(t, ast.Name)
+        }
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "skipif"
+                and node.args
+                and _presence_test(node.args[0], defs)
+            ):
+                found.append(f"{path}:{node.lineno}")
+            elif isinstance(node, ast.If) and _presence_test(node.test, defs):
+                body = node.body
+                if any(
+                    isinstance(s, ast.Return) or any(_is_skip(n) for n in ast.walk(s)) for s in body
+                ):
+                    found.append(f"{path}:{node.lineno}")
+    return found
+
+
+def test_a_skip_on_the_absence_of_an_artifact_path_is_flagged() -> None:
+    src = (
+        MARKED
+        + "from pathlib import Path\n\nPLANS = Path('x') / 'docs/"
+        + "fr/plans'\n\n"
+        + "def test_x():\n    if not PLANS.is_dir():\n        pytest.skip('none')\n"
+    )
+    (hit,) = empty_tree_passes({"tests/unit/test_a.py": src})
+    assert hit.startswith("tests/unit/test_a.py:")
+
+
+def test_an_early_return_on_an_empty_acceptance_tree_is_flagged() -> None:
+    src = (
+        MARKED
+        + "from pathlib import Path\n\ndef test_x():\n"
+        + "    if not Path('docs/acceptance').exists():\n        return\n"
+    )
+    (hit,) = empty_tree_passes({"tests/unit/test_a.py": src})
+    assert hit.startswith("tests/unit/test_a.py:")
+
+
+def test_a_skipif_on_an_artifact_path_is_flagged() -> None:
+    src = (
+        MARKED
+        + "from pathlib import Path\n\nP = Path('docs/"
+        + "fr/specs')\n\n"
+        + "@pytest.mark.skipif(not P.exists(), reason='x')\ndef test_x():\n    pass\n"
+    )
+    (hit,) = empty_tree_passes({"tests/unit/test_a.py": src})
+    assert hit.startswith("tests/unit/test_a.py:")
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "    if shutil.which('jq') is None:\n        pytest.skip('no jq')\n",
+        "    if not TAGS:\n        pytest.skip('no tags')\n",
+        "    if not Path(os.environ['BLOG_CRAFT_DIR']).is_dir():\n        pytest.skip('x')\n",
+        "    if not FRAGMENT.exists():\n        pytest.skip('consumed')\n",
+    ],
+)
+def test_a_skip_for_a_tool_tag_renderer_or_consumed_fragment_stays(body: str) -> None:
+    src = (
+        MARKED
+        + "import os, shutil\nfrom pathlib import Path\n\nTAGS = []\n"
+        + "FRAGMENT = Path('.changes/x.yaml')\n\ndef test_x():\n"
+        + body
+    )
+    assert empty_tree_passes({"tests/unit/test_a.py": src}) == []
+
+
+def test_an_unmarked_module_is_outside_the_check() -> None:
+    src = (
+        UNMARKED
+        + "from pathlib import Path\n\ndef test_x():\n"
+        + "    if not Path('docs/acceptance').exists():\n        return\n"
+    )
+    assert empty_tree_passes({"tests/unit/test_a.py": src}) == []
+
+
+def test_no_own_artifacts_module_passes_over_an_empty_artifact_tree() -> None:
+    sources = {
+        p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8")
+        for p in sorted((ROOT / "tests").rglob("test_*.py"))
+        if "__pycache__" not in p.parts
+    }
+    found = empty_tree_passes(sources)
+    assert found == [], (
+        "a test that reads this repo's artifacts must fail, not pass, when it cannot "
+        "reach them (take `own_artifact_root`, which fails naming the fetch):\n" + "\n".join(found)
     )

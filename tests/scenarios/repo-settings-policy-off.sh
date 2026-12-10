@@ -12,7 +12,7 @@ git init -q --bare -b main "$origin" || fail "bare origin"
 git symbolic-ref HEAD refs/heads/main || fail "branch main"
 git remote add origin "$origin"
 echo seed > README.md
-mkdir -p .fr docs/superpowers/specs
+mkdir -p .fr ${ART}/specs
 printf 'artifacts:\n  acceptance: off\n  test_plan: off\n  gates: off\n' > .fr/settings.yaml
 git add -A && git commit -qm "seed with settings" || fail "seed commit"
 git push -q -u origin main || fail "seed push"
@@ -28,7 +28,7 @@ require_exit 0 "$out"
 expect_grep 'disabled by repo setting' "$out" "status says acceptance is disabled"
 
 git checkout -qb feat/plan
-printf -- '---\nfr_schema: 3\n---\n# S\n\n## Test Plan\n\n1. do it\n' > docs/superpowers/specs/2026-11-07-x-design.md
+printf -- '---\nfr_schema: 3\n---\n# S\n\n## Test Plan\n\n1. do it\n' > ${ART}/specs/2026-11-07-x-design.md
 run_fr out validate artifacts
 require_exit 1 "$out"
 expect_grep 'disabled by repo setting' "$out" "validate refuses the Test Plan"

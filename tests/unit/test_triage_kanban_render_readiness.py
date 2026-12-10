@@ -7,6 +7,7 @@ import re
 from dataclasses import replace
 from datetime import UTC, datetime
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.triage.kanban import Board, Card, build_board
 from fr.triage.kanban_render import CSS, render_board
 from fr.triage.readiness import Readiness, ReadinessFacts
@@ -86,7 +87,7 @@ def test_a_card_with_no_verdict_renders_none() -> None:
 def test_a_close_out_archive_pr_line_renders_on_its_card() -> None:
     from tests.unit.triage_board_fixtures import pr
 
-    f, jd = _closing(pr(30, "chore/archive-m", files=["docs/superpowers/runs/r-m.yaml"]))
+    f, jd = _closing(pr(30, "chore/archive-m", files=[f"{ARTIFACT_ROOT}/runs/r-m.yaml"]))
     board = build_board(f, jd, {})
     (other,) = board.card("m").others
     card = _card_html(_page(board), "m")

@@ -19,10 +19,13 @@ from __future__ import annotations
 from dataclasses import replace as dc_replace
 from pathlib import Path
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.workflow.model import parse_manifest
 
-MINIMAL = Path(__file__).parent / "fixtures" / "v2_plan_minimal"
-MULTI = Path(__file__).parent / "fixtures" / "v2_plan_multi_phase"
+from tests.fixture_loader import unit_fixture
+
+MINIMAL = unit_fixture("v2_plan_minimal")
+MULTI = unit_fixture("v2_plan_multi_phase")
 
 REPO = "derio-net/superpowers-for-vk"
 
@@ -67,7 +70,7 @@ def _tracked_plan(repo: str = REPO):
 
 
 def _spec_file(tmp_path: Path, rows: str) -> Path:
-    spec_dir = tmp_path / "docs" / "superpowers" / "specs"
+    spec_dir = tmp_path / ARTIFACT_ROOT / "specs"
     spec_dir.mkdir(parents=True)
     path = spec_dir / "2026-08-14-rollout-design.md"
     path.write_text(
@@ -118,7 +121,7 @@ def test_a_run_item_of_a_shape_that_needs_a_spec_declares_it() -> None:
     (item,) = build_items(shape, plan, run_id="r1")
 
     assert [(r.kind, r.path) for r in item.inputs] == [
-        ("spec", "docs/superpowers/specs/fixture-spec-design.md")
+        ("spec", f"{ARTIFACT_ROOT}/specs/fixture-spec-design.md")
     ]
 
 
@@ -355,7 +358,7 @@ def test_spec_items_declare_the_spec_as_a_repo_relative_input(tmp_path: Path) ->
     (ref,) = item.inputs
     assert ref.kind == "spec"
     assert ref.repo == "derio-net/home"
-    assert ref.path == "docs/superpowers/specs/2026-08-14-rollout-design.md"
+    assert ref.path == f"{ARTIFACT_ROOT}/specs/2026-08-14-rollout-design.md"
 
 
 # ── one builder, not two ───────────────────────────────────────────────
@@ -514,7 +517,7 @@ def test_a_spec_named_run_accumulates_instead_of_raising_through_tick(tmp_path: 
     from fr.spec import parse_spec
     from fr_dispatch.item_graph import build_items
 
-    spec_dir = tmp_path / "docs" / "superpowers" / "specs"
+    spec_dir = tmp_path / ARTIFACT_ROOT / "specs"
     spec_dir.mkdir(parents=True)
     path = spec_dir / "run.md"
     path.write_text(
@@ -538,7 +541,7 @@ def test_without_a_sink_the_reserved_slug_still_raises(tmp_path: Path) -> None:
     from fr.spec import parse_spec
     from fr_dispatch.item_graph import build_items
 
-    spec_dir = tmp_path / "docs" / "superpowers" / "specs"
+    spec_dir = tmp_path / ARTIFACT_ROOT / "specs"
     spec_dir.mkdir(parents=True)
     path = spec_dir / "run.md"
     path.write_text(

@@ -42,6 +42,7 @@ from fr.settings import SettingsError
 
 if TYPE_CHECKING:
     from fr.artifacts.commit import CommitOutcome
+    from fr.config.change import Opened
 
 STEALTH: Final = "stealth"
 WORKTREE_PREFIX: Final = "stealth--"
@@ -450,7 +451,8 @@ def tracking_root(space: paths.ArtifactSpace) -> Path:
 # --- what reaches the target -----------------------------------------------------------
 
 FR_OWNED_PATHS: Final = (
-    *(f"{d}/" for d in paths.ARTIFACT_TREES),
+    *(f"{d}/" for d in paths.OWNED_DIRS),
+    *(d for d in paths.OWNED_DIRS if "." in d.rsplit("/", 1)[-1]),  # a file fr writes
     f"{SPACE_DIR}/",
     ".fr-isolation",
     ".claude/agents/fr-",
@@ -865,7 +867,7 @@ def _put_back(path: Path, before: str | None) -> None:
 
 def write_target_settings(
     root: Path, ref: StealthRef, target: str, text: str, message: str
-) -> str | None:
+) -> Opened | None:
     """Write the target's settings (R5, R6; plan decision p2-config-changes-by-pr).
 
     When the tracking repo has no `<branch>-config`, this is its creation: an orphan
@@ -895,7 +897,7 @@ def write_target_settings(
         check_config_branch(root, ref)
         clone = ensure_worktree(root, cref)
         if _at_tip(clone, cref, new_rel) != text:
-            from fr.config.change import open_change
+            from fr.config.change import describe, open_change
 
             check_privacy(ref, origin_url(root), target_root=root)
             url = open_change(
@@ -909,7 +911,8 @@ def write_target_settings(
                 else ""
             )
             print(
-                f"fr: opened {url}: the change to {new_rel} waits for review on {cref.text}{after}",
+                f"fr: {describe(url)}: the change to {new_rel} waits for review on "
+                f"{cref.text}{after}",
                 file=sys.stderr,
             )
             return url

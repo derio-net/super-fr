@@ -11,6 +11,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.labels import held_gates, passed_gates, pre_merge_held
 
 from tests.unit.test_triage_batch_drive import NOW, _dispatched, _kinds, _snap
@@ -178,8 +179,8 @@ def test_readiness_and_the_queue_barrier_hold_a_devops_env_instance() -> None:
 
 # == the instance readers (Task 2) ===========================================================
 
-SPEC = "docs/superpowers/specs/2026-11-29-e-design.md"
-PLAN_DIR = "docs/superpowers/plans/p"
+SPEC = f"{ARTIFACT_ROOT}/specs/2026-11-29-e-design.md"
+PLAN_DIR = f"{ARTIFACT_ROOT}/plans/p"
 ENV_SECTION = """## Verification
 
 strategy: none
@@ -230,7 +231,7 @@ def _env_repo(tmp_path: Path, **rows: dict[str, Any]) -> Path:
     from tests.unit.requirements_support import row, write_matrix
 
     root = tmp_path / "r"
-    (root / "docs/superpowers/specs").mkdir(parents=True)
+    (root / f"{ARTIFACT_ROOT}/specs").mkdir(parents=True)
     (root / SPEC).write_text(f"# E\n\n{ENV_SECTION}\n{ENV_TEST_PLAN}")
     write_matrix(
         root,

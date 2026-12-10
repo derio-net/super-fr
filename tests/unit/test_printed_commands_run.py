@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.commands import gate_cmd
 from typer.testing import CliRunner
@@ -32,7 +33,7 @@ def t_marker(body: str) -> tuple[str, str, int] | None:
 REPO = "example-org/widgets"
 PLAN = "2026-10-20-ops"
 SPEC = "2026-10-20-widget"
-SPEC_FILE = "docs/superpowers/specs/2026-10-20-widget-design.md"
+SPEC_FILE = f"{ARTIFACT_ROOT}/specs/2026-10-20-widget-design.md"
 
 
 def _fixture_repo(tmp_path: Path) -> Path:

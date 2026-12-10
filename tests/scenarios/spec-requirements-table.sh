@@ -20,9 +20,9 @@ git push -q -u origin main || fail "seed push"
 git remote set-head origin main >/dev/null
 git checkout -q -b feat/widget || fail "feature branch"
 
-mkdir -p docs/superpowers/plans docs/superpowers/specs
-touch docs/superpowers/plans/.keep
-spec=docs/superpowers/specs/2026-01-01-widget-design.md
+mkdir -p ${ART}/plans ${ART}/specs
+touch ${ART}/plans/.keep
+spec=${ART}/specs/2026-01-01-widget-design.md
 cat > "$spec" <<'SPEC'
 # Widget
 

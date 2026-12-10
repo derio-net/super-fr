@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.journal.model import effective_finding_states, journal_path, parse_journal
 from fr.parser import parse
 from fr.run import units
@@ -319,13 +320,13 @@ def test_a_brainstorm_record_expresses_the_no_questions_bypass(tmp_path: Path) -
         fr(root, ["run", "start", "fr-goal", "--branch", "feat/x", "--run-id", RUN]).exit_code == 0
     )
     assert "blocked on operator gate" in fr(root, ["run", "advance", RUN]).output
-    spec = root / "docs" / "superpowers" / "specs" / "2026-09-25-x-design.md"
+    spec = root / ARTIFACT_ROOT / "specs" / "2026-09-25-x-design.md"
     spec.parent.mkdir(parents=True, exist_ok=True)
     spec.write_text("# x design\n")
-    seed_requirements(root, "docs/superpowers/specs/2026-09-25-x-design.md")
+    seed_requirements(root, f"{ARTIFACT_ROOT}/specs/2026-09-25-x-design.md")
     data = {
         "run": RUN, "step": "brainstorm", "outcome": "done",
-        "emitted": {"spec": "docs/superpowers/specs/2026-09-25-x-design.md"},
+        "emitted": {"spec": f"{ARTIFACT_ROOT}/specs/2026-09-25-x-design.md"},
         "no_questions": True, "reason": "the request decided everything",
     }  # fmt: skip
     rec = write_record(root, data)
@@ -335,9 +336,7 @@ def test_a_brainstorm_record_expresses_the_no_questions_bypass(tmp_path: Path) -
     assert out.exit_code == 0, out.output
     state = load_run_state(root, RUN)
     assert state.steps["brainstorm"].state == "done"
-    journals = "".join(
-        p.read_text() for p in (root / "docs" / "superpowers" / "journals").rglob("*.md")
-    )
+    journals = "".join(p.read_text() for p in (root / ARTIFACT_ROOT / "journals").rglob("*.md"))
     assert "gate-no-questions-brainstorm" in journals
     assert "the request decided everything" in journals
 

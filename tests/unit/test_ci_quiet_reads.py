@@ -16,6 +16,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
@@ -85,7 +86,7 @@ def _norm(out: str, *roots: Path) -> str:
 
 def _commands(sha: str, facts: Path) -> list[list[str]]:
     return [
-        ["validate", "artifacts"],
+        ["validate", "artifacts"],  # strict, the default everywhere (p7-r3)
         ["validate", "artifacts", "--allow-migratable"],
         ["acceptance", "check"],
         ["acceptance", "summary"],
@@ -190,7 +191,7 @@ def test_an_in_flight_feature_with_a_test_plan_does_not_fail_every_other_pr(
     branch's own; an unmerged feature on `origin/fr` has rows nobody folded yet (review
     p7-r2)."""
     _, clone, home = ci
-    spec = quiet.feature_root("b") / "docs/superpowers/specs/2026-01-02-b-design.md"
+    spec = quiet.feature_root("b") / f"{ARTIFACT_ROOT}/specs/2026-01-02-b-design.md"
     spec.parent.mkdir(parents=True)
     spec.write_text("# b\n\n## Test Plan\n\n1. [unit] b works\n")
     quiet.feature("b")

@@ -40,6 +40,35 @@ require_exit() { [ "$RC" -eq "$1" ] || fail "expected exit $1, got $RC: $2"; }
 
 command -v fr >/dev/null || fail "no fr on PATH"
 
+# ART: the artifact root, repo-relative, as fr itself answers it (`fr settings paths`), never
+# spelled in a scenario (spec 2026-12-09-quiet-cutover R47). The answer is the artifact dir
+# below the root fr names (`FR_ARTIFACT_ROOT`), so it holds under every placement. Read once, at
+# source time; a scenario sourced outside a repo gets the pinned fallback, so `set -u` never aborts.
+# fr is asked only in a fresh repo (no commit, no remote): anywhere else
+# `scenario_require_fresh_repo` refuses before the first fr call, and sourcing must not make one.
+_fr_paths=""
+if ! git rev-parse --verify -q HEAD >/dev/null 2>&1 && [ -z "$(git remote 2>/dev/null)" ]; then
+  _fr_paths="$(fr settings paths --shell 2>/dev/null)"
+fi
+_fr_base="$(printf '%s\n' "$_fr_paths" | sed -n "s/^FR_ARTIFACT_ROOT=//p" | head -n 1 | tr -d "'")"
+ART="$(printf '%s\n' "$_fr_paths" | sed -n "s/^FR_SUPERPOWERS_DIR=//p" | head -n 1 | tr -d "'")"
+ART="${ART#"$_fr_base"/}"
+if [ -z "$_fr_base" ] || [ -z "$ART" ] || [ "${ART#/}" != "$ART" ]; then
+  ART="docs/fr"  # fr-paths-fallback: fr could not answer (no repo yet)
+fi
+unset _fr_paths _fr_base
+# OLD_ART: the root before the rename (`fr.artifacts.paths.OLD_ARTIFACT_ROOT`, spec
+# 2026-12-09-quiet-cutover R48). It never moves: the configuration kinds' old paths
+# (`LEGACY_CONFIG`) and a repo not yet renamed live below it.
+OLD_ART="docs/superpowers"  # fr-paths-fallback: the frozen old root, never derived
+
+# template_root <dir>: fill the artifact-root token in the text files of a copied fixture tree
+# (tests/fixture_loader.py does the same for the Python tests).
+template_root() {
+  find "$1" -type f -exec sed -i.bak "s|{{ARTIFACT_ROOT}}|${ART}|g" {} + &&
+    find "$1" -type f -name '*.bak' -delete
+}
+
 # scenario_require_fresh_repo: refuse unless the working directory is the toplevel of a
 # freshly `git init`ed repo, with no commit and no remote: the fixture
 # tests/integration/test_scenarios.py and `fr verification walk` hand a scenario (review
