@@ -522,6 +522,9 @@ def test_the_job_reads_the_key_from_the_default_branch_only_environment() -> Non
     assert job["environment"] == ENVIRONMENT == "fr-config-app"
     setup = (REPO / "scripts" / "setup-config-app.sh").read_text()
     assert f'ENV_NAME="{ENVIRONMENT}"' in setup
-    assert job["if"] == "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+    assert (
+        job["if"]
+        == "github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+    )
     text = SOURCE.read_text()
     assert "org secret" not in text

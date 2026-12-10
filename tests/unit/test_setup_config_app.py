@@ -142,9 +142,7 @@ def sandbox(tmp_path: Path) -> Path:
     _j(d, "repo_secrets.json", [])
     (d / "config_branch").write_text("")
     key = tmp_path / "app.pem"
-    subprocess.run(
-        ["openssl", "genrsa", "-out", str(key), "2048"], check=True, capture_output=True
-    )
+    subprocess.run(["openssl", "genrsa", "-out", str(key), "2048"], check=True, capture_output=True)
     return d
 
 
@@ -209,9 +207,9 @@ def test_the_key_reaches_only_openssl_by_path_and_gh_on_stdin() -> None:
     code = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
     assert not [line for line in code if "set -x" in line or "curl" in line]
     key_lines = [line for line in text.splitlines() if "KEYPATH" in line]
-    uses = [line for line in key_lines if "<\"$KEYPATH\"" in line or "-in \"$KEYPATH\"" in line]
+    uses = [line for line in key_lines if '<"$KEYPATH"' in line or '-in "$KEYPATH"' in line]
     assert any("gh secret set" in line and "--env" in line for line in uses)
-    assert any("openssl pkey -in \"$KEYPATH\"" in line for line in uses)
+    assert any('openssl pkey -in "$KEYPATH"' in line for line in uses)
     assert not any("echo" in line and "$KEYPATH" in line for line in key_lines)
     assert "org secret an org owner sets" not in text
     assert subprocess.run(["bash", "-n", str(SCRIPT)], check=False).returncode == 0
@@ -324,14 +322,22 @@ def test_a_policy_that_allows_other_branches_is_fixed(sandbox: Path) -> None:
         "env.json",
         {
             "can_admins_bypass": False,
-            "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True},
+            "deployment_branch_policy": {
+                "protected_branches": False,
+                "custom_branch_policies": True,
+            },
             "protection_rules": [],
         },
     )
     _j(
         sandbox,
         "policies.json",
-        {"branch_policies": [{"id": 5, "name": "*", "type": "branch"}, {"id": 6, "name": "main", "type": "tag"}]},
+        {
+            "branch_policies": [
+                {"id": 5, "name": "*", "type": "branch"},
+                {"id": 6, "name": "main", "type": "tag"},
+            ]
+        },
     )
     done = full(sandbox)
     assert done.returncode == 0, done.stderr
@@ -374,10 +380,16 @@ def test_reviewers_and_a_wait_already_on_the_environment_are_kept(sandbox: Path)
         "env.json",
         {
             "can_admins_bypass": True,
-            "deployment_branch_policy": {"protected_branches": False, "custom_branch_policies": True},
+            "deployment_branch_policy": {
+                "protected_branches": False,
+                "custom_branch_policies": True,
+            },
             "protection_rules": [
                 {"type": "wait_timer", "wait_timer": 5},
-                {"type": "required_reviewers", "reviewers": [{"type": "User", "reviewer": {"id": 42}}]},
+                {
+                    "type": "required_reviewers",
+                    "reviewers": [{"type": "User", "reviewer": {"id": 42}}],
+                },
             ],
         },
     )
@@ -431,7 +443,11 @@ def test_an_existing_workflow_branch_that_is_ours_gets_its_pull_request(sandbox:
     import base64
 
     (sandbox / "wf_branch").write_text("")
-    _j(sandbox, "wf_branch_content.json", {"content": base64.b64encode(SOURCE.read_bytes()).decode()})
+    _j(
+        sandbox,
+        "wf_branch_content.json",
+        {"content": base64.b64encode(SOURCE.read_bytes()).decode()},
+    )
     _j(sandbox, "compare.json", {"files": [{"filename": ".github/workflows/fr-config-change.yml"}]})
     done = full(sandbox)
     assert done.returncode == 0, done.stderr
