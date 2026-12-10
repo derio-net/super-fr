@@ -125,6 +125,7 @@ def _glab_calls(tmp_path: Path) -> list[tuple[str, tuple[Any, ...], dict[str, An
         ("pages_visibility", ("g/p",), {}),
         ("file_exists", ("g/p", "x"), {}),
         ("list_dir", ("g/p", "x"), {}),
+        ("repo_variable", ("g/p", "FR_CONFIG_APP_ID"), {}),
         ("read_file", ("g/p", "x"), {}),
     ]
 

@@ -465,6 +465,7 @@ class RealGlabClient(UnsupportedBatchOps):
         except ValueError, OSError:
             return UNKNOWN
 
+    @_hosted
     def repo_variable(self, repo: str, name: str) -> str | None:
         """Actions variables are GitHub's: this forge has none to read."""
         return None

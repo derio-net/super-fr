@@ -239,7 +239,7 @@ def test_glab_and_tea_answer_no_variable() -> None:
     from fr.real_glabclient import RealGlabClient
     from fr.real_teaclient import RealTeaClient
 
-    assert RealGlabClient.repo_variable(object(), SLUG, "FR_CONFIG_APP_ID") is None  # type: ignore[arg-type]
+    assert RealGlabClient().repo_variable(SLUG, "FR_CONFIG_APP_ID") is None
     assert RealTeaClient.repo_variable(object(), SLUG, "FR_CONFIG_APP_ID") is None  # type: ignore[arg-type]
 
 

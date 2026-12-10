@@ -31,6 +31,7 @@ READS = frozenset(
         "list_open_issues_with_body",
         "file_exists",
         "list_dir",
+        "repo_variable",
         "read_file",
         "list_issue_comments",
         "list_prs_by_head",
