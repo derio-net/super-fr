@@ -1,0 +1,85 @@
+schema_version: 13
+run: 2026-12-07-cutover
+step: implement-phase
+item: phase/6
+outcome: done
+ticks: [P6.T1.S1, P6.T1.S2, P6.T2.S1, P6.T2.S2, P6.T3.S1, P6.T3.S2]
+refactor:
+  P6.T1: "the new branch sits beside the PR path in one function; no duplicated or tangled code was left (the dedup helpers were folded into one strict check, _holds, as part of finding p6-sec-1)"
+  P6.T2: "one new YAML file and its tests; nothing to clean"
+  P6.T3: "one new script written from the release script's applicable steps; nothing to clean"
+journal:
+  - kind: decision
+    id: p6-dispatch-names-the-commit
+    phase: 6
+    title: The dispatch carries the proposal branch and the exact commit; the workflow copies only that commit
+    body: |
+      `open_change` dispatches `fr-config-change.yml` with `proposal` and `commit`. The workflow refuses a branch not at that sha, builds on fr-config only (merge base must be an ancestor of fr-config's tip), checks the diff that will land (regular files inside `.fr/` only), writes its own commit message (subject plus `Fr-Requested-By`), and reuses an existing change branch only when it is exactly the commit it built (the commit is deterministic: the proposal's committer date is reused). fr records each accepted dispatch with its commit in a note in the clone's git dir (`fr-config-dispatched`), never a ref, because a ref would read as product history to `_check_config_refs`. The app path serves `fr-config` only; stealth keeps the PR under the operator's credential.
+  - kind: discovery
+    id: p6-proposal-refs-are-not-product-refs
+    phase: 6
+    title: A push leaves a tracking ref of the proposal, so product_refs and carrying_branches must skip fr-config-proposal/
+    body: |
+      `git push origin <sha>:refs/heads/fr-config-proposal/x` updates `refs/remotes/origin/fr-config-proposal/x`, which `quiet.product_refs` then read as product history and `_check_config_refs` refused fr-config as sharing history. Both `product_refs` and `move.carrying_branches` now skip the prefix, beside fr-config-change/.
+  - kind: discovery
+    id: p6-change-kind-is-lowercase
+    phase: 6
+    title: change_kind now yields lowercase ASCII letters, digits and hyphens
+    body: |
+      The workflow accepts only `^fr-config-proposal/[a-z0-9-]+$`; a file named with an uppercase letter or underscore made a kind the workflow would refuse. `change_kind` lowercases, maps every other character to a hyphen and collapses runs. A branch name for such a file changes (the hash part does not).
+  - kind: discovery
+    id: p6-preexisting-red-product-push
+    phase: 6
+    title: tests/unit/test_tripwire_product_push.py::test_every_write_site_declares_its_posture is red at the phase's base
+    body: |
+      It names `('fr.placement.quiet', 'rehome')` as an undeclared write site. Checked with this phase's changes stashed: it fails the same way, so it predates phase 6 (not caused by it, not fixed here).
+  - kind: finding
+    id: p6-sec-1
+    phase: 6
+    review_scope: in
+    state: fixed
+    title: A pre-pushed proposal branch holding the right file plus other changes was accepted and dispatched (approval laundering)
+    body: |
+      A refused push was accepted by file content alone. Now a held branch is accepted only when it is exactly the change fr builds (sole parent = the base sha, whole tree equal), the dispatch passes the exact commit, the workflow refuses a branch at another sha and copies only that commit's tree, and `_sent` is keyed on the commit it verified. Open PRs for the change branch use the same strict check. Tests: test_a_pre_pushed_proposal_with_extra_content_is_refused_and_never_dispatched, test_the_dispatch_names_the_exact_commit_the_proposal_holds, test_a_proposal_branch_that_moved_off_the_named_commit_is_refused.
+  - kind: finding
+    id: p6-sec-2
+    phase: 6
+    review_scope: in
+    state: fixed
+    title: The proposal could choose its own merge base, so the merged tree could carry changes the tree check never saw
+    body: |
+      The commit step requires the proposal's parent to be an ancestor of fr-config's tip, then checks the diff of the merged tree against the tip (paths inside `.fr/`, regular files only, deletions allowed only inside `.fr/`). Tests: test_a_proposal_cut_from_a_commit_fr_config_does_not_hold_is_refused, test_the_diff_that_lands_is_checked_deletions_and_links_included.
+  - kind: finding
+    id: p6-sec-3
+    phase: 6
+    review_scope: in
+    state: fixed
+    title: A held fr-config-change branch was reused without checking its history
+    body: |
+      First narrowed to one parent on the tip plus the same tree; superseded by p6-sec-5 (exact commit).
+  - kind: finding
+    id: p6-sec-4
+    phase: 6
+    review_scope: in
+    state: fixed
+    title: The app's commit and PR did not say who asked, and copied the proposal's message and trailers
+    body: |
+      The workflow records `github.triggering_actor` (validated as a login, passed only through env) as `Fr-Requested-By` and in the PR body, builds the message itself (the proposal's sanitised subject, never its body or `Fr-*` trailers), and the PR body states fr checked only that the change stays inside `.fr/` and that the requester should not be its only approver. The spec's R23 limit (one person can have the app open and approve a PR) is unchanged. Tests: test_the_commit_message_is_built_by_the_workflow_and_names_the_requester and its neighbours.
+  - kind: finding
+    id: p6-sec-5
+    phase: 6
+    review_scope: in
+    state: fixed
+    title: A held change branch with the same tree and parent but another author or a forged Fr-Requested-By was reused
+    body: |
+      Reuse now needs `held == NEW_COMMIT`; the commit is deterministic (the proposal commit's committer date is used), so a retry of the same proposal reuses its branch and anything else refuses, naming the branch and telling the operator to delete it. Tests: test_an_existing_change_branch_is_reused_only_when_it_is_exactly_the_built_commit, test_the_built_commit_is_deterministic_so_a_retry_reuses_its_branch.
+  - kind: finding
+    id: p6-sec-6
+    phase: 6
+    review_scope: in
+    state: fixed
+    title: setup-config-app.sh's review check failed open
+    body: |
+      `requires_review` read only the rulesets, with `|| true`. It now reads the rulesets and classic branch protection, treats a 404 as none and any other failed read (or unreadable JSON) as requiring a review. Test: test_the_review_check_reads_both_places_and_fails_closed (ruleset, classic, no count, 404/404, 500, 403).
+resolves: []
+evidence: {}

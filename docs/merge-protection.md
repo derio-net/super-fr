@@ -5,11 +5,16 @@ tldr: |
 standalone_style: broadsheet
 covers:
   - scripts/setup-release-app.sh
+  - scripts/setup-config-app.sh
+  - scripts/workflows/fr-config-change.yml
+  - .github/workflows/fr-config-change.yml
+  - packages/fr/src/fr/config/change.py
+  - packages/fr/src/fr/config/app.py
   - .github/workflows/release.yml
   - packages/fr/src/fr/triage/intake.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
-reviewed: 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-01 bookkeeping-lane-cost lens fixes, the audit's fast path and its stated limits (stat, a path naming neither tree, a leftover thread), the lane's measured cost and the timeout rule, and the reused lane refuses a re-run, a cancelled re-run and a failed git read; 2026-11-30 bookkeeping-lane-cost, artifact-tests runs the reads_records tests with a runtime audit, a 10-minute job, a per-test timeout and a budget test, and a new reused lane (R18-R23); 2026-12-01 still true; artifact-tests gets timeout-minutes 30 (queue-followups-2, #1868), which the page does not name; 2026-11-30 forge-text-redaction (the brief's two rules are reworded; fr triage issue show reads an issue with outside text withheld); 2026-11-30 run-state-ci-cost lens fixes, settle refuses when no re-run started, the label is read after a fetch, fork pull requests get no write and no token, a re-run that defers again is not re-run, a failed deferral is named; 2026-11-29 run-state-ci-cost, a new CI on demand section describes the deferred draft lane, the request label, fr pr request-ci and the bookkeeping lane (R18); 2026-11-29 the proof token is minted with metadata read alone (l-security-r3); 2026-11-29 the guard job and the environment required in both modes, and the script confirms before it mints (release-app-hardening-2); 2026-11-26 landing-method, the push landing paragraph says only a merge commit lands by push and a configured merge_method wins over the forge's default (R2, R8); 2026-11-23 still true; release.yml now runs its suite on Python 3.14, which the page does not name (ci-single-python, #1589); 2026-11-23 admit reads the issue's own host (URL key or --host), and dispatch re-reads an admit-pinned member live before it starts a batch (triage-hardening lens fixes); 2026-11-22 in issue intake, ready-fr admits only with a trusted fr triage admit marker that matches the content, and an ineligible issue's title is withheld (triage-hardening); 2026-11-23 a drained hold push starts the release on main through hold-relay, so the hold branch never reaches the release environment; 2026-11-22 the release app is a dedicated super-fr-release app, never frank's derio-fr-automation; the variable is replaced when it names another app; 2026-11-21 after lens review, both-modes environment note, conditional key prompt and deferred bypass; the key is a release environment secret; one setup script replaces the two stages; the security model and the runbook are rewritten (release-app-hardening); 2026-11-21 the wave driver has its own queue (no forge merge queue, no branch update), queue.land push needs a bypass actor or land merge, and ci-ok runs on fr-queue/**; 2026-11-20 the release job has a third authenticated push, the clear of a drained merge queue hold, and release.yml also starts on a drained hold push (wave merge queue)
+reviewed: 2026-12-10 quiet-cutover phase 6, a new section describes the configuration app, its workflow and its setup command (R21-R23); 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-01 bookkeeping-lane-cost lens fixes, the audit's fast path and its stated limits (stat, a path naming neither tree, a leftover thread), the lane's measured cost and the timeout rule, and the reused lane refuses a re-run, a cancelled re-run and a failed git read; 2026-11-30 bookkeeping-lane-cost, artifact-tests runs the reads_records tests with a runtime audit, a 10-minute job, a per-test timeout and a budget test, and a new reused lane (R18-R23); 2026-12-01 still true; artifact-tests gets timeout-minutes 30 (queue-followups-2, #1868), which the page does not name; 2026-11-30 forge-text-redaction (the brief's two rules are reworded; fr triage issue show reads an issue with outside text withheld); 2026-11-30 run-state-ci-cost lens fixes, settle refuses when no re-run started, the label is read after a fetch, fork pull requests get no write and no token, a re-run that defers again is not re-run, a failed deferral is named; 2026-11-29 run-state-ci-cost, a new CI on demand section describes the deferred draft lane, the request label, fr pr request-ci and the bookkeeping lane (R18); 2026-11-29 the proof token is minted with metadata read alone (l-security-r3); 2026-11-29 the guard job and the environment required in both modes, and the script confirms before it mints (release-app-hardening-2); 2026-11-26 landing-method, the push landing paragraph says only a merge commit lands by push and a configured merge_method wins over the forge's default (R2, R8); 2026-11-23 still true; release.yml now runs its suite on Python 3.14, which the page does not name (ci-single-python, #1589); 2026-11-23 admit reads the issue's own host (URL key or --host), and dispatch re-reads an admit-pinned member live before it starts a batch (triage-hardening lens fixes); 2026-11-22 in issue intake, ready-fr admits only with a trusted fr triage admit marker that matches the content, and an ineligible issue's title is withheld (triage-hardening); 2026-11-23 a drained hold push starts the release on main through hold-relay, so the hold branch never reaches the release environment; 2026-11-22 the release app is a dedicated super-fr-release app, never frank's derio-fr-automation; the variable is replaced when it names another app; 2026-11-21 after lens review, both-modes environment note, conditional key prompt and deferred bypass; the key is a release environment secret; one setup script replaces the two stages; the security model and the runbook are rewritten (release-app-hardening); 2026-11-21 the wave driver has its own queue (no forge merge queue, no branch update), queue.land push needs a bypass actor or land merge, and ci-ok runs on fr-queue/**; 2026-11-20 the release job has a third authenticated push, the clear of a drained merge queue hold, and release.yml also starts on a drained hold push (wave merge queue)
 ---
 
 # Merge protection for `main`
@@ -209,6 +214,83 @@ Roll back one step at a time, in the reverse order.
 3. Run `scripts/setup-release-app.sh --rotate-key`. It proves the new key and replaces the environment secret.
 4. Read the audit log of the org and the repo. Look for pushes, tags and releases by the app during the leak.
 5. Delete the `.pem` file when the script offers.
+
+## The configuration app
+
+This section is about a second app. It is not the release app. The release app pushes the
+release commit. The configuration app opens the pull requests that change a repo's
+configuration branch, `fr-config`, when the repo uses the quiet placement.
+
+### Why it exists
+
+A pull request that fr opens with your own credential has you as its author. You cannot
+approve your own pull request. So a rule on `fr-config` that asks for one approval would
+block every change. The configuration app is a second identity. It opens the pull request,
+so your approval counts.
+
+### How a change moves
+
+1. fr pushes the change as the branch `fr-config-proposal/<kind>-<hash>`.
+2. fr asks the forge to run the workflow `fr-config-change.yml`. It gives the workflow the
+   branch name and the commit that the branch holds.
+3. The workflow makes the app's token, copies the tree of that exact commit onto a commit
+   of its own on `fr-config-change/<kind>-<hash>`, opens the pull request into `fr-config`
+   and deletes the proposal branch.
+4. You review the pull request, approve it and merge it.
+
+The workflow only copies a tree. It never checks out the proposal and never runs a file
+from it. It refuses the run when the branch is not at the named commit, when the branch is
+not built on `fr-config`, or when the result would change anything outside `.fr/`, make a
+link, or delete a file outside `.fr/`. It writes the commit message itself. The message
+names the person who asked for the run in a `Fr-Requested-By` line. Its pull request body
+says what fr checked and what it did not check.
+
+The key of the app never reaches your host, and fr never reads it. The key is an org secret
+named `FR_CONFIG_APP_KEY`. An org owner sets it, limited to the repos that use quiet. Every
+workflow of those repos can read an org secret, a workflow on a branch included. That is
+accepted because the app bypasses no rule: its token pushes nowhere that a person with write
+access cannot push. The app holds three permissions and no more: contents write, pull
+requests write and metadata read.
+
+A repo without the app keeps the old way. fr opens the pull request with your credential,
+and the executable parts of the configuration stay degraded until a second person approves.
+fr knows the app serves a repo when the default branch holds the workflow and the repository
+variable `FR_CONFIG_APP_ID` is set.
+
+### The one limit
+
+The app is a second identity. One person with write access can ask the app to open a pull
+request against any branch, and then approve that pull request alone. This costs nothing on a
+repo whose default branch asks for no review. On a repo whose default branch requires an
+approving review, it removes the two-person rule for product code. So the setup command
+refuses to add the workflow there unless you pass `--accept-single-approver`. A repo that
+cannot accept that should leave the app out.
+
+### Set up a repo
+
+An org owner creates the app once per org, with the three permissions above, and installs it
+on the repos that adopt quiet. Then, for each repo:
+
+```bash
+scripts/setup-config-app.sh <owner>/<repo>            # --dry-run shows each step first
+```
+
+The script holds no key. It uses your own `gh`. It does these steps, and each one does
+nothing when the state is already right:
+
+1. It finds the app's installation. It checks the three permissions, and that the
+   installation covers the repo. When your credential cannot read installations, it stops and
+   names the page that shows them.
+2. It opens a pull request that adds the workflow to the default branch. It reads both the
+   rulesets and the classic branch protection of that branch. A failed read counts as a
+   required review, and a 404 counts as none.
+3. It sets the variable `FR_CONFIG_APP_ID`.
+4. It creates the ruleset `protect fr-config` when the branch exists: a pull request, one
+   approval that a later push cannot keep, no force-push, no deletion and no bypass actor.
+
+With no app installed, the script creates the ruleset alone and says that a second reviewer
+must approve the configuration pull requests. `fr settings check` prints a notice that names
+the script when the rule is missing. The notice never fails the check.
 
 ## Adopt this in another repo
 

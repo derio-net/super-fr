@@ -464,6 +464,15 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`tests/unit/test_tripwire_shipped_env.py`; every other test uses `FR_SHIPPED_DEFAULTS_DIR`,
     see `tests/unit/shipped_env.py`). The dormant transition code is removed once a 9.2 final
     has shipped (owed entry `s1-remove-transition-code` in the spec journal).
+    **The configuration app** (2026-12-09 spec `quiet-cutover` R21-R23): when a repo's default branch
+    holds `.github/workflows/fr-config-change.yml` and the variable `FR_CONFIG_APP_ID` is set
+    (`fr.config.app.app_available`), `change.open_change` pushes `fr-config-proposal/<kind>-<hash>`
+    and dispatches the workflow with the branch and its commit (`Proposed`); the workflow
+    (`scripts/workflows/fr-config-change.yml`, byte-equal to `.github/workflows/`, pinned by
+    `tests/unit/test_config_app_workflow.py`) copies that commit's tree as the app and runs nothing
+    from the proposal. Without the app fr opens the PR itself. `scripts/setup-config-app.sh`
+    sets a repo up and refuses one whose default branch requires a review without
+    `--accept-single-approver`. Operator doc: `docs/merge-protection.md`.
     Operator-facing: `docs/explainers/fr-isolation.md`.
   - **`fr/docs`** (2026-11-11 spec, `docs-currency`) — pages must keep up with the code
     they cover. `.fr/docs.yaml` names the page globs (`pages:`, incl. `docs/explainers/*.md`,
