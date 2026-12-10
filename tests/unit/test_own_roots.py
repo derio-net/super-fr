@@ -49,3 +49,31 @@ def test_an_unfetched_fr_config_fails_naming_the_fetch(quiet: Product, tmp_path:
         own_roots.own_config_root(quiet.root, tmp_path / "cfg")
     with pytest.raises(own_roots.OwnRootError, match="git fetch origin fr-config"):
         own_roots.own_artifact_root(quiet.root, tmp_path / "arts")
+
+
+# --- p7-r8: never a silent shadow, never an empty tree ---------------------------------
+
+
+def _plant(product: Product, name: str, rel: str, text: str) -> None:
+    path = product.feature_root(name) / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    product.fr_commit(name)
+
+
+def test_a_path_two_feature_roots_hold_is_refused_naming_both(
+    quiet: Product, tmp_path: Path
+) -> None:
+    quiet.feature("a")
+    quiet.feature("b")
+    rel = f"{ARTIFACT_ROOT}/journals/plans/same.md"
+    _plant(quiet, "a", rel, "# Journal: a\n")
+    _plant(quiet, "b", rel, "# Journal: b\n")
+    with pytest.raises(own_roots.OwnRootError, match=r"feat__a.*feat__b|feat__b.*feat__a"):
+        own_roots.own_artifact_root(quiet.root, tmp_path / "arts")
+
+
+def test_an_empty_artifact_tree_is_refused(quiet: Product, tmp_path: Path) -> None:
+    """A quiet repo whose `origin/fr` holds no feature root yields no tree to pass over."""
+    with pytest.raises(own_roots.OwnRootError, match="no artifact"):
+        own_roots.own_artifact_root(quiet.root, tmp_path / "arts")

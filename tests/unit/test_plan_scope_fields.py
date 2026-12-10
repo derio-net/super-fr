@@ -29,7 +29,6 @@ from typer.testing import CliRunner
 
 pytestmark = pytest.mark.own_artifacts
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 runner = CliRunner()
 
 SCOPED_PHASES = (
@@ -105,11 +104,13 @@ def test_a_negative_estimate_is_refused() -> None:
         PhaseHeader(number=1, title="t", tag="agentic", estimate_lines=-1)
 
 
-def test_an_archived_plans_headers_still_validate_without_the_fields() -> None:
+def test_an_archived_plans_headers_still_validate_without_the_fields(
+    own_artifact_root: Path,
+) -> None:
     """Round-trip over real, frozen plan files: every archived phase header
     validates on the widened model and gains neither field when dumped
     without defaults — the byte-stability the precedent promises."""
-    archived = REPO_ROOT / ARTIFACT_ROOT / "implemented" / "plans" / "opencode-adaptation"
+    archived = own_artifact_root / ARTIFACT_ROOT / "implemented" / "plans" / "opencode-adaptation"
     phase_files = sorted(archived.glob("[0-9][0-9].yaml"))
     assert phase_files, "fixture plan went missing"
     for f in phase_files:

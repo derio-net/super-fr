@@ -84,11 +84,13 @@ def own_config_root(root: Path, dest: Path) -> Path:
 def own_artifact_root(root: Path, dest: Path) -> Path:
     """A directory laid out as the repo keeps artifacts under `repo` (`docs/fr/`,
     `docs/acceptance/`): *root* itself under `repo`, else *dest*, holding every feature
-    root of `origin/fr`, read through the view (`fr.artifacts.paths.read_space`), merged
-    in feature-id order (the first feature to hold a path wins)."""
+    root of `origin/fr`, read through the view (`fr.artifacts.paths.read_space`). Raises
+    `OwnRootError` when the tree cannot be read or holds no artifact (a test never passes
+    over an empty tree, R26), and when two feature roots hold the same path, naming both:
+    one would shadow the other, and which one a test read would depend on a sort order."""
     if not is_quiet(root):
         return root
-    from fr.artifacts.paths import read_space
+    from fr.artifacts.paths import FEATURE_OWNER, read_space
     from fr.settings import SettingsError
 
     try:
@@ -96,14 +98,31 @@ def own_artifact_root(root: Path, dest: Path) -> Path:
     except SettingsError as exc:
         raise OwnRootError(f"{exc} (run `git fetch origin fr fr-config`)") from exc
     features = space.root / "features"
-    dest.mkdir(parents=True, exist_ok=True)
-    for feature in sorted(p for p in features.iterdir() if p.is_dir()):
+    try:  # no `features/` at all is an empty tree, refused below
+        roots = sorted(p for p in features.iterdir() if p.is_dir()) if features.exists() else []
+    except OSError as exc:
+        raise OwnRootError(
+            f"{ARTIFACT_REF}'s feature roots cannot be read ({exc}): run "
+            "`git fetch origin fr fr-config` (checkout with fetch-depth: 0)"
+        ) from exc
+    held: dict[Path, str] = {}
+    for feature in roots:
         for source in sorted(p for p in feature.rglob("*") if p.is_file()):
             rel = source.relative_to(feature)
-            if rel.parts[0] in {"OWNER", "BASE", "HEADS"} and len(rel.parts) == 1:
+            if len(rel.parts) == 1 and rel.parts[0] in {FEATURE_OWNER, "BASE", "HEADS"}:
                 continue
+            if rel in held:
+                raise OwnRootError(
+                    f"{rel} is in two feature roots of {ARTIFACT_REF}, {held[rel]} and "
+                    f"{feature.name}: one would shadow the other; leave it in one"
+                )
+            held[rel] = feature.name
             target = dest / rel
-            if not target.exists():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(source, target)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+    if not held:
+        raise OwnRootError(
+            f"{ARTIFACT_REF} holds no artifact in any feature root: a test of this repo's own "
+            "artifacts has nothing to read; run `git fetch origin fr fr-config`"
+        )
     return dest

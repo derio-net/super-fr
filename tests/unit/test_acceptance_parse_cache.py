@@ -12,7 +12,6 @@ from fr.acceptance.model import AcceptanceError, parse_matrix
 
 pytestmark = pytest.mark.own_artifacts
 
-REPO = Path(__file__).resolve().parents[2]
 
 ROW = """\
   - id: {id}
@@ -75,12 +74,12 @@ def test_duplicate_ids_raise_every_time():
             parse_matrix(text)
 
 
-def test_real_fragments_equal_plain_pyyaml_builds():
+def test_real_fragments_equal_plain_pyyaml_builds(own_artifact_root: Path):
     """Every fragment of this repo parses (through the cache) to what a plain PyYAML
     build validates to (spec 2026-11-04 R16: the rows moved out of matrix.yaml)."""
     from fr.acceptance.fragment import Fragment, parse_fragment
 
-    paths = sorted((REPO / "docs/acceptance/features").glob("*.yaml"))
+    paths = sorted((own_artifact_root / "docs/acceptance/features").glob("*.yaml"))
     assert paths
     for path in paths:
         text = path.read_text()

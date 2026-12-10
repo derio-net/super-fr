@@ -401,7 +401,6 @@ def test_a_held_archived_file_is_held_like_any_other(repo) -> None:
 
 # --- this repo, after its own migration (R13) -----------------------------
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
 _PHASE_ZERO = "numbers its first phase 0 (00.yaml); PhaseHeader.number is ge=1 on origin/main too"
 
@@ -414,21 +413,21 @@ ARCHIVED_PLANS_THAT_DO_NOT_PARSE: dict[str, str] = {
 not `vk_version`, by slug, with the reason. History is not rewritten for them."""
 
 
-def test_no_plan_in_this_repo_carries_vk_version() -> None:
+def test_no_plan_in_this_repo_carries_vk_version(own_artifact_root: Path) -> None:
     metas = [
-        *REPO_ROOT.glob(f"{ARTIFACT_ROOT}/plans/*/_meta.yaml"),
-        *REPO_ROOT.glob(f"{ARTIFACT_ROOT}/implemented/plans/*/_meta.yaml"),
+        *own_artifact_root.glob(f"{ARTIFACT_ROOT}/plans/*/_meta.yaml"),
+        *own_artifact_root.glob(f"{ARTIFACT_ROOT}/implemented/plans/*/_meta.yaml"),
     ]
     assert metas
-    carriers = [str(p.relative_to(REPO_ROOT)) for p in metas if has_vk_version(p)]
+    carriers = [str(p.relative_to(own_artifact_root)) for p in metas if has_vk_version(p)]
     assert carriers == [], "run `fr migrate artifacts --yes`"
 
 
-def test_every_archived_plan_in_this_repo_parses() -> None:
+def test_every_archived_plan_in_this_repo_parses(own_artifact_root: Path) -> None:
     from fr.parser import parse
 
     failures: list[str] = []
-    for meta in sorted(REPO_ROOT.glob(f"{ARTIFACT_ROOT}/implemented/plans/*/_meta.yaml")):
+    for meta in sorted(own_artifact_root.glob(f"{ARTIFACT_ROOT}/implemented/plans/*/_meta.yaml")):
         if yaml.safe_load(meta.read_text()).get("schema_version") != 2:
             continue
         slug = meta.parent.name
@@ -442,12 +441,15 @@ def test_every_archived_plan_in_this_repo_parses() -> None:
 
 
 @pytest.mark.parametrize("slug", sorted(ARCHIVED_PLANS_THAT_DO_NOT_PARSE))
-def test_every_allowlisted_archived_plan_still_fails_to_parse(slug: str) -> None:
+def test_every_allowlisted_archived_plan_still_fails_to_parse(
+    slug: str, own_artifact_root: Path
+) -> None:
     # An entry that parses again is stale: remove it from the allowlist.
     from fr.parser import parse
 
+    plan = own_artifact_root / f"{ARTIFACT_ROOT}/implemented/plans" / slug
     with pytest.raises(Exception, match="phase.number|greater than or equal to 1"):
-        parse(REPO_ROOT / f"{ARTIFACT_ROOT}/implemented/plans" / slug, enforce_fr_version=False)
+        parse(plan, enforce_fr_version=False)
 
 
 def test_the_cli_does_not_call_the_repo_current_beside_an_unrepairable_file(
