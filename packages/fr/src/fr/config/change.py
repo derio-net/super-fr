@@ -79,7 +79,12 @@ def change_kind(rel: str) -> str:
 
     below = rel.rsplit(f"{SPACE_DIR}/", 1)[-1]
     stem = below.rsplit(".", 1)[0] if "." in below.rsplit("/", 1)[-1] else below
-    kind = "".join(c if c.isalnum() or c in "-_" else "-" for c in stem.replace("/", "-"))
+    # lowercase ASCII letters, digits and hyphens: the app's workflow takes no other name
+    kind = "".join(
+        c if (c.isascii() and c.isalnum()) or c == "-" else "-"
+        for c in stem.replace("/", "-").lower()
+    )
+    kind = "-".join(part for part in kind.split("-") if part)
     return kind.strip("-") or "config"
 
 
@@ -189,12 +194,12 @@ prs_for_head: PrsForHead = _forge_prs_for_head
 
 
 def _earlier_proposal(
-    cwd: Path, remote: str, head: str, base: str, rel: str, text: str
+    cwd: Path, remote: str, head: str, base: str, rel: str, expect: tuple[str, str]
 ) -> str | None:
     """The URL of an earlier OPEN pull request to reuse, or None (propose). A pull request
     counts only when its head is in the target repo and it merges into *base*; an open one
-    also only when origin's *head* holds *rel* = *text* exactly. One closed unmerged
-    refuses, naming it and how to propose it again. Any other is ignored."""
+    also only when origin's *head* is exactly the change fr builds for *rel* (`_holds`).
+    One closed unmerged refuses, naming it and how to propose it again. Any other is ignored."""
     if os.environ.get(REPROPOSE_ENV):
         return None
     trusted = [
@@ -203,7 +208,7 @@ def _earlier_proposal(
         if pr.get("same_repo") is True and str(pr.get("base", "")) == base
     ]
     for pr in trusted:
-        if str(pr.get("state", "")).upper() == "OPEN" and _already_proposed(cwd, head, rel, text):
+        if str(pr.get("state", "")).upper() == "OPEN" and _holds(cwd, head, expect):
             return str(pr.get("url", ""))
     for pr in trusted:
         if str(pr.get("state", "")).upper() == "CLOSED":
@@ -380,37 +385,53 @@ def open_change(
     without it."""
     base_sha = _run(cwd, "rev-parse", "--verify", f"{base_ref}^{{commit}}")
     head = change_branch(rel, text)
-    earlier = _earlier_proposal(cwd, remote, head, base_branch, rel, text)
-    if earlier:
-        return earlier
-    app = _app_client(remote)
-    if app is None:
-        _say_degraded()
-    else:
-        proposal = f"{PROPOSAL_PREFIX}{head.removeprefix(CHANGE_PREFIX)}"
-        if _sent(cwd, proposal, rel, text):
-            return Proposed(proposal)
-    approved = _approve(product, head, f"{base_sha[:12]}+{head.rsplit('-', 1)[-1]}")
     # Every commit fr pushes here is fr-written: the template seam renders its subject and
     # adds the `Fr-Commit` trailer (idempotent, so a caller that already rendered is fine).
+    from fr.config.space import CONFIG_BRANCH
     from fr.git_policy.templates import fr_message
 
     message = fr_message(product, message)
     commit = _commit_on(cwd, base_sha, rel, text, message, executable=executable)
+    expect = (base_sha, _run(cwd, "rev-parse", f"{commit}^{{tree}}"))
+    earlier = _earlier_proposal(cwd, remote, head, base_branch, rel, expect)
+    if earlier:
+        return earlier
+    proposal = f"{PROPOSAL_PREFIX}{head.removeprefix(CHANGE_PREFIX)}"
+    app = _app_client(remote) if base_branch == CONFIG_BRANCH else None
+    if app is None:
+        if base_branch == CONFIG_BRANCH:
+            _say_degraded()
+    elif _sent(cwd, proposal):
+        return Proposed(proposal)
+    approved = _approve(product, head, f"{base_sha[:12]}+{head.rsplit('-', 1)[-1]}")
     target = head if app is None else proposal
     pushed = _timed(
         ["git", "push", "--quiet", "origin", f"{commit}:refs/heads/{target}"],
         cwd=cwd,
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
     )
-    if pushed.returncode != 0 and not _already_proposed(cwd, target, rel, text):
-        raise SettingsError(
-            f"origin refused the push of `{target}`: "
-            f"{(pushed.stderr or pushed.stdout or 'git push failed').strip()}. Nothing was "
-            "forced; the configuration branch is unchanged"
-        )
+    tip = commit
+    if pushed.returncode != 0:
+        # A branch of that name is already there. It is fr's only when it is exactly the
+        # change fr builds: the base's child with the whole expected tree. Anything else
+        # (another file, another parent) is someone else's content, and the app would open
+        # it as fr's request (finding p6-sec-1).
+        held = _remote_tip(cwd, target)
+        if held is None or not _holds(cwd, target, expect):
+            why = (
+                f"`{target}` already exists and is not the change fr built (its parent and "
+                "tree differ); nothing was forced or sent: delete that branch or change the "
+                "file again"
+                if held is not None
+                else "Nothing was forced; the configuration branch is unchanged"
+            )
+            raise SettingsError(
+                f"origin refused the push of `{target}`: "
+                f"{(pushed.stderr or pushed.stdout or 'git push failed').strip()}. {why}"
+            )
+        tip = held
     if app is not None:
-        _dispatch(cwd, app, proposal)
+        _dispatch(cwd, app, proposal, tip)
         if approved is not None:
             from fr.git_policy import ask
 
@@ -442,19 +463,22 @@ def _sent_path(cwd: Path) -> Path:
     return path if path.is_absolute() else cwd / path
 
 
-def _sent(cwd: Path, proposal: str, rel: str, text: str) -> bool:
-    """The forge accepted the dispatch for *proposal* and origin still holds the change on
-    it: sending it again would open nothing new. `--repropose` sends it again."""
+def _sent(cwd: Path, proposal: str) -> bool:
+    """The forge accepted the dispatch for the commit *proposal* holds on origin now (the
+    note names the commit fr verified): sending it again would open nothing new. Another
+    commit on that branch is not noted, so it is checked again. `--repropose` sends it
+    again."""
     if os.environ.get(REPROPOSE_ENV):
         return False
+    tip = _remote_tip(cwd, proposal)
     try:
-        noted = proposal in _sent_path(cwd).read_text(encoding="utf-8").split()
+        lines = _sent_path(cwd).read_text(encoding="utf-8").splitlines()
     except OSError:
         return False
-    return noted and _already_proposed(cwd, proposal, rel, text)
+    return tip is not None and f"{proposal} {tip}" in lines
 
 
-def _dispatch(cwd: Path, app: tuple[GhClient, str], proposal: str) -> None:
+def _dispatch(cwd: Path, app: tuple[GhClient, str], proposal: str, commit: str) -> None:
     """Ask the forge to run the app's workflow on *proposal*. A refusal says so and leaves
     the proposal branch for the retry."""
     from fr.config.app import WORKFLOW_FILE
@@ -464,7 +488,9 @@ def _dispatch(cwd: Path, app: tuple[GhClient, str], proposal: str) -> None:
     errors: tuple[type[Exception], ...] = (UnsupportedForgeOperation, *FORGE_ERRORS)
     client, slug = app
     try:
-        client.dispatch_workflow(slug, WORKFLOW_FILE, inputs={"proposal": proposal})
+        client.dispatch_workflow(
+            slug, WORKFLOW_FILE, inputs={"proposal": proposal, "commit": commit}
+        )
     except errors as e:
         raise SettingsError(
             f"fr pushed `{proposal}` but the forge refused the workflow run of "
@@ -472,21 +498,42 @@ def _dispatch(cwd: Path, app: tuple[GhClient, str], proposal: str) -> None:
             "command again to dispatch it"
         ) from e
     with _sent_path(cwd).open("a", encoding="utf-8") as noted:
-        noted.write(f"{proposal}\n")
+        noted.write(f"{proposal} {commit}\n")
 
 
-def _already_proposed(cwd: Path, head: str, rel: str, text: str) -> bool:
-    """Origin's *head* already holds *rel* = *text* (a retry of the same change)."""
+def _remote_tip(cwd: Path, head: str) -> str | None:
+    """The commit origin's *head* is at now, fetched, or None when there is none."""
     fetched = _timed(
         ["git", "-C", str(cwd), "fetch", "--quiet", "--no-tags", "origin", f"refs/heads/{head}"],
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
     )
     if fetched.returncode != 0:
-        return False
+        return None
     shown = subprocess.run(
-        ["git", "-C", str(cwd), "show", f"FETCH_HEAD:{rel}"],
+        ["git", "-C", str(cwd), "rev-parse", "--verify", "FETCH_HEAD^{commit}"],
         capture_output=True,
         text=True,
         check=False,
     )
-    return shown.returncode == 0 and shown.stdout == text
+    return shown.stdout.strip() if shown.returncode == 0 else None
+
+
+def _holds(cwd: Path, head: str, expect: tuple[str, str]) -> bool:
+    """Origin's *head* is exactly the change fr builds: a commit whose only parent is the
+    base *expect*[0] and whose whole tree is *expect*[1]."""
+    tip = _remote_tip(cwd, head)
+    if tip is None:
+        return False
+    parents = subprocess.run(
+        ["git", "-C", str(cwd), "rev-list", "--parents", "-n", "1", tip],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.split()
+    tree = subprocess.run(
+        ["git", "-C", str(cwd), "rev-parse", f"{tip}^{{tree}}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    return parents[1:] == [expect[0]] and tree == expect[1]

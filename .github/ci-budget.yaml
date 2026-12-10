@@ -13,4 +13,6 @@ workflows:
   # a long, scheduled transition check (the whole suite past S1's gate), not a gate; it goes
   # away with the transition code
   s1-ended.yml: { exclude: true }
+  # opens a configuration PR as the app on a manual dispatch; seconds long, never a gate
+  fr-config-change.yml: { exclude: true }
   # a numeric override looks like:  some.yml: {budget_seconds: 360}

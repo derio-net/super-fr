@@ -87,7 +87,10 @@ def test_with_the_app_fr_pushes_a_proposal_and_dispatches_the_workflow(
     result = write_settings(quiet_config_space(repo), NEW, message="chore(fr): labels off")
     assert isinstance(result, change.Proposed)
     assert result.branch.startswith("fr-config-proposal/settings-")
-    assert forge.dispatches == [(SLUG, "fr-config-change.yml", {"proposal": result.branch})]
+    tip = git(_origin(tmp_path), "rev-parse", result.branch).strip()
+    assert forge.dispatches == [
+        (SLUG, "fr-config-change.yml", {"proposal": result.branch, "commit": tip})
+    ]
     assert prs == []  # fr opens no pull request itself
     assert git(_origin(tmp_path), "show", f"{result.branch}:.fr/settings.yaml") == NEW
     assert not [b for b in _branches(tmp_path) if b.startswith("fr-config-change/")]
@@ -238,3 +241,50 @@ def test_glab_and_tea_answer_no_variable() -> None:
 
     assert RealGlabClient.repo_variable(object(), SLUG, "FR_CONFIG_APP_ID") is None  # type: ignore[arg-type]
     assert RealTeaClient.repo_variable(object(), SLUG, "FR_CONFIG_APP_ID") is None  # type: ignore[arg-type]
+
+
+def _plant(tmp_path: Path, repo: Path, forge: FakeGhClient, extra: dict[str, str]) -> str:
+    """Someone pre-pushes the proposal branch fr will want: the right file plus *extra*."""
+    _with_app(forge)
+    branch = change.change_branch(".fr/settings.yaml", NEW).replace(
+        change.CHANGE_PREFIX, change.PROPOSAL_PREFIX
+    )
+    other = tmp_path / "attacker"
+    git(tmp_path, "clone", "-q", str(_origin(tmp_path)), str(other))
+    git(other, "config", "user.name", "t")
+    git(other, "config", "user.email", "t@example.invalid")
+    git(other, "checkout", "-q", "fr-config")
+    (other / ".fr" / "settings.yaml").write_text(NEW)
+    for rel, text in extra.items():
+        (other / rel).parent.mkdir(parents=True, exist_ok=True)
+        (other / rel).write_text(text)
+    git(other, "add", "-A")
+    git(other, "commit", "-q", "-m", "planted")
+    git(other, "push", "-q", "origin", f"HEAD:refs/heads/{branch}")
+    return branch
+
+
+def test_a_pre_pushed_proposal_with_extra_content_is_refused_and_never_dispatched(
+    repo: Path, tmp_path: Path, forge: FakeGhClient, prs: list[str]
+) -> None:
+    _plant(tmp_path, repo, forge, {".fr/models.yaml": "evil\n"})
+    with pytest.raises(change.SettingsError, match="not the change fr built"):
+        write_settings(quiet_config_space(repo), NEW, message="chore(fr): labels off")
+    assert forge.dispatches == []
+
+
+def test_the_dispatch_names_the_exact_commit_the_proposal_holds(
+    repo: Path, tmp_path: Path, forge: FakeGhClient, prs: list[str]
+) -> None:
+    _with_app(forge)
+    result = write_settings(quiet_config_space(repo), NEW, message="chore(fr): labels off")
+    assert isinstance(result, change.Proposed)
+    tip = git(_origin(tmp_path), "rev-parse", result.branch).strip()
+    assert forge.dispatches[0][2] == {"proposal": result.branch, "commit": tip}
+
+
+def test_a_kind_is_lowercase_letters_digits_and_hyphens_for_the_workflow_to_accept() -> None:
+    import re
+
+    branch = change.change_branch(".fr/workflows/My_File.yaml", "x")
+    assert re.fullmatch(r"fr-config-change/[a-z0-9-]+", branch), branch
