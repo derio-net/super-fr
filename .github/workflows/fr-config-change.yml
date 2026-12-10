@@ -133,9 +133,10 @@ jobs:
           while IFS= read -r -d '' entry; do
             mode="${entry%% *}"
             path="${entry#*$'\t'}"
+            # fr-config holds only the top-level .fr/ (a .fr/ below another directory is outside it)
             if [[ "$mode" != 100644 && "$mode" != 100755 ]] \
-              || [[ ! "$path" =~ ^([A-Za-z0-9_][A-Za-z0-9._-]*/)*\.fr/. ]]; then
-              echo "::error::the proposal holds a link or a path outside .fr/: ${path}"
+              || [[ ! "$path" =~ ^\.fr/. ]]; then
+              echo "::error::the proposal holds a link or a path outside the top-level .fr/: ${path}"
               bad=1
             fi
           done < <(git ls-tree -r -z "$COMMIT")
@@ -145,6 +146,7 @@ jobs:
         id: commit
         env:
           COMMIT: ${{ steps.validate.outputs.commit }}
+          SUFFIX: ${{ steps.validate.outputs.suffix }}
           REQUESTER: ${{ steps.validate.outputs.requester }}
           AUTHOR_NAME: ${{ steps.identity.outputs.name }}
           AUTHOR_EMAIL: ${{ steps.identity.outputs.email }}
@@ -160,12 +162,12 @@ jobs:
           # the proposal is a change on top of a commit fr-config already holds: it may not pick
           # its own base, or the merge below could carry changes the checks never saw
           if ! git merge-base --is-ancestor "$base" "$config"; then
-            echo "::error::the proposal is not built on fr-config; run the fr command again"
+            echo "::error::the proposal is not built on fr-config; delete the branch fr-config-proposal/${SUFFIX}, then send it again with: fr migrate artifacts --yes --repropose (FR_CONFIG_REPROPOSE=1 before any other fr command)"
             exit 1
           fi
           # a three-way merge of trees: fr-config's own newer changes stay, the proposal's change lands
           if ! tree="$(git merge-tree --write-tree --merge-base="$base" "$config" "$COMMIT")"; then
-            echo "::error::fr-config changed the same file since the proposal was made; run the fr command again"
+            echo "::error::fr-config changed the same file since the proposal was made; delete the branch fr-config-proposal/${SUFFIX}, then send it again with: fr migrate artifacts --yes --repropose (FR_CONFIG_REPROPOSE=1 before any other fr command)"
             exit 1
           fi
           tree="${tree%%$'\n'*}"
@@ -176,8 +178,8 @@ jobs:
             set -- $meta
             newmode="$2"
             status="$5"
-            if [[ ! "$path" =~ ^([A-Za-z0-9_][A-Za-z0-9._-]*/)*\.fr/. ]]; then
-              echo "::error::the change would touch a path outside .fr/: ${path}"
+            if [[ ! "$path" =~ ^\.fr/. ]]; then
+              echo "::error::the change would touch a path outside the top-level .fr/: ${path}"
               bad=1
             elif [[ "$status" != D && "$newmode" != 100644 && "$newmode" != 100755 ]]; then
               echo "::error::the change would write a link or a submodule: ${path}"
@@ -221,7 +223,7 @@ jobs:
             # has the same tree may carry another author or a forged trailer
             held="$(git rev-parse "refs/remotes/origin/change^{commit}")"
             if [ "$held" != "$NEW_COMMIT" ]; then
-              echo "::error::fr-config-change/${SUFFIX} exists and is not the commit this run built; close its pull request and delete that branch, then run the fr command again"
+              echo "::error::fr-config-change/${SUFFIX} exists and is not the commit this run built; close its pull request and delete that branch, then send it again with: fr migrate artifacts --yes --repropose (FR_CONFIG_REPROPOSE=1 before any other fr command)"
               exit 1
             fi
             echo "fr-config-change/${SUFFIX} already holds this commit: reusing it"
@@ -248,7 +250,7 @@ jobs:
           title="$(head -n 1 "$RUNNER_TEMP/msg")"
           gh pr create --repo "$GITHUB_REPOSITORY" --base fr-config --head "$branch" \
             --title "$title" \
-            --body "Requested by ${REQUESTER}: fr pushed this change as a proposal and the configuration app opened it for them. fr checked only that the change stays inside .fr/ (regular files, no links); it did not judge the content. Review the diff. The requester should not be its only approver: the app is a second identity, and the fr-config rule's one approval is meant to be someone else's."
+            --body "Requested by ${REQUESTER}: fr pushed this change as a proposal and the configuration app opened it for them. fr checked only that the change stays inside the top-level .fr/ (regular files, no links); it did not judge the content. Review the diff: the app authored this commit, so the requester's own approval satisfies the fr-config rule's one review."
 
       - name: Delete the proposal branch
         id: cleanup

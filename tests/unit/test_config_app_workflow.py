@@ -283,7 +283,7 @@ def test_a_proposal_branch_that_moved_off_the_named_commit_is_refused(tmp_path: 
 
 
 def test_a_tree_inside_dot_fr_is_accepted(tmp_path: Path) -> None:
-    _clone_with_proposal(tmp_path, {".fr/settings.yaml": "new\n", "t/.fr/x.yaml": "x\n"})
+    _clone_with_proposal(tmp_path, {".fr/settings.yaml": "new\n", ".fr/workflows/x.yaml": "x\n"})
     done = _run("tree", _env(tmp_path), tmp_path)
     assert done.returncode == 0, done.stderr
 
@@ -383,11 +383,35 @@ def test_a_subject_that_is_not_a_conventional_line_is_replaced(tmp_path: Path) -
     assert _git(cfg, "log", "-1", "--format=%s", commit) == "chore(fr): change repo configuration"
 
 
-def test_the_pr_body_states_what_fr_checked_and_that_the_requester_should_not_approve() -> None:
+def test_the_pr_body_states_what_fr_checked_and_that_the_operators_approval_counts() -> None:
+    """Review p6-r8: R21 says the app authors the commit, so the operator's own approval
+    satisfies the one-review rule; the body must not say otherwise."""
     run = _step("pr")["run"]
     assert "Requested by ${REQUESTER}" in run
-    assert "only that the change stays inside .fr/" in run
-    assert "should not be its only approver" in run
+    assert "only that the change stays inside the top-level .fr/" in run
+    assert "should not be its only approver" not in run
+    assert "the app authored this commit, so the requester's own approval" in run
+
+
+@pytest.mark.parametrize("nested", ["src/.fr/x.yaml", "t/.fr/settings.yaml", "a/b/.fr/c"])
+def test_a_nested_dot_fr_path_is_refused_by_both_checks(nested: str, tmp_path: Path) -> None:
+    """Review p6-r3: fr-config holds only the top-level `.fr/`; a `.fr/` below another
+    directory is outside it."""
+    _clone_with_proposal(tmp_path, {".fr/settings.yaml": "new\n", nested: "x\n"})
+    for step in ("tree", "commit"):
+        done = _run(step, _env(tmp_path), tmp_path)
+        assert done.returncode != 0 and "outside" in done.stdout + done.stderr, step
+
+
+def test_every_refusal_that_asks_for_a_new_run_names_the_real_recovery() -> None:
+    """Review p6-r1: after fr's dispatch was accepted, running the same fr command again
+    sends nothing (fr noted the dispatch); the recovery is `--repropose`."""
+    for step_id in ("commit", "push"):
+        run = _step(step_id)["run"]
+        assert "run the fr command again;" not in run
+        for line in run.splitlines():
+            if "::error::" in line and "again" in line:
+                assert "--repropose" in line and "FR_CONFIG_REPROPOSE=1" in line, line
 
 
 def test_a_proposal_cut_from_a_commit_fr_config_does_not_hold_is_refused(tmp_path: Path) -> None:
@@ -426,7 +450,7 @@ def test_the_diff_that_lands_is_checked_deletions_and_links_included(tmp_path: P
     deleting = _git(cfg, "rev-parse", "HEAD")
     _git(cfg, "update-ref", "refs/remotes/origin/proposal", deleting)
     done = _run("commit", {**_env(tmp_path), "COMMIT": deleting}, tmp_path)
-    assert done.returncode != 0 and "outside .fr/" in done.stdout + done.stderr
+    assert done.returncode != 0 and "outside the top-level .fr/" in done.stdout + done.stderr
 
 
 def _origin_with(tmp_path: Path, cfg: Path, change: str | None) -> dict[str, str]:
