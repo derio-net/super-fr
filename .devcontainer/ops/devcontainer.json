@@ -1,0 +1,29 @@
+{
+  "name": "super-fr — ops",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/jsburckhardt/devcontainer-features/uv:1": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "postCreateCommand": "git config --global --add safe.directory \"$PWD\" || true; uv tool install --with 'git+https://github.com/derio-net/super-fr#subdirectory=packages/fr-claude-cloud' --with 'git+https://github.com/derio-net/super-fr#subdirectory=packages/fr-cncd' --with 'git+https://github.com/derio-net/super-fr#subdirectory=packages/fr-herdr' 'git+https://github.com/derio-net/super-fr#subdirectory=packages/fr'",
+  "workspaceMount": "source=${localWorkspaceFolder},target=${localWorkspaceFolder},type=bind",
+  "workspaceFolder": "${localWorkspaceFolder}",
+  "runArgs": [
+    "--env-file",
+    "${localEnv:HOME}/.config/fr/secrets/super-fr/ops.env"
+  ],
+  "customizations": {
+    "fr": {
+      "profile": "ops",
+      "purpose": "fr ops gate: post-merge operations (placement move, fr-config ruleset and app setup) with an admin-scoped gh token"
+    }
+  },
+  "containerEnv": {
+    "UV_PROJECT_ENVIRONMENT": ".venv-container",
+    "FR_PROFILE": "ops",
+    "FR_OPS_TRUST_DIR": "/run/fr-ops-trust"
+  },
+  "mounts": [
+    "source=${localEnv:HOME}/.local/state/fr/ops-trust,target=/run/fr-ops-trust,type=bind,readonly"
+  ]
+}

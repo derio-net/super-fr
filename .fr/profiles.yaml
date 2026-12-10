@@ -7,6 +7,12 @@ profiles:
     purpose: in-container gh writes (push, PR)
     secrets:
     - GH_TOKEN
+  ops:
+    purpose: 'fr ops gate: post-merge operations (placement move, fr-config ruleset
+      and app setup) with an admin-scoped gh token'
+    secrets:
+    - GH_TOKEN
+    ops: true
 default: dev
 forge:
   type: github
