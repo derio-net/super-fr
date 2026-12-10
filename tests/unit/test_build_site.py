@@ -1691,3 +1691,82 @@ def test_the_article_bar_follows_the_broadsheet_column() -> None:
     """R15: the bar's text starts where the 720px article column does, at any width."""
     css = re.sub(r"\s+", "", (bs.SITE_DIR / "bar.css").read_text(encoding="utf-8"))
     assert "padding:.7remmax(1.25rem,calc((100%-720px)/2+1.25rem))" in css
+
+
+# ── R25: the page globs are read where the repo keeps its configuration ───────────────────
+
+
+def _g(repo: Path, *args: str) -> None:
+    subprocess.run(
+        ["git", "-c", "user.name=t", "-c", "user.email=t@e.invalid", *args],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+    )
+
+
+def _quiet_clone(tmp_path: Path, *, config: str | None) -> Path:
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    _g(origin, "init", "-q", "-b", "main")
+    (origin / "docs").mkdir()
+    (origin / "docs" / "a.md").write_text("---\ntitle: a\n---\n\nB\n")
+    _g(origin, "add", "-A")
+    _g(origin, "commit", "-q", "-m", "main")
+    _g(origin, "checkout", "-q", "--orphan", "fr")
+    _g(origin, "rm", "-rfq", ".")
+    (origin / "features").mkdir()
+    (origin / "features" / "x").write_text("x\n")
+    _g(origin, "add", "-A")
+    _g(origin, "commit", "-q", "-m", "fr")
+    if config is not None:
+        _g(origin, "checkout", "-q", "--orphan", "fr-config")
+        _g(origin, "rm", "-rfq", ".")
+        (origin / ".fr").mkdir()
+        (origin / ".fr" / "settings.yaml").write_text("placement: quiet\n")
+        (origin / ".fr" / "docs.yaml").write_text(config)
+        _g(origin, "add", "-A")
+        _g(origin, "commit", "-q", "-m", "config")
+    _g(origin, "checkout", "-q", "main")
+    clone = tmp_path / "clone"
+    _g(tmp_path, "clone", "-q", str(origin), str(clone))
+    return clone
+
+
+def test_the_page_globs_come_from_fr_config_when_the_switch_there_says_quiet(
+    tmp_path: Path,
+) -> None:
+    clone = _quiet_clone(tmp_path, config="pages:\n  - docs/*.md\n")
+    assert not (clone / ".fr").exists()
+    assert bs.docs_patterns(clone) == ["docs/*.md"]
+
+
+def test_a_quiet_repo_ignores_a_docs_yaml_the_checkout_itself_holds(tmp_path: Path) -> None:
+    clone = _quiet_clone(tmp_path, config="pages:\n  - docs/*.md\n")
+    (clone / ".fr").mkdir()
+    (clone / ".fr" / "docs.yaml").write_text("pages:\n  - evil/*.md\n")
+    assert bs.docs_patterns(clone) == ["docs/*.md"]
+
+
+def test_an_unfetched_fr_config_fails_naming_the_fetch(tmp_path: Path) -> None:
+    clone = _quiet_clone(tmp_path, config=None)
+    with pytest.raises(bs.ConfigRefMissing, match="git fetch origin fr-config"):
+        bs.docs_patterns(clone)
+
+
+def test_the_unfetched_ref_exits_2_not_1(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    _, craft = _mini_repo(tmp_path)
+    clone = _quiet_clone(tmp_path, config=None)
+    # main() builds REPO; point it at the clone through the module's one root
+    bs_root = bs.REPO
+    try:
+        bs.REPO = clone
+        assert bs.main([str(tmp_path / "out"), "--blog-craft", str(craft)]) == 2
+    finally:
+        bs.REPO = bs_root
+    assert "git fetch origin fr-config" in capsys.readouterr().err
+
+
+def test_under_repo_the_checkout_file_is_read(tmp_path: Path) -> None:
+    root, _ = _mini_repo(tmp_path)
+    assert bs.docs_patterns(root) == ["docs/*.md"]

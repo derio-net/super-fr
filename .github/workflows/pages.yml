@@ -14,12 +14,14 @@ on:
       - 'docs/explainers/**'
       - 'docs/*.md'
       - 'docs/reference/**'
-      - 'docs/acceptance/**'
-      - '.fr/docs.yaml'
       - 'scripts/build-site.py'
       - 'scripts/site/**'
       - '.github/blog-craft.ref'
       - 'packages/fr/src/fr/acceptance/**'
+  # The acceptance fragments and .fr/docs.yaml are off main (spec 2026-12-09-quiet-cutover
+  # R25): a push to main cannot name a change to them, so the site converges daily.
+  schedule:
+    - cron: "23 4 * * *"
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,6 +47,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      # The fragments live on the `fr` branch (fetched by the full-history checkout above):
+      # the placeholder's link names that commit, or this one while the repo keeps them here.
+      - name: Name the commit that holds the acceptance fragments
+        id: frref
+        run: echo "sha=$(git rev-parse --verify --quiet origin/fr || echo "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
       - name: Read the renderer pin
         id: pin
         run: echo "sha=$(tr -d '[:space:]' < .github/blog-craft.ref)" >> "$GITHUB_OUTPUT"
@@ -91,6 +98,8 @@ jobs:
         run: fr acceptance report --link-mode github --ref "$GITHUB_SHA" --out _site/acceptance/index.html
       - name: Publish a placeholder for the unrendered report
         if: steps.report.outcome == 'failure'
+        env:
+          FR_SHA: ${{ steps.frref.outputs.sha }}
         run: |
           mkdir -p _site/acceptance
           repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
@@ -109,7 +118,7 @@ jobs:
           <code>fr</code> refused to read this commit's artifacts (see the
           <a href="$repo/actions/runs/$GITHUB_RUN_ID">deploy run</a>).</p>
           <p>Reports are derived, never committed: the rows at that commit are the
-          <a href="$repo/tree/$GITHUB_SHA/docs/acceptance/features">acceptance fragments</a>,
+          <a href="$repo/tree/${FR_SHA:-$GITHUB_SHA}/docs/acceptance/features">acceptance fragments</a>,
           and <code>fr acceptance report --open</code> renders them locally.</p>
           </body>
           </html>

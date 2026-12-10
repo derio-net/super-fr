@@ -142,14 +142,73 @@ _REQUEST_LABEL = re.compile(
 )
 
 
-def request_label(checkout: Path) -> str | None:
-    """The request label `.fr/ci.yaml` declares at *checkout*, or None when the file, the
-    key or a plain non-empty scalar value is missing (R6)."""
+CONFIG_REF = "origin/fr-config"
+ARTIFACT_REF = "origin/fr"
+_PLACEMENT = re.compile(r"""^placement:[ \t]*["']?([A-Za-z]+)["']?[ \t]*(?:#.*)?$""", re.M)
+
+
+def _show(checkout: Path, spec: str) -> str | None:
+    """`git show <spec>` as text, or None when git cannot show it (no ref, no path)."""
     try:
-        text = (checkout / ".fr" / "ci.yaml").read_text("utf-8")
+        done = subprocess.run(
+            ["git", "show", spec], cwd=checkout, capture_output=True, check=False
+        )
     except OSError:
         return None
+    if done.returncode != 0:
+        return None
+    return done.stdout.decode("utf-8", "replace")
+
+
+def _ref_exists(checkout: Path, ref: str) -> bool:
+    try:
+        done = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+            cwd=checkout,
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return False
+    return done.returncode == 0
+
+
+def config_text(checkout: Path, rel: str) -> str | None:
+    """`.fr/<rel>` as the repo keeps it (spec 2026-12-09-quiet-cutover R25), or None when
+    it holds no such file. This script shares no code with `fr`: the placement is the
+    `placement:` line of `origin/fr-config:.fr/settings.yaml`. Under `quiet` the file is
+    `git show origin/fr-config:.fr/<rel>` and the checkout's own copy is never read (a pull
+    request's branch does not choose which configuration is trusted); under any other
+    placement it is the checkout's file. The value read is data: nothing here runs it.
+    Exits 2, naming the fetch, when `origin/fr` holds the repo's artifacts but
+    `origin/fr-config` was not fetched (the checkout would read as `repo`)."""
+    switch = _show(checkout, f"{CONFIG_REF}:.fr/settings.yaml")
+    match = _PLACEMENT.search(switch) if switch is not None else None
+    if match is not None and match.group(1) == "quiet":
+        return _show(checkout, f"{CONFIG_REF}:.fr/{rel}")
+    own = checkout / ".fr" / rel
+    try:
+        return own.read_text("utf-8")
     except UnicodeDecodeError:  # one class per clause: ruff would unparenthesise a tuple
+        return None
+    except OSError:
+        pass
+    if switch is None and _ref_exists(checkout, ARTIFACT_REF):
+        print(
+            f"ci_lane: origin/fr holds fr's artifacts but {CONFIG_REF} was not fetched, so "
+            f".fr/{rel} cannot be read: run `git fetch origin fr-config` (checkout with "
+            "fetch-depth: 0) and run again",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+    return None
+
+
+def request_label(checkout: Path) -> str | None:
+    """The request label `.fr/ci.yaml` declares for *checkout* (`config_text`), or None when
+    the file, the key or a plain non-empty scalar value is missing (R6)."""
+    text = config_text(checkout, "ci.yaml")
+    if text is None:
         return None
     for line in text.splitlines():
         if not line.startswith("request_label:"):

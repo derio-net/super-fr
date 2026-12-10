@@ -45,14 +45,33 @@ def test_triggers_cover_every_input_of_the_site() -> None:
         "docs/explainers/**",
         "docs/*.md",
         "docs/reference/**",
-        "docs/acceptance/**",
-        ".fr/docs.yaml",
         "scripts/build-site.py",
         "scripts/site/**",
         ".github/blog-craft.ref",
         "packages/fr/src/fr/acceptance/**",
     }
     assert "workflow_dispatch" in on
+
+
+def test_a_schedule_replaces_the_triggers_on_artifacts_and_configuration() -> None:
+    """The acceptance fragments and `.fr/docs.yaml` are off `main` (spec
+    2026-12-09-quiet-cutover R25): a push to main cannot name them, so a daily run does."""
+    on = ci_budget.workflow_on(_doc())
+    (entry,) = on["schedule"]
+    minute, hour, dom, month, dow = entry["cron"].split()
+    assert dom == month == dow == "*" and minute.isdigit() and hour.isdigit()
+    paths = " ".join(on["push"]["paths"])
+    assert "docs/acceptance" not in paths and ".fr/" not in paths
+    assert "docs/fr" not in paths
+
+
+def test_site_build_in_ci_fetches_full_history() -> None:
+    """Every ref `origin/fr-config` is read from must be fetched (R25)."""
+    ci = yaml.safe_load(CI.read_text())
+    first = next(
+        s for s in ci["jobs"]["site-build"]["steps"] if s.get("uses", "").startswith(CHECKOUT)
+    )
+    assert first["with"]["fetch-depth"] == 0
 
 
 def test_the_checkout_is_full_history_and_a_refused_recheck_is_loud() -> None:
@@ -243,8 +262,10 @@ def test_the_placeholder_says_the_report_was_not_rendered(tmp_path: Path) -> Non
 
     upload = _index(lambda s: "actions/upload-pages-artifact" in s.get("uses", ""))
     (step,) = [s for i, s in _on_render_failure() if i < upload]
+    fr_sha = "fedcba9876543210fedcba9876543210fedcba98"
     env = {
         "PATH": "/usr/bin:/bin",
+        "FR_SHA": fr_sha,
         "GITHUB_SHA": "0123456789abcdef0123456789abcdef01234567",
         "GITHUB_SERVER_URL": "https://github.com",
         "GITHUB_REPOSITORY": "derio-net/super-fr",
@@ -259,10 +280,9 @@ def test_the_placeholder_says_the_report_was_not_rendered(tmp_path: Path) -> Non
     assert "https://github.com/derio-net/super-fr/actions/runs/42" in page
     # reports are derived: the placeholder names the fragments, never a committed report
     assert "report_linked" not in page
-    assert (
-        "https://github.com/derio-net/super-fr/tree/"
-        "0123456789abcdef0123456789abcdef01234567/docs/acceptance/features" in page
-    )
+    # R25: the fragments live on the `fr` branch, so the link names its commit
+    assert f"https://github.com/derio-net/super-fr/tree/{fr_sha}/docs/acceptance/features" in page
+    assert "0123456789abcdef0123456789abcdef01234567/docs/acceptance" not in page
     assert "fr acceptance report --open" in page
 
 
@@ -299,3 +319,10 @@ def test_the_deploy_rechecks_visibility_before_building_or_publishing() -> None:
 def test_the_placeholder_does_not_name_a_committed_report() -> None:
     assert "report_linked" not in WORKFLOW.read_text()
     assert "report_local" not in WORKFLOW.read_text()
+
+
+def test_the_report_link_names_the_fr_commit_from_a_step_that_reads_the_ref() -> None:
+    step = next(s for s in _steps() if s.get("id") == "frref")
+    assert "origin/fr" in step["run"] and "GITHUB_OUTPUT" in step["run"]
+    placeholder = next(s for s in _steps() if "Acceptance report not rendered" in s.get("run", ""))
+    assert placeholder["env"]["FR_SHA"] == "${{ steps.frref.outputs.sha }}"

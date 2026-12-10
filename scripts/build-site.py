@@ -4,7 +4,7 @@
     uv run --isolated --no-project --with markdown --with pyyaml python \\
         scripts/build-site.py <out-dir> [--ref SHA] [--blog-craft DIR] [--repo-url URL]
 
-Reads `.fr/docs.yaml` (it shares no code with `fr`, so the deploy needs no `fr`
+Reads `.fr/docs.yaml` (from `origin/fr-config` when the repo is quiet; it shares no code with `fr`, so the deploy needs no `fr`
 to build pages), renders every page it names with the blog-craft renderer at
 `<blog-craft>/tools/render_explainer.py` (`--style broadsheet --embed-fonts`) and
 writes `<out-dir>/<route>.html`. Routes: a page under `docs/explainers/` keeps its
@@ -1195,16 +1195,77 @@ def insert_figure_css(page_html: str, route_name: str, figure_css: str) -> str:
     return page_html.replace("</head>", f"<style>{figure_css}</style></head>", 1)
 
 
-def load_config(path: Path) -> list[str]:
-    """The `pages` globs of `.fr/docs.yaml`."""
+def parse_config(text: str, source: str) -> list[str]:
+    """The `pages` globs of a `.fr/docs.yaml` read as *text* (named *source* in a refusal)."""
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    except (OSError, yaml.YAMLError) as e:
-        raise BuildError(f"{path} is unusable: {e}") from e
+        data = yaml.safe_load(text) or {}
+    except yaml.YAMLError as e:
+        raise BuildError(f"{source} is unusable: {e}") from e
     pages = data.get("pages") if isinstance(data, dict) else None
     if not isinstance(pages, list) or not pages:
-        raise BuildError(f"{path} names no pages")
+        raise BuildError(f"{source} names no pages")
     return [str(p) for p in pages]
+
+
+def load_config(path: Path) -> list[str]:
+    """The `pages` globs of the `.fr/docs.yaml` file at *path*."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as e:
+        raise BuildError(f"{path} is unusable: {e}") from e
+    return parse_config(text, str(path))
+
+
+class ConfigRefMissing(BuildError):
+    """`origin/fr` holds the repo's artifacts but `origin/fr-config` was not fetched."""
+
+
+CONFIG_REF = "origin/fr-config"
+ARTIFACT_REF = "origin/fr"
+_PLACEMENT = re.compile(r"""^placement:[ \t]*["']?([A-Za-z]+)["']?[ \t]*(?:#.*)?$""", re.M)
+
+
+def _show(root: Path, spec: str) -> str | None:
+    done = subprocess.run(["git", "show", spec], cwd=root, capture_output=True, check=False)
+    return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else None
+
+
+def config_text(root: Path, rel: str) -> str | None:
+    """`.fr/<rel>` as the repo keeps it (spec 2026-12-09-quiet-cutover R25): under `quiet`
+    (`placement: quiet` in `origin/fr-config:.fr/settings.yaml`) `git show
+    origin/fr-config:.fr/<rel>`, never the checkout's own copy; otherwise the checkout's
+    file. None when the repo holds no such file. Raises `ConfigRefMissing` when `origin/fr`
+    holds artifacts but `origin/fr-config` was not fetched. The text is read as data."""
+    switch = _show(root, f"{CONFIG_REF}:.fr/settings.yaml")
+    match = _PLACEMENT.search(switch) if switch is not None else None
+    if match is not None and match.group(1) == "quiet":
+        return _show(root, f"{CONFIG_REF}:.fr/{rel}")
+    try:
+        return (root / ".fr" / rel).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        pass
+    if switch is None:
+        has_fr = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", f"{ARTIFACT_REF}^{{commit}}"],
+            cwd=root,
+            capture_output=True,
+            check=False,
+        )
+        if has_fr.returncode == 0:
+            raise ConfigRefMissing(
+                f"origin/fr holds fr's artifacts but {CONFIG_REF} was not fetched, so "
+                f".fr/{rel} cannot be read: run `git fetch origin fr-config` (checkout with "
+                "fetch-depth: 0) and build again"
+            )
+    return None
+
+
+def docs_patterns(root: Path) -> list[str]:
+    """The `pages` globs of the repo's `docs.yaml` (`config_text`)."""
+    text = config_text(root, "docs.yaml")
+    if text is None:
+        raise BuildError(f"{root} holds no .fr/docs.yaml (and {CONFIG_REF} has none)")
+    return parse_config(text, ".fr/docs.yaml")
 
 
 # -- git and the renderer -------------------------------------------------------------
@@ -1350,7 +1411,7 @@ def build(root: Path, out_dir: Path, blog_craft: Path, ref: str, repo_url: str) 
     if not fonts.is_dir():
         raise BuildError(f"{fonts} not found: the renderer would fall back to system fonts")
     # 1. select and parse
-    patterns = load_config(root / ".fr" / "docs.yaml")
+    patterns = docs_patterns(root)
     tracked = tracked_files(root)
     pages = select_pages(patterns, tracked)
     if not pages:
@@ -1424,6 +1485,9 @@ def main(argv: list[str]) -> int:
             raise BuildError("no renderer: pass --blog-craft DIR (or set BLOG_CRAFT_DIR)")
         ref = a.ref or _git(REPO, "rev-parse", "HEAD").strip()
         written = build(REPO, a.out_dir, Path(a.blog_craft), ref, a.repo_url)
+    except ConfigRefMissing as e:
+        print(f"build-site: {e}", file=sys.stderr)
+        return 2
     except BuildError as e:
         print(f"build-site: {e}", file=sys.stderr)
         return 1
