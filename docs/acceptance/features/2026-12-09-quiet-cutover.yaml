@@ -384,3 +384,9 @@ amendments:
     level: unit
     ref: super-fr:tests/unit/test_ci_lane_bookkeeping.py#test_reuses_a_green_run_of_the_same_head_sha_and_merge_tree
     why: the test moved to test_ci_lane_reused.py with the bookkeeping lane's removal
+  - row: ci-ready-reuse
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_ci_lane_reused.py#test_reuses_a_green_run_of_the_same_head_sha_and_merge_tree
+    why: the test moved here with the bookkeeping lane's removal
