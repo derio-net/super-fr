@@ -879,10 +879,10 @@ def rehome_slug(repo_root: Path, target: Path) -> Rehome | None:
 
     def move() -> None:
         try:
-            quiet.rehome(
-                repo_root, source, dest, rels,
-                f"chore(fr): re-home plan {slug} from {source} to {dest} (fr run adopt)",
-            )  # fmt: skip
+            from fr.git_policy.templates import fr_message
+
+            subject = f"chore(fr): re-home plan {slug} from {source} to {dest} (fr run adopt)"
+            quiet.rehome(repo_root, source, dest, rels, fr_message(repo_root, subject))
         except SettingsError as e:
             raise AdoptError(str(e)) from e
 
