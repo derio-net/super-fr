@@ -139,6 +139,8 @@ def _deleted_code_paths(repo: Path, since: str | None) -> list[str]:
             "log",
             "-z",
             "--no-renames",
+            "--first-parent",
+            "-m",  # a merge's own deletions, against the branch's side (d-r3)
             "--diff-filter=D",
             "--name-only",
             "--format=",
@@ -189,9 +191,16 @@ def newest_code_mtime(
     each untracked, not-ignored file in it counts by the later of its mtime
     and ctime (a rename, a recreate and a backdating `utime` all move the
     ctime, which no process can set back), and a code path deleted from it is
-    counted through its deletion, above. Without a base the branch's
+    counted through its deletion, above. Every untracked, not-ignored code
+    file then counts the same way, wherever it sits, since a new directory
+    below an ambiguous one holds nothing tracked. Without a base the branch's
     deletions cannot all be named, so every such directory counts by its
     mtime: stricter, never looser.
+
+    THE STATED LIMITS of that exception: an untracked file deleted from an
+    ambiguous directory after the log leaves nothing to stat (it was never
+    part of the code being delivered), and a change that moves only a file's
+    ctime (`chmod`, an extended attribute) reads as a change there.
 
     `git ls-files` (tracked, then ignored and untracked), `git diff` and
     `git log` over the branch, then stats: O(tracked files). fr's artifact
@@ -217,10 +226,15 @@ def newest_code_mtime(
         if is_code_path(rel, prefixes):
             _file(rel)
     if ambiguous:
+        # Every untracked, not-ignored file, not only those directly in an ambiguous
+        # directory: a new package below one (`src/newpkg/mod.py` beside an ignored
+        # `src/__pycache__`) holds nothing tracked, so no directory carries it (d-r1).
         raw = _out(repo, "ls-files", "-z", "--others", "--exclude-standard")
         for rel in _nul_split(raw):
-            if is_code_path(rel, prefixes) and (root / rel).parent in ambiguous:
-                _file(rel)
+            if is_code_path(rel, prefixes):
+                path = root / rel
+                if path not in skipped:
+                    candidates[path] = (rel, True)
     for rel in _deleted_code_paths(repo, base):
         parent = (root / rel).parent
         while parent != root and not parent.is_dir():

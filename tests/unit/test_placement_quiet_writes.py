@@ -191,3 +191,19 @@ def test_init_agents_makes_no_commit_on_the_product_branch(workspace: tuple[Path
     assert code == 0, out
     assert git(worktree, "rev-parse", "HEAD").strip() == head
     assert "made no commit" in out
+
+
+def test_the_quiet_commit_seam_still_commits_an_old_root_file(
+    workspace: tuple[Path, Path],
+) -> None:
+    """Review d-r2 (2026-12-10 suite freshness): the code tree leaves the old artifact root
+    out, but the commit seam keeps to the live trees, so a mover committing an old-root file
+    under quiet is not refused."""
+    from fr.artifacts.commit import commit_paths
+    from fr.artifacts.paths import OLD_ARTIFACT_ROOT
+
+    worktree, _ = workspace
+    old = worktree / OLD_ARTIFACT_ROOT / "notes.md"
+    old.parent.mkdir(parents=True)
+    old.write_text("old\n")
+    assert commit_paths(worktree, [old], "chore(fr): old root").committed

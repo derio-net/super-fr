@@ -307,11 +307,13 @@ def _fresh(repo: Path, base: str | None, log: Path) -> bool:
 
 
 def _after_log(log: Path) -> None:
-    """Wait until the clock is past the log's mtime, so what follows is later."""
+    """Wait until the clock is past the whole second after the log's mtime, so what
+    follows is later even on a filesystem that keeps whole seconds (review d-r4)."""
+    import math
     import time
 
-    while time.time() <= log.stat().st_mtime + 0.01:
-        time.sleep(0.01)
+    while time.time() <= math.floor(log.stat().st_mtime) + 1.05:
+        time.sleep(0.05)
 
 
 def test_ignored_cache_churn_after_the_log_is_not_a_code_change(tmp_path: Path) -> None:
@@ -367,6 +369,26 @@ def test_a_new_untracked_file_in_a_directory_holding_ignored_files_is_still_seen
     assert not _fresh(repo, base, log)
 
 
+def test_a_new_untracked_subdirectory_below_a_directory_holding_ignored_files_is_seen(
+    tmp_path: Path,
+) -> None:
+    """Review d-r1: `src/` holds an ignored `__pycache__`, so its own mtime is not read;
+    the new package below it holds nothing tracked, so it is its file that tells."""
+    repo, base = _cache_repo(tmp_path)
+    (repo / ".gitignore").write_text("__pycache__/\n")
+    _commit_all(repo, "ignore pycache")
+    (repo / "src" / "__pycache__").mkdir()
+    (repo / "src" / "__pycache__" / "x.pyc").write_text("pyc\n")
+    log = _write_log(repo)
+    _after_log(log)
+    (repo / "src" / "newpkg").mkdir()
+    (repo / "src" / "newpkg" / "mod.py").write_text("m = 1\n")
+    _set_mtime(repo / "src" / "newpkg" / "mod.py", 1_000)
+    _set_mtime(repo / "src" / "newpkg", 1_000)
+
+    assert not _fresh(repo, base, log)
+
+
 def test_an_uncommitted_deletion_in_a_directory_holding_ignored_files_is_still_seen(
     tmp_path: Path,
 ) -> None:
@@ -392,6 +414,27 @@ def test_a_committed_deletion_of_a_branch_file_in_a_directory_holding_ignored_fi
     _after_log(log)
     _git(repo, "rm", "-q", ".codegraph/keep.cfg")
     _git(repo, "commit", "-qm", "delete it")
+
+    assert not _fresh(repo, base, log)
+
+
+def test_a_deletion_a_merge_made_in_a_directory_holding_ignored_files_is_seen(
+    tmp_path: Path,
+) -> None:
+    """Review d-r3: the branch added a file, and the merge that took in a side branch
+    deleted it in its resolution; no ordinary commit names the deletion."""
+    repo, base = _cache_repo(tmp_path)
+    (repo / ".codegraph" / "keep.cfg").write_text("k\n")
+    _commit_all(repo, "a file the base lacks")
+    _git(repo, "switch", "-q", "-c", "side", base)
+    (repo / ARTIFACT_ROOT / "runs" / "r2.yaml").write_text("run: r2\n")  # no code
+    _commit_all(repo, "side bookkeeping")
+    _git(repo, "switch", "-q", "main")
+    log = _write_log(repo)
+    _after_log(log)
+    _git(repo, "merge", "-q", "--no-ff", "--no-commit", "side")
+    _git(repo, "rm", "-q", ".codegraph/keep.cfg")
+    _git(repo, "commit", "-qm", "merge side, dropping keep.cfg")
 
     assert not _fresh(repo, base, log)
 
