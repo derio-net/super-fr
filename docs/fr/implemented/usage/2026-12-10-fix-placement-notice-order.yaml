@@ -4,19 +4,20 @@ captures:
 - host: h-8d4d46c8
   harness: claude-code
   mode: host-worktree
-  captured_at: '2026-12-10T17:51:39+00:00'
+  captured_at: '2026-12-10T18:24:05+00:00'
   at:
   - resolve:debug
   - deliver
+  - closeout
   sessions:
   - session: 2fb937ec-f8f6-4c29-aedc-23c3e619dc51
     role: main
     models:
       claude-opus-5-5:
-        input: 3978
-        cache_write: 7201732
-        cache_read: 388313345
-        output: 1134528
+        input: 4012
+        cache_write: 7214311
+        cache_read: 392269795
+        output: 1140694
         usd: null
         usd_source: none
       claude-sonnet-5-5:
@@ -29,21 +30,21 @@ captures:
     activity:
       implementation:
         usd: null
-        turns: 1578
+        turns: 1579
       other:
         usd: null
-        turns: 951
+        turns: 960
       paperwork:
         usd: null
-        turns: 368
+        turns: 373
     steps:
       (outside run):
         usd: null
-        turns: 2832
-        input: 5882
-        cache_write: 10429300
-        cache_read: 593378342
-        output: 1735435
+        turns: 2847
+        input: 5916
+        cache_write: 10441879
+        cache_read: 597334792
+        output: 1741601
       debug:
         usd: null
         turns: 8
@@ -69,11 +70,11 @@ captures:
       main:
         (outside run):
           usd: null
-          turns: 343
-          input: 820
-          cache_write: 1647831
-          cache_read: 80771244
-          output: 199858
+          turns: 358
+          input: 854
+          cache_write: 1660410
+          cache_read: 84727694
+          output: 206024
         debug:
           usd: null
           turns: 8
