@@ -627,10 +627,12 @@ def _composed(
     return out
 
 
-def _repo_groups(root: Path, ref: str) -> list[Group]:
+def _repo_groups(root: Path, ref: str, emit: Callable[[str], None] | None = None) -> list[Group]:
     """Every placement-bound artifact at *ref* (the default ref), grouped by feature, with
     the bookkeeping a feature root carries synthesised from the default ref's history.
-    Below either root's name: the groups key every file at the live root's name."""
+    Below either root's name: the groups key every file at the live root's name. Each
+    artifact is migrated to this fr's version (`_migrate_groups`): a merged root is frozen
+    from here on, and an archived artifact was never migrated under `repo`."""
     from fr.placement.merged import record_text
 
     files, old_of = _renamed(_files(root, ref, keep=lambda p: not foreign(p)))
@@ -683,7 +685,64 @@ def _repo_groups(root: Path, ref: str) -> list[Group]:
                 text = record_text(head_sha, (head_sha,), closeout=done)
                 meta[MERGED_FILE] = ("100644", text.encode())
         groups.append(Group(fid, owner, {**body, **meta}, date, sources))
+    _migrate_groups(groups, emit or print)
     return groups
+
+
+def _migrate_groups(groups: Sequence[Group], emit: Callable[[str], None]) -> None:
+    """Migrate every group's artifacts to this fr's version, in place (operator decision,
+    2026-12-10: the move migrates archived artifacts as it copies them). Under `repo` an
+    archived artifact is frozen and never migrated; once moved it is a merged feature's
+    root, frozen too, so a read across features would migrate it in memory on every read,
+    and a hop that writes a companion (the run's usage file) cannot run there at all.
+
+    One temporary tree lays out every group's files at their repo paths (`flat` already
+    refuses two features writing one path) and the disk runner migrates it once. A file
+    the runner cannot migrate is copied as it is, and named. A companion a hop wrote goes
+    to the group holding the file of the same stem; one no group claims refuses."""
+    from fr.artifacts import run_migrations
+
+    owner: dict[str, Group] = {}
+    for g in groups:
+        for rel in g.files:
+            if rel not in META:
+                owner[rel] = g
+    if not owner:
+        return
+    with tempfile.TemporaryDirectory(prefix="fr-move-migrate-") as tmp:
+        top = Path(tmp)
+        _git(top, "init", "-q")
+        for rel, g in owner.items():
+            (top / rel).parent.mkdir(parents=True, exist_ok=True)
+            (top / rel).write_bytes(g.files[rel][1])
+        report = run_migrations(top, dry_run=False)
+        for failed in report.failed:
+            emit(
+                f"copied as it is: {failed.path.relative_to(top)} could not be migrated "
+                f"({failed.summary}): {failed.error}"
+            )
+        written = {
+            p.relative_to(top).as_posix()
+            for p in top.rglob("*")
+            if p.is_file() and ".git" not in p.relative_to(top).parts
+        }
+        stems = {PurePosixPath(rel).stem: g for rel, g in owner.items()}
+        for rel in sorted(written - set(owner)):
+            claimed = stems.get(PurePosixPath(rel).stem)
+            if claimed is None:
+                raise MoveError(
+                    f"fr placement move: migrating the copy wrote {rel}, which no feature "
+                    "holds a file for; nothing was written"
+                )
+            owner[rel] = claimed
+            claimed.files[rel] = ("100644", (top / rel).read_bytes())
+        for rel, g in owner.items():
+            if rel not in written:
+                del g.files[rel]  # a retiring hop removed it
+            elif rel in g.files:
+                g.files[rel] = (g.files[rel][0], (top / rel).read_bytes())
+    if report.applied:
+        emit(f"migrated {len({a.path for a in report.applied})} artifact(s) to this fr's version")
 
 
 def _content_head(root: Path, ref: str, rels: Sequence[str]) -> str:
@@ -893,7 +952,7 @@ class Ctx:
                 if sha is None:
                     raise MoveError("fr placement move: the default ref names no commit")
                 self.state["source_sha"] = sha
-            return _repo_groups(self.root, sha)
+            return _repo_groups(self.root, sha, self.emit)
         from fr.placement import quiet
 
         wt = quiet.ensure_worktree(self.root)

@@ -12,6 +12,7 @@ from __future__ import annotations
 import itertools
 import json
 import os
+import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -877,6 +878,31 @@ def test_the_cli_refuses_then_keeps_with_keep_config_from_branch(
     assert "kept on fr-config" in kept.output, kept.output
 
 
+def _carried(repo: Path, rel: str, blob: str) -> str:
+    """The blob the move writes for *rel*: what the migration runner leaves of that file
+    alone at its live path, which is the same blob when it is current or cannot be
+    migrated (operator decision 2026-12-10: the move migrates what it copies)."""
+    import tempfile
+
+    from fr.artifacts import run_migrations
+    from fr.placement.move_paths import live_path
+
+    with tempfile.TemporaryDirectory() as tmp:
+        top = Path(tmp)
+        git(top, "init", "-q")
+        old = f"{paths.OLD_ARTIFACT_ROOT}/"
+        at = f"{paths.ARTIFACT_ROOT}/{rel[len(old) :]}" if rel.startswith(old) else rel
+        dest = top / live_path(at)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(
+            subprocess.run(
+                ["git", "cat-file", "-p", blob], cwd=repo, capture_output=True, check=True
+            ).stdout
+        )
+        run_migrations(top, dry_run=False)
+        return git(top, "hash-object", str(dest)).strip()
+
+
 def test_artifacts_arrive_below_docs_fr_and_the_removal_deletes_only_what_the_move_carried(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -892,9 +918,10 @@ def test_artifacts_arrive_below_docs_fr_and_the_removal_deletes_only_what_the_mo
     for rel, (_, blob) in main.items():
         if not paths.placement_bound(rel):
             continue
+        want = _carried(root, rel, blob)
         found = [
             p for p, (_, b) in on_fr.items()
-            if p.startswith("features/") and p.split("/", 2)[2] == live_path(rel) and b == blob
+            if p.startswith("features/") and p.split("/", 2)[2] == live_path(rel) and b == want
         ]  # fmt: skip
         assert found, rel
     assert any(p.endswith(f"/{EVIDENCE}") for p in on_fr)
@@ -937,8 +964,9 @@ def test_a_repo_still_on_the_old_root_moves_below_docs_fr(tmp_path: Path) -> Non
 
     on_fr = _tree(_origin(root), "fr")
     root_dir = f"features/moved__{SPEC_A}"
-    assert on_fr[f"{root_dir}/{SPECS}/{SPEC_A}-design.md"][1] == main[spec][1]
-    assert on_fr[f"{root_dir}/{KIND_DIRS['plan']}/{SPEC_A}/_meta.yaml"][1] == main[meta][1]
+    assert on_fr[f"{root_dir}/{SPECS}/{SPEC_A}-design.md"][1] == _carried(root, spec, main[spec][1])
+    moved_meta = on_fr[f"{root_dir}/{KIND_DIRS['plan']}/{SPEC_A}/_meta.yaml"][1]
+    assert moved_meta == _carried(root, meta, main[meta][1])
     assert not [p for p in on_fr if f"/{paths.OLD_ARTIFACT_ROOT}/" in p]
     removal = _tree(_origin(root), "chore/fr-placement-move-to-quiet")
     assert not [p for p in removal if paths.placement_bound(p)]
