@@ -1,0 +1,8 @@
+schema_version: 13
+run: 2026-12-10-fix-placement-notice-order
+step: deliver
+outcome: done
+emitted:
+  pr: https://github.com/derio-net/super-fr/pull/1973
+evidence:
+  tests: ci
