@@ -294,3 +294,37 @@ amendments:
       an artifact to a quiet repo; this repo''s invariant refuses a branch adding below
       docs/triage or .changes once quiet); review p4-r8 made both PR-only (R46); the
       live proof is Test Plan step 1, recorded by op land-removal'
+  - row: config-change-by-app
+    op: set-status
+    base: 0
+    status: walk-owed
+    notes: unit tests pin the proposal, the dispatch, the workflow's checks and the
+      setup script against fakes; the live proof (an app opens a real configuration
+      PR) is Test Plan step 3
+    why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
+      script against fakes; the live proof (an app opens a real configuration PR) is
+      Test Plan step 3
+  - row: config-change-by-app
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_config_change_pr_app.py#test_with_the_app_fr_pushes_a_proposal_and_dispatches_the_workflow
+    why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
+      script against fakes; the live proof (an app opens a real configuration PR) is
+      Test Plan step 3
+  - row: config-change-by-app
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_config_app_workflow.py#test_the_validation_accepts_fr_s_own_names_and_hands_on_the_suffix
+    why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
+      script against fakes; the live proof (an app opens a real configuration PR) is
+      Test Plan step 3
+  - row: config-change-by-app
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_setup_config_app.py#test_a_full_setup_opens_the_workflow_pr_sets_the_variable_and_creates_the_ruleset
+    why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
+      script against fakes; the live proof (an app opens a real configuration PR) is
+      Test Plan step 3
