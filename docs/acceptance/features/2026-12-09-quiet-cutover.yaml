@@ -328,3 +328,29 @@ amendments:
     why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
       script against fakes; the live proof (an app opens a real configuration PR) is
       Test Plan step 3
+  - row: config-change-by-app
+    op: set-status
+    base: 4
+    status: walk-owed
+    notes: unit tests pin the proposal, the dispatch, the workflow's checks and the
+      setup script (environment, key, ruleset) against fakes; the live proof (an app
+      opens a real configuration PR) is Test Plan step 3
+    why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
+      script (environment, key, ruleset) against fakes; the live proof (an app opens
+      a real configuration PR) is Test Plan step 3
+  - row: config-change-by-app
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_setup_config_app.py#test_a_full_setup_makes_the_environment_stores_the_key_and_does_the_rest
+    why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
+      script (environment, key, ruleset) against fakes; the live proof (an app opens
+      a real configuration PR) is Test Plan step 3
+  - row: config-change-by-app
+    op: drop-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_setup_config_app.py#test_a_full_setup_opens_the_workflow_pr_sets_the_variable_and_creates_the_ruleset
+    why: unit tests pin the proposal, the dispatch, the workflow's checks and the setup
+      script (environment, key, ruleset) against fakes; the live proof (an app opens
+      a real configuration PR) is Test Plan step 3
