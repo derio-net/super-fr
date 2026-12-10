@@ -443,3 +443,21 @@ amendments:
       the epic root and archived features sit at their live paths on fr, an in-flight
       branch is carried, adopt leaves a cursor at implement, a batch lands and closes
       out with no housekeeping branch; the move is one-way (D24, D31)'
+  - row: placement-move-rehearsed
+    op: set-status
+    base: 9
+    status: ci
+    notes: 'walked in CI by tests/scenarios/cutover-rehearsal.sh on the installed candidate,
+      in section H''s order: an in-flight branch is carried by migrate-branch before
+      the removal lands and passes fr push after merging main; from a fresh clone acceptance
+      status and debt read the same, acceptance check and validate pass (a closed-out
+      root skipped); runs, usage files, epics and archived features sit at their live
+      paths on fr; adopt leaves a cursor at implement; one run lands by merge and closes
+      out with no housekeeping branch; the move is one-way (D24, D31)'
+    why: 'walked in CI by tests/scenarios/cutover-rehearsal.sh on the installed candidate,
+      in section H''s order: an in-flight branch is carried by migrate-branch before
+      the removal lands and passes fr push after merging main; from a fresh clone acceptance
+      status and debt read the same, acceptance check and validate pass (a closed-out
+      root skipped); runs, usage files, epics and archived features sit at their live
+      paths on fr; adopt leaves a cursor at implement; one run lands by merge and closes
+      out with no housekeeping branch; the move is one-way (D24, D31)'
