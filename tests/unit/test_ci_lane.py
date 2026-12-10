@@ -573,3 +573,29 @@ def test_there_are_five_lanes_and_no_bookkeeping_one() -> None:
 def test_the_verdict_refuses_a_bookkeeping_lane_as_unknown() -> None:
     ok, reason = ci_lane.verdict("bookkeeping", {"classify": {"result": "success", "outputs": {}}})
     assert ok is False and "bookkeeping" in reason
+
+
+def test_p7_r7_an_undecodable_config_file_fails_closed_the_same_in_both_scripts(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`ci_lane.config_text` and `build-site.py`'s `config_text` read `.fr/<rel>` alike: a
+    file that is not UTF-8 is never "absent" (None) and never falls through to the fetch
+    check; both refuse, naming the file."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("build_site_p7r7", REPO / "scripts/build-site.py")
+    assert spec is not None and spec.loader is not None
+    bs = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault("build_site_p7r7", bs)
+    spec.loader.exec_module(bs)
+
+    _git(tmp_path, "init", "-q")
+    (tmp_path / ".fr").mkdir()
+    (tmp_path / ".fr" / "ci.yaml").write_bytes(b"request_label: \xff\xfe\n")
+
+    with pytest.raises(SystemExit) as stop:
+        ci_lane.config_text(tmp_path, "ci.yaml")
+    assert stop.value.code == 2
+    assert ".fr/ci.yaml is not UTF-8 text" in capsys.readouterr().err
+    with pytest.raises(bs.BuildError, match=r"\.fr/ci\.yaml is not UTF-8 text"):
+        bs.config_text(tmp_path, "ci.yaml")

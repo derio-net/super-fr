@@ -1236,14 +1236,18 @@ def config_text(root: Path, rel: str) -> str | None:
     (`placement: quiet` in `origin/fr-config:.fr/settings.yaml`) `git show
     origin/fr-config:.fr/<rel>`, never the checkout's own copy; otherwise the checkout's
     file. None when the repo holds no such file. Raises `ConfigRefMissingError` when `origin/fr`
-    holds artifacts but `origin/fr-config` was not fetched. The text is read as data."""
+    holds artifacts but `origin/fr-config` was not fetched, and `BuildError` when the
+    checkout's file is not UTF-8 text (as `ci_lane.py`'s `config_text`). The text is read
+    as data."""
     switch = _show(root, f"{CONFIG_REF}:.fr/settings.yaml")
     match = _PLACEMENT.search(switch) if switch is not None else None
     if match is not None and match.group(1) == "quiet":
         return _show(root, f"{CONFIG_REF}:.fr/{rel}")
     try:
         return (root / ".fr" / rel).read_text(encoding="utf-8")
-    except OSError, UnicodeDecodeError:
+    except UnicodeDecodeError as e:  # fail closed, as ci_lane.py's config_text does
+        raise BuildError(f".fr/{rel} is not UTF-8 text ({e}): fix the file") from e
+    except OSError:
         pass
     if switch is None:
         has_fr = subprocess.run(

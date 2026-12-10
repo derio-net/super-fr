@@ -173,7 +173,8 @@ def config_text(checkout: Path, rel: str) -> str | None:
     request's branch does not choose which configuration is trusted); under any other
     placement it is the checkout's file. The value read is data: nothing here runs it.
     Exits 2, naming the fetch, when `origin/fr` holds the repo's artifacts but
-    `origin/fr-config` was not fetched (the checkout would read as `repo`)."""
+    `origin/fr-config` was not fetched (the checkout would read as `repo`), and exits 2
+    when the checkout's file is not UTF-8 text (as `build-site.py`'s `config_text`)."""
     switch = _show(checkout, f"{CONFIG_REF}:.fr/settings.yaml")
     match = _PLACEMENT.search(switch) if switch is not None else None
     if match is not None and match.group(1) == "quiet":
@@ -181,8 +182,9 @@ def config_text(checkout: Path, rel: str) -> str | None:
     own = checkout / ".fr" / rel
     try:
         return own.read_text("utf-8")
-    except UnicodeDecodeError:  # one class per clause: ruff would unparenthesise a tuple
-        return None
+    except UnicodeDecodeError as e:  # fail closed, as build-site.py's config_text does
+        print(f"ci_lane: .fr/{rel} is not UTF-8 text ({e}): fix the file", file=sys.stderr)
+        raise SystemExit(2) from e
     except OSError:
         pass
     if switch is None and _ref_exists(checkout, ARTIFACT_REF):
