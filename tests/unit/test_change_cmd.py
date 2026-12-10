@@ -51,6 +51,14 @@ def _origin_fr(root: Path, rel: str) -> str:
     return git(origin, "show", f"fr:{rel}")
 
 
+def _origin_fr_missing(root: Path, rel: str) -> bool:
+    import subprocess
+
+    origin = Path(git(root, "remote", "get-url", "origin").strip())
+    done = subprocess.run(["git", "cat-file", "-e", f"fr:{rel}"], cwd=origin, capture_output=True)
+    return done.returncode != 0
+
+
 def test_quiet_writes_commits_and_pushes_the_fragment_in_the_feature_root(
     quiet_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -92,6 +100,29 @@ def test_branch_writes_another_branchs_fragment_for_a_fork(
     assert res.exit_code == 0, res.output
     rel = f"features/contrib__fix-x/{REL}/contrib__fix-x.yaml"
     assert yaml.safe_load(_origin_fr(quiet_repo, rel))["summary"] == "from a fork"
+
+
+def test_a_forks_head_is_filed_under_its_owner_never_as_a_branch_here(
+    quiet_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """p5-r1: `--branch <owner>:<branch>` files the fragment under `<owner>..<id>`, an id no
+    branch of this repository can have (no branch holds `..`)."""
+    res = _add(
+        quiet_repo, monkeypatch, "--bump", "patch", "--summary", "from a fork",
+        "--branch", "alice:feat/a",
+    )  # fmt: skip
+    assert res.exit_code == 0, res.output
+    rel = f"features/alice..feat__a/{REL}/alice..feat__a.yaml"
+    assert yaml.safe_load(_origin_fr(quiet_repo, rel))["summary"] == "from a fork"
+    assert _origin_fr_missing(quiet_repo, f"features/feat__a/{REL}/feat__a.yaml")
+
+
+@pytest.mark.parametrize("key", ["-bad:feat/a", "a.b:feat/a", "alice:../x", "alice:a:b"])
+def test_a_bad_fork_head_is_refused(
+    quiet_repo: Path, monkeypatch: pytest.MonkeyPatch, key: str
+) -> None:
+    res = _add(quiet_repo, monkeypatch, "--bump", "patch", "--summary", "x", "--branch", key)
+    assert res.exit_code == 2, res.output
 
 
 @pytest.mark.parametrize("branch", ["../evil", "a b", "-x", "a/../b", "x.lock"])

@@ -361,7 +361,9 @@ STATUS_SCHEMA = 1
 STATUS_TOKEN_VAR = "FR_RELEASE_STATUS_TOKEN"
 MERGED_PR_LIMIT = 1000
 """`gh pr list --limit`: a read that returns this many may be truncated, so it refuses."""
-MERGED_PR_FIELDS = "number,title,url,mergedAt,headRefName,labels,isCrossRepository"
+MERGED_PR_FIELDS = (
+    "number,title,url,mergedAt,headRefName,labels,isCrossRepository,headRepositoryOwner"
+)
 
 
 def _run_gh_read(args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -954,6 +956,26 @@ def recorded_fr_commit(repo: Path) -> str | None:
     return found.group(1)
 
 
+def merged_from_head(cmds: Commands, head: str) -> list[dict[str, object]]:
+    """Every PR merged into main from a head branch named *head*, at any time (p5-r2: the
+    previous merge from a reused head); a read that fails or may be truncated refuses."""
+    args = ["pr", "list", "--state", "merged", "--base", BRANCH, "--head", head,
+            "--limit", str(MERGED_PR_LIMIT), "--json", MERGED_PR_FIELDS]  # fmt: skip
+    r = cmds.gh_read(args)
+    try:
+        prs = json.loads(r.stdout or "[]") if r.returncode == 0 else None
+    except json.JSONDecodeError:
+        prs = None
+    if not isinstance(prs, list) or not all(isinstance(p, dict) for p in prs):
+        raise ReleaseError(
+            f"the PRs merged from {head!r} cannot be read, so its fragment's freshness cannot "
+            f"be told: {(r.stderr or r.stdout).strip()[:200]}"
+        )
+    if len(prs) >= MERGED_PR_LIMIT:
+        raise ReleaseError(f"the PRs merged from {head!r} reached the read's limit")
+    return [p for p in prs if p.get("headRefName") == head]
+
+
 def quiet_fragments(
     repo: Path, cmds: Commands
 ) -> tuple[list[changes.Fragment], str, tuple[Version | None, str | None, list[dict[str, object]]]]:
@@ -982,7 +1004,9 @@ def quiet_fragments(
                 "refusing to read fragments anywhere else"
             )
     try:
-        found, missing = changes.load_released(repo, facts[2], sha)
+        found, missing = changes.load_released(
+            repo, facts[2], sha, lambda head: merged_from_head(cmds, head)
+        )
     except changes.FragmentError as exc:
         raise ReleaseError(f"invalid fragment, refusing to release over it — {exc}") from None
     for label in missing:

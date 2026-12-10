@@ -23,7 +23,7 @@ env:
   UV_PYTHON: "3.14"
 
 # Default token is read-only; a job's own permissions block replaces this (classify, defer,
-# scoped-tests, artifact-tests, ci-ok). One job holds a write scope: defer (actions, to
+# scoped-tests, artifact-tests, change-fragment, ci-ok). One job holds a write scope: defer (actions, to
 # cancel its own run; it runs no checked-out code). ci-ok's lane notice is a workflow
 # command, which needs no token scope (run-state-ci-cost R17).
 permissions:
@@ -489,6 +489,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     if: github.event_name == 'pull_request' && needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping' && needs.classify.outputs.lane != 'reused'
+    # Under quiet the gate reads the PRs merged from the same head (`gh pr list`, read-only):
+    # a fragment an earlier PR from a reused head wrote is not this PR's (quiet-cutover p5-r2).
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -498,6 +503,7 @@ jobs:
         # Through env, never interpolated into the script (gh#1289).
         env:
           BASE_REF: ${{ github.base_ref }}
+          GH_TOKEN: ${{ github.token }}
         run: uv run --no-project python scripts/check-change-fragment.py "origin/$BASE_REF"
 
   # Docs currency (spec 2026-11-11-docs-currency R11): every flow ends in a PR,

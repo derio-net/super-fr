@@ -23,7 +23,9 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -177,13 +179,89 @@ def feature_id(branch: str) -> str:
 _SAFE_ID = re.compile(r"[A-Za-z0-9._-]+")
 
 
-def fr_fragment_path(branch: str) -> str:
-    """The path of *branch*'s fragment on the `fr` branch. An id that is not one safe path
-    segment raises `FragmentError`: a head branch is repo content, never trusted."""
+_OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+FORK_SEPARATOR = ".."
+"""Between a fork's owner and its branch's id in a fork fragment's id (p5-r1): no branch can
+hold `..` (`git check-ref-format`), so no branch of this repository has an id with it, and a
+fork's fragment can never be another branch's. A copy of `fr.change.write.FORK_SEPARATOR`."""
+
+
+def fragment_id(key: str) -> str:
+    """The feature id a fragment of *key* is filed under: a head branch of this repository
+    (`feat/a` -> `feat__a`), or a fork's head `<owner>:<branch>` (`alice:feat/a` ->
+    `alice..feat__a`, p5-r1). A key that is not one safe path segment raises `FragmentError`:
+    a head branch is repo content, never trusted."""
+    owner, sep, branch = key.rpartition(":")
+    if sep and not _OWNER.fullmatch(owner):
+        raise FragmentError(f"head {key!r}: {owner!r} is not a forge account name")
     fid = feature_id(branch)
-    if not _SAFE_ID.fullmatch(fid) or not fid.strip(".") or ".." in branch:
+    if not _SAFE_ID.fullmatch(fid) or not fid.strip(".") or ".." in branch or ":" in branch:
         raise FragmentError(f"branch {branch!r} cannot name a feature root")
+    return f"{owner}{FORK_SEPARATOR}{fid}" if sep else fid
+
+
+def fr_fragment_path(key: str) -> str:
+    """The path of the fragment of *key* (`fragment_id`) on the `fr` branch."""
+    fid = fragment_id(key)
     return f"{FEATURES_DIR}/{fid}/{FR_CHANGES_DIR}/{fid}.yaml"
+
+
+def head_key(pr: dict[str, object]) -> str | None:
+    """The key a merged PR's fragment is filed under (p5-r1): its head branch when it was
+    merged from this repository, `<owner>:<branch>` (the forge's `headRepositoryOwner`) from a
+    fork, None when the facts cannot tell which."""
+    head = pr.get("headRefName")
+    if not isinstance(head, str) or not head:
+        return None
+    cross = pr.get("isCrossRepository")
+    if cross is False:
+        return head
+    owner = pr.get("headRepositoryOwner")
+    login = owner.get("login") if isinstance(owner, dict) else None
+    if cross is True and isinstance(login, str) and _OWNER.fullmatch(login):
+        return f"{login}:{head}"
+    return None
+
+
+def _when(stamp: object) -> datetime | None:
+    if not isinstance(stamp, str) or not stamp:
+        return None
+    try:
+        when = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return when if when.tzinfo is not None else None
+
+
+def previous_merge(prs: list[dict[str, object]], key: str, before: object) -> datetime | None:
+    """The newest merge among *prs* of a PR whose head is *key*, earlier than *before* (an ISO
+    time; None: any): a fragment last changed at or before it belongs to that PR (p5-r2)."""
+    limit = _when(before) if before is not None else None
+    times = [
+        when
+        for pr in prs
+        if head_key(pr) == key
+        and (when := _when(pr.get("mergedAt"))) is not None
+        and (limit is None or when < limit)
+    ]
+    return max(times, default=None)
+
+
+def last_change(repo: Path, ref: str, rel: str) -> datetime | None:
+    """When *rel* last changed on *ref* (its newest commit's committer date), None if never."""
+    import subprocess
+
+    done = subprocess.run(
+        ["git", "log", "-1", "--format=%cI", ref, "--", rel],
+        cwd=repo, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    return _when(done.stdout.strip()) if done.returncode == 0 else None
+
+
+def is_fresh(changed: datetime | None, previous: datetime | None) -> bool:
+    """A fragment counts for a PR only when it changed after the previous merge of a PR from
+    the same head (p5-r2): a reused branch name does not inherit the last PR's fragment."""
+    return changed is not None and (previous is None or changed > previous)
 
 
 def parse_fr_text(text: str, name: str) -> tuple[str, str]:
@@ -244,35 +322,38 @@ def _commit_before(repo: Path, fr_sha: str, merged_at: str) -> str | None:
 
 
 def load_released(
-    repo: Path, merged_prs: list[dict[str, object]], fr_sha: str
+    repo: Path,
+    merged_prs: list[dict[str, object]],
+    fr_sha: str,
+    earlier: Callable[[str], list[dict[str, object]]] = lambda _head: [],
 ) -> tuple[list[Fragment], list[str]]:
     """The fragments of *merged_prs* (each a forge fact), each read on `fr` as it stood at
     the PR's merge (never after, and never later than *fr_sha*): `(fragments, the PRs that
     contribute none)` (R55).
 
-    A fragment counts only for a PR merged from THIS repository (`isCrossRepository` is
-    false: a fork's head branch can carry any name, and a fork contributor cannot write
-    `fr`). `fr` is not protected: a person with write access can still change a fragment, so
-    the merge-time read stops a change AFTER the review, not a forged commit dated before it
-    (journal p5-sec-7). An invalid fragment raises `FragmentError`; a PR that fails any test
+    A PR's fragment is filed under its `head_key`: its branch when merged from this
+    repository, `<owner>:<branch>` from a fork (p5-r1), which a maintainer writes with `fr
+    change add --branch <owner>:<branch>` (a fork contributor cannot write `fr`). It counts
+    only when it changed after the previous merge of a PR from the same head (p5-r2), read
+    from *merged_prs* and *earlier* (head branch -> the forge's merged PRs from it, at any
+    time; it raises when it cannot read them). `fr` is not protected: a person with write
+    access can still change a fragment, so the merge-time read stops a change AFTER the
+    review, not a forged commit dated before it (journal p5-sec-7, decision
+    d-fragment-trust). An invalid fragment raises `FragmentError`; a PR that fails any test
     contributes nothing and is named."""
     found: list[Fragment] = []
     missing: list[str] = []
+    asked: dict[str, list[dict[str, object]]] = {}
     for pr in merged_prs:
         head = pr.get("headRefName")
-        label = f"#{pr.get('number')} ({head})"
+        key = head_key(pr)
+        label = f"#{pr.get('number')} ({key or head})"
         merged_at = pr.get("mergedAt")
-        if (
-            not isinstance(head, str)
-            or not head
-            or pr.get("isCrossRepository") is not False
-            or not isinstance(merged_at, str)
-            or not merged_at
-        ):
+        if key is None or not isinstance(head, str) or not isinstance(merged_at, str):
             missing.append(label)
             continue
         try:
-            rel = fr_fragment_path(head)
+            rel = fr_fragment_path(key)
         except FragmentError:
             missing.append(label)
             continue
@@ -280,6 +361,12 @@ def load_released(
         text = None if at is None else _fr_show(repo, at, rel)
         if text is None or at is None:
             missing.append(label)
+            continue
+        if head not in asked:
+            asked[head] = earlier(head)
+        previous = previous_merge([*merged_prs, *asked[head]], key, merged_at)
+        if not is_fresh(last_change(repo, at, rel), previous):
+            missing.append(f"{label}, whose fragment is the earlier PR's from that head")
             continue
         bump, summary = parse_fr_text(text, f"{at[:12]}:{rel}")
         found.append(Fragment(Path(rel), bump, summary, literal=True))

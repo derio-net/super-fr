@@ -143,3 +143,35 @@ def test_both_copies_of_the_inert_rule_are_the_same_source() -> None:
     import inspect
 
     assert inspect.getsource(model.inert_summary) == inspect.getsource(changes.inert_summary)
+
+
+# p5-r1: a fork's head is filed under `<owner>..<id>` by both copies.
+
+
+@pytest.mark.parametrize(
+    ("key", "fid"),
+    [("feat/a", "feat__a"), ("alice:feat/a", "alice..feat__a"), ("a-1:x", "a-1..x"),
+     ("-a:x", None), ("a.b:x", None), ("a:../x", None), ("a:b:c", None), ("a b", None)],
+)  # fmt: skip
+def test_both_copies_file_a_head_under_one_id(key: str, fid: str | None) -> None:
+    from fr.change import write
+    from fr.settings import SettingsError
+
+    if fid is None:
+        with pytest.raises(SettingsError):
+            write.fragment_id(key)
+        with pytest.raises(changes.FragmentError):
+            changes.fragment_id(key)
+        return
+    assert write.fragment_id(key) == changes.fragment_id(key) == fid
+    assert write.FORK_SEPARATOR == changes.FORK_SEPARATOR
+
+
+def test_a_merged_pr_s_key_is_its_branch_here_and_owner_branch_from_a_fork() -> None:
+    here = {"headRefName": "feat/a", "isCrossRepository": False}
+    fork = {"headRefName": "feat/a", "isCrossRepository": True,
+            "headRepositoryOwner": {"login": "alice"}}  # fmt: skip
+    assert changes.head_key(here) == "feat/a"
+    assert changes.head_key(fork) == "alice:feat/a"
+    assert changes.head_key({"headRefName": "feat/a", "isCrossRepository": True}) is None
+    assert changes.head_key({"headRefName": "feat/a"}) is None

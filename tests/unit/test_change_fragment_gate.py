@@ -330,6 +330,22 @@ def test_the_usage_lines_run_the_gate_the_way_ci_does() -> None:
 # --- under quiet: the fragment is read on `origin/fr` by head branch (R54) -----------------
 
 QUIET_SWITCH = "schema: 1\nplacement: quiet\nforge:\n  labels: off\n"
+
+
+@pytest.fixture(autouse=True)
+def _no_actions_env(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
+    """No event, no run id, and a forge that knows no earlier merge (tests add some)."""
+    for var in ("GITHUB_EVENT_PATH", "GITHUB_RUN_ID", "GITHUB_HEAD_REF", "GITHUB_REPOSITORY"):
+        monkeypatch.delenv(var, raising=False)
+    earlier: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        gate,
+        "merged_from_head",
+        lambda _repo, head: [p for p in earlier if p["headRefName"] == head],
+    )
+    return earlier
+
+
 FR_FRAGMENT = "schema_version: 1\nbump: {bump}\nsummary: {summary}\n"
 
 
@@ -359,7 +375,7 @@ def _quiet(
     _orphan(origin, "fr-config", {".fr/settings.yaml": QUIET_SWITCH}, tmp_path)
     files = {"README.md": "fr\n"}
     for branch, text in (fragments or {}).items():
-        fid = branch.replace("/", "__")
+        fid = gate.changes.fragment_id(branch)
         files[f"features/{fid}/{KIND_DIRS['change']}/{fid}.yaml"] = text
     _orphan(origin, "fr", files, tmp_path)
     refs = [
@@ -478,3 +494,75 @@ def test_the_script_copy_of_the_switch_reader_agrees_with_fr(tmp_path: Path) -> 
                  "# placement: quiet\nschema: 1\n"):  # fmt: skip
         fr_says = parse_switch_text(text) is not None
         assert gate.names_quiet(text) is fr_says, text
+
+
+# p5-r1: a fork's PR reads the fragment filed under `<owner>:<branch>`, never a branch here.
+
+
+def _fork_event(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, owner: str = "alice") -> None:
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": {
+        "head": {"ref": "feat/demo", "user": {"login": owner},
+                 "repo": {"full_name": f"{owner}/demo"}},
+        "base": {"ref": "main", "repo": {"full_name": "org/demo"}},
+    }}))  # fmt: skip
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+
+
+def test_a_fork_pr_named_like_a_branch_here_does_not_pass_on_its_fragment(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {"feat/demo": FR_FRAGMENT.format(bump="patch", summary="here")})
+    _detached(repo, monkeypatch)
+    _fork_event(tmp_path, monkeypatch)
+    blob = "\n".join(gate.check(repo, "main"))
+    assert "--branch alice:feat/demo" in blob
+
+
+def test_a_fork_pr_passes_on_the_fragment_a_maintainer_filed_for_it(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {"alice:feat/demo": FR_FRAGMENT.format(bump="patch", summary="f")})
+    _detached(repo, monkeypatch)
+    _fork_event(tmp_path, monkeypatch)
+    assert gate.check(repo, "main") == []
+
+
+# p5-r2: a fragment the previous PR from a reused head wrote is not this PR's.
+
+
+def test_a_reused_head_does_not_pass_on_the_earlier_prs_fragment(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    _no_actions_env: list[dict[str, object]],
+) -> None:
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {"feat/demo": FR_FRAGMENT.format(bump="patch", summary="old")})
+    _detached(repo, monkeypatch)
+    later = "2999-01-01T00:00:00Z"  # merged after the fragment was written
+    _no_actions_env.append(
+        {"number": 1, "headRefName": "feat/demo", "isCrossRepository": False, "mergedAt": later}
+    )
+    monkeypatch.setenv("GITHUB_RUN_ID", "42")
+    blob = "\n".join(gate.check(repo, "main"))
+    assert "previous PR from this head" in blob and "gh run rerun 42 --failed" in blob
+    _no_actions_env[0]["mergedAt"] = "2000-01-01T00:00:00Z"  # merged before it: fresh
+    assert gate.check(repo, "main") == []
+
+
+def test_an_earlier_fork_merge_does_not_stale_a_branch_here(
+    repo: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    _no_actions_env: list[dict[str, object]],
+) -> None:
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {"feat/demo": FR_FRAGMENT.format(bump="patch", summary="mine")})
+    _detached(repo, monkeypatch)
+    _no_actions_env.append({"number": 1, "headRefName": "feat/demo", "isCrossRepository": True,
+                            "headRepositoryOwner": {"login": "bob"},
+                            "mergedAt": "2999-01-01T00:00:00Z"})  # fmt: skip
+    assert gate.check(repo, "main") == []

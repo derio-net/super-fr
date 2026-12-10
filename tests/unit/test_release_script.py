@@ -159,6 +159,8 @@ class World:
         self.waiting: list[dict[str, object]] = []  # `fr release status --json`'s waiting
         self.status_calls = 0  # decisions asked of fr
         self.merged: list[dict[str, object]] = []  # what `gh pr list --state merged` reads
+        self.earlier: list[dict[str, object]] = []  # merged before the last final (`--head`)
+        self.head_read_fails = False
         self.read_calls: list[list[str]] = []
         self.decided: list[dict[str, object]] = []  # the JSON fr decided from
         self.hold_facts: list[dict[str, object]] = []  # the facts the hold's verdict read
@@ -298,6 +300,12 @@ class World:
 
         def gh_read(args: list[str]) -> subprocess.CompletedProcess[str]:
             self.read_calls.append(list(args))
+            if "--head" in args:  # p5-r2: every PR merged from one head, at any time
+                if self.head_read_fails:
+                    return subprocess.CompletedProcess(["gh", *args], 1, "", "HTTP 502")
+                head = args[args.index("--head") + 1]
+                prs = [p for p in [*self.earlier, *self.merged] if p.get("headRefName") == head]
+                return subprocess.CompletedProcess(["gh", *args], 0, json.dumps(prs), "")
             return subprocess.CompletedProcess(["gh", *args], 0, json.dumps(self.merged), "")
 
         def decide(repo: Path, facts: Path) -> list[dict[str, object]]:
@@ -3155,7 +3163,7 @@ def _write_fr(world: World, fragments: dict[str, tuple[str, str]]) -> str:
 
     files = {"README.md": "fr\n"}
     for branch, (bump, summary) in fragments.items():
-        fid = branch.replace("/", "__")
+        fid = release.changes.fragment_id(branch)
         files[f"features/{fid}/{KIND_DIRS['change']}/{fid}.yaml"] = (
             f"schema_version: 1\nbump: {bump}\nsummary: {json.dumps(summary)}\n"
         )
@@ -3239,15 +3247,81 @@ def test_repo_keeps_deleting_the_fragments_it_consumed(world: World) -> None:
 # p5-sec-4: provenance. A fragment counts for a PR merged from THIS repo, at a head fr recorded.
 
 
-def test_quiet_a_fork_pr_named_like_a_feature_contributes_nothing(
+def _fork(number: int, branch: str, owner: str = "alice", **extra: object) -> dict[str, object]:
+    return _pr(number, branch, isCrossRepository=True,
+               headRepositoryOwner={"login": owner}, **extra)  # fmt: skip
+
+
+def test_quiet_a_fork_pr_named_like_a_feature_does_not_take_its_fragment(
     world: World, capsys: pytest.CaptureFixture[str]
 ) -> None:
     world.land("packages/demo/src/demo/x.py", "# x\n")
-    _quiet_world(world, {"feat/a": ("major", "a fork writes whatever it likes")})
-    world.merged = [_pr(100, "feat/a", isCrossRepository=True)]
+    _quiet_world(world, {"feat/a": ("major", "the branch here")})
+    world.merged = [_fork(100, "feat/a")]
     assert world.run() == 0
     assert world.origin_version() == BASE
-    assert "#100 (feat/a)" in capsys.readouterr().out
+    assert "#100 (alice:feat/a)" in capsys.readouterr().out
+
+
+def test_quiet_a_fork_pr_counts_through_the_fragment_filed_under_its_owner(
+    world: World,
+) -> None:
+    """p5-r1: `fr change add --branch alice:feat/a` is what the release reads for it."""
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"alice:feat/a": ("minor", "from a fork")})
+    world.merged = [_fork(100, "feat/a")]
+    assert world.run() == 0
+    assert world.origin_version() == "4.24.0"
+    (call,) = _release_calls(world)
+    assert "from a fork" in _arg(call, "--notes")
+
+
+def _iso(delta: timedelta) -> str:
+    return (datetime.now(UTC) + delta).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_quiet_a_reused_head_in_the_read_does_not_release_the_earlier_prs_fragment_twice(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """p5-r2: two `fix/typo` PRs since the last final, one fragment (the first's)."""
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"fix/typo": ("minor", "the first PR's")})
+    world.merged = [_pr(90, "fix/typo", mergedAt=_iso(timedelta(hours=1))), _pr(100, "fix/typo")]
+    assert world.run() == 0
+    assert world.origin_version() == "4.24.0"
+    assert "#100 (fix/typo), whose fragment is the earlier PR's" in capsys.readouterr().out
+    (call,) = _release_calls(world)
+    assert _arg(call, "--notes").count("the first PR's") == 1
+
+
+def test_quiet_a_reused_head_merged_before_the_last_final_is_asked_of_the_forge(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"fix/typo": ("minor", "the first PR's")})
+    world.merged = [_pr(100, "fix/typo")]
+    world.earlier = [_pr(90, "fix/typo", mergedAt=_iso(timedelta(hours=1)))]
+    assert world.run() == 0
+    assert world.origin_version() == BASE
+    assert "#100 (fix/typo), whose fragment is the earlier PR's" in capsys.readouterr().out
+    assert any("--head" in c and "fix/typo" in c for c in world.read_calls)
+
+
+def test_quiet_a_reused_head_counts_its_own_fresh_fragment(world: World) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"fix/typo": ("minor", "the second PR's")})  # written after #90 merged
+    world.merged = [_pr(100, "fix/typo")]
+    world.earlier = [_pr(90, "fix/typo", mergedAt=_iso(-timedelta(hours=1)))]
+    assert world.run() == 0
+    assert world.origin_version() == "4.24.0"
+
+
+def test_quiet_a_failed_head_read_refuses_the_release(world: World) -> None:
+    world.land("packages/demo/src/demo/x.py", "# x\n")
+    _quiet_world(world, {"fix/typo": ("minor", "x")})
+    world.head_read_fails = True
+    assert world.run() != 0
+    assert world.origin_version() == BASE
 
 
 def test_quiet_a_fragment_changed_on_fr_after_the_merge_is_not_the_one_released(

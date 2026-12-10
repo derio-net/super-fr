@@ -4,11 +4,13 @@
 `change-fragment` artifact in the feature's root on the `fr` branch, committed on the fr
 worktree and pushed (`fr` alone). stealth: the same file in the tracking repo's feature
 root, through the one commit seam. A fragment for ANOTHER branch (a fork's PR, whose head
-has no feature root) is quiet-only: a maintainer writes it from any workspace.
+has no feature root) is quiet-only: a maintainer writes it from any workspace, naming a fork's
+head `<owner>:<branch>` (`fragment_id`), so it is never filed as a branch of this repository.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,6 +19,24 @@ from fr.change import model
 from fr.settings import SettingsError
 
 COMMAND = "fr change add"
+
+FORK_SEPARATOR = ".."
+"""Between a fork's owner and its branch's id (p5-r1): no branch holds `..`, so no branch of
+this repository has an id with it, and a fork's fragment is never another branch's.
+`scripts/changes.py` holds a copy; `tests/unit/test_change_model.py` pins the two."""
+
+_OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
+
+
+def fragment_id(key: str) -> str:
+    """The feature id a fragment of *key* is filed under: a head branch of this repository
+    (`paths.checked_feature_id`), or a fork's head `<owner>:<branch>` (`alice:feat/a` ->
+    `alice..feat__a`), which only a maintainer writes, with `--branch`."""
+    owner, sep, branch = key.rpartition(":")
+    if sep and not _OWNER.fullmatch(owner):
+        raise SettingsError(f"{COMMAND}: head {key!r}: {owner!r} is not a forge account name")
+    fid = paths.checked_feature_id(branch)
+    return f"{owner}{FORK_SEPARATOR}{fid}" if sep else fid
 
 
 @dataclass(frozen=True)
@@ -71,13 +91,18 @@ def add(root: Path, fragment: model.Fragment, branch: str | None) -> Written:
     """Write *fragment* for *branch* (default: this checkout's), as the placement keeps it."""
     root = Path(root)
     target_branch = branch if branch is not None else _head(root)
-    fid = paths.checked_feature_id(target_branch)  # refuses a name no path may hold
+    fid = fragment_id(target_branch)  # refuses a name no path may hold
     from fr.placement import quiet
 
     own = branch is None or branch == quiet.head_branch(root)
     space = paths.space_for(root)
     text = model.dump(fragment)
+    fork = ":" in target_branch
     if space.placement == paths.REPO:
+        if fork:
+            raise SettingsError(
+                f"{COMMAND}: under `repo` a fork's PR adds its own `.changes/` file in its diff"
+            )
         return _repo(root, changes_slug(target_branch), fragment)
     if space.placement == paths.STEALTH:
         if not own:
