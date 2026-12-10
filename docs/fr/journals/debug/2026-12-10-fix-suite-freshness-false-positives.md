@@ -18,3 +18,6 @@ code_tree.py: _dirs_holding_ignored, ctime for entries of such dirs, _deleted_co
 
 <!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-10T20:04:17+00:00 state=open review_scope=in -->
 ### d-r1 · finding [open] (reviewer: in scope) · New untracked subdirectory (or deleted untracked file) under a dir holding ignored entries is invisible on the deliver path
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-10T20:04:21+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · Adding OLD_ARTIFACT_ROOT to FR_ARTIFACT_PREFIXES makes _quiet_product_artifacts newly refuse old-root files under quiet/stealth
