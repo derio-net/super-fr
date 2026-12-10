@@ -372,3 +372,9 @@ amendments:
     notes: 'retired: the lane no longer exists'
     why: the bookkeeping lane, the artifact-tests job and the reads_records audit are
       removed (spec 2026-12-09-quiet-cutover R26)
+  - row: bookkeeping-test-timeout
+    op: retire
+    base: 0
+    notes: 'retired: the lane no longer exists'
+    why: the bookkeeping lane, the artifact-tests job and the reads_records audit are
+      removed (spec 2026-12-09-quiet-cutover R26)
