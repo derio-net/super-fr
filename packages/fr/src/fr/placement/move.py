@@ -833,6 +833,9 @@ class Ctx:
     _epics: EpicGroup | None = field(default=None, repr=False)
     gate: RemoteWriteGate | None = field(default=None, repr=False)
     """The remote-write gate, built once per `move()` invocation (R3)."""
+    keep_config: bool = False
+    """`--keep-config-from-branch`: the operator reviewed the files an existing `fr-config`
+    holds beyond the product's, and the move keeps them (l-security-r2)."""
 
     def save(self) -> None:
         path = state_path(self.root)
@@ -1891,6 +1894,44 @@ def _product_settings(ctx: Ctx) -> str | None:
         ) from None
 
 
+KEEP_CONFIG_FLAG: Final = "--keep-config-from-branch"
+
+
+def _foreign_config(ctx: Ctx) -> list[str]:
+    """The files an existing `fr-config` holds that the product does not carry there
+    (l-security-r2), sorted; empty when the branch does not exist. The move compares only
+    the product's files, so these would stay on the branch unreviewed, and protecting the
+    branch afterwards would make them trusted configuration."""
+    from fr.config.migrate import QuietWriter
+    from fr.config.space import _commit
+
+    writer = QuietWriter(ctx.root)
+    writer.fetch()
+    tip = _commit(ctx.root, paths.SWITCH_REF) if writer.exists() else None
+    if tip is None:
+        return []
+    carried = {*_config_files(ctx), SETTINGS_REL}
+    return sorted(set(_tree(ctx.root, tip)) - carried)
+
+
+def _check_foreign_config(ctx: Ctx) -> None:
+    """Refuse, naming each file, while an existing `fr-config` holds files the product does
+    not, unless the operator passed `--keep-config-from-branch` after reviewing them; then
+    name them again as kept (l-security-r2)."""
+    foreign = _foreign_config(ctx)
+    if not foreign:
+        return
+    listed = "\n  ".join(foreign)
+    if not ctx.keep_config:
+        raise MoveError(
+            "fr placement move: refused: fr-config already exists and holds files the product "
+            "does not. The move would keep them unreviewed, and protecting fr-config would then "
+            "trust them. Review each one on origin/fr-config, then delete it there or re-run "
+            f"with {KEEP_CONFIG_FLAG} to keep it. Nothing was switched:\n  {listed}"
+        )
+    ctx.emit(f"kept on fr-config, reviewed by the operator ({KEEP_CONFIG_FLAG}):\n  {listed}")
+
+
 def _carry_config(ctx: Ctx) -> None:
     """Create `fr-config` holding the switch and every configuration file in one orphan
     commit (spec 2026-12-09-quiet-cutover R43a): no pull request, since the branch has no
@@ -1927,6 +1968,7 @@ def _carry_config(ctx: Ctx) -> None:
     if created:
         ctx.emit(f"created fr-config: the switch and {len(texts)} configuration file(s)")
         return
+    _check_foreign_config(ctx)  # again: the branch may have moved since the move started
     urls: list[Opened] = []
     tip = writer.tip(SETTINGS_REL)
     # A switch that differs only in its placement is the switch step's to change.
@@ -2262,10 +2304,13 @@ def move(
     emit: Callable[[str], None] = print,
     forge: OpenHeads | None = None,
     queue: QueueBusy | None = None,
+    keep_config_from_branch: bool = False,
 ) -> str:
     """Move the repo (or, with *run*, one stealth run) to placement *to*. Returns `done`,
     `paused` (the copy into `repo` waits for its PR) or `noop`. A repo-wide move first
-    refuses while work is in flight (`blockers`: *forge* and *queue* are its ports)."""
+    refuses while work is in flight (`blockers`: *forge* and *queue* are its ports), and a
+    move from `repo` to quiet while an existing `fr-config` holds files the product does not,
+    unless *keep_config_from_branch* (l-security-r2)."""
     from fr.placement import stealth
 
     root = Path(root)
@@ -2296,6 +2341,7 @@ def move(
             )
         ref = stealth.parse_ref(state["tracking"]) if state.get("tracking") else None
         ctx = Ctx(root, to, state["from"], state, emit, ref, run)
+        ctx.keep_config = keep_config_from_branch
         ctx.gate = _move_gate(ctx)  # the settings, read once when the move starts (R3)
         emit(f"resuming the move to {to} (done: {', '.join(state['done']) or 'nothing'})")
     else:
@@ -2303,7 +2349,10 @@ def move(
         if fresh is None:
             return "noop"
         ctx = fresh
+        ctx.keep_config = keep_config_from_branch
         ctx.gate = _move_gate(ctx)
+        if ctx.to == paths.QUIET and ctx.source == paths.REPO and ctx.run is None:
+            _check_foreign_config(ctx)  # before any state is recorded: nothing to undo
         if ctx.source == paths.QUIET and ctx.run is None:
             ctx.groups()  # a ledger on fr refuses here, before any state is recorded
         ctx.save()

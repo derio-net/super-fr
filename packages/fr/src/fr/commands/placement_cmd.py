@@ -30,6 +30,12 @@ def move_cmd(
     run: str | None = typer.Option(
         None, "--run", help="Move one stealth run (from its workspace) instead of the repo."
     ),
+    keep_config_from_branch: bool = typer.Option(
+        False,
+        "--keep-config-from-branch",
+        help="With --to quiet: keep the files an existing fr-config holds beyond the "
+        "product's. Review them first: protecting fr-config makes them trusted.",
+    ),
 ) -> None:
     """Copy, verify, switch, then remove: every step idempotent and resumable.
 
@@ -42,7 +48,7 @@ def move_cmd(
     try:
         move(
             resolve_repo_root(), to, tracking=tracking, run=run, emit=typer.echo,
-            queue=_triage_busy,
+            queue=_triage_busy, keep_config_from_branch=keep_config_from_branch,
         )  # fmt: skip
     except SettingsError as e:
         typer.echo(str(e), err=True)

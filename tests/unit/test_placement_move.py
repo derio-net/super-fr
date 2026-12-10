@@ -747,6 +747,73 @@ def test_an_existing_fr_config_with_other_bytes_pauses_the_move_on_one_change_pr
     assert quiet.read_switch(root) is None  # not switched while the change waits
 
 
+def _seed_foreign(root: Path) -> dict[str, str]:
+    """An existing `fr-config` holding files the product does not (l-security-r2)."""
+    extra = {
+        ".fr/workflows/fr-goal.yaml": "# planted\nname: fr-goal\n",
+        ".fr/verifications/x.yaml": "# planted\n",
+    }
+    quiet.create_config_branch(
+        root,
+        {**CONFIG_FILES, ".fr/settings.yaml": PRODUCT_SETTINGS, **extra},
+        "chore(fr): seed",
+        executable={".fr/candidate-install"},
+    )
+    return extra
+
+
+def test_an_existing_fr_config_holding_files_the_product_lacks_refuses_the_move(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened = _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    extra = _seed_foreign(root)
+    fr_before = git(_origin(root), "branch", "--list", "fr").strip()
+
+    with pytest.raises(move.MoveError, match="--keep-config-from-branch") as e:
+        _run(root, "quiet")
+
+    for rel in extra:
+        assert rel in str(e.value)
+    assert not opened
+    assert quiet.read_switch(root) is None  # nothing switched
+    assert git(_origin(root), "branch", "--list", "fr").strip() == fr_before  # nothing copied
+    assert not move.state_path(root).exists()  # refused before any state was recorded
+
+
+def test_keep_config_from_branch_carries_on_over_files_the_operator_reviewed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    extra = _seed_foreign(root)
+
+    out = "\n".join(_run(root, "quiet", keep_config_from_branch=True))
+
+    for rel in extra:
+        assert out.count(rel) == 2  # named as kept at the start and again at the carry
+    assert "paused" in out  # on the switch's change PR, as without extra files
+
+
+def test_the_cli_refuses_then_keeps_with_keep_config_from_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    extra = _seed_foreign(root)
+    monkeypatch.chdir(root)
+
+    refused = CliRunner().invoke(app, ["placement", "move", "--to", "quiet"])
+    assert refused.exit_code == 2, refused.output
+    assert "--keep-config-from-branch" in refused.output
+    assert all(rel in refused.output for rel in extra)
+
+    kept = CliRunner().invoke(
+        app, ["placement", "move", "--to", "quiet", "--keep-config-from-branch"]
+    )
+    assert "kept on fr-config" in kept.output, kept.output
+
+
 def test_artifacts_arrive_below_docs_fr_and_the_removal_deletes_only_what_the_move_carried(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
