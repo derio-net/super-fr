@@ -75,3 +75,8 @@ CI on #1979 and on main (since 207744f02) fails test_install_opencode_agents::..
 ### d4932ade0203 · root-cause · The install temp-file test reached the CI runner's real npm
 
 The sandbox PATH keeps /usr/local/bin; with no devcontainer stub, install.sh step 11 runs npm install -g on the runner, whose newer npm leaves Node's node-compile-cache in TMPDIR. Reproduced locally with an npm stub that does the same.
+
+<!-- fr:journal kind=finding scope=debug id=install-npm-leak created=2026-12-10T20:29:06+00:00 state=fixed -->
+### install-npm-leak · finding [fixed] · Install temp-file test stubs devcontainer so step 11 never runs npm
+
+tests/integration/test_install_opencode_agents.py: an npm stub (creates TMPDIR/node-compile-cache) reproduces CI's failure on any host; a devcontainer stub keeps step 11 off npm. Test-only.
