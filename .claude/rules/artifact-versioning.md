@@ -295,12 +295,15 @@ shipped and are frozen (spec §2 non-goals): no locator reaches them, no
 migration rewrites them, and `fr validate artifacts` does not check them. A
 migration that "fixes" history is a bug, not a courtesy.
 
-**The single exception** is the `drop-vk-version` plan repair
+**The exceptions are two, each decided by the operator.** The first is the `drop-vk-version` plan repair
 (`fr.artifacts.plan_vk_version`, spec `2026-11-12-remove-vk-compat-design.md`
 R11), authorised by the operator. It removes one retired key from archived
 `_meta.yaml` files through `Repair.extra_locators`, so archived plans stay
 readable by `fr status` and gate backfill. It is repair-only (no stamp, no
 validation), and an archived file it cannot rewrite is reported by
 `fr migrate artifacts`, left byte-identical, and holds nothing: it never makes
-the repo stale. A second archive-reaching repair needs the same explicit
-decision.
+the repo stale. The second is the artifact-root rename
+(`fr.artifacts.root_rename`, spec `2026-12-09-quiet-cutover` R48): it moves the files
+below `implemented/` along with the rest of the old root, as a path move that changes
+no byte, so it does not rewrite their content. A third archive-reaching change needs
+the same explicit decision.
