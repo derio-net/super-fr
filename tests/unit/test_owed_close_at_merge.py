@@ -152,6 +152,37 @@ def test_a_journal_archived_on_the_branch_compares_with_its_live_copy(tmp_path: 
     assert [d.ref for d in discharged_owed(root)] == [f"{OWN}#12"]
 
 
+@pytest.mark.parametrize("archived", [True, False])
+def test_a_journal_moved_from_the_old_root_compares_with_its_old_copy(
+    tmp_path: Path, archived: bool
+) -> None:
+    """Spec 2026-12-09-quiet-cutover R47/R48: the branch that renames `docs/superpowers`
+    to `docs/fr` moves every journal, so the default ref holds each one only under the old
+    root. An owed entry already fixed there is not this branch's discharge; one fixed
+    after the move still is."""
+    from fr.artifacts.paths import to_old_root
+
+    root = _world(tmp_path, archived=archived)
+    path = (archived_journal_path if archived else journal_path)(root, "plan", SLUG)
+    _discharge_on_branch(root, archived=archived)  # fixed on main, below the old root
+    rel = path.relative_to(root).as_posix()
+    old = root / str(to_old_root(rel))
+    old.parent.mkdir(parents=True, exist_ok=True)
+    _git(root, "mv", str(path), str(old))
+    _git(root, "commit", "-qm", "main keeps the old root")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    _git(root, "checkout", "-q", "-B", "feat/cutover")
+    _git(root, "mv", str(old), str(path))
+    _git(root, "commit", "-qm", "rename the artifact root")
+    assert discharged_owed(root) == [], "moving the root discharges nothing"
+    later = _owed("owed-phase-3", f"plan:{SLUG}#p3")
+    _append(path, later, _filed(later, f"{OWN}#13", {later.id}))
+    _append(path, _fixed(later, {later.id, f"{later.id}-resolved"}))
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "discharge after the move")
+    assert [d.ref for d in discharged_owed(root)] == [f"{OWN}#13"]
+
+
 def test_an_entry_already_fixed_at_the_default_ref_is_not_listed(tmp_path: Path) -> None:
     root = _world(tmp_path)
     _git(root, "checkout", "-q", "main")

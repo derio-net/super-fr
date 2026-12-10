@@ -759,7 +759,10 @@ def _changed_journals(repo_root: Path) -> tuple[str, list[str]]:
 
 def _fixed_at_default(repo_root: Path, default: str, rel: str) -> set[str]:
     """The owed ids already fixed in this journal at the default ref, read at its
-    live and its archived path (a journal archived on the branch was live there)."""
+    live and its archived path (a journal archived on the branch was live there),
+    each also below the old artifact root (spec 2026-12-09-quiet-cutover R48: a branch
+    that renames the root moves every journal, and the default ref still holds it there)."""
+    from fr.artifacts.paths import to_old_root
     from fr.journal.model import IMPLEMENTED_JOURNALS_REL, JOURNALS_REL
 
     path = Path(rel)
@@ -769,8 +772,10 @@ def _fixed_at_default(repo_root: Path, default: str, rel: str) -> set[str]:
     tail = path.relative_to(top)
     fixed: set[str] = set()
     for where in (JOURNALS_REL, IMPLEMENTED_JOURNALS_REL):
-        then = _journal_at(repo_root, default, (where / tail).as_posix())
-        fixed |= _fixed_owed(then or [])
+        now = (where / tail).as_posix()
+        for spelled in dict.fromkeys((now, to_old_root(now))):
+            if spelled is not None:
+                fixed |= _fixed_owed(_journal_at(repo_root, default, spelled) or [])
     return fixed
 
 
