@@ -20,7 +20,15 @@ steps:
           returned: '2026-12-10T20:01:54+00:00'
           outcome: done
   review:
-    state: pending
+    state: running
+    at: '2026-12-10T20:01:55+00:00'
+    units:
+      step/review:
+        attempts:
+        - dispatched: '2026-12-10T20:01:55+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: fd7bb7c3-a3c3-4046-94cb-4147e503d55f
   deliver:
     state: pending
 fr_version: 9.2.0rc3
