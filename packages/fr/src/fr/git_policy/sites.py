@@ -154,6 +154,12 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
         "exempt",
         "pushes quiet's `fr` or `fr-config` branch (alacarte R5, R6), fr's own bookkeeping",
     ),
+    ("fr.placement.quiet", "rehome"): Posture(
+        "exempt",
+        "pushes quiet's `fr` branch only: `fr run adopt` re-homing an unstarted plan of a moved "
+        "repo between two feature roots (spec 2026-12-09-quiet-cutover R45), fr's own "
+        "bookkeeping, never a product branch",
+    ),
     ("fr.placement.quiet", "create_config_branch"): Posture(
         "exempt",
         "creates quiet's `fr-config` branch (S1 R10): one orphan commit of fr's configuration, "
