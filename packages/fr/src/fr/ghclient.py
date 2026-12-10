@@ -287,6 +287,13 @@ class GhClient(Protocol):
         """
         ...
 
+    def repo_variable(self, repo: str, name: str) -> str | None:
+        """The value of *repo*'s Actions variable *name*, or None when it is not set (or the
+        forge has no such thing: glab and tea answer None). Read-only. fr reads one,
+        `FR_CONFIG_APP_ID`, to learn whether the configuration app serves the repo
+        (spec 2026-12-09-quiet-cutover R21)."""
+        ...
+
     def list_dir(self, repo: str, path: str) -> list[str]:
         """Names of the entries directly under `path` on `repo`'s default
         branch (contents API). Empty list when `path` is absent or not a

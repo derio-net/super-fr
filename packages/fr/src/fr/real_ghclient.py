@@ -381,6 +381,26 @@ class RealGhClient:
             return False
 
     @_hosted
+    def repo_variable(self, repo: str, name: str) -> str | None:
+        """`GET repos/{repo}/actions/variables/{name}`: its value, None on a 404."""
+        from fr.gh import GhError
+
+        try:
+            raw = json.loads(
+                _gh._run_gh(["api", f"repos/{repo}/actions/variables/{urllib.parse.quote(name)}"])
+            )
+        except GhError as exc:
+            if "404" in str(exc) or "Not Found" in str(exc):
+                return None
+            raise
+        except ValueError as exc:
+            raise _gh.GhError(
+                f"GET repos/{repo}/actions/variables/{name}: not JSON ({exc})"
+            ) from exc
+        value = raw.get("value") if isinstance(raw, dict) else None
+        return value if isinstance(value, str) else None
+
+    @_hosted
     def list_dir(self, repo: str, path: str) -> list[str]:
         """Entry names under `path` (contents API). `[]` on any GhError.
 

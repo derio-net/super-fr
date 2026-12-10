@@ -332,6 +332,10 @@ class RealTeaClient(UnsupportedBatchOps):
         """tea has no command that says — unknown (spec §3.C)."""
         return None
 
+    def repo_variable(self, repo: str, name: str) -> str | None:
+        """Actions variables are GitHub's: this forge has none to read."""
+        return None
+
     def file_exists(self, repo: str, path: str) -> bool:
         """Contents-API existence probe. A TeaError reads as "not found" — the
         safe direction (same posture as the GitHub/GitLab adapters) — except one

@@ -31,11 +31,14 @@ from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from fr.artifacts import paths
 from fr.config import transition
 from fr.settings import SettingsError
+
+if TYPE_CHECKING:
+    from fr.config.change import Opened
 
 QUIET_BRANCH: Final = "fr"
 """The orphan branch, local and on origin, that holds a quiet repo's artifacts."""
@@ -354,6 +357,12 @@ def _settle_differing(root: Path, new: tuple[str, str], old: tuple[str, str]) ->
 CHANGE_REFSPEC: Final = "+refs/heads/fr-config-change/*:refs/remotes/origin/fr-config-change/*"
 """The fetch of the configuration change branches, so `changes_since` can match a merge's
 second parent against their tips."""
+
+PROPOSAL_REFSPEC: Final = (
+    "+refs/heads/fr-config-proposal/*:refs/remotes/origin/fr-config-proposal/*"
+)
+"""The proposal branches fr pushes for the configuration app to copy (R21): the workflow
+deletes each once it has opened the pull request, so a reader sees only the pending ones."""
 
 
 @dataclass(frozen=True)
@@ -858,10 +867,13 @@ _OWN_REFS: Final = (
 
 def product_refs(root: Path) -> list[str]:
     """Every local and origin branch of *root* that is the product's: all but quiet's own
-    (`fr`, `fr-config`) and the configuration change branches."""
+    (`fr`, `fr-config`), the configuration change branches and the proposals the app copies
+    (a push leaves a tracking ref of each)."""
     listed = _git(root, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin")
     return [
-        r for r in listed.stdout.split() if r not in _OWN_REFS and "/fr-config-change/" not in r
+        r
+        for r in listed.stdout.split()
+        if r not in _OWN_REFS and "/fr-config-change/" not in r and "/fr-config-proposal/" not in r
     ]
 
 
@@ -1421,7 +1433,7 @@ def write_switch(
     *,
     network: Network | None = None,
     push: Push | None = None,
-) -> str | None:
+) -> Opened | None:
     """Write the quiet switch (R5, R6; plan decision p2-config-changes-by-pr).
 
     When origin has no `fr-config` yet, this is its creation (`fr settings init`, the
@@ -1442,7 +1454,7 @@ def write_switch(
     exists = common is not None and _ref_sha(common, paths.SWITCH_REF) is not None
     new, _ = switch_texts(root)
     if exists and (new is None or new[1] != text):
-        from fr.config.change import open_change
+        from fr.config.change import describe, open_change
 
         _check_config_refs(root)
         url = open_change(
@@ -1461,7 +1473,7 @@ def write_switch(
             else ""
         )
         print(
-            f"fr: opened {url}: the change to {paths.SWITCH_SETTINGS} waits for review on "
+            f"fr: {describe(url)}: the change to {paths.SWITCH_SETTINGS} waits for review on "
             f"`{CONFIG_BRANCH}`{after}",
             file=sys.stderr,
         )

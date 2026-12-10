@@ -81,6 +81,11 @@ class FakeGhClient(TrustAnswers):
         self.fail_on_mutation: int | None = None
         # (repo, path) pairs the fake contents API reports as existing.
         self.remote_files: set[tuple[str, str]] = set()
+        # (repo, name) -> an Actions repository variable's value (`repo_variable`), and the
+        # workflow dispatches the fake accepted; `dispatch_error` makes the next ones refuse.
+        self.repo_variables: dict[tuple[str, str], str] = {}
+        self.dispatches: list[tuple[str, str, dict[str, str]]] = []
+        self.dispatch_error: Exception | None = None
         # (repo, path) -> raw file content, backing list_dir / read_file
         # (the cross-repo spec-status resolver, #339).
         self.remote_tree: dict[tuple[str, str], str] = {}
@@ -194,6 +199,16 @@ class FakeGhClient(TrustAnswers):
     def file_exists(self, repo: str, path: str) -> bool:
         self.calls.append(("file_exists", {"repo": repo, "path": path}))
         return (repo, path) in self.remote_files
+
+    def repo_variable(self, repo: str, name: str) -> str | None:
+        self.calls.append(("repo_variable", {"repo": repo, "name": name}))
+        return self.repo_variables.get((repo, name))
+
+    def dispatch_workflow(self, repo: str, workflow: str, *, inputs: dict[str, str]) -> None:
+        self.calls.append(("dispatch_workflow", {"repo": repo, "workflow": workflow}))
+        if self.dispatch_error is not None:
+            raise self.dispatch_error
+        self.dispatches.append((repo, workflow, dict(inputs)))
 
     def list_dir(self, repo: str, path: str) -> list[str]:
         self.calls.append(("list_dir", {"repo": repo, "path": path}))

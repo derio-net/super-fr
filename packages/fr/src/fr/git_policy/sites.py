@@ -161,8 +161,10 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
     ),
     ("fr.config.change", "open_change"): Posture(
         "exempt",
-        "pushes only `fr-config-change/<kind>-<hash>`, fr's own head for a configuration PR, "
-        "never a product branch; the PR it heads asks through git.pr (`_forge_open_pr`)",
+        "pushes only `fr-config-change/<kind>-<hash>` (fr's own head for a configuration PR) or, "
+        "when the configuration app serves the repo, `fr-config-proposal/<kind>-<hash>` for "
+        "the app's workflow to copy (R21), never a product branch; the PR it heads asks "
+        "through git.pr (`_forge_open_pr`, or `open_change` before the dispatch)",
     ),
     ("fr.triage.gitseam", "push_ref_cas"): Posture(
         "exempt",

@@ -42,6 +42,7 @@ from fr.config.space import SPACE_DIR as SPACE_DIR
 from fr.config.space import rel as rel
 
 if TYPE_CHECKING:
+    from fr.config.change import Opened
     from fr.config.space import ConfigSpace
 
 QUIET_FILES: Final = (
@@ -309,7 +310,7 @@ class SpaceWriter(Protocol):
     ) -> None: ...
     def propose(
         self, tree_path: str, text: str, message: str, *, executable: bool = False
-    ) -> str: ...
+    ) -> Opened: ...
     def refresh(self) -> None: ...
 
 
@@ -345,7 +346,9 @@ class QuietWriter:
 
         quiet.create_config_branch(self.product, files, message, executable=executable)
 
-    def propose(self, tree_path: str, text: str, message: str, *, executable: bool = False) -> str:
+    def propose(
+        self, tree_path: str, text: str, message: str, *, executable: bool = False
+    ) -> Opened:
         from fr.artifacts import paths
         from fr.config.change import open_change
         from fr.placement import quiet
@@ -419,7 +422,9 @@ class StealthWriter:
 
         create_config_branch(self.product, self.ref, files, message, executable=executable)
 
-    def propose(self, tree_path: str, text: str, message: str, *, executable: bool = False) -> str:
+    def propose(
+        self, tree_path: str, text: str, message: str, *, executable: bool = False
+    ) -> Opened:
         from fr.config.change import open_change
         from fr.placement.stealth import _remote_ref, check_privacy, origin_url
 

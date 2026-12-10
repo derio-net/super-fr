@@ -54,6 +54,7 @@ from fr.placement import move_paths
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:
+    from fr.config.change import Opened
     from fr.git_policy.writer import Prompt, RemoteWriteGate
 
 STEPS: Final = ("copy", "verify", "switch", "remove")
@@ -1771,9 +1772,11 @@ def _settle_switch(
         )
     paths_cache_reset()
     if url is not None:
+        from fr.config.change import describe
+
         # spec §B, decision p2-config-changes-by-pr: an existing fr-config changes by review
         raise _PausedError(
-            f"paused: opened {url} to change the switch on `{quiet.CONFIG_BRANCH}`; merge it, "
+            f"paused: {describe(url)} to change the switch on `{quiet.CONFIG_BRANCH}`; merge it, "
             f"then re-run `fr placement move --to {to}` to finish"
         )
 
@@ -1924,7 +1927,7 @@ def _carry_config(ctx: Ctx) -> None:
     if created:
         ctx.emit(f"created fr-config: the switch and {len(texts)} configuration file(s)")
         return
-    urls: list[str] = []
+    urls: list[Opened] = []
     tip = writer.tip(SETTINGS_REL)
     # A switch that differs only in its placement is the switch step's to change.
     if product_settings is not None and (None if tip is None else _to_quiet(tip) or tip) != switch:
@@ -1936,8 +1939,10 @@ def _carry_config(ctx: Ctx) -> None:
             message = _fr_message(root, f"chore(fr): carry {rel} to fr-config")
             urls.append(writer.propose(rel, text, message, executable=name in executable))
     if urls:
+        from fr.config.change import describe
+
         raise _PausedError(
-            f"paused: opened {', '.join(urls)} to change `fr-config`; merge "
+            f"paused: {', '.join(describe(u) for u in urls)} to change `fr-config`; merge "
             f"{'it' if len(urls) == 1 else 'them'}, then re-run `fr placement move --to "
             f"{ctx.to}` to finish"
         )
@@ -2108,7 +2113,9 @@ def carrying_branches(root: Path, ref: str) -> list[str]:
     listed = _git(root, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/")
     for full in sorted(listed.decode().split()):
         name = full.removeprefix("refs/remotes/origin/")
-        if name in own or name.startswith(("fr-config-change/", "chore/fr-placement-move-")):
+        if name in own or name.startswith(
+            ("fr-config-change/", "fr-config-proposal/", "chore/fr-placement-move-")
+        ):
             continue
         out = _git(root, "diff", "--name-only", "--no-renames", "--diff-filter=d",
                    f"{ref}...{full}", check=False)  # fmt: skip
