@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-12-10-fix-placement-notice-order
+workflow: fr-debugging@1
+branch: fix/placement-notice-order
+started: '2026-12-10T17:17:40+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.2.0rc1
