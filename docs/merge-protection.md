@@ -445,8 +445,9 @@ these are true:
   `reused` lane.
 
 If a read fails, `classify` does not choose `reused`. This includes a
-failed `git` read and a `ci-ok` record that it cannot read. The log names the cause. It tries
-`reused` first. In the `reused` lane, every job except `classify` and `ci-ok` is skipped.
+failed `git` read and a `ci-ok` record that it cannot read. The log names the cause. For a
+pull request that is not deferred, `classify` tries `reused` before the `light` and `full`
+lanes. In the `reused` lane, every job except `classify` and `ci-ok` is skipped.
 `ci-ok` names the run that it reuses. A `reused` run is never trusted itself. Each
 `ci-ok` records `<lane> <code tree> <merge tree>` for the runs that come after it.
 
