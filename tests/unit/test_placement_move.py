@@ -1017,3 +1017,27 @@ def test_the_carried_switch_keeps_every_key_and_says_quiet(text: str, want: str)
 def test_a_product_settings_the_quiet_switch_refuses_stops_the_move() -> None:
     with pytest.raises(move.MoveError, match="report_comment"):
         move._carried_switch("forge:\n  report_comment: on\n")
+
+
+def test_a_moved_feature_that_was_not_closed_out_is_merged_but_not_archived(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The move's `merged:` record orders a feature for the fold; under quiet a record is
+    also what "archived" means (R25). A feature whose artifacts were live on the default
+    branch (merged, never archived) keeps owing its archive after the move, so its record
+    says it was written by the move (rehearse-cutover: 15 archivable plans vanished from
+    fr debt)."""
+    from fr.placement.merged import merged_features, parse_cache
+
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    _run(root, "quiet")
+    space = paths.space_for(root)
+    view = merged_features(space, root)
+    alpha, beta = view.get(f"moved__{SPEC_A}"), view.get(f"moved__{SPEC_B}")
+    assert alpha is not None and beta is not None
+    assert alpha.cached  # every artifact came from implemented/: closed out
+    assert not beta.cached  # a live spec: merged, its archive still owed
+    records, _ = parse_cache((beta.root / move.MERGED_FILE).read_text())
+    assert [r.moved for r in records] == [True]
+    assert not [n for n in view.notices if f"moved__{SPEC_B}" in n]  # no "ignored" notice

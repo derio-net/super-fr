@@ -134,6 +134,10 @@ class CacheRecord:
     pr: int | None = None
     closeout: bool = False
     """Written by `fr closeout feature` (`closeout: true`), not by `fr archive --branch`."""
+    moved: bool = False
+    """Written by `fr placement move` for a feature it found merged but never archived
+    (`moved: true`): the record orders the feature for the fold, and the archive is still
+    owed, so it does not make the feature archived (rehearse-cutover)."""
 
 
 def merged_file(feature_root: Path) -> Path:
@@ -176,13 +180,19 @@ def parse_cache(text: str, where: str = MERGED_FILE) -> tuple[list[CacheRecord],
                 head.strip() if isinstance(head, str) else None,
                 pr if isinstance(pr, int) and not isinstance(pr, bool) else None,
                 entry.get("closeout") is True,
+                entry.get("moved") is True,
             )
         )
     return out, None
 
 
 def record_text(
-    sha: str, heads: tuple[str, ...], pr: int | None = None, *, closeout: bool = False
+    sha: str,
+    heads: tuple[str, ...],
+    pr: int | None = None,
+    *,
+    closeout: bool = False,
+    moved: bool = False,
 ) -> str:
     """The YAML appended for one record: a list item, so the file stays a valid list."""
     lines = [f"- merged: {sha}"]
@@ -192,6 +202,8 @@ def record_text(
         lines.append(f"  pr: {pr}")
     if closeout:
         lines.append("  closeout: true")
+    if moved:
+        lines.append("  moved: true")
     return "\n".join(lines) + "\n"
 
 
@@ -451,8 +463,9 @@ class _Judge:
                 )
             return None
         sha = line.history[pos]
-        cached = last is not None and last.merged == sha
-        if last is not None and not cached:
+        agrees = last is not None and last.merged == sha
+        cached = agrees and last is not None and not last.moved  # a move's record: unarchived
+        if last is not None and not agrees:
             self.notices.append(
                 f"{merged_file(root)}: `merged: {last.merged}` ignored: {fid} entered "
                 f"{line.ref} at {sha} (a cache, never the truth)"

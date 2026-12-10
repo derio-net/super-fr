@@ -682,7 +682,7 @@ def _repo_groups(root: Path, ref: str, emit: Callable[[str], None] | None = None
             meta[paths.FEATURE_HEADS] = ("100644", f"{head_sha}\n".encode())
             if base:
                 meta[paths.FEATURE_BASE] = ("100644", f"{base}\n".encode())
-                text = record_text(head_sha, (head_sha,), closeout=done)
+                text = record_text(head_sha, (head_sha,), closeout=done, moved=not done)
                 meta[MERGED_FILE] = ("100644", text.encode())
         groups.append(Group(fid, owner, {**body, **meta}, date, sources))
     _migrate_groups(groups, emit or print)
@@ -713,8 +713,9 @@ def _migrate_groups(groups: Sequence[Group], emit: Callable[[str], None]) -> Non
         top = Path(tmp)
         _git(top, "init", "-q")
         for rel, g in owner.items():
-            (top / rel).parent.mkdir(parents=True, exist_ok=True)
-            (top / rel).write_bytes(g.files[rel][1])
+            dest = inside(top, rel)  # the one check every write of a move takes
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(g.files[rel][1])
         report = run_migrations(top, dry_run=False)
         for failed in report.failed:
             emit(
@@ -735,12 +736,12 @@ def _migrate_groups(groups: Sequence[Group], emit: Callable[[str], None]) -> Non
                     "holds a file for; nothing was written"
                 )
             owner[rel] = claimed
-            claimed.files[rel] = ("100644", (top / rel).read_bytes())
+            claimed.files[rel] = ("100644", inside(top, rel).read_bytes())
         for rel, g in owner.items():
             if rel not in written:
                 del g.files[rel]  # a retiring hop removed it
             elif rel in g.files:
-                g.files[rel] = (g.files[rel][0], (top / rel).read_bytes())
+                g.files[rel] = (g.files[rel][0], inside(top, rel).read_bytes())
     if report.applied:
         emit(f"migrated {len({a.path for a in report.applied})} artifact(s) to this fr's version")
 
