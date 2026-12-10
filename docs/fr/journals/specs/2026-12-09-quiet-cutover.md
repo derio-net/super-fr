@@ -135,3 +135,8 @@ Operator direction after S2 delivered: amend R48 (archived artifacts land at liv
 ### d-no-reverse-move · decision · The rehearsal checks no reverse move: the move is one-way
 
 R45 asked the rehearsal to prove that a reverse move restores the artifact trees and configuration. Epic decisions D24 and D31, and spec 2026-12-09-epics-off-repo R12 (merged with S2), make the move from repo to quiet one-way. The operator chose 'Drop the reverse check (Recommended)'. R45, plan steps P4.T2.S1/S2 and P8.T1.S1 check (8)/S2, the plan prose, op removal-pr and row placement-move-rehearsed no longer mention a reverse move.
+
+<!-- fr:journal kind=decision scope=spec id=d-fragment-trust created=2026-12-10T06:19:01+00:00 decided_by=operator -->
+### d-fragment-trust · decision · Accept the fragment trust limit on the unprotected fr branch; file a follow-up
+
+Finding p5-sec-7: under quiet, change fragments live on the unprotected fr branch, so a person with push access can edit another PR's fragment (bump or release-note summary) after its review. Mitigations in place: fork PRs cannot write fr, the PR body shows bump and summary, the release reads the fragment as of the PR's merge, summaries are rendered inert. Product code is never affected. The operator chose 'Accept, file follow-up (Recommended)': R55 records it as a known limit, p5-sec-7 closes out of scope with a tracked follow-up issue for a stronger binding (e.g. a blob id bound at deliver, or a protected fr).
