@@ -60,3 +60,8 @@ One reviewer (feature-dev:code-reviewer), read-only, briefed with the diff, the 
 ### d-r5-resolved · finding [out-of-scope] · resolves d-r5: A branch-committed deletion before the suite still counts its parent dir mtime, so cache churn there still gives the original false positive
 
 True and narrow: a directory a code path was deleted from counts by its mtime even when it also holds ignored entries, because the deletion's own time is unknown. This errs toward refusal (the pre-existing behaviour for base deletions), never lets a stale log pass, and is not the reported case. Filed as a follow-up.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved-2 created=2026-12-10T20:08:46+00:00 state=open resolves=d-r5 tracked_by=https://github.com/derio-net/super-fr/issues/1980 -->
+### d-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1980] · resolves d-r5: A branch-committed deletion before the suite still counts its parent dir mtime, so cache churn there still gives the original false positive
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1980.
