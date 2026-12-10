@@ -101,6 +101,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -919,18 +920,38 @@ FR_COMMIT_RE = re.compile(r"^fr-commit: ([0-9a-f]{40})\s*$", re.MULTILINE)
 
 
 def recorded_fr_commit(repo: Path) -> str | None:
-    """The `fr-commit:` trailer of HEAD, only when HEAD is a release commit the bot itself
-    made (author and committer both `BOT_NAME`): a rerun of a release that was pushed but
-    not tagged reads its fragments there (R55). Anyone else's commit that spells the same
-    subject and trailer is not a record (p5-sec-5): treated as absent."""
-    names = _out(repo, "log", "-1", "--format=%an%n%cn", "HEAD").split("\n")
-    if [n.strip() for n in names[:2]] != [BOT_NAME, BOT_NAME]:
-        return None
+    """The `fr-commit:` trailer of HEAD, None when HEAD carries none: a rerun of a release that
+    was pushed but not tagged reads its fragments there (R55). A trailer is a record only on a
+    release commit the bot made (author and committer `BOT_NAME`, p5-sec-5) whose diff
+    against its first parent is a release's own (`release_diff_problems`, p5-r7: names are
+    free); on any other commit it is refused, never read and never ignored."""
     message = _out(repo, "log", "-1", "--format=%B", "HEAD")
-    if not message.startswith(RELEASE_PREFIX):
-        return None
     found = FR_COMMIT_RE.search(message)
-    return found.group(1) if found else None
+    if found is None:
+        return None
+    names = _out(repo, "log", "-1", "--format=%an%n%cn%n%P", "HEAD").split("\n")
+    why = None
+    if [n.strip() for n in names[:2]] != [BOT_NAME, BOT_NAME]:
+        why = f"it was not made by {BOT_NAME}"
+    elif not message.startswith(RELEASE_PREFIX) or len(names[2].split()) != 1:
+        why = "it is no single-parent `release: v` commit"
+    else:
+        new = Version.parse(current_version(repo)).semver
+        parent = _git(repo, "show", "HEAD^1:pyproject.toml", check=False).stdout
+        old = tomllib.loads(parent).get("project", {}).get("version") if parent else None
+        bad = (
+            [f"{vs.ROOT_PYPROJECT} (unreadable at HEAD^1)"]
+            if not isinstance(old, str)
+            else release_diff_problems(repo, old, new, set(), "HEAD")
+        )
+        if bad:
+            why = "its diff is not a release's own: " + ", ".join(bad[:5])
+    if why is not None:
+        raise ReleaseError(
+            f"HEAD carries an fr-commit trailer, but it is not a release commit ({why}); "
+            "refusing to read fragments at the commit it names"
+        )
+    return found.group(1)
 
 
 def quiet_fragments(
@@ -1181,19 +1202,34 @@ def verify_staged(repo: Path, old: str, new: str, fragments: list[changes.Fragme
     """The staged diff is only version values moving `old` -> `new`, removed fragments,
     and live plans' `fr_version` ceilings widened to `new`'s major."""
     consumed = {f.path.relative_to(repo).as_posix() for f in fragments}
+    bad = release_diff_problems(repo, old, new, consumed)
+    if bad:
+        raise ReleaseError(
+            "the release commit may carry only version values, consumed fragments, "
+            "widened live-plan ceilings and live-artifact stamps moving up "
+            "(no CI runs on it); refusing — staged outside that set:\n"
+            + "\n".join(f"  - {b}" for b in bad)
+        )
+
+
+def release_diff_problems(
+    repo: Path, old: str, new: str, consumed: set[str], commit: str | None = None
+) -> list[str]:
+    """Every path of a release's diff outside what `make_release_commit` itself writes
+    (version values `old` -> `new`, *consumed* fragments removed, widened live-plan ceilings,
+    live-artifact stamps moving up): the staged diff, or *commit* against its first parent."""
     per_file: dict[str, int] = {}
     for s in vs.version_surfaces(repo):
         per_file[s.file] = per_file.get(s.file, 0) + 1
+    span = ["--cached"] if commit is None else [f"{commit}^1", commit]
     bad: list[str] = []
-    for line in _out(repo, "diff", "--cached", "--name-status", "--no-renames").splitlines():
+    for line in _out(repo, "diff", *span, "--name-status", "--no-renames").splitlines():
         status, path = line.split("\t", 1)
         if path in consumed and status == "D":
             continue
         # `split("\n")`, never `splitlines()`: that also breaks on \x85, U+2028 and
         # friends, leaving the rest of a changed line unprefixed and so unchecked.
-        diff = [
-            d.rstrip("\r") for d in _out(repo, "diff", "--cached", "-U0", "--", path).split("\n")
-        ]
+        diff = [d.rstrip("\r") for d in _out(repo, "diff", *span, "-U0", "--", path).split("\n")]
         removed = [d[1:] for d in diff if d.startswith("-") and not d.startswith("---")]
         added = [d[1:] for d in diff if d.startswith("+") and not d.startswith("+++")]
         if path not in per_file and LIVE_PLAN_META_RE.match(path) and status == "M":
@@ -1201,7 +1237,7 @@ def verify_staged(repo: Path, old: str, new: str, fragments: list[changes.Fragme
                 bad.append(f"{path} (a plan line other than its fr_version ceiling)")
             continue
         if path not in per_file and LIVE_ARTIFACT_RE.match(path) and status == "M":
-            staged = _out(repo, "show", f":{path}")
+            staged = _out(repo, "show", f"{commit or ''}:{path}")
             if not _stamp_moved_up(path, removed, added, staged):
                 bad.append(f"{path} (a line other than its artifact stamp)")
             continue
@@ -1216,13 +1252,7 @@ def verify_staged(repo: Path, old: str, new: str, fragments: list[changes.Fragme
             or any(was not in r for r in removed)
         ):
             bad.append(f"{path} (a line other than its version value)")
-    if bad:
-        raise ReleaseError(
-            "the release commit may carry only version values, consumed fragments, "
-            "widened live-plan ceilings and live-artifact stamps moving up "
-            "(no CI runs on it); refusing — staged outside that set:\n"
-            + "\n".join(f"  - {b}" for b in bad)
-        )
+    return bad
 
 
 def make_release_commit(repo: Path, plan: Plan, cmds: Commands) -> None:

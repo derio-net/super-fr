@@ -3295,15 +3295,43 @@ def test_a_repo_summary_is_released_as_written(world: World) -> None:
 # a commit that is on origin/fr.
 
 
-def test_a_trailer_on_a_release_commit_by_someone_else_is_absent(world: World) -> None:
-    sha = _quiet_world(world, {"feat/a": ("minor", "adds a")})
-    world.land(
-        "x.txt", "x\n", message=f"release: v9.9.9\n\nfr-commit: {'e' * 40}"
-    )  # the other clone's identity is not the bot's
+def _sync_clone(world: World) -> None:
     _git(world.clone, "fetch", "-q", "origin")
     _git(world.clone, "reset", "-q", "--hard", "origin/main")
+
+
+def test_a_commit_without_a_trailer_records_nothing(world: World) -> None:
+    world.land("x.txt", "x\n", message="release: v9.9.9")
+    _sync_clone(world)
     assert release.recorded_fr_commit(world.clone) is None
-    assert sha  # the real tip is what a run reads instead
+
+
+def test_a_trailer_on_a_release_commit_by_someone_else_refuses(world: World) -> None:
+    _quiet_world(world, {"feat/a": ("minor", "adds a")})
+    world.land("x.txt", "x\n", message=f"release: v9.9.9\n\nfr-commit: {'e' * 40}")
+    _sync_clone(world)
+    with pytest.raises(release.ReleaseError, match="fr-commit"):
+        release.recorded_fr_commit(world.clone)
+
+
+def test_a_bot_named_commit_touching_code_is_no_release_record(world: World) -> None:
+    """p5-r7: names are free. A commit under the bot's name whose diff is not a release's
+    own (version surfaces and the release's bookkeeping) is no record: refused, never read."""
+    _quiet_world(world, {"feat/a": ("minor", "adds a")})
+    _git(world.other, "pull", "-q", "--ff-only", "origin", "main")
+    (world.other / "packages/demo/src/demo/evil.py").parent.mkdir(parents=True, exist_ok=True)
+    (world.other / "packages/demo/src/demo/evil.py").write_text("# evil\n")
+    _git(world.other, "add", "-A")
+    _git(
+        world.other, *release._bot("commit", "-q", "-m",
+                                   f"release: v9.9.9\n\nfr-commit: {'e' * 40}"),
+    )  # fmt: skip
+    _git(world.other, "push", "-q", "origin", "HEAD:main")
+    _sync_clone(world)
+    with pytest.raises(release.ReleaseError, match="not a release commit"):
+        release.recorded_fr_commit(world.clone)
+    assert world.run() != 0
+    assert world.origin_version() == BASE
 
 
 def test_a_bot_release_commit_naming_a_commit_not_on_origin_fr_refuses(world: World) -> None:
