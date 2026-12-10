@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol
@@ -345,10 +346,16 @@ def _live_heads(git: _Git, branch: str | None, remote: str) -> list[str]:
     return out
 
 
-def _introduced(git: _Git, history: list[str], head: str) -> int:
+def _introduced(
+    git: _Git, history: list[str], head: str, index: Mapping[str, int] | None = None
+) -> int:
     """The index of the first commit of *history* (first-parent, oldest first) that
-    *head* is an ancestor of; the caller knows the last one is. Ancestry is monotone
-    along a first-parent chain, so a binary search asks git log2(n) times."""
+    *head* is an ancestor of; the caller knows the last one is. A head on the line enters
+    at its own index (no commit before it on a first-parent chain contains it); any other
+    head is found by binary search, ancestry being monotone along the chain, asking git
+    log2(n) times."""
+    if index is not None and head in index:
+        return index[head]
     lo, hi = 0, len(history) - 1
     while lo < hi:
         mid = (lo + hi) // 2
@@ -369,8 +376,19 @@ class _Line:
     index: dict[str, int]
 
     def own(self, sha: str, base: str) -> bool:
-        """*sha* is on the default ref and holds a commit *base* does not."""
-        return self.git.is_ancestor(sha, self.ref) and not self.git.is_ancestor(sha, base)
+        """*sha* is on the default ref and holds a commit *base* does not. Two commits on
+        the first-parent line are ordered by their index there, which is exactly git's
+        ancestry between them: a moved feature's head and base both are, so the move's
+        ~600 roots are judged without a git call each (rehearse-cutover: 25,000 calls
+        made one `fr debt` take six minutes)."""
+        if sha in self.index and base in self.index:
+            return self.index[sha] > self.index[base]
+        on_ref = sha in self.index or self.git.is_ancestor(sha, self.ref)
+        return on_ref and not self.git.is_ancestor(sha, base)
+
+    def commit(self, rev: str) -> str | None:
+        """`_Git.commit`, with a full sha already on the line answered from the line."""
+        return rev if rev in self.index else self.git.commit(rev)
 
 
 def _corroborated(line: _Line, rec: CacheRecord, base: str | None, owned: list[str]) -> bool:
@@ -418,7 +436,7 @@ class _Judge:
         if problem:
             self.notices.append(problem)
         base = base_of(root)
-        if base is not None and git.commit(base) is None:
+        if base is not None and line.commit(base) is None:
             self.notices.append(
                 f"{root / paths.FEATURE_BASE}: {base} is not a commit this clone holds; "
                 f"{fid}'s own commits cannot be told apart"
@@ -436,9 +454,9 @@ class _Judge:
                 )
         else:
             for head in dict.fromkeys([*live, *owned]):
-                sha = git.commit(head)
+                sha = line.commit(head)
                 if sha is not None and line.own(sha, base):
-                    found.append((_introduced(git, line.history, sha), sha))
+                    found.append((_introduced(git, line.history, sha, line.index), sha))
         how: str = "git"
         pr: int | None = None
         heads = tuple(sha for _, sha in found)

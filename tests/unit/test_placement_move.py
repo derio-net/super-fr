@@ -1041,3 +1041,38 @@ def test_a_moved_feature_that_was_not_closed_out_is_merged_but_not_archived(
     records, _ = parse_cache((beta.root / move.MERGED_FILE).read_text())
     assert [r.moved for r in records] == [True]
     assert not [n for n in view.notices if f"moved__{SPEC_B}" in n]  # no "ignored" notice
+
+
+def test_moved_features_are_judged_from_the_first_parent_line_without_git_ancestry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A moved feature's head and base are first-parent commits of the default ref, where
+    ancestry is index order: judging them must not ask git once per feature (rehearse-
+    cutover: ~25,000 git calls over ~600 roots made one `fr debt` take six minutes), and the
+    answer must equal git's."""
+    from fr.placement import merged
+
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    _run(root, "quiet")
+    space = paths.space_for(root)
+
+    def view_key(v: merged.MergedView) -> list[tuple[str, str, int, bool]]:
+        return [(f.feature, f.sha, f.position, f.cached) for f in v.features]
+
+    asked: list[tuple[str, str]] = []
+    real = merged._Git.is_ancestor
+
+    def counted(self: merged._Git, a: str, b: str) -> bool:
+        asked.append((a, b))
+        return real(self, a, b)
+
+    monkeypatch.setattr(merged._Git, "is_ancestor", counted)
+    fast = merged.merged_features(space, root)
+    assert fast.features and not asked
+
+    monkeypatch.setattr(merged._Line, "own", lambda self, sha, base: real(
+        self.git, sha, self.ref) and not real(self.git, sha, base))  # fmt: skip
+    monkeypatch.setattr(merged._Line, "commit", lambda self, rev: self.git.commit(rev))
+    slow = merged.merged_features(space, root)
+    assert view_key(fast) == view_key(slow)
