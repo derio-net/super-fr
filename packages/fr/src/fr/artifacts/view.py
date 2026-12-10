@@ -60,6 +60,8 @@ def _registry_kind(view_kind: str, key: str) -> tuple[str, str] | None:
     registered kind stamps (a plan's other files, a spec's attachments)."""
     suffix = ".md" if key.endswith(".md") else ".yaml"
     if view_kind == "run":
+        if suffix != ".yaml":  # a shape file or a rendered PR body: stamped by no kind
+            return None
         return ("record" if ".records/" in key else "run", suffix)
     if view_kind == "plan":
         return ("plan", suffix) if key.endswith("_meta.yaml") else None
