@@ -214,6 +214,22 @@ def _fresh_default_fetches() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _quiet_placement_notice() -> Iterator[None]:
+    """`fr.triage.placement_notice` prints once per process when the working directory is
+    a checkout of a scope repo at placement `repo` (spec 2026-12-09-quiet-cutover R30), and
+    the suite runs from this repo's own checkout. Left alone, whichever triage batch or queue
+    test a worker runs first gets the notice, so a test's output depended on the shard split
+    (Release run 48598501913). Every test starts with it already said; the notice's own tests
+    call `reset()` to see it."""
+    from fr.triage import placement_notice
+
+    placement_notice.reset()
+    placement_notice._SAID.append(True)
+    yield
+    placement_notice.reset()
+
+
+@pytest.fixture(autouse=True)
 def _skip_artifact_migration_gate(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the CLI-entry migration gate out of the rest of the suite.
 
