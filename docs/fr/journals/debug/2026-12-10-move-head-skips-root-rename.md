@@ -20,3 +20,8 @@ After fr placement move --to quiet switched, fr acceptance status on the clone's
 ### root-cause-2 · root-cause · quiet-config owns a product .fr/ file even when fr-config already holds it byte for byte
 
 quiet_owns (fr/config/migrate.py) owned every R11 file below the product's .fr/, and quiet_stamp reads 1 for any product checkout, so a file already carried was stale until the removal PR landed, and fr never migrates on the default branch. Fix: a product file whose bytes equal the configuration space's copy is not owned (already carried, only its removal pending); a differing copy stays owned, and its migration still refuses with R12.
+
+<!-- fr:journal kind=root-cause scope=debug id=root-cause-3 created=2026-12-10T21:53:24+00:00 -->
+### root-cause-3 · root-cause · the move copied archived artifacts at their old versions into frozen roots
+
+Under repo nothing migrates or validates docs/fr/implemented/. The move writes each archived artifact at its live path in a feature root that is frozen from then on: 109 of 189 run cursors and ~460 journals were behind; hops that write a companion (run 6->7, the usage file) cannot run in memory, so ~27 cursors were skipped on every read, and 3 journals failed fr validate artifacts. Operator decision 2026-12-10: the move migrates every artifact as it copies it (_migrate_groups: one temporary tree, the disk runner once; one it cannot migrate is copied as it is and named).
