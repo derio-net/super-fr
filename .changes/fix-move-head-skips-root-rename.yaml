@@ -1,2 +1,2 @@
 bump: patch
-summary: fr placement move dates a moved feature by its newest content change rather than the artifact-root rename, and after the move the product .fr/ files fr-config already holds no longer read as stale.
+summary: "fr placement move to quiet: a feature's head skips the root-rename commit; R11 files fr-config already holds are not stale; every artifact is migrated as it is copied; a moved feature never archived still owes its archive, except for plans carried archived or never built; the merged view is read once per command from the first-parent line, so fr debt after the move no longer takes minutes; the view skips a run's shape file."
