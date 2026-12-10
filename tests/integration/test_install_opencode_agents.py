@@ -498,6 +498,17 @@ def test_the_warnings_survive_a_failed_install_and_no_temp_file_survives_any(
         (home / ".config" / "opencode" / "cli.json").write_text("{ not json")
     scratch = tmp_path / "tmpdir"
     scratch.mkdir()
+    # The sandbox PATH keeps /usr/local/bin, where a CI runner has a real npm; with no
+    # `devcontainer`, install.sh's step 11 would run `npm install -g` on the runner, and
+    # a newer npm leaves Node's own `node-compile-cache` in TMPDIR (main red since
+    # 207744f02). This stub stands for that npm, so the leak would show on every host;
+    # the `devcontainer` stub keeps step 11 off npm, as the test above does.
+    npm = home / "bin" / "npm"
+    npm.write_text('#!/bin/sh\nmkdir -p "${TMPDIR:-/tmp}/node-compile-cache"\nexit 0\n')
+    npm.chmod(0o755)
+    devcontainer = home / "bin" / "devcontainer"
+    devcontainer.write_text("#!/bin/sh\necho 0.0.0\n")
+    devcontainer.chmod(0o755)
 
     result = _run_install(home, expect_fail=fails, extra_env={"TMPDIR": str(scratch)})
 
