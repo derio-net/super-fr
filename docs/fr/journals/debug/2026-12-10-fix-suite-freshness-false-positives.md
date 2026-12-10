@@ -30,3 +30,33 @@ code_tree.py: _dirs_holding_ignored, ctime for entries of such dirs, _deleted_co
 
 <!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-10T20:04:31+00:00 state=open review_scope=out -->
 ### d-r5 · finding [open] (reviewer: out of scope) · A branch-committed deletion before the suite still counts its parent dir mtime, so cache churn there still gives the original false positive
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-10T20:08:29+00:00 -->
+### review-1 · review · Independent review of the suite-freshness fix (846c7b9c4): five findings, d-r1..d-r5
+
+One reviewer (feature-dev:code-reviewer), read-only, briefed with the diff, the callers and the hard requirements, not the author's reasoning. Confirmed: ci_lane hash parity, ls-files/log -z parsing, rename-in via ctime, deletions vs base/HEAD/branch, no-base strictness. Raised d-r1..d-r4 in scope, d-r5 out of scope.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-10T20:08:29+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: New untracked subdirectory (or deleted untracked file) under a dir holding ignored entries is invisible on the deliver path
+
+98ce0616d: every untracked, not-ignored code file counts by max(mtime, ctime) once any directory is ambiguous. Test test_a_new_untracked_subdirectory_below_a_directory_holding_ignored_files_is_seen failed before, passes after. An untracked file deleted after the log leaves nothing to stat; it was never part of the delivered tree, and it is stated in the docstring as a limit.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-10T20:08:29+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: Adding OLD_ARTIFACT_ROOT to FR_ARTIFACT_PREFIXES makes _quiet_product_artifacts newly refuse old-root files under quiet/stealth
+
+98ce0616d: _quiet_product_artifacts uses ARTIFACT_TREES (the live trees), unchanged from before; test_the_quiet_commit_seam_still_commits_an_old_root_file pins it.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-10T20:08:29+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: _deleted_code_paths uses git log without -m, so deletions made inside merge commits are not named
+
+98ce0616d: git log --first-parent -m. test_a_deletion_a_merge_made_in_a_directory_holding_ignored_files_is_seen fails with neither flag and passes with them.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-10T20:08:29+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: Tests rely on a 10 ms real-clock margin and omit a nested-untracked-dir case; ctime-only bumps are an untested false-positive source
+
+98ce0616d: _after_log waits past the next whole second (coarse-timestamp filesystems); nested-untracked and merge-deletion cases added; ctime-only bumps (chmod, xattr) stated as a limit in the docstring: they err toward refusal, never toward a stale log passing.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-10T20:08:29+00:00 state=open resolves=d-r5 out_of_scope=true -->
+### d-r5-resolved · finding [out-of-scope] · resolves d-r5: A branch-committed deletion before the suite still counts its parent dir mtime, so cache churn there still gives the original false positive
+
+True and narrow: a directory a code path was deleted from counts by its mtime even when it also holds ignored entries, because the deletion's own time is unknown. This errs toward refusal (the pre-existing behaviour for base deletions), never lets a stale log pass, and is not the reported case. Filed as a follow-up.
