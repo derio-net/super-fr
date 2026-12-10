@@ -668,8 +668,7 @@ def _repo_groups(root: Path, ref: str) -> list[Group]:
         sources = _composed(body, live, old_of)
         done = move_paths.closed_out(rels)
         real = [old_of.get(r, r) for r in rels]
-        head = _git(root, "log", "--first-parent", "-1", "--format=%H", ref, "--", *real)
-        head_sha = head.decode().strip()
+        head_sha = _content_head(root, ref, real)
         base = _sha(root, f"{head_sha}^1") if head_sha else None
         meta: dict[str, tuple[str, bytes]] = {
             paths.FEATURE_OWNER: ("100644", f"{owner}\n".encode())
@@ -685,6 +684,25 @@ def _repo_groups(root: Path, ref: str) -> list[Group]:
                 meta[MERGED_FILE] = ("100644", text.encode())
         groups.append(Group(fid, owner, {**body, **meta}, date, sources))
     return groups
+
+
+def _content_head(root: Path, ref: str, rels: Sequence[str]) -> str:
+    """The newest first-parent commit of *ref* that changed one of *rels*, "" when none did.
+    A commit whose only changes to them are pure renames from the old artifact root
+    (`paths.to_old_root`, R48) is skipped: renaming `docs/superpowers` to `docs/fr` changed
+    no feature, and taking it as every renamed feature's head reorders the amendments the
+    quiet fold applies by head (rehearse-cutover). A rename that also edits a file counts."""
+    olds = {r: old for r in rels if (old := paths.to_old_root(r)) is not None}
+    out = _git(root, "log", "--first-parent", "-m", "-M", "--format=%x01%H", "--name-status",
+               ref, "--", *rels, *olds.values())  # fmt: skip
+    for block in out.decode().split("\x01")[1:]:
+        sha, *entries = [line for line in block.splitlines() if line.strip()]
+        for entry in entries:
+            status, *names = entry.split("\t")
+            pure = status == "R100" and len(names) == 2 and olds.get(names[1]) == names[0]
+            if not pure:
+                return sha.strip()
+    return ""
 
 
 def _repo_epics(root: Path, ref: str) -> EpicGroup:
@@ -703,7 +721,8 @@ def _repo_epics(root: Path, ref: str) -> EpicGroup:
         if rest is None or "/" in rest or not rest.endswith(".md"):
             continue
         real = old_of.get(src, src)
-        when = _git(root, "log", "--first-parent", "-1", "--format=%cI", ref, "--", real)
+        head = _content_head(root, ref, [real])
+        when = _git(root, "log", "-1", "--format=%cI", head) if head else b""
         records.append(closed_record(_stem(rest), when.decode().strip()))
     if records:
         body[CLOSED_FILE] = ("100644", "".join(records).encode())

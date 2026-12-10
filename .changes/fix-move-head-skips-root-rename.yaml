@@ -1,0 +1,2 @@
+bump: patch
+summary: fr placement move dates a feature moved out of repo by its newest content change, not the docs/superpowers to docs/fr rename, so its verify no longer refuses a contested fold.
