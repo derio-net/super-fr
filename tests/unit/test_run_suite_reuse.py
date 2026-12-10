@@ -80,7 +80,13 @@ def _set_mtime(path: Path, at: float) -> None:
 
 
 def test_the_excluded_prefixes_are_fr_artifact_trees() -> None:
-    assert FR_ARTIFACT_PREFIXES == (f"{ARTIFACT_ROOT}/", "docs/acceptance/")
+    from fr.artifacts.paths import OLD_ARTIFACT_ROOT
+
+    assert FR_ARTIFACT_PREFIXES == (
+        f"{ARTIFACT_ROOT}/",
+        "docs/acceptance/",
+        f"{OLD_ARTIFACT_ROOT}/",
+    )
 
 
 def test_code_tree_is_stable_across_a_bookkeeping_only_commit(tmp_path: Path) -> None:
@@ -267,6 +273,194 @@ def test_newest_code_mtime_skips_ignored_paths(tmp_path: Path) -> None:
     newest = newest_code_mtime(repo, base, ignore=[repo / "suite.log"])
 
     assert newest is not None and newest[0] == 1_000.0
+
+
+# --- Ignored-entry churn and the old artifact root (fr 9.2.0rc3 false positives) ---
+#
+# A directory's mtime moves for every entry created, removed or renamed in it, ignored
+# ones included. These tests run on the real clock, not `_settle`: `utime` moves a
+# file's ctime to now, and the ctime is what the attribution reads. Each writes its log
+# after the checkout is built, then does the thing under test.
+
+
+def _cache_repo(tmp_path: Path) -> tuple[Path, str]:
+    """A repo whose `.codegraph/` tracks only its `.gitignore` (pattern-based, as the
+    real tool writes it) and already holds an ignored database, plus a `src/` file."""
+    repo = _plain_repo(tmp_path)
+    cache = repo / ".codegraph"
+    cache.mkdir()
+    (cache / ".gitignore").write_text("*.db\n*.db-wal\n*.db-shm\n")
+    _commit_all(repo, "codegraph")
+    (cache / "codegraph.db").write_text("db\n")
+    return repo, _git(repo, "rev-parse", "HEAD").strip()
+
+
+def _write_log(repo: Path) -> Path:
+    log = repo.parent / "suite.log"
+    log.write_text("1132 passed\n")
+    return log
+
+
+def _fresh(repo: Path, base: str | None, log: Path) -> bool:
+    newest = newest_code_mtime(repo, base, ignore=[log])
+    return newest is None or newest[0] <= log.stat().st_mtime
+
+
+def _after_log(log: Path) -> None:
+    """Wait until the clock is past the log's mtime, so what follows is later."""
+    import time
+
+    while time.time() <= log.stat().st_mtime + 0.01:
+        time.sleep(0.01)
+
+
+def test_ignored_cache_churn_after_the_log_is_not_a_code_change(tmp_path: Path) -> None:
+    repo, base = _cache_repo(tmp_path)
+    log = _write_log(repo)
+    _after_log(log)
+    cache = repo / ".codegraph"
+    (cache / "codegraph.db-wal").write_text("wal\n")
+    (cache / "codegraph.db-shm").write_text("shm\n")
+    (cache / "codegraph.db-wal").unlink()
+    (cache / "codegraph.db-shm").unlink()
+    assert cache.stat().st_mtime > log.stat().st_mtime  # the directory did move
+
+    assert _fresh(repo, base, log)
+
+
+def test_a_rename_into_a_directory_holding_ignored_files_is_still_seen(tmp_path: Path) -> None:
+    repo, base = _cache_repo(tmp_path)
+    (repo / ".gitignore").write_text("__pycache__/\n")
+    _commit_all(repo, "ignore pycache")
+    (repo / "src" / "__pycache__").mkdir()
+    (repo / "src" / "__pycache__" / "x.pyc").write_text("pyc\n")
+    log = _write_log(repo)
+    _after_log(log)
+    _git(repo, "mv", "src/x.py", "src/renamed.py")  # keeps the file's own mtime
+    _git(repo, "commit", "-qm", "rename")
+
+    assert not _fresh(repo, base, log)
+
+
+def test_a_backdated_file_in_a_directory_holding_ignored_files_is_still_seen(
+    tmp_path: Path,
+) -> None:
+    repo, base = _cache_repo(tmp_path)
+    log = _write_log(repo)
+    _after_log(log)
+    target = repo / ".codegraph" / ".gitignore"
+    target.write_text("*.db\n*.db-wal\n*.db-shm\n*.log\n")
+    _set_mtime(target, 1_000)  # backdated: only its ctime tells
+
+    assert not _fresh(repo, base, log)
+
+
+def test_a_new_untracked_file_in_a_directory_holding_ignored_files_is_still_seen(
+    tmp_path: Path,
+) -> None:
+    repo, base = _cache_repo(tmp_path)
+    log = _write_log(repo)
+    _after_log(log)
+    (repo / ".codegraph" / "notes.txt").write_text("not ignored\n")
+    _set_mtime(repo / ".codegraph" / "notes.txt", 1_000)
+
+    assert not _fresh(repo, base, log)
+
+
+def test_an_uncommitted_deletion_in_a_directory_holding_ignored_files_is_still_seen(
+    tmp_path: Path,
+) -> None:
+    repo, base = _cache_repo(tmp_path)
+    (repo / ".codegraph" / "keep.cfg").write_text("k\n")
+    _commit_all(repo, "a file the base lacks")
+    log = _write_log(repo)
+    _after_log(log)
+    (repo / ".codegraph" / "keep.cfg").unlink()
+
+    assert not _fresh(repo, base, log)
+
+
+def test_a_committed_deletion_of_a_branch_file_in_a_directory_holding_ignored_files_is_seen(
+    tmp_path: Path,
+) -> None:
+    """The file is in neither the base nor HEAD nor the working tree: only the branch's
+    history says it was deleted, so the directory it left is counted."""
+    repo, base = _cache_repo(tmp_path)
+    (repo / ".codegraph" / "keep.cfg").write_text("k\n")
+    _commit_all(repo, "a file the base lacks")
+    log = _write_log(repo)
+    _after_log(log)
+    _git(repo, "rm", "-q", ".codegraph/keep.cfg")
+    _git(repo, "commit", "-qm", "delete it")
+
+    assert not _fresh(repo, base, log)
+
+
+def test_an_edit_after_the_log_in_a_directory_holding_ignored_files_is_still_seen(
+    tmp_path: Path,
+) -> None:
+    repo, base = _cache_repo(tmp_path)
+    log = _write_log(repo)
+    _after_log(log)
+    (repo / ".codegraph" / ".gitignore").write_text("*\n")
+
+    assert not _fresh(repo, base, log)
+
+
+def test_without_a_base_ignored_churn_still_counts_the_directory(tmp_path: Path) -> None:
+    """No merge-base: the branch's deletions cannot be named, so every directory
+    holding code counts by its mtime, as before: stricter, never looser."""
+    repo, _ = _cache_repo(tmp_path)
+    log = _write_log(repo)
+    _after_log(log)
+    (repo / ".codegraph" / "codegraph.db-wal").write_text("wal\n")
+    (repo / ".codegraph" / "codegraph.db-wal").unlink()
+
+    assert not _fresh(repo, None, log)
+
+
+def test_the_old_artifact_root_is_not_code() -> None:
+    from fr.artifacts.paths import OLD_ARTIFACT_ROOT
+    from fr.run.code_tree import is_code_path
+
+    assert not is_code_path(f"{OLD_ARTIFACT_ROOT}/runs/example.yaml")
+    assert not is_code_path(f"{OLD_ARTIFACT_ROOT}/implemented/plans/p/_meta.yaml")
+    assert is_code_path(f"{OLD_ARTIFACT_ROOT}-guide.md")
+    assert is_code_path(f"src/{OLD_ARTIFACT_ROOT}/x.py")
+
+
+def test_a_byte_identical_artifact_root_rename_keeps_the_code_tree(tmp_path: Path) -> None:
+    from fr.artifacts.paths import OLD_ARTIFACT_ROOT
+
+    repo = _plain_repo(tmp_path)
+    old = repo / OLD_ARTIFACT_ROOT / "runs"
+    old.mkdir(parents=True)
+    (old / "r0.yaml").write_text("run: r0\n")
+    _commit_all(repo, "an artifact under the old root")
+    before = code_tree(repo)
+    _git(repo, "mv", f"{OLD_ARTIFACT_ROOT}/runs/r0.yaml", f"{ARTIFACT_ROOT}/runs/r0.yaml")
+    _git(repo, "commit", "-qm", "root rename")
+
+    assert code_tree(repo) == before
+    assert dirty_code_paths(repo) == []
+
+
+def test_an_old_root_artifact_written_after_the_log_is_not_a_code_change(
+    tmp_path: Path,
+) -> None:
+    from fr.artifacts.paths import OLD_ARTIFACT_ROOT
+
+    repo = _plain_repo(tmp_path)
+    old = repo / OLD_ARTIFACT_ROOT / "runs"
+    old.mkdir(parents=True)
+    (old / "r0.yaml").write_text("run: r0\n")
+    _commit_all(repo, "an artifact under the old root")
+    base = _git(repo, "rev-parse", "HEAD").strip()
+    _settle(repo, 1_000)
+    _set_mtime(old / "r0.yaml", 9_000)
+    _set_mtime(old, 9_000)
+
+    assert newest_code_mtime(repo, base) == (1_000.0, "src/x.py")
 
 
 # --- Task 2: offered `tests` evidence on a phase unit -------------------------
@@ -864,3 +1058,34 @@ def test_reusing_an_unobserved_phase_log_is_itself_unobserved(tmp_path: Path) ->
     assert "unverified" in _squash(result.output)
     body = render_pr_body(repo, load_run_state(repo, "r1"))
     assert "reused from `phase/1/code`" in body and "unverified" in body
+
+
+def _with_origin(repo: Path) -> None:
+    bare = repo.parent / "origin.git"
+    _git(repo.parent, "init", "-q", "--bare", str(bare))
+    _git(repo, "remote", "add", "origin", str(bare))
+    _git(repo, "push", "-q", "origin", "main")
+    _git(repo, "remote", "set-head", "origin", "main")
+    _git(repo, "switch", "-q", "-c", "fix/x")
+
+
+def test_deliver_accepts_a_log_after_ignored_cache_churn_and_refuses_a_real_edit(
+    tmp_path: Path,
+) -> None:
+    """`refuse_stale_suite_log`, the deliver gate, end to end over a real merge-base."""
+    import pytest
+    from fr.run.evidence.suite import refuse_stale_suite_log
+    from fr.run.verdict import RunRefusal
+
+    repo, _ = _cache_repo(tmp_path)
+    _with_origin(repo)
+    log = _write_log(repo)
+    _after_log(log)
+    (repo / ".codegraph" / "codegraph.db-wal").write_text("wal\n")
+    (repo / ".codegraph" / "codegraph.db-wal").unlink()
+
+    refuse_stale_suite_log("deliver", str(log), log, repo)  # no refusal
+
+    (repo / "src" / "x.py").write_text("x = 2\n")
+    with pytest.raises(RunRefusal):
+        refuse_stale_suite_log("deliver", str(log), log, repo)

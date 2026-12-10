@@ -18,17 +18,21 @@ import os
 from collections.abc import Iterable
 from pathlib import Path
 
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.paths import KIND_DIRS, OLD_ARTIFACT_ROOT
 from fr.git import GitUnavailableError, git_answer, remote_default_ref
 
 FR_ARTIFACT_PREFIXES: tuple[str, ...] = (
     f"{KIND_DIRS['superpowers']}/",
     f"{KIND_DIRS['acceptance']}/",
+    f"{OLD_ARTIFACT_ROOT}/",
 )
 """The repo-relative prefixes that are fr's artifact trees, not code.
 
 Runs, step records, journals, plans and specs live under `docs/fr/`;
-the acceptance fragments under `docs/acceptance/features/`.
+the acceptance fragments under `docs/acceptance/features/`. The old root
+(`OLD_ARTIFACT_ROOT`, spec 2026-12-09-quiet-cutover R47) stays fr's too: an
+unmigrated repo, an old branch or the byte-identical root rename (R48) holds
+artifacts there, and moving the canonical root must not turn them into code.
 `resolve` writes them after a suite has run, so they are left out of the code
 tree.
 
@@ -121,13 +125,37 @@ def changed_code_paths(repo: Path, since: str | None) -> list[str]:
 
 
 def _deleted_code_paths(repo: Path, since: str | None) -> list[str]:
-    """Code paths present at `since` (HEAD when `None`) and absent from the
-    working tree now — deleted or renamed away, committed or not."""
-    raw = _out(
-        repo, "diff", "-z", "--no-renames", "--name-only", "--diff-filter=D", since or "HEAD"
-    )
+    """Code paths deleted or renamed away, committed or not: present at `since` (HEAD
+    when `None`) or at HEAD and absent from the working tree now, or deleted by a
+    commit in `since..HEAD` — a file the branch added and later deleted is in neither
+    the base nor HEAD, and only the branch's history names it."""
+    found: set[str] = set()
+    for rev in dict.fromkeys([since or "HEAD", "HEAD"]):
+        raw = _out(repo, "diff", "-z", "--no-renames", "--name-only", "--diff-filter=D", rev)
+        found.update(_nul_split(raw))
+    if since is not None:
+        raw = _out(
+            repo,
+            "log",
+            "-z",
+            "--no-renames",
+            "--diff-filter=D",
+            "--name-only",
+            "--format=",
+            f"{since}..HEAD",
+        )
+        found.update(_nul_split(raw))
     prefixes = _artifact_prefixes(repo)
-    return [p for p in _nul_split(raw) if is_code_path(p, prefixes)]
+    return sorted(p for p in found if is_code_path(p, prefixes) and not (repo / p).exists())
+
+
+def _dirs_holding_ignored(repo: Path) -> set[Path]:
+    """The directories that directly hold an ignored entry right now (a file, or a
+    whole ignored directory). Such a directory's mtime is ambiguous: an ignored
+    cache's create or unlink moves it as a code file's would."""
+    root = repo.resolve()
+    raw = _out(repo, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
+    return {(root / rel.rstrip("/")).parent for rel in _nul_split(raw)}
 
 
 def _dir_label(root: Path, directory: Path) -> str:
@@ -141,45 +169,70 @@ def newest_code_mtime(
     """`(mtime, label)` of the newest thing a suite log must postdate, or
     `None` when the checkout tracks no code at all (review r2-2).
 
-    Counted, each by its `lstat` mtime:
+    Counted:
 
-    - every TRACKED code path — not only those that differ from `base`, so an
-      edit restored to the base's bytes after the suite ran is still seen;
-    - every directory that directly holds a tracked code path — a create,
-      unlink or rename inside it moves the directory's mtime even where the
-      file's own does not (a rename keeps it);
+    - every TRACKED code path, by its `lstat` mtime — not only those that
+      differ from `base`, so an edit restored to the base's bytes after the
+      suite ran is still seen;
+    - every directory that directly holds a tracked code path, by its mtime —
+      a create, unlink or rename inside it moves the directory's mtime even
+      where the file's own does not (a rename keeps it);
     - the nearest surviving ancestor directory of every code path deleted or
-      renamed away since `base` (HEAD when `None`), which is where that
+      renamed away (`_deleted_code_paths`), by its mtime, which is where that
       unlink shows once the file, and perhaps its directory, is gone.
 
-    One `git ls-files`, one `git diff`, then stats: O(tracked files). fr's
-    artifact trees are not code (`is_code_path`); `ignore` names files that
-    are not code the suite tested (the suite's own log, when it sits in the
+    **A directory that holds an ignored entry** (`_dirs_holding_ignored`) is
+    the one exception, and only when `base` is known. Its mtime also moves when
+    an ignored cache writes or removes a file (a SQLite WAL beside its
+    database), so it says nothing about code there. The events it would have
+    shown are attributed to the entries instead: each tracked code file and
+    each untracked, not-ignored file in it counts by the later of its mtime
+    and ctime (a rename, a recreate and a backdating `utime` all move the
+    ctime, which no process can set back), and a code path deleted from it is
+    counted through its deletion, above. Without a base the branch's
+    deletions cannot all be named, so every such directory counts by its
+    mtime: stricter, never looser.
+
+    `git ls-files` (tracked, then ignored and untracked), `git diff` and
+    `git log` over the branch, then stats: O(tracked files). fr's artifact
+    trees are not code (`is_code_path`); `ignore` names files that are not
+    code the suite tested (the suite's own log, when it sits in the
     worktree). A directory is labelled `<dir>/`, the repo root `./`.
     """
     root = repo.resolve()
     skipped = {p.resolve() for p in ignore}
-    candidates: dict[Path, str] = {}
+    candidates: dict[Path, tuple[str, bool]] = {}  # path -> (label, read the ctime too)
     prefixes = _artifact_prefixes(repo)
-    for rel in _nul_split(_out(repo, "ls-files", "-z")):
-        if not is_code_path(rel, prefixes):
-            continue
+    ambiguous = _dirs_holding_ignored(repo) if base is not None else set()
+
+    def _file(rel: str) -> None:
         path = root / rel
-        if path not in skipped:
-            candidates[path] = rel
         parent = path.parent
-        candidates.setdefault(parent, _dir_label(root, parent))
+        if path not in skipped:
+            candidates[path] = (rel, parent in ambiguous)
+        if parent not in ambiguous:
+            candidates.setdefault(parent, (_dir_label(root, parent), False))
+
+    for rel in _nul_split(_out(repo, "ls-files", "-z")):
+        if is_code_path(rel, prefixes):
+            _file(rel)
+    if ambiguous:
+        raw = _out(repo, "ls-files", "-z", "--others", "--exclude-standard")
+        for rel in _nul_split(raw):
+            if is_code_path(rel, prefixes) and (root / rel).parent in ambiguous:
+                _file(rel)
     for rel in _deleted_code_paths(repo, base):
         parent = (root / rel).parent
         while parent != root and not parent.is_dir():
             parent = parent.parent
-        candidates.setdefault(parent, _dir_label(root, parent))
+        candidates[parent] = (_dir_label(root, parent), False)
     newest: tuple[float, str] | None = None
-    for path, label in candidates.items():
+    for path, (label, with_ctime) in candidates.items():
         try:
-            mtime = os.lstat(path).st_mtime
+            st = os.lstat(path)
         except OSError:
             continue  # deleted in the working tree: its directory carries it
+        mtime = max(st.st_mtime, st.st_ctime) if with_ctime else st.st_mtime
         if newest is None or mtime > newest[0]:
             newest = (mtime, label)
     return newest
