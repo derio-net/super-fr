@@ -419,3 +419,27 @@ amendments:
     ref: super-fr:tests/unit/test_artifact_view.py#test_every_returns_an_older_features_file_migrated_and_leaves_the_ref_alone
     why: 'R25-R27 unit-proven: config from fr-config, five lanes, release migrates nothing,
       in-memory cross-feature reads'
+  - row: placement-move-rehearsed
+    op: set-status
+    base: 7
+    status: ci
+    notes: 'walked in CI by tests/scenarios/cutover-rehearsal.sh on the installed candidate:
+      acceptance status and debt equal after the move from a fresh clone, validate passes,
+      the epic root and archived features sit at their live paths on fr, an in-flight
+      branch is carried, adopt leaves a cursor at implement, a batch lands and closes
+      out with no housekeeping branch; the move is one-way (D24, D31)'
+    why: 'walked in CI by tests/scenarios/cutover-rehearsal.sh on the installed candidate:
+      acceptance status and debt equal after the move from a fresh clone, validate passes,
+      the epic root and archived features sit at their live paths on fr, an in-flight
+      branch is carried, adopt leaves a cursor at implement, a batch lands and closes
+      out with no housekeeping branch; the move is one-way (D24, D31)'
+  - row: placement-move-rehearsed
+    op: add-level
+    base: 8
+    level: int
+    ref: super-fr:tests/integration/test_scenarios.py#test_cutover_rehearsal
+    why: 'walked in CI by tests/scenarios/cutover-rehearsal.sh on the installed candidate:
+      acceptance status and debt equal after the move from a fresh clone, validate passes,
+      the epic root and archived features sit at their live paths on fr, an in-flight
+      branch is carried, adopt leaves a cursor at implement, a batch lands and closes
+      out with no housekeeping branch; the move is one-way (D24, D31)'
