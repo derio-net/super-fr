@@ -1,0 +1,19 @@
+fr_schema: 1
+branch: fix/release-9-2-ended-suite
+base: b2427e8c88e448bc371b179270f2b093da833dd7
+heads:
+- 67e185ea6101f89be725fd4f5b8a2e4a36c2e7e5
+formerly:
+  features:
+  - fix__release-9-2-ended-suite
+  - moved__debug-2026-12-09-release-9-2-ended-suite
+  runs:
+    release-9-2-ended-suite: 2026-12-09-fix-release-9-2-ended-suite
+  debug:
+    release-9-2-ended-suite: 2026-12-09-release-9-2-ended-suite
+  merge_records:
+  - base: b2427e8c88e448bc371b179270f2b093da833dd7
+    heads:
+    - 67e185ea6101f89be725fd4f5b8a2e4a36c2e7e5
+    branch: moved/debug-2026-12-09-release-9-2-ended-suite
+    merged: 67e185ea6101f89be725fd4f5b8a2e4a36c2e7e5
