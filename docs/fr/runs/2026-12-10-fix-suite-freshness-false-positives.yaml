@@ -3,11 +3,13 @@ run: 2026-12-10-fix-suite-freshness-false-positives
 workflow: fr-debugging@1
 branch: fix/suite-freshness-false-positives
 started: '2026-12-10T19:52:48+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-10T20:01:48+00:00'
+    state: done
+    at: '2026-12-10T20:01:54+00:00'
+    emitted:
+      debug: docs/fr/journals/debug/2026-12-10-fix-suite-freshness-false-positives.md
     units:
       step/debug:
         attempts:
@@ -15,6 +17,8 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: fd7bb7c3-a3c3-4046-94cb-4147e503d55f
+          returned: '2026-12-10T20:01:54+00:00'
+          outcome: done
   review:
     state: pending
   deliver:
