@@ -1339,3 +1339,53 @@ def test_the_gate_pass_validator(tmp_path: Path, text: str, problem: str | None)
         assert found == []
     else:
         assert found and problem in "\n".join(found), found
+
+
+# --- the default branch in CI accepts a stale but migratable artifact (R27) -----------
+
+
+def _stale_plan_repo(tmp_path: Path) -> None:
+    """A journal one hop behind (3 -> 4 is a registered, in-file migration)."""
+    seed_good_repo(tmp_path)
+    journal = tmp_path / f"{ARTIFACT_ROOT}/journals/plans/p.md"
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    journal.write_text(
+        "<!-- fr:journal-schema=3 -->\n# Journal: p\n\n"
+        "<!-- fr:journal kind=discovery scope=plan id=d1 created=2026-01-01T00:00:00 -->\n"
+        "### d1 · discovery · t\n\nbody\n"
+    )
+
+
+def test_in_ci_a_stale_but_migratable_artifact_passes_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A release no longer migrates the tree (R27), so a PR merged past a version bump
+    leaves stale files on the default branch: CI reports them, it does not fail on them."""
+    _stale_plan_repo(tmp_path)
+    monkeypatch.setenv("CI", "true")
+
+    result = _invoke(tmp_path, ["validate", "artifacts"])
+
+    assert result.exit_code == 0, result.output
+    assert "stale, migratable" in result.output
+
+
+def test_strict_refuses_the_same_artifact_even_in_ci(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stale_plan_repo(tmp_path)
+    monkeypatch.setenv("CI", "true")
+
+    result = _invoke(tmp_path, ["validate", "artifacts", "--strict"])
+
+    assert result.exit_code == 1, result.output
+
+
+def test_outside_ci_a_stale_artifact_still_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _stale_plan_repo(tmp_path)
+    for name in ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "JENKINS_URL"):
+        monkeypatch.delenv(name, raising=False)
+
+    assert _invoke(tmp_path, ["validate", "artifacts"]).exit_code == 1

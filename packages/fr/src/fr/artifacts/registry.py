@@ -40,7 +40,7 @@ import re
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
@@ -186,6 +186,9 @@ def no_stamp_write(path: Path, version: int) -> None:
 # Read through `yaml.safe_load` (correct for any scalar style); write by line
 # surgery (byte-stable). The two halves deliberately do not share a code path:
 # reading wants a parser, writing must not use one.
+
+if TYPE_CHECKING:
+    from fr.artifacts.paths import ArtifactSpace
 
 _TOP_LEVEL_KEY = "schema_version"
 
@@ -1007,13 +1010,26 @@ def iter_paths_of(repo_root: Path, kind: ArtifactKind) -> Iterator[Path]:
                     yield path
 
 
+def _merged(space: ArtifactSpace, repo_root: Path) -> bool:
+    """Whether the feature *space* names has merged to the default ref (`merged_features`).
+    A default ref git cannot read judges nothing merged: the root stays the caller's own."""
+    from fr.placement.merged import merged_features
+
+    return (
+        space.feature is not None
+        and merged_features(space, repo_root).get(space.feature) is not None
+    )
+
+
 def own_feature(repo_root: Path) -> Callable[[Path], bool]:
     """Whether an artifact path is this checkout's to MIGRATE. Under quiet only its own
     feature root (the one `space_for` checked the OWNER of) is: another feature's root
     belongs to another branch's workspace, which may be editing it, and R23 ties each
     commit's one feature path to the branch making it. Its stale artifacts are reported
     and migrated when that workspace next runs fr. Validation still reads every root.
-    Everything is this checkout's under `repo`. A detached checkout with no `fr` worktree
+    Its own root counts only while that feature has not merged: a merged root is frozen
+    (spec 2026-12-09-quiet-cutover R27), so it is reported like another's. Everything is
+    this checkout's under `repo`. A detached checkout with no `fr` worktree
     (a forge's CI, spec 2026-12-03-metadata-off-product-branch R24, review p7-r1) is
     read through `read_space`: its feature-less snapshot holds no feature of its own, so
     only the repo configuration in the product checkout is migrated there, and the gate
@@ -1028,6 +1044,8 @@ def own_feature(repo_root: Path) -> Callable[[Path], bool]:
     features = (space.root / FEATURES_DIR).resolve()
     epics = (space.root / EPIC_ROOT_DIR).resolve()
     mine = feature_root(space).resolve() if space.feature is not None else None
+    if mine is not None and _merged(space, repo_root):
+        mine = None  # a merged root is frozen, the caller's own too (spec 2026-12-09 R27)
 
     def owned(path: Path) -> bool:
         resolved = path.resolve()

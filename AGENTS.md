@@ -693,7 +693,7 @@ never skipped) asks `ci_lane.py verdict` whether the jobs did what the lane asks
 and nothing under `.github/`: its `scoped-tests` job runs `--fr-scope` against the base
 instead of `plan`, `collect`, the shards, `split-check` and `coverage`. The **landed** lane
 is a push to `main` whose sha already passed this workflow on an `fr-queue/**` push: only
-`validate-artifacts` (strict) and `ci-ok` run again, and `ci-ok` names the run it trusts.
+`validate-artifacts` and `ci-ok` run again, and `ci-ok` names the run it trusts.
 The **deferred** lane is a same-repo draft PR without `.fr/ci.yaml`'s `request_label`
 (`ci:run` here; `classify` reads the draft flag and labels live from the forge): only
 `classify`, `defer` (the one PR-run job with a write scope, `actions: write`, which
@@ -933,11 +933,10 @@ consumer adoption: `docs/merge-protection.md`.
 On every push to `main`, `.github/workflows/release.yml` runs
 `scripts/release.py` as a **job graph** (spec `2026-11-01-ci-speed` §3.D):
 `prepare` → `collect` + six `test` shards → `split-check` → `publish`.
-`prepare` takes the highest pending bump, runs `bump-version.py` and then
-`fr migrate artifacts --yes` at the new number (at a major that widens this
-repo's own live plans' `fr_version` ceilings, which only the release can know;
-gh#861, and that moves the stamp of a live artifact a PR merged with after
-another PR bumped its kind — the #1058 release), `git rm`s the consumed
+`prepare` takes the highest pending bump, runs `bump-version.py`, migrates and commits no
+artifact (spec `2026-12-09-quiet-cutover` R27: `verify_staged` refuses a path below an
+artifact tree, and a plan's `fr_version` ceiling is widened by the next fr that reads it, in
+memory), `git rm`s the consumed
 fragments and commits `release: vX.Y.Z` locally, handing it on as a plan and a
 git bundle. `collect` and each shard check out exactly that commit (refusing any
 other, with `origin/main` pinned to its base) and **run the whole suite between

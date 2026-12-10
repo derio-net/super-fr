@@ -39,9 +39,8 @@ name: Release
 # release.py hands it to its git pushes alone, and the jobs that run the staged
 # suite never receive it. Either way
 # release.py checks it twice before the push. The staged diff may carry nothing but
-# version_surfaces() lines, the consumed fragments and the live plans'
-# fr_version ceilings that `fr migrate artifacts --yes` widens at a major
-# (gh#861), and a stale uv.lock is refused rather than re-resolved: that
+# version_surfaces() lines and the consumed fragments (a release migrates and commits
+# no artifact, spec 2026-12-09-quiet-cutover R27), and a stale uv.lock is refused rather than re-resolved: that
 # proves WHICH lines changed. Then it
 # tests the staged tree: the whole suite, with fr installed at the new number,
 # which proves how the code BEHAVES there. 5.0.0 passed the first check and

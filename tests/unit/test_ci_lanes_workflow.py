@@ -159,20 +159,11 @@ def test_validate_artifacts_runs_in_every_lane_but_deferred_and_reused() -> None
     job = JOBS["validate-artifacts"]
     assert _needs("validate-artifacts") == ["classify"]
     assert job["if"] == f"{NOT_DEFERRED} && {NOT_REUSED}"
-    strict = [s for s in job["steps"] if s.get("run") == "fr validate artifacts"]
-    assert len(strict) == 1
-    # Review p2-r1: the strict step must run on a push to main (the landed lane's guarantee,
-    # R5) and the lenient one only on a pull request or a queue push.
-    assert strict[0]["if"] == (
-        "github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/fr-queue/')"
-    )
-    lenient = [
-        s for s in job["steps"] if s.get("run") == "fr validate artifacts --allow-migratable"
-    ]
-    assert len(lenient) == 1
-    assert lenient[0]["if"] == (
-        "github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/fr-queue/')"
-    )
+    # R27: one step on every event; `fr validate artifacts` is lenient about a migratable
+    # stale artifact by itself when a CI marker is set, so no event needs its own step.
+    steps = [s for s in job["steps"] if str(s.get("run", "")).startswith("fr validate")]
+    assert [s["run"] for s in steps] == ["fr validate artifacts"]
+    assert "if" not in steps[0]
 
 
 def test_classify_runs_on_the_runners_own_python() -> None:

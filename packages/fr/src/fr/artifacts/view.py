@@ -37,6 +37,61 @@ class ViewUnreachable(SettingsError):  # noqa: N818 - reads as the state it name
 
 
 @dataclass(frozen=True)
+class NewerRoot:
+    """A file of a root whose stamp is newer than this fr's: the feature id, the file's key
+    (as `every` keys it), the registry kind and the stamp it declares."""
+
+    feature: str
+    key: str
+    kind: str
+    stamp: int
+
+
+def _registry_kind(view_kind: str, key: str) -> tuple[str, str] | None:
+    """(registry kind, file suffix) of the file *key* of *view_kind*, or None for a file no
+    registered kind stamps (a plan's other files, a spec's attachments)."""
+    suffix = ".md" if key.endswith(".md") else ".yaml"
+    if view_kind == "run":
+        return ("record" if ".records/" in key else "run", suffix)
+    if view_kind == "plan":
+        return ("plan", suffix) if key.endswith("_meta.yaml") else None
+    if view_kind.startswith("journal"):
+        return ("journal", suffix)
+    if view_kind in ("spec", "epic", "usage", "acceptance-fragment"):
+        return (view_kind, suffix)
+    return None
+
+
+def _stamp_of(kind: str, text: str, suffix: str) -> int | None:
+    """The stamp *text* declares, or None when it cannot be read as the kind's carrier (a
+    file that is not an artifact is returned as it is, never an error of the read)."""
+    from fr.artifacts import runner
+    from fr.artifacts.registry import ArtifactError
+
+    try:
+        return runner.text_version(kind, text, suffix=suffix)
+    except ArtifactError:
+        return None
+
+
+def _as_current(view_kind: str, key: str, text: str) -> str:
+    """*text* as this fr reads it (`runner.migrate_text`); a file no kind stamps, one that
+    declares no stamp, and one stamped newer than this fr come back as they are."""
+    from fr.artifacts import runner
+    from fr.artifacts.registry import PRE_FRAMEWORK_VERSION
+
+    known = _registry_kind(view_kind, key)
+    if known is None:
+        return text
+    kind, suffix = known
+    version = _stamp_of(kind, text, suffix)
+    current = runner.MIGRATIONS.kind(kind).current_version
+    if version is None or version == PRE_FRAMEWORK_VERSION or version > current:
+        return text
+    return runner.migrate_text(kind, text, suffix=suffix)
+
+
+@dataclass(frozen=True)
 class FeatureRef:
     """One feature root at the ref: its id, and the branch its `OWNER` file names there
     (None when the root holds no `OWNER`)."""
@@ -369,7 +424,33 @@ class ArtifactView:
 
     def every(self, kind: str, *, commit: str | None = None) -> dict[str, dict[str, str]]:
         """The files of *kind* per feature id (keyed as `files` keys them); a feature with
-        none is left out."""
+        none is left out. Each file comes back migrated in memory to this fr's shape
+        (spec 2026-12-09-quiet-cutover R27): a merged feature's root is frozen, so what is
+        returned is never what the ref holds. A stamp newer than this fr's is returned as it
+        is and listed by `newer`."""
+        return {
+            fid: {key: _as_current(kind, key, text) for key, text in files.items()}
+            for fid, files in self._every_raw(kind, commit=commit).items()
+        }
+
+    def newer(self, kind: str, *, commit: str | None = None) -> list[NewerRoot]:
+        """The files of *kind* whose stamp is newer than this fr's, so a reader that must
+        not misread them can say which feature root to read with a newer fr."""
+        from fr.artifacts import runner
+
+        out: list[NewerRoot] = []
+        for fid, files in self._every_raw(kind, commit=commit).items():
+            for key, text in files.items():
+                known = _registry_kind(kind, key)
+                if known is None:
+                    continue
+                name, suffix = known
+                stamp = _stamp_of(name, text, suffix)
+                if stamp is not None and stamp > runner.MIGRATIONS.kind(name).current_version:
+                    out.append(NewerRoot(fid, key, name, stamp))
+        return out
+
+    def _every_raw(self, kind: str, *, commit: str | None = None) -> dict[str, dict[str, str]]:
         sha = self._commit(commit)
         dirs = _prefixes(kind)
         if not self.prefix:

@@ -86,7 +86,7 @@ def _norm(out: str, *roots: Path) -> str:
 
 def _commands(sha: str, facts: Path) -> list[list[str]]:
     return [
-        ["validate", "artifacts"],
+        ["validate", "artifacts", "--strict"],  # CI's own default is the lenient one below
         ["validate", "artifacts", "--allow-migratable"],
         ["acceptance", "check"],
         ["acceptance", "summary"],

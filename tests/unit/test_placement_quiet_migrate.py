@@ -102,3 +102,29 @@ def test_validate_artifacts_sees_a_stale_plan_in_the_fr_worktree(ws: tuple[Path,
     result = CliRunner().invoke(app, ["validate", "artifacts"], env=env)
     assert result.exit_code != 0, result.output
     assert "2026-11-12-b" in result.output
+
+
+def test_a_merged_own_root_is_frozen_and_reported_never_rewritten(
+    ws: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Once the caller's own feature has merged its root is frozen too (spec
+    2026-12-09-quiet-cutover R27): the migration writes only an unmerged own root."""
+    from fr.placement import merged
+
+    wt, fr_root = ws
+    mine = _stale_plan(fr_root, "feat__q", "2026-11-12-a")
+    before_text = mine.read_text()
+    real = merged.merged_features
+
+    def says_merged(space, product_root, **kw):  # type: ignore[no-untyped-def]
+        view = real(space, product_root, **kw)
+        found = merged.MergedFeature("feat__q", mine.parents[3], "feat/q", "0" * 40, (), 0, False)
+        return merged.MergedView(view.ref, (found,), (), view.notices)
+
+    monkeypatch.setattr(merged, "merged_features", says_merged)
+
+    report = run_migrations(wt, dry_run=False)
+
+    assert report.changed_paths == ()
+    assert report.elsewhere == (mine,)
+    assert mine.read_text() == before_text

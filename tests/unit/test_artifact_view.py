@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from fr.artifacts import view as view_mod
 from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.registry import ARTIFACT_KINDS
 from fr.placement.quiet import worktree_path
 
 from tests.unit.settings_repo import git, make_repo
@@ -25,7 +26,7 @@ from tests.unit.test_placement_merged import (
 
 __all__ = ["_home", "quiet", "stealthy"]
 
-RUN_TEXT = "schema_version: 11\nrun: r-a\n"
+RUN_TEXT = f"schema_version: {ARTIFACT_KINDS['run'].current_version}\nrun: r-a\n"
 
 
 def _write(product: Product, name: str, rel: str, text: str) -> Path:
@@ -371,3 +372,40 @@ def test_p3_r1_a_tree_path_that_leaves_the_root_or_plants_dot_git_is_refused(
     commit = _crafted_commit(quiet.root, (name, "owned"), ("ok.txt", "fine"))
     with pytest.raises(view_mod.ViewUnreachable, match="refusing to read"):
         view_mod._ls(quiet.root, commit, "")
+
+
+# --- a read across features migrates in memory, never the frozen root (R27) ------------
+
+OLD_PLAN = "slug: demo\nfr_version: '>=1.0.0,<2.0.0'\nschema_version: 2\n"
+NEW_RUN = "schema_version: 9999\nrun: r-new\n"
+
+
+def test_every_returns_an_older_features_file_migrated_and_leaves_the_ref_alone(
+    quiet: Product,
+) -> None:
+    quiet.feature("a")
+    rel = f"{KIND_DIRS['plan']}/demo/_meta.yaml"
+    _push(quiet, "a", {rel: OLD_PLAN})
+    view = view_mod.view_for(quiet.root)
+
+    got = view.every("plan")["feat__a"]["demo/_meta.yaml"]
+
+    assert got != OLD_PLAN and "<2.0.0" not in got  # the registered repair widened the ceiling
+    assert view.show("plan", "demo/_meta.yaml", branch="feat/a") == OLD_PLAN  # byte-identical
+
+
+def test_a_root_with_a_newer_stamp_is_listed_while_the_others_are_returned(
+    quiet: Product,
+) -> None:
+    quiet.feature("a")
+    quiet.feature("b")
+    _push(quiet, "a", {f"{KIND_DIRS['run']}/r-a.yaml": RUN_TEXT})
+    _push(quiet, "b", {f"{KIND_DIRS['run']}/r-new.yaml": NEW_RUN})
+    view = view_mod.view_for(quiet.root)
+
+    got = view.every("run")
+    newer = view.newer("run")
+
+    assert set(got) == {"feat__a", "feat__b"}
+    assert got["feat__b"]["r-new.yaml"] == NEW_RUN  # returned as it is
+    assert [(n.feature, n.stamp) for n in newer] == [("feat__b", 9999)]

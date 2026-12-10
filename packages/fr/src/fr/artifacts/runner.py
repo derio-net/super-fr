@@ -1137,3 +1137,63 @@ def _apply_to_one(
         )
 
     return applied, failed
+
+
+# --- migrating text in memory (spec 2026-12-09-quiet-cutover R27) --------------------
+
+
+def text_version(
+    kind: str, text: str, *, suffix: str = ".yaml", registry: MigrationRegistry | None = None
+) -> int:
+    """The version *text* declares for *kind* (`PRE_FRAMEWORK_VERSION` when it declares none)."""
+    import tempfile
+
+    reg = registry or MIGRATIONS
+    with tempfile.TemporaryDirectory(prefix="fr-text-") as tmp:
+        path = Path(tmp) / f"artifact{suffix}"
+        path.write_text(text, encoding="utf-8", newline="")
+        return reg.kind(kind).read_version(path)
+
+
+def migrate_text(
+    kind: str, text: str, *, suffix: str = ".yaml", registry: MigrationRegistry | None = None
+) -> str:
+    """*text*, an artifact of *kind*, as this fr reads it: every registered hop from its stamp
+    to the kind's current version, then every repair whose predicate holds, run over a scratch
+    copy. Nothing the artifact came from is written.
+
+    A merged feature's root on `fr` is frozen (R27), so a reader that crosses features calls
+    this on what it read instead of migrating the root. A hop that does not stay inside the
+    file (it retires or relocates it, or writes a companion) has no in-memory meaning and
+    is refused, naming the kind and the hop. A stamp NEWER than this fr's is returned as it
+    is: `text_version` tells a caller that it is newer.
+    """
+    import tempfile
+
+    reg = registry or MIGRATIONS
+    spec = reg.kind(kind)
+    with tempfile.TemporaryDirectory(prefix="fr-text-") as tmp:
+        path = Path(tmp) / f"artifact{suffix}"
+        path.write_text(text, encoding="utf-8", newline="")
+        for step in reg.chain(kind, spec.read_version(path)):
+            if step.retires or step.relocates or step.companions is not None:
+                what = "retires" if step.retires else "relocates"
+                if not (step.retires or step.relocates):
+                    what = "writes a companion of"
+                raise ArtifactMigrationError(
+                    f"{kind}: {step.summary} cannot run in memory (it {what} the file); "
+                    f"run `fr migrate artifacts --yes` in the workspace that owns it"
+                )
+            wrote = tuple(step.fn(path) or ())
+            if wrote:
+                raise ArtifactMigrationError(
+                    f"{kind}: {step.summary} wrote a companion file and cannot run in memory"
+                )
+            spec.write_version(path, step.to_version)
+        for repair in reg.repairs(kind):
+            if repair.applies(path):
+                if tuple(repair.fn(path) or ()):
+                    raise ArtifactMigrationError(
+                        f"{kind}: {repair.summary} wrote a companion file and cannot run in memory"
+                    )
+        return path.read_text(encoding="utf-8")
