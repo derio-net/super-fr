@@ -65,7 +65,10 @@ def _registry_kind(view_kind: str, key: str) -> tuple[str, str] | None:
         return ("plan", suffix) if key.endswith("_meta.yaml") else None
     if view_kind.startswith("journal"):
         return ("journal", suffix)
-    if view_kind in ("spec", "epic", "usage", "acceptance-fragment"):
+    from fr.artifacts.registry import ARTIFACT_KINDS
+
+    same = ARTIFACT_KINDS.get(view_kind)
+    if same is not None and same.viewed_as_itself:
         return (view_kind, suffix)
     return None
 

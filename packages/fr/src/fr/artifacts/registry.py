@@ -136,6 +136,10 @@ class ArtifactKind:
     first, and a location-stamped kind (`location_stamp`) reads its version from which
     of them a file matched. A kind with a content stamp may list several fixed paths,
     whose order means nothing (`consumer-pipeline`, spec 2026-12-02-consumer-ci-pin R2)."""
+    viewed_as_itself: bool = False
+    """A read across features (`fr.artifacts.view`) reads every file of the view kind of
+    this same name as this kind, and migrates it in memory (`view._registry_kind`). The
+    view kinds whose files map otherwise (`run`, `plan`, the journals) say so there."""
     roots: Callable[[Path, int], list[Path]] | None = None
     """Where `locators[i]` (or `locator`, as index 0, for a kind with no `locators`) is
     globbed for the checkout at the given repo root; None reads `search_roots`. A moved
@@ -691,6 +695,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
             validate=validate_fragment,
+            viewed_as_itself=True,
         ),
         ArtifactKind(
             name="change-fragment",
@@ -721,6 +726,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_spec_stamp,
             write_version=_write_spec_stamp,
             validate=validate_spec,
+            viewed_as_itself=True,
         ),
         ArtifactKind(
             name="epic",
@@ -733,6 +739,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_epic_stamp,
             write_version=_write_epic_stamp,
             validate=validate_epic,
+            viewed_as_itself=True,
         ),
         ArtifactKind(
             name="usage",
@@ -746,6 +753,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
             validate=validate_usage,
+            viewed_as_itself=True,
         ),
         ArtifactKind(
             name="record",
