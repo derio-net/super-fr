@@ -3,7 +3,7 @@
 # (spec 2026-12-09-quiet-cutover R21-R23). Runbook: docs/merge-protection.md.
 #
 #   setup-config-app.sh <owner>/<repo> [--dry-run] [--yes] [--accept-single-approver]
-#                                      [--app-slug SLUG] [--key PATH]
+#                                      [--app-slug SLUG] [--key PATH] [--trust-fr-config SHA]
 #
 # Every check and write runs under YOUR credential (your own `gh`). The app's key is an
 # ENVIRONMENT secret of this repo, in the environment `fr-config-app`, whose deployment
@@ -24,7 +24,12 @@
 #   6 ruleset   "protect fr-config": a pull request with one approval that a later push
 #               cannot keep, no force-push, no deletion, no bypass actor; only when the
 #               branch `fr-config` exists. An existing ruleset at least that strong is kept;
-#               a weaker one is strengthened, never weakened
+#               a weaker one is strengthened, never weakened. Before it creates or
+#               strengthens one, it prints fr-config's tree and every commit on it that no
+#               merged pull request brought, and asks you to trust that tip: the ruleset
+#               makes what is there trusted configuration (l-security-r2). With --yes,
+#               --trust-fr-config SHA must name the tip you reviewed; a tip that moved, before
+#               the question or before the write, refuses
 #
 # Steps 2-5 are REFUSED when the default branch requires an approving review, unless
 # --accept-single-approver: the app is a second identity (R23). Step 6 still runs, and the
@@ -48,9 +53,9 @@ WANT_PERMS='{"contents":"write","metadata":"read","pull_requests":"write"}'
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SOURCE="$HERE/workflows/fr-config-change.yml"
 
-repo="" dry=0 yes=0 accept=0 KEYPATH=""
+repo="" dry=0 yes=0 accept=0 KEYPATH="" TRUST=""
 usage() {
-  echo "usage: $0 <owner>/<repo> [--dry-run] [--yes] [--accept-single-approver] [--app-slug SLUG] [--key PATH]" >&2
+  echo "usage: $0 <owner>/<repo> [--dry-run] [--yes] [--accept-single-approver] [--app-slug SLUG] [--key PATH] [--trust-fr-config SHA]" >&2
   exit 2
 }
 while [ $# -gt 0 ]; do
@@ -65,6 +70,10 @@ while [ $# -gt 0 ]; do
     --key)
       [ $# -ge 2 ] || usage
       KEYPATH="${2/#\~/$HOME}"
+      shift 2 ;;
+    --trust-fr-config)
+      [ $# -ge 2 ] || usage
+      TRUST="$2"
       shift 2 ;;
     -*) usage ;;
     *)
@@ -461,6 +470,83 @@ RS_MERGE='{name, target, enforcement, conditions, rules, bypass_actors}
   | .rules += ([("deletion", "non_fast_forward") as $t | select(any($r[]; .type == $t) | not) | {type: $t}])
   | .rules += (if any($r[]; .type == "pull_request") then [] else [$pr] end)'
 
+# shellcheck disable=SC2016 # jq variables, not shell ones
+SAFE='(explode | map(if . < 32 or (. >= 127 and . < 160) then 63 else . end) | implode)'
+TRUSTED=""
+
+# config_tip: fr-config's tip sha, read now (never cached)
+config_tip() {
+  read_json "repos/$repo/branches/$CONFIG_BRANCH" || { echo "error: $CONFIG_BRANCH is gone" >&2; exit 1; }
+  jq -r '.commit.sha // empty' <<<"$READ_OUT"
+}
+
+# trust_config: before a ruleset makes fr-config's content trusted, show its tree and the
+# commits no merged pull request brought, and have the operator trust that tip
+# (l-security-r2). Sets TRUSTED. Forge text is printed with its control characters replaced.
+trust_config() {
+  local tip tree commits c merged
+  tip="$(config_tip)"
+  [ -n "$tip" ] || { echo "error: cannot read the tip of $CONFIG_BRANCH" >&2; exit 1; }
+  tree="$(gh api "repos/$repo/git/trees/$tip?recursive=1" </dev/null)"
+  if [ "$(jq -r '.truncated // false' <<<"$tree")" != "false" ]; then
+    echo "error: the forge truncated the tree of $CONFIG_BRANCH at $tip, so it cannot be shown whole; review it by hand and protect it in the forge's settings" >&2
+    exit 1
+  fi
+  echo "$CONFIG_BRANCH is at $tip and holds:"
+  jq -r ".tree[] | select(.type == \"blob\") | \"  \(.mode) \(.path | $SAFE)\"" <<<"$tree"
+  commits="$(gh api --paginate "repos/$repo/commits?sha=$tip&per_page=100" </dev/null | jq -cs 'add // []')"
+  echo "commits on $CONFIG_BRANCH that no merged pull request brought:"
+  for c in $(jq -r '.[].sha' <<<"$commits"); do
+    merged="$(gh api "repos/$repo/commits/$c/pulls" </dev/null \
+      | jq --arg b "$CONFIG_BRANCH" '[.[] | select(.merged_at != null and .base.ref == $b)] | length')"
+    if [ "$merged" -eq 0 ]; then
+      jq -r --arg c "$c" ".[] | select(.sha == \$c)
+        | \"  \(.sha[0:12]) \(.commit.author.name // \"?\" | $SAFE) \(.commit.message | split(\"\\n\")[0] | $SAFE)\"" <<<"$commits"
+    fi
+  done
+  echo "Protecting $CONFIG_BRANCH makes all of this trusted configuration: workflows, verification"
+  echo "strategies and an executable candidate-install run as reviewed."
+  if [ -n "$TRUST" ] && [ "$TRUST" != "$tip" ]; then
+    echo "refused: you reviewed $CONFIG_BRANCH at $TRUST, but it moved to $tip; review it again" >&2
+    exit 1
+  fi
+  if [ "$dry" -eq 1 ]; then
+    echo "would: ask you to trust $CONFIG_BRANCH at $tip"
+  elif [ "$yes" -eq 1 ]; then
+    if [ -z "$TRUST" ]; then
+      echo "refused: --yes protects $CONFIG_BRANCH only at the tip you reviewed; review the above, then pass --trust-fr-config $tip" >&2
+      exit 1
+    fi
+  else
+    local ans=""
+    printf 'trust fr-config at %s as reviewed configuration? [y/N] ' "$tip"
+    if ! read -r ans; then
+      echo
+      echo "no answer (stdin closed): stopping before the ruleset" >&2
+      exit 1
+    fi
+    case "$ans" in
+      y | Y | yes | YES) ;;
+      *)
+        echo
+        echo "declined: $CONFIG_BRANCH is not protected" >&2
+        exit 1 ;;
+    esac
+  fi
+  TRUSTED="$tip"
+}
+
+# rs_write METHOD PATH BODY: the ruleset write, refused when fr-config moved since it was trusted
+rs_write() {
+  local now
+  now="$(config_tip)"
+  if [ "$now" != "$TRUSTED" ]; then
+    echo "refused: $CONFIG_BRANCH moved from $TRUSTED to $now after you trusted it; review it again" >&2
+    return 1
+  fi
+  gh_json "$@"
+}
+
 step_ruleset() {
   echo "== 6 ruleset =="
   local list id current want merged b="refs/heads/$CONFIG_BRANCH"
@@ -472,7 +558,8 @@ step_ruleset() {
   id="$(jq -r --arg n "$RS_NAME" '[.[] | select(.name == $n and (.source_type // "Repository") == "Repository")][0].id // empty' <<<"$list")"
   want="$(rs_body)"
   if [ -z "$id" ]; then
-    act "POST repos/$repo/rulesets $(jq -c . <<<"$want")" gh_json POST "repos/$repo/rulesets" "$want"
+    trust_config
+    act "POST repos/$repo/rulesets $(jq -c . <<<"$want")" rs_write POST "repos/$repo/rulesets" "$want"
     return 0
   fi
   current="$(gh api "repos/$repo/rulesets/$id" </dev/null)"
@@ -481,7 +568,8 @@ step_ruleset() {
     return 0
   fi
   merged="$(jq --arg b "$b" --argjson want "$want" "$RS_MERGE" <<<"$current")"
-  act "PUT repos/$repo/rulesets/$id $(jq -c . <<<"$merged")" gh_json PUT "repos/$repo/rulesets/$id" "$merged"
+  trust_config
+  act "PUT repos/$repo/rulesets/$id $(jq -c . <<<"$merged")" rs_write PUT "repos/$repo/rulesets/$id" "$merged"
 }
 
 # ---- the run ------------------------------------------------------------------------

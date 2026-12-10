@@ -27,6 +27,10 @@ SOURCE = REPO / "scripts" / "workflows" / "fr-config-change.yml"
 APP_ID = 777
 INST_ID = 66
 PERMS = {"contents": "write", "metadata": "read", "pull_requests": "write"}
+TIP = "a" * 40
+"""fr-config's tip in the stub."""
+ROOT = "b" * 40
+"""fr-config's first commit: made by the move, through no pull request."""
 
 GH_STUB = r"""#!/usr/bin/env bash
 d="$STUB_DIR"
@@ -88,7 +92,17 @@ case "$*" in
   "variable set FR_CONFIG_APP_ID --body "*" --repo o/r")
     s="$*"; v="${s#*--body }"; v="${v%% --repo*}"
     echo "[{\"name\":\"FR_CONFIG_APP_ID\",\"value\":\"$v\"}]" > "$d/variables.json" ;;
-  "api repos/o/r/branches/fr-config") [ -f "$d/config_branch" ] && echo '{"name":"fr-config"}' || nf ;;
+  "api repos/o/r/branches/fr-config")
+    [ -f "$d/config_branch" ] || nf
+    n="$(cat "$d/tip_reads" 2>/dev/null || echo 0)"; echo $((n + 1)) > "$d/tip_reads"
+    tip="$(cat "$d/config_tip")"
+    [ "$n" -ge 1 ] && [ -f "$d/config_tip.next" ] && tip="$(cat "$d/config_tip.next")"
+    echo "{\"name\":\"fr-config\",\"commit\":{\"sha\":\"$tip\"}}" ;;
+  "api repos/o/r/git/trees/"*"?recursive=1") cat "$d/config_tree.json" ;;
+  "api --paginate repos/o/r/commits?sha="*"&per_page=100") cat "$d/config_commits.json" ;;
+  "api repos/o/r/commits/"*"/pulls")
+    s="$*"; c="${s#api repos/o/r/commits/}"; c="${c%/pulls}"
+    [ -f "$d/pulls_$c.json" ] && cat "$d/pulls_$c.json" || echo '[]' ;;
   "api repos/o/r/rulesets") jq '[.[] | {id, name, source_type}]' "$d/rulesets.json" ;;
   "api repos/o/r/rulesets/"[0-9]*)
     s="$*"; id="${s##*/}"; jq --argjson id "$id" '.[] | select(.id == $id)' "$d/rulesets.json" ;;
@@ -141,6 +155,18 @@ def sandbox(tmp_path: Path) -> Path:
     _j(d, "env_secrets.json", [])
     _j(d, "repo_secrets.json", [])
     (d / "config_branch").write_text("")
+    (d / "config_tip").write_text(TIP)
+    _j(d, "config_tree.json", {"truncated": False, "tree": [
+        {"path": ".fr", "mode": "040000", "type": "tree"},
+        {"path": ".fr/settings.yaml", "mode": "100644", "type": "blob"},
+        {"path": ".fr/candidate-install", "mode": "100755", "type": "blob"},
+    ]})  # fmt: skip
+    _j(d, "config_commits.json", [
+        {"sha": TIP, "commit": {"message": "chore(fr): carry\n\nbody", "author": {"name": "op"}}},
+        {"sha": ROOT, "commit": {"message": "chore(fr): create .fr/", "author": {"name": "op"}}},
+    ])  # fmt: skip
+    _j(d, f"pulls_{TIP}.json", [{"number": 5, "merged_at": "2026-12-01T00:00:00Z",
+                                  "base": {"ref": "fr-config"}}])  # fmt: skip
     key = tmp_path / "app.pem"
     subprocess.run(["openssl", "genrsa", "-out", str(key), "2048"], check=True, capture_output=True)
     return d
@@ -645,3 +671,77 @@ def test_the_review_check_reads_both_places_and_fails_closed(
     else:
         assert done.returncode == 0, (how, done.stderr)
         assert "POST-pull" in [k for k, _ in _bodies(sandbox)], how
+
+
+# --- l-security-r2: the ruleset trusts only a tip the operator reviewed ----------------------
+
+
+def test_before_protecting_fr_config_the_tree_and_unreviewed_commits_are_shown_and_confirmed(
+    sandbox: Path,
+) -> None:
+    done = run(sandbox)
+    assert done.returncode == 0, done.stdout + done.stderr
+    out = done.stdout
+    assert f"fr-config is at {TIP}" in out
+    assert "100755 .fr/candidate-install" in out and "100644 .fr/settings.yaml" in out
+    assert f"{ROOT[:12]} op chore(fr): create .fr/" in out  # no merged pull request
+    assert TIP[:12] + " op" not in out  # merged through pull request 5
+    assert "trust fr-config at" in out
+    assert [k for k, _ in _bodies(sandbox)][-1] == "POST-ruleset"
+
+
+def test_declining_the_trust_question_writes_no_ruleset(sandbox: Path) -> None:
+    _j(sandbox, "installations.json", {"installations": []})  # only the ruleset step asks
+    done = run(sandbox, answers="n\n")
+    assert done.returncode == 1 and "declined" in done.stderr
+    assert json.loads((sandbox / "rulesets.json").read_text()) == []
+
+
+def test_yes_needs_the_reviewed_tip(sandbox: Path) -> None:
+    _j(sandbox, "installations.json", {"installations": []})
+    done = run(sandbox, "--yes")
+    assert done.returncode == 1
+    assert f"--trust-fr-config {TIP}" in done.stderr
+    assert json.loads((sandbox / "rulesets.json").read_text()) == []
+
+    moved = run(sandbox, "--yes", "--trust-fr-config", "c" * 40)
+    assert moved.returncode == 1 and "moved" in moved.stderr
+    assert json.loads((sandbox / "rulesets.json").read_text()) == []
+
+    ok = run(sandbox, "--yes", "--trust-fr-config", TIP)
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    assert [k for k, _ in _bodies(sandbox)] == ["POST-ruleset"]
+
+
+def test_a_tip_that_moves_before_the_write_refuses_it(sandbox: Path) -> None:
+    _j(sandbox, "installations.json", {"installations": []})
+    (sandbox / "config_tip.next").write_text("d" * 40)
+    done = run(sandbox, "--yes", "--trust-fr-config", TIP)
+    assert done.returncode == 1 and "moved" in done.stderr
+    assert json.loads((sandbox / "rulesets.json").read_text()) == []
+
+
+def test_a_truncated_tree_is_refused(sandbox: Path) -> None:
+    _j(sandbox, "installations.json", {"installations": []})
+    tree = json.loads((sandbox / "config_tree.json").read_text())
+    _j(sandbox, "config_tree.json", {**tree, "truncated": True})
+    done = run(sandbox)
+    assert done.returncode == 1 and "truncated" in done.stderr
+    assert json.loads((sandbox / "rulesets.json").read_text()) == []
+
+
+def test_forge_text_reaches_the_terminal_without_control_characters(sandbox: Path) -> None:
+    _j(sandbox, "installations.json", {"installations": []})
+    _j(sandbox, "config_commits.json", [
+        {"sha": ROOT, "commit": {"message": "x\u001b]0;pwned\u0007y", "author": {"name": "e\u001b[2Jv"}}},
+    ])  # fmt: skip
+    done = run(sandbox)
+    assert done.returncode == 0, done.stderr
+    assert "\x1b" not in done.stdout and "\x07" not in done.stdout
+
+
+def test_a_ruleset_already_strong_asks_nothing_and_reads_no_tree(sandbox: Path) -> None:
+    _j(sandbox, "rulesets.json", [_ruleset()])
+    done = run(sandbox, "--yes")  # no --trust-fr-config: nothing to trust
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert not [c for c in calls(sandbox) if "git/trees" in c]
