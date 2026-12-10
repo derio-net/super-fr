@@ -233,16 +233,16 @@ so your approval counts.
 1. fr pushes the change as the branch `fr-config-proposal/<kind>-<hash>`.
 2. fr asks the forge to run the workflow `fr-config-change.yml`. It gives the workflow the
    branch name and the commit that the branch holds.
-3. The workflow makes the app's token, copies the tree of that exact commit onto a commit
-   of its own on `fr-config-change/<kind>-<hash>`, opens the pull request into `fr-config`
-   and deletes the proposal branch.
-4. You review the pull request, approve it and merge it.
+3. The workflow makes the app's token. It copies the tree of that exact commit onto its own
+   commit on `fr-config-change/<kind>-<hash>`.
+4. The workflow opens the pull request into `fr-config` and deletes the proposal branch.
+5. You review the pull request, approve it and merge it.
 
 The workflow only copies a tree. It never checks out the proposal and never runs a file
-from it. It refuses the run when the branch is not at the named commit, when the branch is
-not built on `fr-config`, or when the result would change anything outside the top-level
-`.fr/`, make a link, or delete a file outside it. A `.fr/` below another directory is outside
-it. It writes the commit message itself. The message
+from it. It refuses the run when the branch is not at the named commit, or when the branch
+is not built on `fr-config`. It also refuses a result that changes anything outside the
+top-level `.fr/`, makes a link, or deletes a file outside it. A `.fr/` below another directory
+is outside it. It writes the commit message itself. The message
 names the person who asked for the run in a `Fr-Requested-By` line. Its pull request body
 says what fr checked and what it did not check.
 
@@ -252,27 +252,27 @@ environment allows only the default branch, and admins cannot bypass it. The wor
 the environment, so only a run of the default branch's workflow can read the key. A workflow
 on any other branch cannot read it. An org secret or a repository secret would not do this:
 every workflow on every branch of a repo it reaches can read it. So keep no copy of the key in
-one; the setup script names any copy it finds. The app bypasses no rule: its token pushes
+one. The setup script names any copy it finds. The app bypasses no rule: its token pushes
 nowhere that a person with write access cannot push. The app holds three permissions and no
 more: contents write, pull requests write and metadata read. With pull requests write, its
 token can also approve a pull request.
 
-A repo without the app keeps the old way. fr opens the pull request with your credential,
-and the executable parts of the configuration stay degraded until a second person approves.
-fr knows the app serves a repo when the default branch holds the workflow and the repository
-variable `FR_CONFIG_APP_ID` is set.
+A repo without the app keeps the old way. There, fr opens the pull request with your credential,
+and the configuration's executable parts stay degraded until a second person approves.
+The app serves a repo when the default branch holds the workflow and the repository variable
+`FR_CONFIG_APP_ID` is set.
 
 ### The one limit
 
 The app is a second identity, and its token can open and approve pull requests. The
-environment keeps the key away from other branches, but not from everyone: a person who can
-change the default branch's workflows, and a repo admin, can still reach the key. Such a
+environment keeps the key away from other branches, but not from everyone. A repo admin can
+still reach the key. So can a person who can change the default branch's workflows. Such a
 person can have the app open a pull request against any branch and then approve it alone.
 This costs nothing on a repo whose default branch asks for no review. On a repo whose default
 branch requires an approving review, it weakens the two-person rule for product code. So the
 setup command refuses the app's steps there unless you pass `--accept-single-approver`. A repo
-that cannot accept that should leave the app out: remove the repo from the app's installation,
-and keep no copy of the key that the repo's workflows can read.
+that cannot accept that should leave the app out. Remove the repo from the app's installation.
+Keep no copy of the key that the repo's workflows can read.
 
 ### Set up a repo
 
@@ -291,25 +291,26 @@ that. The script does these steps, and each one does nothing when the state is a
 1. It finds the app's installation. It checks the three permissions, and that the
    installation covers the repo. When your credential cannot read installations, it stops and
    names the page that shows them.
-2. It creates the environment `fr-config-app`, or corrects it: a branch policy of exactly the
-   default branch, and no admin bypass. Reviewers or a wait timer that are already there stay.
+2. It creates the environment `fr-config-app`, or corrects it. The branch policy allows only
+   the default branch, with no admin bypass. Existing reviewers or a wait timer stay.
 3. It stores the key from `--key` as the environment secret `FR_CONFIG_APP_KEY`. Without
-   `--key`, it waits. It names a repository secret or an org secret of that name, because a
-   workflow on any branch can read those.
-4. It opens a pull request that adds the workflow to the default branch. When the branch
-   `fr-config-app-workflow` already exists, the script first checks that the branch holds
+   `--key`, it waits. It names any repository secret or org secret of that name. A workflow
+   on any branch can read those.
+4. It opens a pull request that adds the workflow to the default branch. The branch
+   `fr-config-app-workflow` may exist already. Then the script first checks that it holds
    only this workflow, byte for byte. If not, it refuses and names the branch to delete.
 5. It sets the variable `FR_CONFIG_APP_ID`, but only after the key is stored.
-6. It creates the ruleset `protect fr-config` when the branch exists: a pull request, one
-   approval that a later push cannot keep, no force-push, no deletion and no bypass actor. A
+6. It creates the ruleset `protect fr-config` when the branch exists. The ruleset asks for a
+   pull request and one approval that a later push cannot keep. It allows no force-push, no
+   deletion and no bypass actor. A
    ruleset of that name that is at least as strong stays as it is. A weaker one gets what it
    lacks, and keeps everything else it holds.
 
 Before step 2, the script reads both the rulesets and the classic branch protection of the
 default branch. A failed read counts as a required review. A 404 on the protection counts as
-none only when the branch itself says it is not protected. When a review is required and
-`--accept-single-approver` is not given, the script skips steps 2 to 5, still does step 6, and
-then exits with an error that names the skipped steps.
+none only when the branch itself says it is not protected. Suppose a review is required and
+`--accept-single-approver` is not given. Then the script skips steps 2 to 5 and still does
+step 6. It then exits with an error that names the skipped steps.
 
 With no app installed, the script creates the ruleset alone and says that a second reviewer
 must approve the configuration pull requests. `fr settings check` prints a notice that names
