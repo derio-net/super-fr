@@ -1929,9 +1929,13 @@ spec by its slug. Adoption refuses, and moves nothing, when two paths hold a
 plan of that name, when a run already took the plan, or when the plan is
 archived.
 
-The move is one way. Nothing moves a repository back from quiet to the repo
-placement. So the real cut-over follows a fixed order, and a scenario walks the
-same order on a small repository first.
+The cut-over is one way, by the operator's decision. `fr placement move --to repo`
+can still write the switch back, but fr does not support that as a way out of the
+cut-over, and the scenario below does not test it. The command refuses while
+a merged feature has a ledger on `fr`, or while `fr` holds an epic root, because
+the repo placement has no place for either and the move would drop them. So the
+real cut-over follows a fixed order, and a scenario walks the same order on a
+small repository first.
 
 Before the order starts, the artifacts must sit below `docs/fr/`. The default
 branch and each open branch take that rename first: run
@@ -1949,9 +1953,13 @@ command. The order is:
    and then creates `fr-config` with the switch and the configuration.
 5. Run `scripts/setup-config-app.sh <owner>/<repo>`. It creates the rule for
    `fr-config`, with or without the app that opens configuration changes. When
-   the repository uses the app, give it `--key <path>` as well: the script then
-   also creates the environment `fr-config-app`, which only the default branch
-   can read, and stores the app's key in it.
+   the app is installed on the repository, the script also creates the
+   environment `fr-config-app`, which only the default branch can read. Give
+   `--key <path>` as well to store the app's key in that environment. If the
+   default branch requires an approving review, the script refuses the app
+   steps, because the app is a second identity that weakens the two-person
+   guarantee. Run it again with `--accept-single-approver` to accept that, or
+   remove the repository from the app's installation.
 6. Run `fr placement migrate-branch` in the workspace of each open branch that
    carries artifacts, while the default branch still holds them.
 7. Land the removal pull request through the queue, as any other pull request.
