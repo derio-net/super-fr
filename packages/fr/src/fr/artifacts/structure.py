@@ -131,7 +131,8 @@ def validate_plan(path: Path) -> list[str]:
     if problems:
         return problems
     try:
-        parse(path.parent, enforce_fr_version=False)
+        # structure only: no settings are read, so no product checkout is owed (p8-r7)
+        parse(path.parent, enforce_fr_version=False, say_unnamed=False)
     except PlanSchemaError as e:
         return [f"plan folder does not parse: {e}"]
     return []

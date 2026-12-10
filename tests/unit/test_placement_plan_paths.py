@@ -372,6 +372,34 @@ def test_a_quiet_plan_with_no_nameable_checkout_is_marked_and_warned(
     assert "no product checkout" not in capsys.readouterr().err  # said once per process
 
 
+def test_structural_validation_of_an_unnamed_plan_says_nothing_other_readers_still_warn(
+    quiet: tuple[Path, Path],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Review p8-r7 (spec 2026-12-09-quiet-cutover R25): `fr validate artifacts` reads a
+    plan's structure only, so gh#1438's advice to run from the feature's workspace is wrong
+    there, and a fresh quiet clone (CI's validate-artifacts job) printed it once per plan.
+    The structure read says nothing; `parse` itself still warns, in the same process."""
+    import shutil
+
+    from fr.artifacts.structure import validate_plan
+    from fr.parser import parse
+
+    worktree, _ = quiet
+    plan_dir = _create(worktree, tmp_path, SPEC)
+    monkeypatch.delenv("FR_REPO_ROOT", raising=False)
+    monkeypatch.chdir(tmp_path)
+    shutil.rmtree(worktree)
+    capsys.readouterr()
+    assert validate_plan(plan_dir / "_meta.yaml") == []
+    assert "no product checkout" not in capsys.readouterr().err
+    assert parse(plan_dir).checkout_unnamed is True
+    err = " ".join(capsys.readouterr().err.split())
+    assert "no product checkout" in err and SLUG in err, err
+
+
 def test_the_product_checkout_lookup_is_cached_per_process(
     quiet: tuple[Path, Path], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
