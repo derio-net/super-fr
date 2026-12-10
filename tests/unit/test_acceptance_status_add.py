@@ -288,8 +288,8 @@ def test_digest_table_and_marker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     result = _invoke(root, monkeypatch, "digest")
     assert result.exit_code == 0
     assert "## Acceptance debt" in result.output
-    assert "| old-debt | unwired |" in result.output
-    assert "| new-debt | not-implemented |" in result.output
+    assert "| ` old-debt ` | ` unwired ` |" in result.output  # inert cells (l-security-r1)
+    assert "| ` new-debt ` | ` not-implemented ` |" in result.output
     assert "green" not in result.output.split("## Acceptance debt")[1]
     assert "<!-- fr-acceptance-digest -->" in result.output
     out = result.output
