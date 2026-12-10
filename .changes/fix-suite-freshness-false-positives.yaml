@@ -1,0 +1,2 @@
+bump: patch
+summary: "Suite-log freshness no longer reads ignored cache churn (a SQLite WAL beside its database) or artifacts under the old `docs/superpowers` root as code changes; renames, deletions, backdated files and real edits are still refused."

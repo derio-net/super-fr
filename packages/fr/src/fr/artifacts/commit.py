@@ -666,8 +666,7 @@ def _quiet_product_artifacts(
     """R23 "nothing on the product branches", held at the one commit seam: under quiet,
     an artifact path inside the PRODUCT checkout (a writer not yet routed through the
     resolver) is refused, never committed on the feature branch."""
-    from fr.artifacts.paths import outside_repo
-    from fr.run.code_tree import FR_ARTIFACT_PREFIXES
+    from fr.artifacts.paths import ARTIFACT_TREES, outside_repo
     from fr.settings import SettingsError
 
     # A deletion puts nothing on the product branch: a moved configuration file (S1 R10)
@@ -676,7 +675,9 @@ def _quiet_product_artifacts(
     if not inside:
         return None
     rels = [p.resolve().relative_to(toplevel).as_posix() for p in inside]
-    artifacts = [r for r in rels if r.startswith(FR_ARTIFACT_PREFIXES)]
+    # The live trees only: the code tree also leaves out the old root, which no writer
+    # targets, and a mover reading the old forms must stay free to commit there.
+    artifacts = [r for r in rels if r.startswith(tuple(f"{t}/" for t in ARTIFACT_TREES))]
     if not artifacts:
         return None
     try:
