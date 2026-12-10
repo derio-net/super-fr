@@ -15,3 +15,6 @@ Fixtures in tests/unit/test_run_suite_reuse.py. (1) .codegraph/ tracks only a pa
 ### fix-freshness · finding [fixed] · Freshness attributes ambiguous directory mtimes to entries; old root is an artifact prefix again
 
 code_tree.py: _dirs_holding_ignored, ctime for entries of such dirs, _deleted_code_paths widened (vs HEAD and base..HEAD history); FR_ARTIFACT_PREFIXES += OLD_ARTIFACT_ROOT/ (ci_lane mirrored). Pinned by tests/unit/test_run_suite_reuse.py: test_ignored_cache_churn_after_the_log_is_not_a_code_change, test_deliver_accepts_a_log_after_ignored_cache_churn_and_refuses_a_real_edit, test_the_old_artifact_root_is_not_code, test_a_byte_identical_artifact_root_rename_keeps_the_code_tree, plus rename/backdate/untracked/deletion/edit/no-base guards.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-10T20:04:17+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · New untracked subdirectory (or deleted untracked file) under a dir holding ignored entries is invisible on the deliver path
