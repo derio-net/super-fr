@@ -1,0 +1,91 @@
+schema_version: 13
+run: 2026-12-07-cutover
+step: review-phase
+item: phase/7
+outcome: done
+journal:
+- kind: finding
+  id: p7-r1
+  title: view.every() raised on one bad file for all readers but debt's two
+  body: Raised by the phase 7 reviewer.
+  review_scope: in
+  phase: 7
+- kind: finding
+  id: p7-r2
+  title: view.newer() had no production caller; a newer root was not named
+  body: Raised by the phase 7 reviewer.
+  review_scope: in
+  phase: 7
+- kind: finding
+  id: p7-r3
+  title: test_this_repos_own_artifacts_are_structurally_valid stayed strict against R27
+  body: Raised by the phase 7 reviewer.
+  review_scope: in
+  phase: 7
+- kind: finding
+  id: p7-r4
+  title: fr validate artifacts turned lenient in any CI, consumers included
+  body: Raised by the phase 7 reviewer.
+  review_scope: in
+  phase: 7
+- kind: finding
+  id: p7-r5
+  title: Nothing stopped a future hop that in-memory migration cannot run
+  body: Raised by the phase 7 reviewer.
+  review_scope: in
+  phase: 7
+- kind: finding
+  id: p7-r6
+  title: merge-protection.md kept a stale 'tries reused first' sentence
+  body: Raised by the phase 7 reviewer.
+  review_scope: in
+  phase: 7
+- kind: finding
+  id: p7-r7
+  title: ci_lane.py and build-site.py differed on an undecodable config file
+  body: Raised by the phase 7 reviewer.
+  review_scope: in
+  phase: 7
+- kind: finding
+  id: p7-r8
+  title: own_artifact_root shadowed duplicate paths and passed over an empty tree
+  body: Raised by the phase 7 reviewer.
+  review_scope: out
+  phase: 7
+- kind: review
+  id: review-p7
+  phase: 7
+  title: 'Phase 7 review: 8 findings, all fixed'
+  body: 'Independent reviewer (Opus) checked the removed CI lanes and jobs against R26, the validate default, CI''s trust in fr-config, p7-sec-1 and R27''s write paths; raised p7-r1..p7-r8. A fixer agent fixed each test-first. The orchestrator also synced the bundled validate-plans.sh (7c167d7f5, phase 2''s p2-r1 left the copy behind) and sent phase 4''s quiet re-home commit through fr_message (80cee575a), which test_every_chore_fr_producer_goes_through_the_seam caught. Fast tier after the fixes: 1899 passed (advisory); cutover_rehearsal scenario passed.'
+resolves:
+- id: p7-r1
+  state: fixed
+  body: '94ac20a4c: readers of every feature skip and name a bad file (view.readable), name lookups name the others, gating readers fail only on their own feature''s file (own_problems); triage/ledger.read_cursors stays fail-closed per gate-blockers R4 and now names the path. Tests tests/unit/test_view_bad_file_readers.py.'
+- id: p7-r2
+  state: fixed
+  body: '94ac20a4c: a newer-stamped file is a per-file problem through problems=/ViewFileError naming the feature and ''upgrade fr''; newer()/NewerRoot dropped. Test test_a_root_with_a_newer_stamp_is_named_while_the_others_are_returned.'
+- id: p7-r3
+  state: fixed
+  body: 'bb69b6148: it uses --allow-migratable''s allowance, as ci.yml now does on every event including main.'
+- id: p7-r4
+  state: fixed
+  body: 'bb69b6148: strict by default everywhere, --strict removed, this repo''s ci.yml passes --allow-migratable; artifact-versioning rule, mirror and cloud-setup.md agree. Tests test_in_ci_a_stale_artifact_still_fails_by_default, test_allow_migratable_passes_the_same_artifact.'
+- id: p7-r5
+  state: fixed
+  body: '00b700383: registry tripwire test_every_hop_a_merged_root_may_need_runs_in_memory over view.registry_kinds(), per-kind floors, the constraint documented in artifact-versioning.md.'
+- id: p7-r6
+  state: fixed
+  body: 'ddf5f21f2: the sentence states the real order.'
+- id: p7-r7
+  state: fixed
+  body: 'ea4e8cead: both fail closed with one message. Test test_p7_r7_an_undecodable_config_file_fails_closed_the_same_in_both_scripts.'
+- id: p7-r8
+  state: fixed
+  body: 'b0bbc40ce: refuses a path two feature roots hold, an unreadable tree and an empty tree; more own_artifacts readers pointed at it. Tests test_a_path_two_feature_roots_hold_is_refused_naming_both, test_an_empty_artifact_tree_is_refused.'
+- id: p7-own-readers
+  state: fixed
+  body: 'b0bbc40ce, with p7-r8: own_artifact_root refuses duplicates and empty trees, and the remaining own_artifacts readers of this checkout''s artifacts use it; validate_repo and fr CLI calls resolve the placement themselves.'
+evidence:
+  review: review-p7
+  reviewer: ad68b16d732fcda5e
+  model: claude-opus-5-5
