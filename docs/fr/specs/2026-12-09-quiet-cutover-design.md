@@ -52,7 +52,7 @@ operator's credential, which the operator cannot approve. The new path:
 1. fr pushes the change as `fr-config-proposal/<kind>-<hash>`.
 2. fr dispatches a workflow on the default branch (`fr-config-change.yml`) with that branch
    name.
-3. The workflow mints the app's token from the org secret (R23),
+3. The workflow mints the app's token from the `fr-config-app` environment's secret (R23),
    re-creates the proposal's tree as a commit of its own on
    `fr-config-change/<kind>-<hash>`, opens the PR and deletes the proposal branch.
 
@@ -70,10 +70,12 @@ sequenceDiagram
 ```
 
 The workflow copies a tree; it runs nothing from the proposal. The app is a second app, one per org, with contents and pull-request write on the repos it is
-installed on. Its key is an org secret, which every workflow of those repos can read, a
-branch's workflow included. That is accepted because the app bypasses no rule: its token
-pushes nowhere a collaborator cannot push, and a configuration PR it opens still needs the
-operator's approval. The limit: the app is a second identity, so one person can have it open
+installed on. Its key is an environment secret of each repo, in `fr-config-app`, which only a
+workflow of the default branch can read; a branch's workflow cannot (decision
+`d-config-app-env-secret`, review p6-r4). An admin, or whoever can change the default branch's
+workflows, can still reach it. The app bypasses no rule: its token pushes nowhere a
+collaborator cannot push, and a configuration PR it opens still needs the operator's
+approval, though the token itself could approve a PR. The limit: the app is a second identity, so one person can have it open
 a PR against any branch and approve it alone. That costs nothing where the default branch
 has no review rule (this repo), and the setup command refuses a repo that has one unless
 the operator accepts it by flag (R23). The release app is different (it bypasses a rule on `main` until the
@@ -166,7 +168,7 @@ flowchart LR
 
 strategy: candidate
 - cutover-live: live — only the real repository, its open branches and its forge rules can show the move; it is the op the devops gate holds
-- config-change-by-app: live — the app token, the org secret and the review rule exist only on the forge
+- config-change-by-app: live — the app token, the environment secret and the review rule exist only on the forge
 gate: config-change-by-app=devops
 gate: cutover-live=devops
 
