@@ -162,7 +162,9 @@ def test_it_pushes_the_change_branch_opens_the_pr_into_fr_config_and_deletes_the
     pr = _step("pr")["run"]
     assert "--base fr-config" in pr and "--head" in pr and "gh pr create" in pr
     assert re.search(r"--delete|:refs/heads/\$\{PROPOSAL\}", _step("cleanup")["run"])
-    assert re.search(r"commit-tree .*-p .*fr-config", _step("commit")["run"])
+    commit = _step("commit")["run"]
+    assert re.search(r'commit-tree "\$tree" -p "\$config"', commit)
+    assert 'config="$(git rev-parse --verify "refs/remotes/origin/fr-config^{commit}")"' in commit
 
 
 @pytest.mark.parametrize(
@@ -186,7 +188,7 @@ def test_it_pushes_the_change_branch_opens_the_pr_into_fr_config_and_deletes_the
 )
 def test_the_validation_refuses_a_malformed_proposal(value: str, tmp_path: Path) -> None:
     out = tmp_path / "out"
-    env = {"PROPOSAL": value, "COMMIT": "a" * 40, "GITHUB_OUTPUT": str(out)}
+    env = {"PROPOSAL": value, "COMMIT": "a" * 40, "REQUESTER": "octocat", "GITHUB_OUTPUT": str(out)}
     done = _run("validate", env, tmp_path)
     assert done.returncode != 0, done.stdout
     assert not out.exists() or out.read_text() == ""
@@ -198,16 +200,21 @@ def test_the_validation_refuses_a_malformed_proposal(value: str, tmp_path: Path)
 def test_the_validation_refuses_a_commit_that_is_not_a_full_sha(
     commit: str, tmp_path: Path
 ) -> None:
-    env = {"PROPOSAL": GOOD, "COMMIT": commit, "GITHUB_OUTPUT": str(tmp_path / "out")}
+    env = {
+        "PROPOSAL": GOOD,
+        "COMMIT": commit,
+        "REQUESTER": "octocat",
+        "GITHUB_OUTPUT": str(tmp_path / "out"),
+    }
     assert _run("validate", env, tmp_path).returncode != 0
 
 
 def test_the_validation_accepts_fr_s_own_names_and_hands_on_the_suffix(tmp_path: Path) -> None:
     out = tmp_path / "out"
-    env = {"PROPOSAL": GOOD, "COMMIT": "a" * 40, "GITHUB_OUTPUT": str(out)}
+    env = {"PROPOSAL": GOOD, "COMMIT": "a" * 40, "REQUESTER": "octocat", "GITHUB_OUTPUT": str(out)}
     done = _run("validate", env, tmp_path)
     assert done.returncode == 0, done.stderr
-    assert out.read_text() == f"suffix=settings-0123456789\ncommit={'a' * 40}\n"
+    assert out.read_text() == f"suffix=settings-0123456789\ncommit={'a' * 40}\nrequester=octocat\n"
 
 
 def _clone_with_proposal(tmp_path: Path, files: dict[str, str], *, advance: bool = False) -> Path:
@@ -230,7 +237,14 @@ def _clone_with_proposal(tmp_path: Path, files: dict[str, str], *, advance: bool
         else:
             path.write_text(text)
     _git(cfg, "add", "-A", "-f")
-    _git(cfg, "commit", "-q", "-m", "chore(fr): change settings\n\nbody line")
+    _git(
+        cfg,
+        "commit",
+        "-q",
+        "-m",
+        "chore(fr): change settings\n\nbody line\n\n"
+        "Fr-Commit: bookkeeping\nFr-Approved-By: someone",
+    )
     _git(cfg, "update-ref", "refs/remotes/origin/proposal", "HEAD")
     tip = base
     if advance:  # fr-config moved on after the proposal was cut
@@ -249,6 +263,7 @@ def _env(tmp_path: Path) -> dict[str, str]:
         "RUNNER_TEMP": str(tmp_path / "runner"),
         "GITHUB_OUTPUT": str(tmp_path / "out"),
         "SUFFIX": "settings-0123456789",
+        "REQUESTER": "octocat",
         "AUTHOR_NAME": "fr-config[bot]",
         "AUTHOR_EMAIL": "1+fr-config[bot]@users.noreply.example.invalid",
     }
@@ -323,3 +338,153 @@ def test_the_installed_copy_equals_the_source_and_is_outside_the_budget_watch() 
     assert INSTALLED.read_bytes() == SOURCE.read_bytes()
     budget = yaml.safe_load((REPO / ".github" / "ci-budget.yaml").read_text())
     assert budget["workflows"]["fr-config-change.yml"] == {"exclude": True}
+
+
+@pytest.mark.parametrize(
+    "who", ["", "a b", "x;id", "$(id)", "-x", "a" * 61, "octo\ncat", "oct`id`", "dependabot[bot]x"]
+)
+def test_the_validation_refuses_a_requester_that_is_not_a_login(who: str, tmp_path: Path) -> None:
+    env = {
+        "PROPOSAL": GOOD,
+        "COMMIT": "a" * 40,
+        "REQUESTER": who,
+        "GITHUB_OUTPUT": str(tmp_path / "out"),
+    }
+    assert _run("validate", env, tmp_path).returncode != 0
+
+
+def test_the_requester_is_the_triggering_actor_and_reaches_scripts_only_through_env() -> None:
+    assert _step("validate")["env"]["REQUESTER"] == "${{ github.triggering_actor }}"
+    for step_id in ("commit", "pr"):
+        assert _step(step_id)["env"]["REQUESTER"] == "${{ steps.validate.outputs.requester }}"
+
+
+def test_the_commit_message_is_built_by_the_workflow_and_names_the_requester(
+    tmp_path: Path,
+) -> None:
+    """Finding p6-sec-4: nothing of the proposal's body or trailers is copied (an `Fr-*`
+    trailer from the branch would claim fr wrote the commit), and the requester is recorded."""
+    cfg = _clone_with_proposal(tmp_path, {".fr/settings.yaml": "new\n"})
+    done = _run("commit", _env(tmp_path), tmp_path)
+    assert done.returncode == 0, done.stderr
+    commit = (tmp_path / "out").read_text().strip().removeprefix("commit=")
+    message = _git(cfg, "log", "-1", "--format=%B", commit)
+    assert message == "chore(fr): change settings\n\nFr-Requested-By: octocat"
+    assert "Fr-Commit" not in message and "Fr-Approved-By" not in message
+
+
+def test_a_subject_that_is_not_a_conventional_line_is_replaced(tmp_path: Path) -> None:
+    cfg = _clone_with_proposal(tmp_path, {".fr/settings.yaml": "new\n"})
+    _git(cfg, "commit", "-q", "--amend", "-m", "Fr-Commit: bookkeeping")
+    _git(cfg, "update-ref", "refs/remotes/origin/proposal", "HEAD")
+    env = {**_env(tmp_path), "COMMIT": _git(cfg, "rev-parse", "HEAD")}
+    assert _run("commit", env, tmp_path).returncode == 0
+    commit = (tmp_path / "out").read_text().strip().removeprefix("commit=")
+    assert _git(cfg, "log", "-1", "--format=%s", commit) == "chore(fr): change repo configuration"
+
+
+def test_the_pr_body_states_what_fr_checked_and_that_the_requester_should_not_approve() -> None:
+    run = _step("pr")["run"]
+    assert "Requested by ${REQUESTER}" in run
+    assert "only that the change stays inside .fr/" in run
+    assert "should not be its only approver" in run
+
+
+def test_a_proposal_cut_from_a_commit_fr_config_does_not_hold_is_refused(tmp_path: Path) -> None:
+    """Finding p6-sec-2: the proposal may not pick its own merge base."""
+    cfg = _clone_with_proposal(tmp_path, {".fr/settings.yaml": "new\n"})
+    _git(cfg, "checkout", "-q", "--orphan", "other")
+    _git(cfg, "commit", "-q", "-m", "an unrelated root", "--allow-empty")
+    other = _git(cfg, "rev-parse", "HEAD")
+    tree = _git(cfg, "rev-parse", "refs/remotes/origin/proposal^{tree}")
+    forged = _git(cfg, "commit-tree", tree, "-p", other, "-m", "chore(fr): forged")
+    _git(cfg, "update-ref", "refs/remotes/origin/proposal", forged)
+    env = {**_env(tmp_path), "COMMIT": forged}
+    done = _run("commit", env, tmp_path)
+    assert done.returncode != 0 and "not built on fr-config" in done.stdout + done.stderr
+
+
+def test_the_diff_that_lands_is_checked_deletions_and_links_included(tmp_path: Path) -> None:
+    """Finding p6-sec-2: what is checked is the merged result against fr-config's tip."""
+    cfg = _clone_with_proposal(tmp_path, {".fr/settings.yaml": "new\n"})
+    # fr-config's tip holds a file outside .fr/ the merge would otherwise carry through
+    tip = _git(cfg, "rev-parse", "refs/remotes/origin/fr-config")
+    _git(cfg, "checkout", "-q", tip)
+    (cfg / "outside.txt").write_text("x\n")
+    _git(cfg, "add", "-A")
+    _git(cfg, "commit", "-q", "-m", "tip with an outside file")
+    _git(cfg, "update-ref", "refs/remotes/origin/fr-config", "HEAD")
+    done = _run("commit", _env(tmp_path), tmp_path)
+    # the outside file is the tip's own and unchanged by the merge: not a change that lands
+    assert done.returncode == 0, done.stderr
+    # a proposal that deletes a path outside .fr/ is refused
+    _git(cfg, "update-ref", "refs/remotes/origin/proposal", tip)
+    base = _git(cfg, "rev-parse", "refs/remotes/origin/fr-config")
+    _git(cfg, "checkout", "-q", base)
+    _git(cfg, "rm", "-q", "outside.txt")
+    _git(cfg, "commit", "-q", "-m", "chore(fr): delete outside")
+    deleting = _git(cfg, "rev-parse", "HEAD")
+    _git(cfg, "update-ref", "refs/remotes/origin/proposal", deleting)
+    done = _run("commit", {**_env(tmp_path), "COMMIT": deleting}, tmp_path)
+    assert done.returncode != 0 and "outside .fr/" in done.stdout + done.stderr
+
+
+def _origin_with(tmp_path: Path, cfg: Path, change: str | None) -> dict[str, str]:
+    """A bare origin for the push step, holding *change* (a commit of *cfg*) as the change
+    branch when given."""
+    origin = tmp_path / "origin.git"
+    _git(tmp_path, "init", "-q", "--bare", str(origin))
+    _git(cfg, "remote", "add", "origin", str(origin))
+    _git(cfg, "push", "-q", "origin", "refs/remotes/origin/fr-config:refs/heads/fr-config")
+    if change is not None:
+        _git(
+            cfg, "push", "-q", "origin", f"{change}:refs/heads/fr-config-change/settings-0123456789"
+        )
+    return {**_env(tmp_path), "GH_TOKEN": "t", "GITHUB_SERVER_URL": "https://example.invalid"}
+
+
+def _built(tmp_path: Path, cfg: Path) -> str:
+    assert _run("commit", _env(tmp_path), tmp_path).returncode == 0
+    return (tmp_path / "out").read_text().strip().removeprefix("commit=")
+
+
+def test_an_existing_change_branch_is_reused_only_when_it_is_this_change_on_the_tip(
+    tmp_path: Path,
+) -> None:
+    """Finding p6-sec-3."""
+    cfg = _clone_with_proposal(tmp_path, {".fr/settings.yaml": "new\n"})
+    built = _built(tmp_path, cfg)
+    tree = _git(cfg, "rev-parse", f"{built}^{{tree}}")
+    # the same tree, but on a history of someone else's: refused
+    foreign = _git(cfg, "commit-tree", tree, "-m", "x")
+    env = _origin_with(tmp_path, cfg, foreign)
+    done = _run("push", {**env, "NEW_COMMIT": built}, tmp_path)
+    assert (
+        done.returncode != 0 and "not this change on fr-config's tip" in done.stdout + done.stderr
+    )
+
+
+def test_an_existing_change_branch_with_one_commit_on_the_tip_and_the_same_tree_is_reused(
+    tmp_path: Path,
+) -> None:
+    cfg = _clone_with_proposal(tmp_path, {".fr/settings.yaml": "new\n"})
+    built = _built(tmp_path, cfg)
+    tip = _git(cfg, "rev-parse", "refs/remotes/origin/fr-config")
+    twin = _git(
+        cfg, "commit-tree", _git(cfg, "rev-parse", f"{built}^{{tree}}"), "-p", tip, "-m", "x"
+    )
+    env = _origin_with(tmp_path, cfg, twin)
+    done = _run("push", {**env, "NEW_COMMIT": built}, tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert "reusing it" in done.stdout
+
+
+def test_a_new_change_branch_is_pushed_when_none_exists(tmp_path: Path) -> None:
+    cfg = _clone_with_proposal(tmp_path, {".fr/settings.yaml": "new\n"})
+    built = _built(tmp_path, cfg)
+    env = _origin_with(tmp_path, cfg, None)
+    done = _run("push", {**env, "NEW_COMMIT": built}, tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert (
+        _git(tmp_path / "origin.git", "rev-parse", "fr-config-change/settings-0123456789") == built
+    )
