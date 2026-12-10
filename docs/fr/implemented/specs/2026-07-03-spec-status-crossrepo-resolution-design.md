@@ -151,7 +151,7 @@ into every `compute_status` call (single spec and `--all`).
   resolve via the gh contents API when `gh` is available; `--no-gh` / offline
   degrades them to `Unreachable`.
 
-## Test plan (TDD, in-process — FakeGhClient, no network)
+## Test Plan
 
 Extend `FakeGhClient` with `remote_tree: dict[tuple[str, str], str]` (path →
 raw content) backing `list_dir`/`read_file`. Red-first for each:

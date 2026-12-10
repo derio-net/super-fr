@@ -83,7 +83,7 @@ migration. The `write_skeleton_override` callers (`test_run_cli.py`,
 `test_plan_workflow_binding.py`) are left as harmless no-ops; only the stale
 docstring/comments describing the removed error are corrected (§4).
 
-## 3. Test Plan
+## Test Plan
 
 **In this PR:**
 

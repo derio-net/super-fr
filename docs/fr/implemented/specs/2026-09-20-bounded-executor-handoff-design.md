@@ -392,7 +392,7 @@ real before/after number rather than against a reading of the diff.
   unverifiable without a real run on that harness, so two of the three would
   ship unproven. Filed instead.
 
-## 7. Test Plan
+## Test Plan
 
 Unit (`tests/unit`):
 

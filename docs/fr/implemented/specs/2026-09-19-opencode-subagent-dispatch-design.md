@@ -313,7 +313,7 @@ Touches `plugins/*/skills/**` and `scripts/install.sh`, so a bump is mandatory.
 - **The tier agents multiply.** Four files generated from one canonical source. Mitigated
   by the tier set being closed (`PhaseHeader.tier`) and generated, never authored.
 
-## 5. Test Plan
+## Test Plan
 
 Live proof, per the #486 precedent: a mocked test cannot show that a subagent was really
 spawned, which is the whole claim. Decision `d4` splits it.

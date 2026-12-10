@@ -566,7 +566,7 @@ Two moves and one new row.
 | A derived host is one `glab` holds no token for, so every call fails. | It fails as glab's own `Unauthenticated`, propagated as `GlabError` — and §4.B now lets that propagate rather than reading it as "file absent". Documented in README beside the derivation, since the fix is `glab auth login --hostname <host>`. |
 | The origin hostname is not the API host (a vanity remote, or SSH on another name). | Exactly what the explicit `host:` key is for. §4.D's warning does not fire in this case, because the operator declared it and the GitLab adapter honours it. |
 
-## 6. Test plan
+## Test Plan
 
 Unit (CI, `uv run pytest`):
 

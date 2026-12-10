@@ -148,7 +148,7 @@ scanner over skill prose") and lines 343-344 ("over the canonical skills plus bo
 - `phase-executor-description-rules-out-second-worktree` — the #420 description check fails a
   description that merely mentions a second worktree.
 
-## 6. Test Plan (post-merge — operator-driven)
+## Test Plan
 
 1. Confirm the OpenCode node runs the released version that contains this PR
    (`fr --version`, and the materialised `~/.config/opencode/agent/fr-phase-executor*.md`

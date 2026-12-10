@@ -236,7 +236,7 @@ status bar.
 - **Hermes key churn.** The pending PR may rename the key. Mitigation: docs
   only; nothing is installed.
 
-## 7. Test plan
+## Test Plan
 
 Golden-output tests (subprocess, `tests/unit/test_statusline_segment.py`,
 rewritten) over a fixture repo with one fr workspace and one plain linked

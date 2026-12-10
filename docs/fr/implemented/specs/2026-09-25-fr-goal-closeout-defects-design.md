@@ -226,7 +226,7 @@ by the operator's decision.
 - The explainer `docs/explainers/01-fr-goal.md` is updated only if it describes
   the closeout. If it does, it is re-rendered per the explainers-currency rule.
 
-## 5. Test Plan
+## Test Plan
 
 All automated. The deliverable is a CLI and skill change that deploys nothing, so
 there is no post-merge operator step beyond the normal closeout.

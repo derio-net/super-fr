@@ -163,7 +163,7 @@ need no count (decision `d4`).
   being reported unreachable by `fr triage check`. It is the same drift, and
   the same heal.
 
-## Test Plan (post-merge, operator-driven)
+## Test Plan
 
 1. On this repo, run `fr triage collect --repo derio-net/super-fr`, then
    `fr triage batch drive --repo derio-net/super-fr --once` (plan mode).

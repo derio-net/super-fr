@@ -90,7 +90,7 @@ full-path `spec:`) and re-run under this one no longer matches byte-for-byte
 (`plan_ops._folder_matches`), so the #133 "finish the job" path reports a
 collision instead. The operator deletes the stranded folder and re-runs.
 
-## 4. Test plan (CI only)
+## Test Plan
 
 Bug, debugging-first: each test is written red before the fix.
 

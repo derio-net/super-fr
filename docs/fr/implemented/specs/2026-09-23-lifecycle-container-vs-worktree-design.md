@@ -321,7 +321,7 @@ When the branch exists, fr fetches it with an explicit refspec, `git fetch origi
   torn-down branch, and nothing reaps it yet. That is recorded as a known gap
   (a follow-up can age it out via gc), not left silent.
 
-## 5. Test Plan
+## Test Plan
 
 **In this PR:**
 

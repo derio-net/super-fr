@@ -253,7 +253,7 @@ human should reconfirm" with a check that fails on its own.
   workspace for the same repo are now each addressed correctly. Before this
   change, one of them was always wrong.
 
-## 5. Test Plan
+## Test Plan
 
 **In this PR:**
 

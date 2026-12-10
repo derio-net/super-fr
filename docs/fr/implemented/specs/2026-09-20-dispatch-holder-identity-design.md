@@ -356,7 +356,7 @@ instead of resting entirely on skill prose being followed (#503's fifth motivati
   silently — but `--abandoned` and `--redispatch` already cover that case explicitly, and a
   warning on a printed brief trains exactly the habit #499 describes. Rejected by the operator.
 
-## 6. Test Plan
+## Test Plan
 
 **Gating the PR (CI + unit):**
 

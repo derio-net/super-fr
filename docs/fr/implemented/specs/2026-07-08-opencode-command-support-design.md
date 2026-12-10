@@ -128,7 +128,7 @@ dependency added to it.
   free-form summary already documented as such, not a generated surface this
   spec touches.
 
-## Test Plan (post-merge, operator-driven)
+## Test Plan
 
 Mirrors the sibling OpenCode-adaptation spec's approach — this needs a live
 `opencode` binary, which CI can't run:

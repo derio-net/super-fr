@@ -104,7 +104,7 @@ on).
 - Extra per-PR anchor fetches (N open PRs): only for PRs whose `files` already
   matched, so typically single digits.
 
-## 5. Test Plan
+## Test Plan
 
 **In this PR:**
 

@@ -259,7 +259,7 @@ walk is the trailing manual phase.
   ticked on `main` may be listed as archivable and then refused by the gh
   gate, which is the safe direction.
 
-## 5. Test Plan
+## Test Plan
 
 **In this PR:**
 

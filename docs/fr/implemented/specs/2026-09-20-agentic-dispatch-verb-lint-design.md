@@ -410,7 +410,7 @@ drops it fails there rather than silently regressing.
   isolation semantics (that is `fr apply --to <runner>`'s job), and it would
   reopen #420's class of defect from the other side.
 
-## 6. Test Plan
+## Test Plan
 
 Unit, in CI — no live/post-merge verification is owed (this ships a lint and
 prose; nothing deploys):

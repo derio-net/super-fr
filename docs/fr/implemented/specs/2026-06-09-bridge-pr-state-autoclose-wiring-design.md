@@ -125,7 +125,7 @@ mismatches (e.g. `In review + open`) stay ignored.
   end-to-end test (observer → tick → issue closed) proving a merge **without**
   `Closes #N` still closes the Issue.
 
-## Test plan
+## Test Plan
 
 ### Automated (in the PR, TDD)
 

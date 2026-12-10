@@ -244,7 +244,7 @@ this is explicitly deferred.
 - **Token telemetry first.** Rejected as v1 (d3): no universal API; blocks
   visibility on harness work. Staged instead.
 
-## 7. Test Plan
+## Test Plan
 
 Unit (`tests/unit`): workflow model/check/resolve for the nested
 `for_each` (valid nest advances per-phase sub-cursor; flat shape still

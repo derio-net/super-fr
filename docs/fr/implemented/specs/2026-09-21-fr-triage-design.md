@@ -304,7 +304,7 @@ It drives `collect → check → judge the unranked → render --open`, and trea
   an agent to re-read a file. The baseline/re-run pair in §5 is the evidence it changes behaviour,
   and it is recorded honestly if it does not.
 
-## 5. Test Plan
+## Test Plan
 
 **In this PR:**
 

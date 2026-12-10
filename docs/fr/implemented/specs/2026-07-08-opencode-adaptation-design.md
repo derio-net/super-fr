@@ -140,7 +140,7 @@ Minor bump (`scripts/bump-version.py minor`) — this PR adds a new
 user-visible capability (OpenCode as a first-class consumer surface), per the
 agreed convention.
 
-## Test Plan (post-merge, operator-driven)
+## Test Plan
 
 1. `git clone` super-fr fresh, run `opencode` inside it, confirm the `skill`
    tool lists `fr-goal`, `fr-plan`, etc. (in-repo delivery, zero install).
