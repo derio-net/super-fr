@@ -288,3 +288,22 @@ def test_a_kind_is_lowercase_letters_digits_and_hyphens_for_the_workflow_to_acce
 
     branch = change.change_branch(".fr/workflows/My_File.yaml", "x")
     assert re.fullmatch(r"fr-config-change/[a-z0-9-]+", branch), branch
+
+
+def test_settings_check_names_the_setup_command_when_the_rule_is_missing(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A notice, not a failing problem: an unprotected quiet consumer still passes."""
+    from fr.config import protection
+
+    monkeypatch.setattr(
+        protection,
+        "protection_of",
+        lambda space, client=None: protection.NotEnforced(SLUG, "fr-config", "no rule"),
+    )
+    monkeypatch.setattr(protection, "config_target", lambda space: (SLUG, "fr-config"))
+    env = {**os.environ, "FR_REPO_ROOT": str(repo), "FR_SKIP_IDENTITY": "1"}
+    done = CliRunner().invoke(app, ["settings", "check"], env=env)
+    assert done.exit_code == 0, done.output
+    assert f"scripts/setup-config-app.sh {SLUG}" in done.output
+    assert "settings ok" in done.output

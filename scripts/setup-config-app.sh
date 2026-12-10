@@ -10,8 +10,8 @@
 # `fr-config-change.yml` ever reads it. Steps, each a no-op ("ok: ...") when it is right:
 #   1 app       the app's installation: exact permissions (contents write, pull requests
 #               write, metadata read), on all repositories or on this one
-#   2 workflow  a pull request that adds .github/workflows/fr-config-change.yml to the
-#               default branch. REFUSED when the default branch requires an approving
+#   2 workflow  a pull request that adds .github/workflows/fr-config-change.yml (this
+#               checkout's scripts/workflows/fr-config-change.yml) to the default branch. REFUSED when the default branch requires an approving
 #               review, unless --accept-single-approver: the app is a second identity, so
 #               one person with write access could have it open a pull request against any
 #               branch and approve it alone (R23)
@@ -176,12 +176,35 @@ step_app() {
 
 # ---- 2 workflow -------------------------------------------------------------------
 
-requires_review() { # the default branch's rules ask for an approving review
-  local rules
-  read_json "repos/$repo/rules/branches/$DEFAULT_BRANCH" || true
-  rules="${READ_OUT:-[]}"
-  jq -e 'any(.[]?; .type == "pull_request" and ((.parameters.required_approving_review_count // 0) >= 1))' \
-    <<<"$rules" >/dev/null
+# requires_review: the default branch asks for an approving review, by a ruleset or by classic
+# branch protection. It fails CLOSED: a read that is neither an answer nor a 404 counts as
+# "requires a review", so an unreadable rule never lets the app in.
+review_in() { # review_in <json>: 0 when it names a required review, also when jq cannot tell
+  local rc=0
+  jq -e "$2" <<<"$1" >/dev/null 2>&1 || rc=$?
+  [ "$rc" -ne 1 ]
+}
+requires_review() {
+  local rules prot err="$TMPD/err"
+  if ! rules="$(gh api "repos/$repo/rules/branches/$DEFAULT_BRANCH" 2>"$err" </dev/null)"; then
+    if grep -q 'HTTP 404' "$err"; then
+      rules='[]'
+    else
+      echo "warning: could not read the rules of $DEFAULT_BRANCH ($(head -c 200 "$err")); treating it as requiring a review" >&2
+      return 0
+    fi
+  fi
+  if review_in "$rules" 'any(.[]?; .type == "pull_request" and ((.parameters.required_approving_review_count // 0) >= 1))'; then
+    return 0
+  fi
+  if ! prot="$(gh api "repos/$repo/branches/$DEFAULT_BRANCH/protection" 2>"$err" </dev/null)"; then
+    if grep -q 'HTTP 404' "$err"; then
+      return 1 # a 404 on the protection is "none"
+    fi
+    echo "warning: could not read the branch protection of $DEFAULT_BRANCH ($(head -c 200 "$err")); treating it as requiring a review" >&2
+    return 0
+  fi
+  review_in "$prot" '(.required_pull_request_reviews.required_approving_review_count // 0) >= 1'
 }
 
 open_workflow_pr() {

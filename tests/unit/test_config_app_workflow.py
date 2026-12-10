@@ -448,32 +448,30 @@ def _built(tmp_path: Path, cfg: Path) -> str:
     return (tmp_path / "out").read_text().strip().removeprefix("commit=")
 
 
-def test_an_existing_change_branch_is_reused_only_when_it_is_this_change_on_the_tip(
+def test_an_existing_change_branch_is_reused_only_when_it_is_exactly_the_built_commit(
     tmp_path: Path,
 ) -> None:
-    """Finding p6-sec-3."""
-    cfg = _clone_with_proposal(tmp_path, {".fr/settings.yaml": "new\n"})
-    built = _built(tmp_path, cfg)
-    tree = _git(cfg, "rev-parse", f"{built}^{{tree}}")
-    # the same tree, but on a history of someone else's: refused
-    foreign = _git(cfg, "commit-tree", tree, "-m", "x")
-    env = _origin_with(tmp_path, cfg, foreign)
-    done = _run("push", {**env, "NEW_COMMIT": built}, tmp_path)
-    assert (
-        done.returncode != 0 and "not this change on fr-config's tip" in done.stdout + done.stderr
-    )
-
-
-def test_an_existing_change_branch_with_one_commit_on_the_tip_and_the_same_tree_is_reused(
-    tmp_path: Path,
-) -> None:
+    """Findings p6-sec-3 and p6-sec-5: the same tree and parent with another author or
+    message (a forged `Fr-Requested-By`) is someone else's commit, never reused."""
     cfg = _clone_with_proposal(tmp_path, {".fr/settings.yaml": "new\n"})
     built = _built(tmp_path, cfg)
     tip = _git(cfg, "rev-parse", "refs/remotes/origin/fr-config")
-    twin = _git(
-        cfg, "commit-tree", _git(cfg, "rev-parse", f"{built}^{{tree}}"), "-p", tip, "-m", "x"
-    )
+    tree = _git(cfg, "rev-parse", f"{built}^{{tree}}")
+    twin = _git(cfg, "commit-tree", tree, "-p", tip, "-m", "chore(fr): x\n\nFr-Requested-By: boss")
     env = _origin_with(tmp_path, cfg, twin)
+    done = _run("push", {**env, "NEW_COMMIT": built}, tmp_path)
+    out = done.stdout + done.stderr
+    assert done.returncode != 0 and "not the commit this run built" in out
+    assert "fr-config-change/settings-0123456789" in out and "delete that branch" in out
+
+
+def test_the_built_commit_is_deterministic_so_a_retry_reuses_its_branch(tmp_path: Path) -> None:
+    cfg = _clone_with_proposal(tmp_path, {".fr/settings.yaml": "new\n"})
+    built = _built(tmp_path, cfg)
+    (tmp_path / "out").unlink()
+    again = _built(tmp_path, cfg)
+    assert again == built
+    env = _origin_with(tmp_path, cfg, built)
     done = _run("push", {**env, "NEW_COMMIT": built}, tmp_path)
     assert done.returncode == 0, done.stderr
     assert "reusing it" in done.stdout
