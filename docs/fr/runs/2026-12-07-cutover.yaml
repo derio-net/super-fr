@@ -130,7 +130,7 @@ steps:
         evidence:
           visual: none
       phase/8/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-10T09:24:19+00:00'
           agent: ab420ed7cb690a430
@@ -140,6 +140,10 @@ steps:
           tier: standard
           bound: claude-sonnet-5
           session: 2fb937ec-f8f6-4c29-aedc-23c3e619dc51
+          returned: '2026-12-10T10:02:55+00:00'
+          outcome: done
+        evidence:
+          visual: none
       phase/1/review-phase:
         state: done
         attempts:
