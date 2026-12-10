@@ -1,0 +1,19 @@
+fr_schema: 1
+branch: fix/placement-notice-order
+base: f193ed3a52d64ff07bb4820b758989e661252cb7
+heads:
+- 207744f02ed854267dc32602957448d20ae18571
+formerly:
+  features:
+  - fix__placement-notice-order
+  - moved__debug-2026-12-10-placement-notice-order
+  runs:
+    placement-notice-order: 2026-12-10-fix-placement-notice-order
+  debug:
+    placement-notice-order: 2026-12-10-placement-notice-order
+  merge_records:
+  - base: f193ed3a52d64ff07bb4820b758989e661252cb7
+    heads:
+    - 207744f02ed854267dc32602957448d20ae18571
+    branch: moved/debug-2026-12-10-placement-notice-order
+    merged: 207744f02ed854267dc32602957448d20ae18571
