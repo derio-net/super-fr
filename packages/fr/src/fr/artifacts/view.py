@@ -36,6 +36,24 @@ class ViewUnreachable(SettingsError):  # noqa: N818 - reads as the state it name
     exist". The message names the placement, the ref and the fetch that fixes it."""
 
 
+class ViewFileError(ViewUnreachable):
+    """One file of one feature root could not be read as this fr's shape (a migration or a
+    parser refused it). A gating read fails with it, naming the feature and the file, so a
+    file planted on `fr` never reads as "that feature has none"."""
+
+
+@dataclass(frozen=True)
+class FileProblem:
+    """A file `every(..., problems=...)` skipped: its feature, its key, and why."""
+
+    feature: str
+    key: str
+    why: str
+
+    def line(self) -> str:
+        return f"skipped {self.key} of feature {self.feature or '(the default branch)'}: {self.why}"
+
+
 @dataclass(frozen=True)
 class NewerRoot:
     """A file of a root whose stamp is newer than this fr's: the feature id, the file's key
@@ -84,9 +102,9 @@ def _as_current(view_kind: str, key: str, text: str) -> str:
     if known is None:
         return text
     kind, suffix = known
-    version = _stamp_of(kind, text, suffix)
+    version = runner.text_version(kind, text, suffix=suffix)  # an unreadable carrier raises
     current = runner.MIGRATIONS.kind(kind).current_version
-    if version is None or version == PRE_FRAMEWORK_VERSION or version > current:
+    if version == PRE_FRAMEWORK_VERSION or version > current:
         return text
     return runner.migrate_text(kind, text, suffix=suffix)
 
@@ -422,16 +440,38 @@ class ArtifactView:
         found = {owners[rel]: text.strip().splitlines() for rel, text in texts.items()}
         return [FeatureRef(i, found[i][0] if found.get(i) else None) for i in ids]
 
-    def every(self, kind: str, *, commit: str | None = None) -> dict[str, dict[str, str]]:
+    def every(
+        self,
+        kind: str,
+        *,
+        commit: str | None = None,
+        problems: list[FileProblem] | None = None,
+    ) -> dict[str, dict[str, str]]:
         """The files of *kind* per feature id (keyed as `files` keys them); a feature with
         none is left out. Each file comes back migrated in memory to this fr's shape
         (spec 2026-12-09-quiet-cutover R27): a merged feature's root is frozen, so what is
         returned is never what the ref holds. A stamp newer than this fr's is returned as it
-        is and listed by `newer`."""
-        return {
-            fid: {key: _as_current(kind, key, text) for key, text in files.items()}
-            for fid, files in self._every_raw(kind, commit=commit).items()
-        }
+        is and listed by `newer`. A file that cannot be migrated or parsed fails the read
+        with `ViewFileError` naming the feature and the file (a gating reader keeps
+        failing); an informational reader passes *problems* and gets the other files, the
+        bad one skipped and listed there, never dropped unreported."""
+        out: dict[str, dict[str, str]] = {}
+        for fid, files in self._every_raw(kind, commit=commit).items():
+            good: dict[str, str] = {}
+            for key, text in files.items():
+                try:
+                    good[key] = _as_current(kind, key, text)
+                except Exception as e:  # a migration or a parser of any kind refused this file
+                    why = " ".join(f"{type(e).__name__}: {e}".split())[:300]
+                    if problems is None:
+                        raise ViewFileError(
+                            f"cannot read {key} of feature {fid or '(the default branch)'} "
+                            f"as this fr's {kind} shape: {why}"
+                        ) from e
+                    problems.append(FileProblem(fid, key, why))
+            if good:
+                out[fid] = good
+        return out
 
     def newer(self, kind: str, *, commit: str | None = None) -> list[NewerRoot]:
         """The files of *kind* whose stamp is newer than this fr's, so a reader that must

@@ -28,7 +28,7 @@ from fr.acceptance.model import (
 )
 from fr.archive import MergeEvidence, merge_evidence
 from fr.artifacts.paths import KIND_DIRS, artifact_root, below, outside_repo
-from fr.artifacts.view import ViewUnreachable, view_for
+from fr.artifacts.view import FileProblem, ViewUnreachable, view_for
 from fr.closeout import plan_sweep
 from fr.config.space import config_space, rel
 from fr.debt.model import (
@@ -173,7 +173,10 @@ def spec_heading_problems(repo_root: Path) -> list[str]:
 
     out: list[str] = []
     if outside_repo(repo_root) is not None:
-        for fid, texts in sorted(view_for(repo_root).every("spec").items()):
+        skipped: list[FileProblem] = []
+        specs_read = view_for(repo_root).every("spec", problems=skipped)
+        out.extend(p.line() for p in skipped)  # one line each, never dropped unreported
+        for fid, texts in sorted(specs_read.items()):
             for name, text in texts.items():
                 if not name.endswith(".md") or "/" in name:
                     continue
@@ -234,7 +237,10 @@ def read_journals(repo_root: Path) -> JournalsRead:
     if outside_repo(repo_root) is not None:
         view = view_for(repo_root)
         for kind in ("journal", "journal-archived"):
-            for fid, texts in view.every(kind).items():
+            skipped: list[FileProblem] = []
+            read = view.every(kind, problems=skipped)
+            unreadable.extend(f"features/{p.feature}/{p.key} ({p.why})" for p in skipped)
+            for fid, texts in read.items():
                 for name, text in texts.items():
                     if not name.endswith(".md"):
                         continue

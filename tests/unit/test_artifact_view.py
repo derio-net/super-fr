@@ -101,12 +101,12 @@ def test_every_gives_the_files_of_a_kind_per_feature_id(quiet: Product) -> None:
     quiet.feature("a")
     quiet.feature("b")
     quiet.feature("c")
-    _push(quiet, "a", {f"{KIND_DIRS['run']}/r-a.yaml": "a\n"})
-    _push(quiet, "b", {f"{KIND_DIRS['run']}/r-b.yaml": "b\n"})
+    _push(quiet, "a", {f"{KIND_DIRS['run']}/r-a.yaml": RUN_TEXT})
+    _push(quiet, "b", {f"{KIND_DIRS['run']}/r-b.yaml": RUN_TEXT})
 
     got = view_mod.view_for(quiet.root).every("run")
 
-    assert got == {"feat__a": {"r-a.yaml": "a\n"}, "feat__b": {"r-b.yaml": "b\n"}}
+    assert got == {"feat__a": {"r-a.yaml": RUN_TEXT}, "feat__b": {"r-b.yaml": RUN_TEXT}}
 
 
 def test_a_snapshot_is_laid_out_as_under_repo_so_the_run_exit_reads_it(
@@ -142,7 +142,7 @@ def test_under_repo_every_read_is_the_default_ref_with_no_prefix(
     monkeypatch.chdir(root)
     run = root / KIND_DIRS["run"] / "r.yaml"
     run.parent.mkdir(parents=True)
-    run.write_text("pushed\n")
+    run.write_text(RUN_TEXT)
     git(root, "add", "-A")
     git(root, "commit", "-qm", "run")
     git(root, "push", "-q", "origin", "main")
@@ -151,10 +151,10 @@ def test_under_repo_every_read_is_the_default_ref_with_no_prefix(
     view = view_mod.view_for(root)
 
     assert (view.placement, view.ref, view.prefix) == ("repo", "refs/remotes/origin/main", "")
-    assert view.show("run", "r.yaml", branch="feat/anything") == "pushed\n"
-    assert view.files("run", branch="feat/anything") == {"r.yaml": "pushed\n"}
+    assert view.show("run", "r.yaml", branch="feat/anything") == RUN_TEXT
+    assert view.files("run", branch="feat/anything") == {"r.yaml": RUN_TEXT}
     assert view.features() == [view_mod.FeatureRef("", "main")]
-    assert view.every("run") == {"": {"r.yaml": "pushed\n"}}
+    assert view.every("run") == {"": {"r.yaml": RUN_TEXT}}
 
 
 def test_under_stealth_the_view_reads_the_tracking_ref(stealthy: Product) -> None:
@@ -179,15 +179,15 @@ def test_under_stealth_the_view_reads_the_tracking_ref(stealthy: Product) -> Non
 def test_commit_reads_that_commit_not_the_refs_tip(quiet: Product) -> None:
     quiet.feature("a")
     rel = f"{KIND_DIRS['run']}/r-a.yaml"
-    _push(quiet, "a", {rel: "first\n"})
+    _push(quiet, "a", {rel: RUN_TEXT + "# first\n"})
     first = git(quiet.root, "rev-parse", "refs/remotes/origin/fr").strip()
-    _push(quiet, "a", {rel: "second\n"})
+    _push(quiet, "a", {rel: RUN_TEXT + "# second\n"})
     view = view_mod.view_for(quiet.root)
 
-    assert view.show("run", "r-a.yaml", branch="feat/a") == "second\n"
-    assert view.show("run", "r-a.yaml", branch="feat/a", commit=first) == "first\n"
-    assert view.files("run", branch="feat/a", commit=first) == {"r-a.yaml": "first\n"}
-    assert view.every("run", commit=first) == {"feat__a": {"r-a.yaml": "first\n"}}
+    assert view.show("run", "r-a.yaml", branch="feat/a") == RUN_TEXT + "# second\n"
+    assert view.show("run", "r-a.yaml", branch="feat/a", commit=first) == RUN_TEXT + "# first\n"
+    assert view.files("run", branch="feat/a", commit=first) == {"r-a.yaml": RUN_TEXT + "# first\n"}
+    assert view.every("run", commit=first) == {"feat__a": {"r-a.yaml": RUN_TEXT + "# first\n"}}
 
 
 # --- a reader that cannot reach its artifacts refuses (R3) -----------------------------
@@ -409,3 +409,68 @@ def test_a_root_with_a_newer_stamp_is_listed_while_the_others_are_returned(
     assert set(got) == {"feat__a", "feat__b"}
     assert got["feat__b"]["r-new.yaml"] == NEW_RUN  # returned as it is
     assert [(n.feature, n.stamp) for n in newer] == [("feat__b", 9999)]
+
+
+# --- p7-sec-1: one feature's bad file never aborts the read for every feature --------------
+
+BAD_RUN = f"schema_version: {ARTIFACT_KINDS['run'].current_version - 1}\nrun: [unterminated\n"
+
+
+def _two_features_one_bad(quiet: Product) -> view_mod.ArtifactView:
+    quiet.feature("a")
+    quiet.feature("b")
+    _push(quiet, "a", {f"{KIND_DIRS['run']}/r-a.yaml": RUN_TEXT})
+    _push(quiet, "b", {f"{KIND_DIRS['run']}/r-bad.yaml": BAD_RUN})
+    return view_mod.view_for(quiet.root)
+
+
+def test_a_bad_file_fails_a_gating_read_naming_the_feature_and_the_file(quiet: Product) -> None:
+    view = _two_features_one_bad(quiet)
+
+    with pytest.raises(view_mod.ViewFileError) as err:
+        view.every("run")
+
+    assert "feat__b" in str(err.value) and "r-bad.yaml" in str(err.value)
+
+
+def test_an_informational_read_skips_the_bad_file_and_reports_it(quiet: Product) -> None:
+    view = _two_features_one_bad(quiet)
+    problems: list[view_mod.FileProblem] = []
+
+    got = view.every("run", problems=problems)
+
+    assert got == {"feat__a": {"r-a.yaml": RUN_TEXT}}  # the good feature is still read
+    assert [(p.feature, p.key) for p in problems] == [("feat__b", "r-bad.yaml")]
+    assert "feat__b" in problems[0].line() and "r-bad.yaml" in problems[0].line()
+
+
+LENS_JOURNAL = (
+    "<!-- fr:journal-schema=3 -->\n# Journal: p\n\n"
+    "<!-- fr:journal kind=lens scope=plan id=lens-security-1 created=2026-01-01T00:00:00 "
+    "lens=security step=implement-phase -->\n### lens-security-1 · lens · why\n"
+)
+
+
+def test_debt_names_a_bad_journal_of_one_feature_and_still_reads_the_others(
+    quiet: Product,
+) -> None:
+    """An informational reader (`fr debt`) skips the file and says so (p7-sec-1)."""
+    from fr.debt import engine
+
+    quiet.feature("a")
+    quiet.feature("b")
+    good = (
+        "<!-- fr:journal-schema=5 -->\n# Journal: p\n\n"
+        "<!-- fr:journal kind=discovery scope=plan id=d1 created=2026-01-01T00:00:00 -->\n"
+        "### d1 · discovery · t\n\nbody\n"
+    )
+    _push(quiet, "a", {f"{KIND_DIRS['journal-plans']}/p.md": good})
+    _push(quiet, "b", {f"{KIND_DIRS['journal-plans']}/q.md": LENS_JOURNAL})
+
+    read = engine.read_journals(quiet.root)
+
+    assert any("feat__b" in line and "q.md" in line for line in read.unreadable), (
+        read.unreadable,
+        list(read.entries),
+    )
+    assert any("p.md" in str(path) for path in read.entries)

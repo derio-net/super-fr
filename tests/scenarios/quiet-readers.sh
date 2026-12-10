@@ -141,6 +141,34 @@ refuse_grep 'cannot tell whether the artifacts' "$ci_out" "the migration gate do
 [ ! -e "$cihome/.cache/fr/worktrees" ] || fail "CI made a worktree under its HOME"
 [ "$(git -C "$ci" worktree list | wc -l | tr -d ' ')" = 1 ] || fail "CI left a linked worktree"
 
+# R25: the repo's configuration is only on `origin/fr-config`; the detached checkout holds
+# none of it. CI's readers (`fr docs check`, `scripts/ci_lane.py`) answer from that branch,
+# as data, and never from the checkout's own `.fr/`.
+cfg="$(mktemp -d)/cfg"
+git clone -q "$origin" "$cfg" || fail "clone for the configuration"
+git -C "$cfg" checkout -q fr-config || fail "settings init --quiet made no fr-config branch"
+mkdir -p "$cfg/.fr"
+grep -q 'placement: quiet' "$cfg/.fr/settings.yaml" || fail "fr-config does not say quiet"
+printf 'request_label: ci:run\n' > "$cfg/.fr/ci.yaml"
+printf 'pages:\n  - docs/*.md\n' > "$cfg/.fr/docs.yaml"
+git -C "$cfg" add -A && git -C "$cfg" -c user.name=t -c user.email=t@example.com commit -qm "config" \
+  && git -C "$cfg" push -q origin fr-config || fail "push fr-config"
+git -C "$ci" fetch -q origin "+refs/heads/fr-config:refs/remotes/origin/fr-config" || fail "fetch fr-config"
+[ ! -e "$ci/.fr/ci.yaml" ] || fail "the checkout holds its own configuration"
+label="$(cd "$ci" && python3 -I -c "import sys; sys.path.insert(0, '$src/scripts'); import ci_lane; from pathlib import Path; print(ci_lane.request_label(Path('.')))" 2>&1)"
+[ "$label" = "ci:run" ] || fail "ci_lane read the request label as: $label"
+# a checkout's own copy never overrides the branch's
+mkdir -p "$ci/.fr" && printf 'request_label: wrong\n' > "$ci/.fr/ci.yaml"
+label="$(cd "$ci" && python3 -I -c "import sys; sys.path.insert(0, '$src/scripts'); import ci_lane; from pathlib import Path; print(ci_lane.request_label(Path('.')))" 2>&1)"
+[ "$label" = "ci:run" ] || fail "the checkout's own ci.yaml decided the label: $label"
+rm -rf "$ci/.fr"
+ci_out="$(cd "$ci" && env -u FR_SKIP_MIGRATION HOME="$cihome" CI=true fr docs check 2>&1)"; ci_rc=$?
+[ "$ci_rc" -le 1 ] || fail "fr docs check on a detached checkout exited $ci_rc: $ci_out"
+refuse_grep 'no such file\|not found' "$ci_out" "fr docs check reads .fr/docs.yaml from fr-config"
+ci_out="$(cd "$ci" && env -u FR_SKIP_MIGRATION HOME="$cihome" CI=true fr acceptance check 2>&1)"; ci_rc=$?
+refuse_grep 'detached HEAD' "$ci_out" "acceptance check answers with the configuration only on fr-config"
+[ ! -e "$cihome/.cache/fr/worktrees" ] || fail "CI made a worktree reading the configuration"
+
 # the fr branch not fetched: unknown, never no row owed
 git update-ref -d refs/remotes/origin/fr || fail "drop the remote-tracking ref"
 run_fr out release status --from-json "$HOME/facts.json" --json
