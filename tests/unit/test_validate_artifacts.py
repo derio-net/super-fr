@@ -922,7 +922,6 @@ def test_cli_rejects_an_unknown_kind(tmp_path: Path) -> None:
 # --- this repo's own artifacts -------------------------------------------
 
 
-@pytest.mark.reads_records(timeout=300)
 def test_this_repos_own_artifacts_are_structurally_valid() -> None:
     """What `.github/workflows/ci.yml` runs, run here too: the gate fails in
     the test suite (fast, local) before it fails in CI."""

@@ -1750,11 +1750,13 @@ def test_a_quiet_repo_ignores_a_docs_yaml_the_checkout_itself_holds(tmp_path: Pa
 
 def test_an_unfetched_fr_config_fails_naming_the_fetch(tmp_path: Path) -> None:
     clone = _quiet_clone(tmp_path, config=None)
-    with pytest.raises(bs.ConfigRefMissing, match="git fetch origin fr-config"):
+    with pytest.raises(bs.ConfigRefMissingError, match="git fetch origin fr-config"):
         bs.docs_patterns(clone)
 
 
-def test_the_unfetched_ref_exits_2_not_1(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_the_unfetched_ref_exits_2_not_1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     _, craft = _mini_repo(tmp_path)
     clone = _quiet_clone(tmp_path, config=None)
     # main() builds REPO; point it at the clone through the module's one root

@@ -450,7 +450,6 @@ COPIED = (
     "tests/unit/__init__.py",
     "tests/conftest.py",
     "tests/fr_scope.py",
-    "tests/records_audit.py",
 )
 
 

@@ -132,7 +132,6 @@ def test_an_empty_v1_record_is_stamped_like_parse_record_reads_it(tmp_path: Path
     assert artifact_kind("record").read_version(path) == artifact_kind("record").current_version
 
 
-@pytest.mark.reads_records
 def test_this_repos_own_live_records_are_current(repo_root: Path) -> None:
     """Dogfooding, per the rule: the moment `current_version` moved, this
     repo's own live records went stale — including this phase's own step

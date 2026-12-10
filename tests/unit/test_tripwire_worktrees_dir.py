@@ -49,7 +49,6 @@ def test_tracked_under_clean() -> None:
 
 # Every tracked path, the records trees' too, through `git ls-files` (a subprocess the records
 # audit cannot see, R20): marked by hand.
-@pytest.mark.reads_records
 @pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 def test_worktree_dirs_never_tracked() -> None:
     out = subprocess.run(

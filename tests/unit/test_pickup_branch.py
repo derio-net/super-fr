@@ -124,7 +124,6 @@ def test_pickup_branch_refuses_combination_with_run(tmp_path: Path) -> None:
     assert result.exit_code == 2
 
 
-@pytest.mark.reads_records
 def test_pickup_phase_mode_still_works_with_no_branch_flag(tmp_path: Path) -> None:
     result = _invoke(tmp_path, ["pickup", str(FIXTURE), "--phase", "1"])
 

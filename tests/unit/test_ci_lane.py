@@ -309,7 +309,6 @@ JOBS = (
     "change-fragment",
     "docs-check",
     "site-build",
-    "artifact-tests",
 )
 SHARDS = ("plan", "collect", "test", "split-check", "coverage")
 
@@ -557,3 +556,20 @@ def test_a_configuration_branch_naming_repo_leaves_the_checkout_file_in_force(
     (clone / ".fr").mkdir()
     (clone / ".fr" / "ci.yaml").write_text('request_label: "here"\n')
     assert ci_lane.request_label(clone) == "here"
+
+
+# ── R26: five lanes ──────────────────────────────────────────────────────────
+
+
+def test_there_are_five_lanes_and_no_bookkeeping_one() -> None:
+    assert ci_lane.LANES == ("full", "light", "landed", "deferred", "reused")
+    assert "bookkeeping" not in ci_lane.LANE_RULES
+    assert not hasattr(ci_lane, "BOOKKEEPING")
+    assert not hasattr(ci_lane, "bookkeeping_lane")
+    assert not hasattr(ci_lane, "bookkeeping_run")
+    assert not hasattr(ci_lane, "BOOKKEEPING_REQUIRED")
+
+
+def test_the_verdict_refuses_a_bookkeeping_lane_as_unknown() -> None:
+    ok, reason = ci_lane.verdict("bookkeeping", {"classify": {"result": "success", "outputs": {}}})
+    assert ok is False and "bookkeeping" in reason

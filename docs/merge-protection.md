@@ -425,65 +425,12 @@ forge that is not GitHub, fr writes nothing. It prints the label to add and the
 `gh run rerun` command instead. A draft that nobody requests CI for stays deferred
 until you mark it ready or run this command.
 
-**The bookkeeping lane.** After `deliver`, a push often changes only fr's own
-artifacts. `classify` then looks for an earlier green `full` or `light` run of the
-same pull request whose tested code tree is equal. If it finds one, the run takes the
-`bookkeeping` lane. It runs `validate-artifacts`, `docs-check`, `site-build` and
-`artifact-tests`. It skips the jobs that read only the code tree, because the trusted
-run tested that same tree. The `ci-ok` log names the run that it trusts. A
-`bookkeeping` run is never trusted itself.
-
-**The tests that `artifact-tests` runs.** A bookkeeping push changes only files under
-`docs/fr/` and `docs/acceptance/`. So `artifact-tests` runs only the tests that
-read those files in this checkout: the tests marked `reads_records`. A runtime audit
-keeps the marker true.
-
-`tests/records_audit.py` adds one audit hook to each test process.
-The hook sees each `open`, `os.listdir` and `os.scandir` call under those two folders.
-When a test makes such a call and does not have the marker, the test fails, and the error
-names the path. A read while a module is collected fails every test of that module. The
-audit runs in every session, so the shards of the full lane find a new reader that has no
-marker.
-
-The hook checks a path only when its text contains `superpowers` or `acceptance`. Other
-paths cost almost nothing. A read from a thread that a test starts is charged to that test.
-
-The audit does not see these reads. Mark such a test by hand:
-
-- A read by a subprocess, for example an fr process that reads records through `git`.
-- A check that only stats a path, for example `Path.exists`, `is_file` or `is_dir`. Python
-  does not audit `os.stat`.
-- A read through a path whose text does not contain `superpowers` or `acceptance`. Examples
-  are a symlink with a different name, or a relative path opened from inside a records
-  folder.
-- A read that a module or session fixture or a process cache makes once. The audit charges
-  it to the first test that caused it.
-
-A thread that an earlier test left running can read a record. The audit then charges that
-read to the test that runs at that time.
-
-**The time limits of `artifact-tests`.** The job has 10 minutes. Each test has 120
-seconds (`--timeout=120`), so a test that hangs fails with its name. A slow reader asks
-for more in its marker, `reads_records(timeout=300)`. Only this job uses a per-test
-limit.
-
-A unit test, `tests/unit/test_records_budget.py`, adds the recorded durations of
-the marked tests from `.test_durations`. The test fails when the sum is more than half of
-the job's limit on four workers. On 2026-12-01 the sum was about 136 worker-seconds for 53
-tests. The limit is 1,200. The test prints the sum (run it with `-s` and without `-n`). The
-sum does not include the time that the job uses to collect the tests.
-
-The same file checks the timeout of each marked test. A busy runner can make a test four
-times slower than its recorded duration. When four times the recorded duration is more than
-120 seconds, the marker must ask for a timeout. That timeout must be at least four times the
-recorded duration, and less than the job's 600 seconds.
-
 **The reused lane.** When you mark a green draft ready, nothing that a job checks has
 changed. `classify` then chooses the `reused` lane. It chooses this lane only when all of
 these are true:
 
-- An earlier `full` or `light` run of this pull request is trusted, as for the
-  bookkeeping lane.
+- An earlier `full` or `light` run of this pull request, whose `ci-ok` passed and
+  recorded the same code tree, is trusted.
 - That run tested the same pull request head sha as this run.
 - That run recorded the same full merge tree as this run. The full tree includes the
   records, so a base that moved gives no `reused` lane.
@@ -491,13 +438,13 @@ these are true:
   red run is never hidden by an older green run. An unfinished run does not count.
 - A cancelled or skipped run does not count when it is the first try of that run. A
   cancelled or skipped re-run stops the `reused` lane, because its earlier try can be red.
-- A green `bookkeeping` or `reused` run on the same inputs does not count. It relied on an
-  older trusted run, and `classify` looks at that run.
+- A green `reused` run on the same inputs does not count. It relied on an older trusted
+  run, and `classify` looks at that run.
 - This run is the first try (`GITHUB_RUN_ATTEMPT` is 1). "Re-run all jobs" keeps the run's
   id, so `classify` cannot see that the earlier try was red. A re-run never takes the
   `reused` lane.
 
-If a read fails, `classify` chooses neither `reused` nor `bookkeeping`. This includes a
+If a read fails, `classify` does not choose `reused`. This includes a
 failed `git` read and a `ci-ok` record that it cannot read. The log names the cause. It tries
 `reused` first. In the `reused` lane, every job except `classify` and `ci-ok` is skipped.
 `ci-ok` names the run that it reuses. A `reused` run is never trusted itself. Each

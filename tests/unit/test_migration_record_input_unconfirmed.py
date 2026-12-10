@@ -100,7 +100,6 @@ def test_an_empty_v2_record_is_stamped(tmp_path: Path) -> None:
     assert kind.read_version(path) == kind.current_version
 
 
-@pytest.mark.reads_records
 def test_this_repos_own_live_records_are_current(repo_root: Path) -> None:
     from fr.artifacts import iter_artifact_paths
 

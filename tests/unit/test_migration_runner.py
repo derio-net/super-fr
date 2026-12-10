@@ -516,7 +516,6 @@ def test_the_run_kind_is_reachable_from_version_one() -> None:
     assert chain[-1].to_version == ARTIFACT_KINDS["run"].current_version
 
 
-@pytest.mark.reads_records
 def test_this_repos_own_artifacts_plan_only_safe_actions() -> None:
     """The runner against super-fr itself: nothing archived, nothing closed-world.
     The only live actions it may plan are plan repairs and the spec 1 -> 2 rewrite.

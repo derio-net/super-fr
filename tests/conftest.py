@@ -12,7 +12,6 @@ from typing import Any
 
 import pytest
 
-from tests import records_audit
 from tests.unit.fixture_templates import (
     FixtureTemplates,
     build_paths,
@@ -23,8 +22,6 @@ from tests.unit.fixture_templates import (
 from tests.unit.fixture_templates import install as install_templates
 
 REPO_ROOT = Path(__file__).parent.parent
-records_audit.install(REPO_ROOT)
-"""Every session audits reads of this checkout's records (spec run-state-ci-cost R20)."""
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 OPERATOR_HOME = Path(os.environ.get("HOME") or Path.home())
 """The home the suite started with: the operator's own, which no test may write
@@ -952,7 +949,6 @@ def reap_gone_roots(parent: Path) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    records_audit.register(config)
     # pytest deletes, at exit, every old numbered dir of its temp root that no live
     # session locks. The default root is shared by every session on the host, so each
     # exit could spend minutes deleting other sessions' gigabytes (gh#1940): a session

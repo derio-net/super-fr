@@ -854,7 +854,6 @@ def test_the_locators_did_not_move_when_the_resolver_took_them_over() -> None:
     assert ARTIFACT_KINDS["profiles"].locators[0] == ".devcontainer/fr-profiles.yaml"
 
 
-@pytest.mark.reads_records
 @pytest.mark.parametrize("name", ["plan", "journal", "run", "spec", "usage", "acceptance-fragment"])
 def test_iter_paths_of_yields_the_same_files_on_this_repo(name: str) -> None:
     kind = ARTIFACT_KINDS[name]

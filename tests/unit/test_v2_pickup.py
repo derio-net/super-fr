@@ -10,7 +10,6 @@ from tests.fixture_loader import unit_fixture
 FIXTURE = unit_fixture("v2_plan_minimal")
 
 
-@pytest.mark.reads_records
 def test_pickup_emits_phase_title_and_pr_template():
     from fr.cli import app
 
@@ -63,7 +62,6 @@ def test_pickup_still_enforces_fr_version(monkeypatch, tmp_path):
     assert "requires fr_version" in output
 
 
-@pytest.mark.reads_records
 def test_pickup_includes_dependency_reminder():
     from fr.cli import app
 

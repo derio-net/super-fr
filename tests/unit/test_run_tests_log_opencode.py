@@ -457,7 +457,6 @@ def test_validate_flags_a_file_in_a_records_dir_that_is_not_a_record(tmp_path: P
     assert validate_repo(tmp_path, kind_name="record").issues == report.issues
 
 
-@pytest.mark.reads_records
 def test_this_repos_records_dirs_hold_only_records() -> None:
     """The two logs #638 found on `main` are gone, and stay gone."""
     root = Path(__file__).resolve().parents[2]

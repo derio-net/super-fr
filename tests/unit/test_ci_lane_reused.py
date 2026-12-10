@@ -1,6 +1,7 @@
-"""`scripts/ci_lane.py`'s bookkeeping lane: a pull request run whose tested code tree equals
-one an earlier full or light run of the same PR recorded runs only what an artifact change
-can break (spec 2026-11-29-run-state-ci-cost R11-R14).
+"""`scripts/ci_lane.py`'s code tree, ci-lane notice and `reused` lane: a pull request run
+whose head sha and merge tree equal those an earlier full or light run of the same PR
+recorded runs nothing (spec 2026-11-29-run-state-ci-cost R11, R12, R23; the bookkeeping lane
+of R11-R14 is gone, spec 2026-12-09-quiet-cutover R26).
 
 The forge payloads are captures (`tests/fixtures/ci_lane/README.md`); the fixture repos live
 under `tmp_path`, and nothing here reads this checkout's git state.
@@ -206,14 +207,14 @@ def test_code_tree_has_no_tree_for_a_path_fr_reads_differently(repo: Path, path:
 # ── parse_notice (R12) ────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("lane", ["full", "light", "landed", "bookkeeping", "deferred"])
+@pytest.mark.parametrize("lane", ["full", "light", "landed", "deferred"])
 def test_parse_notice_reads_a_lane_and_a_tree(lane: str) -> None:
     assert ci_lane.parse_notice(f"{lane} {TREE}") == (lane, TREE, None)
 
 
 # R12 (amendment 2026-11-30): a third token, the merge commit's full tree, for R23.
 @pytest.mark.parametrize("merge_tree", [MERGE_TREE, "c" * 64], ids=["sha1", "sha256"])
-@pytest.mark.parametrize("lane", ["full", "light", "bookkeeping", "reused"])
+@pytest.mark.parametrize("lane", ["full", "light", "reused"])
 def test_parse_notice_reads_the_merge_tree(lane: str, merge_tree: str) -> None:
     assert ci_lane.parse_notice(f"{lane} {TREE} {merge_tree}") == (lane, TREE, merge_tree)
 
@@ -244,7 +245,7 @@ def test_parse_notice_refuses_anything_else(text: object) -> None:
     assert ci_lane.parse_notice(text) is None
 
 
-# ── bookkeeping_run (R11) ─────────────────────────────────────────────────
+# ── the captured runs and notices ─────────────────────────────────────────
 
 
 def _runs(**edits: dict[str, Any]) -> dict[str, Any]:
@@ -259,165 +260,12 @@ def _notices(**by_run: tuple[str | None, str | None]) -> dict[int, tuple[str | N
     return {int(key[1:]): value for key, value in by_run.items()}
 
 
-def _find(
-    runs: object,
-    notices: dict[int, Any],
-    *,
-    this_run: int = THIS_RUN,
-    head_tree_of: Any = lambda sha: HEAD_TREE,
-) -> int | None:
-    return ci_lane.bookkeeping_run(
-        runs, notices, PR, TREE, BASE_REPO, this_run, HEAD_TREE, head_tree_of
-    )
-
-
-def test_trusts_the_newest_full_or_light_run_with_an_equal_tree() -> None:
-    notices = _notices(
-        **{
-            f"r{NEWEST_CI}": (f"full {TREE}", "success"),
-            f"r{OLDER_CI}": (f"light {TREE}", "success"),
-        }
-    )
-    assert _find(_runs(), notices) == NEWEST_CI
-
-
-def test_trusts_a_light_run() -> None:
-    notices = _notices(
-        **{
-            f"r{NEWEST_CI}": (f"full {OTHER_TREE}", "success"),
-            f"r{OLDER_CI}": (f"light {TREE}", "success"),
-        }
-    )
-    assert _find(_runs(), notices) == OLDER_CI
-
-
-@pytest.mark.parametrize("lane", ["bookkeeping", "landed", "deferred"])
-def test_never_trusts_another_lane(lane: str) -> None:
-    notices = _notices(**{f"r{NEWEST_CI}": (f"{lane} {TREE}", "success")})
-    assert _find(_runs(), notices) is None
-
-
-@pytest.mark.parametrize(
-    ("edit", "why"),
-    [
-        ({"pull_requests": [{"number": 1807}]}, "another PR's run"),
-        ({"pull_requests": []}, "a run with no PR"),
-        ({"pull_requests": None}, "a run with no PR list"),
-        ({"head_repository": {"full_name": "someone/super-fr"}}, "a fork's run"),
-        ({"head_repository": None}, "a deleted fork's run"),
-        ({"path": ".github/workflows/acceptance-report.yml"}, "another workflow"),
-        ({"conclusion": "failure"}, "a failed run"),
-        ({"conclusion": "cancelled"}, "a cancelled run"),
-        ({"id": "46318842489"}, "an id that is no integer"),
-    ],
-)
-def test_never_trusts_a_run_that_does_not_qualify(edit: dict[str, Any], why: str) -> None:
-    notices = _notices(**{f"r{NEWEST_CI}": (f"full {TREE}", "success")})
-    assert _find(_runs(**{f"r{NEWEST_CI}": edit}), notices) is None, why
-
-
-def test_never_trusts_this_run() -> None:
-    notices = _notices(**{f"r{NEWEST_CI}": (f"full {TREE}", "success")})
-    assert _find(_runs(), notices, this_run=NEWEST_CI) is None
-
-
-@pytest.mark.parametrize(
-    ("notice", "why"),
-    [
-        ((None, "success"), "an unreadable annotation"),
-        ((f"full {TREE}", "failure"), "a failed ci-ok"),
-        ((f"full {TREE}", None), "an unreadable ci-ok"),
-        ((f"full {OTHER_TREE}", "success"), "an unequal tree"),
-        (("full", "success"), "a malformed annotation"),
-    ],
-)
-def test_never_trusts_an_unreadable_or_unequal_record(notice: tuple, why: str) -> None:
-    assert _find(_runs(), _notices(**{f"r{NEWEST_CI}": notice})) is None, why
-
-
 # Review p2-r1: the notice is the candidate's own code speaking. Its tree is believed only
 # when the candidate's PR head (a sha GitHub reports) has this run's head code tree, so the
 # candidate ran this same ci.yml and ci_lane.py.
-@pytest.mark.parametrize(
-    ("head_trees", "why"),
-    [
-        ({}, "a candidate head that cannot be read"),
-        ({"other": OTHER_TREE}, "a candidate head with another code tree"),
-    ],
-)
-def test_never_trusts_a_notice_whose_run_had_another_head_code_tree(
-    head_trees: dict[str, str], why: str
-) -> None:
-    notices = _notices(**{f"r{NEWEST_CI}": (f"full {TREE}", "success")})
-    runs = _runs(**{f"r{OLDER_CI}": {"conclusion": "failure"}})
-    asked: list[str] = []
-
-    def head_tree_of(sha: str) -> str | None:
-        asked.append(sha)
-        return head_trees.get("other")
-
-    assert _find(runs, notices, head_tree_of=head_tree_of) is None, why
-    assert asked == ["46e547b8928c78cc49336415de07dc31123cf87e"]
 
 
-def test_a_notice_from_a_doctored_interim_commit_is_not_trusted() -> None:
-    """The newest run's notice names this run's tree, but its head held other code (say a
-    ci_lane.py that prints any tree): the older honest run with an equal head tree wins."""
-    notices = _notices(
-        **{
-            f"r{NEWEST_CI}": (f"full {TREE}", "success"),
-            f"r{OLDER_CI}": (f"full {TREE}", "success"),
-        }
-    )
-    trees = {
-        "46e547b8928c78cc49336415de07dc31123cf87e": OTHER_TREE,
-        "d18aaa176898a40ec845c21049e7cbc6dac873b4": HEAD_TREE,
-    }
-    assert _find(_runs(), notices, head_tree_of=trees.get) == OLDER_CI
-
-
-@pytest.mark.parametrize("head_sha", [None, "", "HEAD", "0" * 39, "g" * 40, 7])
-def test_never_trusts_a_run_whose_head_sha_is_no_sha(head_sha: object) -> None:
-    notices = _notices(**{f"r{NEWEST_CI}": (f"full {TREE}", "success")})
-    runs = _runs(
-        **{f"r{NEWEST_CI}": {"head_sha": head_sha}, f"r{OLDER_CI}": {"conclusion": "failure"}}
-    )
-    asked: list[object] = []
-    assert _find(runs, notices, head_tree_of=lambda s: asked.append(s) or HEAD_TREE) is None
-    assert asked == []
-
-
-def test_a_run_missing_from_the_notices_is_not_trusted() -> None:
-    assert _find(_runs(), {}) is None
-
-
-def test_considers_at_most_fifty_runs() -> None:
-    template = next(r for r in RUNS["workflow_runs"] if r["id"] == NEWEST_CI)
-    runs = [dict(template, id=1000 + i, conclusion="failure") for i in range(50)]
-    runs.append(dict(template, id=2000))
-    notices = {2000: (f"full {TREE}", "success")}
-    assert _find({"workflow_runs": runs}, notices) is None
-    assert _find({"workflow_runs": runs[1:]}, notices) == 2000
-
-
-@pytest.mark.parametrize("payload", [None, [], "x", {}, {"workflow_runs": "x"}])
-def test_a_payload_of_another_shape_trusts_nothing(payload: object) -> None:
-    assert _find(payload, {NEWEST_CI: (f"full {TREE}", "success")}) is None
-
-
-def test_reads_the_notices_lazily_newest_first() -> None:
-    asked: list[int] = []
-
-    class Lazy(dict):  # type: ignore[type-arg]
-        def get(self, key: Any, default: Any = None) -> Any:
-            asked.append(key)
-            return (f"full {TREE}", "success")
-
-    assert _find(_runs(), Lazy()) == NEWEST_CI
-    assert asked == [NEWEST_CI]
-
-
-# ── bookkeeping_lane: the forge reads (R11) ───────────────────────────────
+# ── reused_lane: the forge reads (R23) ────────────────────────────────────
 
 
 def _ci_ok_check_run() -> int:
@@ -471,7 +319,7 @@ def _annotations_path(check_run: int) -> str:
 
 def _lane(forge: _Forge, repo: Path, *, head_ref: str = HEAD_REF) -> dict[str, str]:
     merge = _git(repo, "rev-parse", "HEAD")
-    return ci_lane.bookkeeping_lane(
+    return ci_lane.reused_lane(
         BASE_REPO,
         str(PR),
         head_ref,
@@ -516,12 +364,6 @@ def _tree_and_head(repo: Path) -> tuple[str, str]:
     return tree, head
 
 
-def test_bookkeeping_lane_trusts_a_recorded_equal_tree(repo: Path) -> None:
-    forge = _Forge(_hit_replies(*_tree_and_head(repo)))
-    assert _lane(forge, repo) == {"lane": "bookkeeping", "trusted_run": str(NEWEST_CI)}
-    assert forge.calls == [RUNS_PATH, _jobs_path(NEWEST_CI), _annotations_path(_ci_ok_check_run())]
-
-
 # Review p2-r3, p2-r4: the list is ci.yml's own runs, and the branch is one query value.
 def test_the_run_list_names_ci_yml_and_encodes_the_branch(repo: Path) -> None:
     head_ref = "a+b&x#y"
@@ -529,171 +371,28 @@ def test_the_run_list_names_ci_yml_and_encodes_the_branch(repo: Path) -> None:
     path = _runs_path(head_ref)
     assert path.endswith("?event=pull_request&branch=a%2Bb%26x%23y&per_page=50")
     forge = _Forge(_hit_replies(tree, head, **{path: _runs_headed(head)}))
-    assert _lane(forge, repo, head_ref=head_ref) == {
-        "lane": "bookkeeping",
-        "trusted_run": str(NEWEST_CI),
-    }
+    _lane(forge, repo, head_ref=head_ref)
     assert forge.calls[0] == path
 
 
 # Review p2-r1: the trusted tree is bound to the heads GitHub reports, not to the notice alone.
-def test_a_candidate_head_with_other_code_gives_no_lane(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    tree, honest = _tree_and_head(repo)
-    # The candidate ran on a head whose code differs (a doctored scripts/ci_lane.py, say),
-    # yet its notice names this run's tree.
-    doctored = _commit(repo, "scripts/ci_lane.py", "print('any tree you like')\n")
-    _git(repo, "reset", "-q", "--hard", honest)
-    forge = _Forge(_hit_replies(tree, doctored))
-    assert _lane(forge, repo) == {}
-    assert "no earlier full or light run" in capsys.readouterr().err
-
-
-def test_a_candidate_head_with_an_equal_code_tree_is_trusted(repo: Path) -> None:
-    """Heads differ as commits but not as code: an artifact-only step push between them."""
-    tree, earlier = _tree_and_head(repo)
-    later = _commit(repo, f"{ARTIFACT_ROOT}/runs/r1.yaml", "run: r1\nstep: done\n")
-    assert later != earlier
-    forge = _Forge(_hit_replies(tree, earlier))
-    assert _lane(forge, repo) == {"lane": "bookkeeping", "trusted_run": str(NEWEST_CI)}
-
-
-def test_a_candidate_head_missing_locally_is_fetched_by_sha(repo: Path) -> None:
-    """A force-pushed-over head is in no ref the checkout fetched; classify asks for it."""
-    tree, head = _tree_and_head(repo)
-    origin = repo.parent / "origin"
-    _git(repo.parent, "clone", "-q", "--bare", str(repo), str(origin))
-    _git(origin, "config", "uploadpack.allowAnySHA1InWant", "true")
-    unreachable = _git(
-        origin, "commit-tree", _git(origin, "rev-parse", "HEAD^{tree}"), "-m", "gone"
-    )
-    _git(repo, "remote", "add", "origin", str(origin))
-    with pytest.raises(subprocess.CalledProcessError):
-        _git(repo, "cat-file", "-e", f"{unreachable}^{{commit}}")
-    forge = _Forge(_hit_replies(tree, unreachable))
-    assert _lane(forge, repo) == {"lane": "bookkeeping", "trusted_run": str(NEWEST_CI)}
-
-
-def test_a_candidate_head_that_cannot_be_fetched_gives_no_lane(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    tree, _ = _tree_and_head(repo)
-    forge = _Forge(_hit_replies(tree, "e" * 40))
-    assert _lane(forge, repo) == {}
-    assert f"candidate head {'e' * 40} could not be read" in capsys.readouterr().err
-
-
-def test_an_unreadable_head_of_this_run_gives_no_lane(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    tree, head = _tree_and_head(repo)
-    forge = _Forge(_hit_replies(tree, head))
-    # One parent: no merge^2 and no --head-sha, so this run has no head to compare.
-    assert (
-        ci_lane.bookkeeping_lane(
-            BASE_REPO, str(PR), HEAD_REF, head, str(THIS_RUN), runner=forge, cwd=repo
-        )
-        == {}
-    )
-    assert forge.calls == []
-    assert "no bookkeeping lane" in capsys.readouterr().err
-
-
-def test_this_runs_head_defaults_to_the_merge_commits_second_parent(repo: Path) -> None:
-    tree_before, base = _tree_and_head(repo)
-    _git(repo, "checkout", "-q", "-b", "topic")
-    head = _commit(repo, f"{ARTIFACT_ROOT}/runs/r1.yaml", "run: r1\nstep: done\n")
-    _git(repo, "checkout", "-q", "main")
-    _commit(repo, "docs/acceptance/README.md", "moved on\n")
-    _git(repo, "merge", "-q", "--no-ff", "-m", "merge", "topic")
-    merge = _git(repo, "rev-parse", "HEAD")
-    tree = ci_lane.code_tree(merge, repo)
-    assert tree == tree_before and base != head
-    forge = _Forge(_hit_replies(tree, head))
-    assert ci_lane.bookkeeping_lane(
-        BASE_REPO, str(PR), HEAD_REF, merge, str(THIS_RUN), runner=forge, cwd=repo
-    ) == {"lane": "bookkeeping", "trusted_run": str(NEWEST_CI)}
 
 
 def test_a_failed_list_gives_no_lane(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     forge = _Forge(_hit_replies(*_tree_and_head(repo), **{RUNS_PATH: None}))
     assert _lane(forge, repo) == {}
-    assert "no bookkeeping lane" in capsys.readouterr().err
+    assert "no reused lane" in capsys.readouterr().err
 
 
 def test_a_list_that_is_no_json_gives_no_lane(repo: Path) -> None:
     assert _lane(_Forge(_hit_replies(*_tree_and_head(repo), **{RUNS_PATH: "not json"})), repo) == {}
 
 
-def test_a_failed_annotation_read_on_the_only_candidate_gives_no_lane(repo: Path) -> None:
-    tree, head = _tree_and_head(repo)
-    runs = _runs_headed(head, **{f"r{OLDER_CI}": {"conclusion": "failure"}})
-    forge = _Forge(
-        _hit_replies(tree, head, **{RUNS_PATH: runs, _annotations_path(_ci_ok_check_run()): None})
-    )
-    assert _lane(forge, repo) == {}
-
-
-def test_a_failed_jobs_read_makes_that_candidate_untrusted_only(repo: Path) -> None:
-    tree, head = _tree_and_head(repo)
-    older_jobs = copy.deepcopy(JOBS_PAYLOAD)
-    older_ci_ok = 141500000001
-    ci_ok = next(j for j in older_jobs["jobs"] if j["name"] == "ci-ok")
-    ci_ok["check_run_url"] = f"https://api.github.com/repos/{BASE_REPO}/check-runs/{older_ci_ok}"
-    forge = _Forge(
-        {
-            RUNS_PATH: _runs_headed(head),
-            _jobs_path(NEWEST_CI): None,
-            _jobs_path(OLDER_CI): older_jobs,
-            _annotations_path(older_ci_ok): [_notice_annotation(f"light {tree}")],
-        }
-    )
-    assert _lane(forge, repo) == {"lane": "bookkeeping", "trusted_run": str(OLDER_CI)}
-
-
-@pytest.mark.parametrize(
-    "annotations",
-    [
-        [],
-        ANNOTATIONS,
-        [_notice_annotation(f"full {'c' * 64}")],
-        [_notice_annotation("full x"), _notice_annotation("full x")],
-        [dict(_notice_annotation("full x"), annotation_level="warning")],
-        {"message": "not a list"},
-    ],
-    ids=["none", "only another annotation", "unequal tree", "two notices", "a warning", "shape"],
-)
-def test_no_readable_equal_record_gives_no_lane(repo: Path, annotations: object) -> None:
-    tree, head = _tree_and_head(repo)
-    if isinstance(annotations, list):
-        annotations = [
-            dict(a, message=a["message"].replace("full x", f"full {tree}")) for a in annotations
-        ]
-    runs = _runs_headed(head, **{f"r{OLDER_CI}": {"conclusion": "failure"}})
-    forge = _Forge(
-        _hit_replies(
-            tree, head, **{RUNS_PATH: runs, _annotations_path(_ci_ok_check_run()): annotations}
-        )
-    )
-    assert _lane(forge, repo) == {}
-
-
-def test_a_ci_ok_that_did_not_succeed_is_not_trusted(repo: Path) -> None:
-    tree, head = _tree_and_head(repo)
-    jobs = copy.deepcopy(JOBS_PAYLOAD)
-    next(j for j in jobs["jobs"] if j["name"] == "ci-ok")["conclusion"] = "failure"
-    runs = _runs_headed(head, **{f"r{OLDER_CI}": {"conclusion": "failure"}})
-    forge = _Forge(_hit_replies(tree, head, **{RUNS_PATH: runs, _jobs_path(NEWEST_CI): jobs}))
-    assert _lane(forge, repo) == {}
-    assert _annotations_path(_ci_ok_check_run()) not in forge.calls
-
-
 def test_an_unreadable_merge_commit_gives_no_lane(repo: Path) -> None:
     head = _git(repo, "rev-parse", "HEAD")
     forge = _Forge(_hit_replies("a" * 64, head))
     assert (
-        ci_lane.bookkeeping_lane(
+        ci_lane.reused_lane(
             BASE_REPO,
             str(PR),
             HEAD_REF,
@@ -718,7 +417,7 @@ def test_a_merge_commit_fr_reads_differently_gives_no_lane(
     merge = _commit_raw_path(repo, path)
     forge = _Forge(_hit_replies("a" * 64, head))
     assert (
-        ci_lane.bookkeeping_lane(
+        ci_lane.reused_lane(
             BASE_REPO,
             str(PR),
             HEAD_REF,
@@ -731,7 +430,7 @@ def test_a_merge_commit_fr_reads_differently_gives_no_lane(
         == {}
     )
     assert forge.calls == []
-    assert "no bookkeeping lane" in capsys.readouterr().err
+    assert "no reused lane" in capsys.readouterr().err
 
 
 def test_gh_that_cannot_run_gives_no_lane(repo: Path) -> None:
@@ -740,7 +439,7 @@ def test_gh_that_cannot_run_gives_no_lane(repo: Path) -> None:
 
     merge = _git(repo, "rev-parse", "HEAD")
     assert (
-        ci_lane.bookkeeping_lane(
+        ci_lane.reused_lane(
             BASE_REPO,
             str(PR),
             HEAD_REF,
@@ -773,7 +472,7 @@ def _classify(
 
 
 class _ForgeWithPr(_Forge):
-    """The bookkeeping forge, plus a ready PR (so deferred never applies)."""
+    """The forge, plus a ready PR (so deferred never applies)."""
 
     def __init__(self, replies: dict[str, Any]) -> None:
         pr = json.loads((FIXTURES / "pull_request_draft.json").read_text("utf-8"))
@@ -804,22 +503,6 @@ def _clone_hit(clone: Path, tree: str | None = None) -> tuple[str, _ForgeWithPr]
     own = ci_lane.code_tree(merge, clone)
     assert own is not None
     return merge, _ForgeWithPr(_hit_replies(tree or own, merge))
-
-
-def test_classify_emits_bookkeeping_and_the_trusted_run(pr_clone: Path) -> None:
-    merge, forge = _clone_hit(pr_clone)
-    lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge, "--head-sha", merge)
-    assert lane == {"lane": "bookkeeping", "trusted_run": str(NEWEST_CI)}
-
-
-def test_classify_reads_the_merge_sha_from_github_sha(pr_clone: Path) -> None:
-    merge, forge = _clone_hit(pr_clone)
-    out = pr_clone.parent / "github_output"
-    out.write_text("")
-    env = {"GITHUB_OUTPUT": str(out), "GITHUB_RUN_ID": str(THIS_RUN), "GITHUB_SHA": merge}
-    argv = ["classify", "--base", "main", *PR_ARGS, "--head-sha", merge]
-    assert ci_lane.main(argv, cwd=pr_clone, env=env, runner=forge) == 0
-    assert "lane=bookkeeping" in out.read_text()
 
 
 def test_classify_falls_through_to_the_diff_lane_without_a_trusted_run(pr_clone: Path) -> None:
@@ -857,7 +540,7 @@ def test_classify_without_a_head_ref_looks_for_no_trusted_run(pr_clone: Path) ->
 # ── record (R12) ──────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("lane", ["full", "light", "bookkeeping", "reused"])
+@pytest.mark.parametrize("lane", ["full", "light", "reused"])
 def test_record_prints_the_notice_ci_ok_carries(
     repo: Path, lane: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -904,120 +587,6 @@ def test_record_records_no_tree_for_a_path_fr_reads_differently(
     )
 
 
-# ── verdict: the bookkeeping lane (R14) ───────────────────────────────────
-
-BOOKKEEPING_RUN = ("classify", "validate-artifacts", "docs-check", "site-build", "artifact-tests")
-
-
-def _ci_ok_needs() -> list[str]:
-    import yaml
-
-    workflow = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text("utf-8"))
-    return list(workflow["jobs"]["ci-ok"]["needs"])
-
-
-def _bookkeeping(**results: str) -> dict[str, dict[str, object]]:
-    needs = {
-        job: {"result": "success" if job in BOOKKEEPING_RUN else "skipped", "outputs": {}}
-        for job in _ci_ok_needs()
-    }
-    for job, result in results.items():
-        needs[job.replace("_", "-")]["result"] = result
-    return needs
-
-
-def test_bookkeeping_passes_when_its_five_jobs_succeeded() -> None:
-    ok, reason = ci_lane.verdict("bookkeeping", _bookkeeping())
-    assert ok, reason
-    assert ci_lane.BOOKKEEPING_REQUIRED == BOOKKEEPING_RUN[1:]
-
-
-@pytest.mark.parametrize("job", BOOKKEEPING_RUN)
-@pytest.mark.parametrize("bad", ["skipped", "failure", "cancelled"])
-def test_bookkeeping_needs_each_of_its_jobs(job: str, bad: str) -> None:
-    ok, reason = ci_lane.verdict("bookkeeping", _bookkeeping(**{job: bad}))
-    assert not ok
-    assert job in reason
-
-
-@pytest.mark.parametrize("bad", ["failure", "cancelled"])
-def test_bookkeeping_fails_on_any_other_failed_job(bad: str) -> None:
-    ok, reason = ci_lane.verdict("bookkeeping", _bookkeeping(lint=bad))
-    assert not ok
-    assert "lint" in reason
-
-
-@pytest.mark.parametrize("result", ["success", "skipped"])
-@pytest.mark.parametrize("lane", ["full", "landed"])
-def test_artifact_tests_skipped_or_run_leaves_full_and_landed_alone(lane: str, result: str) -> None:
-    needs = {job: {"result": "success", "outputs": {}} for job in _ci_ok_needs()}
-    needs["defer"]["result"] = "skipped"
-    needs["scoped-tests"]["result"] = "skipped"
-    if lane == "landed":
-        for job in needs:
-            if job not in ("classify", "validate-artifacts"):
-                needs[job]["result"] = "skipped"
-    needs["artifact-tests"]["result"] = result
-    ok, reason = ci_lane.verdict(lane, needs)
-    assert ok, reason
-
-
-def test_artifact_tests_skipped_leaves_light_alone() -> None:
-    needs = {job: {"result": "success", "outputs": {}} for job in _ci_ok_needs()}
-    for job in ("defer", "plan", "collect", "test", "split-check", "coverage", "artifact-tests"):
-        needs[job]["result"] = "skipped"
-    ok, reason = ci_lane.verdict("light", needs)
-    assert ok, reason
-
-
-@pytest.mark.parametrize("result", ["success", "skipped"])
-def test_deferred_still_never_passes_with_artifact_tests(result: str) -> None:
-    needs = {job: {"result": "skipped", "outputs": {}} for job in _ci_ok_needs()}
-    needs["classify"]["result"] = "success"
-    needs["artifact-tests"]["result"] = result
-    ok, _ = ci_lane.verdict("deferred", needs)
-    assert not ok
-
-
-def test_the_verdict_names_the_run_bookkeeping_trusts(capsys: pytest.CaptureFixture[str]) -> None:
-    env = {"LANE": "bookkeeping", "NEEDS": json.dumps(_bookkeeping()), "TRUSTED_RUN": "46318842489"}
-    assert ci_lane.main(["verdict"], env=env) == 0
-    line = capsys.readouterr().out.strip()
-    assert len(line.splitlines()) == 1
-    assert "bookkeeping" in line and "trusts run 46318842489" in line
-
-
-LIVE_NOTICE: list[dict[str, Any]] = json.loads(
-    (FIXTURES / "annotations_ci_ok_notice.json").read_text("utf-8")
-)
-
-
-def test_the_live_ci_lane_notice_reads_as_the_lane_and_tree() -> None:
-    # Review p2-r6: GitHub returns a `::notice title=ci-lane::` line printed in ci-ok as an
-    # annotation on ci-ok's check run, title and message untouched. The capture is that
-    # run's real annotation list; only the job list's ci-ok conclusion is set to success.
-    jobs = json.loads(json.dumps(JOBS_PAYLOAD))
-    ci_ok = next(j for j in jobs["jobs"] if j["name"] == "ci-ok")
-    ci_ok["conclusion"] = "success"
-    ci_ok["check_run_url"] = (
-        "https://api.github.com/repos/derio-net/super-fr/check-runs/141695978448"
-    )
-
-    def runner(argv: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
-        path = argv[-1]
-        body = LIVE_NOTICE if "/annotations" in path else jobs
-        return subprocess.CompletedProcess(argv, 0, json.dumps(body), "")
-
-    text, conclusion = ci_lane._ci_ok_record(runner, BASE_REPO, 46372706345)
-    assert conclusion == "success"
-    parsed = ci_lane.parse_notice(text)
-    assert parsed is not None
-    lane, tree, merge_tree = parsed
-    assert merge_tree is None  # captured before the amendment: a two-token notice
-    assert lane == "full"
-    assert len(tree) == 64 and all(c in "0123456789abcdef" for c in tree)
-
-
 # ── reused_run: the sixth lane (R23) ──────────────────────────────────────
 
 # The captured newest CI run's head: the sha a reused run must equal.
@@ -1056,12 +625,6 @@ def test_does_not_reuse_when_only_the_code_tree_is_equal() -> None:
     # The base moved by records alone: the code tree is equal, the merge tree is not.
     records = _notices(**{f"r{NEWEST_CI}": GREEN})
     assert _reuse(RUNS, records, merge_tree=OTHER_MERGE_TREE) is None
-
-
-def test_a_two_token_notice_is_never_reused_but_still_trusted_for_bookkeeping() -> None:
-    records = _notices(**{f"r{NEWEST_CI}": (f"full {TREE}", "success")})
-    assert _reuse(RUNS, records) is None
-    assert _find(RUNS, records) == NEWEST_CI
 
 
 def test_a_newer_red_run_on_identical_inputs_blocks_reuse() -> None:
@@ -1108,12 +671,6 @@ def test_a_newer_cancelled_skipped_or_unfinished_run_is_passed_over(newest: dict
     assert _reuse(runs, _notices(**{f"r{OLDER_CI}": GREEN})) == OLDER_CI
 
 
-@pytest.mark.parametrize("lane", ["bookkeeping", "reused", "landed", "deferred"])
-def test_never_reuses_a_run_that_trusted_another(lane: str) -> None:
-    records = _notices(**{f"r{NEWEST_CI}": (f"{lane} {TREE} {MERGE_TREE}", "success")})
-    assert _reuse(RUNS, records) is None
-
-
 def test_never_reuses_a_notice_of_another_code_tree() -> None:
     records = _notices(**{f"r{NEWEST_CI}": (f"full {OTHER_TREE} {MERGE_TREE}", "success")})
     assert _reuse(RUNS, records) is None
@@ -1153,7 +710,7 @@ def test_an_unreadable_green_record_on_this_head_reuses_nothing() -> None:
         _reuse(runs, records)
 
 
-@pytest.mark.parametrize("lane", ["bookkeeping", "reused"])
+@pytest.mark.parametrize("lane", ["reused"])
 def test_a_newer_green_run_that_rested_on_another_is_passed_over(lane: str) -> None:
     # Review p1-r1: marked ready (reused), then reopened: the reopened run still reuses
     # the full run the reused one rested on.
@@ -1162,41 +719,6 @@ def test_a_newer_green_run_that_rested_on_another_is_passed_over(lane: str) -> N
         **{f"r{NEWEST_CI}": (f"{lane} {TREE} {MERGE_TREE}", "success"), f"r{OLDER_CI}": GREEN}
     )
     assert _reuse(runs, records) == OLDER_CI
-
-
-@pytest.mark.parametrize("how", ["no jobs reply", "no ci-lane annotation"])
-def test_an_unreadable_candidate_gives_neither_reused_nor_bookkeeping(
-    pr_clone: Path, how: str
-) -> None:
-    # Review p1-r2, lens l-tests-r3: R23, "on any failed read neither is chosen", even when
-    # an older green run would qualify for bookkeeping. A real forge, no mocked lane: the
-    # newest candidate's record cannot be read while the older one is a green full run.
-    merge, forge = _clone_reuse(pr_clone)
-    runs = forge.replies[RUNS_PATH]
-    older = [r["id"] for r in runs["workflow_runs"] if r["id"] == OLDER_CI]
-    assert older, "the fixture's older green CI run is a candidate"
-    if how == "no jobs reply":
-        del forge.replies[_jobs_path(NEWEST_CI)]
-    else:
-        jobs, check_run = _jobs_with_ci_ok("success", 900000000001)
-        forge.replies[_jobs_path(NEWEST_CI)] = jobs
-        forge.replies[_annotations_path(check_run)] = list(ANNOTATIONS)
-    # Without the newest run's record, bookkeeping alone would trust the older run.
-    assert (
-        ci_lane.bookkeeping_run(
-            runs,
-            ci_lane._LazyRecords(forge, BASE_REPO),
-            PR,
-            str(ci_lane.code_tree(merge, pr_clone)),
-            BASE_REPO,
-            THIS_RUN,
-            str(ci_lane.code_tree(merge, pr_clone)),
-            ci_lane._HeadTrees(pr_clone),
-        )
-        == OLDER_CI
-    )
-    lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge, "--head-sha", merge)
-    assert lane == {"lane": "light"}
 
 
 def _jobs_with_ci_ok(conclusion: str, check_run: int) -> tuple[dict[str, Any], int]:
@@ -1211,7 +733,7 @@ def _jobs_with_ci_ok(conclusion: str, check_run: int) -> tuple[dict[str, Any], i
     return jobs, check_run
 
 
-# ── classify: reused before bookkeeping (R23) ─────────────────────────────
+# ── classify: the reused lane (R23) ─────────────────────────────
 
 
 def _merge_tree(root: Path, rev: str) -> str:
@@ -1242,13 +764,6 @@ def test_classify_emits_reused_and_the_run_it_reuses(pr_clone: Path) -> None:
     assert forge.calls.count(RUNS_PATH) == 1
 
 
-def test_classify_takes_bookkeeping_when_the_base_moved_by_records(pr_clone: Path) -> None:
-    merge, forge = _clone_reuse(pr_clone, OTHER_MERGE_TREE)
-    lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge, "--head-sha", merge)
-    assert lane == {"lane": "bookkeeping", "trusted_run": str(NEWEST_CI)}
-    assert forge.calls.count(RUNS_PATH) == 1
-
-
 def test_classify_reuses_with_the_head_read_from_the_merge_commit(pr_clone: Path) -> None:
     head = _git(pr_clone, "rev-parse", "HEAD")
     _git(pr_clone, "checkout", "-q", "-b", "merge", "HEAD~1")
@@ -1274,7 +789,7 @@ def test_classify_defers_before_reuse(pr_clone: Path) -> None:
     assert lane == {"lane": "deferred"}
 
 
-def test_a_failed_runs_read_gives_neither_reused_nor_bookkeeping(pr_clone: Path) -> None:
+def test_a_failed_runs_read_gives_no_reused_lane(pr_clone: Path) -> None:
     merge, forge = _clone_reuse(pr_clone)
     del forge.replies[RUNS_PATH]
     lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge, "--head-sha", merge)
@@ -1282,6 +797,13 @@ def test_a_failed_runs_read_gives_neither_reused_nor_bookkeeping(pr_clone: Path)
 
 
 # ── verdict: the reused lane (R14, R23) ───────────────────────────────────
+
+
+def _ci_ok_needs() -> list[str]:
+    import yaml
+
+    workflow = yaml.safe_load((REPO / ".github" / "workflows" / "ci.yml").read_text("utf-8"))
+    return list(workflow["jobs"]["ci-ok"]["needs"])
 
 
 def _reused(**results: str) -> dict[str, dict[str, object]]:
@@ -1330,14 +852,14 @@ def test_a_head_git_cannot_read_as_a_commit_gives_neither_lane(
     pr_clone: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # Lens l-docs-accuracy-r1: a failed git read in the reused walk is a failed read, so
-    # bookkeeping is not chosen either. The head given is the commit's TREE: its code tree
+    # no lane is chosen. The head given is the commit's TREE: its code tree
     # reads (ls-tree takes a tree), its `^{commit}` does not.
     merge, forge = _clone_reuse(pr_clone)
     tree_id = _merge_tree(pr_clone, merge)
     lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge, "--head-sha", tree_id)
     assert lane == {"lane": "light"}
     err = capsys.readouterr().err
-    assert "git rev-parse" in err and "neither reused nor bookkeeping" in err
+    assert "git rev-parse" in err and "no reused lane" in err
 
 
 def test_ci_ok_record_reads_a_red_runs_notice_with_any_conclusion() -> None:
@@ -1374,8 +896,8 @@ def test_classify_does_not_reuse_past_a_newer_red_run_of_this_merge_tree(
     forge.replies[_annotations_path(check_run)] = [*ANNOTATIONS, _notice_annotation(notice)]
     lane = _classify(pr_clone, forge, *PR_ARGS, "--merge-sha", merge, "--head-sha", merge)
     assert lane.get("lane") != "reused"
-    assert lane == {"lane": "bookkeeping", "trusted_run": str(OLDER_CI)}
-    assert "neither reused nor bookkeeping" not in capsys.readouterr().err
+    assert lane == {"lane": "light"}
+    assert "no reused lane" not in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -1423,7 +945,7 @@ def test_an_unreadable_record_says_its_cause(
 def test_a_re_run_attempt_never_reuses(pr_clone: Path, capsys: pytest.CaptureFixture[str]) -> None:
     # Lens l-security-r1: "Re-run all jobs" on a red run keeps its id, so the walk drops it
     # and would reach an older green run on the same inputs. A run attempt above 1 reuses
-    # nothing; bookkeeping still applies.
+    # nothing; the diff lane applies.
     merge, forge = _clone_reuse(pr_clone)
     lane = _classify(
         pr_clone,
@@ -1435,7 +957,7 @@ def test_a_re_run_attempt_never_reuses(pr_clone: Path, capsys: pytest.CaptureFix
         merge,
         env={"GITHUB_RUN_ATTEMPT": "2"},
     )
-    assert lane == {"lane": "bookkeeping", "trusted_run": str(NEWEST_CI)}
+    assert lane == {"lane": "light"}
     assert "attempt 2" in capsys.readouterr().err
 
 

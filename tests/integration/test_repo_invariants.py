@@ -57,7 +57,6 @@ def test_agents_md_has_bridge_audit_rule():
     )
 
 
-@pytest.mark.reads_records
 @pytest.mark.own_artifacts
 def test_v2_bridge_rebuild_spec_has_architectural_ownership_section():
     """

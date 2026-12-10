@@ -106,7 +106,6 @@ def test_pickup_run_refuses_combination_with_phase(tmp_path: Path) -> None:
     assert result.exit_code == 2
 
 
-@pytest.mark.reads_records
 def test_pickup_phase_mode_is_unchanged(tmp_path: Path) -> None:
     """The pre-existing `<plan-dir> --phase N` mode still works with no
     `--run` in sight — the refactor must not touch its output shape."""

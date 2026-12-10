@@ -23,7 +23,7 @@ env:
   UV_PYTHON: "3.14"
 
 # Default token is read-only; a job's own permissions block replaces this (classify, defer,
-# scoped-tests, artifact-tests, change-fragment, ci-ok). One job holds a write scope: defer (actions, to
+# scoped-tests, change-fragment, ci-ok). One job holds a write scope: defer (actions, to
 # cancel its own run; it runs no checked-out code). ci-ok's lane notice is a workflow
 # command, which needs no token scope (run-state-ci-cost R17).
 permissions:
@@ -46,25 +46,18 @@ jobs:
   #   draft and does not carry .fr/ci.yaml's request_label (ci:run), read live from the
   #   forge. Only defer runs: it force-cancels the run, so ci-ok never passes. A fork, a
   #   failed read or a checkout with no request label never defers.
-  # - bookkeeping (run-state-ci-cost R11-R13): a pull request that is not deferred, whose
-  #   merge commit's code tree (fr's definition: everything but docs/fr/,
-  #   docs/acceptance/ and the isolation marker) equals the tree an earlier full or light
-  #   run of this PR recorded on its successful ci-ok, and whose PR head's code tree equals
-  #   that run's PR head's (GitHub's head_sha, so the notice came from this same ci.yml and
-  #   ci_lane.py). Only validate-artifacts, docs-check,
-  #   site-build and artifact-tests (the reads_records tests) run; every other job reads
-  #   only the code tree, which the trusted run already tested. ci-ok names that run.
   # - reused (run-state-ci-cost R23): a pull request that is not deferred, whose PR head
   #   sha and full merge tree (records included) equal those a trusted full or light run
   #   of this PR recorded, when the newest completed run on those inputs is that green
   #   run (a newer red one is never masked). Every job but classify and ci-ok is skipped,
-  #   validate-artifacts included; ci-ok names the run it reuses. Tried before
-  #   bookkeeping; on any failed read (git, the forge, a ci-ok record) neither is chosen.
+  #   validate-artifacts included; ci-ok names the run it reuses. On any failed read
+  #   (git, the forge, a ci-ok record) it is not chosen. (Five lanes: the sixth, for a
+  #   push that changed only records, is gone with the records: spec 2026-12-09-quiet-cutover R26.)
   #   A re-run (GITHUB_RUN_ATTEMPT above 1) never reuses, and a cancelled or skipped
   #   candidate is passed over only on its first attempt.
   # - full: everything else, a merge group and an fr-queue/** push included, and any
   #   answer the script cannot read for sure. A merge group and a push to main or
-  #   fr-queue/** never take deferred, bookkeeping or reused (R16).
+  #   fr-queue/** never take deferred or reused (R16).
   # Full history: the merge base of a pull request must be reachable.
   classify:
     runs-on: ubuntu-latest
@@ -148,7 +141,7 @@ jobs:
 
   lint:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping' && needs.classify.outputs.lane != 'reused'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'reused'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -160,7 +153,7 @@ jobs:
 
   typecheck:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping' && needs.classify.outputs.lane != 'reused'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'reused'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -409,36 +402,9 @@ jobs:
         if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/fr-queue/')
         run: fr validate artifacts --allow-migratable
 
-  # The bookkeeping lane's tests (run-state-ci-cost R13, R19-R22): every test marked
-  # reads_records, the ones that read this checkout's docs/fr/ or docs/acceptance/,
-  # the only paths a bookkeeping push changes. tests/records_audit.py's runtime audit fails
-  # an unmarked reader in every session; a reader it cannot see (a subprocess, a stat) is
-  # marked by hand. addopts is replaced: its coverage floor does not apply to a subset.
-  # --timeout=120 names a hung test instead of the job being cancelled unnamed; a reader
-  # whose recorded time x 4 passes it asks for more in its marker, reads_records(timeout=N),
-  # which test_records_budget.py checks. Ten
-  # minutes, held by tests/unit/test_records_budget.py to twice the selection's recorded
-  # cost. Full history: some read origin/main.
-  artifact-tests:
-    needs: classify
-    if: needs.classify.outputs.lane == 'bookkeeping'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
-      - run: uv sync
-      - name: The tests that read this checkout's artifacts
-        run: uv run pytest -o addopts="--strict-markers" -m reads_records --no-cov -n 4 --timeout=120
-
   opencode-plugin-test:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping' && needs.classify.outputs.lane != 'reused'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'reused'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -475,7 +441,7 @@ jobs:
 
   version-sync:
     needs: classify
-    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping' && needs.classify.outputs.lane != 'reused'
+    if: needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'reused'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -488,7 +454,7 @@ jobs:
     needs: classify
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    if: github.event_name == 'pull_request' && needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'bookkeeping' && needs.classify.outputs.lane != 'reused'
+    if: github.event_name == 'pull_request' && needs.classify.outputs.lane != 'landed' && needs.classify.outputs.lane != 'deferred' && needs.classify.outputs.lane != 'reused'
     # Under quiet the gate reads the PRs merged from the same head (`gh pr list`, read-only):
     # a fragment an earlier PR from a reused head wrote is not this PR's (quiet-cutover p5-r2).
     permissions:
@@ -563,9 +529,7 @@ jobs:
   # superseded run's ci-ok fails on a sha that is no pull request's head any more.
   # scripts/ci_lane.py verdict reads the lane (R17): a failed or cancelled job fails
   # every lane; full needs the shards, light needs scoped-tests and may skip only the
-  # shard jobs, landed needs validate-artifacts and names the run it trusts, bookkeeping
-  # needs validate-artifacts, docs-check, site-build and artifact-tests and names the run
-  # it trusts, reused needs only classify and names the run it reuses (R23), and deferred
+  # shard jobs, landed needs validate-artifacts and names the run it trusts, reused needs only classify and names the run it reuses (R23), and deferred
   # never passes (run-state-ci-cost R4, R14): it waits on defer, whose force-cancel should
   # end the run before this job starts.
   # Before the verdict, a pull request run that is not deferred, reused included, records
@@ -576,7 +540,7 @@ jobs:
     if: always()
     needs: [classify, defer, lint, typecheck, plan, collect, test, split-check, coverage,
             scoped-tests, validate-artifacts, opencode-plugin-test, version-sync,
-            change-fragment, docs-check, site-build, artifact-tests]
+            change-fragment, docs-check, site-build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

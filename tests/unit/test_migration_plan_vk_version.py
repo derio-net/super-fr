@@ -414,7 +414,6 @@ ARCHIVED_PLANS_THAT_DO_NOT_PARSE: dict[str, str] = {
 not `vk_version`, by slug, with the reason. History is not rewritten for them."""
 
 
-@pytest.mark.reads_records
 def test_no_plan_in_this_repo_carries_vk_version() -> None:
     metas = [
         *REPO_ROOT.glob(f"{ARTIFACT_ROOT}/plans/*/_meta.yaml"),
@@ -425,7 +424,6 @@ def test_no_plan_in_this_repo_carries_vk_version() -> None:
     assert carriers == [], "run `fr migrate artifacts --yes`"
 
 
-@pytest.mark.reads_records
 def test_every_archived_plan_in_this_repo_parses() -> None:
     from fr.parser import parse
 
@@ -443,7 +441,6 @@ def test_every_archived_plan_in_this_repo_parses() -> None:
     assert failures == [], "\n".join(failures)
 
 
-@pytest.mark.reads_records
 @pytest.mark.parametrize("slug", sorted(ARCHIVED_PLANS_THAT_DO_NOT_PARSE))
 def test_every_allowlisted_archived_plan_still_fails_to_parse(slug: str) -> None:
     # An entry that parses again is stale: remove it from the allowlist.

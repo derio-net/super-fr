@@ -4,8 +4,8 @@
     uv run --isolated --no-project --with markdown --with pyyaml python \\
         scripts/build-site.py <out-dir> [--ref SHA] [--blog-craft DIR] [--repo-url URL]
 
-Reads `.fr/docs.yaml` (from `origin/fr-config` when the repo is quiet; it shares no code with `fr`, so the deploy needs no `fr`
-to build pages), renders every page it names with the blog-craft renderer at
+Reads `.fr/docs.yaml` (from `origin/fr-config` when the repo is quiet; it shares no code
+with `fr`, so the deploy needs no `fr` to build pages), renders every page it names with the blog-craft renderer at
 `<blog-craft>/tools/render_explainer.py` (`--style broadsheet --embed-fonts`) and
 writes `<out-dir>/<route>.html`. Routes: a page under `docs/explainers/` keeps its
 basename at the site root; `docs/x.md` goes to `guides/x.html` and
@@ -1216,7 +1216,7 @@ def load_config(path: Path) -> list[str]:
     return parse_config(text, str(path))
 
 
-class ConfigRefMissing(BuildError):
+class ConfigRefMissingError(BuildError):
     """`origin/fr` holds the repo's artifacts but `origin/fr-config` was not fetched."""
 
 
@@ -1234,7 +1234,7 @@ def config_text(root: Path, rel: str) -> str | None:
     """`.fr/<rel>` as the repo keeps it (spec 2026-12-09-quiet-cutover R25): under `quiet`
     (`placement: quiet` in `origin/fr-config:.fr/settings.yaml`) `git show
     origin/fr-config:.fr/<rel>`, never the checkout's own copy; otherwise the checkout's
-    file. None when the repo holds no such file. Raises `ConfigRefMissing` when `origin/fr`
+    file. None when the repo holds no such file. Raises `ConfigRefMissingError` when `origin/fr`
     holds artifacts but `origin/fr-config` was not fetched. The text is read as data."""
     switch = _show(root, f"{CONFIG_REF}:.fr/settings.yaml")
     match = _PLACEMENT.search(switch) if switch is not None else None
@@ -1242,7 +1242,7 @@ def config_text(root: Path, rel: str) -> str | None:
         return _show(root, f"{CONFIG_REF}:.fr/{rel}")
     try:
         return (root / ".fr" / rel).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
+    except OSError, UnicodeDecodeError:
         pass
     if switch is None:
         has_fr = subprocess.run(
@@ -1252,7 +1252,7 @@ def config_text(root: Path, rel: str) -> str | None:
             check=False,
         )
         if has_fr.returncode == 0:
-            raise ConfigRefMissing(
+            raise ConfigRefMissingError(
                 f"origin/fr holds fr's artifacts but {CONFIG_REF} was not fetched, so "
                 f".fr/{rel} cannot be read: run `git fetch origin fr-config` (checkout with "
                 "fetch-depth: 0) and build again"
@@ -1485,7 +1485,7 @@ def main(argv: list[str]) -> int:
             raise BuildError("no renderer: pass --blog-craft DIR (or set BLOG_CRAFT_DIR)")
         ref = a.ref or _git(REPO, "rev-parse", "HEAD").strip()
         written = build(REPO, a.out_dir, Path(a.blog_craft), ref, a.repo_url)
-    except ConfigRefMissing as e:
+    except ConfigRefMissingError as e:
         print(f"build-site: {e}", file=sys.stderr)
         return 2
     except BuildError as e:
