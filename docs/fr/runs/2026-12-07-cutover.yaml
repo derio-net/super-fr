@@ -257,7 +257,11 @@ steps:
           visual: none
           findings: p8-r7,p8-r1,p8-r2,p8-r3,p8-r4,p8-r5,p8-r6
   journal-check:
-    state: pending
+    state: failed
+    at: '2026-12-10T13:24:29+00:00'
+    exit: 1
+    stdout: |
+      3 out-of-scope finding(s): p1-r5, p4-r10, p5-sec-7
   lens-review:
     state: pending
   deliver:
