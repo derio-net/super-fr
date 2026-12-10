@@ -15,3 +15,8 @@ _repo_groups takes a feature's head as git log --first-parent -1 <ref> -- <its f
 ### repro-2 · repro · with the head fix the move passes; the next rehearsal step refuses: the product's .fr/ files read as stale
 
 After fr placement move --to quiet switched, fr acceptance status on the clone's main refuses 'artifacts ... must be migrated': five quiet-config files (.fr/ci.yaml, docs.yaml, lenses.yaml, triage.yaml, candidate-install) are stamp 1 in the product. The move already copied each to fr-config with the same bytes; the product copies leave only with the removal PR (op land-removal). The real move-to-quiet op runs the same compare on the base clone's main, so it would refuse there too.
+
+<!-- fr:journal kind=root-cause scope=debug id=root-cause-2 created=2026-12-10T20:26:04+00:00 -->
+### root-cause-2 · root-cause · quiet-config owns a product .fr/ file even when fr-config already holds it byte for byte
+
+quiet_owns (fr/config/migrate.py) owned every R11 file below the product's .fr/, and quiet_stamp reads 1 for any product checkout, so a file already carried was stale until the removal PR landed, and fr never migrates on the default branch. Fix: a product file whose bytes equal the configuration space's copy is not owned (already carried, only its removal pending); a differing copy stays owned, and its migration still refuses with R12.
