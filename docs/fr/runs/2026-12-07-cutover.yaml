@@ -3,7 +3,7 @@ run: 2026-12-07-cutover
 workflow: fr-goal@1
 branch: feat/quiet-cutover
 started: '2026-12-09T11:35:47+00:00'
-cursor: lens-review
+cursor: deliver
 steps:
   brainstorm:
     state: done
@@ -263,8 +263,8 @@ steps:
     stdout: |
       3 out-of-scope finding(s): p1-r5, p4-r10, p5-sec-7
   lens-review:
-    state: running
-    at: '2026-12-10T13:26:10+00:00'
+    state: done
+    at: '2026-12-10T14:02:02+00:00'
     units:
       step/lens-review:
         attempts:
@@ -272,5 +272,12 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: 2fb937ec-f8f6-4c29-aedc-23c3e619dc51
+          returned: '2026-12-10T14:02:02+00:00'
+          outcome: done
+        evidence:
+          review: review-lenses
+          reviewer: security=a4cccf9f63767dbbf,docs-accuracy=a7543345fcd214102
+          findings: l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9,l-security-r1,l-security-r2
+          lenses: docs-accuracy=32:l-docs-accuracy-r1,l-docs-accuracy-r2,l-docs-accuracy-r3,l-docs-accuracy-r4,l-docs-accuracy-r5,l-docs-accuracy-r6,l-docs-accuracy-r7,l-docs-accuracy-r8,l-docs-accuracy-r9;security=39:l-security-r1,l-security-r2
   deliver:
     state: pending
