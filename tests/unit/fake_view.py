@@ -60,6 +60,8 @@ class DriveView:
         files = {p.name: p.read_text() for p in sorted(folder.glob("*")) if p.is_file()}
         return {"": files} if files else {}
 
+    readable = every
+
     def snapshot(
         self, rels: Any, dest: Path, *, branch: str, commit: str | None = None
     ) -> Path:  # fmt: skip

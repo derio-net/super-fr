@@ -390,7 +390,7 @@ def _run_branches(repo_root: Path) -> dict[str, str]:
     out: dict[str, str] = {}
     cursors: list[str] = []
     if outside_repo(repo_root) is not None:
-        for texts in view_for(repo_root).every("run").values():
+        for texts in view_for(repo_root).readable("run").values():
             cursors += [
                 t for name, t in texts.items() if name.endswith(".yaml") and "/" not in name
             ]

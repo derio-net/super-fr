@@ -27,7 +27,7 @@ import yaml
 
 from fr.acceptance.walks import row_walked
 from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
-from fr.artifacts.view import ArtifactView
+from fr.artifacts.view import ArtifactView, FileProblem
 from fr.config.space import SPACE_DIR
 from fr.triage.batch_drive import find_run
 from fr.triage.batch_drive_types import GatedRow
@@ -134,11 +134,17 @@ def read_cursors(
     with triage_errors():
         for kind in ("run", "run-archived"):
             if branch is None:
+                problems: list[FileProblem] = []
                 found = {
                     name: text
-                    for files in view.every(kind, commit=commit).values()
+                    for files in view.every(kind, commit=commit, problems=problems).values()
                     for name, text in files.items()
                 }
+                for p in problems:  # R4: a malformed cursor fails every ledger read at its ref
+                    if p.key.endswith(".yaml"):
+                        raise TriageError(
+                            f"run cursor {KIND_DIRS[kind]}/{p.key} at {ref} cannot be read: {p.why}"
+                        )
             else:
                 found = view.files(kind, branch=branch, commit=commit)
             for name, text in found.items():

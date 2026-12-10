@@ -533,9 +533,11 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
     `_FEATURE_KINDS` (repo-relative path -> text), read through the view in one pass per
     kind. `merged_features` decides "merged" (as `_feature_sweep` does for plans); a
     feature whose `merged:` record agrees is archived and left out. `ViewUnreachable`
-    when the ref cannot be read: unread is never "owes nothing"."""
+    when the ref cannot be read: unread is never "owes nothing". `ViewFileError` when a
+    file of one of those merged features cannot be read; another feature's is named on
+    stderr and skipped."""
     from fr.artifacts.paths import space_for
-    from fr.artifacts.view import view_for
+    from fr.artifacts.view import FileProblem, own_problems, view_for
     from fr.placement.merged import merged_features
 
     merged = merged_features(space_for(repo_root), repo_root)
@@ -543,7 +545,10 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
     if not live:
         return []
     view = view_for(repo_root)
-    per_kind = {kind: view.every(kind) for kind in _FEATURE_KINDS}
+    problems: list[FileProblem] = []
+    per_kind = {kind: view.every(kind, problems=problems) for kind in _FEATURE_KINDS}
+    # a merged feature's own bad file fails the read; another feature's is named (p7-r1)
+    own_problems(problems, [f.feature for f in live])
     return [
         (
             f,

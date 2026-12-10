@@ -95,20 +95,26 @@ def _off_branch(root: Path, slug: str, placement: str) -> tuple[list[SpecLocatio
     is the spec, review p7-r4), then the fetched artifact branch for the rest. A spec on
     both is one hit; it gets a forge link only when the branch holds it."""
     from fr._hosts import blob_url
-    from fr.artifacts.view import ViewUnreachable, view_for
+    from fr.artifacts.view import FileProblem, ViewUnreachable, say_skipped, view_for
 
     live = _live(root, slug)
     view = view_for(root)
     unread: str | None
     try:
         sha = view.tip()
-        pushed = {
-            (fid, kind): name
-            for kind in SPEC_KINDS
-            for fid, files in view.every(kind).items()
-            for name in _names(slug)
-            if name in files
-        }
+        pushed: dict[tuple[str, str], str] = {}
+        for kind in SPEC_KINDS:
+            problems: list[FileProblem] = []
+            held = {fid: set(f) for fid, f in view.every(kind, problems=problems).items()}
+            for p in problems:  # a spec it cannot read is still where it is: a hit
+                held.setdefault(p.feature, set()).add(p.key)
+            say_skipped(problems)
+            pushed |= {
+                (fid, kind): name
+                for fid, files in held.items()
+                for name in _names(slug)
+                if name in files
+            }
     except ViewUnreachable as e:
         if not live:
             raise

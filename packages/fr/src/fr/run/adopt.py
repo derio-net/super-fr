@@ -749,13 +749,24 @@ def view_owner(view: Any, fid: str) -> str:
     return str(found.branch)
 
 
-def _emitted_plans(view: Any) -> dict[str, str]:
-    """Every plan a run cursor at the view's ref emitted (live-root spelling), with the run."""
+def _emitted_plans(view: Any, source: str) -> dict[str, str]:
+    """Every plan a run cursor at the view's ref emitted (live-root spelling), with the run.
+    A cursor of the plan's own feature root *source* that cannot be read refuses (it may be
+    the run that emitted the plan); one of another feature is named and skipped (p7-r1)."""
     import yaml
+
+    from fr.artifacts.view import FileProblem, own_problems
+    from fr.settings import SettingsError
 
     plan_key = KIND_DIRS["plan"]
     out: dict[str, str] = {}
-    for files in view.every("run").values():
+    problems: list[FileProblem] = []
+    read = view.every("run", problems=problems)
+    try:
+        own_problems(problems, [source])
+    except SettingsError as e:
+        raise AdoptError(str(e)) from e
+    for files in read.values():
         for name, text in files.items():
             if "/" in name or not name.endswith(".yaml"):
                 continue
@@ -815,13 +826,23 @@ def rehome_slug(repo_root: Path, target: Path) -> Rehome | None:
     if (mine / "_meta.yaml").is_file():
         here = (mine / "_meta.yaml").read_text(encoding="utf-8")
         return Rehome(mine, _spec_ref(here), here)
+    from fr.artifacts.view import FileProblem, say_skipped
+
+    meta_key = f"{slug}/_meta.yaml"
+    problems: list[FileProblem] = []
     try:
         view = view_for(repo_root)
         holders = sorted(
-            fid for fid, files in view.every("plan").items() if f"{slug}/_meta.yaml" in files
+            fid for fid, files in view.every("plan", problems=problems).items() if meta_key in files
         )
     except SettingsError as e:
         raise AdoptError(str(e)) from e
+    mine_bad = [p for p in problems if p.key == meta_key]  # the plan being adopted: refuse
+    if mine_bad:
+        raise AdoptError(
+            "; ".join(f"cannot read {slug} of feature root {p.feature}: {p.why}" for p in mine_bad)
+        )
+    say_skipped(problems)  # another plan's bad file never refuses this adoption
     if not holders:
         raise AdoptError(f"no feature root on the `fr` branch holds a plan named {slug}")
     if len(holders) > 1:
@@ -840,7 +861,7 @@ def rehome_slug(repo_root: Path, target: Path) -> Rehome | None:
             f"{slug} is an archived plan (its feature root {source} is closed out): adoption "
             "gives a cursor to work in flight, and archived plans are frozen"
         )
-    run = _emitted_plans(view).get(plan_rel)
+    run = _emitted_plans(view, source).get(plan_rel)
     if run is not None:
         raise AdoptError(
             f"{plan_rel} already has a run: {run} (in another feature root); adopt it from "

@@ -53,7 +53,7 @@ def held(root: Path, kinds: tuple[str, ...], *, folders: bool = False) -> list[H
     view = view_for(root)
     out: list[Held] = []
     for kind in kinds:
-        for fid, texts in view.every(kind).items():
+        for fid, texts in view.readable(kind).items():  # a bad file: named, skipped
             if folders:
                 grouped: dict[str, dict[str, str]] = {}
                 for rel, text in texts.items():

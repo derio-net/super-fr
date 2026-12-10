@@ -21,7 +21,8 @@ from __future__ import annotations
 
 import os
 import subprocess
-from collections.abc import Iterator
+import sys
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cached_property
@@ -54,17 +55,6 @@ class FileProblem:
         return f"skipped {self.key} of feature {self.feature or '(the default branch)'}: {self.why}"
 
 
-@dataclass(frozen=True)
-class NewerRoot:
-    """A file of a root whose stamp is newer than this fr's: the feature id, the file's key
-    (as `every` keys it), the registry kind and the stamp it declares."""
-
-    feature: str
-    key: str
-    kind: str
-    stamp: int
-
-
 def _registry_kind(view_kind: str, key: str) -> tuple[str, str] | None:
     """(registry kind, file suffix) of the file *key* of *view_kind*, or None for a file no
     registered kind stamps (a plan's other files, a spec's attachments)."""
@@ -80,21 +70,14 @@ def _registry_kind(view_kind: str, key: str) -> tuple[str, str] | None:
     return None
 
 
-def _stamp_of(kind: str, text: str, suffix: str) -> int | None:
-    """The stamp *text* declares, or None when it cannot be read as the kind's carrier (a
-    file that is not an artifact is returned as it is, never an error of the read)."""
-    from fr.artifacts import runner
-    from fr.artifacts.registry import ArtifactError
-
-    try:
-        return runner.text_version(kind, text, suffix=suffix)
-    except ArtifactError:
-        return None
+class NewerStamp(Exception):  # noqa: N818 - reads as the state it names
+    """A file stamped newer than this fr: its root is to be read with a newer fr (R27)."""
 
 
 def _as_current(view_kind: str, key: str, text: str) -> str:
-    """*text* as this fr reads it (`runner.migrate_text`); a file no kind stamps, one that
-    declares no stamp, and one stamped newer than this fr come back as they are."""
+    """*text* as this fr reads it (`runner.migrate_text`); a file no kind stamps and one
+    that declares no stamp come back as they are. One stamped newer than this fr raises
+    `NewerStamp`: this fr cannot read it, and a closed-world parser would misread it."""
     from fr.artifacts import runner
     from fr.artifacts.registry import PRE_FRAMEWORK_VERSION
 
@@ -104,7 +87,12 @@ def _as_current(view_kind: str, key: str, text: str) -> str:
     kind, suffix = known
     version = runner.text_version(kind, text, suffix=suffix)  # an unreadable carrier raises
     current = runner.MIGRATIONS.kind(kind).current_version
-    if version == PRE_FRAMEWORK_VERSION or version > current:
+    if version > current:
+        raise NewerStamp(
+            f"written by a newer fr ({kind} stamp {version}, this fr reads {current}); "
+            "upgrade fr to read this feature root"
+        )
+    if version == PRE_FRAMEWORK_VERSION:
         return text
     return runner.migrate_text(kind, text, suffix=suffix)
 
@@ -450,11 +438,12 @@ class ArtifactView:
         """The files of *kind* per feature id (keyed as `files` keys them); a feature with
         none is left out. Each file comes back migrated in memory to this fr's shape
         (spec 2026-12-09-quiet-cutover R27): a merged feature's root is frozen, so what is
-        returned is never what the ref holds. A stamp newer than this fr's is returned as it
-        is and listed by `newer`. A file that cannot be migrated or parsed fails the read
-        with `ViewFileError` naming the feature and the file (a gating reader keeps
-        failing); an informational reader passes *problems* and gets the other files, the
-        bad one skipped and listed there, never dropped unreported."""
+        returned is never what the ref holds. A file that cannot be migrated or parsed, and
+        one stamped newer than this fr ("written by a newer fr; upgrade"), fails the read
+        with `ViewFileError` naming the feature and the file; a reader passes *problems*
+        and gets the other files, the bad one skipped and listed there, never dropped
+        unreported (`readable` prints each). A reader gating ONE feature passes *problems*
+        too and fails only on that feature's own files (`own_problems`)."""
         out: dict[str, dict[str, str]] = {}
         for fid, files in self._every_raw(kind, commit=commit).items():
             good: dict[str, str] = {}
@@ -462,7 +451,8 @@ class ArtifactView:
                 try:
                     good[key] = _as_current(kind, key, text)
                 except Exception as e:  # a migration or a parser of any kind refused this file
-                    why = " ".join(f"{type(e).__name__}: {e}".split())[:300]
+                    shown = str(e) if isinstance(e, NewerStamp) else f"{type(e).__name__}: {e}"
+                    why = " ".join(shown.split())[:300]
                     if problems is None:
                         raise ViewFileError(
                             f"cannot read {key} of feature {fid or '(the default branch)'} "
@@ -473,21 +463,13 @@ class ArtifactView:
                 out[fid] = good
         return out
 
-    def newer(self, kind: str, *, commit: str | None = None) -> list[NewerRoot]:
-        """The files of *kind* whose stamp is newer than this fr's, so a reader that must
-        not misread them can say which feature root to read with a newer fr."""
-        from fr.artifacts import runner
-
-        out: list[NewerRoot] = []
-        for fid, files in self._every_raw(kind, commit=commit).items():
-            for key, text in files.items():
-                known = _registry_kind(kind, key)
-                if known is None:
-                    continue
-                name, suffix = known
-                stamp = _stamp_of(name, text, suffix)
-                if stamp is not None and stamp > runner.MIGRATIONS.kind(name).current_version:
-                    out.append(NewerRoot(fid, key, name, stamp))
+    def readable(self, kind: str, *, commit: str | None = None) -> dict[str, dict[str, str]]:
+        """`every(kind)` for a reader of every feature that is informational (a listing, a
+        search, a lookup by run): a file it cannot read is skipped, and one line naming
+        the feature and the file is printed on stderr for each (`say_skipped`)."""
+        problems: list[FileProblem] = []
+        out = self.every(kind, commit=commit, problems=problems)
+        say_skipped(problems)
         return out
 
     def _every_raw(self, kind: str, *, commit: str | None = None) -> dict[str, dict[str, str]]:
@@ -564,6 +546,26 @@ class ArtifactView:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(text.encode("utf-8", "surrogateescape"))
         return dest
+
+
+def say_skipped(problems: Iterable[FileProblem]) -> None:
+    """One line on stderr for each file a read across features skipped (p7-r1)."""
+    for p in problems:
+        print(f"fr: {p.line()}", file=sys.stderr)
+
+
+def own_problems(problems: Iterable[FileProblem], features: Iterable[str]) -> None:
+    """For a reader gating *features*: `ViewFileError` on the first problem of one of them,
+    the others printed by `say_skipped` (another feature's bad file never fails it)."""
+    wanted = set(features)
+    theirs: list[FileProblem] = []
+    for p in problems:
+        if p.feature in wanted:
+            raise ViewFileError(
+                f"cannot read {p.key} of feature {p.feature or '(the default branch)'}: {p.why}"
+            )
+        theirs.append(p)
+    say_skipped(theirs)
 
 
 def view_for(repo_root: Path) -> ArtifactView:

@@ -25,7 +25,8 @@ def every_cursor(root: Path) -> list[tuple[str, str, str | None]]:
     archived: the reader of "any run", where `all_cursors` and `find_run` mean this
     checkout's. Under `repo` the one feature has id `""` and an unreadable file has text
     `None`; outside it, the cursors come from the view (`ViewUnreachable` when its ref
-    cannot be read, never an empty answer)."""
+    cannot be read, never an empty answer), and a file it cannot read, or one written by a
+    newer fr, is named on stderr and has text `None` too."""
     from fr.artifacts.paths import outside_repo
 
     if outside_repo(root) is None:
@@ -37,16 +38,25 @@ def every_cursor(root: Path) -> list[tuple[str, str, str | None]]:
                 text = None
             found.append(("", path.stem, text))
         return found
-    from fr.artifacts.view import view_for
+    from fr.artifacts.view import FileProblem, say_skipped, view_for
 
     view = view_for(root)
-    return [
-        (fid, name.removesuffix(".yaml"), text)
-        for kind in ("run", "run-archived")
-        for fid, texts in view.every(kind).items()
-        for name, text in texts.items()
-        if name.endswith(".yaml") and "/" not in name
-    ]
+    out: list[tuple[str, str, str | None]] = []
+    for kind in ("run", "run-archived"):
+        problems: list[FileProblem] = []
+        for fid, texts in view.every(kind, problems=problems).items():
+            out += [
+                (fid, name.removesuffix(".yaml"), text)
+                for name, text in texts.items()
+                if name.endswith(".yaml") and "/" not in name
+            ]
+        say_skipped(problems)  # named, and kept as unreadable (text None), as under `repo`
+        out += [
+            (p.feature, p.key.removesuffix(".yaml"), None)
+            for p in problems
+            if p.key.endswith(".yaml") and "/" not in p.key
+        ]
+    return out
 
 
 class RunLookupError(Exception):

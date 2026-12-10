@@ -394,21 +394,28 @@ def test_every_returns_an_older_features_file_migrated_and_leaves_the_ref_alone(
     assert view.show("plan", "demo/_meta.yaml", branch="feat/a") == OLD_PLAN  # byte-identical
 
 
-def test_a_root_with_a_newer_stamp_is_listed_while_the_others_are_returned(
-    quiet: Product,
+def test_a_root_with_a_newer_stamp_is_named_while_the_others_are_returned(
+    quiet: Product, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """p7-r2: a newer-stamped file is a per-file problem: named (root, file, "upgrade"),
+    never passed to a closed-world parser, and the other roots are still read."""
     quiet.feature("a")
     quiet.feature("b")
     _push(quiet, "a", {f"{KIND_DIRS['run']}/r-a.yaml": RUN_TEXT})
     _push(quiet, "b", {f"{KIND_DIRS['run']}/r-new.yaml": NEW_RUN})
     view = view_mod.view_for(quiet.root)
 
-    got = view.every("run")
-    newer = view.newer("run")
+    problems: list[view_mod.FileProblem] = []
+    got = view.every("run", problems=problems)
 
-    assert set(got) == {"feat__a", "feat__b"}
-    assert got["feat__b"]["r-new.yaml"] == NEW_RUN  # returned as it is
-    assert [(n.feature, n.stamp) for n in newer] == [("feat__b", 9999)]
+    assert got == {"feat__a": {"r-a.yaml": RUN_TEXT}}
+    assert [(p.feature, p.key) for p in problems] == [("feat__b", "r-new.yaml")]
+    assert "newer fr" in problems[0].why and "upgrade" in problems[0].why
+    with pytest.raises(view_mod.ViewFileError, match=r"feat__b.*newer fr.*upgrade"):
+        view.every("run")
+    assert view.readable("run") == {"feat__a": {"r-a.yaml": RUN_TEXT}}
+    err = capsys.readouterr().err
+    assert "r-new.yaml" in err and "feat__b" in err and "upgrade" in err
 
 
 # --- p7-sec-1: one feature's bad file never aborts the read for every feature --------------
@@ -442,6 +449,20 @@ def test_an_informational_read_skips_the_bad_file_and_reports_it(quiet: Product)
     assert got == {"feat__a": {"r-a.yaml": RUN_TEXT}}  # the good feature is still read
     assert [(p.feature, p.key) for p in problems] == [("feat__b", "r-bad.yaml")]
     assert "feat__b" in problems[0].line() and "r-bad.yaml" in problems[0].line()
+
+
+def test_own_problems_fails_only_on_the_gated_features_own_file(
+    quiet: Product, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """p7-r1: a reader gating feature A is not failed by feature B's bad file."""
+    view = _two_features_one_bad(quiet)
+    problems: list[view_mod.FileProblem] = []
+    view.every("run", problems=problems)
+
+    view_mod.own_problems(problems, ["feat__a"])  # B's file: named, not fatal
+    assert "r-bad.yaml" in capsys.readouterr().err
+    with pytest.raises(view_mod.ViewFileError, match="feat__b"):
+        view_mod.own_problems(problems, ["feat__b"])
 
 
 LENS_JOURNAL = (
