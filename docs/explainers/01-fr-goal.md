@@ -1950,9 +1950,17 @@ command. The order is:
    `fr triage state import --from docs/triage --repo <owner>/<repo>`. It copies
    them into the scope's state and pushes that state to its branch.
 4. Run `fr placement move --to quiet`. It copies the artifacts, checks them,
-   and then creates `fr-config` with the switch and the configuration.
+   and then creates `fr-config` with the switch and the configuration. If
+   `fr-config` already exists and holds files that the product does not, the
+   move stops and lists them. Nobody reviewed those files. Read them on
+   `origin/fr-config`, then delete them there, or keep them with
+   `--keep-config-from-branch <sha>`, where `<sha>` is the tip you read. The
+   move stops again if that tip or those files change.
 5. Run `scripts/setup-config-app.sh <owner>/<repo>`. It creates the rule for
-   `fr-config`, with or without the app that opens configuration changes. When
+   `fr-config`, with or without the app that opens configuration changes.
+   Before it protects the branch, it shows the tip of `fr-config`, its files and
+   the commits that no pull request brought, and asks you to trust that tip.
+   With `--yes`, give `--trust-fr-config <sha>` instead. When
    the app is installed on the repository, the script also creates the
    environment `fr-config-app`, which only the default branch can read. Give
    `--key <path>` as well to store the app's key in that environment. If the
