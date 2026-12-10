@@ -307,3 +307,94 @@ def test_settings_check_names_the_setup_command_when_the_rule_is_missing(
     assert done.exit_code == 0, done.output
     assert f"scripts/setup-config-app.sh {SLUG}" in done.output
     assert "settings ok" in done.output
+
+
+def test_a_dispatched_proposal_with_no_pull_request_names_the_recovery(
+    repo: Path,
+    tmp_path: Path,
+    forge: FakeGhClient,
+    prs: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review p6-r1: once a dispatch was accepted, a re-run whose proposal still sits at the
+    noted commit with no pull request from its change branch does not claim the app opened
+    one: it names `--repropose`, which sends the same proposal again."""
+    _with_app(forge)
+    first = write_settings(quiet_config_space(repo), NEW, message="chore(fr): labels off")
+    assert isinstance(first, change.Proposed) and not first.pending
+    again = write_settings(quiet_config_space(repo), NEW, message="chore(fr): labels off")
+    assert isinstance(again, change.Proposed) and again.pending
+    said = str(again)
+    assert "--repropose" in said and change.REPROPOSE_ENV in said
+    assert "fr-config-change/" in said
+    assert len(forge.dispatches) == 1
+    monkeypatch.setenv(change.REPROPOSE_ENV, "1")
+    third = write_settings(quiet_config_space(repo), NEW, message="chore(fr): labels off")
+    assert isinstance(third, change.Proposed) and third.branch == first.branch
+    assert len(forge.dispatches) == 2
+    assert forge.dispatches[1] == forge.dispatches[0]
+
+
+def test_a_dispatched_proposal_whose_pull_request_exists_is_not_pending(
+    repo: Path,
+    tmp_path: Path,
+    forge: FakeGhClient,
+    prs: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _with_app(forge)
+    first = write_settings(quiet_config_space(repo), NEW, message="chore(fr): labels off")
+    assert isinstance(first, change.Proposed)
+    seen = {"n": 0}
+
+    def listed(remote: str, head: str) -> list[dict[str, object]]:
+        seen["n"] += 1
+        return [{"state": "OPEN", "url": "u", "same_repo": True, "base": "fr-config"}]
+
+    monkeypatch.setattr(change, "prs_for_head", listed)
+    monkeypatch.setattr(change, "_holds", lambda *a, **k: False)
+    again = write_settings(quiet_config_space(repo), NEW, message="chore(fr): labels off")
+    assert isinstance(again, change.Proposed) and not again.pending
+    assert len(forge.dispatches) == 1
+
+
+def test_the_proposal_checked_is_the_proposal_dispatched(
+    repo: Path,
+    tmp_path: Path,
+    forge: FakeGhClient,
+    prs: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review p6-r2: when the push finds the proposal branch already there, fr reads its
+    tip once; the commit it checks is the commit it dispatches (no second fetch between)."""
+    branch = _plant(tmp_path, repo, forge, {})  # the right change, pre-pushed by someone
+    evil = _plant_commit(tmp_path, {".fr/models.yaml": "evil\n"})
+    real = change._remote_tip
+    calls: list[str] = []
+
+    def tip(cwd: Path, head: str) -> str | None:
+        calls.append(head)
+        got = real(cwd, head)
+        # the branch moves to another commit between the first and any later read
+        return evil if head == branch and calls.count(head) == 2 else got
+
+    monkeypatch.setattr(change, "_remote_tip", tip)
+    try:
+        result = write_settings(quiet_config_space(repo), NEW, message="chore(fr): labels off")
+    except change.SettingsError:
+        assert forge.dispatches == []
+        return
+    assert isinstance(result, change.Proposed)
+    assert [d[2]["commit"] for d in forge.dispatches] != [evil]
+
+
+def _plant_commit(tmp_path: Path, extra: dict[str, str]) -> str:
+    """A commit in the attacker's clone (pushed nowhere) holding the right file plus *extra*."""
+    other = tmp_path / "attacker"
+    for rel, text in extra.items():
+        (other / rel).parent.mkdir(parents=True, exist_ok=True)
+        (other / rel).write_text(text)
+    git(other, "add", "-A")
+    git(other, "commit", "-q", "-m", "evil")
+    git(other, "push", "-q", "origin", "HEAD:refs/heads/scratch-evil")
+    return git(other, "rev-parse", "HEAD").strip()

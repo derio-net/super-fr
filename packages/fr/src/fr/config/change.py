@@ -53,9 +53,21 @@ class Proposed:
     opens the pull request, so there is no URL yet (R21)."""
 
     branch: str
+    pending: bool = False
+    """fr dispatched this proposal earlier and the proposal branch is still at the commit it
+    named, with no pull request from its change branch: the workflow run is still going, or
+    it failed (review p6-r1)."""
 
     def __str__(self) -> str:
-        return f"`{self.branch}`, whose pull request the configuration app opens"
+        if not self.pending:
+            return f"`{self.branch}`, whose pull request the configuration app opens"
+        head = f"{CHANGE_PREFIX}{self.branch.removeprefix(PROPOSAL_PREFIX)}"
+        return (
+            f"`{self.branch}`, sent to the configuration app earlier; no pull request from "
+            f"`{head}` exists yet. If the repo's fr-config-change workflow run for it failed, "
+            "fix what it names and send it again with `fr migrate artifacts --yes "
+            f"--repropose` ({REPROPOSE_ENV}=1 for any other command)"
+        )
 
 
 Opened = str | Proposed
@@ -402,7 +414,7 @@ def open_change(
         if base_branch == CONFIG_BRANCH:
             _say_degraded()
     elif _sent(cwd, proposal):
-        return Proposed(proposal)
+        return Proposed(proposal, pending=not _has_pr(remote, head, base_branch))
     approved = _approve(product, head, f"{base_sha[:12]}+{head.rsplit('-', 1)[-1]}")
     target = head if app is None else proposal
     pushed = _timed(
@@ -417,7 +429,8 @@ def open_change(
         # (another file, another parent) is someone else's content, and the app would open
         # it as fr's request (finding p6-sec-1).
         held = _remote_tip(cwd, target)
-        if held is None or not _holds(cwd, target, expect):
+        # the commit checked is the commit dispatched: no second read between (p6-r2)
+        if held is None or not _holds_tip(cwd, held, expect):
             why = (
                 f"`{target}` already exists and is not the change fr built (its parent and "
                 "tree differ); nothing was forced or sent: delete that branch or change the "
@@ -519,11 +532,22 @@ def _remote_tip(cwd: Path, head: str) -> str | None:
 
 
 def _holds(cwd: Path, head: str, expect: tuple[str, str]) -> bool:
-    """Origin's *head* is exactly the change fr builds: a commit whose only parent is the
-    base *expect*[0] and whose whole tree is *expect*[1]."""
+    """Origin's *head* is exactly the change fr builds (`_holds_tip` of its tip now)."""
     tip = _remote_tip(cwd, head)
-    if tip is None:
-        return False
+    return tip is not None and _holds_tip(cwd, tip, expect)
+
+
+def _has_pr(remote: str, head: str, base: str) -> bool:
+    """A pull request from *head* (in the target repo) into *base* exists, in any state."""
+    return any(
+        pr.get("same_repo") is True and str(pr.get("base", "")) == base
+        for pr in prs_for_head(remote, head)
+    )
+
+
+def _holds_tip(cwd: Path, tip: str, expect: tuple[str, str]) -> bool:
+    """The fetched commit *tip* is exactly the change fr builds: a commit whose only parent
+    is the base *expect*[0] and whose whole tree is *expect*[1]."""
     parents = subprocess.run(
         ["git", "-C", str(cwd), "rev-list", "--parents", "-n", "1", tip],
         capture_output=True,
