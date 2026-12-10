@@ -72,7 +72,7 @@ def test_digest_renders_the_acceptance_section_with_the_legacy_marker(repo: Path
     r = runner.invoke(app, ["acceptance", "digest"])
     assert r.exit_code == 0, r.output
     assert r.output.startswith("## Acceptance debt")
-    assert "| a | unwired |" in r.output
+    assert "| ` a ` | ` unwired ` |" in r.output  # row text is inert (l-security-r1)
     assert "<!-- fr-acceptance-digest -->" in r.output
 
 
