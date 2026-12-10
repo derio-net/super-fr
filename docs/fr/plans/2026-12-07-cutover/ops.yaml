@@ -13,11 +13,11 @@ ops:
 
     git rm -q --ignore-unmatch ''.changes/*.yaml'' && git commit -q --allow-empty -m ''rehearsal: no pending fragment'' && git push -q origin HEAD:main
 
-    fr acceptance status > "$SCRATCH/acc-before.txt" && fr debt --offline > "$SCRATCH/debt-before.txt"
+    fr acceptance status > "$SCRATCH/acc-before.txt" && fr debt --offline | sed -E ''1d; s/ \(merged [0-9]+ days? ago\)//; s/([:] | then )fr archive .*$//'' > "$SCRATCH/debt-before.txt"
 
     fr placement move --to quiet
 
-    fr acceptance status | grep -v ''^merged:'' | diff "$SCRATCH/acc-before.txt" - && fr debt --offline | diff "$SCRATCH/debt-before.txt" -
+    fr acceptance status | grep -v ''^merged:'' | diff "$SCRATCH/acc-before.txt" - && fr debt --offline | sed -E ''1d; s/ \(merged [0-9]+ days? ago\)//; s/([:] | then )fr archive .*$//'' | diff "$SCRATCH/debt-before.txt" -
 
     fr validate artifacts
 
@@ -55,7 +55,7 @@ ops:
   mutating: true
   interactive: true
   check: 'git fetch -q origin fr fr-config && git show origin/fr-config:.fr/settings.yaml | grep -q ''^placement: quiet'' && git ls-tree origin/fr features/ | grep -q .'
-  apply: S="${TMPDIR:-/tmp}/fr-cutover" && mkdir -p "$S" && fr acceptance status > "$S/acc-before.txt" && fr debt > "$S/debt-before.txt" && fr placement move --to quiet && fr acceptance status | grep -v '^merged:' | diff "$S/acc-before.txt" - && fr debt | diff "$S/debt-before.txt" -
+  apply: S="${TMPDIR:-/tmp}/fr-cutover" && mkdir -p "$S" && fr acceptance status > "$S/acc-before.txt" && fr debt | sed -E '1d; s/ \(merged [0-9]+ days? ago\)//; s/([:] | then )fr archive .*$//' > "$S/debt-before.txt" && fr placement move --to quiet && fr acceptance status | grep -v '^merged:' | diff "$S/acc-before.txt" - && fr debt | sed -E '1d; s/ \(merged [0-9]+ days? ago\)//; s/([:] | then )fr archive .*$//' | diff "$S/debt-before.txt" -
   undo: fr placement move --to repo
 - id: protect-fr-config
   summary: Create the fr-config ruleset (and install the configuration app when it is used) with the setup command.
