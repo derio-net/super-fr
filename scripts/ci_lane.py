@@ -281,7 +281,14 @@ QUEUE_BRANCH_PREFIX = "fr-queue/"
 ARTIFACT_ROOT = "docs/fr"
 """A copy of `fr.artifacts.paths.ARTIFACT_ROOT`: this script runs `--no-project`, so it cannot
 import it. tests/unit/test_tripwire_artifact_root.py pins the two equal."""
-ARTIFACT_PREFIXES: tuple[str, ...] = (f"{ARTIFACT_ROOT}/", "docs/acceptance/")
+OLD_ARTIFACT_ROOT = "docs/superpowers"  # fr-paths-fallback: fr's code tree leaves it out
+"""A copy of `fr.artifacts.paths.OLD_ARTIFACT_ROOT`, the root before spec
+2026-12-09-quiet-cutover R47; tests/unit/test_ci_lane_reused.py pins the prefixes equal."""
+ARTIFACT_PREFIXES: tuple[str, ...] = (
+    f"{ARTIFACT_ROOT}/",
+    "docs/acceptance/",
+    f"{OLD_ARTIFACT_ROOT}/",
+)
 ISOLATION_MARKER = ".fr-isolation"
 
 
