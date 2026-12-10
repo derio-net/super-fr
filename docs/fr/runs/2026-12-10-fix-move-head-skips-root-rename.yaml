@@ -12,3 +12,4 @@ steps:
   deliver:
     state: pending
 fr_version: 9.2.0rc2
+pr: https://github.com/derio-net/super-fr/pull/1982
