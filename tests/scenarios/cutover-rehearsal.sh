@@ -219,14 +219,16 @@ mkdir -p packages/widgets/src/widgets
 echo 'print("w")' > packages/widgets/src/widgets/a.py
 git add -A && git commit -qm "feat(widgets): code that needs a release" || fail "code commit"
 # The script's `main(argv, repo)` takes the repository to judge; its default is the script's own.
+# The one forge read (the PRs merged earlier from the head, p5-r2) is faked: none.
 gate() {
-  GITHUB_HEAD_REF=feat/adopt scen_py -c '
+  GITHUB_HEAD_REF=feat/adopt GITHUB_EVENT_PATH="${1:-}" scen_py -c '
 import importlib.util, sys
 from pathlib import Path
 scripts = Path(sys.argv[1]); sys.path.insert(0, str(scripts))
 spec = importlib.util.spec_from_file_location("gate", scripts / "check-change-fragment.py")
 gate = importlib.util.module_from_spec(spec); sys.modules["gate"] = gate
 spec.loader.exec_module(gate)
+gate.merged_from_head = lambda repo, head: []
 raise SystemExit(gate.main(["main"], repo=Path.cwd()))
 ' "$scripts" 2>&1
 }
@@ -245,6 +247,25 @@ out="$(gate)"; RC=$?
 require_exit 0 "$out"
 expect_grep 'gate passed' "$out" "the gate passes for the head branch"
 
+# A fork's PR with the same head name does not pass on that fragment (p5-r1); a maintainer files
+# the fork's own under `<owner>:<branch>`.
+event="$mv_top/fork-event.json"
+cat > "$event" <<'JSON'
+{"pull_request": {"head": {"ref": "feat/adopt", "user": {"login": "alice"},
+  "repo": {"full_name": "alice/widgets"}}, "base": {"ref": "main", "repo": {"full_name": "org/widgets"}}}}
+JSON
+out="$(gate "$event")"; RC=$?
+require_exit 1 "$out"
+expect_grep 'branch alice:feat/adopt' "$out" "the gate names the fork's own key"
+run_fr out change add --bump patch --summary "from a fork" --branch alice:feat/adopt
+require_exit 0 "$out"
+git --git-dir="$origin" ls-tree -r --name-only fr |
+  grep -qE '^features/alice\.\.feat__adopt/.*/changes/alice\.\.feat__adopt\.yaml$' ||
+  fail "the fork's fragment is not filed under its owner: $out"
+git fetch -q origin
+out="$(gate "$event")"; RC=$?
+require_exit 0 "$out"
+
 # The release: a scratch clone of origin, the release script's forge read faked.
 rel="$mv_top/release"
 git clone -q "$origin" "$rel" || fail "clone for the release"
@@ -257,9 +278,14 @@ spec = importlib.util.spec_from_file_location("release_script", scripts / "relea
 release = importlib.util.module_from_spec(spec); sys.modules["release_script"] = release
 spec.loader.exec_module(release)
 import version_surfaces as vs
-prs = [{"number": 1, "headRefName": "feat/adopt", "title": "t", "url": "u",
-        "mergedAt": "2999-01-01T00:00:00Z", "labels": []}]
+from datetime import UTC, datetime, timedelta
+merged = (datetime.now(UTC) + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+pr = {"title": "t", "url": "u", "mergedAt": merged, "labels": []}
+prs = [{**pr, "number": 1, "headRefName": "feat/adopt", "isCrossRepository": False},
+       {**pr, "number": 2, "headRefName": "feat/adopt", "isCrossRepository": True,
+        "headRepositoryOwner": {"login": "alice"}}]
 cmds = release.Commands()
+cmds.protection = lambda repo: None  # the forge's answer: fr-config is protected
 cmds.gh_read = lambda args: subprocess.CompletedProcess(args, 0, json.dumps(prs), "")
 cmds.decide = lambda repo, facts: []
 cmds.hold_decide = lambda repo, facts: {"held": None, "warnings": []}
@@ -278,4 +304,5 @@ refuse_grep '(\.changes|features/|docs/)' "$changed" "the release commit touched
 fr_tip="$(git --git-dir="$origin" rev-parse fr)"
 expect_grep "^fr-commit: $fr_tip$" "$(git -C "$rel" log -1 --format=%B HEAD)" "the release records the fr commit it read"
 expect_grep 'adds the widget' "$(git -C "$rel" log -1 --format=%B HEAD)" "the notes are the fragment's"
+expect_grep 'from a fork' "$(git -C "$rel" log -1 --format=%B HEAD)" "the fork's PR counts through its own key"
 echo "ok: cutover-rehearsal"
