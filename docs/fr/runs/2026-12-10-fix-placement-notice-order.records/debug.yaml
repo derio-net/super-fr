@@ -1,9 +1,0 @@
-schema_version: 13
-run: 2026-12-10-fix-placement-notice-order
-step: debug
-outcome: done
-journal: []
-resolves: []
-emitted:
-  debug: docs/fr/journals/debug/2026-12-10-placement-notice-order.md
-evidence: {}
