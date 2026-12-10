@@ -1,0 +1,19 @@
+fr_schema: 1
+branch: fix/release-still-red
+base: f193ed3a52d64ff07bb4820b758989e661252cb7
+heads:
+- 207744f02ed854267dc32602957448d20ae18571
+formerly:
+  features:
+  - fix__release-still-red
+  - moved__debug-2026-12-09-release-still-red
+  runs:
+    release-still-red: 2026-12-09-fix-release-still-red
+  debug:
+    release-still-red: 2026-12-09-release-still-red
+  merge_records:
+  - base: 39229161cb5b2bd8e8f750345efae72612cc6abb
+    heads:
+    - b2427e8c88e448bc371b179270f2b093da833dd7
+    branch: moved/debug-2026-12-09-release-still-red
+    merged: b2427e8c88e448bc371b179270f2b093da833dd7
