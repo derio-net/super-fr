@@ -454,3 +454,40 @@ def test_pushes_carry_a_lease_on_the_last_pushed_sha(ops_root: Path) -> None:
     assert run(gate).ok
     assert tree.leases[0] is None  # the first push creates the branch
     assert tree.leases[1:] and all(lease == HEAD for lease in tree.leases[1:])
+
+
+PROOF_OP = (
+    "schema_version: 1\nops:\n"
+    "  - {id: rehearse, summary: rehearse it, phase: pre-merge, check: proof}\n"
+)
+
+
+def test_a_proof_added_on_the_ops_branch_closes_it(ops_root: Path) -> None:
+    """`fr ops prove` writes the entry the gate counts: added after the recorded head."""
+    (ops_root / PLAN / "ops.yaml").write_text(PROOF_OP)
+    gate, host, tree, *_ = _gate(ops_root)
+    tree.snapshot_head()
+    record_op(ops_root, "p", op="rehearse", result="proof", phase="pre-merge",
+              attested_by="operator", reason="rehearsed on a mirror")  # fmt: skip
+    host.live = {"rehearse": "DONE"}
+    host.how["rehearse"] = "proof"
+    result = run(gate)
+    assert result.failed != 1
+
+
+def test_an_unclosed_proof_op_names_fr_ops_prove(ops_root: Path) -> None:
+    (ops_root / PLAN / "ops.yaml").write_text(PROOF_OP)
+    gate, host, tree, *_ = _gate(ops_root)
+    tree.snapshot_head()
+    host.live = {"rehearse": "OPEN"}
+    real = host.fr
+
+    def by_hand(args, *, terminal=False):  # type: ignore[no-untyped-def]
+        if "apply" in args and "rehearse" in args:  # no apply: nothing recorded, still OPEN
+            return 0, "rehearse: no apply — do it by hand"
+        return real(args, terminal=terminal)
+
+    host.fr = by_hand  # type: ignore[method-assign]
+    result = run(gate)
+    assert result.failed == 1 and "rehearse: OPEN" in result.why
+    assert "fr ops prove '<op>'" in result.why and "<what proved it>" in result.why

@@ -1,5 +1,9 @@
-"""`fr ops attest` (spec 2026-10-22-fr-ops R8): close an UNVERIFIABLE op by a
-person's word. Never for an op that has a `check:` (including `proof`)."""
+"""The two closures that rest on the operator's word, at a terminal, in an ops profile.
+
+`fr ops attest` (spec 2026-10-22-fr-ops R8) closes an UNVERIFIABLE op, one with no
+`check:`. `fr ops prove` writes the `result: proof` entry R7 reads for an op whose
+`check:` is `proof`, which no probe can close. Each refuses the other's ops, so status
+and the PR body always tell an attested op from a proved one."""
 
 from __future__ import annotations
 
@@ -13,7 +17,21 @@ from fr.ops.mask import REASON_MAX, sanitise_reason
 
 
 class AttestRefused(Exception):  # noqa: N818
-    """The attestation cannot be made (exit 2)."""
+    """The attestation or proof cannot be recorded (exit 2)."""
+
+
+def _clean_note(note: str, runner: Runner, prompt: Prompt) -> str:
+    """The note as it will be recorded, or a refusal. Checked before any prompt."""
+    if "\n" in note or "\r" in note:
+        raise AttestRefused("--note must be a single line")
+    if not prompt.has_terminal():
+        raise AttestRefused("this needs a terminal; nothing written")
+    if not note.strip():
+        raise AttestRefused("--note must say what you did or saw")
+    clean = sanitise_reason(note, runner_secrets(runner), typed=True)
+    if not clean:
+        raise AttestRefused(f"--note must be at most {REASON_MAX} characters")
+    return clean
 
 
 def attest_op(
@@ -27,17 +45,14 @@ def attest_op(
     record: Record,
 ) -> StatusRow:
     op = lo.op
-    if "\n" in note or "\r" in note:
-        raise AttestRefused("--note must be a single line")
+    if op.is_proof:
+        raise AttestRefused(
+            f"op {op.id!r} is a proof op (check: proof); record its proof with "
+            f"`fr ops prove {op.id} --note …`"
+        )
     if op.check is not None:
         raise AttestRefused(f"op {op.id!r} has a check; it is verified, not attested")
-    if not prompt.has_terminal():
-        raise AttestRefused("attesting needs a terminal; nothing written")
-    if not note.strip():
-        raise AttestRefused("--note must say what you did or saw")
-    clean = sanitise_reason(note, runner_secrets(runner), typed=True)
-    if not clean:
-        raise AttestRefused(f"--note must be at most {REASON_MAX} characters")
+    clean = _clean_note(note, runner, prompt)
     row = status([lo], runner=runner, identities=identities, journal=journal)[0]
     if row.state != "UNVERIFIABLE":
         raise AttestRefused(f"op {op.id!r} is {row.label}; only an UNVERIFIABLE op is attested")
@@ -45,3 +60,28 @@ def attest_op(
         raise AttestRefused("not confirmed; nothing written")
     record(op=op.id, result="attested", phase=op.phase, reason=clean, attested_by="operator")
     return replace(row, state="DONE", how="attested", reason=None)
+
+
+def prove_op(
+    lo: LoadedOp,
+    *,
+    note: str,
+    runner: Runner,
+    identities: IdentityResolver,
+    journal: Journal,
+    prompt: Prompt,
+    record: Record,
+) -> StatusRow:
+    """Record `result: proof` for an OPEN `check: proof` op. The note says what proved it."""
+    op = lo.op
+    if not op.is_proof:
+        how = "attest it (`fr ops attest`)" if op.check is None else "its check closes it"
+        raise AttestRefused(f"op {op.id!r} is not a proof op (check: proof); {how}")
+    clean = _clean_note(note, runner, prompt)
+    row = status([lo], runner=runner, identities=identities, journal=journal)[0]
+    if row.state != "OPEN":
+        raise AttestRefused(f"op {op.id!r} is {row.label}; nothing written")
+    if not prompt.confirm(f"prove {op.id} — {op.summary}\n  as proved by you, noting: {note}"):
+        raise AttestRefused("not confirmed; nothing written")
+    record(op=op.id, result="proof", phase=op.phase, reason=clean, attested_by="operator")
+    return replace(row, state="DONE", how="proof", reason=None)

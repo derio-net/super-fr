@@ -291,10 +291,11 @@ def apply_ops(
                 break
         if not op.apply:
             by_hand = op.commands if isinstance(op.commands, str) else "; ".join(op.commands or ())
+            then = f"; then record it: `fr ops prove {op.id} --note …`" if op.is_proof else ""
             step(
                 op.id,
                 "manual",
-                f"{op.id}: no apply — do it by hand" + (f": {by_hand}" if by_hand else ""),
+                f"{op.id}: no apply — do it by hand" + (f": {by_hand}" if by_hand else "") + then,
             )
             break
         if print_only(op.apply):

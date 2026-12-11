@@ -68,6 +68,9 @@ Attest an UNVERIFIABLE op at a terminal, from the ops workspace: `fr isolation e
 --branch chore/ops-<slug> -- fr ops attest <op> --note "<what you did and saw>" --plan
 <plan>` (a runbook op needs `--plan` too). Attest only when no probe could tell; if any
 command could read the result, write that `check:`. An op with a `check:` cannot be attested.
+An op whose `check:` is `proof` closes only by a recorded proof: run it by hand, then
+`fr isolation exec --branch chore/ops-<slug> -- fr ops prove <op> --note "<what you ran and saw>"
+--plan <plan>` at a terminal.
 
 ## Confirming the release
 
