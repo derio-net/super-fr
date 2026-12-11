@@ -25,3 +25,8 @@ The ops branch holds about 95 journal lines main never had: op records including
 ### rc-workspace-placement · root-cause · A gate ops workspace keeps the placement it was set up under; the gate has no hand-over when its own op moves the repo
 
 The marker records placement: repo; after the switch reads quiet every fr command there refuses (drift guard, R28). Under quiet ops/placement.py reuse_problem also wants the workspace brought up with --acts-for the owner branch. HostGateState (stages [1,3], head on the ops branch) has no notion of the placement changing mid-run.
+
+<!-- fr:journal kind=finding scope=debug id=n-container-worktrees created=2026-12-11T14:55:24+00:00 state=open -->
+### n-container-worktrees · finding [open] · A move run in the ops container registers fr and fr-config worktrees at container paths
+
+The move created ~/.cache/fr/worktrees/super-fr/fr and fr-config inside the container (/home/vscode/...), registered in the shared git dir. On the host, fr isolation up then failed: fr-config is already used by worktree at /home/vscode/... Pruned by hand with git worktree prune (both branches were already pushed).
