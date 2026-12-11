@@ -160,21 +160,45 @@ def plan_dir(target: GateTarget, workspace: Path) -> Path:
     """The run's plan directory as the stages read it: in the ops *workspace* under repo,
     in the run's feature root under quiet and stealth, where the product checkout holds no
     plan (a plan read from the product there would be no ops at all, R16). Under quiet and
-    stealth a product workspace that holds the plan path too refuses (exit 2): the ops the
-    stage trusts and the ops an `fr ops` call loads must be one directory."""
+    stealth a product workspace whose copy of the plan path differs from the feature root's
+    refuses (exit 2): the ops the stage trusts and the ops an `fr ops` call loads must be
+    one plan. A byte-equal copy is that plan: the default branch still holds it between the
+    move to quiet and the removal of its artifacts, an op of the cut-over's own stage."""
     if target.placement == paths.REPO:
         return Path(workspace) / target.plan_rel
     if target.feature_root is None:
         raise _refusal(f"run {target.run.run}'s feature root under placement "
                        f"{target.placement} is unknown")  # fmt: skip
-    if (Path(workspace) / target.plan_rel).exists():
+    mine = Path(target.feature_root) / target.plan_rel
+    copy = Path(workspace) / target.plan_rel
+    if copy.exists() and (why := _differs(copy, mine)) is not None:
         raise _refusal(
-            f"the ops workspace {workspace} holds {target.plan_rel} too, but under placement "
-            f"{target.placement} the run's plan is the artifact branch's "
-            f"({Path(target.feature_root) / target.plan_rel}); remove it from the product "
-            "branch so one plan directory is read and trusted. Nothing was done"
+            f"the ops workspace {workspace} holds {target.plan_rel} too, and its copy differs "
+            f"from the artifact branch's ({mine}) under placement {target.placement}: {why}; "
+            "remove it from the product branch, or make it equal, so one plan is read and "
+            "trusted. Nothing was done"
         )
-    return Path(target.feature_root) / target.plan_rel
+    return mine
+
+
+def _differs(copy: Path, mine: Path) -> str | None:
+    """Why the product's *copy* of a plan directory is not the feature root's *mine*: the
+    first file only one holds, or the first whose bytes differ; None when they are equal."""
+
+    def files(top: Path) -> dict[str, Path]:
+        if not top.is_dir():
+            return {}
+        return {p.relative_to(top).as_posix(): p for p in top.rglob("*") if p.is_file()}
+
+    a, b = files(copy), files(mine)
+    for name in sorted(a.keys() | b.keys()):
+        if name not in b:
+            return f"{name} is only in the product's copy"
+        if name not in a:
+            return f"{name} is missing from the product's copy"
+        if a[name].read_bytes() != b[name].read_bytes():
+            return f"{name} differs"
+    return None
 
 
 def _creation_mode(primary: Path) -> str:
