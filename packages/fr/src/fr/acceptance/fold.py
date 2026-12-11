@@ -266,7 +266,32 @@ def _introductions(
     run: GitRunner, sha: str, fragments: dict[str, Fragment]
 ) -> dict[tuple[str, int], int]:
     """(fragment path, amendment index) -> the position, in the default ref's
-    first-parent history, of the commit that introduced that amendment.
+    first-parent history, of the commit that introduced that amendment."""
+    return _introduced_at(run, sha, fragments)[1]
+
+
+def amendment_heads(root: Path, ref: str) -> dict[str, tuple[int, str]]:
+    """Fragment path at *ref* -> (position in *ref*'s first-parent history, sha) of the
+    commit that introduced its newest amendment, for every fragment holding one: the
+    order the source fold applies amendments in, which `fr placement move` dates a moved
+    feature by so the destination fold applies them in the same order."""
+    run = git_runner(root)
+    sha = _checked(run(["rev-parse", "--verify", f"{ref}^{{commit}}"], None), "rev-parse")
+    fragments = _tip_fragments(run, sha.decode().strip())
+    if not any(f.amendments for f in fragments.values()):
+        return {}
+    commits, intro = _introduced_at(run, sha.decode().strip(), fragments)
+    newest: dict[str, int] = {}
+    for (path, _), pos in intro.items():
+        newest[path] = max(pos, newest.get(path, pos))
+    return {path: (pos, commits[pos]) for path, pos in newest.items() if pos < len(commits)}
+
+
+def _introduced_at(
+    run: GitRunner, sha: str, fragments: dict[str, Fragment]
+) -> tuple[list[str], dict[tuple[str, int], int]]:
+    """(the first-parent commits that touched the fragments, oldest first; the
+    `_introductions` map, whose positions index that list).
 
     A tip `<slug>.yaml` is followed through its spelling (spec
     2026-11-17-batch-acceptance-edits R17, review p1-r1): at every commit it and the
@@ -336,7 +361,7 @@ def _introductions(
             entry = tip[k] if k < len(tip) else None
             nth = tip[:k].count(entry)
             out[(path, k)] = next((pos for pos, got in history if got.count(entry) > nth), last)
-    return out
+    return commits, out
 
 
 def _working_fragments(root: Path) -> dict[str, str]:

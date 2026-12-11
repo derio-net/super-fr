@@ -1,0 +1,2 @@
+bump: patch
+summary: "`fr placement move` dates a moved feature that holds acceptance amendments by the commit that introduced its newest amendment, so a later edit of its spec no longer reorders amendments and makes verify refuse the move."
