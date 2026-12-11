@@ -1,0 +1,192 @@
+schema_version: 2
+run: 2026-12-11-fix-ops-proof-writer
+captures:
+- host: h-74947079
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-11T11:46:31+00:00'
+  at:
+  - resolve:debug
+  - deliver
+  sessions:
+  - session: 2fb937ec-f8f6-4c29-aedc-23c3e619dc51
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 5204
+        cache_write: 8835096
+        cache_read: 527300529
+        output: 1463159
+        usd: 183.06441420000053
+        usd_source: exact
+      claude-sonnet-5-5:
+        input: 1996
+        cache_write: 3440304
+        cache_read: 213503021
+        output: 626920
+        usd: 37.488454099999956
+        usd_source: exact
+      claude-haiku-5-5:
+        input: 0
+        cache_write: 0
+        cache_read: 0
+        output: 0
+        usd: 0.2157990000000002
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 105.16931854613726
+        turns: 1818
+      other:
+        usd: 81.04832849301177
+        turns: 1187
+      paperwork:
+        usd: 34.55102026085179
+        turns: 469
+    steps:
+      (outside run):
+        usd: 215.19324229831227
+        turns: 3361
+        input: 7036
+        cache_write: 12031099
+        cache_read: 725008283
+        output: 2034247
+      debug:
+        usd: 2.3269046890797576
+        turns: 36
+        input: 72
+        cache_write: 56400
+        cache_read: 7038168
+        output: 23243
+      review:
+        usd: 2.237660562949779
+        turns: 30
+        input: 62
+        cache_write: 176638
+        cache_read: 5195665
+        output: 27274
+      deliver:
+        usd: 1.0108597496590592
+        turns: 14
+        input: 30
+        cache_write: 11263
+        cache_read: 3561434
+        output: 5315
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 73.56314488299124
+          turns: 852
+          input: 1934
+          cache_write: 2971040
+          cache_read: 211119441
+          output: 487403
+        debug:
+          usd: 2.3269046890797576
+          turns: 36
+          input: 72
+          cache_write: 56400
+          cache_read: 7038168
+          output: 23243
+        review:
+          usd: 1.17627758034745
+          turns: 14
+          input: 30
+          cache_write: 27104
+          cache_read: 3288558
+          output: 17700
+        deliver:
+          usd: 1.0108597496590594
+          turns: 14
+          input: 30
+          cache_write: 11263
+          cache_read: 3561434
+          output: 5315
+      subagent:
+        (outside run):
+          usd: 141.41429841532045
+          turns: 2509
+          input: 5102
+          cache_write: 9060059
+          cache_read: 513888842
+          output: 1546844
+        review:
+          usd: 1.0613829826023295
+          turns: 16
+          input: 32
+          cache_write: 149534
+          cache_read: 1907107
+          output: 9574
+    units:
+      step/debug:
+        orchestrator:
+          usd: 2.2810532052307098
+          turns: 35
+          input: 70
+          cache_write: 55930
+          cache_read: 6872960
+          output: 23059
+      step/review:
+        orchestrator:
+          usd: 1.17627758034745
+          turns: 14
+          input: 30
+          cache_write: 27104
+          cache_read: 3288558
+          output: 17700
+        agent:
+          usd: 1.0613829826023295
+          turns: 16
+          input: 32
+          cache_write: 149534
+          cache_read: 1907107
+          output: 9574
+      step/deliver:
+        orchestrator:
+          usd: 1.0108597496590594
+          turns: 14
+          input: 30
+          cache_write: 11263
+          cache_read: 3561434
+          output: 5315
+      (unattributed):
+        subagent:
+          usd: 141.41429841532045
+          turns: 2509
+          input: 5102
+          cache_write: 9060059
+          cache_read: 513888842
+          output: 1546844
+    briefs:
+      a9103d4df9bcf3de8: 2788
+      a1777ad4a8181b8f2: 2829
+      afcf2c57264cdd287: 4436
+      a82f9e031da630489: 4107
+      aab9a9b6f70d75fec: 5805
+      a20c8833733d43ee8: 2972
+      a1669faea104af042: 3475
+      a0bec18189882ecb2: 3617
+      a89748da4bd60db8c: 4024
+      a48cdd4df62c80817: 6413
+      ad2c844db66804102: 3704
+      a51b911ea49ca904b: 3849
+      a47f94352b29fc887: 6568
+      aae5bfb9f1a9ba88a: 4436
+      aaba1f7a74c3e61c3: 4581
+      ab201eda74fc16084: 6345
+      ab8dc65e925548fd0: 4499
+      ad68b16d732fcda5e: 4390
+      a084c1006bae39432: 7313
+      ab420ed7cb690a430: 3762
+      a7769eddac5380af0: 3505
+      afa9b219a66f06640: 4930
+      a4cccf9f63767dbbf: 4090
+      a7543345fcd214102: 3740
+      a466c1e8a57d42450: 5272
+      a5efdd58ee050dcc8: 5056
+      a6a49dc073226e948: 4488
+      a2ff5fa41cef55822: 4010
+      a659c736322fc3e6c: 2607
+      a0e1bf348c4d3aace: 940
+      a6a0fd1c6a418c827: 3522
+      step/review: 2477
