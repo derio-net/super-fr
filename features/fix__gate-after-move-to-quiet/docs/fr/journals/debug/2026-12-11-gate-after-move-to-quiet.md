@@ -70,3 +70,28 @@ A different change: where fr creates the quiet worktrees when the move runs in a
 ### n-preexisting-own-root-tests-resolved · finding [deferred → derio-net/super-fr#1993] · resolves n-preexisting-own-root-tests: Two tests that read this checkout fail on a clean tree now that the repo is quiet
 
 Fails on a clean main too; the tests read the real checkout, which is now quiet. Not caused by this fix.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-11T15:40:29+00:00 state=open review_scope=out -->
+### d-r1 · finding [open] (reviewer: out of scope) · A run whose branch is the default branch or fr gets no plan co-location
+
+placement/move.py _repo_groups leaves such a run out of run_branch and named, so its cursor goes to moved/run-<id> and its plan to moved/<spec>; a reader expecting the plan beside the cursor still finds none. Not caused by this change: the rule that excludes those branches predates it.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-11T15:40:29+00:00 state=open review_scope=out -->
+### d-r2 · finding [open] (reviewer: out of scope) · The gate reads the spec journal at the pin from the run's feature root, but the move keeps it in moved/<spec>
+
+ops/placement.py _at_pin reads journal_rels(co, 'spec', slug) from the run's own feature root; after a move the spec journal stays in moved/<spec slug> (as fr run adopt leaves it), so the pin's exclusion set misses spec-journal entries. Not caused by this change.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-11T15:40:29+00:00 -->
+### review-1 · review · Independent review of the move co-location and the equal-copy rule
+
+A dispatched reviewer read move.py (_owner, _named_plans, _repo_groups), ops/placement.py (plan_dir, _differs), move_paths, adopt.rehome_slug, the gate's callers and the three test files. No in-scope finding: the ownership rule, its fallbacks, merged.yaml and amendment heads per group, the agreement with fr run adopt, _differs's refusals and the security purpose all hold. Two out-of-scope findings: d-r1, d-r2.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-11T15:40:29+00:00 state=open resolves=d-r1 out_of_scope=true -->
+### d-r1-resolved · finding [out-of-scope] · resolves d-r1: A run whose branch is the default branch or fr gets no plan co-location
+
+True but predates this change: the move already sends a default-branch or fr-branch run to moved/run-<id>. Filed as a follow-up.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-11T15:40:29+00:00 state=open resolves=d-r2 out_of_scope=true -->
+### d-r2-resolved · finding [out-of-scope] · resolves d-r2: The gate reads the spec journal at the pin from the run's feature root, but the move keeps it in moved/<spec>
+
+True but predates this change: the spec journal's place is the move's existing rule and fr run adopt's. Filed as a follow-up.
