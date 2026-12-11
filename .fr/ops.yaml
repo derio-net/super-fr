@@ -1,0 +1,5 @@
+# fr ops settings (docs/ops.md). Probes, checks and applies run in a minimal environment;
+# these names pass through. The ops profile's GH_TOKEN (repo admin) is what every `gh`
+# probe and apply of the cut-over ops reads.
+env_passthrough: [GH_TOKEN]
+timeout_seconds: 60
