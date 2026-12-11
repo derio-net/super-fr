@@ -1,0 +1,10 @@
+fr_schema: 1
+base: 0e56ef44f5f47ad2f9597c6569508bea72510bc1
+heads:
+- c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+formerly:
+  features:
+  - moved__2026-08-14-workflow-shapes-and-workitem-dispatch
+  spec: 2026-08-14-workflow-shapes-and-workitem-dispatch
+  plans:
+    workflow-shapes-and-workitem-dispatch: 2026-08-14-workflow-shapes-and-workitem-dispatch
