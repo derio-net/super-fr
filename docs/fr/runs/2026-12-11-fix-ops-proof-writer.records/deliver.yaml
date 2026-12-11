@@ -1,0 +1,10 @@
+schema_version: 13
+run: 2026-12-11-fix-ops-proof-writer
+step: deliver
+outcome: done
+journal: []
+resolves: []
+emitted:
+  pr: https://github.com/derio-net/super-fr/pull/1988
+evidence:
+  tests: ci
