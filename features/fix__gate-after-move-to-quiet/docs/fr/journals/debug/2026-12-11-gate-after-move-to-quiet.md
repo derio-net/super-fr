@@ -95,3 +95,8 @@ True but predates this change: the move already sends a default-branch or fr-bra
 ### d-r2-resolved · finding [out-of-scope] · resolves d-r2: The gate reads the spec journal at the pin from the run's feature root, but the move keeps it in moved/<spec>
 
 True but predates this change: the spec journal's place is the move's existing rule and fr run adopt's. Filed as a follow-up.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved-2 created=2026-12-11T15:41:14+00:00 state=open resolves=d-r1 tracked_by=https://github.com/derio-net/super-fr/issues/1994 -->
+### d-r1-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1994] · resolves d-r1: A run whose branch is the default branch or fr gets no plan co-location
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1994.
