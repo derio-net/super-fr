@@ -658,6 +658,7 @@ def _repo_groups(root: Path, ref: str, emit: Callable[[str], None] | None = None
     owned.pop(EPIC_ROOT, None)  # the epic root is no feature's: `_repo_epics`
     groups: list[Group] = []
     seen: dict[str, str] = {}
+    amended = _amendment_heads(root, ref)
     for owner, rels in sorted(owned.items()):
         fid = checked_owner(root, owner)
         if fid in seen:
@@ -670,7 +671,8 @@ def _repo_groups(root: Path, ref: str, emit: Callable[[str], None] | None = None
         sources = _composed(body, live, old_of)
         done = move_paths.closed_out(rels)
         real = [old_of.get(r, r) for r in rels]
-        head_sha = _content_head(root, ref, real)
+        dated = [amended[r] for r in real if r in amended]
+        head_sha = max(dated)[1] if dated else _content_head(root, ref, real)
         base = _sha(root, f"{head_sha}^1") if head_sha else None
         meta: dict[str, tuple[str, bytes]] = {
             paths.FEATURE_OWNER: ("100644", f"{owner}\n".encode())
@@ -750,6 +752,19 @@ def _migrate_groups(groups: Sequence[Group], emit: Callable[[str], None]) -> Non
                 g.files[rel] = (g.files[rel][0], inside(top, rel).read_bytes())
     if report.applied:
         emit(f"migrated {len({a.path for a in report.applied})} artifact(s) to this fr's version")
+
+
+def _amendment_heads(root: Path, ref: str) -> dict[str, tuple[int, str]]:
+    """Fragment path -> the commit that introduced its newest amendment (`fr.acceptance.fold
+    .amendment_heads`). A feature whose fragments carry amendments is dated by the newest
+    of these, never by `_content_head`: the quiet fold orders a moved feature's amendments
+    by its head, and the source fold orders each by the commit that introduced it, so an
+    unrelated later edit of the feature's spec must not move them (rehearse-cutover,
+    2026-12-11: a spec heading fix put one feature's base-0 amendment after another's
+    base 1)."""
+    from fr.acceptance.fold import amendment_heads
+
+    return amendment_heads(root, ref)
 
 
 def _content_head(root: Path, ref: str, rels: Sequence[str]) -> str:
