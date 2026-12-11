@@ -35,3 +35,8 @@ The move created ~/.cache/fr/worktrees/super-fr/fr and fr-config inside the cont
 ### d-approach · decision · Gate hands over after its own op changes the placement
 
 Operator chose: (a) the gate finds a run's plan by the plan its cursor names, in any feature root; (b) after an op changes the placement the gate carries the ops branch's new journal records into the plan's feature root on fr and re-creates its workspace acting for the run's feature; (c) a one-off repair here.
+
+<!-- fr:journal kind=discovery scope=debug id=disc-more-breaks created=2026-12-11T15:00:24+00:00 -->
+### disc-more-breaks · discovery · Three more things stop the gate under quiet for this run
+
+(1) ops/placement.py plan_dir refuses while the ops workspace holds plan_rel; a workspace cut from main holds docs/fr/plans/2026-12-07-cutover until land-removal, an op of this same stage, so the gate deadlocks. (2) .fr/ops.yaml (env_passthrough GH_TOKEN) exists only on the ops branch; under quiet the product .fr/ is ignored and fr-config has no ops.yaml, so gh probes lose the token. (3) Stage 1 ran under repo, so the run has no artifact pin; --artifact-pin <sha> is the existing recovery. A quiet devcontainer mounts the fr worktree (placement.py stealth_devcontainer_refusal docstring), so the absolute --plan path is reachable.
