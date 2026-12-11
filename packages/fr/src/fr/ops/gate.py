@@ -1060,12 +1060,19 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
             raise StageFailed(f"op {op.id}: `fr ops apply {op.id}` exited {code}")
     left = _unclosed(gate, tree, ops, _status_rows(gate, phase))
     if left:
-        attest = " ".join(shlex.quote(a) for a in gate.exec_args(
-            "ops", "attest", "<op>", "--plan", gate.plan_arg(tree), "--note",
-            "<what you did>"))  # fmt: skip
+
+        def by_word(verb: str, note: str) -> str:
+            argv = gate.exec_args(
+                "ops", verb, "<op>", "--plan", gate.plan_arg(tree), "--note", note
+            )
+            return " ".join(shlex.quote(a) for a in argv)
+
+        attest = by_word("attest", "<what you did>")
+        prove = by_word("prove", "<what proved it>")
         raise StageFailed(
             f"{phase} ops not closed: {'; '.join(left)} — an op with no "
-            f"check closes by attestation (`fr {attest}`), any other by a passing check"
+            f"check closes by attestation (`fr {attest}`), a `check: proof` op by a "
+            f"recorded proof (`fr {prove}`), any other by a passing check"
         )
 
 

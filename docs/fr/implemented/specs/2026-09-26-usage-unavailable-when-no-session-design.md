@@ -134,7 +134,7 @@ This is a bug. Phase 1 opens with a failing test that reproduces it (empty
   counts it as one unavailable). Accepted; §3.2's "never" holds for this `fr`
   and later, and the next capture by this `fr` drops it.
 
-## 6. Test Plan (post-merge, operator-driven)
+## Test Plan
 
 1. On an OpenCode run with no bound session, `fr run resolve --step deliver`
    writes `sessions: [{session: '', unavailable: no session found}]`, never

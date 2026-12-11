@@ -269,7 +269,7 @@ file.
 - **Non-goal, restated from gh#597:** nothing here weakens `deliver`'s
   `--evidence tests=<log>` gate.
 
-## 3. Test Plan
+## Test Plan
 
 **In this PR:**
 

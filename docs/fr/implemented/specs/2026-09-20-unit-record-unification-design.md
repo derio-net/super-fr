@@ -557,7 +557,7 @@ archive an unmigrated one.
 - **Both witnesses must agree.** Wedges a run on a bad merge; and two witnesses for one fact
   is the defect, not a safeguard (u1).
 
-## 6. Test Plan
+## Test Plan
 
 **Gating the PR:**
 

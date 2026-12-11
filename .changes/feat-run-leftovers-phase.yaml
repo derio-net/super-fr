@@ -1,2 +1,0 @@
-bump: minor
-summary: A run's own leftovers (reclassified in-scope findings and its own out-of-scope notes) are fixed in a generated leftovers phase or need the operator's answer; they are no longer filed silently.

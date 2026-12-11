@@ -1,2 +1,0 @@
-bump: patch
-summary: The suite no longer depends on test order for the placement notice; fr.triage.placement_notice gains mark_said().

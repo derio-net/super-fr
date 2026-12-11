@@ -57,7 +57,7 @@ Out of scope: an absolute target reached through a symlink, such as `/tmp/…`
 against a `resolve()`d `/private/tmp/…` on macOS. This change does not cause
 it. Also out of scope is gh#607 (a backgrounded suite cannot satisfy the gate).
 
-## 3. Test Plan
+## Test Plan
 
 1. Unit (`tests/unit/test_run_telemetry.py`): a captured `Bash` command
    writing `.fr-deliver/tests.log` yields its run window for the resolved

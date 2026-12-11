@@ -170,7 +170,7 @@ enter the container implicitly.
 - Migrating existing repos' workflows to isolation (adoption is per-repo
   via vk-init).
 
-## Test Plan (post-merge — operator-driven)
+## Test Plan
 
 1. Install 2.4.0 (`scripts/install.sh`), restart Claude Code.
 2. `vk skills` prints the command/skill overview (bug fixed, three new

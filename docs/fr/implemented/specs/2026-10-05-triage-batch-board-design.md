@@ -238,7 +238,7 @@ and page from fixture facts/judgements:
   phone-width stacking, copy confirmation and the clipboard fallback, expanded
   cards kept across a reload.
 
-## Test Plan (post-merge, operator-driven)
+## Test Plan
 
 1. Inside herdr, with a drive running over at least two batches, open
    `board.html`: cards sit in the right columns, move as the drive acts

@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from fr.ops.load import LoadedOp, OpsConfig, OpSet
 
 ops_app = typer.Typer(
-    help="Manual operations of a plan: check, apply, attest.",
+    help="Manual operations of a plan: check, apply, attest, prove.",
     no_args_is_help=True,
 )
 
@@ -253,7 +253,7 @@ def _require_trust(verb: str, sel: Selection, runbook: bool) -> None:
 
 
 def _require_ops_profile(verb: str, plan: Path | None) -> None:
-    """`apply`, `attest` and `seal` refuse (exit 2) outside an ops profile (R6), printing
+    """`apply`, `attest`, `prove` and `seal` refuse (exit 2) outside an ops profile (R6), printing
     the ops-workspace route."""
     from fr.git import repo_root as git_repo_root
     from fr.ops.profile import in_ops_profile, refusal_route
@@ -436,6 +436,12 @@ def apply(
             + ", ".join(result.needs_attestation)
             + " — run `fr ops attest <op> --note …`"
         )
+    if result.needs_proof:
+        typer.echo(
+            "needs a recorded proof: "
+            + ", ".join(result.needs_proof)
+            + " — run `fr ops prove <op> --note …`"
+        )
     raise typer.Exit(code=0 if result.ok else 1)
 
 
@@ -449,19 +455,39 @@ def attest(
     """Close an UNVERIFIABLE op as DONE (attested), at a terminal, in an ops profile.
 
     Status and the PR body always show it apart from a checked op."""
-    from fr.ops.attest import AttestRefused, attest_op
+    _close_by_word("attest", op_id, note, plan, runbook)
 
-    _require_ops_profile("attest", plan)
-    sel = _select("attest", op_id, plan, runbook, None, with_needs=True)
+
+@ops_app.command("prove")
+def prove(
+    op_id: Annotated[str, typer.Argument(help="The `check: proof` op to close.")],
+    note: Annotated[str, typer.Option("--note", help="What proved it.")],
+    plan: Annotated[Path | None, PLAN_OPTION] = None,
+    runbook: Annotated[bool, RUNBOOK_OPTION] = False,
+) -> None:
+    """Record the proof of a `check: proof` op as DONE (proof), at a terminal, in an ops profile.
+
+    No probe can close such an op; this records what you ran and saw. Status and the
+    PR body show it apart from an attested op."""
+    _close_by_word("prove", op_id, note, plan, runbook)
+
+
+def _close_by_word(verb: str, op_id: str, note: str, plan: Path | None, runbook: bool) -> None:
+    """`attest` and `prove`: one op, closed on the operator's word, recorded once."""
+    from fr.ops.attest import AttestRefused, attest_op, prove_op
+
+    _require_ops_profile(verb, plan)
+    sel = _select(verb, op_id, plan, runbook, None, with_needs=True)
     lo = next((x for x in sel.opset.ops if x.op.id == op_id), None)
     if lo is None:
-        _refuse(f"no op {op_id!r}", "attest")
+        _refuse(f"no op {op_id!r}", verb)
     if lo.runbook and plan is None:
-        _refuse("a runbook op's evidence needs a named plan: pass --plan <dir>", "attest")
-    _require_trust("attest", sel, runbook)
+        _refuse("a runbook op's evidence needs a named plan: pass --plan <dir>", verb)
+    _require_trust(verb, sel, runbook)
     runner, identities, journal = _runners(sel)
+    close = prove_op if verb == "prove" else attest_op
     try:
-        row = attest_op(
+        row = close(
             lo,
             note=note,
             runner=runner,
@@ -471,7 +497,7 @@ def attest(
             record=_recorder(sel),
         )
     except AttestRefused as e:
-        _refuse(str(e), "attest")
+        _refuse(str(e), verb)
     typer.echo(f"{op_id}: {row.label}")
 
 

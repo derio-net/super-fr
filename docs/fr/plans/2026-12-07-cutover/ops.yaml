@@ -1,7 +1,7 @@
 schema_version: 3
 ops:
 - id: rehearse-cutover
-  summary: Run the cut-over on a throwaway clone of this repo against a local bare remote, and keep the two comparisons and the validation result as evidence. Ready once the installed fr is the release candidate that carries this plan. The clone's pending change fragments are removed first (the move refuses while one is tracked); a local remote has no PR to read, which the move says; the queue and close-out blockers read the clone's own state, which has no queue entry and no close-out under way. The last command shows fr run adopt re-homing one of this spec's later plans on the moved clone.
+  summary: Run the cut-over on a throwaway clone of this repo against a local bare remote, and keep the two comparisons and the validation result as evidence. Ready once the installed fr is the release candidate that carries this plan. The clone's pending change fragments are removed first (the move refuses while one is tracked); a local remote has no PR to read, which the move says; the queue and close-out blockers read the clone's own state, which has no queue entry and no close-out under way. Under quiet, fr acceptance status adds one line naming the features it took as merged (merged, then the list), which the comparison leaves out. The last command shows fr run adopt re-homing one of this spec's later plans on the moved clone.
   phase: post-merge
   ready: fr change add --help >/dev/null 2>&1 && fr placement move --help 2>&1 | grep -q quiet
   check: proof
@@ -13,11 +13,11 @@ ops:
 
     git rm -q --ignore-unmatch ''.changes/*.yaml'' && git commit -q --allow-empty -m ''rehearsal: no pending fragment'' && git push -q origin HEAD:main
 
-    fr acceptance status > "$SCRATCH/acc-before.txt" && fr debt --offline > "$SCRATCH/debt-before.txt"
+    fr acceptance status > "$SCRATCH/acc-before.txt" && fr debt --offline | sed -E ''1d; s/ \(merged [0-9]+ days? ago\)//; s/([:] | then )fr archive .*$//'' | sort > "$SCRATCH/debt-before.txt"
 
     fr placement move --to quiet
 
-    fr acceptance status | diff "$SCRATCH/acc-before.txt" - && fr debt --offline | diff "$SCRATCH/debt-before.txt" -
+    fr acceptance status | grep -v ''^merged:'' | diff "$SCRATCH/acc-before.txt" - && fr debt --offline | sed -E ''1d; s/ \(merged [0-9]+ days? ago\)//; s/([:] | then )fr archive .*$//'' | sort | diff "$SCRATCH/debt-before.txt" -
 
     fr validate artifacts
 
@@ -36,17 +36,35 @@ ops:
   undo:
     none: a release is not withdrawn; a later release supersedes it
 - id: copy-triage-state
-  summary: Copy the inputs kept below docs/triage/derio-net--super-fr/ (judgements, origins, subsystems, architecture/, authored-src/, snapshots/, history/) into the scope's state directory and push them to the state branch fr-triage/s-f7ea4061 on origin with fr's own state writer, before the directory leaves main.
+  summary: Carry the inputs kept below docs/triage/derio-net--super-fr/ (judgements, origins, subsystems, architecture/, authored-src/, snapshots/, history/) to the state branch fr-triage/s-f7ea4061 on origin with fr's own state writer, before the directory leaves main. The branch has been their durable home since R16 and is newer than main's copy for most files, so only a file main changed after the branch last did is carried, never main's older copy over the branch's.
   phase: post-merge
   needs:
   - release-final
   mutating: true
-  check: git fetch -q origin fr-triage/s-f7ea4061 && git ls-files -s docs/triage/derio-net--super-fr | while read -r _ blob _ path; do test "$blob" = "$(git rev-parse -q --verify "origin/fr-triage/s-f7ea4061:${path#docs/triage/derio-net--super-fr/}")" || exit 1; done
+  check: |
+    git fetch -q origin main fr-triage/s-f7ea4061
+    B=origin/fr-triage/s-f7ea4061 D=docs/triage/derio-net--super-fr
+    git ls-tree -r origin/main "$D" | while IFS="$(printf '\t')" read -r meta path; do
+      rel=${path#"$D"/}
+      [ "$rel" = exported-by ] && continue
+      blob=${meta##* }
+      seen=$(git log --format=%H "$B" -- "$rel" | while read -r c; do
+        if [ "$(git rev-parse -q --verify "$c:$rel" || true)" = "$blob" ]; then echo y; break; fi
+      done || true)
+      [ "$seen" = y ] && continue
+      main_at=$(git log -1 --format=%ct origin/main -- "$path")
+      branch_at=$(git log -1 --format=%ct "$B" -- "$rel")
+      if [ -n "$branch_at" ] && [ "$branch_at" -gt "$main_at" ]; then continue; fi
+      echo "not carried: $rel (main changed it after the state branch did)"
+      exit 1
+    done
+  vacuous_if: main no longer has docs/triage/derio-net--super-fr/ (land-removal ran), so there is nothing left to compare.
   commands:
-  - cp -R docs/triage/derio-net--super-fr/. "$HOME/.cache/fr/triage/derio-net--super-fr/"
-  - fr triage state push
+  - fr triage state fetch --repo derio-net/super-fr
+  - for each file the check names, and only those, copy main's file over the state directory's copy, e.g. git show origin/main:docs/triage/derio-net--super-fr/subsystems.yaml > "$HOME/.cache/fr/triage/derio-net--super-fr/subsystems.yaml"
+  - fr triage state push --repo derio-net/super-fr
   undo:
-    none: the state branch keeps its history; the copy adds files and removes none
+    none: the state branch keeps its history; a carried file changes only the lines main changed after the branch
 - id: move-to-quiet
   summary: Between waves and after the final release, run the move on this repo, with fr acceptance status and fr debt saved before it and compared after it (the first half of Test Plan step 1). The move copies the artifacts to the fr branch, verifies them, and then creates fr-config with the switch and the configuration in one commit.
   phase: post-merge
@@ -55,7 +73,7 @@ ops:
   mutating: true
   interactive: true
   check: 'git fetch -q origin fr fr-config && git show origin/fr-config:.fr/settings.yaml | grep -q ''^placement: quiet'' && git ls-tree origin/fr features/ | grep -q .'
-  apply: S="${TMPDIR:-/tmp}/fr-cutover" && mkdir -p "$S" && fr acceptance status > "$S/acc-before.txt" && fr debt > "$S/debt-before.txt" && fr placement move --to quiet && fr acceptance status | diff "$S/acc-before.txt" - && fr debt | diff "$S/debt-before.txt" -
+  apply: S="${TMPDIR:-/tmp}/fr-cutover" && mkdir -p "$S" && fr acceptance status > "$S/acc-before.txt" && fr debt | sed -E '1d; s/ \(merged [0-9]+ days? ago\)//; s/([:] | then )fr archive .*$//' | sort > "$S/debt-before.txt" && fr placement move --to quiet && fr acceptance status | grep -v '^merged:' | diff "$S/acc-before.txt" - && fr debt | sed -E '1d; s/ \(merged [0-9]+ days? ago\)//; s/([:] | then )fr archive .*$//' | sort | diff "$S/debt-before.txt" -
   undo: fr placement move --to repo
 - id: protect-fr-config
   summary: Create the fr-config ruleset (and install the configuration app when it is used) with the setup command.

@@ -12,6 +12,7 @@ from __future__ import annotations
 import itertools
 import json
 import os
+import subprocess
 import time
 from pathlib import Path
 from typing import Any
@@ -877,6 +878,31 @@ def test_the_cli_refuses_then_keeps_with_keep_config_from_branch(
     assert "kept on fr-config" in kept.output, kept.output
 
 
+def _carried(repo: Path, rel: str, blob: str) -> str:
+    """The blob the move writes for *rel*: what the migration runner leaves of that file
+    alone at its live path, which is the same blob when it is current or cannot be
+    migrated (operator decision 2026-12-10: the move migrates what it copies)."""
+    import tempfile
+
+    from fr.artifacts import run_migrations
+    from fr.placement.move_paths import live_path
+
+    with tempfile.TemporaryDirectory() as tmp:
+        top = Path(tmp)
+        git(top, "init", "-q")
+        old = f"{paths.OLD_ARTIFACT_ROOT}/"
+        at = f"{paths.ARTIFACT_ROOT}/{rel[len(old) :]}" if rel.startswith(old) else rel
+        dest = top / live_path(at)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(
+            subprocess.run(
+                ["git", "cat-file", "-p", blob], cwd=repo, capture_output=True, check=True
+            ).stdout
+        )
+        run_migrations(top, dry_run=False)
+        return git(top, "hash-object", str(dest)).strip()
+
+
 def test_artifacts_arrive_below_docs_fr_and_the_removal_deletes_only_what_the_move_carried(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -892,9 +918,10 @@ def test_artifacts_arrive_below_docs_fr_and_the_removal_deletes_only_what_the_mo
     for rel, (_, blob) in main.items():
         if not paths.placement_bound(rel):
             continue
+        want = _carried(root, rel, blob)
         found = [
             p for p, (_, b) in on_fr.items()
-            if p.startswith("features/") and p.split("/", 2)[2] == live_path(rel) and b == blob
+            if p.startswith("features/") and p.split("/", 2)[2] == live_path(rel) and b == want
         ]  # fmt: skip
         assert found, rel
     assert any(p.endswith(f"/{EVIDENCE}") for p in on_fr)
@@ -937,8 +964,9 @@ def test_a_repo_still_on_the_old_root_moves_below_docs_fr(tmp_path: Path) -> Non
 
     on_fr = _tree(_origin(root), "fr")
     root_dir = f"features/moved__{SPEC_A}"
-    assert on_fr[f"{root_dir}/{SPECS}/{SPEC_A}-design.md"][1] == main[spec][1]
-    assert on_fr[f"{root_dir}/{KIND_DIRS['plan']}/{SPEC_A}/_meta.yaml"][1] == main[meta][1]
+    assert on_fr[f"{root_dir}/{SPECS}/{SPEC_A}-design.md"][1] == _carried(root, spec, main[spec][1])
+    moved_meta = on_fr[f"{root_dir}/{KIND_DIRS['plan']}/{SPEC_A}/_meta.yaml"][1]
+    assert moved_meta == _carried(root, meta, main[meta][1])
     assert not [p for p in on_fr if f"/{paths.OLD_ARTIFACT_ROOT}/" in p]
     removal = _tree(_origin(root), "chore/fr-placement-move-to-quiet")
     assert not [p for p in removal if paths.placement_bound(p)]
@@ -989,3 +1017,173 @@ def test_the_carried_switch_keeps_every_key_and_says_quiet(text: str, want: str)
 def test_a_product_settings_the_quiet_switch_refuses_stops_the_move() -> None:
     with pytest.raises(move.MoveError, match="report_comment"):
         move._carried_switch("forge:\n  report_comment: on\n")
+
+
+def test_a_moved_feature_that_was_not_closed_out_is_merged_but_not_archived(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The move's `merged:` record orders a feature for the fold; under quiet a record is
+    also what "archived" means (R25). A feature whose artifacts were live on the default
+    branch (merged, never archived) keeps owing its archive after the move, so its record
+    says it was written by the move (rehearse-cutover: 15 archivable plans vanished from
+    fr debt)."""
+    from fr.placement.merged import merged_features, parse_cache
+
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    _run(root, "quiet")
+    space = paths.space_for(root)
+    view = merged_features(space, root)
+    alpha, beta = view.get(f"moved__{SPEC_A}"), view.get(f"moved__{SPEC_B}")
+    assert alpha is not None and beta is not None
+    assert alpha.cached  # every artifact came from implemented/: closed out
+    assert not beta.cached  # a live spec: merged, its archive still owed
+    records, _ = parse_cache((beta.root / move.MERGED_FILE).read_text())
+    assert [r.moved for r in records] == [True]
+    assert not [n for n in view.notices if f"moved__{SPEC_B}" in n]  # no "ignored" notice
+
+
+def test_moved_features_are_judged_from_the_first_parent_line_without_git_ancestry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A moved feature's head and base are first-parent commits of the default ref, where
+    ancestry is index order: judging them must not ask git once per feature (rehearse-
+    cutover: ~25,000 git calls over ~600 roots made one `fr debt` take six minutes), and the
+    answer must equal git's."""
+    from fr.placement import merged
+
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    _run(root, "quiet")
+    space = paths.space_for(root)
+
+    def view_key(v: merged.MergedView) -> list[tuple[str, str, int, bool]]:
+        return [(f.feature, f.sha, f.position, f.cached) for f in v.features]
+
+    asked: list[tuple[str, str]] = []
+    real = merged._Git.is_ancestor
+
+    def counted(self: merged._Git, a: str, b: str) -> bool:
+        asked.append((a, b))
+        return real(self, a, b)
+
+    resolved: list[str] = []
+    real_commit = merged._Git.commit
+
+    def counted_commit(self: merged._Git, rev: str) -> str | None:
+        resolved.append(rev)
+        return real_commit(self, rev)
+
+    monkeypatch.setattr(merged._Git, "is_ancestor", counted)
+    monkeypatch.setattr(merged._Git, "commit", counted_commit)
+    fast = merged.merged_features(space, root)
+    assert fast.features and not asked
+    assert not [r for r in resolved if r.startswith(("refs/heads/", "refs/remotes/origin/feat"))]
+
+    monkeypatch.setattr(merged._Line, "own", lambda self, sha, base: real(
+        self.git, sha, self.ref) and not real(self.git, sha, base))  # fmt: skip
+    monkeypatch.setattr(merged._Line, "commit", lambda self, rev: self.git.commit(rev))
+    slow = merged.merged_features(space, root)
+    assert view_key(fast) == view_key(slow)
+
+
+def test_one_command_judges_the_moved_features_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`fr debt` asks for the merged view twice (the acceptance fold, the plan sweep);
+    the second ask is answered from the first, and a `merged:` record written between
+    two asks is read, never a stale answer (rehearse-cutover)."""
+    from fr.placement import merged
+
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    _run(root, "quiet")
+    space = paths.space_for(root)
+    merged._VIEWS.clear()
+    first = merged.merged_features(space, root)
+
+    judged: list[str] = []
+    real = merged._Judge.__call__
+
+    def counted(self: merged._Judge, froot: Path, branch: str | None) -> Any:
+        judged.append(froot.name)
+        return real(self, froot, branch)
+
+    monkeypatch.setattr(merged._Judge, "__call__", counted)
+    assert merged.merged_features(space, root) is first
+    assert not judged
+
+    beta = first.get(f"moved__{SPEC_B}")
+    assert beta is not None and not beta.cached
+    merged.append_record(beta.root, beta.sha, beta.heads)  # fr archive --branch's record
+    again = merged.merged_features(space, root)
+    assert judged and again is not first
+    after = again.get(f"moved__{SPEC_B}")
+    assert after is not None and after.cached
+
+
+def _phase(tag: str, done: bool) -> str:
+    at = "'2026-01-01'" if done else "null"
+    return (
+        f"schema_version: 2\nphase:\n  number: 1\n  title: T\n  tag: {tag}\n"
+        f"tasks: []\nstate:\n  steps: {{}}\n  completion:\n    at: {at}\n"
+    )
+
+
+def _plan_files(rel_dir: str, name: str, spec: str, phase: str) -> dict[str, str]:
+    return {
+        f"{rel_dir}/{name}/_meta.yaml": (
+            f"schema_version: 2\nplan: {name}\nspec: {spec}\ntarget_repo: {REPO}\n"
+            "fr_version: '>=1.0.0'\ncreated: '2026-01-04'\n"
+        ),
+        f"{rel_dir}/{name}/01.yaml": phase,
+    }
+
+
+def test_a_moved_features_archived_and_unbuilt_plans_owe_no_archive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A feature the move finds merged but not closed out owes its archive, but under
+    `repo` neither a plan it carried from the archive nor a plan whose agentic phase never
+    landed was archivable; after the move they are neither, and a complete live plan of the
+    same feature still is (rehearse-cutover: hermes-agent-compat, run-state-ci-cost and two
+    unbuilt epic plans appeared in fr debt after the move)."""
+    from fr.archive import MergeEvidence
+    from fr.artifacts.paths import read_space
+    from fr.closeout import plan_sweep
+    from fr.placement.merged import merged_features, parse_cache
+
+    _no_pr(monkeypatch)
+    root = repo_with_artifacts(tmp_path)
+    spec = "2026-01-04-delta"
+    plans, plans_archived = KIND_DIRS["plan"], PLANS_ARCHIVED
+    _merge(
+        root,
+        "feat/delta",
+        {
+            f"{SPECS}/{spec}-design.md": "---\nfr_schema: 3\n---\n# delta\n",
+            **_plan_files(
+                plans_archived, f"{spec}-old", f"{spec}-design.md", _phase("agentic", True)
+            ),
+            **_plan_files(plans, f"{spec}-done", f"{spec}-design.md", _phase("agentic", True)),
+            **_plan_files(plans, f"{spec}-unbuilt", f"{spec}-design.md", _phase("agentic", False)),
+        },
+    )
+    git(root, "fetch", "-q", "origin")
+    _run(root, "quiet")
+
+    space = read_space(root)
+    feature = merged_features(space, root).get(f"moved__{spec}")
+    assert feature is not None and not feature.cached
+    assert feature.moved_archived == (f"{spec}-old",)
+    records, _ = parse_cache((feature.root / move.MERGED_FILE).read_text())
+    assert records[-1].archived == (f"{spec}-old",)
+
+    sweep = plan_sweep(
+        root, MergeEvidence(None, None, False, None, {}, frozenset(), frozenset(), frozenset())
+    )
+    assert f"{spec}-done" in sweep.archivable
+    assert f"{spec}-old" not in sweep.archivable
+    assert f"{spec}-unbuilt" not in sweep.archivable
+    assert f"{spec}-unbuilt" not in [n for n, _ in sweep.merged_manual_open]
+    assert f"{spec}-unbuilt" in sweep.in_progress

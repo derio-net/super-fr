@@ -154,7 +154,7 @@ so no mirror regeneration; a change fragment (patch) is still required for
 | d3 | Resolve variables only within one command; drop a leading unresolvable variable | closed-world and syntactic like `_writes` today; cross-call state cannot be trusted |
 | d4 | No new evidence key, no schema change | the gate's inputs are unchanged, only its recognition widens — not an artifact shape change |
 
-## 5. Test Plan
+## Test Plan
 
 Business-level: a run that follows the brief's own long-command rule can deliver.
 

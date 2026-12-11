@@ -113,8 +113,6 @@ The decisions that follow:
 
 ## Requirements
 
-### Placements and settings
-
 R1. Every artifact fr writes has one of three placements:
 
 | Placement | Where the artifacts live |
@@ -207,8 +205,6 @@ the conflict:
   sets those keys itself, and an explicit contrary value is refused rather
   than ignored.
 
-### Policy off
-
 R6. Under `acceptance: off`:
 
 - fr writes no fragment, no report, and no matrix CI.
@@ -235,8 +231,6 @@ R8. Under `gates: off`:
 - A spec whose `## Verification` carries a `gate:` line is refused at the same
   points as R7.
 - Verification strategies and walks still run.
-
-### Forge quiet
 
 R9. `forge.labels`, `forge.comments` and `forge.issues` each take `on` (the
 default) or `off`. One predicate, `fr.settings.forge_allows`, replaces every
@@ -272,8 +266,6 @@ R10. `forge.pr_body` is `full` (the default) or `minimal`. Under `minimal`:
   list.
 - `deliver` still checks the live body for every shared closing keyword, and
   refuses any fr marker in it.
-
-### Git policy
 
 R11. `git.push` and `git.pr` each take `auto` (today's behaviour) or `ask`.
 Under `ask`, each push or PR creation fr performs proceeds only on a verified
@@ -342,8 +334,6 @@ without-issue template.
 R15. Every shipped skill that writes, nags about or renders a configurable
 feature reads the effective settings (`fr settings show --json`, or its
 brief) instead of assuming the defaults.
-
-### Acceptance model (every placement)
 
 R16. Acceptance rows live in per-feature fragments, and each row is owned by
 the feature that created it. A later feature changes an existing row only by
@@ -422,8 +412,6 @@ R22. `forge.report_comment` is `off` (the default) or `on`. When on, CI keeps
 one PR comment carrying the Markdown report. It requires `forge.comments: on`,
 and is refused under `quiet` and `stealth`.
 
-### Quiet and stealth
-
 R23. Under `quiet`:
 
 - **The switch.** The `fr` branch is an orphan branch whose root
@@ -495,8 +483,6 @@ branch switch, and a workspace whose isolation state records `stealth`. The
 tests covered are the bash decision library, the OpenCode plugin and the
 Hermes hook, each with its `parity.yaml` row.
 
-### Moving between placements
-
 R27. `fr placement move --to repo|quiet|stealth [--tracking <repo>@<branch>]`
 moves a whole repo, including archived features and the shared artifacts of
 live runs. `--run <id>` moves one stealth run.
@@ -519,8 +505,6 @@ its own commit, and pushes the moved artifacts where they belong.
 The CLI-entry gate only detects the mismatch and refuses, naming that command.
 So do `fr push`, `deliver`, and, where fr's CI exists, the `validate-artifacts`
 job. CI never migrates.
-
-### Delivery
 
 R29. Three plans, three PRs:
 

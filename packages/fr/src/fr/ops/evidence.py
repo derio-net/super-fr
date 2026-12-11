@@ -5,7 +5,7 @@ plan-journal entry of kind `op`, whose body is `key: value` lines
 (`fr.journal.model.OP_BODY_KEYS`) and never secret material. `fold` keeps the
 latest entry per op; `JournalEvidence` is the journal port `fr ops status`
 reads (a plan op from its own plan's journal, a runbook op from every live and
-archived plan journal); `record_op` is the writer `apply`/`attest` use, through
+archived plan journal); `record_op` is the writer `apply`/`attest`/`prove` use, through
 the journal's one writer.
 """
 
@@ -170,7 +170,8 @@ def record_op(
         raise ValueError(f"no plan {plan_slug!r} to record op {op!r} against")
     path = journal_path(repo_root, "plan", plan_slug)
     if reason:
-        typed = result == "attested"  # the operator's note, not a probe's output (p3-r8)
+        # the operator's note, not a probe's output (p3-r8)
+        typed = result in ("attested", "proof")
         reason = sanitise_reason(reason, _config_secrets(repo_root), typed=typed) or WITHHELD
     taken = {e.id for e in entries_at(path)}
     n = 1

@@ -706,3 +706,31 @@ def test_in_ci_with_no_default_ref_a_cross_space_move_refuses(
     if ensure_space(root):
         tree = git(_origin(tmp_path), "ls-tree", "-r", "--name-only", "fr-config").split()
         assert tree == [".fr/settings.yaml"]
+
+
+def test_a_product_file_fr_config_already_holds_is_not_stale(tmp_path: Path) -> None:
+    """After `fr placement move --to quiet` switched, the product branch keeps its `.fr/`
+    files until the removal PR lands, and fr-config holds each with the same bytes. They
+    are already carried, not stale: reading them as stale made every fr command on the
+    default branch refuse in that window (rehearse-cutover)."""
+    root = _quiet(tmp_path)
+    _put(root, ".fr/ci.yaml", "tests: ci\n")
+    from fr.config.migrate import ensure_space
+    from fr.placement.quiet import ensure_worktree
+
+    ensure_worktree(root)
+    ensure_space(root)  # carries ci.yaml as it is now, as the move's switch commit does
+    assert git(_origin(tmp_path), "show", "fr-config:.fr/ci.yaml") == "tests: ci\n"
+    assert not is_stale(root)
+
+
+def test_a_product_file_that_differs_from_fr_configs_copy_is_still_stale(tmp_path: Path) -> None:
+    root = _quiet(tmp_path)
+    _put(root, ".fr/ci.yaml", "tests: ci\n")
+    from fr.config.migrate import ensure_space
+    from fr.placement.quiet import ensure_worktree
+
+    ensure_worktree(root)
+    ensure_space(root)
+    _put(root, ".fr/ci.yaml", "tests: local\n")
+    assert is_stale(root)

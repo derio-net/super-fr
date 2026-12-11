@@ -325,7 +325,7 @@ reshaping that is a larger design question than these two.
 | **Harness detection guesses wrong**, printing a degradation notice on a harness that has the tool. | Detection is `FR_HARNESS` first, inference second, and an *unrecognised* environment prints the notice rather than suppressing it — fail loud, matching the isolation gate's fail-closed posture. A wrong notice costs one confusing paragraph; a missing one costs a silent skipped gate. |
 | **`schema_version` on `RunState` strands in-flight runs.** | The migration is registered and the artifact-versioning rule's gate runs it; `fr run adopt` already reconstructs a cursor from disk for work that predates the field. |
 
-## 5. Test Plan (post-merge, operator-driven)
+## Test Plan
 
 The matrix's central claims are about *other harnesses*, which CI on this repo cannot
 exercise. These are owed after merge:

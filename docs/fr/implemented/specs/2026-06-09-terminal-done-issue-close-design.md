@@ -99,7 +99,7 @@ def reconcile_done_issues(
   card + open linked Issue → sweep closes it; seen-set prevents a second close;
   title-without-repo skip).
 
-## Test plan
+## Test Plan
 
 ### Automated (in the PR, TDD)
 

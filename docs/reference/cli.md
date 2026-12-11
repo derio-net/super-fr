@@ -263,10 +263,11 @@ one artifact kind.
 - `fr gate`: Post-merge gates: record that a gate passed on its PR (the gate ledger).
   - `fr gate pass`: Comment why PR <n>'s gate <g> passed, then swap gate:<g> for gate:<g>-passed.
   - `fr gate backfill`: Bring pre-v6 owed work into the gate lanes.
-- `fr ops`: Manual operations of a plan: check, apply, attest.
+- `fr ops`: Manual operations of a plan: check, apply, attest, prove.
   - `fr ops status`: Report each selected op's state, running its probes.
   - `fr ops apply`: Apply one op, or a whole phase, in `needs` order; stop at the first failure.
   - `fr ops attest`: Close an UNVERIFIABLE op as DONE (attested), at a terminal, in an ops profile.
+  - `fr ops prove`: Record the proof of a `check: proof` op as DONE (proof), at a terminal, in an ops profile.
   - `fr ops trust`: Show every probe and command of the selected ops, then record your trust.
   - `fr ops seal`: Encrypt stdin into --target without ever leaving plaintext behind.
   - `fr ops secret`: Read a value live and pass it to COMMAND on stdin; never to stdout.

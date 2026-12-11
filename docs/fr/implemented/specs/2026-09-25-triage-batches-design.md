@@ -596,7 +596,7 @@ The fr-triage spec (`implemented/specs/2026-09-21-fr-triage-design.md`) listed:
   A dispatch becomes a forge fact (§3.E label, marker comment and draft PR),
   which is why the board can show it without reading any run cursor.
 
-## 8. Test Plan
+## Test Plan
 
 1. **Schema 2 model** (unit): a case-variant member key normalises to the
    judged key; an unjudged member, an empty `ids`,

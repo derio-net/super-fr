@@ -1,7 +1,7 @@
 """Whether this process runs inside an ops profile (spec 2026-10-22-fr-ops R6).
 
-`fr ops status` runs anywhere and only warns outside one; `apply`, `attest` and
-`seal` refuse, printing `refusal_route`. Container evidence is the shared helper
+`fr ops status` runs anywhere and only warns outside one; `apply`, `attest`,
+`prove` and `seal` refuse, printing `refusal_route`. Container evidence is the shared helper
 `fr.isolation.where.container_evidence` (also the edit gate's notion), injectable
 for tests.
 """

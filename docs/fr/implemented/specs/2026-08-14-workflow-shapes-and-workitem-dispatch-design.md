@@ -740,7 +740,7 @@ change to a documented extension point is what major exists for.
 - **Version**: `scripts/bump-version.py major` → 4.0.0 across every manifest,
   `uv.lock` committed with it.
 
-## 8. Test Plan (post-merge, operator-driven)
+## Test Plan
 
 Covers **every capability this spec ships**, not a sample. Ordered so the cheap
 fail-fast checks run first: if §8.0 is red, nothing below it is meaningful.

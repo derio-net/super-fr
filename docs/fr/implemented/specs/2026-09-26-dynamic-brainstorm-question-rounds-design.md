@@ -253,7 +253,7 @@ this:
   though, not specific to fr-goal.
 - A round 3, ever.
 
-## 7. Test Plan
+## Test Plan
 
 Unit level (CI):
 

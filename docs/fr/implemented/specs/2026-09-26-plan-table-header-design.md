@@ -44,7 +44,7 @@ for `fr migrate v1-to-v2`; `create` does not reuse it.
 - `migrate.py`: `_ensure_spec_plan_row` uses `_ensure_section_text`; output byte-identical.
 - No artifact shape changes (spec text only) → no stamp bump or migration.
 
-## 4. Test Plan
+## Test Plan
 
 **In this PR:**
 

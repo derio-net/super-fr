@@ -347,7 +347,7 @@ diff. `BACKEND` stays `{gh.py, real_ghclient.py, hostclient.py}`.
   paths use the real adapter on a scripted runner or a faked `Forge`. If a
   test does route a fake through them, the plan adds the methods to that fake.
 
-## 6. Test Plan
+## Test Plan
 
 1. **CI:** the forge-adapter tripwire passes with no allowlist. A planted
    `from fr import gh` in a non-backend module fails it (unit-pinned).

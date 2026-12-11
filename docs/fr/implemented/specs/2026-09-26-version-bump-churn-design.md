@@ -324,7 +324,7 @@ This PR is the first to use the new process, and the last to use the old one:
 - A git merge driver for `matrix.yaml` or the reports. GitHub's "Update
   branch" ignores drivers, and per-clone setup is a new install surface.
 
-## 7. Test Plan
+## Test Plan
 
 1. **Live: the first bot release.** After this PR merges, `release.yml` commits
    `release: v4.24.0` to `main`, deletes the fragment, pushes the `v4.24.0`

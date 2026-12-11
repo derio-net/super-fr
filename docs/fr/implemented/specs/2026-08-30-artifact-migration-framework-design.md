@@ -256,7 +256,7 @@ existing test could see.
 - **Stamp sprawl.** Five artifact kinds each grow a field. Mitigated by the
   single registry — adding a kind touches one module.
 
-## 5. Test Plan (post-merge, operator-driven)
+## Test Plan
 
 1. On a node still running 3.x artifacts, install 4.0.0 and run
    `fr plan self-review <plan-dir>`: it migrates, commits only `_meta.yaml`

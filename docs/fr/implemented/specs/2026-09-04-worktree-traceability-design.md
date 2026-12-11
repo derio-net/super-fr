@@ -292,7 +292,7 @@ Only shell + `jq` + `git`: budget ≤ 60 ms, no Python, no docker, no gh.
   attach, never a wrong binding (attach without `--branch` errors on
   ambiguity and the hook exits 0).
 
-## 7. Test plan
+## Test Plan
 
 Unit (`packages/fr/tests`): SessionBinding round-trip and old-file load;
 attach/detach idempotency and single-binding move; `up --session`;

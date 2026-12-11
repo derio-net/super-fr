@@ -1,2 +1,0 @@
-bump: minor
-summary: "`fr epic` works under the quiet and stealth placements: epics live in a shared epic root on the placement branch, hand edits land with `fr epic edit` and `fr epic save`, and `fr archive` never moves an epic."

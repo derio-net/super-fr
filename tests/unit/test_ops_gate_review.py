@@ -454,3 +454,68 @@ def test_pushes_carry_a_lease_on_the_last_pushed_sha(ops_root: Path) -> None:
     assert run(gate).ok
     assert tree.leases[0] is None  # the first push creates the branch
     assert tree.leases[1:] and all(lease == HEAD for lease in tree.leases[1:])
+
+
+PROOF_OP = (
+    "schema_version: 1\nops:\n"
+    "  - {id: rehearse, summary: rehearse it, phase: pre-merge, check: proof}\n"
+)
+
+
+def _proof_gate(ops_root: Path, *, before_head: bool):  # type: ignore[no-untyped-def]
+    """The live row reads DONE (proof) in both cases; only WHEN the proof was recorded
+    differs, so whatever the gate decides comes from the journal it reads (review d-r5)."""
+    (ops_root / PLAN / "ops.yaml").write_text(PROOF_OP)
+
+    def prove() -> None:
+        record_op(ops_root, "p", op="rehearse", result="proof", phase="pre-merge",
+                  attested_by="operator", reason="rehearsed on a mirror")  # fmt: skip
+
+    if before_head:
+        prove()
+    gate, host, tree, *_ = _gate(ops_root)
+    tree.snapshot_head()
+    if not before_head:
+        prove()
+    host.live = {"rehearse": "DONE"}
+    host.how["rehearse"] = "proof"
+    _apply_needs_proof(host)
+    return gate, host
+
+
+def _apply_needs_proof(host) -> None:  # type: ignore[no-untyped-def]
+    """What `fr ops apply` does to a proof op with no apply: exit 0, nothing recorded."""
+    real = host.fr
+
+    def fr(args, *, terminal=False):  # type: ignore[no-untyped-def]
+        if "apply" in args and "rehearse" in args:
+            return 0, "rehearse: no apply — do it by hand; then record its proof"
+        return real(args, terminal=terminal)
+
+    host.fr = fr
+
+
+def test_a_proof_added_on_the_ops_branch_closes_it(ops_root: Path) -> None:
+    gate, host = _proof_gate(ops_root, before_head=False)
+    result = run(gate)
+    assert result.failed != 1 and 1 in result.ran, result.why
+    assert not any("apply" in a and "rehearse" in a for a, _ in host.calls)
+
+
+def test_a_proof_carried_at_the_pr_head_closes_nothing(ops_root: Path) -> None:
+    gate, host = _proof_gate(ops_root, before_head=True)
+    result = run(gate)
+    assert result.failed == 1 and "rehearse: DONE" in result.why, result.why
+
+
+def test_an_unclosed_proof_op_names_fr_ops_prove(ops_root: Path) -> None:
+    """review d-r1: a proof op with no apply is `needs-proof` (exit 0), so the stage reaches
+    its not-closed message, which names the ops-workspace form of `fr ops prove`."""
+    (ops_root / PLAN / "ops.yaml").write_text(PROOF_OP)
+    gate, host, tree, *_ = _gate(ops_root)
+    tree.snapshot_head()
+    host.live = {"rehearse": "OPEN"}
+    _apply_needs_proof(host)
+    result = run(gate)
+    assert result.failed == 1 and "rehearse: OPEN" in result.why
+    assert "fr ops prove '<op>'" in result.why and "<what proved it>" in result.why

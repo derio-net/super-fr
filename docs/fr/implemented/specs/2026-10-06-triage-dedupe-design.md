@@ -367,7 +367,7 @@ fr-isolation), so there is no explainer obligation.
   fields refuses it ("invalid judgements … extra inputs"). This is the same
   exposure `kind` accepted.
 
-## 5. Test Plan
+## Test Plan
 
 No deployment step. The release ships it. Post-merge, operator-driven:
 

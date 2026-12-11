@@ -160,7 +160,7 @@ No `--branch` given and no workspace remains keeps the existing error.
 - `down --all` behaviour (#533); the OpenCode/Hermes guards (they have no sentinel
   heal); the stale published explainer (#535 — no committed source).
 
-## 4. Test Plan
+## Test Plan
 
 Unit: guard hook tests (fresh never healed even with zero worktrees; orphaned healed
 with other sessions' worktrees present, only this sentinel removed; live stays denied;
