@@ -93,3 +93,8 @@ After its apply a proof op records `applied; awaiting a recorded proof` and is n
 ### d-r5-resolved · finding [fixed] · resolves d-r5: the gate test for a proof on the ops branch stubbed the live row and asserted only failed != 1
 
 The gate tests are a pair that differ only in when the proof was recorded (on the ops branch closes it and applies nothing; carried at the PR head closes nothing), so the outcome comes from the journal.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved-2 created=2026-12-11T11:25:33+00:00 state=open resolves=d-r3 tracked_by=https://github.com/derio-net/super-fr/issues/1987 -->
+### d-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1987] · resolves d-r3: attest has the same deadlock for an attestation the gate ignores
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1987.
