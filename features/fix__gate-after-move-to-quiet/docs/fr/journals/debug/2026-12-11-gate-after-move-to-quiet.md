@@ -40,3 +40,8 @@ Operator chose: (a) the gate finds a run's plan by the plan its cursor names, in
 ### disc-more-breaks · discovery · Three more things stop the gate under quiet for this run
 
 (1) ops/placement.py plan_dir refuses while the ops workspace holds plan_rel; a workspace cut from main holds docs/fr/plans/2026-12-07-cutover until land-removal, an op of this same stage, so the gate deadlocks. (2) .fr/ops.yaml (env_passthrough GH_TOKEN) exists only on the ops branch; under quiet the product .fr/ is ignored and fr-config has no ops.yaml, so gh probes lose the token. (3) Stage 1 ran under repo, so the run has no artifact pin; --artifact-pin <sha> is the existing recovery. A quiet devcontainer mounts the fr worktree (placement.py stealth_devcontainer_refusal docstring), so the absolute --plan path is reachable.
+
+<!-- fr:journal kind=decision scope=debug id=d-scope created=2026-12-11T15:15:31+00:00 decided_by=operator -->
+### d-scope · decision · General fixes plus a one-off repair; the next move to quiet must go smooth
+
+Operator chose the general fixes (the move keeps a run's plan and plan journal in the run's feature root; plan_dir refuses only when the product copy differs from fr's) plus a one-off repair for this run, and added: we need to learn from this, the next move to quiet must go smooth. So every break this cut-over hit that a later move would hit too gets a fix or a tracked issue.
