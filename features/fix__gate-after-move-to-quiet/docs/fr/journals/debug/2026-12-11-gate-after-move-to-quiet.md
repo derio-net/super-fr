@@ -20,3 +20,8 @@ placement/move.py _owner gives a run cursor to the run branch (feat/quiet-cutove
 ### rc-records-left-behind · root-cause · The ops branch records never reach fr
 
 The ops branch holds about 95 journal lines main never had: op records including the rehearse-cutover proof, and op-trust entries. The move copies from the default ref only, so the fr copy of journals/plans/2026-12-07-cutover.md lacks them. Under quiet the gate reads evidence from fr, so rehearse-cutover would read OPEN again.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-workspace-placement created=2026-12-11T14:55:13+00:00 -->
+### rc-workspace-placement · root-cause · A gate ops workspace keeps the placement it was set up under; the gate has no hand-over when its own op moves the repo
+
+The marker records placement: repo; after the switch reads quiet every fr command there refuses (drift guard, R28). Under quiet ops/placement.py reuse_problem also wants the workspace brought up with --acts-for the owner branch. HostGateState (stages [1,3], head on the ops branch) has no notion of the placement changing mid-run.
