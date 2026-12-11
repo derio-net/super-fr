@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: fr placement move keeps a run's live plan and plan journal in the run's own feature root, and under quiet the DevOps gate accepts a product copy of the plan that is byte-equal to the feature root's
