@@ -44,8 +44,8 @@ def test_the_explainer_html_is_ignored() -> None:
     assert done.returncode == 0, "docs/explainers/*.html must be git-ignored"
 
 
-def test_every_configured_page_parses_with_fr_docs() -> None:
-    config = load.load_config(REPO_ROOT)
+def test_every_configured_page_parses_with_fr_docs(own_config_root: Path) -> None:
+    config = load.load_config(own_config_root)
     assert config is not None, ".fr/docs.yaml is missing"
     pages, errors = load.load_pages(REPO_ROOT, config, _tracked())
     assert not errors, [f"{e.path}: {e.message}" for e in errors]

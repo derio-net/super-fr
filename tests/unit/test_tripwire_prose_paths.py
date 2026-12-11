@@ -54,8 +54,8 @@ def test_the_prose_names_no_placement_bound_path(rel: str) -> None:
     assert not bad, "\n".join(bad)
 
 
-def _cited_files() -> list[Path]:
-    pages = yaml.safe_load((ROOT / ".fr/docs.yaml").read_text())["pages"]
+def _cited_files(config_root: Path) -> list[Path]:
+    pages = yaml.safe_load((config_root / ".fr/docs.yaml").read_text())["pages"]
     files = {p for pattern in pages for p in ROOT.glob(pattern) if p.is_file()}
     files |= set((ROOT / ".claude/rules").glob("*.md"))
     files |= set((ROOT / "plugins/super-fr/rules").glob("*.md"))
@@ -63,8 +63,8 @@ def _cited_files() -> list[Path]:
     return sorted(files)
 
 
-def test_no_page_or_rule_cites_a_spec_by_path() -> None:
-    files = _cited_files()
+def test_no_page_or_rule_cites_a_spec_by_path(own_config_root: Path) -> None:
+    files = _cited_files(own_config_root)
     assert len(files) > 10  # the globs found the pages
     bad = [
         f"{f.relative_to(ROOT)}:{n}: {line.strip()}"

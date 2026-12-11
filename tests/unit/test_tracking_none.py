@@ -26,6 +26,14 @@ MALFORMED = "schema_version: 2\ntracking:\n  type: bogus\n"
 PROFILES = Path(".fr") / "profiles.yaml"
 
 
+@pytest.fixture(autouse=True)
+def _cwd_is_the_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`fr apply` also reads the repo of the process cwd (a quiet or stealth workspace
+    governs a plan read off its product branch): left at this checkout, its placement
+    (quiet) would replace the fixture repo's declaration. The fixture is the only repo."""
+    monkeypatch.chdir(tmp_path)
+
+
 def _profiles(root: Path, text: str) -> None:
     path = root / PROFILES
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -90,26 +91,31 @@ def test_an_invalid_value_still_skips_the_repo_in_org_scope() -> None:
     assert facts.config_ignored == {"example-org/alpha": ["future_key"]}
 
 
-def _checkout(origin_config: dict[str, Any]) -> FakeCheckout:
-    checkout = FakeCheckout(Path("."))
+def _checkout(root: Path, origin_config: dict[str, Any]) -> FakeCheckout:
+    """A clone at *root*, a git repo of its own under `repo`: `Path(".")` would be this
+    checkout, whose placement (quiet) reads the config from `fr-config`, not the fake."""
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    checkout = FakeCheckout(root)
     checkout.serve(origin_config)
     return checkout
 
 
 def test_fresh_config_accepts_an_unknown_origin_key_and_warns(
-    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     facts = _facts(config={REPO: TriageConfig().model_dump(by_alias=True)})
-    ref = triage_batch_cmd._fresh_config(_checkout({"future_key": 1}), facts, REPO)  # type: ignore[arg-type]
+    ref = triage_batch_cmd._fresh_config(_checkout(tmp_path, {"future_key": 1}), facts, REPO)  # type: ignore[arg-type]
     assert ref == "origin/main"
     err = capsys.readouterr().err
     assert REPO in err and "future_key" in err
 
 
-def test_reservation_accepts_an_unknown_origin_key(capsys: pytest.CaptureFixture[str]) -> None:
+def test_reservation_accepts_an_unknown_origin_key(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     facts = _facts(config={REPO: TriageConfig().model_dump(by_alias=True)})
     reserved = triage_batch_cmd._reservation(
-        _checkout({"future_key": 1}),  # type: ignore[arg-type]
+        _checkout(tmp_path, {"future_key": 1}),  # type: ignore[arg-type]
         facts,
         Judgements.model_validate({"schema": 1}),
         None,  # type: ignore[arg-type]

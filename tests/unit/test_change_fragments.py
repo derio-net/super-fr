@@ -151,7 +151,12 @@ def test_load_pending_refuses_an_invalid_fragment(tmp_path: Path) -> None:
         changes.load_pending(tmp_path)
 
 
-def test_this_repos_own_changes_directory_validates() -> None:
-    assert (REPO / ".changes" / "README.md").is_file()
+def test_this_repos_own_changes_directory_validates(own_artifact_root: Path) -> None:
+    # `.changes/README.md` left `main` with the move to quiet: a fragment is now the
+    # `change-fragment` artifact in its feature's root on `fr` (the schema is documented in
+    # `scripts/changes.py`'s docstring). A product `.changes/`, if any, still validates.
     for fragment in changes.load_pending(REPO):
         assert fragment.bump in changes.BUMPS
+    for path in sorted((own_artifact_root / changes.FR_CHANGES_DIR).glob("*.yaml")):
+        bump, _ = changes.parse_fr_text(path.read_text(encoding="utf-8"), path.name)
+        assert bump in changes.BUMPS

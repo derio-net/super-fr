@@ -393,11 +393,10 @@ def test_a_malformed_ci_yaml_is_refused(tmp_path: Path, text: str) -> None:
     assert ".fr/ci.yaml" in str(exc.value)
 
 
-def test_this_repo_declares_ci_ok_as_its_gate() -> None:
+def test_this_repo_declares_ci_ok_as_its_gate(own_config_root: Path) -> None:
     import yaml
 
-    repo_root = Path(__file__).resolve().parents[2]
-    data = yaml.safe_load((repo_root / ".fr" / "ci.yaml").read_text())
+    data = yaml.safe_load((own_config_root / ".fr" / "ci.yaml").read_text())
 
     # `tests: ci` (spec 2026-11-19-local-suite-cost R8): CI is this repo's suite
     # evidence, and `fast_tier` its own fast tier (fr ships none). `request_label` lifts
@@ -840,9 +839,11 @@ def test_a_label_only_the_branch_declares_is_not_declared(tmp_path: Path) -> Non
     assert declared_request_label(root) is None
 
 
-def test_this_checkouts_request_label_parses_alike_in_fr_and_ci_lane() -> None:
+def test_this_checkouts_request_label_parses_alike_in_fr_and_ci_lane(
+    own_config_root: Path,
+) -> None:
     """R6: `ci.yml` (through `scripts/ci_lane.py`) and fr parse the same line alike. fr reads
-    it at the default branch, so the pin compares the two parsers over this checkout's file."""
+    it at the default branch, so the pin compares the two parsers over this repo's own file."""
     import sys
 
     from fr.run.ci_evidence import request_label_of
@@ -852,7 +853,7 @@ def test_this_checkouts_request_label_parses_alike_in_fr_and_ci_lane() -> None:
     import ci_lane
     import yaml
 
-    mine = request_label_of(yaml.safe_load((root / ".fr" / "ci.yaml").read_text()))
+    mine = request_label_of(yaml.safe_load((own_config_root / ".fr" / "ci.yaml").read_text()))
     assert mine == ci_lane.request_label(root) == "ci:run"
 
 
