@@ -429,10 +429,10 @@ def test_no_shipped_skill_is_fr_runner() -> None:
     assert "fr-runner" not in (REPO / "README.md").read_text()
 
 
-def test_published_pages_name_no_vk_runner() -> None:
+def test_published_pages_name_no_vk_runner(own_config_root: Path) -> None:
     from fr.docs.load import load_config, load_pages
 
-    config = load_config(REPO)
+    config = load_config(own_config_root)
     assert config is not None
     pages, errors = load_pages(REPO, config, _tracked())
     assert errors == []

@@ -1,6 +1,0 @@
-schema_version: 2
-plan: 2026-12-07-gates-and-queue
-spec: 2026-12-09-gates-and-queue-design.md
-target_repo: derio-net/super-fr
-fr_version: '>=6.0.0rc3,<10.0.0'
-created: '2026-12-07'

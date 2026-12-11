@@ -209,8 +209,12 @@ def test_the_phase_executor_brief_has_no_key_when_undeclared(tmp_path: Path) -> 
     assert "tests" not in _member_brief(tmp_path, None)
 
 
-def test_this_repo_declares_its_own_fast_tier() -> None:
-    root = Path(__file__).resolve().parents[2]
+def test_this_repo_declares_its_own_fast_tier(tmp_path: Path, own_config_root: Path) -> None:
+    """This repo's own `.fr/ci.yaml` (from `origin/fr-config` under quiet), read through
+    a fixture repo of its own: the checkout itself is quiet, so a read there asks the forge
+    whether `fr-config` is protected, which a credential-free CI job cannot answer."""
+    ci_yaml = (own_config_root / ".fr" / "ci.yaml").read_text(encoding="utf-8")
+    root = _with_ci_yaml(tmp_path, ci_yaml)
     assert declared_tests_mode(root) == "ci"
     tier = declared_fast_tier(root)
     assert tier is not None and "--fr-scope {base}" in tier

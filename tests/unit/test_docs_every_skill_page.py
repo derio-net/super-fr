@@ -15,14 +15,14 @@ pytestmark = pytest.mark.own_artifacts
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_this_repos_config_requires_a_page_for_every_skill() -> None:
-    config = load_config(ROOT)
+def test_this_repos_config_requires_a_page_for_every_skill(own_config_root: Path) -> None:
+    config = load_config(own_config_root)
     assert config is not None
     assert "plugins/*/skills/*/SKILL.md" in config.must_cover
 
 
-def test_every_shipped_skill_has_a_page() -> None:
-    config = load_config(ROOT)
+def test_every_shipped_skill_has_a_page(own_config_root: Path) -> None:
+    config = load_config(own_config_root)
     assert config is not None
     outcome = evaluate(ROOT, config, None)
     assert [f.message for f in outcome.findings if f.kind == "uncovered"] == []

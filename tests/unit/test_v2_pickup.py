@@ -2,18 +2,34 @@
 
 from __future__ import annotations
 
+import shutil
+from pathlib import Path
+
+import pytest
 from typer.testing import CliRunner
 
 from tests.fixture_loader import unit_fixture
 
-FIXTURE = unit_fixture("v2_plan_minimal")
+SOURCE = unit_fixture("v2_plan_minimal")
 
 
-def test_pickup_emits_phase_title_and_pr_template():
+@pytest.fixture
+def fixture_plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Run each test from a copy of the fixture plans outside any git repo: the fixtures
+    live in this checkout, and from it (or with it as cwd) `fr` would resolve this repo,
+    whose placement and branch state (quiet, a detached HEAD in CI) are not the test's."""
+    plans = tmp_path / "plans"
+    for name in ("v2_plan_minimal", "v2_plan_multi_phase"):
+        shutil.copytree(SOURCE.parent / name, plans / name)
+    monkeypatch.chdir(tmp_path)
+    return plans / "v2_plan_minimal"
+
+
+def test_pickup_emits_phase_title_and_pr_template(fixture_plan: Path) -> None:
     from fr.cli import app
 
     runner = CliRunner()
-    result = runner.invoke(app, ["pickup", str(FIXTURE), "--phase", "1"])
+    result = runner.invoke(app, ["pickup", str(fixture_plan), "--phase", "1"])
     assert result.exit_code == 0, result.output
     assert "Phase 1/1" in result.output
     assert "Fixture phase" in result.output
@@ -27,28 +43,26 @@ def test_pickup_emits_phase_title_and_pr_template():
     assert "_prose.md" in result.output
 
 
-def test_pickup_unknown_phase_exits_2():
+def test_pickup_unknown_phase_exits_2(fixture_plan: Path) -> None:
     from fr.cli import app
 
     runner = CliRunner()
-    result = runner.invoke(app, ["pickup", str(FIXTURE), "--phase", "99"])
+    result = runner.invoke(app, ["pickup", str(fixture_plan), "--phase", "99"])
     assert result.exit_code == 2
     assert "not found" in result.output.lower() or "not found" in (result.stderr or "").lower()
 
 
-def test_pickup_still_enforces_fr_version(monkeypatch, tmp_path):
+def test_pickup_still_enforces_fr_version(monkeypatch, tmp_path, fixture_plan: Path) -> None:
     """Phase 8 (spec §3.E.1): `fr pickup` is an execution path — it must
     keep enforcing the `fr_version` gate. `enforce_fr_version=False` is
     reserved for the read-only spec-status path (`fr.spec.compute_status`)
     only. Uses a fixture whose ceiling genuinely excludes the installed
     version (monkeypatched `INSTALLED_FR_VERSION`), not one that happens to
     admit it."""
-    import shutil
-
     from fr.cli import app
 
     plan_dir = tmp_path / "plan"
-    shutil.copytree(FIXTURE, plan_dir)
+    shutil.copytree(fixture_plan, plan_dir)
     meta = (plan_dir / "_meta.yaml").read_text()
     (plan_dir / "_meta.yaml").write_text(meta + 'fr_version: ">=9.0.0,<10.0.0"\n')
 
@@ -61,10 +75,10 @@ def test_pickup_still_enforces_fr_version(monkeypatch, tmp_path):
     assert "requires fr_version" in output
 
 
-def test_pickup_includes_dependency_reminder():
+def test_pickup_includes_dependency_reminder(fixture_plan: Path) -> None:
     from fr.cli import app
 
-    multi = FIXTURE.parent / "v2_plan_multi_phase"
+    multi = fixture_plan.parent / "v2_plan_multi_phase"
     runner = CliRunner()
     result = runner.invoke(app, ["pickup", str(multi), "--phase", "10"])
     assert result.exit_code == 0, result.output
