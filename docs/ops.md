@@ -371,10 +371,9 @@ product branch holds them. The stage then works as follows:
 - **Trust.** Each `fr ops` call of the stage gives the full path of the plan directory on the
   artifact checkout. The trust grant also covers each file of that plan directory and the
   `.fr/ops.yaml` of the configuration branch, by blob. A change to one of them asks for trust
-  again. If the ops workspace also holds the plan path and its copy differs from the
-  artifact checkout's, the stage stops. A copy with the same files and the same bytes is the
-  same plan: the default branch holds one between the move to quiet and the removal of its
-  artifacts.
+  again. The ops workspace can also hold the plan path. If its copy differs from the artifact
+  checkout's, the stage stops. A copy with the same files and bytes is the same plan. The
+  default branch holds such a copy from the move to quiet until its artifacts are removed.
 
 ### Gate instances: one walk per environment
 
