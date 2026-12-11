@@ -10,3 +10,8 @@ Operator rehearsal (rc.5, mirror of main at 7d6ce7615 plus a fragment-removal co
 ### root-cause-1 · root-cause · a moved feature is ordered by its newest edit of any file, and #1982 edited 40 archived specs
 
 move._content_head dates a moved feature by the newest first-parent commit that changed any of its files; the destination fold orders each feature's amendments by that position (fold._outside_fold, intro = feature.position). #1982 normalised Test Plan headings in ~40 archived specs, among them 2026-09-26-ci-time-budget-design.md, so moved__2026-09-26-ci-time-budget got position 1235 (c9dae26), after moved__2026-11-17-batch-acceptance-edits (1034). Its amendment base 0 (added #1464, 2026-11-14) then applies after batch-acceptance-edits' base 1 (#1533, 2026-11-17): the row is contested and keeps base 0's note. The source fold orders each amendment by the commit that introduced it (fold._introductions), which no spec edit moves. Same class as root-cause-3 of 2026-12-10-move-head-skips-root-rename, one level wider: any non-fragment edit reorders.
+
+<!-- fr:journal kind=hypothesis scope=debug id=hyp-1 created=2026-12-11T06:09:42+00:00 -->
+### hyp-1 · hypothesis · order a moved feature by the commit that introduced its newest amendment
+
+For a group whose fragments carry amendments, take the head from the per-amendment introductions over the source ref (the positions the source fold uses), the newest of them; a group with no amendment keeps _content_head. The destination then reproduces the source order whenever one feature's amendments do not interleave with another's on one row, and verify still refuses when they do.
