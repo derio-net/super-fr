@@ -1,2 +1,0 @@
-bump: patch
-summary: From fr 9.2, `fr settings init --quiet` (and every quiet switch write) makes sure origin has the `fr` branch, holding its README, so a repo made quiet on 9.2 can run fr; before, every quiet command refused with "cannot create the fr worktree", and re-running `init --quiet` now repairs a repo left that way.

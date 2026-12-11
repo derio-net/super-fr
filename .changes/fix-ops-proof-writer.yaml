@@ -1,2 +1,0 @@
-bump: minor
-summary: "`fr ops prove <op> --note` records the proof a `check: proof` op needs; before it nothing could close such an op, so the DevOps gate stopped on it forever"
