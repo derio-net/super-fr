@@ -100,3 +100,8 @@ True but predates this change: the spec journal's place is the move's existing r
 ### d-r1-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1994] · resolves d-r1: A run whose branch is the default branch or fr gets no plan co-location
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1994.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved-2 created=2026-12-11T15:41:33+00:00 state=open resolves=d-r2 tracked_by=https://github.com/derio-net/super-fr/issues/1995 -->
+### d-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1995] · resolves d-r2: The gate reads the spec journal at the pin from the run's feature root, but the move keeps it in moved/<spec>
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/1995.
