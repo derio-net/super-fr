@@ -105,11 +105,11 @@ ops:
   check: git fetch -q origin main && test -z "$(git ls-tree -r --name-only origin/main -- docs/superpowers docs/fr docs/acceptance docs/triage .changes .fr)"
   undo: fr placement move --to repo
 - id: config-change-live
-  summary: Propose one configuration change with fr, see the app open the PR, approve and merge it, and run fr verification walk on the new candidate-install (Test Plan step 3). Ready once the workflow file is on the default branch and the repository variable is set.
+  summary: Propose one configuration change with fr, see the app open the PR, approve and merge it, and run fr verification walk on the new candidate-install (Test Plan step 3). Ready once the workflow file is on the default branch; the repository variable comes from protect-fr-config, which land-removal needs.
   phase: post-merge
   needs:
   - land-removal
-  ready: gh api repos/derio-net/super-fr/contents/.github/workflows/fr-config-change.yml >/dev/null 2>&1 && gh api repos/derio-net/super-fr/actions/variables/FR_CONFIG_APP_ID >/dev/null 2>&1
+  ready: gh api repos/derio-net/super-fr/contents/.github/workflows/fr-config-change.yml >/dev/null 2>&1
   mutating: true
   check: proof
   undo:
