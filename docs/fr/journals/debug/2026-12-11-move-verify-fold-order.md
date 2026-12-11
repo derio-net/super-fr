@@ -15,3 +15,8 @@ move._content_head dates a moved feature by the newest first-parent commit that 
 ### hyp-1 · hypothesis · order a moved feature by the commit that introduced its newest amendment
 
 For a group whose fragments carry amendments, take the head from the per-amendment introductions over the source ref (the positions the source fold uses), the newest of them; a group with no amendment keeps _content_head. The destination then reproduces the source order whenever one feature's amendments do not interleave with another's on one row, and verify still refuses when they do.
+
+<!-- fr:journal kind=finding scope=debug id=fix-1 created=2026-12-11T06:34:54+00:00 state=fixed -->
+### fix-1 · finding [fixed] · a feature with amendments is dated by its newest amendment
+
+fr.acceptance.fold.amendment_heads gives each fragment the first-parent commit that introduced its newest amendment, from the same _introduced_at the source fold orders by; move._repo_groups dates a group whose fragments carry amendments by the newest of them, and keeps _content_head otherwise. Pinned by tests/unit/test_placement_move_amendment_head.py (red before: the heading edit was alpha's head). Rehearsal 7 on main 7d6ce7615 with this branch's fr: move verified 2840 files, acceptance and debt identical, validation clean.
