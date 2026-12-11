@@ -1,0 +1,19 @@
+fr_schema: 1
+branch: fix/move-head-skips-root-rename
+base: 0e56ef44f5f47ad2f9597c6569508bea72510bc1
+heads:
+- c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+formerly:
+  features:
+  - fix__move-head-skips-root-rename
+  - moved__debug-2026-12-10-move-head-skips-root-rename
+  runs:
+    move-head-skips-root-rename: 2026-12-10-fix-move-head-skips-root-rename
+  debug:
+    move-head-skips-root-rename: 2026-12-10-move-head-skips-root-rename
+  merge_records:
+  - base: 0e56ef44f5f47ad2f9597c6569508bea72510bc1
+    heads:
+    - c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+    branch: moved/debug-2026-12-10-move-head-skips-root-rename
+    merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
