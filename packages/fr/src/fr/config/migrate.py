@@ -166,7 +166,27 @@ def quiet_roots(repo_root: Path, index: int) -> list[Path]:
 
 
 def quiet_owns(path: Path) -> bool:
-    return path.name in QUIET_FILES and path.parent.name == SPACE_DIR
+    """A product `.fr/` file of R11 is `quiet-config`'s until the configuration space holds
+    it with the same bytes: then it is already carried, and only its removal from the product
+    branch is pending (the move's removal PR). Owning it there read it as stale, so every fr
+    command on the default branch refused between the move's switch and that PR landing
+    (rehearse-cutover). A copy that differs stays owned, and its migration refuses (R12)."""
+    if path.name not in QUIET_FILES or path.parent.name != SPACE_DIR:
+        return False
+    if quiet_stamp(path) == 2:
+        return True
+    return not _carried(path)
+
+
+def _carried(path: Path) -> bool:
+    """Whether the configuration space holds product file *path* with the same bytes."""
+    from fr.settings import SettingsError
+
+    try:
+        there = space_root(path.parent.parent) / SPACE_DIR / path.name
+        return there != path and there.is_file() and there.read_bytes() == path.read_bytes()
+    except OSError, ValueError, SettingsError:
+        return False  # unknown is not carried: the file stays owned, and stale
 
 
 def quiet_stamp(path: Path) -> int | None:

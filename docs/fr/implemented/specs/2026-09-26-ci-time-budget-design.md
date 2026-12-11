@@ -262,7 +262,7 @@ about the watcher under "Dev commands" / CI.
 - Automatically refreshing `.test_durations`.
 - Budgeting queue time.
 
-## 7. Test Plan
+## Test Plan
 
 Unit level (CI, `tests/unit/test_ci_budget.py`, fixtures captured from real
 `gh api` output of this repo's runs, trimmed but never composed):

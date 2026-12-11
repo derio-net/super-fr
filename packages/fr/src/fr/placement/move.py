@@ -627,10 +627,12 @@ def _composed(
     return out
 
 
-def _repo_groups(root: Path, ref: str) -> list[Group]:
+def _repo_groups(root: Path, ref: str, emit: Callable[[str], None] | None = None) -> list[Group]:
     """Every placement-bound artifact at *ref* (the default ref), grouped by feature, with
     the bookkeeping a feature root carries synthesised from the default ref's history.
-    Below either root's name: the groups key every file at the live root's name."""
+    Below either root's name: the groups key every file at the live root's name. Each
+    artifact is migrated to this fr's version (`_migrate_groups`): a merged root is frozen
+    from here on, and an archived artifact was never migrated under `repo`."""
     from fr.placement.merged import record_text
 
     files, old_of = _renamed(_files(root, ref, keep=lambda p: not foreign(p)))
@@ -668,8 +670,7 @@ def _repo_groups(root: Path, ref: str) -> list[Group]:
         sources = _composed(body, live, old_of)
         done = move_paths.closed_out(rels)
         real = [old_of.get(r, r) for r in rels]
-        head = _git(root, "log", "--first-parent", "-1", "--format=%H", ref, "--", *real)
-        head_sha = head.decode().strip()
+        head_sha = _content_head(root, ref, real)
         base = _sha(root, f"{head_sha}^1") if head_sha else None
         meta: dict[str, tuple[str, bytes]] = {
             paths.FEATURE_OWNER: ("100644", f"{owner}\n".encode())
@@ -681,10 +682,93 @@ def _repo_groups(root: Path, ref: str) -> list[Group]:
             meta[paths.FEATURE_HEADS] = ("100644", f"{head_sha}\n".encode())
             if base:
                 meta[paths.FEATURE_BASE] = ("100644", f"{base}\n".encode())
-                text = record_text(head_sha, (head_sha,), closeout=done)
+                text = record_text(
+                    head_sha,
+                    (head_sha,),
+                    closeout=done,
+                    moved=not done,
+                    archived=() if done else move_paths.archived_plans(rels),
+                )
                 meta[MERGED_FILE] = ("100644", text.encode())
         groups.append(Group(fid, owner, {**body, **meta}, date, sources))
+    _migrate_groups(groups, emit or print)
     return groups
+
+
+def _migrate_groups(groups: Sequence[Group], emit: Callable[[str], None]) -> None:
+    """Migrate every group's artifacts to this fr's version, in place (operator decision,
+    2026-12-10: the move migrates archived artifacts as it copies them). Under `repo` an
+    archived artifact is frozen and never migrated; once moved it is a merged feature's
+    root, frozen too, so a read across features would migrate it in memory on every read,
+    and a hop that writes a companion (the run's usage file) cannot run there at all.
+
+    One temporary tree lays out every group's files at their repo paths (`flat` already
+    refuses two features writing one path) and the disk runner migrates it once. A file
+    the runner cannot migrate is copied as it is, and named. A companion a hop wrote goes
+    to the group holding the file of the same stem; one no group claims refuses."""
+    from fr.artifacts import run_migrations
+
+    owner: dict[str, Group] = {}
+    for g in groups:
+        for rel in g.files:
+            if rel not in META:
+                owner[rel] = g
+    if not owner:
+        return
+    with tempfile.TemporaryDirectory(prefix="fr-move-migrate-") as tmp:
+        top = Path(tmp)
+        _git(top, "init", "-q")
+        for rel, g in owner.items():
+            dest = inside(top, rel)  # the one check every write of a move takes
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(g.files[rel][1])
+        report = run_migrations(top, dry_run=False)
+        for failed in report.failed:
+            emit(
+                f"copied as it is: {failed.path.relative_to(top)} could not be migrated "
+                f"({failed.summary}): {failed.error}"
+            )
+        written = {
+            p.relative_to(top).as_posix()
+            for p in top.rglob("*")
+            if p.is_file() and ".git" not in p.relative_to(top).parts
+        }
+        stems = {PurePosixPath(rel).stem: g for rel, g in owner.items()}
+        for rel in sorted(written - set(owner)):
+            claimed = stems.get(PurePosixPath(rel).stem)
+            if claimed is None:
+                raise MoveError(
+                    f"fr placement move: migrating the copy wrote {rel}, which no feature "
+                    "holds a file for; nothing was written"
+                )
+            owner[rel] = claimed
+            claimed.files[rel] = ("100644", inside(top, rel).read_bytes())
+        for rel, g in owner.items():
+            if rel not in written:
+                del g.files[rel]  # a retiring hop removed it
+            elif rel in g.files:
+                g.files[rel] = (g.files[rel][0], inside(top, rel).read_bytes())
+    if report.applied:
+        emit(f"migrated {len({a.path for a in report.applied})} artifact(s) to this fr's version")
+
+
+def _content_head(root: Path, ref: str, rels: Sequence[str]) -> str:
+    """The newest first-parent commit of *ref* that changed one of *rels*, "" when none did.
+    A commit whose only changes to them are pure renames from the old artifact root
+    (`paths.to_old_root`, R48) is skipped: renaming the old root to `docs/fr` changed
+    no feature, and taking it as every renamed feature's head reorders the amendments the
+    quiet fold applies by head (rehearse-cutover). A rename that also edits a file counts."""
+    olds = {r: old for r in rels if (old := paths.to_old_root(r)) is not None}
+    out = _git(root, "log", "--first-parent", "-m", "-M", "--format=%x01%H", "--name-status",
+               ref, "--", *rels, *olds.values())  # fmt: skip
+    for block in out.decode().split("\x01")[1:]:
+        sha, *entries = [line for line in block.splitlines() if line.strip()]
+        for entry in entries:
+            status, *names = entry.split("\t")
+            pure = status == "R100" and len(names) == 2 and olds.get(names[1]) == names[0]
+            if not pure:
+                return sha.strip()
+    return ""
 
 
 def _repo_epics(root: Path, ref: str) -> EpicGroup:
@@ -703,7 +787,8 @@ def _repo_epics(root: Path, ref: str) -> EpicGroup:
         if rest is None or "/" in rest or not rest.endswith(".md"):
             continue
         real = old_of.get(src, src)
-        when = _git(root, "log", "--first-parent", "-1", "--format=%cI", ref, "--", real)
+        head = _content_head(root, ref, [real])
+        when = _git(root, "log", "-1", "--format=%cI", head) if head else b""
         records.append(closed_record(_stem(rest), when.decode().strip()))
     if records:
         body[CLOSED_FILE] = ("100644", "".join(records).encode())
@@ -874,7 +959,7 @@ class Ctx:
                 if sha is None:
                     raise MoveError("fr placement move: the default ref names no commit")
                 self.state["source_sha"] = sha
-            return _repo_groups(self.root, sha)
+            return _repo_groups(self.root, sha, self.emit)
         from fr.placement import quiet
 
         wt = quiet.ensure_worktree(self.root)

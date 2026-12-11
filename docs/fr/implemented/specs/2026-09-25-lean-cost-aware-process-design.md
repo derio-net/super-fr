@@ -418,7 +418,7 @@ the product and they become its golden output.
   claim (per-step cost for the operator) is now delivered by `usage/`'s per-step
   rollup. Its levels move to the usage tests; it stays `skipped` until phase 4.
 
-## 7. Test Plan
+## Test Plan
 
 1. **Readers.** Fixtures per harness, redacted: Claude Code JSONL with duplicated
    `message.id` records plus `cost-state`; an OpenCode SQLite subset (`message`,

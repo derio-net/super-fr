@@ -74,6 +74,20 @@ def _archivable(rel: str) -> bool:
     return live_path(rel) != rel or any(_below(rel, live) is not None for live in _live_dirs())
 
 
+def archived_plans(sources: Iterable[str]) -> tuple[str, ...]:
+    """The plans among *sources* that came from the archive: a moved feature that is not
+    closed out still owes its archive, but not for these (rehearse-cutover: a live spec
+    beside an archived plan listed that plan as archivable again)."""
+    plans = paths.KIND_DIRS["plan"]
+    names: set[str] = set()
+    for s in sources:
+        live = live_path(s)
+        rest = _below(live, plans) if live != s else None
+        if rest and "/" in rest:
+            names.add(rest.split("/", 1)[0])
+    return tuple(sorted(names))
+
+
 def closed_out(sources: Iterable[str]) -> bool:
     """R12: a feature is closed out when it holds at least one file of a kind with an
     archived form and every such file came from an archived path (its live path differs)."""

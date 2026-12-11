@@ -345,7 +345,7 @@ strategy: candidate
 - triage-claims-trusted-authors: none — comment authorship and association come from the forge; unit tests against a fake GhClient cover untrusted, association-trusted, viewer and pr_authors markers in collect and every claim-write re-read.
 - triage-claims-board-publish: none — unit tests render the board's held group and run a fake publish command (placeholders, timeout, failure, `board --publish`, default names); the skill mirrors are guarded by the existing sync tripwires.
 
-## 5. Test Plan
+## Test Plan
 
 No deployment step. The release ships it, and every row is verified before
 merge; no row needs a released build.

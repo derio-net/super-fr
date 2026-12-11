@@ -196,6 +196,15 @@ def _fresh_protection_cache() -> None:
 
 
 @pytest.fixture(autouse=True)
+def _fresh_merged_views() -> None:
+    """`fr.placement.merged` keeps its merged views for the process (one `fr debt` asks
+    twice); a test must never meet a view a previous test's repository produced."""
+    from fr.placement import merged
+
+    merged._VIEWS.clear()
+
+
+@pytest.fixture(autouse=True)
 def _fresh_forge_policy_cache() -> None:
     """`fr.settings.remote.client_policy` keeps a repo's policy per client for minutes; a
     test's fake client must never meet an answer a previous test's client read."""

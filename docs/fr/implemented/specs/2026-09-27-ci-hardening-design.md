@@ -206,7 +206,7 @@ evidence: every pinned action resolves, and `ci-ok` reports as one check.
   Those are package installs, not `uses:`, and are already exact-version
   pinned.
 
-## 7. Test Plan
+## Test Plan
 
 1. **Unit (CI):** `test_tripwire_actions_pinned.py`. The real repo's
    workflows pass, every negative fixture fails with `file:line`, the

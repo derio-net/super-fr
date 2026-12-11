@@ -109,7 +109,7 @@ and forcing git's ownership check with `GIT_TEST_ASSUME_DIFFERENT_OWNER=1`
 - **Widening trust.** Bounded by construction: only the `cwd` fr was invoked
   in, never `*`, never persisted into config (`-c` is per-process).
 
-## 6. Test Plan (automated; no post-merge step)
+## Test Plan
 
 1. `commit_paths` commits under a forced foreign-owner environment, from a
    **linked worktree** (fr's real shape) (red on `main`, green after).

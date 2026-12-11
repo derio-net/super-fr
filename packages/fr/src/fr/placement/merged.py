@@ -43,7 +43,8 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol
 
@@ -95,6 +96,9 @@ class MergedFeature:
     """`git` (a head is on the default ref), `forge` (a merged PR), `record` (a
     corroborated record of an earlier forge read)."""
     pr: int | None = None
+    moved_archived: tuple[str, ...] | None = None
+    """Set when the feature's last record is the move's (`moved: true`) and agrees: the
+    plans it carried from the archive. None for every other feature."""
 
 
 @dataclass(frozen=True)
@@ -134,6 +138,20 @@ class CacheRecord:
     pr: int | None = None
     closeout: bool = False
     """Written by `fr closeout feature` (`closeout: true`), not by `fr archive --branch`."""
+    moved: bool = False
+    """Written by `fr placement move` for a feature it found merged but never archived
+    (`moved: true`): the record orders the feature for the fold, and the archive is still
+    owed, so it does not make the feature archived (rehearse-cutover)."""
+    archived: tuple[str, ...] = ()
+    """On a `moved` record: the feature's plans the move carried from the archive, which
+    owe nothing although the feature is not archived."""
+
+
+def _names(value: object) -> tuple[str, ...]:
+    """A record's `archived:` list: plan names, anything else dropped."""
+    if not isinstance(value, list):
+        return ()
+    return tuple(v for v in value if isinstance(v, str) and v and not paths.unsafe_branch(v))
 
 
 def merged_file(feature_root: Path) -> Path:
@@ -176,13 +194,21 @@ def parse_cache(text: str, where: str = MERGED_FILE) -> tuple[list[CacheRecord],
                 head.strip() if isinstance(head, str) else None,
                 pr if isinstance(pr, int) and not isinstance(pr, bool) else None,
                 entry.get("closeout") is True,
+                entry.get("moved") is True,
+                _names(entry.get("archived")),
             )
         )
     return out, None
 
 
 def record_text(
-    sha: str, heads: tuple[str, ...], pr: int | None = None, *, closeout: bool = False
+    sha: str,
+    heads: tuple[str, ...],
+    pr: int | None = None,
+    *,
+    closeout: bool = False,
+    moved: bool = False,
+    archived: tuple[str, ...] = (),
 ) -> str:
     """The YAML appended for one record: a list item, so the file stays a valid list."""
     lines = [f"- merged: {sha}"]
@@ -192,6 +218,10 @@ def record_text(
         lines.append(f"  pr: {pr}")
     if closeout:
         lines.append("  closeout: true")
+    if moved:
+        lines.append("  moved: true")
+    if moved and archived:
+        lines.append(f"  archived: [{', '.join(archived)}]")
     return "\n".join(lines) + "\n"
 
 
@@ -323,20 +353,42 @@ def remote_of(ref: str) -> str:
     return ref.removeprefix("refs/remotes/").split("/", 1)[0]
 
 
-def _live_heads(git: _Git, branch: str | None, remote: str) -> list[str]:
+def _live_heads(refs: Mapping[str, str], branch: str | None, remote: str) -> list[str]:
+    """The commits the feature's branch names, local then remote, from *refs* (every
+    branch ref, read once per view: a moved feature's `moved/...` branch never exists,
+    and asking git twice per root cost ~27 s of one `fr debt` after the move)."""
     out: list[str] = []
     if branch:
         for ref in (f"refs/heads/{branch}", f"refs/remotes/{remote}/{branch}"):
-            sha = git.commit(ref)
+            sha = refs.get(ref)
             if sha and sha not in out:
                 out.append(sha)
     return out
 
 
-def _introduced(git: _Git, history: list[str], head: str) -> int:
+def _branch_refs(git: _Git) -> dict[str, str]:
+    """Every local and remote-tracking branch ref and the commit it names, in one read."""
+    listed = git.out(
+        "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads", "refs/remotes"
+    )
+    out: dict[str, str] = {}
+    for line in (listed or "").splitlines():
+        sha, _, name = line.partition(" ")
+        if sha and name:
+            out[name] = sha
+    return out
+
+
+def _introduced(
+    git: _Git, history: list[str], head: str, index: Mapping[str, int] | None = None
+) -> int:
     """The index of the first commit of *history* (first-parent, oldest first) that
-    *head* is an ancestor of; the caller knows the last one is. Ancestry is monotone
-    along a first-parent chain, so a binary search asks git log2(n) times."""
+    *head* is an ancestor of; the caller knows the last one is. A head on the line enters
+    at its own index (no commit before it on a first-parent chain contains it); any other
+    head is found by binary search, ancestry being monotone along the chain, asking git
+    log2(n) times."""
+    if index is not None and head in index:
+        return index[head]
     lo, hi = 0, len(history) - 1
     while lo < hi:
         mid = (lo + hi) // 2
@@ -355,10 +407,23 @@ class _Line:
     ref: str
     history: list[str]
     index: dict[str, int]
+    refs: dict[str, str] = field(default_factory=dict)
+    """Every branch ref and its commit (`_branch_refs`), read once per view."""
 
     def own(self, sha: str, base: str) -> bool:
-        """*sha* is on the default ref and holds a commit *base* does not."""
-        return self.git.is_ancestor(sha, self.ref) and not self.git.is_ancestor(sha, base)
+        """*sha* is on the default ref and holds a commit *base* does not. Two commits on
+        the first-parent line are ordered by their index there, which is exactly git's
+        ancestry between them: a moved feature's head and base both are, so the move's
+        ~600 roots are judged without a git call each (rehearse-cutover: 25,000 calls
+        made one `fr debt` take six minutes)."""
+        if sha in self.index and base in self.index:
+            return self.index[sha] > self.index[base]
+        on_ref = sha in self.index or self.git.is_ancestor(sha, self.ref)
+        return on_ref and not self.git.is_ancestor(sha, base)
+
+    def commit(self, rev: str) -> str | None:
+        """`_Git.commit`, with a full sha already on the line answered from the line."""
+        return rev if rev in self.index else self.git.commit(rev)
 
 
 def _corroborated(line: _Line, rec: CacheRecord, base: str | None, owned: list[str]) -> bool:
@@ -406,14 +471,14 @@ class _Judge:
         if problem:
             self.notices.append(problem)
         base = base_of(root)
-        if base is not None and git.commit(base) is None:
+        if base is not None and line.commit(base) is None:
             self.notices.append(
                 f"{root / paths.FEATURE_BASE}: {base} is not a commit this clone holds; "
                 f"{fid}'s own commits cannot be told apart"
             )
             base = None
         owned = owned_heads(root)
-        live = _live_heads(git, branch, remote_of(line.ref))
+        live = _live_heads(line.refs, branch, remote_of(line.ref))
         found: list[tuple[int, str]] = []
         if base is None:
             if live or owned or cache:
@@ -424,9 +489,9 @@ class _Judge:
                 )
         else:
             for head in dict.fromkeys([*live, *owned]):
-                sha = git.commit(head)
+                sha = line.commit(head)
                 if sha is not None and line.own(sha, base):
-                    found.append((_introduced(git, line.history, sha), sha))
+                    found.append((_introduced(git, line.history, sha, line.index), sha))
         how: str = "git"
         pr: int | None = None
         heads = tuple(sha for _, sha in found)
@@ -451,13 +516,15 @@ class _Judge:
                 )
             return None
         sha = line.history[pos]
-        cached = last is not None and last.merged == sha
-        if last is not None and not cached:
+        agrees = last is not None and last.merged == sha
+        cached = agrees and last is not None and not last.moved  # a move's record: unarchived
+        if last is not None and not agrees:
             self.notices.append(
                 f"{merged_file(root)}: `merged: {last.merged}` ignored: {fid} entered "
                 f"{line.ref} at {sha} (a cache, never the truth)"
             )
-        return MergedFeature(fid, root, branch, sha, heads, pos, cached, how, pr)
+        moved = last.archived if agrees and last is not None and last.moved else None
+        return MergedFeature(fid, root, branch, sha, heads, pos, cached, how, pr, moved)
 
 
 def merged_features(
@@ -474,9 +541,13 @@ def merged_features(
         return MergedView(None, (), tuple(r.name for r in roots), (why,) if why and roots else ())
     git = _Git(product_root)
     tip = git.commit(ref)
+    refs = _branch_refs(git)
+    key = _view_key(space, product_root, forge, ref, tip, refs, roots)
+    if key in _VIEWS:
+        return _VIEWS[key]
     listed = git.out("rev-list", "--first-parent", "--reverse", ref) if tip else None
     history = listed.split() if listed else []
-    line = _Line(git, ref, history, {sha: i for i, sha in enumerate(history)})
+    line = _Line(git, ref, history, {sha: i for i, sha in enumerate(history)}, refs)
     default_branch = ref.removeprefix("refs/remotes/").split("/", 1)[-1]
     from fr.placement.quiet import owner_of
 
@@ -491,7 +562,57 @@ def merged_features(
         else:
             merged.append(feature)
     merged.sort(key=lambda f: (f.position, f.feature))
-    return MergedView(ref, tuple(merged), tuple(unmerged), tuple(judge.notices), judge.forge_state)
+    view = MergedView(ref, tuple(merged), tuple(unmerged), tuple(judge.notices), judge.forge_state)
+    if len(_VIEWS) >= _VIEWS_KEPT:
+        _VIEWS.pop(next(iter(_VIEWS)))
+    _VIEWS[key] = view
+    return view
+
+
+_VIEWS: dict[tuple[object, ...], MergedView] = {}
+"""`merged_features`' answers in this process. One `fr debt` asked twice (the acceptance
+fold and the plan sweep), each judging every feature root again: after the move, ~600 of
+them (rehearse-cutover). The key holds everything the answer reads, so a write between
+two calls (a `merged:` record appended, a branch pushed, the default ref moved) is a
+miss, never a stale answer."""
+_VIEWS_KEPT: Final = 8
+
+
+def _view_key(
+    space: paths.ArtifactSpace,
+    product_root: Path,
+    forge: MergedPrs | None,
+    ref: str,
+    tip: str | None,
+    refs: Mapping[str, str],
+    roots: list[Path],
+) -> tuple[object, ...]:
+    """What `merged_features` reads: the default ref's tip, every branch ref, the forge it
+    may ask (by repository), and each root's bookkeeping files by size and change time
+    (`stat` only, no git: the cost this cache saves)."""
+
+    def stamp(p: Path) -> tuple[int, int] | None:
+        try:
+            st = p.stat()
+        except OSError:
+            return None
+        return (st.st_size, st.st_mtime_ns)
+
+    files = (MERGED_FILE, paths.FEATURE_HEADS, paths.FEATURE_BASE, paths.FEATURE_OWNER)
+    bookkeeping = tuple(
+        (r.name, tuple(stamp(r / f) for f in files), stamp(paths.below(r, "run"))) for r in roots
+    )
+    asks = None if forge is None else (type(forge).__qualname__, getattr(forge, "_repo", id(forge)))
+    return (
+        str(space.root),
+        space.placement,
+        str(Path(product_root).resolve()),
+        asks,
+        ref,
+        tip,
+        tuple(sorted(refs.items())),
+        bookkeeping,
+    )
 
 
 # --- the fr commit a merged feature's fragments are frozen at (review p5-r5) --------

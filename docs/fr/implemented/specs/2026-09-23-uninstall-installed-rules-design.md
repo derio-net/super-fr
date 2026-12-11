@@ -27,7 +27,7 @@ This pins the relationship in both directions: the test follows changes to the
 install-side list, and every rule the installer delivers is removed. Add the
 test reference to the existing `invariants-tripwires` acceptance row.
 
-## 3. Test Plan
+## Tests
 
 **In this PR:**
 

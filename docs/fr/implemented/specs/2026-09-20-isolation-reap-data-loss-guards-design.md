@@ -285,7 +285,7 @@ means.
 | **A `WorktreeRemove`-hook teardown can now be refused.** `fr isolation down --worktree <path>` is how a harness hook reaps on exit; a dirty workspace makes it exit non-zero. | Correct, and the point: an exit hook is exactly the low-attention moment #435 describes. The message names the branch and the escape. |
 | **A dirty PR-less workspace reports `no-pr`, not the dirty hazard**, because `_merged_by_content` returns `False` before the guard is ever consulted. Its message ("no PR — `fr isolation down` when done") is then mildly misleading. | Documented residual. That path already refuses to reap, so no work is at risk; sharpening its message is cosmetic and out of scope. |
 
-## 5. Test Plan
+## Test Plan
 
 ### Offline (unit, fake runner)
 

@@ -1,7 +1,7 @@
 schema_version: 3
 ops:
 - id: rehearse-cutover
-  summary: Run the cut-over on a throwaway clone of this repo against a local bare remote, and keep the two comparisons and the validation result as evidence. Ready once the installed fr is the release candidate that carries this plan. The clone's pending change fragments are removed first (the move refuses while one is tracked); a local remote has no PR to read, which the move says; the queue and close-out blockers read the clone's own state, which has no queue entry and no close-out under way. The last command shows fr run adopt re-homing one of this spec's later plans on the moved clone.
+  summary: Run the cut-over on a throwaway clone of this repo against a local bare remote, and keep the two comparisons and the validation result as evidence. Ready once the installed fr is the release candidate that carries this plan. The clone's pending change fragments are removed first (the move refuses while one is tracked); a local remote has no PR to read, which the move says; the queue and close-out blockers read the clone's own state, which has no queue entry and no close-out under way. Under quiet, fr acceptance status adds one line naming the features it took as merged (merged, then the list), which the comparison leaves out. The last command shows fr run adopt re-homing one of this spec's later plans on the moved clone.
   phase: post-merge
   ready: fr change add --help >/dev/null 2>&1 && fr placement move --help 2>&1 | grep -q quiet
   check: proof
@@ -13,11 +13,11 @@ ops:
 
     git rm -q --ignore-unmatch ''.changes/*.yaml'' && git commit -q --allow-empty -m ''rehearsal: no pending fragment'' && git push -q origin HEAD:main
 
-    fr acceptance status > "$SCRATCH/acc-before.txt" && fr debt --offline > "$SCRATCH/debt-before.txt"
+    fr acceptance status > "$SCRATCH/acc-before.txt" && fr debt --offline | sed -E ''1d; s/ \(merged [0-9]+ days? ago\)//; s/([:] | then )fr archive .*$//'' | sort > "$SCRATCH/debt-before.txt"
 
     fr placement move --to quiet
 
-    fr acceptance status | diff "$SCRATCH/acc-before.txt" - && fr debt --offline | diff "$SCRATCH/debt-before.txt" -
+    fr acceptance status | grep -v ''^merged:'' | diff "$SCRATCH/acc-before.txt" - && fr debt --offline | sed -E ''1d; s/ \(merged [0-9]+ days? ago\)//; s/([:] | then )fr archive .*$//'' | sort | diff "$SCRATCH/debt-before.txt" -
 
     fr validate artifacts
 
@@ -55,7 +55,7 @@ ops:
   mutating: true
   interactive: true
   check: 'git fetch -q origin fr fr-config && git show origin/fr-config:.fr/settings.yaml | grep -q ''^placement: quiet'' && git ls-tree origin/fr features/ | grep -q .'
-  apply: S="${TMPDIR:-/tmp}/fr-cutover" && mkdir -p "$S" && fr acceptance status > "$S/acc-before.txt" && fr debt > "$S/debt-before.txt" && fr placement move --to quiet && fr acceptance status | diff "$S/acc-before.txt" - && fr debt | diff "$S/debt-before.txt" -
+  apply: S="${TMPDIR:-/tmp}/fr-cutover" && mkdir -p "$S" && fr acceptance status > "$S/acc-before.txt" && fr debt | sed -E '1d; s/ \(merged [0-9]+ days? ago\)//; s/([:] | then )fr archive .*$//' | sort > "$S/debt-before.txt" && fr placement move --to quiet && fr acceptance status | grep -v '^merged:' | diff "$S/acc-before.txt" - && fr debt | sed -E '1d; s/ \(merged [0-9]+ days? ago\)//; s/([:] | then )fr archive .*$//' | sort | diff "$S/debt-before.txt" -
   undo: fr placement move --to repo
 - id: protect-fr-config
   summary: Create the fr-config ruleset (and install the configuration app when it is used) with the setup command.

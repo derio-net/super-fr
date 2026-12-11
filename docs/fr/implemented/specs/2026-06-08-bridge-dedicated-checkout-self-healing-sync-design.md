@@ -159,7 +159,7 @@ still best-effort.
   bridge's object store back to the shared checkout — re-introducing a
   shared-state seam — so a plain clone from origin is preferred.)
 
-## Test plan
+## Test Plan
 
 ### Automated (in the PR, TDD)
 

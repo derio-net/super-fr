@@ -204,7 +204,7 @@ this spec's rows are its first entries. Version bump per release policy
 (skill-doc + CLI changes ⇒ minor), CHANGELOG entry, `fr skills` overview
 updated.
 
-## Test Plan (post-merge, operator-visible)
+## Test Plan
 
 1. In a scratch fr-enabled repo: `fr acceptance init` → matrix + workflow +
    rule land; `check` green on the skeleton.

@@ -146,7 +146,7 @@ version, so the guard reaches every install at the next version bump.
 Minor bump → **3.1.0**: new mandatory behavior (Bash guard), new subcommand
 (`fr init migrate`), skill wording changes.
 
-## Test Plan (post-merge — operator-driven)
+## Test Plan
 
 1. **Hooks live:** `./scripts/install.sh` to refresh the plugin cache; in a
    scratch repo with a profile, start `/fr-goal`; verify (a) a plain Bash

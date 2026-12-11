@@ -302,7 +302,7 @@ phase/4/implement-phase: phase 4 is `tag: manual` and is deliberately never disp
 | The hook's extended regex mis-parses a `fr run start` embedded in a compound command | The hook reads only the FIRST line and is start-anchored, exactly as today; a non-leading `fr run start` does not match, which is a missed bind (harmless) rather than a wrong one. |
 | `attach` silently no-ops when isolation state is missing | It raises `IsolationError`, which §3.C.1 catches and reports as a warning naming the branch. |
 
-## 5. Test Plan (post-merge, operator-driven)
+## Test Plan
 
 Automated coverage lands in CI per phase. These four need a real run, because three of the
 four bugs were found by *running* the pipeline: every unit fixture creates its runs in the

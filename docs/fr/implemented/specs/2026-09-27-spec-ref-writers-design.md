@@ -112,7 +112,7 @@ because `canonical_spec_ref` already leaves those alone. A missing value stays
 `None`. `_resolve_spec_file`, which finds the spec for the table-row update,
 keeps reading the original v1 value; only the stored field changes.
 
-## 4. Test Plan (CI only)
+## Test Plan
 
 1. `tests/unit/test_repair.py`: `canonical_spec_ref` keeps
    `../sibling/docs/superpowers/specs/x-design.md` verbatim while a local

@@ -80,7 +80,7 @@ out, the reaped path falls back to whatever refs the clone still has, or raises
 - Changing the timeout value, or making it configurable.
 - Caching the resolved default branch.
 
-## 6. Test Plan
+## Test Plan
 
 Post-merge — operator-driven: none; the behaviour is unit-pinned per PR.
 

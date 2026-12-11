@@ -169,7 +169,7 @@ The overclaim is corrected in the same PR that makes it true.
   instruction is present, not that it was followed — stated plainly here because this repo's
   convention is that a syntactic gate is not a behavioural one.
 
-## 5. Test Plan
+## Test Plan
 
 **In this PR:**
 
