@@ -30,3 +30,8 @@ The marker records placement: repo; after the switch reads quiet every fr comman
 ### n-container-worktrees · finding [open] · A move run in the ops container registers fr and fr-config worktrees at container paths
 
 The move created ~/.cache/fr/worktrees/super-fr/fr and fr-config inside the container (/home/vscode/...), registered in the shared git dir. On the host, fr isolation up then failed: fr-config is already used by worktree at /home/vscode/... Pruned by hand with git worktree prune (both branches were already pushed).
+
+<!-- fr:journal kind=decision scope=debug id=d-approach created=2026-12-11T14:59:07+00:00 decided_by=operator -->
+### d-approach · decision · Gate hands over after its own op changes the placement
+
+Operator chose: (a) the gate finds a run's plan by the plan its cursor names, in any feature root; (b) after an op changes the placement the gate carries the ops branch's new journal records into the plan's feature root on fr and re-creates its workspace acting for the run's feature; (c) a one-off repair here.
