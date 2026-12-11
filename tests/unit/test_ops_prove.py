@@ -109,11 +109,22 @@ def test_prove_records_a_proof_and_the_op_reads_done_proof(repo: Path) -> None:
     assert "DONE (proof)" in _status("rehearse")
 
 
-def test_a_second_prove_writes_nothing(repo: Path) -> None:
-    assert _prove("rehearse", "--note", "done").exit_code == 0
+def test_a_proved_op_can_be_proved_again_after_a_confirmation(repo: Path, prompt: Prompt) -> None:
+    """review d-r2: the gate ignores a proof carried at the PR head or recorded before a
+    refresh reopened the op, while status still reads DONE (proof); a fresh proof on the
+    ops branch is the way out, so prove must not refuse it."""
+    assert _prove("rehearse", "--note", "first").exit_code == 0
+    res = _prove("rehearse", "--note", "again on the ops branch")
+    assert res.exit_code == 0, res.output
+    assert "already DONE (proof)" in prompt.asked[-1]
+    assert _journal(repo).count("result: proof") == 2
+
+
+def test_a_declined_re_prove_writes_nothing(repo: Path, prompt: Prompt) -> None:
+    assert _prove("rehearse", "--note", "first").exit_code == 0
     before = _journal(repo)
-    res = _prove("rehearse", "--note", "again")
-    assert res.exit_code == 2 and "DONE (proof)" in res.output
+    prompt.answer = False
+    assert _prove("rehearse", "--note", "again").exit_code == 2
     assert _journal(repo) == before
 
 
@@ -173,6 +184,44 @@ def test_a_proof_note_is_the_operators_text_not_a_probe_body(repo: Path) -> None
 
 
 def test_apply_on_a_proof_op_names_prove(repo: Path) -> None:
+    """review d-r1: needs-proof is not a failure, so the gate reaches its own message."""
     res = runner.invoke(app, ["ops", "apply", "rehearse", "--yes", "--plan", PLAN_REL])
+    assert res.exit_code == 0, res.output
     assert "no apply — do it by hand" in res.output
     assert "fr ops prove rehearse" in res.output
+    assert "op rehearse" not in _journal(repo)
+
+
+def test_a_proof_op_with_an_apply_is_applied_once_then_awaits_its_proof(
+    repo: Path, tmp_path: Path
+) -> None:
+    """review d-r4: after its apply a proof op still reads OPEN; that is not a failed
+    apply, and a second run does not apply it again."""
+    marker = tmp_path / "applied"
+    ops = OPS + (
+        "  - id: drill\n    summary: run the drill\n    phase: post-merge\n"
+        f"    check: proof\n    apply: echo x >> {marker}\n"
+    )
+    (repo / PLAN_REL / "ops.yaml").write_text(ops)
+    _git(repo, "add", "-A")
+    _git(repo, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "drill")
+    from fr.ops.load import load_ops, load_ops_config
+    from fr.ops.trust import fingerprint, grant_trust, head_tree, tree_digest
+
+    tree = head_tree(repo)
+    fp = fingerprint(
+        load_ops(repo / PLAN_REL, repo).ops,
+        load_ops_config(repo),
+        repo,
+        code_tree=tree_digest(tree),
+    )
+    grant_trust(repo, "p", fp, tree=tree)
+    first = runner.invoke(app, ["ops", "apply", "drill", "--yes", "--plan", PLAN_REL])
+    assert first.exit_code == 0, first.output
+    assert "fr ops prove drill" in first.output and "undo" not in first.output
+    second = runner.invoke(app, ["ops", "apply", "drill", "--yes", "--plan", PLAN_REL])
+    assert second.exit_code == 0, second.output
+    assert "fr ops prove drill" in second.output
+    assert marker.read_text().count("x") == 1
+    assert _prove("drill", "--note", "drill passed").exit_code == 0
+    assert "DONE (proof)" in _status("drill")

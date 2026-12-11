@@ -436,6 +436,12 @@ def apply(
             + ", ".join(result.needs_attestation)
             + " — run `fr ops attest <op> --note …`"
         )
+    if result.needs_proof:
+        typer.echo(
+            "needs a recorded proof: "
+            + ", ".join(result.needs_proof)
+            + " — run `fr ops prove <op> --note …`"
+        )
     raise typer.Exit(code=0 if result.ok else 1)
 
 

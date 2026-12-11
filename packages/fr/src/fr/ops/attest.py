@@ -72,16 +72,24 @@ def prove_op(
     prompt: Prompt,
     record: Record,
 ) -> StatusRow:
-    """Record `result: proof` for an OPEN `check: proof` op. The note says what proved it."""
+    """Record `result: proof` for a `check: proof` op. The note says what proved it.
+
+    An op already DONE (proof) may be proved again, after its own confirmation: the gate
+    ignores a proof the PR head carried or one recorded before a refresh reopened the op,
+    while status still folds it, so a fresh entry on the ops branch is the way out."""
     op = lo.op
     if not op.is_proof:
         how = "attest it (`fr ops attest`)" if op.check is None else "its check closes it"
         raise AttestRefused(f"op {op.id!r} is not a proof op (check: proof); {how}")
     clean = _clean_note(note, runner, prompt)
     row = status([lo], runner=runner, identities=identities, journal=journal)[0]
-    if row.state != "OPEN":
+    again = row.state == "DONE" and row.how == "proof"
+    if row.state != "OPEN" and not again:
         raise AttestRefused(f"op {op.id!r} is {row.label}; nothing written")
-    if not prompt.confirm(f"prove {op.id} — {op.summary}\n  as proved by you, noting: {note}"):
+    lead = f"{op.id} is already DONE (proof); record a fresh proof?\n" if again else ""
+    if not prompt.confirm(
+        f"{lead}prove {op.id} — {op.summary}\n  as proved by you, noting: {note}"
+    ):
         raise AttestRefused("not confirmed; nothing written")
     record(op=op.id, result="proof", phase=op.phase, reason=clean, attested_by="operator")
     return replace(row, state="DONE", how="proof", reason=None)

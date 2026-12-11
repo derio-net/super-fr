@@ -190,10 +190,15 @@ the text, so you do the step by hand.
 `attest` closes an UNVERIFIABLE op at a terminal. An op that has a check cannot be
 attested.
 
-`prove` records the proof of an OPEN `check: proof` op at a terminal. No probe can close
-such an op, so the note says what you ran and what you saw. Status shows the op as DONE
-(proof). `prove` refuses an op that is not a proof op. `apply` on a proof op with no
-`apply` stops and names `prove`.
+`prove` records the proof of a `check: proof` op at a terminal. No probe can close such an
+op, so the note says what you ran and what you saw. Status shows the op as DONE (proof).
+`prove` refuses an op that is not a proof op. It also records over an op that is already
+DONE (proof), after a separate confirmation. Use that when the DevOps stage does not count
+the earlier proof, for example a proof that the PR head carried.
+
+`apply` does not fail on a proof op. With no `apply`, it shows the commands to do by hand.
+With an `apply`, it runs it once and records "applied; awaiting a recorded proof". In both
+cases it names `prove` and exits 0. A second run does not apply the op again.
 
 `apply`, `attest`, `prove` and `seal` run only in an ops profile.
 

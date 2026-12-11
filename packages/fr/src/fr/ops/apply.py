@@ -42,6 +42,11 @@ APPLIED_UNCHECKED = "applied; no check — attest it"
 cannot verify it, so a person attests it; a re-run does not silently re-apply."""
 
 
+APPLIED_AWAITING_PROOF = "applied; awaiting a recorded proof"
+"""The reason recorded when a `check: proof` op's apply ran: no probe can close it, so the
+operator records its proof (`fr ops prove`); a re-run does not apply it again."""
+
+
 class ApplyRefused(Exception):  # noqa: N818
     """The run cannot proceed at all (exit 2): nothing further is attempted. Carries
     what already ran, so the caller can report it before the refusal."""
@@ -120,7 +125,8 @@ class Record(Protocol):
 class ApplyStep:
     op_id: str
     outcome: str
-    """skipped | applied | needs-attestation | failed | open | declined | not-ready | manual"""
+    """skipped | applied | needs-attestation | needs-proof | failed | open | declined |
+    not-ready | manual"""
     message: str
 
 
@@ -130,11 +136,18 @@ class ApplyResult:
 
     @property
     def ok(self) -> bool:
-        return all(s.outcome in ("skipped", "applied", "needs-attestation") for s in self.steps)
+        return all(
+            s.outcome in ("skipped", "applied", "needs-attestation", "needs-proof")
+            for s in self.steps
+        )
 
     @property
     def needs_attestation(self) -> list[str]:
         return [s.op_id for s in self.steps if s.outcome == "needs-attestation"]
+
+    @property
+    def needs_proof(self) -> list[str]:
+        return [s.op_id for s in self.steps if s.outcome == "needs-proof"]
 
 
 class ShellApplier:
@@ -204,6 +217,11 @@ def _confirmed(lo: LoadedOp, prompt: Prompt, yes: bool, yes_mutating: bool) -> b
         f"op {lo.op.id!r} needs confirmation and there is no terminal: pass "
         f"{_flag_gap(lo, yes, yes_mutating)}"
     )
+
+
+def _latest_reason(lo: LoadedOp, journal: Journal) -> str | None:
+    ev = journal.latest(lo.op.id, runbook=lo.runbook)
+    return ev.reason if ev is not None else None
 
 
 def _already_applied_unchecked(lo: LoadedOp, journal: Journal) -> bool:
@@ -289,14 +307,17 @@ def apply_ops(
                     op.id, "not-ready", f"{op.id}: `ready:` does not pass yet ({why}); not applied"
                 )
                 break
+        prove = f"then record its proof: `fr ops prove {op.id} --note …`"
         if not op.apply:
             by_hand = op.commands if isinstance(op.commands, str) else "; ".join(op.commands or ())
-            then = f"; then record it: `fr ops prove {op.id} --note …`" if op.is_proof else ""
-            step(
-                op.id,
-                "manual",
-                f"{op.id}: no apply — do it by hand" + (f": {by_hand}" if by_hand else "") + then,
-            )
+            text = f"{op.id}: no apply — do it by hand" + (f": {by_hand}" if by_hand else "")
+            # A proof op closes only by its proof, so the by-hand step is the expected path,
+            # not a failure: the gate then names the ops-workspace `fr ops prove`.
+            step(op.id, "needs-proof" if op.is_proof else "manual", (
+                f"{text}; {prove}" if op.is_proof else text))  # fmt: skip
+            break
+        if op.is_proof and _latest_reason(lo, journal) == APPLIED_AWAITING_PROOF:
+            step(op.id, "needs-proof", f"{op.id}: already applied; {prove}")
             break
         if print_only(op.apply):
             # gh#1614: an echo exits 0 and changes nothing; counting it applied would
@@ -359,6 +380,10 @@ def apply_ops(
         if after.state == "DONE":
             record(op=op.id, result="done", phase=op.phase, reason=APPLIED_DONE)
             step(op.id, "applied", f"{op.id}: applied; {after.label}")
+        elif op.is_proof and after.state == "OPEN":
+            record(op=op.id, result="open", phase=op.phase, reason=APPLIED_AWAITING_PROOF)
+            step(op.id, "needs-proof", f"{op.id}: applied; {prove}")
+            break
         elif after.state == "UNVERIFIABLE":
             record(op=op.id, result="open", phase=op.phase, reason=APPLIED_UNCHECKED)
             step(
