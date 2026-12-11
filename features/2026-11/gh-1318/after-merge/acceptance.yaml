@@ -1,0 +1,20 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-11-16-architecture-review-sweep
+repo: derio-net/super-fr
+rows:
+amendments:
+  - row: architecture-page-shows-decomposition
+    op: retire
+    base: 0
+    notes: 'Retired: this repo''s architecture manifest no longer lives on the product
+      branch (docs/triage removed by the quiet cut-over, super-fr#1934), so there is
+      no checkout copy to resolve; fragment validation itself stays covered by the fr.triage.fragments
+      unit tests'
+    why: 'Part of #1934: the architecture manifest and its fragments left main with
+      docs/triage (fr metadata off the product branch); the test that read them from
+      the checkout is deleted with them'
