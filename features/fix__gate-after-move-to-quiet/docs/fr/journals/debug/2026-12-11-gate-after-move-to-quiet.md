@@ -55,3 +55,8 @@ placement/move.py: _repo_groups maps each live plan to the branches whose run cu
 ### f-equal-copy · finding [fixed] · Under quiet the gate refuses only a product copy of the plan that differs
 
 ops/placement.py plan_dir: a product workspace holding plan_rel refuses only when _differs finds a file only one side holds or whose bytes differ; a byte-equal copy (the default branch between the move and land-removal) reads the feature root. Pinned by tests/unit/test_ops_gate_plan_dir_quiet.py; tests/unit/test_ops_gate_quiet_writes.py::test_a_plan_the_product_workspace_also_holds_refuses_under_quiet now gives the product a differing ops.yaml.
+
+<!-- fr:journal kind=finding scope=debug id=n-preexisting-own-root-tests created=2026-12-11T15:37:17+00:00 state=open -->
+### n-preexisting-own-root-tests · finding [open] · Two tests that read this checkout fail on a clean tree now that the repo is quiet
+
+tests/unit/test_vk_compat_removed.py::test_published_pages_name_no_vk_runner and tests/unit/test_ops_gate_cmd.py::test_plan_rework_help_names_live_or_archived_parents fail without this change too: the second creates a quiet fr worktree that collides with the host one at ~/.cache/fr/worktrees/super-fr/fr. Not caused by this fix.
