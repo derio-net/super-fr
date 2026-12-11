@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-12-11-fix-gate-after-move-to-quiet
+workflow: fr-debugging@1
+branch: fix/gate-after-move-to-quiet
+started: '2026-12-11T14:51:55+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.2.0rc7
