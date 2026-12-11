@@ -15,3 +15,8 @@ b
 ### rc-split-plan · root-cause · The move files a run cursor and its plan in different feature roots; the gate reads the plan beside the cursor
 
 placement/move.py _owner gives a run cursor to the run branch (feat/quiet-cutover, features/feat__quiet-cutover) and its plan, plan journal and spec to moved/<spec slug> (features/moved__2026-12-09-quiet-cutover). ops/placement.py plan_dir under quiet reads <run feature root>/<plan_rel>, which does not exist, so the gate finds no ops. plan_dir also refuses while the ops workspace holds plan_rel, and main holds it until land-removal, a later op of this same gate.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-records-left-behind created=2026-12-11T14:55:02+00:00 -->
+### rc-records-left-behind · root-cause · The ops branch records never reach fr
+
+The ops branch holds about 95 journal lines main never had: op records including the rehearse-cutover proof, and op-trust entries. The move copies from the default ref only, so the fr copy of journals/plans/2026-12-07-cutover.md lacks them. Under quiet the gate reads evidence from fr, so rehearse-cutover would read OPEN again.
