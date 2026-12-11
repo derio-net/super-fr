@@ -72,7 +72,7 @@ ops:
   - copy-triage-state
   mutating: true
   interactive: true
-  check: 'git fetch -q origin fr fr-config && git show origin/fr-config:.fr/settings.yaml | grep -q ''^placement: quiet'' && git ls-tree origin/fr features/ | grep -q .'
+  check: 'git fetch -q origin fr fr-config && git show origin/fr-config:.fr/settings.yaml | grep -c ''^placement: quiet'' >/dev/null && test -n "$(git ls-tree origin/fr features/)"'
   apply: S="${TMPDIR:-/tmp}/fr-cutover" && mkdir -p "$S" && fr acceptance status > "$S/acc-before.txt" && fr debt | sed -E '1d; s/ \(merged [0-9]+ days? ago\)//; s/([:] | then )fr archive .*$//' | sort > "$S/debt-before.txt" && fr placement move --to quiet && fr acceptance status | grep -v '^merged:' | diff "$S/acc-before.txt" - && fr debt | sed -E '1d; s/ \(merged [0-9]+ days? ago\)//; s/([:] | then )fr archive .*$//' | sort | diff "$S/debt-before.txt" -
   undo: fr placement move --to repo
 - id: protect-fr-config
