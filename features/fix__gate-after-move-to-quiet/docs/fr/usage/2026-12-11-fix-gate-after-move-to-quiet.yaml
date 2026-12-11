@@ -1,0 +1,133 @@
+schema_version: 2
+run: 2026-12-11-fix-gate-after-move-to-quiet
+captures:
+- host: h-391f486b
+  harness: claude-code
+  mode: host-worktree
+  captured_at: '2026-12-11T15:38:52+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 2fb937ec-f8f6-4c29-aedc-23c3e619dc51
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 5536
+        cache_write: 9185253
+        cache_read: 565639282
+        output: 1568425
+        usd: 193.97245220000022
+        usd_source: exact
+      claude-sonnet-5-5:
+        input: 1996
+        cache_write: 3440304
+        cache_read: 213503021
+        output: 626920
+        usd: 37.488454099999956
+        usd_source: exact
+      claude-haiku-5-5:
+        input: 0
+        cache_write: 0
+        cache_read: 0
+        output: 0
+        usd: 0.2168162000000002
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 107.89047388870746
+        turns: 1863
+      other:
+        usd: 86.01390470384281
+        turns: 1251
+      paperwork:
+        usd: 37.773343907450354
+        turns: 514
+    steps:
+      (outside run):
+        usd: 225.97125786630593
+        turns: 3527
+        input: 7394
+        cache_write: 12521597
+        cache_read: 760505613
+        output: 2148077
+      debug:
+        usd: 5.706464633694681
+        turns: 68
+        input: 138
+        cache_write: 103960
+        cache_read: 18636690
+        output: 47268
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 84.19888768517093
+          turns: 1002
+          input: 2260
+          cache_write: 3312004
+          cache_read: 244709664
+          output: 591659
+        debug:
+          usd: 5.70646463369468
+          turns: 68
+          input: 138
+          cache_write: 103960
+          cache_read: 18636690
+          output: 47268
+      subagent:
+        (outside run):
+          usd: 141.5555539811346
+          turns: 2525
+          input: 5134
+          cache_write: 9209593
+          cache_read: 515795949
+          output: 1556418
+    units:
+      step/debug:
+        orchestrator:
+          usd: 0.20360781877363804
+          turns: 2
+          input: 4
+          cache_write: 3038
+          cache_read: 642223
+          output: 2410
+      (unattributed):
+        subagent:
+          usd: 141.5555539811346
+          turns: 2525
+          input: 5134
+          cache_write: 9209593
+          cache_read: 515795949
+          output: 1556418
+    briefs:
+      a9103d4df9bcf3de8: 2788
+      a1777ad4a8181b8f2: 2829
+      afcf2c57264cdd287: 4436
+      a82f9e031da630489: 4107
+      aab9a9b6f70d75fec: 5805
+      a20c8833733d43ee8: 2972
+      a1669faea104af042: 3475
+      a0bec18189882ecb2: 3617
+      a89748da4bd60db8c: 4024
+      a48cdd4df62c80817: 6413
+      ad2c844db66804102: 3704
+      a51b911ea49ca904b: 3849
+      a47f94352b29fc887: 6568
+      aae5bfb9f1a9ba88a: 4436
+      aaba1f7a74c3e61c3: 4581
+      ab201eda74fc16084: 6345
+      ab8dc65e925548fd0: 4499
+      ad68b16d732fcda5e: 4390
+      a084c1006bae39432: 7313
+      ab420ed7cb690a430: 3762
+      a7769eddac5380af0: 3505
+      afa9b219a66f06640: 4930
+      a4cccf9f63767dbbf: 4090
+      a7543345fcd214102: 3740
+      a466c1e8a57d42450: 5272
+      a5efdd58ee050dcc8: 5056
+      a6a49dc073226e948: 4488
+      a2ff5fa41cef55822: 4010
+      a659c736322fc3e6c: 2607
+      a0e1bf348c4d3aace: 940
+      a6a0fd1c6a418c827: 3522
+      aea8346fcedd5cab0: 2477

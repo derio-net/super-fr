@@ -60,3 +60,13 @@ ops/placement.py plan_dir: a product workspace holding plan_rel refuses only whe
 ### n-preexisting-own-root-tests · finding [open] · Two tests that read this checkout fail on a clean tree now that the repo is quiet
 
 tests/unit/test_vk_compat_removed.py::test_published_pages_name_no_vk_runner and tests/unit/test_ops_gate_cmd.py::test_plan_rework_help_names_live_or_archived_parents fail without this change too: the second creates a quiet fr worktree that collides with the host one at ~/.cache/fr/worktrees/super-fr/fr. Not caused by this fix.
+
+<!-- fr:journal kind=finding scope=debug id=n-container-worktrees-resolved created=2026-12-11T15:38:50+00:00 state=open resolves=n-container-worktrees tracked_by=derio-net/super-fr#1992 -->
+### n-container-worktrees-resolved · finding [deferred → derio-net/super-fr#1992] · resolves n-container-worktrees: A move run in the ops container registers fr and fr-config worktrees at container paths
+
+A different change: where fr creates the quiet worktrees when the move runs in a container. Filed so the next move from a container does not hit it.
+
+<!-- fr:journal kind=finding scope=debug id=n-preexisting-own-root-tests-resolved created=2026-12-11T15:38:50+00:00 state=open resolves=n-preexisting-own-root-tests tracked_by=derio-net/super-fr#1993 -->
+### n-preexisting-own-root-tests-resolved · finding [deferred → derio-net/super-fr#1993] · resolves n-preexisting-own-root-tests: Two tests that read this checkout fail on a clean tree now that the repo is quiet
+
+Fails on a clean main too; the tests read the real checkout, which is now quiet. Not caused by this fix.

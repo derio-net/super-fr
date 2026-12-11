@@ -3,11 +3,13 @@ run: 2026-12-11-fix-gate-after-move-to-quiet
 workflow: fr-debugging@1
 branch: fix/gate-after-move-to-quiet
 started: '2026-12-11T14:51:55+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-11T15:38:15+00:00'
+    state: done
+    at: '2026-12-11T15:38:51+00:00'
+    emitted:
+      debug: docs/fr/journals/debug/2026-12-11-gate-after-move-to-quiet.md
     units:
       step/debug:
         attempts:
@@ -15,6 +17,8 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: 2fb937ec-f8f6-4c29-aedc-23c3e619dc51
+          returned: '2026-12-11T15:38:51+00:00'
+          outcome: done
   review:
     state: pending
   deliver:
