@@ -50,3 +50,8 @@ Operator chose the general fixes (the move keeps a run's plan and plan journal i
 ### f-plan-beside-run · finding [fixed] · The move keeps a run live plan and plan journal in the run feature root
 
 placement/move.py: _repo_groups maps each live plan to the branches whose run cursors emitted it (_named_plans); _owner gives the plan and its plan journal to that branch when exactly one branch names it. Spec, spec journal and fragment stay in moved/<spec slug>; archived plans and a plan two branches name keep the old rule. Pinned by tests/unit/test_placement_move_run_plan_colocated.py (red before the change: the plan went to moved/2026-01-01-alpha).
+
+<!-- fr:journal kind=finding scope=debug id=f-equal-copy created=2026-12-11T15:37:08+00:00 state=fixed -->
+### f-equal-copy · finding [fixed] · Under quiet the gate refuses only a product copy of the plan that differs
+
+ops/placement.py plan_dir: a product workspace holding plan_rel refuses only when _differs finds a file only one side holds or whose bytes differ; a byte-equal copy (the default branch between the move and land-removal) reads the feature root. Pinned by tests/unit/test_ops_gate_plan_dir_quiet.py; tests/unit/test_ops_gate_quiet_writes.py::test_a_plan_the_product_workspace_also_holds_refuses_under_quiet now gives the product a differing ops.yaml.
