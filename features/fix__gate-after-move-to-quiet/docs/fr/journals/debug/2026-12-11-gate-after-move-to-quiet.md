@@ -45,3 +45,8 @@ Operator chose: (a) the gate finds a run's plan by the plan its cursor names, in
 ### d-scope · decision · General fixes plus a one-off repair; the next move to quiet must go smooth
 
 Operator chose the general fixes (the move keeps a run's plan and plan journal in the run's feature root; plan_dir refuses only when the product copy differs from fr's) plus a one-off repair for this run, and added: we need to learn from this, the next move to quiet must go smooth. So every break this cut-over hit that a later move would hit too gets a fix or a tracked issue.
+
+<!-- fr:journal kind=finding scope=debug id=f-plan-beside-run created=2026-12-11T15:36:59+00:00 state=fixed -->
+### f-plan-beside-run · finding [fixed] · The move keeps a run live plan and plan journal in the run feature root
+
+placement/move.py: _repo_groups maps each live plan to the branches whose run cursors emitted it (_named_plans); _owner gives the plan and its plan journal to that branch when exactly one branch names it. Spec, spec journal and fragment stay in moved/<spec slug>; archived plans and a plan two branches name keep the old rule. Pinned by tests/unit/test_placement_move_run_plan_colocated.py (red before the change: the plan went to moved/2026-01-01-alpha).
