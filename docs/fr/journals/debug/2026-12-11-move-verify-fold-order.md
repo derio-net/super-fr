@@ -20,3 +20,8 @@ For a group whose fragments carry amendments, take the head from the per-amendme
 ### fix-1 · finding [fixed] · a feature with amendments is dated by its newest amendment
 
 fr.acceptance.fold.amendment_heads gives each fragment the first-parent commit that introduced its newest amendment, from the same _introduced_at the source fold orders by; move._repo_groups dates a group whose fragments carry amendments by the newest of them, and keeps _content_head otherwise. Pinned by tests/unit/test_placement_move_amendment_head.py (red before: the heading edit was alpha's head). Rehearsal 7 on main 7d6ce7615 with this branch's fr: move verified 2840 files, acceptance and debt identical, validation clean.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-11T06:36:09+00:00 -->
+### review-1 · review · code review of the amendment-head fix: no findings
+
+One dispatched reviewer read 6c1f47cab (fold.amendment_heads/_introduced_at, move._repo_groups, the test). No finding at confidence 80 or above: positions index one commits list per call and order like the first-parent line, so the max over a group's fragments is sound; respelled fragments are keyed by their tip path, which is in the group's file list; the head's other uses (group commit date, frozen_commit, HEADS/BASE, base=head^1, the merged record) hold when the head is older than the newest spec edit; the new head is never newer than the old and equals the source fold's position for the feature's newest amendment, so no pair the old code ordered right is now wrong. Noted, not raised: one position per feature cannot order a feature whose amendments interleave with another's on one row (pre-existing; verify refuses it); the test does not run verify itself (the real-data rehearsal does).
