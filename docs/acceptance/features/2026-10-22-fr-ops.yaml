@@ -225,3 +225,18 @@ rows:
         PR #4 merged 8a15e2daaa9a536bc4f5899acd72eeeddaa31cf7; clean fresh-main tree
         matched the PR #4 source tree; published RC11 source cc133a53b3ed6dcaa8f6e6d64e2bb8b04c6c53b8
         status returned DONE (checked) for both ops, with unchanged marker hashes.'
+  - id: fr-ops-proof-writer
+    capability: fr ops prove
+    acceptance: 'A check: proof op closes only by fr ops prove, run at a terminal in
+      an ops profile with a note: it records result: proof, the op reads DONE (proof),
+      and the DevOps gate counts it when added on the ops branch'
+    origin:
+    - spec:2026-10-22-fr-ops#R7
+    levels:
+      unit:
+      - super-fr:tests/unit/test_ops_prove.py#test_prove_records_a_proof_and_the_op_reads_done_proof
+      - super-fr:tests/unit/test_ops_prove.py#test_prove_is_refused_for_an_op_without_check_proof
+      - super-fr:tests/unit/test_ops_gate_review.py#test_a_proof_added_on_the_ops_branch_closes_it
+    status: ci
+    notes: 'R7 named result: proof and the reader honoured it, but nothing wrote it
+      until fix/ops-proof-writer (Part of #1934)'
