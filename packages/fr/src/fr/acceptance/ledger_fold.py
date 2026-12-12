@@ -15,9 +15,7 @@ amendments after the feature's frozen ones:
   own gate when none of them names a post-merge gate. On a row a post-merge
   gate holds, a ledger amendment that leaves a debt status (to `walked`, `manual`, `ci`, any
   status outside `DEBT_STATUSES`) or retires the row
-  counts only when the merged PR that owns the row (the PR of another spec the row cites,
-  when that spec declares the gate and merged no earlier than the row) carries every passed
-  label of that gate
+  counts only when the merged PR that owns the row carries every passed label of that gate
   (`Admission`); one that changes the row's `verify` never counts; and a row whose strategy
   does not resolve is treated as gated. The forge label is the gate ledger, and the `fr`
   branch, which has no review, cannot pass a gate by itself. Otherwise the row keeps its
@@ -346,7 +344,7 @@ class Admission:
             return None
         stays = f"{path}: row {before.id} stays as it was"
         try:
-            instance, declared = self._row_gate(before, owner, home)
+            instance = self._row_gate(before, owner, home)
         except _GateUnknownError as e:
             return f"{stays}: {e}, so the change does not count"
         if instance is None:
@@ -366,14 +364,9 @@ class Admission:
             )
         fid = path.split("/")[1]
         # the labels of the PR that owns the row: the ledger's own feature only when that
-        # feature created the row or its frozen fragments amend it (an amender's run never
-        # checks a row by a gate another spec declares)
-        amends = fid in amenders and declared is None
-        source = owner if owner is not None and owner != fid and not amends else fid
-        try:
-            feature = self._declaring(declared, owner) or self.view.get(source)
-        except _GateUnknownError as e:
-            return f"{stays}: the PR that would carry the {instance} label cannot be told: {e}"
+        # feature created the row or its frozen fragments amend it
+        source = owner if owner is not None and owner != fid and fid not in amenders else fid
+        feature = self.view.get(source)
         if feature is None:
             return f"{stays}: {source}, whose PR would carry the {instance} label, is not merged"
         if _synthetic(feature):
@@ -406,20 +399,17 @@ class Admission:
             self.claims.setdefault(before.id, set()).add(needs)
         return f"{stays}: the change claims the {instance} gate, and {why}"
 
-    def _row_gate(
-        self, row: Row, owner: str | None, home: str | None
-    ) -> tuple[str | None, tuple[str, str] | None]:
-        """The post-merge gate instance that holds *row*, or None; and, when a spec other than
-        the one *home* names declares it, (the feature id, the slug) of that spec. Judged as a
-        run's own exit judges it (`SpecVerification.gate`), under every spec that gates it:
-        the one *home* names, as *owner*'s root held it at the merge, then each other spec the
-        row cites, as the root holding it merged, so no later edit on the placement branch
-        moves a gate. A spec that names no post-merge gate never frees a row its strategy's
-        manifest gates: the row keeps that gate. One gate answers, the first found (asking
-        every spec's PR would have each gate's check wait on the others' labels for good);
-        `_declaring` says whose PR vouches. Raises `_GateUnknownError` when
-        the gate cannot be told, a spec no merged root holds included: unknown must never read
-        as ungated."""
+    def _row_gate(self, row: Row, owner: str | None, home: str | None) -> str | None:
+        """The post-merge gate instance that holds *row*, or None. Judged as a run's own exit
+        judges it (`SpecVerification.gate`), under every spec that gates it: the one *home*
+        names, as *owner*'s root held it at the merge, then each other spec the row cites, as
+        the root holding it merged, so no later edit on the placement branch moves a gate. A
+        spec that names no post-merge gate never frees a row its strategy's manifest gates:
+        the row keeps that gate. One gate answers, the first found, and the row's own PR
+        carries its label whichever spec declares it: that spec's gate may have passed before
+        the row existed, so its label vouches for no check of the row. Raises
+        `_GateUnknownError` when the gate cannot be told, a spec no merged root holds
+        included: unknown must never read as ungated."""
         found, missing = self._specs(row, owner, home)
         if missing:
             raise _GateUnknownError(
@@ -430,27 +420,8 @@ class Admission:
         for held_by, slug, text in found or unread:
             gate = self._gate_under(row, held_by, slug, text)
             if gate is not None:
-                return gate, (held_by, slug) if slug != (home or "") else None
-        return None, None
-
-    def _declaring(
-        self, declared: tuple[str, str] | None, owner: str | None
-    ) -> MergedFeature | None:
-        """The feature whose PR holds the gate another cited spec *declared*: its run's check
-        read every row citing that spec. None, so the row's own PR is asked, when the row had
-        not merged by then (*owner*, which created it, is later or unknown): that gate may
-        have passed before the row existed, and its label then vouches for no check of it.
-        Raises `_GateUnknownError` when the move filed that spec and whose run wrote it cannot
-        be told: no other PR stands in for it."""
-        row_from = self.view.get(owner) if owner else None
-        if declared is None or row_from is None:
-            return None
-        feature = self.view.get(declared[0])
-        if feature is not None and _synthetic(feature):
-            feature = self._moved_owner(declared[1])
-        if feature is None or feature.position < row_from.position:
-            return None
-        return feature
+                return gate
+        return None
 
     def _specs(
         self, row: Row, owner: str | None, home: str | None

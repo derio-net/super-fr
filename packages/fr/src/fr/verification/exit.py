@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.artifacts.paths import KIND_DIRS, artifact_root
+from fr.artifacts.paths import KIND_DIRS
 from fr.gates import is_instance
 from fr.verification.model import RESERVED, StrategyError
 from fr.verification.resolve import resolve_strategy
@@ -133,21 +133,25 @@ def exit_for_spec(
     return _build(verification, rows_citing(matrix, spec_ref))
 
 
-def run_plan_dir(repo_root: Path, state: RunState) -> Path | None:
-    """The plan dir the run emitted, live or archived; `None` when it emitted none or
-    the plan is in neither place."""
-    plan_rel = next(
-        (r.emitted["plan"] for r in state.steps.values() if r.emitted and "plan" in r.emitted),
+def run_plan(state: RunState) -> str | None:
+    """The plan dir the run recorded, relative to an artifact root; None when it has none."""
+    return next(
+        (r.emitted["plan"] for r in state.steps.values() if r.emitted and r.emitted.get("plan")),
         None,
     )
-    if not plan_rel:
+
+
+def run_plan_dir(repo_root: Path, state: RunState) -> Path | None:
+    """The plan dir the run emitted, live or archived, in whichever feature root holds it
+    (`fr.run.held.held_by_run`, which raises `AcceptanceError` when several hold different
+    ones); `None` when it emitted none or the plan is nowhere."""
+    from fr.run.held import held_by_run
+
+    plan_rel = run_plan(state)
+    if plan_rel is None:
         return None
-    base = artifact_root(repo_root)
-    live = base / plan_rel
-    if live.is_dir():
-        return live
-    archived = base / IMPLEMENTED_PLANS_REL / Path(plan_rel).name
-    return archived if archived.is_dir() else None
+    rels = [plan_rel, (IMPLEMENTED_PLANS_REL / Path(plan_rel).name).as_posix()]
+    return held_by_run(repo_root, state.branch, rels, f"run {state.run}'s plan {plan_rel}")
 
 
 def _promote(exit_: Exit, repo_root: Path, state: RunState) -> Exit:

@@ -11,7 +11,7 @@ the journal's one writer.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -119,10 +119,14 @@ def _all_plan_journals(repo_root: Path) -> list[Path]:
 
 
 class JournalEvidence:
-    """The journal port over a checkout. Folds lazily, once per source."""
+    """The journal port over a checkout. Folds lazily, once per source. *journals*: the files
+    the plan's evidence is in, when the caller knows them (`fr.run.held.journals_of_run`)."""
 
-    def __init__(self, repo_root: Path, plan_slug: str) -> None:
+    def __init__(
+        self, repo_root: Path, plan_slug: str, journals: Sequence[Path] | None = None
+    ) -> None:
         self.repo_root = repo_root
+        self.journals = journals
         self.plan_slug = plan_slug
         self._plan: dict[str, OpEvidence] | None = None
         self._every: dict[str, OpEvidence] | None = None
@@ -135,8 +139,10 @@ class JournalEvidence:
                 )
             return self._every.get(op_id)
         if self._plan is None:
-            path = resolve_journal_read_path(self.repo_root, "plan", self.plan_slug)
-            self._plan = fold(entries_at(path))
+            found = self.journals
+            if found is None:
+                found = [resolve_journal_read_path(self.repo_root, "plan", self.plan_slug)]
+            self._plan = fold(e for path in found for e in entries_at(path))
         return self._plan.get(op_id)
 
 

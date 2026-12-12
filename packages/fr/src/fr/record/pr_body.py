@@ -1406,10 +1406,10 @@ def _manual_operations(repo_root: Path, state: RunState) -> str:
     from fr.ops.load import OpsLoadError, load_ops
     from fr.verification.exit import run_plan_dir
 
-    plan_dir = run_plan_dir(repo_root, state)
-    if plan_dir is None:
-        return "None."
     try:
+        plan_dir = run_plan_dir(repo_root, state)
+        if plan_dir is None:
+            return "None."
         ops = [lo for lo in load_ops(plan_dir, repo_root).ops if not lo.runbook]
     except OpsLoadError as e:
         return _unavailable(repo_root, e)

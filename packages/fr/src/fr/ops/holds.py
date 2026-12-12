@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 from fr.acceptance.model import AcceptanceError, Row, Walk
 from fr.acceptance.walks import head_free_walks, owed_harnesses, row_walked
 from fr.gates import GateInstance
-from fr.journal.model import JournalEntry, entries_at, journal_file_problem, journal_read_problem
+from fr.journal.model import JournalEntry, JournalScope, entries_at, journal_file_problem
 from fr.ops.testplan import steps_gated
 from fr.spec import Step
 
@@ -84,57 +84,40 @@ def effective_step_entries(
     return {n: e for n, (e, _) in _latest_step_entries(entries, exclude).items()}
 
 
-def _spec_journals(repo_root: Path, state: RunState, spec: Path, *, others: bool) -> list[Path]:
-    """The files that record the outcomes of *spec*'s steps for the run, oldest kind first:
-    the frozen roots, then the ledger roots. The caller's own, which `journal_entries` reads,
-    and with *others* the journal beside a spec another root holds and the ledger of the run's
-    own feature."""
+def _run_journals(
+    repo_root: Path, state: RunState, scope: JournalScope, beside: Path, *, in_stage: bool
+) -> list[Path]:
+    """`journals_of_run` for the run's spec or plan at *beside*."""
     from fr.archive import spec_slug_of
-    from fr.artifacts import paths
-    from fr.journal.model import (
-        journal_read_rels,
-        ledger_journal_path,
-        resolve_journal_read_path,
-    )
+    from fr.journal.model import journal_read_rels
+    from fr.run.held import journals_of_run
 
-    slug = spec_slug_of(spec)
-    frozen = [resolve_journal_read_path(repo_root, "spec", slug)]
-    ledgers = [ledger_journal_path(repo_root, "spec", slug)]
-    if others and paths.outside_repo(repo_root) is not None:
-        space = paths.space_for(repo_root, create=False)
-        rels = journal_read_rels("spec", slug)
-        home = next((r for r in paths.feature_roots(space) if spec.is_relative_to(r)), None)
-        if home is not None:
-            frozen.append(next((home / r for r in rels if (home / r).is_file()), home / rels[0]))
-        ledgers.append(paths.ledger_root(space, paths.feature_id(state.branch)) / rels[0])
-    return [p for p in dict.fromkeys((*frozen, *ledgers)) if p is not None and p.is_file()]
+    slug = spec_slug_of(beside) if scope == "spec" else beside.name
+    rels = journal_read_rels(scope, slug)
+    return journals_of_run(repo_root, state.branch, rels, beside, carried_known=in_stage)
 
 
-def _step_outcomes(
-    repo_root: Path, state: RunState, spec: Path, exclude: Set[str] | None
-) -> dict[int, str]:
-    """Step number -> the kind of its effective outcome (`fold_step_outcomes`). With *exclude*
-    (inside a gate's stage) only the caller's own journals count: the entries the PR carried
-    are told apart there alone, so one in another root could not be recognised as carried."""
-    entries = [
-        e
-        for path in _spec_journals(repo_root, state, spec, others=exclude is None)
-        for e in entries_at(path)
-    ]
+def _journal_problem(repo_root: Path, journals: Iterable[Path]) -> str | None:
+    """Why the first unreadable one of *journals* cannot be read; None when all can."""
+    problems = (journal_file_problem(repo_root, path) for path in journals)
+    return next((p for p in problems if p is not None), None)
+
+
+def _step_outcomes(journals: Iterable[Path], exclude: Set[str] | None) -> dict[int, str]:
+    """Step number -> the kind of its effective outcome (`fold_step_outcomes`)."""
+    entries = [e for path in journals for e in entries_at(path)]
     return fold_step_outcomes(entries, exclude=exclude or frozenset())
 
 
-def _spec_journal_problem(repo_root: Path, state: RunState) -> str | None:
-    """`journal_read_problem` for the run's spec journals, the ones `_step_outcomes` reads;
-    None when the run names no spec or none is found."""
+def _spec_journal_problem(repo_root: Path, state: RunState, *, in_stage: bool) -> str | None:
+    """Why the journal holding the run's step outcomes cannot be read; None when it can, or
+    the run's spec is not found."""
     spec = _spec_file(repo_root, state)
     if spec is None:
         return None
-    problems = (
-        journal_file_problem(repo_root, path)
-        for path in _spec_journals(repo_root, state, spec, others=True)
+    return _journal_problem(
+        repo_root, _run_journals(repo_root, state, "spec", spec, in_stage=in_stage)
     )
-    return next((p for p in problems if p is not None), None)
 
 
 def _unreadable(problem: str) -> str:
@@ -200,14 +183,22 @@ def gate_items(
     `fr.ops.load.OpsLoadError` when the plan's ops cannot be read."""
     from fr.ops.evidence import JournalEvidence, recorded_close, recorded_state
     from fr.ops.load import load_ops
-    from fr.verification.exit import run_exit, run_plan_dir
+    from fr.verification.exit import run_exit, run_plan, run_plan_dir
 
     out: list[GateItem] = []
     instance = GateInstance.parse(gate)
     plan_dir = run_plan_dir(repo_root, state) if instance.gate == "devops" else None
+    if instance.gate == "devops" and plan_dir is None and run_plan(state) is not None:
+        raise AcceptanceError(
+            f"run {state.run}'s plan {run_plan(state)} is not here, live or archived, so which "
+            "ops its gate holds cannot be told"
+        )
     if plan_dir is not None:
-        journal = JournalEvidence(repo_root, plan_dir.name)
-        plan_problem = journal_read_problem(repo_root, "plan", plan_dir.name)
+        journals = _run_journals(
+            repo_root, state, "plan", plan_dir, in_stage=exclude_op_entries is not None
+        )
+        journal = JournalEvidence(repo_root, plan_dir.name, journals)
+        plan_problem = _journal_problem(repo_root, journals)
         for lo in load_ops(plan_dir, repo_root).ops:
             if lo.runbook or lo.op.env != instance.env:  # R2: never in the R14 set; R6: its env
                 continue
@@ -226,7 +217,7 @@ def gate_items(
                 state_why = _unreadable(plan_problem)
             out.append(GateItem(f"op {lo.op.id} [{lo.op.phase}]", closed, state_why))
     exit_ = exit_ if exit_ is not None else run_exit(repo_root, state)
-    spec_problem = _spec_journal_problem(repo_root, state)
+    spec_problem = _spec_journal_problem(repo_root, state, in_stage=exclude_outcomes is not None)
     for step, kind in _gated_steps(
         repo_root, state, gate, exit_.gates, exclude_outcomes, exit_.envs
     ):
@@ -337,7 +328,8 @@ def _gated_steps(
             f"run {state.run}'s spec {spec_rel} is not here, live or archived, so which Test "
             "Plan steps its gate holds cannot be told"
         )
-    outcomes = _step_outcomes(repo_root, state, spec, exclude)
+    journals = _run_journals(repo_root, state, "spec", spec, in_stage=exclude is not None)
+    outcomes = _step_outcomes(journals, exclude)
     steps = test_plan_steps(spec.read_text(), source=spec_rel)
     check_step_instances(steps, envs)
     return [(step, outcomes.get(step.n)) for step in steps_gated(steps, gates, gate)]

@@ -196,7 +196,6 @@ def _moved(
     junk: dict[str, str] | None = None,
     closed: tuple[str, ...] = (),
     spec_first: bool = False,
-    gates: str = f"{ROW}=devops",
 ) -> dict[str, str]:
     """What `fr placement move` writes for *runs* and for the spec they emitted: each root in
     ONE commit that already holds its `merged.yaml`, dated at its merge, and the spec with its
@@ -223,7 +222,7 @@ def _moved(
     root.mkdir()
     (root / "OWNER").write_text("moved/a\n")
     (root / "BASE").write_text(base)
-    _spec(product, "a", f"gate: {gates}", root=root)
+    _spec(product, "a", f"gate: {ROW}=devops", root=root)
     fragment = root / KIND_DIRS["acceptance-fragment"] / f"{SPEC}.yaml"
     fragment.parent.mkdir(parents=True)
     fragment.write_text(yaml.safe_dump(
@@ -596,9 +595,8 @@ def test_a_row_whose_spec_is_nowhere_never_reads_as_ungated(quiet: Product) -> N
 @pytest.mark.parametrize("home", ["a", "legacy"])
 @pytest.mark.parametrize("first", ["a", "b"])
 def test_another_spec_the_row_cites_gates_it_too(quiet: Product, home: str, first: str) -> None:
-    """A run's own check gates every row citing its spec, whichever fragment holds the row. Its
-    PR vouches for a row that had merged when it did; a row merged later was in no such check,
-    so a label the gate already carried clears nothing."""
+    """Whichever fragment holds the row and whichever merged first, the row's own PR carries
+    the label: another spec's gate may have passed without ever seeing the row."""
     quiet.feature("b")
     path = quiet.feature_root("b") / KIND_DIRS["spec"] / "b-design.md"
     path.parent.mkdir(parents=True)
@@ -632,12 +630,11 @@ def test_another_spec_the_row_cites_gates_it_too(quiet: Product, home: str, firs
             for k, n in ((7, "a"), (8, "b"))
         })  # fmt: skip
 
-    vouches, other = ("b", "a") if first == "a" else ("a", "b")
-    for labelled in (None, other):
+    for labelled in (None, "b"):
         held = _fold(quiet.root, forge(labelled))
         assert _st(held) == "not-implemented", labelled
-        assert any(f"feat/{vouches}" in n and "gate:devops-passed" in n for n in held.notices)
-    assert _st(_fold(quiet.root, forge(vouches))) == "walked"
+        assert any("feat/a" in n and "gate:devops-passed" in n for n in held.notices)
+    assert _st(_fold(quiet.root, forge("a"))) == "walked"
 
 
 def _legacy_ledger(product: Product, amendment: dict[str, Any]) -> None:
@@ -649,66 +646,6 @@ def _legacy_ledger(product: Product, amendment: dict[str, Any]) -> None:
     git(product.wt, "add", "-A")
     git(product.wt, "commit", "-q", "-m", "chore(fr): ledger")
     git(product.wt, "push", "-q", "origin", "HEAD:fr")
-
-
-def _citing_moved(product: Product) -> None:
-    """Feature c, merged: its row `c-row`, which its own spec does not gate, also cites the
-    spec a later move files in `moved__a`."""
-    row = {k: v for k, v in _rows()[0].items() if k != "verify"}
-    product.feature("c", rows=[{**row, "id": "c-row", "origin": ["spec:c#R1", f"spec:{SPEC}#R1"]}])
-    spec = product.feature_root("c") / KIND_DIRS["spec"] / "c-design.md"
-    spec.parent.mkdir(parents=True, exist_ok=True)
-    spec.write_text("# C\n\n## Verification\n\nstrategy: none\n")
-    product.fr_commit("c")
-
-
-def _labelled(product: Product, shas: dict[str, str], *names: str) -> FakeForge:
-    return FakeForge({
-        f"feat/{n}": [MergedPr(
-            k, git(product.root, "rev-parse", f"feat/{n}").strip(), sha,
-            labels=("gate:devops-passed",) if n in names else (),
-        )]
-        for k, (n, sha) in enumerate(shas.items(), 7)
-    })  # fmt: skip
-
-
-@pytest.mark.parametrize("runs", [("x",), ("x", "y")], ids=["one run", "two runs"])
-def test_a_moved_spec_gates_another_features_row(quiet: Product, runs: tuple[str, ...]) -> None:
-    """With no single run that wrote the moved spec, whose PR vouches is unknown, and no other
-    PR stands in for it."""
-    _citing_moved(quiet)
-    shas = {"c": quiet.merge("c")}
-    shas |= _moved(quiet, *runs, gates="c-row=devops")
-    _ledger_write(quiet, "c", [_set("c-row", 0, "walked", walk=WALK)])
-    held = _fold(quiet.root, _labelled(quiet, shas, "c"))
-    assert _st(held, "c-row") == "not-implemented"
-    assert any("c-row" in n for n in held.notices), held.notices
-    folded = _fold(quiet.root, _labelled(quiet, shas, "c", *runs))
-    assert _st(folded, "c-row") == ("walked" if len(runs) == 1 else "not-implemented")
-
-
-def test_a_feature_that_only_reworded_a_row_vouches_for_no_other_specs_gate(
-    quiet: Product,
-) -> None:
-    quiet.feature("b")
-    path = quiet.feature_root("b") / KIND_DIRS["spec"] / "b-design.md"
-    path.parent.mkdir(parents=True)
-    path.write_text(f"# B\n\n## Verification\n\nstrategy: none\ngate: {ROW}=devops\n")
-    quiet.fr_commit("b")
-    shas = {"b": quiet.merge("b")}
-    row = {k: v for k, v in _rows()[0].items() if k != "verify"}
-    quiet.feature("a", rows=[{**row, "origin": [f"spec:{SPEC}#R1", "spec:b#R1"]}])
-    spec = quiet.feature_root("a") / KIND_DIRS["spec"] / f"{SPEC}-design.md"
-    spec.parent.mkdir(parents=True, exist_ok=True)
-    spec.write_text("# A\n\n## Verification\n\nstrategy: none\n")
-    quiet.fr_commit("a")
-    shas["a"] = quiet.merge("a")
-    quiet.feature("d", rows=[], amendments=[_set(ROW, 0, "unwired")])
-    quiet.fr_commit("d")
-    shas["d"] = quiet.merge("d")
-    _ledger_write(quiet, "d", [_set(ROW, 1, "walked", walk=WALK)])
-    assert _st(_fold(quiet.root, _labelled(quiet, shas, "d"))) == "unwired"
-    assert _st(_fold(quiet.root, _labelled(quiet, shas, "a"))) == "walked"
 
 
 def test_a_walk_recorded_after_one_was_taken_back_counts(quiet: Product) -> None:
@@ -897,3 +834,84 @@ def test_the_devops_stage_reports_a_missing_spec_as_a_refusal(
     act: Any = SimpleNamespace(number=5, act=lambda _g: gated_steps(quiet.root, run, "devops"))
     with pytest.raises(stage.StageFailed, match="gone-design.md"):
         stage._act(gate, act)
+
+
+def test_another_features_copy_never_stands_in_for_the_runs_spec(quiet: Product) -> None:
+    """Read from feature c's checkout, whose root holds an edited file of the same name and a
+    journal saying the step ran, run a's step is still its own and still open."""
+    _merged_a(quiet, f"gate: {ROW}=devops")
+    quiet.feature("c")
+    other = quiet.feature_root("c") / KIND_DIRS["spec"] / f"{SPEC}-design.md"
+    other.parent.mkdir(parents=True, exist_ok=True)
+    other.write_text("# C\n\n## Test Plan\n\n1. [tester] One.\n2. [tester] Two.\n")
+    _outcome(quiet, quiet.feature_root("c"))
+    quiet.fr_commit("c")
+    assert _steps(quiet, "tester", at="feat/c") == [(1, None)]
+
+
+# --- a run's plan, and the evidence that closes its ops, are found the same way ----------
+
+
+PLAN = f"{KIND_DIRS['plan']}/p"
+
+
+def _with_op(product: Product, home: Path) -> Any:
+    """Run a, whose plan (in *home*) has one post-merge op nobody has checked."""
+    cursor = _cursor(product, "a").replace(
+        "  deliver:", f"  plan: {{state: done, emitted: {{plan: {PLAN}}}}}\n  deliver:"
+    )
+    (product.feature_root("a") / KIND_DIRS["run"] / "ra.yaml").write_text(cursor)
+    plan = home / PLAN
+    plan.mkdir(parents=True)
+    (plan / "_meta.yaml").write_text("plan: p\n")
+    (plan / "ops.yaml").write_text(
+        "schema_version: 1\nops:\n  - id: rotate-key\n    summary: s\n    phase: post-merge\n"
+    )
+    product.fr_commit("a")
+    return parse_run_state(cursor)
+
+
+def _op_done(home: Path) -> None:
+    path = home / KIND_DIRS["journal"] / "plans" / "p.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "<!-- fr:journal kind=op scope=plan id=op-rotate-key-1 "
+        "created=2026-12-12T10:00:00Z -->\n### op rotate-key: attested\n\n"
+        "op: rotate-key\nresult: attested\nphase: post-merge\nattested_by: operator\n"
+    )
+
+
+@pytest.mark.parametrize("at", ["feat/a", "main"])
+@pytest.mark.parametrize("moved", [False, True], ids=["beside the run", "moved"])
+def test_an_open_op_holds_the_gate_wherever_the_plan_is(
+    quiet: Product, at: str, moved: bool
+) -> None:
+    from fr.ops.holds import gate_items
+    from fr.verification.exit import run_exit
+
+    _merged_a(quiet, "gate: devops")
+    own = quiet.feature_root("a")
+    home = own.with_name("moved__a") if moved else own
+    run = _with_op(quiet, home)
+    git(quiet.root, "checkout", "-q", at)
+
+    def op() -> list[bool]:
+        items = gate_items(quiet.root, run, "devops")
+        return [i.discharged for i in items if i.what.startswith("op rotate-key")]
+
+    assert "devops" in run_exit(quiet.root, run).gates
+    assert op() == [False]
+    _op_done(home)
+    assert op() == [True]
+
+
+def test_a_plan_no_feature_holds_is_never_a_plan_with_no_op(quiet: Product) -> None:
+    from fr.acceptance.model import AcceptanceError
+    from fr.ops.holds import gate_items
+
+    _merged_a(quiet, "gate: devops")
+    run = _with_op(quiet, quiet.feature_root("a"))
+    shutil.rmtree(quiet.feature_root("a") / PLAN)
+    git(quiet.root, "checkout", "-q", "feat/a")
+    with pytest.raises(AcceptanceError, match="/p"):
+        gate_items(quiet.root, run, "devops")
