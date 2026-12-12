@@ -125,3 +125,8 @@ The grant was looked up in the gate workspace, which holds no plan under quiet. 
 ### f-required-review · finding [fixed] · A branch that only rulesets protect read as requiring a review
 
 The config app's setup check now needs a complete read of the rules, and counts code-owner and last-push approval (63def0e42, 742e98464, 620beb1de).
+
+<!-- fr:journal kind=finding scope=debug id=f-step-names-row created=2026-12-12T20:24:47+00:00 state=fixed -->
+### f-step-names-row · finding [fixed] · A Test Plan step that names a row could not be recorded under quiet
+
+fr closeout outcome now records it in the ledger root of the merged feature (f37fbcf82).
