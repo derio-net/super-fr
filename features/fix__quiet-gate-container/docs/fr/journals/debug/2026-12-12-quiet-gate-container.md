@@ -23,3 +23,8 @@ fr ops apply/attest/prove/trust append to the plan journal and return; the gate 
 ### ro-global-prune · ruled-out · git worktree prune, or forgetting an unreachable entry from inside a container
 
 pr1431-n1: the container cannot see the host's worktrees, so a path missing there may be live on the host. Only the host (no container evidence) may forget, and only a registration of fr's own quiet path shape for that branch.
+
+<!-- fr:journal kind=finding scope=debug id=fix-records created=2026-12-12T21:38:27+00:00 state=fixed -->
+### fix-records · finding [fixed] · Every op, proof and trust record is committed by the command that writes it; the gate commits what is left before an op, before its rebase and on a stop (#1990, #1978, #2001)
+
+fr/ops/record_commit.py plus placement_writes.keep_partial under repo. A journal dirty before the write is never committed (it would launder a stray edit past require_clean). Under quiet only a post-merge record is pushed. Tests: test_ops_records_committed.py, test_ops_gate_records.py.
