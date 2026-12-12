@@ -115,9 +115,47 @@ def test_the_host_replaces_worktrees_a_container_registered(
     path = ensure_worktree(repo)
     config = ensure_config_worktree(repo)
     assert (path / ".git").is_file() and config is not None and (config / ".git").is_file()
-    assert not {str(p) for p in made.values()} & _registered(repo)
+    assert git(path, "symbolic-ref", "HEAD").strip() == "refs/heads/fr"
     err = capsys.readouterr().err
     assert str(made["fr"]) in err and str(made["fr-config"]) in err  # said, never silent
+
+
+def test_a_container_that_comes_back_never_shares_the_hosts_worktree(
+    tmp_path: Path, container_made: tuple[Path, dict[str, Path]]
+) -> None:
+    """Review d-r1: with its entry deleted, git gave the same admin dir to the host's new
+    worktree, and the container's next commit undid the host's."""
+    repo, made = container_made
+    path = ensure_worktree(repo)
+    (path / "evidence").write_text("the host's\n")
+    git(path, "add", "evidence")
+    git(path, "commit", "-qm", "evidence")
+    (tmp_path / "gone").rename(tmp_path / "container")
+    old = made["fr"]
+    assert git(old, "rev-parse", "--git-dir") != git(path, "rev-parse", "--git-dir")
+    assert git(old, "status", "--porcelain") == ""  # its own files, against its own commit
+    assert git(old, "rev-parse", "--abbrev-ref", "HEAD").strip() == "HEAD"
+    (old / "late").write_text("the container's\n")
+    git(old, "add", "-A")
+    git(old, "commit", "-qm", "late")
+    assert git(repo, "show", "fr:evidence") == "the host's\n"
+    assert git(path, "status", "--porcelain") == ""
+
+
+def test_a_worktree_this_user_may_not_look_at_keeps_its_branch(
+    tmp_path: Path, container_made: tuple[Path, dict[str, Path]]
+) -> None:
+    """Another account's home: unreadable is not missing."""
+    repo, made = container_made
+    (tmp_path / "gone").rename(tmp_path / "container")
+    closed = tmp_path / "container/home"
+    closed.chmod(0)
+    try:
+        with pytest.raises(Exception, match="already .*worktree"):
+            ensure_worktree(repo)
+    finally:
+        closed.chmod(0o755)
+    assert git(made["fr"], "symbolic-ref", "HEAD").strip() == "refs/heads/fr"
 
 
 def test_a_container_never_forgets_the_hosts_worktree(

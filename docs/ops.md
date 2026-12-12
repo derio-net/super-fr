@@ -262,7 +262,10 @@ profile from an older fr does not have this. Make it again with `--ops --force`,
 an entry to the plan journal and commit that journal at once. The commit goes where the
 placement keeps fr's artifacts. Under quiet, the record of a post-merge op is also pushed.
 Where git has no identity, the commit carries the name `fr ops`. If the commit or the push
-fails, the command says so and keeps the entry. If the journal already had uncommitted
+fails, the command says so and keeps the entry. Under stealth, a push that fails stops the
+command and removes the entry, because the commit and the push are one step. An op can also
+change the placement of the repo. Then fr cannot record the result in that workspace: `apply`
+prints what ran, says that the result was not recorded, and exits 2. If the journal already had uncommitted
 changes, fr does not commit it: examine those changes and commit the file yourself.
 
 ## The DevOps stage

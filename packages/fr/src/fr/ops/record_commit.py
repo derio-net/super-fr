@@ -12,13 +12,15 @@ Two limits:
 - a journal that already had uncommitted changes BEFORE the record is left alone and said: a
   commit takes the whole file, and an edit nobody committed must never become evidence
   (`fr.ops.placement_writes.require_clean`);
-- under quiet, only a post-merge op's record is pushed: before the gate's first pushed stage
-  nothing of a stage reaches the remote. The grant of `fr ops trust` is pushed with the next
-  stage.
+- under quiet, only the record of an op declared `post-merge` is pushed, so the gate's
+  pre-merge ops push nothing. A push of the shared `fr` branch carries whatever is committed
+  there (fr's artifacts, never PR code). The grant of `fr ops trust` goes with a later push.
 
-A commit or push that fails is one stderr line: the record is on disk, and the gate commits
-what is left on the host (`Gate.keep_records`). Only stealth, whose push is the record
-itself, refuses.
+A commit or push that fails, whatever the reason, is one stderr line and never replaces the
+op's own result: the record is on disk, the command's next record commits it too, and the
+gate commits what is left before its next op and when the stage stops
+(`fr.ops.placement_writes.keep_partial`). Only stealth, whose push is the record itself,
+refuses and takes the entry back.
 """
 
 from __future__ import annotations
@@ -92,13 +94,19 @@ class Recording:
         self.root = Path(root)
         self.slug = slug
         self._push = False
+        self._left: dict[Path, bytes] = {}
+        """What this command itself wrote and could not commit: still its own while the
+        file holds exactly these bytes (review d-r7)."""
 
     def _dirty_now(self) -> bool:
         from fr.git import GitUnavailableError
 
         try:
-            return any(_dirty(p) for p in _journals(self.root, self.slug))
-        except GitUnavailableError:
+            return any(
+                _dirty(p) and not (p in self._left and p.read_bytes() == self._left[p])
+                for p in _journals(self.root, self.slug)
+            )
+        except GitUnavailableError, OSError:
             return True
 
     def write(self, append: Callable[[], Any], *, phase: str | None = None) -> Any:
@@ -111,7 +119,7 @@ class Recording:
         return entry
 
     def _commit(self, entry: Any, *, held: bool, phase: str | None) -> None:
-        from fr.artifacts.commit import QuietProductWriteError
+        from fr.artifacts.commit import StealthPushError
         from fr.records_commit import commit_records
 
         paths = [p for p in _journals(self.root, self.slug) if p.is_file()]
@@ -127,18 +135,21 @@ class Recording:
                 done = commit_records(
                     self.root, paths, f"chore(ops): {self.slug} {entry.id}", quiet=True
                 )
-        except QuietProductWriteError as exc:
-            # the op itself moved the placement under this workspace: the record is written
-            _say(f"fr: {entry.id} recorded but not committed: {exc}")
+        except StealthPushError:
+            raise  # R24: the entry was taken back, so the command must fail
+        except Exception as exc:  # noqa: BLE001 — the record is written; the op's result stands
+            _say(f"fr: {entry.id} recorded but not committed: {type(exc).__name__}: {exc}")
+            self._left = {p: p.read_bytes() for p in paths}
             return
+        self._left = {} if done.committed else {p: p.read_bytes() for p in paths}
         self._push = self._push or (done.committed and phase == "post-merge")
 
     def send(self) -> None:
-        """Under quiet, push `fr` once for what was committed; a refusal is said."""
+        """Under quiet, push `fr` once for what was committed. Any failure is said: raised, it
+        would replace the result of an op that ran (review d-r3)."""
         from fr.artifacts import paths
-        from fr.git_policy.push import PushRefusedError, atomic_push
+        from fr.git_policy.push import atomic_push
         from fr.placement.quiet import QUIET_BRANCH
-        from fr.settings import SettingsError
 
         if not self._push:
             return
@@ -147,7 +158,7 @@ class Recording:
                 return
             fr_root = paths.space_for(self.root).root
             atomic_push(fr_root, fr_root, "origin", QUIET_BRANCH, code=False)
-        except (PushRefusedError, SettingsError) as exc:
+        except Exception as exc:  # noqa: BLE001 — a timeout included
             _say(
                 f"fr: the record is committed on the local `{QUIET_BRANCH}` branch but not "
                 f"pushed: {exc}; `fr push` or the gate's next stage sends it"

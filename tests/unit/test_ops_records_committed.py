@@ -206,3 +206,112 @@ def test_a_refused_push_keeps_the_record_and_says_so(
         rec.write(lambda: record_op(ws, "x", op="cut", result="proof"), phase="post-merge")
     assert git(fr_wt, "status", "--porcelain") == ""
     assert "not pushed" in capsys.readouterr().err
+
+
+# ------------------------------------------- review: a failure never hides a result
+
+
+def test_a_push_that_times_out_never_replaces_the_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Review d-r3."""
+    import subprocess
+
+    from fr.ops.evidence import record_op
+
+    def slow(*_a: object, **_k: object) -> None:
+        raise subprocess.TimeoutExpired("git push", 120)
+
+    _, fr_wt, ws = _quiet_workspace(tmp_path, monkeypatch)
+    monkeypatch.setattr("fr.git_policy.push.atomic_push", slow)
+    with record_commit.recording(ws, "x") as rec:
+        rec.write(lambda: record_op(ws, "x", op="cut", result="proof"), phase="post-merge")
+    assert "not pushed" in capsys.readouterr().err
+    assert git(fr_wt, "status", "--porcelain") == ""
+
+
+def test_a_git_that_cannot_name_its_identity_never_loses_the_result(
+    committed: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.git import GitUnavailableError, git_answer
+
+    def broken(root: Path, *args: str, **kw: object) -> object:
+        if args[:1] == ("var",):
+            raise GitUnavailableError("git hung")
+        return git_answer(root, *args, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr("fr.git.git_answer", broken)
+    res = _prove()
+    assert res.exit_code == 0, res.output  # type: ignore[attr-defined]
+    assert "recorded but not committed" in res.output  # type: ignore[attr-defined]
+
+
+def test_the_next_record_commits_what_a_failed_commit_left(
+    committed: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r7: the journal is dirty by this command's own hand."""
+    from fr import records_commit
+    from fr.artifacts.commit import CommitOutcome
+    from fr.ops.evidence import record_op
+
+    real = records_commit.commit_records
+    fails = [True]
+
+    def once(*a: object, **k: object) -> CommitOutcome:
+        if fails.pop() if fails else False:
+            return CommitOutcome(committed=False, reason="index.lock")
+        return real(*a, **k)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(records_commit, "commit_records", once)
+    with record_commit.recording(committed, "p") as rec:
+        for op in ("one", "two"):
+            rec.write(lambda op=op: record_op(committed, "p", op=op, result="done"))  # type: ignore[misc]
+    assert git(committed, "status", "--porcelain") == ""
+    shown = git(committed, "show", f"HEAD:{JOURNAL}")
+    assert "op-one-1" in shown and "op-two-1" in shown
+
+
+@pytest.mark.parametrize("error", ["SettingsError", "StealthPushError"])
+def test_an_apply_whose_record_is_refused_still_says_what_ran(
+    committed: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: str
+) -> None:
+    """Review d-r4 (the op moved the placement under its workspace) and d-r6 (a stealth push
+    took the entry back)."""
+    from fr.artifacts.commit import StealthPushError
+    from fr.ops import evidence
+    from fr.settings import SettingsError
+
+    (committed / PLAN_REL / "ops.yaml").write_text(
+        f"""schema_version: 1
+ops:
+  - id: first
+    summary: works
+    phase: post-merge
+    check: test -f {tmp_path}/one
+    apply: touch {tmp_path}/one
+  - id: move
+    summary: moves the placement
+    phase: post-merge
+    needs: [first]
+    check: test -f {tmp_path}/two
+    apply: touch {tmp_path}/two
+"""
+    )
+    git(committed, "add", "-A")
+    git(committed, "commit", "-qm", "ops")
+    _trust(committed)
+    git(committed, "add", "-A")
+    git(committed, "commit", "-qm", "trust")
+    real = evidence.record_op
+    exc = {"SettingsError": SettingsError, "StealthPushError": StealthPushError}[error]
+
+    def record(*a: object, **kw: object) -> object:
+        if kw["op"] == "move":
+            raise exc("the placement moved")
+        return real(*a, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(evidence, "record_op", record)
+    res = runner.invoke(app, ["ops", "apply", "--phase", "post-merge", "--yes", "--plan", PLAN_REL])
+    assert res.exit_code == 2, res.output
+    assert "first: applied" in res.output
+    assert "op 'move': the result 'done'" in res.output and "NOT recorded" in res.output

@@ -136,3 +136,65 @@ def test_stage_3s_rebase_runs_again_after_the_default_branch_moved(
     git(repo, "checkout", "-q", "ops")
     tree.rebase_onto("main", cut)
     assert git(repo, "log", "--format=%s", "main..ops").split("\n")[:-1] == ["trust", "evidence"]
+
+
+def test_stage_3s_rebase_never_replays_a_squashed_pr_after_main_was_merged_in(
+    tmp_path: Path,
+) -> None:
+    """Review d-r2: the stage then pushes the branch, so PR commits the squash left out would
+    reach the base repo (or conflict, for a file the PR edited twice)."""
+    from fr.triage.gitseam import Worktree
+
+    repo = make_repo(tmp_path)
+
+    def commit(text: str, subject: str, name: str = "f") -> str:
+        (repo / name).write_text(text)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", subject)
+        return git(repo, "rev-parse", "HEAD").strip()
+
+    commit("1\n", "base")
+    git(repo, "checkout", "-q", "-b", "feat")
+    commit("2\n", "pr one")
+    cut = commit("3\n", "pr two")
+    git(repo, "checkout", "-q", "-b", "ops")
+    commit("e\n", "evidence", "ev")
+    git(repo, "checkout", "-q", "main")
+    git(repo, "merge", "-q", "--squash", "feat")
+    git(repo, "commit", "-qm", "squash")
+    git(repo, "checkout", "-q", "ops")
+    git(repo, "merge", "-q", "-m", "main in", "main")
+    commit("e\nt\n", "trust", "ev")
+    Worktree(repo).rebase_onto("main", cut)
+    assert git(repo, "log", "--format=%s", "main..ops").split("\n")[:-1] == ["trust", "evidence"]
+
+
+@pytest.mark.parametrize("marker", ["MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD"])
+def test_records_are_never_staged_while_a_merge_is_in_progress(
+    ops_root: Path,  # noqa: F811
+    marker: str,
+) -> None:
+    """Staging a conflicted journal would mark its conflict resolved."""
+    from fr.ops.placement_writes import repo_records
+
+    gate, *_ = _gate(ops_root, up=True)
+    (ops_root / JOURNAL).parent.mkdir(parents=True, exist_ok=True)
+    (ops_root / JOURNAL).write_text("# p\n")
+    assert JOURNAL in repo_records(gate, ops_root)
+    if not (ops_root / ".git").exists():
+        git(ops_root, "init", "-q")
+        git(
+            ops_root,
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.invalid",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "x",
+        )
+    git_dir = Path(git(ops_root, "rev-parse", "--absolute-git-dir").strip())
+    (git_dir / marker).write_text(git(ops_root, "rev-parse", "HEAD"))  # as git writes it
+    assert repo_records(gate, ops_root) == []
