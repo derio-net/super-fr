@@ -115,3 +115,8 @@ Step 1 read GET user/installations/<id>/repositories with the operator's gh. Git
 ### setup-config-app-ruleset-protected · finding [fixed] · setup-config-app.sh took a ruleset for a required review
 
 GET branches/main answers protected: true when only rulesets apply; protection.enabled is the classic protection alone. Live, main has no classic rule and no review rule, yet steps 2-5 were refused. Fixed to read protection.enabled, still refusing when it is absent. Test: test_the_review_check_reads_both_places_and_fails_closed, two new cases.
+
+<!-- fr:journal kind=finding scope=debug id=f-trust-quiet-plan created=2026-12-12T20:24:23+00:00 state=fixed -->
+### f-trust-quiet-plan · finding [fixed] · fr ops trust could not trust a quiet plan
+
+The grant was looked up in the gate workspace, which holds no plan under quiet. It is now read and written for the plan in its feature root. Tests beside the fix in d8c094068.
