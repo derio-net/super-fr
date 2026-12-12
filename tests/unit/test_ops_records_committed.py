@@ -271,7 +271,7 @@ def test_the_next_record_commits_what_a_failed_commit_left(
     assert "op-one-1" in shown and "op-two-1" in shown
 
 
-@pytest.mark.parametrize("error", ["SettingsError", "StealthPushError"])
+@pytest.mark.parametrize("error", ["SettingsError", "StealthPushError", "ValueError"])
 def test_an_apply_whose_record_is_refused_still_says_what_ran(
     committed: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: str
 ) -> None:
@@ -303,7 +303,11 @@ ops:
     git(committed, "add", "-A")
     git(committed, "commit", "-qm", "trust")
     real = evidence.record_op
-    exc = {"SettingsError": SettingsError, "StealthPushError": StealthPushError}[error]
+    exc = {
+        "SettingsError": SettingsError,
+        "StealthPushError": StealthPushError,
+        "ValueError": ValueError,  # review d-r10: the op removed its own plan directory
+    }[error]
 
     def record(*a: object, **kw: object) -> object:
         if kw["op"] == "move":

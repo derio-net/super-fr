@@ -9,6 +9,7 @@ stats the path. Origins are LOCAL bare repos.
 
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -188,3 +189,22 @@ def test_a_worktree_someone_made_elsewhere_is_left_alone(tmp_path: Path) -> None
     with pytest.raises(Exception, match="already .*worktree"):
         ensure_worktree(repo)
     assert str(other.resolve()) in _registered(repo)
+
+
+def test_a_live_worktree_registered_by_a_relative_path_keeps_its_branch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r9: git may record the path relative to the entry itself
+    (`worktree.useRelativePaths`); read against the working directory it looks absent."""
+    repo = make_repo(tmp_path)
+    push_fr_branch(repo, QUIET)
+    monkeypatch.setattr("fr.isolation.where.container_evidence", lambda: False)
+    monkeypatch.setenv("HOME", str(tmp_path / "one"))
+    live = ensure_worktree(repo)
+    common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    (entry,) = (common / "worktrees").glob("fr*")
+    (entry / "gitdir").write_text(os.path.relpath(live.resolve() / ".git", entry.resolve()) + "\n")
+    monkeypatch.setenv("HOME", str(tmp_path / "two"))
+    with pytest.raises(Exception, match="already .*worktree"):
+        ensure_worktree(repo)
+    assert git(live, "symbolic-ref", "HEAD").strip() == "refs/heads/fr"

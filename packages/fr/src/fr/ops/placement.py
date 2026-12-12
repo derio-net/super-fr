@@ -915,9 +915,10 @@ def required_pin(gate: Gate, co: ArtifactCheckout, tip: str) -> str | None:
 
     Only a stage 1 that ran before fr recorded pins needs one by hand, and it committed its
     op records with that entry. One that runs now records its pin before anything else, so
-    its separately committed records (`fr.ops.record_commit`) never sit below a pin chosen
-    here (review d-r5). An op record's commit is not stepped over: the feature run writes the
-    same commits, and its evidence must stay excluded."""
+    its separately committed records (`fr.ops.record_commit`) sit below a pin chosen here
+    only when the host state was lost; they then stop counting, which fails closed (review
+    d-r5). An op record's commit is not stepped over: the feature run writes the same
+    commits, and its evidence must stay excluded."""
     from fr.ops.gate import _spec_slug
 
     t = gate.target

@@ -252,14 +252,13 @@ def apply_ops(
     result = ApplyResult()
 
     def keep(*, op: str, **kw: Any) -> object:
-        """*record*, whose failure never hides what ran (review d-r4, d-r6): the op may have
-        moved the placement its workspace was set up under, and under stealth a refused push
-        takes the entry back. The steps so far are reported with the refusal."""
-        from fr.settings import SettingsError
-
+        """*record*, whose failure never hides what ran: the op may have moved the placement
+        its workspace was set up under (review d-r4) or removed its own plan (d-r10), and
+        under stealth a refused push takes the entry back (d-r6). The steps so far are
+        reported with the refusal."""
         try:
             return record(op=op, **kw)
-        except SettingsError as exc:
+        except Exception as exc:
             said = f" ({kw['reason']})" if kw.get("reason") else ""
             raise ApplyRefused(
                 f"op {op!r}: the result {kw['result']!r}{said} was NOT recorded: {exc}. Look at "
