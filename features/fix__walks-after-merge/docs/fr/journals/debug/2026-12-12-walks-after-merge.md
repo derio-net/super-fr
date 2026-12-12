@@ -250,3 +250,8 @@ What gates an own row stays what the run's pushed copy says. tests/unit/test_wal
 ### d-r21-resolved · finding [refuted] · resolves d-r21: A frozen walked row deleted at the run's tip is listed and passes once a ledger names it
 
 Not a defect: the row was merged walked, by a walk its PR reviewed, and a merged root's later edits count nowhere, so listing it as walked is the fold's own answer.
+
+<!-- fr:journal kind=finding scope=debug id=d-r22-resolved created=2026-12-12T22:56:40+00:00 state=fixed resolves=d-r22 -->
+### d-r22-resolved · finding [fixed] · resolves d-r22: A passing walk pushed late to the run's own root is dropped once an unrelated feature names the row
+
+An unrelated feature no longer touches an own row. tests/unit/test_walks_after_merge.py::test_an_unrelated_feature_changes_no_own_row. A ledger amendment of that very row still holds it until a walk is recorded in the ledger, which is where a walk after the merge belongs.
