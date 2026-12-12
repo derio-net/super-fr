@@ -1,6 +1,8 @@
 fr_schema: 1
 branch: fix/quiet-tests-ci
 base: ba91a34ecf1b98e2bc36a87761ee037f5aafcecb
+heads:
+- 93ad313d77298eb85274ae537d22d79942e25d1e
 formerly:
   features:
   - fix__quiet-tests-ci
