@@ -200,3 +200,8 @@ A row the fold does not know stays listed. tests/unit/test_walks_after_merge.py:
 ### d-r14-resolved · finding [fixed] · resolves d-r14: A link through another feature's ledger still gives walked without the owner's label
 
 A link is refused, naming --feature, unless its ledger speaks for the PR whose label the walk waits for. tests/unit/test_walks_after_merge.py::test_a_link_through_another_features_ledger_walks_nothing
+
+<!-- fr:journal kind=finding scope=debug id=d-r15-resolved created=2026-12-12T22:52:09+00:00 state=fixed resolves=d-r15 -->
+### d-r15-resolved · finding [fixed] · resolves d-r15: Squash-merging repos are refused where they read fine before
+
+Nothing refuses a squash merge any more. tests/unit/test_walks_after_merge.py::test_a_squash_merged_run_keeps_its_rows_beside_another_roots
