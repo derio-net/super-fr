@@ -80,3 +80,8 @@ After the driver passes one PR's gate, another gate that depends on that label s
 ### d-r10 · finding [open] (reviewer: in scope) · A link still undoes a waiting manual or ci
 
 Only walked rows are restated by a link.
+
+<!-- fr:journal kind=finding scope=debug id=d-r11 created=2026-12-12T22:13:06+00:00 state=open review_scope=in -->
+### d-r11 · finding [open] (reviewer: in scope) · Two valid journals sharing an outcome id read unreadable once appended
+
+Holds a gate the gate's own check passes; needs a writer that could not see the frozen journal.
