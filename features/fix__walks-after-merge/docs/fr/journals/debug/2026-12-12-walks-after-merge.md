@@ -100,3 +100,8 @@ Commit 8d6cdc224 dropped the rows <= owners check. When the frozen root lacks a 
 ### d-r14 · finding [open] (reviewer: in scope) · A link through another feature's ledger still gives walked without the owner's label
 
 d-r1 again, for a row that already carries an older passing walk: the guard asks whether any latest walk passes, not whose claim waits. Reproduced by the reviewer.
+
+<!-- fr:journal kind=finding scope=debug id=d-r15 created=2026-12-12T22:23:35+00:00 state=open review_scope=in -->
+### d-r15 · finding [open] (reviewer: in scope) · Squash-merging repos are refused where they read fine before
+
+The no-merge refusal fires on a substring of a row id, on an unmerged feature's amendment, and on a close-out retried after linking its tracker. Reproduced by the reviewer.
