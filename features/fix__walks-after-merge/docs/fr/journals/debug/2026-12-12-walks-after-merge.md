@@ -215,3 +215,8 @@ The copy's unwalked reading gives way only to a walk recorded outside the run's 
 ### d-r18-resolved · finding [fixed] · resolves d-r18: A merged feature matched only by text can make this run's gate unreadable
 
 Features are matched by parsed ids. tests/unit/test_walks_after_merge.py::test_a_merged_fragment_that_only_mentions_the_row_blocks_nothing
+
+<!-- fr:journal kind=finding scope=debug id=d-r19 created=2026-12-12T22:55:23+00:00 state=open review_scope=in -->
+### d-r19 · finding [open] (reviewer: in scope) · Another row's equal walk, or a failing one, let the frozen walked win
+
+The walks recorded elsewhere were one set for all rows and any outcome. Also raised by the commit security review.
