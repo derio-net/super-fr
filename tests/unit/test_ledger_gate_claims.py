@@ -196,6 +196,7 @@ def _moved(
     junk: dict[str, str] | None = None,
     closed: tuple[str, ...] = (),
     spec_first: bool = False,
+    gates: str = f"{ROW}=devops",
 ) -> dict[str, str]:
     """What `fr placement move` writes for *runs* and for the spec they emitted: each root in
     ONE commit that already holds its `merged.yaml`, dated at its merge, and the spec with its
@@ -222,7 +223,7 @@ def _moved(
     root.mkdir()
     (root / "OWNER").write_text("moved/a\n")
     (root / "BASE").write_text(base)
-    _spec(product, "a", f"gate: {ROW}=devops", root=root)
+    _spec(product, "a", f"gate: {gates}", root=root)
     fragment = root / KIND_DIRS["acceptance-fragment"] / f"{SPEC}.yaml"
     fragment.parent.mkdir(parents=True)
     fragment.write_text(yaml.safe_dump(
@@ -648,6 +649,66 @@ def _legacy_ledger(product: Product, amendment: dict[str, Any]) -> None:
     git(product.wt, "add", "-A")
     git(product.wt, "commit", "-q", "-m", "chore(fr): ledger")
     git(product.wt, "push", "-q", "origin", "HEAD:fr")
+
+
+def _citing_moved(product: Product) -> None:
+    """Feature c, merged: its row `c-row`, which its own spec does not gate, also cites the
+    spec a later move files in `moved__a`."""
+    row = {k: v for k, v in _rows()[0].items() if k != "verify"}
+    product.feature("c", rows=[{**row, "id": "c-row", "origin": ["spec:c#R1", f"spec:{SPEC}#R1"]}])
+    spec = product.feature_root("c") / KIND_DIRS["spec"] / "c-design.md"
+    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec.write_text("# C\n\n## Verification\n\nstrategy: none\n")
+    product.fr_commit("c")
+
+
+def _labelled(product: Product, shas: dict[str, str], *names: str) -> FakeForge:
+    return FakeForge({
+        f"feat/{n}": [MergedPr(
+            k, git(product.root, "rev-parse", f"feat/{n}").strip(), sha,
+            labels=("gate:devops-passed",) if n in names else (),
+        )]
+        for k, (n, sha) in enumerate(shas.items(), 7)
+    })  # fmt: skip
+
+
+@pytest.mark.parametrize("runs", [("x",), ("x", "y")], ids=["one run", "two runs"])
+def test_a_moved_spec_gates_another_features_row(quiet: Product, runs: tuple[str, ...]) -> None:
+    """With no single run that wrote the moved spec, whose PR vouches is unknown, and no other
+    PR stands in for it."""
+    _citing_moved(quiet)
+    shas = {"c": quiet.merge("c")}
+    shas |= _moved(quiet, *runs, gates="c-row=devops")
+    _ledger_write(quiet, "c", [_set("c-row", 0, "walked", walk=WALK)])
+    held = _fold(quiet.root, _labelled(quiet, shas, "c"))
+    assert _st(held, "c-row") == "not-implemented"
+    assert any("c-row" in n for n in held.notices), held.notices
+    folded = _fold(quiet.root, _labelled(quiet, shas, "c", *runs))
+    assert _st(folded, "c-row") == ("walked" if len(runs) == 1 else "not-implemented")
+
+
+def test_a_feature_that_only_reworded_a_row_vouches_for_no_other_specs_gate(
+    quiet: Product,
+) -> None:
+    quiet.feature("b")
+    path = quiet.feature_root("b") / KIND_DIRS["spec"] / "b-design.md"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"# B\n\n## Verification\n\nstrategy: none\ngate: {ROW}=devops\n")
+    quiet.fr_commit("b")
+    shas = {"b": quiet.merge("b")}
+    row = {k: v for k, v in _rows()[0].items() if k != "verify"}
+    quiet.feature("a", rows=[{**row, "origin": [f"spec:{SPEC}#R1", "spec:b#R1"]}])
+    spec = quiet.feature_root("a") / KIND_DIRS["spec"] / f"{SPEC}-design.md"
+    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec.write_text("# A\n\n## Verification\n\nstrategy: none\n")
+    quiet.fr_commit("a")
+    shas["a"] = quiet.merge("a")
+    quiet.feature("d", rows=[], amendments=[_set(ROW, 0, "unwired")])
+    quiet.fr_commit("d")
+    shas["d"] = quiet.merge("d")
+    _ledger_write(quiet, "d", [_set(ROW, 1, "walked", walk=WALK)])
+    assert _st(_fold(quiet.root, _labelled(quiet, shas, "d"))) == "unwired"
+    assert _st(_fold(quiet.root, _labelled(quiet, shas, "a"))) == "walked"
 
 
 def test_a_walk_recorded_after_one_was_taken_back_counts(quiet: Product) -> None:

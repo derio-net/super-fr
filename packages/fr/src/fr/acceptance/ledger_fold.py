@@ -366,9 +366,14 @@ class Admission:
             )
         fid = path.split("/")[1]
         # the labels of the PR that owns the row: the ledger's own feature only when that
-        # feature created the row or its frozen fragments amend it
-        source = owner if owner is not None and owner != fid and fid not in amenders else fid
-        feature = self._declaring(declared, owner) or self.view.get(source)
+        # feature created the row or its frozen fragments amend it (an amender's run never
+        # checks a row by a gate another spec declares)
+        amends = fid in amenders and declared is None
+        source = owner if owner is not None and owner != fid and not amends else fid
+        try:
+            feature = self._declaring(declared, owner) or self.view.get(source)
+        except _GateUnknownError as e:
+            return f"{stays}: the PR that would carry the {instance} label cannot be told: {e}"
         if feature is None:
             return f"{stays}: {source}, whose PR would carry the {instance} label, is not merged"
         if _synthetic(feature):
@@ -434,16 +439,15 @@ class Admission:
         """The feature whose PR holds the gate another cited spec *declared*: its run's check
         read every row citing that spec. None, so the row's own PR is asked, when the row had
         not merged by then (*owner*, which created it, is later or unknown): that gate may
-        have passed before the row existed, and its label then vouches for no check of it."""
+        have passed before the row existed, and its label then vouches for no check of it.
+        Raises `_GateUnknownError` when the move filed that spec and whose run wrote it cannot
+        be told: no other PR stands in for it."""
         row_from = self.view.get(owner) if owner else None
         if declared is None or row_from is None:
             return None
         feature = self.view.get(declared[0])
         if feature is not None and _synthetic(feature):
-            try:
-                feature = self._moved_owner(declared[1])
-            except _GateUnknownError:
-                return None
+            feature = self._moved_owner(declared[1])
         if feature is None or feature.position < row_from.position:
             return None
         return feature
