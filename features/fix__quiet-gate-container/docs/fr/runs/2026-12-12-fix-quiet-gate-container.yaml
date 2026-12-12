@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-12-12-fix-quiet-gate-container
+workflow: fr-debugging@1
+branch: fix/quiet-gate-container
+started: '2026-12-12T21:03:25+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.2.0
