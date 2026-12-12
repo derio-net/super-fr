@@ -1,0 +1,28 @@
+schema_version: 12
+run: 2026-12-12-feat-fr-branch-layout
+workflow: fr-goal@1
+branch: feat/fr-branch-layout
+started: '2026-12-12T20:58:17+00:00'
+cursor: brainstorm
+steps:
+  brainstorm:
+    state: pending
+  spec-review:
+    state: pending
+  plan:
+    state: pending
+  plan-review:
+    state: pending
+  implement:
+    state: pending
+    members:
+    - implement-phase
+    - review-phase
+  journal-check:
+    state: pending
+  lens-review:
+    state: pending
+  deliver:
+    state: pending
+driver: standalone
+fr_version: 9.2.0rc7
