@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-12-13-fix-quiet-gate-ops
+workflow: fr-debugging@1
+branch: fix/quiet-gate-ops
+started: '2026-12-12T23:43:16+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.2.0
