@@ -270,3 +270,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2014.
 ### d-r23 · finding [open] (reviewer: in scope) · A waiting ledger walk outvotes a later failing walk in the run's own copy
 
 The awaiting filter looked only at the fold's row. Also raised by the commit security review.
+
+<!-- fr:journal kind=finding scope=debug id=d-r24 created=2026-12-12T22:59:49+00:00 state=open review_scope=out -->
+### d-r24 · finding [open] (reviewer: out of scope) · A row read through awaiting carries only the fold's issues
+
+An issue added late to the run's own row is missing from the driver's read.
