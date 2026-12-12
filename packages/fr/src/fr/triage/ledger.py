@@ -362,7 +362,7 @@ def _rejudged(own: Row, read: Row, walks: Collection[Walk] | None) -> Row:
     if walks is None:
         return own
     update: dict[str, object] = {"issues": tuple(dict.fromkeys((*own.issues, *read.issues)))}
-    up = row_walked(read) and latest_walk((*own.walks, *read.walks)) in walks
+    up = row_walked(read) and latest_walk((*own.walks, *read.walks)) in {*read.walks} & {*walks}
     if up or (row_walked(own) and not row_walked(read)):
         update |= {"status": read.status, "walks": read.walks, "notes": read.notes}
     return own.model_copy(update=update)

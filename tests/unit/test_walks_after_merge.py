@@ -550,6 +550,18 @@ def test_a_merged_fragment_that_only_mentions_the_row_blocks_nothing(quiet: Prod
     assert [(r.id, r.walked) for r in _driver_read(quiet).rows] == [("r-live", False)]
 
 
+def test_a_failing_walk_taken_out_of_a_ledger_raises_no_older_one(quiet: Product) -> None:
+    """The fold no longer reads it, and the run's own copy does: the older walk is not last."""
+    quiet_feature(quiet)
+    _own_rows(quiet, status="walked", walks=[WALK])
+    quiet.merge("a")
+    fails = {**WALK, "at": "2026-12-12T11:00:00Z", "outcome": "fail"}
+    _own_rows(quiet, status="failing", walks=[WALK, fails])
+    _ledger_walks(quiet, _set("r-live", 0, "failing", walk=fails))
+    _ledger_walks(quiet, _set("r-live", 0, "walked", issues=["o/r#9"]))
+    assert [r.walked for r in _driver_read(quiet).rows] == [False]
+
+
 @pytest.mark.parametrize("waiting", [True, False])
 def test_a_later_failing_walk_in_the_runs_own_copy_wins(
     quiet: Product, monkeypatch: pytest.MonkeyPatch, waiting: bool
