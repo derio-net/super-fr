@@ -28,7 +28,8 @@ pull request changes one of those paths and does not change the page, the check 
 both. You then either update the page, or, when it is still true, update its `reviewed` stamp
 to say you looked. Either way the page appears in the diff, so a reviewer sees it.
 
-A repo with no `.fr/docs.yaml` owes nothing, and `fr docs check` says so and exits 0.
+A repo with no `.fr/docs.yaml` owes nothing, and `fr docs check` says so and exits 0. In a
+shallow clone it cannot tell whether the file is missing, so it exits 2.
 
 ## Adopt it in your repo
 
@@ -156,7 +157,9 @@ is the one way to defeat this gate, and no tool can stop it.
 
   Fetch the checkout's full history (`fetch-depth: 0`). A shallow clone cannot compute the merge
   base, and the check then says so; it does not pass. In a quiet repo the checkout must also hold
-  `origin/fr-config`, which a full fetch brings. Add the job to any aggregate check that your
+  `origin/fr-config`. `actions/checkout` brings it with `fetch-depth: 0`. A clone of one branch
+  does not have it, and the check then finds no config and passes. There, run
+  `git fetch origin fr-config:refs/remotes/origin/fr-config` first. Add the job to any aggregate check that your
   repo needs.
 
 `fr docs` never writes and runs even when the repo's artifacts are stale, so it works as the very

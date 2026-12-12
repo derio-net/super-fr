@@ -61,7 +61,8 @@ def require_whole_clone(root: Path) -> None:
     if _git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
         raise DocsEnvError(
             f"no {CONFIG_PATH} in this shallow clone, which may lack the branch that holds it; "
-            "fetch the full history (`fetch-depth: 0` in CI)"
+            "fetch the full history (`fetch-depth: 0` in CI) and, in a quiet repo, that branch "
+            "(`git fetch origin fr-config:refs/remotes/origin/fr-config`)"
         )
 
 
