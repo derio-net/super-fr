@@ -110,3 +110,8 @@ The no-merge refusal fires on a substring of a row id, on an unmerged feature's 
 ### dec-driver-additive · decision · The driver's fold may only add to the run's own rows, never replace them
 
 After three review rounds each found a new fail-open in the driver's reading. The operator chose: the copy's rows stay as main reads them; the fold may re-judge a row it knows or add rows; a row it does not know stays listed, unwalked when a ledger names it. No refusal for a squash merge.
+
+<!-- fr:journal kind=decision scope=debug id=dec-link-refuses created=2026-12-12T22:32:38+00:00 -->
+### dec-link-refuses · decision · A link through another feature's ledger is refused while a claim waits
+
+Chosen by the operator in the same question round as dec-driver-additive (fr verifies one entry per round, so this one carries no answered-by): the command stops and names the --feature whose ledger holds the waiting walk.
