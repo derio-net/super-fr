@@ -110,3 +110,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1995.
 ### setup-config-app-installation-read · finding [fixed] · setup-config-app.sh could never pass for an app on selected repositories
 
 Step 1 read GET user/installations/<id>/repositories with the operator's gh. GitHub answers 403 to gh's OAuth token there whatever its scopes (read:user and user were added live and changed nothing). The test stub answered 200, so the suite was green. Fixed in e2e76b0d3: with --key the script signs a JWT and reads GET repos/<repo>/installation as the app, which also proves the key; without --key it names the page to check. Tests: test_the_app_itself_says_it_reaches_the_repo and the refusal tests beside it, over a stub that answers 403 as GitHub does.
+
+<!-- fr:journal kind=finding scope=debug id=setup-config-app-ruleset-protected created=2026-12-12T13:27:06+00:00 state=fixed -->
+### setup-config-app-ruleset-protected · finding [fixed] · setup-config-app.sh took a ruleset for a required review
+
+GET branches/main answers protected: true when only rulesets apply; protection.enabled is the classic protection alone. Live, main has no classic rule and no review rule, yet steps 2-5 were refused. Fixed to read protection.enabled, still refusing when it is absent. Test: test_the_review_check_reads_both_places_and_fails_closed, two new cases.
