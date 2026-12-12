@@ -275,3 +275,8 @@ The awaiting filter looked only at the fold's row. Also raised by the commit sec
 ### d-r24 · finding [open] (reviewer: out of scope) · A row read through awaiting carries only the fold's issues
 
 An issue added late to the run's own row is missing from the driver's read.
+
+<!-- fr:journal kind=finding scope=debug id=d-r23-resolved created=2026-12-12T23:00:01+00:00 state=fixed resolves=d-r23 -->
+### d-r23-resolved · finding [fixed] · resolves d-r23: A waiting ledger walk outvotes a later failing walk in the run's own copy
+
+Waiting entries go through _rejudged as the reviewer proposed. tests/unit/test_walks_after_merge.py::test_a_later_failing_walk_in_the_runs_own_copy_wins fails without it.
