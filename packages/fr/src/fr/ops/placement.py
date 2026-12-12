@@ -728,7 +728,7 @@ def _fix(gate: Gate) -> str:
         )
     return (
         f"record it with `{gate.COMMAND} --run {run} --artifact-pin {sha}`: the commit of the "
-        "artifact branch before the stage's first write"
+        "artifact branch before the stage's first ledger entry"
     )
 
 
@@ -911,7 +911,14 @@ def required_pin(gate: Gate, co: ArtifactCheckout, tip: str) -> str | None:
     """The one pin `--artifact-pin` accepts (R8, review p4-r3): the parent of the commit,
     on *tip*'s history, that introduced the run's earliest `gate-stage-<n>` ledger entry in
     its spec or plan journal (live or archived; `stage_written`); None while no stage has
-    finished there."""
+    finished there.
+
+    Only a stage 1 that ran before fr recorded pins needs one by hand, and it committed its
+    op records with that entry. One that runs now records its pin before anything else, so
+    its separately committed records (`fr.ops.record_commit`) sit below a pin chosen here
+    only when the host state was lost; they then stop counting, which fails closed (review
+    d-r5). An op record's commit is not stepped over: the feature run writes the same
+    commits, and its evidence must stay excluded."""
     from fr.ops.gate import _spec_slug
 
     t = gate.target
@@ -984,7 +991,7 @@ def record_pin(gate: Gate, sha: str) -> None:
     if sha != wanted:
         raise _refusal(
             f"{sha[:12]} is not the artifact pin of run {t.run.run}: the only one is {wanted}, "
-            "the commit before the stage's first write"
+            "the commit before the stage's first ledger entry"
         )
     gate.state.set_artifact_pin(sha)
     if gate.state.artifact_seen() is None:

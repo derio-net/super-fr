@@ -12,6 +12,8 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.isolation.scaffold import scaffold_profile as _scaffold_profile
 from fr.ops.profile import in_ops_profile, refusal_route
 
+pytestmark = pytest.mark.own_artifacts
+
 
 def scaffold_profile(*args, **kwargs):
     kwargs.setdefault("tracking", "none")
@@ -220,3 +222,57 @@ def test_p2_r12_the_route_names_the_plan_when_known(repo: Path) -> None:
     text = refusal_route(repo, slug="my-plan")
     assert f"--plan {ARTIFACT_ROOT}/plans/my-plan" in text
     assert "--plan" not in refusal_route(repo)
+
+
+# ----------------------------------------------------- gh#1991: git's credentials
+
+
+def _post_create(repo: Path, profile: str = "ops") -> str:
+    cfg = json.loads((repo / f".devcontainer/{profile}/devcontainer.json").read_text())
+    return cfg["postCreateCommand"]
+
+
+def test_an_ops_profile_points_git_at_the_forge_token(repo: Path) -> None:
+    from fr.isolation.scaffold import POST_CREATE
+
+    scaffold_profile(repo, "ops", "admin", [], [], ops=True)
+    helper, rest = _post_create(repo).split("; ", 1)
+    assert helper == "gh auth setup-git --hostname github.com --force || true"
+    assert rest == POST_CREATE  # the install still decides the command's status
+
+
+def test_an_enterprise_host_gets_the_helper_for_its_own_name(repo: Path) -> None:
+    scaffold_profile(
+        repo, "ops", "admin", [], [], ops=True, backend="github", host="gh.example.com"
+    )
+    assert "--hostname gh.example.com " in _post_create(repo)
+
+
+def test_other_profiles_and_other_hosts_get_no_helper(repo: Path) -> None:
+    scaffold_profile(repo, "dev", "work", [], [])
+    assert "setup-git" not in _post_create(repo, "dev")
+    scaffold_profile(
+        repo, "ops", "admin", [], [], ops=True, backend="gitlab", host="gl.example.com"
+    )
+    assert "setup-git" not in _post_create(repo)
+
+
+def test_this_repos_own_ops_profile_has_the_helper() -> None:
+    root = Path(__file__).resolve().parents[2]
+    assert _post_create(root).startswith(
+        "gh auth setup-git --hostname github.com --force || true; "
+    )
+
+
+def test_a_gh_that_fails_never_fails_the_container(repo: Path, tmp_path: Path) -> None:
+    import os
+
+    scaffold_profile(repo, "ops", "admin", [], [], ops=True)
+    helper = _post_create(repo).split("; ", 1)[0]
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text("#!/bin/sh\nexit 1\n")
+    gh.chmod(0o755)
+    env = {"PATH": f"{bin_dir}:{os.environ['PATH']}", "HOME": str(tmp_path)}
+    assert subprocess.run(["sh", "-c", helper], env=env, check=False).returncode == 0

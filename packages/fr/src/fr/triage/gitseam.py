@@ -1650,7 +1650,23 @@ class Worktree:
         """Replay only the commits after *upstream* onto *new_base* (`git rebase --onto`):
         the DevOps stage's ops branch, cut from a PR head that was then squash-merged,
         keeps only its own evidence commits (spec 2026-10-22-fr-ops R15). A conflict
-        aborts the rebase and raises, leaving the branch where it was."""
+        aborts the rebase and raises, leaving the branch where it was.
+
+        Run again after it succeeded once (a stage that stopped later, gh#1978), the branch
+        sits on *new_base*'s own commits, which *upstream* does not hold: replaying one that
+        *new_base* has since changed conflicts. So once *upstream* no longer bounds the
+        branch's own commits (the branch left it behind, or *new_base* holds it too), they are
+        those after the merge base with *new_base*. While the branch still sits on an
+        *upstream* that *new_base* does not hold (a squash merge), *upstream* stays the bound,
+        also when *new_base* was merged into the branch: else the PR's own commits replay
+        (review d-r2)."""
+
+        def holds(sha: str, of: str) -> bool:
+            return git_ok(["merge-base", "--is-ancestor", "--end-of-options", sha, of], self.path)
+
+        fork = ["merge-base", "--end-of-options", new_base, "HEAD"]
+        if git_ok(fork, self.path) and (not holds(upstream, "HEAD") or holds(upstream, new_base)):
+            upstream = git(fork, self.path).strip()
         argv = ["rebase", f"--onto={new_base}", "--end-of-options", upstream]
         if git_ok(argv, self.path):
             return

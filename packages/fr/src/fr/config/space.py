@@ -361,10 +361,10 @@ def _default_qualified(root: Path) -> str | None:
 
 def quiet_checkout(root: Path) -> Path:
     """Under quiet, the `fr-config` worktree: `~/.cache/fr/worktrees/<main checkout>/fr-config`,
-    beside the `fr` worktree."""
-    from fr.placement.quiet import worktree_path
+    beside the `fr` worktree (in a container that acts for a feature, the mounted one)."""
+    from fr.placement.quiet import config_worktree_path
 
-    return worktree_path(Path(root)).parent / CONFIG_BRANCH
+    return config_worktree_path(Path(root))
 
 
 def stealth_checkout(root: Path, tracking: Path) -> Path:

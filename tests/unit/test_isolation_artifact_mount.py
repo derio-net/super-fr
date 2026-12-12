@@ -439,3 +439,68 @@ def test_an_unreadable_cursor_is_named_in_the_acts_for_problem(tmp_path: Path) -
     bad.write_text("run: [unclosed\n")
     why = quiet.acts_for_problem("quiet", "chore/ops-x", "feat/x", space)
     assert why is not None and "run-2.yaml" in why and "cannot be read" in why
+
+
+# ------------------------------------------- gh#2001: the configuration worktree too
+
+
+def test_up_acting_for_a_feature_mounts_the_configuration_worktree_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, fr_wt = _quiet(tmp_path)
+    _profile(repo)
+    runner = _Runner()
+    monkeypatch.setattr(LocalWorktreeDevcontainerTarget, "_spawn_gc", lambda self: None)
+    LocalWorktreeDevcontainerTarget(repo, runner=runner).up(
+        profile="ops", branch="chore/ops-x", acts_for="feat/x"
+    )
+    (up,) = [c for c in runner.calls if c[:2] == ["devcontainer", "up"]]
+    config = quiet.config_worktree_path(repo).resolve()
+    assert config == fr_wt.resolve().parent / "fr-config"
+    assert (config / ".fr/settings.yaml").is_file()
+    assert f"type=bind,source={config},target={config}" in _mounts(up)
+
+
+def test_in_a_container_the_configuration_is_read_beside_the_recorded_checkout(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.config.space import quiet_config_space
+
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    config = quiet.ensure_config_worktree(repo)
+    assert config is not None
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(fr_wt))
+    _in_container(monkeypatch, tmp_path)
+    space = quiet_config_space(ws)
+    assert space.checkout.resolve() == config.resolve()
+    assert (space.dir / "settings.yaml").is_file()
+    assert quiet.ensure_config_worktree(ws) == space.checkout
+
+
+def test_in_a_container_an_unmounted_configuration_worktree_is_never_created(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A container made before the mount existed: named, with the way to get it."""
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(fr_wt))
+    config = fr_wt.parent / "fr-config"
+    if config.exists():
+        git(repo, "worktree", "remove", "--force", str(config))
+    _in_container(monkeypatch, tmp_path)
+    with pytest.raises(SettingsError, match="fr isolation rebuild"):
+        quiet.ensure_config_worktree(ws)
+    assert not config.exists()
+    assert not (tmp_path / "container-home/.cache").exists()
+
+
+def test_a_recorded_siblings_other_checkout_is_not_the_configuration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
+    config = quiet.ensure_config_worktree(repo)
+    assert config is not None
+    git(config, "checkout", "-q", "-b", "someone-elses")
+    _rewrite(ws, target="devcontainer", artifact_checkout=str(fr_wt))
+    _in_container(monkeypatch, tmp_path)
+    with pytest.raises(SettingsError, match="fr-config"):
+        quiet.ensure_config_worktree(ws)

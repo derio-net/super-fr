@@ -26,6 +26,7 @@ from fr.ops.trust import CODE_KEY, diff, tree_changes
 if TYPE_CHECKING:
     from fr.ops.apply import TtyPrompt
     from fr.ops.load import LoadedOp, OpsConfig, OpSet
+    from fr.ops.record_commit import Recording
 
 ops_app = typer.Typer(
     help="Manual operations of a plan: check, apply, attest, prove.",
@@ -297,11 +298,16 @@ def _runners(sel: Selection):  # type: ignore[no-untyped-def]
     )
 
 
-def _recorder(sel: Selection):  # type: ignore[no-untyped-def]
+def _recorder(sel: Selection, rec: Recording):  # type: ignore[no-untyped-def]
+    """`record_op` for the selected plan, each entry committed as it is written (gh#1990)."""
     from fr.ops.evidence import record_op
 
     def record(**kw: object) -> object:
-        return record_op(sel.root, sel.plan_dir.name, **kw)  # type: ignore[arg-type]
+        phase = kw.get("phase")
+        return rec.write(
+            lambda: record_op(sel.root, sel.plan_dir.name, **kw),  # type: ignore[arg-type]
+            phase=str(phase) if phase else None,
+        )
 
     return record
 
@@ -398,6 +404,7 @@ def apply(
     and only on a trusted op set (`fr ops trust`)."""
     from fr.ops.apply import ApplyRefused, ShellApplier, apply_ops
     from fr.ops.engine import OrderError
+    from fr.ops.record_commit import recording
 
     if (op_id is None) == (phase is None):
         _refuse("name one op or pass --phase pre-merge|post-merge", "apply")
@@ -409,23 +416,24 @@ def apply(
 
     runner, identities, journal = _runners(sel)
     try:
-        result = apply_ops(
-            sel.ordered,
-            runner=runner,
-            applier=ShellApplier(
-                sel.root,
-                passthrough=sel.config.env_passthrough,
-                timeout=sel.config.timeout_seconds,
-            ),
-            identities=identities,
-            journal=journal,
-            prompt=_prompt(),
-            record=_recorder(sel),
-            yes=yes,
-            yes_mutating=yes_mutating,
-            known={lo.op.id for lo in sel.opset.ops},
-            outside=_outside_needs(sel),
-        )
+        with recording(sel.root, sel.plan_dir.name) as rec:
+            result = apply_ops(
+                sel.ordered,
+                runner=runner,
+                applier=ShellApplier(
+                    sel.root,
+                    passthrough=sel.config.env_passthrough,
+                    timeout=sel.config.timeout_seconds,
+                ),
+                identities=identities,
+                journal=journal,
+                prompt=_prompt(),
+                record=_recorder(sel, rec),
+                yes=yes,
+                yes_mutating=yes_mutating,
+                known={lo.op.id for lo in sel.opset.ops},
+                outside=_outside_needs(sel),
+            )
     except ApplyRefused as e:
         for step in e.result.steps if e.result else ():
             typer.echo(step.message)
@@ -481,6 +489,7 @@ def prove(
 def _close_by_word(verb: str, op_id: str, note: str, plan: Path | None, runbook: bool) -> None:
     """`attest` and `prove`: one op, closed on the operator's word, recorded once."""
     from fr.ops.attest import AttestRefused, attest_op, prove_op
+    from fr.ops.record_commit import recording
 
     _require_ops_profile(verb, plan)
     sel = _select(verb, op_id, plan, runbook, None, with_needs=True)
@@ -493,15 +502,16 @@ def _close_by_word(verb: str, op_id: str, note: str, plan: Path | None, runbook:
     runner, identities, journal = _runners(sel)
     close = prove_op if verb == "prove" else attest_op
     try:
-        row = close(
-            lo,
-            note=note,
-            runner=runner,
-            identities=identities,
-            journal=journal,
-            prompt=_prompt(),
-            record=_recorder(sel),
-        )
+        with recording(sel.root, sel.plan_dir.name) as rec:
+            row = close(
+                lo,
+                note=note,
+                runner=runner,
+                identities=identities,
+                journal=journal,
+                prompt=_prompt(),
+                record=_recorder(sel, rec),
+            )
     except AttestRefused as e:
         _refuse(str(e), verb)
     typer.echo(f"{op_id}: {row.label}")
@@ -518,6 +528,7 @@ def trust(
     set, and lives in your own store outside the repo (a plan-journal line records it
     for audit). Probes are repo-authored code; nothing runs them until then."""
     from fr.ops.load import OpsLoadError, load_ops, load_ops_config
+    from fr.ops.record_commit import recording
     from fr.ops.trust import describe, grant_trust, load_trust, set_hash
 
     root, plan_dir = _plan_dir("trust", plan)
@@ -540,7 +551,8 @@ def trust(
     if not typer.confirm(f"Trust these {len(opset.ops)} op(s) to run on this machine?"):
         typer.echo("not trusted; nothing written")
         raise typer.Exit(code=1)
-    entry = grant_trust(root, plan_dir.name, fp, tree=tree)
+    with recording(root, plan_dir.name) as rec:
+        entry = rec.write(lambda: grant_trust(root, plan_dir.name, fp, tree=tree))
     typer.echo(f"trusted: {entry.id} (sha256 {set_hash(fp)}); the grant is yours, not the repo's")
 
 
