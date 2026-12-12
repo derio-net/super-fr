@@ -120,3 +120,8 @@ Chosen by the operator in the same question round as dec-driver-additive (fr ver
 ### d-r16 · finding [open] (reviewer: in scope) · The fold's frozen walked replaces a worse reading in the run's own copy
 
 Once a link or another feature names the row, a failing walk committed to the run's own root after its merge is dropped and the gate reads passable. Reproduced by the reviewer.
+
+<!-- fr:journal kind=finding scope=debug id=d-r17 created=2026-12-12T22:44:42+00:00 state=open review_scope=out -->
+### d-r17 · finding [open] (reviewer: out of scope) · A close-out that links a row another feature owns is held while the owner's walk waits
+
+d gates a row that a owns and closes out its gate as owed: the tracker link is refused naming --feature a. After that link is made by hand, the driver does not retry d's close-out by itself, because only a's ledger changed; run fr closeout feature for d. Holds, never passes.
