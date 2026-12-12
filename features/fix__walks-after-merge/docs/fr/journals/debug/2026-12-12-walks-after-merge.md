@@ -30,3 +30,8 @@ fr.placement.ledger matches --feature against a feature's fragments or its specs
 ### four-symptoms-fixed · finding [fixed] · The four symptoms of #2005 are fixed, each pinned by tests that failed first
 
 tests/unit/test_walks_after_merge.py (24 tests). Live read-only check on this repo: all acceptance rows fold identically before and after (status, revision, issues), none contested; and the driver's reading of the merged run feat/quiet-cutover no longer lists its two Test Plan steps as open, whose outcomes are in the ledger.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-12T21:46:27+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · A link written through another feature's ledger can make a row read walked
+
+apply.py _Amending.move restates waiting[0]'s row whatever ledger the link goes to. With feature d's gate passed and a's not, a link through d reads the row walked with no walk and without the owner's label. Reproduced by the reviewer.
