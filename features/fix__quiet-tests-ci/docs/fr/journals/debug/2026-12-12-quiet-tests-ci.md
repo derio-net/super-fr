@@ -147,3 +147,13 @@ True, and caused by the move to quiet, not by this change. Fixed here all the sa
 ### d-r9-resolved · finding [out-of-scope] · resolves d-r9: fr reads .fr/lenses.yaml and .fr/debt.yaml as absent when the fr-config worktree is missing
 
 True, and older than this change. Not fixed here: filed as its own issue.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved-2 created=2026-12-12T22:24:20+00:00 state=open resolves=d-r2 tracked_by=https://github.com/derio-net/super-fr/issues/2009 -->
+### d-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2009] · resolves d-r2: Under quiet, CI's docs-check finds no .fr/docs.yaml and passes with nothing to check
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2009.
+
+<!-- fr:journal kind=finding scope=debug id=d-r9-resolved-2 created=2026-12-12T22:24:20+00:00 state=open resolves=d-r9 tracked_by=https://github.com/derio-net/super-fr/issues/2010 -->
+### d-r9-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2010] · resolves d-r9: fr reads .fr/lenses.yaml and .fr/debt.yaml as absent when the fr-config worktree is missing
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2010.
