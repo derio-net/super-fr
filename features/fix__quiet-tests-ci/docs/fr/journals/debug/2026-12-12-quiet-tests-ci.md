@@ -14,3 +14,8 @@ Checked on ba91a34ec (9.2.1).
 ### ro-1993-subprocess · ruled-out · #1993: a test that starts fr as a subprocess in this checkout still makes the fr worktree
 
 Refuted. c108738ae moved the 13 in-process tests out of the checkout and tests/conftest.py refuses any other that tries. That guard does not reach a subprocess, so the two tests that start the real fr in the checkout were run in a fresh clone with no fr worktree: 'fr skills' and 'fr --help' leave 'git worktree list' at one entry and no local fr branch. Nothing is left of #1993.
+
+<!-- fr:journal kind=ruled-out scope=debug id=ro-1965 created=2026-12-12T21:13:46+00:00 -->
+### ro-1965 · ruled-out · #1965: the idle-guard tests still run the pre-9.2 side
+
+Refuted. fr.config.transition.refusing() ends the transition by fr's own version from 9.2 on, so the stripped FR_OLD_PATHS changes nothing: the child is past the gate with an empty environment. The issue predicted this (the blind spot closes once fr itself is 9.2). No change is needed; gh#1796 removes the flag.
