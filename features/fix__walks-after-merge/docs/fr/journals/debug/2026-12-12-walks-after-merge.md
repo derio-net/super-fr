@@ -160,3 +160,8 @@ No migration: super-fr is the only quiet repo and its fold shows no contested ro
 ### d-r6-resolved · finding [fixed] · resolves d-r6: later is threaded through five functions for one caller; a repeated link repeats its note
 
 fr.ops.holds is main's version again; the ledger's outcomes are appended to the copy's journal instead.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7-resolved created=2026-12-12T22:50:41+00:00 state=fixed resolves=d-r7 -->
+### d-r7-resolved · finding [fixed] · resolves d-r7: The folded features are chosen from the tip, so the run's own rows can vanish
+
+The fold only adds to the run's own rows (operator decision dec-driver-additive), and features are chosen from every pushed version. tests/unit/test_walks_after_merge.py::test_a_tip_that_lost_the_runs_rows_hides_none_of_them
