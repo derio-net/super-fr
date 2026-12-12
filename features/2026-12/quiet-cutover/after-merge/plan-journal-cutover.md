@@ -173,3 +173,8 @@ result: proof
 reason: Still true, op unchanged: 12 branches listed; 6 closed PRs, 2 stray refs (no PR), 4 stale drafts (#476 #1079 #1080 #1107) closed unmerged; none carried. Re-recorded after the gate reopened the ops.
 phase: post-merge
 attested_by: operator
+
+<!-- fr:journal kind=decision scope=plan id=gate-stage-4 created=2026-12-12T16:33:32+00:00 -->
+### gate-stage-4 · decision · DevOps stage 4 done: post-merge ops
+
+post-merge ops of devops closed
