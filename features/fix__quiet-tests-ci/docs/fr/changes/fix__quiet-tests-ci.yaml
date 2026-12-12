@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'A pin bump by Dependabot needs no hand edit: `fr docs check` ignores a YAML file where only action pins moved'
