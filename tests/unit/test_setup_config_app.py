@@ -718,7 +718,25 @@ def _classic(sandbox: Path, count: int) -> None:
         ("rules read fails (500)", lambda d: (d / "rules.fail").write_text(""), True),
         ("protection read fails (403)", lambda d: (d / "protection.fail").write_text(""), True),
         (
-            "protection 404 but the branch is protected",
+            "protection 404 but the branch has classic protection",
+            lambda d: _j(
+                d,
+                "branch_main.json",
+                {"name": "main", "protected": True, "protection": {"enabled": True}},
+            ),
+            True,
+        ),
+        (
+            "protected by a ruleset alone, which asks for no review",
+            lambda d: _j(
+                d,
+                "branch_main.json",
+                {"name": "main", "protected": True, "protection": {"enabled": False}},
+            ),
+            False,
+        ),
+        (
+            "protection 404 and only `protected: true` to go by",
             lambda d: _j(d, "branch_main.json", {"name": "main", "protected": True}),
             True,
         ),

@@ -266,13 +266,15 @@ requires_review() {
   if ! prot="$(gh api "repos/$repo/branches/$DEFAULT_BRANCH/protection" 2>"$err" </dev/null)"; then
     if grep -q 'HTTP 404' "$err"; then
       # GitHub also answers 404 to a caller that may not read the protection: a 404 is
-      # "none" only when the branch itself says it is not protected (fail closed)
+      # "none" only when the branch itself says it has no classic protection (fail closed).
+      # `protected` is also true under a ruleset, read above; `protection.enabled` is the
+      # classic protection alone.
       local branch flag
       if ! branch="$(gh api "repos/$repo/branches/$DEFAULT_BRANCH" 2>"$err" </dev/null)"; then
         echo "warning: could not read $DEFAULT_BRANCH ($(head -c 200 "$err")); treating it as requiring a review" >&2
         return 0
       fi
-      flag="$(jq -r 'if .protected == false then "false" else "unknown" end' <<<"$branch" 2>/dev/null || echo unknown)"
+      flag="$(jq -r 'if .protected == false or .protection.enabled == false then "false" else "unknown" end' <<<"$branch" 2>/dev/null || echo unknown)"
       if [ "$flag" = "false" ]; then
         return 1
       fi
