@@ -47,28 +47,28 @@ for good.
 | R2 | The month is the month in which fr first wrote for the feature. The name is the branch without its leading type segment (`feat/`, `fix/`, `chore/`, `docs/`, `refactor/`, `test/`, `perf/`, `ci/`, `build/`), each other unsafe run of characters turned into one `-`. When the month already holds that name, or the id would equal an old id (R9), fr takes the first free `<name>-2`, `<name>-3`. The directory never moves or changes its name afterwards, whatever state the feature reaches. |
 | R3 | Inside a feature, a file is named by its role: `feature.yaml`, `spec.md`, `spec-journal.md`, `acceptance.yaml`, `change.yaml`, `evidence/`, `plans/<name>/` (phase files, `_meta.yaml`, `_prose.md`, `ops.yaml`, `journal.md`), `runs/<name>/` (`run.yaml`, `usage.yaml`, `shape.md`, `records/`), `debug/<name>.md` and `after-merge/`. A file that does not apply is absent; fr writes no placeholder. |
 | R4 | `feature.yaml` is a registered artifact kind (`feature`, born at version 1, with a structure validator). It replaces `OWNER`, `BASE` and `HEADS`. It records the branch, the base commit and the pushed heads. Two keys are written only by a conversion or a move: `formerly`, the old ids (R9), and `spec`, the feature whose spec this one delivered (R6). |
-| R5 | Everything recorded for a feature after its merge is in its `after-merge/` directory: `merged.yaml`, `gate-passes.yaml`, `acceptance.yaml`, `journal.md` and `usage/<run name>.yaml`. The top-level `ledger/` is gone. After the merge nothing else in the directory changes, close-out's repriced usage included; `fr validate artifacts` fails naming a merged feature whose other files differ from those at its merge. |
+| R5 | Everything recorded for a feature after its merge is in its `after-merge/` directory: `merged.yaml`, `gate-passes.yaml`, `acceptance.yaml`, `spec-journal.md`, `plan-journal-<plan name>.md` and `usage/<run name>.yaml`. The records of `fr ops` made after the merge, which go to the feature's own plan journal today, go there too. The top-level `ledger/` is gone. After the merge nothing else in the directory changes, close-out's repriced usage included; `fr validate artifacts` fails naming a merged feature whose other files differ from those at its merge. |
 | R6 | One feature directory is one branch, one PR and one merge. `fr run start`, `fr run adopt` and `fr plan create` refuse to build a spec that belongs to another branch's feature, and name epics as the way to deliver one design through several branches. Only a conversion or a move writes the `spec` key, for work already delivered that way. |
-| R7 | A spec with no run waits in its own feature directory with no `branch` in `feature.yaml`. The first branch on which fr starts work for that spec (`fr run adopt <spec>`) claims the directory by recording itself there; the directory keeps its month and name. A second branch is refused. |
-| R8 | An epic is `epics/<name>/` holding `epic.md`, `journal.md` and, once closed, `closed.yaml`. What belongs to no feature is in `repo/`: `legacy-acceptance.yaml`, `audits/`, `brainstorms/` and `old-plans/`. Neither directory ever freezes. An amendment to a row of `legacy-acceptance.yaml`, before or after any merge, is appended to that file, and the rule for who owns a gated row there stays as `main` has it when this is built (derio-net/super-fr#2005). |
-| R9 | Every old id keeps resolving: a feature id (`feat__x`, `moved__x`), a spec, plan, debug-journal or run slug, in a row's `spec:`/`plan:` reference, a journal's `imported=`, an epic's key, a command argument, and an old artifact path written inside a file. `formerly` holds them. An id that two features claim is refused by name, never guessed. |
+| R7 | A spec with no run waits in its own feature directory with no `branch` in `feature.yaml`. The first branch on which fr starts work for that spec (`fr run adopt <spec>`) claims the directory by recording itself there; the directory keeps its month and name. A second branch is refused, naming the first; when the first was abandoned, `fr run adopt <spec> --take-over` records the new branch instead, and refuses once the first has merged. |
+| R8 | An epic is `epics/<name>/` holding `epic.md`, `journal.md` and, once closed, `closed.yaml`. What belongs to no feature is in `repo/`: `legacy-acceptance.yaml`, `evidence/`, `audits/`, `brainstorms/`, `old-plans/` and `formerly.yaml` (the old paths of these files). Neither directory ever freezes. A branch amends a legacy row in its own `acceptance.yaml`, pending until it merges, as today; only an amendment made for no feature is written to `legacy-acceptance.yaml`. The rule for who owns a gated row there stays as `main` has it when this is built (derio-net/super-fr#2005). |
+| R9 | Every old id keeps resolving: a feature id (`feat__x`, `moved__x`), a spec, plan, debug-journal or run slug, in a row's `spec:`/`plan:` reference, a journal's `imported=`, an epic's key, a command argument, and an old artifact path written inside a file or cited by a row, evidence included. `formerly` holds them. An id that two features claim is refused by name, never guessed. |
 | R10 | A new feature's id is `<YYYY-MM>-<name>`, and the same text with `/` after the month is accepted wherever an id is. It is the id of its spec, and of its first run; a second run of the feature adds `-2`. A plan's id is `<feature id>--<plan name>`. References are stored in the `-` form, so no reference grammar changes. |
 | R11 | Any fr command finds a run, plan, spec or journal by its id from any checkout of the repo, the base clone included (#2007). |
 | R12 | Moving or renaming an artifact reopens nothing: an op's closure, its proof, the devops gate's pin and a walk are matched to the plan and op by id, never by the path they were recorded at (#2007). |
 | R13 | One module, `fr.artifacts.layout`, decides where every artifact is. It knows two layouts: the clean one for quiet and stealth, today's for `repo`. Every reader and writer asks it, and a tripwire fails any other module of fr that builds or takes apart an artifact path. |
-| R14 | `fr placement convert` converts a quiet or stealth branch from the old layout. Without `--yes` it writes nothing and prints what it would do. It joins the parts of one feature into one directory, by the rules in §D. It is the same engine as the move's. |
-| R15 | The conversion deletes nothing and changes no artifact's bytes: every file of the old tree, except `OWNER`, `BASE` and `HEADS` (carried into `feature.yaml`) and the README, arrives with the same blob id. The `.v1-archive` plans are kept, in `repo/old-plans/`. |
-| R16 | The conversion adds commits on top of the branch and pushes them plainly, never with force. What counts as merged does not change: each feature's files are committed with the date of the old commit they were frozen at, and each record made after the merge with its own original date and order. |
+| R14 | `fr placement convert` converts a quiet or stealth branch from the old layout. Without `--yes` it writes nothing and prints what it would do. It joins the parts of one feature into one directory, by the rules in §D, and two features that shared one directory come apart. It is the same engine as the move's. |
+| R15 | The conversion deletes nothing and changes no artifact's bytes: every file of the old tree arrives with the same blob id. The exceptions are fr's own bookkeeping (`OWNER`, `BASE`, `HEADS`, `merged.yaml`, the README and a `.gitkeep`), whose content is carried, and a journal that grew after its feature merged, which is split where it grew: the two parts hold exactly the old entries, in order. The `.v1-archive` plans are kept, in `repo/old-plans/`. |
+| R16 | The conversion adds one merge commit to the branch, whose first parent is the old tip, and pushes it plainly, never with force. What counts as merged, and the order in which amendments apply, does not change (§E). Reading the branch along first parents never meets a half-converted tree. |
 | R17 | Before it pushes, the conversion checks the result against the old branch and refuses on any difference: every file arrived (R15), every old id resolves to the same file, the effective acceptance rows, `fr debt`, and the gates each merged run still holds are equal, and `fr validate artifacts` reports no new failure. |
 | R18 | The conversion refuses, changing nothing, while the branch holds uncommitted or unpushed work in this clone, or a queue landing or close-out is under way, and names each blocker. It lists the open PRs, because their CI needs the new fr. When the branch moved on the remote meanwhile, it starts again from the new tip. Stopped at any point before its push it leaves the branch as it was, and run again after its push it says there is nothing to do. |
-| R19 | The new fr never writes to an unconverted branch: the command refuses and names `fr placement convert`. The one exception is an op record of `fr ops`, so that the ops that convert the branch can be recorded (§E). |
+| R19 | The new fr never writes to an unconverted branch: the command refuses and names `fr placement convert`. The one exception is what `fr ops` records in the devops gate (an op's record, a stage's), so that the ops that convert the branch can be recorded (§E). |
 | R20 | The new fr still reads an unconverted branch, through a conversion it computes locally and pushes nowhere, and says so in one line. So this PR's CI, `main`'s CI and the release between the merge and the conversion see the same rows and debt as before. No reader knows the old quiet layout. |
 | R21 | A feature directory of the old form that an older fr pushes after the conversion is never read and never lost: `fr validate artifacts` names it, and the next write the new fr makes for that branch first folds it into the feature's clean directory. A file that both sides changed is refused by name, and nothing is folded. |
 | R22 | `fr placement move --to quiet` and `--to stealth`, `--run`, and `fr placement migrate-branch` write the clean layout. No path under quiet or stealth is named `moved__…`. A run whose branch is the default branch or `fr` is joined to its plan and spec like any other (#1994). |
 | R23 | A move or a conversion that stopped can be resumed with the same command: while its state file exists, neither fr's artifact check nor its placement check refuses that command (#1986). |
 | R24 | The search and guess code that #1996 added is deleted: `fr.run.held`, `merged.moved_cursors`, the fold's `_moved_owner` and `_synthetic`. A row's owner is the branch in its feature's `feature.yaml` (#1995). |
 | R25 | `README.md` explains this layout to a person who does not use fr, and names the commands that list open features, a feature's state and the debt. `fr status` lists open features first, so that finding one never depends on where it is. |
-| R26 | The release scripts and the change-fragment check find a PR's fragment by its branch in the clean layout, and in the old layout when the `fr` commit they read has it, since a release reads the commit that the last release recorded. |
+| R26 | The release scripts and the change-fragment check find a PR's fragment by its branch in the clean layout, and in the old layout when the `fr` commit they read has it. They choose that commit along first parents, so a PR merged before the conversion is read from the old tree. |
 | R27 | This repo's own `fr` branch is converted by two ops that hold the devops gate after the merge: a rehearsal on a clone with the released fr, then the real conversion. |
 
 ## Approaches
@@ -104,6 +104,8 @@ formerly:                         # only on a converted feature
   plans: {cutover: 2026-12-07-cutover}
   runs: {cutover: 2026-12-07-cutover}
   debug: {}
+  paths: {}                       # other old paths: evidence, notes
+  acceptance_merged: af00dd22…    # §E, when its rows merged elsewhere than the run
 ```
 
 A merged feature has `after-merge/merged.yaml`. An unstarted one has neither that nor a
@@ -119,7 +121,8 @@ write makes the directory and pushes that commit at once, through the same write
 been written yet. Offline, the claim stays local with a notice, and a clash found at the
 later push is refused, naming both branches. `branch:` is text from whoever can push, so it
 passes `paths.unsafe_branch` before use, as `OWNER` does. A branch name used again after
-its feature merged gets a new directory: the lookup takes the feature that has not merged.
+its feature merged gets a new directory: the lookup takes the feature that has not merged,
+else the newest.
 
 ### B. Ids (R9–R12)
 
@@ -151,26 +154,31 @@ and join them by these rules, first match first:
 
 1. Each run starts a feature. Its branch is the feature's, unless that is the default
    branch or `fr`; then the feature has no `branch` and takes its name from its plan.
-   Runs of one branch share a feature.
+   Runs of one branch share a feature only when they built the same spec. Three branches
+   here hold two runs each, for two specs: each becomes two features. Their shared old
+   feature id then names two, so it resolves only together with the file that is asked for.
 2. A plan joins the run that recorded it; else the feature of its spec.
 3. A spec joins the run that recorded it or whose plan names it. When several branches
    delivered one spec (three cases here), it joins the branch that wrote it, the earliest,
    and the others get `spec:`.
 4. A spec journal, plan journal, usage file, change fragment and step record follow the
    artifact they name. An acceptance fragment follows its spec. An evidence file goes with
-   the feature that owns the row citing it.
+   the feature that owns the row citing it, else (cited by legacy rows only, or by none) to
+   `repo/evidence/`.
 5. A debug journal joins the run of its branch, else a feature whose name and month equal
    its own, else it is its own feature. So are the four older debugging notes.
-6. A spec, or a plan with no spec, that no run names is its own feature.
+6. A spec, a plan, a spec journal or an acceptance fragment that nothing above joined is
+   its own feature. A spec journal with no spec (seven here) joins a feature of its name and
+   month first.
 7. `legacy.yaml`, audits, brainstorms and `.v1-archive` plans go to `repo/`.
 8. Anything left is an error that names the file. Nothing is filed under a catch-all.
 
 The month is the date in the run's id, else the spec's, the plan's, the journal's, else the
-month of the file's first commit. When joined parts each carry a merge record, the one of
-the run's branch is kept as the feature's and the others are kept in the same `merged.yaml`
-list. When a frozen feature's files changed again after its merge, the frozen version takes
-its place in the directory; a repriced usage file goes to `after-merge/usage/`, and any
-other late version to `after-merge/late/`, and the command names it.
+month of the file's first commit. When joined parts each carry a merge record, all are kept
+in one `merged.yaml` list, the one of the run's branch last, which is the current one. When a frozen feature's files changed again after its merge, the frozen version takes
+its place in the directory; a repriced usage file goes to `after-merge/usage/`, the new
+entries of a journal to its `after-merge/` journal, and any other late version to
+`after-merge/late/`, and the command names it.
 
 This work's own directory, `feat__fr-branch-layout`, converts like the rest.
 
@@ -180,9 +188,25 @@ Whether a branch is converted is read from its tree: a `features/<YYYY-MM>/<name
 means clean; none of those and an old feature directory means unconverted; neither means
 empty, and the first write is clean. There is no marker to go stale.
 
-The engine always builds the converted branch as commits in the local object store, on top
-of the old tip, and is deterministic: the same tip gives the same commits. The three users
-differ only in what they do with it:
+The engine builds the converted branch as commits in the local object store, and is
+deterministic: the same tip gives the same commits. It writes a chain of its own, starting
+from nothing: one commit per feature, then one per record made after a merge, in the order
+of their original dates, which they keep. The last step is a merge commit with the clean
+tree, the old tip as first parent and the chain as second.
+
+That shape answers both kinds of reader. `frozen_commit` asks for the last commit of a
+path before a merge, and git follows the chain, the only parent that has the path. A release
+asks what the branch was at a time, follows first parents, and gets the old tree whole.
+(Tried on a small repository on 2026-12-13.)
+
+**Rows that merged elsewhere.** The old move filed most specs apart from their run and
+dated them by their last amendment, often after the run's merge. Joined, the rows must
+neither stop counting as merged nor change their place among the amendments. So
+`acceptance_merged` records the merge their old directory stood at, and the fold uses it,
+when present, both to freeze `acceptance.yaml` and to order it. Only a conversion or a move
+writes it. R17 compares the resulting rows one by one, contested ones included.
+
+The three users of the engine differ only in what they do with the result:
 
 | Who | Does |
 |---|---|
@@ -199,9 +223,13 @@ before the conversion is converted, and what they push after it is folded in (R2
 PR must merge `main` before its CI can read the converted branch.
 
 **The exception in R19.** `fr ops` records the result of the rehearsal before the branch is
-converted. This run has merged by then, so the record goes where the old layout puts it, the
-journal below `ledger/<old feature id>/`, and the conversion carries it to
-`after-merge/journal.md` like every other late record. Nothing else writes the old layout.
+converted, and the gate records its stages. They go where the older fr puts them, the plan
+journal in the feature's old directory, and the conversion carries them to
+`after-merge/plan-journal-<plan name>.md`. Nothing else writes the old layout.
+
+**This run itself** keeps its records with the installed, older fr from start to merge; the
+`fr` of its own worktree is only ever the thing under test. Nothing it records needs the
+new layout before the conversion.
 
 **Stealth** has the same command and the same checks, with the push going through the
 stealth push seam (privacy guard, compare-and-swap).
@@ -249,11 +277,12 @@ features/
       runs/cutover/                    run.yaml, usage.yaml, shape.md, records/
       debug/                           only if there was debugging
       after-merge/                     the only part that changes after the merge (R5)
-        merged.yaml  gate-passes.yaml  acceptance.yaml  journal.md  usage/
+        merged.yaml  gate-passes.yaml  acceptance.yaml  usage/
+        spec-journal.md  plan-journal-cutover.md
     gates-and-queue/                   a spec nobody started: no branch yet (R7)
       feature.yaml  spec.md  spec-journal.md
 repo/                                  belongs to no feature (R8)
-  legacy-acceptance.yaml  audits/  brainstorms/  old-plans/
+  legacy-acceptance.yaml  formerly.yaml  evidence/  audits/  brainstorms/  old-plans/
 
 packages/fr/src/fr/
   artifacts/layout.py                + where every artifact is, for both layouts (R13)
