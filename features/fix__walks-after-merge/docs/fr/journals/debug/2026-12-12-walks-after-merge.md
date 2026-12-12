@@ -40,3 +40,8 @@ apply.py _Amending.move restates waiting[0]'s row whatever ledger the link goes 
 ### d-r2 · finding [open] (reviewer: in scope) · The driver folds the local fr worktree, not origin/fr
 
 triage/ledger.py uses read_space(checkout.path). A worktree one push behind hides a pushed retraction and the gate reads passable, or hides the run's own feature and the walk is ignored; the memo keeps the wrong answer. Reproduced both ways.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-12T21:46:53+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · The driver sees no ledger walk when the run's gated rows live in another feature root
+
+The case of the only real ledger walks (feat/quiet-cutover): the pre-check compares with the run's own fragments, which are empty there, so the fold is skipped.
