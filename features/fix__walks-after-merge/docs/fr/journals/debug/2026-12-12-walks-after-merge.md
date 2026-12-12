@@ -205,3 +205,8 @@ A link is refused, naming --feature, unless its ledger speaks for the PR whose l
 ### d-r15-resolved · finding [fixed] · resolves d-r15: Squash-merging repos are refused where they read fine before
 
 Nothing refuses a squash merge any more. tests/unit/test_walks_after_merge.py::test_a_squash_merged_run_keeps_its_rows_beside_another_roots
+
+<!-- fr:journal kind=finding scope=debug id=d-r16-resolved created=2026-12-12T22:52:21+00:00 state=fixed resolves=d-r16 -->
+### d-r16-resolved · finding [fixed] · resolves d-r16: The fold's frozen walked replaces a worse reading in the run's own copy
+
+The copy's unwalked reading gives way only to a walk recorded outside the run's root. tests/unit/test_walks_after_merge.py::test_only_a_walk_recorded_elsewhere_raises_an_unwalked_row
