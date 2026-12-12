@@ -145,3 +145,8 @@ The driver folds the pushed placement tip. tests/unit/test_walks_after_merge.py:
 ### d-r3-resolved · finding [fixed] · resolves d-r3: The driver sees no ledger walk when the run's gated rows live in another feature root
 
 Rows of other roots that cite the run's spec are read. tests/unit/test_walks_after_merge.py::test_the_driver_reads_a_gated_row_in_another_features_root; on the real repo both rows of feat/quiet-cutover read walked.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-12T22:50:04+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: Every push to fr can cost the driver a full fold
+
+Only the features that name a row of the spec are folded, memoised by tip: about 22 s first, 2 s after on the real repo, where the whole fold took 125-141 s.
