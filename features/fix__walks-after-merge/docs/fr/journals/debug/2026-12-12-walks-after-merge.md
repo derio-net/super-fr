@@ -10,3 +10,8 @@ tests/unit/test_walks_after_merge.py, written before any fix and driven through 
 ### writer-counts-waiting · ruled-out · Ruled out: have the writer name the revision the row will have once the label lands
 
 A debt-status amendment after a waiting walk counts at once, so either base is stale on one side of the label. The numbering itself must not depend on the label.
+
+<!-- fr:journal kind=root-cause scope=debug id=label-dependent-history created=2026-12-12T21:17:38+00:00 -->
+### label-dependent-history · root-cause · Symptoms 1 and 2: what a ledger amendment means depended on a forge label
+
+The fold gave a withheld ledger amendment no revision, so every later base was right on only one side of the label; and the link-only form restates the status the row reads now, which is the status from before the waiting walk.
