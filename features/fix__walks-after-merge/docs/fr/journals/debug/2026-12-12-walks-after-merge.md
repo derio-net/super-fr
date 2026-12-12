@@ -210,3 +210,8 @@ Nothing refuses a squash merge any more. tests/unit/test_walks_after_merge.py::t
 ### d-r16-resolved · finding [fixed] · resolves d-r16: The fold's frozen walked replaces a worse reading in the run's own copy
 
 The copy's unwalked reading gives way only to a walk recorded outside the run's root. tests/unit/test_walks_after_merge.py::test_only_a_walk_recorded_elsewhere_raises_an_unwalked_row
+
+<!-- fr:journal kind=finding scope=debug id=d-r18-resolved created=2026-12-12T22:52:32+00:00 state=fixed resolves=d-r18 -->
+### d-r18-resolved · finding [fixed] · resolves d-r18: A merged feature matched only by text can make this run's gate unreadable
+
+Features are matched by parsed ids. tests/unit/test_walks_after_merge.py::test_a_merged_fragment_that_only_mentions_the_row_blocks_nothing
