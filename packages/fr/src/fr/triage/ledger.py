@@ -24,7 +24,6 @@ journal's outcomes to its journal.
 from __future__ import annotations
 
 import contextlib
-import re
 import tempfile
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field, replace
@@ -291,13 +290,11 @@ def _recorded_rows(
     all there is.
 
     The fold of the other features, as PUSHED (a local placement worktree may be behind the
-    fetched ref), only ever ADDS to the copy (operator decision, #2005): it re-judges a row it
-    knows and brings the rows of other roots, and a row it does not know stays as the copy has
-    it. It reads a row walked that the copy does not only by a walk recorded outside the run's
-    own root: the frozen root it folds may be older than the copy. So a fold that misses
-    something, such as a feature git finds no merge of, can hide no row. What a ledger or
-    another merged feature says of a row the fold does not know cannot be judged: that row is
-    unwalked."""
+    fetched ref), only ever ADDS to the copy (operator decision, #2005): it brings the rows of
+    other roots, and re-judges a row of the copy only by what a ledger or another merged
+    feature said of that very row (`_rejudged`). So a fold that misses something, such as a
+    feature git finds no merge of, can hide no row. What is said of a row the fold does not
+    know cannot be judged: that row is unwalked."""
     from fr.acceptance.fold import effective, fold_of_space
     from fr.artifacts.paths import feature_id, pushed_space
     from fr.placement.merged import merged_features
@@ -327,12 +324,18 @@ def _recorded_rows(
             )  # fmt: skip
     (found, merged), copy = _FOLDS[key], effective(root)
     known = found.owners.keys()
-    unjudged = {rid for s in said if s.ledger or s.feature in merged for rid in s.amended}
-    walks = {w for s in said for w in s.walks}
-    copied = {r.id: r for r in copy.matrix.rows}
-    rows = [_own_first(r, copied.get(r.id), walks) for r in found.matrix.rows]
+    heard: dict[str, set[Walk]] = {}
+    for s in said:
+        if s.ledger or s.feature in merged:
+            for rid in s.amended:
+                heard.setdefault(rid, set()).update(s.walks.get(rid, ()))
+    own_rows = {r.id: r for r in copy.matrix.rows}
+    rows = [
+        _rejudged(own_rows[r.id], r, heard.get(r.id)) if r.id in own_rows else r
+        for r in found.matrix.rows
+    ]
     rows += [
-        r.model_copy(update={"status": "walk-owed", "walks": ()}) if r.id in unjudged else r
+        r.model_copy(update={"status": "walk-owed", "walks": ()}) if r.id in heard else r
         for r in copy.matrix.rows
         if r.id not in known
     ]
@@ -343,20 +346,31 @@ def _recorded_rows(
         owners={**copy.owners, **found.owners},
         contested=found.contested | (copy.contested - known),
         awaiting={
-            rid: tuple(a for a in each if _own_first(a.row, copied.get(rid), walks) is a.row)
+            rid: tuple(
+                a for a in each if rid not in own_rows or _walked_by(a.row, heard.get(rid, ()))
+            )
             for rid, each in found.awaiting.items()
         },
     )
 
 
-def _own_first(read: Row, own: Row | None, elsewhere: Collection[Walk]) -> Row:
-    """*read*, the fold's reading of a row, or *own*, the copy's, with the issues of both: the
-    copy's when only *read* is walked and the latest walk of the two is not one *elsewhere*."""
-    if own is None or row_walked(own) or not row_walked(read):
-        return read
-    if latest_walk((*own.walks, *read.walks)) in elsewhere:
-        return read
-    return own.model_copy(update={"issues": tuple(dict.fromkeys((*own.issues, *read.issues)))})
+def _walked_by(row: Row, walks: Collection[Walk]) -> bool:
+    """Whether *row* reads walked by one of *walks*."""
+    return row_walked(row) and latest_walk(row.walks) in walks
+
+
+def _rejudged(own: Row, read: Row, walks: Collection[Walk] | None) -> Row:
+    """The copy's row *own* as the fold's *read* may re-judge it: not at all when nothing
+    outside the run's feature root amended it (*walks* None), else up to walked only by one of
+    the *walks* recorded there for it, or down from walked. What gates the row stays *own*'s:
+    the frozen root the fold reads may be older than the copy."""
+    if walks is None:
+        return own
+    update: dict[str, object] = {"issues": tuple(dict.fromkeys((*own.issues, *read.issues)))}
+    up = _walked_by(read, walks) and latest_walk((*own.walks, *read.walks)) in walks
+    if up or (row_walked(own) and not row_walked(read)):
+        update |= {"status": read.status, "walks": read.walks, "notes": read.notes}
+    return own.model_copy(update=update)
 
 
 @dataclass(frozen=True)
@@ -367,14 +381,15 @@ class _Said:
     feature: str
     ledger: bool
     amended: frozenset[str]
-    walks: frozenset[Walk]
+    walks: Mapping[str, Collection[Walk]]
+    """Row id -> the walks it records for that row."""
 
 
 def _said_elsewhere(view: ArtifactView, spec: str, own: str) -> list[_Said]:
     """Every version ever pushed of every fragment outside *own*'s feature root that defines or
     amends a row citing *spec*: the fold reads a feature as it merged, and its tip may say
-    otherwise. One that does not parse is judged by its text: it amends the rows it names."""
-    from fr.acceptance.fragment import fragment_slug_for_spec, parse_fragment
+    otherwise. One that is no YAML says whatever its text names."""
+    from fr.acceptance.fragment import fragment_slug_for_spec
     from fr.acceptance.ledger_fold import cited_spec
     from fr.acceptance.model import AcceptanceError
     from fr.acceptance.walks import fragment_walks
@@ -385,39 +400,44 @@ def _said_elsewhere(view: ArtifactView, spec: str, own: str) -> list[_Said]:
         _VERSIONS[tip, top] = view.fragment_versions()
     versions = _VERSIONS[tip, top]
     slug = fragment_slug_for_spec(spec)
-    citing: set[str] = set()
-    for path, text in versions:
-        if slug in text:
-            with contextlib.suppress(AcceptanceError):
-                citing |= {
-                    r.id
-                    for r in parse_fragment(text, source=path).rows
-                    if any(cited_spec(o) == slug for o in r.origin)
-                }
+    citing = {
+        rid
+        for _, text in versions
+        if slug in text
+        for rid, origins in (_rows_and_amended(text) or ({}, ()))[0].items()
+        if any(cited_spec(o) == slug for o in origins)
+    }
     said: list[_Said] = []
     for path, text in versions:
-        if path.startswith(f"{top}{own}/") or not any(rid in text for rid in citing):
+        named = {rid for rid in citing if rid in text}
+        if path.startswith(f"{top}{own}/") or not (named or slug in text):
             continue
+        read = _rows_and_amended(text)
+        if read is not None:
+            if not citing & {*read[0], *read[1]}:
+                continue
+            named = citing & set(read[1])
         ledger = not path.startswith(top)
         base = f"{view.ledger_prefix('').rstrip('/')}/" if ledger else top
-        walks: set[Walk] = set()
-        try:
-            frag = parse_fragment(text, source=path)
-            amended = citing & {a.row for a in frag.amendments}
-            defined = citing & {r.id for r in frag.rows}
-            for rid, each in fragment_walks([(path, text)]).items():
-                walks |= each if rid in citing else set()
-        except AcceptanceError:
-            amended, defined = {r for r in citing if _names(text, r)}, set()
-        if amended or defined:
-            fid = path.removeprefix(base).split("/", 1)[0]
-            said.append(_Said(fid, ledger, frozenset(amended), frozenset(walks)))
+        walks: Mapping[str, Collection[Walk]] = {}
+        with contextlib.suppress(AcceptanceError):  # no walk of it counts then
+            walks = fragment_walks([(path, text)])
+        fid = path.removeprefix(base).split("/", 1)[0]
+        said.append(_Said(fid, ledger, frozenset(named), walks))
     return said
 
 
-def _names(text: str, rid: str) -> bool:
-    """Whether *text*, a fragment that does not parse, has an `id:` or `row:` that is *rid*."""
-    return re.search(rf"""\b(?:id|row):\s*['"]?{re.escape(rid)}['"]?\s*$""", text, re.M) is not None
+def _rows_and_amended(text: str) -> tuple[dict[str, list[str]], list[str]] | None:
+    """(row id -> origins, the rows amended) as the YAML of a fragment says, whether or not it
+    is a valid one; None when it is no such YAML."""
+    try:
+        doc = yaml.safe_load(text)
+        return (
+            {str(r["id"]): [str(o) for o in r.get("origin") or ()] for r in doc.get("rows") or ()},
+            [str(a["row"]) for a in doc.get("amendments") or ()],
+        )
+    except yaml.YAMLError, AttributeError, KeyError, TypeError:
+        return None
 
 
 def _append_outcomes(view: ArtifactView, branch: str, spec: str, root: Path) -> None:

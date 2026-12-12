@@ -351,11 +351,11 @@ def _fragment(product: Product, name: str, rows: list[Any], amendments: Any = ()
     return path
 
 
-def _foreign_row(product: Product) -> None:
+def _foreign_row(product: Product, **update: Any) -> None:
     """Feature z, merged: it defines a gated row that cites a's spec."""
     product.feature("z")
     row = {**_rows()[0], "id": "r-far", "origin": ["spec:s#R1"], "status": "walk-owed",
-           "verify": "live", "notes": "owed"}  # fmt: skip
+           "verify": "live", "notes": "owed", **update}  # fmt: skip
     _fragment(product, "z", [row])
     product.fr_commit("z")
     product.merge("z")
@@ -548,6 +548,71 @@ def test_a_merged_fragment_that_only_mentions_the_row_blocks_nothing(quiet: Prod
     quiet.fr_commit("u")
     quiet.merge("u")
     assert [(r.id, r.walked) for r in _driver_read(quiet).rows] == [("r-live", False)]
+
+
+def test_another_rows_equal_walk_is_not_this_rows(quiet: Product) -> None:
+    """d-r19: two rows can carry one walk record, as rows walked together do."""
+    quiet_feature(quiet)
+    _own_rows(quiet, status="walked", walks=[WALK])
+    quiet.merge("a")
+    _own_rows(quiet, status="walk-owed", walks=[WALK])
+    _foreign_row(quiet, status="walked", walks=[WALK])
+    _ledger_walks(quiet, _set("r-live", 0, "walked", issues=["o/r#9"]))
+    read = {r.id: (r.walked, r.issues) for r in _driver_read(quiet).rows}
+    assert read["r-far"][0] is True
+    assert read["r-live"][0] is False and "o/r#9" in read["r-live"][1]
+
+
+def test_a_failing_walk_recorded_elsewhere_raises_nothing(quiet: Product) -> None:
+    quiet_feature(quiet)
+    _own_rows(quiet, status="walked", walks=[WALK])
+    quiet.merge("a")
+    fails = {**WALK, "at": "2026-12-12T11:00:00Z", "outcome": "fail"}
+    _own_rows(quiet, status="failing", walks=[WALK, fails])
+    _ledger_walks(quiet, _set("r-live", 0, "failing", walk=fails))
+    assert [r.walked for r in _driver_read(quiet).rows] == [False]
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_a_row_the_frozen_root_does_not_gate_stays_gated(quiet: Product, linked: bool) -> None:
+    """d-r20: what gates an own row is what its own pushed copy says."""
+    quiet_feature(quiet)
+    _own_rows(quiet, origin=["spec:other#R1"])
+    quiet.merge("a")
+    _own_rows(quiet, origin=["spec:s#R1"])
+    _foreign_row(quiet, status="walked", walks=[WALK])
+    if linked:
+        _ledger_walks(quiet, _set("r-live", 0, "walk-owed", issues=["o/r#9"]))
+    read = _driver_read(quiet, blockers=True)
+    assert {r.id: r.walked for r in read.rows} == {"r-live": False, "r-far": True}
+    assert read.blockers["tester"]
+
+
+def test_an_unrelated_feature_changes_no_own_row(quiet: Product) -> None:
+    """d-r22: a walk pushed late to the run's own root reads as it does alone."""
+    _delivered(quiet)
+    _own_rows(quiet, status="walked", walks=[WALK])
+    assert [r.walked for r in _driver_read(quiet).rows] == [True]
+    _foreign_row(quiet)
+    assert {r.id: r.walked for r in _driver_read(quiet).rows}["r-live"] is True
+
+
+@pytest.mark.parametrize("broken", ["nonsense: true\n", "{ no yaml\n"])
+def test_a_merged_fragment_fr_cannot_parse_holds_the_rows_it_amends(
+    quiet: Product, broken: str
+) -> None:
+    from fr.triage.errors import TriageError
+
+    quiet_feature(quiet)
+    _own_rows(quiet, status="walked", walks=[WALK])
+    quiet.merge("a")
+    quiet.feature("d")
+    path = _fragment(quiet, "d", [], [_amend("r-live", 0, "failing")])
+    path.write_text(path.read_text() + broken)
+    quiet.fr_commit("d")
+    quiet.merge("d")
+    with pytest.raises(TriageError, match="cannot be read"):
+        _driver_read(quiet)
 
 
 def test_a_link_on_an_unmerged_branch_restates_no_waiting_walk(quiet: Product) -> None:
