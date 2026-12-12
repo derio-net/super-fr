@@ -48,3 +48,102 @@ The test asks fr through a recorder and asserts that it ran once, exited 0, said
 ### rc-1993 · root-cause · #1993 was not solved: four more tests run fr in this checkout, and only main shows it
 
 Corrects ro-1993-subprocess, which wrongly said nothing was left: it looked only at the two named tests and two subprocess calls. CI on main is red at ba91a34ec (run 49025982034) on four tests that invoke fr in process from this repo's checkout. A pull request's CI checks out a detached HEAD, where commands.common._layout_space reads a copy of origin/fr instead of making the worktree, so the tests pass there and the conftest guard never fires.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-12T22:23:34+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · #1993 is not solved: four more tests run fr in this checkout and fail on main only
+
+Main's last three CI runs were red on them; a pull request's detached HEAD hid it.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-12T22:23:34+00:00 state=open review_scope=out -->
+### d-r2 · finding [open] (reviewer: out of scope) · Under quiet, CI's docs-check finds no .fr/docs.yaml and passes with nothing to check
+
+load_config read only the fr-config worktree, which a CI checkout does not have. Every run since the cut-over printed `no .fr/docs.yaml, nothing to check`. Fixed on this branch, because the #1974 fix means nothing while the job checks nothing.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-12T22:23:34+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · The pin rule accepts a called workflow's new SHA as a mere pin bump
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-12T22:23:34+00:00 state=open review_scope=in -->
+### d-r4 · finding [open] (reviewer: in scope) · Common pin spellings (quotes, tool comments, pre-releases) are not recognised
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-12T22:23:34+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · The pin tripwire fails a Gitea pin set by hand when it equals one of our CI's
+
+<!-- fr:journal kind=finding scope=debug id=d-r6 created=2026-12-12T22:23:34+00:00 state=open review_scope=in -->
+### d-r6 · finding [open] (reviewer: in scope) · A changed submodule named *.yml makes fr docs check exit 2
+
+<!-- fr:journal kind=finding scope=debug id=d-r7 created=2026-12-12T22:23:34+00:00 state=open review_scope=in -->
+### d-r7 · finding [open] (reviewer: in scope) · A called workflow under .gitea or .forgejo still passes as a pin bump
+
+<!-- fr:journal kind=finding scope=debug id=d-r8 created=2026-12-12T22:23:34+00:00 state=open review_scope=in -->
+### d-r8 · finding [open] (reviewer: in scope) · A shallow checkout of a quiet repo still passes with nothing to check, and the page says it cannot
+
+<!-- fr:journal kind=finding scope=debug id=d-r9 created=2026-12-12T22:23:34+00:00 state=open review_scope=out -->
+### d-r9 · finding [open] (reviewer: out of scope) · fr reads .fr/lenses.yaml and .fr/debt.yaml as absent when the fr-config worktree is missing
+
+lenses/resolve.py load_config and debt/engine.py load_stale_days read the worktree path only, so a fresh clone or CI silently uses the shipped defaults: in a clone with origin/fr-config fetched, `fr lenses list` shows the four shipped lenses and not this repo's docs-accuracy. A lens a path rule requires still fails closed. Fix: move the read docs/load.py now does (the worktree when present, else the fetched branch) into ConfigSpace and use it in all three readers.
+
+<!-- fr:journal kind=finding scope=debug id=d-r10 created=2026-12-12T22:23:34+00:00 state=open review_scope=in -->
+### d-r10 · finding [open] (reviewer: in scope) · A full clone of one branch of a quiet repo still passes with nothing to check, and the page and error say full history is enough
+
+<!-- fr:journal kind=finding scope=debug id=d-r11 created=2026-12-12T22:23:34+00:00 state=open review_scope=in -->
+### d-r11 · finding [open] (reviewer: in scope) · The page says a repo with no .fr/docs.yaml always exits 0, but a shallow clone now exits 2
+
+<!-- fr:journal kind=review scope=debug id=review-batch created=2026-12-12T22:23:34+00:00 -->
+### review-batch · review · Adversarial review of the batch, three passes: eleven findings, nine in scope
+
+One reviewer. Pass 1 raised d-r1 to d-r6 and refuted this session's claim that #1996 had solved #1993. Pass 2 confirmed those fixes and raised d-r7 to d-r9. Pass 3 confirmed the fixes of d-r7 and d-r8 and raised d-r10 and d-r11, both low, fixed by wording and not read again by the reviewer.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-12T22:23:34+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: #1993 is not solved: four more tests run fr in this checkout and fail on main only
+
+The four tests run in a tmp directory, and the conftest guard also fires on a command's layout read, so a detached checkout fails them too (shown: 4 failed there with the old tests).
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-12T22:23:34+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: The pin rule accepts a called workflow's new SHA as a mere pin bump
+
+A target that names a workflow file is never a pin bump (test_the_spellings_that_are_not_only_a_pin).
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-12T22:23:34+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: Common pin spellings (quotes, tool comments, pre-releases) are not recognised
+
+Matching quotes are accepted and comments are compared with versions masked (test_the_spellings_pin_tools_write_are_pins).
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-12T22:23:34+00:00 state=fixed resolves=d-r5 -->
+### d-r5-resolved · finding [fixed] · resolves d-r5: The pin tripwire fails a Gitea pin set by hand when it equals one of our CI's
+
+The hand-set Gitea pins of ACTION_PINS are left out of the searched set.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved created=2026-12-12T22:23:34+00:00 state=fixed resolves=d-r6 -->
+### d-r6-resolved · finding [fixed] · resolves d-r6: A changed submodule named *.yml makes fr docs check exit 2
+
+No text to compare is a change, not an error (test_a_moved_submodule_named_like_yaml_is_a_change).
+
+<!-- fr:journal kind=finding scope=debug id=d-r7-resolved created=2026-12-12T22:23:34+00:00 state=fixed resolves=d-r7 -->
+### d-r7-resolved · finding [fixed] · resolves d-r7: A called workflow under .gitea or .forgejo still passes as a pin bump
+
+Any target ending in .yml or .yaml is a called workflow, whatever its directory.
+
+<!-- fr:journal kind=finding scope=debug id=d-r8-resolved created=2026-12-12T22:23:34+00:00 state=fixed resolves=d-r8 -->
+### d-r8-resolved · finding [fixed] · resolves d-r8: A shallow checkout of a quiet repo still passes with nothing to check, and the page says it cannot
+
+With no config found, an explicit --base is resolved first and a shallow clone without the configuration branch exits 2; the page says what the checkout must hold.
+
+<!-- fr:journal kind=finding scope=debug id=d-r10-resolved created=2026-12-12T22:23:34+00:00 state=fixed resolves=d-r10 -->
+### d-r10-resolved · finding [fixed] · resolves d-r10: A full clone of one branch of a quiet repo still passes with nothing to check, and the page and error say full history is enough
+
+Wording, not behaviour: the page and the error now name the branch to fetch and say a one-branch clone passes without it. fr cannot tell such a clone from a repo with no pages.
+
+<!-- fr:journal kind=finding scope=debug id=d-r11-resolved created=2026-12-12T22:23:34+00:00 state=fixed resolves=d-r11 -->
+### d-r11-resolved · finding [fixed] · resolves d-r11: The page says a repo with no .fr/docs.yaml always exits 0, but a shallow clone now exits 2
+
+The page says a shallow clone exits 2 because it cannot tell.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-12T22:23:34+00:00 state=open resolves=d-r2 out_of_scope=true -->
+### d-r2-resolved · finding [out-of-scope] · resolves d-r2: Under quiet, CI's docs-check finds no .fr/docs.yaml and passes with nothing to check
+
+True, and caused by the move to quiet, not by this change. Fixed here all the same (load_config reads the fetched branch, tests/unit/test_docs_quiet_config.py); the filed issue is closed by this PR.
+
+<!-- fr:journal kind=finding scope=debug id=d-r9-resolved created=2026-12-12T22:23:34+00:00 state=open resolves=d-r9 out_of_scope=true -->
+### d-r9-resolved · finding [out-of-scope] · resolves d-r9: fr reads .fr/lenses.yaml and .fr/debt.yaml as absent when the fr-config worktree is missing
+
+True, and older than this change. Not fixed here: filed as its own issue.
