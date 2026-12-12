@@ -280,3 +280,8 @@ An issue added late to the run's own row is missing from the driver's read.
 ### d-r23-resolved · finding [fixed] · resolves d-r23: A waiting ledger walk outvotes a later failing walk in the run's own copy
 
 Waiting entries go through _rejudged as the reviewer proposed. tests/unit/test_walks_after_merge.py::test_a_later_failing_walk_in_the_runs_own_copy_wins fails without it.
+
+<!-- fr:journal kind=finding scope=debug id=d-r24-resolved created=2026-12-12T23:00:13+00:00 state=fixed resolves=d-r24 -->
+### d-r24-resolved · finding [fixed] · resolves d-r24: A row read through awaiting carries only the fold's issues
+
+Same change: _rejudged keeps the issues of both rows.
