@@ -41,7 +41,7 @@ def _state(
     if with_step:
         units = {"step/lens-review": UnitRecord(evidence={"lenses": evidence} if evidence else {})}
         steps["lens-review"] = StepRecord(state=step_state, units=units)  # type: ignore[assignment]
-    return SimpleNamespace(run="r1", steps=steps, workflow="fr-goal@1")
+    return SimpleNamespace(run="r1", branch="feat/x", steps=steps, workflow="fr-goal@1")
 
 
 def _section(root: Path, state: SimpleNamespace) -> str:

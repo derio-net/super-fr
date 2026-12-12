@@ -915,3 +915,106 @@ def test_a_plan_no_feature_holds_is_never_a_plan_with_no_op(quiet: Product) -> N
     git(quiet.root, "checkout", "-q", "feat/a")
     with pytest.raises(AcceptanceError, match="/p"):
         gate_items(quiet.root, run, "devops")
+
+
+def test_an_op_is_never_closed_from_the_ledger(quiet: Product) -> None:
+    """fr records an op in the plan's journal alone, the file a stage's pin covers."""
+    from fr.ops.holds import gate_items
+
+    _merged_a(quiet, "gate: devops")
+    own = quiet.feature_root("a")
+    run = _with_op(quiet, own)
+    _op_done(own.parent.parent / "ledger" / own.name)
+    git(quiet.root, "checkout", "-q", "feat/a")
+    for pin in (None, lambda _op: set()):
+        items = gate_items(quiet.root, run, "devops", exclude_op_entries=pin)
+        assert [i.discharged for i in items if i.what.startswith("op ")] == [False]
+
+
+@pytest.mark.parametrize("gates_it", [False, True], ids=["reworded only", "its spec gates it"])
+def test_an_amender_vouches_only_when_its_own_spec_gates_the_row(
+    quiet: Product, gates_it: bool
+) -> None:
+    """Feature d amended a's row in its own fragment. Its label speaks for the row only when
+    the row cites d's spec and that spec gates it: else d's gate never checked the row."""
+    row = {k: v for k, v in _rows()[0].items() if k != "verify"}
+    cites = [f"spec:{SPEC}#R1", "spec:d#R1"] if gates_it else [f"spec:{SPEC}#R1"]
+    quiet.feature("a", rows=[{**row, "origin": cites}])
+    _spec(quiet, "a", f"gate: {ROW}=devops")
+    quiet.fr_commit("a")
+    shas = {"a": quiet.merge("a")}
+    quiet.feature("d", rows=[], amendments=[_set(ROW, 0, "unwired")])
+    spec = quiet.feature_root("d") / KIND_DIRS["spec"] / "d-design.md"
+    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec.write_text(f"# D\n\n## Verification\n\nstrategy: none\ngate: {ROW}=devops\n")
+    quiet.fr_commit("d")
+    shas["d"] = quiet.merge("d")
+    _ledger_write(quiet, "d", [_set(ROW, 1, "walked", walk=WALK)])
+
+    def status(labelled: str) -> str:
+        return _st(_fold(quiet.root, FakeForge({
+            f"feat/{n}": [MergedPr(
+                k, git(quiet.root, "rev-parse", f"feat/{n}").strip(), sha,
+                labels=("gate:devops-passed",) if n == labelled else (),
+            )]
+            for k, (n, sha) in enumerate(shas.items(), 7)
+        })))  # fmt: skip
+
+    assert status("d") == ("walked" if gates_it else "unwired")
+    assert status("a") == ("unwired" if gates_it else "walked")
+
+
+def _entry(scope: str, kind: str, ident: str, created: str, extra: str = "") -> str:
+    return (
+        f"<!-- fr:journal kind={kind} scope={scope} id={ident} created={created}{extra} -->\n"
+        f"### {ident}\n\nx\n\n"
+    )
+
+
+@pytest.mark.parametrize("at", ["feat/a", "main"])
+@pytest.mark.parametrize("moved", [False, True], ids=["beside the run", "moved"])
+def test_an_open_owed_entry_is_listed_wherever_the_journal_is(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch, at: str, moved: bool
+) -> None:
+    from fr.run import dod
+
+    monkeypatch.setattr(dod, "_manual_phases", lambda *_: [])
+    _merged_a(quiet, "gate: devops")
+    own = quiet.feature_root("a")
+    home = own.with_name("moved__a") if moved else own
+    run = _with_op(quiet, home)
+    journal = home / KIND_DIRS["journal"] / "plans" / "p.md"
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    journal.write_text(
+        _entry("plan", "owed", "do-the-thing", "2026-12-01T10:00:00Z")
+        + _entry("plan", "owed", "was-done", "2026-12-01T10:00:00Z")
+        + _entry("plan", "finding", "was-done-resolved-1", "2026-12-02T10:00:00Z",
+                 " state=fixed resolves=was-done")
+    )  # fmt: skip
+    git(quiet.root, "checkout", "-q", at)
+
+    def owed(**kw: Any) -> list[str]:
+        done = dod.definition_of_done(quiet.root, run, **kw)
+        return [i.what for g in done.groups if g.name == dod.OWED_GROUP for i in g.items]
+
+    first = "owed do-the-thing (plan journal)"
+    assert owed() == [first]
+    # inside a stage another feature's root closes nothing
+    again = ["owed was-done (plan journal)"] if moved else []
+    assert owed(exclude_outcomes=set()) == [first, *again]
+
+
+def test_the_runs_own_outcome_beats_the_older_one_the_move_filed(quiet: Product) -> None:
+    _merged_a(quiet, f"gate: {ROW}=devops")
+    own = quiet.feature_root("a")
+    home = own.with_name("moved__a")
+    spec = own / KIND_DIRS["spec"] / f"{SPEC}-design.md"
+    moved = home / KIND_DIRS["spec"] / spec.name
+    moved.parent.mkdir(parents=True)
+    spec.rename(moved)
+    for root, kind, day in ((home, "discovery", "01"), (own, "owed", "12")):
+        path = root / KIND_DIRS["journal"] / "specs" / f"{SPEC}.md"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(_entry("spec", kind, "test-plan-step-1", f"2026-12-{day}T00:00:00Z"))
+    quiet.fr_commit("a")
+    assert _steps(quiet, "tester", at="feat/a") == [(1, "owed")]

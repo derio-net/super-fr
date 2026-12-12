@@ -168,9 +168,12 @@ row's strategy at all. Until then, the row stays as it was, and the fold prints 
 
 Which gate holds a row? The one its spec declares in `## Verification`, read as it was at the
 merge, so a later edit cannot move the gate. If the spec names none, the gate of the row's
-strategy holds it. If a row cites two specs and only the second names a gate, the second
-spec's pull request carries the label. It does so only if the row was already merged by then,
-because a gate that passed earlier never checked the row. If fr cannot tell, the change does not count. The gate needs the walk, and
+strategy holds it. If a row cites two specs and only the second names a gate, that
+gate still holds the row, and the label belongs on the row's own pull request. The second
+spec's gate may have passed before the row existed, so its label proves nothing about the
+row. If fr cannot tell which gate holds a row, the change does not count.
+
+The gate needs the walk, and
 the walk needs the gate's label, so one reader is different: when fr checks whether that gate
 can pass, it reads the row as it will stand once the label is there. A walk that was taken
 back still counts for nothing. No other view reads the row this way.

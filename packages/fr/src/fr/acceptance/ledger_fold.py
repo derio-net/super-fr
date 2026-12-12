@@ -364,8 +364,12 @@ class Admission:
             )
         fid = path.split("/")[1]
         # the labels of the PR that owns the row: the ledger's own feature only when that
-        # feature created the row or its frozen fragments amend it
-        source = owner if owner is not None and owner != fid and fid not in amenders else fid
+        # feature created the row, or amended it in its frozen fragments and its own spec
+        # gates it there (else that feature's gate never checked the row)
+        source = fid
+        if owner is not None and owner != fid:
+            checked = fid in amenders and self._gated_by(fid, instance, before, owner, home)
+            source = fid if checked else owner
         feature = self.view.get(source)
         if feature is None:
             return f"{stays}: {source}, whose PR would carry the {instance} label, is not merged"
@@ -422,6 +426,15 @@ class Admission:
             if gate is not None:
                 return gate
         return None
+
+    def _gated_by(
+        self, fid: str, instance: str, row: Row, owner: str | None, home: str | None
+    ) -> bool:
+        """Whether a spec *row* cites and *fid*'s root holds gates the row with *instance*."""
+        return any(
+            held_by == fid and self._gate_under(row, held_by, slug, text) == instance
+            for held_by, slug, text in self._specs(row, owner, home)[0]
+        )
 
     def _specs(
         self, row: Row, owner: str | None, home: str | None

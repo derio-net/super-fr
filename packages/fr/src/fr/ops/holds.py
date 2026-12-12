@@ -84,17 +84,25 @@ def effective_step_entries(
     return {n: e for n, (e, _) in _latest_step_entries(entries, exclude).items()}
 
 
-def _run_journals(
+def run_journals(
     repo_root: Path, state: RunState, scope: JournalScope, beside: Path, *, in_stage: bool
 ) -> list[Path]:
-    """`journals_of_run` for the run's spec or plan at *beside*."""
+    """`journals_of_run` for the run's spec or plan at *beside*. Only a Test Plan outcome is
+    ever recorded in the ledger; an op's evidence there is nothing fr wrote."""
     from fr.archive import spec_slug_of
     from fr.journal.model import journal_read_rels
     from fr.run.held import journals_of_run
 
     slug = spec_slug_of(beside) if scope == "spec" else beside.name
     rels = journal_read_rels(scope, slug)
-    return journals_of_run(repo_root, state.branch, rels, beside, carried_known=in_stage)
+    return journals_of_run(
+        repo_root,
+        state.branch,
+        rels,
+        beside,
+        carried_known=in_stage,
+        in_ledger=scope == "spec",
+    )
 
 
 def _journal_problem(repo_root: Path, journals: Iterable[Path]) -> str | None:
@@ -116,7 +124,7 @@ def _spec_journal_problem(repo_root: Path, state: RunState, *, in_stage: bool) -
     if spec is None:
         return None
     return _journal_problem(
-        repo_root, _run_journals(repo_root, state, "spec", spec, in_stage=in_stage)
+        repo_root, run_journals(repo_root, state, "spec", spec, in_stage=in_stage)
     )
 
 
@@ -194,7 +202,7 @@ def gate_items(
             "ops its gate holds cannot be told"
         )
     if plan_dir is not None:
-        journals = _run_journals(
+        journals = run_journals(
             repo_root, state, "plan", plan_dir, in_stage=exclude_op_entries is not None
         )
         journal = JournalEvidence(repo_root, plan_dir.name, journals)
@@ -328,7 +336,7 @@ def _gated_steps(
             f"run {state.run}'s spec {spec_rel} is not here, live or archived, so which Test "
             "Plan steps its gate holds cannot be told"
         )
-    journals = _run_journals(repo_root, state, "spec", spec, in_stage=exclude is not None)
+    journals = run_journals(repo_root, state, "spec", spec, in_stage=exclude is not None)
     outcomes = _step_outcomes(journals, exclude)
     steps = test_plan_steps(spec.read_text(), source=spec_rel)
     check_step_instances(steps, envs)

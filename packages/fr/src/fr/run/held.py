@@ -49,11 +49,18 @@ def held_by_run(repo_root: Path, branch: str, rels: Sequence[str], what: str) ->
 
 
 def journals_of_run(
-    repo_root: Path, branch: str, rels: Sequence[Path], beside: Path, *, carried_known: bool
+    repo_root: Path,
+    branch: str,
+    rels: Sequence[Path],
+    beside: Path,
+    *,
+    carried_known: bool,
+    in_ledger: bool,
 ) -> list[Path]:
     """The journal files (*rels* below a root, live then archived) that record what happened to
     the artifact at *beside* for the run of *branch*, the frozen roots before the ledger: in the
-    run's own root, in the root that holds *beside*, then in the run's ledger. With
+    root that holds *beside*, in the run's own root, then, with *in_ledger*, in the run's
+    ledger. With
     *carried_known* (inside a gate's stage) the root holding *beside* is left out when it is
     another feature's: only the run's own root says which entries the PR carried."""
     space = paths.space_for(repo_root)
@@ -63,7 +70,8 @@ def journals_of_run(
         every = list(paths.feature_roots(space))
         own = [r for r in every if r.name == paths.feature_id(branch)]
         home = [] if carried_known else [r for r in every if beside.is_relative_to(r)]
-        roots, ledger = [*own, *home], paths.ledger_root(space, paths.feature_id(branch))
+        roots = [*home, *own]  # a moved copy is the older one, and the last entry wins
+        ledger = paths.ledger_root(space, paths.feature_id(branch)) if in_ledger else None
     found = [next((r / rel for rel in rels if (r / rel).is_file()), None) for r in roots]
     if ledger is not None:
         found.append(ledger / rels[0])
