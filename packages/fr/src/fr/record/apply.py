@@ -1151,13 +1151,16 @@ class _Amending:
         if waiting:
             will = next(a.row for a in waiting if a.spoken_by(ledger))
             note = (item.notes or "").removeprefix(old.notes).removeprefix("; ")
+            said = will.notes.split("; ") if will.notes else []
             self.rows[item.id] = will
             try:
                 return self.move(
                     item.model_copy(
                         update={
                             "status": will.status,
-                            "notes": "; ".join(n for n in (will.notes, note) if n),
+                            "notes": "; ".join(
+                                (*said, note) if note and note not in said else said
+                            ),
                         }
                     ),
                     drops,

@@ -246,6 +246,19 @@ def test_a_link_keeps_a_waiting_status_that_is_no_walk(quiet: Product) -> None:
     assert (row.status, row.issues) == ("manual", ("o/r#9",))
 
 
+def test_a_repeated_link_says_its_note_once(quiet: Product) -> None:
+    """d-r6: as on a row that waits for nothing."""
+    sha = _merged_a(quiet, f"gate: {ROW}=devops")
+    _record_walk(quiet, "one")
+    _link(quiet, "o/r#9", "--notes", "see the issue")
+    again = _fr_run(
+        quiet.root, "acceptance", "set-status", "--id", ROW, "--feature", "a",
+        "--issue", "o/r#9", "--notes", "see the issue",
+    )  # fmt: skip
+    assert "nothing to commit" in " ".join(again.output.split())
+    assert _row(_fold(quiet.root, _forge(quiet, sha, PASSED))).notes == "one; see the issue"
+
+
 def test_walked_is_refused_over_a_later_failing_walk(quiet: Product) -> None:
     """d-r12: the fold would withhold it for good, so the writer says so."""
     (row, *_) = _rows()
