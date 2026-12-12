@@ -542,7 +542,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
     sequencer: eight stages as data over host/workspace/forge/prompt ports, its state
     host-side (`HostGateState`); the ops workspace is PR-controlled, so an op closes
     there only by its live status and a journal closure or Test Plan outcome only when
-    added on the ops branch after the recorded head. Under quiet and stealth its writes go
+    added on the ops branch after the recorded head. Every `apply`/`attest`/`prove`/`trust`
+    record is committed by the command that writes it (`record_commit.py`; never a journal that
+    was already dirty; under quiet a post-merge record is pushed), and the gate commits what is
+    left on the host before an op, before its rebase and on a stop (`keep_partial`). Under quiet and stealth its writes go
     through `placement_writes.py` (evidence and the close-out on the placement branch), and
     `product_pr.py` (spec `2026-12-03-metadata-off-product-branch` R8a) pushes the ops branch
     as a code PR at stage 8, before the close-out, only when the ops committed product files
