@@ -150,3 +150,8 @@ Rows of other roots that cite the run's spec are read. tests/unit/test_walks_aft
 ### d-r4-resolved · finding [fixed] · resolves d-r4: Every push to fr can cost the driver a full fold
 
 Only the features that name a row of the spec are folded, memoised by tip: about 22 s first, 2 s after on the real repo, where the whole fold took 125-141 s.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-12T22:50:16+00:00 state=refuted resolves=d-r5 -->
+### d-r5-resolved · finding [refuted] · resolves d-r5: Counting withheld amendments makes ledgers written with the old numbering read contested
+
+No migration: super-fr is the only quiet repo and its fold shows no contested row; a contested row only holds a gate and one new amendment clears it. The reviewer agreed.
