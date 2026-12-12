@@ -130,3 +130,8 @@ d gates a row that a owns and closes out its gate as owed: the tracker link is r
 ### d-r18 · finding [open] (reviewer: in scope) · A merged feature matched only by text can make this run's gate unreadable
 
 A fragment that does not parse, or names another repo, and only mentions the row id in prose is folded and raises.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-12T22:49:32+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: A link written through another feature's ledger can make a row read walked
+
+The fold never counts a ledger change to walked without a passing walk, and the link rule (d-r14) refuses the write. tests/unit/test_walks_after_merge.py::test_a_link_through_another_features_ledger_walks_nothing
