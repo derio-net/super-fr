@@ -130,3 +130,8 @@ The config app's setup check now needs a complete read of the rules, and counts 
 ### f-step-names-row · finding [fixed] · A Test Plan step that names a row could not be recorded under quiet
 
 fr closeout outcome now records it in the ledger root of the merged feature (f37fbcf82).
+
+<!-- fr:journal kind=finding scope=debug id=f-walk-label-deadlock created=2026-12-12T20:24:58+00:00 state=fixed -->
+### f-walk-label-deadlock · finding [fixed] · A walk recorded after the merge could not pass the gate that holds its row
+
+The walk counted only with the passed label, and the gate needed the walk for that label. The gate's own check now reads the row as it stands once that one label is there; every other view keeps waiting for it. Which gate holds a row is read from its spec as merged. tests/unit/test_ledger_gate_claims.py.
