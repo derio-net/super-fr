@@ -178,6 +178,9 @@ pull request. The pull request that owns such a row is that of the one run that 
 spec, among the runs the move carried over. If no run did, or several did, fr cannot tell
 whose label counts, so a walk of that row does not count and the fold says so.
 
+These rules catch mistakes. They do not stop a person who means to cheat: the `fr` branch has
+no review, so anyone who can push to the repo can rewrite it, or add the passed label by hand.
+
 A gate can pass with its walks still owed: `fr gate pass --walks owed --tracker
 <owner/repo#n>`. The close-out then records none of that gate's Test Plan steps as run.
 It does not wait for them either: it leaves them open and says so. It links the tracker

@@ -657,7 +657,16 @@ def test_walks_in_two_ledgers_lock_neither_gate(quiet: Product) -> None:
     assert _owed(quiet, "devops") == []
 
 
-@pytest.mark.parametrize("junk", ["x: 2026-02-31\n", "x: !!int foo\n", "x: !!timestamp foo\n"])
+@pytest.mark.parametrize(
+    "junk",
+    [
+        "x: 2026-02-31\n",
+        "x: !!int foo\n",
+        "x: !!timestamp foo\n",
+        "x: !!bool foo\n",
+        'x: !!int ""\n',
+    ],
+)
 def test_a_ledger_value_yaml_cannot_build_breaks_no_reader(quiet: Product, junk: str) -> None:
     from fr.ops.placement import ArtifactCheckout, _pin_walks
 
@@ -722,3 +731,29 @@ def test_a_run_whose_spec_is_gone_never_reads_as_owing_no_step(quiet: Product) -
     git(quiet.root, "checkout", "-q", "feat/a")
     with pytest.raises(AcceptanceError, match="gone-design.md"):
         gated_steps(quiet.root, state, "devops")
+
+
+@pytest.mark.parametrize("before", ["taken back", "failed"])
+def test_a_walk_in_the_frozen_root_revives_nothing(quiet: Product, before: str) -> None:
+    _merged_a(quiet, f"gate: {ROW}=devops")
+    if before == "taken back":
+        _walk(quiet)
+        _ledger_write(quiet, "a", [_set(ROW, 1, "walk-owed", verify="none")])
+    else:
+        _ledger_write(quiet, "a", [_set(ROW, 0, "walked", walk={**WALK, "outcome": "fail"})])
+    later = {**WALK, "at": "2026-12-12T13:00:00Z"}
+    quiet.write_fragment("a", _rows(), [_set(ROW, 1, "walked", walk=later)])
+    quiet.fr_commit("a", "chore(fr): a walk in the frozen root")
+    assert _owed(quiet, "devops") == [f"row {ROW} (devops)"]
+
+
+def test_a_missing_spec_is_an_unknown_gate_even_when_another_spec_gates(quiet: Product) -> None:
+    row = {**_rows()[0], "origin": [f"spec:{SPEC}#R1", "spec:gone#R1"]}
+    quiet.feature("a", rows=[row])
+    _spec(quiet, "a", f"gate: {ROW}=devops")
+    quiet.fr_commit("a")
+    sha = quiet.merge("a")
+    _walk(quiet)
+    folded = _fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))
+    assert _st(folded) == "not-implemented"
+    assert any("spec gone" in n for n in folded.notices), folded.notices

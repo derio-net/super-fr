@@ -116,11 +116,16 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   amendment never changes such a row's `verify`. Until then the fold keeps the row and
   prints why. Which gate holds a row is what its spec's `## Verification` declared, read as
   it was at the merge, else its strategy's own gate, judged before the amendment; a spec
-  never frees a row its strategy gates, and a gate that cannot be told counts as held. Only
+  never frees a row its strategy gates, and a gate that cannot be told (a cited spec no merged
+  root holds included) counts as held. An amendment written into a merged feature's own root
+  instead of its ledger never passes a gate. Only
   that gate's own check (`fr gate pass`, `fr ops gate`, `fr tester gate`) counts a walk that
   waits for nothing but its label, reading the row as it will stand once the label is on the
   PR. A row `fr placement move` filed under `moved/<slug>` is owned by the PR of the one run
-  the move carried that emitted its spec; with none, or several, its walk does not count. A ledger fragment that defines rows, does not parse or names another repo
+  the move carried that emitted its spec; with none, or several, its walk does not count.
+  (The limit: the placement branch has no review, so whoever can push it can write a history
+  that reads otherwise, just as they can add the label by hand.)
+  A ledger fragment that defines rows, does not parse or names another repo
   is not read. `fr gate pass
   --walks owed --tracker <owner/repo#n>` passes a gate whose walks are still owed: the
   close-out then records none of that gate's Test Plan steps as run and links the

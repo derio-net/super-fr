@@ -11,6 +11,12 @@ from tests.fixture_loader import unit_fixture
 FIXTURE = unit_fixture("v2_plan_minimal")
 
 
+@pytest.fixture(autouse=True)
+def _outside_this_checkout(tmp_path, monkeypatch):
+    """`fr` reads its settings from the working directory: never from this repo's."""
+    monkeypatch.chdir(tmp_path)
+
+
 @pytest.fixture()
 def fake_gh_factory(monkeypatch):
     """Patch `_make_gh_client` to return a FakeGhClient."""

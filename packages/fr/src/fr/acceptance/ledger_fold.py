@@ -10,9 +10,9 @@ amendments after the feature's frozen ones:
   merged later, and among ledger amendments in commit order. A ledger amendment's `base`
   was computed against exactly that state, so R17's base rule holds for it as on `repo`.
 - **The gate condition.** The gate is judged from the row BEFORE the amendment, as the
-  spec the row's fragment belongs to declares it (`fr.verification`'s order: its `gate:`
+  specs the row cites declare it (`fr.verification`'s order: its `gate:`
   lines, the repo's remap, the strategy's own), read FROZEN at the merge; the strategy's
-  own gate when that spec is not found, or names no post-merge gate. On a row a post-merge
+  own gate when none of them names a post-merge gate. On a row a post-merge
   gate holds, a ledger amendment that leaves a debt status (to `walked`, `manual`, `ci`, any
   status outside `DEBT_STATUSES`) or retires the row
   counts only when the merged PR that owns the row carries every passed label of that gate
@@ -49,7 +49,7 @@ from fr.acceptance.fragment import (
     fragment_slug_for_spec,
     parse_fragment,
 )
-from fr.acceptance.model import AcceptanceError, Row, Walk
+from fr.acceptance.model import AcceptanceError, Row
 
 if TYPE_CHECKING:
     from fr.artifacts.paths import ArtifactSpace
@@ -313,6 +313,24 @@ class Admission:
         row and *home* that fragment's slug; *amenders* the feature ids whose frozen fragments
         amend it."""
         from fr.acceptance.model import DEBT_STATUSES
+
+        why = self._why_not(path, amendment, before, after, owner, home, amenders)
+        again = isinstance(amendment, SetStatus) and amendment.walk is not None
+        if why is None and again and after.status not in DEBT_STATUSES:
+            self.taken_back.discard(before.id)  # a walk that counts, since the one taken back
+        return why
+
+    def _why_not(
+        self,
+        path: str,
+        amendment: Amendment,
+        before: Row,
+        after: Row,
+        owner: str | None,
+        home: str | None,
+        amenders: frozenset[str],
+    ) -> str | None:
+        from fr.acceptance.model import DEBT_STATUSES
         from fr.gates import gate_of
         from fr.labels import passed_gates
 
@@ -320,9 +338,9 @@ class Admission:
             after.status != before.status and after.status not in DEBT_STATUSES
         )
         moves_verify = after.verify != before.verify
-        if not moves_verify and after.status not in DEBT_STATUSES and _walk_of(amendment):
-            self.taken_back.discard(before.id)  # walked again since
-        if not (clears or moves_verify):
+        walk = amendment.walk if isinstance(amendment, SetStatus) else None
+        in_ledger = path.startswith("ledger/")
+        if not (clears or moves_verify or (walk is not None and not in_ledger)):
             return None
         stays = f"{path}: row {before.id} stays as it was"
         try:
@@ -331,7 +349,7 @@ class Admission:
             return f"{stays}: {e}, so the change does not count"
         if instance is None:
             return None
-        if not path.startswith("ledger/"):
+        if not in_ledger:
             return (
                 f"{stays}: the {instance} gate holds it, and {path.split('/')[1]} has merged, so "
                 "its root is frozen and no other view reads the change; record it with `fr "
@@ -387,19 +405,21 @@ class Admission:
         names, as *owner*'s root held it at the merge, then each other spec the row cites, as
         the root holding it merged, so no later edit on the placement branch moves a gate. A
         spec that names no post-merge gate never frees a row its strategy's manifest gates:
-        the row keeps that gate, as it does when no merged root holds the spec. Raises
-        `_GateUnknownError` when the gate cannot be told, which must never read as ungated."""
+        the row keeps that gate. One gate answers: only the PR that owns the row vouches for
+        it, and another spec's run judges the row by its own gate, on its own PR. Raises
+        `_GateUnknownError` when the gate cannot be told, a spec no merged root holds
+        included: unknown must never read as ungated."""
         found, missing = self._specs(row, owner, home)
-        unread: list[tuple[str, str, str | None]] = [(owner or "", home or "", None)]
-        for held_by, slug, text in found or unread:
-            gate = self._gate_under(row, held_by, slug, text)
-            if gate is not None:
-                return gate
         if missing:
             raise _GateUnknownError(
                 "which gate holds it cannot be told, no merged feature's root holds its spec "
                 + " or spec ".join(missing)
             )
+        unread: list[tuple[str, str, str | None]] = [(owner or "", home or "", None)]
+        for held_by, slug, text in found or unread:
+            gate = self._gate_under(row, held_by, slug, text)
+            if gate is not None:
+                return gate
         return None
 
     def _specs(
@@ -612,10 +632,6 @@ class Admission:
 
 class _GateUnknownError(Exception):
     """Which gate holds a row cannot be told: its change does not count."""
-
-
-def _walk_of(amendment: Amendment) -> Walk | None:
-    return amendment.walk if isinstance(amendment, SetStatus) else None
 
 
 def _cited_spec(origin: str) -> str | None:
