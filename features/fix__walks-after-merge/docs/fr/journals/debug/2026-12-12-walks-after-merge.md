@@ -260,3 +260,8 @@ An unrelated feature no longer touches an own row. tests/unit/test_walks_after_m
 ### d-r17-resolved · finding [out-of-scope] · resolves d-r17: A close-out that links a row another feature owns is held while the owner's walk waits
 
 Holds, never passes, and the message says what to do. The close-out retry rule (which roots a held close-out watches) is the driver's, not the fold's, and is unchanged here.
+
+<!-- fr:journal kind=finding scope=debug id=d-r17-resolved-2 created=2026-12-12T22:57:30+00:00 state=open resolves=d-r17 tracked_by=https://github.com/derio-net/super-fr/issues/2014 -->
+### d-r17-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2014] · resolves d-r17: A close-out that links a row another feature owns is held while the owner's walk waits
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2014.
