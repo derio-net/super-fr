@@ -145,3 +145,8 @@ After the move most runs have their spec and plan in another feature root. Findi
 ### f-label-owner · finding [fixed] · Which PR's passed label counts for a row
 
 The row's own PR. A feature that only amended the row counts when its own spec gates the row. A rule that let another cited spec's PR vouch was tried, shown unsound by review (its gate may have passed before the row existed) and removed.
+
+<!-- fr:journal kind=decision scope=debug id=d-no-forgery-defence created=2026-12-12T20:25:32+00:00 -->
+### d-no-forgery-defence · decision · The ledger rule stops mistakes, not forgery
+
+The fr branch has no review, so whoever can push it can rewrite it or add the label by hand. Documented as a limit; who may push fr is tracked in derio-net/super-fr#2006.
