@@ -10,3 +10,8 @@
 ### h-2013-solved-it · ruled-out · #2013 or #1996 already solved one of the four
 
 2013 commits op records as they are written and rebases a dirty stage 3; 1996 accepts a byte-equal plan copy. Neither touches attest_op, the manual step, the op lints or the product side of refresh_artifact.
+
+<!-- fr:journal kind=root-cause scope=debug id=root-cause created=2026-12-12T23:48:19+00:00 -->
+### root-cause · root-cause · Four separate causes
+
+1983: the gate sends every open op through fr ops apply, an op with nothing to run included. 1987: attest_op has no re-record path; prove_op got one in #1988 (d-r2). 2002: probes run under pipefail and nothing reads the shape of a pipe; and the only check for the configuration setup is a one-line ruleset read in the op itself, because setup-config-app.sh has no read-only answer. 2003: after the move _refresh returns through refresh_artifact, which by design never moves the product ops branch, and stage 3's reset ran before the move.
