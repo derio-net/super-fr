@@ -105,3 +105,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/1994.
 ### d-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/1995] · resolves d-r2: The gate reads the spec journal at the pin from the run's feature root, but the move keeps it in moved/<spec>
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/1995.
+
+<!-- fr:journal kind=finding scope=debug id=setup-config-app-installation-read created=2026-12-12T13:20:04+00:00 state=fixed -->
+### setup-config-app-installation-read · finding [fixed] · setup-config-app.sh could never pass for an app on selected repositories
+
+Step 1 read GET user/installations/<id>/repositories with the operator's gh. GitHub answers 403 to gh's OAuth token there whatever its scopes (read:user and user were added live and changed nothing). The test stub answered 200, so the suite was green. Fixed in e2e76b0d3: with --key the script signs a JWT and reads GET repos/<repo>/installation as the app, which also proves the key; without --key it names the page to check. Tests: test_the_app_itself_says_it_reaches_the_repo and the refusal tests beside it, over a stub that answers 403 as GitHub does.
