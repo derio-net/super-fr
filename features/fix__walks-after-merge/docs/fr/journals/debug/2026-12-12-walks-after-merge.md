@@ -50,3 +50,8 @@ The case of the only real ledger walks (feat/quiet-cutover): the pre-check compa
 ### d-r4 · finding [open] (reviewer: in scope) · Every push to fr can cost the driver a full fold
 
 The memo key now holds the fr tip; a full fold of this repo measured 125-141 s, and a clone with no fr worktree also leaves a 57 MB temp copy per tip.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-12T21:47:19+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · Counting withheld amendments makes ledgers written with the old numbering read contested
+
+fold.py. A withheld walk at base 0 then another change at base 0 (written by the released fr) reads contested.
