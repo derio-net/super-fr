@@ -19,3 +19,8 @@ Refuted. c108738ae moved the 13 in-process tests out of the checkout and tests/c
 ### ro-1965 · ruled-out · #1965: the idle-guard tests still run the pre-9.2 side
 
 Refuted. fr.config.transition.refusing() ends the transition by fr's own version from 9.2 on, so the stripped FR_OLD_PATHS changes nothing: the child is past the gate with an empty environment. The issue predicted this (the blind spot closes once fr itself is 9.2). No change is needed; gh#1796 removes the flag.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-1974 created=2026-12-12T21:13:59+00:00 -->
+### rc-1974 · root-cause · #1974: a pin sits in places Dependabot does not update
+
+Dependabot updates .github/workflows only (directory: /). The same pin is also held by: ACTION_PINS in fr/acceptance/scaffold.py, scripts/workflows/fr-config-change.yml, the two github-actions goldens of the scaffold, and a CHECKOUT constant in tests/unit/test_pages_workflow.py. The issue does not name the goldens (they fail once the scaffold pin is fixed) or the constant (it fails on the next actions/checkout bump). Apart from the copies, docs-check reads a pin bump of a covered workflow as a change its page must describe, and a pin moved inside packages/fr/src would owe a change fragment, which Dependabot cannot write.
