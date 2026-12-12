@@ -24,3 +24,8 @@ Refuted. fr.config.transition.refusing() ends the transition by fr's own version
 ### rc-1974 · root-cause · #1974: a pin sits in places Dependabot does not update
 
 Dependabot updates .github/workflows only (directory: /). The same pin is also held by: ACTION_PINS in fr/acceptance/scaffold.py, scripts/workflows/fr-config-change.yml, the two github-actions goldens of the scaffold, and a CHECKOUT constant in tests/unit/test_pages_workflow.py. The issue does not name the goldens (they fail once the scaffold pin is fixed) or the constant (it fails on the next actions/checkout bump). Apart from the copies, docs-check reads a pin bump of a covered workflow as a change its page must describe, and a pin moved inside packages/fr/src would owe a change fragment, which Dependabot cannot write.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-1966 created=2026-12-12T21:14:15+00:00 -->
+### rc-1966 · root-cause · #1966: the validator hides a failed fr, and the test reads only the validator
+
+validate-plans.sh falls back to the repo literals on every fr failure that is not a placement refusal, and exits 0. The test asserts what did not happen (no branch, no worktree), which a child that never answered satisfies too.
