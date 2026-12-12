@@ -50,12 +50,12 @@ def owed_harnesses(row: Row, walks: Sequence[Walk] | None = None) -> list[str]:
     owed = []
     for h in row.harnesses:
         on = [w for w in pool if w.harness == h]
-        if not on or _latest(on).outcome != "pass":
+        if not on or latest_walk(on).outcome != "pass":
             owed.append(h)
     return owed
 
 
-def _latest(walks: list[Walk]) -> Walk:
+def latest_walk(walks: Sequence[Walk]) -> Walk:
     """The latest walk by `at`; a tie goes to the later one in the list (p2-r9)."""
     return max(enumerate(walks), key=lambda iw: (iw[1].at, iw[0]))[1]
 
@@ -72,13 +72,13 @@ def row_walked(row: Row, exclude_walks: Collection[Walk] | None = None) -> bool:
         return (
             row.status == "walked"
             and bool(row.walks)
-            and _latest(list(row.walks)).outcome == "pass"
+            and latest_walk(list(row.walks)).outcome == "pass"
         )
     walks = [w for w in row.walks if w not in exclude_walks]
     if not walks:
         return False
     if not row.harnesses:
-        return _latest(walks).outcome == "pass"
+        return latest_walk(walks).outcome == "pass"
     return not owed_harnesses(row, walks)
 
 

@@ -344,10 +344,11 @@ def test_the_driver_ignores_an_unpushed_ledger_walk(quiet: Product) -> None:
     assert [r.walked for r in _driver_read(quiet).rows] == [False]
 
 
-def _fragment(product: Product, name: str, rows: list[Any], amendments: Any = ()) -> None:
+def _fragment(product: Product, name: str, rows: list[Any], amendments: Any = ()) -> Path:
     """`Product.write_fragment`, in the repo `quiet_feature` writes for."""
     path = product.write_fragment(name, rows, amendments)
     path.write_text(path.read_text().replace(REPO, "t/t"))
+    return path
 
 
 def _foreign_row(product: Product) -> None:
@@ -485,6 +486,68 @@ def test_a_row_the_frozen_root_lacks_is_still_listed(quiet: Product) -> None:
     read = _driver_read(quiet, blockers=True)
     assert {r.id: r.walked for r in read.rows} == {"r-live": True, "r-new": False}
     assert any("r-new" in b for b in read.blockers["tester"])
+
+
+def _own_rows(product: Product, message: str = "chore(fr): late", **update: Any) -> None:
+    """Change the run's own fragment on `fr`, as a commit pushed late does."""
+    path = _own_fragment(product)
+    data = yaml.safe_load(path.read_text())
+    data["rows"][0] |= update
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    product.fr_commit("a", message)
+
+
+@pytest.mark.parametrize("named_by", ["a link", "another root", "a ledger walk"])
+def test_only_a_walk_recorded_elsewhere_raises_an_unwalked_row(
+    quiet: Product, named_by: str
+) -> None:
+    """d-r16: the frozen root reads walked, and the run's own tip says the walk failed."""
+    quiet_feature(quiet)
+    _own_rows(quiet, status="walked", walks=[WALK])
+    quiet.merge("a")
+    fails = {**WALK, "at": "2026-12-12T11:00:00Z", "outcome": "fail"}
+    _own_rows(quiet, status="failing", walks=[WALK, fails])
+    assert [r.walked for r in _driver_read(quiet).rows] == [False]
+    if named_by == "a link":
+        _ledger_walks(quiet, _set("r-live", 0, "walked", issues=["o/r#9"]))
+    elif named_by == "another root":
+        _foreign_row(quiet)
+    else:
+        _ledger_walks(
+            quiet, _set("r-live", 0, "walked", walk={**WALK, "at": "2026-12-12T12:00:00Z"})
+        )
+    read = _driver_read(quiet, blockers=True)
+    walked = {r.id: r.walked for r in read.rows}["r-live"]
+    assert walked is (named_by == "a ledger walk")
+    assert bool(read.blockers["tester"]) is not walked
+
+
+def test_a_retraction_in_another_merged_root_is_heard_after_a_squash_merge(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The fold cannot judge the row, so what a merged feature says of it leaves it unwalked;
+    a feature that has not merged says nothing yet."""
+    quiet_feature(quiet)
+    _own_rows(quiet, status="walked", walks=[WALK])
+    quiet.merge("a")
+    quiet.feature("d")
+    _fragment(quiet, "d", [], [_amend("r-live", 0, "failing")])
+    quiet.fr_commit("d")
+    _unfound(monkeypatch)
+    assert [r.walked for r in _driver_read(quiet).rows] == [True]
+    quiet.merge("d")
+    assert [r.walked for r in _driver_read(quiet).rows] == [False]
+
+
+def test_a_merged_fragment_that_only_mentions_the_row_blocks_nothing(quiet: Product) -> None:
+    """d-r18: main read this run from its own copy alone."""
+    _delivered(quiet)
+    quiet.feature("u")
+    path = _fragment(quiet, "u", [{**_rows()[0], "notes": "unlike r-live, spins"}])
+    path.write_text(path.read_text() + "\nnonsense: true\n")
+    quiet.fr_commit("u")
+    quiet.merge("u")
+    assert [(r.id, r.walked) for r in _driver_read(quiet).rows] == [("r-live", False)]
 
 
 def test_a_link_on_an_unmerged_branch_restates_no_waiting_walk(quiet: Product) -> None:
