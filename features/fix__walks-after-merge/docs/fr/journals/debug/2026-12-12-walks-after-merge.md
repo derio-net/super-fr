@@ -55,3 +55,8 @@ The memo key now holds the fr tip; a full fold of this repo measured 125-141 s, 
 ### d-r5 · finding [open] (reviewer: in scope) · Counting withheld amendments makes ledgers written with the old numbering read contested
 
 fold.py. A withheld walk at base 0 then another change at base 0 (written by the released fr) reads contested.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6 created=2026-12-12T21:47:32+00:00 state=open review_scope=in -->
+### d-r6 · finding [open] (reviewer: in scope) · later is threaded through five functions for one caller; a repeated link repeats its note
+
+ops/holds.py gains a parameter in four functions only so a snapshot can see one ledger journal.
