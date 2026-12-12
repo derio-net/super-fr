@@ -212,9 +212,11 @@ def _owed(
     feature's root, where what the PR carried cannot be told apart (`journals_of_run`)."""
     from fr.journal.model import JournalScope, open_owed_ids, parse_journal
     from fr.ops.holds import run_journals
-    from fr.requirements import run_spec_file
+    from fr.requirements import run_spec, run_spec_file
 
     spec = run_spec_file(repo_root, run)
+    if spec is None and (recorded := run_spec(run)) is not None:
+        raise DodError(f"the run recorded the spec {recorded}, which is neither live nor archived")
     journals: list[tuple[JournalScope, Path, Set[int]]] = []
     if spec is not None:
         journals.append(("spec", spec, steps))

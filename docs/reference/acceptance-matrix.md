@@ -58,8 +58,10 @@ feature that has no pull request. The run that made the spec, and that the move 
 gives the pull request. If there is no such run, or more than one, the amendment does not
 count. If no merged feature holds a spec that the row cites, the amendment does not count. A
 different spec of the row can give the gate. The pull request that owns the row must then
-also have the label. The fold does not read a ledger fragment that has rows, that does not
-parse, or that names a different repo.
+also have the label. A later feature can open a row again after its gate passed. If the spec
+of that feature does not gate the row, no second gate does a check of it. The label from
+before then counts for the new walk. The fold does not read a ledger fragment that has rows,
+that does not parse, or that names a different repo.
 
 A branch can be behind the default ref. Then `fr acceptance check` resolves only the refs
 that the branch's own fragments give. Other refs come from newer history on the default

@@ -1018,3 +1018,46 @@ def test_the_runs_own_outcome_beats_the_older_one_the_move_filed(quiet: Product)
         path.write_text(_entry("spec", kind, "test-plan-step-1", f"2026-12-{day}T00:00:00Z"))
     quiet.fr_commit("a")
     assert _steps(quiet, "tester", at="feat/a") == [(1, "owed")]
+
+
+def test_two_differing_copies_are_named_by_feature_never_by_local_path(quiet: Product) -> None:
+    """The message can reach a public PR body."""
+    from fr.record.pr_body import _manual_operations
+
+    _merged_a(quiet, "gate: devops")
+    own = quiet.feature_root("a")
+    run = _with_op(quiet, own.with_name("moved__a"))
+    shutil.copytree(own.with_name("moved__a") / PLAN, own.with_name("moved__b") / PLAN)
+    (own.with_name("moved__b") / PLAN / "_meta.yaml").write_text("plan: p\nother: 1\n")
+    body = _manual_operations(quiet.root, run)
+    assert "moved__a" in body and "moved__b" in body
+    assert str(quiet.space.root) not in body and str(quiet.space.root.resolve()) not in body
+
+
+def test_the_owed_list_refuses_a_recorded_spec_that_is_nowhere(quiet: Product) -> None:
+    from fr.run.dod import DodError, _owed
+
+    _merged_a(quiet, "gate: devops")
+    own = quiet.feature_root("a")
+    (own / KIND_DIRS["spec"] / f"{SPEC}-design.md").unlink()
+    run = parse_run_state(_cursor(quiet, "a"))
+    with pytest.raises(DodError, match=SPEC):
+        _owed(quiet.root, run, None, set(), set(), {}, False)
+
+
+def test_an_unreadable_second_spec_never_breaks_the_fold_for_an_amender(quiet: Product) -> None:
+    """The row's own spec settles the gate, so d's spec is read only to see whether d may
+    vouch: unreadable, it may not, and the row's own PR is asked."""
+    row = {k: v for k, v in _rows()[0].items() if k != "verify"}
+    quiet.feature("a", rows=[{**row, "origin": [f"spec:{SPEC}#R1", "spec:d#R1"]}])
+    _spec(quiet, "a", f"gate: {ROW}=devops")
+    quiet.fr_commit("a")
+    sha = quiet.merge("a")
+    quiet.feature("d", rows=[], amendments=[_set(ROW, 0, "unwired")])
+    spec = quiet.feature_root("d") / KIND_DIRS["spec"] / "d-design.md"
+    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec.write_text("# D\n\n## Verification\n\nstrategy: none\nstrategy: [\nnonsense\n")
+    quiet.fr_commit("d")
+    quiet.merge("d")
+    _ledger_write(quiet, "d", [_set(ROW, 1, "walked", walk=WALK)])
+    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"

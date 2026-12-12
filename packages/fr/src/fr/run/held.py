@@ -39,13 +39,13 @@ def held_by_run(repo_root: Path, branch: str, rels: Sequence[str], what: str) ->
     own = next((r for r in roots if r.name == paths.feature_id(branch)), None)
     if own is not None and (found := held(own)) is not None:
         return found
-    others = [f for r in roots if (f := held(r)) is not None]
-    if others and any(_content(f) != _content(others[0]) for f in others[1:]):
-        raise AcceptanceError(
+    others = [(r.name, f) for r in roots if (f := held(r)) is not None]
+    if others and any(_content(f) != _content(others[0][1]) for _, f in others[1:]):
+        raise AcceptanceError(  # features, never paths: a PR body can carry this message
             f"{what} is held by more than one feature, with different contents: "
-            + ", ".join(str(f) for f in others)
+            + ", ".join(name for name, _ in others)
         )
-    return others[0] if others else None
+    return others[0][1] if others else None
 
 
 def journals_of_run(

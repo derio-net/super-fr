@@ -430,11 +430,15 @@ class Admission:
     def _gated_by(
         self, fid: str, instance: str, row: Row, owner: str | None, home: str | None
     ) -> bool:
-        """Whether a spec *row* cites and *fid*'s root holds gates the row with *instance*."""
-        return any(
-            held_by == fid and self._gate_under(row, held_by, slug, text) == instance
-            for held_by, slug, text in self._specs(row, owner, home)[0]
-        )
+        """Whether a spec *row* cites and *fid*'s root holds gates the row with *instance*; one
+        whose gate cannot be told does not."""
+        try:
+            return any(
+                held_by == fid and self._gate_under(row, held_by, slug, text) == instance
+                for held_by, slug, text in self._specs(row, owner, home)[0]
+            )
+        except _GateUnknownError:
+            return False
 
     def _specs(
         self, row: Row, owner: str | None, home: str | None
