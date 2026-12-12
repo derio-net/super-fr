@@ -1,2 +1,0 @@
-bump: patch
-summary: under quiet and stealth, repeat walks recorded before a gate's label leave no contested row, a link-only update keeps a waiting walk, the wave driver reads what was recorded after the merge, and a gated row in legacy.yaml can be walked
