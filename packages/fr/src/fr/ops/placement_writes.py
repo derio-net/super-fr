@@ -140,20 +140,55 @@ def commit_evidence(gate: Gate, tree: OpsTree, co: ArtifactCheckout, message: st
         )
 
 
+def repo_records(gate: Gate, root: Path) -> list[str]:
+    """The files under `repo` placement that only fr's records of this run live in (the
+    run's plan and spec journals, its acceptance fragments), as paths of the workspace at
+    *root*; those that exist. Empty once the checkout's artifacts live elsewhere (an op of
+    the run moved the placement): they are never committed on a product branch then. Empty
+    too while a merge or a rebase is in progress there: staging a conflicted journal would
+    mark its conflict resolved."""
+    from fr.artifacts.paths import ARTIFACT_ROOT
+    from fr.git import git_answer
+    from fr.ops.gate import _spec_slug
+
+    if paths.outside_repo(root) is not None:
+        return []
+    if any(
+        git_answer(root, "rev-parse", "--verify", "--quiet", ref).returncode == 0
+        for ref in ("MERGE_HEAD", "REBASE_HEAD", "CHERRY_PICK_HEAD")
+    ):
+        return []
+    t = gate.target
+    journals = [("plans", t.slug), ("specs", _spec_slug(t.run))]
+    rels = [
+        f"{ARTIFACT_ROOT}/{base}/{scope}/{slug}.md"
+        for base in ("journals", "implemented/journals")
+        for scope, slug in journals
+        if slug
+    ]
+    fragments = sorted(paths.below(root, "acceptance-fragment").glob("*.yaml"))
+    rels += [f.relative_to(root).as_posix() for f in fragments]
+    return [rel for rel in rels if (root / rel).is_file()]
+
+
 def keep_partial(gate: Gate, message: str) -> None:
-    """A stage that stopped part-way leaves its own evidence committed under quiet and
-    stealth, as the next run's clean-start check needs; best effort, its workspace lookup
-    included (lens l-errors-r2): a failure is said, and the stop or the result it follows
-    stands."""
+    """Commit the stage's own evidence so far, pushing nothing: before a step that needs a
+    clean tree, and when a stage stops part-way (the next run's clean-start check under
+    quiet and stealth, its rebase under `repo`, gh#1978, gh#1990). Best effort, its
+    workspace lookup included (lens l-errors-r2): a failure is said, and the stop or the
+    result it follows stands."""
     from fr.ops.gate import StageFailed
     from fr.ops.placement import artifact_checkout
 
     try:
         co = artifact_checkout(gate)
-        tree = gate.host.workspace(gate.branch) if co is not None else None
-        if co is None or tree is None:
+        tree = gate.host.workspace(gate.branch)
+        if tree is None:
             return
-        commit_evidence(gate, tree, co, message)
+        if co is not None:
+            commit_evidence(gate, tree, co, message)
+        elif rels := repo_records(gate, Path(tree.path)):
+            tree.commit_paths(rels, message)
     except Exception as exc:  # noqa: BLE001 — the stop it follows is the failure reported
         why = exc.why if isinstance(exc, StageFailed) else exc
         gate.say(f"the stage's evidence so far was not committed: {why}")

@@ -19,7 +19,7 @@ from fr._hosts import detect_backend
 from fr.artifacts.paths import KIND_DIRS, below
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.isolation import preserve as _preserve
-from fr.isolation.acts_for import artifact_checkout_path, mount_source
+from fr.isolation.acts_for import artifact_checkout_path, mount_args, mount_source
 from fr.isolation.branchrefs import (
     RemoteView,
     _forge_runner,
@@ -258,8 +258,8 @@ class LocalWorktreeDevcontainerTarget:
     ) -> None:
         """The one `devcontainer up` — shared by `up`, `rebuild` and exec's
         resume, so the mount and config rules cannot drift between them. A
-        workspace acting for a feature also mounts its artifact checkout, read-write,
-        at its host path (R13a)."""
+        workspace acting for a feature also mounts its placement worktrees, read-write,
+        at their host paths (R13a, gh#2001)."""
         _refuse_vk_profile(self._config_path(worktree, profile))
         self._ensure_mounted_env_file(self._config_path(worktree, profile))
         # Resolve the shared common dir, not <repo_root>/.git: correct even if
@@ -268,9 +268,8 @@ class LocalWorktreeDevcontainerTarget:
         argv = [
             *self._devcontainer_argv(worktree, profile, "up"),
             f"--mount=type=bind,source={git_dir},target={git_dir}",
+            *mount_args(self.repo_root, artifact_checkout),
         ]
-        if artifact_checkout is not None:
-            argv.append(f"--mount=type=bind,source={artifact_checkout},target={artifact_checkout}")
         if remove_existing:
             argv.append("--remove-existing-container")
         if no_cache:

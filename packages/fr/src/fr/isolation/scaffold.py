@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -455,6 +456,19 @@ def env_file_path(repo_root: Path, profile: str) -> Path:
     return secrets_env_file(repo_cache_name(repo_root), profile)
 
 
+def _with_git_credentials(post_create: str, backend: HostBackend, host: str | None) -> str:
+    """*post_create* with git told to ask `gh` for its credentials first (gh#1991): an op
+    that pushes runs git inside the ops container, and plain git over HTTPS reads no
+    `GH_TOKEN`. `gh` reads the token at each push and stores none. `--force` with the
+    hostname because postCreate may run with no token set yet. Never fatal, and never last:
+    the fr install's status stays the command's. GitHub only: for another host fr sets no
+    helper, so an op that pushes there needs its own (`docs/ops.md`)."""
+    if backend != "github":
+        return post_create
+    name = shlex.quote(host or "github.com")
+    return f"gh auth setup-git --hostname {name} --force || true; {post_create}"
+
+
 OPS_TRUST_MOUNT_TARGET = "/run/fr-ops-trust"
 
 
@@ -486,14 +500,15 @@ def _trust_source() -> str:
     return "${localEnv:HOME}/.local/state/fr/ops-trust"
 
 
-def _add_ops(config: dict[str, Any], profile: str) -> None:
-    """The ops profile's container config (R6, R19): `FR_PROFILE`, and the operator's
-    ops-trust store mounted READ-ONLY with `FR_OPS_TRUST_DIR` pointing at it, so a probe
-    there sees the grants and can never write one. The host dir is created so the
-    bind mount has a source."""
+def _add_ops(config: dict[str, Any], profile: str, backend: HostBackend, host: str | None) -> None:
+    """The ops profile's container config (R6, R19): git's credentials for an op that
+    pushes, `FR_PROFILE`, and the operator's ops-trust store mounted READ-ONLY with
+    `FR_OPS_TRUST_DIR` pointing at it, so a probe there sees the grants and can never write
+    one. The host dir is created so the bind mount has a source."""
     from fr.ops.trust import trust_dir
 
     trust_dir().mkdir(parents=True, exist_ok=True)
+    config["postCreateCommand"] = _with_git_credentials(config["postCreateCommand"], backend, host)
     env = dict(config.get("containerEnv") or {})
     env["FR_PROFILE"] = profile
     env["FR_OPS_TRUST_DIR"] = OPS_TRUST_MOUNT_TARGET
@@ -610,7 +625,8 @@ def scaffold_profile(
         # rather than empty for every other profile.
         config["containerEnv"] = {"UV_PROJECT_ENVIRONMENT": UV_CONTAINER_PROJECT_ENV}
     if ops is True:
-        _add_ops(config, profile)
+        forge = services.get("forge") or {}
+        _add_ops(config, profile, feature_backend, host or forge.get("host"))
     profile_dir.mkdir(parents=True, exist_ok=True)
     config_path.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n")
 

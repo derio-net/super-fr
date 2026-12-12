@@ -1,0 +1,138 @@
+"""The gate never leaves its own records uncommitted in front of its own next step
+(gh#1990, gh#1978), and a stopped stage 3 can run again."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.ops.gate import STAGE_BY_NUMBER, StageFailed, _act, _rebase_unless_pushed, apply_phase
+from fr.triage.gitseam import GitError
+
+from tests.unit.settings_repo import git, make_repo
+from tests.unit.test_ops_gate import HEAD, _gate, _record_stages
+from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
+
+JOURNAL = f"{ARTIFACT_ROOT}/journals/plans/p.md"
+
+
+def _commits(tree: Any) -> list[Any]:
+    return [arg for kind, arg in tree.calls if kind == "commit"]
+
+
+def test_records_are_committed_before_each_op_is_applied(
+    ops_root: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """gh#1990: what an earlier op or the grant recorded is committed when the next runs,
+    even when the container could not commit it itself."""
+    gate, host, tree, *_ = _gate(ops_root, up=True)
+    (ops_root / JOURNAL).parent.mkdir(parents=True, exist_ok=True)
+    (ops_root / JOURNAL).write_text("# p\n")
+    seen: list[int] = []
+    real = host.fr
+
+    def fr(args: Any, *, terminal: bool = False) -> Any:
+        if "apply" in args:
+            seen.append(len(_commits(tree)))
+        return real(args, terminal=terminal)
+
+    monkeypatch.setattr(host, "fr", fr)
+    apply_phase(gate, "pre-merge")
+    assert seen == list(range(1, len(seen) + 1)) and seen
+
+
+def test_a_stage_that_stops_under_repo_commits_its_records(ops_root: Path) -> None:  # noqa: F811
+    """gh#1978: stage 3 trusts, its `ready:` probe fails, and the records stay committed."""
+    _record_stages(ops_root, 1, 2)
+    gate, host, tree, *_ = _gate(ops_root, up=True, live_closed=True)
+    (ops_root / JOURNAL).parent.mkdir(parents=True, exist_ok=True)
+    (ops_root / JOURNAL).write_text("# p\n")
+
+    def stop(_gate: Any) -> None:
+        raise StageFailed("a post-merge op's `ready:` does not pass yet")
+
+    import dataclasses
+
+    with pytest.raises(StageFailed, match="does not pass yet"):
+        _act(gate, dataclasses.replace(STAGE_BY_NUMBER[3], act=stop))
+    assert any("before it stopped" in m for m in _commits(tree))
+    assert not [c for c in tree.calls if c[0] == "push"]  # kept locally, never pushed
+
+
+def test_a_stop_whose_commit_fails_still_reports_the_stop(
+    ops_root: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import dataclasses
+
+    gate, _, tree, _, _, said = _gate(ops_root, up=True)
+    (ops_root / JOURNAL).parent.mkdir(parents=True, exist_ok=True)
+    (ops_root / JOURNAL).write_text("# p\n")
+
+    def broken(paths: Any, message: str) -> None:
+        raise GitError("index.lock")
+
+    def stop(_gate: Any) -> None:
+        raise StageFailed("the stop")
+
+    monkeypatch.setattr(tree, "commit_paths", broken)
+    with pytest.raises(StageFailed, match="the stop"):
+        _act(gate, dataclasses.replace(STAGE_BY_NUMBER[4], act=stop))
+    assert any("index.lock" in line for line in said)
+
+
+def test_a_commit_made_after_a_recorded_push_does_not_block_stage_3(
+    ops_root: Path,  # noqa: F811
+) -> None:
+    """The pushed commit is still in the branch: nothing is rewritten, so nothing refuses."""
+    gate, _, tree, *_ = _gate(ops_root, up=True)
+    gate.state.set_pushed("b" * 40)
+    tree.head_sha = "c" * 40  # a record committed on top of the push
+    tree.contains = {"b" * 40, HEAD}
+    assert _rebase_unless_pushed(gate, tree, HEAD, HEAD) is False
+    tree.contains = {HEAD}  # the branch no longer holds what was pushed
+    with pytest.raises(StageFailed, match="never rewrites a pushed branch"):
+        _rebase_unless_pushed(gate, tree, HEAD, HEAD)
+
+
+@pytest.mark.parametrize("squash", [True, False])
+def test_stage_3s_rebase_runs_again_after_the_default_branch_moved(
+    tmp_path: Path, squash: bool
+) -> None:
+    """A stage 3 that stopped after its rebase runs it again from the same cut. By then the
+    branch sits on the default branch, whose own commits must not be replayed: one that a
+    later commit changed conflicts."""
+    from fr.triage.gitseam import Worktree
+
+    repo = make_repo(tmp_path)
+
+    def commit(text: str, subject: str, name: str = "f") -> str:
+        (repo / name).write_text(text)
+        git(repo, "add", "-A")
+        git(repo, "commit", "-qm", subject)
+        return git(repo, "rev-parse", "HEAD").strip()
+
+    commit("1\n", "base")
+    git(repo, "checkout", "-q", "-b", "feat")
+    cut = commit("2\n", "feature")
+    git(repo, "checkout", "-q", "-b", "ops")
+    commit("e\n", "evidence", "ev")
+    git(repo, "checkout", "-q", "main")
+    if squash:
+        git(repo, "merge", "-q", "--squash", "feat")
+        git(repo, "commit", "-qm", "squash")
+    else:
+        git(repo, "merge", "-q", "--no-ff", "-m", "merge", "feat")
+    commit("3\n", "later")
+    git(repo, "checkout", "-q", "ops")
+    tree = Worktree(repo)
+    tree.rebase_onto("main", cut)
+    commit("e\nt\n", "trust", "ev")
+    git(repo, "checkout", "-q", "main")
+    commit("4\n", "later still")
+    git(repo, "checkout", "-q", "ops")
+    tree.rebase_onto("main", cut)
+    assert git(repo, "log", "--format=%s", "main..ops").split("\n")[:-1] == ["trust", "evidence"]

@@ -889,17 +889,18 @@ def _check_config_refs(root: Path) -> None:
         refuse_foreign_config(root, ref, branch=CONFIG_BRANCH, depth=0, product_refs=others)
 
 
-def _forget_own_stale_entry(root: Path, path: Path) -> None:
+def _forget_own_stale_entry(root: Path, path: Path) -> bool:
     """Clear the registration of the fr worktree at *path* when its directory is gone
     (else `worktree add` refuses a "missing but already registered worktree"), and no
     other. Never a global `git worktree prune` (review pr1431-n1): in a devcontainer the
     host's other worktrees are not mounted, so prune would deregister every one of them.
-    A locked entry is left alone, as prune leaves it."""
+    A locked entry is left alone, as prune leaves it. Whether one was cleared."""
     import shutil
 
     common = paths._common_dir(Path(root))
     if common is None:
-        return
+        return False
+    cleared = False
     want = (path / ".git").resolve()
     for entry in sorted((common / "worktrees").glob("*")):
         try:
@@ -909,6 +910,39 @@ def _forget_own_stale_entry(root: Path, path: Path) -> None:
         if recorded.resolve() != want or recorded.exists() or (entry / "locked").exists():
             continue
         shutil.rmtree(entry, ignore_errors=True)
+        cleared = cleared or not entry.exists()
+    return cleared
+
+
+def _forget_unreachable_holder(root: Path, path: Path, branch: str) -> None:
+    """Clear the registration that holds *branch* at a path this host does not have, when it
+    is fr's own quiet worktree as a container's `$HOME` names it (gh#1992): git lets one
+    worktree hold a branch, so the host could never make its own. The commits are in the
+    branch, which both share. Said, with the path.
+
+    Never inside a container: there a missing path may be the host's live worktree (review
+    pr1431-n1). Never a path fr would not have chosen (`.../.cache/fr/worktrees/<repo>/
+    <branch>`, this repo's name), which may sit on a disk that is not mounted, nor a locked
+    entry."""
+    from fr.isolation import where
+
+    if where.container_evidence():
+        return
+    own = path.parts[-5:]  # .cache/fr/worktrees/<repo>/<branch>
+    held: Path | None = None
+    for line in _git(root, "worktree", "list", "--porcelain").stdout.splitlines():
+        if line.startswith("worktree "):
+            held = Path(line.removeprefix("worktree "))
+        elif line == f"branch refs/heads/{branch}" and held is not None:
+            if held.parts[-5:] != own or held.exists():
+                return
+            if _forget_own_stale_entry(root, held):
+                print(
+                    f"fr: forgot the `{branch}` worktree registered at {held}, which is not on "
+                    f"this host (a container made it at its own home directory); using {path}",
+                    file=sys.stderr,
+                )
+            return
 
 
 def ensure_worktree(root: Path) -> Path:
@@ -919,8 +953,11 @@ def ensure_worktree(root: Path) -> Path:
 
 def config_worktree_path(root: Path) -> Path:
     """`~/.cache/fr/worktrees/<repo>/fr-config`, beside the `fr` worktree
-    (`fr.config.space.quiet_checkout` answers the same path)."""
-    return worktree_path(root).parent / CONFIG_BRANCH
+    (`fr.config.space.quiet_checkout` answers the same path); in a container that acts for
+    a feature, beside the `fr` worktree it recorded (gh#2001)."""
+    from fr.placement.recorded import recorded_config
+
+    return recorded_config(root) or worktree_path(root).parent / CONFIG_BRANCH
 
 
 def ensure_config_worktree(root: Path) -> Path | None:
@@ -932,6 +969,11 @@ def ensure_config_worktree(root: Path) -> Path | None:
     if _ref_sha(common, paths.SWITCH_REF) is None and _ref_sha(common, CONFIG_REF) is None:
         return None
     _check_config_refs(root)
+    from fr.placement.recorded import missing_config, recorded_config
+
+    mounted = recorded_config(root)
+    if mounted is not None and not (mounted / ".git").exists():
+        raise missing_config(mounted)
     path = _ensure_linked(root, config_worktree_path(root), CONFIG_BRANCH, paths.SWITCH_REF)
     _fast_forward_linked(root, path, CONFIG_BRANCH, paths.SWITCH_REF)
     return path
@@ -982,6 +1024,7 @@ def _ensure_linked(root: Path, path: Path, branch: str, tracking: str) -> Path:
         )
     path.parent.mkdir(parents=True, exist_ok=True)
     _forget_own_stale_entry(root, path)
+    _forget_unreachable_holder(root, path, branch)
     local = _git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}^{{commit}}")
     if local.returncode == 0:
         _refuse_unrelated_local(root, branch, tracking)

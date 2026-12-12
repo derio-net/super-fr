@@ -13,10 +13,10 @@ import shutil
 from pathlib import Path
 
 import pytest
-from fr.placement.quiet import ensure_worktree, worktree_path
+from fr.placement.quiet import ensure_config_worktree, ensure_worktree, worktree_path
 
 from tests.unit.settings_repo import git, make_repo
-from tests.unit.test_placement_quiet import QUIET, push_fr_branch
+from tests.unit.test_placement_quiet import QUIET, push_fr_branch, push_quiet_switch
 
 
 @pytest.fixture(autouse=True)
@@ -81,3 +81,72 @@ def test_a_locked_stale_fr_entry_is_left_alone(tmp_path: Path) -> None:
     with pytest.raises(Exception, match="cannot create"):
         ensure_worktree(repo)
     assert str(path.resolve()) in _registered(repo)
+
+
+# --------------------------- gh#1992: registered from a container, at ITS $HOME
+
+
+@pytest.fixture
+def container_made(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, dict[str, Path]]:
+    """A repo whose `fr` and `fr-config` worktrees were created in a container: registered
+    in the shared git dir at paths this host does not have."""
+    repo = make_repo(tmp_path)
+    push_quiet_switch(repo, QUIET)
+    host = str(tmp_path / "home")
+    inside = tmp_path / "container/home"
+    inside.mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(inside))
+    made = {"fr": ensure_worktree(repo)}
+    config = ensure_config_worktree(repo)
+    assert config is not None
+    made["fr-config"] = config
+    (tmp_path / "container").rename(tmp_path / "gone")
+    monkeypatch.setenv("HOME", host)
+    monkeypatch.setattr("fr.isolation.where.container_evidence", lambda: False)
+    return repo, made
+
+
+def test_the_host_replaces_worktrees_a_container_registered(
+    tmp_path: Path,
+    container_made: tuple[Path, dict[str, Path]],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    repo, made = container_made
+    path = ensure_worktree(repo)
+    config = ensure_config_worktree(repo)
+    assert (path / ".git").is_file() and config is not None and (config / ".git").is_file()
+    assert not {str(p) for p in made.values()} & _registered(repo)
+    err = capsys.readouterr().err
+    assert str(made["fr"]) in err and str(made["fr-config"]) in err  # said, never silent
+
+
+def test_a_container_never_forgets_the_hosts_worktree(
+    container_made: tuple[Path, dict[str, Path]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """There, a path that is missing may be the host's live worktree (pr1431-n1)."""
+    repo, made = container_made
+    monkeypatch.setattr("fr.isolation.where.container_evidence", lambda: True)
+    with pytest.raises(Exception, match="already .*worktree"):
+        ensure_worktree(repo)
+    assert str(made["fr"].resolve()) in _registered(repo)
+
+
+def test_a_locked_container_registration_is_left_alone(
+    container_made: tuple[Path, dict[str, Path]],
+) -> None:
+    repo, made = container_made
+    git(repo, "worktree", "lock", str(made["fr"]))
+    with pytest.raises(Exception, match="already .*worktree"):
+        ensure_worktree(repo)
+
+
+def test_a_worktree_someone_made_elsewhere_is_left_alone(tmp_path: Path) -> None:
+    """Not at a path fr gives its own worktree (an unmounted disk, say): the refusal stands."""
+    repo = make_repo(tmp_path)
+    push_fr_branch(repo, QUIET)
+    other = tmp_path / "disk/mine"
+    git(repo, "worktree", "add", "-q", "-b", "fr", str(other), "origin/fr")
+    (tmp_path / "disk").rename(tmp_path / "unmounted")
+    with pytest.raises(Exception, match="already .*worktree"):
+        ensure_worktree(repo)
+    assert str(other.resolve()) in _registered(repo)

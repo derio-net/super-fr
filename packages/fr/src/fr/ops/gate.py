@@ -1052,6 +1052,9 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
             if not gate.prompt.confirm(confirmation_text(lo)):
                 raise StageFailed(f"op {op.id} declined; nothing applied")
             flags += ["--yes-mutating"] if op.mutating else []
+        # an op may refuse a dirty workspace (a placement move does, gh#1990), and the
+        # gate's own records must not be what makes it dirty
+        placement_writes.keep_partial(gate, f"chore(ops): {t.slug} records before op {op.id}")
         argv = gate.exec_args("ops", "apply", op.id, "--plan", gate.plan_arg(tree), *flags)
         code, out = gate.host.fr(argv, terminal=op.interactive)
         if out.strip():
@@ -1480,27 +1483,30 @@ def stage_2(gate: Gate) -> None:
 
 def _rebase_unless_pushed(gate: Gate, tree: OpsTree, upstream: str, merged: str) -> bool:
     """R9: the stage-3 rebase is the one rewrite of the ops branch, made before its first
-    push. A recorded push that is the tree's head and already holds the verified merged PR
-    head *merged* (the window between stage 3's push and its mark; the default branch may
-    have moved since) needs none: False. No push: rebase, True. Any other recorded push is
-    refused, never rewritten."""
+    push. A recorded push the tree still holds, with the verified merged PR head *merged*
+    (the window between stage 3's push and its mark; the default branch may have moved
+    since, and a record been committed on top), needs none: False. No push: rebase, True.
+    Any other recorded push is refused, never rewritten."""
     t = gate.target
     pushed = gate.state.pushed()
     if pushed is None:
+        # git rebases no dirty tree: a record an earlier run or a hand left (gh#1978)
+        placement_writes.keep_partial(gate, f"chore(ops): {t.slug} records before the rebase")
         try:
             tree.rebase_onto(f"origin/{gate.default}", upstream)
         except Exception as exc:  # noqa: BLE001 — git's own words
             raise StageFailed(f"cannot rebase {t.ops_branch} onto {gate.default}: {exc}") from exc
         return True
     try:
-        settled = pushed == tree.head() and tree.is_ancestor(merged)
+        kept = pushed == tree.head() or tree.is_ancestor(pushed)
+        settled = kept and tree.is_ancestor(merged)
     except Exception as exc:  # noqa: BLE001 — git's own words
         raise StageFailed(
             f"cannot read whether {t.ops_branch} holds the merged PR head {merged}: {exc}", code=2
         ) from exc
     if not settled:
         raise StageFailed(
-            f"{t.ops_branch} was pushed at {pushed}, which is not its head holding the merged "
+            f"{t.ops_branch} was pushed at {pushed}, which it no longer holds beside the merged "
             f"PR head {merged}, and stage 3 never rewrites a pushed branch; nothing rebased. "
             f"Inspect the pushed branch, and if it holds nothing to keep, remove the workspace "
             f"(`fr isolation down --repo {t.primary} --branch {t.ops_branch}`) and re-run "
@@ -2537,11 +2543,10 @@ def _act(gate: Gate, s: Stage) -> None:
         try:
             s.act(gate)
         except BaseException:
-            if co is not None:  # what the stage wrote before it stopped stays committed
-                placement_writes.keep_partial(
-                    gate,
-                    f"chore(ops): {gate.target.slug} DevOps stage {s.number} — before it stopped",
-                )
+            # what the stage wrote before it stopped stays committed
+            placement_writes.keep_partial(
+                gate, f"chore(ops): {gate.target.slug} DevOps stage {s.number} — before it stopped"
+            )
             raise
     except (TestPlanHeadingError, AcceptanceError) as exc:
         raise StageFailed(str(exc), code=2) from exc
