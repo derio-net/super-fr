@@ -15,3 +15,8 @@ A debt-status amendment after a waiting walk counts at once, so either base is s
 ### label-dependent-history · root-cause · Symptoms 1 and 2: what a ledger amendment means depended on a forge label
 
 The fold gave a withheld ledger amendment no revision, so every later base was right on only one side of the label; and the link-only form restates the status the row reads now, which is the status from before the waiting walk.
+
+<!-- fr:journal kind=root-cause scope=debug id=driver-copy-has-no-ledger created=2026-12-12T21:17:55+00:00 -->
+### driver-copy-has-no-ledger · root-cause · Symptom 3: the driver judges a copy of features/<id>/ alone
+
+fr.triage.ledger snapshots the run's feature root into a tree laid out as placement repo. Neither ledger fragments nor the ledger's spec journal (Test Plan outcomes) enter it. The batch route also memoises by the product tip, which a walk on the placement branch never moves.
