@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from collections import Counter
 
 import click
+import pytest
 import typer
 import typer.main
 from fr.cli import app
@@ -109,6 +111,9 @@ def test_a_span_also_in_the_usage_line_does_not_mask_an_eaten_one() -> None:
     assert any("[bold]" in p for p in problems)
 
 
-def test_every_fr_help_shows_its_bracketed_text() -> None:
+def test_every_fr_help_shows_its_bracketed_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)  # not this repo, whose `fr` worktree fr would make
     problems = missing_spans(app)
     assert problems == [], "bracketed help text eaten by Rich markup:\n" + "\n".join(problems)

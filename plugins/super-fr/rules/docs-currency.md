@@ -8,7 +8,8 @@ the paths it describes (`covers:`) and when it was last checked (`reviewed:
 edit it so it describes the change, or, when it is still true, update its
 `reviewed` stamp. A repo with no `.fr/docs.yaml` owes nothing. A YAML file where
 only action pins moved (`uses: <action>@<full SHA>`, the same action before and
-after) is no change here, so a routine pin bump owes no stamp.
+after) is no change here, so a routine pin bump owes no stamp; a new SHA for a
+called workflow (`<repo>/.github/workflows/<file>`) is one.
 
 ## How to know
 

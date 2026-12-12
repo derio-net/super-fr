@@ -67,7 +67,9 @@ def _seed_repo(tmp_path: Path) -> Path:
     return plan_copy
 
 
-def test_apply_cmd_produces_correct_dep_refs_for_multi_phase_plan(fake_gh_factory, tmp_path):
+def test_apply_cmd_produces_correct_dep_refs_for_multi_phase_plan(
+    fake_gh_factory, tmp_path, monkeypatch
+):
     """
     GIVEN a multi-phase plan with phase 2 depending on phase 1,
           neither dispatched
@@ -79,6 +81,7 @@ def test_apply_cmd_produces_correct_dep_refs_for_multi_phase_plan(fake_gh_factor
     from fr.cli import app
 
     plan_copy = _seed_repo(tmp_path)
+    monkeypatch.chdir(tmp_path)  # not this repo, whose `fr` worktree fr would make
 
     runner = CliRunner()
     result = runner.invoke(app, ["apply", str(plan_copy), "--yes"])

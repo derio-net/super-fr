@@ -129,13 +129,16 @@ def test_a_pin_of_our_own_ci_sits_only_where_dependabot_updates_it() -> None:
     """gh#1974: a copy anywhere else (a constant, a golden, a template) keeps the old pin
     when Dependabot bumps the workflows, and fails the bump until someone edits it by hand.
     Read the pin from a workflow instead, or put the file in a directory of
-    `.github/dependabot.yml`."""
+    `.github/dependabot.yml`. A pin chosen by hand for Gitea may equal ours: it is no copy."""
+    from fr.acceptance.scaffold import ACTION_PINS
+
+    by_hand = {sha for (_, ci), (sha, _) in ACTION_PINS.items() if ci == "gitea-actions"}
     pins = {
         n.value.rpartition("@")[2]
         for path in _workflow_files(WORKFLOWS_DIR)
         for n in uses_nodes(path)
         if _SHA_PIN.match(n.value)
-    }
+    } - by_hand
     assert pins
     grep = [a for sha in sorted(pins) for a in ("-e", sha)]
     out = subprocess.run(

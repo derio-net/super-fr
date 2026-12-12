@@ -483,8 +483,13 @@ def _never_make_this_checkouts_fr_worktree(monkeypatch: pytest.MonkeyPatch) -> N
     worktree hold a branch, so under quiet the second test to try failed and the first did
     not: which one was up to the scheduler, and on the operator's machine the real worktree
     was in the way. The test that tries fails here, every time: run it in a tmp directory,
-    or read this repo's own artifacts through `own_artifact_root`."""
+    or read this repo's own artifacts through `own_artifact_root`.
+
+    A pull request's CI checks out a detached HEAD, where a command reads a copy of
+    `origin/fr` instead (`_layout_space`), so such a test passed there and failed on `main`
+    (gh#1993). Asking for the space with `create` fails too, whatever HEAD is."""
     from fr.artifacts import paths
+    from fr.commands import common
     from fr.placement import quiet
 
     own = paths._common_dir(REPO_ROOT)
@@ -498,7 +503,19 @@ def _never_make_this_checkouts_fr_worktree(monkeypatch: pytest.MonkeyPatch) -> N
             )
         return real(root, path, branch, tracking)
 
+    layout = common._layout_space
+
+    def guarded_layout(root: Path, create: bool) -> paths.ArtifactSpace:
+        ours = own is not None and paths._common_dir(Path(root)) == own
+        if create and ours and paths.outside_repo(Path(root)) == paths.QUIET:
+            raise AssertionError(
+                "this test runs an fr command in the checkout under test, which makes its `fr` "
+                "worktree: run it in a tmp directory (`monkeypatch.chdir(tmp_path)`)"
+            )
+        return layout(root, create)
+
     monkeypatch.setattr(quiet, "_ensure_linked", guarded)
+    monkeypatch.setattr(common, "_layout_space", guarded_layout)
 
 
 @pytest.fixture(autouse=True)

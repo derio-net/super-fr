@@ -26,19 +26,28 @@ class DocsEnvError(Exception):
 
 
 def load_config(root: Path) -> DocsConfig | None:
-    """The strict config, or None when the repo has no `.fr/docs.yaml` (R1)."""
+    """The strict config, or None when the repo has no `.fr/docs.yaml` (R1). Under quiet and
+    stealth a checkout without the configuration worktree (CI) reads the fetched branch: that
+    worktree's absence is not "no config" (gh#1974)."""
     from fr.settings import SettingsError
 
     try:
-        path = config_space(root).file(CONFIG_PATH)
+        space = config_space(root)
+        path = space.file(CONFIG_PATH)
+        if space.checkout.is_dir():
+            text = path.read_text(encoding="utf-8") if path.is_file() else None
+        else:
+            text = space.at_default(CONFIG_PATH)
     except SettingsError as e:  # review p1-r4: the placement is unreadable, said as ours
         raise DocsEnvError(f"cannot tell where {CONFIG_PATH} lives: {e}") from e
-    if not path.is_file():
+    except (OSError, UnicodeDecodeError) as e:
+        raise DocsEnvError(f"{CONFIG_PATH} is unusable: {e}") from e
+    if text is None:
         return None
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        data = yaml.safe_load(text) or {}
         return DocsConfig.model_validate(data)
-    except (yaml.YAMLError, ValidationError, OSError, UnicodeDecodeError) as e:
+    except (yaml.YAMLError, ValidationError) as e:
         first = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
         raise DocsEnvError(f"{CONFIG_PATH} is unusable: {first}") from e
 
@@ -140,5 +149,5 @@ def _only_pins_moved(root: Path, merge_base: str, path: str) -> bool:
         return pins_only(
             _git(root, "show", f"{merge_base}:{path}"), _git(root, "show", f"HEAD:{path}")
         )
-    except UnicodeDecodeError:  # not text: not a pin bump
+    except DocsEnvError, UnicodeDecodeError:  # no text to compare (a submodule): a change
         return False

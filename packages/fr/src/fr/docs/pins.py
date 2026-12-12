@@ -2,8 +2,9 @@
 
 A page says what a workflow does, not which release of an action does it, so moving a pin
 makes no page stale. Only that: the same action, pinned by a full commit SHA before and
-after, with at most a version in the trailing comment. A tag that becomes a SHA (or a SHA
-that becomes a tag) changes how the workflow is pinned, which a page can describe.
+after, whose comment differs at most in a version. Two neighbours do count as changes. A tag
+that becomes a SHA (or back) changes how the workflow is pinned. And a called workflow
+(`uses: <repo>/.github/workflows/<file>@<SHA>`) is what the caller does, not a tool it uses.
 """
 
 from __future__ import annotations
@@ -11,8 +12,11 @@ from __future__ import annotations
 import re
 
 _PIN = re.compile(
-    r"(?P<head>\s*(?:- +)?uses: +[\w.-]+/[\w./-]+@)[0-9a-f]{40}(?:[ \t]+#[ \t]*v?\d+(?:\.\d+)*)?\s*"
+    r"""(?P<head>\s*(?:-[ ]+)?uses:[ ]+(?P<quote>["']?)(?P<target>[\w.-]+/[\w./-]+)@)"""
+    r"""[0-9a-f]{40}(?P=quote)(?:[ \t]+\#(?P<note>.*))?\s*"""
 )
+_VERSION = re.compile(r"(?<!\w)v?\d+(?:\.\d+)*(?:-[\w.]+)?(?!\w)")
+_CALLED_WORKFLOW = "/.github/workflows/"
 
 
 def pins_only(before: str, after: str) -> bool:
@@ -26,4 +30,12 @@ def pins_only(before: str, after: str) -> bool:
 
 def _same_action(before: str, after: str) -> bool:
     a, b = _PIN.fullmatch(before), _PIN.fullmatch(after)
-    return a is not None and b is not None and a["head"] == b["head"]
+    if a is None or b is None or _CALLED_WORKFLOW in a["target"]:
+        return False
+    return a["head"] == b["head"] and _unversioned(a["note"]) == _unversioned(b["note"])
+
+
+def _unversioned(note: str | None) -> str:
+    """A pin's comment with each version masked; empty for none and for a bare version."""
+    masked = _VERSION.sub("<version>", note or "").strip()
+    return "" if masked == "<version>" else masked

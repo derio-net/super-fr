@@ -36,6 +36,44 @@ def test_one_bumped_pin_is_only_pins() -> None:
     assert pins_only(WORKFLOW, WORKFLOW.replace(f"setup-uv@{OLD} # v10.3.0", f"setup-uv@{NEW}"))
 
 
+def _uses(value: str) -> str:
+    return f"      - uses: {value}\n"
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        (f'"a/b@{OLD}"', f'"a/b@{NEW}"'),
+        (f"'a/b@{OLD}' # v4", f"'a/b@{NEW}' # v5"),
+        (f"a/b@{OLD} # pin @v4", f"a/b@{NEW} # pin @v5"),
+        (f"a/b@{OLD} # tag=v4.1.0", f"a/b@{NEW} # tag=v4.2.0"),
+        (f"a/b@{OLD} # v4.1.0-rc.1", f"a/b@{NEW} # v4.1.0"),
+        (f"a/b@{OLD} # ratchet:a/b@v4", f"a/b@{NEW} # ratchet:a/b@v5"),
+        (f"a/b@{OLD} # v4.1.0 # zizmor: ignore", f"a/b@{NEW} # v4.2.0 # zizmor: ignore"),
+        (f"a/b@{OLD} # release/v1", f"a/b@{NEW} # release/v2"),
+        (f"a/b@{OLD}", f"a/b@{NEW} # v5"),
+    ],
+)
+def test_the_spellings_pin_tools_write_are_pins(before: str, after: str) -> None:
+    assert pins_only(_uses(before), _uses(after))
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        # a called workflow is what the caller does, not a tool it uses
+        (f"o/r/.github/workflows/d.yml@{OLD} # v1", f"o/r/.github/workflows/d.yml@{NEW} # v2"),
+        (f'"a/b@{OLD}"', f"'a/b@{NEW}'"),
+        (f'"a/b@{OLD}"', f'"a/b@{NEW}'),
+        (f"a/b@{OLD} # v4 # zizmor: ignore", f"a/b@{NEW} # v5"),
+        (f"a/b@{OLD} # v4", f"a/b@{NEW} # v5 keeps its token"),
+        (f"a/b@{OLD}#v4", f"a/b@{NEW}#v5"),  # no space: part of the value, not a comment
+    ],
+)
+def test_the_spellings_that_are_not_only_a_pin(before: str, after: str) -> None:
+    assert not pins_only(_uses(before), _uses(after))
+
+
 @pytest.mark.parametrize(
     "after",
     [
@@ -115,3 +153,17 @@ def test_a_covered_yaml_file_that_is_not_text_is_a_change(pinned: Path) -> None:
     commit(pinned)
     code, out = _check()
     assert code == 1 and ".github/workflows/ci.yml" in out, out
+
+
+def test_a_moved_submodule_named_like_yaml_is_a_change(pinned: Path) -> None:
+    """git has no text to show for it: the page is stale, the check is not broken."""
+    first = git(pinned, "rev-parse", "HEAD").strip()
+    git(pinned, "checkout", "-q", "main")
+    git(pinned, "update-index", "--add", "--cacheinfo", f"160000,{first},.github/sub.yml")
+    git(pinned, "commit", "-qm", "submodule")
+    git(pinned, "push", "-q", "origin", "main")
+    git(pinned, "checkout", "-q", "-B", "feature")
+    git(pinned, "update-index", "--cacheinfo", f"160000,{'c' * 40},.github/sub.yml")
+    git(pinned, "commit", "-qm", "moved")
+    code, out = _check()
+    assert code == 1 and ".github/sub.yml" in out, out
