@@ -9,3 +9,8 @@ Checked on ba91a34ec (9.2.1).
 - #1965: the idle guard's child fr, started with no FR_* variable at all, reads version 9.2.1 and transition.refusing() True.
 - #1966: true. The validator test asserts exit 0 and the absence of a branch and a worktree; a child fr that crashes gives the same three answers.
 - #1974: true. PR #1754 is red on docs-check and two test shards; no hand edit has been pushed to it.
+
+<!-- fr:journal kind=ruled-out scope=debug id=ro-1993-subprocess created=2026-12-12T21:13:35+00:00 -->
+### ro-1993-subprocess · ruled-out · #1993: a test that starts fr as a subprocess in this checkout still makes the fr worktree
+
+Refuted. c108738ae moved the 13 in-process tests out of the checkout and tests/conftest.py refuses any other that tries. That guard does not reach a subprocess, so the two tests that start the real fr in the checkout were run in a fresh clone with no fr worktree: 'fr skills' and 'fr --help' leave 'git worktree list' at one entry and no local fr branch. Nothing is left of #1993.
