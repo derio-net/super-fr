@@ -150,3 +150,8 @@ The row's own PR. A feature that only amended the row counts when its own spec g
 ### d-no-forgery-defence · decision · The ledger rule stops mistakes, not forgery
 
 The fr branch has no review, so whoever can push it can rewrite it or add the label by hand. Documented as a limit; who may push fr is tracked in derio-net/super-fr#2006.
+
+<!-- fr:journal kind=discovery scope=debug id=disc-hardening-reviews created=2026-12-12T20:25:43+00:00 -->
+### disc-hardening-reviews · discovery · Independent and automated reviews of the gate rule
+
+Four rounds by one independent reviewer, plus the automated commit reviews. Every in-scope finding is fixed with a test that failed first. Filed instead: #2005 (a second walk before the label reads contested), #2006 (who can push fr), #2007 (run lookup and re-homed ops).
