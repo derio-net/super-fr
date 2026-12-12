@@ -245,3 +245,8 @@ Walks are kept per row, and only a passing one that is the latest raises the row
 ### d-r20-resolved · finding [fixed] · resolves d-r20: A row the frozen root does not gate drops out of the gate
 
 What gates an own row stays what the run's pushed copy says. tests/unit/test_walks_after_merge.py::test_a_row_the_frozen_root_does_not_gate_stays_gated
+
+<!-- fr:journal kind=finding scope=debug id=d-r21-resolved created=2026-12-12T22:56:29+00:00 state=refuted resolves=d-r21 -->
+### d-r21-resolved · finding [refuted] · resolves d-r21: A frozen walked row deleted at the run's tip is listed and passes once a ledger names it
+
+Not a defect: the row was merged walked, by a walk its PR reviewed, and a merged root's later edits count nowhere, so listing it as walked is the fold's own answer.
