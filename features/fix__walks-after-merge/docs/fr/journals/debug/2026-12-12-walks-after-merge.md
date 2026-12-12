@@ -185,3 +185,8 @@ A link restates any waiting status. tests/unit/test_walks_after_merge.py::test_a
 ### d-r11-resolved · finding [refuted] · resolves d-r11: Two valid journals sharing an outcome id read unreadable once appended
 
 fr closeout outcome numbers past both journals, so it needs a writer that could not see the frozen one; the driver then holds the gate and names the duplicate id. The reviewer accepted this.
+
+<!-- fr:journal kind=finding scope=debug id=d-r12-resolved created=2026-12-12T22:51:36+00:00 state=fixed resolves=d-r12 -->
+### d-r12-resolved · finding [fixed] · resolves d-r12: The writer accepts walked when the latest walk failed, and the fold then withholds it
+
+The writer refuses walked over a later failing walk. tests/unit/test_walks_after_merge.py::test_walked_is_refused_over_a_later_failing_walk
