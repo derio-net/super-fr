@@ -170,3 +170,8 @@ The fold only adds to the run's own rows (operator decision dec-driver-additive)
 ### d-r8-resolved · finding [fixed] · resolves d-r8: The fallback to the frozen rows drops what it knows was recorded
 
 A row the fold does not know is unwalked when a ledger or another merged feature amends it. tests/unit/test_walks_after_merge.py::test_a_ledger_the_fold_cannot_judge_leaves_the_row_unwalked
+
+<!-- fr:journal kind=finding scope=debug id=d-r9-resolved created=2026-12-12T22:51:03+00:00 state=fixed resolves=d-r9 -->
+### d-r9-resolved · finding [fixed] · resolves d-r9: A memo does not see another PR's label change
+
+Passing a gate clears both memos. tests/unit/test_walks_after_merge.py::test_passing_a_gate_forgets_what_was_read_under_the_old_label
