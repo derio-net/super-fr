@@ -14,7 +14,7 @@ covers:
   - scripts/build-site.py
   - scripts/site/**
   - .github/workflows/pages.yml
-reviewed: 2026-12-12 this repo's `.fr/docs.yaml` now lives on `fr-config`, so the page no longer covers it; page still true; 2026-11-29 batch gitea-ci, in CI the base falls back to the default branch the CI names before the well-known names; 2026-11-27 ci-hygiene added UV_PYTHON to pages.yml; page still true; 2026-11-25 `.fr/docs.yaml` is read from the configuration space (S1 R1, R2); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-15 owed-archive-side-effects phase 1, the default-branch helper moved to fr.git and docs.load wraps it; page unchanged. 2026-11-13 writing-standards-docs phase 1, explainers-currency now names each page group's writing standard; this page still defers authoring detail to that rule
+reviewed: 2026-12-12 a bump of action pins alone makes no page stale, and a checkout without the `fr-config` worktree reads the config from the fetched branch (quiet-tests-ci); 2026-12-12 this repo's `.fr/docs.yaml` now lives on `fr-config`, so the page no longer covers it; page still true; 2026-11-29 batch gitea-ci, in CI the base falls back to the default branch the CI names before the well-known names; 2026-11-27 ci-hygiene added UV_PYTHON to pages.yml; page still true; 2026-11-25 `.fr/docs.yaml` is read from the configuration space (S1 R1, R2); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-15 owed-archive-side-effects phase 1, the default-branch helper moved to fr.git and docs.load wraps it; page unchanged. 2026-11-13 writing-standards-docs phase 1, explainers-currency now names each page group's writing standard; this page still defers authoring detail to that rule
 ---
 
 # Docs currency: keep pages true to the code
@@ -28,7 +28,8 @@ pull request changes one of those paths and does not change the page, the check 
 both. You then either update the page, or, when it is still true, update its `reviewed` stamp
 to say you looked. Either way the page appears in the diff, so a reviewer sees it.
 
-A repo with no `.fr/docs.yaml` owes nothing, and `fr docs check` says so and exits 0.
+A repo with no `.fr/docs.yaml` owes nothing, and `fr docs check` says so and exits 0. In a
+shallow clone it cannot tell whether the file is missing, so it exits 2.
 
 ## Adopt it in your repo
 
@@ -44,7 +45,7 @@ A repo with no `.fr/docs.yaml` owes nothing, and `fr docs check` says so and exi
 
 `.fr/docs.yaml` sits in the repo's configuration space. That is the repo itself, or the
 `fr-config` branch under the quiet placement, or the tracking repo's `<branch>-config`
-branch under stealth. It takes two keys, both lists of path globs relative to the repo root:
+branch under stealth. CI has only the fetched branch, and the check reads the file from there. It takes two keys, both lists of path globs relative to the repo root:
 
 ```yaml
 pages:
@@ -105,6 +106,12 @@ Exit 0 is clean, 1 is findings, 2 is a usage or environment error. It never writ
 | `bad-page` | the front matter is missing or unusable |
 | `uncovered` | a `must_cover` file that no page covers |
 
+A YAML file where only action pins moved does not make a page stale. A pin is a line
+`uses: <action>@<full commit SHA>`, and its comment can change only in a version. The action must
+be the same before and after, and nothing else in the file can change. So a Dependabot pull
+request that bumps pins needs no stamp. Two changes still count: from a tag to a SHA, or back, and
+a new SHA for a workflow that this one calls (`uses: <repo>/<path>.yml@<SHA>`).
+
 The diff is from the merge base to HEAD. With no `--base`, the base is the remote's default
 branch. fr reads it locally, without a network call. It reads `origin/HEAD`. In CI, if there
 is none, it reads the default branch that the CI names for this checkout, when that branch
@@ -149,7 +156,10 @@ is the one way to defeat this gate, and no tool can stop it.
               run: fr docs check
 
   Fetch the checkout's full history (`fetch-depth: 0`). A shallow clone cannot compute the merge
-  base, and the check then says so; it does not pass. Add the job to any aggregate check that your
+  base, and the check then says so; it does not pass. In a quiet repo the checkout must also hold
+  `origin/fr-config`. `actions/checkout` brings it with `fetch-depth: 0`. A clone of one branch
+  does not have it, and the check then finds no config and passes. There, run
+  `git fetch origin fr-config:refs/remotes/origin/fr-config` first. Add the job to any aggregate check that your
   repo needs.
 
 `fr docs` never writes and runs even when the repo's artifacts are stale, so it works as the very

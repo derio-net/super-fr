@@ -16,6 +16,7 @@ from fr import git as fr_git
 from fr.config.space import config_space, rel
 from fr.docs.globs import match
 from fr.docs.model import DocsConfig, Page, PageError, parse_page
+from fr.docs.pins import pins_only
 
 CONFIG_PATH = rel("docs")
 
@@ -25,21 +26,44 @@ class DocsEnvError(Exception):
 
 
 def load_config(root: Path) -> DocsConfig | None:
-    """The strict config, or None when the repo has no `.fr/docs.yaml` (R1)."""
+    """The strict config, or None when the repo has no `.fr/docs.yaml` (R1). Under quiet and
+    stealth a checkout without the configuration worktree (CI) reads the fetched branch: that
+    worktree's absence is not "no config" (gh#1974)."""
     from fr.settings import SettingsError
 
     try:
-        path = config_space(root).file(CONFIG_PATH)
+        space = config_space(root)
+        path = space.file(CONFIG_PATH)
+        if space.checkout.is_dir():
+            text = path.read_text(encoding="utf-8") if path.is_file() else None
+        else:
+            text = space.at_default(CONFIG_PATH)
     except SettingsError as e:  # review p1-r4: the placement is unreadable, said as ours
         raise DocsEnvError(f"cannot tell where {CONFIG_PATH} lives: {e}") from e
-    if not path.is_file():
+    except (OSError, UnicodeDecodeError) as e:
+        raise DocsEnvError(f"{CONFIG_PATH} is unusable: {e}") from e
+    if text is None:
         return None
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        data = yaml.safe_load(text) or {}
         return DocsConfig.model_validate(data)
-    except (yaml.YAMLError, ValidationError, OSError, UnicodeDecodeError) as e:
+    except (yaml.YAMLError, ValidationError) as e:
         first = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
         raise DocsEnvError(f"{CONFIG_PATH} is unusable: {first}") from e
+
+
+def require_whole_clone(root: Path) -> None:
+    """Refuse to read "no `.fr/docs.yaml`" from a shallow clone: it may hold one branch only,
+    and a quiet repo without `origin/fr-config` looks like a `repo` one with no pages. With
+    that branch the placement says quiet, and the file's absence is the answer."""
+    if config_space(root).placement != "repo":
+        return
+    if _git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
+        raise DocsEnvError(
+            f"no {CONFIG_PATH} in this shallow clone, which may lack the branch that holds it; "
+            "fetch the full history (`fetch-depth: 0` in CI) and, in a quiet repo, that branch "
+            "(`git fetch origin fr-config:refs/remotes/origin/fr-config`)"
+        )
 
 
 def _git(root: Path, *args: str) -> str:
@@ -110,7 +134,8 @@ def merge_base_of(root: Path, base: str) -> str:
 
 
 def changed_paths(root: Path, base: str) -> list[str] | None:
-    """Paths changed from the merge base of `base` and HEAD to HEAD, both sides of a rename.
+    """Paths changed from the merge base of `base` and HEAD to HEAD, both sides of a rename,
+    less the YAML files where only action pins moved (`fr.docs.pins`): no page describes those.
 
     None when HEAD *is* the merge base (HEAD is on the base branch): there is
     nothing to compare, so only the structural checks run (R6).
@@ -125,6 +150,18 @@ def changed_paths(root: Path, base: str) -> list[str] | None:
     while i < len(raw) and raw[i]:
         status = raw[i]
         width = 2 if status[0] in "RC" else 1
-        out.update(p for p in raw[i + 1 : i + 1 + width] if p)
+        if not (status == "M" and _only_pins_moved(root, merge_base, raw[i + 1])):
+            out.update(p for p in raw[i + 1 : i + 1 + width] if p)
         i += 1 + width
     return sorted(out)
+
+
+def _only_pins_moved(root: Path, merge_base: str, path: str) -> bool:
+    if not path.endswith((".yml", ".yaml")):
+        return False
+    try:
+        return pins_only(
+            _git(root, "show", f"{merge_base}:{path}"), _git(root, "show", f"HEAD:{path}")
+        )
+    except DocsEnvError, UnicodeDecodeError:  # no text to compare (a submodule): a change
+        return False

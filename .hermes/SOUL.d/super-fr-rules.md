@@ -8,7 +8,10 @@ In a repo with `.fr/docs.yaml`, each page listed there names in its front matter
 the paths it describes (`covers:`) and when it was last checked (`reviewed:
 <date> <note>`). **A PR that changes a covered path changes the page too:**
 edit it so it describes the change, or, when it is still true, update its
-`reviewed` stamp. A repo with no `.fr/docs.yaml` owes nothing.
+`reviewed` stamp. A repo with no `.fr/docs.yaml` owes nothing. A YAML file where
+only action pins moved (`uses: <action>@<full SHA>`, the same action before and
+after) is no change here, so a routine pin bump owes no stamp; a new SHA for a
+called workflow (`<repo>/<path>.yml`) is one.
 
 ## How to know
 

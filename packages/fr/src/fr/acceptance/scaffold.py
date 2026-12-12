@@ -10,6 +10,7 @@ backend, or when the caller asks (`--with-ci`) — see `fr.acceptance.ci`.
 
 from __future__ import annotations
 
+import importlib.resources
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -566,34 +567,22 @@ DEBT_STEP = {
 
 # Every action a scaffolded workflow runs is pinned by commit SHA with a `# vX.Y.Z` comment
 # (spec 2026-11-18-consumer-delivery R8): a tag is a movable pointer, and the workflow
-# runs with the consumer's tokens. GitHub entries equal the pins of super-fr's own CI
-# (`tests/unit/test_acceptance_scaffold_pins.py` reads `.github/workflows/`); the Gitea
-# entries stay on the majors Gitea's act_runner has been run with (checkout v4, setup-uv v5).
+# runs with the consumer's tokens. GitHub entries equal the pins of super-fr's own CI and
+# live in a file Dependabot updates with it (gh#1974); the Gitea entries stay on the majors
+# Gitea's act_runner has been run with (checkout v4, setup-uv v5), moved by hand.
+_OWN_PIN = re.compile(r"^ +- uses: (\S+)@([0-9a-f]{40}) # (v\d+\.\d+\.\d+)$", re.MULTILINE)
+
+
+def _github_pins() -> dict[tuple[str, str], tuple[str, str]]:
+    pins = importlib.resources.files("fr.acceptance") / "action-pins" / "github-actions.yml"
+    return {
+        (action, "github-actions"): (sha, version)
+        for action, sha, version in _OWN_PIN.findall(pins.read_text(encoding="utf-8"))
+    }
+
+
 ACTION_PINS: dict[tuple[str, str], tuple[str, str]] = {
-    ("actions/checkout", "github-actions"): (
-        "3d3c42e5aac5ba805825da76410c181273ba90b1",
-        "v7.0.1",
-    ),
-    ("astral-sh/setup-uv", "github-actions"): (
-        "1c37ad07a6a961277cf70c0d37d6f313000f5884",
-        "v10.3.0",
-    ),
-    ("actions/upload-artifact", "github-actions"): (
-        "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
-        "v7.0.2",
-    ),
-    ("actions/configure-pages", "github-actions"): (
-        "45bfe0192ca1faeb007ade9deae92b16b8254a0d",
-        "v6.0.0",
-    ),
-    ("actions/upload-pages-artifact", "github-actions"): (
-        "fc324d3547104276b827a68afc52ff2a11cc49c9",
-        "v5.0.0",
-    ),
-    ("actions/deploy-pages", "github-actions"): (
-        "368f82528645a54fb793d4d04e342629a3f51346",
-        "v5.0.1",
-    ),
+    **_github_pins(),
     ("actions/checkout", "gitea-actions"): (
         "11d5960a326750d5838078e36cf38b85af677262",
         "v4.4.0",
