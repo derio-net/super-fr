@@ -14,7 +14,7 @@ covers:
   - scripts/build-site.py
   - scripts/site/**
   - .github/workflows/pages.yml
-reviewed: 2026-12-12 this repo's `.fr/docs.yaml` now lives on `fr-config`, so the page no longer covers it; page still true; 2026-11-29 batch gitea-ci, in CI the base falls back to the default branch the CI names before the well-known names; 2026-11-27 ci-hygiene added UV_PYTHON to pages.yml; page still true; 2026-11-25 `.fr/docs.yaml` is read from the configuration space (S1 R1, R2); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-15 owed-archive-side-effects phase 1, the default-branch helper moved to fr.git and docs.load wraps it; page unchanged. 2026-11-13 writing-standards-docs phase 1, explainers-currency now names each page group's writing standard; this page still defers authoring detail to that rule
+reviewed: 2026-12-12 a bump of action pins alone makes no page stale (quiet-tests-ci); 2026-12-12 this repo's `.fr/docs.yaml` now lives on `fr-config`, so the page no longer covers it; page still true; 2026-11-29 batch gitea-ci, in CI the base falls back to the default branch the CI names before the well-known names; 2026-11-27 ci-hygiene added UV_PYTHON to pages.yml; page still true; 2026-11-25 `.fr/docs.yaml` is read from the configuration space (S1 R1, R2); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-15 owed-archive-side-effects phase 1, the default-branch helper moved to fr.git and docs.load wraps it; page unchanged. 2026-11-13 writing-standards-docs phase 1, explainers-currency now names each page group's writing standard; this page still defers authoring detail to that rule
 ---
 
 # Docs currency: keep pages true to the code
@@ -104,6 +104,11 @@ Exit 0 is clean, 1 is findings, 2 is a usage or environment error. It never writ
 | `dead-glob` | a `covers` glob matches no tracked file |
 | `bad-page` | the front matter is missing or unusable |
 | `uncovered` | a `must_cover` file that no page covers |
+
+A YAML file where only action pins moved does not make a page stale. A pin is a line
+`uses: <action>@<full commit SHA>`, with or without a version comment. The action must be the
+same before and after, and nothing else in the file can change. So a Dependabot pull request that
+bumps pins needs no stamp. A change from a tag to a SHA, or back, still counts.
 
 The diff is from the merge base to HEAD. With no `--base`, the base is the remote's default
 branch. fr reads it locally, without a network call. It reads `origin/HEAD`. In CI, if there

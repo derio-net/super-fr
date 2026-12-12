@@ -26,7 +26,7 @@ from fr.acceptance.scaffold import (
 from fr.cli import app
 from typer.testing import CliRunner
 
-from tests.unit.acceptance_helpers import make_repo, row
+from tests.unit.acceptance_helpers import make_repo, row, without_own_pins
 from tests.unit.settings_repo import git, land_on_main
 
 GOLDEN = Path(__file__).resolve().parents[1] / "fixtures" / "acceptance_scaffold"
@@ -38,7 +38,7 @@ runner = CliRunner()
 @pytest.mark.parametrize("ci_type", CI_TYPES)
 def test_published_render_matches_the_golden(ci_type: str) -> None:
     got = render_workflow(ci_type, debt=True, pages=True, comment=True, fr_pin=GOLDEN_PIN)
-    assert got == (GOLDEN / f"{ci_type}.published.golden").read_text()
+    assert without_own_pins(got) == (GOLDEN / f"{ci_type}.published.golden").read_text()
 
 
 @pytest.mark.parametrize("ci_type", CI_TYPES)

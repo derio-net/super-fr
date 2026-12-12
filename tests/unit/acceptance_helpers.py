@@ -18,6 +18,18 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 FRAGMENTS_REL = "docs/acceptance/features"
 
 
+def without_own_pins(rendered: str) -> str:
+    """*rendered* with each GitHub action pin as `@<own pin>`, the goldens' spelling. Those
+    pins move with super-fr's own CI (`test_acceptance_scaffold_pins.py` holds the two equal),
+    and Dependabot updates no golden (gh#1974). Gitea's pins are chosen by hand and stay."""
+    from fr.acceptance.scaffold import ACTION_PINS
+
+    for (action, ci_type), (sha, version) in ACTION_PINS.items():
+        if ci_type == "github-actions":
+            rendered = rendered.replace(f"{action}@{sha} # {version}", f"{action}@<own pin>")
+    return rendered
+
+
 class _NoAliases(yaml.SafeDumper):
     """A shared list (one `origin` tuple reused across rows) is written out each time."""
 

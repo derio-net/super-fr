@@ -165,7 +165,9 @@ def test_a_real_placement_refusal_is_recognised(repo: Path, tmp_path: Path) -> N
 def test_under_quiet_the_validator_creates_no_fr_branch_or_worktree(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The real fr, asked with --no-create: no local `fr` branch, no `fr` worktree."""
+    """The real fr, asked with --no-create: no local `fr` branch, no `fr` worktree. The
+    validator exits 0 after an fr that crashed too, so fr is asked through a recorder and the
+    test reads fr's own answer: it ran, exited 0 and said quiet (gh#1966)."""
     import sys
 
     from tests.unit.settings_repo import git, make_repo
@@ -179,8 +181,13 @@ def test_under_quiet_the_validator_creates_no_fr_branch_or_worktree(
     git(root, "checkout", "-q", "-b", "feat/q")
     fr_bin = Path(sys.executable).parent / "fr"
     assert fr_bin.is_file()
+    answer, code = tmp_path / "answer", tmp_path / "code"
+    _fake_fr(
+        tmp_path / "bin",
+        f'"{fr_bin}" "$@" >"{answer}"\nrc=$?\necho "$rc" >>"{code}"\ncat "{answer}"\nexit "$rc"\n',
+    )
     env = {
-        "PATH": f"{fr_bin.parent}:/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin",
+        "PATH": f"{tmp_path / 'bin'}:/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin",
         "HOME": str(home),
         "FR_SKIP_IDENTITY": "1",
         "FR_SKIP_MIGRATION": "1",
@@ -192,6 +199,11 @@ def test_under_quiet_the_validator_creates_no_fr_branch_or_worktree(
         ["bash", str(SCRIPT)], cwd=root, env=env, capture_output=True, text=True, check=False
     )
     assert res.returncode == 0, (res.stdout, res.stderr)
+    assert code.read_text().split() == ["0"]  # fr was asked once, and did not fail
+    said = answer.read_text().splitlines()
+    assert "FR_PLACEMENT=quiet" in said, said
+    plans = next(ln for ln in said if ln.startswith("FR_PLANS_DIR="))
+    assert "/features/feat__q/" in plans, plans  # quiet's directory, not the repo literal
     branches = git(root, "branch", "--list", "fr").strip()
     assert branches == ""
     assert not (home / ".cache" / "fr" / "worktrees").exists()

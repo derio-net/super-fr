@@ -16,6 +16,7 @@ from fr import git as fr_git
 from fr.config.space import config_space, rel
 from fr.docs.globs import match
 from fr.docs.model import DocsConfig, Page, PageError, parse_page
+from fr.docs.pins import pins_only
 
 CONFIG_PATH = rel("docs")
 
@@ -110,7 +111,8 @@ def merge_base_of(root: Path, base: str) -> str:
 
 
 def changed_paths(root: Path, base: str) -> list[str] | None:
-    """Paths changed from the merge base of `base` and HEAD to HEAD, both sides of a rename.
+    """Paths changed from the merge base of `base` and HEAD to HEAD, both sides of a rename,
+    less the YAML files where only action pins moved (`fr.docs.pins`): no page describes those.
 
     None when HEAD *is* the merge base (HEAD is on the base branch): there is
     nothing to compare, so only the structural checks run (R6).
@@ -125,6 +127,18 @@ def changed_paths(root: Path, base: str) -> list[str] | None:
     while i < len(raw) and raw[i]:
         status = raw[i]
         width = 2 if status[0] in "RC" else 1
-        out.update(p for p in raw[i + 1 : i + 1 + width] if p)
+        if not (status == "M" and _only_pins_moved(root, merge_base, raw[i + 1])):
+            out.update(p for p in raw[i + 1 : i + 1 + width] if p)
         i += 1 + width
     return sorted(out)
+
+
+def _only_pins_moved(root: Path, merge_base: str, path: str) -> bool:
+    if not path.endswith((".yml", ".yaml")):
+        return False
+    try:
+        return pins_only(
+            _git(root, "show", f"{merge_base}:{path}"), _git(root, "show", f"HEAD:{path}")
+        )
+    except UnicodeDecodeError:  # not text: not a pin bump
+        return False
