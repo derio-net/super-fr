@@ -857,14 +857,19 @@ def working_entry_ids(co: ArtifactCheckout, scope: str, slug: str) -> set[str]:
 
 
 def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:
-    """Row id -> the walks every feature's acceptance fragments carry at *pin*: a row citing
-    the spec may live in another feature's fragment."""
+    """Row id -> the walks every feature's acceptance fragments carry at *pin*, in its own
+    root and in its ledger root: a row citing the spec may live in another feature's
+    fragment, and a walk recorded after a merge lives in a ledger (spec 2026-12-03 R6), where
+    `gate_items` counts it."""
     from fr.acceptance.fragment import FRAGMENTS_DIR
     from fr.acceptance.model import AcceptanceError
     from fr.acceptance.walks import fragment_walks
+    from fr.artifacts.paths import LEDGER_DIR
 
     texts: list[tuple[str, str]] = []
-    for feature in co.list_files(pin, co.features_rel):
+    ledgers = (Path(co.features_rel).parent / LEDGER_DIR).as_posix()
+    roots = [f for d in (co.features_rel, ledgers) for f in co.list_files(pin, d)]
+    for feature in roots:
         for path in co.list_files(pin, f"{feature}/{FRAGMENTS_DIR.as_posix()}"):
             if path.endswith(".yaml") and (text := co.show(pin, path)):
                 texts.append((path, text))

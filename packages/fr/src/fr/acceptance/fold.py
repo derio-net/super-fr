@@ -682,7 +682,8 @@ def _outside_fold(
     from fr.artifacts.paths import FEATURES_DIR, LEDGER_DIR, feature_root, read_space
 
     space = space if space is not None else read_space(root)
-    view, frozen, notices = _merged_outside(root, space)
+    commits: dict[str, str | None] = {}
+    view, frozen, notices = _merged_outside(root, space, commits)
 
     def own() -> dict[str, str]:
         if own_texts is not None:
@@ -729,16 +730,17 @@ def _outside_fold(
         return replace(_empty(), notices=notices)
     admit = Admission(
         root, view, UNSET if forge is None else forge,  # type: ignore[arg-type]
-        placement=space.placement,
+        placement=space.placement, frozen=commits,
     )  # fmt: skip
     result = _fold_from(merged, intro, working, admit=admit if ledgers or ledger else None)
     return replace(result, notices=(*notices, *result.notices))
 
 
 def _merged_outside(
-    root: Path, space: ArtifactSpace
+    root: Path, space: ArtifactSpace, commits: dict[str, str | None] | None = None
 ) -> tuple[MergedView, dict[str, dict[str, str]], tuple[str, ...]]:
-    """(the merged view, feature id -> its frozen fragment texts, the notices)."""
+    """(the merged view, feature id -> its frozen fragment texts, the notices). *commits*
+    takes each feature's frozen commit, so a later read of its root need not find it again."""
     from fr.artifacts.view import ViewUnreachable
     from fr.placement.merged import files_at, frozen_commit, merged_features
 
@@ -748,6 +750,8 @@ def _merged_outside(
     frozen: dict[str, dict[str, str]] = {}
     for feature in view.features:
         commit, why = frozen_commit(feature, placement, root)
+        if commits is not None:
+            commits[feature.feature] = commit
         if why:
             notices.append(why)
         try:
@@ -924,7 +928,9 @@ def _fold_from(
             )  # fmt: skip
             if why is not None:
                 notices.append(why.reason)
-                if why.needs is not None and amendment.op != "retire":
+                if why.needs is None or amendment.op == "retire":
+                    awaiting.pop(rid, None)  # it says the walk before it no longer stands
+                else:
                     was = awaiting.get(rid) or Awaiting(state[rid], frozenset())
                     awaiting[rid] = Awaiting(
                         apply_amendment(was.row, amendment), was.needs | {why.needs}
