@@ -1,0 +1,10 @@
+fr_schema: 1
+branch: fix/quiet-tests-ci
+base: ba91a34ecf1b98e2bc36a87761ee037f5aafcecb
+formerly:
+  features:
+  - fix__quiet-tests-ci
+  runs:
+    quiet-tests-ci: 2026-12-12-fix-quiet-tests-ci
+  debug:
+    quiet-tests-ci: 2026-12-12-quiet-tests-ci
