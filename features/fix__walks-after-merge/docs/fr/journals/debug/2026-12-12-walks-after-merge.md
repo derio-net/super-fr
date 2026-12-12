@@ -45,3 +45,8 @@ triage/ledger.py uses read_space(checkout.path). A worktree one push behind hide
 ### d-r3 · finding [open] (reviewer: in scope) · The driver sees no ledger walk when the run's gated rows live in another feature root
 
 The case of the only real ledger walks (feat/quiet-cutover): the pre-check compares with the run's own fragments, which are empty there, so the fold is skipped.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-12T21:47:05+00:00 state=open review_scope=in -->
+### d-r4 · finding [open] (reviewer: in scope) · Every push to fr can cost the driver a full fold
+
+The memo key now holds the fr tip; a full fold of this repo measured 125-141 s, and a clone with no fr worktree also leaves a 57 MB temp copy per tip.
