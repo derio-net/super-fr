@@ -120,3 +120,8 @@ GET branches/main answers protected: true when only rulesets apply; protection.e
 ### f-trust-quiet-plan · finding [fixed] · fr ops trust could not trust a quiet plan
 
 The grant was looked up in the gate workspace, which holds no plan under quiet. It is now read and written for the plan in its feature root. Tests beside the fix in d8c094068.
+
+<!-- fr:journal kind=finding scope=debug id=f-required-review created=2026-12-12T20:24:35+00:00 state=fixed -->
+### f-required-review · finding [fixed] · A branch that only rulesets protect read as requiring a review
+
+The config app's setup check now needs a complete read of the rules, and counts code-owner and last-push approval (63def0e42, 742e98464, 620beb1de).
