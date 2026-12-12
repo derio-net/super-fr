@@ -116,7 +116,8 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   amendment never changes such a row's `verify`. Until then the fold keeps the row and
   prints why; the withheld amendment still takes its revision, so no `base` depends on a
   label, and an issue it links shows at once. A link-only `set-status --issue` states no
-  status, so it keeps a walk that waits for its label; an explicit `--status` takes it back.
+  status, so it keeps a walk that waits for its label; an explicit `--status` takes it back. An
+  amendment to `walked` that leaves such a row with no passing walk never counts.
   Which gate holds a row is what its spec's `## Verification` declared, read as
   it was at the merge, else its strategy's own gate, judged before the amendment; a spec
   never frees a row its strategy gates, and a gate that cannot be told (a cited spec no merged

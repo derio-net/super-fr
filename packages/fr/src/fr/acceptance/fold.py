@@ -657,12 +657,20 @@ def fold_outside_with(
     return _outside_fold(root, own, ledger=ledger)
 
 
-def fold_of_space(root: Path, space: ArtifactSpace, *, forge: object = None) -> Effective:
+def fold_of_space(
+    root: Path,
+    space: ArtifactSpace,
+    *,
+    forge: object = None,
+    only: frozenset[str] | None = None,
+) -> Effective:
     """The quiet/stealth fold of the MERGED features below *space* (a placement root with
     no feature of its own), judged against *root*'s default ref: what `fr placement move`
     verifies a destination with before its switch makes it the placement (R27), and what the
-    wave driver reads a run's rows from. *forge*: as `effective`."""
-    return _outside_fold(root, space=space, forge=forge)
+    wave driver reads a run's rows from. *forge*: as `effective`. *only*: the feature ids
+    whose fragments are folded, for a caller that wants the rows no other feature names;
+    which features merged, and which gate holds a row, is still judged among them all."""
+    return _outside_fold(root, space=space, forge=forge, only=only)
 
 
 def _outside_fold(
@@ -672,6 +680,7 @@ def _outside_fold(
     space: ArtifactSpace | None = None,
     ledger: dict[str, dict[str, str]] | None = None,
     forge: object = None,
+    only: frozenset[str] | None = None,
 ) -> Effective:
     """The fold under quiet and stealth (R17's clause): every MERGED feature's fragments,
     their amendments in the order `fr.placement.merged` gives the features (the
@@ -697,7 +706,8 @@ def _outside_fold(
 
     space = space if space is not None else read_space(root)
     commits: dict[str, str | None] = {}
-    view, frozen, notices = _merged_outside(root, space, commits)
+    view, frozen, notices = _merged_outside(root, space, commits, only)
+    read = view if only is None else _narrowed(view, only)
 
     def own() -> dict[str, str]:
         if own_texts is not None:
@@ -724,7 +734,7 @@ def _outside_fold(
         placement=space.placement, frozen=commits,
     )  # fmt: skip
     ledgers, ledger_intro, ledger_notices = read_ledgers(
-        root, space, view, repo=next(iter(frozen_repos)) if len(frozen_repos) == 1 else None,
+        root, space, read, repo=next(iter(frozen_repos)) if len(frozen_repos) == 1 else None,
         slugs=slugs, holds_spec=admit.holds_spec,
     )  # fmt: skip
     notices = (*notices, *ledger_notices)
@@ -773,11 +783,19 @@ def _awaiting(admit: Admission, refold: Callable[[], Effective]) -> dict[str, tu
     return out
 
 
+def _narrowed(view: MergedView, only: frozenset[str]) -> MergedView:
+    return replace(view, features=tuple(f for f in view.features if f.feature in only))
+
+
 def _merged_outside(
-    root: Path, space: ArtifactSpace, commits: dict[str, str | None] | None = None
+    root: Path,
+    space: ArtifactSpace,
+    commits: dict[str, str | None] | None = None,
+    only: frozenset[str] | None = None,
 ) -> tuple[MergedView, dict[str, dict[str, str]], tuple[str, ...]]:
     """(the merged view, feature id -> its frozen fragment texts, the notices). *commits*
-    takes each feature's frozen commit, so a later read of its root need not find it again."""
+    takes each feature's frozen commit, so a later read of its root need not find it again;
+    *only* limits whose texts are read, never the view."""
     from fr.artifacts.view import ViewUnreachable
     from fr.placement.merged import files_at, frozen_commit, merged_features
 
@@ -785,7 +803,7 @@ def _merged_outside(
     view = merged_features(space, root)
     notices = list(view.notices)
     frozen: dict[str, dict[str, str]] = {}
-    for feature in view.features:
+    for feature in (view if only is None else _narrowed(view, only)).features:
         commit, why = frozen_commit(feature, placement, root)
         if commits is not None:
             commits[feature.feature] = commit

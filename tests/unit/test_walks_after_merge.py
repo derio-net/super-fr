@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 import yaml
 from fr.artifacts.paths import KIND_DIRS
+from fr.placement.merged import MergedPr
 from fr.triage import ledger
 from fr.triage.gitseam import Checkout
 
@@ -28,6 +29,7 @@ from tests.unit.test_ledger_gate_claims import (
 from tests.unit.test_placement_merged import (
     REPO,
     ROW,
+    FakeForge,
     Product,
     _amend,
     _fold,
@@ -186,6 +188,49 @@ def test_a_closeouts_tracker_link_keeps_a_waiting_walk(
     assert (row.status, row.issues) == ("walked", ("o/r#9",))
 
 
+def _d_gates_the_row_too(product: Product) -> None:
+    """Feature d, merged after a: it amended a's row in its own fragments, and its own spec,
+    which the row cites, gates it."""
+    product.feature("d")
+    _spec(product, "d", f"gate: {ROW}=devops")
+    spec = product.feature_root("d") / KIND_DIRS["spec"] / "a-design.md"
+    spec.rename(spec.with_name("d-design.md"))
+    product.write_fragment("d", [], [_amend(ROW, 0, "walk-owed")])
+    product.fr_commit("d")
+    product.merge("d")
+
+
+def _cited_by_both() -> list[dict[str, Any]]:
+    (row, *rest) = _rows()
+    return [{**row, "origin": ["spec:a#R1", "spec:d#R1"]}, *rest]
+
+
+def test_a_link_through_another_features_ledger_walks_nothing(quiet: Product) -> None:
+    """d-r1: d's passed label vouches for d's check, not for the walk a's ledger holds."""
+    quiet.feature("a")
+    _spec(quiet, "a", f"gate: {ROW}=devops")
+    quiet.write_fragment("a", _cited_by_both())
+    quiet.fr_commit("a")
+    sha_a = quiet.merge("a")
+    _d_gates_the_row_too(quiet)
+    _record_walk(quiet, "one")
+    _set_status(quiet, "--issue", "o/r#9", feature="d")
+
+    def forge(label_a: str, label_d: str) -> FakeForge:
+        def merged(branch: str, sha: str, label: str, n: int) -> MergedPr:
+            return MergedPr(n, None, sha, (label,))
+
+        sha_d = git(quiet.root, "rev-parse", "origin/main").strip()
+        return FakeForge({
+            "feat/a": [merged("feat/a", sha_a, label_a, 1)],
+            "feat/d": [merged("feat/d", sha_d, label_d, 2)],
+        })  # fmt: skip
+
+    held = _row(_fold(quiet.root, forge(HELD, PASSED)))
+    assert (held.status, held.issues) == ("walk-owed", ("o/r#9",))
+    assert _row(_fold(quiet.root, forge(PASSED, HELD))).status == "walked"
+
+
 # --- the wave driver's reading ------------------------------------------------------------
 
 
@@ -268,6 +313,58 @@ def test_the_driver_ignores_an_unpushed_ledger_walk(quiet: Product) -> None:
     assert [r.walked for r in _driver_read(quiet).rows] == [False]
 
 
+def _fragment(product: Product, name: str, rows: list[Any], amendments: Any = ()) -> None:
+    """`Product.write_fragment`, in the repo `quiet_feature` writes for."""
+    path = product.write_fragment(name, rows, amendments)
+    path.write_text(path.read_text().replace(REPO, "t/t"))
+
+
+def _foreign_row(product: Product) -> None:
+    """Feature z, merged: it defines a gated row that cites a's spec."""
+    product.feature("z")
+    row = {**_rows()[0], "id": "r-far", "origin": ["spec:s#R1"], "status": "walk-owed",
+           "verify": "live", "notes": "owed"}  # fmt: skip
+    _fragment(product, "z", [row])
+    product.fr_commit("z")
+    product.merge("z")
+
+
+def test_the_driver_reads_a_gated_row_in_another_features_root(quiet: Product) -> None:
+    """d-r3: the rows of a run moved to quiet are in a root of their own, as the gate's own
+    check knows."""
+    _delivered(quiet)
+    _foreign_row(quiet)
+    _ledger_walks(quiet, _set("r-far", 0, "walked", walk=WALK))
+    read = {r.id: r.walked for r in _driver_read(quiet).rows}
+    assert read == {"r-live": False, "r-far": False}, "z's PR carries the label of z's row"
+
+
+def test_the_driver_folds_what_was_pushed_not_the_local_worktree(quiet: Product) -> None:
+    """d-r2: a later feature puts the walked row back in debt; the `fr` worktree is behind."""
+    _delivered(quiet)
+    _ledger_walks(quiet, _set("r-live", 0, "walked", walk=WALK))
+    before = git(quiet.wt, "rev-parse", "HEAD").strip()
+    quiet.feature("d")
+    _fragment(quiet, "d", [], [_amend("r-live", 1, "failing")])
+    quiet.fr_commit("d")
+    quiet.merge("d")
+    git(quiet.wt, "reset", "-q", "--hard", before)
+    read = _driver_read(quiet, blockers=True)
+    assert [r.walked for r in read.rows] == [False]
+    assert read.blockers["tester"]
+    assert git(quiet.wt, "rev-parse", "HEAD").strip() == before, "a reader moves no worktree"
+
+
+def test_the_driver_reads_a_walk_when_the_local_worktree_lacks_the_feature(
+    quiet: Product,
+) -> None:
+    before = git(quiet.wt, "rev-parse", "HEAD").strip()
+    _delivered(quiet)
+    _ledger_walks(quiet, _set("r-live", 0, "walked", walk=WALK))
+    git(quiet.wt, "reset", "-q", "--hard", before)
+    assert [r.walked for r in _driver_read(quiet).rows] == [True]
+
+
 def test_the_driver_reads_a_test_plan_outcome_in_the_ledger(quiet: Product) -> None:
     """A walker records both after the merge, and either alone holds the gate."""
     _delivered(quiet, plan=TEST_PLAN)
@@ -281,7 +378,7 @@ def test_the_driver_reads_a_test_plan_outcome_in_the_ledger(quiet: Product) -> N
     assert dict(_driver_read(quiet, blockers=True).blockers) == {"tester": ()}
     _ledger_file(quiet, journal, "<!-- fr:journal kind=finding broken -->\n### x\n")
     (broken,) = _driver_read(quiet, blockers=True).blockers["tester"]
-    assert f"journal unreadable, so nothing it records counts (ledger/feat__a/{journal}" in broken
+    assert f"journal unreadable, so nothing it records counts ({journal}" in broken
 
 
 def test_the_driver_folds_only_when_a_ledger_names_its_rows(

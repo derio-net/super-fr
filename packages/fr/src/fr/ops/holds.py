@@ -11,7 +11,7 @@ fresh look at the live system.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence, Set
+from collections.abc import Callable, Collection, Iterable, Mapping, Set
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -117,16 +117,15 @@ def _step_outcomes(journals: Iterable[Path], exclude: Set[str] | None) -> dict[i
     return fold_step_outcomes(entries, exclude=exclude or frozenset())
 
 
-def _spec_journal_problem(
-    repo_root: Path, state: RunState, *, in_stage: bool, later: Sequence[Path] = ()
-) -> str | None:
+def _spec_journal_problem(repo_root: Path, state: RunState, *, in_stage: bool) -> str | None:
     """Why the journal holding the run's step outcomes cannot be read; None when it can, or
-    the run's spec is not found. *later*: `gate_items`."""
+    the run's spec is not found."""
     spec = _spec_file(repo_root, state)
     if spec is None:
         return None
-    journals = run_journals(repo_root, state, "spec", spec, in_stage=in_stage)
-    return _journal_problem(repo_root, [*journals, *later])
+    return _journal_problem(
+        repo_root, run_journals(repo_root, state, "spec", spec, in_stage=in_stage)
+    )
 
 
 def _unreadable(problem: str) -> str:
@@ -176,7 +175,6 @@ def gate_items(
     exclude_outcomes: Set[str] | None = None,
     exclude_op_entries: Callable[[str], Set[str]] | None = None,
     exit_: Exit | None = None,
-    later: Sequence[Path] = (),
 ) -> list[GateItem]:
     """Every thing `state`'s *gate* owns, discharged or not (R10). *gate* is an instance
     (spec 2026-11-29-tester-gate-walker R6): each plan op (devops only) whose `env` is the
@@ -189,8 +187,7 @@ def gate_items(
     refresh, R6); given *exclude_walks*,
     every row is judged head-free (`row_walked`: its status never counts). *exit_*: the
     run's exit when the caller already holds it, instead of a second `run_exit` (spec
-    2026-12-01-gate-blockers-shared R1). *later*: the journals of Test Plan outcomes recorded
-    after the merge, when *repo_root* is a copy that holds no ledger root. Raises
+    2026-12-01-gate-blockers-shared R1). Raises
     `fr.ops.load.OpsLoadError` when the plan's ops cannot be read."""
     from fr.ops.evidence import JournalEvidence, recorded_close, recorded_state
     from fr.ops.load import load_ops
@@ -228,10 +225,9 @@ def gate_items(
                 state_why = _unreadable(plan_problem)
             out.append(GateItem(f"op {lo.op.id} [{lo.op.phase}]", closed, state_why))
     exit_ = exit_ if exit_ is not None else run_exit(repo_root, state)
-    in_stage = exclude_outcomes is not None
-    spec_problem = _spec_journal_problem(repo_root, state, in_stage=in_stage, later=later)
+    spec_problem = _spec_journal_problem(repo_root, state, in_stage=exclude_outcomes is not None)
     for step, kind in _gated_steps(
-        repo_root, state, gate, exit_.gates, exclude_outcomes, exit_.envs, later
+        repo_root, state, gate, exit_.gates, exclude_outcomes, exit_.envs
     ):
         if kind == "discovery":  # `ran` or `n/a` (fr-ops R14); `owed` does not close it
             why = "recorded ran or n/a"
@@ -282,10 +278,9 @@ def gate_blockers(
     exclude_outcomes: Set[str] | None = None,
     exclude_op_entries: Callable[[str], Set[str]] | None = None,
     exit_: Exit | None = None,
-    later: Sequence[Path] = (),
 ) -> list[str]:
     """One line per item of `gate_items` still owed; `[]` when nothing holds the gate.
-    *exit_*: the run's exit when the caller holds it, *later*: both as `gate_items`."""
+    *exit_*: the run's exit when the caller holds it (`gate_items`)."""
     items = gate_items(
         repo_root,
         state,
@@ -294,7 +289,6 @@ def gate_blockers(
         exclude_outcomes=exclude_outcomes,
         exclude_op_entries=exclude_op_entries,
         exit_=exit_,
-        later=later,
     )
     return [i.line for i in items if not i.discharged]
 
@@ -325,7 +319,6 @@ def _gated_steps(
     gates: Set[str],
     exclude: Set[str] | None,
     envs: tuple[str, ...] = (),
-    later: Sequence[Path] = (),
 ) -> list[tuple[Step, str | None]]:
     """Raises `fr.ops.testplan.TestPlanInstanceError` when a step breaks the instance
     rule (spec 2026-11-29-tester-gate-walker R2), and `AcceptanceError` when the run names a
@@ -344,7 +337,7 @@ def _gated_steps(
             "Plan steps its gate holds cannot be told"
         )
     journals = run_journals(repo_root, state, "spec", spec, in_stage=exclude is not None)
-    outcomes = _step_outcomes([*journals, *later], exclude)
+    outcomes = _step_outcomes(journals, exclude)
     steps = test_plan_steps(spec.read_text(), source=spec_rel)
     check_step_instances(steps, envs)
     return [(step, outcomes.get(step.n)) for step in steps_gated(steps, gates, gate)]

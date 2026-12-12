@@ -16,7 +16,8 @@ amendments after the feature's frozen ones:
   gate holds, a ledger amendment that leaves a debt status (to `walked`, `manual`, `ci`, any
   status outside `DEBT_STATUSES`) or retires the row
   counts only when the merged PR that owns the row carries every passed label of that gate
-  (`Admission`); one that changes the row's `verify` never counts; and a row whose strategy
+  (`Admission`); one that changes the row's `verify` never counts, nor one that says
+  `walked` where no passing walk counts; and a row whose strategy
   does not resolve is treated as gated. The forge label is the gate ledger, and the `fr`
   branch, which has no review, cannot pass a gate by itself. Otherwise the row keeps its
   status and the fold says which row and which label; the amendment still takes its revision
@@ -345,6 +346,7 @@ class Admission:
         amenders: frozenset[str],
     ) -> str | None:
         from fr.acceptance.model import DEBT_STATUSES
+        from fr.acceptance.walks import row_walked
         from fr.gates import gate_of
         from fr.labels import passed_gates
 
@@ -375,6 +377,11 @@ class Admission:
             return (
                 f"{stays}: the {instance} gate holds it, and a ledger amendment may not change "
                 "its strategy"
+            )
+        if after.status == "walked" and not row_walked(after):
+            return (
+                f"{stays}: the {instance} gate holds it, and the change says walked with no "
+                "passing walk that counts (a link restates a walk that still waits)"
             )
         fid = path.split("/")[1]
         # the labels of the PR that owns the row: the ledger's own feature only when that
@@ -461,7 +468,7 @@ class Admission:
         *home* names and each other this repo's *row* cites, the cited slugs no merged root
         holds)."""
         slugs = [home] if home else []
-        slugs += [s for o in row.origin if (s := _cited_spec(o)) and s != home]
+        slugs += [s for o in row.origin if (s := cited_spec(o)) and s != home]
         found: list[tuple[str, str, str]] = []
         missing: list[str] = []
         for slug in dict.fromkeys(slugs):
@@ -666,7 +673,7 @@ class _GateUnknownError(Exception):
     """Which gate holds a row cannot be told: its change does not count."""
 
 
-def _cited_spec(origin: str) -> str | None:
+def cited_spec(origin: str) -> str | None:
     """The fragment slug of the spec *origin* names, in its logical form or an old path one;
     None when it names something else."""
     from fr.acceptance.logical import is_logical, parse_logical, spec_slug

@@ -16,15 +16,16 @@ temporary directory. This module starts no process. The exit itself is
 
 Under quiet and stealth the copy holds the run's feature root, frozen at its merge. What was
 recorded after it, a walk or a Test Plan outcome, is in the feature's ledger root (spec
-2026-12-03-metadata-off-product-branch R6), so the rows then come from the fold of the clone
-(`_recorded_rows`) and the outcomes also from the ledger's journal.
+2026-12-03-metadata-off-product-branch R6), and a row may be in another feature's root: so
+the rows then come from a fold (`_recorded_rows`) and the outcomes also from the ledger's
+journal.
 """
 
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -257,66 +258,97 @@ class _Offline:
         raise RuntimeError("this reader asks no forge")
 
 
-_FOLDS: dict[tuple[str, str, str, bool], Effective] = {}
-"""The last fold `_recorded_rows` made, by clone, the default ref's tip, the placement's tip
-and whether it asked the forge: a fold reads every feature root, and one pass asks for many
-runs."""
+_FOLDS: dict[tuple[object, ...], Effective] = {}
+"""The folds `_recorded_rows` made at the last pair of tips (the clone, the default ref's tip,
+the placement's tip), by what else it was asked: a pass asks for each loose PR again."""
 
 
 def _recorded_rows(
-    checkout: Checkout, ref: str, view: ArtifactView, snapshot: Path, *, offline: bool
+    checkout: Checkout, ref: str, view: ArtifactView, branch: str, spec: str, *, offline: bool
 ) -> Effective | None:
-    """The fold of the merged features in *checkout*'s clone, when a ledger root there names a
-    row the run's own fragments (in *snapshot*) hold; else None: those fragments, frozen at
-    the merge, are then all there is to read. None too when the fold does not know every one
-    of them (git alone finds no squash merge): what a ledger holds then counts for nothing."""
-    from fr.acceptance.fold import effective, fold_of_space
-    from fr.artifacts.paths import read_space
+    """The fold of every merged feature that defines or amends a row citing *spec*, as
+    PUSHED (a local placement worktree may be behind the fetched ref), when *branch*'s own
+    frozen root alone does not hold them all: a ledger names one, or another feature does.
+    None when it does, and when the fold does not know a row of that root (git alone finds no
+    squash merge): what was recorded after the merge then counts for nothing."""
+    from fr.acceptance.fold import fold_of_space
+    from fr.artifacts.paths import feature_id, pushed_space
 
     if view.placement == "repo":
         return None
-    own = effective(snapshot).owners
-    if not own or not any(rid in own for rid in _ledger_row_ids(view)):
+    own = feature_id(branch)
+    rows, features, beyond = _features_naming(view, spec, own)
+    if not beyond:
         return None
-    key = (str(checkout.path), checkout.rev_parse(ref), view.tip(), offline)
+    tips = (str(checkout.path), checkout.rev_parse(ref), view.tip())
+    key = (*tips, features, offline)
     if key not in _FOLDS:
-        space = replace(read_space(checkout.path), feature=None)
-        found = fold_of_space(checkout.path, space, forge=_Offline() if offline else None)
-        _FOLDS.clear()
-        _FOLDS[key] = found
-    return _FOLDS[key] if own.keys() <= _FOLDS[key].owners.keys() else None
+        for old in [k for k in _FOLDS if k[:3] != tips]:
+            del _FOLDS[old]
+        with (
+            tempfile.TemporaryDirectory(prefix="fr-ledger-") as tmp,
+            pushed_space(view, Path(tmp) / "fr") as space,
+        ):
+            _FOLDS[key] = fold_of_space(
+                checkout.path, space, forge=_Offline() if offline else None, only=features
+            )
+    return _FOLDS[key] if rows <= _FOLDS[key].owners.keys() else None
 
 
-def _ledger_row_ids(view: ArtifactView) -> set[str]:
-    """The rows any ledger root's fragment at *view*'s tip amends; a fragment that cannot be
-    parsed names none (the fold reports it)."""
-    from fr.acceptance.fragment import parse_fragment
+def _features_naming(
+    view: ArtifactView, spec: str, own: str
+) -> tuple[frozenset[str], frozenset[str], bool]:
+    """(the rows citing *spec* that *own*'s root defines, the ids of every feature whose
+    fragments or ledger name a row citing it, whether one of those is not *own*'s frozen root)
+    at *view*'s tip. Only where to look: the fold reads each feature as it merged. A fragment
+    that does not parse defines no row here, and is still looked in."""
+    from fr.acceptance.fragment import fragment_slug_for_spec, parse_fragment
+    from fr.acceptance.ledger_fold import cited_spec
     from fr.acceptance.model import AcceptanceError
 
-    out: set[str] = set()
-    for path, text in view.ledger_fragments().items():
+    slug = fragment_slug_for_spec(spec)
+    texts = {
+        (top, path.removeprefix(top).split("/", 1)[0], path): text
+        for path, text in view.all_fragments().items()
+        for top in (f"{view.prefix}/", view.ledger_prefix("").rstrip("/") + "/")
+        if path.startswith(top)
+    }
+    mine: set[str] = set()
+    citing: set[str] = set()
+    for (top, fid, path), text in texts.items():
+        if slug not in text:
+            continue
         try:
-            out |= {a.row for a in parse_fragment(text, source=path).amendments}
+            found = {
+                r.id
+                for r in parse_fragment(text, source=path).rows
+                if any(cited_spec(o) == slug for o in r.origin)
+            }
         except AcceptanceError:
             continue
-    return out
+        citing |= found
+        if fid == own and top == f"{view.prefix}/":
+            mine |= found
+    naming = {(top, fid) for (top, fid, _), text in texts.items() if any(r in text for r in citing)}
+    beyond = bool(naming - {(f"{view.prefix}/", own)})
+    return frozenset(mine), frozenset(fid for _, fid in naming), beyond
 
 
-def _ledger_outcomes(view: ArtifactView, branch: str, spec: str, root: Path) -> list[Path]:
-    """The spec journal of *branch*'s ledger root, copied below *root* at its own path: the
-    Test Plan outcomes recorded after the merge. None when there is no such journal."""
+def _append_outcomes(view: ArtifactView, branch: str, spec: str, root: Path) -> None:
+    """Append the spec journal of *branch*'s ledger root to the copy's own: the Test Plan
+    outcomes recorded after the merge, the last entry of a step being the one that counts."""
     from fr.archive import spec_slug_of
     from fr.artifacts.paths import feature_id
     from fr.journal.model import journal_read_rels
 
-    fid, rel = feature_id(branch), journal_read_rels("spec", spec_slug_of(Path(spec)))[0]
-    text = view.ledger("journal-specs", feature=fid).get(rel.name)
+    rels = journal_read_rels("spec", spec_slug_of(Path(spec)))
+    text = view.ledger("journal-specs", feature=feature_id(branch)).get(rels[0].name)
     if text is None:
-        return []
-    path = root / view.ledger_prefix(fid) / rel
+        return
+    path = next((root / r for r in rels if (root / r).is_file()), root / rels[0])
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    return [path]
+    with path.open("a", encoding="utf-8") as f:
+        f.write(f"\n{text}")
 
 
 def gated_rows_at(
@@ -365,14 +397,16 @@ def gated_rows_at(
         with tempfile.TemporaryDirectory(prefix="fr-ledger-") as tmp:
             root = Path(tmp) / "tree"
             _snapshot(checkout, ref, view, branch, artifacts, runbook, root)
-            recorded = _recorded_rows(checkout, ref, view, root, offline=offline)
-            later = _ledger_outcomes(view, branch, spec, root) if blockers and spec else []
+            recorded = None
+            if spec:
+                _append_outcomes(view, branch, spec, root)
+                recorded = _recorded_rows(checkout, ref, view, branch, spec, offline=offline)
             exit_ = run_exit(root, state, rows=recorded)
             section = spec_section_at(root, spec)
             held: dict[str, tuple[str, ...]] = {}
             unknown: dict[str, str] = {}
             if blockers:
-                held, unknown = _blockers(root, state, exit_, later)
+                held, unknown = _blockers(root, state, exit_)
     except (
         RunStateError,
         SectionError,
@@ -450,11 +484,11 @@ def _runbook_paths(checkout: Checkout, ref: str) -> tuple[str, ...]:
 
 
 def _blockers(
-    root: Path, state: RunState, exit_: Exit, later: Sequence[Path] = ()
+    root: Path, state: RunState, exit_: Exit
 ) -> tuple[dict[str, tuple[str, ...]], dict[str, str]]:
     """Per post-merge gate instance of *exit_*, `gate_blockers` over the copy *root* (the check
-    `fr gate pass --run` makes, R1; *later* as `gate_items`); an instance whose check cannot be
-    made is in the second map with the reason, and never stops another's."""
+    `fr gate pass --run` makes, R1); an instance whose check cannot be made is in the second
+    map with the reason, and never stops another's."""
     from fr.acceptance.model import AcceptanceError
     from fr.gates import POST_MERGE_GATES, gate_of
     from fr.ops.holds import gate_blockers
@@ -468,7 +502,7 @@ def _blockers(
     unknown: dict[str, str] = {}
     for instance in sorted(i for i in exit_.gates if gate_of(i) in POST_MERGE_GATES):
         try:
-            held[instance] = tuple(gate_blockers(root, state, instance, exit_=exit_, later=later))
+            held[instance] = tuple(gate_blockers(root, state, instance, exit_=exit_))
         except (
             OpsLoadError,
             TestPlanHeadingError,

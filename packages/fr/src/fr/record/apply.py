@@ -1127,11 +1127,13 @@ class _Amending:
         a `set-status` for its status, note, walk, issues, verify and scenario, then
         one `add-level` per ref it adds and one `drop-level` per ref it drops. A *link* of a
         row whose walk waits for a gate's label restates the row as it will read then: the
-        status it reads now would undo the walk once the label lands."""
+        status it reads now would undo the walk once the label lands. (Only for a walk: the
+        fold counts no `walked` without one, so the link itself can clear nothing.)"""
         from fr.acceptance.edit import describe_move
+        from fr.acceptance.walks import row_walked
 
         old = self.row(item.id)
-        waiting = self._fold().awaiting.get(item.id, ()) if link else ()
+        waiting = [a for a in self._fold().awaiting.get(item.id, ()) if link and row_walked(a.row)]
         if waiting:
             will = waiting[0].row
             note = (item.notes or "").removeprefix(old.notes).removeprefix("; ")

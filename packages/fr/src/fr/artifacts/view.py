@@ -22,7 +22,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cached_property
@@ -369,17 +369,17 @@ class ArtifactView:
             found.append({rel.removeprefix(base): text for rel, text in texts.items()})
         return _first_wins(found)
 
-    def ledger_fragments(self, *, commit: str | None = None) -> dict[str, str]:
-        """Path -> text of every acceptance fragment in any feature's ledger root: what was
-        recorded after a merge, whoever's. Empty under `repo`."""
+    def all_fragments(self, *, commit: str | None = None) -> dict[str, str]:
+        """Path -> text of every acceptance fragment at the ref, in the feature roots
+        (`<prefix>/<id>/…`) and the ledger roots (`ledger_prefix`). Empty under `repo`."""
         if not self.prefix:
             return {}
-        top = f"{self.ledger_prefix('').rstrip('/')}/"
         dirs = tuple(f"/{d}/" for d in _prefixes("acceptance-fragment"))
         sha = self._commit(commit)
         with self._reading():
-            names = [n for n in _ls(self.repo, sha, top) if any(d in n for d in dirs)]
-            return _cat(self.repo, sha, names)
+            tops = (self.prefix, self.ledger_prefix("").rstrip("/"))
+            names = [n for top in tops for n in _ls(self.repo, sha, top)]
+            return _cat(self.repo, sha, [n for n in names if any(d in n for d in dirs)])
 
     def ledger_file(self, name: str, *, feature: str, commit: str | None = None) -> str | None:
         """The file *name* directly in *feature*'s ledger root (`gate-passes.yaml`, R7), or
@@ -561,16 +561,21 @@ class ArtifactView:
             target.write_bytes(text.encode("utf-8", "surrogateescape"))
         return dest
 
-    def materialise(self, dest: Path, *, commit: str | None = None) -> Path:
+    def materialise(
+        self, dest: Path, *, commit: str | None = None, keep: Callable[[str], bool] | None = None
+    ) -> Path:
         """Every file of the artifact tree at the ref, written below *dest* as a placement's
         checkout lays it out: `features/…` and `ledger/…` (and any root file) beside each
         other, with the part of the path above them (a stealth target's directory)
         dropped. What a reader that needs FILES (the registry's walkers, the fold) reads
-        when no worktree holds them (R24)."""
+        when no worktree holds them (R24). *keep* says which, by that same layout's path."""
         sha = self._commit(commit)
         base = self.prefix.rpartition("/")[0]
         with self._reading():
-            texts = _cat(self.repo, sha, _ls(self.repo, sha, base))
+            names = _ls(self.repo, sha, base)
+            if keep is not None:
+                names = [n for n in names if keep(n.removeprefix(f"{base}/" if base else ""))]
+            texts = _cat(self.repo, sha, names)
         dest = Path(dest)
         dest.mkdir(parents=True, exist_ok=True)
         top = dest.resolve()
