@@ -46,3 +46,4 @@ steps:
           model: claude-opus-5-5
           session: 02fde1a5-c722-42af-acb4-4264f1e1297b
 fr_version: 9.2.0
+pr: https://github.com/derio-net/super-fr/pull/2013
