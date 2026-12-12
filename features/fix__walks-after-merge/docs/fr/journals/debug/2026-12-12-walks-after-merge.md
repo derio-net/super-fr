@@ -135,3 +135,8 @@ A fragment that does not parse, or names another repo, and only mentions the row
 ### d-r1-resolved · finding [fixed] · resolves d-r1: A link written through another feature's ledger can make a row read walked
 
 The fold never counts a ledger change to walked without a passing walk, and the link rule (d-r14) refuses the write. tests/unit/test_walks_after_merge.py::test_a_link_through_another_features_ledger_walks_nothing
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-12T22:49:43+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: The driver folds the local fr worktree, not origin/fr
+
+The driver folds the pushed placement tip. tests/unit/test_walks_after_merge.py::test_the_driver_folds_what_was_pushed_not_the_local_worktree
