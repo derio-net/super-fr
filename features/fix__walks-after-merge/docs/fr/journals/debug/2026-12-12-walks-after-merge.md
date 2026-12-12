@@ -240,3 +240,8 @@ Holds, never passes.
 ### d-r19-resolved · finding [fixed] · resolves d-r19: Another row's equal walk, or a failing one, let the frozen walked win
 
 Walks are kept per row, and only a passing one that is the latest raises the row. tests/unit/test_walks_after_merge.py::test_another_rows_equal_walk_is_not_this_rows and test_a_failing_walk_recorded_elsewhere_raises_nothing
+
+<!-- fr:journal kind=finding scope=debug id=d-r20-resolved created=2026-12-12T22:56:18+00:00 state=fixed resolves=d-r20 -->
+### d-r20-resolved · finding [fixed] · resolves d-r20: A row the frozen root does not gate drops out of the gate
+
+What gates an own row stays what the run's pushed copy says. tests/unit/test_walks_after_merge.py::test_a_row_the_frozen_root_does_not_gate_stays_gated
