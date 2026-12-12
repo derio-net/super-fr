@@ -28,3 +28,8 @@ pr1431-n1: the container cannot see the host's worktrees, so a path missing ther
 ### fix-records · finding [fixed] · Every op, proof and trust record is committed by the command that writes it; the gate commits what is left before an op, before its rebase and on a stop (#1990, #1978, #2001)
 
 fr/ops/record_commit.py plus placement_writes.keep_partial under repo. A journal dirty before the write is never committed (it would launder a stray edit past require_clean). Under quiet only a post-merge record is pushed. Tests: test_ops_records_committed.py, test_ops_gate_records.py.
+
+<!-- fr:journal kind=finding scope=debug id=fix-rebase-twice created=2026-12-12T21:38:41+00:00 state=fixed -->
+### fix-rebase-twice · finding [fixed] · Stage 3 can run its rebase again after it stopped: it replayed the default branch's own commits, which conflict once the branch moved on
+
+Found while fixing #1978: rebase --onto main <pinned PR head> the second time replays main's commits since that head. Worktree.rebase_onto now starts from the merge base with the new base when the pin no longer bounds the branch. A recorded push that the branch still holds no longer refuses when a record was committed on top. Tests: test_ops_gate_records.py.
