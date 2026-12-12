@@ -889,12 +889,6 @@ def _check_config_refs(root: Path) -> None:
         refuse_foreign_config(root, ref, branch=CONFIG_BRANCH, depth=0, product_refs=others)
 
 
-def _recorded_at(entry: Path) -> Path:
-    """The worktree's `.git` file as the admin *entry* records it; a relative path
-    (`worktree.useRelativePaths`) is relative to the entry (review d-r9)."""
-    return entry / (entry / "gitdir").read_text().strip()
-
-
 def _forget_own_stale_entry(root: Path, path: Path) -> None:
     """Clear the registration of the fr worktree at *path* when its directory is gone
     (else `worktree add` refuses a "missing but already registered worktree"), and no
@@ -909,7 +903,7 @@ def _forget_own_stale_entry(root: Path, path: Path) -> None:
     want = (path / ".git").resolve()
     for entry in sorted((common / "worktrees").glob("*")):
         try:
-            recorded = _recorded_at(entry)
+            recorded = Path((entry / "gitdir").read_text().strip())
         except OSError:
             continue
         if recorded.resolve() != want or recorded.exists() or (entry / "locked").exists():
@@ -950,7 +944,8 @@ def _release_unreachable_holder(root: Path, path: Path, branch: str) -> None:
         return
     for entry in sorted((common / "worktrees").glob("*")):
         try:
-            held = _recorded_at(entry).parent
+            # a relative record (`worktree.useRelativePaths`) is relative to the entry (d-r9)
+            held = (entry / (entry / "gitdir").read_text().strip()).parent
         except OSError:
             continue
         if held.parts[-5:] != path.parts[-5:] or not _not_here(held) or _locked(entry):

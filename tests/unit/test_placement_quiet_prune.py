@@ -208,3 +208,22 @@ def test_a_live_worktree_registered_by_a_relative_path_keeps_its_branch(
     with pytest.raises(Exception, match="already .*worktree"):
         ensure_worktree(repo)
     assert git(live, "symbolic-ref", "HEAD").strip() == "refs/heads/fr"
+
+
+def test_a_container_never_clears_the_hosts_relative_entry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review d-r12: a relative path read from the mounted clone can name the container's own
+    path, where nothing is; the entry is still the host's live worktree."""
+    repo = make_repo(tmp_path)
+    push_fr_branch(repo, QUIET)
+    live = ensure_worktree(repo)
+    common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())
+    (entry,) = (common / "worktrees").glob("fr*")
+    (entry / "gitdir").write_text(os.path.relpath(live.resolve() / ".git", entry.resolve()) + "\n")
+    hidden = tmp_path / "unmounted"
+    live.rename(hidden)
+    monkeypatch.setattr("fr.isolation.where.container_evidence", lambda: True)
+    with pytest.raises(Exception, match="cannot create"):
+        ensure_worktree(repo)
+    assert entry.is_dir()
