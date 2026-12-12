@@ -854,17 +854,36 @@ def test_the_locators_did_not_move_when_the_resolver_took_them_over() -> None:
     assert ARTIFACT_KINDS["profiles"].locators[0] == ".devcontainer/fr-profiles.yaml"
 
 
+def _in_root(path: Path, roots: list[Path]) -> tuple[str, Path]:
+    """(the root's name, *path* relative to it) for the search root holding *path*: a
+    snapshot of `origin/fr` may sit in another temporary directory on each read."""
+    parts = path.parts
+    for marker, width in (("features", 2), ("epics", 1)):
+        if marker in parts and not path.is_relative_to(_REPO):
+            i = parts.index(marker)
+            return "/".join(parts[i : i + width]), Path(*parts[i + width :])
+    root = next(r for r in roots if path.is_relative_to(r))
+    return ".", path.relative_to(root)
+
+
 @pytest.mark.parametrize("name", ["plan", "journal", "run", "spec", "usage", "acceptance-fragment"])
 def test_iter_paths_of_yields_the_same_files_on_this_repo(name: str) -> None:
+    """The kind's pre-resolver locator, globbed below every root a reader searches (the
+    checkout under `repo`; under quiet the epic root and every feature root of `origin/fr`
+    that is not closed out, `search_roots`), finds exactly what `iter_paths_of` yields."""
+    from fr.artifacts.paths import search_roots
+
     kind = ARTIFACT_KINDS[name]
-    before = [
-        p
-        for p in sorted(_REPO.glob(_PRE_RESOLVER_LOCATORS[name]))
-        if "implemented" not in p.relative_to(_REPO).parts
+    roots = search_roots(_REPO, _PRE_RESOLVER_LOCATORS[name])
+    before = sorted(
+        _in_root(p, roots)
+        for root in roots
+        for p in root.glob(_PRE_RESOLVER_LOCATORS[name])
+        if "implemented" not in p.relative_to(root).parts
         and (kind.owns is None or kind.owns(p))
         and p.is_file()
-    ]
-    assert list(iter_paths_of(_REPO, kind)) == before
+    )
+    assert sorted(_in_root(p, roots) for p in iter_paths_of(_REPO, kind)) == before
     # Not "plan": between features every plan is archived, so none is live.
     if name in ("journal", "spec", "acceptance-fragment"):
         assert before, f"this repo has live {name} artifacts"

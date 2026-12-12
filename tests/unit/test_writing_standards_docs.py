@@ -14,8 +14,9 @@ pytestmark = pytest.mark.own_artifacts
 REPO = Path(__file__).resolve().parents[2]
 
 
-def _page_globs() -> list[str]:
-    return list(yaml.safe_load((REPO / ".fr/docs.yaml").read_text())["pages"])
+@pytest.fixture(scope="module")
+def page_globs(own_config_root: Path) -> list[str]:
+    return list(yaml.safe_load((own_config_root / ".fr/docs.yaml").read_text())["pages"])
 
 
 SCRIPT = REPO / "scripts/check-writing-standards.sh"
@@ -57,14 +58,14 @@ def test_the_script_maps_each_group_to_its_standard() -> None:
     assert _script_groups() == GROUPS
 
 
-def test_the_script_covers_exactly_the_docs_config_pages() -> None:
+def test_the_script_covers_exactly_the_docs_config_pages(page_globs: list[str]) -> None:
     covered = [glob for globs in _script_groups().values() for glob in globs]
-    assert sorted(covered) == sorted(_page_globs())
+    assert sorted(covered) == sorted(page_globs)
 
 
-def test_only_the_two_exceptions_carry_a_writing_standard_key() -> None:
+def test_only_the_two_exceptions_carry_a_writing_standard_key(page_globs: list[str]) -> None:
     carried = {}
-    for glob in _page_globs():
+    for glob in page_globs:
         for page in sorted(REPO.glob(glob)):
             meta = _front_matter(page)
             if "writing_standard" in meta:
@@ -182,17 +183,19 @@ def test_site_build_checks_the_writing_standards_after_the_build() -> None:
     assert sha not in ci_text
 
 
-def test_the_docs_accuracy_lens_is_required_for_every_published_page() -> None:
+def test_the_docs_accuracy_lens_is_required_for_every_published_page(
+    own_config_root: Path, page_globs: list[str]
+) -> None:
     """R15: `.fr/lenses.yaml` defines `docs-accuracy` and requires it for exactly the
     page globs `.fr/docs.yaml` names."""
-    config = yaml.safe_load((REPO / ".fr/lenses.yaml").read_text())
+    config = yaml.safe_load((own_config_root / ".fr/lenses.yaml").read_text())
     lens = config["lenses"]["docs-accuracy"]
     assert lens["title"].strip()
     assert "`covers:`" in lens["brief"]
     assert "file:line" in lens["brief"]
     rules = [r for r in config["require"] if "docs-accuracy" in r["lenses"]]
     assert len(rules) == 1
-    assert sorted(rules[0]["paths"]) == sorted(_page_globs())
+    assert sorted(rules[0]["paths"]) == sorted(page_globs)
 
 
 def test_the_authoring_rule_says_how_a_page_stays_accurate() -> None:

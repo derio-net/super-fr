@@ -359,15 +359,35 @@ def test_a_claude_code_reviewer_that_raised_nothing_resolves(tmp_path: Path) -> 
 # --- the brief -------------------------------------------------------------------
 
 
-def test_every_shipped_review_phase_brief_carries_the_review_findings_rule() -> None:
+def test_every_shipped_review_phase_brief_carries_the_review_findings_rule(
+    tmp_path: Path,
+) -> None:
     """Both shipped shapes share the `review-phase` step id; each one's brief
-    carries the rule with this phase's N (spec §E)."""
+    carries the rule with this phase's N (spec §E). The briefs are built against a
+    fixture repo: this checkout's own `.fr/ci.yaml` (quiet: on `fr-config`, read only
+    after asking the forge whether that branch is protected) is not this test's."""
+    import subprocess
     from types import SimpleNamespace
 
-    from fr.commands.common import resolve_repo_root
     from fr.run.brief import build_member_brief
     from fr.workflow.model import parse_manifest
 
+    repo = tmp_path / "repo"
+    for argv in (
+        ["init", "-q", str(repo)],
+        [
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.invalid",
+            "-c",
+            "commit.gpgsign=false",
+        ]
+        + ["commit", "-q", "--allow-empty", "-m", "seed"],
+    ):
+        subprocess.run(["git", *argv], check=True, capture_output=True)
     shipped = Path(__file__).parents[2] / "plugins" / "super-fr" / "defaults" / "workflows"
     for name in ("fr-goal", "fr-goal-light"):
         manifest = parse_manifest((shipped / f"{name}.yaml").read_text())
@@ -376,7 +396,7 @@ def test_every_shipped_review_phase_brief_carries_the_review_findings_rule() -> 
         state = SimpleNamespace(run="r1", workflow=name, issue=None)
 
         brief = build_member_brief(  # type: ignore[arg-type]
-            member, group, "phase/3", state, None, repo_root=resolve_repo_root()
+            member, group, "phase/3", state, None, repo_root=repo
         )
 
         rule = brief["review_findings"]
@@ -389,7 +409,7 @@ def test_every_shipped_review_phase_brief_carries_the_review_findings_rule() -> 
             "phase/3",
             state,  # type: ignore[arg-type]
             None,
-            repo_root=resolve_repo_root(),
+            repo_root=repo,
         ), name
 
 

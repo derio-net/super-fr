@@ -17,8 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ("sync-readme", "sync-opencode", "sync-hermes", "sync-agents-data", "sync-defaults-data")
 
 
-def _config() -> TriageConfig:
-    data = yaml.safe_load((ROOT / ".fr" / "triage.yaml").read_text(encoding="utf-8"))
+@pytest.fixture(scope="module")
+def config(own_config_root: Path) -> TriageConfig:
+    data = yaml.safe_load((own_config_root / ".fr" / "triage.yaml").read_text(encoding="utf-8"))
     return TriageConfig.model_validate(data)
 
 
@@ -27,8 +28,8 @@ def _tracked() -> list[str]:
     return [p for p in out.stdout.decode().split("\0") if p]
 
 
-def test_the_mirrors_are_the_five_sync_scripts_through_uv_run_frozen() -> None:
-    assert _config().mirrors == [
+def test_the_mirrors_are_the_five_sync_scripts_through_uv_run_frozen(config: TriageConfig) -> None:
+    assert config.mirrors == [
         ["uv", "run", "--frozen", "python", f"scripts/{name}.py"] for name in SCRIPTS
     ]
 
@@ -47,8 +48,10 @@ WRITTEN_IN_WHOLE = (
 
 
 @pytest.mark.parametrize("path", WRITTEN_IN_WHOLE)
-def test_the_generated_globs_cover_what_the_mirrors_write_in_whole(path: str) -> None:
-    assert is_generated(path, _config().generated)
+def test_the_generated_globs_cover_what_the_mirrors_write_in_whole(
+    path: str, config: TriageConfig
+) -> None:
+    assert is_generated(path, config.generated)
 
 
 @pytest.mark.parametrize(
@@ -62,11 +65,13 @@ def test_the_generated_globs_cover_what_the_mirrors_write_in_whole(path: str) ->
         "plugins/super-fr/skills/fr-triage/SKILL.md",
     ],
 )
-def test_the_generated_globs_leave_block_files_and_sources_out(path: str) -> None:
-    assert not is_generated(path, _config().generated)
+def test_the_generated_globs_leave_block_files_and_sources_out(
+    path: str, config: TriageConfig
+) -> None:
+    assert not is_generated(path, config.generated)
 
 
-def test_each_generated_glob_matches_a_tracked_file() -> None:
+def test_each_generated_glob_matches_a_tracked_file(config: TriageConfig) -> None:
     tracked = _tracked()
-    for glob in _config().generated:
+    for glob in config.generated:
         assert any(is_generated(p, [glob]) for p in tracked), glob
