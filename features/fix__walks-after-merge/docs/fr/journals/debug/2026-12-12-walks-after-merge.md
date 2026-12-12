@@ -20,3 +20,8 @@ The fold gave a withheld ledger amendment no revision, so every later base was r
 ### driver-copy-has-no-ledger · root-cause · Symptom 3: the driver judges a copy of features/<id>/ alone
 
 fr.triage.ledger snapshots the run's feature root into a tree laid out as placement repo. Neither ledger fragments nor the ledger's spec journal (Test Plan outcomes) enter it. The batch route also memoises by the product tip, which a walk on the placement branch never moves.
+
+<!-- fr:journal kind=root-cause scope=debug id=reader-narrower-than-writer created=2026-12-12T21:18:13+00:00 -->
+### reader-narrower-than-writer · root-cause · Symptom 4: the reader accepts fewer ledger fragments than the writer makes
+
+fr.placement.ledger matches --feature against a feature's fragments or its specs; fr.acceptance.ledger_fold.read_ledgers matched fragments alone, so the fragment fr wrote for the row's spec was dropped.
