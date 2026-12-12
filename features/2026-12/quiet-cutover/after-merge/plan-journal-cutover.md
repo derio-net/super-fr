@@ -155,3 +155,21 @@ result: proof
 reason: PR 1999: proposed with fr, opened by the app, approved and merged by the operator (0963b34e8917). Then fr verification walk passed with that candidate-install, log 20261212T152041Z.
 phase: post-merge
 attested_by: operator
+
+<!-- fr:journal kind=op scope=plan id=op-rehearse-cutover-2 created=2026-12-12T16:27:46+00:00 -->
+### op-rehearse-cutover-2 · op · op rehearse-cutover: proof
+
+op: rehearse-cutover
+result: proof
+reason: Rehearsal of 2026-12-11 still stands, op unchanged: mirror move verified; acceptance identical, debt same 105 items; fr validate artifacts passes. Re-recorded after the gate reopened the ops.
+phase: post-merge
+attested_by: operator
+
+<!-- fr:journal kind=op scope=plan id=op-carry-branches-2 created=2026-12-12T16:28:03+00:00 -->
+### op-carry-branches-2 · op · op carry-branches: proof
+
+op: carry-branches
+result: proof
+reason: Still true, op unchanged: 12 branches listed; 6 closed PRs, 2 stray refs (no PR), 4 stale drafts (#476 #1079 #1080 #1107) closed unmerged; none carried. Re-recorded after the gate reopened the ops.
+phase: post-merge
+attested_by: operator
