@@ -43,3 +43,8 @@ validate-plans.sh falls back to the repo literals on every fr failure that is no
 ### fix-1966 · finding [fixed] (reviewer: in scope) · #1966: the quiet validator test reads fr's own answer
 
 The test asks fr through a recorder and asserts that it ran once, exited 0, said FR_PLACEMENT=quiet and gave the feature root's plans directory. With fr replaced by `false` the test fails on the exit code; before, it passed.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-1993 created=2026-12-12T21:49:42+00:00 -->
+### rc-1993 · root-cause · #1993 was not solved: four more tests run fr in this checkout, and only main shows it
+
+Corrects ro-1993-subprocess, which wrongly said nothing was left: it looked only at the two named tests and two subprocess calls. CI on main is red at ba91a34ec (run 49025982034) on four tests that invoke fr in process from this repo's checkout. A pull request's CI checks out a detached HEAD, where commands.common._layout_space reads a copy of origin/fr instead of making the worktree, so the tests pass there and the conftest guard never fires.
