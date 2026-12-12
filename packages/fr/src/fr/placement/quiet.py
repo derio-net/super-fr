@@ -911,6 +911,63 @@ def _forget_own_stale_entry(root: Path, path: Path) -> None:
         shutil.rmtree(entry, ignore_errors=True)
 
 
+def _not_here(path: Path) -> bool:
+    """Whether *path* is really absent on this host: a path this user may not look at (a
+    worktree in another account's home) is not."""
+    try:
+        path.lstat()
+    except FileNotFoundError, NotADirectoryError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def _release_unreachable_holder(root: Path, path: Path, branch: str) -> None:
+    """Free *branch* from a registration whose path this host does not have, when that is
+    fr's own quiet worktree as a container's `$HOME` names it (gh#1992): git lets one
+    worktree hold a branch, so the host could never make its own. Said, with the path.
+
+    The entry is detached at its commit, never deleted. A container that still exists has the
+    worktree, and its `.git` file names that entry: deleted, git would give the same name to
+    the host's new worktree, and two working trees would share one index, each undoing the
+    other's commits (review d-r1). Detached, the container's tree stays its own and fr there
+    refuses to write, as on any detached `fr` worktree.
+
+    Never inside a container: there a missing path may be the host's live worktree (review
+    pr1431-n1). Never a path fr would not have chosen (`.../.cache/fr/worktrees/<repo>/
+    <branch>`, this repo's name), nor a locked entry."""
+    from fr.isolation import where
+
+    common = paths._common_dir(Path(root))
+    if common is None or where.container_evidence():
+        return
+    for entry in sorted((common / "worktrees").glob("*")):
+        try:
+            # a relative record (`worktree.useRelativePaths`) is relative to the entry (d-r9)
+            held = (entry / (entry / "gitdir").read_text().strip()).parent
+        except OSError:
+            continue
+        if held.parts[-5:] != path.parts[-5:] or not _not_here(held) or _locked(entry):
+            continue
+        own = ("--git-dir", str(entry))
+        head = _git(root, *own, "symbolic-ref", "--quiet", "HEAD").stdout.strip()
+        sha = _git(root, *own, "rev-parse", "--verify", "--quiet", "HEAD").stdout.strip()
+        if head != f"refs/heads/{branch}" or not sha:
+            continue
+        if _git(root, *own, "update-ref", "--no-deref", "HEAD", sha).returncode == 0:
+            print(
+                f"fr: the `{branch}` worktree registered at {held} is not on this host (a "
+                f"container made it at its own home directory); fr detached that entry at "
+                f"{sha[:12]} and uses {path}. Uncommitted files there stay there",
+                file=sys.stderr,
+            )
+
+
+def _locked(entry: Path) -> bool:
+    return (entry / "locked").exists()
+
+
 def ensure_worktree(root: Path) -> Path:
     """The fr worktree, created on demand from `origin/fr` (a local `fr` branch tracking
     it), never with a force flag. Refuses a path that is there but is not it."""
@@ -919,8 +976,11 @@ def ensure_worktree(root: Path) -> Path:
 
 def config_worktree_path(root: Path) -> Path:
     """`~/.cache/fr/worktrees/<repo>/fr-config`, beside the `fr` worktree
-    (`fr.config.space.quiet_checkout` answers the same path)."""
-    return worktree_path(root).parent / CONFIG_BRANCH
+    (`fr.config.space.quiet_checkout` answers the same path); in a container that acts for
+    a feature, beside the `fr` worktree it recorded (gh#2001)."""
+    from fr.placement.recorded import recorded_config
+
+    return recorded_config(root) or worktree_path(root).parent / CONFIG_BRANCH
 
 
 def ensure_config_worktree(root: Path) -> Path | None:
@@ -932,6 +992,11 @@ def ensure_config_worktree(root: Path) -> Path | None:
     if _ref_sha(common, paths.SWITCH_REF) is None and _ref_sha(common, CONFIG_REF) is None:
         return None
     _check_config_refs(root)
+    from fr.placement.recorded import missing_config, recorded_config
+
+    mounted = recorded_config(root)
+    if mounted is not None and not (mounted / ".git").exists():
+        raise missing_config(mounted)
     path = _ensure_linked(root, config_worktree_path(root), CONFIG_BRANCH, paths.SWITCH_REF)
     _fast_forward_linked(root, path, CONFIG_BRANCH, paths.SWITCH_REF)
     return path
@@ -982,6 +1047,7 @@ def _ensure_linked(root: Path, path: Path, branch: str, tracking: str) -> Path:
         )
     path.parent.mkdir(parents=True, exist_ok=True)
     _forget_own_stale_entry(root, path)
+    _release_unreachable_holder(root, path, branch)
     local = _git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}^{{commit}}")
     if local.returncode == 0:
         _refuse_unrelated_local(root, branch, tracking)
