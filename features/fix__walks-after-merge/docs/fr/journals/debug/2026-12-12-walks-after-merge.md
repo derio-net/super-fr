@@ -265,3 +265,8 @@ Holds, never passes, and the message says what to do. The close-out retry rule (
 ### d-r17-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2014] · resolves d-r17: A close-out that links a row another feature owns is held while the owner's walk waits
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2014.
+
+<!-- fr:journal kind=finding scope=debug id=d-r23 created=2026-12-12T22:59:38+00:00 state=open review_scope=in -->
+### d-r23 · finding [open] (reviewer: in scope) · A waiting ledger walk outvotes a later failing walk in the run's own copy
+
+The awaiting filter looked only at the fold's row. Also raised by the commit security review.
