@@ -180,3 +180,8 @@ Passing a gate clears both memos. tests/unit/test_walks_after_merge.py::test_pas
 ### d-r10-resolved · finding [fixed] · resolves d-r10: A link still undoes a waiting manual or ci
 
 A link restates any waiting status. tests/unit/test_walks_after_merge.py::test_a_link_keeps_a_waiting_status_that_is_no_walk
+
+<!-- fr:journal kind=finding scope=debug id=d-r11-resolved created=2026-12-12T22:51:25+00:00 state=refuted resolves=d-r11 -->
+### d-r11-resolved · finding [refuted] · resolves d-r11: Two valid journals sharing an outcome id read unreadable once appended
+
+fr closeout outcome numbers past both journals, so it needs a writer that could not see the frozen one; the driver then holds the gate and names the duplicate id. The reviewer accepted this.
