@@ -10,11 +10,12 @@ read this and none re-derives it. The ORDER in which a gate is decided lives in
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.artifacts.paths import KIND_DIRS, artifact_root
+from fr.artifacts.paths import KIND_DIRS
 from fr.gates import is_instance
 from fr.verification.model import RESERVED, StrategyError
 from fr.verification.resolve import resolve_strategy
@@ -71,6 +72,11 @@ class Exit:
     promotion_unknown: bool = False
     """The plan's ops carrier cannot be read: which devops instances its ops promote is
     unknown, so none passes on walked rows alone (fail closed, l-errors-r4)."""
+    awaiting: Mapping[str, Row] = field(default_factory=dict)
+    """Row id -> the row with the walks recorded after the merge that wait ONLY for this
+    run's own PR to carry the passed label of the gate holding the row (quiet and stealth,
+    spec 2026-12-03 R6). `rows` and `gated_rows` never hold them: only that gate's own check
+    reads them (`fr.ops.holds.gated_rows`)."""
 
     @property
     def is_gated(self) -> bool:
@@ -127,21 +133,25 @@ def exit_for_spec(
     return _build(verification, rows_citing(matrix, spec_ref))
 
 
-def run_plan_dir(repo_root: Path, state: RunState) -> Path | None:
-    """The plan dir the run emitted, live or archived; `None` when it emitted none or
-    the plan is in neither place."""
-    plan_rel = next(
-        (r.emitted["plan"] for r in state.steps.values() if r.emitted and "plan" in r.emitted),
+def run_plan(state: RunState) -> str | None:
+    """The plan dir the run recorded, relative to an artifact root; None when it has none."""
+    return next(
+        (r.emitted["plan"] for r in state.steps.values() if r.emitted and r.emitted.get("plan")),
         None,
     )
-    if not plan_rel:
+
+
+def run_plan_dir(repo_root: Path, state: RunState) -> Path | None:
+    """The plan dir the run emitted, live or archived, in whichever feature root holds it
+    (`fr.run.held.held_by_run`, which raises `AcceptanceError` when several hold different
+    ones); `None` when it emitted none or the plan is nowhere."""
+    from fr.run.held import held_by_run
+
+    plan_rel = run_plan(state)
+    if plan_rel is None:
         return None
-    base = artifact_root(repo_root)
-    live = base / plan_rel
-    if live.is_dir():
-        return live
-    archived = base / IMPLEMENTED_PLANS_REL / Path(plan_rel).name
-    return archived if archived.is_dir() else None
+    rels = [plan_rel, (IMPLEMENTED_PLANS_REL / Path(plan_rel).name).as_posix()]
+    return held_by_run(repo_root, state.branch, rels, f"run {state.run}'s plan {plan_rel}")
 
 
 def _promote(exit_: Exit, repo_root: Path, state: RunState) -> Exit:
@@ -172,10 +182,17 @@ def run_exit(repo_root: Path, state: RunState) -> Exit:
     """The exit of a run: its spec's section bound to the shape's default, and
     the rows citing that spec, plus `devops` when its plan has ops (R13). A run
     with no spec has the empty exit, still promoted when its plan has ops."""
-    from fr.requirements import load_spec_matrix, rows_citing
+    from fr.requirements import load_spec_effective, rows_citing
 
     spec_rel, verification = run_verification(repo_root, state)
     if spec_rel is None:
         return _promote(_build(verification, []), repo_root, state)
-    matrix, spec_ref = load_spec_matrix(repo_root, spec_rel)
-    return _promote(_build(verification, rows_citing(matrix, spec_ref)), repo_root, state)
+    found, spec_ref = load_spec_effective(repo_root, spec_rel)
+    built = _build(verification, rows_citing(found.matrix, spec_ref))
+    awaiting = {
+        rid: a.row
+        for rid, each in found.awaiting.items()
+        for a in each
+        if rid in built.row_gates and a.needs == (built.row_gates[rid], state.branch)
+    }
+    return _promote(replace(built, awaiting=awaiting), repo_root, state)

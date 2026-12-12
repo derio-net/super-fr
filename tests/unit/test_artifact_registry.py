@@ -858,7 +858,7 @@ def _in_root(path: Path, roots: list[Path]) -> tuple[str, Path]:
     """(the root's name, *path* relative to it) for the search root holding *path*: a
     snapshot of `origin/fr` may sit in another temporary directory on each read."""
     parts = path.parts
-    for marker, width in (("features", 2), ("epics", 1)):
+    for marker, width in (("ledger", 2), ("features", 2), ("epics", 1)):
         if marker in parts and not path.is_relative_to(_REPO):
             i = parts.index(marker)
             return "/".join(parts[i : i + width]), Path(*parts[i + width :])
@@ -870,11 +870,14 @@ def _in_root(path: Path, roots: list[Path]) -> tuple[str, Path]:
 def test_iter_paths_of_yields_the_same_files_on_this_repo(name: str) -> None:
     """The kind's pre-resolver locator, globbed below every root a reader searches (the
     checkout under `repo`; under quiet the epic root and every feature root of `origin/fr`
-    that is not closed out, `search_roots`), finds exactly what `iter_paths_of` yields."""
-    from fr.artifacts.paths import search_roots
+    that is not closed out, `search_roots`), finds exactly what `iter_paths_of` yields. An
+    acceptance fragment may also sit in a merged feature's ledger root, closed out or not."""
+    from fr.artifacts.paths import LEDGER_DIR, outside_repo, read_space, search_roots
 
     kind = ARTIFACT_KINDS[name]
     roots = search_roots(_REPO, _PRE_RESOLVER_LOCATORS[name])
+    if name == "acceptance-fragment" and outside_repo(_REPO) is not None:
+        roots += sorted((read_space(_REPO).root / LEDGER_DIR).glob("*"))
     before = sorted(
         _in_root(p, roots)
         for root in roots

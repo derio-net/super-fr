@@ -510,12 +510,13 @@ def _spec_rows(
     that is `None` after one warning line (l-errors-r3)."""
     from fr.acceptance.model import AcceptanceError
     from fr.archive import display_path
+    from fr.artifacts.paths import artifact_root
     from fr.requirements import load_spec_matrix, rows_citing
     from fr.settings import SettingsError, disabled
     from fr.verification.rows import spec_verification
     from fr.verification.spec_section import SectionError
 
-    spec_rel = display_path(root, spec_path)
+    spec_rel = display_path(root, spec_path)  # what a message shows until the layout is read
 
     def unreadable(e: Exception) -> None:
         if strict:
@@ -527,6 +528,9 @@ def _spec_rows(
         )
 
     try:
+        # Rows cite a spec by its place in the artifact layout, which hangs from the feature
+        # root under quiet and stealth, never from the product checkout.
+        spec_rel = display_path(artifact_root(root), spec_path)
         if disabled(root, "acceptance"):
             return None
     except SettingsError as e:

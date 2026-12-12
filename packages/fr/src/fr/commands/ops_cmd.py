@@ -242,10 +242,16 @@ def _require_trust(verb: str, sel: Selection, runbook: bool) -> None:
     if trusted is not None and CODE_KEY in changes.changed:
         paths = tree_changes(trusted.tree, sel.tree)
         lines.append("paths changed: " + (", ".join(paths) if paths else "(unknown)"))
+    # Under quiet and stealth the plan lies in the feature root, outside the checkout.
+    shown = (
+        sel.plan_dir.relative_to(sel.root)
+        if sel.plan_dir.is_relative_to(sel.root)
+        else sel.plan_dir
+    )
     _refuse(
         f"the op set is not trusted ({since}); no probe ran.\n  "
         + "\n  ".join(lines)
-        + f"\nReview the probes, then run `fr ops trust --plan {sel.plan_dir.relative_to(sel.root)}"
+        + f"\nReview the probes, then run `fr ops trust --plan {shown}"
         + (" --runbook" if runbook else "")
         + "`.",
         verb,

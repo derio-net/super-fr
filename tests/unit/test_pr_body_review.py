@@ -72,7 +72,9 @@ def _pushed(root: Path) -> None:
 def _state(spec: str | None = SPEC_REL, plan: str | None = PLAN_REL) -> SimpleNamespace:
     emitted = {k: v for k, v in (("spec", spec), ("plan", plan)) if v is not None}
     steps = {"brainstorm": SimpleNamespace(emitted=emitted, units=None)}
-    return SimpleNamespace(run="r1", steps=steps, workflow="fr-goal@1", base_branch="main")
+    return SimpleNamespace(
+        run="r1", branch="feat/x", steps=steps, workflow="fr-goal@1", base_branch="main"
+    )
 
 
 def _write(root: Path, spec: str | None = SPEC, *, plan: bool = True) -> None:

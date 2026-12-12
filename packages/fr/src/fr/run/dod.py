@@ -88,7 +88,7 @@ def definition_of_done(
     run: RunState,
     *,
     exclude_walks: Mapping[str, Collection[Walk]] | None = None,
-    exclude_outcomes: Set[str] = frozenset(),
+    exclude_outcomes: Set[str] | None = None,
     exclude_entries: Mapping[str, Set[str]] | None = None,
     exclude_manual_ticks: Set[int] = frozenset(),
     exclude_op_entries: Callable[[str], Set[str]] | None = None,
@@ -136,7 +136,7 @@ def _derive(
     repo_root: Path,
     run: RunState,
     exclude_walks: Mapping[str, Collection[Walk]] | None,
-    exclude_outcomes: Set[str],
+    exclude_outcomes: Set[str] | None,
     exclude_entries: Mapping[str, Set[str]],
     exclude_manual_ticks: Set[int],
     exclude_op_entries: Callable[[str], Set[str]] | None,
@@ -166,7 +166,8 @@ def _derive(
     manual = _manual_phases(plan_dir, exclude_manual_ticks) if plan_dir is not None else []
     groups.append(DodGroup(MANUAL_GROUP, tuple(item for _, item in manual)))
     phases = {n for n, _ in manual}
-    owed = _owed(repo_root, run, plan_dir, steps, phases, exclude_entries)
+    in_stage = exclude_outcomes is not None
+    owed = _owed(repo_root, run, plan_dir, steps, phases, exclude_entries, in_stage)
     groups.append(DodGroup(OWED_GROUP, tuple(owed)))
     return DefinitionOfDone(tuple(groups))
 
@@ -203,32 +204,33 @@ def _owed(
     steps: Set[int],
     phases: Set[int],
     exclude_entries: Mapping[str, Set[str]],
+    in_stage: bool,
 ) -> list[DodItem]:
     """Each open `owed` entry of the run's spec and plan journals, less those a gate group
     reports (its Test Plan step) or the manual group does (its phase); a resolution record
-    in *exclude_entries* closes nothing."""
-    from fr.journal.model import (
-        open_owed_ids,
-        parse_journal,
-        resolve_journal_read_path,
-        spec_journal_slug,
-    )
-    from fr.requirements import run_spec
+    in *exclude_entries* closes nothing, nor, inside a gate's stage, does one in another
+    feature's root, where what the PR carried cannot be told apart (`journals_of_run`)."""
+    from fr.journal.model import JournalScope, open_owed_ids, parse_journal
+    from fr.ops.holds import run_journals
+    from fr.requirements import run_spec, run_spec_file
 
-    spec_rel = run_spec(run)
-    journals: list[tuple[str, str, Set[int]]] = []
-    if spec_rel:
-        journals.append(("spec", spec_journal_slug(Path(spec_rel).stem), steps))
+    spec = run_spec_file(repo_root, run)
+    if spec is None and (recorded := run_spec(run)) is not None:
+        raise DodError(f"the run recorded the spec {recorded}, which is neither live nor archived")
+    journals: list[tuple[JournalScope, Path, Set[int]]] = []
+    if spec is not None:
+        journals.append(("spec", spec, steps))
     if plan_dir is not None:
-        journals.append(("plan", plan_dir.name, phases))
+        journals.append(("plan", plan_dir, phases))
     out: list[DodItem] = []
-    for scope, slug, reported in journals:
-        path = resolve_journal_read_path(repo_root, scope, slug)  # type: ignore[arg-type]
-        if not path.is_file():
-            continue
+    for scope, beside, reported in journals:
         skip = exclude_entries.get(scope, frozenset())
+        closing = set(run_journals(repo_root, run, scope, beside, in_stage=in_stage))
         entries = [
-            e for e in parse_journal(path.read_text()) if e.resolves is None or e.id not in skip
+            e
+            for path in run_journals(repo_root, run, scope, beside, in_stage=False)
+            for e in parse_journal(path.read_text())
+            if e.resolves is None or (path in closing and e.id not in skip)
         ]
         titles = {e.id: e.title for e in entries if e.resolves is None}
         pattern = _STEP_OUTCOME if scope == "spec" else _MANUAL_OWED

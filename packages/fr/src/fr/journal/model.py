@@ -517,13 +517,21 @@ def journal_read_problem(repo_root: Path, scope: JournalScope, slug: str) -> str
     "journal unreadable" instead of "nothing recorded" (super-fr#1886)."""
     for path in (resolve_journal_read_path(repo_root, scope, slug),
                  _ledger_entries(repo_root, scope, slug)):  # fmt: skip
-        if path is None or not path.is_file():
-            continue
-        try:
-            parse_journal(path.read_text())
-        except (JournalParseError, OSError) as exc:
-            shown = path.relative_to(repo_root) if path.is_relative_to(repo_root) else path
-            return f"{shown}: {exc}"
+        if path is not None and (problem := journal_file_problem(repo_root, path)) is not None:
+            return problem
+    return None
+
+
+def journal_file_problem(repo_root: Path, path: Path) -> str | None:
+    """Why the journal file at *path* cannot be read (`<path>: <reason>`); None when it is
+    absent or parses."""
+    if not path.is_file():
+        return None
+    try:
+        parse_journal(path.read_text())
+    except (JournalParseError, OSError) as exc:
+        shown = path.relative_to(repo_root) if path.is_relative_to(repo_root) else path
+        return f"{shown}: {exc}"
     return None
 
 

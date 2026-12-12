@@ -689,6 +689,75 @@ def files_at(feature_root: Path, placement: str, commit: str, sub: str) -> dict[
     return {name.removeprefix(f"{rel}/"): text.strip() + "\n" for name, text in texts.items()}
 
 
+def moved_cursors(feature_root: Path, placement: str) -> dict[str, dict[str, str]]:
+    """Feature id -> {path: text} of the run cursors it held when `fr placement move` made
+    its root, for every root the move made, beside *feature_root*.
+
+    The move is one unbroken run of commits, each making one root that already holds
+    `merged.yaml` (any other root gains that record after its merge). The first commit that
+    does not, or whose parent is not the one before it, ends the move. Read from the commit
+    that made each root, so nothing written on the (unreviewed) placement branch afterwards
+    adds, hides or changes one, or keeps the rest from being read. A move that was cut short
+    and run again later counts only as far as its first run. Raises `ViewUnreachable` when
+    the history cannot be read whole: never a shorter list.
+
+    The limit: whoever can push the placement branch can also write a history that looks
+    like this one. They can add the passed label by hand too, so it opens nothing new."""
+    from fr.artifacts.view import ViewUnreachable, _cat_each, _prefixes
+
+    found = pushed_ref(feature_root, placement)
+    if found is None:
+        raise ViewUnreachable(f"{feature_root} is in no git repository")
+    top, ref = found
+    git = _Git(top)
+    base = Path(_rel(feature_root, top)).parent.as_posix()
+    log = git.out(
+        "-c", "core.quotePath=false", "log", "--reverse", "--first-parent", "-m",
+        "--no-renames", "--diff-filter=A", "--format=commit %H %P", "--name-only", ref, "--",
+        base,
+    )  # fmt: skip
+    if log is None or git.out("rev-parse", "--is-shallow-repository") != "false":
+        raise ViewUnreachable(f"the whole history of {ref} in {top} cannot be read")
+    commits: list[tuple[str, str, list[str]]] = []  # (commit, its parents, what it adds)
+    for line in log.splitlines():
+        if line.startswith("commit "):
+            sha, _, parents = line.removeprefix("commit ").partition(" ")
+            commits.append((sha, parents, []))
+        elif line:
+            commits[-1][2].append(line)
+    born: dict[str, str] = {}  # each root the move made -> the commit that made it
+    files: dict[str, list[str]] = {}
+    known: set[str] = set()
+    last = ""
+    for sha, parents, added in commits:
+        split = [p.removeprefix(f"{base}/").split("/", 1) for p in added if p[0] != '"']
+        new = {p[0] for p in split if len(p) == 2} - known
+        known |= new
+        fid = next(iter(new), "")
+        if len(new) != 1 or [fid, MERGED_FILE] not in split or (last and parents != last):
+            if last:
+                break  # the move is over
+            continue
+        if len(split) != len(added):
+            raise ViewUnreachable(f"{sha[:12]} of {ref} adds a name git can only print quoted")
+        last, born[fid] = sha, sha
+        files[fid] = [p[1] for p in split if p[0] == fid]
+    dirs = tuple(f"{d}/" for kind in ("run", "run-archived") for d in _prefixes(kind))
+    out: dict[str, dict[str, str]] = {}
+    wants: list[tuple[str, str]] = []
+    for fid, rels in files.items():
+        out[fid] = {}
+        wants += [
+            (born[fid], f"{base}/{fid}/{r}")
+            for r in rels
+            if r.startswith(dirs) and r.endswith(".yaml") and ".records/" not in r
+        ]
+    for (_, path), text in _cat_each(top, wants).items():
+        fid, _, rel = path.removeprefix(f"{base}/").partition("/")
+        out[fid][rel] = text
+    return out
+
+
 # --- the forge read (review p5-r2) -----------------------------------------------
 
 

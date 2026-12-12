@@ -2,11 +2,18 @@ import subprocess
 from dataclasses import replace as dc_replace
 from pathlib import Path
 
+import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 
 from tests.fixture_loader import unit_fixture
 
 FIXTURE = unit_fixture("v2_plan_minimal")
+
+
+@pytest.fixture(autouse=True)
+def _outside_this_checkout(tmp_path, monkeypatch):
+    """`fr` reads its settings from the working directory: never from this repo's."""
+    monkeypatch.chdir(tmp_path)
 
 
 def _dispatched_plan_with_extra_label():

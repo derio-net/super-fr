@@ -109,8 +109,8 @@ def warn_ops_gap(repo_root: Path, state: RunState, warn: Warn) -> None:
     spec_rel = run_spec(state)
     if spec_rel is None:
         return
-    plan_dir = run_plan_dir(repo_root, state)
     try:
+        plan_dir = run_plan_dir(repo_root, state)
         gap = ops_gap(repo_root, spec_rel, plan_dir, run_exit(repo_root, state).gates)
     except TestPlanHeadingError as e:  # never silent: it hides every step (#1315)
         warn(Say(f"warning: {e}", markup=False, soft_wrap=True))

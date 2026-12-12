@@ -178,14 +178,19 @@ def _cat(repo: Path, commit: str, rels: list[str]) -> dict[str, str]:
     """*rels* at *commit*, one `git cat-file --batch`; a path absent there is left out.
     Bytes that are not UTF-8 are kept (`surrogateescape`), so `.encode("utf-8",
     "surrogateescape")` gives the blob back exactly."""
-    wanted = [r for r in dict.fromkeys(rels) if "\n" not in r]
+    return {rel: text for (_, rel), text in _cat_each(repo, [(commit, r) for r in rels]).items()}
+
+
+def _cat_each(repo: Path, wants: list[tuple[str, str]]) -> dict[tuple[str, str], str]:
+    """`_cat` for paths at commits of their own: `(commit, path)` -> the text there."""
+    wanted = [w for w in dict.fromkeys(wants) if "\n" not in w[1]]
     if not wanted:
         return {}
-    query = "".join(f"{commit}:{r}\n" for r in wanted).encode("utf-8", "surrogateescape")
+    query = "".join(f"{commit}:{r}\n" for commit, r in wanted).encode("utf-8", "surrogateescape")
     out = _git(repo, ["cat-file", "--batch"], stdin=query)
-    found: dict[str, str] = {}
+    found: dict[tuple[str, str], str] = {}
     pos = 0
-    for rel in wanted:
+    for want in wanted:
         end = out.index(b"\n", pos)
         line = out[pos:end]
         pos = end + 1
@@ -198,7 +203,7 @@ def _cat(repo: Path, commit: str, rels: list[str]) -> dict[str, str]:
         if kind != b"blob":  # a tree or a commit: skip its body
             pos += size + 1
             continue
-        found[rel] = out[pos : pos + size].decode("utf-8", "surrogateescape")
+        found[want] = out[pos : pos + size].decode("utf-8", "surrogateescape")
         pos += size + 1
     return found
 

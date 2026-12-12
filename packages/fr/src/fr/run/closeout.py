@@ -721,7 +721,10 @@ def devops_gated(repo_root: Path, state: RunState) -> bool:
             for g in run_exit(repo_root, state).gates
         )
     except AcceptanceError, OpsLoadError, SectionError, OSError:
-        plan_dir = run_plan_dir(repo_root, state)
+        try:
+            plan_dir = run_plan_dir(repo_root, state)
+        except AcceptanceError:
+            return True  # which plan is the run's cannot be told: it may carry ops
         return plan_dir is not None and plan_has_ops(repo_root, plan_dir)
 
 

@@ -160,21 +160,45 @@ def plan_dir(target: GateTarget, workspace: Path) -> Path:
     """The run's plan directory as the stages read it: in the ops *workspace* under repo,
     in the run's feature root under quiet and stealth, where the product checkout holds no
     plan (a plan read from the product there would be no ops at all, R16). Under quiet and
-    stealth a product workspace that holds the plan path too refuses (exit 2): the ops the
-    stage trusts and the ops an `fr ops` call loads must be one directory."""
+    stealth a product workspace whose copy of the plan path differs from the feature root's
+    refuses (exit 2): the ops the stage trusts and the ops an `fr ops` call loads must be
+    one plan. A byte-equal copy is that plan: the default branch still holds it between the
+    move to quiet and the removal of its artifacts, an op of the cut-over's own stage."""
     if target.placement == paths.REPO:
         return Path(workspace) / target.plan_rel
     if target.feature_root is None:
         raise _refusal(f"run {target.run.run}'s feature root under placement "
                        f"{target.placement} is unknown")  # fmt: skip
-    if (Path(workspace) / target.plan_rel).exists():
+    mine = Path(target.feature_root) / target.plan_rel
+    copy = Path(workspace) / target.plan_rel
+    if copy.exists() and (why := _differs(copy, mine)) is not None:
         raise _refusal(
-            f"the ops workspace {workspace} holds {target.plan_rel} too, but under placement "
-            f"{target.placement} the run's plan is the artifact branch's "
-            f"({Path(target.feature_root) / target.plan_rel}); remove it from the product "
-            "branch so one plan directory is read and trusted. Nothing was done"
+            f"the ops workspace {workspace} holds {target.plan_rel} too, and its copy differs "
+            f"from the artifact branch's ({mine}) under placement {target.placement}: {why}; "
+            "remove it from the product branch, or make it equal, so one plan is read and "
+            "trusted. Nothing was done"
         )
-    return Path(target.feature_root) / target.plan_rel
+    return mine
+
+
+def _differs(copy: Path, mine: Path) -> str | None:
+    """Why the product's *copy* of a plan directory is not the feature root's *mine*: the
+    first file only one holds, or the first whose bytes differ; None when they are equal."""
+
+    def files(top: Path) -> dict[str, Path]:
+        if not top.is_dir():
+            return {}
+        return {p.relative_to(top).as_posix(): p for p in top.rglob("*") if p.is_file()}
+
+    a, b = files(copy), files(mine)
+    for name in sorted(a.keys() | b.keys()):
+        if name not in b:
+            return f"{name} is only in the product's copy"
+        if name not in a:
+            return f"{name} is missing from the product's copy"
+        if a[name].read_bytes() != b[name].read_bytes():
+            return f"{name} differs"
+    return None
 
 
 def _creation_mode(primary: Path) -> str:
@@ -833,16 +857,27 @@ def working_entry_ids(co: ArtifactCheckout, scope: str, slug: str) -> set[str]:
 
 
 def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:
-    """Row id -> the walks every feature's acceptance fragments carry at *pin*: a row citing
-    the spec may live in another feature's fragment."""
-    from fr.acceptance.fragment import FRAGMENTS_DIR
+    """Row id -> the walks every feature's acceptance fragments carry at *pin*, in its own
+    root and in its ledger root: a row citing the spec may live in another feature's
+    fragment, and a walk recorded after a merge lives in a ledger (spec 2026-12-03 R6), where
+    `gate_items` counts it. A ledger fragment that does not parse is left out, as the fold
+    leaves it out (`fr.acceptance.ledger_fold.read_ledgers`): no walk in it counts."""
+    from fr.acceptance.fragment import FRAGMENTS_DIR, parse_fragment
     from fr.acceptance.model import AcceptanceError
     from fr.acceptance.walks import fragment_walks
+    from fr.artifacts.paths import LEDGER_DIR
 
     texts: list[tuple[str, str]] = []
-    for feature in co.list_files(pin, co.features_rel):
+    ledgers = (Path(co.features_rel).parent / LEDGER_DIR).as_posix()
+    roots = [f for d in (co.features_rel, ledgers) for f in co.list_files(pin, d)]
+    for feature in roots:
         for path in co.list_files(pin, f"{feature}/{FRAGMENTS_DIR.as_posix()}"):
             if path.endswith(".yaml") and (text := co.show(pin, path)):
+                if path.startswith(f"{ledgers}/"):
+                    try:
+                        parse_fragment(text, source=path)
+                    except AcceptanceError:
+                        continue
                 texts.append((path, text))
     try:
         return fragment_walks(texts)

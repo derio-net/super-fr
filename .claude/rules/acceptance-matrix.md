@@ -109,13 +109,24 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   `ledger/<feature-id>/docs/acceptance/features/<slug>.yaml` on the placement branch
   (amendments only, no rows), and pushes it; for a feature that has not merged it
   refuses and names the feature's own branch. Every view folds the ledger root after the
-  feature's frozen amendments, ordered by when each was recorded. On a row whose strategy
-  is a post-merge gate (judged before the amendment; a strategy that does not resolve
-  counts as gated), an amendment that leaves a debt status or retires the row counts only
+  feature's frozen amendments, ordered by when each was recorded. On a row that a
+  post-merge gate holds, an amendment that leaves a debt status or retires the row counts only
   once the merged PR that owns the row has passed every instance of that gate it holds
   (`gate:<gate>-passed`, or `gate:<gate>@<env>-passed` for each environment); a ledger
   amendment never changes such a row's `verify`. Until then the fold keeps the row and
-  prints why. A ledger fragment that defines rows, does not parse or names another repo
+  prints why. Which gate holds a row is what its spec's `## Verification` declared, read as
+  it was at the merge, else its strategy's own gate, judged before the amendment; a spec
+  never frees a row its strategy gates, and a gate that cannot be told (a cited spec no merged
+  root holds included) counts as held. An amendment written into a merged feature's own root
+  instead of its ledger never passes a gate. When another spec the row cites declares the
+  gate, the row's own PR still carries the label (`fr gate pass` there, by hand). Only
+  that gate's own check (`fr gate pass`, `fr ops gate`, `fr tester gate`) counts a walk that
+  waits for nothing but its label, reading the row as it will stand once the label is on the
+  PR. A row `fr placement move` filed under `moved/<slug>` is owned by the PR of the one run
+  the move carried that emitted its spec; with none, or several, its walk does not count.
+  (The limit: the placement branch has no review, so whoever can push it can write a history
+  that reads otherwise, just as they can add the label by hand.)
+  A ledger fragment that defines rows, does not parse or names another repo
   is not read. `fr gate pass
   --walks owed --tracker <owner/repo#n>` passes a gate whose walks are still owed: the
   close-out then records none of that gate's Test Plan steps as run and links the

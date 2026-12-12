@@ -34,16 +34,23 @@ import os
 import subprocess
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Protocol
 
 from fr.acceptance.fragment import FRAGMENTS_DIR, Amendment, Fragment, SetStatus, parse_fragment
-from fr.acceptance.model import LEVELS, AcceptanceError, LocalStamp, Matrix, Row
+from fr.acceptance.model import (
+    DEBT_STATUSES,
+    LEVELS,
+    AcceptanceError,
+    LocalStamp,
+    Matrix,
+    Row,
+)
 from fr.acceptance.spelling import DESIGN_SUFFIX, design_slug, renamed_keep, respell
 
 if TYPE_CHECKING:
-    from fr.acceptance.ledger_fold import Position
+    from fr.acceptance.ledger_fold import Admission, Position
     from fr.artifacts.paths import ArtifactSpace
     from fr.placement.merged import MergedView
 
@@ -79,6 +86,15 @@ class StalePending:
 
 
 @dataclass(frozen=True)
+class Awaiting:
+    """A row as the fold will read it once the one label it waits for is on the PR."""
+
+    row: Row
+    needs: tuple[str, str]
+    """The `(gate instance, branch of the merged PR)` whose passed label is missing."""
+
+
+@dataclass(frozen=True)
 class Effective:
     """The effective matrix and what the fold learned on the way."""
 
@@ -96,10 +112,17 @@ class Effective:
     stale_pending: tuple[StalePending, ...] = ()
     """The branch's own amendments whose `base` is not the row's revision when they
     apply (R17): `check` and `deliver` refuse them."""
+    awaiting: Mapping[str, tuple[Awaiting, ...]] = field(default_factory=dict)
+    """Row id -> the row as it will read, out of debt, once one more gate passes: one reading
+    for each gate that alone would do (quiet and stealth, R6). Not in *matrix*: only that
+    gate's own check may read it."""
 
 
 class Admit(Protocol):
-    """Whether a merged ledger amendment counts (`fr.acceptance.ledger_fold.Admission`)."""
+    """Whether an amendment recorded after the merge counts
+    (`fr.acceptance.ledger_fold.Admission`)."""
+
+    def judges(self, path: str, is_merged: bool) -> bool: ...
 
     def __call__(
         self,
@@ -109,6 +132,7 @@ class Admit(Protocol):
         after: Row,
         *,
         owner: str | None = ...,
+        home: str | None = ...,
         amenders: frozenset[str] = ...,
     ) -> str | None: ...
 
@@ -669,7 +693,8 @@ def _outside_fold(
     from fr.artifacts.paths import FEATURES_DIR, LEDGER_DIR, feature_root, read_space
 
     space = space if space is not None else read_space(root)
-    view, frozen, notices = _merged_outside(root, space)
+    commits: dict[str, str | None] = {}
+    view, frozen, notices = _merged_outside(root, space, commits)
 
     def own() -> dict[str, str]:
         if own_texts is not None:
@@ -714,15 +739,42 @@ def _outside_fold(
         working = {f"{FEATURES_DIR}/{space.feature}/{path}": text for path, text in own().items()}
     if not merged and not working:
         return replace(_empty(), notices=notices)
-    admit = Admission(root, view, UNSET if forge is None else forge)  # type: ignore[arg-type]
-    result = _fold_from(merged, intro, working, admit=admit if ledgers or ledger else None)
-    return replace(result, notices=(*notices, *result.notices))
+    admit = Admission(
+        root, view, UNSET if forge is None else forge,  # type: ignore[arg-type]
+        placement=space.placement, frozen=commits,
+    )  # fmt: skip
+    result = _fold_from(merged, intro, working, admit=admit)
+    awaiting = _awaiting(admit, lambda: _fold_from(merged, intro, working, admit=admit))
+    return replace(result, notices=(*notices, *result.notices), awaiting=awaiting)
+
+
+def _awaiting(admit: Admission, refold: Callable[[], Effective]) -> dict[str, tuple[Awaiting, ...]]:
+    """The rows that wait for a gate's label, each as *refold* reads it with that one label
+    assumed. A whole second fold, never a patch of the first: a walk that a later amendment
+    takes back or retires then reads exactly as it will once the gate has passed. A row still
+    in debt there, or whose walk a refused change took back, is left out."""
+    claims = {rid: frozenset(needs) for rid, needs in admit.claims.items()}
+    out: dict[str, tuple[Awaiting, ...]] = {}
+    for needs in sorted(frozenset().union(*claims.values())):
+        admit.assumed = needs
+        admit.taken_back.clear()
+        try:
+            rows = {r.id: r for r in refold().matrix.rows}
+        finally:
+            admit.assumed = None
+        for rid, wanted in claims.items():
+            row = rows.get(rid) if needs in wanted else None
+            if row is None or rid in admit.taken_back or row.status in DEBT_STATUSES:
+                continue
+            out[rid] = (*out.get(rid, ()), Awaiting(row, needs))
+    return out
 
 
 def _merged_outside(
-    root: Path, space: ArtifactSpace
+    root: Path, space: ArtifactSpace, commits: dict[str, str | None] | None = None
 ) -> tuple[MergedView, dict[str, dict[str, str]], tuple[str, ...]]:
-    """(the merged view, feature id -> its frozen fragment texts, the notices)."""
+    """(the merged view, feature id -> its frozen fragment texts, the notices). *commits*
+    takes each feature's frozen commit, so a later read of its root need not find it again."""
     from fr.artifacts.view import ViewUnreachable
     from fr.placement.merged import files_at, frozen_commit, merged_features
 
@@ -732,6 +784,8 @@ def _merged_outside(
     frozen: dict[str, dict[str, str]] = {}
     for feature in view.features:
         commit, why = frozen_commit(feature, placement, root)
+        if commits is not None:
+            commits[feature.feature] = commit
         if why:
             notices.append(why)
         try:
@@ -897,12 +951,13 @@ def _fold_from(
                 f"{path}: merged amendment {amendment.op} names unknown row {rid}; not applied"
             )
             continue
-        if admit is not None and is_merged and path.startswith("ledger/") and rid in state:
+        if admit is not None and rid in state and admit.judges(path, is_merged):
             # judged from the row BEFORE the amendment (review p4-r1), with the owner's
             # labels (p4-r2)
             why = admit(
                 path, amendment, state[rid], apply_amendment(state[rid], amendment),
-                owner=_feature_id(rows[rid][1]), amenders=amenders.get(rid, frozenset()),
+                owner=_feature_id(rows[rid][1]), home=owners[rid],
+                amenders=amenders.get(rid, frozenset()),
             )  # fmt: skip
             if why is not None:
                 notices.append(why)

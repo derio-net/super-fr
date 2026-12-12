@@ -281,10 +281,13 @@ def test_a_parse_error_quoting_rich_markup_is_reported_not_raised(
     assert "[/red]" in res.output
 
 
-def test_phases_file_help_says_the_skeleton_marker_is_owed_only_with_two_agentic_phases() -> None:
+def test_phases_file_help_says_the_skeleton_marker_is_owed_only_with_two_agentic_phases(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """gh#675: since #674 a one-agentic-phase plan needs no skeleton marker."""
     import re
 
+    monkeypatch.chdir(tmp_path)  # not this repo, whose `fr` worktree fr would make
     res = CliRunner().invoke(app, ["plan", "create", "--help"], env={"COLUMNS": "400"})
 
     text = re.sub(r"\s+", " ", res.output)

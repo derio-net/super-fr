@@ -28,7 +28,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fr.artifacts.paths import KIND_DIRS, kind_dir, space_for
+from fr.artifacts.paths import KIND_DIRS, feature_root, kind_dir, space_for
 from fr.journal.model import (
     OP_TRUST_ID_RE,
     JournalEntry,
@@ -438,16 +438,24 @@ def grant_trust(
 
     root = repo_root.resolve()
     resolution = resolve_plan_ref(plan_slug, root)
+    # The plan's own tree: the checkout under `repo`, the feature root under quiet and
+    # stealth, which lies outside the workspace (a gate workspace acting for a feature).
+    base = feature_root(space_for(root))
+    base_resolved = base.resolve()
     # Check every match, not just the preferred one: ambiguity and symlink
     # aliases must never silently select a trust target.
     for candidate in resolution.matches:
         resolved = candidate.resolve()
-        current = root
+        try:
+            parts = candidate.relative_to(base).parts
+        except ValueError:
+            raise ValueError(f"plan {plan_slug!r} resolves through an unsafe path") from None
+        current = base
         has_symlink = False
-        for part in candidate.relative_to(root).parts:
+        for part in parts:
             current /= part
             has_symlink = has_symlink or current.is_symlink()
-        if not resolved.is_relative_to(root) or has_symlink:
+        if not resolved.is_relative_to(base_resolved) or has_symlink:
             raise ValueError(f"plan {plan_slug!r} resolves through an unsafe path")
     if len(resolution.matches) > 1:
         raise ValueError(f"multiple active or archived plans named {plan_slug!r}")

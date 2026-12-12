@@ -54,6 +54,7 @@ from fr.acceptance.model import (
 )
 
 if TYPE_CHECKING:
+    from fr.acceptance.fold import Effective
     from fr.run.model import RunState, StepRecord
 
 
@@ -579,6 +580,29 @@ def run_spec(state: RunState) -> str | None:
     """The run's spec (repo-relative), as the step that emitted it recorded it."""
     found = spec_emitter(state)
     return found[1].emitted["spec"] if found is not None and found[1].emitted else None
+
+
+def run_spec_file(repo_root: Path, state: RunState) -> Path | None:
+    """The file of *state*'s spec, live or archived, in whichever feature root holds it
+    (`fr.run.held.held_by_run`); None when the run names none or no root does."""
+    from fr.acceptance.model import archive_twin
+    from fr.run.held import held_by_run
+
+    spec_rel = run_spec(state)
+    if spec_rel is None:
+        return None
+    rels = [r for r in (spec_rel, archive_twin(spec_rel)) if r]
+    return held_by_run(repo_root, state.branch, rels, f"run {state.run}'s spec {spec_rel}")
+
+
+def load_spec_effective(repo_root: Path, spec_rel: str) -> tuple[Effective, str]:
+    """`load_spec_matrix`, with everything else the fold learned."""
+    from fr.acceptance.check import resolve_identity
+    from fr.acceptance.fold import effective
+
+    found = effective(repo_root)
+    _, repo = resolve_identity(found.matrix, repo_root)
+    return found, f"{repo}:{spec_rel}"
 
 
 def load_spec_matrix(repo_root: Path, spec_rel: str) -> tuple[Matrix, str]:

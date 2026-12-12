@@ -1402,16 +1402,17 @@ def _manual_operations(repo_root: Path, state: RunState) -> str:
     """The plan's ops (spec 2026-10-22-fr-ops R13): each with its phase, its last
     RECORDED state (or "never checked") and its command, then who owns them, or
     `None.`. Folds the journal; never runs a probe; never refuses `deliver`."""
+    from fr.acceptance.model import AcceptanceError
     from fr.ops.evidence import JournalEvidence, recorded_state
     from fr.ops.load import OpsLoadError, load_ops
     from fr.verification.exit import run_plan_dir
 
-    plan_dir = run_plan_dir(repo_root, state)
-    if plan_dir is None:
-        return "None."
     try:
+        plan_dir = run_plan_dir(repo_root, state)
+        if plan_dir is None:
+            return "None."
         ops = [lo for lo in load_ops(plan_dir, repo_root).ops if not lo.runbook]
-    except OpsLoadError as e:
+    except (AcceptanceError, OpsLoadError) as e:
         return _unavailable(repo_root, e)
     if not ops:
         return "None."

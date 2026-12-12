@@ -50,6 +50,12 @@ rows:
 """
 
 
+@pytest.fixture(autouse=True)
+def _outside_this_checkout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """`fr` reads its settings from the working directory: never from this repo's."""
+    monkeypatch.chdir(tmp_path)
+
+
 def _repo(tmp_path: Path, *, matrix: bool = True) -> Path:
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     (tmp_path / ARTIFACT_ROOT / "specs").mkdir(parents=True)

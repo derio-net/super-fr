@@ -478,6 +478,30 @@ def _never_move_this_checkouts_triage_state(monkeypatch: pytest.MonkeyPatch) -> 
 
 
 @pytest.fixture(autouse=True)
+def _never_make_this_checkouts_fr_worktree(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test makes the `fr` or `fr-config` worktree of the checkout under test. Git lets one
+    worktree hold a branch, so under quiet the second test to try failed and the first did
+    not: which one was up to the scheduler, and on the operator's machine the real worktree
+    was in the way. The test that tries fails here, every time: run it in a tmp directory,
+    or read this repo's own artifacts through `own_artifact_root`."""
+    from fr.artifacts import paths
+    from fr.placement import quiet
+
+    own = paths._common_dir(REPO_ROOT)
+    real = quiet._ensure_linked
+
+    def guarded(root: Path, path: Path, branch: str, tracking: str) -> Path:
+        if own is not None and paths._common_dir(Path(root)) == own:
+            raise AssertionError(
+                f"this test makes fr create the `{branch}` worktree of the checkout under "
+                "test: run it in a tmp directory (`monkeypatch.chdir(tmp_path)`)"
+            )
+        return real(root, path, branch, tracking)
+
+    monkeypatch.setattr(quiet, "_ensure_linked", guarded)
+
+
+@pytest.fixture(autouse=True)
 def _home_off_the_operators_machine(
     monkeypatch: pytest.MonkeyPatch, tmp_path_factory: pytest.TempPathFactory
 ) -> None:

@@ -128,7 +128,10 @@ def test_seal_help_says_target_is_the_quoted_path() -> None:
     assert "{target} the target's path, shell-quoted." in flat
 
 
-def test_plan_rework_help_names_live_or_archived_parents() -> None:
+def test_plan_rework_help_names_live_or_archived_parents(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)  # not this repo, whose `fr` worktree fr would make
     flat = " ".join(
         runner.invoke(app, ["plan", "rework", "--help"], env={"COLUMNS": "1000"}).output.split()
     )
