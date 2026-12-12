@@ -225,3 +225,8 @@ The walks recorded elsewhere were one set for all rows and any outcome. Also rai
 ### d-r20 · finding [open] (reviewer: in scope) · A row the frozen root does not gate drops out of the gate
 
 A later edit of the run's own root gates it; once another feature names it the fold's older origin or verify won.
+
+<!-- fr:journal kind=finding scope=debug id=d-r21 created=2026-12-12T22:55:45+00:00 state=open review_scope=out -->
+### d-r21 · finding [open] (reviewer: out of scope) · A frozen walked row deleted at the run's tip is listed and passes once a ledger names it
+
+Main lists no row there and plans no pass.
