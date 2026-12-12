@@ -115,3 +115,8 @@ After three review rounds each found a new fail-open in the driver's reading. Th
 ### dec-link-refuses · decision · A link through another feature's ledger is refused while a claim waits
 
 Chosen by the operator in the same question round as dec-driver-additive (fr verifies one entry per round, so this one carries no answered-by): the command stops and names the --feature whose ledger holds the waiting walk.
+
+<!-- fr:journal kind=finding scope=debug id=d-r16 created=2026-12-12T22:44:28+00:00 state=open review_scope=in -->
+### d-r16 · finding [open] (reviewer: in scope) · The fold's frozen walked replaces a worse reading in the run's own copy
+
+Once a link or another feature names the row, a failing walk committed to the run's own root after its merge is dropped and the gate reads passable. Reproduced by the reviewer.
