@@ -125,3 +125,8 @@ Once a link or another feature names the row, a failing walk committed to the ru
 ### d-r17 · finding [open] (reviewer: out of scope) · A close-out that links a row another feature owns is held while the owner's walk waits
 
 d gates a row that a owns and closes out its gate as owed: the tracker link is refused naming --feature a. After that link is made by hand, the driver does not retry d's close-out by itself, because only a's ledger changed; run fr closeout feature for d. Holds, never passes.
+
+<!-- fr:journal kind=finding scope=debug id=d-r18 created=2026-12-12T22:44:57+00:00 state=open review_scope=in -->
+### d-r18 · finding [open] (reviewer: in scope) · A merged feature matched only by text can make this run's gate unreadable
+
+A fragment that does not parse, or names another repo, and only mentions the row id in prose is folded and raises.
