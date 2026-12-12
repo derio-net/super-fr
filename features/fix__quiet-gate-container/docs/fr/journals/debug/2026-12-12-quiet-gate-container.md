@@ -18,3 +18,8 @@ fr ops apply/attest/prove/trust append to the plan journal and return; the gate 
 ### rc-home-path · root-cause · The quiet worktree path derives from HOME, which differs between host and container, while registrations live in the shared git dir (#1992, other half of #2001)
 
 #1992: the container registers fr at its own HOME and the host only forgets an entry at its own path. #2001: config_space derives fr-config from HOME, nothing mounts it, and a missing file reads as no configuration.
+
+<!-- fr:journal kind=ruled-out scope=debug id=ro-global-prune created=2026-12-12T21:08:42+00:00 -->
+### ro-global-prune · ruled-out · git worktree prune, or forgetting an unreachable entry from inside a container
+
+pr1431-n1: the container cannot see the host's worktrees, so a path missing there may be live on the host. Only the host (no container evidence) may forget, and only a registration of fr's own quiet path shape for that branch.
