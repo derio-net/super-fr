@@ -440,9 +440,10 @@ def test_a_run_hidden_after_the_move_still_makes_the_owner_ambiguous(quiet: Prod
     shas = _moved(quiet, "a", "b")
     shutil.rmtree(quiet.feature_root("a"))
     quiet.fr_commit("a", "chore(fr): a's root removed")
-    _walk(quiet)
+    _walk(quiet, "b")
     folded = _fold(quiet.root, _forge(quiet, shas["b"], "gate:devops-passed", name="b"))
     assert _st(folded) == "not-implemented", "b's PR vouched for a row a may own"
+    assert any("several runs emitted spec a" in n for n in folded.notices), folded.notices
 
 
 @pytest.mark.parametrize("status", ["walk-owed", "failing", "unwired"])
@@ -474,7 +475,8 @@ def _merged_plain(product: Product, section: str, cursor: tuple[str, str] = ("",
 
 
 def test_a_rows_own_gate_line_holds_it_whatever_its_strategy(quiet: Product) -> None:
-    sha = _merged_plain(quiet, f"gate: {ROW}=devops")
+    # the run names no spec, so no shape's default strategy can hold the row instead
+    sha = _merged_plain(quiet, f"gate: {ROW}=devops", ("spec: ", "plan: "))
     _walk(quiet)
     held = _fold(quiet.root, _forge(quiet, sha, "gate:devops"))
     assert _st(held) == "not-implemented"
