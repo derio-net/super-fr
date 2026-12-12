@@ -60,3 +60,8 @@ fold.py. A withheld walk at base 0 then another change at base 0 (written by the
 ### d-r6 · finding [open] (reviewer: in scope) · later is threaded through five functions for one caller; a repeated link repeats its note
 
 ops/holds.py gains a parameter in four functions only so a snapshot can see one ledger journal.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7 created=2026-12-12T22:11:27+00:00 state=open review_scope=in -->
+### d-r7 · finding [open] (reviewer: in scope) · The folded features are chosen from the tip, so the run's own rows can vanish
+
+An own fragment that does not parse or lost its rows at the tip, or an amender's removed there, leaves the narrowed fold, and the driver reads the gate passable. Reproduced by the reviewer.
