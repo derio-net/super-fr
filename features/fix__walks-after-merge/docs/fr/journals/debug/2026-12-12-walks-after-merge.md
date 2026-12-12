@@ -230,3 +230,8 @@ A later edit of the run's own root gates it; once another feature names it the f
 ### d-r21 · finding [open] (reviewer: out of scope) · A frozen walked row deleted at the run's tip is listed and passes once a ledger names it
 
 Main lists no row there and plans no pass.
+
+<!-- fr:journal kind=finding scope=debug id=d-r22 created=2026-12-12T22:55:56+00:00 state=open review_scope=in -->
+### d-r22 · finding [open] (reviewer: in scope) · A passing walk pushed late to the run's own root is dropped once an unrelated feature names the row
+
+Holds, never passes.
