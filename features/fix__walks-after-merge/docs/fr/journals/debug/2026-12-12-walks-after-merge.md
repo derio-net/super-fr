@@ -195,3 +195,8 @@ The writer refuses walked over a later failing walk. tests/unit/test_walks_after
 ### d-r13-resolved · finding [fixed] · resolves d-r13: Own rows the fold does not hold vanish and the gate reads passable
 
 A row the fold does not know stays listed. tests/unit/test_walks_after_merge.py::test_a_row_the_frozen_root_lacks_is_still_listed
+
+<!-- fr:journal kind=finding scope=debug id=d-r14-resolved created=2026-12-12T22:51:58+00:00 state=fixed resolves=d-r14 -->
+### d-r14-resolved · finding [fixed] · resolves d-r14: A link through another feature's ledger still gives walked without the owner's label
+
+A link is refused, naming --feature, unless its ledger speaks for the PR whose label the walk waits for. tests/unit/test_walks_after_merge.py::test_a_link_through_another_features_ledger_walks_nothing
