@@ -255,3 +255,8 @@ Not a defect: the row was merged walked, by a walk its PR reviewed, and a merged
 ### d-r22-resolved · finding [fixed] · resolves d-r22: A passing walk pushed late to the run's own root is dropped once an unrelated feature names the row
 
 An unrelated feature no longer touches an own row. tests/unit/test_walks_after_merge.py::test_an_unrelated_feature_changes_no_own_row. A ledger amendment of that very row still holds it until a walk is recorded in the ledger, which is where a walk after the merge belongs.
+
+<!-- fr:journal kind=finding scope=debug id=d-r17-resolved created=2026-12-12T22:57:12+00:00 state=open resolves=d-r17 out_of_scope=true -->
+### d-r17-resolved · finding [out-of-scope] · resolves d-r17: A close-out that links a row another feature owns is held while the owner's walk waits
+
+Holds, never passes, and the message says what to do. The close-out retry rule (which roots a held close-out watches) is the driver's, not the fold's, and is unchanged here.
