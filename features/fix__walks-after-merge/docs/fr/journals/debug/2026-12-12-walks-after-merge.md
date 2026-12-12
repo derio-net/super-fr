@@ -155,3 +155,8 @@ Only the features that name a row of the spec are folded, memoised by tip: about
 ### d-r5-resolved · finding [refuted] · resolves d-r5: Counting withheld amendments makes ledgers written with the old numbering read contested
 
 No migration: super-fr is the only quiet repo and its fold shows no contested row; a contested row only holds a gate and one new amendment clears it. The reviewer agreed.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved created=2026-12-12T22:50:28+00:00 state=fixed resolves=d-r6 -->
+### d-r6-resolved · finding [fixed] · resolves d-r6: later is threaded through five functions for one caller; a repeated link repeats its note
+
+fr.ops.holds is main's version again; the ledger's outcomes are appended to the copy's journal instead.
