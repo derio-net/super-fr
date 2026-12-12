@@ -65,3 +65,8 @@ ops/holds.py gains a parameter in four functions only so a snapshot can see one 
 ### d-r7 · finding [open] (reviewer: in scope) · The folded features are chosen from the tip, so the run's own rows can vanish
 
 An own fragment that does not parse or lost its rows at the tip, or an amender's removed there, leaves the narrowed fold, and the driver reads the gate passable. Reproduced by the reviewer.
+
+<!-- fr:journal kind=finding scope=debug id=d-r8 created=2026-12-12T22:11:48+00:00 state=open review_scope=in -->
+### d-r8 · finding [open] (reviewer: in scope) · The fallback to the frozen rows drops what it knows was recorded
+
+When git finds no merge of the run's own feature (a squash merge), the ledger's retractions and other features' rows are ignored and the gate can read passable instead of unknown.
