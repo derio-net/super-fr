@@ -369,6 +369,18 @@ class ArtifactView:
             found.append({rel.removeprefix(base): text for rel, text in texts.items()})
         return _first_wins(found)
 
+    def ledger_fragments(self, *, commit: str | None = None) -> dict[str, str]:
+        """Path -> text of every acceptance fragment in any feature's ledger root: what was
+        recorded after a merge, whoever's. Empty under `repo`."""
+        if not self.prefix:
+            return {}
+        top = f"{self.ledger_prefix('').rstrip('/')}/"
+        dirs = tuple(f"/{d}/" for d in _prefixes("acceptance-fragment"))
+        sha = self._commit(commit)
+        with self._reading():
+            names = [n for n in _ls(self.repo, sha, top) if any(d in n for d in dirs)]
+            return _cat(self.repo, sha, names)
+
     def ledger_file(self, name: str, *, feature: str, commit: str | None = None) -> str | None:
         """The file *name* directly in *feature*'s ledger root (`gate-passes.yaml`, R7), or
         None when it is absent or the placement is `repo`, which has no ledger."""

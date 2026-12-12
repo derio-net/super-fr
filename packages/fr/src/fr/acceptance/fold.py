@@ -16,8 +16,10 @@ The effective matrix is never stored. It is derived from the fragments under
    fold reads, so they never apply.
 
 Each amendment names the row revision it was written against (`base`); the revision
-is the count of amendments applied to the row. A stale base still applies, and marks
-the row **contested** until the next amendment based on the then-current revision.
+is the count of amendments applied to the row, plus the ledger ones withheld from it
+(a gate's label decides whether those count, never how the row is numbered). A stale base
+still applies, and marks the row **contested** until the next amendment based on the
+then-current revision.
 
 Git is reached through one injectable runner (`git_runner`), and blobs are read in
 `git cat-file --batch` calls, so the call count is constant in history length. The
@@ -100,7 +102,7 @@ class Effective:
 
     matrix: Matrix
     revisions: dict[str, int]
-    """Row id -> the count of amendments applied to it."""
+    """Row id -> the count of amendments applied to it, and of ledger ones withheld."""
     contested: frozenset[str]
     """Rows, live or retired, whose last amendment had a stale base (R17): debt."""
     owners: dict[str, str]
@@ -655,11 +657,12 @@ def fold_outside_with(
     return _outside_fold(root, own, ledger=ledger)
 
 
-def fold_of_space(root: Path, space: ArtifactSpace) -> Effective:
+def fold_of_space(root: Path, space: ArtifactSpace, *, forge: object = None) -> Effective:
     """The quiet/stealth fold of the MERGED features below *space* (a placement root with
     no feature of its own), judged against *root*'s default ref: what `fr placement move`
-    verifies a destination with before its switch makes it the placement (R27)."""
-    return _outside_fold(root, space=space)
+    verifies a destination with before its switch makes it the placement (R27), and what the
+    wave driver reads a run's rows from. *forge*: as `effective`."""
+    return _outside_fold(root, space=space, forge=forge)
 
 
 def _outside_fold(
@@ -716,9 +719,13 @@ def _outside_fold(
         fid = _feature_id(key)
         if fid is not None:
             slugs[fid] = slugs.get(fid, frozenset()) | {frag.feature}
+    admit = Admission(
+        root, view, UNSET if forge is None else forge,  # type: ignore[arg-type]
+        placement=space.placement, frozen=commits,
+    )  # fmt: skip
     ledgers, ledger_intro, ledger_notices = read_ledgers(
         root, space, view, repo=next(iter(frozen_repos)) if len(frozen_repos) == 1 else None,
-        slugs=slugs,
+        slugs=slugs, holds_spec=admit.holds_spec,
     )  # fmt: skip
     notices = (*notices, *ledger_notices)
     for fid, texts in (ledger or {}).items():  # a writer's own, replacing what was read
@@ -739,10 +746,6 @@ def _outside_fold(
         working = {f"{FEATURES_DIR}/{space.feature}/{path}": text for path, text in own().items()}
     if not merged and not working:
         return replace(_empty(), notices=notices)
-    admit = Admission(
-        root, view, UNSET if forge is None else forge,  # type: ignore[arg-type]
-        placement=space.placement, frozen=commits,
-    )  # fmt: skip
     result = _fold_from(merged, intro, working, admit=admit)
     awaiting = _awaiting(admit, lambda: _fold_from(merged, intro, working, admit=admit))
     return replace(result, notices=(*notices, *result.notices), awaiting=awaiting)
@@ -961,6 +964,14 @@ def _fold_from(
             )  # fmt: skip
             if why is not None:
                 notices.append(why)
+                if is_merged:
+                    # It keeps its place in the row's history, so the base of a later one is
+                    # right before and after the gate's label lands; and an issue it links is
+                    # linked now: a link claims no gate.
+                    revisions[rid] += 1
+                    if amendment.op == "set-status" and amendment.issues:
+                        issues = tuple(dict.fromkeys(state[rid].issues + amendment.issues))
+                        state[rid] = state[rid].model_copy(update={"issues": issues})
                 continue
         # A retired row keeps R17's base rule (plan journal
         # `fold-retired-rows-keep-the-base-rule`): every amendment naming it, pending

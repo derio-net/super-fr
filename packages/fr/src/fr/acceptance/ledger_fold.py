@@ -19,7 +19,9 @@ amendments after the feature's frozen ones:
   (`Admission`); one that changes the row's `verify` never counts; and a row whose strategy
   does not resolve is treated as gated. The forge label is the gate ledger, and the `fr`
   branch, which has no review, cannot pass a gate by itself. Otherwise the row keeps its
-  status and the fold says which row and which label. A row the move to quiet filed under
+  status and the fold says which row and which label; the amendment still takes its revision
+  number, so no `base` depends on a label, and an issue it links is linked.
+  A row the move to quiet filed under
   `moved/<slug>`, a branch that never existed, is owned by the PR of the one run the move
   carried whose cursor emitted that spec; with none, or several, it never counts.
 - **Awaiting.** The label is what passing the gate adds, so a check that wanted it first
@@ -35,7 +37,7 @@ Pure of the CLI. A git failure reading a ledger is a `FoldError`, never an empty
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
@@ -100,6 +102,7 @@ def read_ledgers(
     *,
     repo: str | None = None,
     slugs: Mapping[str, frozenset[str]] | None = None,
+    holds_spec: Callable[[str, str], bool] = lambda _feature, _slug: False,
 ) -> tuple[dict[str, Fragment], dict[tuple[str, int], Position], list[str]]:
     """(key -> ledger fragment, (key, index) -> position, notices) for every merged feature
     of *view*. Keys are `ledger/<feature-id>/<fragment path>`.
@@ -108,8 +111,9 @@ def read_ledgers(
     fragment that does not parse, defines rows, names another `repo:` than *repo* (the
     frozen fragments' identity, when known) or a feature its owner's frozen root does not
     hold (*slugs*: feature id -> the fragment slugs of its frozen root; a feature with none
-    is not judged) is dropped whole with a notice, and so is any other file below the
-    fragment directory (nested, or not `.yaml`)."""
+    is not judged; *holds_spec*: whether that root holds the spec of a slug, whose rows may
+    sit in another fragment such as `legacy.yaml`) is dropped whole with a notice, and so is
+    any other file below the fragment directory (nested, or not `.yaml`)."""
     from fr.artifacts.paths import LEDGER_DIR, ledger_root
     from fr.artifacts.view import ViewUnreachable, _cat, _ls
     from fr.placement.merged import _Git, _rel, pushed_ref
@@ -184,7 +188,9 @@ def read_ledgers(
                 drop(key, f"not read: {e}")
                 continue
             held = (slugs or {}).get(feature.feature) or frozenset()
-            if (repo is not None and frag.repo != repo) or (held and frag.feature not in held):
+            if (repo is not None and frag.repo != repo) or (
+                held and frag.feature not in held and not holds_spec(feature.feature, frag.feature)
+            ):
                 drop(
                     key,
                     f"not read: it names feature {frag.feature} of {frag.repo}, and "
@@ -289,6 +295,14 @@ class Admission:
                 result = (pr.labels, f"PR #{pr.number}")
         self._labels[feature.feature] = result
         return result
+
+    def holds_spec(self, fid: str, slug: str) -> bool:
+        """Whether *fid*'s root held the spec *slug* as it merged: `fr.placement.ledger.target`
+        writes a ledger fragment under a spec's slug too."""
+        try:
+            return self._spec(fid, slug) is not None
+        except _GateUnknownError:
+            return False
 
     def judges(self, path: str, is_merged: bool) -> bool:
         """Whether the amendment at *path* was recorded after its feature merged: every one in

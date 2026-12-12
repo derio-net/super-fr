@@ -70,6 +70,7 @@ from fr.triage.model import Batch, CancelEvent, CollectedCloseout, Facts, Judgem
 from fr.triage.operator_entries import lineage_reads, operator_reads
 from fr.triage.queue_requests import reader_repos
 from fr.triage.readiness import fact_cursor_details, fact_cursors
+from fr.triage.runview import placement_tip
 from fr.triage.scope_config import scope_id
 from fr.triage.timestamps import parse_aware
 from fr.triage.wave_driver_ports import DriverPorts, DriverState
@@ -419,7 +420,7 @@ class SnapshotMixin(DriverState):
         try:
             checkout = self._fetched_reader(repo)
             tip = f"origin/{checkout.default_branch()}"
-            key = (repo, checkout.rev_parse(tip), branch)
+            key = (repo, f"{checkout.rev_parse(tip)} {placement_tip(checkout)}", branch)
             if key not in self._ledger_rows:
                 self._ledger_rows[key] = gated_rows_at(checkout, tip, branch, blockers=True)
             return self._ledger_rows[key]

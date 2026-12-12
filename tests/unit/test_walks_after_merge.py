@@ -1,0 +1,386 @@
+"""Walks and links recorded after a merge (super-fr#2005): the numbering of a row's
+amendments never depends on a forge label, a link undoes no waiting walk, the wave driver
+reads what the ledger holds, and fr reads back every ledger fragment it writes."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+from fr.artifacts.paths import KIND_DIRS
+from fr.triage import ledger
+from fr.triage.gitseam import Checkout
+
+from tests.unit.settings_repo import git
+from tests.unit.test_ledger_gate_claims import (
+    SPEC,
+    WALK,
+    _entry,
+    _forge,
+    _merged_a,
+    _owed,
+    _rows,
+    _spec,
+    _walk,
+)
+from tests.unit.test_placement_merged import (
+    REPO,
+    ROW,
+    Product,
+    _amend,
+    _fold,
+    _fr_run,
+    _home,
+    _ledger_write,
+    _set,
+    _st,
+    quiet,
+)
+from tests.unit.test_triage_ledger_quiet import BRANCH, quiet_feature
+
+__all__ = ["_home", "quiet"]
+
+PASSED = "gate:devops-passed"
+HELD = "gate:devops"
+AGAIN = {**WALK, "at": "2026-12-12T12:00:00Z", "evidence": "it spun again"}
+
+
+def _set_status(product: Product, *args: str, feature: str = "a") -> None:
+    done = _fr_run(
+        product.root, "acceptance", "set-status", "--id", ROW, "--feature", feature, *args
+    )
+    assert done.exit_code == 0, done.output
+
+
+def _record_walk(product: Product, note: str, **kw: Any) -> None:
+    _set_status(
+        product, "--status", "walked", "--notes", note, "--walk", note, "--harness", "operator",
+        "--model", "human", "--strategy", "live", **kw,
+    )  # fmt: skip
+
+
+def _row(folded: Any) -> Any:
+    return {r.id: r for r in folded.matrix.rows}[ROW]
+
+
+def _link(product: Product, issue: str = "o/r#9", *extra: str) -> None:
+    _set_status(product, "--issue", issue, *extra)
+
+
+# --- repeats: the base a writer names holds on both sides of the label ------------------
+
+
+def test_two_walks_recorded_before_the_label_contest_nothing(quiet: Product) -> None:
+    sha = _merged_a(quiet, f"gate: {ROW}=devops")
+    _record_walk(quiet, "one")
+    _record_walk(quiet, "two")
+    held = _fold(quiet.root, _forge(quiet, sha, HELD))
+    assert _st(held) == "not-implemented" and ROW not in held.contested
+    assert _owed(quiet, "devops") == []
+    passed = _fold(quiet.root, _forge(quiet, sha, PASSED))
+    assert _st(passed) == "walked" and ROW not in passed.contested
+    assert [w.evidence for w in _row(passed).walks] == ["one", "two"]
+
+
+def test_a_rows_revision_is_the_same_before_and_after_the_label(quiet: Product) -> None:
+    sha = _merged_a(quiet, f"gate: {ROW}=devops")
+    _walk(quiet)
+    _ledger_write(quiet, "a", [_set(ROW, 1, "walk-owed", verify="none")])  # never counts
+    _ledger_write(quiet, "a", [_set(ROW, 2, "unwired")])
+    for label in (HELD, PASSED):
+        folded = _fold(quiet.root, _forge(quiet, sha, label))
+        assert folded.revisions[ROW] == 3, label
+        assert ROW not in folded.contested, label
+
+
+def test_a_walk_written_against_a_passed_base_still_contests(quiet: Product) -> None:
+    """R17 holds: two walkers who did not see each other leave the row contested."""
+    sha = _merged_a(quiet, f"gate: {ROW}=devops")
+    _walk(quiet)
+    _ledger_write(quiet, "a", [_set(ROW, 0, "walked", walk=AGAIN)])
+    assert ROW in _fold(quiet.root, _forge(quiet, sha, PASSED)).contested
+
+
+def test_a_withheld_walk_clears_no_contest(quiet: Product) -> None:
+    sha = _merged_a(quiet, f"gate: {ROW}=devops")
+    _ledger_write(quiet, "a", [_amend(ROW, 0, "unwired")])
+    _ledger_write(quiet, "a", [_amend(ROW, 0, "walk-owed")])  # stale
+    _walk(quiet, base=2)
+    assert ROW in _fold(quiet.root, _forge(quiet, sha, HELD)).contested
+    assert ROW not in _fold(quiet.root, _forge(quiet, sha, PASSED)).contested
+
+
+def test_a_change_in_the_frozen_root_takes_no_revision(quiet: Product) -> None:
+    """Only its own branch reads it, so a number it took would differ from every other view."""
+    _merged_a(quiet, f"gate: {ROW}=devops")
+    quiet.write_fragment("a", _rows(), [_set(ROW, 0, "walked", walk=WALK)])
+    git(quiet.root, "checkout", "-q", "feat/a")
+    assert _fold(quiet.root).revisions[ROW] == 0
+
+
+# --- a link states no status ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("note", [(), ("--notes", "tracked")], ids=["bare", "with a note"])
+def test_a_link_after_a_waiting_walk_keeps_the_walk(quiet: Product, note: tuple[str, ...]) -> None:
+    sha = _merged_a(quiet, f"gate: {ROW}=devops")
+    _record_walk(quiet, "one")
+    _link(quiet, "o/r#9", *note)
+    assert _owed(quiet, "devops") == []
+    held = _row(_fold(quiet.root, _forge(quiet, sha, HELD)))
+    assert (held.status, held.issues) == ("not-implemented", ("o/r#9",)), "the link counts now"
+    folded = _fold(quiet.root, _forge(quiet, sha, PASSED))
+    passed = _row(folded)
+    assert (passed.status, passed.issues) == ("walked", ("o/r#9",))
+    assert passed.notes == "; ".join(("one", *note[1:]))
+    assert ROW not in folded.contested
+
+
+def test_a_link_with_no_walk_waiting_moves_nothing(quiet: Product) -> None:
+    sha = _merged_a(quiet, f"gate: {ROW}=devops")
+    before = _row(_fold(quiet.root, _forge(quiet, sha, HELD)))
+    _link(quiet)
+    for label in (HELD, PASSED):
+        row = _row(_fold(quiet.root, _forge(quiet, sha, label)))
+        assert row == before.model_copy(update={"issues": ("o/r#9",)})
+
+
+def test_a_status_restated_by_hand_still_takes_the_walk_back(quiet: Product) -> None:
+    """`--status` is a statement about the row, whatever it read before: only the link-only
+    form states none."""
+    sha = _merged_a(quiet, f"gate: {ROW}=devops")
+    _record_walk(quiet, "one")
+    _set_status(quiet, "--status", "not-implemented", "--notes", "wrong build", "--issue", "o/r#9")
+    assert _owed(quiet, "devops") == [f"row {ROW} (devops)"]
+    assert _st(_fold(quiet.root, _forge(quiet, sha, PASSED))) == "not-implemented"
+
+
+def test_a_second_link_keeps_the_first(quiet: Product) -> None:
+    sha = _merged_a(quiet, f"gate: {ROW}=devops")
+    _record_walk(quiet, "one")
+    _link(quiet, "o/r#9")
+    _link(quiet, "o/r#10")
+    for label, status in ((HELD, "not-implemented"), (PASSED, "walked")):
+        row = _row(_fold(quiet.root, _forge(quiet, sha, label)))
+        assert (row.status, row.issues) == (status, ("o/r#9", "o/r#10"))
+
+
+def test_a_closeouts_tracker_link_keeps_a_waiting_walk(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The close-out links an owed gate's tracker the same way, whatever it could read of the
+    label."""
+    from fr import closeout
+    from fr.artifacts.paths import space_for
+    from fr.triage.batch_drive_types import GatedRow
+
+    sha = _merged_a(quiet, f"gate: {ROW}=devops")
+    _record_walk(quiet, "one")
+    monkeypatch.setattr(closeout, "_gated_rows", lambda *a: (GatedRow(ROW, "devops", False, ()),))
+    reading = closeout._Reading(owed={"devops": "o/r#9"}, spec_slug=SPEC)
+    space = space_for(quiet.root)
+    assert closeout._link_owed_rows(quiet.root, space, "feat__a", "feat/a", reading) is None
+    row = _row(_fold(quiet.root, _forge(quiet, sha, PASSED)))
+    assert (row.status, row.issues) == ("walked", ("o/r#9",))
+
+
+# --- the wave driver's reading ------------------------------------------------------------
+
+
+TEST_PLAN = "\n## Test Plan\n\n1. [tester] Look at it.\n"
+
+
+def _driver_read(product: Product, **kw: Any) -> ledger.LedgerRead:
+    git(product.root, "fetch", "-q", "origin")
+    return ledger.gated_rows_at(Checkout(product.root), "origin/main", BRANCH, **kw)
+
+
+def _delivered(product: Product, *, plan: str = "") -> None:
+    quiet_feature(product)
+    if plan:
+        spec = next((product.feature_root("a") / KIND_DIRS["spec"]).glob("*.md"))
+        spec.write_text(spec.read_text() + plan)
+        product.fr_commit("a", "chore(fr): a test plan")
+    product.merge("a")
+
+
+def _ledger_file(product: Product, rel: str, text: str) -> None:
+    path = product.space.root / "ledger" / "feat__a" / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    git(product.wt, "add", "-A")
+    git(product.wt, "commit", "-q", "-m", "chore(fr): ledger")
+    git(product.wt, "push", "-q", "origin", "HEAD:fr")
+
+
+def _ledger_walks(product: Product, *amendments: dict[str, Any]) -> None:
+    _ledger_file(product, f"{KIND_DIRS['acceptance-fragment']}/s.yaml", yaml.safe_dump(
+        {"schema_version": 1, "feature": "s", "repo": "t/t", "amendments": list(amendments)}
+    ))  # fmt: skip
+
+
+def test_the_driver_reads_a_ledger_walk_of_its_own_gate(quiet: Product) -> None:
+    _delivered(quiet)
+    before = _driver_read(quiet, blockers=True)
+    assert [r.walked for r in before.rows] == [False]
+    _ledger_walks(quiet, _set("r-live", 0, "walked", walk=WALK))
+    read = _driver_read(quiet, blockers=True)
+    assert [(r.id, r.gate, r.walked) for r in read.rows] == [("r-live", "tester", True)]
+    assert dict(read.blockers) == {"tester": ()}
+
+
+def test_the_driver_reads_an_issue_linked_in_the_ledger(quiet: Product) -> None:
+    _delivered(quiet)
+    _ledger_walks(quiet, _set("r-live", 0, "walk-owed", issues=["t/t#99"]))
+    (row,) = _driver_read(quiet).rows
+    assert "t/t#99" in row.issues and not row.walked
+
+
+@pytest.mark.parametrize(
+    "amendments",
+    [
+        [_set("r-live", 0, "walked", walk={**WALK, "outcome": "fail"})],
+        [_set("r-live", 0, "walked", walk=WALK), _set("r-live", 1, "walk-owed")],
+        [_set("r-live", 0, "walked", walk=WALK, verify="none")],
+    ],
+    ids=["failed", "taken back", "moves the strategy"],
+)
+def test_the_driver_counts_no_more_than_the_gates_own_check(
+    quiet: Product, amendments: list[dict[str, Any]]
+) -> None:
+    _delivered(quiet)
+    _ledger_walks(quiet, *amendments)
+    read = _driver_read(quiet, blockers=True)
+    assert [r.walked for r in read.rows] == [False]
+    assert read.blockers["tester"]
+
+
+def test_the_driver_ignores_an_unpushed_ledger_walk(quiet: Product) -> None:
+    _delivered(quiet)
+    path = quiet.space.root / "ledger/feat__a" / KIND_DIRS["acceptance-fragment"] / "s.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text(yaml.safe_dump({
+        "schema_version": 1, "feature": "s", "repo": "t/t",
+        "amendments": [_set("r-live", 0, "walked", walk=WALK)],
+    }))  # fmt: skip
+    assert [r.walked for r in _driver_read(quiet).rows] == [False]
+
+
+def test_the_driver_reads_a_test_plan_outcome_in_the_ledger(quiet: Product) -> None:
+    """A walker records both after the merge, and either alone holds the gate."""
+    _delivered(quiet, plan=TEST_PLAN)
+    _ledger_walks(quiet, _set("r-live", 0, "walked", walk=WALK))
+    (held,) = _driver_read(quiet, blockers=True).blockers["tester"]
+    assert "Test Plan step 1" in held and "no recorded outcome" in held
+    journal = f"{KIND_DIRS['journal-specs']}/s.md"
+    _ledger_file(
+        quiet, journal, _entry("spec", "discovery", "test-plan-step-1", "2026-12-12T10:00:00Z")
+    )
+    assert dict(_driver_read(quiet, blockers=True).blockers) == {"tester": ()}
+    _ledger_file(quiet, journal, "<!-- fr:journal kind=finding broken -->\n### x\n")
+    (broken,) = _driver_read(quiet, blockers=True).blockers["tester"]
+    assert f"journal unreadable, so nothing it records counts (ledger/feat__a/{journal}" in broken
+
+
+def test_the_driver_folds_only_when_a_ledger_names_its_rows(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A fold reads every feature root: most gates have nothing recorded after the merge."""
+    import fr.acceptance.fold as fold
+
+    asked: list[Path] = []
+    real = fold.fold_of_space
+    monkeypatch.setattr(
+        fold, "fold_of_space", lambda root, *a, **kw: asked.append(root) or real(root, *a, **kw)
+    )
+    _delivered(quiet)
+    _driver_read(quiet)
+    _ledger_walks(quiet, _set("another-row", 0, "walked", walk=WALK))
+    _driver_read(quiet)
+    assert asked == []
+    _ledger_walks(quiet, _set("r-live", 0, "walked", walk=WALK))
+    _driver_read(quiet)
+    _driver_read(quiet)
+    assert len(asked) == 1, "one fold per pair of branch tips"
+
+
+def test_the_drivers_own_memo_sees_a_new_ledger_walk(quiet: Product) -> None:
+    """The batch route remembers a read by the default branch's tip, which a walk recorded on
+    the placement branch never moves."""
+    from fr.triage.wave_driver import WaveDriver
+
+    _delivered(quiet)
+
+    class Stub:
+        _ledger_rows: dict[Any, Any] = {}
+
+        def _fetched_reader(self, repo: str) -> Checkout:
+            git(quiet.root, "fetch", "-q", "origin")
+            return Checkout(quiet.root)
+
+    def walked() -> list[bool]:
+        read = WaveDriver._gated_rows(Stub(), "t/t", BRANCH, "b1")  # type: ignore[arg-type]
+        assert read is not None
+        return [r.walked for r in read.rows]
+
+    assert walked() == [False]
+    _ledger_walks(quiet, _set("r-live", 0, "walked", walk=WALK))
+    assert walked() == [True]
+
+
+def test_a_release_reads_ledger_walks_without_the_forge(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """exit-gates R21: the release decision holds no credential and asks no forge."""
+    import fr.placement.merged as merged
+    from fr.commands.release_cmd import owed_rows_reader
+
+    def no(root: Path) -> Any:
+        raise AssertionError("the release decision asked the forge")
+
+    _delivered(quiet)
+    _ledger_walks(quiet, _set("r-live", 0, "walked", walk=WALK))
+    git(quiet.root, "fetch", "-q", "origin")
+    monkeypatch.setattr(merged, "forge_for", no)
+    assert owed_rows_reader(quiet.root)(BRANCH) == {}
+
+
+# --- a gated row in a fragment that is not its spec's ------------------------------------
+
+
+def _merged_legacy(product: Product) -> str:
+    """Feature a, merged: its spec and run, its gated row in `legacy.yaml`."""
+    product.feature("a")
+    _spec(product, "a", f"gate: {ROW}=devops")
+    frag = product.feature_root("a") / KIND_DIRS["acceptance-fragment"] / "legacy.yaml"
+    frag.parent.mkdir(parents=True, exist_ok=True)
+    frag.write_text(yaml.safe_dump(
+        {"schema_version": 1, "feature": "legacy", "repo": REPO, "rows": _rows()}
+    ))  # fmt: skip
+    product.fr_commit("a")
+    return product.merge("a")
+
+
+@pytest.mark.parametrize("feature", [SPEC, "legacy"])
+def test_a_walk_of_a_gated_row_in_legacy_counts(quiet: Product, feature: str) -> None:
+    """fr writes the ledger fragment of the spec `--feature` names; it must read it back."""
+    sha = _merged_legacy(quiet)
+    _record_walk(quiet, "one", feature=feature)
+    folded = _fold(quiet.root, _forge(quiet, sha, PASSED))
+    assert not [n for n in folded.notices if "not read" in n], folded.notices
+    assert _st(folded) == "walked"
+    assert _st(_fold(quiet.root, _forge(quiet, sha, HELD))) == "not-implemented"
+    assert _owed(quiet, "devops") == []
+
+
+def test_a_ledger_fragment_of_a_spec_the_feature_never_held_is_not_read(quiet: Product) -> None:
+    _merged_legacy(quiet)
+    (quiet.space.root / "ledger").mkdir(exist_ok=True)
+    _ledger_file(quiet, f"{KIND_DIRS['acceptance-fragment']}/other.yaml", yaml.safe_dump(
+        {"schema_version": 1, "feature": "other", "repo": REPO,
+         "amendments": [_set(ROW, 0, "walked", walk=WALK)]}
+    ))  # fmt: skip
+    folded = _fold(quiet.root)
+    assert any("names feature other" in n for n in folded.notices), folded.notices

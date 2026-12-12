@@ -13,13 +13,18 @@ the files the exit needs (the spec, the matrix, `.fr/`, the repo's strategy and
 workflow manifests) are copied with `Checkout.snapshot_paths`, modes kept, into a
 temporary directory. This module starts no process. The exit itself is
 `fr.verification.exit.run_exit` over that copy, the one function every consumer reads.
+
+Under quiet and stealth the copy holds the run's feature root, frozen at its merge. What was
+recorded after it, a walk or a Test Plan outcome, is in the feature's ledger root (spec
+2026-12-03-metadata-off-product-branch R6), so the rows then come from the fold of the clone
+(`_recorded_rows`) and the outcomes also from the ledger's journal.
 """
 
 from __future__ import annotations
 
 import tempfile
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -36,6 +41,8 @@ from fr.triage.gitseam import Checkout
 from fr.triage.runview import commit_for, triage_errors, view_of
 
 if TYPE_CHECKING:
+    from fr.acceptance.fold import Effective
+    from fr.placement.merged import MergedPr
     from fr.run.model import RunState
     from fr.verification.exit import Exit
 
@@ -242,6 +249,76 @@ def _snapshot(
     checkout.snapshot_paths(ref, product, root)
 
 
+class _Offline:
+    """The merged PRs of a reader that asks no forge: their labels are unread, so a ledger
+    walk counts only for the gate whose own label it waits for."""
+
+    def merged_prs(self, branch: str) -> list[MergedPr]:
+        raise RuntimeError("this reader asks no forge")
+
+
+_FOLDS: dict[tuple[str, str, str, bool], Effective] = {}
+"""The last fold `_recorded_rows` made, by clone, the default ref's tip, the placement's tip
+and whether it asked the forge: a fold reads every feature root, and one pass asks for many
+runs."""
+
+
+def _recorded_rows(
+    checkout: Checkout, ref: str, view: ArtifactView, snapshot: Path, *, offline: bool
+) -> Effective | None:
+    """The fold of the merged features in *checkout*'s clone, when a ledger root there names a
+    row the run's own fragments (in *snapshot*) hold; else None: those fragments, frozen at
+    the merge, are then all there is to read. None too when the fold does not know every one
+    of them (git alone finds no squash merge): what a ledger holds then counts for nothing."""
+    from fr.acceptance.fold import effective, fold_of_space
+    from fr.artifacts.paths import read_space
+
+    if view.placement == "repo":
+        return None
+    own = effective(snapshot).owners
+    if not own or not any(rid in own for rid in _ledger_row_ids(view)):
+        return None
+    key = (str(checkout.path), checkout.rev_parse(ref), view.tip(), offline)
+    if key not in _FOLDS:
+        space = replace(read_space(checkout.path), feature=None)
+        found = fold_of_space(checkout.path, space, forge=_Offline() if offline else None)
+        _FOLDS.clear()
+        _FOLDS[key] = found
+    return _FOLDS[key] if own.keys() <= _FOLDS[key].owners.keys() else None
+
+
+def _ledger_row_ids(view: ArtifactView) -> set[str]:
+    """The rows any ledger root's fragment at *view*'s tip amends; a fragment that cannot be
+    parsed names none (the fold reports it)."""
+    from fr.acceptance.fragment import parse_fragment
+    from fr.acceptance.model import AcceptanceError
+
+    out: set[str] = set()
+    for path, text in view.ledger_fragments().items():
+        try:
+            out |= {a.row for a in parse_fragment(text, source=path).amendments}
+        except AcceptanceError:
+            continue
+    return out
+
+
+def _ledger_outcomes(view: ArtifactView, branch: str, spec: str, root: Path) -> list[Path]:
+    """The spec journal of *branch*'s ledger root, copied below *root* at its own path: the
+    Test Plan outcomes recorded after the merge. None when there is no such journal."""
+    from fr.archive import spec_slug_of
+    from fr.artifacts.paths import feature_id
+    from fr.journal.model import journal_read_rels
+
+    fid, rel = feature_id(branch), journal_read_rels("spec", spec_slug_of(Path(spec)))[0]
+    text = view.ledger("journal-specs", feature=fid).get(rel.name)
+    if text is None:
+        return []
+    path = root / view.ledger_prefix(fid) / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return [path]
+
+
 def gated_rows_at(
     checkout: Checkout,
     ref: str,
@@ -251,6 +328,7 @@ def gated_rows_at(
     repo: str | None = None,
     texts: Cursors | None = None,
     blockers: bool = False,
+    offline: bool = False,
 ) -> LedgerRead:
     """The ledger read for the run on *branch* at *ref* (the default branch's tip). No
     cursor naming the branch (a debug batch, a run that left none) is no row and no run
@@ -258,7 +336,9 @@ def gated_rows_at(
     `TriageError`. *pr* narrows the read to the cursor of that merged PR, and *texts* reuses
     a `read_cursors` read (`_run_text`). *blockers* adds, per post-merge gate instance of the
     exit, what `fr.ops.holds.gate_blockers` says holds it (R1), from the same copy and the
-    same exit."""
+    same exit. A row reads walked with a walk that waits only for its own gate's passed label,
+    as that gate's own check reads it (`fr.ops.holds.gated_rows`). *offline*: ask no forge for
+    a label."""
     from fr.acceptance.model import AcceptanceError, archive_twin
     from fr.requirements import run_spec
     from fr.run.model import RunStateError, parse_run_state
@@ -285,9 +365,14 @@ def gated_rows_at(
         with tempfile.TemporaryDirectory(prefix="fr-ledger-") as tmp:
             root = Path(tmp) / "tree"
             _snapshot(checkout, ref, view, branch, artifacts, runbook, root)
-            exit_ = run_exit(root, state)
+            recorded = _recorded_rows(checkout, ref, view, root, offline=offline)
+            later = _ledger_outcomes(view, branch, spec, root) if blockers and spec else []
+            exit_ = run_exit(root, state, rows=recorded)
             section = spec_section_at(root, spec)
-            held, unknown = _blockers(root, state, exit_) if blockers else ({}, {})
+            held: dict[str, tuple[str, ...]] = {}
+            unknown: dict[str, str] = {}
+            if blockers:
+                held, unknown = _blockers(root, state, exit_, later)
     except (
         RunStateError,
         SectionError,
@@ -308,7 +393,7 @@ def gated_rows_at(
     )
     rows = tuple(
         GatedRow(r.id, exit_.row_gates[r.id], row_walked(r), tuple(r.issues))
-        for r in exit_.gated_rows
+        for r in (exit_.awaiting.get(g.id, g) for g in exit_.gated_rows)
     )
     return LedgerRead(
         rows,
@@ -365,11 +450,11 @@ def _runbook_paths(checkout: Checkout, ref: str) -> tuple[str, ...]:
 
 
 def _blockers(
-    root: Path, state: RunState, exit_: Exit
+    root: Path, state: RunState, exit_: Exit, later: Sequence[Path] = ()
 ) -> tuple[dict[str, tuple[str, ...]], dict[str, str]]:
     """Per post-merge gate instance of *exit_*, `gate_blockers` over the copy *root* (the check
-    `fr gate pass --run` makes, R1); an instance whose check cannot be made is in the second
-    map with the reason, and never stops another's."""
+    `fr gate pass --run` makes, R1; *later* as `gate_items`); an instance whose check cannot be
+    made is in the second map with the reason, and never stops another's."""
     from fr.acceptance.model import AcceptanceError
     from fr.gates import POST_MERGE_GATES, gate_of
     from fr.ops.holds import gate_blockers
@@ -383,7 +468,7 @@ def _blockers(
     unknown: dict[str, str] = {}
     for instance in sorted(i for i in exit_.gates if gate_of(i) in POST_MERGE_GATES):
         try:
-            held[instance] = tuple(gate_blockers(root, state, instance, exit_=exit_))
+            held[instance] = tuple(gate_blockers(root, state, instance, exit_=exit_, later=later))
         except (
             OpsLoadError,
             TestPlanHeadingError,

@@ -832,6 +832,7 @@ def _link_owed_rows(
             root, None, StepRecord(acceptance=items),
             target=engine.RecordTarget(
                 feature=reading.spec_slug, ledger=LedgerTarget(space, fid, branch),
+                acceptance_links=frozenset(rid for rid, _ in todo),
                 message=f"chore(fr): link the owed walks' tracker of {fid}'s rows (R7)",
             ),
         )  # fmt: skip
