@@ -5,12 +5,13 @@ Runs against a stateful stub `gh` on PATH; nothing here touches a real repo or t
 The sandbox `<tmp>/stub/` is the stub's world, one JSON file per piece of state; the stub
 applies every write to those files (a second run sees the first) and logs every call
 (`calls.log`) and every write body (`bodies.log`). The key reaches the script only as a
-path (`--key`): it is checked with the real `openssl` and handed to the stub's
-`gh secret set` on stdin.
+path (`--key`): it is checked with the real `openssl`, signs the JWT a stub `curl` receives,
+and is handed to the stub's `gh secret set` on stdin.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
@@ -42,7 +43,9 @@ case "$*" in
   "api --paginate orgs/o/installations?per_page=100")
     [ -f "$d/installations.fail" ] && { echo "gh: Resource not accessible (HTTP 403)" >&2; exit 1; }
     cat "$d/installations.json" ;;
-  "api --paginate user/installations/66/repositories?per_page=100") cat "$d/install_repos.json" ;;
+  "api --paginate user/installations/"*)
+    # what GitHub answers to gh's own OAuth token, whatever its scopes
+    echo "gh: You must authenticate with an access token authorized to a GitHub App (HTTP 403)" >&2; exit 1 ;;
   "api repos/o/r") cat "$d/repo.json" ;;
   "api repos/o/r/rules/branches/main")
     [ -f "$d/rules.fail" ] && { echo "gh: Server Error (HTTP 500)" >&2; exit 1; }
@@ -118,6 +121,27 @@ case "$*" in
 esac
 """
 
+CURL_STUB = r"""#!/usr/bin/env bash
+d="$STUB_DIR"
+echo "$*" >> "$d/curl_calls.log"
+out="" url="" hf=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    -w) shift 2 ;;
+    -H) case "$2" in @*) hf="${2#@}" ;; esac; shift 2 ;;
+    -*) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+cat "$hf" > "$d/auth"
+case "$url" in
+  "https://api.github.com/repos/o/r/installation")
+    cp "$d/repo_installation.json" "$out"; cat "$d/repo_installation.status" ;;
+  *) echo "stub curl: unexpected call: $url" >&2; exit 99 ;;
+esac
+"""
+
 
 def _j(sandbox: Path, name: str, obj: Any) -> None:
     (sandbox / name).write_text(json.dumps(obj))
@@ -140,11 +164,12 @@ def sandbox(tmp_path: Path) -> Path:
     d.mkdir()
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    gh = bin_dir / "gh"
-    gh.write_text(GH_STUB)
-    gh.chmod(0o755)
+    for name, text in (("gh", GH_STUB), ("curl", CURL_STUB)):
+        (bin_dir / name).write_text(text)
+        (bin_dir / name).chmod(0o755)
     _j(d, "installations.json", installation())
-    _j(d, "install_repos.json", {"repositories": [{"full_name": "o/r"}]})
+    _j(d, "repo_installation.json", {"id": INST_ID, "app_id": APP_ID})
+    (d / "repo_installation.status").write_text("200")
     _j(d, "repo.json", {"default_branch": "main"})
     _j(d, "rules.json", [])
     _j(d, "pulls_open.json", [])
@@ -231,7 +256,7 @@ def test_a_dry_run_prints_every_step_and_writes_nothing(sandbox: Path) -> None:
 def test_the_key_reaches_only_openssl_by_path_and_gh_on_stdin() -> None:
     text = SCRIPT.read_text()
     code = [line for line in text.splitlines() if not line.lstrip().startswith("#")]
-    assert not [line for line in code if "set -x" in line or "curl" in line]
+    assert not [line for line in code if "set -x" in line]
     key_lines = [line for line in text.splitlines() if "KEYPATH" in line]
     uses = [line for line in key_lines if '<"$KEYPATH"' in line or '-in "$KEYPATH"' in line]
     assert any("gh secret set" in line and "--env" in line for line in uses)
@@ -509,19 +534,68 @@ def test_an_installation_with_other_permissions_is_refused(sandbox: Path) -> Non
     assert done.returncode == 1 and "exactly" in done.stderr and writes(sandbox) == []
 
 
+def _refused_by_the_app(sandbox: Path, status: str, body: dict[str, Any]) -> str:
+    (sandbox / "repo_installation.status").write_text(status)
+    _j(sandbox, "repo_installation.json", body)
+    done = full(sandbox)
+    assert done.returncode == 1 and writes(sandbox) == []
+    return done.stderr
+
+
 def test_an_installation_on_selected_repositories_without_this_one_is_refused(
     sandbox: Path,
 ) -> None:
-    _j(sandbox, "install_repos.json", {"repositories": [{"full_name": "o/other"}]})
-    done = full(sandbox)
-    assert done.returncode == 1 and "not one of them" in done.stderr and writes(sandbox) == []
+    err = _refused_by_the_app(sandbox, "404", {"message": "Not Found"})
+    assert "not one of them" in err and f"settings/installations/{INST_ID}" in err
 
 
-def test_an_installation_on_all_repositories_needs_no_repository_list(sandbox: Path) -> None:
-    _j(sandbox, "installations.json", installation(repository_selection="all"))
+def test_a_key_github_does_not_accept_for_the_app_is_refused(sandbox: Path) -> None:
+    err = _refused_by_the_app(sandbox, "401", {"message": "Bad credentials"})
+    assert "HTTP 401" in err and "another app" in err
+
+
+def test_an_answer_about_another_installation_is_refused(sandbox: Path) -> None:
+    err = _refused_by_the_app(sandbox, "200", {"id": 1, "app_id": 2})
+    assert "another installation" in err
+
+
+@pytest.mark.parametrize("selection", ["selected", "all"])
+def test_the_app_itself_says_it_reaches_the_repo(sandbox: Path, selection: str) -> None:
+    """`GET user/installations/<id>/repositories` refuses gh's OAuth token, so the script asks
+    as the app: a JWT the key signed, in a header no argv holds."""
+    _j(sandbox, "installations.json", installation(repository_selection=selection))
     done = full(sandbox)
     assert done.returncode == 0, done.stderr
     assert not [c for c in calls(sandbox) if "user/installations" in c]
+    jwt = (sandbox / "auth").read_text().strip().removeprefix("Authorization: Bearer ")
+    signed, _, sig = jwt.rpartition(".")
+
+    def raw(part: str) -> bytes:
+        return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
+
+    claims = json.loads(raw(signed.split(".")[1]))
+    assert claims["iss"] == APP_ID and claims["exp"] - claims["iat"] <= 600
+    (sandbox / "sig").write_bytes(raw(sig))
+    (sandbox / "signed").write_text(signed)
+    pub = sandbox / "pub.pem"
+    subprocess.run(
+        ["openssl", "pkey", "-in", key_of(sandbox), "-pubout", "-out", str(pub)], check=True
+    )
+    subprocess.run(
+        ["openssl", "dgst", "-sha256", "-verify", str(pub), "-signature", str(sandbox / "sig"),
+         str(sandbox / "signed")],
+        check=True, capture_output=True,
+    )  # fmt: skip
+    for text in (done.stdout, done.stderr, (sandbox / "curl_calls.log").read_text()):
+        assert jwt not in text and sig not in text
+
+
+def test_without_the_key_the_repositories_are_named_as_unchecked(sandbox: Path) -> None:
+    done = run(sandbox)
+    assert done.returncode == 0, done.stderr
+    assert "not checked" in done.stdout
+    assert f"settings/installations/{INST_ID}" in done.stdout
+    assert not (sandbox / "curl_calls.log").exists()
 
 
 def test_a_credential_that_cannot_read_installations_stops_naming_the_page(
