@@ -91,3 +91,24 @@ def mount_source(repo: Path, state: Any) -> Path | None:
             "nothing was mounted"
         )
     return path
+
+
+def mount_args(repo: Path, artifact_checkout: Path | None) -> list[str]:
+    """The `devcontainer up` arguments that mount a gate workspace's placement worktrees at
+    their host paths: the artifact checkout (R13a) and, beside it, the configuration
+    worktree `fr-config` when the repo has one (gh#2001). None for any other workspace.
+
+    Both are read-write: the devcontainer CLI's `--mount` takes no read-only option. The
+    container already holds the repo's git dir read-write, the configuration branch's
+    remote-tracking ref included, so this gives it nothing it could not change before."""
+    from fr.placement import quiet
+    from fr.settings import SettingsError
+
+    if artifact_checkout is None:
+        return []
+    try:
+        config = quiet.ensure_config_worktree(repo)
+    except SettingsError as e:
+        raise IsolationError(str(e)) from e
+    mounted = [artifact_checkout, *([config.resolve()] if config is not None else [])]
+    return [f"--mount=type=bind,source={p},target={p}" for p in mounted]

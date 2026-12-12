@@ -15,6 +15,9 @@ before R13a. Inside the container it is used only when the isolation state recor
 path. The state sits under the git common dir, which the container mounts read-write, so that
 check catches a marker edited alone, not a container that rewrites both; the identity checks
 bound what either can name.
+
+The configuration worktree `fr-config` is mounted beside it (gh#2001), and nothing more is
+recorded for it: it is the recorded `fr` worktree's sibling, as it is on the host.
 """
 
 from __future__ import annotations
@@ -65,6 +68,30 @@ def recorded_checkout(root: Path, marker: Mapping[str, Any] | None, derived: Pat
             f"directory here (is it mounted?); fr creates nothing there. {_down(root, marker)}"
         )
     return path
+
+
+def recorded_config(root: Path) -> Path | None:
+    """The `fr-config` worktree beside the recorded `fr` one for the workspace at *root*,
+    inside a container that acts for a feature; None to use the `$HOME`-derived path. It may
+    not exist: a container made before it was mounted has none (`missing_config`)."""
+    from fr.isolation.marker import marker_at
+    from fr.placement.quiet import CONFIG_BRANCH, worktree_path
+
+    path = recorded_checkout(root, marker_at(Path(root)), worktree_path(root))
+    if path is None:
+        return None
+    check_quiet(root, path)
+    return path.parent / CONFIG_BRANCH
+
+
+def missing_config(path: Path) -> SettingsError:
+    """The refusal of a `fr-config` worktree this container does not mount: one created here
+    would be registered in the repo's shared git dir at a path the host does not have."""
+    return SettingsError(
+        f"placement quiet: the configuration worktree {path} is not mounted in this container "
+        "(it was made before fr mounted it); fr creates nothing there. `fr isolation rebuild "
+        "--branch <this workspace's branch>` on the host mounts it"
+    )
 
 
 def _same_as_state(root: Path, marker: Mapping[str, Any], path: Path) -> None:

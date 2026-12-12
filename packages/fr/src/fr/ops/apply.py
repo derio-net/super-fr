@@ -15,7 +15,7 @@ import os
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from fr.ops.engine import Journal, Runner, StatusRow, order, runner_secrets, status
 from fr.ops.engine import OrderError as OrderError  # re-export for callers
@@ -251,6 +251,21 @@ def apply_ops(
     ordered = order(list(ops), known=known)
     result = ApplyResult()
 
+    def keep(*, op: str, **kw: Any) -> object:
+        """*record*, whose failure never hides what ran: the op may have moved the placement
+        its workspace was set up under (review d-r4) or removed its own plan (d-r10), and
+        under stealth a refused push takes the entry back (d-r6). The steps so far are
+        reported with the refusal."""
+        try:
+            return record(op=op, **kw)
+        except Exception as exc:
+            said = f" ({kw['reason']})" if kw.get("reason") else ""
+            raise ApplyRefused(
+                f"op {op!r}: the result {kw['result']!r}{said} was NOT recorded: {exc}. Look at "
+                "what the op did before you run it again",
+                result,
+            ) from exc
+
     def step(op_id: str, outcome: str, message: str) -> None:
         result.steps.append(ApplyStep(op_id, outcome, message))
 
@@ -288,9 +303,9 @@ def apply_ops(
             if recorded_close(lo, journal.latest(op.id, runbook=lo.runbook)) is None:
                 # R7: record the closure observed, once; a rerun then writes nothing.
                 if row.state == "DONE":
-                    record(op=op.id, result="done", phase=op.phase, reason=FOUND_DONE)
+                    keep(op=op.id, result="done", phase=op.phase, reason=FOUND_DONE)
                 else:
-                    record(op=op.id, result="na", phase=op.phase)
+                    keep(op=op.id, result="na", phase=op.phase)
                 step(op.id, "skipped", f"{op.id}: {row.label} — already done; recorded it")
             else:
                 step(op.id, "skipped", f"{op.id}: {row.label} — {ALREADY_DONE}")
@@ -364,7 +379,7 @@ def apply_ops(
             if rc != 0:
                 masked = [*secrets, *runner_secrets(applier)]
                 reason = sanitise_reason(line, masked) or f"exit {rc}"
-                record(op=op.id, result="failed", phase=op.phase, identity=name, reason=reason)
+                keep(op=op.id, result="failed", phase=op.phase, identity=name, reason=reason)
                 step(
                     op.id,
                     "failed",
@@ -378,21 +393,21 @@ def apply_ops(
 
         after = row_of(lo)
         if after.state == "DONE":
-            record(op=op.id, result="done", phase=op.phase, reason=APPLIED_DONE)
+            keep(op=op.id, result="done", phase=op.phase, reason=APPLIED_DONE)
             step(op.id, "applied", f"{op.id}: applied; {after.label}")
         elif op.is_proof and after.state == "OPEN":
-            record(op=op.id, result="open", phase=op.phase, reason=APPLIED_AWAITING_PROOF)
+            keep(op=op.id, result="open", phase=op.phase, reason=APPLIED_AWAITING_PROOF)
             step(op.id, "needs-proof", f"{op.id}: applied; {prove}")
             break
         elif after.state == "UNVERIFIABLE":
-            record(op=op.id, result="open", phase=op.phase, reason=APPLIED_UNCHECKED)
+            keep(op=op.id, result="open", phase=op.phase, reason=APPLIED_UNCHECKED)
             step(
                 op.id,
                 "needs-attestation",
                 f"{op.id}: {APPLIED_UNCHECKED} (`fr ops attest {op.id} --note …`)",
             )
         else:
-            record(
+            keep(
                 op=op.id,
                 result="open",
                 phase=op.phase,
