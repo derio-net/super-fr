@@ -118,7 +118,8 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   it was at the merge, else its strategy's own gate, judged before the amendment; a spec
   never frees a row its strategy gates, and a gate that cannot be told (a cited spec no merged
   root holds included) counts as held. An amendment written into a merged feature's own root
-  instead of its ledger never passes a gate. Only
+  instead of its ledger never passes a gate. When another spec the row cites declares the
+  gate, that spec's own PR carries the label. Only
   that gate's own check (`fr gate pass`, `fr ops gate`, `fr tester gate`) counts a walk that
   waits for nothing but its label, reading the row as it will stand once the label is on the
   PR. A row `fr placement move` filed under `moved/<slug>` is owned by the PR of the one run

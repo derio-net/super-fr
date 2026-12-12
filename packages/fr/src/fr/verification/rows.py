@@ -228,11 +228,15 @@ def shape_default(repo_root: Path, state: RunState) -> str | None:
 def run_verification(repo_root: Path, state: RunState) -> tuple[str | None, SpecVerification]:
     """`(spec_rel, SpecVerification)` for a run: the spec it emitted and that
     spec's section bound to the shape's default (`SectionError` when the
-    section is malformed). `spec_rel` is `None` when the run emitted no spec."""
-    from fr.requirements import run_spec
+    section is malformed). `spec_rel` is `None` when the run emitted no spec. The spec is
+    read where `run_spec_file` finds it, in another feature's root too."""
+    from fr.requirements import run_spec, run_spec_file
 
-    spec_rel = run_spec(state)
-    return spec_rel, spec_verification(repo_root, spec_rel, shape_default(repo_root, state))
+    spec = run_spec_file(repo_root, state)
+    section = parse_section(spec.read_text()) if spec is not None else None
+    remap, problem = load_remap(repo_root)
+    default = shape_default(repo_root, state)
+    return run_spec(state), SpecVerification(repo_root, section, default, remap, problem)
 
 
 def unrunnable_strategies(

@@ -2467,6 +2467,7 @@ def walk_instances(gate: Gate) -> tuple[str, ...]:
     labels name, or a Test Plan step is gated by; plus the unscoped devops and tester
     instances when no instance of their kind is named, so a run with no environment walks
     exactly as before (stages 4-6, then 7)."""
+    from fr.acceptance.model import AcceptanceError
     from fr.gates import gate_of, instance_order, ordered_instances
     from fr.labels import held_gates, passed_gates
     from fr.ops.holds import gated_steps
@@ -2482,7 +2483,7 @@ def walk_instances(gate: Gate) -> tuple[str, ...]:
         for inst in map(str, instance_order(exit_.envs)):
             if inst in named or gated_steps(tree.path, t.run, inst):
                 walk.append(inst)
-    except TestPlanInstanceError as exc:
+    except (TestPlanInstanceError, AcceptanceError) as exc:
         raise StageFailed(str(exc), code=2) from exc
     for base in ("devops", "tester"):
         if not any(gate_of(i) == base for i in walk):
@@ -2524,8 +2525,9 @@ def _once() -> list[tuple[Stage, str | None]]:
 
 def _act(gate: Gate, s: Stage) -> None:
     """Run stage *s*: a near-miss Test Plan heading (its steps cannot be read, so no stage may
-    decide them, super-fr#1315) and git's own failure (l-errors-r2) are refusals, never a
-    traceback."""
+    decide them, super-fr#1315), a spec or matrix that cannot be read and git's own failure
+    (l-errors-r2) are refusals, never a traceback."""
+    from fr.acceptance.model import AcceptanceError
     from fr.spec import TestPlanHeadingError
     from fr.triage.gitseam import GitError
 
@@ -2541,7 +2543,7 @@ def _act(gate: Gate, s: Stage) -> None:
                     f"chore(ops): {gate.target.slug} DevOps stage {s.number} — before it stopped",
                 )
             raise
-    except TestPlanHeadingError as exc:
+    except (TestPlanHeadingError, AcceptanceError) as exc:
         raise StageFailed(str(exc), code=2) from exc
     except GitError as exc:
         raise StageFailed(f"git failed: {exc}", code=2) from exc

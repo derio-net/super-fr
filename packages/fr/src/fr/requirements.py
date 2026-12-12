@@ -582,6 +582,40 @@ def run_spec(state: RunState) -> str | None:
     return found[1].emitted["spec"] if found is not None and found[1].emitted else None
 
 
+def run_spec_file(repo_root: Path, state: RunState) -> Path | None:
+    """The file of *state*'s spec, live or archived; None when the run names none or no root
+    holds it. Looked for in the caller's own artifact root, then, under quiet and stealth, in
+    the run's own feature root, then in every other one: a run is read from any checkout, and
+    the move to quiet filed a spec apart from its run. `AcceptanceError` when several other
+    roots hold different texts: which one is the run's cannot be told."""
+    from fr.acceptance.model import AcceptanceError, archive_twin
+    from fr.artifacts import paths
+
+    spec_rel = run_spec(state)
+    if spec_rel is None:
+        return None
+    rels = [r for r in (spec_rel, archive_twin(spec_rel)) if r]
+
+    def held(root: Path) -> Path | None:
+        return next((root / r for r in rels if (root / r).is_file()), None)
+
+    if (own := held(paths.artifact_root(repo_root))) is not None:
+        return own
+    if paths.outside_repo(repo_root) is None:
+        return None
+    roots = list(paths.feature_roots(paths.space_for(repo_root, create=False)))
+    for root in roots:
+        if root.name == paths.feature_id(state.branch) and (own := held(root)) is not None:
+            return own
+    found = [f for root in roots if (f := held(root)) is not None]
+    if len({f.read_bytes() for f in found}) > 1:
+        raise AcceptanceError(
+            f"run {state.run}'s spec {spec_rel} is held by more than one feature, with different "
+            "texts: " + ", ".join(str(f) for f in found)
+        )
+    return found[0] if found else None
+
+
 def load_spec_effective(repo_root: Path, spec_rel: str) -> tuple[Effective, str]:
     """`load_spec_matrix`, with everything else the fold learned."""
     from fr.acceptance.check import resolve_identity

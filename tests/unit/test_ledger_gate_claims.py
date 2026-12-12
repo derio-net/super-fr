@@ -262,7 +262,6 @@ def test_a_moved_rows_label_is_read_from_its_runs_pr(quiet: Product) -> None:
 def test_a_moved_row_discharges_its_runs_own_gate(quiet: Product) -> None:
     _moved(quiet, "a")
     _walk(quiet)
-    _spec(quiet, "a", f"gate: {ROW}=devops")  # what the cut-over run's spec move did
     assert _owed(quiet, "devops") == []
 
 
@@ -601,7 +600,7 @@ def test_another_spec_the_row_cites_gates_it_too(quiet: Product, home: str) -> N
     path.parent.mkdir(parents=True)
     path.write_text(f"# B\n\n## Verification\n\nstrategy: none\ngate: {ROW}=devops\n")
     quiet.fr_commit("b")
-    quiet.merge("b")
+    sha_b = quiet.merge("b")
     cites = ["spec:b#R1"] if home == "legacy" else [f"spec:{SPEC}#R1", "spec:b#R1"]
     row = {k: v for k, v in _rows()[0].items() if k != "verify"} | {"origin": cites}
     quiet.feature("a", rows=[row])
@@ -623,6 +622,13 @@ def test_another_spec_the_row_cites_gates_it_too(quiet: Product, home: str) -> N
     held = _fold(quiet.root, _forge(quiet, sha))
     assert _st(held) == "not-implemented"
     assert any("gate:devops-passed" in n for n in held.notices), held.notices
+    # the PR of the spec that gates it vouches for it: the row's own PR carries no such gate
+    b = git(quiet.root, "rev-parse", "feat/b").strip()
+    forge = FakeForge({
+        "feat/a": [MergedPr(7, git(quiet.root, "rev-parse", "feat/a").strip(), sha)],
+        "feat/b": [MergedPr(8, b, sha_b, labels=("gate:devops-passed",))],
+    })  # fmt: skip
+    assert _st(_fold(quiet.root, forge)) == "walked"
 
 
 def _legacy_ledger(product: Product, amendment: dict[str, Any]) -> None:
@@ -746,3 +752,79 @@ def test_a_missing_spec_is_an_unknown_gate_even_when_another_spec_gates(quiet: P
     folded = _fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))
     assert _st(folded) == "not-implemented"
     assert any("spec gone" in n for n in folded.notices), folded.notices
+
+
+# --- a run's spec may sit in another feature's root ------------------------------------
+
+
+def _steps(product: Product, gate: str, *, at: str | None = None) -> list[tuple[int, str | None]]:
+    from fr.ops.holds import gated_steps
+
+    state = parse_run_state(_cursor(product, "a"))
+    git(product.root, "checkout", "-q", at or "feat/a")
+    return [(step.n, kind) for step, kind in gated_steps(product.root, state, gate)]
+
+
+def _outcome(product: Product, root: Path) -> None:
+    path = root / KIND_DIRS["journal"] / "specs" / f"{SPEC}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "<!-- fr:journal kind=discovery scope=spec id=test-plan-step-1 "
+        "created=2026-12-12T10:00:00Z -->\n### ran\n\nit spun\n"
+    )
+
+
+@pytest.mark.parametrize("at", ["feat/a", "main"])
+def test_a_moved_runs_steps_are_read_where_the_move_left_its_spec(quiet: Product, at: str) -> None:
+    from fr.verification.exit import run_exit
+
+    _moved(quiet, "a")
+    assert _steps(quiet, "tester", at=at) == [(1, None)]
+    assert run_exit(quiet.root, parse_run_state(_cursor(quiet, "a"))).row_gates == {ROW: "devops"}
+    _outcome(quiet, quiet.feature_root("a").with_name("moved__a"))
+    assert _steps(quiet, "tester", at=at) == [(1, "discovery")]
+
+
+def test_an_outcome_in_the_runs_own_ledger_counts_from_any_checkout(quiet: Product) -> None:
+    _merged_a(quiet, f"gate: {ROW}=devops")
+    _outcome(quiet, quiet.feature_root("a").parent.parent / "ledger" / "feat__a")
+    assert _steps(quiet, "tester", at="main") == [(1, "discovery")]
+
+
+def test_a_spec_two_features_hold_differently_is_unknown(quiet: Product) -> None:
+    from fr.acceptance.model import AcceptanceError
+
+    _moved(quiet, "a")
+    twin = quiet.feature_root("a").with_name("feat__copy")
+    _spec(quiet, "copy", f"gate: {ROW}=devops", root=twin)
+    assert _steps(quiet, "tester") == [(1, None)], "the same text is the same spec"
+    _spec(quiet, "copy", "gate: none", root=twin)
+    with pytest.raises(AcceptanceError, match="feat__copy"):
+        _steps(quiet, "tester")
+
+
+def test_the_devops_stage_reports_a_missing_spec_as_a_refusal(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    import fr.ops.gate as stage
+    from fr.ops.holds import gated_steps
+
+    _merged_a(quiet, "gate: devops")
+    run = parse_run_state(_cursor(quiet, "a", spec="gone"))
+    git(quiet.root, "checkout", "-q", "feat/a")
+    said: list[str] = []
+    gate: Any = SimpleNamespace(
+        target=SimpleNamespace(run=run), tree=lambda: SimpleNamespace(path=quiet.root),
+        labels=lambda **_: (), say=said.append, instance=None, walk=(),
+    )  # fmt: skip
+    monkeypatch.setattr(stage, "_once", lambda: [])
+    result = stage.run(gate)
+    assert (result.ok, result.code) == (False, 2)
+    assert "gone-design.md" in " ".join(said)
+
+    monkeypatch.setattr(stage.ops_placement, "artifact_checkout", lambda _g: None)
+    act: Any = SimpleNamespace(number=5, act=lambda _g: gated_steps(quiet.root, run, "devops"))
+    with pytest.raises(stage.StageFailed, match="gone-design.md"):
+        stage._act(gate, act)
