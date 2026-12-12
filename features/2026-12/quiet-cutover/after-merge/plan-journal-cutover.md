@@ -146,3 +146,12 @@ op: land-removal
 result: done
 reason: found done by its check; apply not run
 phase: post-merge
+
+<!-- fr:journal kind=op scope=plan id=op-config-change-live-1 created=2026-12-12T16:06:45+00:00 -->
+### op-config-change-live-1 · op · op config-change-live: proof
+
+op: config-change-live
+result: proof
+reason: PR 1999: proposed with fr, opened by the app, approved and merged by the operator (0963b34e8917). Then fr verification walk passed with that candidate-install, log 20261212T152041Z.
+phase: post-merge
+attested_by: operator
