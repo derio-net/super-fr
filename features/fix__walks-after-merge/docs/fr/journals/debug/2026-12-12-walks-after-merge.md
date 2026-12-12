@@ -70,3 +70,8 @@ An own fragment that does not parse or lost its rows at the tip, or an amender's
 ### d-r8 · finding [open] (reviewer: in scope) · The fallback to the frozen rows drops what it knows was recorded
 
 When git finds no merge of the run's own feature (a squash merge), the ledger's retractions and other features' rows are ignored and the gate can read passable instead of unknown.
+
+<!-- fr:journal kind=finding scope=debug id=d-r9 created=2026-12-12T22:12:13+00:00 state=open review_scope=in -->
+### d-r9 · finding [open] (reviewer: in scope) · A memo does not see another PR's label change
+
+After the driver passes one PR's gate, another gate that depends on that label stays held until a branch tip moves.
