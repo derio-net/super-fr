@@ -190,3 +190,8 @@ fr closeout outcome numbers past both journals, so it needs a writer that could 
 ### d-r12-resolved · finding [fixed] · resolves d-r12: The writer accepts walked when the latest walk failed, and the fold then withholds it
 
 The writer refuses walked over a later failing walk. tests/unit/test_walks_after_merge.py::test_walked_is_refused_over_a_later_failing_walk
+
+<!-- fr:journal kind=finding scope=debug id=d-r13-resolved created=2026-12-12T22:51:47+00:00 state=fixed resolves=d-r13 -->
+### d-r13-resolved · finding [fixed] · resolves d-r13: Own rows the fold does not hold vanish and the gate reads passable
+
+A row the fold does not know stays listed. tests/unit/test_walks_after_merge.py::test_a_row_the_frozen_root_lacks_is_still_listed
