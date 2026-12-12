@@ -90,3 +90,14 @@ def test_a_shallow_clone_that_shows_no_config_is_an_error(
 def test_a_base_that_does_not_exist_is_an_error_without_a_config_too(root: Path) -> None:
     done = CliRunner().invoke(app, ["docs", "check", "--base", "origin/nope"])
     assert done.exit_code == 2 and "origin/nope" in done.output, done.output
+
+
+def test_a_shallow_clone_that_has_the_branch_can_tell(
+    root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shallow = tmp_path / "shallow"
+    origin = (tmp_path / "origin.git").as_uri()
+    git(tmp_path, "clone", "-q", "--depth", "1", "--no-single-branch", origin, str(shallow))
+    monkeypatch.setenv("FR_REPO_ROOT", str(shallow))
+    code, out = _check()
+    assert code == 0 and "nothing to check" in out, out

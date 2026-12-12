@@ -54,7 +54,10 @@ def load_config(root: Path) -> DocsConfig | None:
 
 def require_whole_clone(root: Path) -> None:
     """Refuse to read "no `.fr/docs.yaml`" from a shallow clone: it may hold one branch only,
-    and a quiet repo without `origin/fr-config` looks like a repo with no pages."""
+    and a quiet repo without `origin/fr-config` looks like a `repo` one with no pages. With
+    that branch the placement says quiet, and the file's absence is the answer."""
+    if config_space(root).placement != "repo":
+        return
     if _git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
         raise DocsEnvError(
             f"no {CONFIG_PATH} in this shallow clone, which may lack the branch that holds it; "
