@@ -90,3 +90,8 @@ Holds a gate the gate's own check passes; needs a writer that could not see the 
 ### d-r12 · finding [open] (reviewer: in scope) · The writer accepts walked when the latest walk failed, and the fold then withholds it
 
 set-status --status walked exits 0 and the row stays as it was.
+
+<!-- fr:journal kind=finding scope=debug id=d-r13 created=2026-12-12T22:22:48+00:00 state=open review_scope=in -->
+### d-r13 · finding [open] (reviewer: in scope) · Own rows the fold does not hold vanish and the gate reads passable
+
+Commit 8d6cdc224 dropped the rows <= owners check. When the frozen root lacks a row the pushed copy has (fr state committed after the merge, a row added later), the driver no longer lists it. Reproduced twice by the reviewer.
