@@ -38,3 +38,8 @@ Found while fixing #1978: rebase --onto main <pinned PR head> the second time re
 ### fix-credentials · finding [fixed] · An ops profile's postCreate points git at gh; .devcontainer/ops regenerated (#1991)
 
 gh auth setup-git --hostname <host> --force || true, before the install, GitHub only. Plain setup-git (the issue's proposal) exits 1 and sets nothing when no token is present at create time, so the forced form is used. Tests: test_ops_profile.py.
+
+<!-- fr:journal kind=finding scope=debug id=fix-home-paths created=2026-12-12T21:39:09+00:00 state=fixed -->
+### fix-home-paths · finding [fixed] · The host drops a quiet worktree entry a container registered at its own home (#1992); a gate container mounts and reads fr-config beside the fr worktree (#2001)
+
+quiet._forget_unreachable_holder: never in a container, never a locked entry, never a path that is not .cache/fr/worktrees/<this repo>/<branch>. acts_for.mount_args and recorded.recorded_config. Mounted read-write: the devcontainer CLI's --mount has no readonly option, and the container already holds the shared git dir read-write. Tests: test_placement_quiet_prune.py, test_isolation_artifact_mount.py.
