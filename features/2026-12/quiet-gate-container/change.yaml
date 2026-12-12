@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'The DevOps gate no longer blocks on its own records: each op, proof and trust record is committed when written, the ops container can push to GitHub and read fr-config, and a quiet worktree that only a container has no longer blocks the host'
