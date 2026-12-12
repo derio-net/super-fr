@@ -4,7 +4,7 @@ A page says what a workflow does, not which release of an action does it, so mov
 makes no page stale. Only that: the same action, pinned by a full commit SHA before and
 after, whose comment differs at most in a version. Two neighbours do count as changes. A tag
 that becomes a SHA (or back) changes how the workflow is pinned. And a called workflow
-(`uses: <repo>/.github/workflows/<file>@<SHA>`) is what the caller does, not a tool it uses.
+(`uses: <repo>/<path>.yml@<SHA>`) is what the caller does, not a tool it uses.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ _PIN = re.compile(
     r"""[0-9a-f]{40}(?P=quote)(?:[ \t]+\#(?P<note>.*))?\s*"""
 )
 _VERSION = re.compile(r"(?<!\w)v?\d+(?:\.\d+)*(?:-[\w.]+)?(?!\w)")
-_CALLED_WORKFLOW = "/.github/workflows/"
+_CALLED_WORKFLOW = (".yml", ".yaml")  # an action's target is a directory
 
 
 def pins_only(before: str, after: str) -> bool:
@@ -30,7 +30,7 @@ def pins_only(before: str, after: str) -> bool:
 
 def _same_action(before: str, after: str) -> bool:
     a, b = _PIN.fullmatch(before), _PIN.fullmatch(after)
-    if a is None or b is None or _CALLED_WORKFLOW in a["target"]:
+    if a is None or b is None or a["target"].endswith(_CALLED_WORKFLOW):
         return False
     return a["head"] == b["head"] and _unversioned(a["note"]) == _unversioned(b["note"])
 

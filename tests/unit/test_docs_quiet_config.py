@@ -72,3 +72,21 @@ def test_a_bad_config_on_the_branch_is_an_error(root: Path) -> None:
 def test_a_branch_without_the_file_owes_nothing(root: Path) -> None:
     code, out = _check()
     assert code == 0 and "nothing to check" in out, out
+
+
+def test_a_shallow_clone_that_shows_no_config_is_an_error(
+    root: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """It fetched one branch, so it cannot tell a quiet repo from one with no pages."""
+    _put_config(root, CONFIG)
+    shallow = tmp_path / "shallow"
+    origin = (tmp_path / "origin.git").as_uri()
+    git(tmp_path, "clone", "-q", "--depth", "1", "-b", "main", origin, str(shallow))
+    monkeypatch.setenv("FR_REPO_ROOT", str(shallow))
+    code, out = _check()
+    assert code == 2 and "fetch-depth: 0" in out, out
+
+
+def test_a_base_that_does_not_exist_is_an_error_without_a_config_too(root: Path) -> None:
+    done = CliRunner().invoke(app, ["docs", "check", "--base", "origin/nope"])
+    assert done.exit_code == 2 and "origin/nope" in done.output, done.output

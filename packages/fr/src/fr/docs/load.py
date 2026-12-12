@@ -52,6 +52,16 @@ def load_config(root: Path) -> DocsConfig | None:
         raise DocsEnvError(f"{CONFIG_PATH} is unusable: {first}") from e
 
 
+def require_whole_clone(root: Path) -> None:
+    """Refuse to read "no `.fr/docs.yaml`" from a shallow clone: it may hold one branch only,
+    and a quiet repo without `origin/fr-config` looks like a repo with no pages."""
+    if _git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
+        raise DocsEnvError(
+            f"no {CONFIG_PATH} in this shallow clone, which may lack the branch that holds it; "
+            "fetch the full history (`fetch-depth: 0` in CI)"
+        )
+
+
 def _git(root: Path, *args: str) -> str:
     try:
         done = fr_git.git_answer(root, *args)

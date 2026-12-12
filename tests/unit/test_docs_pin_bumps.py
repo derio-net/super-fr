@@ -63,6 +63,8 @@ def test_the_spellings_pin_tools_write_are_pins(before: str, after: str) -> None
     [
         # a called workflow is what the caller does, not a tool it uses
         (f"o/r/.github/workflows/d.yml@{OLD} # v1", f"o/r/.github/workflows/d.yml@{NEW} # v2"),
+        (f"o/r/.gitea/workflows/d.yml@{OLD}", f"o/r/.gitea/workflows/d.yml@{NEW}"),
+        (f"o/r/.forgejo/workflows/d.yaml@{OLD}", f"o/r/.forgejo/workflows/d.yaml@{NEW}"),
         (f'"a/b@{OLD}"', f"'a/b@{NEW}'"),
         (f'"a/b@{OLD}"', f'"a/b@{NEW}'),
         (f"a/b@{OLD} # v4 # zizmor: ignore", f"a/b@{NEW} # v5"),
