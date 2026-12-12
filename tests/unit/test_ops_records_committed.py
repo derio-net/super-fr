@@ -14,6 +14,7 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.ops import record_commit
 
+from tests.unit.hermetic_git import apply_hermetic_git
 from tests.unit.settings_repo import git
 from tests.unit.test_ops_prove import PLAN_REL, Prompt, runner
 from tests.unit.test_ops_prove import prompt as prompt  # noqa: F401
@@ -139,8 +140,7 @@ def test_a_container_with_no_git_identity_still_commits(
         monkeypatch.delenv(f"GIT_{who}_NAME")
         monkeypatch.delenv(f"GIT_{who}_EMAIL")
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-    monkeypatch.setenv("GIT_CONFIG_SYSTEM", "/dev/null")
+    apply_hermetic_git(monkeypatch)
     monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
     monkeypatch.setenv("GIT_CONFIG_KEY_0", "user.useConfigOnly")
     monkeypatch.setenv("GIT_CONFIG_VALUE_0", "true")

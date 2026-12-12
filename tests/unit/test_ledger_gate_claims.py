@@ -822,7 +822,7 @@ def test_the_devops_stage_reports_a_missing_spec_as_a_refusal(
     git(quiet.root, "checkout", "-q", "feat/a")
     said: list[str] = []
     gate: Any = SimpleNamespace(
-        target=SimpleNamespace(run=run), tree=lambda: SimpleNamespace(path=quiet.root),
+        target=SimpleNamespace(run=run, slug="a"), tree=lambda: SimpleNamespace(path=quiet.root),
         labels=lambda **_: (), say=said.append, instance=None, walk=(),
     )  # fmt: skip
     monkeypatch.setattr(stage, "_once", lambda: [])
