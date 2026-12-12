@@ -1,7 +1,12 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # `/` is .github/workflows. The other two hold copies of the same pins that ship to
+    # consumers; the group makes one pull request over all three, so they move together.
+    directories:
+      - /
+      - /scripts/workflows
+      - /packages/fr/src/fr/acceptance/action-pins
     schedule:
       interval: weekly
     groups:

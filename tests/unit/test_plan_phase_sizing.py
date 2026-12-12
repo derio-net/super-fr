@@ -341,7 +341,10 @@ def test_no_matrix_keeps_the_ceiling_and_warns_the_ask_is_unverifiable(tmp_path:
 # ── CLI (Test Plan item 4) ──────────────────────────────────────────────────
 
 
-def test_cli_self_review_fails_the_745_shape(tmp_path: Path) -> None:
+def test_cli_self_review_fails_the_745_shape(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)  # not this repo, whose `fr` worktree fr would make
     repo = _repo(tmp_path)
     plan = _745_shape(repo)
     result = runner.invoke(app, ["plan", "self-review", str(plan.dir)])
@@ -349,7 +352,10 @@ def test_cli_self_review_fails_the_745_shape(tmp_path: Path) -> None:
     assert "serves no ask" in result.output
 
 
-def test_cli_self_review_passes_the_folded_shape(tmp_path: Path) -> None:
+def test_cli_self_review_passes_the_folded_shape(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)  # not this repo, whose `fr` worktree fr would make
     repo = _repo(tmp_path)
     _decide(repo, 2, "ask: the second ask")
     plan = _folded(repo)

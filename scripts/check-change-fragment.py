@@ -51,6 +51,10 @@ VERSION_REQUIRED_EXACT = {
     "scripts/validate-plans.sh",
 }
 
+# Dependabot bumps these pins with the workflows and cannot write a fragment (gh#1974). The
+# bump ships with the next release, like a bump of super-fr's own workflows.
+NO_FRAGMENT_EXACT = {"packages/fr/src/fr/acceptance/action-pins/github-actions.yml"}
+
 # Basenames of every file `version_surfaces()` may read. Only a superset filter
 # for materialising a ref: which of them are surfaces stays version_surfaces'
 # decision, so the surface list itself is not duplicated here.
@@ -66,6 +70,8 @@ _SURFACE_BASENAMES = {
 def requires_bump(path: str) -> bool:
     if path in VERSION_REQUIRED_EXACT:
         return True
+    if path in NO_FRAGMENT_EXACT:
+        return False
     if re.match(r"plugins/[^/]+/skills/", path) or path.startswith("plugins/super-fr/rules/"):
         return True
     return path.startswith("packages/") and "/src/" in path

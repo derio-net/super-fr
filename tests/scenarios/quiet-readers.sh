@@ -162,9 +162,14 @@ mkdir -p "$ci/.fr" && printf 'request_label: wrong\n' > "$ci/.fr/ci.yaml"
 label="$(cd "$ci" && python3 -I -c "import sys; sys.path.insert(0, '$src/scripts'); import ci_lane; from pathlib import Path; print(ci_lane.request_label(Path('.')))" 2>&1)"
 [ "$label" = "ci:run" ] || fail "the checkout's own ci.yaml decided the label: $label"
 rm -rf "$ci/.fr"
+# a page for the branch's docs.yaml to name: "nothing to check" also exits 0 (gh#2009)
+mkdir -p "$ci/docs"
+printf -- '---\ntitle: A\ncovers: [README.md]\nreviewed: 2026-12-12 written\n---\n\n# A\n' > "$ci/docs/a.md"
+git -C "$ci" add -A && git -C "$ci" -c user.name=t -c user.email=t@example.com commit -qm "page" \
+  || fail "commit the page"
 ci_out="$(cd "$ci" && env -u FR_SKIP_MIGRATION HOME="$cihome" CI=true fr docs check 2>&1)"; ci_rc=$?
-[ "$ci_rc" -le 1 ] || fail "fr docs check on a detached checkout exited $ci_rc: $ci_out"
-refuse_grep 'no such file\|not found' "$ci_out" "fr docs check reads .fr/docs.yaml from fr-config"
+[ "$ci_rc" = 0 ] || fail "fr docs check on a detached checkout exited $ci_rc: $ci_out"
+expect_grep '1 page.s. current' "$ci_out" "fr docs check reads .fr/docs.yaml from fr-config"
 ci_out="$(cd "$ci" && env -u FR_SKIP_MIGRATION HOME="$cihome" CI=true fr acceptance check 2>&1)"; ci_rc=$?
 refuse_grep 'detached HEAD' "$ci_out" "acceptance check answers with the configuration only on fr-config"
 [ ! -e "$cihome/.cache/fr/worktrees" ] || fail "CI made a worktree reading the configuration"
