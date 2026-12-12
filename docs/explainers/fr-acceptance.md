@@ -182,7 +182,8 @@ back still counts for nothing. No other view reads the row this way.
 
 You can link an issue to a row while its walk waits. `fr acceptance set-status --issue`
 without `--status` says nothing about the status, so the walk stands, and every view shows
-the link at once. To take a walk back, give a `--status`.
+the link at once. fr refuses the link in the ledger of a feature whose own label does not
+decide that walk, and tells you the `--feature` to use. To take a walk back, give a `--status`.
 
 `fr placement move` files an older spec's rows in a feature of their own, which never had a
 pull request. The pull request that owns such a row is that of the one run that wrote the

@@ -17,15 +17,15 @@ temporary directory. This module starts no process. The exit itself is
 Under quiet and stealth the copy holds the run's feature root, frozen at its merge. What was
 recorded after it, a walk or a Test Plan outcome, is in the feature's ledger root (spec
 2026-12-03-metadata-off-product-branch R6), and a row may be in another feature's root: so
-the rows then come from a fold (`_recorded_rows`) and the outcomes also from the ledger's
-journal.
+what a fold of those says is added to the copy's rows (`_recorded_rows`), and the ledger
+journal's outcomes to its journal.
 """
 
 from __future__ import annotations
 
 import tempfile
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -263,27 +263,42 @@ _FOLDS: dict[tuple[object, ...], Effective] = {}
 the placement's tip), by what else it was asked: a pass asks for each loose PR again."""
 
 
+_VERSIONS: dict[tuple[str, str], list[tuple[str, str]]] = {}
+"""`ArtifactView.fragment_versions` at the last placement tip asked about."""
+
+
 def forget_folds() -> None:
     """Forget the folds kept: a label changed, which no tip shows."""
     _FOLDS.clear()
 
 
 def _recorded_rows(
-    checkout: Checkout, ref: str, view: ArtifactView, branch: str, spec: str, *, offline: bool
+    checkout: Checkout,
+    ref: str,
+    view: ArtifactView,
+    branch: str,
+    spec: str,
+    root: Path,
+    *,
+    offline: bool,
 ) -> Effective | None:
-    """The fold of *branch*'s feature and every other that defines or amends a row citing
-    *spec*, as PUSHED (a local placement worktree may be behind the fetched ref), or None when
-    neither a ledger nor another feature names such a row: the run's own fragments then say
-    all there is. Raises `TriageError` when git finds no merge of *branch*'s feature (a squash
-    merge leaves none): the fold then lacks its rows, and what is recorded cannot be placed."""
-    from fr.acceptance.fold import fold_of_space
+    """The copy *root*'s own rows with what was recorded elsewhere about the rows citing
+    *spec*, or None when no ledger and no other feature ever named one: the copy then says
+    all there is.
+
+    The fold of the other features, as PUSHED (a local placement worktree may be behind the
+    fetched ref), only ever ADDS to the copy (operator decision, #2005): it re-judges a row it
+    knows and brings the rows of other roots, and a row it does not know stays as the copy has
+    it. So a fold that misses something, such as a feature git finds no merge of, can hide no
+    row. What a ledger says of a row the fold does not know cannot be judged: that row is
+    unwalked."""
+    from fr.acceptance.fold import effective, fold_of_space
     from fr.artifacts.paths import feature_id, pushed_space
-    from fr.placement.merged import merged_features
 
     if view.placement == "repo":
         return None
     own = feature_id(branch)
-    others = _features_naming(view, spec, own)
+    others, in_ledgers = _features_naming(view, spec, own)
     if not others:
         return None
     tips = (str(checkout.path), checkout.rev_parse(ref), view.tip())
@@ -295,24 +310,32 @@ def _recorded_rows(
             tempfile.TemporaryDirectory(prefix="fr-ledger-") as tmp,
             pushed_space(view, Path(tmp) / "fr") as space,
         ):
-            if merged_features(space, checkout.path).get(own) is None:
-                raise TriageError(
-                    f"git finds no merge of {branch} (a squash or rebase merge leaves none), so "
-                    "the rows recorded after it or by another feature "
-                    f"({', '.join(sorted(others))}) cannot be judged; check the gate by hand "
-                    "with `fr gate pass`"
-                )
             _FOLDS[key] = fold_of_space(
                 checkout.path, space, forge=_Offline() if offline else None, only=others | {own}
             )
-    return _FOLDS[key]
+    found, copy = _FOLDS[key], effective(root)
+    known = found.owners.keys()
+    kept = [
+        r.model_copy(update={"status": "walk-owed", "walks": ()}) if r.id in in_ledgers else r
+        for r in copy.matrix.rows
+        if r.id not in known
+    ]
+    base = copy.matrix if copy.matrix.rows else found.matrix
+    return replace(
+        found,
+        matrix=base.model_copy(update={"rows": type(base.rows)((*found.matrix.rows, *kept))}),
+        owners={**copy.owners, **found.owners},
+        contested=found.contested | (copy.contested - known),
+    )
 
 
-def _features_naming(view: ArtifactView, spec: str, own: str) -> frozenset[str]:
-    """The ids of the features that ever named a row citing *spec* outside *own*'s feature
-    root: another feature, or *own* itself when its ledger does. Asked of every version pushed,
-    since the fold reads a feature as it merged and its tip may say otherwise. One that does
-    not parse is judged by its text alone."""
+def _features_naming(
+    view: ArtifactView, spec: str, own: str
+) -> tuple[frozenset[str], frozenset[str]]:
+    """(the ids of the features that ever named a row citing *spec* outside *own*'s feature
+    root, the rows among those a ledger names). Asked of every version pushed, since the fold
+    reads a feature as it merged and its tip may say otherwise. The first only says where to
+    look, so it goes by text and may name too many."""
     from fr.acceptance.fragment import fragment_slug_for_spec, parse_fragment
     from fr.acceptance.ledger_fold import cited_spec
     from fr.acceptance.model import AcceptanceError
@@ -321,7 +344,11 @@ def _features_naming(view: ArtifactView, spec: str, own: str) -> frozenset[str]:
     home = f"{view.prefix}/{own}/"
     naming: set[str] = set()
     citing: set[str] = set()
-    versions = view.fragment_versions()
+    tip = view.tip()
+    if (tip, view.prefix) not in _VERSIONS:
+        _VERSIONS.clear()
+        _VERSIONS[tip, view.prefix] = view.fragment_versions()
+    versions = _VERSIONS[tip, view.prefix]
 
     def feature(path: str) -> str:
         top = f"{view.prefix}/" if path.startswith(f"{view.prefix}/") else view.ledger_prefix("")
@@ -339,7 +366,16 @@ def _features_naming(view: ArtifactView, spec: str, own: str) -> frozenset[str]:
     for path, text in versions:
         if not path.startswith(home) and any(rid in text for rid in citing):
             naming.add(feature(path))
-    return frozenset(naming)
+    in_ledgers: set[str] = set()
+    for path, text in versions:
+        if path.startswith(f"{view.prefix}/"):
+            continue
+        try:
+            named = {a.row for a in parse_fragment(text, source=path).amendments}
+        except AcceptanceError:
+            named = {rid for rid in citing if rid in text}
+        in_ledgers |= citing & named
+    return frozenset(naming), frozenset(in_ledgers)
 
 
 def _append_outcomes(view: ArtifactView, branch: str, spec: str, root: Path) -> None:
@@ -408,7 +444,7 @@ def gated_rows_at(
             recorded = None
             if spec:
                 _append_outcomes(view, branch, spec, root)
-                recorded = _recorded_rows(checkout, ref, view, branch, spec, offline=offline)
+                recorded = _recorded_rows(checkout, ref, view, branch, spec, root, offline=offline)
             exit_ = run_exit(root, state, rows=recorded)
             section = spec_section_at(root, spec)
             held: dict[str, tuple[str, ...]] = {}

@@ -94,6 +94,18 @@ class Awaiting:
     row: Row
     needs: tuple[str, str]
     """The `(gate instance, branch of the merged PR)` whose passed label is missing."""
+    owner: str = ""
+    """The feature id whose fragment defines the row: whose PR a ledger speaks for..."""
+    checked: frozenset[str] = frozenset()
+    """...but these, whose own PR's gate checks the row too."""
+    claimants: Mapping[str, str] = field(default_factory=dict)
+    """The feature id whose PR the waiting change speaks for -> the spec slug of a ledger
+    fragment that holds it (what `--feature` takes)."""
+
+    def spoken_by(self, ledger: str | None) -> bool:
+        """Whether a change in feature *ledger*'s ledger root waits for the same label."""
+        voice = ledger if ledger in self.checked else self.owner
+        return ledger is not None and voice in self.claimants
 
 
 @dataclass(frozen=True)
@@ -767,6 +779,7 @@ def _awaiting(admit: Admission, refold: Callable[[], Effective]) -> dict[str, tu
     takes back or retires then reads exactly as it will once the gate has passed. A row still
     in debt there, or whose walk a refused change took back, is left out."""
     claims = {rid: frozenset(needs) for rid, needs in admit.claims.items()}
+    voices = dict(admit.voices)
     out: dict[str, tuple[Awaiting, ...]] = {}
     for needs in sorted(frozenset().union(*claims.values())):
         admit.assumed = needs
@@ -779,7 +792,7 @@ def _awaiting(admit: Admission, refold: Callable[[], Effective]) -> dict[str, tu
             row = rows.get(rid) if needs in wanted else None
             if row is None or rid in admit.taken_back or row.status in DEBT_STATUSES:
                 continue
-            out[rid] = (*out.get(rid, ()), Awaiting(row, needs))
+            out[rid] = (*out.get(rid, ()), Awaiting(row, needs, *voices[rid, needs]))
     return out
 
 

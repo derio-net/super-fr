@@ -1128,26 +1128,28 @@ class _Amending:
         no_ci: str | None,
         *,
         link: bool = False,
-        branch: str | None = None,
+        ledger: str | None = None,
     ) -> str:
         """An `AcceptanceItem` move of a merged row, as the amendments it amounts to:
         a `set-status` for its status, note, walk, issues, verify and scenario, then
         one `add-level` per ref it adds and one `drop-level` per ref it drops. A *link* of a
         row whose walk waits for a gate's label restates the row as it will read then: the
-        status it reads now would undo the walk once the label lands. The link itself can
-        clear nothing: the fold counts no `walked` without a walk, and another status is
-        restated only where it waits for the label of *branch*, whose ledger this writes."""
+        status it reads now would undo the walk once the label lands. Only *ledger*, the
+        feature id whose ledger root this writes, may say so, and only where its word waits
+        for that same label (`Awaiting.spoken_by`); from anywhere else the link is refused."""
         from fr.acceptance.edit import describe_move
-        from fr.acceptance.walks import row_walked
 
         old = self.row(item.id)
-        waiting = [
-            a
-            for a in self._fold().awaiting.get(item.id, ())
-            if link and (row_walked(a.row) or a.needs[1] == branch)
-        ]
+        waiting = self._fold().awaiting.get(item.id, ()) if link else ()
+        if waiting and not any(a.spoken_by(ledger) for a in waiting):
+            (gate, branch), slugs = waiting[0].needs, waiting[0].claimants.values()
+            raise RecordRefusedError(
+                f"acceptance {item.id}: what was recorded for it after the merge waits for "
+                f"gate:{gate}-passed on {branch}'s PR, and a link from here would undo it or "
+                f"count it without that label: link it with `--feature {min(slugs)}`"
+            )
         if waiting:
-            will = waiting[0].row
+            will = next(a.row for a in waiting if a.spoken_by(ledger))
             note = (item.notes or "").removeprefix(old.notes).removeprefix("; ")
             self.rows[item.id] = will
             try:
@@ -1486,7 +1488,7 @@ def _acceptance_writes(
                     write_amendment,
                     no_ci,
                     link=item.id in links,
-                    branch=ledger.branch if ledger is not None else None,
+                    ledger=ledger.feature if ledger is not None else None,
                 )  # fmt: skip
             )
             continue

@@ -67,7 +67,8 @@ feature when the merged feature has no fragment and no spec of that name.
 An amendment that does not count yet still increases the revision of the row. Thus a second
 walk before the label has the correct base. If the amendment links an issue, all views show
 the link immediately. `fr acceptance set-status --issue` without `--status` keeps a walk that
-has no label yet. `--status` with a debt status removes that walk.
+has no label yet. fr refuses that link if the walk waits for the label of a different pull
+request, and shows the `--feature` to use. `--status` with a debt status removes that walk.
 
 A branch can be behind the default ref. Then `fr acceptance check` resolves only the refs
 that the branch's own fragments give. Other refs come from newer history on the default

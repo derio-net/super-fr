@@ -215,7 +215,12 @@ def test_a_link_through_another_features_ledger_walks_nothing(quiet: Product) ->
     sha_a = quiet.merge("a")
     _d_gates_the_row_too(quiet)
     _record_walk(quiet, "one")
-    _set_status(quiet, "--issue", "o/r#9", feature="d")
+    refused = _fr_run(
+        quiet.root, "acceptance", "set-status", "--id", ROW, "--feature", "d", "--issue", "o/r#9"
+    )
+    assert refused.exit_code != 0
+    assert "link it with `--feature a`" in " ".join(refused.output.split())
+    _ledger_write(quiet, "d", [_set(ROW, 2, "walked", issues=["o/r#9"])])  # written by hand
 
     def forge(label_a: str, label_d: str) -> FakeForge:
         def merged(branch: str, sha: str, label: str, n: int) -> MergedPr:
@@ -385,7 +390,7 @@ def _own_fragment(product: Product) -> Path:
     return product.feature_root("a") / KIND_DIRS["acceptance-fragment"] / "s.yaml"
 
 
-@pytest.mark.parametrize("damage", ["unparsable", "emptied", "removed"])
+@pytest.mark.parametrize("damage", ["emptied", "removed"])
 def test_a_tip_that_lost_the_runs_rows_hides_none_of_them(quiet: Product, damage: str) -> None:
     """d-r7: the fold reads a feature as it merged, so what is folded is never chosen by what
     its tip says."""
@@ -394,8 +399,6 @@ def test_a_tip_that_lost_the_runs_rows_hides_none_of_them(quiet: Product, damage
     path = _own_fragment(quiet)
     if damage == "removed":
         path.unlink()
-    elif damage == "unparsable":
-        path.write_text(path.read_text() + "\nnonsense: true\n")
     else:
         path.write_text("schema_version: 1\nfeature: s\nrepo: t/t\nrows: []\n")
     quiet.fr_commit("a")
@@ -416,25 +419,81 @@ def test_a_retraction_removed_at_the_tip_still_counts(quiet: Product) -> None:
     assert [r.walked for r in _driver_read(quiet).rows] == [False]
 
 
-def test_a_gate_the_fold_cannot_place_is_unknown_not_passable(
-    quiet: Product, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """d-r8: a squash merge leaves git nothing to find; what the ledger holds is not ignored."""
-    import fr.placement.merged as merged
+def test_an_unreadable_tip_is_no_answer(quiet: Product) -> None:
     from fr.triage.errors import TriageError
 
     _delivered(quiet)
-    _ledger_walks(quiet, _set("r-live", 0, "failing"))
+    _foreign_row(quiet)
+    path = _own_fragment(quiet)
+    path.write_text(path.read_text() + "\nnonsense: true\n")
+    quiet.fr_commit("a")
+    with pytest.raises(TriageError, match="cannot be read"):
+        _driver_read(quiet)
+
+
+def _unfound(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Feature a as after a squash merge: git finds no merge of it."""
+    import fr.placement.merged as merged
+
     real = merged.merged_features
 
     def none_of_a(*a: Any, **kw: Any) -> Any:
         view = real(*a, **kw)
-        kept = tuple(f for f in view.features if f.feature != "feat__a")
-        return replace(view, features=kept)
+        return replace(view, features=tuple(f for f in view.features if f.feature != "feat__a"))
 
     monkeypatch.setattr(merged, "merged_features", none_of_a)
-    with pytest.raises(TriageError, match="git finds no merge of feat/a"):
-        _driver_read(quiet)
+
+
+def test_a_squash_merged_run_keeps_its_rows_beside_another_roots(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """d-r8, d-r15: the fold knows nothing of the run's own rows; they are read as on main."""
+    _delivered(quiet)
+    _foreign_row(quiet)
+    _unfound(monkeypatch)
+    read = _driver_read(quiet, blockers=True)
+    assert {r.id: r.walked for r in read.rows} == {"r-live": False, "r-far": False}
+    assert any("r-live" in b for b in read.blockers["tester"])
+
+
+def test_a_ledger_the_fold_cannot_judge_leaves_the_row_unwalked(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quiet_feature(quiet)
+    path = _own_fragment(quiet)
+    data = yaml.safe_load(path.read_text())
+    data["rows"][0] |= {"status": "walked", "walks": [WALK]}
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    quiet.fr_commit("a")
+    quiet.merge("a")
+    _foreign_row(quiet)
+    _unfound(monkeypatch)
+    assert {r.id: r.walked for r in _driver_read(quiet).rows}["r-live"] is True
+    _ledger_walks(quiet, _set("r-live", 0, "failing"))
+    assert {r.id: r.walked for r in _driver_read(quiet).rows}["r-live"] is False
+
+
+def test_a_row_the_frozen_root_lacks_is_still_listed(quiet: Product) -> None:
+    """d-r13: added to the run's fragment after the merge, so the fold does not know it."""
+    _delivered(quiet)
+    path = _own_fragment(quiet)
+    data = yaml.safe_load(path.read_text())
+    data["rows"].append({**data["rows"][0], "id": "r-new", "verify": "live"})
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    quiet.fr_commit("a")
+    _ledger_walks(quiet, _set("r-live", 0, "walked", walk=WALK))
+    read = _driver_read(quiet, blockers=True)
+    assert {r.id: r.walked for r in read.rows} == {"r-live": True, "r-new": False}
+    assert any("r-new" in b for b in read.blockers["tester"])
+
+
+def test_a_link_on_an_unmerged_branch_restates_no_waiting_walk(quiet: Product) -> None:
+    """Its amendment would count on merge with no label asked, so it is refused too."""
+    _merged_a(quiet, f"gate: {ROW}=devops")
+    _record_walk(quiet, "one")
+    done = _fr_run(quiet.root, "acceptance", "set-status", "--id", ROW, "--issue", "o/r#9")
+    assert done.exit_code != 0
+    assert "link it with `--feature a`" in " ".join(done.output.split()), done.output
 
 
 def test_the_driver_reads_a_walk_when_the_local_worktree_lacks_the_feature(

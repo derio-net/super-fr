@@ -243,6 +243,10 @@ class Admission:
     """Feature id -> the commit its merge froze it at, for each already looked up."""
     claims: dict[str, set[tuple[str, str]]] = field(default_factory=dict)
     """Row id -> each `(gate instance, branch)` whose passed label alone withheld a change."""
+    voices: dict[tuple[str, tuple[str, str]], tuple[str, frozenset[str], dict[str, str]]] = field(
+        default_factory=dict
+    )
+    """For each row and claim: `Awaiting`'s `owner`, `checked` and `claimants`."""
     assumed: tuple[str, str] | None = None
     """The one such pair to read as passed: what the fold will say once that gate has."""
     taken_back: set[str] = field(default_factory=set)
@@ -422,6 +426,11 @@ class Admission:
             why = f"{branch}'s merged {what} does not carry {missing}"
         if feature.branch:
             self.claims.setdefault(before.id, set()).add(needs)
+            checks = frozenset(
+                f for f in amenders - {owner} if self._gated_by(f, instance, before, owner, home)
+            )
+            voice = self.voices.setdefault((before.id, needs), (owner or fid, checks, {}))
+            voice[2].setdefault(source, Path(path).stem)
         return f"{stays}: the change claims the {instance} gate, and {why}"
 
     def _row_gate(self, row: Row, owner: str | None, home: str | None) -> str | None:

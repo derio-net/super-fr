@@ -109,9 +109,9 @@ A person passes a gate, or a record shows that the work the gate guards is done.
   `fr tester gate --run <id>` for a tester gate, `fr ops gate --run <id>` for a devops gate. A row is walked when its status
   is `walked` and its latest walk passed: a later failing walk opens it again. Under the quiet
   placement the driver also reads the walks and the Test Plan outcomes recorded after the
-  merge, once they are pushed. When git finds no merge of the run's branch (a squash merge
-  leaves none) and something was recorded later, the driver cannot place it: it says so and
-  passes nothing. A drive of the whole scope also does this for a merged pull request that no open batch covers: one outside
+  merge, once they are pushed. The driver only adds to the run's own rows: only a
+  retired row is left out. When it cannot judge what a ledger says of a row, that row
+  counts as not walked. A drive of the whole scope also does this for a merged pull request that no open batch covers: one outside
   every batch, or one whose batch has closed out. The pull request must come from the repo
   itself, not a fork. It needs exactly one run on its branch (the run's live and archived
   cursors count as one), and that run must not name a different pull request. When the run
