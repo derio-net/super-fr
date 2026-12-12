@@ -252,7 +252,7 @@ review_in() { # review_in <json>: 0 when it names a required review, also when j
 }
 requires_review() {
   local rules prot err="$TMPD/err"
-  if ! rules="$(gh api "repos/$repo/rules/branches/$DEFAULT_BRANCH" 2>"$err" </dev/null)"; then
+  if ! rules="$(gh api --paginate "repos/$repo/rules/branches/$DEFAULT_BRANCH?per_page=100" 2>"$err" </dev/null)"; then
     if grep -q 'HTTP 404' "$err"; then
       rules='[]'
     else
@@ -260,21 +260,26 @@ requires_review() {
       return 0
     fi
   fi
-  if review_in "$rules" 'any(.[]?; .type == "pull_request" and ((.parameters.required_approving_review_count // 0) >= 1))'; then
+  # every page in one array; anything jq cannot read that way counts as a review
+  rules="$(jq -cse 'if all(.[]; type == "array") then add // [] else error("not a list") end' <<<"$rules" 2>/dev/null)" || return 0
+  if review_in "$rules" 'any(.[]; .type == "pull_request" and (
+      ((.parameters.required_approving_review_count // 0) >= 1)
+      or .parameters.require_code_owner_review == true
+      or ((.parameters.required_reviewers // []) | length > 0)))'; then
     return 0
   fi
   if ! prot="$(gh api "repos/$repo/branches/$DEFAULT_BRANCH/protection" 2>"$err" </dev/null)"; then
     if grep -q 'HTTP 404' "$err"; then
       # GitHub also answers 404 to a caller that may not read the protection: a 404 is
       # "none" only when the branch itself says it has no classic protection (fail closed).
-      # `protected` is also true under a ruleset, read above; `protection.enabled` is the
-      # classic protection alone.
+      # `protected` is also true under a ruleset; `protection.enabled` is the classic
+      # protection alone, and answers only when the rules read above named what protects it.
       local branch flag
       if ! branch="$(gh api "repos/$repo/branches/$DEFAULT_BRANCH" 2>"$err" </dev/null)"; then
         echo "warning: could not read $DEFAULT_BRANCH ($(head -c 200 "$err")); treating it as requiring a review" >&2
         return 0
       fi
-      flag="$(jq -r 'if .protected == false or .protection.enabled == false then "false" else "unknown" end' <<<"$branch" 2>/dev/null || echo unknown)"
+      flag="$(jq -r --argjson rules "$rules" 'if .protected == false or (.protection.enabled == false and ($rules | length > 0)) then "false" else "unknown" end' <<<"$branch" 2>/dev/null || echo unknown)"
       if [ "$flag" = "false" ]; then
         return 1
       fi
@@ -284,7 +289,8 @@ requires_review() {
     echo "warning: could not read the branch protection of $DEFAULT_BRANCH ($(head -c 200 "$err")); treating it as requiring a review" >&2
     return 0
   fi
-  review_in "$prot" '(.required_pull_request_reviews.required_approving_review_count // 0) >= 1'
+  review_in "$prot" '(.required_pull_request_reviews // {})
+    | (.required_approving_review_count // 0) >= 1 or .require_code_owner_reviews == true'
 }
 
 create_workflow_branch() { # create_workflow_branch FILE_SHA: the branch, with the file on it

@@ -47,7 +47,8 @@ case "$*" in
     # what GitHub answers to gh's own OAuth token, whatever its scopes
     echo "gh: You must authenticate with an access token authorized to a GitHub App (HTTP 403)" >&2; exit 1 ;;
   "api repos/o/r") cat "$d/repo.json" ;;
-  "api repos/o/r/rules/branches/main")
+  "api --paginate repos/o/r/rules/branches/main?per_page=100")
+    [ -f "$d/rules.404" ] && nf
     [ -f "$d/rules.fail" ] && { echo "gh: Server Error (HTTP 500)" >&2; exit 1; }
     cat "$d/rules.json" ;;
   "api repos/o/r/branches/main/protection")
@@ -700,6 +701,24 @@ def test_the_settings_check_fix_names_the_script() -> None:
     assert "scripts/setup-config-app.sh" in fix_text("fr-config")
 
 
+BY_RULESET = {"name": "main", "protected": True, "protection": {"enabled": False}}
+"""What GitHub says of a branch that rulesets protect and classic protection does not."""
+
+
+def _ruled(sandbox: Path, *pages: list[dict[str, Any]], missing: bool = False) -> None:
+    _j(sandbox, "branch_main.json", BY_RULESET)
+    (sandbox / "rules.json").write_text("\n".join(json.dumps(p) for p in pages))
+    if missing:
+        (sandbox / "rules.404").write_text("")
+
+
+def _pr_rule(**parameters: Any) -> dict[str, Any]:
+    return {
+        "type": "pull_request",
+        "parameters": {"required_approving_review_count": 0, **parameters},
+    }
+
+
 def _classic(sandbox: Path, count: int) -> None:
     _j(
         sandbox,
@@ -728,12 +747,45 @@ def _classic(sandbox: Path, count: int) -> None:
         ),
         (
             "protected by a ruleset alone, which asks for no review",
+            lambda d: _ruled(d, [{"type": "deletion"}, _pr_rule()]),
+            False,
+        ),
+        (
+            "a ruleset that asks for a code owner's review",
+            lambda d: _ruled(d, [_pr_rule(require_code_owner_review=True)]),
+            True,
+        ),
+        (
+            "a ruleset that names required reviewers",
+            lambda d: _ruled(d, [_pr_rule(required_reviewers=[{"minimum_approvals": 1}])]),
+            True,
+        ),
+        (
+            "a review rule on the second page",
+            lambda d: _ruled(
+                d, [{"type": "deletion"}], [_pr_rule(required_approving_review_count=1)]
+            ),
+            True,
+        ),
+        (
+            "protected by rulesets, but the rules answer 404",
+            lambda d: _ruled(d, missing=True),
+            True,
+        ),
+        ("protected by rulesets, but no rule is listed", lambda d: _ruled(d, []), True),
+        (
+            "classic code owner review",
             lambda d: _j(
                 d,
-                "branch_main.json",
-                {"name": "main", "protected": True, "protection": {"enabled": False}},
+                "protection.json",
+                {
+                    "required_pull_request_reviews": {
+                        "required_approving_review_count": 0,
+                        "require_code_owner_reviews": True,
+                    }
+                },
             ),
-            False,
+            True,
         ),
         (
             "protection 404 and only `protected: true` to go by",
