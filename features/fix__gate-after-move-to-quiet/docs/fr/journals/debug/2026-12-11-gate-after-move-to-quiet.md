@@ -155,3 +155,8 @@ The fr branch has no review, so whoever can push it can rewrite it or add the la
 ### disc-hardening-reviews · discovery · Independent and automated reviews of the gate rule
 
 Four rounds by one independent reviewer, plus the automated commit reviews. Every in-scope finding is fixed with a test that failed first. Filed instead: #2005 (a second walk before the label reads contested), #2006 (who can push fr), #2007 (run lookup and re-homed ops).
+
+<!-- fr:journal kind=finding scope=debug id=f-unreadable-second-spec created=2026-12-12T20:29:18+00:00 state=fixed -->
+### f-unreadable-second-spec · finding [fixed] · One malformed spec in a later feature could break every acceptance read
+
+Reading an amending feature's spec to see whether it may vouch raised out of the fold. It now vouches for nothing. Fixed together with: the Definition of Done refuses a recorded spec that is nowhere, and differing copies are named by feature, not by local path. Known limit, documented: a row re-opened after its gate passed, by a feature whose own spec does not gate it, is cleared by the earlier label.
