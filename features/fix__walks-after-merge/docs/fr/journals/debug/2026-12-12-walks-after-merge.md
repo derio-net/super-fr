@@ -285,3 +285,8 @@ Waiting entries go through _rejudged as the reviewer proposed. tests/unit/test_w
 ### d-r24-resolved · finding [fixed] · resolves d-r24: A row read through awaiting carries only the fold's issues
 
 Same change: _rejudged keeps the issues of both rows.
+
+<!-- fr:journal kind=review scope=debug id=review-walks-after-merge created=2026-12-12T23:05:17+00:00 -->
+### review-walks-after-merge · review · Six rounds by one independent reviewer, 24 findings; none open
+
+The reviewer attacked the fix and every follow-up commit, 24 findings (d-r1 to d-r24). Fixed, each with a test or a measurement: all but four. Refuted: d-r5, d-r11 and d-r21. Out of scope and filed: d-r17 (#2014). Three rounds in a row found a new wrong pass in the wave driver's reading, so the operator was asked and chose the design that shipped: the driver only adds to the run's own rows, and a link is refused where its ledger does not speak for the PR the walk waits on. The last finding, d-r23, was fixed as the reviewer proposed and has a test that fails without it; the reviewer then confirmed the last two commits and found nothing new.
