@@ -105,3 +105,8 @@ d-r1 again, for a row that already carries an older passing walk: the guard asks
 ### d-r15 · finding [open] (reviewer: in scope) · Squash-merging repos are refused where they read fine before
 
 The no-merge refusal fires on a substring of a row id, on an unmerged feature's amendment, and on a close-out retried after linking its tracker. Reproduced by the reviewer.
+
+<!-- fr:journal kind=decision scope=debug id=dec-driver-additive created=2026-12-12T22:31:23+00:00 decided_by=operator -->
+### dec-driver-additive · decision · The driver's fold may only add to the run's own rows, never replace them
+
+After three review rounds each found a new fail-open in the driver's reading. The operator chose: the copy's rows stay as main reads them; the fold may re-judge a row it knows or add rows; a row it does not know stays listed, unwalked when a ledger names it. No refusal for a squash merge.
