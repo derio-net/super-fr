@@ -57,7 +57,8 @@ that has no other problem than the missing label. `fr placement move` can put a 
 feature that has no pull request. The run that made the spec, and that the move carried, then
 gives the pull request. If there is no such run, or more than one, the amendment does not
 count. If no merged feature holds a spec that the row cites, the amendment does not count. If a
-different spec of the row gives the gate, the pull request of that spec must have the label. The fold does not read a ledger fragment that
+different spec of the row gives the gate, and that spec did not merge before the row, the pull
+request of that spec must have the label. The fold does not read a ledger fragment that
 has rows, that does not parse, or that names a different repo.
 
 A branch can be behind the default ref. Then `fr acceptance check` resolves only the refs

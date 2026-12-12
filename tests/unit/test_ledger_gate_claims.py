@@ -593,14 +593,16 @@ def test_a_row_whose_spec_is_nowhere_never_reads_as_ungated(quiet: Product) -> N
 
 
 @pytest.mark.parametrize("home", ["a", "legacy"])
-def test_another_spec_the_row_cites_gates_it_too(quiet: Product, home: str) -> None:
-    """A run's own check gates every row citing its spec, whichever fragment holds the row."""
+@pytest.mark.parametrize("first", ["a", "b"])
+def test_another_spec_the_row_cites_gates_it_too(quiet: Product, home: str, first: str) -> None:
+    """A run's own check gates every row citing its spec, whichever fragment holds the row. Its
+    PR vouches for a row that had merged when it did; a row merged later was in no such check,
+    so a label the gate already carried clears nothing."""
     quiet.feature("b")
     path = quiet.feature_root("b") / KIND_DIRS["spec"] / "b-design.md"
     path.parent.mkdir(parents=True)
     path.write_text(f"# B\n\n## Verification\n\nstrategy: none\ngate: {ROW}=devops\n")
     quiet.fr_commit("b")
-    sha_b = quiet.merge("b")
     cites = ["spec:b#R1"] if home == "legacy" else [f"spec:{SPEC}#R1", "spec:b#R1"]
     row = {k: v for k, v in _rows()[0].items() if k != "verify"} | {"origin": cites}
     quiet.feature("a", rows=[row])
@@ -614,21 +616,27 @@ def test_another_spec_the_row_cites_gates_it_too(quiet: Product, home: str) -> N
         spec.parent.mkdir(parents=True, exist_ok=True)
         spec.write_text("# A\n\n## Verification\n\nstrategy: none\n")
     quiet.fr_commit("a")
-    sha = quiet.merge("a")
+    sha = {name: quiet.merge(name) for name in (first, "b" if first == "a" else "a")}
     amendment = _set(ROW, 0, "walked", walk=WALK)
     _ledger_text(quiet, "a", yaml.safe_dump(
         {"schema_version": 1, "feature": home, "repo": REPO, "amendments": [amendment]}
     )) if home == "a" else _legacy_ledger(quiet, amendment)  # fmt: skip
-    held = _fold(quiet.root, _forge(quiet, sha))
-    assert _st(held) == "not-implemented"
-    assert any("gate:devops-passed" in n for n in held.notices), held.notices
-    # the PR of the spec that gates it vouches for it: the row's own PR carries no such gate
-    b = git(quiet.root, "rev-parse", "feat/b").strip()
-    forge = FakeForge({
-        "feat/a": [MergedPr(7, git(quiet.root, "rev-parse", "feat/a").strip(), sha)],
-        "feat/b": [MergedPr(8, b, sha_b, labels=("gate:devops-passed",))],
-    })  # fmt: skip
-    assert _st(_fold(quiet.root, forge)) == "walked"
+
+    def forge(labelled: str | None) -> FakeForge:
+        return FakeForge({
+            f"feat/{n}": [MergedPr(
+                k, git(quiet.root, "rev-parse", f"feat/{n}").strip(), sha[n],
+                labels=("gate:devops-passed",) if n == labelled else (),
+            )]
+            for k, n in ((7, "a"), (8, "b"))
+        })  # fmt: skip
+
+    vouches, other = ("b", "a") if first == "a" else ("a", "b")
+    for labelled in (None, other):
+        held = _fold(quiet.root, forge(labelled))
+        assert _st(held) == "not-implemented", labelled
+        assert any(f"feat/{vouches}" in n and "gate:devops-passed" in n for n in held.notices)
+    assert _st(_fold(quiet.root, forge(vouches))) == "walked"
 
 
 def _legacy_ledger(product: Product, amendment: dict[str, Any]) -> None:

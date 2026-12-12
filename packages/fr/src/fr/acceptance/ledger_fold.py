@@ -16,7 +16,8 @@ amendments after the feature's frozen ones:
   gate holds, a ledger amendment that leaves a debt status (to `walked`, `manual`, `ci`, any
   status outside `DEBT_STATUSES`) or retires the row
   counts only when the merged PR that owns the row (the PR of another spec the row cites,
-  when that spec declares the gate) carries every passed label of that gate
+  when that spec declares the gate and merged no earlier than the row) carries every passed
+  label of that gate
   (`Admission`); one that changes the row's `verify` never counts; and a row whose strategy
   does not resolve is treated as gated. The forge label is the gate ledger, and the `fr`
   branch, which has no review, cannot pass a gate by itself. Otherwise the row keeps its
@@ -367,17 +368,11 @@ class Admission:
         # the labels of the PR that owns the row: the ledger's own feature only when that
         # feature created the row or its frozen fragments amend it
         source = owner if owner is not None and owner != fid and fid not in amenders else fid
-        if declared is not None:  # another spec the row cites gates it: its PR holds the gate
-            source, home = declared
-        feature = self.view.get(source)
+        feature = self._declaring(declared, owner) or self.view.get(source)
         if feature is None:
             return f"{stays}: {source}, whose PR would carry the {instance} label, is not merged"
         if _synthetic(feature):
-            slug = (
-                home
-                if home and (declared or source == owner)
-                else (feature.branch or "").partition("/")[2]
-            )
+            slug = home if source == owner and home else (feature.branch or "").partition("/")[2]
             try:
                 feature = self._moved_owner(slug)
             except _GateUnknownError as e:
@@ -415,8 +410,9 @@ class Admission:
         the one *home* names, as *owner*'s root held it at the merge, then each other spec the
         row cites, as the root holding it merged, so no later edit on the placement branch
         moves a gate. A spec that names no post-merge gate never frees a row its strategy's
-        manifest gates: the row keeps that gate. One gate answers, the first found, and the PR
-        of the feature whose spec declares it vouches for it. Raises `_GateUnknownError` when
+        manifest gates: the row keeps that gate. One gate answers, the first found (asking
+        every spec's PR would have each gate's check wait on the others' labels for good);
+        `_declaring` says whose PR vouches. Raises `_GateUnknownError` when
         the gate cannot be told, a spec no merged root holds included: unknown must never read
         as ungated."""
         found, missing = self._specs(row, owner, home)
@@ -431,6 +427,26 @@ class Admission:
             if gate is not None:
                 return gate, (held_by, slug) if slug != (home or "") else None
         return None, None
+
+    def _declaring(
+        self, declared: tuple[str, str] | None, owner: str | None
+    ) -> MergedFeature | None:
+        """The feature whose PR holds the gate another cited spec *declared*: its run's check
+        read every row citing that spec. None, so the row's own PR is asked, when the row had
+        not merged by then (*owner*, which created it, is later or unknown): that gate may
+        have passed before the row existed, and its label then vouches for no check of it."""
+        row_from = self.view.get(owner) if owner else None
+        if declared is None or row_from is None:
+            return None
+        feature = self.view.get(declared[0])
+        if feature is not None and _synthetic(feature):
+            try:
+                feature = self._moved_owner(declared[1])
+            except _GateUnknownError:
+                return None
+        if feature is None or feature.position < row_from.position:
+            return None
+        return feature
 
     def _specs(
         self, row: Row, owner: str | None, home: str | None
