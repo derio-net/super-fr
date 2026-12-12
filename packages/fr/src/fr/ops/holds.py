@@ -221,12 +221,18 @@ def gate_items(
 
 def gated_rows(repo_root: Path, exit_: Exit, gate: str) -> list[tuple[Row, str]]:
     """The rows of *exit_* whose effective gate is *gate*, each with its effective
-    strategy; none under `acceptance: off` (ops-gate-truth R8)."""
+    strategy; none under `acceptance: off` (ops-gate-truth R8). A row whose walk waits only
+    for this gate's own passed label on the run's PR reads with that walk
+    (`Exit.awaiting`): passing the gate is what adds the label."""
     from fr.settings import disabled
 
     if disabled(repo_root, "acceptance"):
         return []
-    return [(r, exit_.row_kinds[r.id]) for r in exit_.gated_rows if exit_.row_gates[r.id] == gate]
+    return [
+        (exit_.awaiting.get(r.id, r), exit_.row_kinds[r.id])
+        for r in exit_.gated_rows
+        if exit_.row_gates[r.id] == gate
+    ]
 
 
 def gate_blockers(
