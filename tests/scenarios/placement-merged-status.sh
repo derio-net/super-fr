@@ -63,6 +63,12 @@ run_fr out acceptance add --id m-row --capability c --acceptance "merged status 
   --origin spec:2026-11-13-a#R1 --feature legacy --status not-implemented --notes n \
   --repo derio-net/m
 require_exit 0 "$out"
+# the spec the row cites: a ledger change to a row whose spec no merged root holds never counts
+run_fr out settings paths --shell
+require_exit 0 "$out"
+specs="$(eval "$out" && printf '%s' "$FR_SPECS_DIR")"
+mkdir -p "$specs" && printf -- '---\nfr_schema: 3\n---\n# A\n' > "$specs/2026-11-13-a-design.md" \
+  && git -C "$specs" add -A . && git -C "$specs" commit -qm "chore(fr): spec" || fail "spec of m-row"
 run_fr out push
 require_exit 0 "$out"
 merge feat/a

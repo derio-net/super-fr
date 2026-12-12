@@ -13,7 +13,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Sequence
 from pathlib import Path
 
-from fr.acceptance.model import DEBT_STATUSES, Matrix, Row, Walk
+from fr.acceptance.model import Matrix, Row, Walk
 from fr.artifacts.paths import KIND_DIRS
 from fr.labels import FR_AWAITING_LIVE
 
@@ -67,8 +67,7 @@ def row_walked(row: Row, exclude_walks: Collection[Walk] | None = None) -> bool:
     With *exclude_walks* (R12, the DevOps stage's head-free judgement: the walks the
     pinned PR head carries) the status never counts, since the head may have written it:
     the row is walked only when every harness it owes has a latest passing walk among the
-    walks that remain (any one harness when it names none). A status in debt still holds it:
-    whoever recorded the walk says the row is owed all the same."""
+    walks that remain (any one harness when it names none)."""
     if exclude_walks is None:
         return (
             row.status == "walked"
@@ -76,7 +75,7 @@ def row_walked(row: Row, exclude_walks: Collection[Walk] | None = None) -> bool:
             and _latest(list(row.walks)).outcome == "pass"
         )
     walks = [w for w in row.walks if w not in exclude_walks]
-    if not walks or row.status in DEBT_STATUSES:
+    if not walks:
         return False
     if not row.harnesses:
         return _latest(walks).outcome == "pass"

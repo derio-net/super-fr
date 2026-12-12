@@ -687,17 +687,6 @@ def test_a_merged_features_own_fragment_passes_no_gate(quiet: Product) -> None:
     assert _owed(quiet, "devops") == [f"row {ROW} (devops)"]
 
 
-def test_a_passing_walk_that_leaves_the_row_owed_discharges_nothing(quiet: Product) -> None:
-    from fr.ops.holds import gate_items
-
-    _merged_a(quiet, f"gate: {ROW}=devops")
-    _ledger_write(quiet, "a", [_set(ROW, 0, "walk-owed", walk=WALK)])
-    state = parse_run_state(_cursor(quiet, "a"))
-    git(quiet.root, "checkout", "-q", "feat/a")
-    items = gate_items(quiet.root, state, "devops", exclude_walks={})
-    assert [i.discharged for i in items if i.what.startswith("row ")] == [False]
-
-
 def test_a_reused_branchs_label_is_read_from_the_pr_that_merged_the_feature(
     quiet: Product,
 ) -> None:
