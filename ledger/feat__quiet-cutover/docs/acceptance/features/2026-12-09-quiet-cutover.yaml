@@ -24,3 +24,22 @@ amendments:
         move-to-quiet and land-removal checks passed; leftover branches closed'
     why: 'walked by Test Plan step 1: cutover-live: main af0bc6191 has no fr artifacts;
       move-to-quiet and land-removal checks passed; leftover branches closed'
+  - row: config-change-by-app
+    op: set-status
+    base: 7
+    status: walked
+    notes: 'walked by Test Plan step 2: config-change-by-app: PR 1999 proposed with
+      fr, opened by the app, approved and merged by the operator (0963b34e8917); fr
+      verification walk then passed with that candidate-install, log 20261212T152041Z'
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-12T18:28:01Z'
+      evidence: 'Test Plan step 2: config-change-by-app: PR 1999 proposed with fr, opened
+        by the app, approved and merged by the operator (0963b34e8917); fr verification
+        walk then passed with that candidate-install, log 20261212T152041Z'
+    why: 'walked by Test Plan step 2: config-change-by-app: PR 1999 proposed with fr,
+      opened by the app, approved and merged by the operator (0963b34e8917); fr verification
+      walk then passed with that candidate-install, log 20261212T152041Z'
