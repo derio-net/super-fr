@@ -4,6 +4,7 @@ reads what the ledger holds, and fr reads back every ledger fragment it writes."
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -231,6 +232,31 @@ def test_a_link_through_another_features_ledger_walks_nothing(quiet: Product) ->
     assert _row(_fold(quiet.root, forge(PASSED, HELD))).status == "walked"
 
 
+def test_a_link_keeps_a_waiting_status_that_is_no_walk(quiet: Product) -> None:
+    """d-r10: `manual` waits for the label as a walk does."""
+    sha = _merged_a(quiet, f"gate: {ROW}=devops")
+    _set_status(quiet, "--status", "manual", "--notes", "a process")
+    _link(quiet)
+    row = _row(_fold(quiet.root, _forge(quiet, sha, PASSED)))
+    assert (row.status, row.issues) == ("manual", ("o/r#9",))
+
+
+def test_walked_is_refused_over_a_later_failing_walk(quiet: Product) -> None:
+    """d-r12: the fold would withhold it for good, so the writer says so."""
+    (row, *_) = _rows()
+    quiet.feature("a", rows=[{**row, "status": "walked", "walks": [WALK]}])
+    _spec(quiet, "a")
+    quiet.fr_commit("a")
+    quiet.merge("a")
+    _ledger_write(quiet, "a", [_set(ROW, 0, "failing", walk={**AGAIN, "outcome": "fail"})])
+    done = _fr_run(
+        quiet.root, "acceptance", "set-status", "--id", ROW, "--feature", "a",
+        "--status", "walked", "--notes", "fine really",
+    )  # fmt: skip
+    assert done.exit_code != 0
+    assert "latest walk did not pass" in " ".join(done.output.split())
+
+
 # --- the wave driver's reading ------------------------------------------------------------
 
 
@@ -355,6 +381,62 @@ def test_the_driver_folds_what_was_pushed_not_the_local_worktree(quiet: Product)
     assert git(quiet.wt, "rev-parse", "HEAD").strip() == before, "a reader moves no worktree"
 
 
+def _own_fragment(product: Product) -> Path:
+    return product.feature_root("a") / KIND_DIRS["acceptance-fragment"] / "s.yaml"
+
+
+@pytest.mark.parametrize("damage", ["unparsable", "emptied", "removed"])
+def test_a_tip_that_lost_the_runs_rows_hides_none_of_them(quiet: Product, damage: str) -> None:
+    """d-r7: the fold reads a feature as it merged, so what is folded is never chosen by what
+    its tip says."""
+    _delivered(quiet)
+    _foreign_row(quiet)
+    path = _own_fragment(quiet)
+    if damage == "removed":
+        path.unlink()
+    elif damage == "unparsable":
+        path.write_text(path.read_text() + "\nnonsense: true\n")
+    else:
+        path.write_text("schema_version: 1\nfeature: s\nrepo: t/t\nrows: []\n")
+    quiet.fr_commit("a")
+    read = _driver_read(quiet, blockers=True)
+    assert {r.id: r.walked for r in read.rows} == {"r-live": False, "r-far": False}
+    assert any("r-live" in b for b in read.blockers["tester"])
+
+
+def test_a_retraction_removed_at_the_tip_still_counts(quiet: Product) -> None:
+    _delivered(quiet)
+    _ledger_walks(quiet, _set("r-live", 0, "walked", walk=WALK))
+    quiet.feature("d")
+    _fragment(quiet, "d", [], [_amend("r-live", 1, "failing")])
+    quiet.fr_commit("d")
+    quiet.merge("d")
+    next((quiet.feature_root("d") / KIND_DIRS["acceptance-fragment"]).glob("*.yaml")).unlink()
+    quiet.fr_commit("d")
+    assert [r.walked for r in _driver_read(quiet).rows] == [False]
+
+
+def test_a_gate_the_fold_cannot_place_is_unknown_not_passable(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """d-r8: a squash merge leaves git nothing to find; what the ledger holds is not ignored."""
+    import fr.placement.merged as merged
+    from fr.triage.errors import TriageError
+
+    _delivered(quiet)
+    _ledger_walks(quiet, _set("r-live", 0, "failing"))
+    real = merged.merged_features
+
+    def none_of_a(*a: Any, **kw: Any) -> Any:
+        view = real(*a, **kw)
+        kept = tuple(f for f in view.features if f.feature != "feat__a")
+        return replace(view, features=kept)
+
+    monkeypatch.setattr(merged, "merged_features", none_of_a)
+    with pytest.raises(TriageError, match="git finds no merge of feat/a"):
+        _driver_read(quiet)
+
+
 def test_the_driver_reads_a_walk_when_the_local_worktree_lacks_the_feature(
     quiet: Product,
 ) -> None:
@@ -425,6 +507,26 @@ def test_the_drivers_own_memo_sees_a_new_ledger_walk(quiet: Product) -> None:
     assert walked() == [False]
     _ledger_walks(quiet, _set("r-live", 0, "walked", walk=WALK))
     assert walked() == [True]
+
+
+def test_passing_a_gate_forgets_what_was_read_under_the_old_label(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """d-r9: another run's row may have waited for the label just added, and no tip moved."""
+    from types import SimpleNamespace
+
+    from fr.triage import wave_driver_execute as execute
+    from fr.triage.batch_drive_types import Action
+
+    monkeypatch.setattr(execute, "pass_gate", lambda *a, **kw: None)
+    driver = SimpleNamespace(
+        _ledger_rows={("t/t", "x", "b"): None}, client=lambda *a: None,
+        ledger_off=lambda *a: None, forge_off=lambda *a: "trackers are off",
+    )  # fmt: skip
+    ledger._FOLDS[("x",)] = None  # type: ignore[assignment]
+    action = Action("gate-pass", "b", "pass: walked", pr=1, gate="tester")
+    execute.ExecuteMixin._pass_gate(driver, action, None, "t/t")  # type: ignore[arg-type]
+    assert not driver._ledger_rows and not ledger._FOLDS
 
 
 def test_a_release_reads_ledger_walks_without_the_forge(

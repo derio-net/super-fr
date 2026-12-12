@@ -369,17 +369,31 @@ class ArtifactView:
             found.append({rel.removeprefix(base): text for rel, text in texts.items()})
         return _first_wins(found)
 
-    def all_fragments(self, *, commit: str | None = None) -> dict[str, str]:
-        """Path -> text of every acceptance fragment at the ref, in the feature roots
-        (`<prefix>/<id>/…`) and the ledger roots (`ledger_prefix`). Empty under `repo`."""
+    def fragment_versions(self) -> list[tuple[str, str]]:
+        """`(path, text)` of every version of every acceptance fragment the ref's history
+        holds, in the feature roots and the ledger roots (`ledger_prefix`): whatever a merged
+        feature was frozen at is among them, though its tip may say otherwise. Empty under
+        `repo`."""
         if not self.prefix:
-            return {}
+            return []
         dirs = tuple(f"/{d}/" for d in _prefixes("acceptance-fragment"))
-        sha = self._commit(commit)
+        tops = (self.prefix, self.ledger_prefix("").rstrip("/"))
+        wants: list[tuple[str, str]] = []
         with self._reading():
-            tops = (self.prefix, self.ledger_prefix("").rstrip("/"))
-            names = [n for top in tops for n in _ls(self.repo, sha, top)]
-            return _cat(self.repo, sha, [n for n in names if any(d in n for d in dirs)])
+            log = _git(
+                self.repo,
+                ["-c", "core.quotePath=false", "log", "-m", "--no-renames", "--diff-filter=d",
+                 "--format=commit %H", "--name-only", self._commit(None), "--", *tops],
+            )  # fmt: skip
+            commit = ""
+            for line in log.decode("utf-8", "surrogateescape").splitlines():
+                if line.startswith("commit "):
+                    commit = line.removeprefix("commit ")
+                elif any(d in line for d in dirs):
+                    if line.startswith('"'):
+                        raise ViewUnreachable(f"{commit[:12]} holds a name git can only quote")
+                    wants.append((commit, line))
+            return [(path, text) for (_, path), text in _cat_each(self.repo, wants).items()]
 
     def ledger_file(self, name: str, *, feature: str, commit: str | None = None) -> str | None:
         """The file *name* directly in *feature*'s ledger root (`gate-passes.yaml`, R7), or

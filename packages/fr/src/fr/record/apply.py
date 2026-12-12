@@ -1057,6 +1057,7 @@ class _Amending:
         from fr.acceptance.fold import apply_amendment
         from fr.acceptance.logical import is_logical, parse_logical
         from fr.acceptance.model import AcceptanceError, pipeline_ref_error, split_ref, walked_error
+        from fr.acceptance.walks import row_walked
 
         was_retired = item.row not in self.rows
         old = self.row(item.row, contested_retired=True)
@@ -1091,6 +1092,11 @@ class _Amending:
                 raise RecordRefusedError(f"{where}: {why}")
             if (why := walked_error(new)) is not None:
                 raise RecordRefusedError(f"{where}: {why}")
+            if new.status == "walked" != old.status and not row_walked(new):
+                raise RecordRefusedError(
+                    f"{where}: its latest walk did not pass, so it does not read walked; record "
+                    "a new walk with `--walk`"
+                )
             # R2, R3: checked on a move INTO `local` only. A row already `local` is left
             # alone, as `ci` is below: refusing it would block every unrelated edit to it,
             # and R3 keeps it, in a repo with CI, as `local, promote to ci` (p1-r1).
@@ -1122,18 +1128,24 @@ class _Amending:
         no_ci: str | None,
         *,
         link: bool = False,
+        branch: str | None = None,
     ) -> str:
         """An `AcceptanceItem` move of a merged row, as the amendments it amounts to:
         a `set-status` for its status, note, walk, issues, verify and scenario, then
         one `add-level` per ref it adds and one `drop-level` per ref it drops. A *link* of a
         row whose walk waits for a gate's label restates the row as it will read then: the
-        status it reads now would undo the walk once the label lands. (Only for a walk: the
-        fold counts no `walked` without one, so the link itself can clear nothing.)"""
+        status it reads now would undo the walk once the label lands. The link itself can
+        clear nothing: the fold counts no `walked` without a walk, and another status is
+        restated only where it waits for the label of *branch*, whose ledger this writes."""
         from fr.acceptance.edit import describe_move
         from fr.acceptance.walks import row_walked
 
         old = self.row(item.id)
-        waiting = [a for a in self._fold().awaiting.get(item.id, ()) if link and row_walked(a.row)]
+        waiting = [
+            a
+            for a in self._fold().awaiting.get(item.id, ())
+            if link and (row_walked(a.row) or a.needs[1] == branch)
+        ]
         if waiting:
             will = waiting[0].row
             note = (item.notes or "").removeprefix(old.notes).removeprefix("; ")
@@ -1469,8 +1481,13 @@ def _acceptance_writes(
             # R16: a row merged on the default ref changes only by amendment.
             lines.append(
                 amending.move(
-                    item, drops.get(item.id, {}), write_amendment, no_ci, link=item.id in links
-                )
+                    item,
+                    drops.get(item.id, {}),
+                    write_amendment,
+                    no_ci,
+                    link=item.id in links,
+                    branch=ledger.branch if ledger is not None else None,
+                )  # fmt: skip
             )
             continue
         if not creates and existing is None:
