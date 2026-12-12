@@ -235,3 +235,8 @@ Main lists no row there and plans no pass.
 ### d-r22 · finding [open] (reviewer: in scope) · A passing walk pushed late to the run's own root is dropped once an unrelated feature names the row
 
 Holds, never passes.
+
+<!-- fr:journal kind=finding scope=debug id=d-r19-resolved created=2026-12-12T22:56:07+00:00 state=fixed resolves=d-r19 -->
+### d-r19-resolved · finding [fixed] · resolves d-r19: Another row's equal walk, or a failing one, let the frozen walked win
+
+Walks are kept per row, and only a passing one that is the latest raises the row. tests/unit/test_walks_after_merge.py::test_another_rows_equal_walk_is_not_this_rows and test_a_failing_walk_recorded_elsewhere_raises_nothing
