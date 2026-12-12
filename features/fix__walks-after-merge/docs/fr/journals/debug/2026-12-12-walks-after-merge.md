@@ -35,3 +35,8 @@ tests/unit/test_walks_after_merge.py (24 tests). Live read-only check on this re
 ### d-r1 · finding [open] (reviewer: in scope) · A link written through another feature's ledger can make a row read walked
 
 apply.py _Amending.move restates waiting[0]'s row whatever ledger the link goes to. With feature d's gate passed and a's not, a link through d reads the row walked with no walk and without the owner's label. Reproduced by the reviewer.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-12T21:46:40+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · The driver folds the local fr worktree, not origin/fr
+
+triage/ledger.py uses read_space(checkout.path). A worktree one push behind hides a pushed retraction and the gate reads passable, or hides the run's own feature and the walk is ignored; the memo keeps the wrong answer. Reproduced both ways.
