@@ -13,3 +13,8 @@ fr ops apply/attest/prove/trust append to the plan journal and return; the gate 
 
 <!-- fr:journal kind=root-cause scope=debug id=rc-credential created=2026-12-12T21:08:21+00:00 -->
 ### rc-credential · root-cause · The scaffolded profile never points git at gh, so GH_TOKEN in the container does not reach git push (#1991)
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-home-path created=2026-12-12T21:08:31+00:00 -->
+### rc-home-path · root-cause · The quiet worktree path derives from HOME, which differs between host and container, while registrations live in the shared git dir (#1992, other half of #2001)
+
+#1992: the container registers fr at its own HOME and the host only forgets an entry at its own path. #2001: config_space derives fr-config from HOME, nothing mounts it, and a missing file reads as no configuration.
