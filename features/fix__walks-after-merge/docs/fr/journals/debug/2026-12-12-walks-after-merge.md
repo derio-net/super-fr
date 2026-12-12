@@ -85,3 +85,8 @@ Only walked rows are restated by a link.
 ### d-r11 · finding [open] (reviewer: in scope) · Two valid journals sharing an outcome id read unreadable once appended
 
 Holds a gate the gate's own check passes; needs a writer that could not see the frozen journal.
+
+<!-- fr:journal kind=finding scope=debug id=d-r12 created=2026-12-12T22:13:30+00:00 state=open review_scope=in -->
+### d-r12 · finding [open] (reviewer: in scope) · The writer accepts walked when the latest walk failed, and the fold then withholds it
+
+set-status --status walked exits 0 and the row stays as it was.
