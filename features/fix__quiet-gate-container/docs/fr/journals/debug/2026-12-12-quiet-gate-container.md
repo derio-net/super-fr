@@ -10,3 +10,6 @@
 ### rc-uncommitted · root-cause · Op and trust records are written by one process and committed by another, only when a stage finishes (#1990, #1978, half of #2001)
 
 fr ops apply/attest/prove/trust append to the plan journal and return; the gate commits at finish. Anything in between (a later op that wants a clean tree, the stage-3 rebase, require_clean at the next stage) sees a dirty tree. Fix at the writer: each record is committed when written, and quiet container evidence is pushed. Backstop in the gate: commit before each apply and when a stage stops, under repo too.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-credential created=2026-12-12T21:08:21+00:00 -->
+### rc-credential · root-cause · The scaffolded profile never points git at gh, so GH_TOKEN in the container does not reach git push (#1991)
