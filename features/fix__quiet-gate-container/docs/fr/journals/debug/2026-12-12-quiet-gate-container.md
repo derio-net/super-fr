@@ -168,3 +168,8 @@ _forget_own_stale_entry is again exactly what main has; only the host-side relea
 ### d-r11-resolved · finding [out-of-scope] · resolves d-r11: The stage-3 rebase can bring back a commit that main has since reverted, when the PR was squash-merged and main was merged into the ops branch by hand
 
 The base code gives the same result for this history, so this change did not cause it. Filed as its own issue before deliver.
+
+<!-- fr:journal kind=finding scope=debug id=d-r11-resolved-2 created=2026-12-12T22:31:32+00:00 state=open resolves=d-r11 tracked_by=https://github.com/derio-net/super-fr/issues/2012 -->
+### d-r11-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2012] · resolves d-r11: The stage-3 rebase can bring back a commit that main has since reverted, when the PR was squash-merged and main was merged into the ops branch by hand
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2012.
