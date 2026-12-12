@@ -29,3 +29,17 @@ Dependabot updates .github/workflows only (directory: /). The same pin is also h
 ### rc-1966 · root-cause · #1966: the validator hides a failed fr, and the test reads only the validator
 
 validate-plans.sh falls back to the repo literals on every fr failure that is not a placement refusal, and exits 0. The test asserts what did not happen (no branch, no worktree), which a child that never answered satisfies too.
+
+<!-- fr:journal kind=finding scope=debug id=fix-1974 created=2026-12-12T21:27:36+00:00 state=fixed review_scope=in -->
+### fix-1974 · finding [fixed] (reviewer: in scope) · #1974: a Dependabot pin bump passes CI with no hand edit
+
+- `.github/dependabot.yml` names three directories in one group: the workflows, `scripts/workflows` and the new `fr/acceptance/action-pins`. Dependabot's source (`compile_all_dependency_changes_for_directories`) merges a group's directories into one pull request.
+- The scaffold's GitHub pins moved from `scaffold.py` to a workflow-shaped file there; `ACTION_PINS` reads it. The goldens say `@<own pin>` and the pages test names no SHA.
+- `fr docs check` drops a YAML file where only action pins moved (same action, full SHA before and after). `check-change-fragment.py` exempts that one pin file.
+- Tripwire: `test_a_pin_of_our_own_ci_sits_only_where_dependabot_updates_it` fails a copy anywhere else.
+- Proof: in a clone, all 89 pins of the three directories were bumped in one commit on top of the fix: `fr docs check` 0, the fragment gate 0, 3098 nearest tests passed. Not proven here: Dependabot itself opening such a pull request, which needs the config on main.
+
+<!-- fr:journal kind=finding scope=debug id=fix-1966 created=2026-12-12T21:27:36+00:00 state=fixed review_scope=in -->
+### fix-1966 · finding [fixed] (reviewer: in scope) · #1966: the quiet validator test reads fr's own answer
+
+The test asks fr through a recorder and asserts that it ran once, exited 0, said FR_PLACEMENT=quiet and gave the feature root's plans directory. With fr replaced by `false` the test fails on the exit code; before, it passed.
