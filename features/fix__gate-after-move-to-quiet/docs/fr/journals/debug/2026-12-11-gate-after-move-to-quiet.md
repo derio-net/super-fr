@@ -135,3 +135,8 @@ fr closeout outcome now records it in the ledger root of the merged feature (f37
 ### f-walk-label-deadlock · finding [fixed] · A walk recorded after the merge could not pass the gate that holds its row
 
 The walk counted only with the passed label, and the gate needed the walk for that label. The gate's own check now reads the row as it stands once that one label is there; every other view keeps waiting for it. Which gate holds a row is read from its spec as merged. tests/unit/test_ledger_gate_claims.py.
+
+<!-- fr:journal kind=finding scope=debug id=f-moved-spec-and-plan created=2026-12-12T20:25:09+00:00 state=fixed -->
+### f-moved-spec-and-plan · finding [fixed] · A moved run's spec, plan, outcomes and owed entries were looked up only in the caller's root
+
+After the move most runs have their spec and plan in another feature root. Finding the spec alone made open ops invisible, so the devops gate could pass. fr.run.held is now the one lookup: the run's own root, then every other, different copies refuse, and a recorded plan that is nowhere refuses. On this repo's fr branch all 176 recorded specs and plans are found.
