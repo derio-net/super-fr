@@ -140,3 +140,8 @@ The walk counted only with the passed label, and the gate needed the walk for th
 ### f-moved-spec-and-plan · finding [fixed] · A moved run's spec, plan, outcomes and owed entries were looked up only in the caller's root
 
 After the move most runs have their spec and plan in another feature root. Finding the spec alone made open ops invisible, so the devops gate could pass. fr.run.held is now the one lookup: the run's own root, then every other, different copies refuse, and a recorded plan that is nowhere refuses. On this repo's fr branch all 176 recorded specs and plans are found.
+
+<!-- fr:journal kind=finding scope=debug id=f-label-owner created=2026-12-12T20:25:21+00:00 state=fixed -->
+### f-label-owner · finding [fixed] · Which PR's passed label counts for a row
+
+The row's own PR. A feature that only amended the row counts when its own spec gates the row. A rule that let another cited spec's PR vouch was tried, shown unsound by review (its gate may have passed before the row existed) and removed.
