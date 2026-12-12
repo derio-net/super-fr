@@ -9,6 +9,8 @@ the move to quiet filed under `moved/<slug>` asked a branch that never had a PR.
 
 from __future__ import annotations
 
+import shutil
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -30,7 +32,6 @@ from tests.unit.test_placement_merged import (
     _set,
     _st,
     quiet,
-    tick,
 )
 
 __all__ = ["_home", "quiet"]
@@ -44,8 +45,8 @@ def _rows() -> list[dict[str, Any]]:
     return [{**_gated(), "origin": [f"spec:{SPEC}#R1"]}]
 
 
-def _spec(product: Product, name: str, *lines: str) -> None:
-    path = product.feature_root(name) / KIND_DIRS["spec"] / f"{SPEC}-design.md"
+def _spec(product: Product, name: str, *lines: str, root: Path | None = None) -> None:
+    path = (root or product.feature_root(name)) / KIND_DIRS["spec"] / f"{SPEC}-design.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     body = "\n".join(("strategy: none", f"- {ROW}: live — only the live widget spins", *lines))
     path.write_text(f"# A\n\n## Verification\n\n{body}\n\n## Test Plan\n\n1. [tester] Spin it.\n")
@@ -189,51 +190,63 @@ def test_an_environments_gate_counts_only_its_own_rows_walks(quiet: Product) -> 
 
 
 def _moved(
-    product: Product, *runs: str, spec: str = SPEC, junk: dict[str, str] | None = None
+    product: Product,
+    *runs: str,
+    spec: str = SPEC,
+    junk: dict[str, str] | None = None,
+    closed: tuple[str, ...] = (),
+    spec_first: bool = False,
 ) -> dict[str, str]:
-    """The split the move makes: *runs*' roots hold a cursor, `moved__a` the spec and its
-    rows, under an owner branch that never existed."""
-    for name in runs:
-        product.feature(name)
-        _cursor(product, name, spec=spec)
-        if junk and name in junk:
+    """What `fr placement move` writes for *runs* and for the spec they emitted: each root in
+    ONE commit that already holds its `merged.yaml`, dated at its merge, and the spec with its
+    row in `moved__a`, whose branch never existed. *closed* runs had closed out before the
+    move; with *spec_first* the spec had merged before any of them."""
+    commit, product.fr_commit = product.fr_commit, lambda *a, **k: None  # type: ignore[method-assign]
+    shas: dict[str, str] = {}
+    try:
+        early = product.merge("z") if spec_first and not product.feature("z") else ""
+        for name in runs:
+            product.feature(name)
+            _cursor(product, name, spec=spec)
             path = product.feature_root(name) / KIND_DIRS["run"] / f"r{name}.yaml"
-            path.write_text(path.read_text() + junk[name])
-        product.fr_commit(name)
-    first = product.feature_root(runs[0])
-    root = first.with_name("moved__a")
-    (root / KIND_DIRS["spec"]).mkdir(parents=True)
+            path.write_text(path.read_text() + (junk or {}).get(name, ""))
+            shas[name] = product.merge(name)
+    finally:
+        product.fr_commit = commit  # type: ignore[method-assign]
+    origin = "z" if spec_first else runs[-1]
+    merged = early or shas[runs[-1]]
+    base = (product.feature_root(origin) / "BASE").read_text()
+    if spec_first:
+        shutil.rmtree(product.feature_root("z"))
+    root = product.feature_root(runs[0]).with_name("moved__a")
+    root.mkdir()
     (root / "OWNER").write_text("moved/a\n")
-    for meta in ("BASE", "HEADS"):
-        (root / meta).write_text((first / meta).read_text())
-    _spec(product, runs[0], f"gate: {ROW}=devops")
-    made = first / KIND_DIRS["spec"] / f"{SPEC}-design.md"
-    made.rename(root / KIND_DIRS["spec"] / made.name)
+    (root / "BASE").write_text(base)
+    _spec(product, "a", f"gate: {ROW}=devops", root=root)
     fragment = root / KIND_DIRS["acceptance-fragment"] / f"{SPEC}.yaml"
     fragment.parent.mkdir(parents=True)
     fragment.write_text(yaml.safe_dump(
         {"schema_version": 1, "feature": SPEC, "repo": REPO, "rows": _rows(), "amendments": []}
     ))  # fmt: skip
-    _commit_moved(product)
-    shas = {name: product.merge(name) for name in runs}
-    last = git(product.root, "rev-parse", f"feat/{runs[-1]}").strip()
-    (root / "HEADS").write_text(f"{last}\n")
-    (root / "merged.yaml").write_text(
-        f"- merged: {shas[runs[-1]]}\n  head: {last}\n  moved: true\n"
-    )
-    _commit_moved(product)
-    for name in runs:
+    for at, name, sha in [(root, origin, merged)] + [
+        (product.feature_root(n), n, shas[n]) for n in runs
+    ]:
         head = git(product.root, "rev-parse", f"feat/{name}").strip()
-        record = f"- merged: {shas[name]}\n  head: {head}\n  moved: true\n"
-        (product.feature_root(name) / "merged.yaml").write_text(record)
-        product.fr_commit(name, "chore(fr): moved")
+        (at / "HEADS").write_text(f"{head}\n")
+        kind = "closeout" if at.name.removeprefix("feat__") in closed else "moved"
+        (at / "merged.yaml").write_text(f"- merged: {sha}\n  head: {head}\n  {kind}: true\n")
+        _commit_moved(product, at, sha)
     return shas
 
 
-def _commit_moved(product: Product) -> None:
-    tick()
-    git(product.wt, "add", "-A")
-    git(product.wt, "commit", "-q", "-m", "chore(fr): moved/a")
+def _commit_moved(product: Product, root: Path, sha: str) -> None:
+    when = git(product.root, "log", "-1", "--format=%ct", sha).strip()
+    dated = {"GIT_COMMITTER_DATE": f"{when} +0000", "GIT_AUTHOR_DATE": f"{when} +0000"}
+    with pytest.MonkeyPatch.context() as env:
+        for key, value in dated.items():
+            env.setenv(key, value)
+        git(product.wt, "add", "-A", "--", str(root.relative_to(product.wt)))
+        git(product.wt, "commit", "-q", "-m", f"chore(fr): move {root.name}")
     git(product.wt, "push", "-q", "origin", "HEAD:fr")
 
 
@@ -255,7 +268,7 @@ def test_a_moved_row_discharges_its_runs_own_gate(quiet: Product) -> None:
 
 @pytest.mark.parametrize(
     ("runs", "spec", "why"),
-    [(("a", "b"), SPEC, "feat/a, feat/b"), (("a",), "other", "no run")],
+    [(("a", "b"), SPEC, "feat__a, feat__b"), (("a",), "other", "no run")],
     ids=["two runs", "no run"],
 )
 def test_a_moved_row_with_no_single_run_never_counts(
@@ -302,15 +315,14 @@ def test_closing_a_run_out_keeps_its_moved_rows_walk(quiet: Product, record: str
 
 
 def test_a_closed_out_run_still_makes_the_owner_ambiguous(quiet: Product) -> None:
-    shas = _moved(quiet, "a", "b")
-    _record(quiet, "a", _sha_head(quiet, "a", shas["a"]) + "  closeout: true\n")
+    shas = _moved(quiet, "a", "b", closed=("a",))
     _walk(quiet)
     folded = _fold(quiet.root, _forge(quiet, shas["b"], "gate:devops-passed", name="b"))
     assert _st(folded) == "not-implemented", "b's PR vouched for a row a may own"
 
 
 def test_a_run_merged_after_the_moved_feature_owns_none_of_its_rows(quiet: Product) -> None:
-    """Merge order decides, not a record anyone who can push `fr` may write."""
+    """What the move wrote decides, not a record anyone who can push `fr` may write."""
     sha = _moved(quiet, "a", spec="other")["a"]
     quiet.feature("c")
     _cursor(quiet, "c")
@@ -331,7 +343,7 @@ def test_a_cursor_that_cannot_be_parsed_is_still_a_possible_owner(
     _walk(quiet)
     folded = _fold(quiet.root, _forge(quiet, shas["a"], "gate:devops-passed"))
     assert _st(folded) == "not-implemented", "dropping b would make a look like the one owner"
-    assert any("feat/a, feat/b" in n for n in folded.notices), folded.notices
+    assert any("a run cursor cannot be read" in n for n in folded.notices), folded.notices
 
 
 @pytest.mark.parametrize(
@@ -415,3 +427,97 @@ def test_a_walk_in_the_ledger_before_the_stage_started_discharges_nothing(
     again = {**WALK, "at": "2026-12-12T11:00:00Z", "evidence": "walked by the stage"}
     _ledger_write(quiet, "a", [_set(ROW, 1, "walked", walk=again)])
     assert owed() == []
+
+
+def test_a_spec_merged_before_its_run_is_still_owned_by_that_run(quiet: Product) -> None:
+    """29 specs of this repo merged before the run that built them: merge order hid it."""
+    sha = _moved(quiet, "a", spec_first=True)["a"]
+    _walk(quiet)
+    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
+
+
+def test_a_run_hidden_after_the_move_still_makes_the_owner_ambiguous(quiet: Product) -> None:
+    shas = _moved(quiet, "a", "b")
+    shutil.rmtree(quiet.feature_root("a"))
+    quiet.fr_commit("a", "chore(fr): a's root removed")
+    _walk(quiet)
+    folded = _fold(quiet.root, _forge(quiet, shas["b"], "gate:devops-passed", name="b"))
+    assert _st(folded) == "not-implemented", "b's PR vouched for a row a may own"
+
+
+@pytest.mark.parametrize("status", ["walk-owed", "failing", "unwired"])
+def test_a_walk_taken_back_inside_a_stage_discharges_nothing(quiet: Product, status: str) -> None:
+    """A stage judges a row by its walks and not its status (R12), and the withdrawn walk is
+    still listed on the row."""
+    from fr.ops.holds import gate_items
+
+    _merged_a(quiet, f"gate: {ROW}=devops")
+    _walk(quiet)
+    _ledger_write(quiet, "a", [_set(ROW, 1, status)])
+    state = parse_run_state(_cursor(quiet, "a"))
+    git(quiet.root, "checkout", "-q", "feat/a")
+    items = gate_items(quiet.root, state, "devops", exclude_walks={})
+    assert [i.discharged for i in items if i.what.startswith("row ")] == [False]
+
+
+def _merged_plain(product: Product, section: str, cursor: tuple[str, str] = ("", "")) -> str:
+    """Feature a merged with a row that names no strategy, under a spec with *section*."""
+    product.feature("a", rows=[{k: v for k, v in _rows()[0].items() if k != "verify"}])
+    path = product.feature_root("a") / KIND_DIRS["spec"] / f"{SPEC}-design.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"# A\n\n## Verification\n\n{section}\n\n## Test Plan\n\n1. Spin it.\n")
+    _cursor(product, "a")
+    run = product.feature_root("a") / KIND_DIRS["run"] / "ra.yaml"
+    run.write_text(run.read_text().replace(*cursor) if cursor[0] else run.read_text())
+    product.fr_commit("a")
+    return product.merge("a")
+
+
+def test_a_rows_own_gate_line_holds_it_whatever_its_strategy(quiet: Product) -> None:
+    sha = _merged_plain(quiet, f"gate: {ROW}=devops")
+    _walk(quiet)
+    held = _fold(quiet.root, _forge(quiet, sha, "gate:devops"))
+    assert _st(held) == "not-implemented"
+    assert any("gate:devops-passed" in n for n in held.notices), held.notices
+    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
+
+
+@pytest.mark.parametrize(
+    "cursor",
+    [("workflow: fr-goal@1\n", ""), ("fr-goal@1", "no-such-shape@1"), ("steps:", "x: {\nsteps:")],
+    ids=["no shape", "unknown shape", "not a cursor"],
+)
+def test_a_shape_that_cannot_be_read_never_reads_as_ungated(
+    quiet: Product, cursor: tuple[str, str]
+) -> None:
+    sha = _merged_plain(quiet, "- another-row: none", cursor)
+    _walk(quiet)
+    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:tester"))) == "not-implemented"
+
+
+def test_an_unreadable_remap_holds_no_row_without_a_strategy(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fr.verification.rows as rows
+
+    from tests.unit.test_placement_merged import _row
+
+    quiet.feature("a", rows=[_row(ROW)])
+    sha = quiet.merge("a")
+    _ledger_write(quiet, "a", [_set(ROW, 0, "ci")])
+    monkeypatch.setattr(rows, "load_remap", lambda root: ({}, "`exit:` is not protected"))
+    assert _st(_fold(quiet.root, _forge(quiet, sha))) == "ci"
+
+
+def test_a_ledger_fragment_that_does_not_parse_stops_no_pin(quiet: Product) -> None:
+    from fr.ops.placement import ArtifactCheckout, _pin_walks
+
+    _merged_a(quiet, f"gate: {ROW}=devops")
+    _walk(quiet)
+    bad = quiet.space.root / "ledger" / "feat__b" / KIND_DIRS["acceptance-fragment"] / "b.yaml"
+    bad.parent.mkdir(parents=True)
+    bad.write_text("rows: {\n")
+    git(quiet.wt, "add", "-A")
+    git(quiet.wt, "commit", "-q", "-m", "chore(fr): a bad ledger fragment")
+    at_pin = _pin_walks(ArtifactCheckout(quiet.wt, "features/feat__a"), "HEAD")
+    assert len(at_pin[ROW]) == 1

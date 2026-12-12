@@ -54,7 +54,7 @@ passed label for each gate instance on it. The label is `gate:<gate>-passed`, or
 strategy of such a row. If fr cannot find the gate, the amendment does not count. Until then,
 the row does not change and the fold tells you why. Only the check of that gate counts a walk
 that has no other problem than the missing label. `fr placement move` can put a row in a
-feature that has no pull request. The run that made the spec, and that merged no later, then
+feature that has no pull request. The run that made the spec, and that the move carried, then
 gives the pull request. If there is no such run, or more than one, the amendment does not
 count. The fold does not read a ledger fragment that
 has rows, that does not parse, or that names a different repo.

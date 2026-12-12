@@ -20,13 +20,12 @@ amendments after the feature's frozen ones:
   does not resolve is treated as gated. The forge label is the gate ledger, and the `fr`
   branch, which has no review, cannot pass a gate by itself. Otherwise the row keeps its
   status and the fold says which row and which label. A row the move to quiet filed under
-  `moved/<slug>`, a branch that never existed, is owned by the PR of the one run whose
-  cursor, among the features merged no later, emitted that spec; with none, or several, it
-  never counts.
-- **Awaiting.** An amendment withheld ONLY for its gate's label is kept beside the fold
-  (`Effective.awaiting`), never in the matrix. That gate's own check reads it there
-  (`fr.ops.holds.gated_rows`): the label is what passing the gate adds, so a check that
-  wanted it first could never pass.
+  `moved/<slug>`, a branch that never existed, is owned by the PR of the one run the move
+  carried whose cursor emitted that spec; with none, or several, it never counts.
+- **Awaiting.** The label is what passing the gate adds, so a check that wanted it first
+  could never pass. A row whose changes wait for one label alone is folded a second time as
+  if the PR carried it, and that reading is kept beside the fold (`Effective.awaiting`),
+  never in the matrix: only that gate's own check reads it (`fr.ops.holds.gated_rows`).
 - **Rows.** A ledger root holds amendments only. A ledger fragment that defines rows is
   dropped whole with a notice, as an unreadable ledger root is reported: the `fr` branch is
   unreviewed, so its rows never enter the matrix, and a duplicate id cannot break the fold.
@@ -49,7 +48,6 @@ from fr.acceptance.fragment import (
     parse_fragment,
 )
 from fr.acceptance.model import AcceptanceError, Row
-from fr.artifacts.paths import KIND_DIRS
 
 if TYPE_CHECKING:
     from fr.artifacts.paths import ArtifactSpace
@@ -62,16 +60,6 @@ index): the order the fold applies merged amendments in."""
 
 class _Unset:
     pass
-
-
-@dataclass(frozen=True)
-class Withheld:
-    """Why a ledger amendment does not count. *needs* `(gate instance, branch)` when the one
-    thing missing is that gate's passed label on that branch's merged PR; None when anything
-    else stands against it, which no gate pass cures."""
-
-    reason: str
-    needs: tuple[str, str] | None = None
 
 
 UNSET = _Unset()
@@ -244,7 +232,14 @@ class Admission:
     _labels: dict[str, tuple[tuple[str, ...] | None, str]] = field(default_factory=dict)
     frozen: dict[str, str | None] = field(default_factory=dict)
     """Feature id -> the commit its merge froze it at, for each already looked up."""
-    _runs: dict[str, dict[str, set[str]]] = field(default_factory=dict)
+    claims: dict[str, set[tuple[str, str]]] = field(default_factory=dict)
+    """Row id -> each `(gate instance, branch)` whose passed label alone withheld a change."""
+    assumed: tuple[str, str] | None = None
+    """The one such pair to read as passed: what the fold will say once that gate has."""
+    taken_back: set[str] = field(default_factory=set)
+    """Rows a refused change would have put back in debt: whoever wrote it no longer stands by
+    the walk before it, so that walk passes no gate."""
+    _births: dict[str, list[str]] | None = None
     _remap: tuple[dict[str, str], str | None] | None = None
 
     def _forge(self) -> tuple[MergedPrs | None, str]:
@@ -295,7 +290,7 @@ class Admission:
         owner: str | None = None,
         home: str | None = None,
         amenders: frozenset[str] = frozenset(),
-    ) -> Withheld | None:
+    ) -> str | None:
         """Why the ledger amendment at *path*, taking the row from *before* to *after*, does
         not count, or None when it does. *owner* is the feature id whose fragment defines the
         row and *home* that fragment's slug; *amenders* the feature ids whose frozen fragments
@@ -314,11 +309,13 @@ class Admission:
         try:
             instance = self._row_gate(before, owner, home)
         except _GateUnknownError as e:
-            return Withheld(f"{stays}: {e}, so the change does not count")
+            return f"{stays}: {e}, so the change does not count"
         if instance is None:
             return None
         if moves_verify:
-            return Withheld(
+            if after.status in DEBT_STATUSES:
+                self.taken_back.add(before.id)
+            return (
                 f"{stays}: the {instance} gate holds it, and a ledger amendment may not change "
                 "its strategy"
             )
@@ -328,43 +325,36 @@ class Admission:
         source = owner if owner is not None and owner != fid and fid not in amenders else fid
         feature = self.view.get(source)
         if feature is None:
-            return Withheld(
-                f"{stays}: {source}, whose PR would carry the {instance} label, is not merged"
-            )
+            return f"{stays}: {source}, whose PR would carry the {instance} label, is not merged"
         if _synthetic(feature):
             slug = home if source == owner and home else (feature.branch or "").partition("/")[2]
-            runs = self._runs_of(slug, feature)
-            if len(runs) != 1:
-                named = ", ".join(sorted(r.branch or r.feature for r in runs))
-                return Withheld(
+            try:
+                feature = self._moved_owner(slug)
+            except _GateUnknownError as e:
+                return (
                     f"{stays}: {feature.branch} is no branch of the product (the move to this "
                     f"placement made it), and the PR that would carry the {instance} label "
-                    "cannot be told: "
-                    + (f"several runs emitted spec {slug} ({named})" if runs else
-                       f"no run merged by then emitted spec {slug}")
-                )  # fmt: skip
-            feature = runs[0]
+                    f"cannot be told: {e}"
+                )
         gate = gate_of(instance)
         label = f"gate:{instance}-passed"
         branch = feature.branch or feature.feature
-        needs = (instance, branch) if feature.branch else None
+        needs = (instance, branch)
+        if needs == self.assumed:
+            return None
         labels, what = self._labels_of(feature)
         if labels is None:
-            return Withheld(
-                f"{stays}: the change claims the {instance} gate, and the label {label} of "
-                f"{branch}'s merged PR could not be read ({what})",
-                needs,
-            )
-        missing = _missing(labels, gate)
-        if missing is None and instance != gate and instance not in passed_gates(labels):
-            missing = label  # an environment's row: another environment's pass is not its own
-        if missing is not None:
-            return Withheld(
-                f"{stays}: the change claims the {instance} gate, and {branch}'s merged {what} "
-                f"does not carry {missing}",
-                needs,
-            )
-        return None
+            why = f"the label {label} of {branch}'s merged PR could not be read ({what})"
+        else:
+            missing = _missing(labels, gate)
+            if missing is None and instance != gate and instance not in passed_gates(labels):
+                missing = label  # an environment's row: another environment's pass is not its own
+            if missing is None:
+                return None
+            why = f"{branch}'s merged {what} does not carry {missing}"
+        if feature.branch:
+            self.claims.setdefault(before.id, set()).add(needs)
+        return f"{stays}: the change claims the {instance} gate, and {why}"
 
     def _row_gate(self, row: Row, owner: str | None, home: str | None) -> str | None:
         """The post-merge gate instance that holds *row*, or None. Judged as the run's own
@@ -379,11 +369,6 @@ class Admission:
         from fr.verification.rows import SpecVerification, load_remap
         from fr.verification.spec_section import SectionError, parse_section
 
-        if self._remap is None:
-            self._remap = load_remap(self.root)
-        remap, problem = self._remap
-        if problem is not None:
-            raise _GateUnknownError(f"which gate holds it cannot be told ({problem})")
         text = self._spec(owner, home) if owner and home else None
         try:
             section = parse_section(text) if text is not None else None
@@ -392,102 +377,148 @@ class Admission:
                 "which gate holds it cannot be told, its spec's `## Verification` cannot be "
                 f"read ({e})"
             ) from e
-        found = SpecVerification(self.root, section, remap=remap)
-        if section is not None and found.strategy(row) is None:
-            # the run then takes its shape's default: the gate line holds the row whatever
-            # that is, and a default a post-merge gate holds gates it by itself
-            assert owner is not None and home is not None
+        line = section.row_gates.get(row.id) if section is not None else None
+        if line is not None and is_instance(line):
+            return line
+        named = SpecVerification(self.root, section).strategy(row)
+        strategies: list[str | None] = [named]
+        if section is not None and named is None:
+            # the run then takes its shape's default: the section's `gate:` holds the row
+            # whatever that is, and a default that a post-merge gate holds gates it by itself
             if section.gate is not None and is_instance(section.gate):
                 return section.gate
-            for default in self._shape_defaults(owner, home):
-                held = SpecVerification(self.root, section, default, remap).gate(row)
-                if is_instance(held):
-                    return held
-            return None
-        strategy = found.strategy(row)
-        own = "none"
-        if strategy is not None and strategy != RESERVED:
+            assert owner is not None and home is not None
+            strategies = [*self._shape_defaults(owner, home)]
+        for strategy in strategies:
+            if strategy is None or strategy == RESERVED:
+                continue
+            if self._remap is None:
+                self._remap = load_remap(self.root)
+            remap, problem = self._remap
+            if problem is not None:  # it may name this strategy's gate
+                raise _GateUnknownError(f"which gate holds it cannot be told ({problem})")
             try:
                 own = resolve_strategy(strategy, self.root).gate
             except StrategyError as e:
                 raise _GateUnknownError(f"its strategy {strategy} cannot be resolved ({e})") from e
-        return next((g for g in (found.gate(row), own) if is_instance(g)), None)
+            default = strategy if named is None else None
+            held = SpecVerification(self.root, section, default, remap).gate(row)
+            for gate in (held, own):
+                if is_instance(gate):
+                    return gate
+        return None
 
     def _shape_defaults(self, owner: str, home: str) -> list[str]:
-        """The default strategies of the workflow shapes *owner*'s runs of spec *home* took."""
+        """The default strategies of the workflow shapes *owner*'s runs of spec *home* took:
+        none when no run emitted it. A run or a shape that cannot be read is an unknown gate."""
+        from fr.verification.effective import effective_shape_default
+        from fr.verification.model import StrategyError
+        from fr.verification.resolve import resolve_strategy
         from fr.workflow.model import WorkflowError
         from fr.workflow.resolve import resolve_workflow
 
         feature = self.view.get(owner)
         if feature is None:
             return []
-        runs = self._runs_of(home, feature) if _synthetic(feature) else (feature,)
+        texts = (
+            [text for cursors in self._moved().values() for text in cursors]
+            if _synthetic(feature)
+            else self._cursors(feature)
+        )
         out: list[str] = []
-        for run in runs:
-            for shape in sorted(self._cursors(run).get(home, ())):
-                try:
-                    default = resolve_workflow(shape, self.root).verification
-                except (WorkflowError, OSError) as e:
-                    raise _GateUnknownError(
-                        f"which gate holds it cannot be told, its run's shape {shape} cannot "
-                        f"be read ({e})"
-                    ) from e
-                if default is not None and default not in out:
-                    out.append(default)
+        for text in texts:
+            shape, slugs = _emitted_specs(text)
+            if home not in slugs:
+                continue
+            try:
+                if shape is None:
+                    raise WorkflowError("its run names no workflow")
+                default = resolve_workflow(shape, self.root).verification
+                if default is not None:
+                    resolve_strategy(default, self.root)
+            except (WorkflowError, StrategyError, OSError) as e:
+                raise _GateUnknownError(
+                    f"which gate holds it cannot be told, its run's shape {shape} cannot be "
+                    f"read ({e})"
+                ) from e
+            default = effective_shape_default(default, self.root)  # as the run itself drops it
+            if default is not None and default not in out:
+                out.append(default)
         return out
 
-    def _at_merge(self, feature: MergedFeature, sub: str) -> dict[str, str]:
-        """*feature*'s files below *sub* as the placement branch held them at its merge."""
-        from fr.artifacts.view import ViewUnreachable
+    def _at_merge(self, feature: MergedFeature, kind: str) -> dict[str, str]:
+        """*feature*'s files of *kind* as the placement branch held them at its merge."""
+        from fr.artifacts.view import ViewUnreachable, _prefixes
         from fr.placement.merged import files_at, frozen_commit
 
         if feature.feature not in self.frozen:
             self.frozen[feature.feature] = frozen_commit(feature, self.placement, self.root)[0]
         commit = self.frozen[feature.feature]
         if commit is None:
-            return {}
+            raise _GateUnknownError(f"{feature.feature} cannot be read as it merged")
+        found: dict[str, str] = {}
         try:
-            return files_at(feature.root, self.placement, commit, sub)
+            for prefix in _prefixes(kind):
+                for path, text in files_at(feature.root, self.placement, commit, prefix).items():
+                    found.setdefault(path, text)
+            return found
         except ViewUnreachable as e:
-            raise _fold_error(f"{feature.feature}'s merged {sub} cannot be read: {e}") from e
+            raise _fold_error(f"{feature.feature}'s merged {kind} cannot be read: {e}") from e
 
     def _spec(self, owner: str, home: str) -> str | None:
         feature = self.view.get(owner)
         if feature is None:
             return None
         for kind in ("spec", "spec-archived"):
-            for path, text in sorted(self._at_merge(feature, KIND_DIRS[kind]).items()):
+            for path, text in sorted(self._at_merge(feature, kind).items()):
                 if fragment_slug_for_spec(path) == home:
                     return text
         return None
 
-    def _runs_of(self, slug: str, moved: MergedFeature) -> tuple[MergedFeature, ...]:
-        """The features whose run cursor, as it merged, emitted the spec *slug*, among those
-        merged no later than *moved*, the feature the move made of that spec. Judged by
-        merge order, never by a `merged.yaml` record: a close-out appends one, and anyone
-        who can push the placement branch can write one. A feature merged later is none of
-        them: its run could name any spec, and would vouch for rows it does not own."""
-        return tuple(
-            f
-            for f in self.view.features
-            if f.branch
-            and not _synthetic(f)
-            and f.position <= moved.position
-            and slug in self._cursors(f)
-        )
+    def _cursors(self, feature: MergedFeature) -> list[str]:
+        """The texts of *feature*'s run cursors, live and archived, as they merged."""
+        return [
+            text
+            for kind in ("run", "run-archived")
+            for path, text in self._at_merge(feature, kind).items()
+            if path.endswith(".yaml") and ".records/" not in path
+        ]
 
-    def _cursors(self, feature: MergedFeature) -> dict[str, set[str]]:
-        """Spec slug -> the workflow shapes of *feature*'s runs that emitted it, at its merge."""
-        if feature.feature not in self._runs:
-            found: dict[str, set[str]] = {}
-            for kind in ("run", "run-archived"):
-                for path, text in self._at_merge(feature, KIND_DIRS[kind]).items():
-                    if path.endswith(".yaml") and ".records/" not in path:
-                        shape, slugs = _emitted_specs(text)
-                        for s in slugs:
-                            found.setdefault(s, set()).update({shape} if shape else ())
-            self._runs[feature.feature] = found
-        return self._runs[feature.feature]
+    def _moved(self) -> dict[str, list[str]]:
+        """Feature id -> its run cursors, for every root the move made, as it made them
+        (`fr.placement.merged.moved_cursors`)."""
+        from fr.artifacts.view import ViewUnreachable
+        from fr.placement.merged import moved_cursors
+
+        if self._births is None:
+            try:
+                found = moved_cursors(self.view.features[0].root, self.placement)
+            except ViewUnreachable as e:
+                raise _GateUnknownError(f"the runs the move carried cannot be read ({e})") from e
+            self._births = {fid: list(texts.values()) for fid, texts in found.items()}
+        return self._births
+
+    def _moved_owner(self, slug: str) -> MergedFeature:
+        """The one feature whose run, as the move carried it, emitted the spec *slug*: its PR
+        carries the gate of a row the move filed under `moved/<slug>`. Judged by what the move
+        wrote, never by merge order (a spec often merged before the run that built it) and
+        never by a record written since. With none, or several, whose label counts cannot be
+        told."""
+        owners = sorted(
+            fid
+            for fid, texts in self._moved().items()
+            if any(slug in _emitted_specs(text)[1] for text in texts)
+        )
+        if len(owners) != 1:
+            raise _GateUnknownError(
+                f"several runs emitted spec {slug} ({', '.join(owners)})"
+                if owners
+                else f"no run the move carried emitted spec {slug}"
+            )
+        feature = self.view.get(owners[0])
+        if feature is None or not feature.branch or _synthetic(feature):
+            raise _GateUnknownError(f"{owners[0]}, whose run emitted spec {slug}, is not merged")
+        return feature
 
 
 class _GateUnknownError(Exception):
@@ -503,22 +534,19 @@ def _synthetic(feature: MergedFeature) -> bool:
 
 def _emitted_specs(text: str) -> tuple[str | None, set[str]]:
     """(the workflow shape, the slugs of the specs its steps emitted) of a run cursor of any
-    version. From one that does not parse, every spec its text names: a possible owner that
-    went unread would leave the others looking like the only one."""
-    import re
-
+    version. One that is no cursor raises `_GateUnknownError`: a possible owner that went
+    unread would leave the others looking like the only one."""
     import yaml
 
     try:
         data = yaml.safe_load(text)
-    except yaml.YAMLError, ValueError, RecursionError:
-        return None, set(re.findall(r"([\w.-]+)-design\.md", text))
-    if not isinstance(data, dict):
-        return None, set()
-    steps = data.get("steps")
-    records = steps.values() if isinstance(steps, dict) else ()
-    emitted = [r.get("emitted") for r in records if isinstance(r, dict)]
-    specs = [e.get("spec") for e in emitted if isinstance(e, dict)]
+        steps = data["steps"]
+        emitted = [record.get("emitted") for record in steps.values()]
+        specs = [e.get("spec") for e in emitted if e is not None]
+    except (
+        yaml.YAMLError, ValueError, LookupError, AttributeError, TypeError, RecursionError,
+    ) as e:  # fmt: skip
+        raise _GateUnknownError(f"a run cursor cannot be read ({type(e).__name__}: {e})") from e
     shape = data.get("workflow")
     return (
         shape.partition("@")[0] if isinstance(shape, str) else None,
@@ -540,4 +568,4 @@ def _missing(labels: tuple[str, ...], gate: str) -> str | None:
     return f"gate:{gate}-passed"
 
 
-__all__ = ["UNSET", "Admission", "Position", "Withheld", "read_ledgers"]
+__all__ = ["UNSET", "Admission", "Position", "read_ledgers"]

@@ -118,9 +118,9 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   it was at the merge, else its strategy's own gate, judged before the amendment; a spec
   never frees a row its strategy gates, and a gate that cannot be told counts as held. Only
   that gate's own check (`fr gate pass`, `fr ops gate`, `fr tester gate`) counts a walk that
-  waits for nothing but its label. A row `fr placement move` filed under `moved/<slug>` is
-  owned by the PR of the one run, merged no later, that emitted its spec; with none, or
-  several, its walk does not count. A ledger fragment that defines rows, does not parse or names another repo
+  waits for nothing but its label, reading the row as it will stand once the label is on the
+  PR. A row `fr placement move` filed under `moved/<slug>` is owned by the PR of the one run
+  the move carried that emitted its spec; with none, or several, its walk does not count. A ledger fragment that defines rows, does not parse or names another repo
   is not read. `fr gate pass
   --walks owed --tracker <owner/repo#n>` passes a gate whose walks are still owed: the
   close-out then records none of that gate's Test Plan steps as run and links the

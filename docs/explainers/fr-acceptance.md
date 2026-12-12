@@ -170,12 +170,13 @@ Which gate holds a row? The one its spec declares in `## Verification`, read as 
 merge, so a later edit cannot move the gate. If the spec names none, the gate of the row's
 strategy holds it. If fr cannot tell, the change does not count. The gate needs the walk, and
 the walk needs the gate's label, so one reader is different: when fr checks whether that gate
-can pass, it counts a walk that waits for nothing but that label. No other view does.
+can pass, it reads the row as it will stand once the label is there. A walk that was taken
+back still counts for nothing. No other view reads the row this way.
 
 `fr placement move` files an older spec's rows in a feature of their own, which never had a
-pull request. The pull request that owns such a row is that of the one run, merged no later,
-that wrote the spec. If no run did, or several did, fr cannot tell whose label counts, so a
-walk of that row does not count and the fold says so.
+pull request. The pull request that owns such a row is that of the one run that wrote the
+spec, among the runs the move carried over. If no run did, or several did, fr cannot tell
+whose label counts, so a walk of that row does not count and the fold says so.
 
 A gate can pass with its walks still owed: `fr gate pass --walks owed --tracker
 <owner/repo#n>`. The close-out then records none of that gate's Test Plan steps as run.

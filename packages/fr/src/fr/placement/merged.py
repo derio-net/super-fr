@@ -689,6 +689,59 @@ def files_at(feature_root: Path, placement: str, commit: str, sub: str) -> dict[
     return {name.removeprefix(f"{rel}/"): text.strip() + "\n" for name, text in texts.items()}
 
 
+def moved_cursors(feature_root: Path, placement: str) -> dict[str, dict[str, str]]:
+    """Feature id -> {path: text} of the run cursors it held when `fr placement move` made
+    its root, for every root the move made, beside *feature_root*.
+
+    Only the move makes a root whose FIRST commit already holds `merged.yaml`: any other
+    root gains that record after its merge. Read from that first commit, so nothing written
+    on the (unreviewed) placement branch afterwards adds, hides or changes one: not a
+    close-out's record, not a removed root or an emptied `HEADS`. Raises `ViewUnreachable`
+    when the history cannot be read whole: never a shorter list."""
+    from fr.artifacts.view import ViewUnreachable, _cat_each, _prefixes
+
+    found = pushed_ref(feature_root, placement)
+    if found is None:
+        raise ViewUnreachable(f"{feature_root} is in no git repository")
+    top, ref = found
+    git = _Git(top)
+    base = Path(_rel(feature_root, top)).parent.as_posix()
+    log = git.out(
+        "-c", "core.quotePath=false", "log", "--reverse", "--first-parent", "-m",
+        "--no-renames", "--diff-filter=A", "--format=commit %H", "--name-only", ref, "--", base,
+    )  # fmt: skip
+    if log is None or git.out("rev-parse", "--is-shallow-repository") != "false":
+        raise ViewUnreachable(f"the whole history of {ref} in {top} cannot be read")
+    born: dict[str, str] = {}
+    files: dict[str, list[str]] = {}
+    sha = ""
+    for line in log.splitlines():
+        if line.startswith("commit "):
+            sha = line.removeprefix("commit ")
+        elif line.startswith('"'):
+            raise ViewUnreachable(f"{ref} adds {line}, a name git can only print quoted")
+        elif line.startswith(f"{base}/"):
+            fid, _, rel = line.removeprefix(f"{base}/").partition("/")
+            if born.setdefault(fid, sha) == sha:
+                files.setdefault(fid, []).append(rel)
+    dirs = tuple(f"{d}/" for kind in ("run", "run-archived") for d in _prefixes(kind))
+    out: dict[str, dict[str, str]] = {}
+    wants: list[tuple[str, str]] = []
+    for fid, rels in files.items():
+        if MERGED_FILE not in rels:
+            continue
+        out[fid] = {}
+        wants += [
+            (born[fid], f"{base}/{fid}/{r}")
+            for r in rels
+            if r.startswith(dirs) and r.endswith(".yaml") and ".records/" not in r
+        ]
+    for (_, path), text in _cat_each(top, wants).items():
+        fid, _, rel = path.removeprefix(f"{base}/").partition("/")
+        out[fid][rel] = text
+    return out
+
+
 # --- the forge read (review p5-r2) -----------------------------------------------
 
 

@@ -860,8 +860,9 @@ def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:
     """Row id -> the walks every feature's acceptance fragments carry at *pin*, in its own
     root and in its ledger root: a row citing the spec may live in another feature's
     fragment, and a walk recorded after a merge lives in a ledger (spec 2026-12-03 R6), where
-    `gate_items` counts it."""
-    from fr.acceptance.fragment import FRAGMENTS_DIR
+    `gate_items` counts it. A ledger fragment that does not parse is left out, as the fold
+    leaves it out (`fr.acceptance.ledger_fold.read_ledgers`): no walk in it counts."""
+    from fr.acceptance.fragment import FRAGMENTS_DIR, parse_fragment
     from fr.acceptance.model import AcceptanceError
     from fr.acceptance.walks import fragment_walks
     from fr.artifacts.paths import LEDGER_DIR
@@ -872,6 +873,11 @@ def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:
     for feature in roots:
         for path in co.list_files(pin, f"{feature}/{FRAGMENTS_DIR.as_posix()}"):
             if path.endswith(".yaml") and (text := co.show(pin, path)):
+                if path.startswith(f"{ledgers}/"):
+                    try:
+                        parse_fragment(text, source=path)
+                    except AcceptanceError:
+                        continue
                 texts.append((path, text))
     try:
         return fragment_walks(texts)

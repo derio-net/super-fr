@@ -39,11 +39,18 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Protocol
 
 from fr.acceptance.fragment import FRAGMENTS_DIR, Amendment, Fragment, SetStatus, parse_fragment
-from fr.acceptance.model import LEVELS, AcceptanceError, LocalStamp, Matrix, Row
+from fr.acceptance.model import (
+    DEBT_STATUSES,
+    LEVELS,
+    AcceptanceError,
+    LocalStamp,
+    Matrix,
+    Row,
+)
 from fr.acceptance.spelling import DESIGN_SUFFIX, design_slug, renamed_keep, respell
 
 if TYPE_CHECKING:
-    from fr.acceptance.ledger_fold import Position, Withheld
+    from fr.acceptance.ledger_fold import Admission, Position
     from fr.artifacts.paths import ArtifactSpace
     from fr.placement.merged import MergedView
 
@@ -80,11 +87,11 @@ class StalePending:
 
 @dataclass(frozen=True)
 class Awaiting:
-    """A row with the ledger amendments applied that only a gate's passed label withholds."""
+    """A row as the fold will read it once the one label it waits for is on the PR."""
 
     row: Row
-    needs: frozenset[tuple[str, str]]
-    """Each `(gate instance, branch of the merged PR)` whose passed label is missing."""
+    needs: tuple[str, str]
+    """The `(gate instance, branch of the merged PR)` whose passed label is missing."""
 
 
 @dataclass(frozen=True)
@@ -106,8 +113,8 @@ class Effective:
     """The branch's own amendments whose `base` is not the row's revision when they
     apply (R17): `check` and `deliver` refuse them."""
     awaiting: Mapping[str, Awaiting] = field(default_factory=dict)
-    """Row id -> the row as it will read once the gates it waits for pass (quiet and
-    stealth, R6). Not in *matrix*: only such a gate's own check may read it."""
+    """Row id -> the row as it will read, out of debt, once the one gate it waits for
+    passes (quiet and stealth, R6). Not in *matrix*: only that gate's own check may read it."""
 
 
 class Admit(Protocol):
@@ -123,7 +130,7 @@ class Admit(Protocol):
         owner: str | None = ...,
         home: str | None = ...,
         amenders: frozenset[str] = ...,
-    ) -> Withheld | None: ...
+    ) -> str | None: ...
 
 
 def _feature_id(path: str) -> str | None:
@@ -733,7 +740,30 @@ def _outside_fold(
         placement=space.placement, frozen=commits,
     )  # fmt: skip
     result = _fold_from(merged, intro, working, admit=admit if ledgers or ledger else None)
-    return replace(result, notices=(*notices, *result.notices))
+    awaiting = _awaiting(admit, lambda: _fold_from(merged, intro, working, admit=admit))
+    return replace(result, notices=(*notices, *result.notices), awaiting=awaiting)
+
+
+def _awaiting(admit: Admission, refold: Callable[[], Effective]) -> dict[str, Awaiting]:
+    """The rows that wait for one gate's label alone, each as *refold* reads it with that
+    label assumed. A whole second fold, never a patch of the first: a walk that a later
+    amendment takes back or retires then reads exactly as it will once the gate has passed.
+    A row still in debt there, or one a refused change took back, is left out."""
+    claims = {rid: next(iter(n)) for rid, n in admit.claims.items() if len(n) == 1}
+    out: dict[str, Awaiting] = {}
+    for needs in sorted(set(claims.values())):
+        admit.assumed = needs
+        try:
+            rows = {r.id: r for r in refold().matrix.rows}
+        finally:
+            admit.assumed = None
+        for rid, wanted in claims.items():
+            row = rows.get(rid) if wanted == needs else None
+            if row is None or rid in admit.taken_back:
+                continue
+            if row.status not in DEBT_STATUSES:
+                out[rid] = Awaiting(row, needs)
+    return out
 
 
 def _merged_outside(
@@ -903,7 +933,6 @@ def _fold_from(
                 amenders[a.row] = amenders.get(a.row, frozenset()) | {fid}
     revisions = dict.fromkeys(state, 0)
     contested: set[str] = set()
-    awaiting: dict[str, Awaiting] = {}
     retired: dict[str, Row] = {}
     stale: list[StalePending] = []
     for amendment, path, is_merged, index in queue:
@@ -927,14 +956,7 @@ def _fold_from(
                 amenders=amenders.get(rid, frozenset()),
             )  # fmt: skip
             if why is not None:
-                notices.append(why.reason)
-                if why.needs is None or amendment.op == "retire":
-                    awaiting.pop(rid, None)  # it says the walk before it no longer stands
-                else:
-                    was = awaiting.get(rid) or Awaiting(state[rid], frozenset())
-                    awaiting[rid] = Awaiting(
-                        apply_amendment(was.row, amendment), was.needs | {why.needs}
-                    )
+                notices.append(why)
                 continue
         # A retired row keeps R17's base rule (plan journal
         # `fold-retired-rows-keep-the-base-rule`): every amendment naming it, pending
@@ -969,12 +991,8 @@ def _fold_from(
                 retired[rid] = apply_amendment(retired[rid], amendment)
             continue
         state[rid] = apply_amendment(state[rid], amendment)
-        if rid in awaiting:  # a later change holds there too
-            was = awaiting[rid]
-            awaiting[rid] = Awaiting(apply_amendment(was.row, amendment), was.needs)
         if amendment.op == "retire":
             retired[rid] = state.pop(rid)
-            awaiting.pop(rid, None)
 
     def order(rid: str) -> tuple[str, str, int]:
         return (state[rid].capability, owners[rid], rows[rid][2])
@@ -995,5 +1013,4 @@ def _fold_from(
         pending=tuple(a for _, _, a, _ in pending),
         notices=tuple(notices),
         stale_pending=tuple(stale),
-        awaiting=awaiting,
     )

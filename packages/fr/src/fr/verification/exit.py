@@ -188,6 +188,6 @@ def run_exit(repo_root: Path, state: RunState) -> Exit:
     awaiting = {
         rid: a.row
         for rid, a in found.awaiting.items()
-        if rid in built.row_gates and a.needs == {(built.row_gates[rid], state.branch)}
+        if rid in built.row_gates and a.needs == (built.row_gates[rid], state.branch)
     }
     return _promote(replace(built, awaiting=awaiting), repo_root, state)
