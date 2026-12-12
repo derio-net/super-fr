@@ -756,6 +756,25 @@ def _classic(sandbox: Path, count: int) -> None:
             True,
         ),
         (
+            "a ruleset that asks for approval of the last push",
+            lambda d: _ruled(d, [_pr_rule(require_last_push_approval=True)]),
+            True,
+        ),
+        (
+            "classic approval of the last push",
+            lambda d: _j(
+                d,
+                "protection.json",
+                {
+                    "required_pull_request_reviews": {
+                        "required_approving_review_count": 0,
+                        "require_last_push_approval": True,
+                    }
+                },
+            ),
+            True,
+        ),
+        (
             "a ruleset that names required reviewers",
             lambda d: _ruled(d, [_pr_rule(required_reviewers=[{"minimum_approvals": 1}])]),
             True,

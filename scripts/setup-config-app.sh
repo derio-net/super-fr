@@ -265,6 +265,7 @@ requires_review() {
   if review_in "$rules" 'any(.[]; .type == "pull_request" and (
       ((.parameters.required_approving_review_count // 0) >= 1)
       or .parameters.require_code_owner_review == true
+      or .parameters.require_last_push_approval == true
       or ((.parameters.required_reviewers // []) | length > 0)))'; then
     return 0
   fi
@@ -290,7 +291,8 @@ requires_review() {
     return 0
   fi
   review_in "$prot" '(.required_pull_request_reviews // {})
-    | (.required_approving_review_count // 0) >= 1 or .require_code_owner_reviews == true'
+    | (.required_approving_review_count // 0) >= 1 or .require_code_owner_reviews == true
+      or .require_last_push_approval == true'
 }
 
 create_workflow_branch() { # create_workflow_branch FILE_SHA: the branch, with the file on it
