@@ -330,10 +330,12 @@ def _recorded_rows(
             for rid in s.amended:
                 heard.setdefault(rid, set()).update(s.walks.get(rid, ()))
     own_rows = {r.id: r for r in copy.matrix.rows}
-    rows = [
-        _rejudged(own_rows[r.id], r, heard.get(r.id)) if r.id in own_rows else r
-        for r in found.matrix.rows
-    ]
+
+    def judged(read: Row) -> Row:
+        own = own_rows.get(read.id)
+        return read if own is None else _rejudged(own, read, heard.get(read.id))
+
+    rows = [judged(r) for r in found.matrix.rows]
     rows += [
         r.model_copy(update={"status": "walk-owed", "walks": ()}) if r.id in heard else r
         for r in copy.matrix.rows
@@ -346,28 +348,21 @@ def _recorded_rows(
         owners={**copy.owners, **found.owners},
         contested=found.contested | (copy.contested - known),
         awaiting={
-            rid: tuple(
-                a for a in each if rid not in own_rows or _walked_by(a.row, heard.get(rid, ()))
-            )
+            rid: tuple(replace(a, row=judged(a.row)) for a in each if row_walked(judged(a.row)))
             for rid, each in found.awaiting.items()
         },
     )
 
 
-def _walked_by(row: Row, walks: Collection[Walk]) -> bool:
-    """Whether *row* reads walked by one of *walks*."""
-    return row_walked(row) and latest_walk(row.walks) in walks
-
-
 def _rejudged(own: Row, read: Row, walks: Collection[Walk] | None) -> Row:
     """The copy's row *own* as the fold's *read* may re-judge it: not at all when nothing
     outside the run's feature root amended it (*walks* None), else up to walked only by one of
-    the *walks* recorded there for it, or down from walked. What gates the row stays *own*'s:
-    the frozen root the fold reads may be older than the copy."""
+    the *walks* recorded there for it, the latest of both rows, or down from walked. What
+    gates the row stays *own*'s: the frozen root the fold reads may be older than the copy."""
     if walks is None:
         return own
     update: dict[str, object] = {"issues": tuple(dict.fromkeys((*own.issues, *read.issues)))}
-    up = _walked_by(read, walks) and latest_walk((*own.walks, *read.walks)) in walks
+    up = row_walked(read) and latest_walk((*own.walks, *read.walks)) in walks
     if up or (row_walked(own) and not row_walked(read)):
         update |= {"status": read.status, "walks": read.walks, "notes": read.notes}
     return own.model_copy(update=update)

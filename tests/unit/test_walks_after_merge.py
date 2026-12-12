@@ -550,6 +550,26 @@ def test_a_merged_fragment_that_only_mentions_the_row_blocks_nothing(quiet: Prod
     assert [(r.id, r.walked) for r in _driver_read(quiet).rows] == [("r-live", False)]
 
 
+@pytest.mark.parametrize("waiting", [True, False])
+def test_a_later_failing_walk_in_the_runs_own_copy_wins(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch, waiting: bool
+) -> None:
+    """d-r23: before the label as after it."""
+    import fr.placement.merged as merged
+
+    _delivered(quiet)
+    labels = HELD if waiting else PASSED
+    sha = git(quiet.root, "rev-parse", "origin/main").strip()
+    prs = FakeForge({"feat/a": [MergedPr(7, None, sha, (labels.replace("devops", "tester"),))]})
+    monkeypatch.setattr(merged, "forge_for", lambda root: (prs, ""))
+    _ledger_walks(quiet, _set("r-live", 0, "walked", walk=WALK))
+    assert [r.walked for r in _driver_read(quiet).rows] == [True]
+    fails = {**WALK, "at": "2026-12-12T11:00:00Z", "outcome": "fail"}
+    _own_rows(quiet, status="failing", walks=[fails])
+    read = _driver_read(quiet, blockers=True)
+    assert [r.walked for r in read.rows] == [False] and read.blockers["tester"]
+
+
 def test_another_rows_equal_walk_is_not_this_rows(quiet: Product) -> None:
     """d-r19: two rows can carry one walk record, as rows walked together do."""
     quiet_feature(quiet)
