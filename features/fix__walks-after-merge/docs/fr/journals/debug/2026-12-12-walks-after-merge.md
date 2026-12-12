@@ -140,3 +140,8 @@ The fold never counts a ledger change to walked without a passing walk, and the 
 ### d-r2-resolved · finding [fixed] · resolves d-r2: The driver folds the local fr worktree, not origin/fr
 
 The driver folds the pushed placement tip. tests/unit/test_walks_after_merge.py::test_the_driver_folds_what_was_pushed_not_the_local_worktree
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-12T22:49:54+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: The driver sees no ledger walk when the run's gated rows live in another feature root
+
+Rows of other roots that cite the run's spec are read. tests/unit/test_walks_after_merge.py::test_the_driver_reads_a_gated_row_in_another_features_root; on the real repo both rows of feat/quiet-cutover read walked.
