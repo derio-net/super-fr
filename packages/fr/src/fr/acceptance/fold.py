@@ -112,13 +112,17 @@ class Effective:
     stale_pending: tuple[StalePending, ...] = ()
     """The branch's own amendments whose `base` is not the row's revision when they
     apply (R17): `check` and `deliver` refuse them."""
-    awaiting: Mapping[str, Awaiting] = field(default_factory=dict)
-    """Row id -> the row as it will read, out of debt, once the one gate it waits for
-    passes (quiet and stealth, R6). Not in *matrix*: only that gate's own check may read it."""
+    awaiting: Mapping[str, tuple[Awaiting, ...]] = field(default_factory=dict)
+    """Row id -> the row as it will read, out of debt, once one more gate passes: one reading
+    for each gate that alone would do (quiet and stealth, R6). Not in *matrix*: only that
+    gate's own check may read it."""
 
 
 class Admit(Protocol):
-    """Whether a merged ledger amendment counts (`fr.acceptance.ledger_fold.Admission`)."""
+    """Whether an amendment recorded after the merge counts
+    (`fr.acceptance.ledger_fold.Admission`)."""
+
+    def judges(self, path: str, is_merged: bool) -> bool: ...
 
     def __call__(
         self,
@@ -739,30 +743,30 @@ def _outside_fold(
         root, view, UNSET if forge is None else forge,  # type: ignore[arg-type]
         placement=space.placement, frozen=commits,
     )  # fmt: skip
-    result = _fold_from(merged, intro, working, admit=admit if ledgers or ledger else None)
+    result = _fold_from(merged, intro, working, admit=admit)
     awaiting = _awaiting(admit, lambda: _fold_from(merged, intro, working, admit=admit))
     return replace(result, notices=(*notices, *result.notices), awaiting=awaiting)
 
 
-def _awaiting(admit: Admission, refold: Callable[[], Effective]) -> dict[str, Awaiting]:
-    """The rows that wait for one gate's label alone, each as *refold* reads it with that
-    label assumed. A whole second fold, never a patch of the first: a walk that a later
-    amendment takes back or retires then reads exactly as it will once the gate has passed.
-    A row still in debt there, or one a refused change took back, is left out."""
-    claims = {rid: next(iter(n)) for rid, n in admit.claims.items() if len(n) == 1}
-    out: dict[str, Awaiting] = {}
-    for needs in sorted(set(claims.values())):
+def _awaiting(admit: Admission, refold: Callable[[], Effective]) -> dict[str, tuple[Awaiting, ...]]:
+    """The rows that wait for a gate's label, each as *refold* reads it with that one label
+    assumed. A whole second fold, never a patch of the first: a walk that a later amendment
+    takes back or retires then reads exactly as it will once the gate has passed. A row still
+    in debt there, or whose walk a refused change took back, is left out."""
+    claims = {rid: frozenset(needs) for rid, needs in admit.claims.items()}
+    out: dict[str, tuple[Awaiting, ...]] = {}
+    for needs in sorted(frozenset().union(*claims.values())):
         admit.assumed = needs
+        admit.taken_back.clear()
         try:
             rows = {r.id: r for r in refold().matrix.rows}
         finally:
             admit.assumed = None
         for rid, wanted in claims.items():
-            row = rows.get(rid) if wanted == needs else None
-            if row is None or rid in admit.taken_back:
+            row = rows.get(rid) if needs in wanted else None
+            if row is None or rid in admit.taken_back or row.status in DEBT_STATUSES:
                 continue
-            if row.status not in DEBT_STATUSES:
-                out[rid] = Awaiting(row, needs)
+            out[rid] = (*out.get(rid, ()), Awaiting(row, needs))
     return out
 
 
@@ -947,7 +951,7 @@ def _fold_from(
                 f"{path}: merged amendment {amendment.op} names unknown row {rid}; not applied"
             )
             continue
-        if admit is not None and is_merged and path.startswith("ledger/") and rid in state:
+        if admit is not None and rid in state and admit.judges(path, is_merged):
             # judged from the row BEFORE the amendment (review p4-r1), with the owner's
             # labels (p4-r2)
             why = admit(

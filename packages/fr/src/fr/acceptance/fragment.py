@@ -200,7 +200,9 @@ def _parse_fragment_cached(text: str, source: str) -> Fragment:
 
     try:
         data = yamlio.safe_load(text)
-    except yaml.YAMLError as e:
+    # PyYAML builds some values with no error class of its own: a day no month has, a word
+    # tagged `!!int` or `!!timestamp`, nesting past the stack
+    except (yaml.YAMLError, ValueError, TypeError, AttributeError, RecursionError) as e:
         raise AcceptanceError(f"{source}: not valid YAML: {e}") from e
     if not isinstance(data, dict):
         raise AcceptanceError(f"{source}: top level must be a mapping, got {type(data).__name__}")

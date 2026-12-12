@@ -693,11 +693,16 @@ def moved_cursors(feature_root: Path, placement: str) -> dict[str, dict[str, str
     """Feature id -> {path: text} of the run cursors it held when `fr placement move` made
     its root, for every root the move made, beside *feature_root*.
 
-    Only the move makes a root whose FIRST commit already holds `merged.yaml`: any other
-    root gains that record after its merge. Read from that first commit, so nothing written
-    on the (unreviewed) placement branch afterwards adds, hides or changes one: not a
-    close-out's record, not a removed root or an emptied `HEADS`. Raises `ViewUnreachable`
-    when the history cannot be read whole: never a shorter list."""
+    The move is one unbroken run of commits, each making one root that already holds
+    `merged.yaml` (any other root gains that record after its merge). The first commit that
+    does not, or whose parent is not the one before it, ends the move. Read from the commit
+    that made each root, so nothing written on the (unreviewed) placement branch afterwards
+    adds, hides or changes one, or keeps the rest from being read. A move that was cut short
+    and run again later counts only as far as its first run. Raises `ViewUnreachable` when
+    the history cannot be read whole: never a shorter list.
+
+    The limit: whoever can push the placement branch can also write a history that looks
+    like this one. They can add the passed label by hand too, so it opens nothing new."""
     from fr.artifacts.view import ViewUnreachable, _cat_each, _prefixes
 
     found = pushed_ref(feature_root, placement)
@@ -708,28 +713,39 @@ def moved_cursors(feature_root: Path, placement: str) -> dict[str, dict[str, str
     base = Path(_rel(feature_root, top)).parent.as_posix()
     log = git.out(
         "-c", "core.quotePath=false", "log", "--reverse", "--first-parent", "-m",
-        "--no-renames", "--diff-filter=A", "--format=commit %H", "--name-only", ref, "--", base,
+        "--no-renames", "--diff-filter=A", "--format=commit %H %P", "--name-only", ref, "--",
+        base,
     )  # fmt: skip
     if log is None or git.out("rev-parse", "--is-shallow-repository") != "false":
         raise ViewUnreachable(f"the whole history of {ref} in {top} cannot be read")
-    born: dict[str, str] = {}
-    files: dict[str, list[str]] = {}
-    sha = ""
+    commits: list[tuple[str, str, list[str]]] = []  # (commit, its parents, what it adds)
     for line in log.splitlines():
         if line.startswith("commit "):
-            sha = line.removeprefix("commit ")
-        elif line.startswith('"'):
-            raise ViewUnreachable(f"{ref} adds {line}, a name git can only print quoted")
-        elif line.startswith(f"{base}/"):
-            fid, _, rel = line.removeprefix(f"{base}/").partition("/")
-            if born.setdefault(fid, sha) == sha:
-                files.setdefault(fid, []).append(rel)
+            sha, _, parents = line.removeprefix("commit ").partition(" ")
+            commits.append((sha, parents, []))
+        elif line:
+            commits[-1][2].append(line)
+    born: dict[str, str] = {}  # each root the move made -> the commit that made it
+    files: dict[str, list[str]] = {}
+    known: set[str] = set()
+    last = ""
+    for sha, parents, added in commits:
+        split = [p.removeprefix(f"{base}/").split("/", 1) for p in added if p[0] != '"']
+        new = {p[0] for p in split if len(p) == 2} - known
+        known |= new
+        fid = next(iter(new), "")
+        if len(new) != 1 or [fid, MERGED_FILE] not in split or (last and parents != last):
+            if last:
+                break  # the move is over
+            continue
+        if len(split) != len(added):
+            raise ViewUnreachable(f"{sha[:12]} of {ref} adds a name git can only print quoted")
+        last, born[fid] = sha, sha
+        files[fid] = [p[1] for p in split if p[0] == fid]
     dirs = tuple(f"{d}/" for kind in ("run", "run-archived") for d in _prefixes(kind))
     out: dict[str, dict[str, str]] = {}
     wants: list[tuple[str, str]] = []
     for fid, rels in files.items():
-        if MERGED_FILE not in rels:
-            continue
         out[fid] = {}
         wants += [
             (born[fid], f"{base}/{fid}/{r}")

@@ -37,17 +37,19 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from fr.acceptance.fragment import (
     FRAGMENTS_DIR,
+    LEGACY_FEATURE,
     Amendment,
     Fragment,
+    SetStatus,
     fragment_slug_for_spec,
     parse_fragment,
 )
-from fr.acceptance.model import AcceptanceError, Row
+from fr.acceptance.model import AcceptanceError, Row, Walk
 
 if TYPE_CHECKING:
     from fr.artifacts.paths import ArtifactSpace
@@ -240,6 +242,7 @@ class Admission:
     """Rows a refused change would have put back in debt: whoever wrote it no longer stands by
     the walk before it, so that walk passes no gate."""
     _births: dict[str, list[str]] | None = None
+    _roots: dict[str, list[str]] | None = None
     _remap: tuple[dict[str, str], str | None] | None = None
 
     def _forge(self) -> tuple[MergedPrs | None, str]:
@@ -263,14 +266,21 @@ class Admission:
                 prs = forge.merged_prs(feature.branch)
             except Exception as e:  # a forge failure is "unread", never a crash
                 prs, why = [], f"{type(e).__name__}: {e}"
+            # the PR that merged this feature, whatever order the forge lists a reused
+            # branch's PRs in; a head two of them share says least
             pr = next(
                 (
-                    p for p in prs
-                    if p.merge_commit == feature.sha or p.number == feature.pr
-                    or (p.head is not None and p.head in feature.heads)
+                    p
+                    for same in (
+                        lambda p: p.merge_commit == feature.sha,
+                        lambda p: p.number == feature.pr,
+                        lambda p: p.head is not None and p.head in feature.heads,
+                    )
+                    for p in prs
+                    if same(p)
                 ),
                 None,
-            )  # fmt: skip
+            )
             if pr is None:
                 result = (None, why if not prs and why else "the forge shows no merged PR of it")
             elif pr.labels is None:
@@ -279,6 +289,13 @@ class Admission:
                 result = (pr.labels, f"PR #{pr.number}")
         self._labels[feature.feature] = result
         return result
+
+    def judges(self, path: str, is_merged: bool) -> bool:
+        """Whether the amendment at *path* was recorded after its feature merged: every one in
+        a ledger root, and one this branch still adds to its own merged (so frozen) root."""
+        if path.startswith("ledger/"):
+            return is_merged
+        return not is_merged and self.view.get(path.split("/")[1]) is not None
 
     def __call__(
         self,
@@ -303,6 +320,8 @@ class Admission:
             after.status != before.status and after.status not in DEBT_STATUSES
         )
         moves_verify = after.verify != before.verify
+        if not moves_verify and after.status not in DEBT_STATUSES and _walk_of(amendment):
+            self.taken_back.discard(before.id)  # walked again since
         if not (clears or moves_verify):
             return None
         stays = f"{path}: row {before.id} stays as it was"
@@ -312,6 +331,12 @@ class Admission:
             return f"{stays}: {e}, so the change does not count"
         if instance is None:
             return None
+        if not path.startswith("ledger/"):
+            return (
+                f"{stays}: the {instance} gate holds it, and {path.split('/')[1]} has merged, so "
+                "its root is frozen and no other view reads the change; record it with `fr "
+                "acceptance set-status --feature`, which writes the ledger"
+            )
         if moves_verify:
             if after.status in DEBT_STATUSES:
                 self.taken_back.add(before.id)
@@ -357,19 +382,84 @@ class Admission:
         return f"{stays}: the change claims the {instance} gate, and {why}"
 
     def _row_gate(self, row: Row, owner: str | None, home: str | None) -> str | None:
-        """The post-merge gate instance that holds *row*, or None. Judged as the run's own
-        exit judges it (`SpecVerification.gate`), from the spec *home* names as *owner*'s
-        root held it at the merge, so no later edit on the placement branch moves a gate.
-        A spec that names no post-merge gate never frees a row its strategy's manifest
-        gates: the row keeps that gate, as it does when the root held no such spec. Raises
+        """The post-merge gate instance that holds *row*, or None. Judged as a run's own exit
+        judges it (`SpecVerification.gate`), under every spec that gates it: the one *home*
+        names, as *owner*'s root held it at the merge, then each other spec the row cites, as
+        the root holding it merged, so no later edit on the placement branch moves a gate. A
+        spec that names no post-merge gate never frees a row its strategy's manifest gates:
+        the row keeps that gate, as it does when no merged root holds the spec. Raises
         `_GateUnknownError` when the gate cannot be told, which must never read as ungated."""
+        found, missing = self._specs(row, owner, home)
+        unread: list[tuple[str, str, str | None]] = [(owner or "", home or "", None)]
+        for held_by, slug, text in found or unread:
+            gate = self._gate_under(row, held_by, slug, text)
+            if gate is not None:
+                return gate
+        if missing:
+            raise _GateUnknownError(
+                "which gate holds it cannot be told, no merged feature's root holds its spec "
+                + " or spec ".join(missing)
+            )
+        return None
+
+    def _specs(
+        self, row: Row, owner: str | None, home: str | None
+    ) -> tuple[list[tuple[str, str, str]], list[str]]:
+        """(`(feature id, spec slug, the spec's text as that feature merged)` for the spec
+        *home* names and each other this repo's *row* cites, the cited slugs no merged root
+        holds)."""
+        slugs = [home] if home else []
+        slugs += [s for o in row.origin if (s := _cited_spec(o)) and s != home]
+        found: list[tuple[str, str, str]] = []
+        missing: list[str] = []
+        for slug in dict.fromkeys(slugs):
+            at = len(found)
+            text = self._spec(owner, slug) if owner else None
+            if owner and text is not None:
+                found.append((owner, slug, text))
+                continue
+            for fid in self._spec_roots().get(slug, ()):
+                text = self._spec(fid, slug)
+                if text is not None:
+                    found.append((fid, slug, text))
+            if len(found) == at and slug != LEGACY_FEATURE:
+                missing.append(slug)
+        return found, missing
+
+    def _spec_roots(self) -> dict[str, list[str]]:
+        """Spec slug -> the feature ids whose roots hold it at the pushed placement tip: where
+        to look, never what it says (`_spec` reads each as it merged)."""
+        from fr.artifacts.view import ViewUnreachable, _ls, _prefixes
+        from fr.placement.merged import _rel, pushed_ref
+
+        if self._roots is None:
+            self._roots = {}
+            root = self.view.features[0].root
+            pushed = pushed_ref(root, self.placement)
+            if pushed is None:
+                raise _GateUnknownError("the merged features' specs cannot be read")
+            top, ref = pushed
+            base = Path(_rel(root, top)).parent.as_posix()
+            dirs = tuple(f"{d}/" for k in ("spec", "spec-archived") for d in _prefixes(k))
+            try:
+                names = _ls(top, ref, base)
+            except ViewUnreachable as e:
+                raise _GateUnknownError(f"the merged features' specs cannot be read ({e})") from e
+            for name in names:
+                fid, _, rel = name.removeprefix(f"{base}/").partition("/")
+                if rel.startswith(dirs) and rel.endswith(".md"):
+                    self._roots.setdefault(fragment_slug_for_spec(rel), []).append(fid)
+        return self._roots
+
+    def _gate_under(self, row: Row, owner: str, home: str, text: str | None) -> str | None:
+        """The post-merge gate instance the spec *home* (*text*, held by *owner*'s root) holds
+        *row* with, or None."""
         from fr.gates import is_instance
         from fr.verification.model import RESERVED, StrategyError
         from fr.verification.resolve import resolve_strategy
         from fr.verification.rows import SpecVerification, load_remap
         from fr.verification.spec_section import SectionError, parse_section
 
-        text = self._spec(owner, home) if owner and home else None
         try:
             section = parse_section(text) if text is not None else None
         except SectionError as e:
@@ -387,7 +477,6 @@ class Admission:
             # whatever that is, and a default that a post-merge gate holds gates it by itself
             if section.gate is not None and is_instance(section.gate):
                 return section.gate
-            assert owner is not None and home is not None
             strategies = [*self._shape_defaults(owner, home)]
         for strategy in strategies:
             if strategy is None or strategy == RESERVED:
@@ -410,8 +499,9 @@ class Admission:
 
     def _shape_defaults(self, owner: str, home: str) -> list[str]:
         """The default strategies of the workflow shapes *owner*'s runs of spec *home* took:
-        none when no run emitted it. A run or a shape that cannot be read is an unknown gate."""
-        from fr.verification.effective import effective_shape_default
+        none when no run emitted it. A run or a shape that cannot be read is an unknown gate,
+        and a default this checkout cannot install still counts: a run drops one it cannot
+        carry out, and dropping it here would drop its gate."""
         from fr.verification.model import StrategyError
         from fr.verification.resolve import resolve_strategy
         from fr.workflow.model import WorkflowError
@@ -441,7 +531,6 @@ class Admission:
                     f"which gate holds it cannot be told, its run's shape {shape} cannot be "
                     f"read ({e})"
                 ) from e
-            default = effective_shape_default(default, self.root)  # as the run itself drops it
             if default is not None and default not in out:
                 out.append(default)
         return out
@@ -523,6 +612,22 @@ class Admission:
 
 class _GateUnknownError(Exception):
     """Which gate holds a row cannot be told: its change does not count."""
+
+
+def _walk_of(amendment: Amendment) -> Walk | None:
+    return amendment.walk if isinstance(amendment, SetStatus) else None
+
+
+def _cited_spec(origin: str) -> str | None:
+    """The fragment slug of the spec *origin* names, in its logical form or an old path one;
+    None when it names something else."""
+    from fr.acceptance.logical import is_logical, parse_logical, spec_slug
+
+    if is_logical(origin):
+        ref = parse_logical(origin)
+        return spec_slug(ref.slug) if ref.kind == "spec" else None
+    path = PurePosixPath(origin.partition(":")[2].partition("#")[0])
+    return fragment_slug_for_spec(path.name) if path.parent.name == "specs" else None
 
 
 def _synthetic(feature: MergedFeature) -> bool:

@@ -187,7 +187,8 @@ def run_exit(repo_root: Path, state: RunState) -> Exit:
     built = _build(verification, rows_citing(found.matrix, spec_ref))
     awaiting = {
         rid: a.row
-        for rid, a in found.awaiting.items()
+        for rid, each in found.awaiting.items()
+        for a in each
         if rid in built.row_gates and a.needs == (built.row_gates[rid], state.branch)
     }
     return _promote(replace(built, awaiting=awaiting), repo_root, state)

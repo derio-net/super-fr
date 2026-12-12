@@ -523,3 +523,202 @@ def test_a_ledger_fragment_that_does_not_parse_stops_no_pin(quiet: Product) -> N
     git(quiet.wt, "commit", "-q", "-m", "chore(fr): a bad ledger fragment")
     at_pin = _pin_walks(ArtifactCheckout(quiet.wt, "features/feat__a"), "HEAD")
     assert len(at_pin[ROW]) == 1
+
+
+# --- what the third review found: honest mistakes, and gates that went unseen ------------
+
+
+def _ledger_text(product: Product, name: str, text: str) -> None:
+    path = product.space.root / "ledger" / f"feat__{name}" / KIND_DIRS["acceptance-fragment"]
+    path.mkdir(parents=True, exist_ok=True)
+    (path / f"{name}.yaml").write_text(text)
+    git(product.wt, "add", "-A")
+    git(product.wt, "commit", "-q", "-m", "chore(fr): a ledger fragment")
+    git(product.wt, "push", "-q", "origin", "HEAD:fr")
+
+
+def test_a_root_born_merged_after_the_move_owns_nothing(quiet: Product) -> None:
+    """Only the move's own unbroken run of commits says what it carried: a root pushed later
+    that copies their shape neither owns a moved row nor hides who does."""
+    sha = _moved(quiet, "a")["a"]
+    _walk(quiet)  # an ordinary commit: the move is over
+    quiet.feature_root("late").mkdir()
+    _cursor(quiet, "late")
+    (quiet.feature_root("late") / "merged.yaml").write_text(_sha_head(quiet, "a", sha))
+    quiet.fr_commit("late")
+    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
+
+
+@pytest.mark.parametrize("what", ["junk cursor", "quoted name"])
+def test_one_odd_push_disables_no_moved_row(quiet: Product, what: str) -> None:
+    sha = _moved(quiet, "a")["a"]
+    _walk(quiet)
+    late = quiet.feature_root("late")
+    (late / KIND_DIRS["run"]).mkdir(parents=True)
+    (late / "merged.yaml").write_text(_sha_head(quiet, "a", sha))
+    name = "x.yaml" if what == "junk cursor" else 'x"\t.yaml'
+    (late / KIND_DIRS["run"] / name).write_text("x: {\n")
+    quiet.fr_commit("late")
+    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
+
+
+def test_a_default_strategy_the_repo_cannot_install_still_holds_its_row(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import fr.verification.effective as effective
+    import fr.workflow.resolve as shapes
+
+    real = shapes.resolve_workflow
+    monkeypatch.setattr(
+        shapes, "resolve_workflow",
+        lambda *a, **k: real(*a, **k).model_copy(update={"verification": "live"}),
+    )  # fmt: skip
+    monkeypatch.setattr(effective, "install_problem", lambda m, root: "no installer")
+    sha = _merged_plain(quiet, "- another-row: none")
+    _walk(quiet)
+    held = _fold(quiet.root, _forge(quiet, sha, "gate:tester"))
+    assert _st(held) == "not-implemented"
+    assert any("gate:tester-passed" in n for n in held.notices), held.notices
+
+
+def test_a_row_whose_spec_is_nowhere_never_reads_as_ungated(quiet: Product) -> None:
+    row = {k: v for k, v in _rows()[0].items() if k != "verify"}
+    quiet.feature("a", rows=[row])
+    shutil.rmtree(quiet.feature_root("a") / KIND_DIRS["spec"])
+    quiet.fr_commit("a")
+    sha = quiet.merge("a")
+    _walk(quiet)
+    folded = _fold(quiet.root, _forge(quiet, sha))
+    assert _st(folded) == "not-implemented"
+    assert any(f"spec {SPEC}" in n for n in folded.notices), folded.notices
+
+
+@pytest.mark.parametrize("home", ["a", "legacy"])
+def test_another_spec_the_row_cites_gates_it_too(quiet: Product, home: str) -> None:
+    """A run's own check gates every row citing its spec, whichever fragment holds the row."""
+    quiet.feature("b")
+    path = quiet.feature_root("b") / KIND_DIRS["spec"] / "b-design.md"
+    path.parent.mkdir(parents=True)
+    path.write_text(f"# B\n\n## Verification\n\nstrategy: none\ngate: {ROW}=devops\n")
+    quiet.fr_commit("b")
+    quiet.merge("b")
+    cites = ["spec:b#R1"] if home == "legacy" else [f"spec:{SPEC}#R1", "spec:b#R1"]
+    row = {k: v for k, v in _rows()[0].items() if k != "verify"} | {"origin": cites}
+    quiet.feature("a", rows=[row])
+    if home == "legacy":
+        frag = quiet.write_fragment("a", [row])
+        data = yaml.safe_load(frag.read_text()) | {"feature": "legacy"}
+        frag.unlink()
+        frag.with_name("legacy.yaml").write_text(yaml.safe_dump(data))
+    else:
+        spec = quiet.feature_root("a") / KIND_DIRS["spec"] / f"{SPEC}-design.md"
+        spec.parent.mkdir(parents=True, exist_ok=True)
+        spec.write_text("# A\n\n## Verification\n\nstrategy: none\n")
+    quiet.fr_commit("a")
+    sha = quiet.merge("a")
+    amendment = _set(ROW, 0, "walked", walk=WALK)
+    _ledger_text(quiet, "a", yaml.safe_dump(
+        {"schema_version": 1, "feature": home, "repo": REPO, "amendments": [amendment]}
+    )) if home == "a" else _legacy_ledger(quiet, amendment)  # fmt: skip
+    held = _fold(quiet.root, _forge(quiet, sha))
+    assert _st(held) == "not-implemented"
+    assert any("gate:devops-passed" in n for n in held.notices), held.notices
+
+
+def _legacy_ledger(product: Product, amendment: dict[str, Any]) -> None:
+    path = product.space.root / "ledger" / "feat__a" / KIND_DIRS["acceptance-fragment"]
+    path.mkdir(parents=True)
+    (path / "legacy.yaml").write_text(yaml.safe_dump(
+        {"schema_version": 1, "feature": "legacy", "repo": REPO, "amendments": [amendment]}
+    ))  # fmt: skip
+    git(product.wt, "add", "-A")
+    git(product.wt, "commit", "-q", "-m", "chore(fr): ledger")
+    git(product.wt, "push", "-q", "origin", "HEAD:fr")
+
+
+def test_a_walk_recorded_after_one_was_taken_back_counts(quiet: Product) -> None:
+    _merged_a(quiet, f"gate: {ROW}=devops")
+    _walk(quiet)
+    _ledger_write(quiet, "a", [_set(ROW, 1, "walk-owed", verify="none")])
+    assert _owed(quiet, "devops") == [f"row {ROW} (devops)"]
+    again = {**WALK, "at": "2026-12-12T12:00:00Z", "evidence": "walked again"}
+    _ledger_write(quiet, "a", [_set(ROW, 1, "walked", walk=again)])
+    assert _owed(quiet, "devops") == []
+
+
+def test_walks_in_two_ledgers_lock_neither_gate(quiet: Product) -> None:
+    """b amended a's row before it merged, so each of the two PRs may vouch for a walk in its
+    own ledger: a walk in both must not leave the row waiting for neither."""
+    _merged_a(quiet, f"gate: {ROW}=devops")
+    quiet.feature("b", amendments=[_set(ROW, 0, "walk-owed")])
+    quiet.merge("b")
+    _walk(quiet, "a", base=1)
+    _walk(quiet, "b", base=1)
+    assert _owed(quiet, "devops") == []
+
+
+@pytest.mark.parametrize("junk", ["x: 2026-02-31\n", "x: !!int foo\n", "x: !!timestamp foo\n"])
+def test_a_ledger_value_yaml_cannot_build_breaks_no_reader(quiet: Product, junk: str) -> None:
+    from fr.ops.placement import ArtifactCheckout, _pin_walks
+
+    sha = _merged_a(quiet, f"gate: {ROW}=devops")
+    _ledger_text(quiet, "a", junk)
+    folded = _fold(quiet.root, _forge(quiet, sha))
+    assert _st(folded) == "not-implemented"
+    assert any("not valid YAML" in n for n in folded.notices), folded.notices
+    assert not any(_pin_walks(ArtifactCheckout(quiet.wt, "features/feat__a"), "HEAD").values())
+
+
+def test_a_merged_features_own_fragment_passes_no_gate(quiet: Product) -> None:
+    """Its root is frozen at the merge: every other view ignores what is written there since,
+    so the gate may not pass on it."""
+    _merged_a(quiet, f"gate: {ROW}=devops")
+    quiet.write_fragment("a", _rows(), [_set(ROW, 0, "walked", walk=WALK)])
+    quiet.fr_commit("a", "chore(fr): a walk in the frozen root")
+    assert _owed(quiet, "devops") == [f"row {ROW} (devops)"]
+
+
+def test_a_passing_walk_that_leaves_the_row_owed_discharges_nothing(quiet: Product) -> None:
+    from fr.ops.holds import gate_items
+
+    _merged_a(quiet, f"gate: {ROW}=devops")
+    _ledger_write(quiet, "a", [_set(ROW, 0, "walk-owed", walk=WALK)])
+    state = parse_run_state(_cursor(quiet, "a"))
+    git(quiet.root, "checkout", "-q", "feat/a")
+    items = gate_items(quiet.root, state, "devops", exclude_walks={})
+    assert [i.discharged for i in items if i.what.startswith("row ")] == [False]
+
+
+def test_a_reused_branchs_label_is_read_from_the_pr_that_merged_the_feature(
+    quiet: Product,
+) -> None:
+    sha = _merged_a(quiet, f"gate: {ROW}=devops")
+    _walk(quiet)
+    head = git(quiet.root, "rev-parse", "feat/a").strip()
+    other = MergedPr(6, head, "0" * 40, labels=("gate:devops-passed",))
+    mine = MergedPr(7, head, sha, labels=("gate:devops",))
+    for prs in ([other, mine], [mine, other]):
+        assert _st(_fold(quiet.root, FakeForge({"feat/a": prs}))) == "not-implemented"
+
+
+def test_a_walk_that_waits_for_the_label_says_so(quiet: Product) -> None:
+    from fr.ops.holds import gate_items
+
+    _merged_a(quiet, f"gate: {ROW}=devops")
+    _walk(quiet)
+    state = parse_run_state(_cursor(quiet, "a"))
+    git(quiet.root, "checkout", "-q", "feat/a")
+    (item,) = [i for i in gate_items(quiet.root, state, "devops") if i.what.startswith("row ")]
+    assert item.discharged
+    assert "once gate:devops-passed is on the PR" in item.why
+
+
+def test_a_run_whose_spec_is_gone_never_reads_as_owing_no_step(quiet: Product) -> None:
+    from fr.acceptance.model import AcceptanceError
+    from fr.ops.holds import gated_steps
+
+    _merged_a(quiet, "gate: devops")
+    state = parse_run_state(_cursor(quiet, "a", spec="gone"))
+    git(quiet.root, "checkout", "-q", "feat/a")
+    with pytest.raises(AcceptanceError, match="gone-design.md"):
+        gated_steps(quiet.root, state, "devops")

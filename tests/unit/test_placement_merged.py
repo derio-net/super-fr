@@ -123,6 +123,11 @@ class Product:
         data = {"schema_version": 1, "feature": name, "repo": REPO, "rows": list(rows),
                 "amendments": list(amendments)}  # fmt: skip
         frag.write_text(yaml.safe_dump(data, sort_keys=False))
+        for slug in (name, "2026-01-01-alpha") if rows else ():  # the specs its rows cite
+            spec = self.feature_root(name) / KIND_DIRS["spec"] / f"{slug}-design.md"
+            spec.parent.mkdir(parents=True, exist_ok=True)
+            if not spec.exists():
+                spec.write_text(f"# {slug}\n")
         return frag
 
     def feature(

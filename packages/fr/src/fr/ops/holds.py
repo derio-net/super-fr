@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.acceptance.model import Row, Walk
+from fr.acceptance.model import AcceptanceError, Row, Walk
 from fr.acceptance.walks import head_free_walks, owed_harnesses, row_walked
 from fr.artifacts.paths import emitted_path
 from fr.gates import GateInstance
@@ -215,7 +215,10 @@ def gate_items(
     for row, _ in gated_rows(repo_root, exit_, gate):
         skip = None if exclude_walks is None else set(exclude_walks.get(row.id, ()))
         why = _row_reason(row, skip)
-        out.append(GateItem(f"row {row.id} ({gate})", why == "walked", why))
+        done = why == "walked"
+        if done and row.id in exit_.awaiting:
+            why = f"walked; it counts everywhere once gate:{gate}-passed is on the PR"
+        out.append(GateItem(f"row {row.id} ({gate})", done, why))
     return out
 
 
@@ -287,15 +290,21 @@ def _gated_steps(
     envs: tuple[str, ...] = (),
 ) -> list[tuple[Step, str | None]]:
     """Raises `fr.ops.testplan.TestPlanInstanceError` when a step breaks the instance
-    rule (spec 2026-11-29-tester-gate-walker R2)."""
+    rule (spec 2026-11-29-tester-gate-walker R2), and `AcceptanceError` when the run names a
+    spec this checkout does not hold: its steps are unknown, never none."""
     from fr.ops.testplan import check_step_instances
     from fr.requirements import run_spec
     from fr.spec import test_plan_steps
 
     spec_rel = run_spec(state)
-    spec = _spec_file(repo_root, spec_rel) if spec_rel else None
-    if spec is None:
+    if spec_rel is None:
         return []
+    spec = _spec_file(repo_root, spec_rel)
+    if spec is None:
+        raise AcceptanceError(
+            f"run {state.run}'s spec {spec_rel} is not here, live or archived, so which Test "
+            "Plan steps its gate holds cannot be told"
+        )
     outcomes = _step_outcomes(repo_root, spec, exclude)
     steps = test_plan_steps(spec.read_text(), source=spec_rel)
     check_step_instances(steps, envs)
