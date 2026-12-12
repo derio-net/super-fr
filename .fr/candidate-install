@@ -9,6 +9,9 @@
 # `git+<url>@<ref>` for a remote ref (what a pre-release prints). The LAST line
 # of stdout names the tool: `fr`, found at <prefix>/bin/fr.
 #
+# Lives on the fr-config branch (placement quiet, super-fr#1934); changed only by
+# a pull request the configuration app opens.
+#
 # The --with set mirrors scripts/install.sh: every workspace package that
 # registers an `fr.runners` entry point (tests/integration/test_scenarios.py
 # pins the git list below against that derivation).
