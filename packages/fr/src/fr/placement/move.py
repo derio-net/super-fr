@@ -443,11 +443,19 @@ def _epic_path(rel: str) -> bool:
     return any(_under(rel, kind) is not None for kind in paths.EPIC_KINDS)
 
 
-def _owner(rel: str, plan_spec: Mapping[str, str], run_branch: Mapping[str, str]) -> str:
+def _owner(
+    rel: str,
+    plan_spec: Mapping[str, str],
+    run_branch: Mapping[str, str],
+    plan_branch: Mapping[str, str] | None = None,
+) -> str:
     """The branch that owns *rel*'s feature root: `EPIC_ROOT` for an epic and its
-    journal; a run's own branch for its cursor, records and usage; `moved/<spec slug>`
-    for a spec, its plans, journals and fragment; `moved/debug-<slug>` for a debug
-    journal; `moved/repo` for anything else."""
+    journal; a run's own branch for its cursor, records and usage, and for the live plan
+    and plan journal that run names (*plan_branch*: plan slug -> branch), so every reader
+    that finds a run's plan beside its cursor finds it (the cut-over gate did not,
+    2026-12-11); `moved/<spec slug>` for a spec, its other plans, journals and fragment;
+    `moved/debug-<slug>` for a debug journal; `moved/repo` for anything else."""
+    plan_branch = plan_branch or {}
 
     def moved(key: str) -> str:
         return f"{MOVED}/{key}"
@@ -462,6 +470,9 @@ def _owner(rel: str, plan_spec: Mapping[str, str], run_branch: Mapping[str, str]
         rest = _under(rel, kind)
         if rest is not None and "/" not in rest:
             return moved(_stem(rest))
+    rest = _under(rel, "journal-plans")
+    if rest is not None and "/" not in rest and _stem(rest) in plan_branch:
+        return plan_branch[_stem(rest)]
     for kind in ("journal-archived-plans", "journal-plans"):
         rest = _under(rel, kind)
         if rest is not None and "/" not in rest:
@@ -475,6 +486,9 @@ def _owner(rel: str, plan_spec: Mapping[str, str], run_branch: Mapping[str, str]
         if rest is not None:
             rid = rest.split("/", 1)[0].partition(".")[0]
             return run_branch.get(rid) or moved(f"run-{rid}")
+    rest = _under(rel, "plan")
+    if rest is not None and "/" in rest and rest.split("/", 1)[0] in plan_branch:
+        return plan_branch[rest.split("/", 1)[0]]
     for kind in ("plan-archived", "plan-legacy-archived", "plan"):
         rest = _under(rel, kind)
         if rest is not None and "/" in rest:
@@ -494,6 +508,28 @@ def _yaml_key(data: bytes, key: str) -> str | None:
         return None
     value = doc.get(key) if isinstance(doc, dict) else None
     return value if isinstance(value, str) and value else None
+
+
+def _named_plans(data: bytes) -> set[str]:
+    """The slugs of the live plans a run cursor's steps emitted (`emitted.plan`, below
+    either root's name, a trailing slash allowed); an archived plan is never named here."""
+    try:
+        doc = yaml.safe_load(data.decode())
+    except yaml.YAMLError, UnicodeDecodeError:
+        return set()
+    steps = doc.get("steps") if isinstance(doc, dict) else None
+    out: set[str] = set()
+    for record in steps.values() if isinstance(steps, dict) else ():
+        emitted = record.get("emitted") if isinstance(record, dict) else None
+        plan = emitted.get("plan") if isinstance(emitted, dict) else None
+        if not isinstance(plan, str) or not plan:
+            continue
+        rel = plan.rstrip("/")
+        rel = paths.from_old_root(rel) or rel
+        rest = _under(rel, "plan")
+        if rest is not None and rest and "/" not in rest:
+            out.add(rest)
+    return out
 
 
 @dataclass
@@ -638,6 +674,7 @@ def _repo_groups(root: Path, ref: str, emit: Callable[[str], None] | None = None
     files, old_of = _renamed(_files(root, ref, keep=lambda p: not foreign(p)))
     plan_spec: dict[str, str] = {}
     run_branch: dict[str, str] = {}
+    named: dict[str, set[str]] = {}
     default = ref.rsplit("/", 1)[-1]
     for rel, (_, data) in files.items():
         for kind in ("plan-archived", "plan-legacy-archived", "plan"):
@@ -652,9 +689,14 @@ def _repo_groups(root: Path, ref: str, emit: Callable[[str], None] | None = None
                 branch = _yaml_key(data, "branch")
                 if branch and branch not in (default, "fr"):
                     run_branch[_stem(rest)] = branch
+                    for plan in _named_plans(data):
+                        named.setdefault(plan, set()).add(branch)
+    # a live plan joins the feature root of the one branch whose runs name it; a plan two
+    # branches name keeps its spec's root, since fr cannot tell which owns it
+    plan_branch = {plan: next(iter(bs)) for plan, bs in named.items() if len(bs) == 1}
     owned: dict[str, list[str]] = {}
     for rel in sorted(files):
-        owned.setdefault(_owner(rel, plan_spec, run_branch), []).append(rel)
+        owned.setdefault(_owner(rel, plan_spec, run_branch, plan_branch), []).append(rel)
     owned.pop(EPIC_ROOT, None)  # the epic root is no feature's: `_repo_epics`
     groups: list[Group] = []
     seen: dict[str, str] = {}

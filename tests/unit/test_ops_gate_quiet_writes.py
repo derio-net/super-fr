@@ -509,6 +509,10 @@ def test_a_plan_the_product_workspace_also_holds_refuses_under_quiet(
 ) -> None:
     gate, host, tree, *_ = _gate(ops_root, up=True)
     _quiet(gate, ops_root, move_plan=False)  # the product still carries docs/…/plans/p
+    # ... and its copy differs from the feature root's: two plans, so the stage refuses (a
+    # byte-equal copy is the same plan: tests/unit/test_ops_gate_plan_dir_quiet.py)
+    ops_yaml = ops_root / PLAN / "ops.yaml"
+    ops_yaml.write_text(ops_yaml.read_text() + "\n# changed on the product branch\n")
     with pytest.raises(StageFailed) as caught:
         gate.trust(tree)
     assert caught.value.code == 2 and PLAN in caught.value.why

@@ -9,11 +9,15 @@
 # ENVIRONMENT secret of this repo, in the environment `fr-config-app`, whose deployment
 # branch policy allows exactly the default branch with no admin bypass: only a workflow of
 # the default branch that names the environment (fr-config-change.yml) can read it. The key
-# reaches only openssl (by path, to check it is a private key) and `gh secret set --env`
-# (on stdin); it is never printed, logged or put in argv. Never run this with `set -x`.
+# reaches only openssl (by path, to check it and to sign one short-lived JWT) and
+# `gh secret set --env` (on stdin); the JWT reaches only an Authorization header that curl
+# reads from a file descriptor, for one read of the app's installation on this repo. Neither
+# is ever printed, logged or put in argv. Never run this with `set -x`.
 # Steps, each a no-op ("ok: ...") when it is right:
 #   1 app       the app's installation: exact permissions (contents write, pull requests
-#               write, metadata read), on all repositories or on this one
+#               write, metadata read), on all repositories or on this one. With --key the
+#               app itself is asked, which also proves the key is the app's; GitHub does not
+#               show a selected installation's repositories to gh's own token
 #   2 env       the environment fr-config-app: a branch policy of exactly the default
 #               branch, no admin bypass (reviewers or a wait already there are kept)
 #   3 key       the environment secret FR_CONFIG_APP_KEY, stored from --key PATH
@@ -48,6 +52,7 @@ WORKFLOW_REL=".github/workflows/fr-config-change.yml"
 WORKFLOW_BRANCH="fr-config-app-workflow"
 CONFIG_BRANCH="fr-config"
 RS_NAME="protect fr-config"
+API="https://api.github.com"
 WANT_PERMS='{"contents":"write","metadata":"read","pull_requests":"write"}'
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -153,6 +158,51 @@ APP_ID="" INST_ID="" HAVE_APP=0 DEFAULT_BRANCH="" REFUSED=0 ENV_SECRET=0
 
 # ---- 1 app ---------------------------------------------------------------------
 
+b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+
+make_jwt() { # called under `||`, where set -e is off: every failure returns explicitly
+  local now h p s
+  now="$(date +%s)"
+  h="$(printf '{"alg":"RS256","typ":"JWT"}' | b64url)" || return 1
+  p="$(printf '{"iat":%s,"exp":%s,"iss":%s}' $((now - 60)) $((now + 300)) "$APP_ID" | b64url)" || return 1
+  s="$(printf '%s.%s' "$h" "$p" | openssl dgst -sha256 -sign "$KEYPATH" 2>/dev/null | b64url)" || return 1
+  [ -n "$h" ] && [ -n "$p" ] && [ -n "$s" ] || return 1
+  printf '%s.%s.%s' "$h" "$p" "$s"
+}
+
+# prove_app: the key is $APP_SLUG's, and the app reaches $repo. Asked as the app: gh's own
+# OAuth token may not list an installation's repositories, whatever its scopes.
+prove_app() {
+  local jwt http page="https://github.com/organizations/$owner/settings/installations/$INST_ID"
+  if [ ! -f "$KEYPATH" ]; then
+    echo "refusing: --key names no file; nothing stored" >&2
+    exit 1
+  fi
+  if ! head -n 1 "$KEYPATH" | grep -Eq '^-----BEGIN (RSA )?PRIVATE KEY-----' \
+    || ! openssl pkey -in "$KEYPATH" -noout >/dev/null 2>&1 || ! jwt="$(make_jwt)"; then
+    echo "refusing: --key is not a PEM private key; nothing stored" >&2
+    exit 1
+  fi
+  http="$(curl -sS -o "$TMPD/body" -w '%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "$jwt") \
+    -H 'Accept: application/vnd.github+json' "$API/repos/$repo/installation")" || http="000"
+  case "$http" in
+    200) ;;
+    404)
+      echo "refusing: $APP_SLUG is installed on selected repositories, and $repo is not one of them." >&2
+      echo "An org owner adds it at $page." >&2
+      exit 1 ;;
+    *)
+      echo "refusing: reading the app's installation on $repo answered HTTP $http" \
+        "($(jq -r '.message // empty' "$TMPD/body" 2>/dev/null | head -n 1 | head -c 200)); nothing stored" >&2
+      echo "A 401 means GitHub did not accept the key: a key of another app, a revoked key, or a clock off by minutes." >&2
+      exit 1 ;;
+  esac
+  if ! jq -e --argjson i "$INST_ID" --argjson a "$APP_ID" '.id == $i and .app_id == $a' "$TMPD/body" >/dev/null; then
+    echo "refusing: GitHub answered with another installation than $APP_SLUG's ($INST_ID); nothing stored" >&2
+    exit 1
+  fi
+}
+
 step_app() {
   echo "== 1 app =="
   local installs inst sel perms err="$TMPD/err"
@@ -178,20 +228,15 @@ step_app() {
     echo "Give the app those and no more: it bypasses no rule and needs nothing else." >&2
     exit 1
   fi
-  if [ "$sel" = "selected" ]; then
-    local repos
-    if ! repos="$(gh api --paginate "user/installations/$INST_ID/repositories?per_page=100" </dev/null 2>"$err")"; then
-      echo "error: cannot read the repositories of installation $INST_ID: $(head -c 300 "$err")" >&2
-      echo "An org owner sees them at https://github.com/organizations/$owner/settings/installations/$INST_ID." >&2
-      exit 1
-    fi
-    if ! jq -es --arg r "$repo" 'any(.[].repositories[]?; .full_name == $r)' <<<"$repos" >/dev/null; then
-      echo "refusing: $APP_SLUG is installed on selected repositories, and $repo is not one of them." >&2
-      echo "An org owner adds it at https://github.com/organizations/$owner/settings/installations/$INST_ID." >&2
-      exit 1
-    fi
-  fi
   HAVE_APP=1
+  if [ -n "$KEYPATH" ]; then
+    prove_app
+  elif [ "$sel" = "selected" ]; then
+    ok "$APP_SLUG is installed on selected repositories with contents write, pull requests write, metadata read"
+    note "No --key at hand, so whether $repo is one of them is not checked here. Confirm it at"
+    note "https://github.com/organizations/$owner/settings/installations/$INST_ID"
+    return 0
+  fi
   ok "$APP_SLUG is installed on $repo with contents write, pull requests write, metadata read"
 }
 
@@ -207,7 +252,7 @@ review_in() { # review_in <json>: 0 when it names a required review, also when j
 }
 requires_review() {
   local rules prot err="$TMPD/err"
-  if ! rules="$(gh api "repos/$repo/rules/branches/$DEFAULT_BRANCH" 2>"$err" </dev/null)"; then
+  if ! rules="$(gh api --paginate "repos/$repo/rules/branches/$DEFAULT_BRANCH?per_page=100" 2>"$err" </dev/null)"; then
     if grep -q 'HTTP 404' "$err"; then
       rules='[]'
     else
@@ -215,19 +260,27 @@ requires_review() {
       return 0
     fi
   fi
-  if review_in "$rules" 'any(.[]?; .type == "pull_request" and ((.parameters.required_approving_review_count // 0) >= 1))'; then
+  # every page in one array; anything jq cannot read that way counts as a review
+  rules="$(jq -cse 'if all(.[]; type == "array") then add // [] else error("not a list") end' <<<"$rules" 2>/dev/null)" || return 0
+  if review_in "$rules" 'any(.[]; .type == "pull_request" and (
+      ((.parameters.required_approving_review_count // 0) >= 1)
+      or .parameters.require_code_owner_review == true
+      or .parameters.require_last_push_approval == true
+      or ((.parameters.required_reviewers // []) | length > 0)))'; then
     return 0
   fi
   if ! prot="$(gh api "repos/$repo/branches/$DEFAULT_BRANCH/protection" 2>"$err" </dev/null)"; then
     if grep -q 'HTTP 404' "$err"; then
       # GitHub also answers 404 to a caller that may not read the protection: a 404 is
-      # "none" only when the branch itself says it is not protected (fail closed)
+      # "none" only when the branch itself says it has no classic protection (fail closed).
+      # `protected` is also true under a ruleset; `protection.enabled` is the classic
+      # protection alone, and answers only when the rules read above named what protects it.
       local branch flag
       if ! branch="$(gh api "repos/$repo/branches/$DEFAULT_BRANCH" 2>"$err" </dev/null)"; then
         echo "warning: could not read $DEFAULT_BRANCH ($(head -c 200 "$err")); treating it as requiring a review" >&2
         return 0
       fi
-      flag="$(jq -r 'if .protected == false then "false" else "unknown" end' <<<"$branch" 2>/dev/null || echo unknown)"
+      flag="$(jq -r --argjson rules "$rules" 'if .protected == false or (.protection.enabled == false and ($rules | length > 0)) then "false" else "unknown" end' <<<"$branch" 2>/dev/null || echo unknown)"
       if [ "$flag" = "false" ]; then
         return 1
       fi
@@ -237,7 +290,9 @@ requires_review() {
     echo "warning: could not read the branch protection of $DEFAULT_BRANCH ($(head -c 200 "$err")); treating it as requiring a review" >&2
     return 0
   fi
-  review_in "$prot" '(.required_pull_request_reviews.required_approving_review_count // 0) >= 1'
+  review_in "$prot" '(.required_pull_request_reviews // {})
+    | (.required_approving_review_count // 0) >= 1 or .require_code_owner_reviews == true
+      or .require_last_push_approval == true'
 }
 
 create_workflow_branch() { # create_workflow_branch FILE_SHA: the branch, with the file on it
@@ -376,19 +431,10 @@ step_key() {
     secret_present --env "$ENV_NAME"
   fi
   ENV_SECRET="$PRESENT"
-  if [ -n "$KEYPATH" ]; then
-    if [ ! -f "$KEYPATH" ]; then
-      echo "refusing: --key names no file; nothing stored" >&2
-      exit 1
-    fi
-    if ! head -n 1 "$KEYPATH" | grep -Eq '^-----BEGIN (RSA )?PRIVATE KEY-----' \
-      || ! openssl pkey -in "$KEYPATH" -noout >/dev/null 2>&1; then
-      echo "refusing: --key is not a PEM private key; nothing stored" >&2
-      exit 1
-    fi
+  if [ -n "$KEYPATH" ]; then # step 1 proved it is the app's
     act "gh secret set $SECRET_NAME --env $ENV_NAME --repo $repo (the key read from the file on stdin)" store_key
     ENV_SECRET=1
-    note "the first workflow run proves the key is $APP_SLUG's; delete the .pem file once it has."
+    note "delete the .pem file once the first workflow run has opened its pull request."
   elif [ "$ENV_SECRET" -eq 1 ]; then
     ok "environment secret $SECRET_NAME exists in $ENV_NAME"
   else
