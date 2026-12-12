@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ArtifactSpace
+from fr.artifacts.paths import ARTIFACT_ROOT, ArtifactSpace
 from fr.refs import RefResolution
 
 
@@ -16,17 +16,17 @@ def quiet_plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, P
     ws.mkdir()
     art = tmp_path / "fr"
     froot = art / "features" / "feat__x"
-    plan = froot / "docs" / "fr" / "plans" / "p"
+    plan = froot / ARTIFACT_ROOT / "plans" / "p"
     plan.mkdir(parents=True)
     space = ArtifactSpace(placement="quiet", root=art, feature="feat__x")
     monkeypatch.setattr("fr.ops.trust.space_for", lambda root, **_: space)
-    journals = froot / "docs" / "fr" / "journals" / "plans"
+    journals = froot / ARTIFACT_ROOT / "journals" / "plans"
     monkeypatch.setattr(
         "fr.ops.trust.journal_path", lambda root, scope, slug: journals / f"{slug}.md"
     )
     monkeypatch.setattr(
         "fr.ops.trust.archived_journal_path",
-        lambda root, scope, slug: froot / "docs" / "fr" / "implemented" / "journals" / f"{slug}.md",
+        lambda root, scope, slug: froot / ARTIFACT_ROOT / "implemented" / "journals" / f"{slug}.md",
     )
     monkeypatch.setenv("FR_OPS_TRUST_DIR", str(tmp_path / "store"))
     return ws, froot, plan
@@ -47,7 +47,7 @@ def test_a_plan_in_the_feature_root_is_trusted_from_the_workspace(
     _resolves_to(monkeypatch, plan)
     entry = grant_trust(ws, "p", {"op:a": "x"})
     assert entry.id == "op-trust-1"
-    assert "op-trust-1" in (froot / "docs/fr/journals/plans/p.md").read_text()
+    assert "op-trust-1" in (froot / ARTIFACT_ROOT / "journals/plans/p.md").read_text()
     assert load_trust(ws, "p") is not None
 
 
@@ -88,7 +88,7 @@ def test_the_untrusted_refusal_names_a_plan_outside_the_checkout_by_its_path(
     from fr.commands.ops_cmd import _require_trust
 
     monkeypatch.setenv("FR_OPS_TRUST_DIR", str(tmp_path / "store"))
-    plan = tmp_path / "fr" / "features" / "feat__x" / "docs" / "fr" / "plans" / "p"
+    plan = tmp_path / "fr" / "features" / "feat__x" / ARTIFACT_ROOT / "plans" / "p"
     sel = SimpleNamespace(root=tmp_path / "ws", plan_dir=plan, fingerprint={"op:a": "x"}, tree={})
     with pytest.raises(typer.Exit):
         _require_trust("status", sel, runbook=False)  # type: ignore[arg-type]

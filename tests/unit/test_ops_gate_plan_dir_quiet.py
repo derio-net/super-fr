@@ -12,11 +12,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ops import placement as ops_placement
 from fr.ops.gate import GateTarget, StageFailed
 from fr.run.model import RunState, StepRecord
 
-PLAN = "docs/fr/plans/2026-01-01-p"
+PLAN = f"{ARTIFACT_ROOT}/plans/2026-01-01-p"
 
 
 def _target(feature_root: Path) -> GateTarget:
