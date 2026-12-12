@@ -1,0 +1,10 @@
+fr_schema: 1
+branch: fix/gate-after-move-to-quiet
+base: 4882e4bdf5769030e859b5d47d362ce8c7f4663a
+formerly:
+  features:
+  - fix__gate-after-move-to-quiet
+  runs:
+    gate-after-move-to-quiet: 2026-12-11-fix-gate-after-move-to-quiet
+  debug:
+    gate-after-move-to-quiet: 2026-12-11-gate-after-move-to-quiet
