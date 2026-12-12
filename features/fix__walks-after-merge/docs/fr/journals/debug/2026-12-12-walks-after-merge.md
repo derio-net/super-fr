@@ -25,3 +25,8 @@ fr.triage.ledger snapshots the run's feature root into a tree laid out as placem
 ### reader-narrower-than-writer · root-cause · Symptom 4: the reader accepts fewer ledger fragments than the writer makes
 
 fr.placement.ledger matches --feature against a feature's fragments or its specs; fr.acceptance.ledger_fold.read_ledgers matched fragments alone, so the fragment fr wrote for the row's spec was dropped.
+
+<!-- fr:journal kind=finding scope=debug id=four-symptoms-fixed created=2026-12-12T21:32:14+00:00 state=fixed -->
+### four-symptoms-fixed · finding [fixed] · The four symptoms of #2005 are fixed, each pinned by tests that failed first
+
+tests/unit/test_walks_after_merge.py (24 tests). Live read-only check on this repo: all acceptance rows fold identically before and after (status, revision, issues), none contested; and the driver's reading of the merged run feat/quiet-cutover no longer lists its two Test Plan steps as open, whose outcomes are in the ledger.
