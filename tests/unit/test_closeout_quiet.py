@@ -1144,3 +1144,50 @@ def test_a_frozen_cursor_naming_the_plan_below_the_old_root_is_read(quiet: Produ
 
     assert not any("which is not a plan" in h.reason for h in out.holds), out.holds
     assert any("step 2" in h.reason for h in out.holds), out.holds
+
+
+# --- cut-over 2026-12-12: a step that names a row, recorded after the merge under quiet --
+
+
+@pytest.mark.parametrize("rows_in", ["a", "rows"], ids=["beside the spec", "another root"])
+def test_an_outcome_whose_step_names_a_row_walks_the_row(
+    quiet: Product, pushes: list[str], rows_in: str
+) -> None:
+    """The spec's path was taken relative to the product checkout, which under quiet does not
+    hold it, so it stayed absolute, no row cited it and `--ran` refused every step that names
+    a row (the cut-over gate's stage 5). The row may also sit in another feature root: the
+    move to quiet files a spec's rows apart from its run."""
+    froot = merged(quiet, outcomes=(2,), finding=False, merge=False)
+    spec = froot / KIND_DIRS["spec"] / _spec_name("a")
+    spec.write_text(
+        spec.read_text().replace("1. Run the widget", "1. (rows: spins) Run the widget")
+        + "\n## Verification\n\nstrategy: none\n- spins: live — only the live widget spins\n"
+    )
+    quiet.fr_commit("a", "chore(fr): a step that names a row")
+    if rows_in != "a":
+        quiet.feature(rows_in)
+    fragment = quiet.feature_root(rows_in) / KIND_DIRS["acceptance-fragment"] / f"{_slug('a')}.yaml"
+    fragment.parent.mkdir(parents=True, exist_ok=True)
+    fragment.write_text(
+        f"schema_version: 2\nfeature: {_slug('a')}\nrepo: {REPO}\nrows:\n- id: spins\n"
+        f"  capability: widget\n  acceptance: It spins.\n  origin: ['spec:{_slug('a')}#R1']\n"
+        "  levels: {}\n  status: walk-owed\n  notes: owed live\n  verify: live\n"
+    )
+    quiet.fr_commit(rows_in, "chore(fr): the row")
+    for name in dict.fromkeys(("a", rows_in)):
+        quiet.merge(name)
+    git(quiet.root, "fetch", "-q", "origin")
+    git(quiet.root, "checkout", "-q", "feat/a")
+    pushes.clear()
+
+    result = _cli(quiet.root, "outcome", "--run", "ra", "--step", "1", "--ran",
+                  "--evidence", "it spun")  # fmt: skip
+
+    assert result.exit_code == 0, result.output
+    assert "spins: walked" in result.output
+    git(quiet.root, "fetch", "-q", "origin")
+    assert "test-plan-step-1" in git(quiet.root, "show", f"origin/fr:{_ledger_journal('a')}")
+    ledger = git(quiet.root, "ls-tree", "-r", "--name-only", "origin/fr", "ledger/").split()
+    walks = [p for p in ledger if p.endswith(f"{_slug('a')}.yaml")]
+    assert len(walks) == 1, ledger
+    assert "it spun" in git(quiet.root, "show", f"origin/fr:{walks[0]}")
