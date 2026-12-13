@@ -14,7 +14,7 @@ covers:
   - packages/fr/src/fr/triage/intake.py
   - scripts/ci_lane.py
   - .github/workflows/ci.yml
-reviewed: 2026-12-13 setup-config-app.sh gains a read-only --check for an op to use (quiet-gate-ops); 2026-12-12 setup-config-app.sh checks the app's installation as the app, with a token the key signs, because GitHub refuses gh's own token there, and a branch that only rulesets protect no longer counts as requiring a review; 2026-12-10 still true; ci_lane.py's code tree also leaves out the old artifact root, as fr's does (suite-freshness fix), no lane rule changes; 2026-12-10 quiet-cutover lens fixes, the ruleset step shows fr-config and trusts only a reviewed tip (--trust-fr-config), and the move refuses foreign fr-config files without --keep-config-from-branch (l-security-r2); 2026-12-10 quiet-cutover phase 6, a new section describes the configuration app, its workflow and its setup command (R21-R23); 2026-12-09 still true; CI's test-running pytest steps pass --fr-ended (fix/release-9-2-ended-suite), which the page does not name; 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-01 bookkeeping-lane-cost lens fixes, the audit's fast path and its stated limits (stat, a path naming neither tree, a leftover thread), the lane's measured cost and the timeout rule, and the reused lane refuses a re-run, a cancelled re-run and a failed git read; 2026-11-30 bookkeeping-lane-cost, artifact-tests runs the reads_records tests with a runtime audit, a 10-minute job, a per-test timeout and a budget test, and a new reused lane (R18-R23); 2026-12-01 still true; artifact-tests gets timeout-minutes 30 (queue-followups-2, #1868), which the page does not name; 2026-11-30 forge-text-redaction (the brief's two rules are reworded; fr triage issue show reads an issue with outside text withheld); 2026-11-30 run-state-ci-cost lens fixes, settle refuses when no re-run started, the label is read after a fetch, fork pull requests get no write and no token, a re-run that defers again is not re-run, a failed deferral is named; 2026-11-29 run-state-ci-cost, a new CI on demand section describes the deferred draft lane, the request label, fr pr request-ci and the bookkeeping lane (R18); 2026-11-29 the proof token is minted with metadata read alone (l-security-r3); 2026-11-29 the guard job and the environment required in both modes, and the script confirms before it mints (release-app-hardening-2); 2026-11-26 landing-method, the push landing paragraph says only a merge commit lands by push and a configured merge_method wins over the forge's default (R2, R8); 2026-11-23 still true; release.yml now runs its suite on Python 3.14, which the page does not name (ci-single-python, #1589); 2026-11-23 admit reads the issue's own host (URL key or --host), and dispatch re-reads an admit-pinned member live before it starts a batch (triage-hardening lens fixes); 2026-11-22 in issue intake, ready-fr admits only with a trusted fr triage admit marker that matches the content, and an ineligible issue's title is withheld (triage-hardening); 2026-11-23 a drained hold push starts the release on main through hold-relay, so the hold branch never reaches the release environment; 2026-11-22 the release app is a dedicated super-fr-release app, never frank's derio-fr-automation; the variable is replaced when it names another app; 2026-11-21 after lens review, both-modes environment note, conditional key prompt and deferred bypass; the key is a release environment secret; one setup script replaces the two stages; the security model and the runbook are rewritten (release-app-hardening); 2026-11-21 the wave driver has its own queue (no forge merge queue, no branch update), queue.land push needs a bypass actor or land merge, and ci-ok runs on fr-queue/**; 2026-11-20 the release job has a third authenticated push, the clear of a drained merge queue hold, and release.yml also starts on a drained hold push (wave merge queue)
+reviewed: 2026-12-13 under quiet fr reads the request label from fr-config and adds it itself while that branch is protected (quiet-ci-label); 2026-12-13 setup-config-app.sh gains a read-only --check for an op to use (quiet-gate-ops); 2026-12-12 setup-config-app.sh checks the app's installation as the app, with a token the key signs, because GitHub refuses gh's own token there, and a branch that only rulesets protect no longer counts as requiring a review; 2026-12-10 still true; ci_lane.py's code tree also leaves out the old artifact root, as fr's does (suite-freshness fix), no lane rule changes; 2026-12-10 quiet-cutover lens fixes, the ruleset step shows fr-config and trusts only a reviewed tip (--trust-fr-config), and the move refuses foreign fr-config files without --keep-config-from-branch (l-security-r2); 2026-12-10 quiet-cutover phase 6, a new section describes the configuration app, its workflow and its setup command (R21-R23); 2026-12-09 still true; CI's test-running pytest steps pass --fr-ended (fix/release-9-2-ended-suite), which the page does not name; 2026-12-09 still true after quiet-cutover phase 1 (the artifact root is named through one constant in tests and scripts; no behaviour changes); 2026-12-01 bookkeeping-lane-cost lens fixes, the audit's fast path and its stated limits (stat, a path naming neither tree, a leftover thread), the lane's measured cost and the timeout rule, and the reused lane refuses a re-run, a cancelled re-run and a failed git read; 2026-11-30 bookkeeping-lane-cost, artifact-tests runs the reads_records tests with a runtime audit, a 10-minute job, a per-test timeout and a budget test, and a new reused lane (R18-R23); 2026-12-01 still true; artifact-tests gets timeout-minutes 30 (queue-followups-2, #1868), which the page does not name; 2026-11-30 forge-text-redaction (the brief's two rules are reworded; fr triage issue show reads an issue with outside text withheld); 2026-11-30 run-state-ci-cost lens fixes, settle refuses when no re-run started, the label is read after a fetch, fork pull requests get no write and no token, a re-run that defers again is not re-run, a failed deferral is named; 2026-11-29 run-state-ci-cost, a new CI on demand section describes the deferred draft lane, the request label, fr pr request-ci and the bookkeeping lane (R18); 2026-11-29 the proof token is minted with metadata read alone (l-security-r3); 2026-11-29 the guard job and the environment required in both modes, and the script confirms before it mints (release-app-hardening-2); 2026-11-26 landing-method, the push landing paragraph says only a merge commit lands by push and a configured merge_method wins over the forge's default (R2, R8); 2026-11-23 still true; release.yml now runs its suite on Python 3.14, which the page does not name (ci-single-python, #1589); 2026-11-23 admit reads the issue's own host (URL key or --host), and dispatch re-reads an admit-pinned member live before it starts a batch (triage-hardening lens fixes); 2026-11-22 in issue intake, ready-fr admits only with a trusted fr triage admit marker that matches the content, and an ineligible issue's title is withheld (triage-hardening); 2026-11-23 a drained hold push starts the release on main through hold-relay, so the hold branch never reaches the release environment; 2026-11-22 the release app is a dedicated super-fr-release app, never frank's derio-fr-automation; the variable is replaced when it names another app; 2026-11-21 after lens review, both-modes environment note, conditional key prompt and deferred bypass; the key is a release environment secret; one setup script replaces the two stages; the security model and the runbook are rewritten (release-app-hardening); 2026-11-21 the wave driver has its own queue (no forge merge queue, no branch update), queue.land push needs a bypass actor or land merge, and ci-ok runs on fr-queue/**; 2026-11-20 the release job has a third authenticated push, the clear of a drained merge queue hold, and release.yml also starts on a drained hold push (wave merge queue)
 ---
 
 # Merge protection for `main`
@@ -389,7 +389,8 @@ record fr's own progress. A full CI run on each push costs time and gives no new
 information. So CI can wait until fr asks for it.
 
 **The request label.** A repo declares the label in `.fr/ci.yaml`, for example
-`request_label: "ci:run"`. The label that fr adds comes from the default branch only. A
+`request_label: "ci:run"`. The label that fr adds comes from the default branch only
+(under quiet, see **Under quiet** below). A
 branch cannot make fr add a different label. But `ci.yml` reads the label from the checkout
 of the pull request, which holds the file of the branch. When the branch declares a label
 that the default branch does not declare, fr adds no label and starts no re-run. It tells
@@ -398,13 +399,21 @@ you to mark the pull request ready, or to add the label of the branch yourself a
 Also, fr does not accept a label that is one of its own labels, for example `approved-fr` or
 a `gate:` label. GitHub compares label names without case, and so do fr and `ci.yml`.
 
+**Under quiet.** The file `.fr/ci.yaml` is on the `fr-config` branch. `ci.yml` and fr both
+read the label there, and never from the checkout, so a feature branch cannot change it. fr
+fetches `fr-config` first. fr adds the label only while the forge protects `fr-config` with
+a ruleset that requires an approved pull request (see [Set up a repo](#set-up-a-repo)).
+Without that ruleset, any person who can push to the repository could choose the label. Then
+fr writes nothing, says why, and prints the manual steps. If fr cannot read the rules, it
+refuses.
+
 **The deferred lane.** The `classify` job of `ci.yml` (`scripts/ci_lane.py`) reads
 the pull request when the run starts. The run takes the `deferred` lane when all of
 these are true:
 
 - the head branch is in this repository (not a fork);
 - the pull request is a draft;
-- the checkout declares a request label;
+- the checkout declares a request label (under quiet, `fr-config` declares it);
 - the pull request does not have that label.
 
 In the `deferred` lane, only `classify`, `defer` and `ci-ok` start. The `defer` job
@@ -443,7 +452,7 @@ waits only when fr started a re-run. Otherwise it refuses with exit 2. Its messa
 cause, the label and `fr pr request-ci`. A repo that declares no request label keeps the
 earlier settle rule: a cancelled gate stays pending.
 
-fr reads the default branch's label after a fresh fetch. If the fetch fails, fr refuses.
+fr reads the label after a fresh fetch of the branch that declares it. If the fetch fails, fr refuses.
 fr writes only on a pull request whose head is in this repository. For a fork's pull
 request, fr writes nothing and prints the manual steps. If a re-run defers again, fr
 does not re-run it again. It refuses and names the label. If the `defer` job fails,
@@ -452,9 +461,10 @@ A fork's pull request gets no token in `classify`, so it never defers.
 
 To request CI yourself, run `fr pr request-ci` on the branch, or
 `fr pr request-ci --pr <n>`. It prints `label: added|present|manual` and
-`rerun: <id>|none`. Under `forge.labels: off`, under quiet or stealth, or on a
-forge that is not GitHub, fr writes nothing. It prints the label to add and the
-`gh run rerun` command instead. A draft that nobody requests CI for stays deferred
+`rerun: <id>|none`. Under `forge.labels: off`, under stealth, under quiet with an
+unprotected `fr-config`, or on a forge that is not GitHub, fr writes nothing. It prints the
+reason, the label to add and the `gh run rerun` command instead. If the repo declares no
+request label, fr says so. A draft that nobody requests CI for stays deferred
 until you mark it ready or run this command.
 
 **The reused lane.** When you mark a green draft ready, nothing that a job checks has

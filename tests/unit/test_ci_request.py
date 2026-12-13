@@ -242,31 +242,15 @@ def test_labels_off_writes_nothing_and_names_the_run(tmp_path: Path) -> None:
     assert f"gh run rerun {CI_RUN}" in report.manual_lines[1]
 
 
-@pytest.mark.parametrize("placement", ["quiet", "stealth"])
-def test_quiet_and_stealth_write_nothing(tmp_path: Path, placement: str) -> None:
+def test_stealth_writes_nothing(tmp_path: Path) -> None:
     """The checkout's own `.fr/ci.yaml` names the label shown (what `ci.yml` reads)."""
     repo, client, _ = _pr_world(tmp_path)
-    settings = parse_settings({"placement": placement}, source="test")
+    settings = parse_settings({"placement": "stealth"}, source="test")
 
     report = request_ci(repo, 7, client, settings=settings)
 
     _assert_manual(report, client)
-    assert f"placement {placement}" in report.manual_lines[0]
-
-
-def test_a_real_quiet_checkout_writes_nothing(tmp_path: Path) -> None:
-    from tests.unit.test_config_protection_executors import _quiet_with_config
-
-    root = _quiet_with_config(tmp_path, {".fr/ci.yaml": DECLARED})
-    (root / ".fr").mkdir(exist_ok=True)
-    (root / ".fr" / "ci.yaml").write_text(DECLARED)
-    client = FakeGhClient()
-
-    report = request_ci(root, 7, client)
-
-    assert report.label == "manual" and len(report.manual_lines) == 2
-    assert "placement quiet" in report.manual_lines[0]
-    assert _writes(client) == []
+    assert "placement stealth" in report.manual_lines[0]
 
 
 def test_a_gitlab_remote_writes_nothing_and_reads_nothing(tmp_path: Path) -> None:
@@ -292,8 +276,9 @@ def test_no_declared_label_requests_nothing(tmp_path: Path) -> None:
 
     report = request_ci(repo, 7, client)
 
-    assert report == RequestReport(label="manual")
+    assert report.label == "manual" and report.rerun is None
     assert report.manual_lines == () and not report.changed
+    assert "declares no request_label" in report.lines()[-1]
     assert client.calls == []
 
 
