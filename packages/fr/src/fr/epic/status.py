@@ -10,8 +10,7 @@ from typing import Any
 
 import yaml
 
-from fr.acceptance.logical import feature_roots_of
-from fr.artifacts import paths
+from fr.artifacts.layout import layout_for
 from fr.epic.check import load_epic
 from fr.epic.ready import IssueStates, OfflineIssues
 from fr.epic.speclink import SpecLink, specs_naming
@@ -51,9 +50,10 @@ def _plans(spec: Path) -> str | None:
 def _run_specs(root: Path) -> list[tuple[str, str]]:
     """`(run id, spec file name)` for every run cursor, live and archived, that recorded one."""
     found: list[tuple[str, str]] = []
-    for feature_root in feature_roots_of(root):
+    layout = layout_for(Path(root), read_only=True)
+    for feature in layout.features():
         for kind in ("run", "run-archived"):
-            directory = feature_root / paths.KIND_DIRS[kind]
+            directory = layout.path(kind, feature=feature.id)
             if not directory.is_dir():
                 continue
             for cursor in sorted(directory.glob("*.yaml")):

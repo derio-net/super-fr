@@ -15,8 +15,8 @@ from typing import Any
 
 import yaml
 
-from fr.acceptance.logical import feature_roots_of
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_for
 from fr.epic.model import EpicError
 
 KEY = "epic"
@@ -59,14 +59,15 @@ def _specs(root: Path) -> list[tuple[Path, bool]]:
     a live spec whose feature root is closed out is archived too (R9)."""
     found: list[tuple[Path, bool]] = []
     closed_out = _ClosedOut(root) if paths.outside_repo(root) is not None else None
-    for feature_root in feature_roots_of(root):
+    layout = layout_for(Path(root), read_only=True)
+    for feature in layout.features():
         for kind, archived in (("spec", False), ("spec-archived", True)):
-            directory = feature_root / paths.KIND_DIRS[kind]
+            directory = layout.path(kind, feature=feature.id)
             if not directory.is_dir():
                 continue
             specs = sorted(directory.glob("*.md"))
             if specs and not archived and closed_out is not None:
-                archived = closed_out(feature_root)
+                archived = closed_out(feature.root, feature.id)
             found.extend((p, archived) for p in specs)
     return found
 
@@ -83,13 +84,12 @@ class _ClosedOut:
 
         self._view = view_for(root)
 
-    def __call__(self, feature_root: Path) -> bool:
+    def __call__(self, feature_root: Path, fid: str) -> bool:
         from fr.placement.merged import MERGED_FILE, parse_cache, read_cache
         from fr.settings import SettingsError
 
-        if feature_root.parent.name != paths.FEATURES_DIR:
+        if not fid:
             return False
-        fid = feature_root.name
         try:
             text = self._view.feature_file(MERGED_FILE, branch=fid)
         except SettingsError as e:
