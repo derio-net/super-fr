@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-12-13-fix-quiet-ci-label
+workflow: fr-debugging@1
+branch: fix/quiet-ci-label
+started: '2026-12-13T07:11:20+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.2.5
