@@ -472,6 +472,8 @@ def moved(quiet: tuple, tmp_path: Path) -> tuple:  # type: ignore[type-arg]
     git(seed, "push", "-q", "origin", "main")
     ops = tmp_path / "ops-ws"
     git(tmp_path, "clone", "-q", str(origin), str(ops))
+    git(ops, "config", "user.name", "t")  # the merge commit is the operator's: a runner has none
+    git(ops, "config", "user.email", "t@example.com")
     git(ops, "checkout", "-q", "-b", "chore/ops-p")
     tree = OpsWorkspace(ops)
     tree.trusted_at = []

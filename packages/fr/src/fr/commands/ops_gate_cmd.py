@@ -133,8 +133,10 @@ class OpsWorkspace:
             d
             for d in sorted({d for p in added for d in p.parents})
             if os.path.lexists(self.path / d)
-            and not (self.path / d).is_dir()
-            and git_ok(["check-ignore", "--quiet", str(d)], self.path)
+            and ((self.path / d).is_symlink() or not (self.path / d).is_dir())
+            and not git_ok(
+                ["--literal-pathspecs", "ls-files", "--error-unmatch", "--", str(d)], self.path
+            )
         ]
         if lost:
             raise GitError(f"{lost[0]} is on disk and {ref} now tracks it")
