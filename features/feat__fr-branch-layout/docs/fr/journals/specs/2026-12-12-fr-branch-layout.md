@@ -311,3 +311,6 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-12-fr-branch-layout-p1 created=2026-12-13T07:47:23+00:00 -->
+### tier-2026-12-12-fr-branch-layout-p1 · decision · the fold, the debt engine and every gate reader change how they find their files; a wrong answer here silently clears or owes work in every repo
