@@ -42,10 +42,10 @@ tasks:
   steps:
   - id: P3.T3.S1
     text: |-
-      RED: a test builds 600 features and asserts that finding one by branch, one by id and one by an old id starts at most three git processes in all, and that a second lookup starts none (count calls through the module's one git runner). FAIL.
+      RED: a test builds 600 features and asserts that finding one by branch, one by id and one by an old id starts at most three git processes in all, and that a second lookup starts none (count calls through the module's one git runner). A second test asks for the frozen commit of all 600 and allows one `git log`. FAIL: `merged.frozen_commit` starts one `git log` for each feature, about 0.11 s each on this repo's branch (70 s for 614 features, measured 2026-12-13), and one command asks several times.
   - id: P3.T3.S2
     text: |-
-      GREEN: an index per (ref, tip): one `git ls-tree -r` and one `git cat-file --batch` over every `feature.yaml`, held in the process. It resolves `formerly` (features, spec, plans, runs, debug, paths, and `repo/formerly.yaml`); an id two features hold raises an error that names both. A journal's id gives both parts in order.
+      GREEN: an index per (ref, tip): one `git ls-tree -r` and one `git cat-file --batch` over every `feature.yaml`, held in the process. It resolves `formerly` (features, spec, plans, runs, debug, paths, and `repo/formerly.yaml`); an id two features hold raises an error that names both. A journal's id gives both parts in order. The frozen commits come from one pass, `git log --format='%H %ct' --name-only <ref> -- features ledger` (0.76 s on the same branch), kept with the index; `frozen_commit` keeps its signature and its answer, which a test compares with the old command for every feature of the fixture, merge commits included.
   - id: P3.T3.S3
     text: |-
       Close: format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src packages/fr-herdr/src`), update the pages `uv run fr docs check` names, then run `fast_tier` from the configuration's `.fr/ci.yaml`.  Commit.
