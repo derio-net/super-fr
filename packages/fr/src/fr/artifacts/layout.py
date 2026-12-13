@@ -131,6 +131,15 @@ class Layout(Protocol):
         """The file or folder of the artifact *name* of *kind*, in *feature* (default: this
         checkout's own); with no name, where the kind is kept."""
 
+    def shown(self, feature: str, name: str) -> str:
+        """How a message names the file *name* that the layout lists in *feature*'s directory
+        (`FileProblem.key` and the keys of `files` and `every`)."""
+
+    def path_in(self, root: Path, kind: str, name: str = "") -> Path:
+        """`path`, in the directory *root*, which the layout (or `features()`, `epic_root`,
+        `emitted`) gave: a feature's directory, the epic root, or a checkout that is an
+        artifact root by construction. For a caller that holds directories, not ids."""
+
     def rel(self, kind: str, name: str = "") -> str:
         """The same, as a command, a message or a cursor names it. `id_of` takes it back:
         `id_of(rel(kind, name)) == (kind, name)` for every artifact."""
@@ -270,6 +279,39 @@ def repo_rel(kind: str, name: str = "") -> str:
     home, suffix = _SHAPES.get(kind, (kind, ""))
     folder = paths._known(home, paths.KIND_DIRS)
     return f"{folder}/{name}{suffix}" if name else folder
+
+
+def _archived_folders() -> tuple[str, ...]:
+    """The live folders that have an archived twin: plans, specs, journals, runs, usage."""
+    top = f"{paths.ARTIFACT_ROOT}/"
+    return tuple(
+        sorted(
+            rel
+            for rel in paths.KIND_DIRS.values()
+            if rel.startswith(top)
+            and "/" not in (name := rel.removeprefix(top))
+            and f"{paths.KIND_DIRS['archive']}/{name}" in paths.KIND_DIRS.values()
+        )
+    )
+
+
+def archived_rel(rel: str) -> str | None:
+    """Where `fr archive` moves the artifact at *rel* (below an artifact root) to, or None
+    when it never moves it: a path in a folder with no archived twin, or one that already is
+    archived. Nothing is read."""
+    top = f"{paths.ARTIFACT_ROOT}/"
+    for folder in _archived_folders():
+        if rel.startswith(f"{folder}/"):
+            return f"{paths.KIND_DIRS['archive']}/{rel[len(top) :]}"
+    return None
+
+
+def file_rel(kind: str, file: str) -> str:
+    """The name below an artifact root of *file*, a name as `Layout.held`, `files` and the
+    view list it in *kind*'s folder, suffix and any folder inside it kept. For a message or a
+    cursor; nothing is read."""
+    home, _ = _SHAPES.get(kind, (kind, ""))
+    return f"{paths._known(home, paths.KIND_DIRS)}/{file}"
 
 
 def repo_rels(kind: str) -> tuple[str, ...]:
@@ -461,6 +503,12 @@ class TodayLayout:
         if kind in paths.EPIC_KINDS and self.space.placement != paths.REPO:
             return self.root / paths.EPIC_ROOT_DIR / rel
         return self._below(feature) / rel
+
+    def path_in(self, root: Path, kind: str, name: str = "") -> Path:
+        return layout_at(root).path(kind, name)
+
+    def shown(self, feature: str, name: str) -> str:
+        return f"{paths.FEATURES_DIR}/{feature}/{name}"
 
     def rel(self, kind: str, name: str = "") -> str:
         return repo_rel(kind, name)
