@@ -79,6 +79,12 @@ steps:
           session: 2fb937ec-f8f6-4c29-aedc-23c3e619dc51
           returned: '2026-12-13T11:26:20+00:00'
           outcome: abandoned
+        - dispatched: '2026-12-13T11:27:27+00:00'
+          agent_type: super-fr:fr-phase-executor
+          harness: claude-code
+          tier: hard
+          bound: claude-opus-5-5
+          session: 26bb5943-37ab-4d24-8ed6-1751f08f8298
   journal-check:
     state: pending
   lens-review:
