@@ -115,15 +115,20 @@ class RefHistory:
             "".join(f"{pair}\n" for pair in pairs).encode(),
         )
         # each pair as it was asked, on a line of its own, then the paths it differs in, each
-        # ended by a NUL; no path looks like a pair, for each starts with *top*
+        # ended by a NUL; no path looks like a pair, for each starts with *top*, and is *top*
+        # where one of the trees has a file there, which is no entry's change
         prefix, pos = f"{top}/", 0
+        bare = f"{top}\0".encode()
         for pair, asking in pairs.items():
             head = pair.encode()
             if listed[pos : pos + len(head)] != head:
                 raise ViewUnreachable(f"`git diff-tree` in {self.repo} lost the trees {pair}")
             pos += len(head) + 1
-            while listed.startswith(prefix.encode(), pos):
+            while listed.startswith((prefix.encode(), bare), pos):
                 end = listed.index(b"\0", pos)
+                if end == pos + len(bare) - 1:
+                    pos = end + 1
+                    continue
                 path = listed[pos:end].decode("utf-8", "surrogateescape")
                 pos = end + 1
                 entry = path.removeprefix(prefix).split("/", 1)[0]
@@ -189,6 +194,8 @@ class Ancestry:
     parents: dict[str, tuple[str, ...]]
     index: dict[str, int]
     """Each commit of *line* -> its index there."""
+    beside: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    """Commits the tip does not hold (`beyond`) -> their parents."""
 
     @classmethod
     def read(cls, repo: Path, tip: str) -> Ancestry:
@@ -208,11 +215,21 @@ class Ancestry:
                     todo += parents[at]
         return cls(line, entered, parents, {sha: i for i, sha in enumerate(line)})
 
+    @staticmethod
+    def beyond(repo: Path, tip: str, commits: Iterable[str]) -> dict[str, tuple[str, ...]]:
+        """Every commit that *commits* reach and *tip* does not -> its parents."""
+        asked = sorted(set(commits))
+        if not asked:
+            return {}
+        stdin = "".join(f"{sha}\n" for sha in [*asked, f"^{tip}"]).encode()
+        rows = _git(repo, ["rev-list", "--parents", "--stdin"], stdin).decode().splitlines()
+        return {sha: tuple(rest) for sha, *rest in (row.split() for row in rows)}
+
     def contains(self, commit: str, of: str) -> bool | None:
-        """Whether *commit* is *of* or an ancestor of it; None when the tip does not hold *of*,
-        whose history this is then not."""
+        """Whether *commit* is *of* or an ancestor of it; None when neither the tip's history
+        nor `beside` holds *of*."""
         if of not in self.entered:
-            return None
+            return self._contains_beside(commit, of)
         if commit not in self.entered:
             return False
         since, until = self.entered[commit], self.entered[of]
@@ -227,6 +244,25 @@ class Ancestry:
                 if p not in seen and self.entered[p] >= since:
                     seen.add(p)
                     todo.append(p)
+        return False
+
+    def _contains_beside(self, commit: str, of: str) -> bool | None:
+        if of not in self.beside:
+            return None
+        seen, todo = {of}, [of]
+        while todo:
+            at = todo.pop()
+            if at == commit:
+                return True
+            if at in self.entered:
+                if self.contains(commit, at):
+                    return True
+            elif at not in self.beside:
+                return None
+            else:
+                new = [p for p in self.beside[at] if p not in seen]
+                seen.update(new)
+                todo += new
         return False
 
 

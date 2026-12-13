@@ -45,7 +45,8 @@ import json
 import os
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from contextlib import suppress
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol
 
@@ -405,8 +406,8 @@ class _Line:
         return self.graph.index
 
     def holds(self, sha: str, base: str) -> bool:
-        """*base* holds the commit *sha*. Git is asked only about a base the default ref does
-        not hold, and a base is its merge base with the branch."""
+        """*base* holds the commit *sha*. Git is asked only about a base whose history could
+        not be read with the others (`Ancestry.beyond`)."""
         told = self.graph.contains(sha, base)
         return self.git.is_ancestor(sha, base) if told is None else told
 
@@ -575,7 +576,11 @@ def merged_features(
         for rev in (base_of(root), *owned_heads(root), *_live_heads(refs, branch, remote_of(ref)))
         if rev is not None and rev not in graph.entered
     ]
-    line = _Line(git, ref, graph, refs, _commits(git, revs))
+    known = _commits(git, revs)
+    bases = {b for root in roots if (b := base_of(root)) is not None and known.get(b) == b}
+    with suppress(ViewUnreachable):  # then git is asked about each
+        graph = replace(graph, beside=Ancestry.beyond(Path(product_root), tip, bases))
+    line = _Line(git, ref, graph, refs, known)
     default_branch = ref.removeprefix("refs/remotes/").split("/", 1)[-1]
 
     judge = _Judge(line, forge, [])

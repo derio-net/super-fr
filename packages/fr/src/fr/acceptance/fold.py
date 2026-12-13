@@ -768,7 +768,7 @@ def _outside_fold(
         working = {f"{FEATURES_DIR}/{space.feature}/{path}": text for path, text in own().items()}
     if not merged and not working:
         return replace(_empty(), notices=notices)
-    admit.prefetch(merged)
+    admit.prefetch(merged, working)
     result = _fold_from(merged, intro, working, admit=admit)
     awaiting = _awaiting(admit, lambda: _fold_from(merged, intro, working, admit=admit))
     return replace(result, notices=(*notices, *result.notices), awaiting=awaiting)

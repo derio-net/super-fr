@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import random
 import subprocess
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -95,12 +96,15 @@ def test_ancestry_is_gits(tmp_path: Path, seed: int) -> None:
     assert set(read.entered) == held
     line = git(repo, "rev-list", "--first-parent", "--reverse", tip).split()
     assert read.line == line and read.index == {s: i for i, s in enumerate(line)}
+    beside = replace(read, beside=Ancestry.beyond(repo, tip, set(shas) - held))
+    assert set(beside.beside) >= set(shas) - held
     for a in shas:
         if a in held:
             first = next(i for i, c in enumerate(line) if _ancestor(repo, a, c))
             assert read.entered[a] == first
         for b in random.Random(seed).sample(shas, 8):
             assert read.contains(a, b) is (_ancestor(repo, a, b) if b in held else None)
+            assert beside.contains(a, b) is _ancestor(repo, a, b)
 
 
 def _ancestor(repo: Path, a: str, b: str) -> bool:

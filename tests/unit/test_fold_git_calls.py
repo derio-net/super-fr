@@ -8,6 +8,7 @@ features merged, how many of them have a ledger, or how many gated rows those ch
 from __future__ import annotations
 
 import subprocess
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -21,6 +22,7 @@ from fr.placement.merged import MergedPr
 from tests.unit.settings_repo import git
 from tests.unit.test_ledger_gate_claims import WALK
 from tests.unit.test_placement_merged import (
+    REPO,
     FakeForge,
     Product,
     _home,
@@ -29,16 +31,22 @@ from tests.unit.test_placement_merged import (
     _set,
     quiet,
     stealthy,
+    tick,
 )
 
 __all__ = ["_home", "quiet", "stealthy"]
 
 
 def _merged_gated(
-    product: Product, name: str, *, legacy: bool = False, by_shape: bool = False
+    product: Product,
+    name: str,
+    *,
+    legacy: bool = False,
+    by_shape: bool = False,
+    walked: bool = True,
 ) -> tuple[str, list[MergedPr]]:
     """Feature *name*, merged with its head OFF the first-parent line: a gated row, the spec
-    that gates it, its run, and a walk recorded in its ledger after the merge. *legacy*: the
+    that gates it, its run, and (*walked*) a walk its ledger records after the merge. *legacy*: the
     row sits in `legacy.yaml` and the ledger names the spec. *by_shape*: the spec names no
     strategy and no gate, so the workflow its run took is asked."""
     row = {**_row(f"{name}-spins"), "verify": "live", "origin": [f"spec:{name}#R1"]}
@@ -60,7 +68,8 @@ def _merged_gated(
     product.fr_commit(name)
     head = git(product.root, "rev-parse", f"feat/{name}").strip()
     sha = product.merge(name)
-    _ledger_write(product, name, [_set(f"{name}-spins", 0, "walked", walk=WALK)])
+    if walked:
+        _ledger_write(product, name, [_set(f"{name}-spins", 0, "walked", walk=WALK)])
     return f"feat/{name}", [MergedPr(7, head, sha, labels=("gate:devops-passed",))]
 
 
@@ -163,3 +172,106 @@ def test_a_write_between_two_folds_is_read_by_the_second(quiet: Product) -> None
         "a-spins": "failing",
         "b-spins": "walked",
     }
+
+
+def test_a_base_the_default_ref_does_not_hold_costs_no_process_each(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A claim with no default ref writes HEAD as the base, so it need not be on main."""
+
+    def add(names: str) -> None:
+        for name in names:
+            quiet.feature(name, rows=[_row(name)])
+            git(quiet.ops, "checkout", "-q", "-b", f"side-{name}", f"feat/{name}~1")
+            git(quiet.ops, "commit", "-q", "--allow-empty", "-m", f"side {name}")
+            base = git(quiet.ops, "rev-parse", "HEAD").strip()
+            git(quiet.ops, "checkout", "-q", quiet.home)
+            (quiet.feature_root(name) / "BASE").write_text(f"{base}\n")
+            quiet.fr_commit(name)
+            quiet.merge(name)
+
+    add("ab")
+    few, _ = _counted(monkeypatch, quiet, FakeForge())
+    add("cdefg")
+    many, folded = _counted(monkeypatch, quiet, FakeForge())
+    assert [r.id for r in folded.matrix.rows] == list("abcdefg")
+    assert many == few
+
+
+def test_the_rows_this_branchs_own_merged_root_amends_cost_no_process_each(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Such an amendment is judged as a ledger's is, though it is not merged yet."""
+    prs = dict(_merged_gated(quiet, name, walked=False) for name in "abcdef")
+    git(quiet.ops, "merge", "-q", "--ff-only", "main")
+    base = git(quiet.ops, "rev-parse", "HEAD")
+    git(quiet.ops, "commit", "-q", "--allow-empty", "-m", "view")
+    quiet.feature_root("view").mkdir(parents=True, exist_ok=True)
+    for name, text in (("OWNER", "feat/view\n"), ("BASE", base)):
+        (quiet.feature_root("view") / name).write_text(text)
+    (quiet.feature_root("view") / "HEADS").write_text(git(quiet.ops, "rev-parse", "HEAD"))
+    quiet.write_fragment("view", [_row("v")])
+    quiet.fr_commit("view")
+    quiet.merge("view")
+
+    def amended(names: str) -> tuple[int, Effective]:
+        quiet.write_fragment("view", [_row("v")], [_set(f"{n}-spins", 0, "manual") for n in names])
+        return _counted(monkeypatch, quiet, FakeForge(prs))
+
+    amended("a")  # what a process asks once: the forge's identity, the gate's settings
+    few, _ = amended("ab")
+    many, folded = amended("abcdef")
+    assert len([n for n in folded.notices if "stays as it was: the devops gate" in n]) == 6
+    assert many == few
+
+
+@pytest.mark.parametrize("quoted", [True, False])
+def test_a_ledger_name_git_prints_as_the_repos_setting_says(quiet: Product, quoted: bool) -> None:
+    """`git log` quotes a name outside ASCII unless `core.quotePath` is off, and a fragment it
+    quotes counts from its root's last commit: the fold keeps the order that gave."""
+    git(quiet.root, "config", "core.quotePath", str(quoted).lower())
+    rows = [{**_row("z"), "origin": ["spec:é#R1"]}]
+
+    def write(where: Path, **body: Any) -> None:
+        tick()
+        where.mkdir(parents=True, exist_ok=True)
+        data = {"schema_version": 1, "feature": "é", "repo": REPO, **body}
+        (where / "é.yaml").write_text(yaml.safe_dump(data))
+        git(quiet.wt, "add", "-A")
+        git(quiet.wt, "commit", "-qm", "é")
+        git(quiet.wt, "push", "-q", "origin", "HEAD:fr")
+
+    quiet.feature("z")
+    write(quiet.feature_root("z") / KIND_DIRS["acceptance-fragment"], rows=rows)
+    quiet.merge("z")
+    quiet.feature("a", rows=[_row("a")])
+    quiet.merge("a")
+    ledger = quiet.space.root / "ledger/feat__z" / KIND_DIRS["acceptance-fragment"]
+    write(ledger, amendments=[_set("z", 0, "unwired")])
+    _ledger_write(quiet, "a", [_set("z", 1, "failing")])
+    write(ledger, amendments=[_set("z", 0, "unwired"), _set("a", 0, "manual")])
+    status = {r.id: r.status for r in effective(quiet.root, forge=FakeForge()).matrix.rows}
+    assert status["z"] == ("unwired" if quoted else "failing")
+
+
+def test_a_ledger_root_that_is_a_commit_entry_holds_no_ledger(quiet: Product) -> None:
+    """Git answers `<id> submodule` for an entry whose commit the clone does not hold."""
+    _merged_gated(quiet, "a")
+    quiet.feature("b")
+    quiet.merge("b")
+    git(quiet.wt, "update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},ledger/feat__b")
+    git(quiet.wt, "commit", "-qm", "link")
+    git(quiet.wt, "push", "-q", "origin", "HEAD:fr")
+    assert [r.id for r in effective(quiet.root, forge=FakeForge()).matrix.rows] == ["a-spins"]
+
+
+def test_a_ledger_directory_that_was_once_a_file_is_read(quiet: Product) -> None:
+    top = quiet.space.root / "ledger"
+    top.write_text("todo\n")
+    git(quiet.wt, "add", "-A")
+    git(quiet.wt, "commit", "-qm", "a file")
+    top.unlink()
+    git(quiet.wt, "commit", "-qam", "gone")
+    branch, prs = _merged_gated(quiet, "a")
+    (row,) = effective(quiet.root, forge=FakeForge({branch: prs})).matrix.rows
+    assert row.status == "walked"

@@ -307,8 +307,9 @@ def _objects(repo: Path, names: list[str]) -> list[tuple[str, bytes, bytes] | No
         line = out[pos:end]
         pos = end + 1
         # `<object> missing` / `<object> ambiguous` echo the query, whose path may hold
-        # spaces; a found object's header is `<sha> <type> <size>`.
-        if line.endswith((b" missing", b" ambiguous")):
+        # spaces; a found object's header is `<sha> <type> <size>`. `<sha> submodule` is an
+        # entry for a commit of another repository.
+        if line.endswith((b" missing", b" ambiguous", b" submodule")):
             found.append(None)
             continue
         oid, kind, size_text = line.rsplit(b" ", 2)

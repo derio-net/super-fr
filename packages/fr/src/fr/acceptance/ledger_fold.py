@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
@@ -114,6 +115,8 @@ class _Held:
     listed: list[str]
     shown: list[tuple[Commit, list[str]]]
     """The commits that changed that directory, oldest first, and the files each names."""
+    plain: re.Pattern[str]
+    """The names git prints as they are in this repository (`_plain`)."""
 
     def names(self, frag_rel: str) -> list[str]:
         return [n for n in self.listed if _is_direct(n, f"{self.rel}/{frag_rel}/")]
@@ -121,7 +124,7 @@ class _Held:
     def touched(self, frag_rel: str) -> dict[str, list[int]]:
         """Fragment -> the indexes in `shown` of the commits that changed it. A name git
         prints quoted is in none: its amendments count from the last commit."""
-        names = {n for n in self.names(frag_rel) if _PLAIN.fullmatch(n)}
+        names = {n for n in self.names(frag_rel) if self.plain.fullmatch(n)}
         out: dict[str, list[int]] = {}
         for i, (_, changed) in enumerate(self.shown):
             for name in changed:
@@ -138,8 +141,13 @@ class _Held:
         ]
 
 
-_PLAIN = re.compile(r"[ !#-\[\]-~]+")
-"""A path git prints as it is (`core.quotePath`)."""
+def _plain(top: Path) -> re.Pattern[str]:
+    """A path that `git log` in *top* prints as it is, on one line: not one with a quote, a
+    backslash or a control character, nor, unless `core.quotePath` is off, one outside ASCII."""
+    from fr.placement.merged import _Git
+
+    quoted = _Git(top).out("config", "--type=bool", "--get", "core.quotePath") != "false"
+    return re.compile(r"[ !#-\[\]-~]+" if quoted else r"[^\x00-\x1f\x7f\"\\\x85\u2028\u2029]+")
 
 
 def read_ledgers(
@@ -197,6 +205,7 @@ def read_ledgers(
             )
         roots.append((feature, top, tip, _rel(ledger_root(space, feature.feature), top)))
     held: list[_Held] = []
+    plain = {top: _plain(top) for top in {top for _, top, _, _ in roots}}
     texts: dict[Path, dict[tuple[str, str], str]] = {}
     try:
         listings = {
@@ -212,7 +221,7 @@ def read_ledgers(
             if listed:
                 parent, _, entry = rel.rpartition("/")
                 shown = list(history_of(top, tip).shown(parent, entry, frag_rel))
-                held.append(_Held(feature, top, tip, rel, listed, shown[::-1]))
+                held.append(_Held(feature, top, tip, rel, listed, shown[::-1], plain[top]))
         for top in {h.top for h in held}:
             here = [h for h in held if h.top == top]
             texts[top] = _cat_each(top, [want for h in here for want in h.wants(frag_rel)])
@@ -668,10 +677,11 @@ class Admission:
                 out.append(named)
         return out
 
-    def prefetch(self, fragments: Mapping[str, Fragment]) -> None:
-        """`read_ahead` of what judging the ledger amendments of *fragments* may ask for: the
-        features of each ledger, of the owner of each row it changes and of the roots holding
-        a spec that row cites."""
+    def prefetch(self, fragments: Mapping[str, Fragment], working: Mapping[str, str]) -> None:
+        """`read_ahead` of what judging the amendments of *fragments* and of the branch's
+        *working* fragments may ask for: the features of each root that holds one it judges,
+        of the owner of each row that one changes and of the roots holding a spec that row
+        cites."""
         from fr.artifacts.paths import LEDGER_DIR
 
         fids: set[str] = set()
@@ -684,6 +694,11 @@ class Admission:
                 changed |= {a.row for a in frag.amendments}
             else:
                 rows |= {row.id: (fid, frag.feature, row) for row in frag.rows}
+        for path, text in working.items():
+            if self.judges(path, False):
+                with suppress(AcceptanceError):  # refused where it is folded
+                    fids.add(path.split("/")[1])
+                    changed |= {a.row for a in parse_fragment(text, source=path).amendments}
         if not changed:
             return
         slugs: set[str] = set()
