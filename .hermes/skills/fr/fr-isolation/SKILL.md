@@ -99,11 +99,9 @@ scripts). **OpenCode:** no status-line hook (anomalyco/opencode#37464); run `--f
 
 ## Cleanup contract — worktree + container PERSIST after PR creation (back-loaded manual phases push there)
 
-- **gc auto-reconciles merged work, in every mode.** Fires detached on every `up`/`down` (host-wide, no daemon, ≤1 stale): tears down
-  MERGED-PR and content-merged workspaces, retires state records whose worktree is gone, removes empty repo folders + stale session indexes,
-  and (devcontainer only) reaps orphaned containers / `vsc-*` images. Open-PR, dirty, no-PR work: never touched; nor is a branch
-  that only moved along main, or a quiet/stealth feature root no finished run covers,
-  nor (even merged) one whose bound session was active in the last 48 h: `down` is the lever then. The background sweep names each workspace in `~/.cache/fr/isolation-gc.log` before removing it. **external** only reports.
+- **gc auto-reconciles merged work, in every mode.** Fires detached on every `up`/`down` (host-wide, no daemon, ≤1 stale): tears down MERGED-PR and content-merged
+  workspaces, retires state records whose worktree is gone, removes empty repo folders + stale session indexes, and (devcontainer only) reaps orphaned containers / `vsc-*` images.
+  Never touched: open-PR, dirty or no-PR work, a branch that only moved along main, a quiet/stealth feature root no finished run covers, and (even merged) a workspace whose bound session was active in the last 48 h (`down` removes it). The background sweep names each workspace in `~/.cache/fr/isolation-gc.log` before removing it. **external** only reports.
 - **Ownership boundary.** gc acts only where fr ownership is provable (state record, cache, label); a foreign `git worktree add` is invisible.
 - **Post-merge cleanup is `fr pickup --branch <b>`'s brief** (verify-merge, archive, commit/push, PR; built from git alone), ending in **`down`, the immediate lever — never run alone in its place**: it verifies container + worktree gone before dropping state (never leaked);
   refuses an open PR, a dirty worktree (#435), content not on `origin/<default>` (#467).
