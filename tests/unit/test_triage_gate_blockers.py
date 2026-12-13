@@ -339,10 +339,11 @@ def test_the_loose_route_copies_the_blockers_onto_its_ledger(
 
 
 def test_the_batch_route_reads_with_blockers_and_copies_them(
-    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from dataclasses import replace
 
+    from fr.artifacts.view import ArtifactView
     from fr.triage import wave_driver_snapshot
     from fr.triage.batch_drive_types import GateLedger
     from fr.triage.ledger import LedgerRead
@@ -357,6 +358,9 @@ def test_the_batch_route_reads_with_blockers_and_copies_them(
 
         def rev_parse(self, ref: str) -> str:
             return "sha"
+
+        def view(self) -> ArtifactView:
+            return ArtifactView("repo", tmp_path, None, "")
 
     def fake(checkout: Any, tip: str, branch: str, **kw: Any) -> Any:
         asked.append(kw)

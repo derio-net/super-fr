@@ -178,8 +178,8 @@ class WaveDriver(
         # (repo, head sha) -> the run cursor's position there: a commit never changes, so
         # each open batch PR head is read once per process (exit-gates R18)
         self._cursors: dict[tuple[str, str], CursorAnswer] = {}
-        # (repo, default-branch tip, batch branch) -> its gated rows there (R13, R14): they
-        # move only when the default branch does
+        # (repo, the tips its artifacts and code are read at, batch branch) -> its gated rows
+        # there (R13, R14): they move only when one of those does
         self._ledger_rows: dict[tuple[str, str, str], LedgerRead] = {}
         self._views: dict[str, ArtifactView] = {}  # per pass: a repo's artifact view
         self._fetched: set[str] = set()  # per pass: repos whose origin was fetched (p4-r7)

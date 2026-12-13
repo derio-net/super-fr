@@ -42,6 +42,16 @@ def commit_for(view: ArtifactView, ref: str) -> str | None:
     return ref if view.placement == paths.REPO else None
 
 
+def placement_tip(checkout: HasView) -> str:
+    """The commit fr's artifacts are read at when the placement keeps them off the product
+    branch, else "": what a memo of such a read is keyed on beside the product's tip."""
+    view = view_of(checkout)
+    if view.placement == paths.REPO:
+        return ""
+    with triage_errors():
+        return view.tip()
+
+
 @contextmanager
 def triage_errors() -> Iterator[None]:
     """A view's refusal, or an unsafe branch for a feature root, is a `TriageError`."""

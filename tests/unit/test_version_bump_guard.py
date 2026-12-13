@@ -41,3 +41,13 @@ def test_only_super_frs_rules_and_real_skill_dirs_require_a_bump() -> None:
     assert not guard.requires_bump("plugins/super-fr/.claude-plugin/plugin.json")
     assert not guard.requires_bump("plugins/x/.claude-plugin/skills/y")
     assert not guard.requires_bump("plugins/skills/y")
+
+
+def test_a_bump_of_the_scaffolds_action_pins_owes_no_fragment() -> None:
+    """Dependabot bumps that one file and cannot write a fragment (gh#1974). Its neighbours
+    still owe one."""
+    pins = "packages/fr/src/fr/acceptance/action-pins/github-actions.yml"
+    assert (SCRIPT.parents[1] / pins).is_file()
+    assert not guard.requires_bump(pins)
+    assert guard.requires_bump("packages/fr/src/fr/acceptance/action-pins/other.yml")
+    assert guard.requires_bump("packages/fr/src/fr/acceptance/scaffold.py")

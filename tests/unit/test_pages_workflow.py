@@ -24,7 +24,7 @@ _spec.loader.exec_module(ci_budget)
 WORKFLOW = REPO / ".github" / "workflows" / "pages.yml"
 CI = REPO / ".github" / "workflows" / "ci.yml"
 PIN = REPO / ".github" / "blog-craft.ref"
-CHECKOUT = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
+CHECKOUT = "actions/checkout@"  # the pin itself is test_tripwire_actions_pinned's
 
 
 def _doc() -> dict:

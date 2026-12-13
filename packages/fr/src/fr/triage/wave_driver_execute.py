@@ -42,6 +42,7 @@ from fr.triage.drive_errors import DriverRefusal
 from fr.triage.errors import TriageError
 from fr.triage.fresh_sessions import age_unreadable_line, restart_exclude, restart_lines
 from fr.triage.gitseam import Checkout, GitError
+from fr.triage.ledger import forget_folds
 from fr.triage.merge_stops import MergeStop, record_stop
 from fr.triage.model import (
     Batch,
@@ -781,6 +782,8 @@ class ExecuteMixin(DriverState):
         except _GATE_WRITE_FAILURES as exc:
             self.failed_write = True
             return f"gate pass failed, retried next pass: {exc}", False
+        self._ledger_rows.clear()  # another run's row may have waited for this label
+        forget_folds()
         line = f"PR #{action.pr}: gate:{action.gate} -> gate:{action.gate}-passed"
         # R12: the pass also closes the PR's backfill trackers; a failure there is reported
         # in the line and never reverses the pass. A tracker closes with a comment (R9).

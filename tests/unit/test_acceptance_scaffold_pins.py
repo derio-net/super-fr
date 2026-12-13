@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 from fr.acceptance.pin import FrPin
 from fr.acceptance.scaffold import ACTION_PINS, render_workflow
 
@@ -60,6 +61,15 @@ def test_github_pins_equal_the_pins_of_super_frs_own_ci() -> None:
             continue
         assert action in own, f"{action} is pinned for consumers but super-fr's CI does not use it"
         assert own[action] == (sha, version), f"{action}: consumer pin differs from super-fr's own"
+
+
+def test_every_pin_of_the_dependabot_file_is_read() -> None:
+    """A line the reader does not recognise must not silently drop an action."""
+    text = (REPO_ROOT / "packages/fr/src/fr/acceptance/action-pins/github-actions.yml").read_text()
+    (job,) = yaml.safe_load(text)["jobs"].values()
+    named = {step["uses"].partition("@")[0] for step in job["steps"]}
+    assert named == {action for action, ci in ACTION_PINS if ci == "github-actions"}
+    assert len(named) == len(job["steps"])
 
 
 def test_gitea_keeps_the_older_majors() -> None:

@@ -16,10 +16,13 @@ amendments after the feature's frozen ones:
   gate holds, a ledger amendment that leaves a debt status (to `walked`, `manual`, `ci`, any
   status outside `DEBT_STATUSES`) or retires the row
   counts only when the merged PR that owns the row carries every passed label of that gate
-  (`Admission`); one that changes the row's `verify` never counts; and a row whose strategy
+  (`Admission`); one that changes the row's `verify` never counts, nor one that says
+  `walked` where no passing walk counts; and a row whose strategy
   does not resolve is treated as gated. The forge label is the gate ledger, and the `fr`
   branch, which has no review, cannot pass a gate by itself. Otherwise the row keeps its
-  status and the fold says which row and which label. A row the move to quiet filed under
+  status and the fold says which row and which label; the amendment still takes its revision
+  number, so no `base` depends on a label, and an issue it links is linked.
+  A row the move to quiet filed under
   `moved/<slug>`, a branch that never existed, is owned by the PR of the one run the move
   carried whose cursor emitted that spec; with none, or several, it never counts.
 - **Awaiting.** The label is what passing the gate adds, so a check that wanted it first
@@ -35,7 +38,7 @@ Pure of the CLI. A git failure reading a ledger is a `FoldError`, never an empty
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
@@ -100,6 +103,7 @@ def read_ledgers(
     *,
     repo: str | None = None,
     slugs: Mapping[str, frozenset[str]] | None = None,
+    holds_spec: Callable[[str, str], bool] = lambda _feature, _slug: False,
 ) -> tuple[dict[str, Fragment], dict[tuple[str, int], Position], list[str]]:
     """(key -> ledger fragment, (key, index) -> position, notices) for every merged feature
     of *view*. Keys are `ledger/<feature-id>/<fragment path>`.
@@ -108,8 +112,9 @@ def read_ledgers(
     fragment that does not parse, defines rows, names another `repo:` than *repo* (the
     frozen fragments' identity, when known) or a feature its owner's frozen root does not
     hold (*slugs*: feature id -> the fragment slugs of its frozen root; a feature with none
-    is not judged) is dropped whole with a notice, and so is any other file below the
-    fragment directory (nested, or not `.yaml`)."""
+    is not judged; *holds_spec*: whether that root holds the spec of a slug, whose rows may
+    sit in another fragment such as `legacy.yaml`) is dropped whole with a notice, and so is
+    any other file below the fragment directory (nested, or not `.yaml`)."""
     from fr.artifacts.paths import LEDGER_DIR, ledger_root
     from fr.artifacts.view import ViewUnreachable, _cat, _ls
     from fr.placement.merged import _Git, _rel, pushed_ref
@@ -184,7 +189,9 @@ def read_ledgers(
                 drop(key, f"not read: {e}")
                 continue
             held = (slugs or {}).get(feature.feature) or frozenset()
-            if (repo is not None and frag.repo != repo) or (held and frag.feature not in held):
+            if (repo is not None and frag.repo != repo) or (
+                held and frag.feature not in held and not holds_spec(feature.feature, frag.feature)
+            ):
                 drop(
                     key,
                     f"not read: it names feature {frag.feature} of {frag.repo}, and "
@@ -236,6 +243,10 @@ class Admission:
     """Feature id -> the commit its merge froze it at, for each already looked up."""
     claims: dict[str, set[tuple[str, str]]] = field(default_factory=dict)
     """Row id -> each `(gate instance, branch)` whose passed label alone withheld a change."""
+    voices: dict[tuple[str, tuple[str, str]], tuple[str, frozenset[str], dict[str, str]]] = field(
+        default_factory=dict
+    )
+    """For each row and claim: `Awaiting`'s `owner`, `checked` and `claimants`."""
     assumed: tuple[str, str] | None = None
     """The one such pair to read as passed: what the fold will say once that gate has."""
     taken_back: set[str] = field(default_factory=set)
@@ -290,6 +301,14 @@ class Admission:
         self._labels[feature.feature] = result
         return result
 
+    def holds_spec(self, fid: str, slug: str) -> bool:
+        """Whether *fid*'s root held the spec *slug* as it merged: `fr.placement.ledger.target`
+        writes a ledger fragment under a spec's slug too."""
+        try:
+            return self._spec(fid, slug) is not None
+        except _GateUnknownError:
+            return False
+
     def judges(self, path: str, is_merged: bool) -> bool:
         """Whether the amendment at *path* was recorded after its feature merged: every one in
         a ledger root, and one this branch still adds to its own merged (so frozen) root."""
@@ -331,6 +350,7 @@ class Admission:
         amenders: frozenset[str],
     ) -> str | None:
         from fr.acceptance.model import DEBT_STATUSES
+        from fr.acceptance.walks import row_walked
         from fr.gates import gate_of
         from fr.labels import passed_gates
 
@@ -361,6 +381,11 @@ class Admission:
             return (
                 f"{stays}: the {instance} gate holds it, and a ledger amendment may not change "
                 "its strategy"
+            )
+        if after.status == "walked" and not row_walked(after):
+            return (
+                f"{stays}: the {instance} gate holds it, and the change says walked with no "
+                "passing walk that counts (a link restates a walk that still waits)"
             )
         fid = path.split("/")[1]
         # the labels of the PR that owns the row: the ledger's own feature only when that
@@ -401,6 +426,11 @@ class Admission:
             why = f"{branch}'s merged {what} does not carry {missing}"
         if feature.branch:
             self.claims.setdefault(before.id, set()).add(needs)
+            checks = frozenset(
+                f for f in amenders - {owner} if self._gated_by(f, instance, before, owner, home)
+            )
+            voice = self.voices.setdefault((before.id, needs), (owner or fid, checks, {}))
+            voice[2].setdefault(source, Path(path).stem)
         return f"{stays}: the change claims the {instance} gate, and {why}"
 
     def _row_gate(self, row: Row, owner: str | None, home: str | None) -> str | None:
@@ -447,7 +477,7 @@ class Admission:
         *home* names and each other this repo's *row* cites, the cited slugs no merged root
         holds)."""
         slugs = [home] if home else []
-        slugs += [s for o in row.origin if (s := _cited_spec(o)) and s != home]
+        slugs += [s for o in row.origin if (s := cited_spec(o)) and s != home]
         found: list[tuple[str, str, str]] = []
         missing: list[str] = []
         for slug in dict.fromkeys(slugs):
@@ -652,7 +682,7 @@ class _GateUnknownError(Exception):
     """Which gate holds a row cannot be told: its change does not count."""
 
 
-def _cited_spec(origin: str) -> str | None:
+def cited_spec(origin: str) -> str | None:
     """The fragment slug of the spec *origin* names, in its logical form or an old path one;
     None when it names something else."""
     from fr.acceptance.logical import is_logical, parse_logical, spec_slug

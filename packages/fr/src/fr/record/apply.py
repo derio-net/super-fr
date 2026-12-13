@@ -114,6 +114,10 @@ class RecordTarget:
     acceptance amend --op reword --origin`): rewritten in place, never as an amendment,
     since a merged row's origins are its history and no amendment op carries them.
     Verb-only, like `acceptance_drops`: the `record` kind's shape is unchanged."""
+    acceptance_links: frozenset[str] = frozenset()
+    """The rows whose entry only links issues (`fr acceptance set-status --issue`, a
+    close-out's tracker): the status it carries restates the row, never moves it. Verb-only,
+    like `acceptance_drops`."""
     acceptance_repo: str | None = None
     """`<org>/<repo>` for the first fragment of a repo whose fragments name none and
     whose origin remote does not say (`fr acceptance add --repo`)."""
@@ -1053,6 +1057,7 @@ class _Amending:
         from fr.acceptance.fold import apply_amendment
         from fr.acceptance.logical import is_logical, parse_logical
         from fr.acceptance.model import AcceptanceError, pipeline_ref_error, split_ref, walked_error
+        from fr.acceptance.walks import row_walked
 
         was_retired = item.row not in self.rows
         old = self.row(item.row, contested_retired=True)
@@ -1087,6 +1092,11 @@ class _Amending:
                 raise RecordRefusedError(f"{where}: {why}")
             if (why := walked_error(new)) is not None:
                 raise RecordRefusedError(f"{where}: {why}")
+            if new.status == "walked" != old.status and not row_walked(new):
+                raise RecordRefusedError(
+                    f"{where}: its latest walk did not pass, so it does not read walked; record "
+                    "a new walk with `--walk`"
+                )
             # R2, R3: checked on a move INTO `local` only. A row already `local` is left
             # alone, as `ci` is below: refusing it would block every unrelated edit to it,
             # and R3 keeps it, in a repo with CI, as `local, promote to ci` (p1-r1).
@@ -1116,13 +1126,50 @@ class _Amending:
         drops: Mapping[str, tuple[str, ...]],
         write: Any,
         no_ci: str | None,
+        *,
+        link: bool = False,
+        ledger: str | None = None,
     ) -> str:
         """An `AcceptanceItem` move of a merged row, as the amendments it amounts to:
         a `set-status` for its status, note, walk, issues, verify and scenario, then
-        one `add-level` per ref it adds and one `drop-level` per ref it drops."""
+        one `add-level` per ref it adds and one `drop-level` per ref it drops. A *link* of a
+        row whose walk waits for a gate's label restates the row as it will read then: the
+        status it reads now would undo the walk once the label lands. Only *ledger*, the
+        feature id whose ledger root this writes, may say so, and only where its word waits
+        for that same label (`Awaiting.spoken_by`); from anywhere else the link is refused."""
         from fr.acceptance.edit import describe_move
 
         old = self.row(item.id)
+        waiting = self._fold().awaiting.get(item.id, ()) if link else ()
+        if waiting and not any(a.spoken_by(ledger) for a in waiting):
+            (gate, branch), slugs = waiting[0].needs, waiting[0].claimants.values()
+            raise RecordRefusedError(
+                f"acceptance {item.id}: what was recorded for it after the merge waits for "
+                f"gate:{gate}-passed on {branch}'s PR, and a link from here would undo it or "
+                f"count it without that label: link it with `--feature {min(slugs)}`"
+            )
+        if waiting:
+            will = next(a.row for a in waiting if a.spoken_by(ledger))
+            note = (item.notes or "").removeprefix(old.notes).removeprefix("; ")
+            said = will.notes.split("; ") if will.notes else []
+            self.rows[item.id] = will
+            try:
+                return self.move(
+                    item.model_copy(
+                        update={
+                            "status": will.status,
+                            "notes": "; ".join(
+                                (*said, note) if note and note not in said else said
+                            ),
+                        }
+                    ),
+                    drops,
+                    write,
+                    no_ci,
+                )
+            finally:
+                issues = tuple(dict.fromkeys((*old.issues, *item.issues)))
+                self.rows[item.id] = old.model_copy(update={"issues": issues})
         if any(h not in old.harnesses for h in item.harnesses):
             raise RecordRefusedError(
                 f"acceptance {item.id}: the row is merged, and no amendment op carries "
@@ -1287,6 +1334,7 @@ def _acceptance_writes(
     repo: str | None = None,
     default_feature: str | None = None,
     origins: Mapping[str, tuple[str, ...]] | None = None,
+    links: frozenset[str] = frozenset(),
     ledger: Any = None,
 ) -> tuple[dict[str, int], list[str]]:
     """The record's `acceptance:` entries as fragment writes (spec 2026-11-04 R16):
@@ -1436,7 +1484,16 @@ def _acceptance_writes(
             )
         if not creates and amending.is_merged(item.id):
             # R16: a row merged on the default ref changes only by amendment.
-            lines.append(amending.move(item, drops.get(item.id, {}), write_amendment, no_ci))
+            lines.append(
+                amending.move(
+                    item,
+                    drops.get(item.id, {}),
+                    write_amendment,
+                    no_ci,
+                    link=item.id in links,
+                    ledger=ledger.feature if ledger is not None else None,
+                )  # fmt: skip
+            )
             continue
         if not creates and existing is None:
             raise RecordRefusedError(
@@ -1723,6 +1780,7 @@ def apply_record(
         repo=target.acceptance_repo,
         default_feature=ctx.feature,
         origins=target.acceptance_origins,
+        links=target.acceptance_links,
         ledger=ledger,
     )
     counts.update(row_counts)

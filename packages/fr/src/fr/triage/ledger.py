@@ -13,19 +13,26 @@ the files the exit needs (the spec, the matrix, `.fr/`, the repo's strategy and
 workflow manifests) are copied with `Checkout.snapshot_paths`, modes kept, into a
 temporary directory. This module starts no process. The exit itself is
 `fr.verification.exit.run_exit` over that copy, the one function every consumer reads.
+
+Under quiet and stealth the copy holds the run's feature root, frozen at its merge. What was
+recorded after it, a walk or a Test Plan outcome, is in the feature's ledger root (spec
+2026-12-03-metadata-off-product-branch R6), and a row may be in another feature's root: so
+what a fold of those says is added to the copy's rows (`_recorded_rows`), and the ledger
+journal's outcomes to its journal.
 """
 
 from __future__ import annotations
 
+import contextlib
 import tempfile
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import yaml
 
-from fr.acceptance.walks import row_walked
+from fr.acceptance.walks import latest_walk, row_walked
 from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
 from fr.artifacts.view import ArtifactView, FileProblem
 from fr.config.space import SPACE_DIR
@@ -36,6 +43,9 @@ from fr.triage.gitseam import Checkout
 from fr.triage.runview import commit_for, triage_errors, view_of
 
 if TYPE_CHECKING:
+    from fr.acceptance.fold import Effective
+    from fr.acceptance.model import Row, Walk
+    from fr.placement.merged import MergedPr
     from fr.run.model import RunState
     from fr.verification.exit import Exit
 
@@ -242,6 +252,206 @@ def _snapshot(
     checkout.snapshot_paths(ref, product, root)
 
 
+class _Offline:
+    """The merged PRs of a reader that asks no forge: their labels are unread, so a ledger
+    walk counts only for the gate whose own label it waits for."""
+
+    def merged_prs(self, branch: str) -> list[MergedPr]:
+        raise RuntimeError("this reader asks no forge")
+
+
+_FOLDS: dict[tuple[object, ...], tuple[Effective, frozenset[str]]] = {}
+"""The folds `_recorded_rows` made, each with the features that merged, at the last pair
+of tips (the clone, the default ref's tip, the placement's tip), by what else it was asked: a
+pass asks for each loose PR again."""
+
+
+_VERSIONS: dict[tuple[str, str], list[tuple[str, str]]] = {}
+"""`ArtifactView.fragment_versions` at the last placement tip asked about."""
+
+
+def forget_folds() -> None:
+    """Forget the folds kept: a label changed, which no tip shows."""
+    _FOLDS.clear()
+
+
+def _recorded_rows(
+    checkout: Checkout,
+    ref: str,
+    view: ArtifactView,
+    branch: str,
+    spec: str,
+    root: Path,
+    *,
+    offline: bool,
+) -> Effective | None:
+    """The copy *root*'s own rows with what was recorded elsewhere about the rows citing
+    *spec*, or None when no ledger and no other feature ever named one: the copy then says
+    all there is.
+
+    The fold of the other features, as PUSHED (a local placement worktree may be behind the
+    fetched ref), only ever ADDS to the copy (operator decision, #2005): it brings the rows of
+    other roots, and re-judges a row of the copy only by what a ledger or another merged
+    feature said of that very row (`_rejudged`). So a fold that misses something, such as a
+    feature git finds no merge of, can hide no row. What is said of a row the fold does not
+    know cannot be judged: that row is unwalked."""
+    from fr.acceptance.fold import effective, fold_of_space
+    from fr.artifacts.paths import feature_id, pushed_space
+    from fr.placement.merged import merged_features
+
+    if view.placement == "repo":
+        return None
+    own = feature_id(branch)
+    said = _said_elsewhere(view, spec, own)
+    others = frozenset(s.feature for s in said)
+    if not others:
+        return None
+    tips = (str(checkout.path), checkout.rev_parse(ref), view.tip())
+    key = (*tips, own, others, offline)
+    if key not in _FOLDS:
+        for old in [k for k in _FOLDS if k[:3] != tips]:
+            del _FOLDS[old]
+        with (
+            tempfile.TemporaryDirectory(prefix="fr-ledger-") as tmp,
+            pushed_space(view, Path(tmp) / "fr") as space,
+        ):
+            _FOLDS[key] = (
+                fold_of_space(
+                    checkout.path, space, forge=_Offline() if offline else None,
+                    only=others | {own},
+                ),
+                frozenset(f.feature for f in merged_features(space, checkout.path).features),
+            )  # fmt: skip
+    (found, merged), copy = _FOLDS[key], effective(root)
+    known = found.owners.keys()
+    heard: dict[str, set[Walk]] = {}
+    for s in said:
+        if s.ledger or s.feature in merged:
+            for rid in s.amended:
+                heard.setdefault(rid, set()).update(s.walks.get(rid, ()))
+    own_rows = {r.id: r for r in copy.matrix.rows}
+
+    def judged(read: Row) -> Row:
+        own = own_rows.get(read.id)
+        return read if own is None else _rejudged(own, read, heard.get(read.id))
+
+    rows = [judged(r) for r in found.matrix.rows]
+    rows += [
+        r.model_copy(update={"status": "walk-owed", "walks": ()}) if r.id in heard else r
+        for r in copy.matrix.rows
+        if r.id not in known
+    ]
+    base = copy.matrix if copy.matrix.rows else found.matrix
+    return replace(
+        found,
+        matrix=base.model_copy(update={"rows": type(base.rows)(rows)}),
+        owners={**copy.owners, **found.owners},
+        contested=found.contested | (copy.contested - known),
+        awaiting={
+            rid: tuple(replace(a, row=judged(a.row)) for a in each if row_walked(judged(a.row)))
+            for rid, each in found.awaiting.items()
+        },
+    )
+
+
+def _rejudged(own: Row, read: Row, walks: Collection[Walk] | None) -> Row:
+    """The copy's row *own* as the fold's *read* may re-judge it: not at all when nothing
+    outside the run's feature root amended it (*walks* None), else up to walked only by one of
+    the *walks* recorded there for it, the latest of both rows, or down from walked. What
+    gates the row stays *own*'s: the frozen root the fold reads may be older than the copy."""
+    if walks is None:
+        return own
+    update: dict[str, object] = {"issues": tuple(dict.fromkeys((*own.issues, *read.issues)))}
+    up = row_walked(read) and latest_walk((*own.walks, *read.walks)) in {*read.walks} & {*walks}
+    if up or (row_walked(own) and not row_walked(read)):
+        update |= {"status": read.status, "walks": read.walks, "notes": read.notes}
+    return own.model_copy(update=update)
+
+
+@dataclass(frozen=True)
+class _Said:
+    """What one version of a fragment outside the run's own feature root says of the rows
+    citing the run's spec."""
+
+    feature: str
+    ledger: bool
+    amended: frozenset[str]
+    walks: Mapping[str, Collection[Walk]]
+    """Row id -> the walks it records for that row."""
+
+
+def _said_elsewhere(view: ArtifactView, spec: str, own: str) -> list[_Said]:
+    """Every version ever pushed of every fragment outside *own*'s feature root that defines or
+    amends a row citing *spec*: the fold reads a feature as it merged, and its tip may say
+    otherwise. One that is no YAML says whatever its text names."""
+    from fr.acceptance.fragment import fragment_slug_for_spec
+    from fr.acceptance.ledger_fold import cited_spec
+    from fr.acceptance.model import AcceptanceError
+    from fr.acceptance.walks import fragment_walks
+
+    tip, top = view.tip(), f"{view.prefix}/"
+    if (tip, top) not in _VERSIONS:
+        _VERSIONS.clear()
+        _VERSIONS[tip, top] = view.fragment_versions()
+    versions = _VERSIONS[tip, top]
+    slug = fragment_slug_for_spec(spec)
+    citing = {
+        rid
+        for _, text in versions
+        if slug in text
+        for rid, origins in (_rows_and_amended(text) or ({}, ()))[0].items()
+        if any(cited_spec(o) == slug for o in origins)
+    }
+    said: list[_Said] = []
+    for path, text in versions:
+        named = {rid for rid in citing if rid in text}
+        if path.startswith(f"{top}{own}/") or not (named or slug in text):
+            continue
+        read = _rows_and_amended(text)
+        if read is not None:
+            if not citing & {*read[0], *read[1]}:
+                continue
+            named = citing & set(read[1])
+        ledger = not path.startswith(top)
+        base = f"{view.ledger_prefix('').rstrip('/')}/" if ledger else top
+        walks: Mapping[str, Collection[Walk]] = {}
+        with contextlib.suppress(AcceptanceError):  # no walk of it counts then
+            walks = fragment_walks([(path, text)])
+        fid = path.removeprefix(base).split("/", 1)[0]
+        said.append(_Said(fid, ledger, frozenset(named), walks))
+    return said
+
+
+def _rows_and_amended(text: str) -> tuple[dict[str, list[str]], list[str]] | None:
+    """(row id -> origins, the rows amended) as the YAML of a fragment says, whether or not it
+    is a valid one; None when it is no such YAML."""
+    try:
+        doc = yaml.safe_load(text)
+        return (
+            {str(r["id"]): [str(o) for o in r.get("origin") or ()] for r in doc.get("rows") or ()},
+            [str(a["row"]) for a in doc.get("amendments") or ()],
+        )
+    except yaml.YAMLError, AttributeError, KeyError, TypeError:
+        return None
+
+
+def _append_outcomes(view: ArtifactView, branch: str, spec: str, root: Path) -> None:
+    """Append the spec journal of *branch*'s ledger root to the copy's own: the Test Plan
+    outcomes recorded after the merge, the last entry of a step being the one that counts."""
+    from fr.archive import spec_slug_of
+    from fr.artifacts.paths import feature_id
+    from fr.journal.model import journal_read_rels
+
+    rels = journal_read_rels("spec", spec_slug_of(Path(spec)))
+    text = view.ledger("journal-specs", feature=feature_id(branch)).get(rels[0].name)
+    if text is None:
+        return
+    path = next((root / r for r in rels if (root / r).is_file()), root / rels[0])
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f:
+        f.write(f"\n{text}")
+
+
 def gated_rows_at(
     checkout: Checkout,
     ref: str,
@@ -251,6 +461,7 @@ def gated_rows_at(
     repo: str | None = None,
     texts: Cursors | None = None,
     blockers: bool = False,
+    offline: bool = False,
 ) -> LedgerRead:
     """The ledger read for the run on *branch* at *ref* (the default branch's tip). No
     cursor naming the branch (a debug batch, a run that left none) is no row and no run
@@ -258,7 +469,9 @@ def gated_rows_at(
     `TriageError`. *pr* narrows the read to the cursor of that merged PR, and *texts* reuses
     a `read_cursors` read (`_run_text`). *blockers* adds, per post-merge gate instance of the
     exit, what `fr.ops.holds.gate_blockers` says holds it (R1), from the same copy and the
-    same exit."""
+    same exit. A row reads walked with a walk that waits only for its own gate's passed label,
+    as that gate's own check reads it (`fr.ops.holds.gated_rows`). *offline*: ask no forge for
+    a label."""
     from fr.acceptance.model import AcceptanceError, archive_twin
     from fr.requirements import run_spec
     from fr.run.model import RunStateError, parse_run_state
@@ -285,9 +498,16 @@ def gated_rows_at(
         with tempfile.TemporaryDirectory(prefix="fr-ledger-") as tmp:
             root = Path(tmp) / "tree"
             _snapshot(checkout, ref, view, branch, artifacts, runbook, root)
-            exit_ = run_exit(root, state)
+            recorded = None
+            if spec:
+                _append_outcomes(view, branch, spec, root)
+                recorded = _recorded_rows(checkout, ref, view, branch, spec, root, offline=offline)
+            exit_ = run_exit(root, state, rows=recorded)
             section = spec_section_at(root, spec)
-            held, unknown = _blockers(root, state, exit_) if blockers else ({}, {})
+            held: dict[str, tuple[str, ...]] = {}
+            unknown: dict[str, str] = {}
+            if blockers:
+                held, unknown = _blockers(root, state, exit_)
     except (
         RunStateError,
         SectionError,
@@ -308,7 +528,7 @@ def gated_rows_at(
     )
     rows = tuple(
         GatedRow(r.id, exit_.row_gates[r.id], row_walked(r), tuple(r.issues))
-        for r in exit_.gated_rows
+        for r in (exit_.awaiting.get(g.id, g) for g in exit_.gated_rows)
     )
     return LedgerRead(
         rows,

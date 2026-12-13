@@ -13,7 +13,7 @@ from fr.acceptance.scaffold import init
 from fr.cli import app
 from typer.testing import CliRunner
 
-from tests.unit.acceptance_helpers import make_repo, row
+from tests.unit.acceptance_helpers import make_repo, row, without_own_pins
 from tests.unit.config_paths import profiles_file
 
 runner = CliRunner()
@@ -172,7 +172,7 @@ class TestGoldenRenders:
 
         pin = FrPin("0123456789abcdef0123456789abcdef01234567", "v8.1.5")
         got = render_workflow(ci_type, debt=True, fr_pin=pin)
-        assert got == (GOLDEN / f"{ci_type}.golden").read_text()
+        assert without_own_pins(got) == (GOLDEN / f"{ci_type}.golden").read_text()
 
     @pytest.mark.parametrize("debt", [True, False])
     @pytest.mark.parametrize("ci_type", CI_TYPES)

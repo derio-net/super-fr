@@ -92,7 +92,7 @@ def owed_rows_reader(root: Path, ref: str | None = None) -> Callable[[str], Owed
             return None
         assert ref is not None
         try:
-            ledger = gated_rows_at(checkout, ref, branch)
+            ledger = gated_rows_at(checkout, ref, branch, offline=True)
         except TriageError:
             return None
         owed: dict[str, list[str]] = {}

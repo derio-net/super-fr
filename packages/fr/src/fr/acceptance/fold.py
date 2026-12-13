@@ -16,8 +16,10 @@ The effective matrix is never stored. It is derived from the fragments under
    fold reads, so they never apply.
 
 Each amendment names the row revision it was written against (`base`); the revision
-is the count of amendments applied to the row. A stale base still applies, and marks
-the row **contested** until the next amendment based on the then-current revision.
+is the count of amendments applied to the row, plus the ledger ones withheld from it
+(a gate's label decides whether those count, never how the row is numbered). A stale base
+still applies, and marks the row **contested** until the next amendment based on the
+then-current revision.
 
 Git is reached through one injectable runner (`git_runner`), and blobs are read in
 `git cat-file --batch` calls, so the call count is constant in history length. The
@@ -92,6 +94,18 @@ class Awaiting:
     row: Row
     needs: tuple[str, str]
     """The `(gate instance, branch of the merged PR)` whose passed label is missing."""
+    owner: str = ""
+    """The feature id whose fragment defines the row: whose PR a ledger speaks for..."""
+    checked: frozenset[str] = frozenset()
+    """...but these, whose own PR's gate checks the row too."""
+    claimants: Mapping[str, str] = field(default_factory=dict)
+    """The feature id whose PR the waiting change speaks for -> the spec slug of a ledger
+    fragment that holds it (what `--feature` takes)."""
+
+    def spoken_by(self, ledger: str | None) -> bool:
+        """Whether a change in feature *ledger*'s ledger root waits for the same label."""
+        voice = ledger if ledger in self.checked else self.owner
+        return ledger is not None and voice in self.claimants
 
 
 @dataclass(frozen=True)
@@ -100,7 +114,7 @@ class Effective:
 
     matrix: Matrix
     revisions: dict[str, int]
-    """Row id -> the count of amendments applied to it."""
+    """Row id -> the count of amendments applied to it, and of ledger ones withheld."""
     contested: frozenset[str]
     """Rows, live or retired, whose last amendment had a stale base (R17): debt."""
     owners: dict[str, str]
@@ -655,11 +669,20 @@ def fold_outside_with(
     return _outside_fold(root, own, ledger=ledger)
 
 
-def fold_of_space(root: Path, space: ArtifactSpace) -> Effective:
+def fold_of_space(
+    root: Path,
+    space: ArtifactSpace,
+    *,
+    forge: object = None,
+    only: frozenset[str] | None = None,
+) -> Effective:
     """The quiet/stealth fold of the MERGED features below *space* (a placement root with
     no feature of its own), judged against *root*'s default ref: what `fr placement move`
-    verifies a destination with before its switch makes it the placement (R27)."""
-    return _outside_fold(root, space=space)
+    verifies a destination with before its switch makes it the placement (R27), and what the
+    wave driver reads a run's rows from. *forge*: as `effective`. *only*: the feature ids
+    whose fragments are folded, for a caller that wants the rows no other feature names;
+    which features merged, and which gate holds a row, is still judged among them all."""
+    return _outside_fold(root, space=space, forge=forge, only=only)
 
 
 def _outside_fold(
@@ -669,6 +692,7 @@ def _outside_fold(
     space: ArtifactSpace | None = None,
     ledger: dict[str, dict[str, str]] | None = None,
     forge: object = None,
+    only: frozenset[str] | None = None,
 ) -> Effective:
     """The fold under quiet and stealth (R17's clause): every MERGED feature's fragments,
     their amendments in the order `fr.placement.merged` gives the features (the
@@ -694,7 +718,8 @@ def _outside_fold(
 
     space = space if space is not None else read_space(root)
     commits: dict[str, str | None] = {}
-    view, frozen, notices = _merged_outside(root, space, commits)
+    view, frozen, notices = _merged_outside(root, space, commits, only)
+    read = view if only is None else _narrowed(view, only)
 
     def own() -> dict[str, str]:
         if own_texts is not None:
@@ -716,9 +741,13 @@ def _outside_fold(
         fid = _feature_id(key)
         if fid is not None:
             slugs[fid] = slugs.get(fid, frozenset()) | {frag.feature}
+    admit = Admission(
+        root, view, UNSET if forge is None else forge,  # type: ignore[arg-type]
+        placement=space.placement, frozen=commits,
+    )  # fmt: skip
     ledgers, ledger_intro, ledger_notices = read_ledgers(
-        root, space, view, repo=next(iter(frozen_repos)) if len(frozen_repos) == 1 else None,
-        slugs=slugs,
+        root, space, read, repo=next(iter(frozen_repos)) if len(frozen_repos) == 1 else None,
+        slugs=slugs, holds_spec=admit.holds_spec,
     )  # fmt: skip
     notices = (*notices, *ledger_notices)
     for fid, texts in (ledger or {}).items():  # a writer's own, replacing what was read
@@ -739,10 +768,6 @@ def _outside_fold(
         working = {f"{FEATURES_DIR}/{space.feature}/{path}": text for path, text in own().items()}
     if not merged and not working:
         return replace(_empty(), notices=notices)
-    admit = Admission(
-        root, view, UNSET if forge is None else forge,  # type: ignore[arg-type]
-        placement=space.placement, frozen=commits,
-    )  # fmt: skip
     result = _fold_from(merged, intro, working, admit=admit)
     awaiting = _awaiting(admit, lambda: _fold_from(merged, intro, working, admit=admit))
     return replace(result, notices=(*notices, *result.notices), awaiting=awaiting)
@@ -754,6 +779,7 @@ def _awaiting(admit: Admission, refold: Callable[[], Effective]) -> dict[str, tu
     takes back or retires then reads exactly as it will once the gate has passed. A row still
     in debt there, or whose walk a refused change took back, is left out."""
     claims = {rid: frozenset(needs) for rid, needs in admit.claims.items()}
+    voices = dict(admit.voices)
     out: dict[str, tuple[Awaiting, ...]] = {}
     for needs in sorted(frozenset().union(*claims.values())):
         admit.assumed = needs
@@ -766,15 +792,23 @@ def _awaiting(admit: Admission, refold: Callable[[], Effective]) -> dict[str, tu
             row = rows.get(rid) if needs in wanted else None
             if row is None or rid in admit.taken_back or row.status in DEBT_STATUSES:
                 continue
-            out[rid] = (*out.get(rid, ()), Awaiting(row, needs))
+            out[rid] = (*out.get(rid, ()), Awaiting(row, needs, *voices[rid, needs]))
     return out
 
 
+def _narrowed(view: MergedView, only: frozenset[str]) -> MergedView:
+    return replace(view, features=tuple(f for f in view.features if f.feature in only))
+
+
 def _merged_outside(
-    root: Path, space: ArtifactSpace, commits: dict[str, str | None] | None = None
+    root: Path,
+    space: ArtifactSpace,
+    commits: dict[str, str | None] | None = None,
+    only: frozenset[str] | None = None,
 ) -> tuple[MergedView, dict[str, dict[str, str]], tuple[str, ...]]:
     """(the merged view, feature id -> its frozen fragment texts, the notices). *commits*
-    takes each feature's frozen commit, so a later read of its root need not find it again."""
+    takes each feature's frozen commit, so a later read of its root need not find it again;
+    *only* limits whose texts are read, never the view."""
     from fr.artifacts.view import ViewUnreachable
     from fr.placement.merged import files_at, frozen_commit, merged_features
 
@@ -782,7 +816,7 @@ def _merged_outside(
     view = merged_features(space, root)
     notices = list(view.notices)
     frozen: dict[str, dict[str, str]] = {}
-    for feature in view.features:
+    for feature in (view if only is None else _narrowed(view, only)).features:
         commit, why = frozen_commit(feature, placement, root)
         if commits is not None:
             commits[feature.feature] = commit
@@ -961,6 +995,14 @@ def _fold_from(
             )  # fmt: skip
             if why is not None:
                 notices.append(why)
+                if is_merged:
+                    # It keeps its place in the row's history, so the base of a later one is
+                    # right before and after the gate's label lands; and an issue it links is
+                    # linked now: a link claims no gate.
+                    revisions[rid] += 1
+                    if amendment.op == "set-status" and amendment.issues:
+                        issues = tuple(dict.fromkeys(state[rid].issues + amendment.issues))
+                        state[rid] = state[rid].model_copy(update={"issues": issues})
                 continue
         # A retired row keeps R17's base rule (plan journal
         # `fold-retired-rows-keep-the-base-rule`): every amendment naming it, pending

@@ -22,7 +22,7 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cached_property
@@ -369,6 +369,32 @@ class ArtifactView:
             found.append({rel.removeprefix(base): text for rel, text in texts.items()})
         return _first_wins(found)
 
+    def fragment_versions(self) -> list[tuple[str, str]]:
+        """`(path, text)` of every version of every acceptance fragment the ref's history
+        holds, in the feature roots and the ledger roots (`ledger_prefix`): whatever a merged
+        feature was frozen at is among them, though its tip may say otherwise. Empty under
+        `repo`."""
+        if not self.prefix:
+            return []
+        dirs = tuple(f"/{d}/" for d in _prefixes("acceptance-fragment"))
+        tops = (self.prefix, self.ledger_prefix("").rstrip("/"))
+        wants: list[tuple[str, str]] = []
+        with self._reading():
+            log = _git(
+                self.repo,
+                ["-c", "core.quotePath=false", "log", "-m", "--no-renames", "--diff-filter=d",
+                 "--format=commit %H", "--name-only", self._commit(None), "--", *tops],
+            )  # fmt: skip
+            commit = ""
+            for line in log.decode("utf-8", "surrogateescape").splitlines():
+                if line.startswith("commit "):
+                    commit = line.removeprefix("commit ")
+                elif any(d in line for d in dirs):
+                    if line.startswith('"'):
+                        raise ViewUnreachable(f"{commit[:12]} holds a name git can only quote")
+                    wants.append((commit, line))
+            return [(path, text) for (_, path), text in _cat_each(self.repo, wants).items()]
+
     def ledger_file(self, name: str, *, feature: str, commit: str | None = None) -> str | None:
         """The file *name* directly in *feature*'s ledger root (`gate-passes.yaml`, R7), or
         None when it is absent or the placement is `repo`, which has no ledger."""
@@ -549,16 +575,21 @@ class ArtifactView:
             target.write_bytes(text.encode("utf-8", "surrogateescape"))
         return dest
 
-    def materialise(self, dest: Path, *, commit: str | None = None) -> Path:
+    def materialise(
+        self, dest: Path, *, commit: str | None = None, keep: Callable[[str], bool] | None = None
+    ) -> Path:
         """Every file of the artifact tree at the ref, written below *dest* as a placement's
         checkout lays it out: `features/…` and `ledger/…` (and any root file) beside each
         other, with the part of the path above them (a stealth target's directory)
         dropped. What a reader that needs FILES (the registry's walkers, the fold) reads
-        when no worktree holds them (R24)."""
+        when no worktree holds them (R24). *keep* says which, by that same layout's path."""
         sha = self._commit(commit)
         base = self.prefix.rpartition("/")[0]
         with self._reading():
-            texts = _cat(self.repo, sha, _ls(self.repo, sha, base))
+            names = _ls(self.repo, sha, base)
+            if keep is not None:
+                names = [n for n in names if keep(n.removeprefix(f"{base}/" if base else ""))]
+            texts = _cat(self.repo, sha, names)
         dest = Path(dest)
         dest.mkdir(parents=True, exist_ok=True)
         top = dest.resolve()
