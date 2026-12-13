@@ -1,0 +1,705 @@
+"""Where every artifact is, and what a path names (spec 2026-12-12-fr-branch-layout R13).
+
+Every reader and writer asks a `Layout`: which file an id is, which id a file is, which
+features there are, who owns a row, and what a merged feature held. No other module builds an
+artifact path or takes one apart.
+
+Three ways to get one:
+
+- `layout_for(root)`: the layout of the checkout at *root*, for a writer; `read_only=True`
+  for a reader, which never makes a worktree (`paths.read_space`);
+- `layout_of(space, product)`: of an `ArtifactSpace` a caller already holds;
+- `layout_at(root)`: of a directory that already is an artifact root by construction (an
+  exported tree, the product checkout's own history), with no placement read.
+
+`TodayLayout` is the one implementation: the same relative paths under `repo`, quiet and
+stealth, below a root that the placement names (`fr.artifacts.paths`). What it reads, it reads
+for many features at once (gh#2024): the questions about a merged feature take every feature a
+caller has, and git is asked once.
+
+A caller never takes a path or a feature's id apart: an id is opaque, a feature's directory
+need not be named after its branch or sit one level deep, and what is recorded after a merge
+may be inside that directory or beside it. `id_of` and `home_of` say what a path is.
+
+A layout answers from what it read first (the features, the commits they are frozen at), so a
+caller asks for one per question and takes a new one after a write.
+
+Pure of the CLI: no `typer`, no console, no `fr.commands`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from functools import cached_property
+from pathlib import Path, PurePosixPath
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Final, Protocol
+
+from fr.artifacts import paths
+
+if TYPE_CHECKING:
+    from fr.artifacts.view import FileProblem, ViewUnreachable
+    from fr.placement.merged import MergedFeature
+
+
+class RowUnknownError(Exception):
+    """Who owns a row, or which gate holds it, cannot be told: no change to it counts."""
+
+
+Want = tuple[str, str, str]
+"""What `Layout.files` reads: a feature id, a commit of the placement branch, a kind."""
+
+
+@dataclass(frozen=True)
+class Home:
+    """Whose an artifact is: the feature, and whether it was recorded after its merge."""
+
+    feature: str
+    after_merge: bool = False
+
+
+@dataclass(frozen=True)
+class Version:
+    """One commit that changed what is recorded for a feature: its committer time, and the
+    text each file it changed had there, by the name `Layout.name_of` gives it."""
+
+    when: int
+    texts: Mapping[str, str]
+
+
+@dataclass(frozen=True)
+class Recorded:
+    """What the pushed placement branch holds for a feature since its merge, of one kind."""
+
+    texts: Mapping[str, str]
+    """Name (`Layout.name_of`) -> text at the pushed tip."""
+    versions: tuple[Version, ...]
+    """Every commit that changed them, oldest first."""
+    stray: tuple[str, ...] = ()
+    """Files there that are not of the kind: a reader names each, and reads none."""
+
+
+class Feature(Protocol):
+    """One feature of the placement."""
+
+    @property
+    def id(self) -> str: ...
+    @property
+    def root(self) -> Path: ...
+    @property
+    def branch(self) -> str | None: ...
+    @property
+    def base(self) -> str | None:
+        """The product commit its branch stood on when it started."""
+
+    @property
+    def heads(self) -> Sequence[str]:
+        """The product heads fr recorded for it, oldest first."""
+
+    @property
+    def stamp(self) -> object:
+        """A value that moves when the branch, base, heads or merge records do, cheap to
+        take for every feature."""
+
+
+class Layout(Protocol):
+    """The interface every reader and writer of fr's artifacts asks."""
+
+    @property
+    def placement(self) -> str:
+        """`repo`, `quiet` or `stealth`."""
+
+    @property
+    def root(self) -> Path:
+        """The directory the whole layout hangs from."""
+
+    @property
+    def own(self) -> str | None:
+        """The feature this checkout writes; None under `repo` and for a checkout of none."""
+
+    # --- a file and its id
+
+    def path(self, kind: str, name: str = "", *, feature: str | None = None) -> Path:
+        """The file or folder of the artifact *name* of *kind*, in *feature* (default: this
+        checkout's own); with no name, where the kind is kept."""
+
+    def rel(self, kind: str, name: str = "") -> str:
+        """The same, as a command, a message or a cursor names it."""
+
+    def emitted(self, rel: str, *, feature: str | None = None) -> Path:
+        """The file a name that `rel` gives, or a run cursor recorded, stands for."""
+
+    def id_of(self, path: Path | str) -> tuple[str, str] | None:
+        """(kind, name) of the artifact *path* is or lies in; None when it is none."""
+
+    def home_of(self, path: Path | str) -> Home | None:
+        """Whose *path* is; None when no feature holds it."""
+
+    def name_of(self, path: Path | str) -> str:
+        """*path* below `root`, the form `id_of` and `home_of` also take."""
+
+    def held(self, kind: str, *, feature: str | None = None) -> dict[str, Path]:
+        """Name -> path of every artifact of *kind* on disk there, sorted by path."""
+
+    def after_merge(self, feature: str, kind: str, name: str = "") -> Path:
+        """Where what is recorded for *feature* after its merge goes."""
+
+    # --- the features
+
+    def features(self) -> Sequence[Feature]:
+        """Every feature, sorted by id; under `repo` one, the checkout, with the id ``""``."""
+
+    def feature_of_branch(self, branch: str) -> str | None:
+        """The id of *branch*'s feature; None for text that can name no branch."""
+
+    def owner_of_row(self, feature: str, spec: str | None = None) -> str:
+        """The feature whose PR carries the gate of a row of *spec* (a fragment's slug) that
+        *feature* holds; with no *spec*, of *feature*'s own one. `RowUnknownError` when it
+        cannot be told. Whether that feature merged is not judged here."""
+
+    def carried_runs(self, feature: str) -> list[str] | None:
+        """The run cursors to ask about *feature*'s specs when they are not its own files;
+        None when they are. `RowUnknownError` when they cannot be read."""
+
+    # --- what the placement branch holds, for many features at once
+
+    def frozen_commits(
+        self, features: Iterable[MergedFeature], kind: str
+    ) -> dict[str, tuple[str | None, str | None]]:
+        """Feature id -> (the placement commit its files of *kind* are frozen at, why there is
+        none). `ViewUnreachable` when the history cannot be read."""
+
+    def frozen_commit(self, feature: MergedFeature, kind: str) -> tuple[str | None, str | None]:
+        """`frozen_commits` of one, its failure as the reason."""
+
+    def files(self, wants: Iterable[Want]) -> dict[Want, dict[str, str] | ViewUnreachable]:
+        """For each of *wants*, name (`name_of`, so `id_of` says which artifact) -> text of
+        every file that belongs to an artifact of that kind there, or why they cannot be
+        read."""
+
+    def recorded(self, features: Iterable[MergedFeature], kind: str) -> dict[str, Recorded]:
+        """Feature id -> what was recorded for it after its merge, as pushed; a feature with
+        nothing is left out. `ViewUnreachable` when one cannot be read."""
+
+    def holders(self, kind: str) -> list[tuple[str, str]]:
+        """(artifact name, feature) for every artifact of *kind*, live or archived, at the
+        pushed tip, in the tree's order. `ViewUnreachable` when it cannot be read."""
+
+    def every(
+        self, kind: str, *, problems: list[FileProblem] | None = None
+    ) -> dict[str, dict[str, str]]:
+        """Feature id -> its files of *kind* at the ref, migrated in memory to this fr's
+        shape; a feature with none is left out. A file is keyed by its artifact's name and
+        the kind's suffix (`<name>.yaml`), one inside a folder by `<name>/<the rest>`. What
+        cannot be read is added to *problems*, or raised when there is no such list
+        (`ArtifactView.every`)."""
+
+
+# --- today's paths -------------------------------------------------------------------
+
+_FILES: Final = {
+    ".md": (
+        "spec", "spec-archived", "spec-legacy-archived", "epic", "epic-archived",
+        "journal-specs", "journal-plans", "journal-debug", "journal-epics",
+        "journal-archived-specs", "journal-archived-plans", "journal-archived-debug",
+        "journal-archived-epics",
+    ),
+    ".yaml": (
+        "run", "run-archived", "change", "usage", "usage-archived", "acceptance-fragment",
+        "workflow", "verification",
+    ),
+}  # fmt: skip
+"""The kinds whose artifact is one file, by its suffix. Any other is the entry of that name."""
+_BESIDE_A_RUN: Final = {
+    "records": paths.RECORDS_SUFFIX,
+    "shape": ".shape.md",
+    "pr-body": ".pr-body.md",
+    "heads": ".stealth.json",
+}
+"""What sits beside a run's cursor under its id, and the suffix of each."""
+
+
+def _shapes() -> dict[str, tuple[str, str]]:
+    """kind -> (the folder it is kept in, the suffix its name takes)."""
+    suffix = {kind: s for s, kinds in _FILES.items() for kind in kinds}
+    out = {kind: (rel, suffix.get(kind, "")) for kind, rel in paths.KIND_DIRS.items()}
+    for kind, s in _BESIDE_A_RUN.items():
+        out[kind] = (paths.KIND_DIRS["run"], s)
+        out[f"{kind}-archived"] = (paths.KIND_DIRS["run-archived"], s)
+    return out
+
+
+_SHAPES: Final[Mapping[str, tuple[str, str]]] = MappingProxyType(_shapes())
+_PLANS: Final = frozenset(paths.PLAN_HOME_KINDS)
+_JOURNAL_TREES: Final = ("journal", "journal-archived")
+_FILES_OF_CONFIG: Final = frozenset({"plan-config", "models", "trackers"})
+GATE_PASSES: Final = "gate-passes"
+MERGED: Final = "merged"
+_BOOKKEEPING: Final = {f"{k}.yaml": k for k in (GATE_PASSES, MERGED)}
+
+
+def _by_folder() -> tuple[tuple[str, tuple[tuple[str, str], ...]], ...]:
+    """Each folder, the deepest first, with the (suffix, kind)s kept there, longest first."""
+    out: dict[str, list[tuple[str, str]]] = {}
+    for kind, (folder, suffix) in _SHAPES.items():
+        out.setdefault(folder, []).append((suffix, kind))
+    deepest = sorted(out, key=lambda f: (-f.count("/"), f))
+    return tuple((f, tuple(sorted(out[f], key=lambda t: -len(t[0])))) for f in deepest)
+
+
+_FOLDERS: Final = _by_folder()
+
+
+def repo_rel(kind: str, name: str = "") -> str:
+    """The path of the artifact *name* of *kind* below an artifact root, which is the checkout
+    under `repo`; with no name, the folder the kind is kept in. No placement is read: for the
+    product branch's own tree and for what a cursor or a message names."""
+    folder, suffix = _SHAPES.get(kind) or (paths._known(kind, paths.KIND_DIRS), "")
+    return f"{folder}/{name}{suffix}" if name else folder
+
+
+def repo_rels(kind: str) -> tuple[str, ...]:
+    """The folder of *kind* below an artifact root, then the same folder below the old root
+    (spec 2026-12-09-quiet-cutover R48): a merged feature's root is never rewritten, so one
+    written before the rename is read under the old name. One for a kind below neither."""
+    old = paths.to_old_root(repo_rel(kind))
+    return (repo_rel(kind),) if old is None else (repo_rel(kind), old)
+
+
+def id_of_rel(rel: str) -> tuple[str, str] | None:
+    """(kind, name) of the artifact that *rel*, below an artifact root, is or lies in."""
+    rel = paths.from_old_root(rel) or rel
+    for folder, kinds in _FOLDERS:
+        if rel == folder:
+            kind = kinds[0][1]
+            return (kind, "") if kind in _FILES_OF_CONFIG else None
+        if not rel.startswith(f"{folder}/"):
+            continue
+        entry, _, inside = rel.removeprefix(f"{folder}/").partition("/")
+        for suffix, kind in kinds:
+            if not suffix or (
+                entry.endswith(suffix) and len(entry) > len(suffix)
+                and (not inside or suffix == paths.RECORDS_SUFFIX)
+            ):  # fmt: skip
+                return kind, entry.removesuffix(suffix)
+        return None
+    return None
+
+
+@dataclass(frozen=True)
+class TodayTree:
+    """Names in the tree of a placement's ref, relative to its top: what a reader of git
+    objects lists and shows. *base* is the directory the placement's root is at there."""
+
+    placement: str
+    base: str = ""
+
+    def _at(self, rel: str) -> str:
+        return f"{self.base}/{rel}" if self.base else rel
+
+    @property
+    def features(self) -> str:
+        """The directory that holds every feature; empty under `repo`."""
+        return "" if self.placement == paths.REPO else self._at(paths.FEATURES_DIR)
+
+    @property
+    def ledgers(self) -> str:
+        """The directory of what is recorded after a merge; empty under `repo`."""
+        return "" if self.placement == paths.REPO else self._at(paths.LEDGER_DIR)
+
+    @property
+    def epics(self) -> str:
+        """The epic root; empty under `repo`, whose epics are below the tree itself."""
+        return "" if self.placement == paths.REPO else self._at(paths.EPIC_ROOT_DIR)
+
+    def feature(self, fid: str) -> str:
+        return f"{self.features}/{fid}" if self.features else ""
+
+    def ledger(self, fid: str) -> str:
+        return f"{self.ledgers}/{fid}" if self.ledgers else ""
+
+    def owner_file(self, fid: str) -> str:
+        """The file that names the branch of the feature *fid*."""
+        return f"{self.feature(fid)}/{paths.FEATURE_OWNER}"
+
+    def split(self, name: str) -> tuple[str, str]:
+        """(feature id, the rest) of a *name* below `features`."""
+        fid, _, rest = name.removeprefix(f"{self.features}/").partition("/")
+        return fid, rest
+
+
+def _checked(fid: str) -> str:
+    """*fid*, refused when it is not one path segment: it may come from the placement branch,
+    which others can push."""
+    from fr.artifacts.view import unsafe_path
+    from fr.settings import SettingsError
+
+    if not fid or "/" in fid or "\0" in fid or unsafe_path(fid):
+        raise SettingsError(f"{fid!r} is not a feature id")
+    return fid
+
+
+@dataclass(frozen=True)
+class TodayFeature:
+    """A feature root as fr writes it today: `OWNER`, `BASE` and `HEADS` beside the files.
+    Each is read when it is asked for."""
+
+    id: str
+    root: Path
+    top: Path
+    """The placement's root."""
+
+    @cached_property
+    def branch(self) -> str | None:
+        from fr.placement.quiet import owner_of
+
+        return owner_of(self.top, self.id) if self.id else None
+
+    @cached_property
+    def base(self) -> str | None:
+        from fr.placement.merged import base_of
+
+        return base_of(self.root)
+
+    @cached_property
+    def heads(self) -> tuple[str, ...]:
+        from fr.placement.merged import owned_heads
+
+        return tuple(owned_heads(self.root))
+
+    @property
+    def stamp(self) -> object:
+        """The size and change time of each bookkeeping file (`stat` only)."""
+
+        def stat(rel: str) -> tuple[int, int] | None:
+            try:
+                st = (self.root / rel).stat()
+            except OSError:
+                return None
+            return (st.st_size, st.st_mtime_ns)
+
+        names = (f"{MERGED}.yaml", paths.FEATURE_HEADS, paths.FEATURE_BASE, paths.FEATURE_OWNER)
+        return (*(stat(n) for n in names), stat(repo_rel("run")))
+
+
+@dataclass
+class TodayLayout:
+    """Today's paths, under all three placements."""
+
+    product: Path
+    """The product checkout that asks."""
+    _space: Callable[[], paths.ArtifactSpace]
+    _placement: Callable[[], str]
+    _born: dict[str, list[str]] | None = field(default=None, init=False)
+    _frozen: dict[str, tuple[str | None, str | None]] = field(default_factory=dict, init=False)
+
+    @cached_property
+    def space(self) -> paths.ArtifactSpace:
+        """The space, found at the first question that needs it: finding a writer's makes the
+        worktree, and a refusal is raised where the answer is used."""
+        return self._space()
+
+    @property
+    def placement(self) -> str:
+        return self._placement()
+
+    @property
+    def root(self) -> Path:
+        return self.space.root
+
+    @property
+    def own(self) -> str | None:
+        return self.space.feature
+
+    def _below(self, feature: str | None) -> Path:
+        if feature is None or self.space.placement == paths.REPO:
+            return paths.feature_root(self.space)
+        return self.root / paths.FEATURES_DIR / _checked(feature)
+
+    def path(self, kind: str, name: str = "", *, feature: str | None = None) -> Path:
+        rel = repo_rel(kind, name)
+        if kind in paths.CONFIG_KINDS:
+            return paths.config_kind_path(self.product, kind) / Path(rel).relative_to(
+                paths.KIND_DIRS[kind]
+            )
+        if kind in paths.EPIC_KINDS and self.space.placement != paths.REPO:
+            return self.root / paths.EPIC_ROOT_DIR / rel
+        return self._below(feature) / rel
+
+    def rel(self, kind: str, name: str = "") -> str:
+        return repo_rel(kind, name)
+
+    def emitted(self, rel: str, *, feature: str | None = None) -> Path:
+        return self._below(feature) / rel
+
+    def name_of(self, path: Path | str) -> str:
+        if isinstance(path, str):
+            return path
+        for there, root in ((path, self.root), (path.resolve(), self.root.resolve())):
+            if there.is_relative_to(root):
+                return there.relative_to(root).as_posix()
+        return path.as_posix()
+
+    def _placed(self, path: Path | str) -> tuple[str, str, str]:
+        """(the directory below the root that holds every such root, the feature, the rest)."""
+        name = self.name_of(path)
+        if self.space.placement == paths.REPO:
+            return "", "", name
+        top, _, rest = name.partition("/")
+        if top in (paths.FEATURES_DIR, paths.LEDGER_DIR):
+            fid, _, below = rest.partition("/")
+            return top, fid, below
+        if top == paths.EPIC_ROOT_DIR:
+            return top, "", rest
+        return "", "", name
+
+    def id_of(self, path: Path | str) -> tuple[str, str] | None:
+        top, _, below = self._placed(path)
+        if top and below in _BOOKKEEPING:
+            return _BOOKKEEPING[below], ""
+        return id_of_rel(below)
+
+    def home_of(self, path: Path | str) -> Home | None:
+        top, fid, below = self._placed(path)
+        return Home(fid, top == paths.LEDGER_DIR) if fid and below else None
+
+    def held(self, kind: str, *, feature: str | None = None) -> dict[str, Path]:
+        folder = self.path(kind, feature=feature)
+        if not folder.is_dir():
+            return {}
+        if kind in _JOURNAL_TREES:
+            return {p.relative_to(folder).as_posix(): p for p in sorted(folder.glob("**/*.md"))}
+        if kind in _PLANS:
+            return {p.name: p for p in sorted(folder.iterdir()) if (p / "_meta.yaml").exists()}
+        suffix = _SHAPES[kind][1]
+        found = sorted(folder.glob(f"*{suffix}"))
+        if suffix not in ("", paths.RECORDS_SUFFIX):  # an artifact that is one file
+            found = [p for p in found if p.is_file()]
+        return {p.name.removesuffix(suffix): p for p in found}
+
+    def after_merge(self, feature: str, kind: str, name: str = "") -> Path:
+        if kind == MERGED:
+            return self._below(_checked(feature)) / f"{MERGED}.yaml"
+        ledger = paths.ledger_root(self.space, feature)
+        return ledger / (f"{GATE_PASSES}.yaml" if kind == GATE_PASSES else repo_rel(kind, name))
+
+    # --- the features
+
+    def features(self) -> Sequence[TodayFeature]:
+        return self._features
+
+    @cached_property
+    def _features(self) -> tuple[TodayFeature, ...]:
+        repo = self.space.placement == paths.REPO
+        return tuple(
+            TodayFeature("" if repo else root.name, root, self.root)
+            for root in paths.feature_roots(self.space)
+        )
+
+    def feature_of_branch(self, branch: str) -> str | None:
+        from fr.settings import SettingsError
+
+        try:
+            return paths.checked_feature_id(branch)
+        except SettingsError:
+            return None
+
+    def owner_of_row(self, feature: str, spec: str | None = None) -> str:
+        """A row the move to quiet filed under `moved/<slug>`, a branch that never existed, is
+        owned by the one feature whose run, as the move carried it, emitted the spec *spec*.
+        Judged by what the move wrote, never by merge order (a spec often merged before the
+        run that built it) and never by a record written since. With none, or several, whose
+        label counts cannot be told. Any other row is its own feature's."""
+        moved = self._moved(feature)
+        if moved is None:
+            return feature
+        spec = spec or moved
+        owners = sorted(
+            fid
+            for fid, texts in self._carried().items()
+            if any(spec in emitted_specs(text)[1] for text in texts)
+        )
+        if len(owners) != 1:
+            raise RowUnknownError(
+                f"several runs emitted spec {spec} ({', '.join(owners)})"
+                if owners
+                else f"no run the move carried emitted spec {spec}"
+            )
+        if self._moved(owners[0]) is not None:
+            raise RowUnknownError(f"{owners[0]}, whose run emitted spec {spec}, is not merged")
+        return owners[0]
+
+    def carried_runs(self, feature: str) -> list[str] | None:
+        if self._moved(feature) is None:
+            return None
+        return [text for texts in self._carried().values() for text in texts]
+
+    def _moved(self, feature: str) -> str | None:
+        """The slug of a feature the move made for artifacts no run names (its branch,
+        `moved/<slug>`, never existed); None for any other feature."""
+        from fr.placement.move import MOVED
+
+        found = next((f for f in self._features if f.id == feature), None)
+        head, _, slug = ((found.branch if found is not None else None) or "").partition("/")
+        return slug if head == MOVED else None
+
+    def _carried(self) -> dict[str, list[str]]:
+        """Feature id -> its run cursors, for every root the move made, as it made them."""
+        from fr.artifacts.view import ViewUnreachable
+        from fr.placement.merged import moved_cursors
+
+        if self._born is None:
+            try:
+                found = moved_cursors(self._features[0].root, self.space.placement)
+            except ViewUnreachable as e:
+                raise RowUnknownError(f"the runs the move carried cannot be read ({e})") from e
+            self._born = {fid: list(texts.values()) for fid, texts in found.items()}
+        return self._born
+
+    # --- what the placement branch holds
+
+    def frozen_commits(
+        self, features: Iterable[MergedFeature], kind: str
+    ) -> dict[str, tuple[str | None, str | None]]:
+        """Today a feature's files all froze together, at its merge: *kind* changes nothing,
+        and what one call found the next one knows."""
+        from fr.placement.merged import frozen_commits
+
+        asked = list(features)
+        new = [f for f in asked if f.feature not in self._frozen]
+        if new:
+            self._frozen |= frozen_commits(new, self.space.placement, self.product)
+        return {f.feature: self._frozen[f.feature] for f in asked}
+
+    def frozen_commit(self, feature: MergedFeature, kind: str) -> tuple[str | None, str | None]:
+        from fr.placement.merged import frozen_commit
+
+        if feature.feature not in self._frozen:
+            return frozen_commit(feature, self.space.placement, self.product)
+        return self._frozen[feature.feature]
+
+    def files(self, wants: Iterable[Want]) -> dict[Want, dict[str, str] | ViewUnreachable]:
+        from fr.placement.merged import files_at_each
+
+        at = {
+            (fid, commit, kind): [(self._below(fid), commit, rel) for rel in repo_rels(kind)]
+            for fid, commit, kind in wants
+        }
+        got = files_at_each([a for each in at.values() for a in each], self.space.placement)
+        out: dict[Want, dict[str, str] | ViewUnreachable] = {}
+        for want, each in at.items():
+            top, texts = self.name_of(self._below(want[0])), {}
+            failed: ViewUnreachable | None = None
+            for a in each:
+                files = got[a]
+                if not isinstance(files, dict):
+                    failed = failed or files
+                    continue
+                for rel, text in files.items():
+                    if (id_of_rel(rel) or ("",))[0] == want[2]:
+                        texts[rel if top == "." else f"{top}/{rel}"] = text
+            out[want] = failed if failed is not None else dict(sorted(texts.items()))
+        return out
+
+    def recorded(self, features: Iterable[MergedFeature], kind: str) -> dict[str, Recorded]:
+        from fr.placement.ledger_read import read_recorded
+
+        return read_recorded(self.space, features, repo_rel(kind), _SHAPES[kind][1])
+
+    def holders(self, kind: str) -> list[tuple[str, str]]:
+        from fr.artifacts.view import ViewUnreachable, _ls
+        from fr.placement.merged import _rel, pushed_ref
+
+        if not self._features:
+            return []
+        root = self._features[0].root
+        pushed = pushed_ref(root, self.space.placement)
+        if pushed is None:
+            raise ViewUnreachable(f"git names no pushed ref of the placement branch for {root}")
+        base = PurePosixPath(_rel(root, pushed[0])).parent.as_posix()
+        out: list[tuple[str, str]] = []
+        for name in _ls(*pushed, base):
+            fid, _, rel = name.removeprefix(f"{base}/").partition("/")
+            found = id_of_rel(rel)
+            if found is not None and found[0] in (kind, f"{kind}-archived"):
+                out.append((found[1], fid))
+        return out
+
+    def every(
+        self, kind: str, *, problems: list[FileProblem] | None = None
+    ) -> dict[str, dict[str, str]]:
+        from fr.artifacts.view import view_for
+
+        return view_for(self.product).every(kind, problems=problems)
+
+
+def emitted_specs(text: str) -> tuple[str | None, set[str]]:
+    """(the workflow shape, the slugs of the specs its steps emitted) of a run cursor of any
+    version. One that is no cursor raises `RowUnknownError`: a possible owner that went
+    unread would leave the others looking like the only one."""
+    import yaml
+
+    from fr.acceptance.fragment import fragment_slug_for_spec
+
+    try:
+        data = yaml.safe_load(text)
+        steps = data["steps"]
+        emitted = [record.get("emitted") for record in steps.values()]
+        specs = [e.get("spec") for e in emitted if e is not None]
+    except (
+        yaml.YAMLError, ValueError, LookupError, AttributeError, TypeError, RecursionError,
+    ) as e:  # fmt: skip
+        raise RowUnknownError(f"a run cursor cannot be read ({type(e).__name__}: {e})") from e
+    shape = data.get("workflow")
+    return (
+        shape.partition("@")[0] if isinstance(shape, str) else None,
+        {fragment_slug_for_spec(s) for s in specs if isinstance(s, str)},
+    )
+
+
+# --- which layout ----------------------------------------------------------------------
+
+
+def layout_for(repo_root: Path, *, read_only: bool = False, create: bool = True) -> TodayLayout:
+    """The layout of the checkout at *repo_root*. Nothing is read before the first question.
+    *read_only*: a reader's, which makes no worktree and reads the pushed branch when none is
+    there (`paths.read_space`). *create*: `paths.space_for`'s, for a writer's."""
+    root = Path(repo_root)
+    return TodayLayout(
+        root,
+        (lambda: paths.read_space(root))
+        if read_only
+        else (lambda: paths.space_for(root, create=create)),
+        lambda: paths.outside_repo(root) or paths.REPO,
+    )
+
+
+def layout_of(space: paths.ArtifactSpace, product: Path | None = None) -> TodayLayout:
+    """The layout of *space*, asked by the product checkout *product* (default: its root)."""
+    return TodayLayout(product or space.root, lambda: space, lambda: space.placement)
+
+
+def layout_at(root: Path) -> TodayLayout:
+    """The layout below *root*, which already is an artifact root, with no placement read."""
+    return layout_of(paths.ArtifactSpace(paths.REPO, Path(root)))
+
+
+__all__ = [
+    "Feature",
+    "Home",
+    "Layout",
+    "Recorded",
+    "RowUnknownError",
+    "TodayLayout",
+    "TodayTree",
+    "Version",
+    "Want",
+    "emitted_specs",
+    "id_of_rel",
+    "layout_at",
+    "layout_for",
+    "layout_of",
+    "repo_rel",
+    "repo_rels",
+]
