@@ -245,7 +245,7 @@ def read_journals(repo_root: Path, *, layout: Layout | None = None) -> JournalsR
         for kind in ("journal", "journal-archived"):
             skipped: list[FileProblem] = []
             read = layout.every(kind, problems=skipped)
-            unreadable.extend(f"features/{p.feature}/{p.key} ({p.why})" for p in skipped)
+            unreadable.extend(f"{layout.shown(p.feature, p.key)} ({p.why})" for p in skipped)
             for fid, texts in read.items():
                 for name, text in texts.items():
                     if not name.endswith(".md"):

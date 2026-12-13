@@ -21,7 +21,7 @@ from typing import Literal, get_args
 
 from fr.acceptance.model import AcceptanceError, Matrix, same_repo, split_ref
 from fr.artifacts import paths
-from fr.artifacts.layout import layout_at, layout_for, repo_rel
+from fr.artifacts.layout import layout_for, repo_rel
 
 # A type-level vocabulary, so no runtime literal re-enumerates artifact kinds
 # (tests/unit/test_tripwire_artifact_kinds.py).
@@ -207,10 +207,10 @@ def _resolve(
     if logical.kind == "epic":
         searched = epic_roots(repo_root, searched)
     named = tuple(_named(logical))
+    layout = layout_for(Path(repo_root), read_only=True)
     for feature_root in searched:
-        layout = layout_at(feature_root)
         for kind, name in named:
-            target = layout.path(kind, name)
+            target = layout.path_in(feature_root, kind, name)
             if target.is_dir() if logical.kind == "plan" else target.is_file():
                 if logical.kind == "epic" and logical.anchor:
                     problem = _epic_anchor_problem(ref, logical.anchor, target)

@@ -28,7 +28,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.paths import KIND_DIRS, below
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import KIND_DIRS
 
 from .sessions import _write_index, read_session_index
 from .types import IsolationError, delete_state, load_state, save_state
@@ -147,7 +148,7 @@ def plan_rename(repo_root: Path, worktree: Path, old: str, new: str) -> RenamePl
     if head not in (old, new):
         raise IsolationError(f"{wt} is not on {old} (HEAD is {head}): refusing to rename")
 
-    runs = below(wt, "run")  # refused under quiet before this (cli), so the repo layout
+    runs = layout_for(wt, read_only=True).path_in(wt, "run")  # refused under quiet before this
     cursors: list[Path] = []
     uncommitted: list[Path] = []
     for f in sorted(runs.glob("*.yaml")) if runs.is_dir() else ():

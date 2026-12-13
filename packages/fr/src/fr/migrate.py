@@ -30,7 +30,7 @@ from typing import Any
 from fr import _plan_io, refs, spec_table
 from fr._urls import is_cross_repo_spec
 from fr._yaml import LiteralStr, dump_plan_yaml
-from fr.artifacts.layout import layout_for
+from fr.artifacts.layout import layout_for, repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.parser import PlanSchemaError
 from fr.parser import parse as _parse_v2
@@ -874,7 +874,7 @@ def _archive_path_variants(
     slug = refs.plan_slug(file_cell)
     if not slug:
         return None, None, None
-    return tuple(f"{KIND_DIRS['superpowers']}/{root}/{slug}" for root in refs.PLAN_ROOTS)  # type: ignore[return-value]
+    return tuple(repo_rel(kind, slug) for kind in refs.PLAN_KINDS)  # type: ignore[return-value]
 
 
 # The pending-slice recognizer is the canonical classifier in `fr.refs` (beside

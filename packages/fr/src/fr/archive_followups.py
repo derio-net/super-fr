@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.artifacts.layout import id_of_rel, layout_for, repo_rel
+from fr.artifacts.layout import layout_for, repo_rel
 from fr.journal.model import (
     SCOPE_DIRS,
     TRACKED_BY_RE,
@@ -95,7 +95,7 @@ def journals_from_log(moves: list[tuple[Path, Path]]) -> list[tuple[str, str]]:
     read off destinations under `implemented/journals/<scope-dir>/`."""
     found: list[tuple[str, str]] = []
     for _src, dst in moves:
-        kind, slug = id_of_rel(dst.as_posix()) or ("", "")
+        kind, slug = layout_for(Path("."), read_only=True).id_of(dst.as_posix()) or ("", "")
         head, _, sub = kind.rpartition("-")
         scope = _DIR_TO_SCOPE.get(sub) if head == "journal-archived" else None
         if scope is not None and (scope, slug) not in found:

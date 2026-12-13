@@ -23,8 +23,9 @@ from pathlib import Path
 _PLACEHOLDERS = ("—", "-", "")
 
 # Roots tried in order — active first, canonical archive, legacy archive.
-PLAN_ROOTS = ("plans", "implemented/plans", "archived-plans")
-SPEC_ROOTS = ("specs", "implemented/specs", "archived-specs")
+PLAN_KINDS = ("plan", "plan-archived", "plan-legacy-archived")
+SPEC_KINDS = ("spec", "spec-archived", "spec-legacy-archived")
+"""The kinds a plan or a spec may be filed under, the live one first."""
 
 _BACKTICK_RE = re.compile(r"`([^`]*)`")
 
@@ -91,7 +92,7 @@ def plan_slug(ref: str) -> str:
 def _resolve(
     ref: str,
     repo_root: Path,
-    roots: tuple[str, ...],
+    kinds: tuple[str, ...],
     *,
     is_dir: bool,
     suffix: str = "",
@@ -103,10 +104,14 @@ def _resolve(
     if suffix and not slug.endswith(suffix):
         slug += suffix
     # lazy: fr.artifacts imports this module
-    from fr.artifacts.layout import layout_at, layout_for
+    from fr.artifacts.layout import layout_for
 
-    sp = (layout_at(repo_root) if below_root else layout_for(repo_root)).path("superpowers")
-    tried = tuple(sp.joinpath(*root.split("/")) / slug for root in roots)
+    layout = layout_for(repo_root, read_only=below_root)
+    name = slug.removesuffix(suffix) if suffix else slug
+    tried = tuple(
+        layout.path_in(repo_root, kind, name) if below_root else layout.path(kind, name)
+        for kind in kinds
+    )
     exists = Path.is_dir if is_dir else Path.is_file
     matches = tuple(p for p in tried if exists(p))
     return RefResolution(
@@ -119,7 +124,7 @@ def _resolve(
 
 def resolve_plan_ref(ref: str, repo_root: Path) -> RefResolution:
     """Resolve a plan ref (any form) to its directory, active root first."""
-    return _resolve(ref, repo_root, PLAN_ROOTS, is_dir=True)
+    return _resolve(ref, repo_root, PLAN_KINDS, is_dir=True)
 
 
 def resolve_spec_ref(ref: str, repo_root: Path) -> RefResolution:
@@ -128,13 +133,13 @@ def resolve_spec_ref(ref: str, repo_root: Path) -> RefResolution:
     Forgiving on the extension: a bare name without `.md` gets it
     appended (the canonical form keeps the extension).
     """
-    return _resolve(ref, repo_root, SPEC_ROOTS, is_dir=False, suffix=".md")
+    return _resolve(ref, repo_root, SPEC_KINDS, is_dir=False, suffix=".md")
 
 
 def resolve_spec_ref_below(ref: str, root: Path) -> RefResolution:
     """`resolve_spec_ref` below an artifact root already in hand (a plan's own, read
     from its layout), with no placement read."""
-    return _resolve(ref, root, SPEC_ROOTS, is_dir=False, suffix=".md", below_root=True)
+    return _resolve(ref, root, SPEC_KINDS, is_dir=False, suffix=".md", below_root=True)
 
 
 def keeps_spec_ref_verbatim(value: str, repo_root: Path, res: RefResolution | None = None) -> bool:
@@ -147,7 +152,7 @@ def keeps_spec_ref_verbatim(value: str, repo_root: Path, res: RefResolution | No
     (`os.path.normpath(repo_root / token)` is not under `repo_root` — this
     judges what the operator *wrote*, so a symlinked `docs/` inside the repo
     still canonicalizes), when it does not resolve, or when it names an
-    existing file OUTSIDE the spec lifecycle roots (`SPEC_ROOTS`): readers
+    existing file OUTSIDE the spec lifecycle roots (`SPEC_KINDS`): readers
     resolve by slug either way, so shortening such a path would erase the only
     visible sign that the operator pointed somewhere else.
 
@@ -178,8 +183,8 @@ def keeps_spec_ref_verbatim(value: str, repo_root: Path, res: RefResolution | No
     if candidate.is_file() and candidate != res.path.resolve():
         from fr.artifacts.layout import layout_for  # lazy: see _resolve
 
-        sp = layout_for(repo_root).path("superpowers").resolve()
-        roots = [(sp / r) for r in SPEC_ROOTS]
+        layout = layout_for(repo_root)
+        roots = [layout.path(kind).resolve() for kind in SPEC_KINDS]
         if not any(candidate.is_relative_to(r) for r in roots):
             return True
     return False

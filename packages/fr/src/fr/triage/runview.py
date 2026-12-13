@@ -67,7 +67,7 @@ def intent_anchor(view: ArtifactView, branch: str) -> tuple[str, str, str] | Non
     is never in it): its spec, else its spec journal, else its plan's `_meta.yaml` (kind
     `spec-meta`), else its debug journal (kind `debug`; the same priority as the diff's).
     None when the feature holds none. A refusal of the view is a `SettingsError`."""
-    from fr.artifacts.paths import KIND_DIRS
+    from fr.artifacts.layout import file_rel
 
     for kind, anchor, suffix in (
         ("spec", "spec", ".md"),
@@ -78,5 +78,5 @@ def intent_anchor(view: ArtifactView, branch: str) -> tuple[str, str, str] | Non
         files = view.files(kind, branch=branch)
         name = next((n for n in sorted(files) if n.endswith(suffix)), None)
         if name is not None:
-            return anchor, f"{KIND_DIRS[kind]}/{name}", files[name]
+            return anchor, file_rel(kind, name), files[name]
     return None

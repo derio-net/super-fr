@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING
 import yaml
 
 from fr.acceptance.walks import latest_walk, row_walked
-from fr.artifacts.layout import Layout, layout_for
+from fr.artifacts.layout import Layout, file_rel, layout_for, repo_rel
 from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
 from fr.artifacts.view import ArtifactView, FileProblem
 from fr.config.space import SPACE_DIR
@@ -116,7 +116,6 @@ def _within(path: str, kinds: tuple[str, ...], what: str) -> str:
 
 def _plan_paths(state: object) -> tuple[str, ...]:
     """The run's emitted plan dir and its archived twin, as snapshot paths."""
-    from fr.verification.exit import IMPLEMENTED_PLANS_REL
 
     steps = getattr(state, "steps", {})
     plan = next(
@@ -125,7 +124,7 @@ def _plan_paths(state: object) -> tuple[str, ...]:
     if not plan:
         return ()
     _within(plan, ("plan", "plan-archived"), "plan")
-    return (plan.rstrip("/"), (IMPLEMENTED_PLANS_REL / Path(plan).name).as_posix())
+    return (plan.rstrip("/"), repo_rel("plan-archived", Path(plan).name))
 
 
 Cursors = list[tuple[str, object]]
@@ -154,14 +153,14 @@ def read_cursors(
                 for p in problems:  # R4: a malformed cursor fails every ledger read at its ref
                     if p.key.endswith(".yaml"):
                         raise TriageError(
-                            f"run cursor {KIND_DIRS[kind]}/{p.key} at {ref} cannot be read: {p.why}"
+                            f"run cursor {file_rel(kind, p.key)} at {ref} cannot be read: {p.why}"
                         )
             else:
                 found = view.files(kind, branch=branch, commit=commit)
             for name, text in found.items():
                 if not name.endswith(".yaml"):
                     continue
-                where = f"{KIND_DIRS[kind]}/{name}"
+                where = file_rel(kind, name)
                 try:
                     doc = yaml.safe_load(text)
                 except yaml.YAMLError as exc:
@@ -553,11 +552,11 @@ def _journal_paths(state: RunState, spec: str | None) -> tuple[str, ...]:
     out: list[str] = []
     if spec:
         slug = spec_slug_of(Path(spec))
-        out += [f"{KIND_DIRS[k]}/{slug}.md" for k in ("journal-specs", "journal-archived-specs")]
+        out += [repo_rel(k, slug) for k in ("journal-specs", "journal-archived-specs")]
     plan = next((p for p in _plan_paths(state)[:1]), None)
     if plan:
         slug = Path(plan).name
-        out += [f"{KIND_DIRS[k]}/{slug}.md" for k in ("journal-plans", "journal-archived-plans")]
+        out += [repo_rel(k, slug) for k in ("journal-plans", "journal-archived-plans")]
     return tuple(out)
 
 

@@ -26,8 +26,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from fr.archive import PLANS_REL
-from fr.artifacts.layout import layout_at, layout_for, repo_rel
-from fr.artifacts.paths import REPO, below
+from fr.artifacts.layout import file_rel, layout_at, layout_for, layout_of, repo_rel
+from fr.artifacts.paths import REPO
 from fr.journal.model import JOURNALS_REL, SCOPE_DIRS
 from fr.run.model import RUNS_REL
 from fr.settings import SettingsError
@@ -339,7 +339,7 @@ def _ref_tree(repo_root: Path, ref: str) -> frozenset[str] | None:
             "--name-only",
             ref,
             "--",
-            below(Path(), "superpowers").as_posix(),
+            layout_for(repo_root, read_only=True).rel("superpowers"),
         )
     except GitUnavailableError:
         return None
@@ -375,8 +375,8 @@ def _owed_plans(repo_root: Path, evidence: MergeEvidence) -> list[Owed]:
     return [
         Owed(
             kind="plan",
-            path=sweep.plan_dirs.get(name, PLANS_REL / name),
-            clear=sweep.commands.get(name, f"fr archive {PLANS_REL / name}"),
+            path=sweep.plan_dirs.get(name, Path(repo_rel("plan", name))),
+            clear=sweep.commands.get(name, f"fr archive {repo_rel('plan', name)}"),
         )
         for name in sweep.archivable
     ]
@@ -540,7 +540,7 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
         (
             f,
             {
-                f"{repo_rel('plan-archived' if kind == 'plan' else kind)}/{name}": text
+                file_rel("plan-archived" if kind == "plan" else kind, name): text
                 for kind, by_feature in per_kind.items()
                 for name, text in by_feature.get(f.feature, {}).items()
             },
@@ -717,15 +717,15 @@ def close_out_forge(product_root: Path) -> tuple[CloseOutForge | None, str]:
 def _close_out_id(feature: str) -> str:
     """*feature* as a feature id: a branch (`feat/a`) through `checked_feature_id`, an id
     (`feat__a`) held to one safe path segment. Refused otherwise."""
-    from fr.artifacts import paths
     from fr.artifacts.view import unsafe_path
 
+    layout = layout_for(Path("."), read_only=True)
     try:
         if "/" in feature:
-            return paths.checked_feature_id(feature)
+            return layout.feature_for_branch(feature)
         if not feature.strip(".") or unsafe_path(feature) or feature != feature.strip():
             raise SettingsError(f"{feature!r} is not a feature id")
-        return paths.checked_feature_id(feature)
+        return layout.feature_for_branch(feature)
     except SettingsError as e:
         raise CloseOutRefused(f"cannot close out {feature!r}: {e}; nothing was written") from e
 
@@ -1028,7 +1028,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
             if read is None:
                 continue
             entries, kind = read
-            path = layout_at(froot).path(kind, slug)
+            path = layout_for(product_root, read_only=True).path_in(froot, kind, slug)
             out.ends += [
                 e for e in ends_of(scope, slug, entries, path) if e.state == "out-of-scope"
             ]
@@ -1374,14 +1374,17 @@ def close_out(
         )
     fid = _close_out_id(feature)
     space = paths.space_for(root)
-    features_dir = (space.root / paths.FEATURES_DIR).resolve()
-    froot = space.root / paths.FEATURES_DIR / fid
-    if not froot.resolve().is_relative_to(features_dir) or not froot.is_dir():
+    layout = layout_of(space, root)
+    try:
+        froot = layout.emitted("", feature=fid)
+    except SettingsError:
+        froot = None
+    if froot is None or not froot.is_dir():
         raise CloseOutRefused(f"{fid} has no feature root under {placement}; nothing to close out")
     view = view_for(root)
     owners = {f.id: f.branch for f in view.features()}
     branch = owners.get(fid)
-    if fid not in owners or branch is None or paths.checked_feature_id(branch) != fid:
+    if fid not in owners or branch is None or layout.feature_for_branch(branch) != fid:
         raise CloseOutRefused(
             f"{fid} has no owning branch at {view.ref} (fetch the placement branch: "
             f"`git fetch origin {'fr' if placement == paths.QUIET else '<branch>'}`)"

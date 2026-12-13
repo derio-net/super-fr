@@ -208,7 +208,7 @@ def _resolve_remote_plan_phases(
     """Resolve a cross-repo plan's phases via the gh contents API, or None.
 
     Probes the active / implemented / legacy path variants (active first, per
-    `refs.PLAN_ROOTS`) and returns the parsed phases of the first folder that
+    `refs.PLAN_KINDS`) and returns the parsed phases of the first folder that
     looks like a v2 plan (contains `_meta.yaml`). A merged-but-not-yet-archived
     plan is read from `plans/` (current progress); an archived one from
     `implemented/plans/` (its final, complete state).

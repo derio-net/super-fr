@@ -49,6 +49,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
+from fr.artifacts.layout import repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.git import GitRefusal, GitUnavailableError, git_answer, remote_default_ref
 from fr.plan_validator_wrapper import WRAPPER_REL
@@ -322,7 +323,7 @@ def _spec_at_head(repo_root: Path, ref: str) -> tuple[str, str] | None:
     over the spec lifecycle roots in order (active, then archived) and then
     the literal path — the same order `fr.refs.resolve_spec_ref` walks, but
     against HEAD's tree instead of the working tree (review r2)."""
-    from fr.refs import SPEC_ROOTS, plan_slug
+    from fr.refs import SPEC_KINDS, plan_slug
 
     if not ref:
         return None
@@ -330,7 +331,7 @@ def _spec_at_head(repo_root: Path, ref: str) -> tuple[str, str] | None:
     candidates: list[str] = []
     if slug:
         name = slug if slug.endswith(".md") else f"{slug}.md"
-        candidates += [f"{KIND_DIRS['superpowers']}/{root}/{name}" for root in SPEC_ROOTS]
+        candidates += [repo_rel(kind, name.removesuffix(".md")) for kind in SPEC_KINDS]
     candidates.append(ref.strip())
     from fr.artifacts.paths import artifact_root
 
