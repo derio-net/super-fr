@@ -160,3 +160,14 @@ def test_a_tree_git_cannot_read_is_a_refusal_and_never_an_empty_answer(
     with pytest.raises(ViewUnreachable):
         _ls(repo, tip, f"features/a/{FRAGS}")
     assert isinstance(_ls_each(repo, [want])[want], ViewUnreachable)
+
+
+def test_a_shallow_clone_has_no_history_to_answer_from(tmp_path: Path) -> None:
+    """The commit it is cut at would pass for the first one, and for the last before a merge."""
+    from fr.placement import refhistory
+
+    repo, tip, _ = _repo(tmp_path, 3)
+    (repo / ".git" / "shallow").write_text(f"{tip}\n")
+    refhistory.clear()
+    with pytest.raises(refhistory.ShallowHistory, match=r"shallow clone.*--unshallow.*depth: 0"):
+        history(repo, tip)

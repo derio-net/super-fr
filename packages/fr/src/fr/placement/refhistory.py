@@ -10,7 +10,7 @@ has hundreds. These two readers load a history once and answer the rest in memor
 
 Both answer what git answers, merges and unordered commit dates included
 (`tests/unit/test_refhistory.py` holds them to git itself on random histories). A read git
-cannot make raises `ViewUnreachable`: never an empty history.
+cannot make raises `ViewUnreachable`, and so does a shallow clone: never a shorter history.
 """
 
 from __future__ import annotations
@@ -22,6 +22,20 @@ from pathlib import Path
 from typing import Final
 
 from fr.artifacts.view import ViewUnreachable, _git
+
+
+class ShallowHistory(ViewUnreachable):  # noqa: N818 - as its parent
+    """The clone holds a part of the history only, so no answer from it is one."""
+
+
+def whole(repo: Path, what: str) -> None:
+    """Refuse a shallow clone: the commit its history is cut at looks like the first one, so
+    neither the first version of a file nor the last commit before a merge can be told."""
+    if _git(repo, ["rev-parse", "--is-shallow-repository"]).strip() != b"false":
+        raise ShallowHistory(
+            f"{repo} is a shallow clone, and {what} needs the whole history: fetch it "
+            "(`git fetch --unshallow`), or check out with `fetch-depth: 0` in CI"
+        )
 
 
 @dataclass(frozen=True)
@@ -187,6 +201,7 @@ def history(repo: Path, tip: str) -> RefHistory:
     commit reaches never changes, and a write in between moves the ref, so it is a miss."""
     key = (str(repo), tip)
     if key not in _KEPT:
+        whole(repo, "what merged when on the placement branch")
         listed = _git(repo, ["rev-list", "--format=%T %ct %P", tip, "--"]).decode().splitlines()
         commits: dict[str, Commit] = {}
         for named, row in zip(listed[::2], listed[1::2], strict=True):
@@ -300,4 +315,13 @@ class Ancestry:
         return False
 
 
-__all__ = ["Ancestry", "Commit", "RefHistory", "clear", "commit_times", "history"]
+__all__ = [
+    "Ancestry",
+    "Commit",
+    "RefHistory",
+    "ShallowHistory",
+    "clear",
+    "commit_times",
+    "history",
+    "whole",
+]
