@@ -44,7 +44,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -57,6 +57,7 @@ from fr.artifacts import paths
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from fr.artifacts.layout import Feature, Layout
     from fr.artifacts.view import ViewUnreachable
     from fr.ghclient import GhClient
     from fr.placement.refhistory import Ancestry
@@ -165,7 +166,11 @@ def merged_file(feature_root: Path) -> Path:
 def read_cache(feature_root: Path) -> tuple[list[CacheRecord], str | None]:
     """The feature's `merged:` records (oldest first) and a notice when the file is not a
     readable list (a cache that cannot be read is no cache, never a failure)."""
-    path = merged_file(feature_root)
+    return read_records(merged_file(feature_root))
+
+
+def read_records(path: Path) -> tuple[list[CacheRecord], str | None]:
+    """`read_cache` of the file at *path*."""
     if not path.is_file():
         return [], None
     try:
@@ -477,20 +482,21 @@ class _Judge:
         ]
         return min(hits, key=lambda t: t[0]) if hits else None
 
-    def __call__(self, root: Path, branch: str | None) -> MergedFeature | None:
-        fid = root.name
+    def __call__(self, feature: Feature, records: Path) -> MergedFeature | None:
+        """*feature* when it merged; *records* is its file of merge records."""
+        fid, root, branch = feature.id, feature.root, feature.branch
         line = self.line
-        cache, problem = read_cache(root)
+        cache, problem = read_records(records)
         if problem:
             self.notices.append(problem)
-        base = base_of(root)
+        base = feature.base
         if base is not None and line.commit(base) is None:
             self.notices.append(
                 f"{root / paths.FEATURE_BASE}: {base} is not a commit this clone holds; "
                 f"{fid}'s own commits cannot be told apart"
             )
             base = None
-        owned = owned_heads(root)
+        owned = list(feature.heads)
         live = _live_heads(line.refs, branch, remote_of(line.ref))
         found: list[tuple[int, str]] = []
         if base is None:
@@ -523,7 +529,7 @@ class _Judge:
         if pos is None:
             if last is not None:
                 self.notices.append(
-                    f"{merged_file(root)}: `merged: {last.merged}` ignored: {fid}'s branch "
+                    f"{records}: `merged: {last.merged}` ignored: {fid}'s branch "
                     f"{branch or '(unknown)'} is not merged into {line.ref} by anything fr "
                     "can verify (a cache, never the truth)"
                 )
@@ -533,7 +539,7 @@ class _Judge:
         cached = agrees and last is not None and not last.moved  # a move's record: unarchived
         if last is not None and not agrees:
             self.notices.append(
-                f"{merged_file(root)}: `merged: {last.merged}` ignored: {fid} entered "
+                f"{records}: `merged: {last.merged}` ignored: {fid} entered "
                 f"{line.ref} at {sha} (a cache, never the truth)"
             )
         moved = last.archived if agrees and last is not None and last.moved else None
@@ -541,43 +547,46 @@ class _Judge:
 
 
 def merged_features(
-    space: paths.ArtifactSpace, product_root: Path, *, forge: MergedPrs | None = None
+    where: paths.ArtifactSpace | Layout, product_root: Path, *, forge: MergedPrs | None = None
 ) -> MergedView:
-    """Every feature root of *space*, merged (ordered by R17) or not, judged against the
-    default ref of the product repository at *product_root*; *forge* finds squash and
-    rebase merges. Under `repo` there are no feature roots to judge: an empty view."""
-    if space.placement == paths.REPO:
+    """Every feature of *where* (a layout, or the space one is made of), merged (ordered by
+    R17) or not, judged against the default ref of the product repository at *product_root*;
+    *forge* finds squash and rebase merges. Under `repo` there is no feature to judge: an
+    empty view."""
+    from fr.artifacts.layout import MERGED, layout_of
+
+    layout = layout_of(where, product_root) if isinstance(where, paths.ArtifactSpace) else where
+    if layout.placement == paths.REPO:
         return MergedView(None, (), (), ())
-    roots = list(paths.feature_roots(space))
+    features = layout.features()
+    ids = tuple(f.id for f in features)
     ref, why = default_ref(product_root)
     if ref is None:
-        return MergedView(None, (), tuple(r.name for r in roots), (why,) if why and roots else ())
+        return MergedView(None, (), ids, (why,) if why and features else ())
     git = _Git(product_root)
     tip = git.commit(ref)
     refs = _branch_refs(git)
-    key = _view_key(space, product_root, forge, ref, tip, refs, roots)
+    key = _view_key(layout, product_root, forge, ref, tip, refs, features)
     if key in _VIEWS:
         return _VIEWS[key]
     from fr.artifacts.view import ViewUnreachable
-    from fr.placement.quiet import owner_of
     from fr.placement.refhistory import Ancestry
 
     if tip is None:
-        return MergedView(ref, (), tuple(r.name for r in roots), ())
+        return MergedView(ref, (), ids, ())
     try:
         graph = Ancestry.read(Path(product_root), tip)
     except ViewUnreachable as e:
         why = f"cannot read the history of {ref}: no feature is merged ({e})"
-        return MergedView(ref, (), tuple(r.name for r in roots), (why,))
-    owners = {root: owner_of(space.root, root.name) for root in roots}
+        return MergedView(ref, (), ids, (why,))
     revs = [
         rev
-        for root, branch in owners.items()
-        for rev in (base_of(root), *owned_heads(root), *_live_heads(refs, branch, remote_of(ref)))
+        for f in features
+        for rev in (f.base, *f.heads, *_live_heads(refs, f.branch, remote_of(ref)))
         if rev is not None and rev not in graph.entered
     ]
     known = _commits(git, revs)
-    bases = {b for root in roots if (b := base_of(root)) is not None and known.get(b) == b}
+    bases = {f.base for f in features if f.base is not None and known.get(f.base) == f.base}
     with suppress(ViewUnreachable):  # then git is asked about each
         graph = replace(graph, beside=Ancestry.beyond(Path(product_root), tip, bases))
     line = _Line(git, ref, graph, refs, known)
@@ -586,10 +595,11 @@ def merged_features(
     judge = _Judge(line, forge, [])
     merged: list[MergedFeature] = []
     unmerged: list[str] = []
-    for root, branch in owners.items():
-        feature = None if branch == default_branch else judge(root, branch)
+    for f in features:
+        own = f.branch != default_branch
+        feature = judge(f, layout.after_merge(f.id, MERGED)) if own else None
         if feature is None:
-            unmerged.append(root.name)
+            unmerged.append(f.id)
         else:
             merged.append(feature)
     merged.sort(key=lambda f: (f.position, f.feature))
@@ -610,33 +620,22 @@ _VIEWS_KEPT: Final = 8
 
 
 def _view_key(
-    space: paths.ArtifactSpace,
+    layout: Layout,
     product_root: Path,
     forge: MergedPrs | None,
     ref: str,
     tip: str | None,
     refs: Mapping[str, str],
-    roots: list[Path],
+    features: Sequence[Feature],
 ) -> tuple[object, ...]:
     """What `merged_features` reads: the default ref's tip, every branch ref, the forge it
-    may ask (by repository), and each root's bookkeeping files by size and change time
-    (`stat` only, no git: the cost this cache saves)."""
-
-    def stamp(p: Path) -> tuple[int, int] | None:
-        try:
-            st = p.stat()
-        except OSError:
-            return None
-        return (st.st_size, st.st_mtime_ns)
-
-    files = (MERGED_FILE, paths.FEATURE_HEADS, paths.FEATURE_BASE, paths.FEATURE_OWNER)
-    bookkeeping = tuple(
-        (r.name, tuple(stamp(r / f) for f in files), stamp(paths.below(r, "run"))) for r in roots
-    )
+    may ask (by repository), and each feature's bookkeeping by its stamp (no git: the cost
+    this cache saves)."""
+    bookkeeping = tuple((f.id, f.stamp) for f in features)
     asks = None if forge is None else (type(forge).__qualname__, getattr(forge, "_repo", id(forge)))
     return (
-        str(space.root),
-        space.placement,
+        str(layout.root),
+        layout.placement,
         str(Path(product_root).resolve()),
         asks,
         ref,
@@ -961,6 +960,7 @@ __all__ = [
     "pushed_ref",
     "pushed_refs",
     "read_cache",
+    "read_records",
     "record_head",
     "recorded_heads",
     "remote_of",

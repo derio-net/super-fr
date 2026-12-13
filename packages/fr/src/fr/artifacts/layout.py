@@ -29,6 +29,7 @@ Pure of the CLI: no `typer`, no console, no `fr.commands`.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -198,19 +199,12 @@ class Layout(Protocol):
 
 # --- today's paths -------------------------------------------------------------------
 
-_FILES: Final = {
-    ".md": (
-        "spec", "spec-archived", "spec-legacy-archived", "epic", "epic-archived",
-        "journal-specs", "journal-plans", "journal-debug", "journal-epics",
-        "journal-archived-specs", "journal-archived-plans", "journal-archived-debug",
-        "journal-archived-epics",
-    ),
-    ".yaml": (
-        "run", "run-archived", "change", "usage", "usage-archived", "acceptance-fragment",
-        "workflow", "verification",
-    ),
-}  # fmt: skip
-"""The kinds whose artifact is one file, by its suffix. Any other is the entry of that name."""
+_ONE_FILE: Final = (
+    (re.compile(r"(spec|epic)(-.+)?|journal-(archived-)?(specs|plans|debug|epics)"), ".md"),
+    (re.compile(r"(run|usage)(-archived)?|change|acceptance-fragment|workflow|verification"),
+     ".yaml"),
+)  # fmt: skip
+"""The kinds whose artifact is one file, and its suffix. Any other is the entry of that name."""
 _BESIDE_A_RUN: Final = {
     "records": paths.RECORDS_SUFFIX,
     "shape": ".shape.md",
@@ -222,8 +216,10 @@ _BESIDE_A_RUN: Final = {
 
 def _shapes() -> dict[str, tuple[str, str]]:
     """kind -> (the folder it is kept in, the suffix its name takes)."""
-    suffix = {kind: s for s, kinds in _FILES.items() for kind in kinds}
-    out = {kind: (rel, suffix.get(kind, "")) for kind, rel in paths.KIND_DIRS.items()}
+    out = {
+        kind: (rel, next((s for rule, s in _ONE_FILE if rule.fullmatch(kind)), ""))
+        for kind, rel in paths.KIND_DIRS.items()
+    }
     for kind, s in _BESIDE_A_RUN.items():
         out[kind] = (paths.KIND_DIRS["run"], s)
         out[f"{kind}-archived"] = (paths.KIND_DIRS["run-archived"], s)
@@ -390,7 +386,8 @@ class TodayLayout:
     product: Path
     """The product checkout that asks."""
     _space: Callable[[], paths.ArtifactSpace]
-    _placement: Callable[[], str]
+    _placement: Callable[[], str] | None = None
+    """The placement, when it can be told without the space."""
     _born: dict[str, list[str]] | None = field(default=None, init=False)
     _frozen: dict[str, tuple[str | None, str | None]] = field(default_factory=dict, init=False)
 
@@ -402,7 +399,7 @@ class TodayLayout:
 
     @property
     def placement(self) -> str:
-        return self._placement()
+        return self._placement() if self._placement is not None else self.space.placement
 
     @property
     def root(self) -> Path:
@@ -666,18 +663,18 @@ def layout_for(repo_root: Path, *, read_only: bool = False, create: bool = True)
     *read_only*: a reader's, which makes no worktree and reads the pushed branch when none is
     there (`paths.read_space`). *create*: `paths.space_for`'s, for a writer's."""
     root = Path(repo_root)
+    if read_only:
+        return TodayLayout(root, lambda: paths.read_space(root))
     return TodayLayout(
         root,
-        (lambda: paths.read_space(root))
-        if read_only
-        else (lambda: paths.space_for(root, create=create)),
+        lambda: paths.space_for(root, create=create),
         lambda: paths.outside_repo(root) or paths.REPO,
     )
 
 
 def layout_of(space: paths.ArtifactSpace, product: Path | None = None) -> TodayLayout:
     """The layout of *space*, asked by the product checkout *product* (default: its root)."""
-    return TodayLayout(product or space.root, lambda: space, lambda: space.placement)
+    return TodayLayout(product or space.root, lambda: space)
 
 
 def layout_at(root: Path) -> TodayLayout:

@@ -12,8 +12,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
+
+if TYPE_CHECKING:
+    from fr.artifacts.layout import Layout
 
 
 def _content(path: Path) -> object:
@@ -23,23 +27,33 @@ def _content(path: Path) -> object:
     return {f.relative_to(path).as_posix(): f.read_bytes() for f in files}
 
 
-def held_by_run(repo_root: Path, branch: str, rels: Sequence[str], what: str) -> Path | None:
+def held_by_run(
+    repo_root: Path,
+    branch: str,
+    rels: Sequence[str],
+    what: str,
+    *,
+    layout: Layout | None = None,
+) -> Path | None:
     """The first of *rels* (paths below an artifact root, live then archived) that the run of
     *branch* has, or None when no root holds one. `AcceptanceError` naming *what* when its own
     root holds none and several others hold different ones: which is the run's cannot be told."""
     from fr.acceptance.model import AcceptanceError
+    from fr.artifacts.layout import layout_for
 
-    def held(root: Path) -> Path | None:
-        return next((root / r for r in rels if (root / r).exists()), None)
+    layout = layout if layout is not None else layout_for(repo_root)
 
-    space = paths.space_for(repo_root)
-    if space.placement == paths.REPO:
-        return held(space.root)
-    roots = list(paths.feature_roots(space))
-    own = next((r for r in roots if r.name == paths.feature_id(branch)), None)
-    if own is not None and (found := held(own)) is not None:
+    def held(feature: str | None) -> Path | None:
+        each = (layout.emitted(r, feature=feature) for r in rels)
+        return next((p for p in each if p.exists()), None)
+
+    if layout.placement == paths.REPO:
+        return held(None)
+    ids = [f.id for f in layout.features()]
+    own = layout.feature_of_branch(branch)
+    if own in ids and (found := held(own)) is not None:
         return found
-    others = [(r.name, f) for r in roots if (f := held(r)) is not None]
+    others = [(fid, f) for fid in ids if (f := held(fid)) is not None]
     if others and any(_content(f) != _content(others[0][1]) for _, f in others[1:]):
         raise AcceptanceError(  # features, never paths: a PR body can carry this message
             f"{what} is held by more than one feature, with different contents: "

@@ -38,7 +38,6 @@ Pure of the CLI. A git failure reading a ledger is a `FoldError`, never an empty
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -46,7 +45,6 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from fr.acceptance.fragment import (
-    FRAGMENTS_DIR,
     LEGACY_FEATURE,
     Amendment,
     Fragment,
@@ -55,11 +53,13 @@ from fr.acceptance.fragment import (
     parse_fragment,
 )
 from fr.acceptance.model import AcceptanceError, Row
+from fr.artifacts.layout import Layout, RowUnknownError, Want, emitted_specs, layout_of
+from fr.artifacts.paths import ArtifactSpace
 
 if TYPE_CHECKING:
-    from fr.artifacts.paths import ArtifactSpace
     from fr.placement.merged import MergedFeature, MergedPrs, MergedView
-    from fr.placement.refhistory import Commit
+
+KIND = "acceptance-fragment"
 
 Position = tuple[int, int, int, int]
 """(product position, 0 for a frozen amendment or 1 for a ledger one, commit time, commit
@@ -99,60 +99,9 @@ def _position(times: list[int], when: int, floor: int) -> int:
     return max(bisect.bisect_right(times, when) - 1, floor)
 
 
-def _is_direct(name: str, base: str) -> bool:
-    """Whether the path *name* is a fragment directly in the directory *base*."""
-    return name.endswith(".yaml") and "/" not in name.removeprefix(base)
-
-
-@dataclass(frozen=True)
-class _Held:
-    """One ledger root that holds files below the fragment directory."""
-
-    feature: MergedFeature
-    top: Path
-    tip: str
-    rel: str
-    listed: list[str]
-    shown: list[tuple[Commit, list[str]]]
-    """The commits that changed that directory, oldest first, and the files each names."""
-    plain: re.Pattern[str]
-    """The names git prints as they are in this repository (`_plain`)."""
-
-    def names(self, frag_rel: str) -> list[str]:
-        return [n for n in self.listed if _is_direct(n, f"{self.rel}/{frag_rel}/")]
-
-    def touched(self, frag_rel: str) -> dict[str, list[int]]:
-        """Fragment -> the indexes in `shown` of the commits that changed it. A name git
-        prints quoted is in none: its amendments count from the last commit."""
-        names = {n for n in self.names(frag_rel) if self.plain.fullmatch(n)}
-        out: dict[str, list[int]] = {}
-        for i, (_, changed) in enumerate(self.shown):
-            for name in changed:
-                if name in names:
-                    out.setdefault(name, []).append(i)
-        return out
-
-    def wants(self, frag_rel: str) -> list[tuple[str, str]]:
-        """Every `(commit, path)` whose text the fold compares."""
-        return [(self.tip, n) for n in self.names(frag_rel)] + [
-            (self.shown[i][0].sha, name)
-            for name, idxs in self.touched(frag_rel).items()
-            for i in idxs
-        ]
-
-
-def _plain(top: Path) -> re.Pattern[str]:
-    """A path that `git log` in *top* prints as it is, on one line: not one with a quote, a
-    backslash or a control character, nor, unless `core.quotePath` is off, one outside ASCII."""
-    from fr.placement.merged import _Git
-
-    quoted = _Git(top).out("config", "--type=bool", "--get", "core.quotePath") != "false"
-    return re.compile(r"[ !#-\[\]-~]+" if quoted else r"[^\x00-\x1f\x7f\"\\\x85\u2028\u2029]+")
-
-
 def read_ledgers(
     root: Path,
-    space: ArtifactSpace,
+    where: ArtifactSpace | Layout,
     view: MergedView,
     *,
     repo: str | None = None,
@@ -161,7 +110,8 @@ def read_ledgers(
     ahead: Callable[[set[str]], None] = lambda _features: None,
 ) -> tuple[dict[str, Fragment], dict[tuple[str, int], Position], list[str]]:
     """(key -> ledger fragment, (key, index) -> position, notices) for every merged feature
-    of *view*. Keys are `ledger/<feature-id>/<fragment path>`.
+    of *view*. A key is the fragment's name in the layout *where* (or the layout of that
+    space).
 
     The `fr` branch is unreviewed, so one bad ledger file never breaks the fold: a
     fragment that does not parse, defines rows, names another `repo:` than *repo* (the
@@ -171,11 +121,9 @@ def read_ledgers(
     sit in another fragment such as `legacy.yaml`; *ahead*: told, before the first such
     question, the features with a ledger) is dropped whole with a notice, and so is
     any other file below the fragment directory (nested, or not `.yaml`)."""
-    from fr.artifacts.paths import LEDGER_DIR, ledger_root
-    from fr.artifacts.view import ViewUnreachable, _cat_each, _ls_each
-    from fr.placement.merged import _Git, _rel, pushed_refs
-    from fr.placement.refhistory import history as history_of
+    from fr.artifacts.view import ViewUnreachable
 
+    layout = layout_of(where, root) if isinstance(where, ArtifactSpace) else where
     fragments: dict[str, Fragment] = {}
     intro: dict[tuple[str, int], Position] = {}
     notices: list[str] = []
@@ -183,75 +131,23 @@ def read_ledgers(
     def drop(key: str, why: str) -> None:
         notices.append(f"{key}: {why}")
 
-    # Git is asked once for every ledger root, never once for each (gh#2024): where they are,
-    # what each holds, the commits that changed it, then every text.
-    frag_rel = FRAGMENTS_DIR.as_posix()
-    pushed = pushed_refs([f.root for f in view.features], space.placement)
-    tips_of = {at: _Git(at[0]).commit(at[1]) for at in set(pushed.values()) if at}
-    roots: list[tuple[MergedFeature, Path, str, str]] = []  # feature, repository, tip, its root
-    for feature in view.features:
-        found = pushed[feature.root]
-        if found is None:  # a failed read, never an empty ledger (l-errors-r10)
-            raise _fold_error(
-                f"{feature.feature}'s ledger root cannot be read: git names no pushed ref of "
-                f"the {space.placement} placement branch for {feature.root}"
-            )
-        top, ref = found
-        tip = tips_of[found]
-        if tip is None:
-            raise _fold_error(
-                f"{feature.feature}'s ledger root cannot be read: {ref} names no commit in "
-                f"{top} (fetch it: `git fetch origin`)"
-            )
-        roots.append((feature, top, tip, _rel(ledger_root(space, feature.feature), top)))
-    held: list[_Held] = []
-    plain = {top: _plain(top) for top in {top for _, top, _, _ in roots}}
-    texts: dict[Path, dict[tuple[str, str], str]] = {}
     try:
-        listings = {
-            top: _ls_each(top, [(tip, rel, frag_rel) for _, at, tip, rel in roots if at == top])
-            for top in {top for _, top, _, _ in roots}
-        }
-        for feature, top, tip, rel in roots:
-            listed = listings[top][tip, rel, frag_rel]
-            if isinstance(listed, ViewUnreachable):
-                raise _fold_error(
-                    f"{feature.feature}'s ledger root cannot be read: {listed}"
-                ) from listed
-            if listed:
-                parent, _, entry = rel.rpartition("/")
-                shown = list(history_of(top, tip).shown(parent, entry, frag_rel))
-                held.append(_Held(feature, top, tip, rel, listed, shown[::-1], plain[top]))
-        for top in {h.top for h in held}:
-            here = [h for h in held if h.top == top]
-            texts[top] = _cat_each(top, [want for h in here for want in h.wants(frag_rel)])
+        recorded = layout.recorded(view.features, KIND)
     except ViewUnreachable as e:
-        raise _fold_error(f"the merged features' ledger roots cannot be read: {e}") from e
-
-    ahead({h.feature.feature for h in held})
-    times = _history(root, view.ref) if view.ref is not None and any(texts.values()) else []
-    for h in held:
-        feature, rel = h.feature, h.rel
-        names = h.names(frag_rel)
-        for other in sorted(set(h.listed) - set(names)):
+        raise _fold_error(str(e)) from e
+    ahead(set(recorded))
+    read = view.ref is not None and any(r.texts for r in recorded.values())
+    times = _history(root, view.ref) if view.ref is not None and read else []
+    for feature in (f for f in view.features if f.feature in recorded):
+        held = recorded[feature.feature]
+        for other in held.stray:
             drop(
-                f"{LEDGER_DIR}/{feature.feature}/{other.removeprefix(f'{rel}/')}",
-                f"not read: a ledger root's fragments are {frag_rel}/*.yaml, directly",
+                other,
+                f"not read: a ledger root's fragments are {layout.rel(KIND)}/*.yaml, directly",
             )
-        commits = [(c.sha, c.when) for c, _ in h.shown]
-        touched = h.touched(frag_rel)
-        read = texts[h.top]
-        versions = {
-            (name, i): read[commits[i][0], name]
-            for name, idxs in touched.items()
-            for i in idxs
-            if (commits[i][0], name) in read
-        }
-        tips = {name: read[h.tip, name] for name in names if (h.tip, name) in read}
-        for name in sorted(tips):
-            key = f"{LEDGER_DIR}/{feature.feature}/{name.removeprefix(f'{rel}/')}"
+        for key, text in held.texts.items():
             try:
-                frag = parse_fragment(tips[name], source=key)
+                frag = parse_fragment(text, source=key)
             except AcceptanceError as e:
                 drop(key, f"not read: {e}")
                 continue
@@ -275,17 +171,17 @@ def read_ledgers(
                 continue
             fragments[key] = frag
             history = [
-                (i, _amendments_of(versions[(name, i)], key))
-                for i in touched.get(name, [])
-                if (name, i) in versions
+                (i, _amendments_of(version.texts[key], key))
+                for i, version in enumerate(held.versions)
+                if key in version.texts
             ]
             for k, amendment in enumerate(frag.amendments):
                 nth = frag.amendments[:k].count(amendment)
                 at = next((i for i, got in history if got.count(amendment) > nth), None)
-                sha_i = at if at is not None else len(commits) - 1
-                ct = commits[sha_i][1] if commits else 0
+                nth_commit = at if at is not None else len(held.versions) - 1
+                ct = held.versions[nth_commit].when if held.versions else 0
                 pos = _position(times, ct, feature.position)
-                intro[(key, k)] = (pos, 1, ct, sha_i)
+                intro[(key, k)] = (pos, 1, ct, nth_commit)
     return fragments, intro, notices
 
 
@@ -303,11 +199,9 @@ class Admission:
 
     root: Path
     view: MergedView
+    layout: Layout
     forge: MergedPrs | None | _Unset = UNSET
-    placement: str = ""
     _labels: dict[str, tuple[tuple[str, ...] | None, str]] = field(default_factory=dict)
-    frozen: dict[str, str | None] = field(default_factory=dict)
-    """Feature id -> the commit its merge froze it at, for each already looked up."""
     claims: dict[str, set[tuple[str, str]]] = field(default_factory=dict)
     """Row id -> each `(gate instance, branch)` whose passed label alone withheld a change."""
     voices: dict[tuple[str, tuple[str, str]], tuple[str, frozenset[str], dict[str, str]]] = field(
@@ -320,10 +214,9 @@ class Admission:
     """Rows a refused change would have put back in debt: whoever wrote it no longer stands by
     the walk before it, so that walk passes no gate."""
     _read: dict[tuple[str, str], dict[str, str]] = field(default_factory=dict)
-    """(feature id, directory below its root) -> its files there as it merged."""
+    """(feature id, kind) -> its files of that kind as it merged, by name."""
     _defaults: dict[str, str | None] = field(default_factory=dict)
     """Workflow shape -> its default strategy, each resolved once."""
-    _births: dict[str, list[str]] | None = None
     _roots: dict[str, list[str]] | None = None
     _remap: tuple[dict[str, str], str | None] | None = None
 
@@ -377,15 +270,21 @@ class Admission:
         writes a ledger fragment under a spec's slug too."""
         try:
             return self._spec(fid, slug) is not None
-        except _GateUnknownError:
+        except RowUnknownError:
             return False
+
+    def defines(self, path: str) -> str | None:
+        """The feature whose own fragment, not one recorded after its merge, *path* is."""
+        home = self.layout.home_of(path)
+        return home.feature if home is not None and not home.after_merge else None
 
     def judges(self, path: str, is_merged: bool) -> bool:
         """Whether the amendment at *path* was recorded after its feature merged: every one in
         a ledger root, and one this branch still adds to its own merged (so frozen) root."""
-        if path.startswith("ledger/"):
+        home = self.layout.home_of(path)
+        if home is None or home.after_merge:
             return is_merged
-        return not is_merged and self.view.get(path.split("/")[1]) is not None
+        return not is_merged and self.view.get(home.feature) is not None
 
     def __call__(
         self,
@@ -430,19 +329,23 @@ class Admission:
         )
         moves_verify = after.verify != before.verify
         walk = amendment.walk if isinstance(amendment, SetStatus) else None
-        in_ledger = path.startswith("ledger/")
+        at = self.layout.home_of(path)
+        in_ledger = at is None or at.after_merge
         if not (clears or moves_verify or (walk is not None and not in_ledger)):
             return None
         stays = f"{path}: row {before.id} stays as it was"
+        if at is None:  # never read as a change that counts
+            return f"{stays}: which feature the change speaks for cannot be told"
+        fid = at.feature
         try:
             instance = self._row_gate(before, owner, home)
-        except _GateUnknownError as e:
+        except RowUnknownError as e:
             return f"{stays}: {e}, so the change does not count"
         if instance is None:
             return None
         if not in_ledger:
             return (
-                f"{stays}: the {instance} gate holds it, and {path.split('/')[1]} has merged, so "
+                f"{stays}: the {instance} gate holds it, and {fid} has merged, so "
                 "its root is frozen and no other view reads the change; record it with `fr "
                 "acceptance set-status --feature`, which writes the ledger"
             )
@@ -458,7 +361,6 @@ class Admission:
                 f"{stays}: the {instance} gate holds it, and the change says walked with no "
                 "passing walk that counts (a link restates a walk that still waits)"
             )
-        fid = path.split("/")[1]
         # the labels of the PR that owns the row: the ledger's own feature only when that
         # feature created the row, or amended it in its frozen fragments and its own spec
         # gates it there (else that feature's gate never checked the row)
@@ -469,16 +371,21 @@ class Admission:
         feature = self.view.get(source)
         if feature is None:
             return f"{stays}: {source}, whose PR would carry the {instance} label, is not merged"
-        if _synthetic(feature):
-            slug = home if source == owner and home else (feature.branch or "").partition("/")[2]
-            try:
-                feature = self._moved_owner(slug)
-            except _GateUnknownError as e:
-                return (
-                    f"{stays}: {feature.branch} is no branch of the product (the move to this "
-                    f"placement made it), and the PR that would carry the {instance} label "
-                    f"cannot be told: {e}"
+        spec = home if source == owner and home else None
+        try:
+            named = self.layout.owner_of_row(source, spec)
+            carrier = feature if named == source else self.view.get(named)
+            if carrier is None or (named != source and not carrier.branch):
+                raise RowUnknownError(
+                    f"{named}, whose run emitted spec {spec or f'of {source}'}, is not merged"
                 )
+        except RowUnknownError as e:
+            return (
+                f"{stays}: {feature.branch} is no branch of the product (the move to this "
+                f"placement made it), and the PR that would carry the {instance} label "
+                f"cannot be told: {e}"
+            )
+        feature = carrier
         gate = gate_of(instance)
         label = f"gate:{instance}-passed"
         branch = feature.branch or feature.feature
@@ -501,7 +408,7 @@ class Admission:
                 f for f in amenders - {owner} if self._gated_by(f, instance, before, owner, home)
             )
             voice = self.voices.setdefault((before.id, needs), (owner or fid, checks, {}))
-            voice[2].setdefault(source, Path(path).stem)
+            voice[2].setdefault(source, (self.layout.id_of(path) or ("", ""))[1])
         return f"{stays}: the change claims the {instance} gate, and {why}"
 
     def _row_gate(self, row: Row, owner: str | None, home: str | None) -> str | None:
@@ -513,11 +420,11 @@ class Admission:
         the row keeps that gate. One gate answers, the first found, and the row's own PR
         carries its label whichever spec declares it: that spec's gate may have passed before
         the row existed, so its label vouches for no check of the row. Raises
-        `_GateUnknownError` when the gate cannot be told, a spec no merged root holds
+        `RowUnknownError` when the gate cannot be told, a spec no merged root holds
         included: unknown must never read as ungated."""
         found, missing = self._specs(row, owner, home)
         if missing:
-            raise _GateUnknownError(
+            raise RowUnknownError(
                 "which gate holds it cannot be told, no merged feature's root holds its spec "
                 + " or spec ".join(missing)
             )
@@ -538,7 +445,7 @@ class Admission:
                 held_by == fid and self._gate_under(row, held_by, slug, text) == instance
                 for held_by, slug, text in self._specs(row, owner, home)[0]
             )
-        except _GateUnknownError:
+        except RowUnknownError:
             return False
 
     def _specs(
@@ -568,26 +475,16 @@ class Admission:
     def _spec_roots(self) -> dict[str, list[str]]:
         """Spec slug -> the feature ids whose roots hold it at the pushed placement tip: where
         to look, never what it says (`_spec` reads each as it merged)."""
-        from fr.artifacts.view import ViewUnreachable, _ls, _prefixes
-        from fr.placement.merged import _rel, pushed_ref
+        from fr.artifacts.view import ViewUnreachable
 
         if self._roots is None:
-            self._roots = {}
-            root = self.view.features[0].root
-            pushed = pushed_ref(root, self.placement)
-            if pushed is None:
-                raise _GateUnknownError("the merged features' specs cannot be read")
-            top, ref = pushed
-            base = Path(_rel(root, top)).parent.as_posix()
-            dirs = tuple(f"{d}/" for k in ("spec", "spec-archived") for d in _prefixes(k))
+            roots: dict[str, list[str]] = {}
             try:
-                names = _ls(top, ref, base)
+                for name, fid in self.layout.holders("spec"):
+                    roots.setdefault(fragment_slug_for_spec(f"{name}.md"), []).append(fid)
             except ViewUnreachable as e:
-                raise _GateUnknownError(f"the merged features' specs cannot be read ({e})") from e
-            for name in names:
-                fid, _, rel = name.removeprefix(f"{base}/").partition("/")
-                if rel.startswith(dirs) and rel.endswith(".md"):
-                    self._roots.setdefault(fragment_slug_for_spec(rel), []).append(fid)
+                raise RowUnknownError(f"the merged features' specs cannot be read ({e})") from e
+            self._roots = roots
         return self._roots
 
     def _gate_under(self, row: Row, owner: str, home: str, text: str | None) -> str | None:
@@ -602,7 +499,7 @@ class Admission:
         try:
             section = parse_section(text) if text is not None else None
         except SectionError as e:
-            raise _GateUnknownError(
+            raise RowUnknownError(
                 "which gate holds it cannot be told, its spec's `## Verification` cannot be "
                 f"read ({e})"
             ) from e
@@ -624,11 +521,11 @@ class Admission:
                 self._remap = load_remap(self.root)
             remap, problem = self._remap
             if problem is not None:  # it may name this strategy's gate
-                raise _GateUnknownError(f"which gate holds it cannot be told ({problem})")
+                raise RowUnknownError(f"which gate holds it cannot be told ({problem})")
             try:
                 own = resolve_strategy(strategy, self.root).gate
             except StrategyError as e:
-                raise _GateUnknownError(f"its strategy {strategy} cannot be resolved ({e})") from e
+                raise RowUnknownError(f"its strategy {strategy} cannot be resolved ({e})") from e
             default = strategy if named is None else None
             held = SpecVerification(self.root, section, default, remap).gate(row)
             for gate in (held, own):
@@ -649,14 +546,12 @@ class Admission:
         feature = self.view.get(owner)
         if feature is None:
             return []
-        texts = (
-            [text for cursors in self._moved().values() for text in cursors]
-            if _synthetic(feature)
-            else self._cursors(feature)
-        )
+        texts = self.layout.carried_runs(owner)
+        if texts is None:
+            texts = self._cursors(feature)
         out: list[str] = []
         for text in texts:
-            shape, slugs = _emitted_specs(text)
+            shape, slugs = emitted_specs(text)
             if home not in slugs:
                 continue
             try:
@@ -668,7 +563,7 @@ class Admission:
                         resolve_strategy(default, self.root)
                     self._defaults[shape] = default
             except (WorkflowError, StrategyError, OSError) as e:
-                raise _GateUnknownError(
+                raise RowUnknownError(
                     f"which gate holds it cannot be told, its run's shape {shape} cannot be "
                     f"read ({e})"
                 ) from e
@@ -682,32 +577,31 @@ class Admission:
         *working* fragments may ask for: the features of each root that holds one it judges,
         of the owner of each row that one changes and of the roots holding a spec that row
         cites."""
-        from fr.artifacts.paths import LEDGER_DIR
-
         fids: set[str] = set()
         changed: set[str] = set()
         rows: dict[str, tuple[str, str, Row]] = {}
         for key, frag in fragments.items():
-            space_dir, fid = key.split("/")[:2]
-            if space_dir == LEDGER_DIR:
-                fids.add(fid)
+            home = self.layout.home_of(key)
+            if home is not None and home.after_merge:
+                fids.add(home.feature)
                 changed |= {a.row for a in frag.amendments}
-            else:
-                rows |= {row.id: (fid, frag.feature, row) for row in frag.rows}
+            elif home is not None:
+                rows |= {row.id: (home.feature, frag.feature, row) for row in frag.rows}
         for path, text in working.items():
-            if self.judges(path, False):
+            fid = self.defines(path)
+            if fid is not None and self.judges(path, False):
                 with suppress(AcceptanceError):  # refused where it is folded
-                    fids.add(path.split("/")[1])
+                    fids.add(fid)
                     changed |= {a.row for a in parse_fragment(text, source=path).amendments}
         if not changed:
             return
         slugs: set[str] = set()
-        for fid, home, row in (rows[rid] for rid in changed if rid in rows):
-            fids.add(fid)
-            slugs |= {home, *(s for o in row.origin if (s := cited_spec(o)))}
+        for holder, slug, row in (rows[rid] for rid in changed if rid in rows):
+            fids.add(holder)
+            slugs |= {slug, *(s for o in row.origin if (s := cited_spec(o)))}
         try:
-            fids |= {fid for slug in slugs for fid in self._spec_roots().get(slug, ())}
-        except _GateUnknownError:
+            fids |= {f for slug in slugs for f in self._spec_roots().get(slug, ())}
+        except RowUnknownError:
             self._roots = None  # asked again, and refused, by the row that needs it
         self.read_ahead(fids)
 
@@ -715,18 +609,16 @@ class Admission:
         """Read together the specs and the run cursors of the features *fids* as they merged
         (gh#2024: one gated row must not cost a git call). Only saves calls: what cannot be
         read here is read again, and refused, where it is needed."""
-        from fr.artifacts.view import _prefixes
-        from fr.placement.merged import files_at_each
+        from fr.artifacts.view import ViewUnreachable
 
-        wants = {
-            (fid, prefix): (feature.root, commit, prefix)
-            for feature in self.view.features
-            if (fid := feature.feature) in fids and (commit := self.frozen.get(fid))
-            for kind in ("spec", "spec-archived", "run", "run-archived")
-            for prefix in _prefixes(kind)
-            if (fid, prefix) not in self._read
-        }
-        got = files_at_each(wants.values(), self.placement)
+        asked = [f for f in self.view.features if f.feature in fids]
+        wants: dict[tuple[str, str], Want] = {}
+        for kind in ("spec", "spec-archived", "run", "run-archived"):
+            with suppress(ViewUnreachable):
+                for fid, (commit, _) in self.layout.frozen_commits(asked, kind).items():
+                    if commit and (fid, kind) not in self._read:
+                        wants[fid, kind] = (fid, commit, kind)
+        got = self.layout.files(wants.values())
         for at, want in wants.items():
             files = got[want]
             if isinstance(files, dict):
@@ -734,25 +626,19 @@ class Admission:
 
     def _at_merge(self, feature: MergedFeature, kind: str) -> dict[str, str]:
         """*feature*'s files of *kind* as the placement branch held them at its merge."""
-        from fr.artifacts.view import ViewUnreachable, _prefixes
-        from fr.placement.merged import files_at, frozen_commit
-
-        if feature.feature not in self.frozen:
-            self.frozen[feature.feature] = frozen_commit(feature, self.placement, self.root)[0]
-        commit = self.frozen[feature.feature]
-        if commit is None:
-            raise _GateUnknownError(f"{feature.feature} cannot be read as it merged")
-        found: dict[str, str] = {}
-        try:
-            for prefix in _prefixes(kind):
-                at = (feature.feature, prefix)
-                if at not in self._read:
-                    self._read[at] = files_at(feature.root, self.placement, commit, prefix)
-                for path, text in self._read[at].items():
-                    found.setdefault(path, text)
-            return found
-        except ViewUnreachable as e:
-            raise _fold_error(f"{feature.feature}'s merged {kind} cannot be read: {e}") from e
+        at = (feature.feature, kind)
+        if at not in self._read:
+            commit = self.layout.frozen_commit(feature, kind)[0]
+            if commit is None:
+                raise RowUnknownError(f"{feature.feature} cannot be read as it merged")
+            want = (feature.feature, commit, kind)
+            files = self.layout.files([want])[want]
+            if not isinstance(files, dict):
+                raise _fold_error(
+                    f"{feature.feature}'s merged {kind} cannot be read: {files}"
+                ) from files
+            self._read[at] = files
+        return self._read[at]
 
     def _spec(self, owner: str, home: str) -> str | None:
         feature = self.view.get(owner)
@@ -769,49 +655,8 @@ class Admission:
         return [
             text
             for kind in ("run", "run-archived")
-            for path, text in self._at_merge(feature, kind).items()
-            if path.endswith(".yaml") and ".records/" not in path
+            for text in self._at_merge(feature, kind).values()
         ]
-
-    def _moved(self) -> dict[str, list[str]]:
-        """Feature id -> its run cursors, for every root the move made, as it made them
-        (`fr.placement.merged.moved_cursors`)."""
-        from fr.artifacts.view import ViewUnreachable
-        from fr.placement.merged import moved_cursors
-
-        if self._births is None:
-            try:
-                found = moved_cursors(self.view.features[0].root, self.placement)
-            except ViewUnreachable as e:
-                raise _GateUnknownError(f"the runs the move carried cannot be read ({e})") from e
-            self._births = {fid: list(texts.values()) for fid, texts in found.items()}
-        return self._births
-
-    def _moved_owner(self, slug: str) -> MergedFeature:
-        """The one feature whose run, as the move carried it, emitted the spec *slug*: its PR
-        carries the gate of a row the move filed under `moved/<slug>`. Judged by what the move
-        wrote, never by merge order (a spec often merged before the run that built it) and
-        never by a record written since. With none, or several, whose label counts cannot be
-        told."""
-        owners = sorted(
-            fid
-            for fid, texts in self._moved().items()
-            if any(slug in _emitted_specs(text)[1] for text in texts)
-        )
-        if len(owners) != 1:
-            raise _GateUnknownError(
-                f"several runs emitted spec {slug} ({', '.join(owners)})"
-                if owners
-                else f"no run the move carried emitted spec {slug}"
-            )
-        feature = self.view.get(owners[0])
-        if feature is None or not feature.branch or _synthetic(feature):
-            raise _GateUnknownError(f"{owners[0]}, whose run emitted spec {slug}, is not merged")
-        return feature
-
-
-class _GateUnknownError(Exception):
-    """Which gate holds a row cannot be told: its change does not count."""
 
 
 def cited_spec(origin: str) -> str | None:
@@ -824,35 +669,6 @@ def cited_spec(origin: str) -> str | None:
         return spec_slug(ref.slug) if ref.kind == "spec" else None
     path = PurePosixPath(origin.partition(":")[2].partition("#")[0])
     return fragment_slug_for_spec(path.name) if path.parent.name == "specs" else None
-
-
-def _synthetic(feature: MergedFeature) -> bool:
-    """A feature the move made for artifacts no run names: its branch never existed."""
-    from fr.placement.move import MOVED
-
-    return (feature.branch or "").startswith(f"{MOVED}/")
-
-
-def _emitted_specs(text: str) -> tuple[str | None, set[str]]:
-    """(the workflow shape, the slugs of the specs its steps emitted) of a run cursor of any
-    version. One that is no cursor raises `_GateUnknownError`: a possible owner that went
-    unread would leave the others looking like the only one."""
-    import yaml
-
-    try:
-        data = yaml.safe_load(text)
-        steps = data["steps"]
-        emitted = [record.get("emitted") for record in steps.values()]
-        specs = [e.get("spec") for e in emitted if e is not None]
-    except (
-        yaml.YAMLError, ValueError, LookupError, AttributeError, TypeError, RecursionError,
-    ) as e:  # fmt: skip
-        raise _GateUnknownError(f"a run cursor cannot be read ({type(e).__name__}: {e})") from e
-    shape = data.get("workflow")
-    return (
-        shape.partition("@")[0] if isinstance(shape, str) else None,
-        {fragment_slug_for_spec(s) for s in specs if isinstance(s, str)},
-    )
 
 
 def _missing(labels: tuple[str, ...], gate: str) -> str | None:

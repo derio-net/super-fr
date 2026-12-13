@@ -346,8 +346,20 @@ _ROOT_CALLS = frozenset(
 `paths.feature_roots(paths.space_for(root))` as a tuple."""
 
 
+def _named_kind(node: ast.AST) -> ast.expr | None:
+    """The kind a `repo_rel(<kind>, ...)` call asks `fr.artifacts.layout` to name: the same
+    relative path `KIND_DIRS[<kind>]` starts."""
+    asks = isinstance(node, ast.Call) and _call_name(node) == "repo_rel"
+    return node.args[0] if asks and node.args else None  # type: ignore[attr-defined]
+
+
 def _kind_keys(node: ast.AST) -> set[str]:
-    return {
+    named = {
+        kind.value
+        for n in ast.walk(node)
+        if isinstance(kind := _named_kind(n), ast.Constant) and isinstance(kind.value, str)
+    }
+    return named | {
         n.slice.value
         for n in ast.walk(node)
         if isinstance(n, ast.Subscript)
@@ -416,6 +428,8 @@ def _right_is_bound(node: ast.AST, constants: set[str]) -> bool:
         return node.attr in constants
     if isinstance(node, ast.Call) and _call_name(node) in _PATH_CALLS and len(node.args) == 1:
         return _right_is_bound(node.args[0], constants)
+    if (kind := _named_kind(node)) is not None:
+        return not isinstance(kind, ast.Constant) or _bound_kinds({str(kind.value)})
     if isinstance(node, ast.Subscript) and _is_kind_table(node.value):
         # `KIND_DIRS[kind]`: a variable key may name any kind, placement-bound included.
         if not (isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str)):
@@ -676,6 +690,21 @@ def f(repo_root):
         g = froot / KIND_DIRS["plan"]
     h = Path(repo_root) / Path(KIND_DIRS["spec"])
 """
+
+
+def test_the_join_detector_reads_a_name_the_layout_gives() -> None:
+    """`repo_rel("run")` is `KIND_DIRS["run"]` by another name."""
+    planted = (
+        "RUNS = Path(repo_rel('run'))\n"
+        "FLOWS = Path(repo_rel('workflow'))\n"
+        "a = repo_root / RUNS\n"
+        "b = repo_root / repo_rel('plan', slug)\n"
+        "c = repo_root / FLOWS\n"
+        "d = git(root, 'show', f'{ref}:{RUNS}')\n"
+    )
+    constants = _bound_constants({"m": ast.parse(planted)})
+    assert constants == {"RUNS", "a", "b"}
+    assert [line for line, _ in reader_offences("fr/m.py", planted, {"RUNS"})] == [3, 4, 6]
 
 
 def test_the_join_detector_finds_raw_roots_and_spares_the_resolver() -> None:

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.layout import Layout, repo_rel
 from fr.gates import is_instance
 from fr.verification.model import RESERVED, StrategyError
 from fr.verification.resolve import resolve_strategy
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 __all__ = ["Exit", "exit_for_spec", "is_post_merge_gate", "kind_rank", "run_exit"]
 
-IMPLEMENTED_PLANS_REL = Path(KIND_DIRS["plan-archived"])
+IMPLEMENTED_PLANS_REL = Path(repo_rel("plan-archived"))
 
 
 def is_post_merge_gate(gate: str) -> bool:
@@ -142,7 +142,7 @@ def run_plan(state: RunState) -> str | None:
     )
 
 
-def run_plan_dir(repo_root: Path, state: RunState) -> Path | None:
+def run_plan_dir(repo_root: Path, state: RunState, *, layout: Layout | None = None) -> Path | None:
     """The plan dir the run emitted, live or archived, in whichever feature root holds it
     (`fr.run.held.held_by_run`, which raises `AcceptanceError` when several hold different
     ones); `None` when it emitted none or the plan is nowhere."""
@@ -151,11 +151,12 @@ def run_plan_dir(repo_root: Path, state: RunState) -> Path | None:
     plan_rel = run_plan(state)
     if plan_rel is None:
         return None
-    rels = [plan_rel, (IMPLEMENTED_PLANS_REL / Path(plan_rel).name).as_posix()]
-    return held_by_run(repo_root, state.branch, rels, f"run {state.run}'s plan {plan_rel}")
+    rels = [plan_rel, repo_rel("plan-archived", Path(plan_rel).name)]
+    what = f"run {state.run}'s plan {plan_rel}"
+    return held_by_run(repo_root, state.branch, rels, what, layout=layout)
 
 
-def _promote(exit_: Exit, repo_root: Path, state: RunState) -> Exit:
+def _promote(exit_: Exit, repo_root: Path, state: RunState, layout: Layout | None) -> Exit:
     """R13: a devops instance beside the declared gates whenever the run's plan has any
     op: `devops@<env>` per op environment, the unscoped `devops` for an op with none
     (spec 2026-11-29-tester-gate-walker R2a)."""
@@ -164,7 +165,7 @@ def _promote(exit_: Exit, repo_root: Path, state: RunState) -> Exit:
 
     if disabled(repo_root, "gates"):
         return exit_
-    plan_dir = run_plan_dir(repo_root, state)
+    plan_dir = run_plan_dir(repo_root, state, layout=layout)
     if plan_dir is None:
         return exit_
     instances, unknown = plan_op_promotion(repo_root, plan_dir)
@@ -179,17 +180,24 @@ def _promote(exit_: Exit, repo_root: Path, state: RunState) -> Exit:
     )
 
 
-def run_exit(repo_root: Path, state: RunState, *, rows: Effective | None = None) -> Exit:
+def run_exit(
+    repo_root: Path,
+    state: RunState,
+    *,
+    rows: Effective | None = None,
+    layout: Layout | None = None,
+) -> Exit:
     """The exit of a run: its spec's section bound to the shape's default, and
     the rows citing that spec, plus `devops` when its plan has ops (R13). A run
     with no spec has the empty exit, still promoted when its plan has ops. *rows*: the
-    acceptance fold, when *repo_root* is a copy that cannot give it."""
+    acceptance fold, when *repo_root* is a copy that cannot give it. *layout*: where the
+    artifacts are (default: the checkout's own)."""
     from fr.requirements import load_spec_effective, rows_citing
 
-    spec_rel, verification = run_verification(repo_root, state)
+    spec_rel, verification = run_verification(repo_root, state, layout=layout)
     if spec_rel is None:
-        return _promote(_build(verification, []), repo_root, state)
-    found, spec_ref = load_spec_effective(repo_root, spec_rel, rows)
+        return _promote(_build(verification, []), repo_root, state, layout)
+    found, spec_ref = load_spec_effective(repo_root, spec_rel, rows, layout=layout)
     built = _build(verification, rows_citing(found.matrix, spec_ref))
     awaiting = {
         rid: a.row
@@ -197,4 +205,4 @@ def run_exit(repo_root: Path, state: RunState, *, rows: Effective | None = None)
         for a in each
         if rid in built.row_gates and a.needs == (built.row_gates[rid], state.branch)
     }
-    return _promote(replace(built, awaiting=awaiting), repo_root, state)
+    return _promote(replace(built, awaiting=awaiting), repo_root, state, layout)

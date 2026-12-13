@@ -29,6 +29,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 EXEMPT_FOR_GOOD: dict[str, str] = {
     "tests/unit/test_tripwire_artifact_paths.py": "plants the literal to test its detector",
     "tests/unit/test_tripwire_artifact_root.py": "plants the literal to test this detector",
+    "tests/unit/test_layout.py": "pins every path of the layout, written out",
     "tests/unit/test_artifact_root_constant.py": "pins today's value of the constant",
     "tests/unit/test_artifact_root_rename.py": "pins the value and the old root's map",
     "tests/unit/test_run_cursor_fixtures.py": "sha-pinned captured cursors",

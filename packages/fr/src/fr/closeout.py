@@ -35,6 +35,7 @@ from fr.usage.file import USAGE_REL
 if TYPE_CHECKING:
     from fr.archive import MergeEvidence
     from fr.archive_followups import Filed, OpenEnd
+    from fr.artifacts.layout import Layout
     from fr.artifacts.paths import ArtifactSpace
     from fr.artifacts.view import ArtifactView
     from fr.ghclient import GhClient
@@ -199,26 +200,25 @@ def _plan_merged(name: str, plan: Plan, evidence: MergeEvidence) -> bool:
     )
 
 
-def plan_sweep(repo_root: Path, evidence: MergeEvidence) -> PlanSweep:
-    """Bucket every plan dir under `docs/fr/plans/` by `evidence`
-    (already fetched by the caller — this never fetches)."""
-    from fr.artifacts.paths import outside_repo
+def plan_sweep(
+    repo_root: Path, evidence: MergeEvidence, *, layout: Layout | None = None
+) -> PlanSweep:
+    """Bucket every live plan by `evidence` (already fetched by the caller: this never
+    fetches), read where *layout* (default: the checkout's own) holds it."""
+    from fr.artifacts.layout import layout_for
+    from fr.artifacts.paths import REPO
 
-    if outside_repo(repo_root) is not None:
-        return _feature_sweep(repo_root, evidence)
+    where = layout if layout is not None else layout_for(repo_root)
+    if where.placement != REPO:
+        read = layout if layout is not None else layout_for(repo_root, read_only=True)
+        return _feature_sweep(repo_root, evidence, read)
     from fr.parser import PlanSchemaError, parse
     from fr.render import plan_locally_complete
 
     sweep = PlanSweep(evidence, [], [], [], [])
-    plans_dir = below(repo_root, "plan")
-    names = (
-        sorted(p.name for p in plans_dir.iterdir() if (p / "_meta.yaml").exists())
-        if plans_dir.is_dir()
-        else []
-    )
-    for name in names:
+    for name, plan_dir in where.held("plan").items():
         try:
-            plan = parse(plans_dir / name)
+            plan = parse(plan_dir)
         except PlanSchemaError:
             sweep.in_progress.append(name)
             continue
@@ -236,29 +236,22 @@ def plan_sweep(repo_root: Path, evidence: MergeEvidence) -> PlanSweep:
     return sweep
 
 
-def _feature_sweep(repo_root: Path, evidence: MergeEvidence) -> PlanSweep:
-    """`plan_sweep` under quiet and stealth: every feature root's plans, merged when
+def _feature_sweep(repo_root: Path, evidence: MergeEvidence, layout: Layout) -> PlanSweep:
+    """`plan_sweep` under quiet and stealth: every feature's plans, merged when
     their feature is (`fr.placement.merged`, R17's clause), and archived once a `merged:`
     record agrees (R25: archive moves nothing, so the record is what "archived" means)."""
-    from fr.artifacts.paths import feature_roots, read_space
     from fr.parser import PlanSchemaError, parse
     from fr.placement.merged import merged_features
-    from fr.placement.quiet import owner_of
     from fr.render import plan_locally_complete
 
-    space = read_space(repo_root)
-    view = merged_features(space, repo_root)
+    view = merged_features(layout, repo_root)
     sweep = PlanSweep(evidence, [], [], [], [])
-    for froot in feature_roots(space):
-        feature = view.get(froot.name)
+    for each in layout.features():
+        feature = view.get(each.id)
         if feature is not None and feature.cached:
             continue  # archived: its `merged:` record agrees with the default ref
-        plans_dir = below(froot, "plan")
-        if not plans_dir.is_dir():
-            continue
-        branch = owner_of(space.root, froot.name)
-        for plan_dir in sorted(p for p in plans_dir.iterdir() if (p / "_meta.yaml").exists()):
-            name = plan_dir.name
+        branch = each.branch
+        for name, plan_dir in layout.held("plan", feature=each.id).items():
             if feature is not None and name in (feature.moved_archived or ()):
                 continue  # archived before the move: owes nothing (rehearse-cutover)
             sweep.plan_dirs[name] = plan_dir

@@ -23,6 +23,7 @@ from fr.verification.spec_section import Section, parse_section
 
 if TYPE_CHECKING:
     from fr.acceptance.model import Row
+    from fr.artifacts.layout import Layout
     from fr.config.space import ConfigSpace
     from fr.run.model import RunState
 
@@ -225,14 +226,16 @@ def shape_default(repo_root: Path, state: RunState) -> str | None:
     return effective_shape_default(raw_shape_default(repo_root, state), repo_root)
 
 
-def run_verification(repo_root: Path, state: RunState) -> tuple[str | None, SpecVerification]:
+def run_verification(
+    repo_root: Path, state: RunState, *, layout: Layout | None = None
+) -> tuple[str | None, SpecVerification]:
     """`(spec_rel, SpecVerification)` for a run: the spec it emitted and that
     spec's section bound to the shape's default (`SectionError` when the
     section is malformed). `spec_rel` is `None` when the run emitted no spec. The spec is
     read where `run_spec_file` finds it, in another feature's root too."""
     from fr.requirements import run_spec, run_spec_file
 
-    spec = run_spec_file(repo_root, state)
+    spec = run_spec_file(repo_root, state, layout=layout)
     section = parse_section(spec.read_text()) if spec is not None else None
     remap, problem = load_remap(repo_root)
     default = shape_default(repo_root, state)
