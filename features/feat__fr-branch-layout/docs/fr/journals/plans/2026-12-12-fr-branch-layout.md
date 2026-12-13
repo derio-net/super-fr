@@ -10,3 +10,8 @@ Measured 2026-12-13; one pass over the history takes 0.76 s. Phase 3 replaces it
 ### frozen-lookup-2024 · discovery · Reuse #2024's RefHistory and frozen_commits: slow-frozen-lookup's method is wrong (phase 3)
 
 slow-frozen-lookup proposed one git log --name-only pass. That lists no file for a merge commit and differs from git's path walk, and the conversion creates a merge. PR #2026 landed fr.placement.refhistory.RefHistory and merged.frozen_commits, held to git on random histories. Phase 3 extends them to features/<month>/<name> and tests them on a converted branch.
+
+<!-- fr:journal kind=discovery scope=plan id=rehearsal-compares-text created=2026-12-13T11:17:32+00:00 phase=6 -->
+### rehearsal-compares-text · discovery · The op rehearse-conversion diffs text output of 9.2.5 and the new fr (phase 6)
+
+Any wording change would fail it. Phase 6 makes the op and the real-copy scenario compare row ids with their statuses, debt keys and gates instead of printed text, and runs the op's commands once against a throwaway mirror. Also check that the real-copy scenario can run in CI: it needs the network and the newest unconverted commit.
