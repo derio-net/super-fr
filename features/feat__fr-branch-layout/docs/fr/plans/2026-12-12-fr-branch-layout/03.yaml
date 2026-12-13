@@ -1,0 +1,85 @@
+schema_version: 2
+phase:
+  number: 3
+  title: 'The clean layout as data: feature.yaml, names, ids and the index (R1-R4,
+    R8-R10)'
+  tag: agentic
+  depends_on:
+  - 2
+  tracking_issue: null
+  acceptance:
+  - fr-branch-clean-layout
+  - fr-branch-old-ids-resolve
+  tier: standard
+  files:
+  - packages/fr/src/fr/artifacts/**
+  - packages/fr/src/fr/acceptance/logical.py
+  - packages/fr/src/fr/run/model.py
+  - packages/fr/src/fr/journal/model.py
+  - tests/**
+  estimate_lines: 2200
+tasks:
+- number: 1
+  title: feature.yaml is a registered artifact kind
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      RED: tests/unit/test_feature_kind.py: the kind `feature` is registered at version 1 with a structure validator; a file with `branch`, `base`, `heads`, optional `fork`, `spec` and `formerly` (features, spec, plans, runs, debug, paths, acceptance_merged, merge_records) parses; an unknown key, a `branch` that `paths.unsafe_branch` refuses, a head that is no full sha and a duplicate YAML key are refused by name. FAIL.
+  - id: P3.T1.S2
+    text: |-
+      GREEN: artifacts/feature_kind.py (closed-world pydantic model, `parse_feature`, `render_feature`) and its entry in artifacts/registry.py, with `validate_feature` in artifacts/structure.py. tests/unit/test_tripwire_artifact_kinds.py stays green. Commit.
+- number: 2
+  title: Names and ids
+  steps:
+  - id: P3.T2.S1
+    text: |-
+      RED: tests/unit/test_clean_layout_names.py, table-driven: `feat/quiet-cutover` in 2026-12 gives `features/2026-12/quiet-cutover`, id `2026-12-quiet-cutover`; a prefix outside R2's list stays in the name; unsafe characters become one `-`; a taken name, or one whose id equals an old id, gives `-2`; a fork `alice` gives `alice-fix-x` with `fork: alice`; a second run is `<id>--run-2`; a plan named `run-2` is refused; the slash form is accepted wherever an id is. Every id passes `acceptance/logical.py:_SLUG_RE`, `run/model.py:RUN_ID_RE` and `journal/model.py:IMPORTED_RE`. FAIL.
+  - id: P3.T2.S2
+    text: |-
+      GREEN: `CleanLayout` in artifacts/layout.py, constructed only by tests in this phase. `path(kind, id)` and `id_of(path)` follow R3, R5 and R8 to the letter of spec section A. A property test builds one of every kind and asserts `id_of(path(k, i)) == (k, i)`. Commit.
+- number: 3
+  title: The index is read once
+  steps:
+  - id: P3.T3.S1
+    text: |-
+      RED: a test builds 600 features and asserts that finding one by branch, one by id and one by an old id starts at most three git processes in all, and that a second lookup starts none (count calls through the module's one git runner). FAIL.
+  - id: P3.T3.S2
+    text: |-
+      GREEN: an index per (ref, tip): one `git ls-tree -r` and one `git cat-file --batch` over every `feature.yaml`, held in the process. It resolves `formerly` (features, spec, plans, runs, debug, paths, and `repo/formerly.yaml`); an id two features hold raises an error that names both. A journal's id gives both parts in order.
+  - id: P3.T3.S3
+    text: |-
+      Close: format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src packages/fr-herdr/src`), update the pages `uv run fr docs check` names, then run `fast_tier` from the configuration's `.fr/ci.yaml`.  Commit.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

@@ -1,0 +1,85 @@
+schema_version: 2
+phase:
+  number: 1
+  title: 'One layout module, with today''s paths: artifacts, acceptance, debt and
+    gates ask it (R13)'
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - fr-branch-clean-layout
+  skeleton: true
+  tier: hard
+  files:
+  - packages/fr/src/fr/artifacts/**
+  - packages/fr/src/fr/acceptance/**
+  - packages/fr/src/fr/debt/**
+  - packages/fr/src/fr/closeout.py
+  - packages/fr/src/fr/archive.py
+  - packages/fr/src/fr/ops/**
+  - packages/fr/src/fr/placement/ledger.py
+  - packages/fr/src/fr/placement/merged.py
+  - packages/fr/src/fr/verification/**
+  - packages/fr/src/fr/requirements.py
+  - tests/**
+  - .changes/**
+  - AGENTS.md
+  estimate_lines: 3500
+tasks:
+- number: 1
+  title: 'Smoke: the interface exists and answers with today''s paths'
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: tests/unit/test_layout.py. `fr.artifacts.layout` offers a `Layout` protocol and `layout_for(root)`. For a `repo` fixture and for a quiet fixture in today's form the test asks for the path of every kind in `paths.KIND_DIRS`, of a run's cursor, records, usage, shape and PR body, of a spec, its journal and its fragment, of a plan and its journal, and of a feature's ledger files; it asks the reverse (path to kind and id); and it asks for the features with their branch, base and heads. Each expected value is written out by hand in the test, never computed with `paths`. Run `uv run pytest tests/unit/test_layout.py -q --no-cov`: FAIL, no such module.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: packages/fr/src/fr/artifacts/layout.py with the protocol and one implementation, `TodayLayout`, for all three placements, built on `paths`. It imports no typer, no console and no `fr.commands`. Methods cover what spec section C lists: `features()`, `owner_of_row(...)`, `path(kind, id)`, `id_of(path)`, `after_merge(feature, name)`, `frozen_commit(feature, kind)`. Re-run: green. Commit.
+- number: 2
+  title: The fold, the debt engine and the gate readers take a layout as an argument
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      RED: tests/unit/test_layout_injected.py passes a `Layout` that serves an in-memory feature from a root no path constant names, to `fr.acceptance.fold._outside_fold`, `fr.acceptance.ledger_fold.read_ledgers` and `Admission`, `fr.debt.engine.compute`, `fr.closeout.plan_sweep` and `fr.ops.holds.gated_rows`, and expects each to answer from it. Run it: FAIL, they take a repo root and find files themselves (acceptance/fold.py:688, acceptance/ledger_fold.py:99 and 233, debt/engine.py:495, closeout.py:202, ops/holds.py:256).
+  - id: P1.T2.S2
+    text: |-
+      GREEN: give each a `layout` parameter that defaults to `layout_for(root)`, and replace every path they build with a question to it. `_moved_owner`, `_synthetic` and `moved_cursors` move behind `TodayLayout.owner_of_row` with no change of rule. No output changes: the existing tests of these modules may change how they find a file, never what they expect. Run the new test and `uv run pytest tests/unit -k 'fold or ledger or debt or holds or closeout' -q --no-cov -n 2`: green. Commit.
+- number: 3
+  title: The rest of artifacts, acceptance, archive and ops asks it
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      Replace path building in artifacts/{view,validate,structure,commit,root_rename,trigger}.py, acceptance/**, archive*.py, ops/** and verification/** with the layout. One commit per package, each with no change of behaviour, so the reviewer can read them as mechanical. After each, run that package's tests: green.
+  - id: P1.T3.S2
+    text: |-
+      Close: format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src packages/fr-herdr/src`), update the pages `uv run fr docs check` names, then run `fast_tier` from the configuration's `.fr/ci.yaml`. Record the change with `fr change add` (bump: minor, summary: the `fr` branch has one directory for each feature, filed by month and name; `fr placement convert --yes` converts an existing quiet or stealth branch, and fr writes to it only after that). Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

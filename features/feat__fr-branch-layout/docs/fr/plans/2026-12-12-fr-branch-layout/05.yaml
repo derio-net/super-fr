@@ -1,0 +1,109 @@
+schema_version: 2
+phase:
+  number: 5
+  title: Quiet and stealth use the clean layout; the stopgaps go (R3-R7, R11, R12,
+    R19, R24)
+  tag: agentic
+  depends_on:
+  - 4
+  tracking_issue: null
+  acceptance:
+  - fr-branch-clean-layout
+  - fr-branch-one-feature-one-branch
+  - run-found-anywhere
+  tier: hard
+  files:
+  - packages/fr/src/fr/**
+  - plugins/super-fr/hooks/**
+  - packages/fr-opencode-plugin/**
+  - tests/**
+  estimate_lines: 4500
+tasks:
+- number: 1
+  title: Every writer writes it
+  steps:
+  - id: P5.T1.S1
+    text: |-
+      RED: rewrite tests/unit/test_placement_quiet*.py and the stealth ones to expect the clean tree after `fr run start`, `fr journal add`, `fr plan create`, `fr change add`, a resolve, `fr push` and a close-out: every file where R3 and R5 say, nothing else at the top level. FAIL.
+  - id: P5.T1.S2
+    text: |-
+      GREEN: `layout_for` gives a `CleanLayout` for writers too. The first write for a branch creates the directory and pushes that commit at once; a lost race fetches and picks the name again; offline it stays local with a notice (spec section A). `fr push` appends to `heads` in `feature.yaml`. What is recorded after a merge goes to `after-merge/`, a late head to its `merged.yaml`, which corroboration reads with `heads`. `fr settings paths --shell` gives `FR_FEATURE_DIR` and `FR_SPEC_FILE`. Commit.
+  - id: P5.T1.S3
+    text: |-
+      The edit gate (plugins/super-fr/hooks/lib/fr-isolation-decision.sh and packages/fr-opencode-plugin) recognises the `fr` worktree by its path and branch, not by a feature's name: prove it with one test on each side.
+- number: 2
+  title: One directory, one branch
+  steps:
+  - id: P5.T2.S1
+    text: |-
+      RED then GREEN: tests/unit/test_feature_ownership.py: `fr run adopt <spec>` on an unstarted spec records the branch and keeps month and name; a second branch is refused by `fr run start`, `fr run adopt` and `fr plan create`, naming the first and epics; `--take-over` records the new branch and refuses once the first has merged; `fr validate artifacts` fails on a merged feature whose files outside `after-merge/` differ from its merge, and names it.
+- number: 3
+  title: Found from anywhere, and nothing reopens
+  steps:
+  - id: P5.T3.S1
+    text: |-
+      RED: tests/unit/test_run_found_anywhere.py: from the base clone, from another feature's workspace and from a detached checkout, `fr run status <id>`, `fr spec show` and `fr ops status` find a run, spec and plan by new id and by old id (#2007); after a rename of the plan's directory an op closed before reads DONE, its proof and the devops pin hold, and a recorded walk counts. FAIL.
+  - id: P5.T3.S2
+    text: |-
+      GREEN: ops/evidence.py, ops/holds.py, ops/gate.py and acceptance/walks.py match by plan id and op id, never by a recorded path. Commit.
+  - id: P5.T3.S3
+    text: |-
+      Delete run/held.py, `merged.moved_cursors`, `_moved_owner` and `_synthetic`. A row's owner is its feature's `branch`; it cannot be told when there is none or another feature's `spec` names it (#1995). A test refuses their return by name.
+- number: 4
+  title: The new fr does not write to an unconverted branch
+  steps:
+  - id: P5.T4.S1
+    text: |-
+      RED then GREEN: tests/unit/test_unconverted_refusal.py: every writing command on an unconverted fixture exits 2, changes nothing and names `fr placement convert`; `fr ops`' own records still go to the old plan journal, through `placement/old_layout.py` asked by `ops/placement_writes.py`; the gate pushes its pending records before it runs an op.
+  - id: P5.T4.S2
+    text: |-
+      Scenarios: tests/scenarios/fr-branch-clean-layout.sh, fr-branch-one-feature-one-branch.sh and run-found-anywhere.sh, each driving the installed candidate, each with its test in tests/integration/test_scenarios.py.
+  - id: P5.T4.S3
+    text: |-
+      Close: format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src packages/fr-herdr/src`), update the pages `uv run fr docs check` names, then run `fast_tier` from the configuration's `.fr/ci.yaml`. Move the three rows with `fr acceptance set-status` through the step record. Commit.
+state:
+  steps:
+    P5.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T1.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P5.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

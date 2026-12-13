@@ -1,0 +1,65 @@
+schema_version: 2
+phase:
+  number: 7
+  title: The move writes the clean layout and can be resumed (R22, R23)
+  tag: agentic
+  depends_on:
+  - 6
+  tracking_issue: null
+  acceptance:
+  - placement-move-clean-layout
+  tier: standard
+  files:
+  - packages/fr/src/fr/placement/**
+  - packages/fr/src/fr/artifacts/trigger.py
+  - packages/fr/src/fr/commands/**
+  - tests/**
+  estimate_lines: 1800
+tasks:
+- number: 1
+  title: Through join and layout
+  steps:
+  - id: P7.T1.S1
+    text: |-
+      RED: change tests/unit/test_placement_move*.py: after `fr placement move --to quiet`, `--to stealth`, `--run` and `fr placement migrate-branch` no path holds `moved__`, each run sits beside its spec and plan, a run on the default branch or on `fr` is joined to its plan (#1994), and each merged feature freezes at its merge. FAIL.
+  - id: P7.T1.S2
+    text: |-
+      GREEN: placement/move.py's `_repo_groups` and `_outside_groups` give way to join.py; the destination commits come from the same builder as the conversion's. The move's own verification compares through layouts. Delete `_synthetic`'s writers and every `moved/` name.
+- number: 2
+  title: Resume
+  steps:
+  - id: P7.T2.S1
+    text: |-
+      RED then GREEN: a move stopped after its copy step, and a conversion stopped at any step, go on with the same command while their state file exists: neither fr.artifacts.trigger nor the placement check refuses that command, and both still refuse every other one (#1986).
+  - id: P7.T2.S2
+    text: |-
+      Scenario placement-move-clean-layout.sh, and bring cutover-rehearsal.sh, placement-move-and-drift.sh, placement-quiet.sh and placement-stealth.sh to the clean tree.
+  - id: P7.T2.S3
+    text: |-
+      Close: format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src packages/fr-herdr/src`), update the pages `uv run fr docs check` names, then run `fast_tier` from the configuration's `.fr/ci.yaml`. Move the row. Commit.
+state:
+  steps:
+    P7.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P7.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P7.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P7.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P7.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

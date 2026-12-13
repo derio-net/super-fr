@@ -1,0 +1,83 @@
+schema_version: 2
+phase:
+  number: 4
+  title: What belongs together, and the converted tree as commits (R14-R16, R20)
+  tag: agentic
+  depends_on:
+  - 3
+  tracking_issue: null
+  acceptance:
+  - fr-branch-convert
+  - fr-branch-unconverted-safe
+  tier: hard
+  files:
+  - packages/fr/src/fr/placement/**
+  - packages/fr/src/fr/artifacts/layout.py
+  - packages/fr/src/fr/artifacts/view.py
+  - tests/**
+  estimate_lines: 3000
+tasks:
+- number: 1
+  title: join.py decides which files make one feature
+  steps:
+  - id: P4.T1.S1
+    text: |-
+      RED: tests/unit/test_placement_join.py, one test for each rule of spec section D and one for each hard case: a run on `main` and on `fr`; one branch with two runs for two specs (two features, each with the whole base and heads); one spec delivered by three branches (`spec:` on two); a plan of a spec nobody started; a spec journal with no spec; a debug journal named by a run's `emitted: debug:`, one that shares a name and month, one alone; evidence cited by a row, by a legacy row and by none; a `.pr-body.md` and a `.stealth.json`; a file first written after the merge; a feature whose frozen files changed later; a file no rule covers, which is an error naming it. FAIL.
+  - id: P4.T1.S2
+    text: |-
+      GREEN: placement/join.py, pure: a mapping of old path to (blob id, dates, frozen commit) in, a list of features with each file's clean path out. It holds every rule of section D and nothing about git. Commit.
+- number: 2
+  title: convert.py builds the commits
+  steps:
+  - id: P4.T2.S1
+    text: |-
+      RED: tests/unit/test_placement_convert_build.py on a scratch repository: the result is one merge commit, first parent the old tip, second the chain; the same tip gives the same sha twice; every old blob id is in the new tree (fr's own bookkeeping and split journals aside, whose entries are compared in order); each feature's `frozen_commit` gives the same content as before; a `git rev-list --first-parent --before=<t>` lands on the old tree; `ArtifactView.fragment_versions` still gives every old version. FAIL.
+  - id: P4.T2.S2
+    text: |-
+      GREEN: placement/convert.py `build(repo, tip) -> sha`, with `git hash-object`, `mktree` and `commit-tree` only, no worktree and no push. Commit dates follow spec section E. Commit.
+- number: 3
+  title: An unconverted branch is read through it
+  steps:
+  - id: P4.T3.S1
+    text: |-
+      RED: a quiet fixture in today's form: `layout_for` gives a `CleanLayout` over the built commit, prints one line, builds once per tip (the sha cached under `~/.cache/fr/`, the commits in the object store), and a second process does not build. A failed build is a refusal that names the file, never an empty tree. FAIL, then GREEN in artifacts/layout.py. `TodayLayout` now serves `repo` only.
+  - id: P4.T3.S2
+    text: |-
+      Time the build on a local clone of this repo's `fr` branch and write the figure in the phase note. Above 30 seconds, batch the object writes (`git fast-import`) before going on.
+  - id: P4.T3.S3
+    text: |-
+      Close: format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src packages/fr-herdr/src`), update the pages `uv run fr docs check` names, then run `fast_tier` from the configuration's `.fr/ci.yaml`.  Commit.
+state:
+  steps:
+    P4.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P4.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
