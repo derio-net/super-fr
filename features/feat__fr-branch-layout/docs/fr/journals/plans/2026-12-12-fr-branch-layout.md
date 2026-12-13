@@ -116,3 +116,84 @@ the rules for a moved row's owner left the fold's ledger reader for the layout; 
 ### no-refactor-p1-t3 · discovery · no-refactor-because P1.T3 (phase 1)
 
 the task is itself a mechanical refactor; the view's, the validators' and the closeout's own path helpers are deleted
+
+<!-- fr:journal kind=review scope=plan id=p1-review created=2026-12-13T13:37:59+00:00 phase=1 -->
+### p1-review · review · Phase 1 reviewed: no behaviour change found on real data; six findings in scope, all fixed (phase 1)
+
+Findings p1-r1 to p1-r6. The reviewer ran old and new code on a scratch clone holding this
+repo's `main`, `fr` and `fr-config` and got identical results for the fold, debt, the sweep,
+validation and `check`, with level git call counts. Not checked by the reviewer: the whole
+suite, CI, a real stealth repo, a real `repo` one, the devops gate end to end, and any
+command that writes.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-13T13:37:59+00:00 phase=1 state=fixed review_scope=in -->
+### p1-r1 · finding [fixed] (reviewer: in scope) · The phase 2 hand-over list is incomplete, and the planned tripwire does not see phase 1's new names (phase 1)
+
+Sites in ops, view, closeout, commit and structure still join today's paths through
+`repo_rel`, `layout_at`, `TodayTree` and `feature_at`, which P2.T1.S1 did not look for.
+With an id two directories deep, `_pin_walks` would silently find no walk recorded after a
+merge. Fixed in the plan: P2.T1.S1 holds those names, and also `FEATURES_DIR`, `LEDGER_DIR`
+and `EPIC_ROOT_DIR`, which the orchestrator found unheld too; P2.T2.S1 names the files.
+The sites are in `phase-2-hand-over`.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-13T13:37:59+00:00 phase=1 state=fixed review_scope=in -->
+### p1-r2 · finding [fixed] (reviewer: in scope) · A layout kept over a write filed its old answer in `_VIEWS` under the new stamp (phase 1)
+
+No caller did so. `TodayFeature.stamp` is now part of the snapshot and is taken before the
+branch, the base and the heads, and the protocol says so. Seen red first:
+`test_layout.py::test_a_layout_kept_over_a_write_gives_no_later_one_its_old_answer`.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r3 created=2026-12-13T13:37:59+00:00 phase=1 state=fixed review_scope=in -->
+### p1-r3 · finding [fixed] (reviewer: in scope) · The fold needs `id_of` to take back what `rel` gives, and the protocol did not say so (phase 1)
+
+The protocol states the rule, and `test_layout.py` checks it for every kind under the three
+placements. The injected layout keeps it and is now tested with a feature of its own (a
+pending row, and an in-place edit kept out), seen red first. The pair `acceptance/check.py`
+(`layout.rel`) and `acceptance/logical.py` (`repo_rel`) is in `phase-2-hand-over`.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r4 created=2026-12-13T13:37:59+00:00 phase=1 state=fixed review_scope=in -->
+### p1-r4 · finding [fixed] (reviewer: in scope) · `logical._resolve` built a layout for each candidate of each feature root (phase 1)
+
+One for each root now. Over 618 roots an unresolved reference costs 14.8 ms of CPU, from
+17.8 ms.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r5 created=2026-12-13T13:37:59+00:00 phase=1 state=fixed review_scope=in -->
+### p1-r5 · finding [fixed] (reviewer: in scope) · `ledger_read._plain` held the characters U+2028 and U+2029 instead of their escapes (phase 1)
+
+The escapes are back, as before the move.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r6 created=2026-12-13T13:37:59+00:00 phase=1 state=fixed review_scope=in -->
+### p1-r6 · finding [fixed] (reviewer: in scope) · AGENTS.md said "one git call" and that `read_ledgers` takes `layout=` (phase 1)
+
+It now says that the number of git calls does not grow with the features, and that
+`read_ledgers` and `merged_features` take a space or a layout.
+
+<!-- fr:journal kind=discovery scope=plan id=phase-2-hand-over created=2026-12-13T13:37:59+00:00 phase=2 -->
+### phase-2-hand-over · discovery · Beyond `phase-2-left-to-convert`: more sites that assume today's paths or an id of one directory (phase 2)
+
+Add these to the list in `phase-2-left-to-convert` (review p1-r1, each checked in the code):
+- `ops/placement.py`: `features_rel` (the parent of `feature_rel`) and `tree`, which is
+  built from it; `_owner`; `_pin_walks`, which lists `features/` one level deep; `journal_rels`.
+  `_pin_walks` decides which walks count inside a gate, so it must refuse, never find nothing.
+- `ops/placement_writes.py`: `_fragment_dirs` (one level), `stage_owned`.
+- `closeout.py`: `_read_feature` takes `layout_at(froot)` of a quiet feature root.
+- `artifacts/view.py`: `ArtifactView._root` (the directory is the checked branch slug),
+  `features()` (one level), `_tree.split` (one segment). `artifacts/commit.py`:
+  `TodayTree(...).owner_file`. `artifacts/structure.py`: `validate_change` compares the file's
+  name with `feature_at`. `artifacts/registry.py`: `own_feature` and the `ledger/*/` locators.
+- `acceptance/check.py` compares `layout.rel(...)` with references that
+  `acceptance/logical.py` spells with `repo_rel(...)`: the two must change together.
+- Through `FEATURES_DIR`, `LEDGER_DIR`, `EPIC_ROOT_DIR` or `checked_feature_id`:
+  `spec_locate.py`, `change/{read,write}.py`, `usage/backfill.py`, `epic/{speclink,root}.py`,
+  `commands/{archive,epic,gate}_cmd.py`, `run/held.py`, `triage/{ledger,wave_driver_archive}.py`,
+  `placement/{quiet,stealth,drift,readme,ledger_read}.py`. In `placement/move.py` only the
+  source side stays.
+
+<!-- fr:journal kind=discovery scope=plan id=applied-record-stays-tracked created=2026-12-13T13:37:59+00:00 -->
+### applied-record-stays-tracked · discovery · Under quiet, a resolve deletes an applied record that was committed, and does not commit the deletion
+
+Seen with fr 9.2.8 after `implement-phase phase/1`: the record was committed in the `fr`
+worktree, as its template asks; the resolve's commit holds the journal, the plan and the
+cursor, and leaves the record as an uncommitted deletion. Not caused by this change. The
+orchestrator commits each deletion by path. It matters to phase 4: a tip may hold a record
+of a step that is done, and the conversion must file it with its run, not fail on it.
