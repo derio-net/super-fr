@@ -111,6 +111,19 @@ class Feature(Protocol):
         then never an old one under a new value."""
 
 
+class AsMerged(Protocol):
+    """What the merged features said of their specs, for a judgement that the placement branch's
+    later edits must not change. Each question raises `RowUnknownError` when the answer cannot
+    be told: read nowhere, changed since the merge, or claimed by two features."""
+
+    def roots(self) -> Mapping[str, Sequence[str]]:
+        """Spec slug -> the features that hold the spec, by any name it has or had: where to
+        look, never what it says. `ViewUnreachable` when they cannot be read."""
+
+    def names(self, feature: str, spec: str) -> frozenset[str]:
+        """Every name the spec *spec* that *feature* holds has, and had when it merged."""
+
+
 class Layout(Protocol):
     """The interface every reader and writer of fr's artifacts asks."""
 
@@ -219,6 +232,10 @@ class Layout(Protocol):
     def carried_runs(self, feature: str) -> list[str] | None:
         """The run cursors to ask about *feature*'s specs when they are not its own files;
         None when they are. `RowUnknownError` when they cannot be read."""
+
+    def as_merged(self, view: MergedView) -> AsMerged:
+        """What the features of *view* said of their specs when they merged: for judging which
+        gate holds a row, which no later edit of the placement branch may change."""
 
     def rows_merged(self, view: MergedView) -> tuple[MergedFeature, ...]:
         """The features of *view* whose acceptance rows are merged, each with the position the
@@ -822,6 +839,9 @@ class TodayLayout:
             return None
         return [text for texts in self._carried().values() for text in texts]
 
+    def as_merged(self, view: MergedView) -> AsMerged:
+        return PlainAsMerged(self)
+
     def rows_merged(self, view: MergedView) -> tuple[MergedFeature, ...]:
         return view.features
 
@@ -930,6 +950,29 @@ class TodayLayout:
         from fr.artifacts.view import view_for
 
         return view_for(self.product).every(kind, problems=problems)
+
+
+def spec_slug_of(name: str) -> str:
+    """The slug that a row's origin and a fragment's `feature:` name the spec *name* by."""
+    from fr.acceptance.fragment import fragment_slug_for_spec
+
+    return fragment_slug_for_spec(f"{name}.md")
+
+
+@dataclass
+class PlainAsMerged:
+    """`AsMerged` where a spec has one name."""
+
+    layout: Layout
+
+    def roots(self) -> Mapping[str, Sequence[str]]:
+        out: dict[str, list[str]] = {}
+        for name, fid in self.layout.holders("spec"):
+            out.setdefault(spec_slug_of(name), []).append(fid)
+        return out
+
+    def names(self, feature: str, spec: str) -> frozenset[str]:
+        return frozenset({spec})
 
 
 def emitted_specs(text: str) -> tuple[str | None, set[str]]:

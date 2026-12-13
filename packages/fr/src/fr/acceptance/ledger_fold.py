@@ -38,7 +38,7 @@ Pure of the CLI. A git failure reading a ledger is a `FoldError`, never an empty
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
@@ -53,7 +53,15 @@ from fr.acceptance.fragment import (
     parse_fragment,
 )
 from fr.acceptance.model import AcceptanceError, Row
-from fr.artifacts.layout import Layout, RowUnknownError, Want, emitted_specs, layout_of
+from fr.artifacts.layout import (
+    AsMerged,
+    Layout,
+    RowUnknownError,
+    Want,
+    emitted_specs,
+    layout_of,
+    spec_slug_of,
+)
 from fr.artifacts.paths import ArtifactSpace
 
 if TYPE_CHECKING:
@@ -217,7 +225,8 @@ class Admission:
     """(feature id, kind) -> its files of that kind as it merged, by name."""
     _defaults: dict[str, str | None] = field(default_factory=dict)
     """Workflow shape -> its default strategy, each resolved once."""
-    _roots: dict[str, list[str]] | None = None
+    _roots: Mapping[str, Sequence[str]] | None = None
+    _said: AsMerged | None = None
     _remap: tuple[dict[str, str], str | None] | None = None
 
     def _forge(self) -> tuple[MergedPrs | None, str]:
@@ -473,25 +482,28 @@ class Admission:
                 missing.append(slug)
         return found, missing
 
-    def _spec_roots(self) -> dict[str, list[str]]:
-        """Spec slug -> the feature ids whose roots hold it at the pushed placement tip: where
-        to look, never what it says (`_spec` reads each as it merged)."""
+    @property
+    def _merged(self) -> AsMerged:
+        if self._said is None:
+            self._said = self.layout.as_merged(self.view)
+        return self._said
+
+    def _spec_roots(self) -> Mapping[str, Sequence[str]]:
+        """Spec slug -> the feature ids whose roots hold it: where to look, never what it says
+        (`_spec` reads each as it merged)."""
         from fr.artifacts.view import ViewUnreachable
 
         if self._roots is None:
-            roots: dict[str, list[str]] = {}
             try:
-                for name, fid in self.layout.holders("spec"):
-                    for slug in self._slugs(name):
-                        roots.setdefault(slug, []).append(fid)
+                self._roots = self._merged.roots()
             except ViewUnreachable as e:
                 raise RowUnknownError(f"the merged features' specs cannot be read ({e})") from e
-            self._roots = roots
         return self._roots
 
-    def _slugs(self, name: str) -> set[str]:
-        """Every fragment slug that names the spec *name*, by its name or one it had."""
-        return {fragment_slug_for_spec(f"{n}.md") for n in self.layout.known_as("spec", name)}
+    def _slugs(self, owner: str, name: str) -> set[str]:
+        """Every slug that names the spec *name* of *owner*, by its name or one it had at the
+        merge."""
+        return {spec_slug_of(n) for n in self._merged.names(owner, name)}
 
     def _gate_under(self, row: Row, owner: str, home: str, text: str | None) -> str | None:
         """The post-merge gate instance the spec *home* (*text*, held by *owner*'s root) holds
@@ -653,7 +665,7 @@ class Admission:
         for kind in ("spec", "spec-archived"):
             for path, text in sorted(self._at_merge(feature, kind).items()):
                 found = self.layout.id_of(path)
-                if found is not None and home in self._slugs(found[1]):
+                if found is not None and home in self._slugs(owner, found[1]):
                     return text
         return None
 

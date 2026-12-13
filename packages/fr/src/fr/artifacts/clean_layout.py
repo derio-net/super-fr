@@ -68,7 +68,7 @@ from fr.artifacts.view import unsafe_path
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:
-    from fr.artifacts.layout import Recorded
+    from fr.artifacts.layout import AsMerged, Recorded
     from fr.artifacts.view import FileProblem, ViewUnreachable
     from fr.placement.clean_read import At
     from fr.placement.merged import MergedFeature, MergedView
@@ -1070,6 +1070,11 @@ class CleanLayout:
 
     def carried_runs(self, feature: str) -> list[str] | None:
         return None
+
+    def as_merged(self, view: MergedView) -> AsMerged:
+        from fr.placement.as_merged import CleanAsMerged
+
+        return CleanAsMerged(self, view)
 
     def rows_merged(self, view: MergedView) -> tuple[MergedFeature, ...]:
         """The rows of a feature stand at its merge, or at the one `formerly` names for them

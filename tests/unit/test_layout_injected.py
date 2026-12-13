@@ -20,7 +20,7 @@ import yaml
 from fr.acceptance.fold import _outside_fold, clear_fold_cache
 from fr.acceptance.ledger_fold import Admission, read_ledgers
 from fr.archive import merge_evidence
-from fr.artifacts.layout import Home, Recorded, RowUnknownError, Version
+from fr.artifacts.layout import Home, PlainAsMerged, Recorded, RowUnknownError, Version
 from fr.artifacts.paths import KIND_DIRS
 from fr.closeout import plan_sweep
 from fr.debt.engine import compute
@@ -152,6 +152,9 @@ class MemoryLayout:
     @property
     def own_parts(self) -> tuple[str, ...]:
         return (self.own,) if self.own is not None else ()
+
+    def as_merged(self, view: Any) -> PlainAsMerged:
+        return PlainAsMerged(self)  # type: ignore[arg-type]
 
     def rows_merged(self, view: Any) -> tuple[Any, ...]:
         return view.features

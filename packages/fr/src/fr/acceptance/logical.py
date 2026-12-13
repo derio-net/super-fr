@@ -163,8 +163,8 @@ class Resolved:
 
 def feature_roots_of(repo_root: Path) -> tuple[Path, ...]:
     """Every feature root of *repo_root*'s layout. Finding them reads the filesystem (marker,
-    commondir, packed-refs), so a caller resolving many refs computes this ONCE and passes
-    it as `roots=` to the functions below."""
+    commondir, packed-refs), so a caller that asks for many epics computes this ONCE and passes
+    it to `epic_roots`."""
     return tuple(f.root for f in layout_as_written(repo_root).features())
 
 
