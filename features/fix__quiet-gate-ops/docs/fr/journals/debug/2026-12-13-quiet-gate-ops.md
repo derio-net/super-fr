@@ -245,3 +245,8 @@ It stops before any other op runs. Test: test_an_escalating_manual_op_stops_the_
 ### late-staged-file · finding [fixed] · The workspace move deleted a staged new file where the default branch has a folder of that name
 
 The workspace move deleted a staged new file where the default branch has a folder of that name. The reviewer returned it as d-r21 after the review step had closed, while checking the CI fix to this guard; the reviewer then confirmed the fix. One rule: whatever HEAD does not hold and stands in the way refuses the move. Test: test_a_staged_new_file_where_the_default_branch_has_a_folder_is_kept.
+
+<!-- fr:journal kind=finding scope=debug id=late-tracked-link created=2026-12-13T01:07:39+00:00 state=fixed -->
+### late-tracked-link · finding [fixed] · The workspace move refused a tracked link that the default branch made a folder
+
+The workspace move refused a tracked link that the default branch made a folder. The reviewer returned it as d-r22 after the review step had closed, while checking the CI fix to this guard; the reviewer then confirmed the fix. What HEAD holds is never judged, and links are not followed. Test: test_what_a_commit_holds_never_stops_the_move[link].
