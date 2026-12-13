@@ -36,5 +36,13 @@ steps:
           reviewer: a830c122ae16a4935
           findings: fold-git-calls,d-r1,d-r2,d-r3,d-r4,d-r5
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-13T09:50:50+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-13T09:50:50+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: 83ae4223-2412-4137-9e88-f2bdc48822a7
 fr_version: 9.2.5
