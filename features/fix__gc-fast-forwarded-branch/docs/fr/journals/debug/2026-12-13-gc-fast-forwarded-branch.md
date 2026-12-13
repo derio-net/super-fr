@@ -121,3 +121,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2023.
 ### live-session-binding-resolved-2 · finding [fixed] · resolves live-session-binding: gc does not ask whether a live session is bound to the workspace
 
 live_session in fr.isolation.sessions, asked before any other hold. Pinned by test_gc_keeps_a_merged_workspace_a_live_session_is_bound_to, test_a_session_bound_long_ago_holds_only_while_it_still_speaks and test_an_explicit_down_ignores_the_binding.
+
+<!-- fr:journal kind=decision scope=debug id=live-sessions-in-scope created=2026-12-13T08:29:16+00:00 -->
+### live-sessions-in-scope · decision · The live-session hold is part of this change, as the operator answered when asked
+
+The question was whether to file it separately or add it to #2021; the answer was to add it. Rule: a bound session holds its workspace, whatever the verdict, for 48 hours after it was last seen in the harness's own records (or attached). 48 hours is the age at which fr already drops an inactive session's pipeline sentinel.
