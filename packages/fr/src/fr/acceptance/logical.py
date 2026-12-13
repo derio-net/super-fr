@@ -21,6 +21,7 @@ from typing import Literal, get_args
 
 from fr.acceptance.model import AcceptanceError, Matrix, same_repo, split_ref
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_at, layout_for, repo_rel
 
 # A type-level vocabulary, so no runtime literal re-enumerates artifact kinds
 # (tests/unit/test_tripwire_artifact_kinds.py).
@@ -29,18 +30,18 @@ LOGICAL_KINDS: tuple[str, ...] = get_args(LogicalKind)
 
 
 def spec_dirs() -> tuple[str, ...]:
-    """The spec directories, live then archived, from R1's resolver (`/`-terminated)."""
-    return (f"{paths.KIND_DIRS['spec']}/", f"{paths.KIND_DIRS['spec-archived']}/")
+    """The spec directories, live then archived, as the layout names them (`/`-terminated)."""
+    return tuple(f"{repo_rel(kind)}/" for kind in ("spec", "spec-archived"))
 
 
 def plan_dirs() -> tuple[str, ...]:
-    """The plan directories, live then archived, from R1's resolver (`/`-terminated)."""
-    return (f"{paths.KIND_DIRS['plan']}/", f"{paths.KIND_DIRS['plan-archived']}/")
+    """The plan directories, live then archived, as the layout names them (`/`-terminated)."""
+    return tuple(f"{repo_rel(kind)}/" for kind in ("plan", "plan-archived"))
 
 
 def epic_dirs() -> tuple[str, ...]:
-    """The epic directories, live then archived, from R1's resolver (`/`-terminated)."""
-    return (f"{paths.KIND_DIRS['epic']}/", f"{paths.KIND_DIRS['epic-archived']}/")
+    """The epic directories, live then archived, as the layout names them (`/`-terminated)."""
+    return tuple(f"{repo_rel(kind)}/" for kind in ("epic", "epic-archived"))
 
 
 SPEC_DIRS: tuple[str, ...] = spec_dirs()
@@ -136,14 +137,14 @@ def to_logical(ref: str, *, own_repo: str | None = None) -> str:
     return ref
 
 
+def _named(ref: LogicalRef) -> list[tuple[str, str]]:
+    """(kind, name) of every artifact *ref* can mean, the live ones first."""
+    names = (f"{ref.slug}-design", ref.slug) if ref.kind == "spec" else (ref.slug,)
+    return [(kind, name) for kind in (ref.kind, f"{ref.kind}-archived") for name in names]
+
+
 def candidates(ref: LogicalRef) -> tuple[str, ...]:
-    if ref.kind == "spec":
-        return tuple(
-            f"{base}{ref.slug}{suffix}" for base in spec_dirs() for suffix in ("-design.md", ".md")
-        )
-    if ref.kind == "epic":
-        return tuple(f"{base}{ref.slug}.md" for base in epic_dirs())
-    return tuple(f"{base}{ref.slug}" for base in plan_dirs())
+    return tuple(repo_rel(kind, name) for kind, name in _named(ref))
 
 
 @dataclass(frozen=True)
@@ -161,10 +162,10 @@ class Resolved:
 
 
 def feature_roots_of(repo_root: Path) -> tuple[Path, ...]:
-    """Every feature root of *repo_root*'s space. `space_for` reads the filesystem (marker,
+    """Every feature root of *repo_root*'s layout. Finding them reads the filesystem (marker,
     commondir, packed-refs), so a caller resolving many refs computes this ONCE and passes
     it as `roots=` to the functions below."""
-    return tuple(paths.feature_roots(paths.read_space(Path(repo_root))))
+    return tuple(f.root for f in layout_for(Path(repo_root), read_only=True).features())
 
 
 def epic_roots(repo_root: Path, roots: Sequence[Path] | None = None) -> list[Path]:
@@ -206,14 +207,14 @@ def _resolve(
     if logical.kind == "epic":
         searched = epic_roots(repo_root, searched)
     for feature_root in searched:
-        for rel in candidates(logical):
-            target = feature_root / rel
+        for kind, name in _named(logical):
+            target = layout_at(feature_root).path(kind, name)
             if target.is_dir() if logical.kind == "plan" else target.is_file():
                 if logical.kind == "epic" and logical.anchor:
                     problem = _epic_anchor_problem(ref, logical.anchor, target)
                     if problem is not None:
                         return None, problem
-                return Resolved(feature_root, PurePosixPath(rel)), None
+                return Resolved(feature_root, PurePosixPath(repo_rel(kind, name))), None
     tried = ", ".join(candidates(logical))
     return None, f"{ref}: no {logical.kind} {logical.slug!r} in this repo (looked for {tried})"
 

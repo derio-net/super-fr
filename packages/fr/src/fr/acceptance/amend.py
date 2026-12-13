@@ -31,15 +31,12 @@ IMMUTABLE = "rows merged on {ref} change only by amendment"
 
 def _branch_run_specs(repo_root: Path, branch: str) -> set[str]:
     """The spec (repo-relative) of every run cursor recorded for *branch*."""
-    from fr.artifacts.paths import artifact_root
+    from fr.artifacts.layout import layout_for
     from fr.requirements import run_spec
-    from fr.run.model import RUNS_REL, RunStateError, parse_run_state
+    from fr.run.model import RunStateError, parse_run_state
 
-    runs = artifact_root(repo_root) / RUNS_REL
-    if not runs.is_dir():
-        return set()
     specs: set[str] = set()
-    for path in sorted(runs.glob("*.yaml")):
+    for path in layout_for(repo_root).held("run").values():
         try:
             state = parse_run_state(path.read_text())
         except RunStateError, OSError, UnicodeDecodeError:

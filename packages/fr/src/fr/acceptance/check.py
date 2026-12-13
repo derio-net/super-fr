@@ -25,11 +25,10 @@ from fr.acceptance.model import (
     same_repo,
     split_ref,
 )
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.layout import layout_for, repo_rel
 from fr.settings import SettingsError
 
-SPEC_DIRS = (KIND_DIRS["spec"], KIND_DIRS["spec-archived"])
-LIVE_SPEC_DIR = SPEC_DIRS[0]
+SPEC_DIRS = (repo_rel("spec"), repo_rel("spec-archived"))
 
 
 def spec_test_plan(root: Path, spec: Path) -> tuple[bool, str | None]:
@@ -49,14 +48,11 @@ def spec_test_plan(root: Path, spec: Path) -> tuple[bool, str | None]:
         return False, None
     if heading.exact:
         return True, None
-    from fr.artifacts.paths import artifact_root
-
-    aroot = artifact_root(root)  # the spec's own root: a quiet feature's, below `fr`
-    base = aroot if spec.is_relative_to(aroot) else root
-    rel = spec.relative_to(base).as_posix()
-    if not rel.startswith(LIVE_SPEC_DIR + "/"):
+    layout = layout_for(root, read_only=True)
+    kind, slug = layout.id_of(spec) or ("", "")
+    if kind != "spec":
         return False, None
-    return True, near_miss_message(heading, rel)
+    return True, near_miss_message(heading, layout.rel(kind, slug))
 
 
 # Generalized beyond the original github.com-only pattern (multi-backend
@@ -92,7 +88,7 @@ def resolve_identity(matrix: Matrix, root: Path) -> tuple[str, str]:
     if m:
         return matrix.org or m.group(1), matrix.repo or m.group(2)
     raise AcceptanceError(
-        f"cannot resolve repo identity: write a fragment under {KIND_DIRS['acceptance-fragment']}/ "
+        f"cannot resolve repo identity: write a fragment under {repo_rel('acceptance-fragment')}/ "
         "(each carries `repo: <org>/<repo>`; `fr acceptance add --repo` writes the first) "
         "or add a github origin remote"
     )
@@ -173,15 +169,11 @@ def archived_counterpart(path: str) -> str | None:
     path ref into `docs/fr/{specs,journals,plans}/` is resolved at READ
     time against its archived twin. The mapping is the archive's own, not
     restated: `archive_twin` for specs and journals (derived from
-    `fr.journal.model`), and the plan roots `fr archive` moves between
-    (`fr.archive.PLANS_REL` → `fr.closeout.IMPLEMENTED_PLANS_REL`)."""
+    `fr.journal.model`), and the two plan kinds `fr archive` moves between."""
     twin = archive_twin(path)
     if twin is not None:
         return twin
-    from fr.archive import PLANS_REL
-    from fr.closeout import IMPLEMENTED_PLANS_REL
-
-    live, done = f"{PLANS_REL.as_posix()}/", f"{IMPLEMENTED_PLANS_REL.as_posix()}/"
+    live, done = f"{repo_rel('plan')}/", f"{repo_rel('plan-archived')}/"
     if path.startswith(live):
         return done + path[len(live) :]
     if path.startswith(done):
@@ -448,27 +440,25 @@ def check(
     # feature root, never in the product checkout (debug journal
     # 2026-11-13-placement-plan-paths). Only this feature's own: another in-flight
     # feature's rows are not in this branch's fold.
-    from fr.artifacts.paths import feature_root, read_space
-
-    space = read_space(root)
+    layout = layout_for(root, read_only=True)
     # With no feature of its own (CI's detached checkout, read from the artifact branch)
     # the MERGED features' specs are judged against the fold, which holds every merged row;
     # an in-flight feature's rows are not folded yet (review p7-r2).
-    if space.feature is None and space.root != root:
+    if layout.own is None and layout.root != root:
         from fr.placement.merged import merged_features
 
-        aroots = [f.root for f in merged_features(space, root).features]
+        judged: list[str | None] = [f.feature for f in merged_features(layout, root).features]
     else:
-        aroots = [feature_root(space)]
-    for aroot in aroots:
-        for spec_dir in SPEC_DIRS:
-            for spec in sorted((aroot / spec_dir).glob("*.md")):
+        judged = [layout.own]
+    for fid in judged:
+        for kind in ("spec", "spec-archived"):
+            for slug, spec in layout.held(kind, feature=fid).items():
                 has_plan, problem = spec_test_plan(root, spec)
                 if problem:
                     result.errors.append(f"test-plan heading: {problem}")
                 if not has_plan or rows_off:
                     continue
-                rel = str(spec.relative_to(aroot))
+                rel = layout.rel(kind, slug)
                 if rel not in referenced:
                     result.errors.append(
                         f"staleness: {rel} has a Test Plan but no matrix row cites it "

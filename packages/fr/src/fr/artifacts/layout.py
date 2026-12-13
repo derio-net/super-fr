@@ -215,14 +215,14 @@ _BESIDE_A_RUN: Final = {
 
 
 def _shapes() -> dict[str, tuple[str, str]]:
-    """kind -> (the folder it is kept in, the suffix its name takes)."""
+    """kind -> (the kind whose folder it is kept in, the suffix its name takes)."""
     out = {
-        kind: (rel, next((s for rule, s in _ONE_FILE if rule.fullmatch(kind)), ""))
-        for kind, rel in paths.KIND_DIRS.items()
+        kind: (kind, next((s for rule, s in _ONE_FILE if rule.fullmatch(kind)), ""))
+        for kind in paths.KIND_DIRS
     }
     for kind, s in _BESIDE_A_RUN.items():
-        out[kind] = (paths.KIND_DIRS["run"], s)
-        out[f"{kind}-archived"] = (paths.KIND_DIRS["run-archived"], s)
+        out[kind] = ("run", s)
+        out[f"{kind}-archived"] = ("run-archived", s)
     return out
 
 
@@ -238,8 +238,8 @@ _BOOKKEEPING: Final = {f"{k}.yaml": k for k in (GATE_PASSES, MERGED)}
 def _by_folder() -> tuple[tuple[str, tuple[tuple[str, str], ...]], ...]:
     """Each folder, the deepest first, with the (suffix, kind)s kept there, longest first."""
     out: dict[str, list[tuple[str, str]]] = {}
-    for kind, (folder, suffix) in _SHAPES.items():
-        out.setdefault(folder, []).append((suffix, kind))
+    for kind, (home, suffix) in _SHAPES.items():
+        out.setdefault(paths.KIND_DIRS[home], []).append((suffix, kind))
     deepest = sorted(out, key=lambda f: (-f.count("/"), f))
     return tuple((f, tuple(sorted(out[f], key=lambda t: -len(t[0])))) for f in deepest)
 
@@ -251,7 +251,8 @@ def repo_rel(kind: str, name: str = "") -> str:
     """The path of the artifact *name* of *kind* below an artifact root, which is the checkout
     under `repo`; with no name, the folder the kind is kept in. No placement is read: for the
     product branch's own tree and for what a cursor or a message names."""
-    folder, suffix = _SHAPES.get(kind) or (paths._known(kind, paths.KIND_DIRS), "")
+    home, suffix = _SHAPES.get(kind, (kind, ""))
+    folder = paths._known(home, paths.KIND_DIRS)
     return f"{folder}/{name}{suffix}" if name else folder
 
 

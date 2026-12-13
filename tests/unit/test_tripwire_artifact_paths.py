@@ -125,8 +125,9 @@ def _static_str(node: ast.AST) -> str | None:
 
 
 # A bare `"superpowers"` is the artifact root's own name: a kind-dir lookup key
-# (`KIND_DIRS["superpowers"]`, `kind_dir("superpowers", ...)`) is the one legitimate use.
-_KEY_CALLS = frozenset({"kind_dir", "shell_name"})
+# (`KIND_DIRS["superpowers"]`, `kind_dir("superpowers", ...)`, the layout's
+# `repo_rel("superpowers")`) is the one legitimate use.
+_KEY_CALLS = frozenset({"kind_dir", "shell_name", "repo_rel"})
 
 
 def _key_ids(tree: ast.AST) -> set[int]:
