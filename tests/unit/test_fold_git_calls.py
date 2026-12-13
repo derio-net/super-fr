@@ -15,6 +15,7 @@ import pytest
 import yaml
 from fr.acceptance.fold import Effective, effective
 from fr.acceptance.model import AcceptanceError
+from fr.artifacts.layout import layout_as_written
 from fr.artifacts.paths import KIND_DIRS
 from fr.placement import merged, refhistory
 from fr.placement.merged import MergedPr
@@ -73,10 +74,17 @@ def _merged_gated(
     return f"feat/{name}", [MergedPr(7, head, sha, labels=("gate:devops-passed",))]
 
 
+def _as_written(root: Path) -> Effective:
+    """The fold over the old quiet layout itself: the conversion a reader reads refuses a file
+    like this one by its name (`test_placement_convert_build.py`)."""
+    return effective(root, forge=FakeForge(), layout=layout_as_written(root))
+
+
 def _counted(
     monkeypatch: pytest.MonkeyPatch, product: Product, forge: Any
 ) -> tuple[int, Effective]:
-    """(git processes of one fold with nothing remembered, the fold)."""
+    """(git processes of one fold with nothing remembered, the fold), of the old quiet layout;
+    `test_unconverted_read.py` counts a reader's."""
     refhistory.clear()
     merged._VIEWS.clear()
     real, calls = subprocess.run, []
@@ -88,7 +96,7 @@ def _counted(
 
     with monkeypatch.context() as m:
         m.setattr(subprocess, "run", run)
-        folded = effective(product.root, forge=forge)
+        folded = effective(product.root, forge=forge, layout=layout_as_written(product.root))
     return len(calls), folded
 
 
@@ -250,7 +258,7 @@ def test_a_ledger_name_git_prints_as_the_repos_setting_says(quiet: Product, quot
     write(ledger, amendments=[_set("z", 0, "unwired")])
     _ledger_write(quiet, "a", [_set("z", 1, "failing")])
     write(ledger, amendments=[_set("z", 0, "unwired"), _set("a", 0, "manual")])
-    status = {r.id: r.status for r in effective(quiet.root, forge=FakeForge()).matrix.rows}
+    status = {r.id: r.status for r in _as_written(quiet.root).matrix.rows}
     assert status["z"] == ("unwired" if quoted else "failing")
 
 
@@ -262,7 +270,7 @@ def test_a_ledger_root_that_is_a_commit_entry_holds_no_ledger(quiet: Product) ->
     git(quiet.wt, "update-index", "--add", "--cacheinfo", f"160000,{'1' * 40},ledger/feat__b")
     git(quiet.wt, "commit", "-qm", "link")
     git(quiet.wt, "push", "-q", "origin", "HEAD:fr")
-    assert [r.id for r in effective(quiet.root, forge=FakeForge()).matrix.rows] == ["a-spins"]
+    assert [r.id for r in _as_written(quiet.root).matrix.rows] == ["a-spins"]
 
 
 def test_a_ledger_directory_that_was_once_a_file_is_read(quiet: Product) -> None:

@@ -346,6 +346,8 @@ class _Feature:
     """(rank, old name): what it is named and dated by when it has no branch."""
     items: list[_Item] = field(default_factory=list)
     delivers: _Feature | None = None
+    apart: bool = False
+    """Its directory's branch has another feature, so this one is named for its title."""
     month: str = ""
     name: str = ""
 
@@ -492,6 +494,13 @@ class _Join:
         self.features.append(made)
         return made
 
+    def apart(self, directory: str) -> _Feature:
+        """A feature of its own, made of what nothing in *directory* joined: of the same branch,
+        when the directory has one, as its base and heads are (section D)."""
+        made = self.start(directory, self.branch_of(directory))
+        made.apart = True
+        return made
+
     def take(self, feature: _Feature, item: _Item) -> None:
         feature.items.append(item)
         home = _spec_slug(item.name) if item.kind == "spec" else item.name
@@ -601,15 +610,22 @@ class _Join:
     def _specs(self) -> None:
         """Rule 3, then rule 6."""
         specs = self.of("spec")
+        worked = {(i.directory, i.name) for i in self.of("acceptance-fragment")}
+        worked |= {(d, _spec_slug(s)) for (d, _), s in self.plan_spec.items() if s}
+        # of several in the directory of a branch with no run yet, the one its work is for
+        first: dict[str, str] = {}
+        for at in sorted(((i.directory, _spec_slug(i.name)) for i in specs),
+                         key=lambda a: a not in worked):  # fmt: skip
+            first.setdefault(*at)
         for item in specs:
             slug = _spec_slug(item.name)
             built = [f for f in self.features if f.spec == slug]
             own = {s.directory for s in specs if _spec_slug(s.name) == slug}
             here = [f for f in built if any(r.directory == item.directory for r in f.runs)]
             free = [f for f in built if not any(r.directory in own for r in f.runs)]
-            claim = self.claims.get(item.directory)
+            claim = self.claims.get(item.directory) if first[item.directory] == slug else None
             open_ = [f for f in (here or free or ([claim] if claim else [])) if not f.has("spec")]
-            feature = open_[0] if open_ else self.start(item.directory)
+            feature = open_[0] if open_ else self.apart(item.directory)
             self.take(feature, item)
         for feature in self.features:
             if feature.spec is not None and not feature.has("spec"):
@@ -631,21 +647,22 @@ class _Join:
             return (here or [recorded[0][0]])[0]
         spec = self._spec_of_plan(directory, plan)
         found = self.find("spec", directory, _spec_slug(spec)) if spec else None
-        return found or self.claims.get(directory) or self.start(directory)
+        return found or self.claims.get(directory) or self.apart(directory)
 
     def _fragments(self) -> None:
-        """Rule 4: an acceptance fragment follows its spec; else rule 6."""
+        """Rule 4: an acceptance fragment follows its spec; else rule 6: its branch's feature has
+        it, or, when that one has rows already, it is a feature of its own."""
         for item in self.of("acceptance-fragment"):
             if item.name == _LEGACY:
                 self._share(item.file, item.directory, _REPO_LEGACY)
                 continue
-            claim = self.claims.get(item.directory)
-            options = [self.find("spec", item.directory, item.name), claim]
+            found = self.find("spec", item.directory, item.name)
+            options = [found, self.claims.get(item.directory)]
             free = [f for f in options if f is not None and not f.has(item.kind)]
-            if not free and any(options):
+            if not free and found is not None:
                 self.uncovered(item.file, "its feature has acceptance rows of its own")
                 continue
-            self.take(free[0] if free else self.start(item.directory), item)
+            self.take(free[0] if free else self.apart(item.directory), item)
 
     def _spec_journals(self) -> None:
         """Rule 4: a spec journal follows its spec; else rule 6, a feature of its name and month
@@ -685,7 +702,8 @@ class _Join:
 
     def _of_branch_slug(self, item: _Item) -> _Feature | None:
         named = [f for f in self.features
-                 if f.branch is not None and paths.feature_id(f.branch) == item.name]  # fmt: skip
+                 if f.branch is not None and not f.apart
+                 and paths.feature_id(f.branch) == item.name]  # fmt: skip
         here = [f for f in named if f.anchor == item.directory]
         return next(reversed(here or named), None)
 
@@ -703,7 +721,7 @@ class _Join:
                     )  # fmt: skip
             feature = feature or self._of_name(item) or self.claims.get(item.directory)
             if feature is None:
-                feature = self.start(item.directory)
+                feature = self.apart(item.directory)
                 self.take(feature, item)
                 self._give_name(feature)
             else:
@@ -785,7 +803,8 @@ class _Join:
 
     def _give_name(self, feature: _Feature) -> None:
         feature.month = feature.month or self._month_of(feature)
-        branch = feature.branch or self._title(feature)
+        named = feature.branch if not feature.apart else None
+        branch = named or self._title(feature)
         self.asked[feature.number] = clean_names.name_of_branch(branch)
         feature.name = clean_names.choose_name(
             branch, feature.month, taken=self.taken, formerly=self.old_ids

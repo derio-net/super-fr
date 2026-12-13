@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fr.artifacts import paths
-from fr.artifacts.layout import layout_for
+from fr.artifacts.layout import layout_as_written, layout_for
 from fr.settings import SettingsError
 
 SPEC_KINDS = ("spec", "spec-archived")
@@ -83,7 +83,7 @@ def _live(root: Path, slug: str) -> dict[tuple[str, str], Path]:
     """The specs the placement's own checkout holds right now, written there and perhaps
     not yet pushed: (feature id, kind) -> path. Empty when the checkout is not on this host
     (a forge's detached checkout is read from the fetched ref alone) and never made here."""
-    layout = layout_for(root, read_only=True)
+    layout = layout_as_written(root)  # the path shown is one a person or a skill opens
     if paths.is_snapshot(layout.space):
         return {}
     found: dict[tuple[str, str], Path] = {}

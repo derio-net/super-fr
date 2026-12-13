@@ -43,6 +43,7 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from fr.artifacts.atomic import write_text_atomic
+from fr.artifacts.layout import layout_as_written
 from fr.artifacts.paths import emitted_path
 from fr.git import git_argv
 from fr.journal.leftovers import reserved_marker_id
@@ -978,11 +979,11 @@ class _Amending:
 
     def _fold(self) -> Any:
         if self._current is None:
-            from fr.acceptance.fold import effective
+            from fr.acceptance.fold import effective_as_written
             from fr.acceptance.model import AcceptanceError
 
             try:
-                self._current = effective(self.repo_root)
+                self._current = effective_as_written(self.repo_root)
             except AcceptanceError as e:
                 raise RecordRefusedError(f"the acceptance fragments do not fold: {e}") from e
             self.rows = {r.id: r for r in self._current.matrix.rows}
@@ -1018,7 +1019,9 @@ class _Amending:
 
         current = self._fold()
         try:
-            self._merged = merged_row_ids(self.repo_root, own_rows, current=current)
+            self._merged = merged_row_ids(
+                self.repo_root, own_rows, current=current, layout=layout_as_written(self.repo_root)
+            )
         except AcceptanceError as e:
             raise RecordRefusedError(f"the merged fragments do not fold: {e}") from e
 

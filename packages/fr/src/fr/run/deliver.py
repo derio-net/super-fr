@@ -783,7 +783,7 @@ def local_stamp_plan(
     """`deliver_local_stamp_plan` for *feature*'s fragment, read where the placement
     keeps it (the artifact root); the blobs come from the product checkout's HEAD."""
     from fr.acceptance.edit import append_amendment, local_stamp_target, stamp_local
-    from fr.acceptance.fold import effective, merged_row_ids
+    from fr.acceptance.fold import effective_as_written, merged_row_ids
     from fr.acceptance.fragment import SetStatus, parse_fragment
     from fr.acceptance.local import head_blobs, level_ref_paths
     from fr.acceptance.model import AcceptanceError, LocalStamp, Row
@@ -834,7 +834,7 @@ def local_stamp_plan(
     if not wanted:
         return None  # review p2-r1: no `local` row, no fold, deliver as before
     try:
-        current = effective(repo_root)
+        current = effective_as_written(repo_root)
     except AcceptanceError as e:
         refuse([f"the acceptance matrix: {e}"])
     rows = {r.id: r for r in current.matrix.rows}
@@ -849,7 +849,9 @@ def local_stamp_plan(
             return target not in current.pending
         if merged is None:
             try:
-                merged = merged_row_ids(repo_root, frozenset(own_rows), current=current)
+                merged = merged_row_ids(
+                    repo_root, frozenset(own_rows), current=current, layout=layout
+                )
             except AcceptanceError as e:
                 refuse([f"the merged acceptance rows: {e}"])
         return target.id in merged

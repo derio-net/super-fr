@@ -100,7 +100,9 @@ def test_every_path_is_where_the_spec_puts_it(root: Path) -> None:
     for (kind, name), rel in OUTSIDE.items():
         assert lay.path(kind, name) == root / rel, (kind, name)
         assert lay.id_of(root / rel) == (kind, name), (kind, name)
-        assert lay.home_of(root / rel) is None
+        home = lay.home_of(root / rel)
+        # the legacy rows are no feature's, and a reader of rows asks whose each file is
+        assert (home.feature if home else None) == ("repo" if name == "legacy" else None)
 
 
 def test_where_a_kind_is_kept(root: Path) -> None:

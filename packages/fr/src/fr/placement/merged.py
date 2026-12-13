@@ -104,6 +104,8 @@ class MergedFeature:
     moved_archived: tuple[str, ...] | None = None
     """Set when the feature's last record is the move's (`moved: true`) and agrees: the
     plans it carried from the archive. None for every other feature."""
+    rows_at: str | None = None
+    """The merge its acceptance rows stand at, when that is not its own (`Layout.rows_merged`)."""
 
 
 @dataclass(frozen=True)
@@ -117,6 +119,8 @@ class MergedView:
     forge: str = "not read"
     """What the forge said: `read`, `not read` (no forge was given or asked), or why it
     could not be read."""
+    index: Mapping[str, int] = field(default_factory=dict, repr=False, compare=False)
+    """Each commit of the default ref's first-parent history -> its place, oldest first."""
 
     def get(self, feature: str) -> MergedFeature | None:
         return next((f for f in self.features if f.feature == feature), None)
@@ -575,7 +579,9 @@ def merged_features(
         else:
             merged.append(feature)
     merged.sort(key=lambda f: (f.position, f.feature))
-    view = MergedView(ref, tuple(merged), tuple(unmerged), tuple(judge.notices), judge.forge_state)
+    view = MergedView(
+        ref, tuple(merged), tuple(unmerged), tuple(judge.notices), judge.forge_state, line.index
+    )
     if len(_VIEWS) >= _VIEWS_KEPT:
         _VIEWS.pop(next(iter(_VIEWS)))
     _VIEWS[key] = view
@@ -732,10 +738,14 @@ At = tuple[Path, str, str]
 
 
 def files_at_each(
-    wants: Iterable[At], placement: str
+    wants: Iterable[At],
+    placement: str,
+    *,
+    keep: Callable[[At, str], bool] = lambda _want, _name: True,
 ) -> dict[At, dict[str, str] | ViewUnreachable]:
     """`files_at` of each of *wants*, or the refusal it raises, so a caller refuses for the one
-    it needs. The processes it takes do not depend on how many it is asked for (gh#2024)."""
+    it needs. The processes it takes do not depend on how many it is asked for (gh#2024).
+    *keep*: which of a want's files are read, by their name below its directory."""
     from fr.artifacts.view import ViewUnreachable, _cat_each, _ls_each
 
     out: dict[At, dict[str, str] | ViewUnreachable] = {}
@@ -763,7 +773,9 @@ def files_at_each(
         try:
             listed = _ls_each(top, [(commit, rel, sub) for (_, commit, sub), rel in here])
             names = {
-                want: [] if isinstance(ls := listed[want[1], rel, want[2]], Exception) else ls
+                want: []
+                if isinstance(ls := listed[want[1], rel, want[2]], Exception)
+                else [n for n in ls if keep(want, n.removeprefix(f"{rel}/"))]
                 for want, rel in here
             }
             texts = _cat_each(top, [(want[1], n) for want, _ in here for n in names[want]])

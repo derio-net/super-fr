@@ -14,7 +14,7 @@ from rich.markup import escape
 
 from fr.acceptance.fragment import FRAGMENTS_DIR
 from fr.acceptance.model import AcceptanceError, Matrix, Row, Walk
-from fr.artifacts.layout import layout_for, repo_rel
+from fr.artifacts.layout import layout_as_written, layout_for, repo_rel
 from fr.artifacts.paths import (
     KIND_DIRS,
     artifact_root,
@@ -64,28 +64,26 @@ def _say_if_off(root: Path) -> bool:
     return False
 
 
-def _load(root: Path) -> Matrix:
+def _load(root: Path, *, writing: bool = False) -> Matrix:
     """The effective matrix (`fr.acceptance.fold.load_effective`). A repo with no
-    fragment and no `docs/acceptance/features/` directory has no acceptance: exit 1."""
-    return _load_effective(root).matrix
+    fragment and no `docs/acceptance/features/` directory has no acceptance: exit 1.
+    *writing*: for a command that writes rows, as it writes them (`effective_as_written`)."""
+    return _load_effective(root, writing=writing).matrix
 
 
-def _load_effective(root: Path) -> Effective:
+def _load_effective(root: Path, *, writing: bool = False) -> Effective:
     """The whole fold (`fr.acceptance.fold.effective`), with `_load`'s refusals, for a
     reader that needs more than the matrix (its retired rows)."""
-    from fr.acceptance.fold import effective, has_fragments
+    from fr.acceptance.fold import effective, effective_as_written, has_fragments
 
-    if (
-        not has_fragments(root)
-        and not layout_for(root, read_only=True).path("acceptance-fragment").is_dir()
-    ):
+    if not has_fragments(root) and not layout_as_written(root).path("acceptance-fragment").is_dir():
         err_console.print(
             f"no acceptance fragments under {FRAGMENTS_DIR}/ "
             "(run `fr acceptance init` to scaffold, then `fr acceptance add`)"
         )
         raise typer.Exit(1)
     try:
-        return effective(root)
+        return effective_as_written(root) if writing else effective(root)
     except AcceptanceError as e:
         err_console.print(f"[red]error:[/red] {escape(str(e))}", soft_wrap=True)
         raise typer.Exit(1) from e
@@ -867,7 +865,7 @@ def set_status_cmd(
     )
     root = resolve_repo_root()
     _refuse_if_off(root, "`fr acceptance set-status` writes no row")
-    matrix = _load(root)
+    matrix = _load(root, writing=True)
 
     valid = list(get_args(Status))
     if status is not None and status not in valid:
@@ -1051,7 +1049,7 @@ def amend_cmd(
                 "judging which rows are merged against the local ref",
                 soft_wrap=True,
             )
-    _load(root)
+    _load(root, writing=True)
     if origin and op == "reword" and acceptance is None and capability is None:
         # An origin-only correction keeps the row's statement (the item needs one). It is
         # the row's own definition in the fragment that holds it, never the fold's: a
@@ -1104,12 +1102,12 @@ def _rebase(root: Path) -> None:
     """`amend --rebase`: every stale pending amendment's `base` set to the revision
     its row has when it applies (R17), one commit holding only the fragments."""
     from fr.acceptance.edit import rebase_amendment
-    from fr.acceptance.fold import effective
+    from fr.acceptance.fold import effective_as_written
     from fr.artifacts.atomic import write_text_atomic
     from fr.artifacts.commit import commit_paths
 
     try:
-        stale = effective(root).stale_pending
+        stale = effective_as_written(root).stale_pending
     except AcceptanceError as e:
         err_console.print(f"[red]error:[/red] {escape(str(e))}")
         raise typer.Exit(1) from e
@@ -1208,7 +1206,7 @@ def add_cmd(
 
     root = resolve_repo_root()
     _refuse_if_off(root, "`fr acceptance add` writes no row")
-    matrix = _load(root)
+    matrix = _load(root, writing=True)
     _check_verify(root, verify)
 
     levels = _parse_levels(level)

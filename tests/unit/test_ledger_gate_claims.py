@@ -26,6 +26,7 @@ from tests.unit.test_placement_merged import (
     FakeForge,
     Product,
     _fold,
+    _fold_as_written,
     _gated,
     _home,
     _ledger_write,
@@ -275,7 +276,7 @@ def test_a_moved_row_with_no_single_run_never_counts(
 ) -> None:
     sha = _moved(quiet, *runs, spec=spec)["a"]
     _walk(quiet)
-    folded = _fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))
+    folded = _fold_as_written(quiet.root, _forge(quiet, sha, "gate:devops-passed"))
     assert _st(folded) == "not-implemented"
     assert any(ROW in n and why in n for n in folded.notices), folded.notices
 
@@ -329,7 +330,7 @@ def test_a_run_merged_after_the_moved_feature_owns_none_of_its_rows(quiet: Produ
     later = quiet.merge("c")
     _record(quiet, "c", _sha_head(quiet, "c", later) + "  moved: true\n")
     _walk(quiet)
-    folded = _fold(quiet.root, _forge(quiet, later, "gate:devops-passed", name="c"))
+    folded = _fold_as_written(quiet.root, _forge(quiet, later, "gate:devops-passed", name="c"))
     assert _st(folded) == "not-implemented"
     assert sha != later
 
@@ -340,7 +341,7 @@ def test_a_cursor_that_cannot_be_parsed_is_still_a_possible_owner(
 ) -> None:
     shas = _moved(quiet, "a", "b", junk={"b": junk})
     _walk(quiet)
-    folded = _fold(quiet.root, _forge(quiet, shas["a"], "gate:devops-passed"))
+    folded = _fold_as_written(quiet.root, _forge(quiet, shas["a"], "gate:devops-passed"))
     assert _st(folded) == "not-implemented", "dropping b would make a look like the one owner"
     assert any("a run cursor cannot be read" in n for n in folded.notices), folded.notices
 
@@ -440,7 +441,7 @@ def test_a_run_hidden_after_the_move_still_makes_the_owner_ambiguous(quiet: Prod
     shutil.rmtree(quiet.feature_root("a"))
     quiet.fr_commit("a", "chore(fr): a's root removed")
     _walk(quiet, "b")
-    folded = _fold(quiet.root, _forge(quiet, shas["b"], "gate:devops-passed", name="b"))
+    folded = _fold_as_written(quiet.root, _forge(quiet, shas["b"], "gate:devops-passed", name="b"))
     assert _st(folded) == "not-implemented", "b's PR vouched for a row a may own"
     assert any("several runs emitted spec a" in n for n in folded.notices), folded.notices
 
@@ -493,7 +494,7 @@ def test_a_shape_that_cannot_be_read_never_reads_as_ungated(
 ) -> None:
     sha = _merged_plain(quiet, "- another-row: none", cursor)
     _walk(quiet)
-    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:tester"))) == "not-implemented"
+    assert _st(_fold_as_written(quiet.root, _forge(quiet, sha, "gate:tester"))) == "not-implemented"
 
 
 def test_an_unreadable_remap_holds_no_row_without_a_strategy(
@@ -545,7 +546,7 @@ def test_a_root_born_merged_after_the_move_owns_nothing(quiet: Product) -> None:
     _cursor(quiet, "late")
     (quiet.feature_root("late") / "merged.yaml").write_text(_sha_head(quiet, "a", sha))
     quiet.fr_commit("late")
-    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
+    assert _st(_fold_as_written(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
 
 
 @pytest.mark.parametrize("what", ["junk cursor", "quoted name"])
@@ -558,7 +559,7 @@ def test_one_odd_push_disables_no_moved_row(quiet: Product, what: str) -> None:
     name = "x.yaml" if what == "junk cursor" else 'x"\t.yaml'
     (late / KIND_DIRS["run"] / name).write_text("x: {\n")
     quiet.fr_commit("late")
-    assert _st(_fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
+    assert _st(_fold_as_written(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
 
 
 def test_a_default_strategy_the_repo_cannot_install_still_holds_its_row(
@@ -631,10 +632,10 @@ def test_another_spec_the_row_cites_gates_it_too(quiet: Product, home: str, firs
         })  # fmt: skip
 
     for labelled in (None, "b"):
-        held = _fold(quiet.root, forge(labelled))
+        held = _fold_as_written(quiet.root, forge(labelled))
         assert _st(held) == "not-implemented", labelled
         assert any("feat/a" in n and "gate:devops-passed" in n for n in held.notices)
-    assert _st(_fold(quiet.root, forge("a"))) == "walked"
+    assert _st(_fold_as_written(quiet.root, forge("a"))) == "walked"
 
 
 def _legacy_ledger(product: Product, amendment: dict[str, Any]) -> None:
@@ -1004,7 +1005,15 @@ def test_an_open_owed_entry_is_listed_wherever_the_journal_is(
     assert owed(exclude_outcomes=set()) == [first, *again]
 
 
-def test_the_runs_own_outcome_beats_the_older_one_the_move_filed(quiet: Product) -> None:
+def test_the_runs_own_outcome_beats_the_older_one_the_move_filed(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.acceptance import fold
+    from fr.artifacts.layout import layout_as_written
+
+    # one spec with two journals has no place in the clean layout (`test_placement_join.py`
+    # names the file), so this rule is for the old one alone and goes with it in phase 5
+    monkeypatch.setattr(fold, "_quiet_root", layout_as_written)
     _merged_a(quiet, f"gate: {ROW}=devops")
     own = quiet.feature_root("a")
     home = own.with_name("moved__a")

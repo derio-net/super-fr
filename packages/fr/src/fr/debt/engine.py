@@ -27,7 +27,7 @@ from fr.acceptance.model import (
     latest_passing_walk_at,
 )
 from fr.archive import MergeEvidence, merge_evidence
-from fr.artifacts.layout import Layout, layout_for, repo_rel
+from fr.artifacts.layout import Layout, first_name, layout_as_written, layout_for, repo_rel
 from fr.artifacts.paths import REPO
 from fr.artifacts.view import FileProblem, ViewUnreachable, say_skipped
 from fr.closeout import plan_sweep
@@ -204,12 +204,13 @@ if TYPE_CHECKING:
 class JournalsRead:
     """Every journal of a checkout, parsed once: what a caller reading several things from them
     hands on, so no file is parsed twice in one run. Under `repo` a key is the journal's path;
-    outside it, `<feature id>/<repo-relative path>`, read from the view of every feature."""
+    outside it, its name in the placement's layout, read from the pushed branch."""
 
     entries: dict[Path, list[JournalEntry]]
     unreadable: tuple[str, ...]
     ids: Mapping[Path, tuple[str, str]] = field(default_factory=dict)
-    """Key -> (kind, slug): which journal it is, as the layout says."""
+    """Key -> (kind, slug): which journal it is, by the name fr's records call it
+    (`first_name`)."""
     features: Mapping[Path, str] = field(default_factory=dict)
     """Key -> the feature that holds it; empty under `repo`."""
 
@@ -233,19 +234,24 @@ class JournalsRead:
         return found[0] if found else None
 
 
+_JOURNAL_KINDS = tuple(
+    k for d in ("specs", "plans", "debug") for k in (f"journal-{d}", f"journal-archived-{d}")
+)  # an epic's is no feature's
+
+
 def read_journals(repo_root: Path, *, layout: Layout | None = None) -> JournalsRead:
     """Every journal, live and archived (`implemented/`); one that cannot be parsed is named.
     Outside `repo` the journals of every feature, read from the view; a ref it cannot read
     raises `ViewUnreachable`, never an empty read."""
     from fr.journal.model import JournalParseError, parse_journal
 
-    layout = layout if layout is not None else layout_for(repo_root, read_only=True)
+    layout = layout if layout is not None else layout_as_written(repo_root)
     entries: dict[Path, list[JournalEntry]] = {}
     ids: dict[Path, tuple[str, str]] = {}
     features: dict[Path, str] = {}
     unreadable: list[str] = []
     if layout.placement != REPO:
-        for kind in ("journal", "journal-archived"):
+        for kind in _JOURNAL_KINDS:
             skipped: list[FileProblem] = []
             read = layout.every(kind, problems=skipped)
             unreadable.extend(f"{layout.shown(p.feature, p.key)} ({p.why})" for p in skipped)
@@ -253,10 +259,10 @@ def read_journals(repo_root: Path, *, layout: Layout | None = None) -> JournalsR
                 for name, text in texts.items():
                     if not name.endswith(".md"):
                         continue
-                    path = Path(fid, layout.rel(kind, name))
+                    slug = name.removesuffix(".md")
+                    path = Path(layout.name_of(layout.path(kind, slug, feature=fid)))
                     features[path] = fid
-                    if (found := layout.id_of(layout.path(kind, name, feature=fid))) is not None:
-                        ids[path] = found
+                    ids[path] = (kind, first_name(layout, kind, slug))
                     try:
                         entries[path] = parse_journal(text)
                     except JournalParseError:
@@ -373,8 +379,10 @@ def _fr_plan_times(placement: str, plan_dir: Path) -> list[datetime | None]:
         return []
     top, pushed = found
     rel = _rel(plan_dir, top)
-    if snapshot_source(plan_dir) is not None:  # read from the ref: there is no local HEAD
-        return [_last_commit(top, pushed, rel)]
+    source = snapshot_source(plan_dir)
+    if source is not None:  # a copy: there is no local HEAD, only the commit it was made of
+        refs = dict.fromkeys(r for r in (source.files, pushed) if r)
+        return [_last_commit(top, r, rel) for r in refs]
     return [_last_commit(top, "HEAD", rel), _last_commit(top, pushed, rel)]
 
 

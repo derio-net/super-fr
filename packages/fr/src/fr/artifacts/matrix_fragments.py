@@ -42,7 +42,7 @@ import re
 from pathlib import Path
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.layout import file_rel, layout_for
+from fr.artifacts.layout import file_rel, layout_for, layout_over
 from fr.artifacts.matrix_strategies import UnconvertibleMatrixError
 from fr.artifacts.matrix_verify import UnreadableMatrixError
 from fr.artifacts.paths import (
@@ -150,9 +150,7 @@ def split_texts(text: str, root: Path) -> dict[str, str]:
         by_feature.setdefault(feature, []).append(row)
         expected[row.id] = row.model_dump()
 
-    folder = layout_for(root, read_only=True).path_in(
-        root, "acceptance-fragment"
-    )  # root: the one this matrix's path names
+    folder = layout_over(root, "repo").path("acceptance-fragment")  # root: the one its path names
     on_disk = (
         {file_rel("acceptance-fragment", p.name): p.read_text() for p in folder.glob("*.yaml")}
         if folder.is_dir()
@@ -279,9 +277,7 @@ def _companions(path: Path) -> list[Path]:
             root / rel for rel in split_texts(read_utf8(path, translate_newlines=True), root)
         ]
     except Exception:
-        written = sorted(
-            layout_for(root, read_only=True).path_in(root, "acceptance-fragment").glob("*.yaml")
-        )
+        written = sorted(layout_over(root, "repo").path("acceptance-fragment").glob("*.yaml"))
     return [*written, *_deleted(path)]
 
 

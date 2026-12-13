@@ -10,7 +10,7 @@ from typing import Any
 
 import yaml
 
-from fr.artifacts.layout import layout_for
+from fr.artifacts.layout import layout_as_written
 from fr.epic.check import load_epic
 from fr.epic.ready import IssueStates, OfflineIssues
 from fr.epic.speclink import SpecLink, specs_naming
@@ -50,7 +50,7 @@ def _plans(spec: Path) -> str | None:
 def _run_specs(root: Path) -> list[tuple[str, str]]:
     """`(run id, spec file name)` for every run cursor, live and archived, that recorded one."""
     found: list[tuple[str, str]] = []
-    layout = layout_for(Path(root), read_only=True)
+    layout = layout_as_written(root)
     for feature in layout.features():
         for kind in ("run", "run-archived"):
             directory = layout.path(kind, feature=feature.id)

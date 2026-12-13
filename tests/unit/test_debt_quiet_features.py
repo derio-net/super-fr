@@ -159,7 +159,7 @@ def test_a_spec_heading_near_miss_of_another_feature_is_reported(quiet: Product)
 
     problems = engine.spec_heading_problems(quiet.root)
 
-    assert len(problems) == 1 and "bad.md" in problems[0]
+    assert len(problems) == 1 and "/bad/spec.md:3:" in problems[0]
 
 
 def test_compute_lists_the_owed_entry_of_another_feature(quiet: Product) -> None:

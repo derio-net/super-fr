@@ -63,11 +63,12 @@ CONTENT_KINDS = {"consumer-pipeline"}
 2026-12-02-consumer-ci-pin R3): covered by `test_consumer_pipeline_kind.py`."""
 
 
-LEDGER_KINDS = {"gate-pass"}
-"""Kinds that live only in a merged feature's ledger root, beside `features/` on the
-placement branch (spec 2026-12-03-metadata-off-product-branch R7): `repo` has no ledger, so
-no resolver directory holds them. Covered by `test_validate_artifacts.py` and
-`test_gate_cmd.py`."""
+LEDGER_KINDS = {"gate-pass", "feature"}
+"""Kinds that live only on the placement branch, so no resolver directory of `repo` holds
+them: what a merged feature's ledger root has beside `features/` (spec
+2026-12-03-metadata-off-product-branch R7; covered by `test_validate_artifacts.py` and
+`test_gate_cmd.py`), and a feature's own record in the clean layout (spec
+2026-12-12-fr-branch-layout R4; covered by `test_feature_kind.py`)."""
 
 FEATURE_ROOT_KINDS = {"change-fragment"}
 """Kinds that live only below a quiet or stealth feature root (spec 2026-12-09-quiet-cutover

@@ -21,7 +21,7 @@ from typing import Literal, get_args
 
 from fr.acceptance.model import AcceptanceError, Matrix, same_repo, split_ref
 from fr.artifacts import paths
-from fr.artifacts.layout import layout_for, repo_rel
+from fr.artifacts.layout import Layout, layout_as_written, layout_over, repo_rel
 
 # A type-level vocabulary, so no runtime literal re-enumerates artifact kinds
 # (tests/unit/test_tripwire_artifact_kinds.py).
@@ -165,7 +165,7 @@ def feature_roots_of(repo_root: Path) -> tuple[Path, ...]:
     """Every feature root of *repo_root*'s layout. Finding them reads the filesystem (marker,
     commondir, packed-refs), so a caller resolving many refs computes this ONCE and passes
     it as `roots=` to the functions below."""
-    return tuple(f.root for f in layout_for(Path(repo_root), read_only=True).features())
+    return tuple(f.root for f in layout_as_written(repo_root).features())
 
 
 def epic_roots(repo_root: Path, roots: Sequence[Path] | None = None) -> list[Path]:
@@ -197,36 +197,42 @@ def _epic_anchor_problem(ref: str, anchor: str, target: Path) -> str | None:
 
 
 def _resolve(
-    ref: str, repo_root: Path, roots: Sequence[Path] | None = None
+    ref: str, repo_root: Path, layout: Layout | None = None
 ) -> tuple[Resolved | None, str | None]:
     try:
         logical = parse_logical(ref)
     except AcceptanceError as e:
         return None, str(e)
-    searched = list(feature_roots_of(repo_root) if roots is None else roots)
-    if logical.kind == "epic":
-        searched = epic_roots(repo_root, searched)
     named = tuple(_named(logical))
-    layout = layout_for(Path(repo_root), read_only=True)
-    for feature_root in searched:
-        for kind, name in named:
-            target = layout.path_in(feature_root, kind, name)
-            if target.is_dir() if logical.kind == "plan" else target.is_file():
-                if logical.kind == "epic" and logical.anchor:
-                    problem = _epic_anchor_problem(ref, logical.anchor, target)
-                    if problem is not None:
-                        return None, problem
-                return Resolved(feature_root, PurePosixPath(repo_rel(kind, name))), None
+    if logical.kind == "epic":
+        for feature_root in epic_roots(repo_root):
+            for kind, name in named:
+                target = layout_over(feature_root, "repo").path(kind, name)
+                if target.is_file():
+                    if logical.anchor:
+                        problem = _epic_anchor_problem(ref, logical.anchor, target)
+                        if problem is not None:
+                            return None, problem
+                    return Resolved(feature_root, PurePosixPath(repo_rel(kind, name))), None
+    else:
+        where = layout if layout is not None else layout_as_written(Path(repo_root))
+        try:
+            found = next((f for kind, name in named if (f := where.find(kind, name))), None)
+        except paths.AmbiguousArtifactError as e:
+            return None, f"{ref}: {e}"
+        if found is not None:
+            top, target = found
+            return Resolved(top, PurePosixPath(target.relative_to(top).as_posix())), None
     tried = ", ".join(candidates(logical))
     return None, f"{ref}: no {logical.kind} {logical.slug!r} in this repo (looked for {tried})"
 
 
-def resolve_logical_at(
-    ref: str, repo_root: Path, roots: Sequence[Path] | None = None
-) -> Resolved | None:
+def resolve_logical_at(ref: str, repo_root: Path, layout: Layout | None = None) -> Resolved | None:
     """Where *ref* resolves (`Resolved`: feature root and relative layout path), or None
-    (`resolution_problem` says why). The search is `resolve_logical`'s."""
-    return _resolve(ref, repo_root, roots)[0]
+    (`resolution_problem` says why). The search is `resolve_logical`'s. *layout*: where the
+    specs and plans are, for a caller that resolves many (a reader's,
+    `layout_for(read_only=True)`); default, where this checkout's writers put them."""
+    return _resolve(ref, repo_root, layout)[0]
 
 
 def resolve_logical(ref: str, repo_root: Path) -> Path | None:
@@ -246,16 +252,12 @@ def resolve_logical(ref: str, repo_root: Path) -> Path | None:
     return Path(found.rel) if found.feature_root == Path(repo_root) else found.path
 
 
-def resolution_problem(
-    ref: str, repo_root: Path, roots: Sequence[Path] | None = None
-) -> str | None:
-    """Why *ref* does not resolve, or None when it does."""
-    return _resolve(ref, repo_root, roots)[1]
+def resolution_problem(ref: str, repo_root: Path, layout: Layout | None = None) -> str | None:
+    """Why *ref* does not resolve, or None when it does. *layout*: as `resolve_logical_at`."""
+    return _resolve(ref, repo_root, layout)[1]
 
 
-def as_path_ref(
-    ref: str, repo_root: Path, own_repo: str, roots: Sequence[Path] | None = None
-) -> str:
+def as_path_ref(ref: str, repo_root: Path, own_repo: str, layout: Layout | None = None) -> str:
     """*ref* as a `<own_repo>:<path>[#anchor]` path ref when it is logical, else *ref*.
 
     For readers that link or open the file a ref names (reports, the link checks):
@@ -269,7 +271,7 @@ def as_path_ref(
         return ref
     # The layout path relative to its feature root, never an absolute one: a feature
     # root outside the repo would otherwise spell `<repo>:/abs/path` (and a local path).
-    found = resolve_logical_at(ref, repo_root, roots)
+    found = resolve_logical_at(ref, repo_root, layout)
     rel = found.rel.as_posix() if found is not None else candidates(logical)[0]
     return f"{own_repo}:{rel}" + (f"#{logical.anchor}" if logical.anchor else "")
 
@@ -280,10 +282,10 @@ def path_view(matrix: Matrix, repo_root: Path, own_repo: str) -> Matrix:
     move never rewrites a row)."""
     from fr.acceptance.model import LEVELS
 
-    roots = feature_roots_of(repo_root)  # once per matrix, not once per ref
+    layout = layout_as_written(repo_root)  # once per matrix, not once per ref
 
     def conv(refs: tuple[str, ...]) -> tuple[str, ...]:
-        return tuple(as_path_ref(r, repo_root, own_repo, roots) for r in refs)
+        return tuple(as_path_ref(r, repo_root, own_repo, layout) for r in refs)
 
     rows = tuple(
         row.model_copy(

@@ -24,7 +24,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cached_property
@@ -128,12 +128,18 @@ class FeatureRef:
 
 
 def _git(
-    repo: Path, args: list[str], stdin: bytes | None = None, *, missing_ok: bool = False
+    repo: Path,
+    args: list[str],
+    stdin: bytes | None = None,
+    *,
+    missing_ok: bool = False,
+    env: Mapping[str, str] | None = None,
 ) -> bytes:
     """`git <args>` in *repo*, raw stdout; a run git could not make or a non-zero exit
     raises `ViewUnreachable` with git's own words. *missing_ok*: a `rev-parse --verify
     --quiet` that names nothing (exit 1, git silent) is empty stdout, the one failure that
-    means "no such commit"; any other is still raised (l-errors-r12)."""
+    means "no such commit"; any other is still raised (l-errors-r12). *env*: what git is told
+    besides."""
     from fr.git import _GIT_ENV, GIT_TIMEOUT_SECONDS, git_argv
 
     try:
@@ -142,7 +148,7 @@ def _git(
             cwd=repo,
             capture_output=True,
             timeout=GIT_TIMEOUT_SECONDS,
-            env={**os.environ, **_GIT_ENV},
+            env={**os.environ, **_GIT_ENV, **(env or {})},
             input=stdin,
         )
     except (OSError, subprocess.TimeoutExpired) as e:

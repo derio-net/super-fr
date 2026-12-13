@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING
 import yaml
 
 from fr.acceptance.walks import latest_walk, row_walked
-from fr.artifacts.layout import Layout, file_rel, layout_for, repo_rel
+from fr.artifacts.layout import Layout, file_rel, layout_over, repo_rel
 from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
 from fr.artifacts.view import ArtifactView, FileProblem
 from fr.config.space import SPACE_DIR
@@ -718,4 +718,4 @@ def _ledger_owed(view: ArtifactView, branch: str) -> tuple[tuple[str, str], ...]
 
 def _layout() -> Layout:
     """The layout that answers a question about a branch's name: it reads nothing."""
-    return layout_for(Path("."), read_only=True)
+    return layout_over(Path("."), "quiet")

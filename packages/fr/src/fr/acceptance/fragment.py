@@ -214,8 +214,11 @@ def _parse_fragment_cached(text: str, source: str) -> Fragment:
     except ValidationError as e:
         problems = "; ".join(f"`{_loc(tuple(err['loc']))}`: {err['msg']}" for err in e.errors())
         raise AcceptanceError(f"{source}: fragment schema: {problems}") from e
+    from fr.artifacts.clean_layout import is_clean_name
+
     stem = PurePosixPath(source).stem
-    if frag.feature != stem:
+    # in the clean layout the directory names the feature, and the file its role
+    if frag.feature != stem and not is_clean_name(source):
         raise AcceptanceError(
             f"{source}: `feature: {frag.feature}` must match the file name (`feature: {stem}`)"
         )

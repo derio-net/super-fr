@@ -54,7 +54,7 @@ from typing import Any, TypeGuard
 import yaml
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.layout import layout_for, layout_of, repo_rel
+from fr.artifacts.layout import layout_of, layout_over, repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.isolation.types import (
     IsolationError,
@@ -72,8 +72,7 @@ RECORDS_PREFIX = f"{KIND_DIRS['superpowers']}/"
 def _in(root: Path, kind: str, name: str = "") -> Path:
     """*kind*'s artifact in *root*, which is an artifact root by construction: a workspace's
     own checkout under `repo`, or a feature's directory the layout gave."""
-    root = Path(root)
-    return layout_for(root, read_only=True).path_in(root, kind, name)
+    return layout_over(Path(root), "repo").path(kind, name)
 
 
 TOMBSTONE = "teardown.json"

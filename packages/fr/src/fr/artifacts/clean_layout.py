@@ -5,8 +5,8 @@ The root holds `README.md`, `epics/`, `features/` and `repo/`. A feature is
 `features/<YYYY-MM>/<name>/`, two directories deep: its id is `<YYYY-MM>-<name>`, NOT its
 branch's slug, and a file inside it is named by its role (`spec.md`, `plans/<name>/`,
 `runs/<name>/run.yaml`, `after-merge/`...). `CleanLayout` implements `fr.artifacts.layout.Layout`
-over it. Nothing selects it yet: only tests build one (phase 3); `TodayLayout` serves every
-caller.
+over it: for a reader (`layout_for(root, read_only=True)`), over a conversion made locally while
+the branch is in the old layout (`fr.placement.unconverted`). The writers still write the old one.
 
 An id of any kind resolves from the text alone when it is a new one (`<feature id>` for the
 spec, the first run and the rest of the feature's files, `<feature id>--<plan>` for a plan,
@@ -26,9 +26,9 @@ This module is one of the few that decides where an artifact is
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cached_property
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any, Final, NoReturn
 
 from pydantic import ValidationError
@@ -70,7 +70,8 @@ from fr.settings import SettingsError
 if TYPE_CHECKING:
     from fr.artifacts.layout import Recorded
     from fr.artifacts.view import FileProblem, ViewUnreachable
-    from fr.placement.merged import MergedFeature
+    from fr.placement.clean_read import At
+    from fr.placement.merged import MergedFeature, MergedView
 
 MONTH_DIGITS: Final = 7
 """`YYYY-MM`."""
@@ -104,6 +105,10 @@ _PER_RUN: Final = {
 }
 """Kinds kept under `runs/<name>/`, and the file in it."""
 RUN_KINDS: Final = frozenset(_PER_RUN)
+_JOURNALS: Final = frozenset({"journal-specs", "journal-plans"})
+"""The journals that go on after a merge, in a second file (R9)."""
+_GOES_ON: Final = _JOURNALS | {"usage"}
+"""What has a later part after a merge: a journal's entries, and a usage file priced again."""
 _FOLDERS: Final = {
     "plan": "plans",
     "journal-plans": "plans",
@@ -123,6 +128,9 @@ _REPO: Final = {
 _LEGACY: Final = "legacy"
 """The name of the acceptance rows that belong to no feature (`repo/legacy-acceptance.yaml`)."""
 _LEGACY_FILE: Final = "legacy-acceptance.yaml"
+LEGACY_SINCE: Final = f"{_LEGACY_FILE} (amended since)"
+"""How a reader names what was added to the legacy rows after they stood: they and it are one
+file, for nothing in `repo/` freezes (R8), and no file has this name."""
 _FORMERLY_FILE: Final = "formerly.yaml"
 FEATURE_KINDS: Final = frozenset({*_SINGLE, *_PER_PLAN, *_PER_RUN, "journal-debug", "evidence"})
 """Every kind a feature's directory holds."""
@@ -540,12 +548,13 @@ class CleanFeature:
         return CleanBookkeeping(self.root, self.entry.rel, self.root.parents[2]).stamp
 
 
-def _age(entry: Entry) -> tuple[str, int, str]:
+def _age(entry: Entry) -> tuple[bool, str, int, str]:
     """Older first, among the features of one branch: the month, then the number a clash added
-    to the name the branch gives (`x-2` is after `x`)."""
+    to the name the branch gives (`x-2` is after `x`). One not named for the branch (what a
+    conversion found beside its work in the same old directory) is before them all."""
     branch, fork = entry.claims
     number = clean_names.clash_number(entry.name, branch or "", fork=fork)
-    return entry.month, number, entry.name
+    return number > 0, entry.month, number, entry.name
 
 
 def _may_hold(entry: Entry, branch: str, fork: str | None) -> bool:
@@ -579,7 +588,7 @@ class CleanLayout:
     """(the placement repository, the ref of its branch): when given, the features are read
     from that commit (`read_git`: three git processes however many there are), never from the
     checkout. The checkout is still where a path is, and what a write changes."""
-    _frozen: dict[str, tuple[str | None, str | None]] = field(
+    _frozen: dict[tuple[str, str], tuple[str | None, str | None]] = field(
         default_factory=dict, init=False, repr=False
     )
     _given: set[str] = field(default_factory=set, init=False, repr=False)
@@ -598,6 +607,21 @@ class CleanLayout:
     @property
     def own(self) -> str | None:
         return self.own_id
+
+    @property
+    def own_parts(self) -> tuple[str, ...]:
+        if self.own_id is None:
+            return ()
+        entries = self.index.entries
+        own = entries.get(self.own_id)
+        if own is None or own.file is None or own.file.branch is None:
+            return (self.own_id,)
+        # what one old directory held shares its branch, its base and its merge
+        return (self.own_id, *sorted(
+            e.id for e in entries.values()
+            if e.id != own.id and e.file is not None and e.claims == own.claims
+            and e.file.base == own.file.base and e.merged == own.merged
+        ))  # fmt: skip
 
     @property
     def epic_root(self) -> Path:
@@ -866,7 +890,7 @@ class CleanLayout:
 
     @staticmethod
     def _repo_id(rest: list[str]) -> tuple[str, str] | None:
-        if rest == [_LEGACY_FILE]:
+        if rest in ([_LEGACY_FILE], [LEGACY_SINCE]):
             return "acceptance-fragment", _LEGACY
         if rest == [_FORMERLY_FILE]:
             return "formerly", ""
@@ -875,6 +899,8 @@ class CleanLayout:
 
     def home_of(self, path: Path | str) -> Home | None:
         top, fid, _, rest = self._placed(path)
+        if top == REPO_DIR and rest in ([_LEGACY_FILE], [LEGACY_SINCE]):
+            return Home(REPO_DIR, rest == [LEGACY_SINCE])
         return Home(fid, rest[0] == AFTER) if top == FEATURES and fid and rest else None
 
     def held(self, kind: str, *, feature: str | None = None) -> dict[str, Path]:
@@ -941,7 +967,7 @@ class CleanLayout:
     def journal_parts(self, kind: str, name: str) -> list[Path]:
         """The files that hold the journal *name*, in the order they are read: the one before
         the feature's merge, then the one after it (R9)."""
-        if kind not in ("journal-specs", "journal-plans"):
+        if kind not in _JOURNALS:
             _refuse(f"a {kind!r} is not recorded in two parts")
         fid, _ = self._where(kind, clean_names.normalise_id(name), None)
         return [self.path(kind, name, feature=fid), self.after_merge(fid, kind, name)]
@@ -1015,6 +1041,8 @@ class CleanLayout:
         """The feature itself: a row is carried by the pull request of its feature's branch.
         Not told when the feature has no branch (a spec nobody started) or when another
         feature's `spec` key names it (its spec was delivered through that one): R24."""
+        if feature == REPO_DIR:
+            raise RowUnknownError("the legacy rows belong to no feature, so to no pull request")
         fid = self._resolve(feature)
         entry = self.index.entries.get(fid)
         if entry is None:
@@ -1043,6 +1071,36 @@ class CleanLayout:
     def carried_runs(self, feature: str) -> list[str] | None:
         return None
 
+    def rows_merged(self, view: MergedView) -> tuple[MergedFeature, ...]:
+        """The rows of a feature stand at its merge, or at the one `formerly` names for them
+        (§E): then also when the feature has not merged, since its spec had. The legacy rows
+        stand at the one `repo/formerly.yaml` names; with none named, or none this clone has,
+        they are there with no merge, and `frozen_commits` says why they do not count."""
+        from fr.placement.merged import MergedFeature
+
+        by_id = {f.feature: f for f in view.features}
+        for fid in (*self.index.entries, REPO_DIR):
+            at = self._rows_at(fid)
+            if at not in view.index:
+                continue
+            found = by_id.get(fid)
+            if found is None:
+                entry = self.index.entries.get(fid)
+                branch = entry.file.branch if entry is not None and entry.file else None
+                found = MergedFeature(fid, self.place(fid), branch, at, (), view.index[at], False)
+            by_id[fid] = replace(found, position=view.index[at], rows_at=at)
+        if REPO_DIR not in by_id and (self.place(REPO_DIR) / _LEGACY_FILE).is_file():
+            by_id[REPO_DIR] = MergedFeature(REPO_DIR, self.place(REPO_DIR), None, "", (), 0, False)
+        return tuple(sorted(by_id.values(), key=lambda f: (f.position, f.feature)))
+
+    def _rows_at(self, fid: str) -> str:
+        """The merge the rows of *fid* stood at when it was not the feature's own, or ""."""
+        if fid == REPO_DIR:
+            kept = self.index.repo_formerly
+            return (kept.acceptance_merged if kept is not None else None) or ""
+        formerly = self._formerly(fid)
+        return (formerly.acceptance_merged if formerly is not None else None) or ""
+
     # --- what the placement branch holds
 
     def _product(self) -> Path:
@@ -1055,17 +1113,43 @@ class CleanLayout:
     def frozen_commits(
         self, features: Iterable[MergedFeature], kind: str
     ) -> dict[str, tuple[str | None, str | None]]:
-        """Each feature's files froze together, at its merge: *kind* changes nothing, and what
-        one call found the next one knows. One read of the branch's history for all of them,
-        by `fr.placement.merged` and `RefHistory`, whose `features/<month>` and `<name>` are
-        the `top` and `entry` they take from a root (git's own `--before` answer)."""
+        """Each feature's files froze together, at its merge, but its acceptance rows where
+        `rows_merged` says they stand. What one call found the next one knows. One read of the
+        branch's history for all of them, by `fr.placement.merged` and `RefHistory`, whose
+        `features/<month>` and `<name>` are the `top` and `entry` they take from a root (git's
+        own `--before` answer)."""
         from fr.placement.merged import frozen_commits
 
-        asked = list(features)
-        new = [f for f in asked if f.feature not in self._frozen]
+        rows = kind == "acceptance-fragment"
+        asked = {f.feature: f for f in features}
+        at = {i: (rows and f.rows_at) or f.sha for i, f in asked.items()}
+        new = [replace(f, sha=at[i]) for i, f in asked.items() if (i, at[i]) not in self._frozen]
         if new:
-            self._frozen |= frozen_commits(new, self.placement_name, self._product())
-        return {f.feature: self._frozen[f.feature] for f in asked}
+            own = [f for f in new if f.feature != REPO_DIR]
+            found = frozen_commits(own, self.placement_name, self._product())
+            found |= {f.feature: self._legacy_stood(f.sha) for f in new if f.feature == REPO_DIR}
+            self._frozen |= {(i, at[i]): answer for i, answer in found.items()}
+        return {i: self._frozen[i, at[i]] for i in asked}
+
+    def _legacy_stood(self, merge: str) -> tuple[str | None, str | None]:
+        """`frozen_commits` for the legacy rows, whose file is no feature's."""
+        from fr.placement import refhistory
+
+        if not merge:
+            return None, (
+                f"{REPO_DIR}/{_LEGACY_FILE}: {REPO_DIR}/formerly.yaml names no merge of the "
+                "default branch here that its rows stand at; none of them count as merged"
+            )
+        repo, tip, base = self._commit()
+        when = refhistory.commit_times(self._product(), [merge]).get(merge)
+        top = f"{base}/{REPO_DIR}".strip("/")
+        sha = (
+            refhistory.history(repo, tip).last(top, _LEGACY_FILE, when)
+            if when is not None
+            else None
+        )
+        why = f"no pushed fr commit of {top}/{_LEGACY_FILE} at or before its merge at {merge[:12]}"
+        return sha, None if sha else f"{why}; none of the legacy rows count as merged"
 
     def frozen_commit(self, feature: MergedFeature, kind: str) -> tuple[str | None, str | None]:
         from fr.artifacts.view import ViewUnreachable
@@ -1078,26 +1162,195 @@ class CleanLayout:
                 "none of its fragments count as merged"
             )
 
-    # The readers of a commit's files (`files`, `recorded`, `holders`, `every`) are turned over
-    # to this layout with the writers, in phase 4 (spec 2026-12-12-fr-branch-layout): they
-    # read the tree and the old ids this index keeps.
+    def _commit(self) -> tuple[Path, str, str]:
+        """(the placement's repository, its pushed commit, where the root is in that tree)."""
+        from fr.artifacts.clean_index import tip_of
+        from fr.artifacts.view import ViewUnreachable
+        from fr.placement.merged import _rel, pushed_ref
+
+        found = self.pushed or pushed_ref(self.top, self.placement_name)
+        if found is None:
+            raise ViewUnreachable(f"git names no pushed ref of the placement branch for {self.top}")
+        tip = tip_of(*found)
+        base = "" if self.pushed is not None else _rel(self.top, found[0])
+        return found[0], tip, "" if base == "." else base
 
     def files(self, wants: Iterable[Want]) -> dict[Want, dict[str, str] | ViewUnreachable]:
-        raise NotImplementedError(_PHASE_4)
+        from fr.placement.merged import files_at_each
+
+        at = {w: (self.place(w[0]), w[1], w[2]) for w in wants}
+        fids = {self.place(w[0]): self._fid(w[0]) for w in at}
+        out: dict[Want, dict[str, str] | ViewUnreachable] = {}
+        for kind in dict.fromkeys(w[2] for w in at):
+            mine = {w: (a[0], a[1], "") for w, a in at.items() if w[2] == kind}
+
+            def of_kind(want: tuple[Path, str, str], name: str, kind: str = kind) -> bool:
+                return self._role(fids[want[0]], name) == kind
+
+            got = files_at_each(mine.values(), self.placement_name, keep=of_kind)
+            for want, place in mine.items():
+                files, top = got[place], self.name_of(place[0])
+                out[want] = (
+                    {f"{top}/{rel}": text for rel, text in sorted(files.items())}
+                    if isinstance(files, dict)
+                    else files
+                )
+        return out
+
+    def _fid(self, feature: str) -> str:
+        return feature if feature == REPO_DIR else self._resolve(feature)
+
+    def place(self, feature: str) -> Path:
+        """The directory of *feature*, or of what belongs to none (`REPO_DIR`)."""
+        fid = self._fid(feature)
+        return self._u(self.top / REPO_DIR) if fid == REPO_DIR else self._dir_of(fid)
+
+    def _role(self, fid: str, name: str) -> str | None:
+        """The kind of the file *name* below *fid*'s directory (or `REPO_DIR`), unless it was
+        recorded after a merge."""
+        parts = name.split("/")
+        if fid == REPO_DIR:
+            found = self._repo_id(parts)
+            return found[0] if found is not None else None
+        role = role_of(fid, fid[:MONTH_DIGITS], parts) if parts[0] != AFTER else None
+        return role[0] if role is not None else None
 
     def recorded(self, features: Iterable[MergedFeature], kind: str) -> dict[str, Recorded]:
-        raise NotImplementedError(_PHASE_4)
+        from fr.placement.clean_read import recorded
+
+        return recorded(self, *self._commit(), list(features), kind)
 
     def holders(self, kind: str) -> list[tuple[str, str]]:
-        raise NotImplementedError(_PHASE_4)
+        listed = self._listed_at(*self._commit(), kind)
+        return list(dict.fromkeys((found.artifact, found.feature) for found in listed))
+
+    def _listed_at(self, repo: Path, tip: str, base: str, kind: str) -> list[At]:
+        """Every file of *kind* at the commit *tip*. One recorded after a merge is among them,
+        and last, only where it is a later part of the artifact (`_GOES_ON`)."""
+        from fr.artifacts.view import _ls
+        from fr.placement.clean_read import At
+
+        out = []
+        prefix = f"{base}/" if base else ""
+        for name in _ls(repo, tip, f"{prefix}{FEATURES}"):
+            _, fid, month, rest = self._placed(name.removeprefix(prefix))
+            role = role_of(fid, month, rest) if fid else None
+            after = bool(rest) and rest[0] == AFTER
+            if role is not None and role[0] == kind and (not after or kind in _GOES_ON):
+                out.append(At(fid, role[1], role[2], name, after))
+        return sorted(out, key=lambda a: a.after)
 
     def every(
         self, kind: str, *, problems: list[FileProblem] | None = None
     ) -> dict[str, dict[str, str]]:
-        raise NotImplementedError(_PHASE_4)
+        from fr.placement.clean_read import every
+
+        repo, tip, base = self._commit()
+        return every(repo, tip, self._listed_at(repo, tip, base, kind), kind, problems)
+
+    def find(self, kind: str, name: str) -> tuple[Path, Path] | None:
+        if not self._keeps(kind):
+            return None  # nothing is archived: a feature merges where it is
+        try:
+            path = self.path(kind, name)
+        except AmbiguousIdError:
+            raise
+        except SettingsError:
+            return None  # no feature has it, under that name or another
+        home = self.home_of(path)
+        if home is None or not path.exists():
+            return None
+        return self.place(home.feature), path
+
+    def known_as(self, kind: str, name: str) -> frozenset[str]:
+        """Every name the artifact *name* of *kind* has or had (R9): what a text written before
+        the conversion may call it."""
+        fid = self._owner(kind, name)
+        formerly = self._formerly(fid)
+        if formerly is None:
+            return frozenset({name})
+        own = below(kind, clean_names.normalise_id(name), fid, fid[:MONTH_DIGITS], formerly)
+        if kind in _SPECS:
+            return frozenset({name, fid, *([formerly.spec] if formerly.spec else [])})
+        if kind in _SINGLE:
+            return frozenset({name, fid, *formerly.features})
+        table = formerly.plans if kind in _PER_PLAN else (
+            formerly.runs if kind in _PER_RUN else formerly.debug)  # fmt: skip
+        return frozenset({name, *([table[f]] if (f := _folder_in(own)) in table else [])})
 
 
-_PHASE_4 = "the clean layout reads a commit's files with the placement readers (phase 4)"
+def _folder_in(below: str) -> str:
+    """The folder that names a plan, a run or a debug journal in *below*, its path."""
+    return PurePosixPath(below).parts[1].removesuffix(".md")
+
+
+def is_clean_name(name: str) -> bool:
+    """Whether *name*, below the placement's root, is an artifact's name in this layout."""
+    return CleanTree(paths.QUIET).artifact_of(name) is not None
+
+
+@dataclass(frozen=True)
+class CleanTree:
+    """`TodayTree` for the clean layout: names in the tree of the placement's ref, relative to
+    its top. *base* is the directory the placement's root is at there."""
+
+    placement: str
+    base: str = ""
+
+    def _at(self, rel: str) -> str:
+        return f"{self.base}/{rel}" if self.base else rel
+
+    @property
+    def features(self) -> str:
+        return self._at(FEATURES)
+
+    @property
+    def epics(self) -> str:
+        return self._at(EPICS)
+
+    @property
+    def places(self) -> tuple[str, ...]:
+        """What to list for every artifact: the features, and what belongs to none."""
+        return self.features, self._at(REPO_DIR)
+
+    def feature(self, fid: str) -> str:
+        found = split_id(fid)
+        if found is None:
+            _refuse(f"{fid!r} is not a feature id")
+        return f"{self.features}/{found[0]}/{found[1]}"
+
+    def merge_records(self, entry: str) -> str:
+        return f"{entry}/{AFTER}/{MERGED_FILE}"
+
+    def _names(self) -> CleanLayout:
+        return CleanLayout(Path("/"), self.placement, None, None, month_of_today)
+
+    def _below(self, name: str) -> str:
+        return name.removeprefix(f"{self.base}/") if self.base else name
+
+    def artifact_of(self, name: str) -> tuple[str, str] | None:
+        """(kind, name) of the artifact the file *name* below one of `places` is or lies in."""
+        if not any(name.startswith(f"{place}/") for place in self.places):
+            return None
+        return self._names().id_of(self._below(name))
+
+    def recorded_after_merge(self, name: str) -> bool:
+        home = self._names().home_of(self._below(name))
+        return home is not None and home.after_merge
+
+    def holds(self, name: str) -> bool:
+        """Whether *name* is inside some feature's own directory."""
+        return self._names().home_of(self._below(name)) is not None
+
+    def split(self, name: str) -> tuple[str, str]:
+        """(feature id, the rest) of a *name* below `features`."""
+        month, _, rest = name.removeprefix(f"{self.features}/").partition("/")
+        own, _, inside = rest.partition("/")
+        return f"{month}-{own}", inside
+
+    def tops(self, *, epics: bool = False) -> tuple[str, ...]:
+        out = (FEATURES, REPO_DIR)
+        return (*out, EPICS) if epics else out
 
 
 def clean_over(
@@ -1123,8 +1376,10 @@ __all__ = [
     "CleanBookkeeping",
     "CleanFeature",
     "CleanLayout",
+    "CleanTree",
     "below",
     "clean_over",
+    "is_clean_name",
     "location_problems",
     "role_of",
     "unlinked",

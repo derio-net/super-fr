@@ -34,6 +34,7 @@ from tests.unit.test_placement_merged import (
     Product,
     _amend,
     _fold,
+    _fold_as_written,
     _fr_run,
     _home,
     _ledger_write,
@@ -796,14 +797,20 @@ def _merged_legacy(product: Product) -> str:
 
 @pytest.mark.parametrize("feature", [SPEC, "legacy"])
 def test_a_walk_of_a_gated_row_in_legacy_counts(quiet: Product, feature: str) -> None:
-    """fr writes the ledger fragment of the spec `--feature` names; it must read it back."""
+    """fr writes the ledger fragment of the spec `--feature` names; it must read it back.
+
+    Of the old layout: there the row is feature a's. In the clean one a legacy row is no
+    feature's, so whose label it waits for cannot be told (R24) and it stays owed."""
     sha = _merged_legacy(quiet)
     _record_walk(quiet, "one", feature=feature)
-    folded = _fold(quiet.root, _forge(quiet, sha, PASSED))
+    folded = _fold_as_written(quiet.root, _forge(quiet, sha, PASSED))
     assert not [n for n in folded.notices if "not read" in n], folded.notices
     assert _st(folded) == "walked"
-    assert _st(_fold(quiet.root, _forge(quiet, sha, HELD))) == "not-implemented"
+    assert _st(_fold_as_written(quiet.root, _forge(quiet, sha, HELD))) == "not-implemented"
     assert _owed(quiet, "devops") == []
+
+    told = " ".join(_fold(quiet.root, _forge(quiet, sha, PASSED)).notices)
+    assert "legacy-acceptance.yaml" in told
 
 
 def test_a_ledger_fragment_of_a_spec_the_feature_never_held_is_not_read(quiet: Product) -> None:
@@ -813,5 +820,5 @@ def test_a_ledger_fragment_of_a_spec_the_feature_never_held_is_not_read(quiet: P
         {"schema_version": 1, "feature": "other", "repo": REPO,
          "amendments": [_set(ROW, 0, "walked", walk=WALK)]}
     ))  # fmt: skip
-    folded = _fold(quiet.root)
+    folded = _fold_as_written(quiet.root)
     assert any("names feature other" in n for n in folded.notices), folded.notices

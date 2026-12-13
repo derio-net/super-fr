@@ -284,7 +284,8 @@ class Admission:
         home = self.layout.home_of(path)
         if home is None or home.after_merge:
             return is_merged
-        return not is_merged and self.view.get(home.feature) is not None
+        fid = home.feature
+        return not is_merged and self.view.get(fid) is not None and fid not in self.view.unmerged
 
     def __call__(
         self,
@@ -481,11 +482,16 @@ class Admission:
             roots: dict[str, list[str]] = {}
             try:
                 for name, fid in self.layout.holders("spec"):
-                    roots.setdefault(fragment_slug_for_spec(f"{name}.md"), []).append(fid)
+                    for slug in self._slugs(name):
+                        roots.setdefault(slug, []).append(fid)
             except ViewUnreachable as e:
                 raise RowUnknownError(f"the merged features' specs cannot be read ({e})") from e
             self._roots = roots
         return self._roots
+
+    def _slugs(self, name: str) -> set[str]:
+        """Every fragment slug that names the spec *name*, by its name or one it had."""
+        return {fragment_slug_for_spec(f"{n}.md") for n in self.layout.known_as("spec", name)}
 
     def _gate_under(self, row: Row, owner: str, home: str, text: str | None) -> str | None:
         """The post-merge gate instance the spec *home* (*text*, held by *owner*'s root) holds
@@ -646,7 +652,8 @@ class Admission:
             return None
         for kind in ("spec", "spec-archived"):
             for path, text in sorted(self._at_merge(feature, kind).items()):
-                if fragment_slug_for_spec(path) == home:
+                found = self.layout.id_of(path)
+                if found is not None and home in self._slugs(found[1]):
                     return text
         return None
 

@@ -14,8 +14,10 @@ from typing import Any
 
 import pytest
 from fr.artifacts import view as view_mod
+from fr.artifacts.layout import layout_as_written
 from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.registry import ARTIFACT_KINDS
+from fr.settings import SettingsError
 
 from tests.unit.test_artifact_view import _push
 from tests.unit.test_placement_merged import Product, _home, quiet
@@ -67,8 +69,11 @@ def test_debt_run_branches_still_reads_the_other_features(
     from fr.debt import engine
 
     monkeypatch.setattr(engine, "_safe_branch", lambda root, branch: True)
-    assert engine._run_branches(one_bad.root) == {"p-a": "feat/a"}
+    written = layout_as_written(one_bad.root)  # a reader's conversion refuses it by its name
+    assert engine._run_branches(one_bad.root, layout=written) == {"p-a": "feat/a"}
     _named(capsys.readouterr().err)
+    with pytest.raises(SettingsError, match=r"feat__b/.*r-bad\.yaml"):
+        engine._run_branches(one_bad.root)
 
 
 def test_every_cursor_keeps_a_bad_one_as_unreadable_and_names_it(

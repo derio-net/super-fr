@@ -30,6 +30,7 @@ from tests.unit.old_branch import (
     T0,
     X,
     commits,
+    cursor,
     entry,
     git,
     journal,
@@ -202,7 +203,7 @@ def test_an_amendment_made_to_the_legacy_rows_later_is_added_to_them(
     repo, _, made = built
     data = yaml.safe_load(text(repo, made.sha, "repo/legacy-acceptance.yaml"))
     assert [r["id"] for r in data["rows"]] == ["old-row"]
-    assert data["amendments"] == [{"row": "old-row", "op": "retire"}]
+    assert [(a["row"], a["op"]) for a in data["amendments"]] == [("old-row", "retire")]
     # and it is placed by the date of the fr commit that added it
     first = at(repo, made.sha, "repo/legacy-acceptance.yaml", T0 + 9 * DAY)
     assert yaml.safe_load(text(repo, first, "repo/legacy-acceptance.yaml"))["amendments"] == []
@@ -473,3 +474,21 @@ def test_the_processes_do_not_grow_with_what_the_branch_holds(
     assert len(made.joined.features) > 60
     assert len([a for a in ran if "index-pack" in a]) == 1
     assert len(ran) <= few + 1
+
+
+# --- what a file names is what it named when its feature merged ---------------------------------
+
+
+def test_a_cursor_rewritten_after_the_merge_joins_no_other_spec(repo: Path) -> None:
+    """The frozen version takes the file's place, so it is the one that says what was built."""
+    tip, _ = old_branch(repo)
+    other = "2026-12-04-other"
+    tip = commits(repo, "refs/heads/fr", [
+        (T0 + 30 * DAY, {f"features/moved__{other}/OWNER": f"moved/{other}\n",
+                         f"features/moved__{other}/{FR}/specs/{other}-design.md": "# other\n",
+                         f"{X}/{FR}/runs/{RUN}.yaml":
+                             cursor("feat/x", spec=f"{FR}/specs/{other}-design.md")}),
+    ], parent=tip)  # fmt: skip
+    made = build(repo, tip, default_branch="main")
+    assert text(repo, made.sha, f"{NEW_X}/spec.md") == "# the spec\n"
+    assert text(repo, made.sha, "features/2026-12/other/spec.md") == "# other\n"

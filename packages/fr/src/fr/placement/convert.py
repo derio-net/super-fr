@@ -154,10 +154,21 @@ class _Source:
                     born=min((v.when for v in mine), default=history.commits[self.tip].when),
                 )
             )  # fmt: skip
+        # what a file names is read from the version that takes its place: of one that changed
+        # after its feature merged, the frozen one
+        stood = {
+            rel: blob
+            for fid, tree in trees.items()
+            for inside, blob in tree.items()
+            if (rel := f"{paths.FEATURES_DIR}/{fid}/{inside}") in self.blobs
+            and blob != self.blobs[rel] and names_others(rel)
+        }  # fmt: skip
+        texts |= self._texts(stood.values())
         files = tuple(
-            OldFile(rel, versions[rel], text(rel) if names_others(rel) else None)
+            OldFile(rel, versions[rel], texts.get(stood.get(rel, self.blobs[rel]))
+                    if names_others(rel) else None)
             for rel in sorted(self.blobs)
-        )
+        )  # fmt: skip
         return OldTree(tuple(directories), files, self.default_branch)
 
     def _list(self) -> None:
@@ -399,6 +410,12 @@ def _joined_journal(parts: Sequence[bytes]) -> bytes:
     head, _ = _blocks(parts[0])
     entries = [b.rstrip() + b"\n" for part in parts for b in _blocks(part)[1]]
     return head + b"\n".join(entries)
+
+
+def joined_journal(parts: Sequence[str]) -> str:
+    """One journal of *parts*, in order, under the first one's heading."""
+    raw = [p.encode("utf-8", "surrogateescape") for p in parts]
+    return _joined_journal(raw).decode("utf-8", "surrogateescape")
 
 
 def _with_amendments(rows: bytes, added: bytes, names: str) -> bytes:
@@ -649,4 +666,4 @@ def build(
     return Built(merge, parent, joined, tuple(source.needs), default_branch)
 
 
-__all__ = ["ENGINE", "IDENTITY", "Built", "build", "split_journal"]
+__all__ = ["ENGINE", "IDENTITY", "Built", "build", "joined_journal", "split_journal"]

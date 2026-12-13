@@ -101,13 +101,21 @@ def cursor(branch: str, **emitted: str) -> str:
     return f"run: x\nbranch: {branch}\nsteps:\n  s:\n    state: done\n    emitted:\n{gave}"
 
 
-def rows(*ids: str) -> str:
+def rows(*ids: str, feature: str, changes: str = "") -> str:
+    """An acceptance fragment of *feature* with the rows *ids* and the amendments *changes*."""
     each = "".join(
         f"  - id: {i}\n    capability: c {i}\n    acceptance: a {i}\n    origin: []\n"
         f"    levels: {{}}\n    status: walk-owed\n    notes: n\n"
         for i in ids
     )
-    return f"schema_version: 2\nfeature: f\nrepo: o/p\nrows:\n{each}amendments: []\n"
+    said = f"rows:\n{each}" if each else "rows: []\n"
+    amended = f"amendments:\n{changes}" if changes else "amendments: []\n"
+    return f"schema_version: 2\nfeature: {feature}\nrepo: o/p\n{said}{amended}"
+
+
+def amendment(row: str, op: str, **fields: str) -> str:
+    gave = "".join(f"    {k}: {v}\n" for k, v in fields.items())
+    return f"  - row: {row}\n    base: 0\n    why: later\n    op: {op}\n{gave}"
 
 
 def bookkeeping(
@@ -149,7 +157,8 @@ def old_branch(repo: Path) -> tuple[str, dict[str, tuple[str, str, str]]]:
             (T0 + DAY, {"features/moved__legacy/OWNER": "moved/legacy\n",
                         "features/moved__legacy/BASE": facts["moved/legacy"][0] + "\n",
                         "features/moved__legacy/HEADS": facts["moved/legacy"][1] + "\n",
-                        f"features/moved__legacy/{ACC}/features/legacy.yaml": rows("old-row"),
+                        f"features/moved__legacy/{ACC}/features/legacy.yaml":
+                            rows("old-row", feature="legacy"),
                         f"features/moved__legacy/{ACC}/evidence/seen.md": "seen\n",
                         f"epics/{FR}/epics/big.md": "# big\n",
                         f"epics/{FR}/journals/epics/big.md": journal("big", "e1")}),
@@ -160,7 +169,7 @@ def old_branch(repo: Path) -> tuple[str, dict[str, tuple[str, str, str]]]:
                             f"{MOVED}/{FR}/specs/{SPEC}-design.md": "# the spec\n",
                             f"{MOVED}/{FR}/journals/specs/{SPEC}.md":
                                 journal(SPEC, "s1", scope="spec"),
-                            f"{MOVED}/{ACC}/features/{SPEC}.yaml": rows("r1", "r2")}),
+                            f"{MOVED}/{ACC}/features/{SPEC}.yaml": rows("r1", "r2", feature=SPEC)}),
             # feat/x merged on day 5, the spec's directory on day 9
             (T0 + 6 * DAY, {f"{X}/merged.yaml": record(facts["feat/x"]),
                             "features/moved__legacy/merged.yaml": record(facts["moved/legacy"]),
@@ -170,10 +179,11 @@ def old_branch(repo: Path) -> tuple[str, dict[str, tuple[str, str, str]]]:
                             "ledger/feat__x/gate-passes.yaml": "passes: []\n"}),
             (T0 + 10 * DAY, {f"{MOVED}/merged.yaml": record(facts[f"moved/{SPEC}"]),
                              f"ledger/moved__{SPEC}/{ACC}/features/{SPEC}.yaml":
-                                 rows().replace("amendments: []", "amendments:\n  - row: r1"),
+                                 rows(feature=SPEC, changes=amendment(
+                                     "r1", "set-status", status="unwired", notes="seen")),
                              "ledger/moved__legacy/" + f"{ACC}/features/legacy.yaml":
-                                 "schema_version: 2\nrows: []\namendments:\n  - row: old-row\n"
-                                 "    op: retire\n"}),
+                                 rows(feature="legacy", changes=amendment(
+                                     "old-row", "retire", notes="gone"))}),
             *((T0 + (11 + n) * DAY,
                {**bookkeeping("features/feat__open", "feat/open", None),
                 f"features/feat__open/{FR}/runs/2026-12-11-feat-open.yaml": cursor("feat/open"),

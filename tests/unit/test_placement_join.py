@@ -997,3 +997,49 @@ def test_everything_given_is_carried() -> None:
         "spec-journal.md",
         "spec.md",
     ]
+
+
+def test_a_branch_with_no_run_yet_and_two_specs_is_the_one_its_rows_or_its_plan_are_for() -> None:
+    """One directory, one branch: the other spec there is a feature of that branch too, named
+    for its title."""
+    for beside in (
+        {"docs/acceptance/features/2026-12-05-b.yaml": rows("r")},
+        {f"{plan('2026-12-06-p')}/_meta.yaml": meta("2026-12-05-b")},
+    ):
+        tree = Tree().directory(
+            "feat__x", "feat/x", {spec("2026-12-01-a"): "a", spec("2026-12-05-b"): "b", **beside}
+        )
+        other, mine = sorted(tree.join().features, key=lambda f: f.id)
+        assert (mine.id, other.id) == ("2026-12-x", "2026-12-a")
+        assert mine.file.branch == other.file.branch == "feat/x"
+        assert placed(mine)[spec("2026-12-05-b")] == "spec.md" and len(mine.files) == 2
+        assert list(placed(other)) == [spec("2026-12-01-a")]
+
+
+def test_one_spec_with_two_journals_names_the_one_that_has_no_place() -> None:
+    journal = f"{FR}/journals/specs/2026-12-02-s.md"
+    tree = (
+        Tree()
+        .directory("feat__x", "feat/x", {
+            f"{FR}/runs/r.yaml": cursor("feat/x", spec=spec("2026-12-02-s")), journal: "mine"})
+        .directory("moved__s", "moved/s", {spec("2026-12-02-s"): "s", journal: "older"})
+    )  # fmt: skip
+    with pytest.raises(JoinError, match=f"features/moved__s/{journal}.*spec journal of its own"):
+        tree.join()
+
+
+def test_rows_of_a_spec_nobody_has_beside_the_branchs_own_are_a_feature_of_their_own() -> None:
+    """Rule 6. Of one spec with two fragments, neither may take the other's place."""
+    at = "docs/acceptance/features"
+    two = {
+        f"{at}/2026-12-01-a.yaml": rows("r"),
+        f"{at}/2026-12-02-typo.yaml": rows("s"),
+    }
+    tree = Tree().directory("feat__x", "feat/x", {spec("2026-12-01-a"): "a", **two})
+    typo, mine = sorted(tree.join().features, key=lambda f: f.id)
+    assert (mine.id, typo.id) == ("2026-12-x", "2026-12-typo")
+    assert mine.file.branch == typo.file.branch == "feat/x"
+    assert list(placed(typo)) == [f"{at}/2026-12-02-typo.yaml"]
+    again = tree.directory("moved__a", "moved/a", {f"{at}/2026-12-01-a.yaml": rows("t")})
+    with pytest.raises(JoinError, match="moved__a/.*acceptance rows of its own"):
+        again.join()

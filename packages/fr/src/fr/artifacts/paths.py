@@ -660,6 +660,9 @@ class SnapshotSource:
     repo: Path
     ref: str
     base: str
+    files: str = ""
+    """The commit its files are from, when they are not those of *ref*: a checkout's, with what
+    is not pushed yet (`fr.placement.unconverted`). What *ref* held is read from *ref*."""
 
     def rel(self, path: Path) -> str:
         """*path* (inside the copy) as a path of the ref's tree."""
@@ -670,6 +673,11 @@ class SnapshotSource:
 
 _SOURCES: dict[Path, SnapshotSource] = {}
 """A materialised tree's resolved root -> where it came from."""
+
+
+def register_source(source: SnapshotSource) -> None:
+    """Remember where the copy at `source.root` came from."""
+    _SOURCES[source.root] = source
 
 
 def snapshot_source(path: Path) -> SnapshotSource | None:
@@ -700,14 +708,20 @@ def read_space(repo_root: Path) -> ArtifactSpace:
         if (problem := unfetched_configuration(root)) is not None:
             raise problem
         return space_for(root)
+    return live_space(root) or _snapshot(root)
+
+
+def live_space(repo_root: Path) -> ArtifactSpace | None:
+    """The placement's own space for the checkout at *repo_root*, under quiet or stealth, when
+    that checkout of the placement branch is there and HEAD names a branch; else None (and
+    under `repo`). Nothing is created."""
+    root = Path(repo_root)
+    placement = outside_repo(root)
     from fr.placement.quiet import branch_of
 
-    live = None
-    if branch_of(root) is not None:  # a detached HEAD names no feature: the snapshot
-        live = _existing(root, placement, lambda: space_for(root, create=False))
-    if live is not None:
-        return live
-    return _snapshot(root)
+    if placement is None or branch_of(root) is None:  # a detached HEAD names no feature
+        return None
+    return _existing(root, placement, lambda: space_for(root, create=False))
 
 
 def is_snapshot(space: ArtifactSpace) -> bool:

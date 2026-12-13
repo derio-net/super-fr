@@ -41,7 +41,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from fr.artifacts.layout import layout_for, repo_rel
+from fr.artifacts.layout import layout_as_written, repo_rel
 from fr.artifacts.registry import (
     ARTIFACT_KINDS,
     ArtifactKind,
@@ -130,7 +130,7 @@ class Migratable:
 
         refused: dict[Path, str] = {}
         try:
-            self._root = layout_for(self.repo_root, read_only=True).emitted("")
+            self._root = layout_as_written(self.repo_root).emitted("")
             with tempfile.TemporaryDirectory(prefix="fr-validate-migratable-") as tmp:
                 copy = Path(tmp) / "tree"
                 shutil.copytree(
@@ -240,7 +240,7 @@ FEATURE_LABEL = "feature"
 def _linked_feature_issues(repo_root: Path) -> list[ValidationIssue]:
     """A feature directory that is a link out of the features directory: readers leave it
     out, and this names it (the placement branch is pushed by others)."""
-    layout = layout_for(repo_root, read_only=True)
+    layout = layout_as_written(repo_root)
     return [
         ValidationIssue(
             kind=FEATURE_LABEL,
@@ -260,7 +260,7 @@ def _records_dir_issues(repo_root: Path) -> list[ValidationIssue]:
     from fr.record.pr_body import PR_BODY_NAME
 
     out: list[ValidationIssue] = []
-    layout = layout_for(repo_root, read_only=True)
+    layout = layout_as_written(repo_root)
     # a feature-less space (CI's artifact branch, no worktree) holds every feature's runs
     ids = [f.id for f in layout.features()] if layout.own is None else [layout.own]
     homes = [h for fid in ids for h in layout.held("records", feature=fid).values()]

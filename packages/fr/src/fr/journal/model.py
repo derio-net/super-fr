@@ -24,7 +24,7 @@ from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
-from fr.artifacts.layout import layout_for, repo_rel
+from fr.artifacts.layout import layout_as_written, layout_for, repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.gates import GATES
 from fr.run.model import AnsweredBy
@@ -423,7 +423,7 @@ def journal_read_candidates(repo_root: Path, scope: JournalScope, slug: str) -> 
     them: active, then archived. One list, so a caller that must see every location the
     reader could honour (the DevOps stage's PR-carried exclusion) cannot drift from it.
     An epic's journal is read from the reader's epic root (R7)."""
-    layout = layout_for(repo_root, read_only=scope == "epic")
+    layout = layout_as_written(repo_root) if scope == "epic" else layout_for(repo_root)
     active, archived = journal_kinds(scope)
     return layout.path(active, slug), layout.path(archived, slug)
 

@@ -7,17 +7,20 @@ artifact path or takes one apart.
 Three ways to get one:
 
 - `layout_for(root)`: the layout of the checkout at *root*, for a writer; `read_only=True`
-  for a reader, which never makes a worktree (`paths.read_space`);
+  for a reader, which never makes a worktree;
+- `layout_as_written(root)`: for a read that goes with a write, until phase 5 of spec
+  2026-12-12-fr-branch-layout turns the writers over;
 - `layout_of(space, product)`: of an `ArtifactSpace` a caller already holds;
 - `layout_at(root)`: of a directory that already is an artifact root by construction (an
   exported tree, the product checkout's own history), with no placement read.
 
-`TodayLayout` is the implementation every caller gets: the same relative paths under `repo`,
-quiet and stealth, below a root that the placement names (`fr.artifacts.paths`). `CleanLayout`
-(`fr.artifacts.clean_layout`, spec 2026-12-12-fr-branch-layout, phase 3) is the second one, for
-quiet and stealth; nothing selects it yet. What it reads, it reads
-for many features at once (gh#2024): the questions about a merged feature take every feature a
-caller has, and git is asked once.
+`TodayLayout` is the layout under `repo`, and what is still written under quiet and stealth:
+the same relative paths in each, below a root that the placement names (`fr.artifacts.paths`).
+`CleanLayout` (`fr.artifacts.clean_layout`, spec 2026-12-12-fr-branch-layout) is what a reader
+gets under quiet and stealth, over a conversion made locally when the branch is in the old
+layout (`fr.placement.unconverted`). What a layout reads, it reads for many features at once
+(gh#2024): the questions about a merged feature take every feature a caller has, and git is
+asked once.
 
 A caller never takes a path or a feature's id apart: an id is opaque, a feature's directory
 need not be named after its branch or sit one level deep, and what is recorded after a merge
@@ -37,14 +40,14 @@ from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Final, Protocol
+from typing import TYPE_CHECKING, Final, Literal, Protocol, overload
 
 from fr.artifacts import paths
 from fr.artifacts.bookkeeping import MERGE_RECORDS, Bookkeeping, Item, bookkeeping_in, shown_item
 
 if TYPE_CHECKING:
     from fr.artifacts.view import FileProblem, ViewUnreachable
-    from fr.placement.merged import MergedFeature
+    from fr.placement.merged import MergedFeature, MergedView
 
 
 class RowUnknownError(Exception):
@@ -122,6 +125,11 @@ class Layout(Protocol):
     @property
     def own(self) -> str | None:
         """The feature this checkout writes; None under `repo` and for a checkout of none."""
+
+    @property
+    def own_parts(self) -> tuple[str, ...]:
+        """The features that hold what this checkout's branch wrote: `own` first, then those a
+        conversion made of other files of the same old directory. Empty without `own`."""
 
     @property
     def epic_root(self) -> Path:
@@ -211,6 +219,19 @@ class Layout(Protocol):
     def carried_runs(self, feature: str) -> list[str] | None:
         """The run cursors to ask about *feature*'s specs when they are not its own files;
         None when they are. `RowUnknownError` when they cannot be read."""
+
+    def rows_merged(self, view: MergedView) -> tuple[MergedFeature, ...]:
+        """The features of *view* whose acceptance rows are merged, each with the position the
+        merge of its ROWS has, in that order. What belongs to no feature may be among them,
+        under a name that `recorded`, `files` and `frozen_commits` take."""
+
+    def find(self, kind: str, name: str) -> tuple[Path, Path] | None:
+        """(the directory of the feature that holds it, the path) of the artifact *name* of
+        *kind* that is there, in whichever feature; None when none holds it."""
+
+    def known_as(self, kind: str, name: str) -> frozenset[str]:
+        """Every name the artifact *name* of *kind* has or had: what a text written earlier
+        (a row's origin, a run's record) may call it."""
 
     # --- what the placement branch holds, for many features at once
 
@@ -634,6 +655,10 @@ class TodayLayout:
         return self.space.feature
 
     @property
+    def own_parts(self) -> tuple[str, ...]:
+        return (self.own,) if self.own is not None else ()
+
+    @property
     def epic_root(self) -> Path:
         return self.root if self.space.placement == paths.REPO else self.root / paths.EPIC_ROOT_DIR
 
@@ -797,6 +822,17 @@ class TodayLayout:
             return None
         return [text for texts in self._carried().values() for text in texts]
 
+    def rows_merged(self, view: MergedView) -> tuple[MergedFeature, ...]:
+        return view.features
+
+    def find(self, kind: str, name: str) -> tuple[Path, Path] | None:
+        there = Path.is_dir if kind in _PLANS else Path.is_file
+        roots = (f.root for f in self._features)
+        return next(((r, p) for r in roots if there(p := self.path_in(r, kind, name))), None)
+
+    def known_as(self, kind: str, name: str) -> frozenset[str]:
+        return frozenset({name})
+
     def _moved(self, feature: str) -> str | None:
         """The slug of a feature the move made for artifacts no run names (its branch,
         `moved/<slug>`, never existed); None for any other feature."""
@@ -923,18 +959,51 @@ def emitted_specs(text: str) -> tuple[str | None, set[str]]:
 # --- which layout ----------------------------------------------------------------------
 
 
-def layout_for(repo_root: Path, *, read_only: bool = False, create: bool = True) -> TodayLayout:
-    """The layout of the checkout at *repo_root*. Nothing is read before the first question.
-    *read_only*: a reader's, which makes no worktree and reads the pushed branch when none is
-    there (`paths.read_space`). *create*: `paths.space_for`'s, for a writer's."""
+@overload
+def layout_for(repo_root: Path, *, read_only: Literal[True]) -> Layout: ...
+
+
+@overload
+def layout_for(repo_root: Path, *, create: bool = True) -> TodayLayout: ...
+
+
+def layout_for(repo_root: Path, *, read_only: bool = False, create: bool = True) -> Layout:
+    """The layout of the checkout at *repo_root*. *read_only*: a reader's, which makes no
+    worktree and reads the pushed branch when none is there. Under quiet and stealth that is
+    the clean layout, over a local conversion when the branch is not converted yet
+    (`fr.placement.unconverted`). *create*: `paths.space_for`'s, for a writer's, which is
+    today's form until the writers are turned over."""
     root = Path(repo_root)
     if read_only:
+        placement = paths.outside_repo(root)
+        if placement is not None:
+            from fr.placement.unconverted import reader_layout
+
+            return reader_layout(root, placement)
         return TodayLayout(root, lambda: paths.read_space(root))
     return TodayLayout(
         root,
         lambda: paths.space_for(root, create=create),
         lambda: paths.outside_repo(root) or paths.REPO,
     )
+
+
+def layout_as_written(repo_root: Path) -> TodayLayout:
+    """The files of the checkout at *repo_root* where its WRITERS put them, for a read that a
+    write depends on (what it validates, what it names, what it closes out) and for what
+    judges the files themselves. It makes no worktree (`paths.read_space`).
+
+    The one place that keeps the old quiet layout reachable for a read: it goes when the
+    writers are turned over, and its callers then ask `layout_for(read_only=True)`."""
+    root = Path(repo_root)
+    return TodayLayout(root, lambda: paths.read_space(root))
+
+
+def first_name(layout: Layout, kind: str, name: str) -> str:
+    """The name fr's records call the artifact *name* of *kind* by: the one it had before a
+    conversion, when it had one, since what was written then (an issue's key, an owed entry, a
+    cursor) keeps it."""
+    return min(layout.known_as(kind, name) - {name}, default=name)
 
 
 def feature_holding(
@@ -1020,6 +1089,7 @@ __all__ = [
     "fragment_after_merge",
     "id_of_rel",
     "is_one_file",
+    "layout_as_written",
     "layout_at",
     "layout_for",
     "layout_of",

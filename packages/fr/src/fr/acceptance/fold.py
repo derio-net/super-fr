@@ -50,8 +50,15 @@ from fr.acceptance.model import (
     Row,
 )
 from fr.acceptance.spelling import DESIGN_SUFFIX, design_slug, renamed_keep, respell
-from fr.artifacts.layout import Layout, layout_at, layout_for, layout_of, repo_rel
-from fr.artifacts.paths import REPO
+from fr.artifacts.layout import (
+    Layout,
+    layout_as_written,
+    layout_at,
+    layout_for,
+    layout_of,
+    repo_rel,
+)
+from fr.artifacts.paths import REPO, outside_repo
 
 if TYPE_CHECKING:
     from fr.acceptance.ledger_fold import Admission, Position
@@ -402,8 +409,12 @@ def _introduced_at(
 
 def _working_fragments(layout: Layout) -> dict[str, str]:
     """The fragments this checkout writes, each named as a message names it."""
-    held = layout.held(KIND)
-    return {layout.rel(KIND, slug): p.read_text(encoding="utf-8") for slug, p in held.items()}
+    parts: tuple[str | None, ...] = layout.own_parts or (None,)
+    return {
+        layout.rel(KIND, slug): p.read_text(encoding="utf-8")
+        for part in parts
+        for slug, p in layout.held(KIND, feature=part).items()
+    }
 
 
 def _stamp_after(row: Row, amendment: SetStatus) -> LocalStamp | None:
@@ -469,7 +480,7 @@ def fold(
     Memoised per process on (repo, the ref's commit, the working tree's fragments);
     every call returns its own deep copy."""
     root = Path(repo_root)
-    if include_pending and _quiet_root(root) is not None:
+    if include_pending and outside_repo(root) is not None:
         raise FoldError(
             f"{root} keeps its artifacts off the product branches: its own fragments are read "
             "by `effective`, never by this fold of the product's history"
@@ -514,7 +525,21 @@ def has_fragments(repo_root: Path, *, layout: Layout | None = None) -> bool:
     "this repo keeps acceptance rows" test every reader and hook shares (R19)."""
     # Under quiet and stealth every feature: the repo keeps rows when any feature does.
     layout = layout if layout is not None else layout_for(Path(repo_root), read_only=True)
-    return any(layout.held(KIND, feature=f.id) for f in layout.features())
+    if any(layout.held(KIND, feature=f.id) for f in layout.features()):
+        return True
+    from fr.settings import SettingsError
+
+    try:
+        return layout.path(KIND, "legacy").is_file()  # in a clean layout it is no feature's
+    except SettingsError:  # a checkout of no feature, in a layout where it is one's
+        return False
+
+
+def effective_as_written(repo_root: Path) -> Effective:
+    """The fold a writer judges its own write by: of the fragments where fr writes them, with
+    the names and paths it writes. Under quiet and stealth that is the old layout until writers
+    write the clean one (plan 2026-12-12-fr-branch-layout, phase 5); a reader reads `effective`."""
+    return effective(repo_root, layout=layout_as_written(Path(repo_root)))
 
 
 def load_effective(repo_root: Path, *, ref: str | None = None) -> Matrix:
@@ -528,7 +553,7 @@ def default_ref_fold(repo_root: Path) -> Effective | None:
     ref, so nothing is held to "a merged row changes only by amendment" (R16)."""
     from fr.git import GitRefusal, GitUnavailableError, remote_default_ref
 
-    if _quiet_root(Path(repo_root)) is not None:
+    if outside_repo(Path(repo_root)) is not None:
         return None  # R23: a quiet product default ref holds no row (merged status: R25)
     try:
         named = remote_default_ref(Path(repo_root))
@@ -563,7 +588,7 @@ def held_refs(repo_root: Path) -> Held | None:
     from fr.git import GitRefusal, GitUnavailableError, git_answer, remote_default_ref
 
     root = Path(repo_root)
-    if _quiet_root(root) is not None:
+    if outside_repo(root) is not None:
         return None
     try:
         named = remote_default_ref(root)
@@ -627,16 +652,17 @@ def effective(
     return fold(root)
 
 
-def quiet_root(root: Path) -> Layout | None:
-    """Where this checkout's artifacts are when that is not the checkout itself (quiet or
-    stealth), else None: the test a reader of the product's own git history asks before
-    trusting it to hold fragments."""
-    return _quiet_root(root)
-
-
 def _quiet_root(root: Path) -> Layout | None:
-    layout = layout_for(root, read_only=True)  # never makes the `fr` worktree (R24)
-    return None if layout.placement == REPO else layout
+    from fr.settings import SettingsError
+
+    if outside_repo(root) is None:
+        return None
+    try:
+        return layout_for(root, read_only=True)  # never makes the `fr` worktree (R24)
+    except SettingsError as e:
+        why = str(e)
+        told = "cannot be read" in why
+        raise FoldError(why if told else f"the placement branch cannot be read: {why}") from e
 
 
 def _empty() -> Effective:
@@ -660,7 +686,7 @@ def fold_outside_with(
     feature's row is only known to the fold across features (R16, R17). *ledger* (feature
     id -> fragment path -> text, relative to its ledger root) replaces those features'
     ledger fragments, applied after every other ledger amendment (R6)."""
-    return _outside_fold(root, own, ledger=ledger)
+    return _outside_fold(root, own, layout=layout_as_written(root), ledger=ledger)
 
 
 def fold_of_space(
@@ -747,10 +773,10 @@ def _outside_fold(
     working: dict[str, str] = {}
     if layout.own is not None:
         own = own_texts if own_texts is not None else _working_fragments(layout)
-        working = {
-            layout.name_of(layout.path(KIND, _slug(layout, path))): text
-            for path, text in sorted(own.items())
-        }
+        for path, text in sorted(own.items()):
+            slug = _slug(layout, path)
+            holder = slug if slug in layout.own_parts else None
+            working[layout.name_of(layout.path(KIND, slug, feature=holder))] = text
     if not merged and not working:
         return replace(_empty(), notices=notices)
     admit.prefetch(merged, working)
@@ -797,13 +823,15 @@ def _slug(layout: Layout, path: str) -> str:
 def _merged_outside(
     root: Path, layout: Layout, only: frozenset[str] | None = None
 ) -> tuple[MergedView, dict[str, dict[str, str]], tuple[str, ...]]:
-    """(the merged view, feature id -> its frozen fragments' texts by name, the notices).
+    """(the merged view, its features being those whose ROWS are merged, each where they stand
+    (`Layout.rows_merged`), feature id -> its frozen fragments' texts by name, the notices).
     *only* limits whose texts are read, never the view. Git is asked once for all the
     features, as `_fold` asks it once for all the fragments (gh#2024)."""
     from fr.artifacts.view import ViewUnreachable
     from fr.placement.merged import merged_features
 
-    view = merged_features(layout, root)
+    whole = merged_features(layout, root)
+    view = replace(whole, features=layout.rows_merged(whole))
     notices = list(view.notices)
     frozen: dict[str, dict[str, str]] = {}
     try:
@@ -826,42 +854,48 @@ def _merged_outside(
 
 
 def merged_row_ids(
-    root: Path, own_rows: frozenset[str], *, current: Effective | None = None
+    root: Path,
+    own_rows: frozenset[str],
+    *,
+    current: Effective | None = None,
+    layout: Layout | None = None,
 ) -> frozenset[str]:
     """The rows R16 holds to "changes only by amendment": those merged on the default
     ref. Under `repo`, the default ref's fold defines them (none without a default ref).
     Under quiet and stealth (R17's clause), every row the fold knows that this branch's
     own fragments (*own_rows*) do not define, plus every row its own feature defined
     when it merged (its fragments frozen at the merge; PR #1437 review F2). *current*
-    is the fold of *root* when the caller already has it. Every failure is an
-    `AcceptanceError`. The one definition the record engine and `deliver` share."""
-    from fr.artifacts.paths import outside_repo
-
+    is the fold of *root* when the caller already has it, *layout* the one it was read in
+    (default: a reader's). Every failure is an `AcceptanceError`. The one definition the
+    record engine and `deliver` share."""
     if outside_repo(root) is None:
         merged = default_ref_fold(root)
         return frozenset(merged.owners) if merged is not None else frozenset()
-    fold_now = current if current is not None else effective(root)
+    fold_now = current if current is not None else effective(root, layout=layout)
     found = frozenset(fold_now.owners) - own_rows
-    frozen = own_merged_fragments(root)
+    frozen = own_merged_fragments(root, layout)
     if frozen is not None:
         found |= {r.id for rel, t in frozen[0].items() for r in parse_fragment(t, source=rel).rows}
     return found
 
 
-def own_merged_fragments(root: Path) -> tuple[dict[str, str], dict[str, str], str] | None:
+def own_merged_fragments(
+    root: Path, layout: Layout | None = None
+) -> tuple[dict[str, str], dict[str, str], str] | None:
     """Under quiet and stealth, when this branch's own feature is merged: (its fragments
     frozen at the merge, its working ones, the default ref), keyed as a message names
     them. None otherwise. What `check`'s in-place-edit refusal reads (R16)."""
-    layout = _quiet_root(root)
+    layout = layout if layout is not None else _quiet_root(root)
     if layout is None or layout.own is None:
         return None
     view, frozen, _ = _merged_outside(root, layout)
-    if view.get(layout.own) is None or view.ref is None:
+    if view.get(layout.own) is None or layout.own in view.unmerged or view.ref is None:
         return None
     ref = view.ref.removeprefix("refs/remotes/")
     mine = {
         layout.rel(KIND, _slug(layout, name)): text
-        for name, text in frozen.get(layout.own, {}).items()
+        for part in layout.own_parts
+        for name, text in frozen.get(part, {}).items()
     }
     return mine, _working_fragments(layout), ref
 

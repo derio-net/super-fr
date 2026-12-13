@@ -16,7 +16,7 @@ from typing import Any
 import yaml
 
 from fr.artifacts import paths
-from fr.artifacts.layout import layout_for
+from fr.artifacts.layout import layout_as_written
 from fr.epic.model import EpicError
 
 KEY = "epic"
@@ -59,7 +59,7 @@ def _specs(root: Path) -> list[tuple[Path, bool]]:
     a live spec whose feature root is closed out is archived too (R9)."""
     found: list[tuple[Path, bool]] = []
     closed_out = _ClosedOut(root) if paths.outside_repo(root) is not None else None
-    layout = layout_for(Path(root), read_only=True)
+    layout = layout_as_written(root)
     for feature in layout.features():
         for kind, archived in (("spec", False), ("spec-archived", True)):
             directory = layout.path(kind, feature=feature.id)

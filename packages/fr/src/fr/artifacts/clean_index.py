@@ -321,7 +321,9 @@ def tip_of(repo: Path, ref: str) -> str:
     )
     tip = out.decode().strip()
     if not tip:
-        raise ViewUnreachable(f"{ref} names no commit in {repo}")
+        remote, _, branch = ref.removeprefix("refs/remotes/").partition("/")
+        how = f" (fetch it: `git fetch {remote} {branch}`)" if remote != ref and branch else ""
+        raise ViewUnreachable(f"{ref} names no commit in {repo}{how}")
     return tip
 
 

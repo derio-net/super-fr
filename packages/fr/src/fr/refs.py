@@ -104,14 +104,11 @@ def _resolve(
     if suffix and not slug.endswith(suffix):
         slug += suffix
     # lazy: fr.artifacts imports this module
-    from fr.artifacts.layout import layout_for
+    from fr.artifacts.layout import layout_for, layout_over
 
-    layout = layout_for(repo_root, read_only=below_root)
+    layout = layout_over(repo_root, "repo") if below_root else layout_for(repo_root)
     name = slug.removesuffix(suffix) if suffix else slug
-    tried = tuple(
-        layout.path_in(repo_root, kind, name) if below_root else layout.path(kind, name)
-        for kind in kinds
-    )
+    tried = tuple(layout.path(kind, name) for kind in kinds)
     exists = Path.is_dir if is_dir else Path.is_file
     matches = tuple(p for p in tried if exists(p))
     return RefResolution(

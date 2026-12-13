@@ -61,12 +61,13 @@ class RefHistory:
             self._changes[top] = self._diffs(top)
         changes = self._changes[top].get(entry, {})
         if below:
-            base = f"{top}/{entry}/{below.strip('/')}/"
+            at = f"{top}/{entry}/{below.strip('/')}"  # a directory's files, or the one file
+            base = f"{at}/"
             narrowed = {
                 sha: {
                     n: kept
                     for n, ps in c.items()
-                    if (kept := [p for p in ps if p.startswith(base)])
+                    if (kept := [p for p in ps if p.startswith(base) or p == at])
                 }
                 for sha, c in changes.items()
             }

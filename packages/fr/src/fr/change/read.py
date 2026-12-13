@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 from fr.artifacts import paths
-from fr.artifacts.layout import layout_for
+from fr.artifacts.layout import layout_as_written
 from fr.change import model
 from fr.git import git_argv
 
@@ -55,7 +55,7 @@ def located(root: Path, branch: str) -> tuple[model.Fragment | None, str]:
     from fr.settings import SettingsError
 
     root = Path(root)
-    layout = layout_for(root, read_only=True)
+    layout = layout_as_written(root)
     if layout.placement == paths.REPO:
         name = f"{branch.replace('/', '-')}.yaml"
         text = _committed(root, f".changes/{name}")

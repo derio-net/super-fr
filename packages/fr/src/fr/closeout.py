@@ -26,7 +26,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from fr.archive import PLANS_REL
-from fr.artifacts.layout import file_rel, layout_at, layout_for, layout_of, repo_rel
+from fr.artifacts.layout import (
+    file_rel,
+    first_name,
+    layout_as_written,
+    layout_at,
+    layout_for,
+    layout_of,
+    layout_over,
+    repo_rel,
+)
 from fr.artifacts.paths import REPO
 from fr.journal.model import JOURNALS_REL, SCOPE_DIRS
 from fr.run.model import RUNS_REL
@@ -208,7 +217,7 @@ def plan_sweep(
     fetches), read where *layout* (default: the checkout's own) holds it."""
     where = layout if layout is not None else layout_for(repo_root)
     if where.placement != REPO:
-        read = layout if layout is not None else layout_for(repo_root, read_only=True)
+        read = layout if layout is not None else layout_as_written(repo_root)
         return _feature_sweep(repo_root, evidence, read)
     from fr.parser import PlanSchemaError, parse
     from fr.render import plan_locally_complete
@@ -249,7 +258,8 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence, layout: Layout) -> 
         if feature is not None and feature.cached:
             continue  # archived: its `merged:` record agrees with the default ref
         branch = each.branch
-        for name, plan_dir in layout.held("plan", feature=each.id).items():
+        for held, plan_dir in layout.held("plan", feature=each.id).items():
+            name = first_name(layout, "plan", held)
             if feature is not None and name in (feature.moved_archived or ()):
                 continue  # archived before the move: owes nothing (rehearse-cutover)
             sweep.plan_dirs[name] = plan_dir
@@ -339,7 +349,7 @@ def _ref_tree(repo_root: Path, ref: str) -> frozenset[str] | None:
             "--name-only",
             ref,
             "--",
-            layout_for(repo_root, read_only=True).rel("superpowers"),
+            layout_over(repo_root, "repo").rel("superpowers"),
         )
     except GitUnavailableError:
         return None
@@ -719,7 +729,7 @@ def _close_out_id(feature: str) -> str:
     (`feat__a`) held to one safe path segment. Refused otherwise."""
     from fr.artifacts.view import unsafe_path
 
-    layout = layout_for(Path("."), read_only=True)
+    layout = layout_over(Path("."), "quiet")
     try:
         if "/" in feature:
             return layout.feature_for_branch(feature)

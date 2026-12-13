@@ -16,8 +16,8 @@ from typing import get_protocol_members
 
 import pytest
 from fr.artifacts import paths
-from fr.artifacts.clean_layout import clean_over
-from fr.artifacts.layout import Layout, layout_over, tree_of
+from fr.artifacts.clean_layout import CleanTree, clean_over
+from fr.artifacts.layout import Layout, TodayTree, layout_over, tree_of
 
 A, B = "a" * 40, "b" * 40
 Make = Callable[[Path, str, str | None], Layout]
@@ -49,9 +49,8 @@ class Impl:
     """The same, for what is recorded after the merge."""
     held: Callable[[str], list[tuple[str, str]]]
     """What a test writes and lists again."""
-    has_tree: bool = True
-    """Whether `tree_of` describes it: the tree of git objects is today's alone until phase 4
-    turns the placement readers over (spec 2026-12-12-fr-branch-layout, plan phase 4)."""
+    tree: Callable[[str], TodayTree | CleanTree]
+    """The names of the same layout in the tree of the placement's ref."""
 
 
 def _clean_named(fid: str) -> list[tuple[str, str]]:
@@ -84,6 +83,7 @@ IMPLS: dict[str, Impl] = {
         lambda fid: TODAY_NAMED,
         lambda fid: [("gate-passes", ""), ("acceptance-fragment", "a"), ("journal-specs", "a")],
         lambda fid: [(k, "2026-01-02-a") for k in HELD_KINDS],
+        tree_of,
     ),
     "clean": Impl(
         _clean_over,
@@ -93,7 +93,7 @@ IMPLS: dict[str, Impl] = {
             ("spec", fid), ("run", fid), ("journal-plans", f"{fid}--a"),
             ("acceptance-fragment", fid), ("usage", fid),
         ],
-        has_tree=False,
+        CleanTree,
     ),
 }  # fmt: skip
 HELD_KINDS = ("spec", "run", "journal-plans", "acceptance-fragment", "usage")
@@ -151,7 +151,7 @@ def test_no_two_artifacts_share_a_path(layout: Layout, impl: Impl) -> None:
 
 def test_the_own_feature_is_the_default(layout: Layout, impl: Impl) -> None:
     assert layout.own == layout.feature_for_branch("feat/x")
-    assert layout.own is not None
+    assert layout.own is not None and layout.own_parts == (layout.own,)
     name = dict(impl.named(layout.own))["plan"]
     assert layout.path("plan", name) == layout.path("plan", name, feature=layout.own)
 
@@ -198,6 +198,17 @@ def test_what_is_held_is_what_was_written(layout: Layout, impl: Impl) -> None:
         assert layout.held(kind) == {name: path}, kind
 
 
+def test_an_artifact_is_found_by_its_name_in_any_feature(layout: Layout, impl: Impl) -> None:
+    other = layout.feature_of_branch("fix/y") or ""
+    for kind, name in impl.held(other):
+        path = layout.path(kind, name, feature=other)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x\n")
+        assert layout.find(kind, name) == (layout.emitted("", feature=other), path), kind
+        assert name in layout.known_as(kind, name), kind
+    assert layout.find("plan", "2026-11-01-nowhere") is None
+
+
 def test_an_epic_belongs_to_no_feature(layout: Layout) -> None:
     path = layout.path("epic", "a")
     assert path.is_relative_to(layout.epic_root)
@@ -215,28 +226,28 @@ def test_a_message_names_a_feature_and_a_file_of_it(layout: Layout) -> None:
 
 def test_the_tree_of_the_ref_names_what_the_checkout_holds(layout: Layout, impl: Impl) -> None:
     """A reader of git objects and a reader of the checkout agree on every name."""
-    if not impl.has_tree:
-        pytest.skip("`tree_of` is today's tree alone until phase 4 (the clean one is built then)")
-    tree = tree_of(layout.placement)
+    tree = impl.tree(layout.placement)
     for feature in layout.features():
-        path = layout.path("acceptance-fragment", "a", feature=feature.id)
+        named = dict(impl.named(feature.id))["acceptance-fragment"]
+        path = layout.path("acceptance-fragment", named, feature=feature.id)
         name = path.relative_to(layout.root).as_posix()
         assert tree.holds(name) and not tree.recorded_after_merge(name)
         assert any(name.startswith(f"{place}/") for place in tree.places)
-        assert tree.artifact_of(name) == ("acceptance-fragment", "a")
+        assert tree.artifact_of(name) == ("acceptance-fragment", named)
         records = layout.bookkeeping(feature.id).merge_records.relative_to(layout.root)
         assert tree.merge_records(tree.feature(feature.id)) == records.as_posix()
-        late = layout.after_merge(feature.id, "acceptance-fragment", "a")
+        late = layout.after_merge(feature.id, "acceptance-fragment", named)
         late_name = late.relative_to(layout.root).as_posix()
         assert tree.recorded_after_merge(late_name)
-        assert tree.artifact_of(late_name) == ("acceptance-fragment", "a")
+        assert tree.artifact_of(late_name) == ("acceptance-fragment", named)
 
 
 READ_FROM_A_REF = {
     "placement", "root", "owner_of_row", "carried_runs", "frozen_commits", "frozen_commit",
-    "files", "recorded", "holders", "every",
+    "files", "recorded", "holders", "every", "rows_merged",
 }  # fmt: skip
-"""Members that need a placement with history; `test_layout.py` tests them on a real one."""
+"""Members that need a placement with history; `test_layout.py` tests them on a real one, and
+`test_unconverted_read.py` says both layouts answer alike there."""
 
 
 def test_every_member_is_under_this_contract() -> None:

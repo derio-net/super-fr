@@ -25,18 +25,21 @@ from fr.acceptance.model import (
     same_repo,
     split_ref,
 )
-from fr.artifacts.layout import layout_for, repo_rel
+from fr.artifacts.layout import Layout, layout_as_written, layout_for, repo_rel
 from fr.settings import SettingsError
 
 SPEC_DIRS = (repo_rel("spec"), repo_rel("spec-archived"))
 
 
-def spec_test_plan(root: Path, spec: Path) -> tuple[bool, str | None]:
+def spec_test_plan(
+    root: Path, spec: Path, *, layout: Layout | None = None
+) -> tuple[bool, str | None]:
     """`(has a Test Plan, problem)` for the staleness guard (super-fr#1315).
 
     A live spec whose heading is a near-miss of `## Test Plan` is a problem (the
     line and the fix), and counts as having one. An archived spec is frozen and
-    never judged: only its exact heading counts, a near-miss there is ignored."""
+    never judged: only its exact heading counts, a near-miss there is ignored. *layout*: the
+    one that gave *spec* (default: the one this checkout's writers use)."""
     from fr.settings import disabled
     from fr.spec import find_test_plan_heading, near_miss_message
 
@@ -48,7 +51,7 @@ def spec_test_plan(root: Path, spec: Path) -> tuple[bool, str | None]:
         return False, None
     if heading.exact:
         return True, None
-    layout = layout_for(root, read_only=True)
+    layout = layout if layout is not None else layout_as_written(root)
     kind, slug = layout.id_of(spec) or ("", "")
     if kind != "spec":
         return False, None
@@ -298,14 +301,14 @@ def _workflow_coverage_warnings(matrix: Matrix, root: Path, own: str) -> list[st
     globs = pr.get("paths") or []
     if not globs:
         return []
-    from fr.acceptance.logical import as_path_ref, feature_roots_of
+    from fr.acceptance.logical import as_path_ref
 
-    roots = feature_roots_of(root)
+    layout = layout_as_written(root)
     uncovered: list[str] = []
     for r in matrix.rows:
         for ref in r.refs():
             try:
-                repo, path, _ = split_ref(as_path_ref(ref, root, own, roots))
+                repo, path, _ = split_ref(as_path_ref(ref, root, own, layout))
             except AcceptanceError:
                 continue
             if not same_repo(repo, own):
@@ -375,13 +378,9 @@ def check(
     missing_repos: set[str] = set()
     case_only: set[str] = set()
 
-    from fr.acceptance.logical import (
-        feature_roots_of,
-        is_logical,
-        resolution_problem,
-    )
+    from fr.acceptance.logical import is_logical, resolution_problem
 
-    roots = feature_roots_of(root)
+    layout = layout_for(root, read_only=True)
     views: dict[Path, Any] = {}
     skipped: list[tuple[str, str]] = []
     for r in matrix.rows:
@@ -391,7 +390,7 @@ def check(
                 continue
             if is_logical(ref):
                 # R18: `spec:<slug>` / `plan:<slug>` name this repo's artifacts.
-                problem = resolution_problem(ref, root, roots)
+                problem = resolution_problem(ref, root, layout)
                 if problem is not None:
                     result.errors.append(f"row {r.id}: ref does not resolve: {problem}")
                 continue
@@ -440,7 +439,6 @@ def check(
     # feature root, never in the product checkout (debug journal
     # 2026-11-13-placement-plan-paths). Only this feature's own: another in-flight
     # feature's rows are not in this branch's fold.
-    layout = layout_for(root, read_only=True)
     # With no feature of its own (CI's detached checkout, read from the artifact branch)
     # the MERGED features' specs are judged against the fold, which holds every merged row;
     # an in-flight feature's rows are not folded yet (review p7-r2).
@@ -449,17 +447,18 @@ def check(
 
         judged: list[str | None] = [f.feature for f in merged_features(layout, root).features]
     else:
-        judged = [layout.own]
+        judged = [*layout.own_parts] or [None]
     for fid in judged:
         for kind in ("spec", "spec-archived"):
             for slug, spec in layout.held(kind, feature=fid).items():
-                has_plan, problem = spec_test_plan(root, spec)
+                has_plan, problem = spec_test_plan(root, spec, layout=layout)
                 if problem:
                     result.errors.append(f"test-plan heading: {problem}")
                 if not has_plan or rows_off:
                     continue
                 rel = layout.rel(kind, slug)
-                if rel not in referenced:
+                names = {n for k in layout.known_as(kind, slug) for n in (k, f"{k}-design")}
+                if rel not in referenced and not referenced & {repo_rel(kind, n) for n in names}:
                     result.errors.append(
                         f"staleness: {rel} has a Test Plan but no matrix row cites it "
                         f"(add rows or fold it into an existing origin)"

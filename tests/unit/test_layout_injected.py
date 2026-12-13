@@ -49,7 +49,7 @@ CURSOR = (
     f"cursor: deliver\nsteps:\n  brainstorm:\n    state: done\n"
     f"    emitted: {{spec: {KIND_DIRS['spec']}/{SLUG}-design.md}}\n  deliver: {{state: done}}\n"
 )
-SUFFIX = {"spec": ".md", "run": ".yaml", "acceptance-fragment": ".yaml", "journal": ""}
+SUFFIX = {"spec": ".md", "run": ".yaml", "acceptance-fragment": ".yaml", "journal-specs": ".md"}
 
 
 @dataclass
@@ -149,6 +149,20 @@ class MemoryLayout:
         asked = [f.feature for f in features]
         return {FID: Recorded(texts, (Version(1, texts),))} if texts and FID in asked else {}
 
+    @property
+    def own_parts(self) -> tuple[str, ...]:
+        return (self.own,) if self.own is not None else ()
+
+    def rows_merged(self, view: Any) -> tuple[Any, ...]:
+        return view.features
+
+    def known_as(self, kind: str, name: str) -> frozenset[str]:
+        return frozenset({name})
+
+    def find(self, kind: str, name: str) -> tuple[Path, Path] | None:
+        path = self.path(kind, name)
+        return (self.feature.root, path) if path.exists() else None
+
     def holders(self, kind: str) -> list[tuple[str, str]]:
         return [(name, FID) for of, name in self.texts if of == kind]
 
@@ -206,7 +220,7 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[World]:
             ("acceptance-fragment", SLUG): _fragment(
                 rows=[{**_gated(), "origin": [f"spec:{SLUG}#R1"]}]
             ),
-            ("journal", "specs/s.md"): appended_journal_text(None, "s", owed),
+            ("journal-specs", "s"): appended_journal_text(None, "s", owed),
         },
         {
             ("acceptance-fragment", SLUG): _fragment(

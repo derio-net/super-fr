@@ -238,7 +238,7 @@ def test_the_staleness_guard_sees_a_quiet_features_uncited_spec(
     stray.write_text("# U\n\n## Test Plan\n\n- unit: nothing cites this.\n")
     code, out = _fr(worktree, "acceptance", "check", "--no-fetch")
     assert code != 0, out
-    assert f"staleness: {KIND_DIRS['spec']}/2026-11-13-uncited-design.md" in out, out
+    assert "staleness: features/2026-11/uncited/spec.md" in out, out
 
 
 def test_moving_a_rows_origin_keeps_the_fragments_amendments(quiet: tuple[Path, Path]) -> None:

@@ -431,10 +431,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     other two ways in; `repo_rel(kind, name)` is the name below an artifact root. A feature's id
     is opaque: never take an id or a path apart, and take a new layout after a write. The fold,
     `compute`, `plan_sweep` and `run_exit` take a `layout=`, `read_ledgers` and `merged_features`
-    a space or a layout, so a test can give them one in memory (`tests/unit/test_layout_injected.py`). `TodayLayout` is the one
-    implementation every caller gets (`CleanLayout`, below, is built by tests alone until phase 5 selects it). `fr.artifacts.paths` keeps the placement (which root) and the folder table. Outside the layout and `paths`, no module under `packages/*/src` builds or takes apart an artifact path (spec R13): `tests/unit/test_tripwire_artifact_paths.py`'s `layout_offences` fails one, `PERMANENT_LAYOUT` names the frozen readers and old-tree movers that stay exempt whole, `PERMANENT_SITES` exempts a site per (module, function) with the reason it stays right once `repo` is all a layout serves (a tree that is `repo` by construction), and `PENDING_LAYOUT` is empty. A directory in hand is asked through `Layout.path_in` (or `layout_over(root, placement)`), a message name through `shown`/`shown_name`, a file listed in a kind's folder through `file_rel`, a tree name through `tree_of` (`Tree`: `tops`, `by_branch`, `in_entry`, `holds`, `feature_dir_of`), a feature's bookkeeping through `bookkeeping(fid, owner|base|heads)`, what is recorded after a merge through `record_dir`, `after_merge` and `record_glob`, and the README's text through `readme_layout_text`. A feature directory that links out of the features directory is no feature to `features()`: `linked_out()` names it and `fr validate artifacts` reports it. A branch gives its feature through `feature_for_branch` (checked, for a directory) or `slug_of_branch` (unchecked, for a message).
-  - **The clean layout** (spec `2026-12-12-fr-branch-layout` R1-R4, R8-R10, phase 3; nothing selects it
-    yet) — `feature_kind.py` is the `feature` artifact kind (`features/<YYYY-MM>/<name>/feature.yaml`,
+    a space or a layout, so a test can give them one in memory (`tests/unit/test_layout_injected.py`). `TodayLayout` serves
+    `repo`, and under quiet and stealth what is still written: `layout_for(root)` for a writer, and `layout_as_written(root)` for a read that goes with a write (`fr.acceptance.fold.effective_as_written`, what `set-status`, `amend`, the record engine and `deliver`'s stamps judge by) or judges the files as they are, the one place that keeps the old quiet layout readable until phase 5 turns the writers over. A reader under quiet or stealth (`layout_for(root, read_only=True)`: the acceptance fold and check, the debt report) gets `CleanLayout`, below. `fr.artifacts.paths` keeps the placement (which root) and the folder table. Outside the layout and `paths`, no module under `packages/*/src` builds or takes apart an artifact path (spec R13): `tests/unit/test_tripwire_artifact_paths.py`'s `layout_offences` fails one, `PERMANENT_LAYOUT` names the frozen readers and old-tree movers that stay exempt whole, `PERMANENT_SITES` exempts a site per (module, function) with the reason it stays right once `repo` is all a layout serves (a tree that is `repo` by construction), and `PENDING_LAYOUT` is empty. A directory in hand is asked through `Layout.path_in` (or `layout_over(root, placement)`), a message name through `shown`/`shown_name`, a file listed in a kind's folder through `file_rel`, a tree name through `tree_of` (`Tree`: `tops`, `by_branch`, `in_entry`, `holds`, `feature_dir_of`), a feature's bookkeeping through `bookkeeping(fid, owner|base|heads)`, what is recorded after a merge through `record_dir`, `after_merge` and `record_glob`, and the README's text through `readme_layout_text`. A feature directory that links out of the features directory is no feature to `features()`: `linked_out()` names it and `fr validate artifacts` reports it. A branch gives its feature through `feature_for_branch` (checked, for a directory) or `slug_of_branch` (unchecked, for a message).
+  - **The clean layout** (spec `2026-12-12-fr-branch-layout` R1-R4, R8-R10, R14, R15, R20) — `feature_kind.py` is the `feature` artifact kind (`features/<YYYY-MM>/<name>/feature.yaml`,
     stamp `fr_schema`, born at 1, quiet and stealth only; closed-world model, strict YAML, every
     branch, sha and path validated, and `RepoFormerly` for `repo/formerly.yaml`), `clean_names.py` the
     names (`name_of_branch`, `choose_name`, ids `<month>-<name>`, plan `<id>--<plan>`, run
@@ -445,9 +444,18 @@ uv workspace monorepo, version lockstepped across every manifest (see
     follow R3, R5 and R8, an id two features hold raises `AmbiguousIdError` naming both, and
     `frozen_commits` is `fr.placement.merged`'s over `RefHistory`. Every path it makes or reads goes through
     `unlinked(top, path)`: no component below the root may be a link (a root reached through one is fine),
-    and a `feature.yaml` is input, so a problem names its file and field (`problems()`). Its readers of a
-    commit's files (`files`, `recorded`, `holders`, `every`) come with the writers in phase 4. The three
-    modules that build paths are `_LAYOUT_HOMES` of `test_tripwire_artifact_paths.py`.
+    and a `feature.yaml` is input, so a problem names its file and field (`problems()`). `clean_read.py`
+    reads what a commit holds of a kind and what was recorded after a merge. **The conversion** of a branch
+    in the old layout is `fr/placement`'s: `join.py` (pure: which old files make one feature, and where each
+    goes; a file no rule covers is a `JoinError` that names it), `convert.py` (`build(repo, tip, ...)`: the
+    converted tree as commits whose first parent is the tip, every old file under its old blob id, the same
+    commit id for the same tip on any machine, objects only, no ref; raise `ENGINE` when what it builds
+    changes) and `unconverted.py` (`reader_layout`: the conversion of the checkout as it stands, its commits
+    and files not pushed included, built once per tip and remembered under `~/.cache/fr/converted/`, said in
+    one line on stderr; merges and what was recorded after them are read from the pushed branch alone).
+    Records keep the names of before, so a reader that shows or matches one asks `first_name`. The old tree
+    is input: parse it through `join.read_old`. The modules that build paths are `_LAYOUT_HOMES` of
+    `test_tripwire_artifact_paths.py`.
   - **`fr/config`** (2026-11-19 spec, `event-driven-a-la-carte` S1) — where repo
     configuration lives. `space.py`'s `config_space` is the ONE resolver of the
     configuration space (`.fr/` in the product under `repo`, the orphan `fr-config` branch

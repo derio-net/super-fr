@@ -843,6 +843,17 @@ def _fold(root: Path, forge: FakeForge | None = None):  # type: ignore[no-untype
     return effective(root, forge=forge)
 
 
+def _fold_as_written(root: Path, forge: FakeForge | None = None):  # type: ignore[no-untyped-def]
+    """The fold over the old quiet layout itself, which only a writer's check still reads. A
+    reader reads its conversion (`fr.placement.unconverted`): what that makes of a run's spec,
+    or of a file it cannot read, is for `test_placement_join.py`. These go with the old layout
+    in phase 5 of plan 2026-12-12-fr-branch-layout."""
+    from fr.artifacts.layout import layout_as_written
+
+    clear_fold_cache()
+    return effective(root, forge=forge, layout=layout_as_written(root))
+
+
 def test_a_ledger_status_change_counts_in_every_view(quiet: Product) -> None:
     quiet.feature("a", rows=[_row(ROW)])
     quiet.merge("a")
@@ -1145,7 +1156,7 @@ def test_p4_r6_a_ledger_file_that_does_not_parse_is_dropped_with_a_notice(
     _plant(quiet, "a.yaml", "schema_version: 1\nfeature: a\nrepo: [not, a, repo]\n")
     folded = _fold(quiet.root)
     assert _st(folded) == "not-implemented"
-    assert any("a.yaml: not read" in n for n in folded.notices), folded.notices
+    assert any("acceptance.yaml: not read" in n for n in folded.notices), folded.notices
 
 
 @pytest.mark.parametrize(
@@ -1161,7 +1172,10 @@ def test_p4_r6_a_ledger_fragment_naming_another_identity_is_dropped_with_a_notic
     _plant(quiet, name, yaml.safe_dump({
         "schema_version": 1, "feature": feature, "repo": repo,
         "amendments": [_set(ROW, 0, "manual")]}, sort_keys=False))  # fmt: skip
-    folded = _fold(quiet.root)  # another repo would make the fold refuse every view
+    # `b.yaml`: rows of a spec that is nowhere have no place in the clean layout, so a reader's
+    # conversion refuses it by name (`test_placement_join.py`)
+    read = _fold_as_written if name == "b.yaml" else _fold
+    folded = read(quiet.root)  # another repo would make the fold refuse every view
     assert _st(folded) == "not-implemented"
     assert any("not read: it names feature" in n for n in folded.notices), folded.notices
 

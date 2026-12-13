@@ -50,7 +50,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from fr.artifacts.layout import repo_rel
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.paths import KIND_DIRS, outside_repo
 from fr.git import GitRefusal, GitUnavailableError, git_answer, remote_default_ref
 from fr.plan_validator_wrapper import WRAPPER_REL
 
@@ -218,7 +218,7 @@ def _phases(repo_root: Path, plan: Plan, phases: list[PhaseHeader]) -> list[str]
     product HEAD holds no fragment, it is the placement's fold of the working
     fragments (fr commits every fragment write itself). Report-only."""
     from fr._urls import is_cross_repo_spec
-    from fr.acceptance.fold import effective, fold, quiet_root
+    from fr.acceptance.fold import effective, fold
     from fr.acceptance.model import AcceptanceError
     from fr.journal.model import (
         JournalParseError,
@@ -252,7 +252,7 @@ def _phases(repo_root: Path, plan: Plan, phases: list[PhaseHeader]) -> list[str]
         ]
 
     try:
-        if quiet_root(repo_root) is not None:
+        if outside_repo(repo_root) is not None:
             # Quiet or stealth: the product HEAD holds no fragment (R23, R24); fr commits
             # every fragment write on the artifact branch, so its fold is the committed one.
             matrix = effective(repo_root).matrix
