@@ -1,6 +1,8 @@
 fr_schema: 1
 branch: fix/gc-fast-forwarded-branch
 base: 12c7337c0f3b6d5d6e701bbc323f3a407d55b4ef
+heads:
+- a1159ef23a13e2174def3c0be0e2954ccea785ae
 formerly:
   features:
   - fix__gc-fast-forwarded-branch
