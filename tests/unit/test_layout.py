@@ -147,6 +147,42 @@ def test_what_is_recorded_after_the_merge(quiet: Product) -> None:
     assert merged == quiet.space.root / "features/feat__x/merged.yaml"
 
 
+def test_a_feature_directory_that_leaves_the_features_names_no_path(
+    quiet: Product, tmp_path: Path
+) -> None:
+    from fr.settings import SettingsError
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (quiet.space.root / "features").mkdir(exist_ok=True)
+    (quiet.space.root / "features" / "feat__link").symlink_to(outside, target_is_directory=True)
+    layout = layout_for(quiet.root)
+    with pytest.raises(SettingsError, match="outside the features"):
+        layout.path("spec", "a", feature="feat__link")
+    with pytest.raises(SettingsError, match="outside the features"):
+        layout.emitted("", feature="feat__link")
+    # a reader of many features reads the others and names the link
+    assert layout.linked_out() == ("feat__link",)
+    assert "feat__link" not in [f.id for f in layout.features()]
+    # a link that stays inside the features is a path like any other
+    (quiet.space.root / "features" / "feat__same").symlink_to("feat__x", target_is_directory=True)
+    assert layout.path("spec", "a", feature="feat__same")
+
+
+def test_validation_names_a_feature_directory_that_is_a_link_out(
+    quiet: Product, tmp_path: Path
+) -> None:
+    from fr.artifacts.validate import _linked_feature_issues
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (quiet.space.root / "features").mkdir(exist_ok=True)
+    (quiet.space.root / "features" / "feat__link").symlink_to(outside, target_is_directory=True)
+    issues = _linked_feature_issues(quiet.root)
+    assert [i.path.name for i in issues] == ["feat__link"]
+    assert "link out of the features directory" in issues[0].message
+
+
 def test_an_id_that_is_no_path_segment_names_no_path(quiet: Product) -> None:
     from fr.settings import SettingsError
 

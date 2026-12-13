@@ -234,6 +234,21 @@ def _workflow_issues(repo_root: Path) -> list[ValidationIssue]:
 
 
 RECORD_KIND = "record"
+FEATURE_LABEL = "feature"
+
+
+def _linked_feature_issues(repo_root: Path) -> list[ValidationIssue]:
+    """A feature directory that is a link out of the features directory: readers leave it
+    out, and this names it (the placement branch is pushed by others)."""
+    layout = layout_for(repo_root, read_only=True)
+    return [
+        ValidationIssue(
+            kind=FEATURE_LABEL,
+            path=layout.features_dir / fid,
+            message="is a link out of the features directory: fr uses nothing through it",
+        )
+        for fid in layout.linked_out()
+    ]
 
 
 def _records_dir_issues(repo_root: Path) -> list[ValidationIssue]:
@@ -365,6 +380,7 @@ def validate_repo(
                 (passed if found.message.startswith(STALE_MIGRATABLE) else issues).append(found)
     if kind_name in (None, RECORD_KIND):
         issues.extend(_records_dir_issues(repo_root))
+        issues.extend(_linked_feature_issues(repo_root))
     if kind_name in (None, AGENTS_KIND):
         issues.extend(_agents_set_issues(repo_root))
     if kind_name is None:

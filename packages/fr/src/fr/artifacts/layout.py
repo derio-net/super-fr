@@ -131,9 +131,22 @@ class Layout(Protocol):
         """The file or folder of the artifact *name* of *kind*, in *feature* (default: this
         checkout's own); with no name, where the kind is kept."""
 
-    def shown(self, feature: str, name: str) -> str:
+    def shown(self, feature: str, name: str, *, recorded: bool = False) -> str:
         """How a message names the file *name* that the layout lists in *feature*'s directory
-        (`FileProblem.key` and the keys of `files` and `every`)."""
+        (`FileProblem.key` and the keys of `files` and `every`); *recorded*: in what is
+        recorded about the feature after its merge."""
+
+    @property
+    def features_dir(self) -> Path:
+        """The directory every feature's own is in (the root under `repo`): to ask whether a
+        path is inside the features, never to join onto."""
+
+    def record_dir(self, feature: str) -> Path:
+        """The directory of what is recorded about *feature* after its merge."""
+
+    def bookkeeping(self, feature: str, which: str) -> Path:
+        """The file fr keeps about *feature* itself: `owner` (its branch), `base` (the
+        product commit it started on) or `heads` (the product heads it has had)."""
 
     def path_in(self, root: Path, kind: str, name: str = "") -> Path:
         """`path`, in the directory *root*, which the layout (or `features()`, `epic_root`,
@@ -166,7 +179,14 @@ class Layout(Protocol):
     # --- the features
 
     def features(self) -> Sequence[Feature]:
-        """Every feature, sorted by id; under `repo` one, the checkout, with the id ``""``."""
+        """Every feature, sorted by id; under `repo` one, the checkout, with the id ``""``.
+        One whose directory is a link out of the features directory is no feature here: see
+        `linked_out`."""
+
+    def linked_out(self) -> Sequence[str]:
+        """The ids of the entries of the features directory that resolve out of it (a link
+        pushed to the placement branch). They are left out of `features`, so a reader of
+        many features reads the others; whoever reports problems names them."""
 
     def feature_of_branch(self, branch: str) -> str | None:
         """The id of *branch*'s feature; None for text that can name no branch."""
@@ -378,10 +398,91 @@ class TodayTree:
         """The file that names the branch of the feature *fid*."""
         return f"{self.feature(fid)}/{paths.FEATURE_OWNER}"
 
+    def tops(self, *, epics: bool = False) -> tuple[str, ...]:
+        """The top-level entries of the placement's tree that hold artifacts: the features'
+        directory and the records', and the epic root with *epics*."""
+        out = (paths.FEATURES_DIR, paths.LEDGER_DIR)
+        return (*out, paths.EPIC_ROOT_DIR) if epics else out
+
+    def by_branch(self, branch: str) -> str:
+        """The name of *branch*'s feature in the tree; `SettingsError` for a branch that is
+        no safe feature id."""
+        return self.feature(paths.checked_feature_id(branch))
+
+    def in_entry(self, entry: str, kind: str) -> str:
+        """The folder of *kind* inside *entry*, a feature's (or a record's) own name in the
+        tree as `feature`, `ledger` and a listing give it."""
+        return f"{entry}/{repo_rel(kind)}"
+
+    def holds(self, name: str) -> bool:
+        """Whether *name* is inside some feature's own directory."""
+        features = self.features
+        return bool(features) and name.startswith(f"{features}/") and name != f"{features}/"
+
+    def feature_dir_of(self, path: Path) -> Path:
+        """The directory of the feature *path* is in: the first entry below `features`.
+        `StopIteration` when *path* is in none."""
+        features = next(p for p in Path(path).parents if p.name == paths.FEATURES_DIR)
+        return features / Path(path).relative_to(features).parts[0]
+
     def split(self, name: str) -> tuple[str, str]:
         """(feature id, the rest) of a *name* below `features`."""
         fid, _, rest = name.removeprefix(f"{self.features}/").partition("/")
         return fid, rest
+
+
+Tree = TodayTree
+"""The type of what `tree_of` gives."""
+
+
+def tree_of(placement: str, base: str = "") -> TodayTree:
+    """The names in the tree of *placement*'s ref, *base* being the directory its root is at
+    there: what a reader of git objects lists and shows. Nothing is read."""
+    return TodayTree(placement, base)
+
+
+def feature_for_branch(branch: str) -> str:
+    """*branch*'s feature id, `SettingsError` unless it is one safe path segment."""
+    return paths.checked_feature_id(branch)
+
+
+def slug_of_branch(branch: str) -> str:
+    """*branch*'s isolation slug, unchecked: what a name or a message uses."""
+    return paths.feature_id(branch)
+
+
+def record_glob(file: str) -> str:
+    """The locator of *file* in every feature's record directory (`Registry` locators)."""
+    return f"{paths.LEDGER_DIR}/*/{file}"
+
+
+def readme_layout_text() -> str:
+    """The README's account of the directories of the placement branch."""
+    return (
+        f"- `{paths.FEATURES_DIR}/<feature>/`: one directory for each feature, named from its "
+        "branch. It\n"
+        "  holds the feature's spec, plan, journals, run state and acceptance rows. When the\n"
+        "  feature merges, its directory is frozen.\n"
+        f"- `{paths.LEDGER_DIR}/<feature>/`: what fr records about a feature after it merged, "
+        "such as an\n"
+        "  acceptance amendment or a gate pass. The frozen directory never changes.\n"
+        f"- `{paths.EPIC_ROOT_DIR}/`: the epics and their journals, shared by every feature. "
+        "An epic\n"
+        "  changes here until it closes."
+    )
+
+
+def readme_done_text(merged_file: str, closed_file: str) -> str:
+    """The README's account of when a feature and an epic are done."""
+    return (
+        f"- A feature is done when its `{paths.FEATURES_DIR}/<feature>/{merged_file}` holds a "
+        "record\n"
+        "  with `closeout: true`. fr writes that record when it closes the feature out. fr does\n"
+        "  not validate or migrate a done feature's files again: they are history.\n"
+        f"- An epic is done when `{paths.EPIC_ROOT_DIR}/{closed_file}` holds a record for it. "
+        "Run\n"
+        "  `fr epic close <slug>` to add that record."
+    )
 
 
 def feature_at(path: Path) -> str | None:
@@ -407,6 +508,17 @@ def _checked(fid: str) -> str:
     if not fid or "/" in fid or "\0" in fid or unsafe_path(fid):
         raise SettingsError(f"{fid!r} is not a feature id")
     return fid
+
+
+def _inside_features(features: Path, fid: str) -> Path:
+    """`features/<fid>`, refused when it resolves out of the features directory: a symlink
+    pushed to the placement branch must not take a read or a write elsewhere."""
+    from fr.settings import SettingsError
+
+    found = features / fid
+    if not found.resolve().is_relative_to(features.resolve()):
+        raise SettingsError(f"{fid!r} is a link outside the features directory")
+    return found
 
 
 @dataclass(frozen=True)
@@ -492,7 +604,7 @@ class TodayLayout:
     def _below(self, feature: str | None) -> Path:
         if feature is None or self.space.placement == paths.REPO:
             return paths.feature_root(self.space)
-        return self.root / paths.FEATURES_DIR / _checked(feature)
+        return _inside_features(self.root / paths.FEATURES_DIR, _checked(feature))
 
     def path(self, kind: str, name: str = "", *, feature: str | None = None) -> Path:
         rel = repo_rel(kind, name)
@@ -507,8 +619,23 @@ class TodayLayout:
     def path_in(self, root: Path, kind: str, name: str = "") -> Path:
         return layout_at(root).path(kind, name)
 
-    def shown(self, feature: str, name: str) -> str:
-        return f"{paths.FEATURES_DIR}/{feature}/{name}"
+    def shown(self, feature: str, name: str, *, recorded: bool = False) -> str:
+        return f"{paths.LEDGER_DIR if recorded else paths.FEATURES_DIR}/{feature}/{name}"
+
+    @property
+    def features_dir(self) -> Path:
+        return self.root if self.space.placement == paths.REPO else self.root / paths.FEATURES_DIR
+
+    def record_dir(self, feature: str) -> Path:
+        return paths.ledger_root(self.space, feature)
+
+    def bookkeeping(self, feature: str, which: str) -> Path:
+        name = {
+            "owner": paths.FEATURE_OWNER,
+            "base": paths.FEATURE_BASE,
+            "heads": paths.FEATURE_HEADS,
+        }[which]
+        return self._below(_checked(feature)) / name
 
     def rel(self, kind: str, name: str = "") -> str:
         return repo_rel(kind, name)
@@ -578,7 +705,22 @@ class TodayLayout:
         return tuple(
             TodayFeature("" if repo else root.name, root, self.root)
             for root in paths.feature_roots(self.space)
+            if repo or root.name not in self.linked_out()
         )
+
+    @cached_property
+    def _linked_out(self) -> tuple[str, ...]:
+        if self.space.placement == paths.REPO:
+            return ()
+        features = self.root / paths.FEATURES_DIR
+        return tuple(
+            root.name
+            for root in paths.feature_roots(self.space)
+            if not root.resolve().is_relative_to(features.resolve())
+        )
+
+    def linked_out(self) -> Sequence[str]:
+        return self._linked_out
 
     def feature_of_branch(self, branch: str) -> str | None:
         from fr.settings import SettingsError
@@ -767,6 +909,12 @@ def layout_for(repo_root: Path, *, read_only: bool = False, create: bool = True)
 def layout_of(space: paths.ArtifactSpace, product: Path | None = None) -> TodayLayout:
     """The layout of *space*, asked by the product checkout *product* (default: its root)."""
     return TodayLayout(product or space.root, lambda: space)
+
+
+def layout_over(root: Path, placement: str, feature: str | None = None) -> TodayLayout:
+    """The layout of the placement's own root in hand (the `fr` worktree, a tracking clone),
+    *feature* being the one it writes."""
+    return layout_of(paths.ArtifactSpace(placement, Path(root), feature))
 
 
 def layout_at(root: Path) -> TodayLayout:

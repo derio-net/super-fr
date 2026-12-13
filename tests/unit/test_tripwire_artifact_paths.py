@@ -1089,10 +1089,10 @@ _PATH_BUILDERS = frozenset(
 )  # fmt: skip
 """Resolver calls that give a directory of a layout, or take a branch's id for one."""
 _LAYOUT_DIRS = frozenset({"FEATURES_DIR", "LEDGER_DIR", "EPIC_ROOT_DIR"})
-_LAYOUT_NAMES = frozenset(
-    {"layout_at", "TodayTree", "feature_at", "fragment_after_merge", "id_of_rel"}
-)
-"""Names `fr.artifacts.layout` gives for today's paths: held the same way."""
+_LAYOUT_NAMES = frozenset({"layout_at", "TodayTree", "id_of_rel"})
+"""Names `fr.artifacts.layout` gives for today's paths: held the same way. `feature_at` and
+`fragment_after_merge` are not here: they answer from a path alone, for a validator that
+holds no layout, and they are the layout's own functions."""
 _SPELLING = re.compile(r"(?:^|(?<!devcontainers)/)(?:features|ledger)/|moved__")
 
 
@@ -1211,6 +1211,18 @@ def _asks_the_layout(tree: ast.AST) -> set[str]:
     return out & _PATH_BUILDERS
 
 
+def _is_builder_call(node: ast.Call, own: set[str]) -> bool:
+    """A call to a `_PATH_BUILDERS` name that is the resolver's: a bare name, or an attribute
+    of the `paths` module. A method of another object (`entry.below(...)` of the moved-kinds
+    table) is its own."""
+    name = _call_name(node)
+    if name not in _PATH_BUILDERS - own:
+        return False
+    if isinstance(node.func, ast.Attribute):
+        return isinstance(node.func.value, ast.Name) and node.func.value.id in ("paths", "_paths")
+    return True
+
+
 def layout_offences(rel: str, source: str, constants: set[str]) -> list[tuple[int, str]]:
     """`(line, what)` for each place module *rel* builds an artifact path or takes one
     apart, which only `fr.artifacts.layout` may do: a call that gives a feature's or a
@@ -1230,7 +1242,7 @@ def layout_offences(rel: str, source: str, constants: set[str]) -> list[tuple[in
         found.setdefault(getattr(node, "lineno", 0), what)
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and _call_name(node) in _PATH_BUILDERS - own:
+        if isinstance(node, ast.Call) and _is_builder_call(node, own):
             add(node, f"{_call_name(node)}(...)")
         elif isinstance(node, (ast.Name, ast.Attribute)) and _name_of(node) in _LAYOUT_DIRS:
             add(node, str(_name_of(node)))
@@ -1300,13 +1312,10 @@ PERMANENT_SITES: dict[tuple[str, str], str] = {
 # it; an entry with no offence left fails, so the list only shrinks.
 PENDING_LAYOUT: dict[str, str] = {
     "fr/artifacts/commit.py": "reads the owner file through TodayTree: placement internals, phase 4",  # noqa: E501
-    "fr/artifacts/config_migration.py": "moves configuration kinds across spaces with entry.below: phase 4",  # noqa: E501
     "fr/artifacts/matrix_fragments.py": "frozen reader of the retired matrix kind (below/FRAGMENTS_DIR); a migration, phase 4",  # noqa: E501
     "fr/artifacts/record_status_split.py": "migration of the record kind, reads acceptance/features by name: phase 4",  # noqa: E501
     "fr/artifacts/registry.py": "locators spell the ledger and features folders: the registry is phase 4's",  # noqa: E501
-    "fr/artifacts/structure.py": "validators ask feature_at/fragment_after_merge of a bare path: phase 4",  # noqa: E501
     "fr/artifacts/view.py": "the view owns TodayTree for refs: it is the layout's own reader, phase 4",  # noqa: E501
-    "fr/config/migrate.py": "moves configuration across spaces with entry.below: phase 4",
     "fr/epic/root.py": "builds the epic root's writer home and below(epic_root, kind): phase 4",
     "fr/ops/placement.py": "ops placement reads feature/ledger folders directly: phase 1 hand-over",
     "fr/ops/placement_writes.py": "ops placement writes feature/ledger folders directly: phase 1 hand-over",  # noqa: E501
@@ -1444,11 +1453,14 @@ def a(space, root, fid, branch):
     l = ledger_root(space, fid)
     k = records_dir("r", space)
     j = TodayTree("quiet")
-    i = feature_at(root)
-    h = fragment_after_merge(root)
-    g = id_of_rel("x")
+    i = id_of_rel("x")
     f = EPIC_ROOT_DIR
     e = LEDGER_DIR
+"""
+
+_PLANTED_METHOD = """
+def a(entry, path, product):
+    return entry.below(path, product)
 """
 
 _PLANTED_LAYOUT_FINE = '''
@@ -1466,8 +1478,11 @@ def test_the_layout_scanner_finds_every_form_and_spares_a_layout_user() -> None:
     constants = _any_kind_constants({"x": ast.parse(_PLANTED_LAYOUT)})
     assert constants == {"RUNS"}
     lines = [line for line, _ in layout_offences("fr/x.py", _PLANTED_LAYOUT, constants)]
-    assert lines == [*range(8, 30)]  # every form; the clean one below is spared
+    assert lines == [*range(8, 28)]  # every form; the clean one below is spared
     assert not layout_offences("fr/x.py", _PLANTED_LAYOUT_FINE, set())
+    # a method named like a resolver call is the table's own (`Moved.below`), not the resolver's
+    assert not layout_offences("fr/x.py", _PLANTED_METHOD, set())
+    assert layout_offences("fr/x.py", _PLANTED_METHOD.replace("entry.", "paths."), set())
     helper = (
         "from fr.record.model import records_dir\n\ndef f(r):\n    return records_dir(r, 'x')\n"
     )

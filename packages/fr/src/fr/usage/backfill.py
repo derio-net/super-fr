@@ -131,11 +131,15 @@ def _held_usage(repo_root: Path, run: _Archived, kind: str) -> bool:
     tree (written, not yet committed)."""
     if not features.outside(repo_root):
         return False
+    from fr.settings import SettingsError
+
     name = f"{run.run}.yaml"
-    return (
-        name in features.every(repo_root, kind).get(run.feature, {})
-        or layout_for(repo_root).path(kind, run.run, feature=run.feature).exists()
-    )
+    if name in features.every(repo_root, kind).get(run.feature, {}):
+        return True
+    try:  # a feature that is a link out of the features directory holds nothing
+        return layout_for(repo_root).path(kind, run.run, feature=run.feature).exists()
+    except SettingsError:
+        return False
 
 
 def _cursor_figures(raw: dict[str, Any]) -> list[SessionEntry]:

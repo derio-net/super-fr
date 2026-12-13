@@ -291,10 +291,10 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     space = layout.space
     try:
         fid = layout.feature_for_branch(branch)
+        froot = layout.emitted("", feature=fid)  # refused when it is a link out of the features
     except SettingsError as e:
         err_console.print(f"refusing to archive: {e}", soft_wrap=True, markup=False)
         raise typer.Exit(2) from e
-    froot = layout.emitted("", feature=fid)
     shown = layout.name_of(froot)
     merged_at = layout.name_of(layout.after_merge(fid, "merged"))
     if not froot.is_dir():

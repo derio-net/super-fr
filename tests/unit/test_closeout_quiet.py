@@ -1191,3 +1191,22 @@ def test_an_outcome_whose_step_names_a_row_walks_the_row(
     walks = [p for p in ledger if p.endswith(f"{_slug('a')}.yaml")]
     assert len(walks) == 1, ledger
     assert "it spun" in git(quiet.root, "show", f"origin/fr:{walks[0]}")
+
+
+def test_a_feature_directory_that_is_a_link_out_of_the_features_is_refused(
+    quiet: Product, tmp_path: Path
+) -> None:
+    """Others can push `features/<id>` as a symlink: a close-out reads and writes through
+    the directory, so one that leaves the features directory is refused, nothing written."""
+    from fr.closeout import CloseOutRefused, close_out
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (quiet.space.root / "features").mkdir(exist_ok=True)
+    link = quiet.space.root / "features" / "feat__evil"
+    link.symlink_to(outside, target_is_directory=True)
+    forge = FakeForge()
+    with pytest.raises(CloseOutRefused, match="no feature root"):
+        close_out(quiet.root, feature="feat__evil", forge=forge)
+    assert list(outside.iterdir()) == []
+    assert forge.gh.calls == []
