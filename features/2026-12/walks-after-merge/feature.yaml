@@ -1,6 +1,8 @@
 fr_schema: 1
 branch: fix/walks-after-merge
 base: 8ff879329a3d0b9267ff01c971d4d53f56c9b33a
+heads:
+- 0e1678c59826fb7e760ff27109c46a0043bdf6f3
 formerly:
   features:
   - fix__walks-after-merge
