@@ -156,7 +156,7 @@ def run_plan_dir(repo_root: Path, state: RunState, *, layout: Layout | None = No
     return held_by_run(repo_root, state.branch, rels, what, layout=layout)
 
 
-def _promote(exit_: Exit, repo_root: Path, state: RunState, layout: Layout | None) -> Exit:
+def _promote(exit_: Exit, repo_root: Path, state: RunState, layout: Layout | None = None) -> Exit:
     """R13: a devops instance beside the declared gates whenever the run's plan has any
     op: `devops@<env>` per op environment, the unscoped `devops` for an op with none
     (spec 2026-11-29-tester-gate-walker R2a)."""

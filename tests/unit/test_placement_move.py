@@ -1105,9 +1105,9 @@ def test_one_command_judges_the_moved_features_once(
     judged: list[str] = []
     real = merged._Judge.__call__
 
-    def counted(self: merged._Judge, froot: Path, branch: str | None) -> Any:
-        judged.append(froot.name)
-        return real(self, froot, branch)
+    def counted(self: merged._Judge, feature: Any, records: Path) -> Any:
+        judged.append(feature.id)
+        return real(self, feature, records)
 
     monkeypatch.setattr(merged._Judge, "__call__", counted)
     assert merged.merged_features(space, root) is first
