@@ -156,8 +156,8 @@ class MemoryLayout:
     def as_merged(self, view: Any) -> PlainAsMerged:
         return PlainAsMerged(self)  # type: ignore[arg-type]
 
-    def rows_merged(self, view: Any) -> tuple[Any, ...]:
-        return view.features
+    def rows_merged(self, view: Any) -> Any:
+        return view
 
     def known_as(self, kind: str, name: str) -> frozenset[str]:
         return frozenset({name})

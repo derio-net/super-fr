@@ -245,10 +245,11 @@ class Layout(Protocol):
         """What the features of *view* said of their specs when they merged: for judging which
         gate holds a row, which no later edit of the placement branch may change."""
 
-    def rows_merged(self, view: MergedView) -> tuple[MergedFeature, ...]:
-        """The features of *view* whose acceptance rows are merged, each with the position the
-        merge of its ROWS has, in that order. What belongs to no feature may be among them,
-        under a name that `recorded`, `files` and `frozen_commits` take."""
+    def rows_merged(self, view: MergedView) -> MergedView:
+        """*view* with the features whose acceptance ROWS are merged, each with the position the
+        merge of its rows has, in that order, and what is wrong with a place they stand at among
+        the notices. What belongs to no feature may be among them, under a name that
+        `recorded`, `files` and `frozen_commits` take."""
 
     def find(self, kind: str, name: str) -> tuple[Path, Path] | None:
         """(the directory of the feature that holds it, the path) of the artifact *name* of
@@ -850,8 +851,8 @@ class TodayLayout:
     def as_merged(self, view: MergedView) -> AsMerged:
         return PlainAsMerged(self)
 
-    def rows_merged(self, view: MergedView) -> tuple[MergedFeature, ...]:
-        return view.features
+    def rows_merged(self, view: MergedView) -> MergedView:
+        return view
 
     def find(self, kind: str, name: str) -> tuple[Path, Path] | None:
         there = Path.is_dir if kind in _PLANS else Path.is_file

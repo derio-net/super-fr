@@ -368,7 +368,7 @@ def test_the_rows_stand_at_the_merge_of_the_directory_that_held_them(repo: Path)
     layout = read(repo)
     view = merged_features(layout, repo)
     (own,) = [f for f in view.features if f.branch == "feat/x"]
-    (rows,) = [f for f in layout.rows_merged(view) if f.feature == own.feature]
+    (rows,) = [f for f in layout.rows_merged(view).features if f.feature == own.feature]
     assert int(git(repo, "show", "-s", "--format=%ct", own.sha)) == T0 + 5 * DAY
     assert rows.rows_at is not None and rows.position > own.position
     assert int(git(repo, "show", "-s", "--format=%ct", rows.rows_at)) == T0 + 9 * DAY
@@ -380,7 +380,7 @@ def test_the_legacy_rows_and_what_was_added_to_them_are_two_parts(repo: Path) ->
 
     layout = read(repo)
     view = merged_features(layout, repo)
-    (legacy,) = [f for f in layout.rows_merged(view) if f.feature == REPO_DIR]
+    (legacy,) = [f for f in layout.rows_merged(view).features if f.feature == REPO_DIR]
     sha, why = layout.frozen_commits([legacy], "acceptance-fragment")[REPO_DIR]
     assert sha is not None, why
     stood = yaml.safe_load(git(repo, "show", f"{sha}:{REPO_DIR}/legacy-acceptance.yaml"))

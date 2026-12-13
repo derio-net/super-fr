@@ -105,7 +105,8 @@ class MergedFeature:
     """Set when the feature's last record is the move's (`moved: true`) and agrees: the
     plans it carried from the archive. None for every other feature."""
     rows_at: str | None = None
-    """The merge its acceptance rows stand at, when that is not its own (`Layout.rows_merged`)."""
+    """The merge its acceptance rows stand at, when that is not its own (`Layout.rows_merged`);
+    "" when it cannot be told, and then none of them count."""
 
 
 @dataclass(frozen=True)
@@ -121,6 +122,8 @@ class MergedView:
     could not be read."""
     index: Mapping[str, int] = field(default_factory=dict, repr=False, compare=False)
     """Each commit of the default ref's first-parent history -> its place, oldest first."""
+    entered: Mapping[str, int] = field(default_factory=dict, repr=False, compare=False)
+    """Each commit the default ref holds -> the place in `index` of the first that holds it."""
 
     def get(self, feature: str) -> MergedFeature | None:
         return next((f for f in self.features if f.feature == feature), None)
@@ -580,8 +583,9 @@ def merged_features(
             merged.append(feature)
     merged.sort(key=lambda f: (f.position, f.feature))
     view = MergedView(
-        ref, tuple(merged), tuple(unmerged), tuple(judge.notices), judge.forge_state, line.index
-    )
+        ref, tuple(merged), tuple(unmerged), tuple(judge.notices), judge.forge_state, line.index,
+        graph.entered,
+    )  # fmt: skip
     if len(_VIEWS) >= _VIEWS_KEPT:
         _VIEWS.pop(next(iter(_VIEWS)))
     _VIEWS[key] = view

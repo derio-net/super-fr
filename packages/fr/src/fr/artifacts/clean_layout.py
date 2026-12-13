@@ -1084,19 +1084,23 @@ class CleanLayout:
 
         return CleanAsMerged(self, view)
 
-    def rows_merged(self, view: MergedView) -> tuple[MergedFeature, ...]:
+    def rows_merged(self, view: MergedView) -> MergedView:
         """The rows of a feature stand at its merge, or at the one `formerly` names for them
-        (§E): then also when the feature has not merged, since its spec had. The legacy rows
-        stand at the one `repo/formerly.yaml` names; with none named, or none this clone has,
-        they are there with no merge, and `frozen_commits` says why they do not count."""
+        (`fr.placement.rows_stand`): then also when the feature has not merged, since its spec
+        had. The legacy rows stand at the one `repo/formerly.yaml` names; with none named, or
+        none this clone has, they are there with no merge, and `frozen_commits` says why they do
+        not count."""
         from fr.placement.merged import MergedFeature
+        from fr.placement.rows_stand import stand
 
+        stood = stand(self, view)
         by_id = {f.feature: f for f in view.features}
-        for fid in (*self.index.entries, REPO_DIR):
-            at = self._rows_at(fid)
+        for fid, at in stood.merges.items():
+            found = by_id.get(fid)
+            if not at and found is not None:
+                by_id[fid] = replace(found, rows_at="")
             if at not in view.index:
                 continue
-            found = by_id.get(fid)
             if found is None:
                 entry = self.index.entries.get(fid)
                 branch = entry.file.branch if entry is not None and entry.file else None
@@ -1104,15 +1108,11 @@ class CleanLayout:
             by_id[fid] = replace(found, position=view.index[at], rows_at=at)
         if REPO_DIR not in by_id and (self.place(REPO_DIR) / _LEGACY_FILE).is_file():
             by_id[REPO_DIR] = MergedFeature(REPO_DIR, self.place(REPO_DIR), None, "", (), 0, False)
-        return tuple(sorted(by_id.values(), key=lambda f: (f.position, f.feature)))
-
-    def _rows_at(self, fid: str) -> str:
-        """The merge the rows of *fid* stood at when it was not the feature's own, or ""."""
-        if fid == REPO_DIR:
-            kept = self.index.repo_formerly
-            return (kept.acceptance_merged if kept is not None else None) or ""
-        formerly = self._formerly(fid)
-        return (formerly.acceptance_merged if formerly is not None else None) or ""
+        return replace(
+            view,
+            features=tuple(sorted(by_id.values(), key=lambda f: (f.position, f.feature))),
+            notices=(*view.notices, *stood.notices),
+        )
 
     # --- what the placement branch holds
 
@@ -1135,11 +1135,16 @@ class CleanLayout:
 
         rows = kind == "acceptance-fragment"
         asked = {f.feature: f for f in features}
-        at = {i: (rows and f.rows_at) or f.sha for i, f in asked.items()}
+        at = {i: f.rows_at if rows and f.rows_at is not None else f.sha for i, f in asked.items()}
         new = [replace(f, sha=at[i]) for i, f in asked.items() if (i, at[i]) not in self._frozen]
         if new:
             own = [f for f in new if f.feature != REPO_DIR]
-            found = frozen_commits(own, self.placement_name, self._product())
+            found = frozen_commits([f for f in own if f.sha], self.placement_name, self._product())
+            found |= {
+                f.feature: (None, f"{f.feature}: which merge its acceptance rows stand at cannot "
+                                  "be told; none of them count as merged")
+                for f in own if not f.sha
+            }  # fmt: skip
             found |= {f.feature: self._legacy_stood(f.sha) for f in new if f.feature == REPO_DIR}
             self._frozen |= {(i, at[i]): answer for i, answer in found.items()}
         return {i: self._frozen[i, at[i]] for i in asked}

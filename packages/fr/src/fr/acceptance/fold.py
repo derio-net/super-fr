@@ -830,8 +830,7 @@ def _merged_outside(
     from fr.artifacts.view import ViewUnreachable
     from fr.placement.merged import merged_features
 
-    whole = merged_features(layout, root)
-    view = replace(whole, features=layout.rows_merged(whole))
+    view = layout.rows_merged(merged_features(layout, root))
     notices = list(view.notices)
     frozen: dict[str, dict[str, str]] = {}
     try:

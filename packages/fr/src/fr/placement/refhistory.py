@@ -98,6 +98,39 @@ class RefHistory:
         """`git log -1 --before=<when> <tip> -- <top>/<entry>`: the commit, or None."""
         return next((c.sha for c, _ in self.shown(top, entry) if c.when <= when), None)
 
+    def written(self, top: str, entry: str, path: str) -> list[Commit]:
+        """Every commit that gives *path* (*top*/*entry*, or a file below it) a content, or takes
+        it away, as none of its parents has it. Unlike `shown`, no side of a merge is passed
+        over: what a pushed merge would hide from `git log` is here."""
+        if top not in self._changes:
+            self._changes[top] = self._diffs(top)
+        return [
+            self.commits[sha]
+            for sha, change in self._changes[top].get(entry, {}).items()
+            if len(change) >= max(1, len(self.commits[sha].parents))
+            and all(path in paths for paths in change.values())
+        ]
+
+    def earliest(self, commits: Iterable[Commit]) -> list[Commit]:
+        """Those of *commits* with none of the others among what they reach."""
+        asked = {c.sha for c in commits}
+        beyond = {sha for sha in asked if sha not in self._line}
+        if not beyond:  # one line of commits: the last of it is the first that was made
+            last = max(asked, key=self._line.__getitem__, default=None)
+            return [self.commits[last]] if last is not None else []
+        out = []
+        for sha in sorted(beyond):  # each commit of the line reaches all of them
+            seen, todo = {sha}, [sha]
+            while todo:
+                new = {p for p in self.commits[todo.pop()].parents if p not in seen}
+                if new & beyond:
+                    break
+                seen |= new
+                todo += new
+            else:
+                out.append(self.commits[sha])
+        return out
+
     def _diffs(self, top: str) -> dict[str, dict[str, Change]]:
         """Every commit's changes below *top* against each of its parents, by the entry of
         *top* they sit in: one `git diff-tree` over pairs of trees."""

@@ -310,10 +310,138 @@ def test_an_id_another_feature_claims_breaks_no_read(branch: Branch) -> None:
     assert branch.status() == "walk-owed"
 
 
+# --- the merge the rows stand at --------------------------------------------------------------
+
+
+def rows_elsewhere(branch: Branch, **formerly: Any) -> None:
+    """A merged on day 3 and its rows stand at day 8's merge, as a conversion wrote it."""
+    f = branch.facts
+    branch.write(T0, {
+        at(A, "feature.yaml"): feature(f["feat/a"], "feat/a", formerly={
+            "features": ["feat__a", "moved__s"], "acceptance_merged": f["feat/c"][2],
+            **formerly}),
+        at(A, "acceptance.yaml"): fragment(),
+    })  # fmt: skip
+
+
+def position(branch: Branch, fid: str = A) -> str:
+    layout = branch.layout()
+    view = layout.rows_merged(merged_features(layout, branch.repo))
+    found = view.get(fid)
+    assert found is not None
+    return found.sha if found.rows_at is None else found.rows_at
+
+
+def uncounted(branch: Branch) -> None:
+    """Where the rows stand cannot be told: none of them is in the matrix, and it is said."""
+    assert position(branch) == ""
+    assert ROW not in {r.id for r in branch.fold().matrix.rows}
+    assert f"{A}: which merge its acceptance rows stand at cannot be told" in branch.said()
+
+
+def test_rows_stand_at_the_merge_written_for_them(branch: Branch) -> None:
+    rows_elsewhere(branch)
+    assert position(branch) == branch.facts["feat/c"][2]
+
+
+@pytest.mark.parametrize("later", ["feat/b", None])
+def test_a_later_change_of_that_merge_is_reported_and_not_followed(
+    branch: Branch, later: str | None
+) -> None:
+    rows_elsewhere(branch)
+    f = branch.facts
+    new = {"formerly": {"acceptance_merged": f[later][2]}} if later else {}
+    branch.write(T0 + 21 * DAY, {at(A, "feature.yaml"): feature(f["feat/a"], "feat/a", **new)})
+    assert position(branch) == f["feat/c"][2]
+    assert f"{at(A, 'feature.yaml')}: `formerly.acceptance_merged`" in branch.said()
+    assert branch.status() == "walk-owed"
+
+
+def test_a_merge_added_later_to_a_file_that_had_none_moves_nothing(branch: Branch) -> None:
+    """An edited row counts as merged only when the freeze point is moved past the edit."""
+    f = branch.facts
+    branch.write(T0, {at(A, "feature.yaml"): feature(f["feat/a"], "feat/a"),
+                      at(A, "acceptance.yaml"): fragment()})  # fmt: skip
+    branch.write(T0 + 6 * DAY, {
+        at(A, "feature.yaml"): feature(f["feat/a"], "feat/a",
+                                       formerly={"acceptance_merged": f["feat/c"][2]}),
+        at(A, "acceptance.yaml"): fragment().replace("walk-owed", "manual"),
+    })  # fmt: skip
+    assert position(branch) == f["feat/a"][2]
+    assert branch.status() == "walk-owed"
+    assert "acceptance_merged" in branch.said()
+
+
+def test_a_file_deleted_and_written_again_keeps_its_first_merge(branch: Branch) -> None:
+    rows_elsewhere(branch)
+    f = branch.facts
+    branch.write(T0 + 21 * DAY, {at(A, "feature.yaml"): None})
+    branch.write(T0 + 22 * DAY, {
+        at(A, "feature.yaml"): feature(f["feat/a"], "feat/a",
+                                       formerly={"acceptance_merged": f["feat/b"][2]})
+    })  # fmt: skip
+    assert position(branch) == f["feat/c"][2]
+
+
+def test_a_side_history_never_stands_in_for_the_first_version(branch: Branch) -> None:
+    """`git log` follows the one parent of a merge that has the same file: a pushed merge could
+    show another beginning. Two beginnings that differ are no answer, and the rows do not
+    count."""
+    rows_elsewhere(branch)
+    f, repo, ref = branch.facts, branch.repo, "refs/remotes/origin/fr"
+    tip = git(repo, "rev-parse", ref)
+    other = {at(A, "feature.yaml"): feature(f["feat/a"], "feat/a",
+                                            formerly={"acceptance_merged": f["feat/b"][2]}),
+             at(A, "acceptance.yaml"): fragment()}  # fmt: skip
+    side = old.commits(repo, "refs/heads/side", [(T0 - 30 * DAY, other)])
+    git(repo, "-c", "user.name=x", "-c", "user.email=x@example.com", "update-ref", ref, git(
+        repo, "-c", "user.name=x", "-c", "user.email=x@example.com", "commit-tree", "-p", tip,
+        "-p", side, "-m", "merge", f"{side}^{{tree}}"))  # fmt: skip
+    unconverted.clear()
+    uncounted(branch)
+    assert "two first versions" in branch.said()
+
+
+def test_a_merge_its_own_record_contradicts_is_not_followed(branch: Branch) -> None:
+    """The directory the rows came from recorded its head: no merge before it holds it."""
+    f = branch.facts
+    rows_elsewhere(branch, acceptance_merged=f["feat/b"][2],
+                   merge_records=[{"base": f["feat/c"][0], "heads": [f["feat/c"][1]]}])  # fmt: skip
+    uncounted(branch)
+    assert "merge_records" in branch.said()
+
+
+def test_a_merge_its_own_record_holds_is_followed(branch: Branch) -> None:
+    f = branch.facts
+    rows_elsewhere(branch, merge_records=[{"base": f["feat/c"][0], "heads": [f["feat/c"][1]]}])
+    assert position(branch) == f["feat/c"][2]
+
+
+def test_the_legacy_rows_stand_where_they_first_stood(branch: Branch) -> None:
+    from fr.artifacts.clean_index import REPO_DIR
+
+    f = branch.facts
+    legacy = fragment().replace(f"feature: {OLD_SPEC}", "feature: legacy")
+    branch.write(T0, {at(C, "feature.yaml"): feature(f["feat/c"], "feat/c"),
+                      "repo/legacy-acceptance.yaml": legacy,
+                      "repo/formerly.yaml": f"acceptance_merged: {f['feat/a'][2]}\n"})  # fmt: skip
+    assert position(branch, REPO_DIR) == f["feat/a"][2]
+    branch.write(
+        T0 + 6 * DAY,
+        {
+            "repo/legacy-acceptance.yaml": legacy.replace("walk-owed", "ci"),
+            "repo/formerly.yaml": f"acceptance_merged: {f['feat/c'][2]}\n",
+        },
+    )
+    assert position(branch, REPO_DIR) == f["feat/a"][2]
+    assert branch.status() == "walk-owed"
+    assert "repo/formerly.yaml: `acceptance_merged`" in branch.said()
+
+
 def test_names_that_cannot_be_read_are_unknown_never_none(branch: Branch) -> None:
     gated_apart(branch)
     layout = branch.layout()
-    facts = layout.as_merged(merged_features(layout, branch.repo))
+    facts = layout.as_merged(layout.rows_merged(merged_features(layout, branch.repo)))
     assert facts.names(A, A) == {A, OLD_SPEC}
     with pytest.raises(RowUnknownError):
         facts.names("2026-12-ghost", "2026-12-ghost")
