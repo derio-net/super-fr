@@ -338,3 +338,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-12-fr-branch-layout-p6 created=2026-12-13T07:49:10+00:00 -->
 ### tier-2026-12-12-fr-branch-layout-p6 · decision · the safety check of a one-time conversion of shared, pushed state, and folding in concurrent work
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-12-fr-branch-layout-p7 created=2026-12-13T07:49:25+00:00 -->
+### phase-split-2026-12-12-fr-branch-layout-p7 · decision · ask: the move writes the clean layout and can be resumed
