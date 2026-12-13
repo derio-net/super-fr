@@ -15,3 +15,8 @@ slow-frozen-lookup proposed one git log --name-only pass. That lists no file for
 ### rehearsal-compares-text · discovery · The op rehearse-conversion diffs text output of 9.2.5 and the new fr (phase 6)
 
 Any wording change would fail it. Phase 6 makes the op and the real-copy scenario compare row ids with their statuses, debt keys and gates instead of printed text, and runs the op's commands once against a throwaway mirror. Also check that the real-copy scenario can run in CI: it needs the network and the newest unconverted commit.
+
+<!-- fr:journal kind=discovery scope=plan id=epic-key-dangles created=2026-12-13T11:27:21+00:00 phase=8 -->
+### epic-key-dangles · discovery · The spec's epic key dangles until the op epic-s6 adds S6 (phase 8)
+
+epic/check.py reports spec-link-dangling for a spec key whose sub-project the epic lacks, so from the commit that adds 'epic: metadata-off-product-branch#S6' any fr epic save that leaves S6 out is refused. The key has to be in before the merge, because the spec freezes then. Add it in the last commit of phase 8, and say so in the PR body, so the window is short.
