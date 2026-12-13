@@ -7,21 +7,21 @@ same for the old layout. Git is asked for many features at once, never once for 
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
 import yaml
 
-from fr.artifacts.clean_index import REPO_DIR
+from fr.artifacts.clean_index import LEGACY_FILE, REPO_DIR
 from fr.artifacts.layout import Recorded, Version, is_one_file
 
 if TYPE_CHECKING:
     from fr.artifacts.clean_layout import CleanLayout
     from fr.artifacts.view import FileProblem
     from fr.placement.merged import MergedFeature
-    from fr.placement.refhistory import Commit
+    from fr.placement.refhistory import Commit, RefHistory
 
 
 @dataclass(frozen=True)
@@ -47,8 +47,9 @@ def recorded(
     kind: str,
 ) -> dict[str, Recorded]:
     """Feature id -> what was recorded for it after its merge, of *kind*, at the commit *tip*,
-    for each of *features* that has any. The legacy rows (`REPO_DIR`) go on in their own file:
-    what was recorded for them is what it gained since they stood (`added`)."""
+    for each of *features* that has any, or had: a file that is gone is in the versions alone.
+    The legacy rows (`REPO_DIR`) go on in their own file: what was recorded for them is what it
+    gained since they stood (`added`)."""
     from fr.artifacts.view import ViewUnreachable, _cat_each, _ls_each
     from fr.placement.refhistory import history
 
@@ -62,7 +63,7 @@ def recorded(
         if isinstance(names, ViewUnreachable):
             raise ViewUnreachable(f"what was recorded for {fid} cannot be read: {names}")
         top, _, entry = rel.rpartition("/")
-        for name in names:
+        for name in dict.fromkeys((*names, *sorted(_named(past, fid, rel)))):
             below = name.removeprefix(prefix)
             home = layout.home_of(below)
             if home is None or (layout.id_of(below) or ("",))[0] != kind:
@@ -76,7 +77,8 @@ def recorded(
             held.setdefault(fid, []).append((name, [c for c, _ in changed][::-1]))
     stood = _stood(layout, [f for f in features if f.feature == REPO_DIR and REPO_DIR in held])
     wants = [(c.sha, n) for files in held.values() for n, commits in files for c in commits]
-    wants += [(tip, n) for files in held.values() for n, _ in files]
+    there = {n for names in listed.values() if not isinstance(names, Exception) for n in names}
+    wants += [(tip, n) for files in held.values() for n, _ in files if n in there]
     wants += [(commit, n) for commit in stood for n, _ in held[REPO_DIR]]
     texts = _cat_each(repo, wants)
     out: dict[str, Recorded] = {}
@@ -90,12 +92,12 @@ def recorded(
 
                 key = f"{REPO_DIR}/{LEGACY_SINCE}"
                 legacy = next((texts.get((c, name), "") for c in stood), "")
-            if (tip, name) not in texts:
-                raise ViewUnreachable(f"{name} at {tip[:12]} cannot be read in {repo}")
-            now = added(texts[tip, name], legacy) if fid == REPO_DIR else texts[tip, name]
-            if now is None:
-                continue
-            at_tip[key] = now
+            if name in there:
+                if (tip, name) not in texts:
+                    raise ViewUnreachable(f"{name} at {tip[:12]} cannot be read in {repo}")
+                now = added(texts[tip, name], legacy) if fid == REPO_DIR else texts[tip, name]
+                if now is not None:
+                    at_tip[key] = now
             for c in commits:
                 if (c.sha, name) not in texts:
                     continue
@@ -103,9 +105,54 @@ def recorded(
                 gained = added(then, legacy) if fid == REPO_DIR else then
                 if gained is not None:
                     versions.setdefault(c.sha, (c.when, {}))[1][key] = gained
-        if at_tip:
+        if at_tip or versions:
             each = (Version(when, its) for when, its in versions.values())
             out[fid] = Recorded(at_tip, tuple(sorted(each, key=lambda v: v.when)), ())
+    return out
+
+
+def _named(past: RefHistory, fid: str, rel: str) -> set[str]:
+    """Every file that the directory *rel* of *fid* holds or ever held."""
+    top, _, entry = rel.rpartition("/")
+    if fid != REPO_DIR:
+        return past.named(top, entry)
+    return past.named(rel, LEGACY_FILE)
+
+
+def versions(
+    layout: CleanLayout,
+    repo: Path,
+    tip: str,
+    base: str,
+    fids: Sequence[str],
+    is_kind: Callable[[str, str], bool],
+) -> dict[str, dict[str, list[str]]]:
+    """`Layout.versions`: what the files of *fids* that *is_kind* takes (feature id, name below
+    its directory) ever held up to the commit *tip*."""
+    from fr.artifacts.view import ViewUnreachable, _cat_each
+    from fr.placement.refhistory import history
+
+    past = history(repo, tip)
+    newest = {sha: n for n, sha in enumerate(past.commits)}
+    prefix = f"{base}/" if base else ""
+    asked: dict[str, dict[str, list[tuple[str, str]]]] = {}
+    for fid in fids:
+        rel = prefix + layout.name_of(layout.place(fid))
+        top, _, entry = rel.rpartition("/")
+        for name in sorted(_named(past, fid, rel)):
+            if is_kind(fid, name.removeprefix(f"{rel}/")):
+                at = (rel, LEGACY_FILE) if fid == REPO_DIR else (top, entry)
+                commits = sorted(past.written(*at, name), key=lambda c: newest[c.sha])
+                asked.setdefault(fid, {})[name] = [(c.sha, name) for c in commits]
+    every_one = [w for files in asked.values() for wants in files.values() for w in wants]
+    texts = _cat_each(repo, every_one)
+    out: dict[str, dict[str, list[str]]] = {}
+    for fid, files in asked.items():
+        for name, wants in files.items():
+            found = [texts[w] for w in wants if w in texts]  # a commit that deleted it has none
+            if not found:
+                raise ViewUnreachable(f"no version of {name} can be read in {repo}")
+            out.setdefault(fid, {})[name.removeprefix(prefix)] = found
     return out
 
 
@@ -190,4 +237,4 @@ def every(
     return {fid: dict(sorted(files.items())) for fid, files in sorted(out.items())}
 
 
-__all__ = ["At", "added", "every", "recorded"]
+__all__ = ["At", "added", "every", "recorded", "versions"]

@@ -102,6 +102,8 @@ class MergeRecordPart(_Closed):
     base: Sha | None = None
     heads: list[Sha] = []
     branch: Branch | None = None
+    merged: Sha | None = None
+    """The merge its own record named. Without one, where its part stood is not known."""
 
 
 class Formerly(_Closed):

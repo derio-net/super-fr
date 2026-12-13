@@ -272,9 +272,10 @@ def test_the_fold_reads_the_checkouts_own_fragments_under_the_layouts_names(worl
 
 
 def test_the_ledger_reader_names_fragments_as_the_layout_does(world: World) -> None:
-    fragments, intro, notices = read_ledgers(world.root, world.layout, world.view())
+    fragments, intro, notices, lost = read_ledgers(world.root, world.layout, world.view())
     name = f"shelf/{FID}/later/drawer-acceptance-fragment/{SLUG}"
-    assert list(fragments) == [name] and list(intro) == [(name, 0)] and not notices
+    assert list(fragments) == [name] and list(intro) == [(name, 0)]
+    assert not notices and not lost
     assert fragments[name].amendments[0].row == ROW
 
 

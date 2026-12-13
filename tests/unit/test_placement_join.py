@@ -195,8 +195,8 @@ def test_a_run_its_plan_its_spec_and_what_names_them_make_one_feature() -> None:
     assert kept.features == ["feat__quiet-cutover", f"moved__{slug}"]
     assert (kept.spec, kept.plans) == (slug, {"cutover": "2026-12-07-cutover"})
     assert kept.runs == {"quiet-cutover": run}
-    assert [(p.base, p.heads, p.branch) for p in kept.merge_records] == [
-        (SHA["e"], [SHA["f"]], f"moved/{slug}")
+    assert [(p.base, p.heads, p.branch, p.merged) for p in kept.merge_records] == [
+        (SHA["e"], [SHA["f"]], f"moved/{slug}", SHA["d"])
     ]
     # its rows merged elsewhere than the run, and their file has its own date (§E)
     assert kept.acceptance_merged == SHA["d"]

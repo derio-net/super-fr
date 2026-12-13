@@ -973,7 +973,8 @@ def _lay(joined: _Join, feature: _Feature, runs: dict[str, str]) -> _Laid:
     for part in (joined.dirs[p] for p in parts[1:]):
         if part.base or part.heads or part.branch:
             kept.append(MergeRecordPart(base=_sha(part.base), heads=_shas(part.heads),
-                                        branch=_recorded(part.branch)))  # fmt: skip
+                                        branch=_recorded(part.branch),
+                                        merged=_sha(part.merged or part.absent)))  # fmt: skip
     formerly = Formerly(
         features=parts,
         spec=slugs[0] if slugs else None,

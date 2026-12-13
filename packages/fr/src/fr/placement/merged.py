@@ -43,7 +43,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -56,8 +56,6 @@ from fr.artifacts.bookkeeping import append, bookkeeping_in, is_full_sha, shown_
 from fr.artifacts.layout import layout_over
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from fr.artifacts.layout import Feature, Layout
     from fr.artifacts.view import ViewUnreachable
     from fr.ghclient import GhClient
@@ -111,6 +109,9 @@ class MergedFeature:
     earliest merge known for them, "" for none, and every one of them is owed."""
 
 
+Landed = Callable[[str | None, Sequence[str], Sequence["CacheRecord"]], int | None]
+
+
 @dataclass(frozen=True)
 class MergedView:
     """Every feature root of a space, split into merged (in merge order) and not."""
@@ -126,6 +127,8 @@ class MergedView:
     """Each commit of the default ref's first-parent history -> its place, oldest first."""
     entered: Mapping[str, int] = field(default_factory=dict, repr=False, compare=False)
     """Each commit the default ref holds -> the place in `index` of the first that holds it."""
+    landed: Landed = field(default=lambda _base, _heads, _records: None, repr=False, compare=False)
+    """Where what some version of a feature's bookkeeping says puts its merge (`_Line.landed`)."""
 
     def get(self, feature: str) -> MergedFeature | None:
         return next((f for f in self.features if f.feature == feature), None)
@@ -401,6 +404,20 @@ class _Line:
         """*sha* is on the default ref and holds a commit *base* does not."""
         return sha in self.graph.entered and not self.holds(sha, base)
 
+    def landed(
+        self, base: str | None, heads: Sequence[str], records: Sequence[CacheRecord]
+    ) -> int | None:
+        """Where on the line a feature merged by *base*, *heads* and its merge *records* alone,
+        judged as `_Judge` does: the first of its heads, else the last record they bear out."""
+        if base is None or self.commit(base) is None:
+            return None
+        found = [self.graph.entered[h] for h in heads if self.own(h, base)]
+        if found:
+            return min(found)
+        owned = list(heads)
+        said = next((r for r in reversed(records) if _corroborated(self, r, base, owned)), None)
+        return self.index[said.merged] if said is not None else None
+
     def commit(self, rev: str) -> str | None:
         """`_Git.commit`, answered from what was read when it was."""
         if rev in self.graph.entered:
@@ -586,7 +603,7 @@ def merged_features(
     merged.sort(key=lambda f: (f.position, f.feature))
     view = MergedView(
         ref, tuple(merged), tuple(unmerged), tuple(judge.notices), judge.forge_state, line.index,
-        graph.entered,
+        graph.entered, line.landed,
     )  # fmt: skip
     if len(_VIEWS) >= _VIEWS_KEPT:
         _VIEWS.pop(next(iter(_VIEWS)))

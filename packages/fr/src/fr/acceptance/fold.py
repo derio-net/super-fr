@@ -63,7 +63,7 @@ from fr.artifacts.paths import REPO, STEALTH, outside_repo
 if TYPE_CHECKING:
     from fr.acceptance.ledger_fold import Admission, Position
     from fr.artifacts.paths import ArtifactSpace
-    from fr.placement.merged import MergedView
+    from fr.placement.merged import MergedFeature, MergedView
 
 GitRunner = Callable[[Sequence[str], bytes | None], "subprocess.CompletedProcess[bytes]"]
 """`(git args, stdin) -> completed process`, run in the repo being folded."""
@@ -743,22 +743,27 @@ def _outside_fold(
     merged: dict[str, Fragment] = {}
     intro: dict[tuple[str, int], Position] = {}
     slugs: dict[str, frozenset[str]] = {}
+    of: dict[str, MergedFeature] = {}
     for feature in view.features:
         for key, text in frozen.get(feature.feature, {}).items():
-            frag = parse_fragment(text, source=key)
-            merged[key] = frag
-            slugs[feature.feature] = slugs.get(feature.feature, frozenset()) | {frag.feature}
-            for k in range(len(frag.amendments)):
-                intro[(key, k)] = (feature.position, 0, 0, 0)
-    owed, said = _owed_untold(merged, read, found.untold)
+            if feature.rows_untold and _readable(text, key) is None:
+                continue  # another version of it answers
+            merged[key], of[key] = parse_fragment(text, source=key), feature
+    owed, said = _owed_untold(merged, of, read, found.versions)
     notices = (*notices, *said)
+    for key, frag in merged.items():
+        fid = of[key].feature
+        slugs[fid] = slugs.get(fid, frozenset()) | {frag.feature}
+        for k in range(len(frag.amendments)):
+            intro[(key, k)] = (of[key].position, 0, 0, 0)
     frozen_repos = {frag.repo for frag in merged.values()}
     admit = Admission(root, view, layout, UNSET if forge is None else forge)  # type: ignore[arg-type]
-    ledgers, ledger_intro, ledger_notices = read_ledgers(
+    ledgers, ledger_intro, ledger_notices, lost = read_ledgers(
         root, layout, read, repo=next(iter(frozen_repos)) if len(frozen_repos) == 1 else None,
         slugs=slugs, holds_spec=admit.holds_spec, ahead=admit.read_ahead,
     )  # fmt: skip
     notices = (*notices, *ledger_notices)
+    owed |= lost
     for key in list(ledgers) if ledger else ():  # a writer's own, replacing what was read
         home = layout.home_of(key)
         if home is not None and home.feature in (ledger or {}):
@@ -795,37 +800,54 @@ def _outside_fold(
 
 def _owed_untold(
     merged: dict[str, Fragment],
+    of: dict[str, MergedFeature],
     view: MergedView,
-    tips: Mapping[str, Mapping[str, str]],
+    versions: Mapping[str, Mapping[str, Sequence[str]]],
 ) -> tuple[set[str], list[str]]:
     """(the rows that are owed because nobody can tell the merge their feature's rows stand at,
-    a notice per feature). Each is in *merged* as it stood at the earliest merge known, and
-    here a row the feature has only now (*tips*) joins it, so that none is lost; what it amends
-    of other features may or may not have merged, so those rows are owed too. A row that
-    another fragment defines as well is the other's: one such feature breaks no read."""
-    untold = [f for f in view.features if f.rows_untold]
-    mine = {key for texts in tips.values() for key in texts}
-    defined = {r.id for key, frag in merged.items() if key not in mine for r in frag.rows}
+    a notice per feature that has or had a fragment). *merged* (key -> fragment, *of*: whose)
+    holds each as it stood at the earliest merge known; here every other row that a version of
+    it ever had joins it, whatever the tip still holds, so that none is lost. Where no merge is
+    known, the fragment is its last version. What any version amends of other features may or
+    may not have merged, so those rows are owed too. A row that another fragment defines as
+    well is the other's: one such feature breaks no read."""
+    defined = {r.id for key, frag in merged.items() if not of[key].rows_untold for r in frag.rows}
     owed: set[str] = set()
     said: list[str] = []
-    for feature in untold:
+    for feature in (f for f in view.features if f.rows_untold):
+        held = versions.get(feature.feature, {})
+        keys = {*held, *(k for k, f in of.items() if f is feature)}
         here: set[str] = set()
-        for key, text in tips.get(feature.feature, {}).items():
-            now = parse_fragment(text, source=key)
-            then = merged.get(key, now.model_copy(update={"amendments": ()}))
-            rows = {r.id: r for r in (*now.rows, *then.rows)}
-            here |= {*rows, *(a.row for f in (now, then) for a in f.amendments)}
-            merged[key] = then.model_copy(
-                update={"rows": tuple(r for rid, r in rows.items() if rid not in defined)}
-            )
+        for key in sorted(keys):
+            every = [f for text in held.get(key, ()) if (f := _readable(text, key)) is not None]
+            then = merged.get(key)
+            if then is None and every:
+                kept = {} if not feature.rows_at else {"amendments": ()}
+                then = every[0].model_copy(update=kept)
+            if then is None:
+                continue  # no version of it was ever a fragment
+            rows: dict[str, Row] = {}
+            for frag in (then, *every):
+                for row in frag.rows:
+                    rows.setdefault(row.id, row)
+                here |= {*rows, *(a.row for a in frag.amendments)}
+            mine = tuple(r for rid, r in rows.items() if rid not in defined)
+            merged[key], of[key] = then.model_copy(update={"rows": mine}), feature
             defined |= rows.keys()
-        if here:
+        if keys:
             said.append(
                 f"{feature.feature}: {feature.rows_untold}; each of these counts as contested, so "
-                f"as debt, whatever its status says: {', '.join(sorted(here))}"
+                f"as debt, whatever its status says: {', '.join(sorted(here)) or 'none'}"
             )
         owed |= here
     return owed, said
+
+
+def _readable(text: str, key: str) -> Fragment | None:
+    try:
+        return parse_fragment(text, source=key)
+    except AcceptanceError:
+        return None
 
 
 def _awaiting(admit: Admission, refold: Callable[[], Effective]) -> dict[str, tuple[Awaiting, ...]]:
@@ -870,8 +892,9 @@ class _Merged:
     (`Layout.rows_merged`), and those of which that cannot be told (`rows_untold`)."""
     frozen: dict[str, dict[str, str]]
     """Feature id -> its frozen fragments' texts by name."""
-    untold: dict[str, dict[str, str]]
-    """The same, as the branch holds them now, for each feature of `rows_untold`."""
+    versions: dict[str, dict[str, list[str]]]
+    """For each feature of `rows_untold`, every text each of its fragments ever had, the newest
+    first (`Layout.versions`)."""
     notices: tuple[str, ...]
 
 
@@ -884,7 +907,6 @@ def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = No
     from fr.placement.refhistory import ShallowHistory, whole
 
     frozen: dict[str, dict[str, str]] = {}
-    untold: dict[str, dict[str, str]] = {}
     try:
         judged = merged_features(layout, root)
         if judged.ref is not None and not judged.index and judged.unmerged:
@@ -895,30 +917,32 @@ def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = No
         view = layout.rows_merged(judged)
         notices = list(view.notices)
         found = layout.frozen_commits(view.features, KIND)
-        late = [replace(f, rows_at="") for f in view.features if f.rows_untold]
-        tips = layout.frozen_commits(late, KIND) if late else {}
+        read = (view if only is None else _narrowed(view, only)).features
+        late = [f.feature for f in read if f.rows_untold]
+        versions = layout.versions(late, KIND) if late else {}
     except ShallowHistory as e:
         raise FoldHistoryError(str(e)) from e
     except ViewUnreachable as e:
         raise FoldError(f"the commits the merged features are frozen at cannot be read: {e}") from e
-    read = (view if only is None else _narrowed(view, only)).features
-    at = {f.feature: (f.feature, c, KIND) for f in read if (c := found[f.feature][0])}
-    now = {i: (i, c, KIND) for f in read if (c := tips.get(i := f.feature, (None,))[0])}
-    got = layout.files({*at.values(), *now.values()})
+    at = {  # with no merge known, its versions alone say what it held
+        f.feature: (f.feature, commit, KIND)
+        for f in read
+        if (commit := found[f.feature][0]) and not (f.rows_untold and not f.rows_at)
+    }
+    got = layout.files(at.values())
     for feature in read:
         why = found[feature.feature][1]
         if why:
             notices.append(why)
         frozen[feature.feature] = {}
-        for held, wants in ((frozen, at), (untold, now)):
-            if feature.feature not in wants:
-                continue
-            texts = got[wants[feature.feature]]
-            if isinstance(texts, ViewUnreachable):
-                msg = f"{feature.feature}'s merged fragments cannot be read: {texts}"
-                raise FoldError(msg) from texts
-            held[feature.feature] = dict(texts)
-    return _Merged(view, frozen, untold, tuple(notices))
+        if feature.feature not in at:
+            continue
+        texts = got[at[feature.feature]]
+        if isinstance(texts, ViewUnreachable):
+            msg = f"{feature.feature}'s merged fragments cannot be read: {texts}"
+            raise FoldError(msg) from texts
+        frozen[feature.feature] = dict(texts)
+    return _Merged(view, frozen, versions, tuple(notices))
 
 
 def merged_row_ids(

@@ -38,6 +38,7 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.bookkeeping import Bookkeeping, Item, is_full_sha
 from fr.artifacts.clean_index import (
     AFTER,
+    LEGACY_FILE,
     MERGED_FILE,
     REPO_DIR,
     Entry,
@@ -127,8 +128,7 @@ _REPO: Final = {
 }
 _LEGACY: Final = "legacy"
 """The name of the acceptance rows that belong to no feature (`repo/legacy-acceptance.yaml`)."""
-_LEGACY_FILE: Final = "legacy-acceptance.yaml"
-LEGACY_SINCE: Final = f"{_LEGACY_FILE} (amended since)"
+LEGACY_SINCE: Final = f"{LEGACY_FILE} (amended since)"
 """How a reader names what was added to the legacy rows after they stood: they and it are one
 file, for nothing in `repo/` freezes (R8), and no file has this name."""
 _FORMERLY_FILE: Final = "formerly.yaml"
@@ -758,7 +758,7 @@ class CleanLayout:
         if kind == "formerly":
             return self._u(self.top / REPO_DIR / _FORMERLY_FILE)
         if kind == "acceptance-fragment" and name == _LEGACY:
-            return self._u(self.top / REPO_DIR / _LEGACY_FILE)
+            return self._u(self.top / REPO_DIR / LEGACY_FILE)
         if kind not in FEATURE_KINDS:
             _refuse(
                 f"the clean layout keeps no {kind!r}"
@@ -890,7 +890,7 @@ class CleanLayout:
 
     @staticmethod
     def _repo_id(rest: list[str]) -> tuple[str, str] | None:
-        if rest in ([_LEGACY_FILE], [LEGACY_SINCE]):
+        if rest in ([LEGACY_FILE], [LEGACY_SINCE]):
             return "acceptance-fragment", _LEGACY
         if rest == [_FORMERLY_FILE]:
             return "formerly", ""
@@ -899,7 +899,7 @@ class CleanLayout:
 
     def home_of(self, path: Path | str) -> Home | None:
         top, fid, _, rest = self._placed(path)
-        if top == REPO_DIR and rest in ([_LEGACY_FILE], [LEGACY_SINCE]):
+        if top == REPO_DIR and rest in ([LEGACY_FILE], [LEGACY_SINCE]):
             return Home(REPO_DIR, rest == [LEGACY_SINCE])
         return Home(fid, rest[0] == AFTER) if top == FEATURES and fid and rest else None
 
@@ -1096,8 +1096,8 @@ class CleanLayout:
         by_id = {f.feature: f for f in view.features}
         places = {fid: (at, "") for fid, at in stood.merges.items()} | stood.untold
         for fid, (at, why) in places.items():
-            if fid == REPO_DIR and not (self.place(REPO_DIR) / _LEGACY_FILE).is_file():
-                continue  # the repo has no legacy row
+            if fid == REPO_DIR and not self._had_legacy():
+                continue  # the repo never had a legacy row
             found = by_id.get(fid)
             if found is None:
                 entry = self.index.entries.get(fid)
@@ -1109,6 +1109,17 @@ class CleanLayout:
             features=tuple(sorted(by_id.values(), key=lambda f: (f.position, f.feature))),
             notices=(*view.notices, *stood.notices),
         )
+
+    def _had_legacy(self) -> bool:
+        """Whether the pushed branch holds, or ever held, rows that belong to no feature: a
+        file that is gone took no merged row with it."""
+        from fr.placement import refhistory
+
+        if (self.place(REPO_DIR) / LEGACY_FILE).is_file():
+            return True
+        repo, tip, base = self._commit()
+        top = f"{base}/{REPO_DIR}".strip("/")
+        return bool(refhistory.history(repo, tip).named(top, LEGACY_FILE))
 
     # --- what the placement branch holds
 
@@ -1158,11 +1169,9 @@ class CleanLayout:
         when = refhistory.commit_times(self._product(), [merge]).get(merge)
         top = f"{base}/{REPO_DIR}".strip("/")
         sha = (
-            refhistory.history(repo, tip).last(top, _LEGACY_FILE, when)
-            if when is not None
-            else None
+            refhistory.history(repo, tip).last(top, LEGACY_FILE, when) if when is not None else None
         )
-        why = f"no pushed fr commit of {top}/{_LEGACY_FILE} at or before its merge at {merge[:12]}"
+        why = f"no pushed fr commit of {top}/{LEGACY_FILE} at or before its merge at {merge[:12]}"
         return sha, None if sha else f"{why}; none of the legacy rows count as merged"
 
     def frozen_commit(self, feature: MergedFeature, kind: str) -> tuple[str | None, str | None]:
@@ -1228,6 +1237,14 @@ class CleanLayout:
             return found[0] if found is not None else None
         role = role_of(fid, fid[:MONTH_DIGITS], parts) if parts[0] != AFTER else None
         return role[0] if role is not None else None
+
+    def versions(self, features: Iterable[str], kind: str) -> dict[str, dict[str, list[str]]]:
+        from fr.placement.clean_read import versions
+
+        def is_kind(fid: str, name: str) -> bool:
+            return self._role(fid, name) == kind
+
+        return versions(self, *self._commit(), [self._fid(f) for f in features], is_kind)
 
     def recorded(self, features: Iterable[MergedFeature], kind: str) -> dict[str, Recorded]:
         from fr.placement.clean_read import recorded

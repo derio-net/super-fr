@@ -275,9 +275,14 @@ class Layout(Protocol):
         every file that belongs to an artifact of that kind there, or why they cannot be
         read."""
 
+    def versions(self, features: Iterable[str], kind: str) -> dict[str, dict[str, list[str]]]:
+        """Feature id -> its files of *kind* (`files`' names), each with every text it ever had
+        on the pushed branch, the newest first, one that is gone since included. Asked only for
+        the features of `rows_merged` whose rows nobody can place."""
+
     def recorded(self, features: Iterable[MergedFeature], kind: str) -> dict[str, Recorded]:
-        """Feature id -> what was recorded for it after its merge, as pushed; a feature with
-        nothing is left out. `ViewUnreachable` when one cannot be read."""
+        """Feature id -> what was recorded for it after its merge, as pushed; a feature that
+        never had any is left out. `ViewUnreachable` when one cannot be read."""
 
     def holders(self, kind: str) -> list[tuple[str, str]]:
         """(artifact name, feature) for every artifact of *kind*, live or archived, at the
@@ -853,6 +858,9 @@ class TodayLayout:
 
     def rows_merged(self, view: MergedView) -> MergedView:
         return view
+
+    def versions(self, features: Iterable[str], kind: str) -> dict[str, dict[str, list[str]]]:
+        return {}  # `rows_merged` places every row
 
     def find(self, kind: str, name: str) -> tuple[Path, Path] | None:
         there = Path.is_dir if kind in _PLANS else Path.is_file

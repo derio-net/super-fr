@@ -45,6 +45,7 @@ MERGED_FILE: Final = "merged.yaml"
 REPO_DIR: Final = "repo"
 """What belongs to no feature (R8)."""
 FORMERLY_FILE: Final = "formerly.yaml"
+LEGACY_FILE: Final = "legacy-acceptance.yaml"
 GROUPS: Final = ("features", "spec", "plans", "runs", "debug")
 LINK_REFUSED: Final = "is a link, and no file is read through a link"
 

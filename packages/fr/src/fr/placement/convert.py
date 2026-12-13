@@ -57,7 +57,7 @@ from fr.placement.join import (
 )
 from fr.settings import SettingsError
 
-ENGINE: Final = 2
+ENGINE: Final = 3
 """Moves whenever the same tip would give other commits: a cached answer names it."""
 IDENTITY: Final = "fr <fr@fr.invalid>"
 """The author and committer of every commit: no person's, and no address there could be."""

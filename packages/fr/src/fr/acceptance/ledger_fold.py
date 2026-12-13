@@ -38,6 +38,7 @@ Pure of the CLI. A git failure reading a ledger is a `FoldError`, never an empty
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -57,6 +58,7 @@ from fr.artifacts.layout import (
     AsMerged,
     Layout,
     RowUnknownError,
+    Version,
     Want,
     emitted_by,
     layout_of,
@@ -116,10 +118,10 @@ def read_ledgers(
     slugs: Mapping[str, frozenset[str]] | None = None,
     holds_spec: Callable[[str, str], bool] = lambda _feature, _slug: False,
     ahead: Callable[[set[str]], None] = lambda _features: None,
-) -> tuple[dict[str, Fragment], dict[tuple[str, int], Position], list[str]]:
-    """(key -> ledger fragment, (key, index) -> position, notices) for every merged feature
-    of *view*. A key is the fragment's name in the layout *where* (or the layout of that
-    space).
+) -> tuple[dict[str, Fragment], dict[tuple[str, int], Position], list[str], set[str]]:
+    """(key -> ledger fragment, (key, index) -> position, notices, the rows that an amendment
+    taken out again was about) for every merged feature of *view*. A key is the fragment's name
+    in the layout *where* (or the layout of that space).
 
     The `fr` branch is unreviewed, so one bad ledger file never breaks the fold: a
     fragment that does not parse, defines rows, names another `repo:` than *repo* (the
@@ -128,13 +130,18 @@ def read_ledgers(
     is not judged; *holds_spec*: whether that root holds the spec of a slug, whose rows may
     sit in another fragment such as `legacy.yaml`; *ahead*: told, before the first such
     question, the features with a ledger) is dropped whole with a notice, and so is
-    any other file below the fragment directory (nested, or not `.yaml`)."""
+    any other file below the fragment directory (nested, or not `.yaml`).
+
+    A ledger only grows, and what was recorded may have put a row back in debt: so an
+    amendment that a pushed version held and the fragment read does not is a notice, and its
+    row is returned for the fold to count as owed. One whose `base` alone changed is there."""
     from fr.artifacts.view import ViewUnreachable
 
     layout = layout_of(where, root) if isinstance(where, ArtifactSpace) else where
     fragments: dict[str, Fragment] = {}
     intro: dict[tuple[str, int], Position] = {}
     notices: list[str] = []
+    lost: set[str] = set()
 
     def drop(key: str, why: str) -> None:
         notices.append(f"{key}: {why}")
@@ -153,13 +160,13 @@ def read_ledgers(
                 other,
                 f"not read: a ledger root's fragments are {layout.rel(KIND)}/*.yaml, directly",
             )
+        own = (slugs or {}).get(feature.feature) or frozenset()
         for key, text in held.texts.items():
             try:
                 frag = parse_fragment(text, source=key)
             except AcceptanceError as e:
                 drop(key, f"not read: {e}")
                 continue
-            own = (slugs or {}).get(feature.feature) or frozenset()
             if (repo is not None and frag.repo != repo) or (
                 own and frag.feature not in own and not holds_spec(feature.feature, frag.feature)
             ):
@@ -190,7 +197,38 @@ def read_ledgers(
                 ct = held.versions[nth_commit].when if held.versions else 0
                 pos = _position(times, ct, feature.position)
                 intro[(key, k)] = (pos, 1, ct, nth_commit)
-    return fragments, intro, notices
+        for key in dict.fromkeys(k for version in held.versions for k in version.texts):
+            gone = _taken_out(key, held.versions, fragments.get(key), repo)
+            if gone:
+                drop(
+                    key,
+                    "an amendment recorded here was changed or taken out later, so each of "
+                    f"these rows counts as contested: {', '.join(sorted(gone))}",
+                )
+            lost |= gone
+    return fragments, intro, notices, lost
+
+
+def _taken_out(
+    key: str, versions: Sequence[Version], now: Fragment | None, repo: str | None
+) -> set[str]:
+    """The rows of the amendments that a version of the ledger fragment *key* held and *now*
+    does not. A version that was no such fragment never counted."""
+    has = Counter(_unbased(a) for a in (now.amendments if now is not None else ()))
+    out: set[str] = set()
+    for text in dict.fromkeys(v.texts[key] for v in versions if key in v.texts):
+        try:
+            then = parse_fragment(text, source=key)
+        except AcceptanceError:
+            continue
+        if not then.rows and (repo is None or then.repo == repo):
+            had = Counter(_unbased(a) for a in then.amendments)
+            out |= {a.row for a, n in had.items() if n > has[a]}
+    return out
+
+
+def _unbased(amendment: Amendment) -> Amendment:
+    return amendment.model_copy(update={"base": 0})
 
 
 def _amendments_of(text: str, source: str) -> list[Amendment]:
@@ -389,6 +427,9 @@ class Admission:
                 )
             named = self.layout.owner_of_row(source, spec)
             carrier = feature if named == source else self.view.get(named)
+            for one in (feature, carrier):
+                if one is not None and one.rows_untold:  # and so which pull request is its own
+                    raise RowUnknownError(one.rows_untold)
             if carrier is None or (named != source and not carrier.branch):
                 raise RowUnknownError(
                     f"{named}, whose run emitted spec {spec or f'of {source}'}, is not merged"

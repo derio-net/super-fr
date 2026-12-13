@@ -455,7 +455,11 @@ uv workspace monorepo, version lockstepped across every manifest (see
     one line on stderr; merges and what was recorded after them are read from the pushed branch alone).
     `as_merged.py` answers which gate holds a row from what each feature said when it merged (its names,
     who delivered its spec, the runs that emitted it), and `rows_stand.py` at which merge the rows of a
-    feature stand, read from the FIRST version of `feature.yaml`: no later edit moves either. What cannot be
+    feature stand, read from the FIRST version of `feature.yaml`: no later edit moves either. The tip says
+    where to look or adds a suspicion, and never takes a merged row, an owed state or a gate away: every
+    version of the bookkeeping must name one merge, a deleted fragment is read from its history
+    (`Layout.versions`), an amendment taken out of a ledger leaves its row contested, and
+    `tests/unit/test_tip_removes_nothing.py` tries every single edit of those files. What cannot be
     read there is never "none": the gate is a `RowUnknownError`, and rows whose merge cannot be told
     (`MergedFeature.rows_untold`) stay in the fold as contested, with the reason as a notice, while
     `own_merged_fragments` refuses. A shallow clone is refused by `refhistory.whole` for every history read.

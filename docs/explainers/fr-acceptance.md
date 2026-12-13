@@ -148,8 +148,9 @@ that land in one commit (a merge commit, a squash) apply in order of their base.
 branch's own sequence on one row applies as written.
 
 Under quiet and stealth, fr also marks rows contested when it cannot tell which merge they
-belong to. One cause is a feature's `feature.yaml` that is not valid. The rows stay visible,
-they count as debt, and a notice gives the reason.
+belong to. One cause is a feature's `feature.yaml` that is not valid. The same happens when
+someone later changes what says that a feature merged, or takes a recorded amendment out
+again. The rows stay visible, they count as debt, and a notice gives the reason.
 
 ### After the merge, under quiet and stealth
 

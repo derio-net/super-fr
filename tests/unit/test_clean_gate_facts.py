@@ -568,7 +568,7 @@ def test_a_feature_file_made_unreadable_hides_no_row(branch: Branch) -> None:
     )
     assert ROW not in branch.fold().contested
     branch.write(T0 + 20 * DAY, {at(A, "feature.yaml"): "branch: [\n"})
-    owed(branch, "", "manual")
+    owed(branch, f["feat/a"][2], "manual")  # which its first version still says
 
 
 def test_a_held_feature_with_a_row_of_another_breaks_no_read(branch: Branch) -> None:
@@ -602,6 +602,109 @@ def test_legacy_rows_with_no_merge_here_are_owed(branch: Branch, formerly: str |
     assert [(r.id, r.notes) for r in folded.matrix.rows] == [(ROW, "again")]
     assert folded.revisions[ROW] == 1 and ROW in folded.contested
     assert any("repo/formerly.yaml" in n and ROW in n for n in folded.notices)
+
+
+def torn(branch: Branch, **kept: Any) -> None:
+    """A, merged on day 3, was joined with a directory whose head merged on day 8."""
+    f = branch.facts
+    branch.write(T0, {
+        at(A, "feature.yaml"): feature(f["feat/a"], "feat/a", formerly={
+            "features": ["feat__a", "moved__s"],
+            "merge_records": [{"base": f["feat/c"][0], "heads": [f["feat/c"][1]], **kept}]}),
+        at(A, "acceptance.yaml"): fragment().replace("walk-owed", "manual"),
+    })  # fmt: skip
+
+
+@pytest.mark.parametrize("merged", [None, "a" * 40])
+def test_a_part_that_merged_with_no_record_here_stays_owed_whatever_is_edited(
+    branch: Branch, merged: str | None
+) -> None:
+    f = branch.facts
+    torn(branch, **({"merged": merged} if merged else {}))
+    owed(branch, f["feat/a"][2], "manual")
+    later = f"# {f['feat/c'][1]}\n- merged: {f['feat/c'][2]}\n  head: {f['feat/c'][1]}\n"
+    branch.write(T0 + 20 * DAY, {at(A, "after-merge/merged.yaml"): later})
+    owed(branch, f["feat/a"][2], "manual")
+    branch.write(T0 + 21 * DAY, {at(A, "feature.yaml"): feature(f["feat/a"], "feat/a")})
+    owed(branch, f["feat/a"][2], "manual")
+
+
+def test_a_part_whose_record_names_its_merge_is_told(branch: Branch) -> None:
+    torn(branch, merged=branch.facts["feat/c"][2])
+    assert position(branch) == branch.facts["feat/a"][2]
+    assert ROW not in branch.fold().contested
+
+
+def test_a_head_and_a_record_added_as_fr_adds_them_raise_no_suspicion(branch: Branch) -> None:
+    f = branch.facts
+    base, head, merge = f["feat/a"]
+    first = {at(A, "feature.yaml"): feature((base, "d" * 40, ""), "feat/a"),
+             at(A, "acceptance.yaml"): fragment()}  # fmt: skip
+    branch.write(T0, first)
+    both = feature(None, "feat/a", base=base, heads=["d" * 40, head])
+    branch.write(T0 + DAY, {at(A, "feature.yaml"): both})
+    merged = f"- merged: {merge}\n  head: {head}\n"
+    branch.write(T0 + 9 * DAY, {at(A, "after-merge/merged.yaml"): merged})
+    branch.write(T0 + 10 * DAY, {at(A, "after-merge/merged.yaml"): merged + merged})
+    assert position(branch) == merge
+    folded = branch.fold()
+    assert not folded.contested and A not in "\n".join(folded.notices)
+
+
+@pytest.mark.parametrize("taken", ["amendment", "file"])
+def test_debt_recorded_after_the_merge_is_not_taken_out_again(branch: Branch, taken: str) -> None:
+    f = branch.facts
+    back = {"row": ROW, "op": "set-status", "base": 0, "status": "failing", "notes": "n",
+            "why": "w"}  # fmt: skip
+    branch.write(T0, {at(A, "feature.yaml"): feature(f["feat/a"], "feat/a"),
+                      at(A, "acceptance.yaml"):
+                          fragment().replace("walk-owed", "manual")})  # fmt: skip
+    ledger = at(A, "after-merge/acceptance.yaml")
+    branch.write(T0 + 20 * DAY, {ledger: fragment(rows=False, amendments=[back])})
+    assert branch.status() == "failing"
+    branch.write(T0 + 21 * DAY, {ledger: None if taken == "file" else fragment(rows=False)})
+    folded = branch.fold()
+    assert ROW in folded.contested
+    assert any("taken out later" in n and ROW in n for n in folded.notices)
+
+
+def legacy_rows(branch: Branch, merge: str | None) -> None:
+    legacy = fragment().replace(f"feature: {OLD_SPEC}", "feature: legacy")
+    branch.write(T0, {"repo/legacy-acceptance.yaml": legacy.replace("walk-owed", "manual"),
+                      **({"repo/formerly.yaml": f"acceptance_merged: {merge}\n"} if merge else {}),
+                      })  # fmt: skip
+
+
+@pytest.mark.parametrize("known", [True, False])
+def test_legacy_rows_stay_when_their_file_is_deleted(branch: Branch, known: bool) -> None:
+    legacy_rows(branch, branch.facts["feat/a"][2] if known else None)
+    branch.write(T0 + 20 * DAY, {"repo/legacy-acceptance.yaml": None})
+    folded = branch.fold()
+    assert {r.id: r.status for r in folded.matrix.rows} == {ROW: "manual"}
+    assert (ROW in folded.contested) is not known
+
+
+def test_a_repo_that_never_had_legacy_rows_says_nothing_of_them(branch: Branch) -> None:
+    f = branch.facts
+    branch.write(T0, {at(A, "feature.yaml"): feature(f["feat/a"], "feat/a"),
+                      at(A, "acceptance.yaml"): fragment(),
+                      "repo/formerly.yaml": f"acceptance_merged: {f['feat/a'][2]}\n"})  # fmt: skip
+    assert "repo" not in branch.said()
+
+
+@pytest.mark.parametrize("merge", ["known", "none"])
+def test_a_held_feature_keeps_its_rows_when_its_fragment_is_deleted(
+    branch: Branch, merge: str
+) -> None:
+    contradicted(branch)
+    if merge == "none":
+        gone = branch.facts["feat/a"][0], "b" * 40, ""
+        branch.write(T0 + 2, {at(A, "feature.yaml"): feature(gone, "feat/gone")})
+    branch.write(T0 + 20 * DAY, {at(A, "acceptance.yaml"): None})
+    folded = branch.fold()
+    assert {r.id: r.status for r in folded.matrix.rows} == {ROW: "manual"}
+    assert ROW in folded.contested
+    assert any(A in n and ROW in n for n in folded.notices)
 
 
 def own(branch: Branch, name: str = "feat/a") -> Any:
