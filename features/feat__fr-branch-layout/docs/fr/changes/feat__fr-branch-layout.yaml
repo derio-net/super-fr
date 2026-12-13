@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: the `fr` branch has one directory for each feature, filed by month and name; `fr placement convert --yes` converts an existing quiet or stealth branch, and fr writes to it only after that
