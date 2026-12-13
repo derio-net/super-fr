@@ -423,6 +423,16 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`{kind: lens, lens: <id>, title: <why>}`; `apply.py` checks the lens is
     effective, assigns the id and stamps `step`/`phase`), migration
     `fr.artifacts.record_lens`, stamp only.
+  - **`fr.artifacts.layout`** (spec `2026-12-12-fr-branch-layout` R13) — the one module that
+    says where each artifact is and what a path names. A `Layout` answers which file an id is
+    and which id a file is, which features there are, who owns a row, and what merged features
+    held, the last for many features with one git call (gh#2024). `layout_for(root)` is the
+    checkout's own, `read_only=True` for a reader, `layout_of(space)` and `layout_at(root)` the
+    other two ways in; `repo_rel(kind, name)` is the name below an artifact root. A feature's id
+    is opaque: never take an id or a path apart, and take a new layout after a write. The fold,
+    `read_ledgers`, `compute`, `plan_sweep` and `run_exit` take a `layout=`, so a test can give
+    them one in memory (`tests/unit/test_layout_injected.py`). `TodayLayout` is the one
+    implementation. `fr.artifacts.paths` keeps the placement (which root) and the folder table.
   - **`fr/config`** (2026-11-19 spec, `event-driven-a-la-carte` S1) — where repo
     configuration lives. `space.py`'s `config_space` is the ONE resolver of the
     configuration space (`.fr/` in the product under `repo`, the orphan `fr-config` branch
