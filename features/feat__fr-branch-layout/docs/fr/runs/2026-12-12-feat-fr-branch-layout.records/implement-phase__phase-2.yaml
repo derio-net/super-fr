@@ -1,0 +1,86 @@
+schema_version: 13
+run: 2026-12-12-feat-fr-branch-layout
+step: implement-phase
+item: phase/2
+outcome: done
+ticks:
+  - P2.T1.S1
+  - P2.T1.S2
+  - P2.T2.S3
+refactor:
+  P2.T1: "a test-only task: the scanner was reshaped once while it was written (the f-string rule), nothing further to clean"
+  P2.T2: "each commit is mechanical and was formatted and type-checked; no second cleanup pass was left"
+resolves: []
+evidence: {}
+journal:
+  - kind: decision
+    id: p2-layout-members
+    phase: 2
+    title: The layout gained feature_for_branch, slug_of_branch and epic_root
+    body: >-
+      feature_for_branch is checked (SettingsError, for a directory) and slug_of_branch is the
+      old unchecked feature_id (for a message or an event), so no caller changed what a bad
+      branch does. epic_root is the checkout under repo and the folder beside the features
+      elsewhere. ArtifactView gained checkout(product) and tree_name(name) for spec location.
+  - kind: decision
+    id: p2-tripwire-shape
+    phase: 2
+    title: The tripwire reads joins, path-builder calls, dir constants, spellings and f-strings
+    body: >-
+      layout_offences flags a path-builder call, a dir constant or layout name, a features/ledger/
+      moved__ spelling, a join with a kind path and an f-string that joins a kind's folder to a
+      name. A message that ends in a kind's folder is spared. layout.path/rel are kind-key calls
+      for the older literal tripwire. PERMANENT_LAYOUT holds root_rename.py and placement/move.py
+      (the whole module, see the finding) and the legacy modules.
+  - kind: discovery
+    id: p2-hand-over-for-phase-3
+    phase: 3
+    title: What phase 3 must know about the converted callers
+    body: >-
+      run.held.journals_of_run now takes scope and slug instead of rels (run/held.py is deleted in
+      phase 4, R24). fr.record.model.records_dir stays a thin layout wrapper because tests patch it.
+      change.write.fragment_id takes layout=. plan_rework's helpers take (layout, fid).
+      PENDING_LAYOUT names each remaining module with its reason; test_pending_layout_only_shrinks
+      fails a stale entry. Fixtures that patched artifact_root now patch layout_for with
+      layout_at(tmp) (only how a test finds a file; no expected value changed).
+  - kind: finding
+    id: p2-pending-layout-left
+    phase: 2
+    state: open
+    review_scope: in
+    title: 34 modules are still in PENDING_LAYOUT, so T2.S1 and T2.S2 are not complete
+    body: >-
+      Not converted, each with its reason in tests/unit/test_tripwire_artifact_paths.py:
+      placement/{drift,ledger,ledger_read,merged,quiet,readme,stealth}.py; artifacts/{commit,
+      config_migration,matrix_fragments,record_status_split,registry,structure,view}.py;
+      acceptance/{fold,logical}.py; archive.py, archive_followups.py, closeout.py,
+      config/migrate.py, debt/engine.py, epic/{close,root}.py, isolation/{landing,local,preserve,
+      rename}.py, migrate.py, ops/placement.py, ops/placement_writes.py, proportionality.py,
+      refs.py, triage/{ledger,runview}.py. Most read placement internals (FEATURES_DIR,
+      LEDGER_DIR, owner files) or are layout_at on a product tree, which the tripwire flags;
+      they need a Layout member (a twin of a kind, a bare-name join, id_of on a bare string,
+      a tip reader) before they can move. Time ran out before they were done; none was
+      called permanent to empty the list.
+  - kind: finding
+    id: p2-move-py-wholesale-exempt
+    phase: 2
+    state: open
+    review_scope: in
+    title: placement/move.py is exempt as a whole, though only its source side should be
+    body: >-
+      PERMANENT_LAYOUT exempts the module wholesale, since the tripwire cannot tell the source
+      side from the destination. Its destination side should ask the layout; split the
+      exemption or convert that half in phase 4.
+  - kind: finding
+    id: p2-tests-run
+    phase: 2
+    state: open
+    review_scope: in
+    title: The full unit suite did not run on the final commit
+    body: >-
+      The repo declares tests ci. On the final commit the fast tier ran (1305 passed, 620 left
+      to its 240 s deadline, 689 selected files left to CI by its budget) and a second run of 48
+      files for usage, gatebackfill, triage cursor/drift/overlap/ledger, repair, migrate, pickup,
+      push, debt, settings, status, journal and change (999 passed, 10 skipped), plus the layout,
+      tripwire, epic and v2 migrate files. The other unit files, and the tests of run, record,
+      journal, plan and placement beyond the fast tier's reach, ran only at their own commits.
