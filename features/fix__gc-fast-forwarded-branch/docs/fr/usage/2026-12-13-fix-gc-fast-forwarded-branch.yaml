@@ -1,0 +1,95 @@
+schema_version: 2
+run: 2026-12-13-fix-gc-fast-forwarded-branch
+captures:
+- host: h-11db40ea
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-13T07:45:24+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: d54fc0d8-9fe9-432e-abfa-9140933fc82a
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 122
+        cache_write: 821509
+        cache_read: 12922359
+        output: 90655
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 29
+      other:
+        usd: null
+        turns: 28
+      paperwork:
+        usd: null
+        turns: 19
+    steps:
+      (outside run):
+        usd: null
+        turns: 24
+        input: 52
+        cache_write: 411411
+        cache_read: 4265676
+        output: 29639
+      debug:
+        usd: null
+        turns: 35
+        input: 70
+        cache_write: 410098
+        cache_read: 8656683
+        output: 61016
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 20
+          input: 44
+          cache_write: 245668
+          cache_read: 3918069
+          output: 27067
+        debug:
+          usd: null
+          turns: 27
+          input: 54
+          cache_write: 343496
+          cache_read: 6948700
+          output: 46110
+      subagent:
+        (outside run):
+          usd: null
+          turns: 4
+          input: 8
+          cache_write: 165743
+          cache_read: 347607
+          output: 2572
+        debug:
+          usd: null
+          turns: 8
+          input: 16
+          cache_write: 66602
+          cache_read: 1707983
+          output: 14906
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 22
+          input: 44
+          cache_write: 275823
+          cache_read: 5478190
+          output: 33481
+      (unattributed):
+        subagent:
+          usd: null
+          turns: 12
+          input: 24
+          cache_write: 232345
+          cache_read: 2055590
+          output: 17478
+    briefs:
+      a4f6ce647d192bd17: 2824
