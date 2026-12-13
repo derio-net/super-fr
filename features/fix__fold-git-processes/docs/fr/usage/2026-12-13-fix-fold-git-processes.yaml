@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-13-fix-fold-git-processes
+captures:
+- host: h-1a84e32e
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-13T08:48:57+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 83ae4223-2412-4137-9e88-f2bdc48822a7
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 82
+        cache_write: 336326
+        cache_read: 9975888
+        output: 93152
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 24
+      other:
+        usd: null
+        turns: 16
+      paperwork:
+        usd: null
+        turns: 6
+    steps:
+      (outside run):
+        usd: null
+        turns: 4
+        input: 12
+        cache_write: 111978
+        cache_read: 389692
+        output: 826
+      debug:
+        usd: null
+        turns: 34
+        input: 70
+        cache_write: 224348
+        cache_read: 9586196
+        output: 92326
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 4
+          input: 12
+          cache_write: 111978
+          cache_read: 389692
+          output: 826
+        debug:
+          usd: null
+          turns: 34
+          input: 70
+          cache_write: 224348
+          cache_read: 9586196
+          output: 92326
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 29
+          input: 58
+          cache_write: 132197
+          cache_read: 8774079
+          output: 73582
