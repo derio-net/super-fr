@@ -1,4 +1,5 @@
-"""Whether an op's `apply` can act at all (gh#1614).
+"""What a static read of an op's shell strings finds: an `apply` that cannot act (gh#1614,
+below), and a pipe whose reader stops early (`early_reader`, gh#2002).
 
 An `apply` that only prints (`echo "docker buildx build --push …"`) exits 0 and
 changes nothing, so `fr ops apply` would count the op applied while the real action
@@ -216,15 +217,21 @@ def _word(token: str) -> str:
     return token
 
 
+def _tokens(text: str) -> tuple[list[str], list[str]]:
+    """`(tokens, bodies)`: the shell words and operators of `text`, a newline read as `;`,
+    and its substitution bodies. `ValueError` when it cannot be balanced."""
+    outer, bodies = _scan(text)
+    lexer = shlex.shlex(outer.replace("\n", " ; "), posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""  # `_scan` already removed the comments
+    return list(lexer), bodies
+
+
 def _acts(text: str, allowed: Callable[[str, str | None], bool]) -> bool:
     """Whether `text` may change state: a command `allowed` refuses, an output redirect
     to a file, or a substitution whose own body may. Unparseable text acts."""
     try:
-        outer, bodies = _scan(text)
-        lexer = shlex.shlex(outer.replace("\n", " ; "), posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        lexer.commenters = ""  # `_scan` already removed the comments
-        tokens = list(lexer)
+        tokens, bodies = _tokens(text)
     except ValueError:  # `_UnbalancedError`, or shlex's "No closing quotation"
         return True
     if any(_acts(body, _value_only) for body in bodies):
@@ -278,3 +285,100 @@ def print_only(command: str) -> bool:
     # Something must be there: a printing command, or at least an assignment.
     words = outer.replace(";", " ").split()
     return any(w in PRINT_ONLY or _ASSIGNMENT.match(w) for w in map(_word, words))
+
+
+_GREP_STOPS = frozenset("qml")  # `-q`, `-m N` and `-l` stop at a match
+_GREP_TAKES = frozenset("efABCDd")  # the rest of the cluster is this option's value
+_WRAPPER = frozenset({"env", "nice", "nohup", "stdbuf", "sudo", "timeout"})
+_WRAPPER_ARG = re.compile(r"^(-.*|[0-9.]+[smhd]?)$")
+_SED_QUITS = re.compile(r"(?:^|[0-9$/;{\s])q\s*(?:[;}0-9]|$)")
+
+
+def _command(argv: list[str]) -> tuple[str, list[str]]:
+    """The command's own name and arguments: redirects, assignments, shell keywords and
+    wrappers (`env`, `timeout 5`) dropped, and any path."""
+    words: list[str] = []
+    skip = False
+    for tok in argv:
+        if set(tok) <= _PUNCT:  # a redirect: its operand follows, its descriptor came before
+            if words and words[-1].isdigit():
+                words.pop()
+            skip = True
+        elif skip:
+            skip = False
+        else:
+            words.append(tok)
+    wrapped = False
+    while words:
+        name = words[0].rsplit("/", 1)[-1]
+        if name in _WRAPPER:
+            wrapped = True
+        elif not (
+            name in _PREFIX
+            or _ASSIGNMENT.match(words[0])
+            or (wrapped and _WRAPPER_ARG.match(words[0]))
+        ):
+            return name, words[1:]
+        words.pop(0)
+    return "", []
+
+
+def _grep_stops(args: list[str]) -> bool:
+    for arg in args:
+        if arg == "--":
+            return False
+        if arg.startswith("--"):
+            if arg.split("=")[0] in ("--quiet", "--silent", "--max-count", "--files-with-matches"):
+                return True
+        elif arg.startswith("-"):
+            for c in arg[1:]:
+                if c in _GREP_STOPS:
+                    return True
+                if c in _GREP_TAKES:
+                    break
+    return False
+
+
+def _stops_early(argv: list[str]) -> bool:
+    """Whether the command may exit before it read all of its input."""
+    name, args = _command(argv)
+    if name in ("grep", "egrep", "fgrep", "rg"):
+        return _grep_stops(args)
+    if name == "head":  # `-n -1`, all but the last line, reads to the end
+        return not re.search(r"(^|\s)(-[nc]\s?|--(lines|bytes)=)-[0-9]", " ".join(args))
+    if name == "sed":
+        return any(_SED_QUITS.search(a) for a in args)
+    if name == "awk":  # an `exit` in END comes after the whole input
+        return any("exit" in a and "END" not in a for a in args)
+    return False
+
+
+def early_reader(command: str) -> str | None:
+    """The first command of `command` that reads a pipe and may stop before its end
+    (`… | grep -q x`, `… | head -1`), or None. Every op string runs under `pipefail`
+    (`fr.ops.probe`), so the writer it cuts off fails the whole pipe with SIGPIPE, whatever
+    the reader found (gh#2002). A warning's heuristic, not a parser: text the scan cannot
+    balance is not judged, nor is text that turns `pipefail` off."""
+    if "set +o pipefail" in command:
+        return None
+    try:
+        tokens, bodies = _tokens(command.replace("\\\n", " "))
+    except ValueError:
+        return None
+    argv: list[str] = []
+    piped, depth = False, 0
+    for tok in [*tokens, ";"]:
+        in_test = "[[" in argv and "]]" not in argv  # `|` there is a pattern's
+        if not set(tok) <= _PUNCT or "<" in tok or ">" in tok or in_test:
+            argv.append(tok)
+            continue
+        depth += tok.count("(") - tok.count(")")
+        if depth < 0:  # it closes nothing: the end of a `case` pattern (`a|head)`)
+            argv, piped, depth = [], False, 0
+            continue
+        if piped and _stops_early(argv):
+            return " ".join(argv)
+        if argv or tok not in (";", "("):  # `|` then a newline or `(`: the pipe goes on
+            piped = tok.strip("()") in ("|", "|&")
+        argv = []
+    return next((found for body in bodies if (found := early_reader(body))), None)

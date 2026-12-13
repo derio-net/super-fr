@@ -448,3 +448,208 @@ def test_a_failed_read_at_the_artifact_pin_refuses_never_not_checked(
     assert caught.value.code == 2 and "disk says no" in caught.value.why
     assert not any("not checked" in line for line in said)
     assert not [a for a, _ in gate.host.calls if a[:2] == ["isolation", "up"]]  # type: ignore[attr-defined]
+
+
+# ------------------- gh#2003: a workspace cut before the removal of fr's files landed
+
+
+@pytest.fixture
+def moved(quiet: tuple, tmp_path: Path) -> tuple:  # type: ignore[type-arg]
+    """(the gate, its REAL ops workspace, the product's seed clone): `main` still holds the
+    plan and `.fr/`, and so does the ops branch cut from it."""
+    from fr.commands.ops_gate_cmd import OpsWorkspace
+
+    gate, *_ = quiet
+    gate.said = []
+    gate.say = gate.said.append
+    origin = tmp_path / "product.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    seed = tmp_path / "product-seed"
+    git(tmp_path, "clone", "-q", str(origin), str(seed))
+    git(seed, "checkout", "-q", "-b", "main")
+    _commit(seed, {f"{PLAN}/ops.yaml": OPS, ".fr/triage.yaml": "a: 1\n", "app.txt": "one\n",
+                   "scripts/validate-plans.sh": "v1\n", ".gitignore": "*.env\n"})  # fmt: skip
+    git(seed, "push", "-q", "origin", "main")
+    ops = tmp_path / "ops-ws"
+    git(tmp_path, "clone", "-q", str(origin), str(ops))
+    git(ops, "config", "user.name", "t")  # the merge commit is the operator's: a runner has none
+    git(ops, "config", "user.email", "t@example.com")
+    git(ops, "checkout", "-q", "-b", "chore/ops-p")
+    tree = OpsWorkspace(ops)
+    tree.trusted_at = []
+
+    def fr(args: list[str], *, terminal: bool = False) -> tuple[int, str]:
+        assert args[:2] == ["ops", "trust"] and terminal
+        tree.trusted_at.append(tree.head())
+        return 0, ""
+
+    tree.fr = fr
+    return gate, tree, seed
+
+
+def _land_the_removal(seed: Path) -> str:
+    git(seed, "rm", "-rq", PLAN, ".fr")
+    git(seed, "commit", "-qm", "remove fr's files")
+    git(seed, "push", "-q", "origin", "main")
+    return git(seed, "rev-parse", "HEAD").strip()
+
+
+def test_the_workspace_moves_to_the_default_branch_once_the_removal_landed(moved: tuple) -> None:  # type: ignore[type-arg]
+    gate, tree, seed = moved
+    old = _commit(tree.path, {f"{PLAN}/ops.yaml": OPS + "# evidence of the repo placement\n"})
+    refresh(gate, tree, 5)
+    assert tree.trusted_at == []
+    assert tree.head() == old  # the default branch still holds them: nothing to leave behind
+    removal = _land_the_removal(seed)
+    refresh(gate, tree, 5)
+    moved_to = tree.head()
+    assert git(tree.path, "diff", removal, "HEAD") == "" and tree.branch() == "chore/ops-p"
+    # forward only (review d-r9): a push from before the move is still the branch's own
+    assert tree.is_ancestor(old) and tree.is_ancestor(removal)
+    assert tree.product_changes("main") == ([], [])  # and nothing is left for a code PR
+    assert not (tree.path / PLAN).exists() and not (tree.path / ".fr").exists()
+    assert any(old[:12] in line for line in gate.said)  # type: ignore[attr-defined]
+    refresh(gate, tree, 6)
+    assert tree.head() == moved_to and tree.trusted_at == [moved_to]  # asked on the moved tree
+
+
+@pytest.mark.parametrize("path", ["app.txt", "scripts/validate-plans.sh"])
+def test_an_ops_own_product_commit_is_never_dropped(moved: tuple, path: str) -> None:  # type: ignore[type-arg]
+    """The second is a path only fr writes that stays in the product (review d-r4)."""
+    gate, tree, seed = moved
+    mine = _commit(tree.path, {path: "two\n"})
+    _land_the_removal(seed)
+    with pytest.raises(StageFailed, match=rf"{path}.*merge origin/main") as exc:
+        refresh(gate, tree, 5)
+    assert exc.value.code == 2 and tree.head() == mine
+    git(tree.path, "merge", "-q", "--no-edit", "origin/main")  # what the refusal asks for
+    refresh(gate, tree, 5)
+    assert (tree.path / path).read_text() == "two\n"
+
+
+def test_an_uncommitted_edit_of_a_removed_file_refuses(moved: tuple) -> None:  # type: ignore[type-arg]
+    gate, tree, seed = moved
+    (tree.path / PLAN / "ops.yaml").write_text("mine\n")
+    _land_the_removal(seed)
+    with pytest.raises(StageFailed, match="cannot bring") as exc:
+        refresh(gate, tree, 5)
+    assert exc.value.code == 2
+    assert (tree.path / PLAN / "ops.yaml").read_text() == "mine\n"
+
+
+def test_an_ignored_file_the_default_branch_now_tracks_is_not_overwritten(moved: tuple) -> None:  # type: ignore[type-arg]
+    """review d-r5: `git reset --keep` writes over an ignored file without a word."""
+    gate, tree, seed = moved
+    (tree.path / "local.env").write_text("mine\n")
+    (seed / "local.env").write_text("theirs\n")
+    git(seed, "add", "-f", "local.env")
+    _land_the_removal(seed)
+    before = tree.head()
+    with pytest.raises(StageFailed, match=r"local\.env is here, in no commit"):
+        refresh(gate, tree, 5)
+    assert (tree.path / "local.env").read_text() == "mine\n" and tree.head() == before
+
+
+def test_stage_8_takes_a_removal_that_landed_after_stage_7(
+    moved: tuple,  # type: ignore[type-arg]
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """review d-r8: its code PR step refused the old evidence commits as fr's own files."""
+    from fr.ops import product_pr
+
+    gate, tree, seed = moved
+    _commit(tree.path, {f"{PLAN}/ops.yaml": OPS + "# evidence of the repo placement\n"})
+    _land_the_removal(seed)
+    carried: list[int | None] = []
+    real = product_pr.carry
+    monkeypatch.setattr(product_pr, "carry", lambda g, t: carried.append(real(g, t)))
+    monkeypatch.setattr(gate, "tree", lambda: tree)
+    monkeypatch.setattr(gate_mod, "held_after_last_devops", lambda g: ["tester"])
+    monkeypatch.setattr(gate, "finish", lambda *a, **k: None)
+    gate_mod.stage_8(gate)
+    assert carried == [None] and not (tree.path / PLAN).exists()
+
+
+def test_what_an_open_code_pr_carries_is_never_dropped(moved: tuple) -> None:  # type: ignore[type-arg]
+    """review d-r16: counted from the carried head there was no change to see, and the next
+    push took it out of the open pull request."""
+    gate, tree, seed = moved
+    mine = _commit(tree.path, {"app.txt": "two\n"})
+    gate.state.set_carried(mine)
+    _land_the_removal(seed)
+    with pytest.raises(StageFailed, match=r"app\.txt.*merge origin/main"):
+        refresh(gate, tree, 5)
+    assert tree.head() == mine
+
+
+def test_an_ignored_file_where_the_default_branch_has_a_folder_is_kept(moved: tuple) -> None:  # type: ignore[type-arg]
+    """review d-r17: the new path `d.env/f` does not exist yet, its parent is the file."""
+    gate, tree, seed = moved
+    (tree.path / "d.env").write_text("mine\n")
+    (seed / "d.env").mkdir()
+    (seed / "d.env" / "f").write_text("theirs\n")
+    git(seed, "add", "-f", "d.env/f")
+    _land_the_removal(seed)
+    with pytest.raises(StageFailed, match=r"d\.env is here, in no commit"):
+        refresh(gate, tree, 5)
+    assert (tree.path / "d.env").read_text() == "mine\n"
+
+
+@pytest.mark.parametrize("flag", ["-f", "-N"])
+def test_a_staged_new_file_where_the_default_branch_has_a_folder_is_kept(
+    moved: tuple,  # type: ignore[type-arg]
+    flag: str,
+) -> None:
+    """review d-r21: no commit holds it, so the index knowing it is not enough."""
+    gate, tree, seed = moved
+    (tree.path / "notes").write_text("mine\n")
+    git(tree.path, "add", flag, "notes")
+    (seed / "notes").mkdir()
+    (seed / "notes" / "f").write_text("theirs\n")
+    git(seed, "add", "notes/f")
+    _land_the_removal(seed)
+    with pytest.raises(StageFailed, match="notes is here, in no commit"):
+        refresh(gate, tree, 5)
+    assert (tree.path / "notes").read_text() == "mine\n"
+
+
+def test_an_ignored_file_below_a_folder_the_default_branch_made_a_file_is_kept(
+    moved: tuple,  # type: ignore[type-arg]
+) -> None:
+    gate, tree, seed = moved
+    (tree.path / "out").mkdir()
+    (tree.path / "out" / "d.env").write_text("mine\n")
+    (seed / "out").write_text("theirs\n")
+    git(seed, "add", "out")
+    _land_the_removal(seed)
+    with pytest.raises(StageFailed, match=r"out/d\.env is here, in no commit"):
+        refresh(gate, tree, 5)
+    assert (tree.path / "out" / "d.env").read_text() == "mine\n"
+
+
+@pytest.mark.parametrize("case", ["link", "rename"])
+def test_what_a_commit_holds_never_stops_the_move(moved: tuple, case: str) -> None:  # type: ignore[type-arg]
+    """review d-r22 (a tracked link the default branch made a folder, whose target has a file of
+    the same name) and d-r23 (a rename by case alone, on a disk that ignores case)."""
+    gate, tree, seed = moved
+    (seed / "real").mkdir()
+    (seed / "real" / "a").write_text("a\n")
+    (seed / "lnk").symlink_to("real")
+    (seed / "low.txt").write_text("x\n")
+    git(seed, "add", "real", "lnk", "low.txt")
+    git(seed, "commit", "-qm", "before")
+    git(seed, "push", "-q", "origin", "HEAD:main")
+    git(tree.path, "pull", "-q", "--ff-only", "origin", "main")
+    if case == "link":
+        (seed / "lnk").unlink()
+        (seed / "lnk").mkdir()
+        (seed / "lnk" / "a").write_text("a\n")
+        git(seed, "add", "-A", "lnk")
+    else:
+        git(seed, "mv", "low.txt", "Low.txt")
+    _land_the_removal(seed)
+    refresh(gate, tree, 5)
+    assert not (tree.path / PLAN).exists()
+    names = {p.name for p in tree.path.iterdir()}
+    assert (tree.path / "lnk" / "a").is_file() if case == "link" else "Low.txt" in names
+    assert (tree.path / "real" / "a").read_text() == "a\n"

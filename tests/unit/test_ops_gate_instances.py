@@ -41,9 +41,9 @@ from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the 
 ENV_OPS = """schema_version: 3
 ops:
   - {id: post-staging, summary: deploy staging, phase: post-merge, env: staging,
-     check: 'false', apply: 'true'}
+     check: 'false', apply: deploy}
   - {id: post-prod, summary: deploy prod, phase: post-merge, env: prod, check: 'false',
-     apply: 'true'}
+     apply: deploy}
 """
 ENV_LABELS = ["gate:devops@staging", "gate:tester@staging", "gate:devops@prod", "gate:tester@prod"]
 HANDOFF = "fr tester gate --run run-1"

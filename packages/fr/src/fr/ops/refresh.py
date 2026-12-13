@@ -20,7 +20,9 @@ Plan live on the artifact branch, not the product: `refresh_artifact` compares t
 stage last saw them (`artifact_seen`: the pin, then each confirmed update) with the
 artifact branch's fetched tip, and a confirmed update fast-forwards the artifact checkout
 and records that commit. Nothing is merged into the product ops branch, and the pin never
-moves.
+moves. The product workspace itself moves once only: a run whose own op moved the repo to
+quiet cut it while the product still held fr's files, and `leave_removed_artifacts` brings
+it to the default branch when their removal has landed (gh#2003).
 """
 
 from __future__ import annotations
@@ -206,6 +208,8 @@ def refresh(gate: Gate, tree: OpsTree, stage: int) -> None:
     from fr.requirements import run_spec
 
     if (co := artifact_checkout(gate)) is not None:
+        if leave_removed_artifacts(gate, tree, gate.target.ops_branch):
+            gate.trust(tree)  # the tree moved: the grant must cover what it now runs
         refresh_artifact(gate, tree, stage, co)
         return
     t = gate.target
@@ -336,6 +340,50 @@ def _artifact_drift(
         for snapshot in (mine, theirs):
             if snapshot is not None:
                 shutil.rmtree(snapshot, ignore_errors=True)
+
+
+def leave_removed_artifacts(gate: Gate, tree: OpsTree, branch: str) -> bool:
+    """Bring a workspace that still holds the run's plan to the default branch's files, once
+    that branch holds the plan no more (gh#2003); whether it moved. It was cut before the
+    move to quiet, whose removal of fr's files landed since: nothing may read or compare that
+    copy. *branch* (the workspace's) holds no evidence here (R14), but it may have been pushed
+    under `repo` placement, so it moves forward: a merge commit whose files are exactly the
+    default branch's. A commit that changed a file the default branch still holds, or a
+    product file, is never dropped: it refuses with the merge to make by hand."""
+    from fr.placement.stealth import is_fr_owned
+
+    t = gate.target
+    old = tree.head()
+    if not tree.list_files(old, t.plan_rel):
+        return False
+    ref = f"origin/{gate.default}"
+    try:
+        # against the default branch, never the carried head: what an open code PR carries
+        # is the branch's own change too. The call fetches.
+        committed, _ = tree.product_changes(gate.default)
+        if tree.list_files(ref, t.plan_rel):
+            return False  # not removed yet: the byte-equal copy is the plan (`plan_dir`)
+        mine = [
+            f for f in committed
+            if not is_fr_owned(f) or f in tree.list_files(ref, f.rpartition("/")[0])
+        ]  # fmt: skip
+        if not mine:
+            tree.take_files_of(ref, f"chore(ops): take the files of {ref}")
+    except Exception as exc:  # noqa: BLE001 — git's own words
+        raise StageFailed(
+            f"cannot bring {branch}, which still holds {t.plan_rel}, to {ref}: {exc}; "
+            f"if a change is uncommitted in {tree.path}, commit or remove it, then re-run",
+            code=2,
+        ) from exc
+    if mine:
+        raise StageFailed(
+            f"{ref} no longer holds fr's files and {branch} does, beside changes "
+            f"of its own ({', '.join(mine[:5])}); bring it up to date by hand: "
+            f"`git -C {tree.path} merge {ref}`, then re-run",
+            code=2,
+        )
+    gate.say(f"{branch} moved from {old[:12]} to the files of {ref}, which holds no plan of fr's")
+    return True
 
 
 def refresh_artifact(gate: Gate, tree: OpsTree, stage: int, co: ArtifactCheckout) -> None:
