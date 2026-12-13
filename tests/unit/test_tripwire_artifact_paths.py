@@ -1085,11 +1085,12 @@ _LAYOUT_HOMES = (
     "fr/artifacts/layout.py",
     "fr/artifacts/bookkeeping.py",
     "fr/artifacts/clean_layout.py",
+    "fr/artifacts/clean_index.py",
     RESOLVER,
 )
 """The modules that decide where an artifact is: the layout, the files fr keeps about a
 feature, the clean layout of the placement branch (a second implementation of the layout, its
-directories and its index; spec 2026-12-12-fr-branch-layout, phase 3), and the placement's
+directories and the index of them; spec 2026-12-12-fr-branch-layout, phase 3), and the placement's
 spaces."""
 _PATH_BUILDERS = frozenset(
     {"feature_root", "ledger_root", "below", "kind_dir", "records_dir", "feature_id",

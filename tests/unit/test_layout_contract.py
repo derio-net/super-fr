@@ -10,19 +10,19 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import get_protocol_members
 
 import pytest
 from fr.artifacts import paths
+from fr.artifacts.clean_layout import clean_over
 from fr.artifacts.layout import Layout, layout_over, tree_of
 
 A, B = "a" * 40, "b" * 40
 Make = Callable[[Path, str, str | None], Layout]
 
-LAYOUTS: dict[str, Make] = {"today": layout_over}
-OUTSIDE = (paths.QUIET, paths.STEALTH)
-NAMED = [
+TODAY_NAMED = [
     ("spec", "2026-01-02-a-design"),
     ("plan", "2026-01-02-a"),
     ("run", "2026-01-02-r"),
@@ -37,10 +37,85 @@ NAMED = [
 ]
 
 
+@dataclass(frozen=True)
+class Impl:
+    """What differs between layouts, and nothing else: how one is built, what an artifact is
+    called in it, and what it has no use for. The tests below assert the same of each."""
+
+    make: Make
+    named: Callable[[str], list[tuple[str, str]]]
+    """The (kind, name) of one of every kind a feature holds, given the feature's id."""
+    after: Callable[[str], list[tuple[str, str]]]
+    """The same, for what is recorded after the merge."""
+    held: Callable[[str], list[tuple[str, str]]]
+    """What a test writes and lists again."""
+    has_tree: bool = True
+    """Whether `tree_of` describes it: the tree of git objects is today's alone until phase 4
+    turns the placement readers over (spec 2026-12-12-fr-branch-layout, plan phase 4)."""
+
+
+def _clean_named(fid: str) -> list[tuple[str, str]]:
+    """In the clean layout the feature's id carries every name: an id is the feature's, a
+    plan's is `<id>--<plan>`, and the first run is the feature's own id."""
+    return [
+        ("spec", fid),
+        ("plan", f"{fid}--a"),
+        ("run", fid),
+        ("records", fid),
+        ("journal-specs", fid),
+        ("journal-plans", f"{fid}--a"),
+        ("journal-debug", f"{fid}--a"),
+        ("change", fid),
+        ("usage", fid),
+        ("acceptance-fragment", fid),
+        ("shape", fid),
+        ("pr-body", fid),
+        ("heads", fid),
+    ]
+
+
+def _clean_over(root: Path, placement: str, own: str | None) -> Layout:
+    return clean_over(root, placement, own, month=lambda: "2026-12")
+
+
+IMPLS: dict[str, Impl] = {
+    "today": Impl(
+        layout_over,
+        lambda fid: TODAY_NAMED,
+        lambda fid: [("gate-passes", ""), ("acceptance-fragment", "a"), ("journal-specs", "a")],
+        lambda fid: [(k, "2026-01-02-a") for k in HELD_KINDS],
+    ),
+    "clean": Impl(
+        _clean_over,
+        _clean_named,
+        lambda fid: [("gate-passes", ""), ("acceptance-fragment", fid), ("journal-specs", fid)],
+        lambda fid: [
+            ("spec", fid), ("run", fid), ("journal-plans", f"{fid}--a"),
+            ("acceptance-fragment", fid), ("usage", fid),
+        ],
+        has_tree=False,
+    ),
+}  # fmt: skip
+HELD_KINDS = ("spec", "run", "journal-plans", "acceptance-fragment", "usage")
+LAYOUTS: dict[str, Make] = {name: impl.make for name, impl in IMPLS.items()}
+OUTSIDE = (paths.QUIET, paths.STEALTH)
+
+
 @pytest.fixture(params=[(n, p) for n in LAYOUTS for p in OUTSIDE], ids=lambda p: "-".join(p))
-def layout(request: pytest.FixtureRequest, tmp_path: Path) -> Layout:
+def case(request: pytest.FixtureRequest) -> tuple[str, str]:
+    """(which layout, under which placement): one fixture, so `impl` and `layout` agree."""
+    return request.param
+
+
+@pytest.fixture
+def impl(case: tuple[str, str]) -> Impl:
+    return IMPLS[case[0]]
+
+
+@pytest.fixture
+def layout(case: tuple[str, str], tmp_path: Path) -> Layout:
     """Two claimed features, the first this checkout's own, and one link out."""
-    name, placement = request.param
+    name, placement = case
     made = LAYOUTS[name](tmp_path / "top", placement, None)
     own = made.feature_for_branch("feat/x")
     for branch in ("feat/x", "fix/y"):
@@ -51,9 +126,9 @@ def layout(request: pytest.FixtureRequest, tmp_path: Path) -> Layout:
     return LAYOUTS[name](tmp_path / "top", placement, own)
 
 
-def test_every_path_says_what_it_is_and_whose(layout: Layout) -> None:
+def test_every_path_says_what_it_is_and_whose(layout: Layout, impl: Impl) -> None:
     for feature in layout.features():
-        for kind, name in NAMED:
+        for kind, name in impl.named(feature.id):
             path = layout.path(kind, name, feature=feature.id)
             assert layout.id_of(path) == (kind, name)
             assert layout.id_of(layout.name_of(path)) == (kind, name)
@@ -65,16 +140,20 @@ def test_every_path_says_what_it_is_and_whose(layout: Layout) -> None:
             assert path.resolve().is_relative_to(layout.features_dir.resolve())
 
 
-def test_no_two_artifacts_share_a_path(layout: Layout) -> None:
+def test_no_two_artifacts_share_a_path(layout: Layout, impl: Impl) -> None:
     every = [
-        layout.path(kind, name, feature=f.id) for f in layout.features() for kind, name in NAMED
+        layout.path(kind, name, feature=f.id)
+        for f in layout.features()
+        for kind, name in impl.named(f.id)
     ]
     assert len(set(every)) == len(every)
 
 
-def test_the_own_feature_is_the_default(layout: Layout) -> None:
+def test_the_own_feature_is_the_default(layout: Layout, impl: Impl) -> None:
     assert layout.own == layout.feature_for_branch("feat/x")
-    assert layout.path("plan", "a") == layout.path("plan", "a", feature=layout.own)
+    assert layout.own is not None
+    name = dict(impl.named(layout.own))["plan"]
+    assert layout.path("plan", name) == layout.path("plan", name, feature=layout.own)
 
 
 def test_the_features_by_id_branch_and_base(layout: Layout) -> None:
@@ -100,9 +179,9 @@ def test_bookkeeping_is_recorded_per_feature(layout: Layout) -> None:
     assert list(heads.values()) == [[]]
 
 
-def test_what_is_recorded_after_a_merge_is_that_features(layout: Layout) -> None:
+def test_what_is_recorded_after_a_merge_is_that_features(layout: Layout, impl: Impl) -> None:
     own = layout.own or ""
-    for kind, name in (("gate-passes", ""), ("acceptance-fragment", "a"), ("journal-specs", "a")):
+    for kind, name in impl.after(own):
         where = layout.after_merge(own, kind, name)
         home = layout.home_of(where)
         assert home is not None and (home.feature, home.after_merge) == (own, True)
@@ -111,12 +190,12 @@ def test_what_is_recorded_after_a_merge_is_that_features(layout: Layout) -> None
     assert layout.after_merge(own, "merged") == layout.bookkeeping(own).merge_records
 
 
-def test_what_is_held_is_what_was_written(layout: Layout) -> None:
-    for kind in ("spec", "run", "journal-plans", "acceptance-fragment", "usage"):
-        path = layout.path(kind, "2026-01-02-a")
+def test_what_is_held_is_what_was_written(layout: Layout, impl: Impl) -> None:
+    for kind, name in impl.held(layout.own or ""):
+        path = layout.path(kind, name)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("x\n")
-        assert layout.held(kind) == {"2026-01-02-a": path}, kind
+        assert layout.held(kind) == {name: path}, kind
 
 
 def test_an_epic_belongs_to_no_feature(layout: Layout) -> None:
@@ -128,13 +207,16 @@ def test_an_epic_belongs_to_no_feature(layout: Layout) -> None:
 
 def test_a_message_names_a_feature_and_a_file_of_it(layout: Layout) -> None:
     own = layout.own or ""
-    assert own in layout.shown(own, "x.yaml") and "x.yaml" in layout.shown(own, "x.yaml")
+    shown = layout.shown(own, "x.yaml")
+    assert layout.name_of(layout.emitted("", feature=own)) in shown and "x.yaml" in shown
     assert layout.shown(own, "x.yaml") != layout.shown(own, "x.yaml", recorded=True)
     assert layout.slug_of_branch("feat/a-b") == "feat__a-b"
 
 
-def test_the_tree_of_the_ref_names_what_the_checkout_holds(layout: Layout) -> None:
+def test_the_tree_of_the_ref_names_what_the_checkout_holds(layout: Layout, impl: Impl) -> None:
     """A reader of git objects and a reader of the checkout agree on every name."""
+    if not impl.has_tree:
+        pytest.skip("`tree_of` is today's tree alone until phase 4 (the clean one is built then)")
     tree = tree_of(layout.placement)
     for feature in layout.features():
         path = layout.path("acceptance-fragment", "a", feature=feature.id)

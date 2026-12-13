@@ -129,6 +129,15 @@ class FeatureFile(_Closed):
     formerly: Formerly | None = None
 
 
+class RepoFormerly(_Closed):
+    """`repo/formerly.yaml`: the old paths of what belongs to no feature, and the merge its
+    legacy acceptance rows stood at (§E). Written by a conversion or a move only."""
+
+    paths: dict[Relative, Relative] = {}
+    """Old path -> where the file is now, below `repo/`."""
+    acceptance_merged: Sha | None = None
+
+
 def _loc(parts: tuple[Any, ...]) -> str:
     out = ""
     for part in parts:
@@ -169,6 +178,19 @@ def problems_of(text: str) -> tuple[FeatureFile | None, list[str]]:
     return (None if problems else parsed), problems
 
 
+def parse_repo_formerly(text: str, where: str = "formerly.yaml") -> RepoFormerly:
+    """*text* as `repo/formerly.yaml`, or `FeatureFileError` naming *where* and each field."""
+    try:
+        data: Any = yaml.load(text, Loader=StrictLoader)  # noqa: S506 - a safe loader
+    except yaml.YAMLError as e:
+        raise FeatureFileError(where, [f"not valid YAML: {e}"]) from e
+    try:
+        return RepoFormerly.model_validate({} if data is None else data)
+    except ValidationError as e:
+        found = [f"invalid field `{_loc(tuple(err['loc']))}`: {err['msg']}" for err in e.errors()]
+        raise FeatureFileError(where, found) from e
+
+
 def parse_feature(text: str, where: str = FILE) -> FeatureFile:
     """*text* as a `feature.yaml`, or `FeatureFileError` naming *where* and each field."""
     parsed, problems = problems_of(text)
@@ -198,7 +220,9 @@ __all__ = [
     "FeatureFileError",
     "Formerly",
     "MergeRecordPart",
+    "RepoFormerly",
     "parse_feature",
+    "parse_repo_formerly",
     "problems_of",
     "render_feature",
 ]

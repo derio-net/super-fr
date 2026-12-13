@@ -12,8 +12,10 @@ Three ways to get one:
 - `layout_at(root)`: of a directory that already is an artifact root by construction (an
   exported tree, the product checkout's own history), with no placement read.
 
-`TodayLayout` is the one implementation: the same relative paths under `repo`, quiet and
-stealth, below a root that the placement names (`fr.artifacts.paths`). What it reads, it reads
+`TodayLayout` is the implementation every caller gets: the same relative paths under `repo`,
+quiet and stealth, below a root that the placement names (`fr.artifacts.paths`). `CleanLayout`
+(`fr.artifacts.clean_layout`, spec 2026-12-12-fr-branch-layout, phase 3) is the second one, for
+quiet and stealth; nothing selects it yet. What it reads, it reads
 for many features at once (gh#2024): the questions about a merged feature take every feature a
 caller has, and git is asked once.
 
@@ -984,6 +986,18 @@ def layout_over(root: Path, placement: str, feature: str | None = None) -> Today
 def layout_at(root: Path) -> TodayLayout:
     """The layout below *root*, which already is an artifact root, with no placement read."""
     return layout_of(paths.ArtifactSpace(paths.REPO, Path(root)))
+
+
+def __getattr__(name: str) -> object:
+    """`CleanLayout` and `clean_over` live in `fr.artifacts.clean_layout` (the clean layout of
+    the placement branch is a module of its own); they are named here for a reader who looks
+    for every layout in one place, and imported when asked for, since that module imports this
+    one."""
+    if name in ("CleanLayout", "clean_over"):
+        from fr.artifacts import clean_layout
+
+        return getattr(clean_layout, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = [
