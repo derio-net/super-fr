@@ -1027,7 +1027,7 @@ def pin_walks(root: Path, sha: str) -> dict[str, set[Walk]]:
         space = paths.space_for(Path(root), create=False)
         if space.placement == paths.REPO:
             raise _refusal("--artifact-pin applies under placement quiet or stealth only")
-        feature = paths.feature_root(space)
+        feature = layout_of(space, Path(root)).emitted("")
         top = Path(_toplevel(feature))
         co = ArtifactCheckout(top, feature.resolve().relative_to(top.resolve()).as_posix())
         if not co.is_commit(sha) or not any(co.is_ancestor(sha, t) for t in co.tips()):

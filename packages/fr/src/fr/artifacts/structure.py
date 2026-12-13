@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
+from fr.artifacts.layout import feature_at, fragment_after_merge
 from fr.yamlio import StrictLoader
 
 if TYPE_CHECKING:  # pragma: no cover — typing only, keeps the runtime
@@ -433,7 +434,7 @@ def validate_fragment(path: Path) -> list[str]:
         fragment = parse_fragment(path.read_text(), source=path.name)
     except AcceptanceError as e:
         return [str(e)]
-    if _in_ledger_root(path) and fragment.rows:
+    if fragment_after_merge(path) and fragment.rows:
         # spec 2026-12-03-metadata-off-product-branch R6: a ledger root records what changed
         # after a merge, so it amends the feature's frozen rows and defines no rows
         problems.append(
@@ -465,13 +466,9 @@ def validate_change(path: Path) -> list[str]:
         problems.append(str(e))
     except OSError, UnicodeDecodeError:
         problems.append("file cannot be read")
-    parts = path.resolve().parts
-    if "features" in parts:
-        fid = parts[parts.index("features") + 1]
-        if path.stem != fid:
-            problems.append(
-                f"{path.name}: a change fragment is named for its feature (`{fid}.yaml`)"
-            )
+    fid = feature_at(path.resolve())
+    if fid is not None and path.stem != fid:
+        problems.append(f"{path.name}: a change fragment is named for its feature (`{fid}.yaml`)")
     return problems
 
 
@@ -490,15 +487,6 @@ def validate_gate_pass(path: Path) -> list[str]:
     except ValueError as e:
         return [str(e)]
     return []
-
-
-def _in_ledger_root(path: Path) -> bool:
-    """Whether *path* is a fragment below a ledger root (`ledger/<fid>/docs/acceptance/
-    features/<slug>.yaml`, spec 2026-12-03 R6)."""
-    from fr.artifacts.paths import LEDGER_DIR
-
-    parents = Path(path).parents
-    return len(parents) > 5 and parents[4].name == LEDGER_DIR
 
 
 # Each fragment file's `repo:`, keyed on (path, mtime_ns, size): validating every fragment

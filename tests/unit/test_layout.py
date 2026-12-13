@@ -330,3 +330,17 @@ def test_the_names_beside_a_cursor_are_the_ones_their_writers_use() -> None:
 
     names = (RECORDS_SUFFIX, SHAPE_FILE_SUFFIX, DURABLE_PR_BODY_SUFFIX, PLACEMENT_SUFFIX)
     assert names == (".records", ".shape.md", ".pr-body.md", ".stealth.json")
+
+
+def test_a_path_alone_says_whose_it_is_and_when_it_was_recorded() -> None:
+    """What a structure validator has: a path, with no checkout to ask."""
+    from fr.artifacts.layout import feature_at, fragment_after_merge
+
+    own = Path("/x/fr/features/feat__a/docs/acceptance/features/a.yaml")
+    later = Path("/x/fr/ledger/feat__a/docs/acceptance/features/a.yaml")
+    assert feature_at(Path("/x/fr/features/feat__a/docs/fr/changes/feat__a.yaml")) == "feat__a"
+    assert feature_at(own) == "feat__a"
+    assert feature_at(Path("/x/product/docs/fr/changes/feat__a.yaml")) is None
+    assert feature_at(Path("/x/features")) is None
+    assert fragment_after_merge(later) and not fragment_after_merge(own)
+    assert not fragment_after_merge(Path("docs/acceptance/features/a.yaml"))

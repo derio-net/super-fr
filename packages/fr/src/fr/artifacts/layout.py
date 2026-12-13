@@ -326,6 +326,20 @@ class TodayTree:
         return fid, rest
 
 
+def feature_at(path: Path) -> str | None:
+    """The feature whose root *path* is in, from the path alone; None when it is in none."""
+    parts = Path(path).parts
+    at = parts.index(paths.FEATURES_DIR) + 1 if paths.FEATURES_DIR in parts else len(parts)
+    return parts[at] if at < len(parts) else None
+
+
+def fragment_after_merge(path: Path) -> bool:
+    """Whether *path*, an acceptance fragment, is one recorded after its feature's merge, from
+    the path alone."""
+    parents = Path(path).parents
+    return len(parents) > 5 and parents[4].name == paths.LEDGER_DIR
+
+
 def _checked(fid: str) -> str:
     """*fid*, refused when it is not one path segment: it may come from the placement branch,
     which others can push."""
@@ -694,6 +708,8 @@ __all__ = [
     "Version",
     "Want",
     "emitted_specs",
+    "feature_at",
+    "fragment_after_merge",
     "id_of_rel",
     "layout_at",
     "layout_for",

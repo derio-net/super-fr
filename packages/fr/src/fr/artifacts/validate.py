@@ -41,7 +41,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from fr.artifacts.paths import KIND_DIRS, below, feature_roots, kind_dir, read_space
+from fr.artifacts.layout import layout_for, repo_rel
 from fr.artifacts.registry import (
     ARTIFACT_KINDS,
     ArtifactKind,
@@ -92,7 +92,7 @@ class Migratable:
     kind's current version from its stamp, and the migration does not refuse it. The refusal is
     found by running every migration once on a scratch copy of the ARTIFACTS' root (never the
     checkout itself), lazily, and only when some artifact is stale. The artifacts' root is
-    where the placement keeps them (`feature_root(space_for(repo_root))`: the checkout under
+    where the placement keeps them (the checkout's own layout: the checkout under
     `repo`, the fr worktree's feature root under quiet, the tracking clone's under stealth);
     the relative layout is the same under every placement, so the copy runs as a plain tree
     and a refusal is keyed by the path relative to that root, as the artifact's own is. Any
@@ -126,12 +126,11 @@ class Migratable:
     def _run(self) -> dict[Path, str]:
         if self._refused is not None:
             return self._refused
-        from fr.artifacts.paths import feature_root, read_space
         from fr.artifacts.runner import run_migrations
 
         refused: dict[Path, str] = {}
         try:
-            self._root = feature_root(read_space(self.repo_root))
+            self._root = layout_for(self.repo_root, read_only=True).emitted("")
             with tempfile.TemporaryDirectory(prefix="fr-validate-migratable-") as tmp:
                 copy = Path(tmp) / "tree"
                 shutil.copytree(
@@ -207,7 +206,7 @@ def validate_artifact(
     )
 
 
-WORKFLOWS_REL = Path(KIND_DIRS["workflow"])
+WORKFLOWS_REL = Path(repo_rel("workflow"))
 WORKFLOW_LABEL = "workflow"
 """Label for a repo-authored shape's findings. NOT a registered artifact kind —
 see the module docstring."""
@@ -243,20 +242,13 @@ def _records_dir_issues(repo_root: Path) -> list[ValidationIssue]:
     render (gh#638). The locator only matches `*.yaml`, so a suite log an agent
     parked there was invisible here, got committed, and reached `main`: the
     dir is fr's, and fr empties it, but only of what it put there."""
-    from fr.record.model import RECORDS_SUFFIX
     from fr.record.pr_body import PR_BODY_NAME
 
     out: list[ValidationIssue] = []
-    space = read_space(repo_root)
+    layout = layout_for(repo_root, read_only=True)
     # a feature-less space (CI's artifact branch, no worktree) holds every feature's runs
-    roots = list(feature_roots(space)) if space.feature is None else [space.root]
-    homes = [
-        h
-        for r in roots
-        for h in (below(r, "run") if space.feature is None else kind_dir("run", space)).glob(
-            f"*{RECORDS_SUFFIX}"
-        )
-    ]
+    ids = [f.id for f in layout.features()] if layout.own is None else [layout.own]
+    homes = [h for fid in ids for h in layout.held("records", feature=fid).values()]
     for home in sorted(homes):
         if not home.is_dir():
             continue

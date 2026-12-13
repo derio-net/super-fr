@@ -825,7 +825,8 @@ def moved_cursors(feature_root: Path, placement: str) -> dict[str, dict[str, str
 
     The limit: whoever can push the placement branch can also write a history that looks
     like this one. They can add the passed label by hand too, so it opens nothing new."""
-    from fr.artifacts.view import ViewUnreachable, _cat_each, _prefixes
+    from fr.artifacts.layout import repo_rels
+    from fr.artifacts.view import ViewUnreachable, _cat_each
 
     found = pushed_ref(feature_root, placement)
     if found is None:
@@ -864,7 +865,7 @@ def moved_cursors(feature_root: Path, placement: str) -> dict[str, dict[str, str
             raise ViewUnreachable(f"{sha[:12]} of {ref} adds a name git can only print quoted")
         last, born[fid] = sha, sha
         files[fid] = [p[1] for p in split if p[0] == fid]
-    dirs = tuple(f"{d}/" for kind in ("run", "run-archived") for d in _prefixes(kind))
+    dirs = tuple(f"{d}/" for kind in ("run", "run-archived") for d in repo_rels(kind))
     out: dict[str, dict[str, str]] = {}
     wants: list[tuple[str, str]] = []
     for fid, rels in files.items():

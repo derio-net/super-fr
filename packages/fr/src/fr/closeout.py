@@ -1028,7 +1028,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
             if read is None:
                 continue
             entries, kind = read
-            path = below(froot, kind) / f"{slug}.md"
+            path = layout_at(froot).path(kind, slug)
             out.ends += [
                 e for e in ends_of(scope, slug, entries, path) if e.state == "out-of-scope"
             ]

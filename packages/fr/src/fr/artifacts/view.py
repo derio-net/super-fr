@@ -31,6 +31,7 @@ from functools import cached_property
 from pathlib import Path
 
 from fr.artifacts import paths
+from fr.artifacts.layout import TodayTree, repo_rels
 from fr.settings import SettingsError
 
 
@@ -319,16 +320,6 @@ def _objects(repo: Path, names: list[str]) -> list[tuple[str, bytes, bytes] | No
     return found
 
 
-def _prefixes(kind: str) -> tuple[str, ...]:
-    """*kind*'s directories below a feature root, the live one first, then the same
-    directory below the old root (spec 2026-12-09-quiet-cutover R48): a merged feature root
-    is frozen and never rewritten, so one written before the rename is read under the old
-    root's name. A kind below neither root (the acceptance fragments) has one."""
-    rel = paths.KIND_DIRS[kind]
-    old = paths.to_old_root(rel)
-    return (rel, old) if old is not None else (rel,)
-
-
 def _first_wins(per_prefix: list[dict[str, str]]) -> dict[str, str]:
     """One mapping from mappings in prefix order: an earlier (the live root's) key wins."""
     out: dict[str, str] = {}
@@ -348,6 +339,11 @@ class ArtifactView:
     repo: Path
     ref: str | None
     prefix: str
+
+    @cached_property
+    def _tree(self) -> TodayTree:
+        """The names of the ref's tree; *prefix* is its `features`."""
+        return TodayTree(self.placement, self.prefix.rpartition("/")[0])
 
     @cached_property
     def _tip(self) -> str | None:
@@ -424,11 +420,11 @@ class ArtifactView:
         `repo`)."""
         if not self.prefix:
             return ""
-        return f"{self.prefix}/{paths.checked_feature_id(branch)}/"
+        return f"{self._tree.feature(paths.checked_feature_id(branch))}/"
 
     def show(self, kind: str, name: str, *, branch: str, commit: str | None = None) -> str | None:
         """*name* below *kind*'s directory of *branch*'s feature, or None when absent."""
-        rels = [f"{self._root(branch)}{d}/{name}" for d in _prefixes(kind)]
+        rels = [f"{self._root(branch)}{d}/{name}" for d in repo_rels(kind)]
         sha = self._commit(commit)
         with self._reading():
             found = _cat(self.repo, sha, rels)
@@ -445,7 +441,7 @@ class ArtifactView:
         if ".." in sub.split("/"):
             raise self._refusal(f"{below!r} is not below the {kind} directory")
         found = []
-        for d in _prefixes(kind):
+        for d in repo_rels(kind):
             base = f"{self._root(branch)}{d}/"
             with self._reading():
                 names = _ls(self.repo, sha, f"{base}{sub}" if sub else base)
@@ -458,9 +454,7 @@ class ArtifactView:
         `/`-terminated; "" under `repo`, which has no ledger (R6)."""
         if not self.prefix:
             return ""
-        parent = self.prefix.rpartition("/")[0]
-        top = f"{parent}/{paths.LEDGER_DIR}" if parent else paths.LEDGER_DIR
-        return f"{top}/{feature}/"
+        return f"{self._tree.ledger(feature)}/"
 
     def ledger(self, kind: str, *, feature: str, commit: str | None = None) -> dict[str, str]:
         """Every file of *kind* in *feature*'s ledger root (a feature id), keyed relative to
@@ -473,7 +467,7 @@ class ArtifactView:
         root = self.ledger_prefix(feature)
         sha = self._commit(commit)
         found = []
-        for d in _prefixes(kind):
+        for d in repo_rels(kind):
             base = f"{root}{d}/"
             with self._reading():
                 texts = _cat(self.repo, sha, _ls(self.repo, sha, base))
@@ -487,8 +481,8 @@ class ArtifactView:
         `repo`."""
         if not self.prefix:
             return []
-        dirs = tuple(f"/{d}/" for d in _prefixes("acceptance-fragment"))
-        tops = (self.prefix, self.ledger_prefix("").rstrip("/"))
+        dirs = tuple(f"/{d}/" for d in repo_rels("acceptance-fragment"))
+        tops = (self._tree.features, self._tree.ledgers)
         wants: list[tuple[str, str]] = []
         with self._reading():
             log = _git(
@@ -546,9 +540,7 @@ class ArtifactView:
             return None
         if not name.strip(".") or unsafe_path(name) or "/" in name:
             raise self._refusal(f"{name!r} is not a file of the epic root")
-        parent = self.prefix.rpartition("/")[0]
-        top = f"{parent}/{paths.EPIC_ROOT_DIR}" if parent else paths.EPIC_ROOT_DIR
-        rel = f"{top}/{name}"
+        rel = f"{self._tree.epics}/{name}"
         sha = self._commit(commit)
         with self._reading():
             return _cat(self.repo, sha, [rel]).get(rel)
@@ -561,8 +553,8 @@ class ArtifactView:
             return frozenset()
         sha = self._commit(None)
         with self._reading():
-            names = _ls(self.repo, sha, self.prefix)
-        return frozenset(n.removeprefix(f"{self.prefix}/").partition("/")[2] for n in names)
+            names = _ls(self.repo, sha, self._tree.features)
+        return frozenset(self._tree.split(n)[1] for n in names)
 
     def holds(self, rel: str) -> bool:
         """Whether some feature root at the ref's tip holds the repo-layout path *rel*: how a
@@ -581,9 +573,9 @@ class ArtifactView:
         if not self.prefix:
             return [FeatureRef("", self._default_branch())]
         with self._reading():
-            listed = _ls(self.repo, sha, self.prefix, recursive=False)
-            ids = sorted(n.removeprefix(f"{self.prefix}/") for n in listed)
-            owners = {f"{self.prefix}/{i}/{paths.FEATURE_OWNER}": i for i in ids}
+            listed = _ls(self.repo, sha, self._tree.features, recursive=False)
+            ids = sorted(self._tree.split(n)[0] for n in listed)
+            owners = {self._tree.owner_file(i): i for i in ids}
             texts = _cat(self.repo, sha, list(owners))
         found = {owners[rel]: text.strip().splitlines() for rel, text in texts.items()}
         return [FeatureRef(i, found[i][0] if found.get(i) else None) for i in ids]
@@ -634,7 +626,7 @@ class ArtifactView:
 
     def _every_raw(self, kind: str, *, commit: str | None = None) -> dict[str, dict[str, str]]:
         sha = self._commit(commit)
-        dirs = _prefixes(kind)
+        dirs = repo_rels(kind)
         if not self.prefix:
             found = []
             for rel in dirs:
@@ -644,10 +636,10 @@ class ArtifactView:
             got = _first_wins(found)
             return {"": got} if got else {}
         with self._reading():
-            names = _ls(self.repo, sha, self.prefix)
+            names = _ls(self.repo, sha, self._tree.features)
         mine = []
         for name in names:
-            fid, _, below = name.removeprefix(f"{self.prefix}/").partition("/")
+            fid, below = self._tree.split(name)
             for rank, rel in enumerate(dirs):
                 if below.startswith(f"{rel}/"):
                     mine.append((fid, rank, below.removeprefix(f"{rel}/"), name))
@@ -695,7 +687,7 @@ class ArtifactView:
         dropped. What a reader that needs FILES (the registry's walkers, the fold) reads
         when no worktree holds them (R24). *keep* says which, by that same layout's path."""
         sha = self._commit(commit)
-        base = self.prefix.rpartition("/")[0]
+        base = self._tree.base
         with self._reading():
             names = _ls(self.repo, sha, base)
             if keep is not None:
@@ -739,7 +731,7 @@ def view_for(repo_root: Path) -> ArtifactView:
     root = Path(repo_root)
     placement = paths.outside_repo(root)
     if placement == paths.QUIET:
-        return ArtifactView(paths.QUIET, root, paths.MEMORY_REF, paths.FEATURES_DIR)
+        return ArtifactView(paths.QUIET, root, paths.MEMORY_REF, TodayTree(paths.QUIET).features)
     if placement == paths.STEALTH:
         from fr.placement import stealth
 
@@ -750,7 +742,7 @@ def view_for(repo_root: Path) -> ArtifactView:
             paths.STEALTH,
             stealth.worktree_path(root, tracking),
             stealth._remote_ref(tracking),
-            f"{target}/{paths.FEATURES_DIR}",
+            TodayTree(paths.STEALTH, target).features,
         )
     from fr.placement.merged import default_ref
 
