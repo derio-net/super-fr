@@ -469,12 +469,17 @@ step_key() {
     note "leak path: a repository secret $SECRET_NAME exists, which any branch's workflow can read;"
     note "delete it: gh secret delete $SECRET_NAME --repo $repo"
   fi
-  if org="$(gh api "orgs/$owner/actions/secrets/$SECRET_NAME" 2>"$err" </dev/null)"; then
-    leaked=1
-    note "leak path: an org secret $SECRET_NAME exists ($(jq -r '.visibility // "?"' <<<"$org") visibility), which any"
-    note "branch's workflow of a repo it reaches can read; an org owner deletes it."
-  elif ! grep -q 'HTTP 404' "$err"; then
+  # the org secrets this repo reaches, names only: a repo admin may read it, not only an owner
+  if ! org="$(gh api --paginate "repos/$repo/actions/organization-secrets?per_page=100" 2>"$err" </dev/null)"; then
     note "could not check for an org secret $SECRET_NAME ($(head -c 120 "$err")); an org owner can."
+    if [ "$check" -eq 1 ]; then exit 1; fi # unknown is not "no leak"
+    return 0
+  fi
+  org="$(jq -rs --arg n "$SECRET_NAME" 'any(.[].secrets[]; .name == $n)' <<<"$org")" # stops if unreadable
+  if [ "$org" = "true" ]; then
+    leaked=1
+    note "leak path: an org secret $SECRET_NAME reaches $repo, which any branch's workflow can read;"
+    note "an org owner deletes it."
   fi
 }
 
