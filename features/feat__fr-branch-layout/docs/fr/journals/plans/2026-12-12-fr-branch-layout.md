@@ -410,3 +410,133 @@ names, index and layout were split into clean_names, clean_index and clean_layou
 ### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
 
 the git index reuses merged.frozen_commits and RefHistory unchanged; no second history reader exists, so there was nothing to clean.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-13T18:26:56+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · A hostile feature.yaml raises a raw exception that breaks the whole index, and no read has a size cap (phase 3)
+
+Deep nesting raises RecursionError out of problems_of; index, read_git, bookkeeping and validation all stop.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-13T18:26:56+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · An invalid feature.yaml reads as `no feature for this branch`, and a second directory is made (phase 3)
+
+feature_of_branch gives None and feature_for_branch gives `-2`.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-13T18:26:56+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · held() follows links that path() refuses (phase 3)
+
+spec.md, a plan journal, the evidence directory and the epics.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-13T18:26:56+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · repo/formerly.yaml is parsed and never used, and emitted() places an unknown old path in the own feature (phase 3)
+
+A phantom path for docs/…/evidence/a.txt.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-12-13T18:26:56+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · A new feature's name ignores converted run ids, case and length (phase 3)
+
+A later feature can take the id of a converted run, differ from another by case alone, or be 300 characters long.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6 created=2026-12-13T18:26:56+00:00 phase=3 state=open review_scope=in -->
+### p3-r6 · finding [open] (reviewer: in scope) · Digits of the branch's own name are read as a clash number (phase 3)
+
+feat/release-3 merged twice gives the older feature.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7 created=2026-12-13T18:26:56+00:00 phase=3 state=open review_scope=in -->
+### p3-r7 · finding [open] (reviewer: in scope) · Run and debug names are not validated (phase 3)
+
+run-² raises ValueError, run-0002 and run-1 are accepted, a slash makes two artifacts share a path.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8 created=2026-12-13T18:26:56+00:00 phase=3 state=open review_scope=in -->
+### p3-r8 · finding [open] (reviewer: in scope) · A checkout and its commit give different indexes (phase 3)
+
+A submodule, a linked invalid month; also a directory of links only.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r9 created=2026-12-13T18:26:56+00:00 phase=3 state=open review_scope=in -->
+### p3-r9 · finding [open] (reviewer: in scope) · claim cannot write the fork, so a fork's feature is never found again (phase 3)
+
+The only writer drops what the lookup needs.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r10 created=2026-12-13T18:26:56+00:00 phase=3 state=open review_scope=in -->
+### p3-r10 · finding [open] (reviewer: in scope) · One path with a .git component blinds every reader, and the index cache is unbounded (phase 3)
+
+read_git refuses the whole commit.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r11 created=2026-12-13T18:26:56+00:00 phase=3 state=open review_scope=in -->
+### p3-r11 · finding [open] (reviewer: in scope) · An old id nobody held resolves to a directory that does not exist (phase 3)
+
+2026-11-05-never-design gives features/2026-11/05-never-design/.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r12 created=2026-12-13T18:26:56+00:00 phase=3 state=open review_scope=out -->
+### p3-r12 · finding [open] (reviewer: out of scope) · owner_of_row refuses every row while another feature.yaml is invalid (phase 3)
+
+Documented as p3-d5; phase 4 may want a lenient read of `spec:`.
+
+<!-- fr:journal kind=review scope=plan id=review-phase-3 created=2026-12-13T18:26:56+00:00 phase=3 -->
+### review-phase-3 · review · Review of phase 3: 12 findings, 11 in scope (phase 3)
+
+Raised p3-r1 to p3-r12. p3-r1 to p3-r11 fixed with tests (tests/unit/test_clean_layout_hostile.py), p3-r12 refuted. The reviewer suggested two lenses that this repository does not have (untrusted input, id grammar); the security lens already in the set covers the first, and p3-r5 to p3-r11 were the second.
+
+<!-- fr:journal kind=discovery scope=plan id=p3-review-hand-over created=2026-12-13T18:26:56+00:00 phase=3 -->
+### p3-review-hand-over · discovery · What the phase 3 review changed for phases 4 and 5 (phase 3)
+
+Lookups of the clean layout now refuse where they used to answer: feature_of_branch and feature_for_branch raise SettingsError when an invalid feature.yaml may be the branch's, and held() raises on a link. Callers turned over in phase 4 must let that reach the operator, never read it as none. fork is on CleanLayout's lookups and CleanBookkeeping.claim only: the Layout and Bookkeeping protocols and TodayLayout do not have it, and the change fragment and release readers (phase 5) need it. Any other layout read of a commit still goes through view._refuse_unsafe, which refuses a whole read for one bad path; read_git no longer does.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-13T18:26:56+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: A hostile feature.yaml raises a raw exception that breaks the whole index, and no read has a size cap (phase 3)
+
+One loader turns whatever YAML raises into a problem of that file (a bad date or tag raised too), and a file over 256 KiB (repo/formerly.yaml: 1 MiB) is refused before it is read, on disk and from a commit.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-13T18:26:56+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: An invalid feature.yaml reads as `no feature for this branch`, and a second directory is made (phase 3)
+
+The index keeps the branch an invalid file names. A lookup of that branch, or of one whose name the directory has when no branch can be read, is refused naming the file; a valid unmerged feature still answers, and an invalid merged one stops no new work.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-13T18:26:56+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: held() follows links that path() refuses (phase 3)
+
+Every listed file and folder passes the same rule as path(): a link is refused by name, not skipped, because a skipped journal reads as one with no findings.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-13T18:26:56+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: repo/formerly.yaml is parsed and never used, and emitted() places an unknown old path in the own feature (phase 3)
+
+emitted reads it (a path both a feature and the repository held is refused), and a path that starts with no name a feature's directory holds is refused, naming a broken repo/formerly.yaml.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-12-13T18:26:56+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: A new feature's name ignores converted run ids, case and length (phase 3)
+
+Index.unavailable lists every id that is taken, compared without case, with what the month's directory holds; a name is cut at 100 characters.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved created=2026-12-13T18:26:56+00:00 phase=3 state=fixed resolves=p3-r6 -->
+### p3-r6-resolved · finding [fixed] · resolves p3-r6: Digits of the branch's own name are read as a clash number (phase 3)
+
+The number counts only after the name the branch gives; a name a conversion gave is the oldest.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r7-resolved created=2026-12-13T18:26:56+00:00 phase=3 state=fixed resolves=p3-r7 -->
+### p3-r7-resolved · finding [fixed] · resolves p3-r7: Run and debug names are not validated (phase 3)
+
+A run number is canonical ASCII from 2, and a run, debug or epic name is one segment.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r8-resolved created=2026-12-13T18:26:56+00:00 phase=3 state=fixed resolves=p3-r8 -->
+### p3-r8-resolved · finding [fixed] · resolves p3-r8: A checkout and its commit give different indexes (phase 3)
+
+Both now agree, held by one test over all of these and a linked features or repo directory.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r9-resolved created=2026-12-13T18:26:56+00:00 phase=3 state=fixed resolves=p3-r9 -->
+### p3-r9-resolved · finding [fixed] · resolves p3-r9: claim cannot write the fork, so a fork's feature is never found again (phase 3)
+
+CleanBookkeeping.claim takes fork and refuses a claim by another owner.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r10-resolved created=2026-12-13T18:26:56+00:00 phase=3 state=fixed resolves=p3-r10 -->
+### p3-r10-resolved · finding [fixed] · resolves p3-r10: One path with a .git component blinds every reader, and the index cache is unbounded (phase 3)
+
+The path is a problem of the feature that holds it and its files answer nothing; the last 8 commits are kept.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r11-resolved created=2026-12-13T18:26:56+00:00 phase=3 state=fixed resolves=p3-r11 -->
+### p3-r11-resolved · finding [fixed] · resolves p3-r11: An old id nobody held resolves to a directory that does not exist (phase 3)
+
+An id that starts with a whole date is refused unless a feature has it, had it or was just given it; -design is dropped when the bare id is a feature.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r12-resolved created=2026-12-13T18:26:56+00:00 phase=3 state=refuted resolves=p3-r12 -->
+### p3-r12-resolved · finding [refuted] · resolves p3-r12: owner_of_row refuses every row while another feature.yaml is invalid (phase 3)
+
+Deliberate (p3-d5, R24): the broken file may be the one that says it delivered this spec, so the owner is not known until it is repaired. The refusal names the file.
