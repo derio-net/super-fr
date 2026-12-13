@@ -51,7 +51,7 @@
 //   - ./push — the merged-PR push guard on the same hook (fr-merged-pr-push-guard.sh);
 //   - ./nag — the acceptance nag, one system part at a top-level session's
 //     first model request (fr-acceptance-nag.sh);
-//   - ./bind — attach/detach on `fr isolation up|exec|down` / `fr run start`
+//   - ./bind — attach on `fr isolation up|exec` / `fr run start`
 //     and on `session.deleted` (fr-session-bind.sh, fr-session-unbind.sh);
 //   - ./rules — the shipped rules delivered into `<plugin dir>/rules/`, appended
 //     as system parts on the `context` hook unless already present (no marker:

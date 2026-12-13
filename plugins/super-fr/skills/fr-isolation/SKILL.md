@@ -76,12 +76,12 @@ fr isolation gc [--repo <path>] [--dry-run] [--format json]                     
 
 ## Session bindings (traceability)
 
-Which harness session holds which workspace — traceability only; the edit gate never reads a binding. `attach` records
+Which harness session holds which workspace: traceability, plus `gc`'s live-session hold (below); the edit gate never reads a binding. `attach` records
 `{session_id, harness, attached_at}` in the workspace state (source of truth) plus a derived index `~/.cache/fr/sessions/<id>.json`
 (`FR_SESSIONS_DIR`; keys `session_id, harness, repo_root, branch, worktree, profile, attached_at`), one binding per session.
 `up --session` binds in the same call; `down` detaches everyone AFTER a successful teardown (a refused `down` keeps bindings);
 `gc` prunes stale indexes. Claude transports (plugin hooks, always exit 0): `fr-session-bind.sh` (PostToolUse Bash; parses
-`fr isolation up|exec|down …`, leading `cd` folded), `fr-session-unbind.sh` (SessionEnd), `fr-worktree-create.sh` (`claude --worktree` /
+`fr isolation up|exec …`, leading `cd` folded), `fr-session-unbind.sh` (SessionEnd), `fr-worktree-create.sh` (`claude --worktree` /
 `EnterWorktree` → `up --session --print-path`, branch `wt/<name>`; `agent-*` go detached and locked to `~/.cache/fr/agent-worktrees/<repo>/`,
 reaped by `gc` once finished and clean), `fr-worktree-remove.sh` (`down --worktree`; a refusal keeps the workspace). Hermes has no bind transport yet.
 
@@ -99,9 +99,9 @@ scripts). **OpenCode:** no status-line hook (anomalyco/opencode#37464); run `--f
 
 ## Cleanup contract — worktree + container PERSIST after PR creation (back-loaded manual phases push there)
 
-- **gc auto-reconciles merged work, in every mode.** Fires detached on every `up`/`down` (host-wide, no daemon, ≤1 stale): tears down
-  MERGED-PR and content-merged workspaces, retires state records whose worktree is gone, removes empty repo folders + stale session indexes,
-  and (devcontainer only) reaps orphaned containers / `vsc-*` images. Open-PR, dirty, no-PR work: never touched. **external** only reports.
+- **gc auto-reconciles merged work, in every mode.** Fires detached on every `up`/`down` (host-wide, no daemon, ≤1 stale): tears down MERGED-PR and content-merged
+  workspaces, retires state records whose worktree is gone, removes empty repo folders + stale session indexes, and (devcontainer only) reaps orphaned containers / `vsc-*` images.
+  Never touched: open-PR, dirty or no-PR work, a branch that only moved along main, a quiet/stealth feature root no finished run covers, and (even merged) a workspace whose bound session was active in the last 48 h (`down` removes it). The background sweep names each workspace in `~/.cache/fr/isolation-gc.log` before removing it. **external** only reports.
 - **Ownership boundary.** gc acts only where fr ownership is provable (state record, cache, label); a foreign `git worktree add` is invisible.
 - **Post-merge cleanup is `fr pickup --branch <b>`'s brief** (verify-merge, archive, commit/push, PR; built from git alone), ending in **`down`, the immediate lever — never run alone in its place**: it verifies container + worktree gone before dropping state (never leaked);
   refuses an open PR, a dirty worktree (#435), content not on `origin/<default>` (#467).

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -299,7 +300,9 @@ class ExternalTarget:
         # Nothing is destroyed, so nothing is preserved or ended (spec §3.F).
         return TeardownReport(branch=state.branch)
 
-    def gc(self, dry_run: bool = False) -> list[GcAction]:
+    def gc(
+        self, dry_run: bool = False, report: Callable[[GcAction], None] | None = None
+    ) -> list[GcAction]:
         """Report the containment; never reap it (#423).
 
         gc previously refused this mode outright (exit 2, no output), which left
@@ -310,19 +313,17 @@ class ExternalTarget:
         that, keeping the output contract identical across modes.
 
         `dry_run` is accepted for interface parity and ignored — the verdict is
-        already read-only, so both spellings return the same report.
+        already read-only, so both spellings return the same report. `report` is
+        called with it, as `GcSweeper.gc` does.
         """
         branch = ""
         try:
             branch = str(self._load_marker().get("branch") or "")
         except IsolationError:
             pass  # unreadable/foreign marker — still report, just without a branch
-        return [
-            GcAction(
-                str(self.repo_root),
-                branch or None,
-                "external",
-                "skipped",
-                GC_EXTERNAL_DETAIL,
-            )
-        ]
+        action = GcAction(
+            str(self.repo_root), branch or None, "external", "skipped", GC_EXTERNAL_DETAIL
+        )
+        if report is not None:
+            report(action)
+        return [action]
