@@ -59,7 +59,7 @@ class GcAction:
     # | agent-worktree (a subagent's `agent-*` worktree, gh#1270)
     verdict: str
     # reaped | skipped | warned | reap-failed | would-reap | would-skip | removed
-    # | would-remove
+    # | would-remove | reaping (only to gc's `report`, just before a teardown)
     action: str
     detail: str = ""
 

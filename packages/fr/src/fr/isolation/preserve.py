@@ -275,6 +275,34 @@ def gc_run_hold(worktree: Path, branch: str) -> str | None:
     return None
 
 
+def _raise(exc: OSError) -> None:
+    """`os.walk`'s `onerror`: an unlistable directory is unknown, never empty (l-security-r2)."""
+    raise exc
+
+
+def gc_root_hold(worktree: Path, branch: str) -> str | None:
+    """Why gc must not read *branch*'s landed content as finished work (gh#2018), or None.
+
+    Under quiet and stealth the feature's spec, journals and plan live on the placement
+    branch, where the product branch's diff cannot show them: a design session's product
+    branch has nothing at all. A root that holds files keeps the workspace until a run of the
+    branch is there with every step done. A space that cannot be resolved keeps it too."""
+    from fr.artifacts.paths import REPO, feature_root, space_for
+
+    try:
+        space = space_for(Path(worktree), create=False)
+        if space.placement == REPO:
+            return None
+        root = feature_root(space)
+        held = root.exists() and any(files for _, _, files in os.walk(root, onerror=_raise))
+    except Exception as exc:  # unknown keeps it, as in `gc_run_hold`
+        return f"feature root unknown ({exc})"
+    runs = branch_runs(root, branch)
+    if not held or (runs and not any(r.active for r in runs)):
+        return None
+    return f"{root} holds the feature's artifacts, and no finished run covers them"
+
+
 def branch_runs(worktree: Path, branch: str) -> list[BranchRun]:
     """This branch's run files under `docs/fr/runs/`, read with plain
     `yaml.safe_load` — never the live `extra="forbid"` model, so an old stamp or

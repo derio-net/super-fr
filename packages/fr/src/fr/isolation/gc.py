@@ -16,16 +16,17 @@ from __future__ import annotations
 import errno
 import fcntl
 import shutil
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, cast
 
 from fr.isolation import preserve as _preserve
 from fr.isolation.branchrefs import _realpath
-from fr.isolation.landing import branch_changes_present
+from fr.isolation.landing import branch_changes_present, tip_made_on_branch
 from fr.isolation.reap import GcAction, GcWorkspace, ReapRefused, _merged_before
 from fr.isolation.runner import _home, _noop_gc_spawn
 from fr.isolation.types import (
-    IsolationError,
     IsolationState,
     _git_common_dir,
     delete_state,
@@ -42,8 +43,11 @@ class GcSweeper:
 
     def __init__(self, target: LocalWorktreeDevcontainerTarget) -> None:
         self._target = target
+        self._report: Callable[[GcAction], None] = lambda _action: None
 
-    def gc(self, dry_run: bool = False) -> list[GcAction]:
+    def gc(
+        self, dry_run: bool = False, report: Callable[[GcAction], None] | None = None
+    ) -> list[GcAction]:
         """Reconcile every isolation workspace on the host: tear down the ones
         whose PR merged, leave open-PR and no-PR work alone, and reap orphaned
         containers. Host-wide (an `up` in repo A reaps completed work in B…F),
@@ -59,20 +63,33 @@ class GcSweeper:
         up/down each fork a gc): the second gets `EWOULDBLOCK` and short-circuits
         to an empty report. The sweep is idempotent, so a skipped overlap is
         harmless — the next up/down re-runs it.
+
+        `report` is called with each action as it is decided, and with a
+        `reaping` action just before a workspace is torn down, so a sweep that
+        dies halfway has already said what it removed (gh#2018).
         """
+        if report is not None:
+            self._report = report
         try:
             lock = self._acquire_gc_lock()
         except BlockingIOError:
             return []
         try:
-            actions = [self._gc_one_guarded(rec, dry_run) for rec in self._discover_workspaces()]
-            actions.extend(self._target._sweep_dangling_images(dry_run))
-            actions.extend(self._sweep_empty_repo_dirs(dry_run))
-            actions.extend(self._sweep_stale_sessions(dry_run))
-            actions.extend(self._sweep_agent_worktrees(dry_run))
+            actions: list[GcAction] = []
+            for action in self._sweep(dry_run):
+                self._report(action)
+                actions.append(action)
             return actions
         finally:
             lock.close()
+
+    def _sweep(self, dry_run: bool) -> Iterator[GcAction]:
+        for rec in self._discover_workspaces():
+            yield self._gc_one_guarded(rec, dry_run)
+        yield from self._target._sweep_dangling_images(dry_run)
+        yield from self._sweep_empty_repo_dirs(dry_run)
+        yield from self._sweep_stale_sessions(dry_run)
+        yield from self._sweep_agent_worktrees(dry_run)
 
     def _acquire_gc_lock(self) -> IO[str]:
         """flock(LOCK_EX | LOCK_NB) on the host-wide gc lock; BlockingIOError if
@@ -94,12 +111,13 @@ class GcSweeper:
         return fh
 
     def _gc_one_guarded(self, rec: GcWorkspace, dry_run: bool) -> GcAction:
-        """`_gc_one`, but an `IsolationError` that escapes it (a refused forge
-        lookup, review p2-r1) skips THAT workspace instead of aborting the
-        host-wide sweep. Skipped is the safe verdict: nothing is reaped."""
+        """`_gc_one`, but any error that escapes it (a refused forge lookup,
+        review p2-r1; a configuration fr cannot read, gh#2018) skips THAT
+        workspace instead of aborting the host-wide sweep. Skipped is the safe
+        verdict: nothing is reaped."""
         try:
             return self._gc_one(rec, dry_run)
-        except IsolationError as exc:
+        except Exception as exc:  # noqa: BLE001 — one workspace never ends the sweep
             branch = rec.state.branch if rec.state is not None else None
             return GcAction(str(rec.worktree), branch, "unverifiable", "skipped", str(exc))
 
@@ -188,6 +206,10 @@ class GcSweeper:
         hold = _preserve.gc_run_hold(Path(wt), state.branch)
         if hold is not None:  # R9: a running or unreadable cursor, at the placement's root
             return GcAction(wt, state.branch, verdict, "skipped", f"kept: {hold}")
+        if verdict == "merged-by-content":
+            hold = _preserve.gc_root_hold(Path(wt), state.branch)
+            if hold is not None:
+                return GcAction(wt, state.branch, verdict, "skipped", f"kept: {hold}")
         # Rooted at the WORKSPACE's repo (see the dry-run note below) and built
         # with the NO-OP spawner so a reap never re-triggers a sweep. The cast
         # is sound: with external excluded above, routing only ever returns
@@ -211,6 +233,8 @@ class GcSweeper:
             if hazard is not None:
                 return GcAction(wt, state.branch, verdict, "would-skip", hazard.detail)
             return GcAction(wt, state.branch, verdict, "would-reap")
+        started = datetime.now(UTC).isoformat(timespec="seconds")
+        self._report(GcAction(wt, state.branch, verdict, "reaping", started))
         try:
             # Tear down through a Target rooted at the workspace's OWN repo
             # (down() keys git/gh off its repo_root) — substrate-neutral: gc
@@ -292,6 +316,9 @@ class GcSweeper:
           idle branch that merely fell behind main changed nothing, so it is not
           a merge and is never reaped (this protects the fresh workspace `up`
           creates at, or just behind, the tip);
+        - the branch's tip was made on the branch (`tip_made_on_branch`): one
+          that only moved along main's own history did no work, though
+          `base_sha` makes main's commits look like its changes (gh#2018);
         - every changed file's final content is already on `origin/<default>`;
         - the worktree is CLEAN (no uncommitted work to lose).
 
@@ -323,7 +350,11 @@ class GcSweeper:
             result = branch_changes_present(
                 self._target.run, wt, state.branch, base, state.base_sha
             )
-            return bool(result.changed) and result.changes_present
+            return (
+                bool(result.changed)
+                and result.changes_present
+                and tip_made_on_branch(self._target.run, wt, state.branch)
+            )
         except Exception:
             return False
 

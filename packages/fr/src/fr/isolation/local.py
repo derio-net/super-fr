@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, ClassVar
@@ -1105,24 +1106,14 @@ class LocalWorktreeDevcontainerTarget:
 
     # ---------- gc: host-wide reconciliation (#354 Task B) ----------
 
-    def gc(self, dry_run: bool = False) -> list[GcAction]:
+    def gc(
+        self, dry_run: bool = False, report: Callable[[GcAction], None] | None = None
+    ) -> list[GcAction]:
         """Reconcile every isolation workspace on the host: tear down the ones
-        whose PR merged, leave open-PR and no-PR work alone, and reap orphaned
-        containers. Host-wide (an `up` in repo A reaps completed work in B…F),
-        so end-to-end workflows no longer depend on a human remembering to run
-        `down` in the originating session.
-
-        Classification is authoritative BEFORE any action — a blind `down()`
-        would reap in-progress no-PR work (its guard only blocks OPEN PRs). Each
-        workspace is handled in isolation: one failed teardown is recorded and
-        the sweep continues.
-
-        A host-wide flock serializes concurrent sweeps (two near-simultaneous
-        up/down each fork a gc): the second gets `EWOULDBLOCK` and short-circuits
-        to an empty report. The sweep is idempotent, so a skipped overlap is
-        harmless — the next up/down re-runs it.
+        whose work merged, leave open-PR and no-PR work alone, and reap orphaned
+        containers. The rules, the host-wide lock and `report` are `GcSweeper.gc`'s.
         """
-        return GcSweeper(self).gc(dry_run)
+        return GcSweeper(self).gc(dry_run, report)
 
     def _stale_state_reapable(self) -> bool:
         """May a state record whose worktree is gone be retired right now?
