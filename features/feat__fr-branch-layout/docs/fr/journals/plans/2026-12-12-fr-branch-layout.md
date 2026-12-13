@@ -197,3 +197,48 @@ worktree, as its template asks; the resolve's commit holds the journal, the plan
 cursor, and leaves the record as an uncommitted deletion. Not caused by this change. The
 orchestrator commits each deletion by path. It matters to phase 4: a tip may hold a record
 of a step that is done, and the conversion must file it with its run, not fail on it.
+
+<!-- fr:journal kind=decision scope=plan id=p2-layout-members created=2026-12-13T16:38:35+00:00 phase=2 -->
+### p2-layout-members · decision · The layout gained the members the other modules asked for (phase 2)
+
+Layout: path_in(root, kind, name) (a directory in hand, not an id), shown(feature, name, recorded=), features_dir, record_dir(feature), bookkeeping(feature, owner|base|heads), epic_root, feature_for_branch (checked, for a directory), slug_of_branch (unchecked, for a message), linked_out(). Module functions: file_rel(kind, file), archived_rel(rel), shown_name, tree_of(placement, base) (Tree: tops, by_branch, in_entry, holds, feature_dir_of, feature, ledger, epics), layout_over(root, placement), record_glob, readme_layout_text, readme_done_text. TodayTree is reached only through tree_of/Tree.
+
+<!-- fr:journal kind=decision scope=plan id=p2-path-in-departs-from-feature-id created=2026-12-13T16:38:35+00:00 phase=2 -->
+### p2-path-in-departs-from-feature-id · decision · path_in takes a directory where the brief said to ask path(kind, feature=fid) (phase 2)
+
+logical, epic close, refs (below_root), closeout, preserve, rename, local and the epic root hold a directory (a feature root, the epic root, a worktree), not an id, so path_in(root, kind, name) is the member they ask; it is a Layout member so a layout with other shapes maps the directory itself. layout_over(root, placement) is the same for a root that is not a product checkout (the fr worktree, a tracking clone, one feature's directory with REPO). Callers that hold an id (apply, plan_rework, settings, epic status) ask path(kind, feature=fid).
+
+<!-- fr:journal kind=decision scope=plan id=p2-tripwire-shape created=2026-12-13T16:38:35+00:00 phase=2 -->
+### p2-tripwire-shape · decision · The tripwire exempts per (module, function) and takes another object's .below() for its own (phase 2)
+
+layout_offences flags a resolver path-builder call, a dir constant or layout name (layout_at, TodayTree, id_of_rel), a features/ledger/moved__ spelling, a join with a kind path and an f-string that joins a kind's folder to a name. A call to .below/.kind_dir on anything but `paths` is not the resolver's (Moved.below of the config migrations was a false positive; self-tested). feature_at and fragment_after_merge answer from a path alone for validators and are the layout's own functions. PERMANENT_SITES holds nine (module, function) sites that read a tree that is repo by construction (the product checkout, its history, a tree exported from it); an unused entry fails, and a new offending function in the same module fails. PERMANENT_LAYOUT holds only root_rename.py; PERMANENT_LAYOUT_NAMED the legacy modules. PENDING_LAYOUT is empty and test_no_module_is_left_pending keeps it so.
+
+<!-- fr:journal kind=decision scope=plan id=p2-guards-checked created=2026-12-13T16:38:35+00:00 phase=2 -->
+### p2-guards-checked · decision · Every guard of 1b798f7f8 still acts at the same place or earlier (phase 2)
+
+Lost and restored: close_out's features/<id> containment (resolve and is_relative_to), now in TodayLayout._below (a link out of the features is a SettingsError, close_out refuses with "no feature root"; tests in test_layout.py and test_closeout_quiet.py, red first). Checked and unchanged or stricter: checked_feature_id in change read/write, archive_cmd (now also refuses a link), gate_cmd, triage ledger, quiet (check_feature_id, acts_for_problem, rehome), drift, move (checked_owner, bookkeeping_problems); closeout._close_out_id and the owner check; apply_cmd's archived-plan resolve; closeout_cmd's fragment folder resolve and toplevel containment; migrate_cmd owned_below; pickup's resolve; preserve._safe; refs' per-kind resolve; usage backfill._below_owner (home_of of the resolved target: a target outside its feature's root has no home); registry.own_feature (resolve kept); move's ledger resolve and inside() of a feature id in the validation tree. Only stricter: features() leaves a linked-out directory out and linked_out() names it for fr validate artifacts; backfill._held_usage reads such a feature as holding nothing.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-hand-over-for-phase-3 created=2026-12-13T16:38:35+00:00 phase=2 -->
+### p2-hand-over-for-phase-3 · discovery · What phase 3 must know about the converted callers (phase 2)
+
+run.held.journals_of_run now takes scope and slug instead of rels (run/held.py is deleted in phase 4, R24). fr.record.model.records_dir stays a thin layout wrapper because tests patch it. change.write.fragment_id takes layout=. plan_rework's helpers take (layout, fid). refs.PLAN_ROOTS and SPEC_ROOTS became PLAN_KINDS and SPEC_KINDS. Fixtures that patched artifact_root now patch layout_for with layout_at(tmp) (only how a test finds a file; no expected value changed).
+
+<!-- fr:journal kind=discovery scope=plan id=p2-hand-over-for-phases-4-and-5 created=2026-12-13T16:38:35+00:00 phase=2 -->
+### p2-hand-over-for-phases-4-and-5 · discovery · What phases 4 and 5 turn over (phase 2)
+
+TodayLayout must serve repo only in phase 4: every placement member (features_dir, record_dir, bookkeeping, epic_root, path_in over a placement root, layout_over, linked_out, tree_of/Tree and its tops, by_branch, in_entry, holds, feature_dir_of, shown_name, record_glob, readme_*_text) is where the new two-deep ids, the after-merge files inside the feature's directory and the single feature.yaml land. Callers name no directory, so they need no change. layout_over(root, REPO) is the one spelling for a feature's own directory (merged._stealth_heads, quiet.read_run_plan_slugs, epic root); layout_at stays only in the PERMANENT_SITES functions and root_rename.
+
+<!-- fr:journal kind=discovery scope=plan id=p2-wrapped-paths-flake-under-xdist created=2026-12-13T16:38:35+00:00 phase=2 -->
+### p2-wrapped-paths-flake-under-xdist · discovery · Two tests that compare a long scratch path with rich output flake under -n 3 (phase 2)
+
+test_models_cmd TestModelsSetClosesTheLoop::test_set_names_the_file_it_changed and test_repos_cmd::test_an_old_path_config_counts_as_existing fail in the full run because rich wraps the pytest-NN/popen-gwN path across lines; each passes alone. Neither touches this phase's code.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-13T16:38:35+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+a test-only task: the scanner was reshaped while it was written (the f-string rule, the per-site exemptions, the method-call rule), nothing further to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-13T16:38:35+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+each commit is mechanical, formatted and type-checked; no second cleanup pass was left
