@@ -347,3 +347,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-12-fr-branch-layout-p1 created=2026-12-13T08:03:55+00:00 -->
 ### phase-split-2026-12-12-fr-branch-layout-p1 · decision · risk-first: the one layout module and the readers that decide rows, debt and gates move first, with today's answers, so a fault shows before the layout itself changes
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-12-fr-branch-layout-p6-1 created=2026-12-13T08:04:09+00:00 -->
+### phase-split-2026-12-12-fr-branch-layout-p6-1 · decision · review-size: the conversion command, its checks, the frozen old finder and folding in late work are too much to review together with the engine (phase 4) or the switch (phase 5)
