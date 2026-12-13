@@ -31,7 +31,6 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, NoReturn
 
-import yaml
 from pydantic import ValidationError
 
 from fr.artifacts import clean_names, paths
@@ -48,7 +47,13 @@ from fr.artifacts.clean_index import (
     read_text_checked,
 )
 from fr.artifacts.clean_names import RUN_SEPARATOR, split_id
-from fr.artifacts.feature_kind import FeatureFile, Formerly, problems_of, render_feature
+from fr.artifacts.feature_kind import (
+    FeatureFile,
+    Formerly,
+    claimed_by,
+    problems_of,
+    render_feature,
+)
 from fr.artifacts.layout import (
     FEATURE_FILE,
     GATE_PASSES,
@@ -106,6 +111,8 @@ _FOLDERS: Final = {
     **{kind: "runs" for kind in _PER_RUN},
 }
 """Where a kind is kept, for a question with no name."""
+_OWN_NAMES: Final = frozenset({*_SINGLE.values(), *_FOLDERS.values(), AFTER})
+"""What a feature's directory holds, by name: a path given from it starts with one of these."""
 _EPICS: Final = {"epic": "epic.md", "journal-epics": "journal.md", "epic-closed": "closed.yaml"}
 _REPO: Final = {
     "audit-archived": "audits",
@@ -249,9 +256,15 @@ def _below_after(kind: str, folder: str) -> str:
     _refuse(f"nothing of kind {kind!r} is recorded after a feature's merge")
 
 
-def _segment(name: str, what: str) -> str:
-    from fr.artifacts.view import unsafe_path
+def _one(name: str, what: str) -> str:
+    """*name* as one directory's or file's name: what an id takes back (`id_of`)."""
+    if not clean_names.is_segment(name):
+        _refuse(f"{name!r} is not {what} (one segment of letters, digits, `.`, `_`, `-`)")
+    return name
 
+
+def _segment(name: str, what: str) -> str:
+    """*name* as a path below a folder: a file of the evidence may have folders of its own."""
     if not name or "\0" in name or "\\" in name or name.startswith("/") or unsafe_path(name):
         _refuse(f"{name!r} is not {what}")
     return name
@@ -278,20 +291,23 @@ def _run_folder(name: str, fid: str, month: str, formerly: Formerly | None) -> s
     if name == fid:
         return own
     later = name.removeprefix(f"{fid}{RUN_SEPARATOR}run-")
-    if later != name and later.isdigit() and int(later) >= 2:  # noqa: PLR2004
-        return f"{own}{RUN_SEPARATOR}run-{later}"
+    number = clean_names.later_run(later) if later != name else None
+    if number is not None:
+        return f"{own}{RUN_SEPARATOR}run-{number}"
     for folder, old in (formerly.runs if formerly is not None else {}).items():
         if old == name:  # an old id first: it may look like a new one
             return folder
-    if name.startswith(f"{month}-") and len(name) > _MONTH_AND_DASH:
-        return _segment(name[_MONTH_AND_DASH:], "a run's name")
+    folder = name[_MONTH_AND_DASH:]
+    known = formerly is not None and folder in formerly.runs
+    if name.startswith(f"{month}-") and (known or RUN_SEPARATOR not in folder):
+        return _one(folder, "a run's name")
     _refuse(f"{name!r} is not a run of {fid} (its runs are `{fid}` and `{fid}--run-<n>`)")
 
 
 def _debug_folder(name: str, fid: str, formerly: Formerly | None) -> str:
     prefix = f"{fid}{RUN_SEPARATOR}"
     if name.startswith(prefix):
-        return _segment(name[len(prefix) :], "a debug journal's name")
+        return _one(name[len(prefix) :], "a debug journal's name")
     for folder, old in (formerly.debug if formerly is not None else {}).items():
         if old == name:
             return folder
@@ -404,14 +420,7 @@ class CleanBookkeeping:
         parsed, problems, text = self._read()
         if parsed is not None:
             return parsed.branch
-        if not problems or text is None:
-            return None
-        try:
-            raw = yaml.safe_load(text)
-        except yaml.YAMLError:
-            return None
-        found = raw.get("branch") if isinstance(raw, dict) else None
-        return found if isinstance(found, str) else None
+        return claimed_by(text)[0] if problems and text is not None else None
 
     @property
     def base(self) -> str | None:
@@ -441,15 +450,22 @@ class CleanBookkeeping:
             self.changed()
         return file
 
-    def claim(self, branch: str, base: str | None) -> tuple[Path, ...]:
+    def claim(self, branch: str, base: str | None, *, fork: str | None = None) -> tuple[Path, ...]:
         existing = self._for_writing()
         if existing is not None and existing.branch not in (None, branch):
             _refuse(
                 f"{self.shown} belongs to branch {existing.branch!r}, not {branch!r}: "
                 "one directory is one branch"
             )
+        if existing is not None and existing.branch == branch and existing.fork != fork:
+            _refuse(
+                f"{self.shown} belongs to {branch!r} of {existing.fork or 'this repository'}, "
+                f"not of {fork or 'this repository'}: a fork's branch has its own directory"
+            )
         data: dict[str, Any] = existing.model_dump() if existing is not None else {"fr_schema": 1}
         data["branch"] = branch
+        if fork is not None:
+            data["fork"] = fork
         if base is not None and data.get("base") is None:
             data["base"] = base
         try:
@@ -524,29 +540,27 @@ class CleanFeature:
 
 
 def _age(entry: Entry) -> tuple[str, int, str]:
-    """Older first: the month, then the number a clash added to the name (`x-2` is after `x`)."""
-    head, _, tail = entry.name.rpartition("-")
-    return entry.month, int(tail) if head and tail.isdigit() else 1, entry.name
+    """Older first, among the features of one branch: the month, then the number a clash added
+    to the name the branch gives (`x-2` is after `x`)."""
+    branch, fork = entry.claims
+    number = clean_names.clash_number(entry.name, branch or "", fork=fork)
+    return entry.month, number, entry.name
 
 
-class _Taken:
-    """What a new id may not be: a feature the index holds, or a directory that is there."""
-
-    def __init__(self, layout: CleanLayout) -> None:
-        self.layout = layout
-
-    def __contains__(self, fid: object) -> bool:
-        if not isinstance(fid, str):
-            return False
-        found = split_id(fid)
-        on_disk = found is not None and (self.layout.features_dir / found[0] / found[1]).exists()
-        return fid in self.layout.index.entries or on_disk
+def _may_hold(entry: Entry, branch: str, fork: str | None) -> bool:
+    """Whether *entry*, whose file is not valid, may be the feature of *branch*: it names the
+    branch, or it names none that can be read and its name is one the branch gives."""
+    if entry.file is not None or not entry.problems:
+        return False
+    if entry.claims[0] is not None:
+        return entry.claims == (branch, fork)
+    return clean_names.clash_number(entry.name, branch, fork=fork) > 0
 
 
-def _children(directory: Path) -> list[Path]:
-    """The subdirectories of *directory*, sorted; none when there is no such directory."""
+def _names_in(directory: Path) -> list[str]:
+    """What *directory* holds, sorted; nothing when there is no such directory."""
     try:
-        return sorted(p for p in directory.iterdir() if p.is_dir() and not p.is_symlink())
+        return sorted(p.name for p in directory.iterdir())
     except OSError:
         return []
 
@@ -567,6 +581,8 @@ class CleanLayout:
     _frozen: dict[str, tuple[str | None, str | None]] = field(
         default_factory=dict, init=False, repr=False
     )
+    _given: set[str] = field(default_factory=set, init=False, repr=False)
+    """The ids `feature_for_branch` gave: theirs may have no directory yet."""
 
     # --- the layout's own places
 
@@ -624,6 +640,14 @@ class CleanLayout:
         group = "plans" if kind in _PER_PLAN else "runs" if kind in _PER_RUN else "debug"
         return self.index.old(group, n)
 
+    def _new(self, text: str) -> str:
+        """*text* as a new feature's id. One that starts with a whole date reads like an old
+        id, and an old id is never guessed: some feature must have it (or be about to)."""
+        known = text in self.index.entries or text in self._given or text == self.own_id
+        if clean_names.looks_old(text) and not known:
+            _refuse(f"no feature holds {text!r}, as an old id or as its own")
+        return text
+
     def _ambiguous(self, text: str, holders: Iterable[str]) -> NoReturn:
         raise AmbiguousIdError(
             f"{text!r} names more than one feature: {', '.join(sorted(holders))}"
@@ -642,7 +666,7 @@ class CleanLayout:
         holders = [fid for fid, _ in self.index.old("features", n)]
         self._live_clash(n, n, holders)
         if n in self.index.entries or (not holders and split_id(n) is not None):
-            return n
+            return self._new(n)
         if len(holders) > 1 and kind in FEATURE_KINDS and name:
             asked = {fid for fid, _ in self._holders_of(kind, name)}
             holders = [h for h in holders if h in asked] or holders
@@ -670,7 +694,10 @@ class CleanLayout:
             return holders[0]
         if split_id(text) is None:
             _refuse(f"no feature holds the {kind} {name!r}")
-        return text
+        bare = text.removesuffix("-design") if kind in _SPECS else text
+        return self._new(
+            bare if text not in self.index.entries and bare in self.index.entries else text
+        )
 
     def _formerly(self, fid: str) -> Formerly | None:
         entry = self.index.entries.get(fid)
@@ -696,7 +723,7 @@ class CleanLayout:
             return paths.config_kind_path(self.product, kind) / kept
         if kind in _EPICS:
             return self._u(
-                self.epic_root / _segment(name, "an epic's name") / _EPICS[kind]
+                self.epic_root / _one(name, "an epic's name") / _EPICS[kind]
                 if name
                 else self.epic_root
             )
@@ -770,11 +797,15 @@ class CleanLayout:
                 _refuse(f"{rel!r} is in another feature than {asked}")
             return self._u(self.top / text)
         hits = [h for h in self.index.old_path(text) if asked in (None, h[0])]
-        if len(hits) > 1:
+        kept = self.index.repo_formerly
+        moved = kept.paths.get(text) if kept is not None else None
+        if len(hits) + (moved is not None) > 1:
             raise AmbiguousIdError(
-                f"the old path {text!r} was held by more than one feature: "
-                + ", ".join(h[0] for h in hits)
+                f"the old path {text!r} was held by more than one: "
+                + ", ".join([h[0] for h in hits] + ([REPO_DIR] if moved is not None else []))
             )
+        if moved is not None:
+            return self._u(self.top / REPO_DIR / moved)
         if hits:
             directory = self._dir_of(hits[0][0])
             return self._u(directory / hits[0][1])
@@ -784,6 +815,12 @@ class CleanLayout:
             inside = text.removeprefix(repo_rel(kind, name)).strip("/")
             where = self.path(kind, name, feature=asked)
             return self._u(where / inside) if inside else where
+        if parts[0] not in _OWN_NAMES:
+            why = "; ".join(self.index.repo_problems)
+            _refuse(
+                f"{rel!r} is no file of a feature, and no old path that is kept"
+                + (f" ({why})" if why else "")
+            )
         directory = self._dir_of(asked or self._own())
         return self._u(directory / text)
 
@@ -843,42 +880,55 @@ class CleanLayout:
         if kind in _EPICS:
             return {
                 d.name: d / _EPICS[kind]
-                for d in _children(self.epic_root)
-                if (d / _EPICS[kind]).is_file()
+                for d in self._children(self.epic_root)
+                if self._u(d / _EPICS[kind]).is_file()
             }
         if kind not in FEATURE_KINDS:
             return {}
         fid = self._resolve(feature, kind) if feature is not None else self._own()
         directory, month = self._dir_of(fid), fid[:MONTH_DIGITS]
         if kind in _SINGLE:
-            file = directory / _SINGLE[kind]
+            file = self._u(directory / _SINGLE[kind])
             return {fid: file} if file.is_file() else {}
         if kind in _PER_PLAN:
             tail = _PER_PLAN[kind]
             return {
                 f"{fid}{RUN_SEPARATOR}{d.name}": (d / tail if tail else d)
-                for d in _children(directory / "plans")
-                if ((d / tail).is_file() if tail else (d / "_meta.yaml").exists())
+                for d in self._children(directory / "plans")
+                if self._u(d / (tail or "_meta.yaml")).is_file()
             }
         if kind in _PER_RUN:
             file_name = _PER_RUN[kind]
             return {
                 f"{month}-{d.name}": d / file_name
-                for d in _children(directory / "runs")
-                if (d / file_name).exists() and (d / file_name).is_dir() == (kind == "records")
+                for d in self._children(directory / "runs")
+                if self._u(d / file_name).exists()
+                and (d / file_name).is_dir() == (kind == "records")
             }
         if kind == "journal-debug":
             return {
                 f"{fid}{RUN_SEPARATOR}{p.stem}": p
-                for p in sorted((directory / "debug").glob("*.md"))
-                if p.is_file()
+                for p in self._listed(directory / "debug")
+                if p.suffix == ".md" and p.is_file()
             }
         evidence = directory / "evidence"
-        return {
-            p.relative_to(evidence).as_posix(): p
-            for p in sorted(evidence.rglob("*"))
-            if p.is_file() and not p.is_symlink()
-        }
+        return {p.relative_to(evidence).as_posix(): p for p in self._files_below(evidence)}
+
+    def _listed(self, directory: Path) -> list[Path]:
+        """What *directory* holds, sorted, each judged as `path` judges it: a link is refused by
+        name. Left out, the file behind it would read as "there is none" (a journal with no
+        findings, a run that never was)."""
+        return [self._u(directory / name) for name in _names_in(self._u(directory))]
+
+    def _children(self, directory: Path) -> list[Path]:
+        return [p for p in self._listed(directory) if p.is_dir()]
+
+    def _files_below(self, directory: Path) -> Iterable[Path]:
+        for p in self._listed(directory):
+            if p.is_dir():
+                yield from self._files_below(p)
+            elif p.is_file():
+                yield p
 
     def after_merge(self, feature: str, kind: str, name: str = "") -> Path:
         fid = self._resolve(feature, kind, name)
@@ -915,14 +965,26 @@ class CleanLayout:
         return self.index.problems()
 
     def _lookup(self, branch: str, fork: str | None, *, unmerged: bool) -> Entry | None:
+        """The feature of *branch*. One whose file is not valid may be it: that is refused,
+        naming the file, never answered as "none", which would start a second directory."""
         if paths.unsafe_branch(branch) is not None:
             return None
         every = [
-            e
-            for e in self.index.entries.values()
-            if e.file is not None and e.file.branch == branch and e.file.fork == fork
-        ]
-        pool = [e for e in every if not e.merged] or ([] if unmerged else every)
+            e for e in self.index.entries.values()
+            if e.file is not None and e.claims == (branch, fork)
+        ]  # fmt: skip
+        pool = [e for e in every if not e.merged]
+        if not pool:
+            doubtful = [
+                e for e in self.index.entries.values()
+                if not (unmerged and e.merged) and _may_hold(e, branch, fork)
+            ]  # fmt: skip
+            if doubtful:
+                _refuse(
+                    f"which feature {branch!r} has cannot be told: "
+                    + "; ".join(p for e in doubtful for p in e.problems)
+                )
+            pool = [] if unmerged else every
         return max(pool, key=_age) if pool else None
 
     def feature_of_branch(self, branch: str, *, fork: str | None = None) -> str | None:
@@ -934,13 +996,16 @@ class CleanLayout:
         if found is not None:
             return found.id
         month = self.month()
+        there = [f"{month}-{name}" for name in _names_in(self.features_dir / month)]
         try:
             name = clean_names.choose_name(
-                branch, month, taken=_Taken(self), formerly=self.index.old_ids, fork=fork
+                branch, month, taken=there, formerly=self.index.unavailable(), fork=fork
             )
-            return clean_names.new_feature_id(month, name)
+            fid = clean_names.new_feature_id(month, name)
         except clean_names.NamingError as e:
             _refuse(str(e))
+        self._given.add(fid)
+        return fid
 
     def slug_of_branch(self, branch: str) -> str:
         return paths.feature_id(branch)

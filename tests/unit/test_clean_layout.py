@@ -752,7 +752,7 @@ def test_a_row_is_not_told_while_another_features_file_cannot_be_read(
     if broken == "invalid":
         (bad / "feature.yaml").write_text("fr_schema: 1\nsurprise: 1\n")
     else:
-        (bad / "feature.yaml").unlink()
+        (bad / "feature.yaml").rename(bad / "spec.md")  # git keeps no empty directory
     lay = layout(root)
     with pytest.raises(RowUnknownError, match="2026-12-bad"):
         lay.owner_of_row("2026-12-ok")

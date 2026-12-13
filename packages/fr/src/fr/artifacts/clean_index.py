@@ -28,9 +28,12 @@ from typing import Final
 from fr.artifacts import paths
 from fr.artifacts.clean_names import RUN_SEPARATOR, split_id
 from fr.artifacts.feature_kind import (
+    MAX_REPO_TEXT,
+    MAX_TEXT,
     FeatureFile,
     FeatureFileError,
     RepoFormerly,
+    claimed_by,
     parse_repo_formerly,
     problems_of,
 )
@@ -46,11 +49,13 @@ GROUPS: Final = ("features", "spec", "plans", "runs", "debug")
 LINK_REFUSED: Final = "is a link, and no file is read through a link"
 
 
-def read_text_checked(base: Path, path: Path) -> tuple[str | None, str | None]:
+def read_text_checked(
+    base: Path, path: Path, limit: int = MAX_TEXT
+) -> tuple[str | None, str | None]:
     """(the text of *path*, None), or (None, why not): refused when any component of *path*
     below *base* is a link (*base* itself, and what lies above it, are not judged: the same
-    rule as `clean_layout.unlinked`); a file that cannot be read, or is not UTF-8, is a reason
-    too, never an exception. (None, None) when there is no such file."""
+    rule as `clean_layout.unlinked`); a file that cannot be read, is longer than *limit* bytes
+    or is not UTF-8 is a reason too, never an exception. (None, None) when there is no such file."""
     here = Path(base)
     try:
         parts = Path(path).relative_to(base).parts
@@ -63,6 +68,8 @@ def read_text_checked(base: Path, path: Path) -> tuple[str | None, str | None]:
     if not here.is_file():
         return None, None
     try:
+        if here.stat().st_size > limit:
+            return None, f"is longer than {limit} bytes"
         return here.read_text(encoding="utf-8"), None
     except (OSError, UnicodeDecodeError) as e:
         return None, f"cannot be read as text: {e}"
@@ -80,6 +87,9 @@ class Entry:
     file: FeatureFile | None
     """Its `feature.yaml`; None when there is none or it is not valid (`problems` says)."""
     problems: tuple[str, ...]
+    claims: tuple[str | None, str | None]
+    """The (branch, fork) its `feature.yaml` names, also when it is not valid: an invalid file
+    answers for no branch, but its branch is not free either."""
     merged: bool
     """Whether it holds `after-merge/merged.yaml`."""
 
@@ -98,8 +108,6 @@ class Index:
     """The files below a feature's directory, relative to it, sorted; no link among them."""
     where: str
     """The root, or the commit, this was read from: for messages."""
-    links: tuple[str, ...] = ()
-    """Links inside features' directories (below the root), which no reader follows."""
 
     def files_of(self, entry: Entry) -> Sequence[str]:
         return self.lister(entry)
@@ -152,6 +160,15 @@ class Index:
                 out.setdefault(f"{e.month}-{folder}", []).append(e.id)
         return out
 
+    def unavailable(self) -> set[str]:
+        """Every id of this index that a new feature may not take (R9): the features', those
+        of the runs a conversion named, every old id, and what stands at a feature's place and
+        is none."""
+        out = {*self.entries, *self._runs, *self.old_ids, *self.linked_out}
+        return out | {
+            rel.removeprefix(f"{paths.FEATURES_DIR}/").replace("/", "-", 1) for rel in self.stray
+        }
+
     def run_feature(self, run: str) -> list[str]:
         """The feature(s) whose directory holds a run of this new id, one a conversion named
         by its folder (the id of such a run does not carry its feature's name)."""
@@ -192,7 +209,11 @@ def _entry(
     elif text is not None:
         file, found = problems_of(text)
         problems += [f"{where}: {p}" for p in found]
-    return Entry(fid, month, name, rel, file, tuple(problems), merged)
+    if file is not None:
+        claims = (file.branch, file.fork)
+    else:
+        claims = claimed_by(text) if text is not None else (None, None)
+    return Entry(fid, month, name, rel, file, tuple(problems), claims, merged)
 
 
 def _usable(month: str, name: str) -> str | None:
@@ -211,6 +232,9 @@ def _formerly(text: str | None, rel: str) -> tuple[RepoFormerly | None, tuple[st
         return None, tuple(f"{rel}: {p}" for p in e.problems)
 
 
+_NO_FEATURES: Final = f"{LINK_REFUSED} (no feature below it is listed)"
+
+
 def read_disk(root: Path) -> Index:
     """The features below *root*, a checkout of the placement branch. A directory that is a
     link is no feature (`linked_out`); nothing is followed."""
@@ -221,11 +245,11 @@ def read_disk(root: Path) -> Index:
     dirs: dict[str, Path] = {}
     top = paths.FEATURES_DIR
     if features.is_symlink():
-        stray[top] = f"{LINK_REFUSED} (no feature below it is listed)"
+        stray[top] = _NO_FEATURES
     for month in () if features.is_symlink() else _scan(features):
         rel = f"{top}/{month.name}"
         if not month.is_dir(follow_symlinks=False):
-            if month.is_symlink():
+            if month.is_symlink() and split_id(f"{month.name}-x") is not None:
                 linked[month.name] = rel
             continue
         if split_id(f"{month.name}-x") is None:
@@ -243,6 +267,8 @@ def read_disk(root: Path) -> Index:
                 continue
             directory = Path(item.path)
             text, why_not = read_text_checked(directory, directory / FEATURE_FILE)
+            if text is None and why_not is None and not _has_a_file(directory):
+                continue  # git keeps no such directory: not in the commit, so not here
             after = directory / AFTER
             merged = (
                 not after.is_symlink()
@@ -253,7 +279,7 @@ def read_disk(root: Path) -> Index:
             entries[entry.id] = entry
             dirs[entry.id] = directory
     formerly_file = Path(root) / REPO_DIR / FORMERLY_FILE
-    formerly_text, why_formerly = read_text_checked(Path(root), formerly_file)
+    formerly_text, why_formerly = read_text_checked(Path(root), formerly_file, MAX_REPO_TEXT)
     named = f"{REPO_DIR}/{FORMERLY_FILE}"
     repo_formerly: RepoFormerly | None
     repo_problems: tuple[str, ...]
@@ -273,7 +299,10 @@ def read_disk(root: Path) -> Index:
 
 _CACHE: dict[tuple[str, str], Index] = {}
 """(repository, commit) -> what was read there. A commit never changes, so an answer is kept
-for as long as the process lives, and a tip that moved is another key, never an old answer."""
+while it is among the last `KEPT` asked for, and a tip that moved is another key, never an old
+answer."""
+KEPT: Final = 8
+"""How many commits' indexes are kept: a process that lives for days reads many tips."""
 
 
 def clear() -> None:
@@ -301,27 +330,26 @@ def read_git(repo: Path, ref: str) -> Index:
     (`git ls-tree -r`) and every `feature.yaml` is read in one `git cat-file --batch`, so the
     processes are three however many features there are, and none when the commit was read
     before but the one that names it. Names and links are judged as `read_disk` judges them;
-    nothing is trusted: a path with a component git would write outside a copy of the tree
-    refuses the whole read."""
-    from fr.artifacts.view import _git, _objects, _refuse_unsafe
+    nothing is trusted: a path with a component git would write outside a copy of the tree is
+    a problem of the feature that holds it, whose files then answer nothing."""
+    from fr.artifacts.view import _git, _objects, unsafe_path
 
     tip = tip_of(repo, ref)
     key = (str(Path(repo).resolve()), tip)
     if key in _CACHE:
+        _CACHE[key] = _CACHE.pop(key)  # asked for last
         return _CACHE[key]
     listing = _git(
         Path(repo),
-        ["ls-tree", "-r", "-z", "--end-of-options", tip, "--", paths.FEATURES_DIR,
-         f"{REPO_DIR}/{FORMERLY_FILE}"],
-    )  # fmt: skip
-    rows: list[tuple[str, str, str]] = []  # (mode, blob id, path)
+        ["ls-tree", "-r", "-l", "-z", "--end-of-options", tip, "--", paths.FEATURES_DIR, REPO_DIR],
+    )
+    rows: list[tuple[str, str, int, str]] = []  # (mode, blob id, size, path)
     for raw in listing.split(b"\0"):
         if not raw:
             continue
         meta, _, name = raw.decode("utf-8", "surrogateescape").partition("\t")
-        mode, _, rest = meta.partition(" ")
-        rows.append((mode, rest.partition(" ")[2], name))
-    _refuse_unsafe(Path(repo), tip, [r[2] for r in rows])
+        mode, _, blob, length = meta.split()
+        rows.append((mode, blob, int(length) if length.isdigit() else 0, name))
     linked: dict[str, str] = {}
     stray: dict[str, str] = {}
     files: dict[str, list[str]] = {}
@@ -330,11 +358,19 @@ def read_git(repo: Path, ref: str) -> Index:
     merged: set[str] = set()
     formerly_blob = ""
     formerly_why: str | None = None
-    for mode, blob, name in rows:
+    for mode, blob, size, name in rows:
         parts = name.split("/")
         link = mode == "120000"
-        if name == f"{REPO_DIR}/{FORMERLY_FILE}":
-            formerly_blob, formerly_why = (blob, None) if not link else ("", LINK_REFUSED)
+        if parts[0] == REPO_DIR:
+            if link and name in (REPO_DIR, f"{REPO_DIR}/{FORMERLY_FILE}"):
+                formerly_why = LINK_REFUSED
+            elif name == f"{REPO_DIR}/{FORMERLY_FILE}" and size > MAX_REPO_TEXT:
+                formerly_why = f"is longer than {MAX_REPO_TEXT} bytes"
+            elif name == f"{REPO_DIR}/{FORMERLY_FILE}":
+                formerly_blob = blob
+            continue
+        if link and len(parts) == 1:
+            stray[name] = _NO_FEATURES
             continue
         if len(parts) < 3 or split_id(f"{parts[1]}-x") is None:  # noqa: PLR2004
             if len(parts) == 2 and link and split_id(f"{parts[1]}-x") is not None:  # noqa: PLR2004
@@ -349,14 +385,21 @@ def read_git(repo: Path, ref: str) -> Index:
             stray[here] = _usable(parts[1], parts[2]) or ""
             continue
         inside = "/".join(parts[3:])
+        if unsafe_path(inside):
+            broken[here] = (
+                f"cannot be trusted beside {inside!r}: a component is empty, `.`, `..` or `.git`"
+            )
+            continue
         if link:
             if inside == FEATURE_FILE:
-                broken[here] = LINK_REFUSED
+                broken.setdefault(here, LINK_REFUSED)
             continue
         if mode == "160000":
             continue
         files.setdefault(here, []).append(inside)
-        if inside == FEATURE_FILE:
+        if inside == FEATURE_FILE and size > MAX_TEXT:
+            broken.setdefault(here, f"is longer than {MAX_TEXT} bytes")
+        elif inside == FEATURE_FILE:
             sources[here] = blob
         if inside == f"{AFTER}/{MERGED_FILE}":
             merged.add(here)
@@ -370,7 +413,7 @@ def read_git(repo: Path, ref: str) -> Index:
             texts[here] = found[2].decode("utf-8") if found is not None else None
         except UnicodeDecodeError as e:
             texts[here] = None
-            problems[here] = f"cannot be read as text: {e}"
+            problems.setdefault(here, f"cannot be read as text: {e}")
     entries: dict[str, Entry] = {}
     seen = set(files) | set(broken)
     for here in sorted(seen):
@@ -405,6 +448,8 @@ def read_git(repo: Path, ref: str) -> Index:
         repo_formerly, repo_problems, lister, f"{ref} at {tip[:12]}",
     )  # fmt: skip
     _CACHE[key] = index
+    while len(_CACHE) > KEPT:
+        del _CACHE[next(iter(_CACHE))]
     return index
 
 
@@ -414,6 +459,16 @@ def _scan(directory: Path) -> list[os.DirEntry[str]]:
             return sorted(found, key=lambda e: e.name)
     except OSError:
         return []
+
+
+def _has_a_file(directory: Path) -> bool:
+    """Whether git would keep *directory* as a feature's: some file below it that is no link, and
+    it is no submodule."""
+    if (directory / ".git").exists():
+        return False
+    return any(
+        not (Path(here) / n).is_symlink() for here, _, names in os.walk(directory) for n in names
+    )
 
 
 def walk(directory: Path) -> list[str]:
@@ -435,6 +490,7 @@ __all__ = [
     "MERGED_FILE",
     "REPO_DIR",
     "Entry",
+    "KEPT",
     "Index",
     "read_disk",
     "read_text_checked",

@@ -23,6 +23,7 @@ from fr.artifacts.feature_kind import FeatureFile, Formerly, render_feature
 from fr.artifacts.view import ViewUnreachable
 from fr.placement import refhistory
 from fr.placement.merged import MergedFeature
+from fr.settings import SettingsError
 
 from tests.unit.settings_repo import git
 
@@ -297,7 +298,8 @@ def test_the_index_of_a_commit_judges_what_whoever_pushed_wrote(tmp_path: Path) 
     lay = over(built, pushed=True)
     by_id = {f.id: f.branch for f in lay.features()}
     assert by_id["2026-12-ok"] == "feat/ok" and by_id["2026-12-bad"] is None
-    assert lay.feature_of_branch("feat/x") is None
+    with pytest.raises(SettingsError, match="2026-12/bad"):  # in doubt, never "none"
+        lay.feature_of_branch("feat/x")
     assert set(lay.linked_out()) == {"2026-10", "2026-12-evil"}
     problems = lay.problems()
     assert any("surprise" in p for p in problems["2026-12-bad"])

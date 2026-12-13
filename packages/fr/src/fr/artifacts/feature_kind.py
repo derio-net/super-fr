@@ -30,6 +30,10 @@ SCHEMA: Final = 1
 FILE: Final = FEATURE_FILE
 _SEGMENT: Final = re.compile(r"[A-Za-z0-9._-]+")
 _FORK: Final = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+MAX_TEXT: Final = 256 * 1024
+"""The longest `feature.yaml` read, in bytes: some thousands of heads. The other is longer, one
+line for each old path of a repository."""
+MAX_REPO_TEXT: Final = 4 * MAX_TEXT
 FEATURE_ID: Final = re.compile(r"\d{4}-(?:0[1-9]|1[0-2])-[A-Za-z0-9][A-Za-z0-9._-]*")
 """A new feature's id: `<YYYY-MM>-<name>` (R10)."""
 
@@ -145,12 +149,35 @@ def _loc(parts: tuple[Any, ...]) -> str:
     return out or "<root>"
 
 
+def _load(text: str, limit: int) -> tuple[Any, str | None]:
+    """(what *text* holds, None), or (None, why it cannot be read). The text is somebody
+    else's: YAML's own constructors raise whatever they meet (a date that is none, a bad
+    tag, nesting deeper than the stack), and none of it may reach a reader of the others."""
+    if len(text.encode("utf-8", "surrogateescape")) > limit:
+        return None, f"is longer than {limit} bytes"
+    try:
+        return yaml.load(text, Loader=StrictLoader), None  # noqa: S506 - a safe loader
+    except yaml.YAMLError as e:
+        return None, f"not valid YAML: {e}"
+    except Exception as e:
+        return None, f"not valid YAML: {type(e).__name__}: {str(e)[:200]}"
+
+
+def claimed_by(text: str) -> tuple[str | None, str | None]:
+    """The (branch, fork) that *text* names, whatever else is wrong with it: what a refusal
+    goes by, never an answer."""
+    data, _ = _load(text, MAX_TEXT)
+    if not isinstance(data, dict):
+        return None, None
+    branch, fork = data.get("branch"), data.get("fork")
+    return (branch if isinstance(branch, str) else None, fork if isinstance(fork, str) else None)
+
+
 def problems_of(text: str) -> tuple[FeatureFile | None, list[str]]:
     """(the parsed file, or None) and what is wrong with *text*, one message per problem."""
-    try:
-        data: Any = yaml.load(text, Loader=StrictLoader)  # noqa: S506 - a safe loader
-    except yaml.YAMLError as e:
-        return None, [f"not valid YAML: {e}"]
+    data, why = _load(text, MAX_TEXT)
+    if why is not None:
+        return None, [why]
     if data is None:
         return None, ["file is empty"]
     if not isinstance(data, dict):
@@ -180,10 +207,9 @@ def problems_of(text: str) -> tuple[FeatureFile | None, list[str]]:
 
 def parse_repo_formerly(text: str, where: str = "formerly.yaml") -> RepoFormerly:
     """*text* as `repo/formerly.yaml`, or `FeatureFileError` naming *where* and each field."""
-    try:
-        data: Any = yaml.load(text, Loader=StrictLoader)  # noqa: S506 - a safe loader
-    except yaml.YAMLError as e:
-        raise FeatureFileError(where, [f"not valid YAML: {e}"]) from e
+    data, why = _load(text, MAX_REPO_TEXT)
+    if why is not None:
+        raise FeatureFileError(where, [why])
     try:
         return RepoFormerly.model_validate({} if data is None else data)
     except ValidationError as e:
@@ -215,12 +241,15 @@ def render_feature(feature: FeatureFile) -> str:
 __all__ = [
     "FEATURE_ID",
     "FILE",
+    "MAX_REPO_TEXT",
+    "MAX_TEXT",
     "SCHEMA",
     "FeatureFile",
     "FeatureFileError",
     "Formerly",
     "MergeRecordPart",
     "RepoFormerly",
+    "claimed_by",
     "parse_feature",
     "parse_repo_formerly",
     "problems_of",
