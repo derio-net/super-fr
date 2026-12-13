@@ -46,7 +46,10 @@ steps:
           returned: '2026-12-13T08:17:57+00:00'
           outcome: done
   plan-review:
-    state: pending
+    state: failed
+    at: '2026-12-13T08:27:58+00:00'
+    exit: 124
+    stdout: ''
   implement:
     state: pending
     members:
