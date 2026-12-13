@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 from fr.acceptance.logical import _SLUG_RE
+from fr.artifacts import paths
 from fr.artifacts.clean_names import (
     NamingError,
     check_plan_name,
@@ -18,6 +19,8 @@ from fr.artifacts.clean_names import (
 )
 from fr.journal.model import IMPORTED_RE
 from fr.run.model import RUN_ID_RE
+
+ROOT = paths.ARTIFACT_ROOT
 
 
 @pytest.mark.parametrize(
@@ -122,7 +125,7 @@ def test_any_other_plan_name_is_judged_as_a_segment(name: str) -> None:
         ("2026-12/x--run-2", "2026-12-x--run-2"),
         ("2026-12/x--plan", "2026-12-x--plan"),
         ("feat__x", "feat__x"),  # an old id is left for the index
-        ("docs/fr/specs/x.md", "docs/fr/specs/x.md"),  # so is a path
+        (f"{ROOT}/specs/x.md", f"{ROOT}/specs/x.md"),  # so is a path
         ("2026-1/x", "2026-1/x"),
     ],
 )

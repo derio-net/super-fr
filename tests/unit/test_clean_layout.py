@@ -20,6 +20,8 @@ from fr.settings import SettingsError
 A, B = "a" * 40, "b" * 40
 F = "2026-12-quiet-cutover"
 
+ROOT = paths.ARTIFACT_ROOT
+
 
 def make(root: Path, month: str, name: str, **fields: object) -> Path:
     """A feature directory with its `feature.yaml`, written the way the layout reads it."""
@@ -153,7 +155,7 @@ def converted(root: Path) -> CleanLayout:
         plans={"cutover": "2026-12-07-cutover"},
         runs={"cutover": "2026-12-07-cutover"},
         debug={"clobber": "2026-07-23-marketplace-config-clobber"},
-        paths={"docs/fr/notes/x.md": "evidence/x.md"},
+        paths={f"{ROOT}/notes/x.md": "evidence/x.md"},
     )
     make(root, "2026-12", "quiet-cutover", branch="feat/quiet-cutover", base=A, formerly=formerly)
     return layout(root)
@@ -196,12 +198,12 @@ def test_the_new_run_name_of_a_converted_run_resolves_by_its_folder(root: Path) 
 def test_an_old_path_is_read_as_the_old_id_it_holds(root: Path) -> None:
     lay = converted(root)
     here = root / "features/2026-12/quiet-cutover"
-    assert lay.emitted("docs/fr/specs/2026-12-09-quiet-cutover-design.md") == here / "spec.md"
-    assert lay.emitted("docs/fr/plans/2026-12-07-cutover") == here / "plans/cutover"
-    assert lay.emitted("docs/fr/notes/x.md") == here / "evidence/x.md"
+    assert lay.emitted(f"{ROOT}/specs/2026-12-09-quiet-cutover-design.md") == here / "spec.md"
+    assert lay.emitted(f"{ROOT}/plans/2026-12-07-cutover") == here / "plans/cutover"
+    assert lay.emitted(f"{ROOT}/notes/x.md") == here / "evidence/x.md"
     assert lay.emitted("spec.md", feature=F) == here / "spec.md"
     assert lay.emitted("features/2026-12/quiet-cutover/plans/cutover") == here / "plans/cutover"
-    assert lay.id_of("docs/fr/specs/2026-12-09-quiet-cutover-design.md") == (
+    assert lay.id_of(f"{ROOT}/specs/2026-12-09-quiet-cutover-design.md") == (
         "spec",
         "2026-12-09-quiet-cutover-design",
     )

@@ -10,10 +10,12 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from fr.artifacts import paths
 from fr.artifacts.feature_kind import FeatureFileError, parse_feature, render_feature
 from fr.artifacts.registry import artifact_kind
 
 A, B = "a" * 40, "b" * 40
+ROOT = paths.ARTIFACT_ROOT
 FULL = f"""\
 fr_schema: 1
 branch: feat/quiet-cutover
@@ -27,7 +29,7 @@ formerly:
   plans: {{cutover: 2026-12-07-cutover}}
   runs: {{cutover: 2026-12-07-cutover}}
   debug: {{clobber: 2026-07-23-marketplace-config-clobber}}
-  paths: {{docs/fr/notes/x.md: evidence/x.md}}
+  paths: {{{ROOT}/notes/x.md: evidence/x.md}}
   acceptance_merged: {A}
   merge_records:
     - {{base: {A}, heads: [{B}], branch: feat/other}}
