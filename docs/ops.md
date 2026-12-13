@@ -414,13 +414,14 @@ product branch holds them. The stage then works as follows:
   checkout's, the stage stops. A copy with the same files and bytes is the same plan. The
   default branch holds such a copy from the move to quiet until its artifacts are removed.
 - **After the removal.** An op of the run can itself move the repo to quiet. Its ops workspace
-  then comes from before the removal of fr's files. At the start of stages 4 to 8, and of the
-  Tester walk, fr examines the default branch. If the default branch does not hold the plan
-  and the workspace does, fr adds a merge commit to the branch. After that commit, the files
-  are exactly those of the default branch. fr names the commit that the branch was at, and
-  asks for trust again before it runs an op. The stage stops with exit 2 when the branch
-  changed files that the default branch still holds, or product files. It then gives the merge
-  to make by hand. It also stops when an uncommitted change or an ignored file is in the way.
+  then comes from before the removal of fr's files. Stages 4 to 8, and the Tester walk, first
+  examine the default branch. The workspace can hold the plan when the default branch does
+  not. Then fr adds a merge commit to the branch. After that commit, the files are exactly
+  those of the default branch. The stage names the commit that the branch was at. It asks for
+  trust again before it runs an op. The branch can have changes of its own to product files,
+  or to files that the default branch still holds. The stage then stops with exit 2, and
+  gives the merge to make by hand. It also stops when an uncommitted change or an ignored
+  file is in the way.
 
 ### Gate instances: one walk per environment
 
