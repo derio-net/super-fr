@@ -326,3 +326,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-12-fr-branch-layout-p4 created=2026-12-13T07:48:18+00:00 -->
 ### tier-2026-12-12-fr-branch-layout-p4 · decision · a migration of the whole placement branch: the commits it builds decide what counts as merged
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-12-fr-branch-layout-p5 created=2026-12-13T07:48:31+00:00 -->
+### phase-split-2026-12-12-fr-branch-layout-p5 · decision · ask: one directory is one branch, and a run is found from anywhere; this is the switch itself
