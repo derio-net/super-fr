@@ -15,7 +15,8 @@ from fr import refs
 from fr._plan_io import _stage, _yaml_dump
 from fr._urls import is_cross_repo_spec
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.paths import KIND_DIRS, feature_roots, kind_dir, space_for
+from fr.artifacts.layout import Layout, layout_for
+from fr.artifacts.paths import KIND_DIRS
 from fr.parser import Plan, PlanSchemaError, _find_repo_root, parse
 from fr.plan_errors import PlanEditError
 from fr.spec_table import append_spec_row
@@ -29,27 +30,27 @@ _PLAN_HOMES = ("plan", "plan-archived", "plan-legacy-archived")
 (2026-06-05 spec), legacy archive."""
 
 
-def _feature_root_of(parent_dir: Path, repo_root: Path | None) -> Path | None:
-    """The feature root whose plan directory holds *parent_dir*, found through the path
-    resolver (`KIND_DIRS` below each `feature_roots` entry), or None when it sits in none
-    of `_PLAN_HOMES`. *repo_root* is the real checkout root, never walked up to."""
+def _feature_of(parent_dir: Path, repo_root: Path | None) -> tuple[Layout, str] | None:
+    """The layout and the feature whose plan directory holds *parent_dir*, or None when it
+    sits in none of `_PLAN_HOMES`. *repo_root* is the real checkout root, never walked up to."""
     if repo_root is None:
         return None
-    for froot in feature_roots(space_for(repo_root)):
-        if any(froot / KIND_DIRS[kind] == parent_dir.parent for kind in _PLAN_HOMES):
-            return froot
+    layout = layout_for(repo_root)
+    for feature in layout.features():
+        if any(layout.path(kind, feature=feature.id) == parent_dir.parent for kind in _PLAN_HOMES):
+            return layout, feature.id
     return None
 
 
-def _next_rework_number(parent_dir: Path, froot: Path) -> int:
+def _next_rework_number(parent_dir: Path, layout: Layout, fid: str) -> int:
     """Cross-directory N collision check, like v1 next_rework_number.
 
     Scans active plans/, implemented/plans/ (canonical archive), and
     archived-plans/ (legacy) so an archived rework still claims its number.
     """
-    plans_dir = froot / KIND_DIRS["plan"]
-    implemented_dir = froot / KIND_DIRS["plan-archived"]
-    archived_dir = froot / KIND_DIRS["plan-legacy-archived"]
+    plans_dir = layout.path("plan", feature=fid)
+    implemented_dir = layout.path("plan-archived", feature=fid)
+    archived_dir = layout.path("plan-legacy-archived", feature=fid)
 
     parent_slug = parent_dir.name
 
@@ -91,17 +92,18 @@ def rework_create(parent_plan_dir: Path) -> Plan:
     parent_dir = parent_plan_dir.resolve()
     if not parent_dir.is_dir():
         raise PlanEditError(f"parent plan dir not found: {parent_dir}")
-    froot = _feature_root_of(parent_dir, _find_repo_root(parent_dir))
-    if froot is None:
+    home = _feature_of(parent_dir, _find_repo_root(parent_dir))
+    if home is None:
         raise PlanEditError(
             f"parent must live under {KIND_DIRS['superpowers']}/"
             f"{{plans,implemented/plans,archived-plans}}/, got: {parent_dir}"
         )
 
     parent_plan = parse(parent_dir)
-    n = _next_rework_number(parent_dir, froot)
+    layout, fid = home
+    n = _next_rework_number(parent_dir, layout, fid)
     rework_slug = f"{parent_dir.name}-rework-{n}"
-    plans_dir = froot / KIND_DIRS["plan"]
+    plans_dir = layout.path("plan", feature=fid)
     rework_folder = plans_dir / rework_slug
     if rework_folder.exists():
         raise PlanEditError(f"rework folder already exists: {rework_folder}")
@@ -114,14 +116,16 @@ def rework_create(parent_plan_dir: Path) -> Plan:
     parent_rel = parent_dir.name
     prior_rework_rel: str | None = None
     if n > 1:
-        prior_dir = _find_prior_rework(parent_dir, froot, below=n)
+        prior_dir = _find_prior_rework(parent_dir, layout, fid, below=n)
         if prior_dir is not None:
             prior_rework_rel = prior_dir.name
 
     parent_spec = parent_plan.meta.spec
     if parent_spec:
         # The one canonical `spec:` form, shared with create and repair (#686).
-        parent_spec = refs.canonical_spec_ref(parent_spec, repo_root or froot)
+        parent_spec = refs.canonical_spec_ref(
+            parent_spec, repo_root or layout.emitted("", feature=fid)
+        )
 
     meta = {
         "schema_version": 2,
@@ -175,9 +179,9 @@ def rework_create(parent_plan_dir: Path) -> Plan:
     return parse(rework_folder)
 
 
-def _find_prior_rework(parent_dir: Path, froot: Path, *, below: int) -> Path | None:
+def _find_prior_rework(parent_dir: Path, layout: Layout, fid: str, *, below: int) -> Path | None:
     """Highest archived rework N below `below` (in archived-plans/)."""
-    archived_dir = froot / KIND_DIRS["plan-legacy-archived"]
+    archived_dir = layout.path("plan-legacy-archived", feature=fid)
     if not archived_dir.is_dir():
         return None
     parent_slug = parent_dir.name
@@ -234,9 +238,10 @@ class ReworkRecord:
 
 def rework_list(repo_root: Path, *, include_archived: bool = False) -> list[ReworkRecord]:
     """Glob plan folders; filter by parent_plan; aggregate status."""
-    dirs = [kind_dir("plan", space_for(repo_root))]
+    layout = layout_for(repo_root)
+    dirs = [layout.path("plan")]
     if include_archived:
-        dirs.append(kind_dir("plan-legacy-archived", space_for(repo_root)))
+        dirs.append(layout.path("plan-legacy-archived"))
 
     records: list[ReworkRecord] = []
     for d in dirs:

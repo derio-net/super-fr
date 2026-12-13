@@ -31,7 +31,7 @@ from functools import cached_property
 from pathlib import Path
 
 from fr.artifacts import paths
-from fr.artifacts.layout import TodayTree, repo_rels
+from fr.artifacts.layout import TodayLayout, TodayTree, layout_of, repo_rels
 from fr.settings import SettingsError
 
 
@@ -344,6 +344,23 @@ class ArtifactView:
     def _tree(self) -> TodayTree:
         """The names of the ref's tree; *prefix* is its `features`."""
         return TodayTree(self.placement, self.prefix.rpartition("/")[0])
+
+    def checkout(self, product: Path) -> TodayLayout:
+        """The layout of the checkout this view's ref is kept in, where a feature's file
+        stands, or would stand if it were checked out: under quiet the product's `fr`
+        worktree, under stealth the tracking clone (its repository is `repo`)."""
+        if self.placement == paths.QUIET:
+            from fr.placement.quiet import worktree_path
+
+            top = worktree_path(product)
+        else:
+            top = self.repo / self._tree.base
+        return layout_of(paths.ArtifactSpace(self.placement, top), Path(product))
+
+    def tree_name(self, name: str) -> str:
+        """*name*, below that checkout's root, as the ref's tree names it."""
+        base = self._tree.base
+        return f"{base}/{name}" if base else name
 
     @cached_property
     def _tip(self) -> str | None:

@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_for
 from fr.settings import SettingsError
 
 SPEC_KINDS = ("spec", "spec-archived")
@@ -40,6 +41,11 @@ def _names(slug: str) -> tuple[str, str]:
     return (f"{slug}-design.md", f"{slug}.md")
 
 
+def _stem(name: str) -> str:
+    """The artifact name of a spec file name (`<slug>-design.md` -> `<slug>-design`)."""
+    return name.removesuffix(".md")
+
+
 def _refuse_two(slug: str, hits: list[SpecLocation]) -> SpecLookupError:
     where = ", ".join(f"{h.path} ({h.kind})" for h in hits)
     return SpecLookupError(f"the spec {slug!r} is held by more than one place: {where}")
@@ -48,7 +54,7 @@ def _refuse_two(slug: str, hits: list[SpecLocation]) -> SpecLookupError:
 def _repo(root: Path, slug: str) -> list[SpecLocation]:
     from fr._hosts import blob_url
 
-    space = paths.space_for(root)
+    layout = layout_for(root)
     head = subprocess.run(
         ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", "HEAD"],
         capture_output=True, text=True, check=False,
@@ -56,7 +62,7 @@ def _repo(root: Path, slug: str) -> list[SpecLocation]:
     hits: list[SpecLocation] = []
     for kind in SPEC_KINDS:
         for name in _names(slug):
-            path = paths.kind_dir(kind, space) / name
+            path = layout.path(kind, _stem(name))
             if not path.is_file():
                 continue
             rel = path.resolve().relative_to(Path(root).resolve()).as_posix()
@@ -77,16 +83,16 @@ def _live(root: Path, slug: str) -> dict[tuple[str, str], Path]:
     """The specs the placement's own checkout holds right now, written there and perhaps
     not yet pushed: (feature id, kind) -> path. Empty when the checkout is not on this host
     (a forge's detached checkout is read from the fetched ref alone) and never made here."""
-    space = paths.read_space(root)
-    if paths.is_snapshot(space):
+    layout = layout_for(root, read_only=True)
+    if paths.is_snapshot(layout.space):
         return {}
     found: dict[tuple[str, str], Path] = {}
-    for froot in paths.feature_roots(space):
+    for feature in layout.features():
         for kind in SPEC_KINDS:
             for name in _names(slug):
-                path = paths.below(froot, kind) / name
+                path = layout.path(kind, _stem(name), feature=feature.id)
                 if path.is_file():
-                    found[(froot.name, kind)] = path
+                    found[(feature.id, kind)] = path
     return found
 
 
@@ -121,16 +127,11 @@ def _off_branch(root: Path, slug: str, placement: str) -> tuple[list[SpecLocatio
         sha, pushed, unread = "", {}, " ".join(str(e).split())
     else:
         unread = None
-    if placement == paths.QUIET:
-        from fr.placement.quiet import worktree_path
-
-        base = worktree_path(root) / paths.FEATURES_DIR
-    else:
-        base = view.repo / view.prefix
+    checkout = view.checkout(root)
     hits: list[SpecLocation] = []
     for fid, kind in sorted({*live, *pushed}):
-        path = live.get((fid, kind)) or paths.below(base / fid, kind) / pushed[(fid, kind)]
-        rel = f"{view.prefix}/{fid}/{paths.KIND_DIRS[kind]}/{path.name}"
+        path = live.get((fid, kind)) or checkout.path(kind, _stem(pushed[(fid, kind)]), feature=fid)
+        rel = view.tree_name(checkout.name_of(checkout.path(kind, _stem(path.name), feature=fid)))
         url = blob_url(view.repo, sha, rel) if (fid, kind) in pushed else None
         hits.append(SpecLocation(path, url, kind, fid, unread))
     return hits, view.ref or "the default ref"

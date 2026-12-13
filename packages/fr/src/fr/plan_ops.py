@@ -42,7 +42,8 @@ from fr import refs
 from fr._plan_io import _stage, _yaml_dump
 from fr._plan_io import worktree_of as worktree_of
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.paths import kind_dir, space_for
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import space_for
 from fr.journal.model import journal_header, journal_path
 from fr.parser import Plan, PlanSchemaError, parse
 from fr.plan_errors import PlanEditError as PlanEditError
@@ -251,7 +252,7 @@ def create(
     Returns the parsed Plan. Raises PlanEditError on collisions.
     """
     if plans_dir is None:
-        plans_dir = kind_dir("plan", space_for(repo_root))
+        plans_dir = layout_for(repo_root).path("plan")
     folder = plans_dir / slug
 
     spec_str = str(spec) if spec is not None else None
