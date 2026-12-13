@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts import paths
+from fr.artifacts.paths import below
 from fr.isolation import preserve
 from fr.isolation.gc import GcSweeper
 from fr.isolation.landing import tip_made_on_branch
@@ -45,8 +46,13 @@ def _only(actions: list[GcAction], branch: str = BRANCH) -> GcAction:
 
 @pytest.mark.parametrize(
     "move",
-    [("merge", "-q", "--ff-only"), ("reset", "-q", "--hard"), ("rebase", "-q")],
-    ids=["merge-ff", "reset", "rebase"],
+    [
+        ("merge", "-q", "--ff-only"),
+        ("reset", "-q", "--hard"),
+        ("rebase", "-q"),
+        ("cherry-pick", "--ff"),
+    ],
+    ids=["merge-ff", "reset", "rebase", "cherry-pick-ff"],
 )
 def test_gc_keeps_an_empty_branch_moved_to_the_new_main(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, move: tuple[str, ...]
@@ -156,6 +162,27 @@ def test_gc_keeps_a_feature_root_no_finished_run_covers(
     assert (str(feature) in action.detail) is (state != "done")
 
 
+def test_a_finished_run_releases_only_the_designs_it_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """d-r4: a follow-up designed on the same branch after its first run finished."""
+    feature = _quiet(monkeypatch, tmp_path / "fr")
+    specs = below(feature, "spec")
+    journals = below(feature, "journal") / "specs"
+    specs.mkdir(parents=True)
+    journals.mkdir(parents=True)
+    run = _write_run(feature, states={"deliver": "done"}, cursor="deliver")
+    run.write_text(run.read_text() + "emitted_spec: docs/fr/specs/2026-01-01-one-design.md\n")
+    (specs / "2026-01-01-one-design.md").write_text("# one\n")
+    (journals / "2026-01-01-one.md").write_text("# one\n")
+    assert preserve.gc_root_hold(tmp_path, BRANCH) is None
+
+    (journals / "2026-02-02-two.md").write_text("# two\n")
+
+    hold = preserve.gc_root_hold(tmp_path, BRANCH)
+    assert hold is not None and "2026-02-02-two.md" in hold and "one" not in hold
+
+
 def test_an_empty_feature_root_holds_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -189,6 +216,22 @@ def test_a_removal_is_reported_before_the_teardown_and_after(
 
     assert said[:2] == [("reaping", True), ("reaped", False)]
     assert [a.action for a in actions if a.branch == BRANCH] == ["reaped"]
+
+
+def test_a_refused_removal_is_never_reported_as_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """d-r3: a merged workspace with unsaved work is skipped on every sweep, not `reaping`."""
+    _repo, _origin, runner, target, up = _gc_env_origin(
+        tmp_path, monkeypatch, pr_by_branch={BRANCH: '{"state": "MERGED", "url": "u"}'}
+    )
+    wt = up(BRANCH)
+    (wt / "unsaved.txt").write_text("mine\n")
+    said: list[str] = []
+
+    target.gc(report=lambda a: said.append(a.action))
+
+    assert "skipped" in said and "reaping" not in said and wt.is_dir()
 
 
 def test_a_workspace_fr_cannot_read_does_not_end_the_sweep(

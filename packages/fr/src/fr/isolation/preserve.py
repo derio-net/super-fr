@@ -286,7 +286,9 @@ def gc_root_hold(worktree: Path, branch: str) -> str | None:
     Under quiet and stealth the feature's spec, journals and plan live on the placement
     branch, where the product branch's diff cannot show them: a design session's product
     branch has nothing at all. A root that holds files keeps the workspace until a run of the
-    branch is there with every step done. A space that cannot be resolved keeps it too."""
+    branch is there with every step done, and the branch's runs name every spec and spec
+    journal in it: one they do not name is a later design. A space that cannot be resolved
+    keeps it too."""
     from fr.artifacts.paths import REPO, feature_root, space_for
 
     try:
@@ -295,12 +297,20 @@ def gc_root_hold(worktree: Path, branch: str) -> str | None:
             return None
         root = feature_root(space)
         held = root.exists() and any(files for _, _, files in os.walk(root, onerror=_raise))
+        runs = branch_runs(root, branch)
+        named = "".join((root / r.file).read_text() for r in runs)
+        designs = [
+            *below(root, "spec").glob("*.md"),
+            *(below(root, "journal") / "specs").glob("*.md"),
+        ]
     except Exception as exc:  # unknown keeps it, as in `gc_run_hold`
         return f"feature root unknown ({exc})"
-    runs = branch_runs(root, branch)
-    if not held or (runs and not any(r.active for r in runs)):
+    if not held:
         return None
-    return f"{root} holds the feature's artifacts, and no finished run covers them"
+    if not runs or any(r.active for r in runs):
+        return f"{root} holds the feature's artifacts, and no finished run covers them"
+    later = sorted(p.name for p in designs if p.stem not in named)
+    return f"{root} holds {', '.join(later)}, which no finished run names" if later else None
 
 
 def branch_runs(worktree: Path, branch: str) -> list[BranchRun]:

@@ -618,7 +618,8 @@ def branch_changes_present(
 
 
 _OWN_COMMIT = re.compile(
-    r"(?:commit|cherry-pick|revert|am)\b|(?:merge|pull)\b.*: Merge made by\b", re.DOTALL
+    r"(?:commit|cherry-pick(?!: fast-forward)|revert|am)\b|(?:merge|pull)\b.*: Merge made by\b",
+    re.DOTALL,
 )
 """The reflog actions that put a commit made on the branch at its tip."""
 
@@ -633,7 +634,10 @@ def tip_made_on_branch(run: Runner, repo_root: Path, branch: str) -> bool:
     apart (gh#2018). The branch's reflog can: `commit: ...` against `merge origin/main:
     Fast-forward`. A finished rebase counts when it replayed something, i.e. did not stop at
     the commit it rebased onto. No reflog (disabled, expired, a branch fetched from another
-    host) or a failed git call is no evidence, and answers False."""
+    host) or a failed git call is no evidence, and answers False.
+
+    Limit: a commit of the base rewritten here (amended, reworded, cherry-picked, squashed)
+    is a commit made on the branch. Its content is on the base, so a reap loses nothing."""
     tip = run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], cwd=repo_root)
     log = run(
         ["git", "reflog", "show", "--no-color", "--format=%H %gs", f"refs/heads/{branch}", "--"],

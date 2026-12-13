@@ -233,9 +233,14 @@ class GcSweeper:
             if hazard is not None:
                 return GcAction(wt, state.branch, verdict, "would-skip", hazard.detail)
             return GcAction(wt, state.branch, verdict, "would-reap")
-        started = datetime.now(UTC).isoformat(timespec="seconds")
-        self._report(GcAction(wt, state.branch, verdict, "reaping", started))
         try:
+            # Said before anything is removed, and only once no hazard refuses the teardown
+            # (`down` asks again): a log line must not name a removal that never happened.
+            hazard = sibling._reap_hazard(state)
+            if hazard is not None:
+                return GcAction(wt, state.branch, verdict, "skipped", hazard.detail)
+            started = datetime.now(UTC).isoformat(timespec="seconds")
+            self._report(GcAction(wt, state.branch, verdict, "reaping", started))
             # Tear down through a Target rooted at the workspace's OWN repo
             # (down() keys git/gh off its repo_root) — substrate-neutral: gc
             # orchestrates Targets, it doesn't reach past them.
