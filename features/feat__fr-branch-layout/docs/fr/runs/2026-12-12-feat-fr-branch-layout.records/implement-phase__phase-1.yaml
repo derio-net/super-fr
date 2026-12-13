@@ -2,8 +2,8 @@ schema_version: 13
 run: 2026-12-12-feat-fr-branch-layout
 step: implement-phase
 item: phase/1
-outcome: blocked
-ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T3.S1]
+outcome: done
+ticks: [P1.T1.S1, P1.T1.S2, P1.T2.S1, P1.T2.S2, P1.T3.S1, P1.T3.S2]
 refactor:
   P1.T1: "the module an earlier executor left was reviewed and reworked: answers keyed by the layout's own names, frozen commits read once, docs that say an id is opaque"
   P1.T2: "the rules for a moved row's owner left the fold's ledger reader for the layout; the path helpers they replaced are deleted"
@@ -42,7 +42,7 @@ journal:
       `ledger_read.py` holds the ledger's batched git reader, moved out of
       `acceptance/ledger_fold.py` so that the layout can use it without importing the fold.
       `held_by_run` in `run/held.py` takes the layout because `run_exit` reaches another
-      feature's plan through it; without it an injected layout stops there. Seven pages under
+      feature's plan through it; without it an injected layout stops there. Eight pages under
       `docs/` got a `reviewed` stamp, as `fr docs check` asks (the plan's closing step names them).
   - kind: discovery
     id: phase-1-red-order
@@ -83,16 +83,17 @@ journal:
     id: change-add-pushes-fr
     title: "`fr change add` was not run: under quiet it always pushes the whole `fr` branch, and this phase may not push"
     phase: 1
-    state: open
+    state: fixed
     review_scope: in
     body: |
       `fr.change.write._quiet` commits the fragment and then calls `atomic_push` with no way to
       opt out. The push publishes every local commit on the shared `fr` branch, not only the
       fragment's (four of them when this was written), and may re-run a failed gate on a PR. The
-      brief says both that the command is meant and that nothing may be pushed. The fragment is
-      therefore not written, and P1.T3.S2 is not ticked; the rest of that step is done. Whoever
-      may push `fr` runs, in the feature's workspace:
+      brief says both that the command is meant and that nothing may be pushed, so the executor
+      stopped there. Fixed by the orchestrator, which may push `fr`: it ran the command with the
+      INSTALLED fr 9.2.8 (fr commit 217e8d7c6), not `uv run fr`, because the code under test must
+      never write the real `fr` branch. The command, with that one change:
 
-          uv run fr change add --bump minor --summary 'the `fr` branch has one directory for each feature, filed by month and name; `fr placement convert --yes` converts an existing quiet or stealth branch, and fr writes to it only after that'
+          fr change add --bump minor --summary 'the `fr` branch has one directory for each feature, filed by month and name; `fr placement convert --yes` converts an existing quiet or stealth branch, and fr writes to it only after that'
 resolves: []
 evidence: {}
