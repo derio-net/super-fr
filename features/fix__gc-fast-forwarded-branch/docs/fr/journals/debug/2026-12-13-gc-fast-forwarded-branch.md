@@ -113,3 +113,6 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2022.
 ### d-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2023] · resolves d-r7: A sweep that finds the gc lock held prints `gc: no isolation workspaces.`
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2023.
+
+<!-- fr:journal kind=finding scope=debug id=live-session-binding-reopen-1 created=2026-12-13T08:21:15+00:00 state=open resolves=live-session-binding -->
+### live-session-binding-reopen-1 · finding [open] · reopen live-session-binding: the operator wants it in this change
