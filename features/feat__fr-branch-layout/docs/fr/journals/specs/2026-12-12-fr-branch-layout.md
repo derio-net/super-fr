@@ -56,3 +56,63 @@ Things from #1996 that this pass should settle rather than patch:
 
 comment by YiannisDermitzakis (MEMBER), 2026-12-12T20:47:44Z:
 One more thing the new layout should settle: `fr closeout outcome --run` still refuses to record a new Test Plan outcome for a moved run, because the run's spec is in another feature root. `fr gate pass --walks owed` is the route until then. #1996 makes every reader find a moved run's spec, plan and journals (`fr.run.held`); once a run and its artifacts share one root again, that cross-root lookup can go.
+
+<!-- fr:journal kind=decision scope=spec id=d-month-and-name created=2026-12-13T07:18:40+00:00 decided_by=operator -->
+### d-month-and-name · decision · A feature's directory is its month and its name, fixed when the run starts
+
+The operator, 2026-12-12: option A (a fixed name, never moved by state), with only the month kept and no day: features/2026-12/quiet-cutover. The name is the branch without its type prefix. The operator also asked to check how epics, specs, plans, acceptance, runs and debug journals fit together, which the spec's sections A and D answer.
+
+<!-- fr:journal kind=decision scope=spec id=d-files-by-role created=2026-12-13T07:18:40+00:00 decided_by=operator -->
+### d-files-by-role · decision · Inside a feature a file is named by its role; epics sit beside features
+
+The operator, 2026-12-12: option A. No docs/fr/ nesting below a feature; an epic is epics/<name>/ and the spec's epic: key stays the link; a fix on its own is its own feature.
+
+<!-- fr:journal kind=decision scope=spec id=d-feature-yaml created=2026-12-13T07:18:40+00:00 decided_by=operator -->
+### d-feature-yaml · decision · feature.yaml is a new registered artifact kind that replaces OWNER, BASE and HEADS
+
+The operator, 2026-12-12: option A, after asking whether it exists only to bridge old and new. It does not: every feature has one. Only the formerly key is a bridge, and only converted features carry it.
+
+<!-- fr:journal kind=decision scope=spec id=d-after-merge created=2026-12-13T07:18:40+00:00 decided_by=operator -->
+### d-after-merge · decision · What is recorded after a merge lives in the feature's own after-merge/ directory
+
+The operator, 2026-12-12: option A, 'keep everything together and consistent'. The top-level ledger/ goes, and only after-merge/ changes once a feature has merged.
+
+<!-- fr:journal kind=decision scope=spec id=d-one-directory-one-branch created=2026-12-13T07:18:40+00:00 decided_by=operator -->
+### d-one-directory-one-branch · decision · One directory is one branch, one PR and one merge; more branches mean an epic
+
+The operator, 2026-12-12: option A; with epics there should be no new cases of one spec built by several branches. The historic ones get a spec key that only a conversion or a move writes.
+
+<!-- fr:journal kind=decision scope=spec id=d-repo-directory created=2026-12-13T07:18:40+00:00 decided_by=operator -->
+### d-repo-directory · decision · What belongs to no feature goes to repo/, and the v1 archive plans are kept
+
+The operator, 2026-12-12: option B. repo/old-plans/ keeps the .v1-archive plans, and the legacy acceptance file is named legacy-acceptance.yaml.
+
+<!-- fr:journal kind=decision scope=spec id=d-one-switch created=2026-12-13T07:18:40+00:00 decided_by=operator -->
+### d-one-switch · decision · One clean switch: fr reads one quiet layout, and the new fr refuses to write to an unconverted branch
+
+The operator, 2026-12-12: option A. One conversion command; work an older fr pushes later is folded in; the workarounds of PR #1996 are deleted.
+
+<!-- fr:journal kind=decision scope=spec id=d-verification created=2026-12-13T07:18:40+00:00 decided_by=operator -->
+### d-verification · decision · Verified before the merge on a copy of the real branch, after it by two ops under the devops gate
+
+The operator, 2026-12-12: option A. A candidate walk converts a clone of the real fr branch and CI converts a made-up repo. After the merge, a rehearsal with the released fr and then the real conversion hold the devops gate. A client repo is tried when the first one moves.
+
+<!-- fr:journal kind=decision scope=spec id=d-one-layout-module created=2026-12-13T07:18:40+00:00 decided_by=operator -->
+### d-one-layout-module · decision · Every reader and writer asks one layout module
+
+The operator, 2026-12-12: approach A, over translating paths at the edge and over a clean layout under repo too.
+
+<!-- fr:journal kind=decision scope=spec id=d-one-pr created=2026-12-13T07:18:40+00:00 decided_by=operator -->
+### d-one-pr · decision · Delivered as one PR, with the mechanical step as its own phases first
+
+The operator, 2026-12-12: option B, one PR over two. One spec, one plan, one run.
+
+<!-- fr:journal kind=decision scope=spec id=d-spec-approved created=2026-12-13T07:18:40+00:00 decided_by=operator -->
+### d-spec-approved · decision · The spec is approved, with the calls fr's agent made
+
+The operator, 2026-12-13: 'yes I approve'. This covers the calls listed with the spec: ids in dash form; spec-journal.md and one plan-journal per plan in after-merge/; three shared branches split into two features each; fr run adopt --take-over for an abandoned branch; repo/evidence/ and repo/formerly.yaml; the conversion as one merge commit, pushed plainly; between merge and conversion the new fr reads but writes only what the devops gate records; and the epic's sub-feature S6, which S4 waits for.
+
+<!-- fr:journal kind=decision scope=spec id=d-epic-s6-after created=2026-12-13T07:18:40+00:00 decided_by=operator -->
+### d-epic-s6-after · decision · S6 enters the epic after this work has merged and the branch is converted
+
+The operator, 2026-12-13: wait for the fix. `fr epic save` refuses the epic metadata-off-product-branch because 35 imported decisions name journals that `fr epic check` looks for only in the caller's own root since the move to quiet. R9 (a journal's `imported=` resolves) fixes that. Then S6 (#2000) is added with `fr epic edit` and `fr epic save`, S4 needs S6, and the epic is never edited past the check.

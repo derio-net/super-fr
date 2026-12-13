@@ -1,0 +1,80 @@
+schema_version: 2
+run: 2026-12-12-feat-fr-branch-layout
+captures:
+- host: h-c23109a5
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-13T07:24:39+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: 26bb5943-37ab-4d24-8ed6-1751f08f8298
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 180
+        cache_write: 1148739
+        cache_read: 13747339
+        output: 125234
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 19
+      other:
+        usd: null
+        turns: 52
+      paperwork:
+        usd: null
+        turns: 37
+    steps:
+      (outside run):
+        usd: null
+        turns: 3
+        input: 8
+        cache_write: 111959
+        cache_read: 260028
+        output: 1244
+      brainstorm:
+        usd: null
+        turns: 72
+        input: 172
+        cache_write: 1036780
+        cache_read: 13487311
+        output: 123990
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 3
+          input: 8
+          cache_write: 111959
+          cache_read: 260028
+          output: 1244
+        brainstorm:
+          usd: null
+          turns: 60
+          input: 148
+          cache_write: 736969
+          cache_read: 11154503
+          output: 93688
+      subagent:
+        brainstorm:
+          usd: null
+          turns: 12
+          input: 24
+          cache_write: 299811
+          cache_read: 2332808
+          output: 30302
+    units:
+      (unattributed):
+        subagent:
+          usd: null
+          turns: 12
+          input: 24
+          cache_write: 299811
+          cache_read: 2332808
+          output: 30302
+    briefs:
+      aed34d4b53b43df97: 1614

@@ -1,0 +1,133 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-12-fr-branch-layout
+repo: derio-net/super-fr
+rows:
+  - id: fr-branch-clean-layout
+    capability: artifact placement
+    acceptance: Every file fr writes for a new feature under quiet and stealth lands
+      in features/<month>/<name>/ named by its role, its after-merge records included,
+      and the branch's top level holds only README.md, epics, features and repo.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R1
+    - spec:2026-12-12-fr-branch-layout#R2
+    - spec:2026-12-12-fr-branch-layout#R3
+    - spec:2026-12-12-fr-branch-layout#R4
+    - spec:2026-12-12-fr-branch-layout#R5
+    - spec:2026-12-12-fr-branch-layout#R6
+    - spec:2026-12-12-fr-branch-layout#R7
+    - spec:2026-12-12-fr-branch-layout#R8
+    - spec:2026-12-12-fr-branch-layout#R10
+    - spec:2026-12-12-fr-branch-layout#R13
+    - spec:2026-12-12-fr-branch-layout#R24
+    - spec:2026-12-12-fr-branch-layout#R25
+    - spec:2026-12-12-fr-branch-layout#R26
+    levels: {}
+    status: not-implemented
+    notes: to be walked before the merge by tests/scenarios/fr-branch-clean-layout.sh
+      on the installed candidate
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-clean-layout.sh
+  - id: fr-branch-old-ids-resolve
+    capability: artifact placement
+    acceptance: After the conversion every old feature, spec, plan, journal and run
+      id, and every old path written in a file, still finds its file; an id two features
+      hold is refused by name.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R9
+    - spec:2026-12-12-fr-branch-layout#R10
+    levels: {}
+    status: not-implemented
+    notes: to be walked before the merge by tests/scenarios/fr-branch-convert.sh on
+      the installed candidate
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-convert.sh
+  - id: fr-branch-convert
+    capability: artifact placement
+    acceptance: 'One command converts a quiet or stealth branch in one plain push: every
+      file arrives unchanged, and the acceptance rows, the debt and the gates each merged
+      run holds read the same as before; without --yes it writes nothing.'
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R14
+    - spec:2026-12-12-fr-branch-layout#R15
+    - spec:2026-12-12-fr-branch-layout#R16
+    - spec:2026-12-12-fr-branch-layout#R17
+    - spec:2026-12-12-fr-branch-layout#R18
+    - spec:2026-12-12-fr-branch-layout#R23
+    levels: {}
+    status: not-implemented
+    notes: to be walked before the merge by tests/scenarios/fr-branch-convert.sh on
+      the installed candidate
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-convert.sh
+  - id: fr-branch-convert-real-copy
+    capability: artifact placement
+    acceptance: A copy of super-fr's own fr branch converts with the same files, rows,
+      debt and gates as before.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R15
+    - spec:2026-12-12-fr-branch-layout#R16
+    - spec:2026-12-12-fr-branch-layout#R17
+    levels: {}
+    status: not-implemented
+    notes: to be walked before the merge by tests/scenarios/fr-branch-convert-real-copy.sh
+      on the installed candidate
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-convert-real-copy.sh
+  - id: fr-branch-unconverted-safe
+    capability: artifact placement
+    acceptance: The new fr reads an unconverted branch with the same rows and debt,
+      refuses to write to it and names the conversion command, and work that an older
+      fr pushes after the conversion is named and folded in, never lost.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R19
+    - spec:2026-12-12-fr-branch-layout#R20
+    - spec:2026-12-12-fr-branch-layout#R21
+    levels: {}
+    status: not-implemented
+    notes: to be walked before the merge by tests/scenarios/fr-branch-unconverted.sh
+      on the installed candidate
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-unconverted.sh
+  - id: placement-move-clean-layout
+    capability: artifact placement
+    acceptance: Moving a repo to quiet or stealth writes the clean layout at once, with
+      no moved__ name and each run beside its spec and plan, and a move that stopped
+      resumes with the same command.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R22
+    - spec:2026-12-12-fr-branch-layout#R23
+    levels: {}
+    status: not-implemented
+    notes: to be walked before the merge by tests/scenarios/placement-move-clean-layout.sh
+      on the installed candidate
+    verify: candidate
+    scenario: tests/scenarios/placement-move-clean-layout.sh
+  - id: run-found-anywhere
+    capability: artifact placement
+    acceptance: A run, plan, spec or journal is found by its id from any checkout of
+      the repo, and moving or renaming it reopens no finished op, walk or gate.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R11
+    - spec:2026-12-12-fr-branch-layout#R12
+    levels: {}
+    status: not-implemented
+    notes: to be walked before the merge by tests/scenarios/run-found-anywhere.sh on
+      the installed candidate
+    verify: candidate
+    scenario: tests/scenarios/run-found-anywhere.sh
+  - id: fr-branch-converted-live
+    capability: artifact placement
+    acceptance: 'super-fr''s own fr branch is converted: no name on it starts with moved__,
+      its rows and debt read the same as before, and the operator finds a feature''s
+      spec on the forge by month and name.'
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R27
+    levels: {}
+    status: not-implemented
+    notes: walked after the conversion op, which holds the devops gate
+    verify: live
