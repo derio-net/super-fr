@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Under quiet, fr reads the CI request label from fr-config, adds it and re-runs the deferred CI itself, and says why when it cannot
