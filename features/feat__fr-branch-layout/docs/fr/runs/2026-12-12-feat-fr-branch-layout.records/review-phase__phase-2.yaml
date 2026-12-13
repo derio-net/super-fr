@@ -1,0 +1,138 @@
+schema_version: 13
+run: 2026-12-12-feat-fr-branch-layout
+step: review-phase
+item: phase/2
+outcome: done
+journal:
+- kind: finding
+  id: p2-r1
+  title: A feature's id was taken from a directory's name or position at six sites the tripwire cannot
+    see
+  body: closeout.py (froot.name), run/closeout.py and ops/placement.py (parent.parent), ArtifactCheckout.features_rel,
+    placement_writes._fragment_dirs, gatebackfill/trackers.py (parts[0]). All wrong as soon as an id is
+    two directories deep.
+  phase: 2
+  review_scope: in
+- kind: finding
+  id: p2-r2
+  title: _pin_walks and _fragment_dirs assume a flat features directory and lose walks silently under
+    another layout
+  body: ops/placement.py and ops/placement_writes.py list one level of `features` and `ledger`; an empty
+    listing reads as no walks.
+  phase: 2
+  review_scope: in
+- kind: finding
+  id: p2-r3
+  title: The names and joins of OWNER, BASE, HEADS and merged.yaml live outside the layout, and Layout.bookkeeping
+    gives a path
+  body: product.py, merged.py, move.py, commit.py, quiet.py. A layout with one feature.yaml cannot answer
+    `the path of the base`.
+  phase: 2
+  review_scope: in
+- kind: finding
+  id: p2-r4
+  title: The layout scanner misses several forms of building or taking apart a path
+  body: Path(root, 'features'), joinpath, parts, import alias, getattr, parent.parent, split, the FEATURE_*
+    constants, feature_roots.
+  phase: 2
+  review_scope: in
+- kind: finding
+  id: p2-r5
+  title: features_dir is documented as never joined, and two callers join it
+  body: artifacts/validate.py and placement/move.py.
+  phase: 2
+  review_scope: in
+- kind: finding
+  id: p2-r6
+  title: fold has no guard against being used for pending rows outside repo
+  body: It is public, include_pending defaults to true, and a permanent exemption of the tripwire rests
+    on it being `repo` only.
+  phase: 2
+  review_scope: in
+- kind: finding
+  id: p2-r7
+  title: A linked-out feature is dropped silently where a guard relied on seeing it, and change/read leaks
+    a raw SettingsError
+  body: fr apply's archived-plan refusal no longer sees a plan named through a linked feature; located()
+    lets the layout's SettingsError out.
+  phase: 2
+  review_scope: in
+- kind: finding
+  id: p2-r8
+  title: New Layout members and module functions have no direct test, and no test holds two layouts to
+    one contract
+  body: record_dir, features_dir, Tree.holds, shown_name and others are tested through callers only.
+  phase: 2
+  review_scope: in
+- kind: finding
+  id: p2-r9
+  title: TodayTree and the view split names with partition and assume one id segment
+  body: Not part of the Layout protocol; assigned to phase 4.
+  phase: 2
+  review_scope: out
+- kind: finding
+  id: links-in-the-fr-branch-are-followed
+  title: A symlink committed on the placement branch is followed
+  phase: 2
+  review_scope: out
+  body: 'Readers of many features follow it (paths.feature_roots; registry.own_feature fails open), and
+    writers follow one below a real feature directory (a linked kind folder, a linked merged.yaml). Needs:
+    containment of the final path, writers that refuse a linked target, and validation that names nested
+    links.'
+- kind: review
+  id: review-phase-2
+  phase: 2
+  title: 'Review of phase 2: 9 findings, 8 in scope'
+  body: Raised p2-r1 to p2-r9. p2-r1 to p2-r8 fixed with tests, p2-r9 refuted. The run added one out-of-scope
+    note of its own.
+- kind: lens
+  lens: security
+  title: the placement branch is input from whoever can push to it, and this change moves the code that
+    follows its paths and links
+resolves:
+- id: p2-r1
+  state: fixed
+  body: 'Each site now carries the id or asks the layout: close_out passes fid, Layout.home_of answers
+    for stealth, tree_around replaces features_rel, JournalsRead.features names the holder, layout.feature_holding
+    replaces paths.feature_of_artifact. The tripwire flags a feature directory taken apart.'
+- id: p2-r2
+  state: fixed
+  body: _pin_walks lists every file once below the tree's places and asks the tree which are acceptance
+    fragments and which were recorded after a merge; _fragment_dirs asks the layout for its features.
+- id: p2-r3
+  state: fixed
+  body: New fr/artifacts/bookkeeping.py owns the four files; Layout.bookkeeping(feature) gives values
+    and recording methods (claim, add_head, snapshot, restore), and every reader and writer uses it. The
+    README text is unchanged.
+- id: p2-r4
+  state: fixed
+  body: 'The scanner flags each of these, with one self-test per form and tests of code it must spare.
+    It finds the sites of p2-r1 and p2-r3 in the old code. Not seen, and said so in its docstring: a path
+    split by hand or a directory listed in a variable no rule knows.'
+- id: p2-r5
+  state: fixed
+  body: linked_out gives id and path; the move asks Layout.emitted.
+- id: p2-r6
+  state: fixed
+  body: fold refuses (FoldError) when pending rows are asked for and the checkout keeps its artifacts
+    off the product branches.
+- id: p2-r7
+  state: fixed
+  body: fr apply judges the path as given and where it leads; located() gives FragmentProblemError again.
+    A test for each.
+- id: p2-r8
+  state: fixed
+  body: tests/unit/test_layout_contract.py runs every member over every layout in LAYOUTS without naming
+    a directory, and fails when a member of the protocol is not covered; phase 3 adds its layout there.
+- id: p2-r9
+  state: refuted
+  body: 'No defect at this commit: names in a ref''s tree are reached only through tree_of, the single
+    place that selects a tree, and journal entry p2-hand-over-for-phases-4-and-5 gives this exact work
+    to phase 4, where the second tree is written.'
+- id: links-in-the-fr-branch-are-followed
+  state: out-of-scope
+  body: The same code is on origin/main; this change did not cause it and the layout does not decide it.
+evidence:
+  review: review-phase-2
+  reviewer: a7bf01dd456276b28
+  model: claude-opus-5-5
