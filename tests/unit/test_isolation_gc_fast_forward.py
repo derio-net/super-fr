@@ -174,7 +174,7 @@ def test_a_finished_run_releases_only_the_designs_it_names(
     specs.mkdir(parents=True)
     journals.mkdir(parents=True)
     run = _write_run(feature, states={"deliver": "done"}, cursor="deliver")
-    run.write_text(run.read_text() + "emitted_spec: docs/fr/specs/2026-01-01-one-design.md\n")
+    run.write_text(run.read_text() + "emitted_spec: specs/2026-01-01-one-design.md\n")
     (specs / "2026-01-01-one-design.md").write_text("# one\n")
     (journals / "2026-01-01-one.md").write_text("# one\n")
     assert preserve.gc_root_hold(tmp_path, BRANCH) is None
