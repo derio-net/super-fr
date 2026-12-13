@@ -30,3 +30,76 @@ A comment on #2018 suggests that a background sweep keeps a workspace a live ses
 ### live-session-binding-resolved · finding [out-of-scope] · resolves live-session-binding: gc does not ask whether a live session is bound to the workspace
 
 Needs its own design: a liveness signal per harness and a rule for a crashed session. To be filed as its own issue.
+
+<!-- fr:journal kind=review scope=debug id=review-gc-fast-forward created=2026-12-13T08:01:04+00:00 -->
+### review-gc-fast-forward · review · Adversarial review of what gc may delete: no case found that loses work; five findings in scope fixed, two out of scope
+
+One independent reviewer attacked the fix with real git repositories: fast-forward, pull, reset, checkout -B, branch -f, rebase, stash, merges of main, a localised git, a killed sweep and the JSON output. Merged work that is now kept, all without a merged PR: a tip fast-forwarded from elsewhere, no reflog, a branch moved to main after it landed, a feature root no finished run covers.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-13T08:01:04+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · A cherry-pick that only fast-forwarded counted as work made on the branch
+
+git cherry-pick --ff moved an empty branch to main and gc reaped it.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-13T08:01:04+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · A commit of main rewritten on the branch counts as the branch's own, and the limit was not stated
+
+Amend, reword, cherry-pick or squash of main's own commits. Nothing is lost by the reap: the content is on main.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-13T08:01:04+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · `reaping` was logged before the hazard check, so a refused workspace read as removed
+
+A merged workspace with unsaved work logged it on every sweep.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-13T08:01:04+00:00 state=open review_scope=in -->
+### d-r4 · finding [open] (reviewer: in scope) · Any finished run released the whole feature root, a later design on the same branch included
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-13T08:01:04+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · The explainer and SKILL.md claimed the log records every removal before it starts
+
+True only for workspaces, in the background sweep.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6 created=2026-12-13T08:01:04+00:00 state=open review_scope=out -->
+### d-r6 · finding [open] (reviewer: out of scope) · A workspace reopened on a branch whose work already landed is reaped by the next sweep
+
+Reproduced by the reviewer: commit, land, `fr isolation down`, `fr isolation up` on the same branch, then gc reaps it as merged-by-content. It also happens when the branch's PR merged before the workspace was created. It predates this change. The reflog entry could be required to be newer than the workspace.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7 created=2026-12-13T08:01:04+00:00 state=open review_scope=out -->
+### d-r7 · finding [open] (reviewer: out of scope) · A sweep that finds the gc lock held prints `gc: no isolation workspaces.`
+
+It swept nothing, so the line is false, and it lands in isolation-gc.log. It predates this change.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-13T08:01:04+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: A cherry-pick that only fast-forwarded counted as work made on the branch
+
+The reflog entry `cherry-pick: fast-forward` no longer counts. Pinned by test_gc_keeps_an_empty_branch_moved_to_the_new_main[cherry-pick-ff].
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-13T08:01:04+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: A commit of main rewritten on the branch counts as the branch's own, and the limit was not stated
+
+Documented as the limit of tip_made_on_branch.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-13T08:01:04+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: `reaping` was logged before the hazard check, so a refused workspace read as removed
+
+gc asks for the hazard first and announces only a teardown that none refuses. Pinned by test_a_refused_removal_is_never_reported_as_one.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-13T08:01:04+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: Any finished run released the whole feature root, a later design on the same branch included
+
+A finished run releases only the specs and spec journals the branch's runs name. Pinned by test_a_finished_run_releases_only_the_designs_it_names.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-13T08:01:04+00:00 state=fixed resolves=d-r5 -->
+### d-r5-resolved · finding [fixed] · resolves d-r5: The explainer and SKILL.md claimed the log records every removal before it starts
+
+Both now say that the background sweep names each workspace before removing it.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved created=2026-12-13T08:01:04+00:00 state=open resolves=d-r6 out_of_scope=true -->
+### d-r6-resolved · finding [out-of-scope] · resolves d-r6: A workspace reopened on a branch whose work already landed is reaped by the next sweep
+
+Predates this change; to be filed as its own issue.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7-resolved created=2026-12-13T08:01:04+00:00 state=open resolves=d-r7 out_of_scope=true -->
+### d-r7-resolved · finding [out-of-scope] · resolves d-r7: A sweep that finds the gc lock held prints `gc: no isolation workspaces.`
+
+Predates this change; to be filed as its own issue.
