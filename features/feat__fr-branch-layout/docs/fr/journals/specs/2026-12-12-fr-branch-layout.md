@@ -323,3 +323,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-12-fr-branch-layout-p4 created=2026-12-13T07:48:05+00:00 -->
 ### phase-split-2026-12-12-fr-branch-layout-p4 · decision · risk-first: the joining rules and the shape of the converted commits are proven before the switch depends on them
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-12-fr-branch-layout-p4 created=2026-12-13T07:48:18+00:00 -->
+### tier-2026-12-12-fr-branch-layout-p4 · decision · a migration of the whole placement branch: the commits it builds decide what counts as merged
