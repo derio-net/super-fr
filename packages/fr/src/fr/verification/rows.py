@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.artifacts.paths import emitted_path
+from fr.artifacts.layout import Layout, layout_for
 from fr.verification.effective import effective_strategy, install_problem, is_post_merge
 from fr.verification.model import RESERVED, StrategyError
 from fr.verification.resolve import resolve_strategy
@@ -23,7 +23,6 @@ from fr.verification.spec_section import Section, parse_section
 
 if TYPE_CHECKING:
     from fr.acceptance.model import Row
-    from fr.artifacts.layout import Layout
     from fr.config.space import ConfigSpace
     from fr.run.model import RunState
 
@@ -57,8 +56,8 @@ def spec_text_at(repo_root: Path, spec_rel: str | None) -> str | None:
     if not spec_rel:
         return None
     for rel in (spec_rel, archive_twin(spec_rel)):
-        if rel and emitted_path(repo_root, rel).is_file():
-            return emitted_path(repo_root, rel).read_text()
+        if rel and (found := layout_for(repo_root).emitted(rel)).is_file():
+            return found.read_text()
     return None
 
 
