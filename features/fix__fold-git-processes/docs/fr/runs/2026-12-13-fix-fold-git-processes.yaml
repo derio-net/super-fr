@@ -6,7 +6,15 @@ started: '2026-12-13T08:31:07+00:00'
 cursor: debug
 steps:
   debug:
-    state: pending
+    state: running
+    at: '2026-12-13T08:34:21+00:00'
+    units:
+      step/debug:
+        attempts:
+        - dispatched: '2026-12-13T08:34:21+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: 83ae4223-2412-4137-9e88-f2bdc48822a7
   review:
     state: pending
   deliver:
