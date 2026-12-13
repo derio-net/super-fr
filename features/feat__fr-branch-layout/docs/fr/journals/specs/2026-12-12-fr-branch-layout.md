@@ -335,3 +335,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-12-fr-branch-layout-p6 created=2026-12-13T07:48:56+00:00 -->
 ### phase-split-2026-12-12-fr-branch-layout-p6 · decision · ask: the conversion command, its checks and refusals, and an older fr's late work
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-12-fr-branch-layout-p6 created=2026-12-13T07:49:10+00:00 -->
+### tier-2026-12-12-fr-branch-layout-p6 · decision · the safety check of a one-time conversion of shared, pushed state, and folding in concurrent work
