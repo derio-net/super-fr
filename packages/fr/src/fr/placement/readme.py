@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Final
 
-from fr.artifacts.paths import EPIC_ROOT_DIR, FEATURES_DIR, LEDGER_DIR
+from fr.artifacts.layout import readme_done_text, readme_layout_text
 from fr.epic.root import CLOSED_FILE
 from fr.placement.merged import MERGED_FILE
 
@@ -27,21 +27,11 @@ commands below, from a checkout of the product repository.
 
 ## Layout
 
-- `{FEATURES_DIR}/<feature>/`: one directory for each feature, named from its branch. It
-  holds the feature's spec, plan, journals, run state and acceptance rows. When the
-  feature merges, its directory is frozen.
-- `{LEDGER_DIR}/<feature>/`: what fr records about a feature after it merged, such as an
-  acceptance amendment or a gate pass. The frozen directory never changes.
-- `{EPIC_ROOT_DIR}/`: the epics and their journals, shared by every feature. An epic
-  changes here until it closes.
+{readme_layout_text()}
 
 ## What "done" means here
 
-- A feature is done when its `{FEATURES_DIR}/<feature>/{MERGED_FILE}` holds a record
-  with `closeout: true`. fr writes that record when it closes the feature out. fr does
-  not validate or migrate a done feature's files again: they are history.
-- An epic is done when `{EPIC_ROOT_DIR}/{CLOSED_FILE}` holds a record for it. Run
-  `fr epic close <slug>` to add that record.
+{readme_done_text(MERGED_FILE, CLOSED_FILE)}
 
 ## Commands that show the state
 

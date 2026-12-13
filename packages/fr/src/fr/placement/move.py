@@ -49,6 +49,14 @@ from typing import TYPE_CHECKING, Any, Final
 import yaml
 
 from fr.artifacts import paths
+from fr.artifacts.layout import (
+    feature_for_branch,
+    layout_of,
+    layout_over,
+    repo_rel,
+    shown_name,
+    tree_of,
+)
 from fr.debt import sweep as _debt_sweep
 from fr.placement import move_paths
 from fr.settings import SettingsError
@@ -419,8 +427,8 @@ def _fr_message(root: Path, text: str) -> str:
 
 
 def _under(rel: str, kind: str) -> str | None:
-    prefix = paths.KIND_DIRS[kind] + "/"
-    return rel[len(prefix) :] if rel.startswith(prefix) else None
+    rest = rel.removeprefix(repo_rel(kind))
+    return rest[1:] if rest != rel and rest.startswith("/") else None
 
 
 def _stem(name: str) -> str:
@@ -593,7 +601,7 @@ def checked_owner(root: Path, owner: str) -> str:
     check-ref-format --branch`) and its id one safe path segment
     (`paths.checked_feature_id`): a run cursor's `branch:` is repo content, untrusted."""
     try:
-        fid = paths.checked_feature_id(owner)
+        fid = feature_for_branch(owner)
     except SettingsError as e:
         raise MoveError(f"fr placement move: refused: {e}") from e
     if not _ok(root, "check-ref-format", "--branch", owner):
@@ -920,15 +928,15 @@ def _refuse_ledgers(space: paths.ArtifactSpace, features: Iterable[Any], to: str
         if found is None:
             continue
         top, ref = found
-        rel = paths.ledger_root(space, feature.feature).resolve().relative_to(top.resolve())
+        rel = layout_of(space).record_dir(feature.feature).resolve().relative_to(top.resolve())
         if _files(top, ref, f"{rel.as_posix()}/"):
             held.append(feature.feature)
     if held:
         raise MoveError(
             f"fr placement move: refused: {', '.join(held)} "
             f"{'has' if len(held) == 1 else 'have'} a ledger on {space.placement}'s fr branch "
-            f"({paths.LEDGER_DIR}/<feature>/); moving back to the repo placement is not "
-            f"supported once a ledger exists, and the {to} placement would drop it"
+            f"({shown_name('<feature>', recorded=True)}/); moving back to the repo "
+            f"placement is not supported once a ledger exists, and the {to} placement would drop it"
         )
 
 
@@ -938,7 +946,7 @@ def _refuse_epic_root(ctx: Ctx, space: paths.ArtifactSpace) -> None:
     `closed.yaml` would be left behind on `fr` and read by no placement; as with a ledger,
     they are neither carried nor dropped."""
     root = ctx.root
-    prefix = f"{paths.EPIC_ROOT_DIR}/"
+    prefix = f"{tree_of(space.placement).epics}/"
     held: set[str] = set()
     for ref in (paths.MEMORY_REF, _FR_REF):
         if _sha(root, ref) is not None:
@@ -1372,7 +1380,7 @@ def _copy_quiet(ctx: Ctx) -> None:
     source = ctx.source
     for g in sorted(ctx.groups(), key=lambda g: (g.date or "", g.fid)):
         message = _fr_message(root, f"chore(fr): move {g.fid} from placement {source}")
-        new = _commit_feature(root, parent, f"{paths.FEATURES_DIR}/{g.fid}", g, message)
+        new = _commit_feature(root, parent, tree_of(paths.QUIET).feature(g.fid), g, message)
         if new and new != parent:
             _git(root, "update-ref", _FR_REF, new, at or _ZERO)
             parent = at = new
@@ -1381,7 +1389,7 @@ def _copy_quiet(ctx: Ctx) -> None:
         raise MoveError("fr placement move: nothing to copy (no fr artifact found)")
     if epics is not None:  # after every feature: the epic root and the README (R11, R15)
         message = _fr_message(root, EPICS_MESSAGE)
-        new = _commit_files(root, parent, paths.EPIC_ROOT_DIR, epics.files, message, None,
+        new = _commit_files(root, parent, tree_of(paths.QUIET).epics, epics.files, message, None,
                             _readme())  # fmt: skip
         if new and new != parent:
             _git(root, "update-ref", _FR_REF, new, at or _ZERO)
@@ -1484,13 +1492,13 @@ def _copy_stealth(ctx: Ctx) -> None:
     ref, wt, target = _tracking(ctx)
     for g in sorted(ctx.groups(), key=lambda g: (g.date or "", g.fid)):
         message = _fr_message(ctx.root, f"chore(fr): move {g.fid} from placement {ctx.source}")
-        prefix = f"{paths.FEATURES_DIR}/{g.fid}"
+        prefix = tree_of(paths.STEALTH).feature(g.fid)
         _stealth_commit(ctx, ref, wt, target, prefix, g.files, message, g.date)
     epics = ctx.epics()
     if epics is not None:  # after every feature: the epic root and the README (R11, R15)
         message = _fr_message(ctx.root, EPICS_MESSAGE)
-        _stealth_commit(ctx, ref, wt, target, paths.EPIC_ROOT_DIR, epics.files, message, None,
-                        _readme())  # fmt: skip
+        epic_dir = tree_of(paths.STEALTH).epics
+        _stealth_commit(ctx, ref, wt, target, epic_dir, epics.files, message, None, _readme())
     ctx.emit(f"copied {len(ctx.groups())} feature(s) into {ref.text} ({target}/)")
 
 
@@ -1553,12 +1561,12 @@ def _copy_repo(ctx: Ctx) -> None:
 
 def _run_group(ctx: Ctx) -> Group:
     """The stealth run's feature root, as the tracking repo holds it."""
-    from fr.artifacts.paths import feature_root
     from fr.placement import stealth
 
     space = stealth.stealth_space(ctx.root)
-    froot = feature_root(space)
-    cursor = paths.below(froot, "run") / f"{ctx.run}.yaml"
+    layout = layout_of(space)
+    froot = layout.emitted("")
+    cursor = layout.path("run", ctx.run or "")
     if not cursor.is_file():
         raise MoveError(f"fr placement move: run {ctx.run} is not in this workspace's feature")
     wt = stealth.tracking_root(space)
@@ -1653,7 +1661,7 @@ def bookkeeping_problems(fid: str, files: Mapping[str, bytes]) -> list[str]:
         problems.append(f"{fid}/{paths.FEATURE_OWNER} must hold one branch name")
     else:
         try:
-            named = paths.checked_feature_id(owner[0])
+            named = feature_for_branch(owner[0])
         except SettingsError as e:
             problems.append(f"{fid}/{paths.FEATURE_OWNER}: {e}")
         else:
@@ -1705,14 +1713,15 @@ def _dest_roots(ctx: Ctx) -> dict[str, dict[str, bytes]] | None:
         ref, base = stealth._remote_ref(ctx.tracking), f"{stealth.target_dir(root)}/"
     else:
         return None
-    prefix = f"{base}{paths.FEATURES_DIR}/"
+    names = tree_of(ctx.to, base.rstrip("/"))
+    prefix = f"{names.features}/"
     out: dict[str, dict[str, bytes]] = {}
     for p, (_, data) in _files(reader, ref, prefix).items():
         fid, _, rel = p.removeprefix(prefix).partition("/")
         if fid in fids:
             out.setdefault(fid, {})[rel] = data
     if ctx.epics() is not None:  # the epic root this move wrote (R11), keyed `EPIC_ROOT`
-        prefix = f"{base}{paths.EPIC_ROOT_DIR}/"
+        prefix = f"{names.epics}/"
         got = _files(reader, ref, prefix)
         out[EPIC_ROOT] = {p.removeprefix(prefix): d for p, (_, d) in got.items()}
     return out
@@ -1749,11 +1758,8 @@ def _space_validation(roots: Mapping[str, Mapping[str, bytes]]) -> tuple[int, li
         for fid, files in sorted(roots.items()):
             if MERGED_FILE in files and _closed_out_text(files[MERGED_FILE]):
                 continue  # frozen history (R13), as `fr validate artifacts` skips it
-            top = (
-                inside(Path(tmp), paths.EPIC_ROOT_DIR)
-                if fid == EPIC_ROOT
-                else inside(Path(tmp) / paths.FEATURES_DIR, fid)
-            )
+            layout = layout_over(Path(tmp), paths.QUIET)
+            top = layout.epic_root if fid == EPIC_ROOT else inside(layout.features_dir, fid)
             for rel, data in files.items():
                 path = inside(top, rel)
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -1818,11 +1824,12 @@ def _epic_root_problems(epics: EpicGroup | None, have: Mapping[str, bytes]) -> l
 
     if epics is None:
         return []
-    problems = [f"{paths.EPIC_ROOT_DIR}/{name} is a feature's bookkeeping" for name in
+    epic_dir = tree_of(paths.QUIET).epics
+    problems = [f"{epic_dir}/{name} is a feature's bookkeeping" for name in
                 sorted(META & set(have))]  # fmt: skip
     want = epics.files[CLOSED_FILE][1] if CLOSED_FILE in epics.files else None
     if have.get(CLOSED_FILE) != want:
-        problems.append(f"{paths.EPIC_ROOT_DIR}/{CLOSED_FILE} differs from the one fr synthesised")
+        problems.append(f"{epic_dir}/{CLOSED_FILE} differs from the one fr synthesised")
     return problems
 
 

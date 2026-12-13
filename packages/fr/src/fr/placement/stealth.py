@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urlparse
 
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_over, slug_of_branch, tree_of
 from fr.config import transition
 from fr.config.space import CONFIG_SUFFIX, SPACE_DIR, rel
 from fr.settings import SettingsError
@@ -120,7 +121,7 @@ def dir_name(repo: str | None, fallback: Path) -> str:
 
 def tracking_slug(ref: StealthRef) -> str:
     """The tracking worktree's name below `stealth--`: the tracking repo and its branch."""
-    return f"{dir_name(ref.repo, Path(ref.repo))}--{paths.feature_id(ref.branch)}"
+    return f"{dir_name(ref.repo, Path(ref.repo))}--{slug_of_branch(ref.branch)}"
 
 
 def origin_url(root: Path) -> str | None:
@@ -1174,7 +1175,7 @@ def _dirty_elsewhere(wt: Path, mine: Sequence[Path]) -> list[str]:
     for line in status.stdout.splitlines():
         rel = line[3:].split(" -> ")[-1]
         parts = Path(rel).parts
-        if len(parts) >= 3 and parts[1] == paths.FEATURES_DIR:
+        if parts and tree_of(paths.STEALTH, parts[0]).holds(rel):
             continue
         if (wt / rel).resolve() not in owned:
             out.append(rel)
@@ -1352,11 +1353,13 @@ def find_run(root: Path, ref: StealthRef, run_id: str) -> Path:
     """The `<run-id>.stealth.json` of *run_id* in this target's directory of the tracking
     worktree (any feature), or refuse naming where fr looked."""
     wt = worktree_path(root, ref)
-    base = wt / target_dir(root) / paths.FEATURES_DIR
+    layout = layout_over(wt / target_dir(root), paths.STEALTH)
+    base = layout.features_dir
     found = sorted(
         hit
-        for kind in ("run", "run-archived")
-        for hit in base.glob(f"*/{paths.KIND_DIRS[kind]}/{run_id}{PLACEMENT_SUFFIX}")
+        for feature in layout.features()
+        for kind in ("heads", "heads-archived")
+        if (hit := layout.held(kind, feature=feature.id).get(run_id)) is not None
     )
     if len(found) != 1:
         raise SettingsError(

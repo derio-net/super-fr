@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_over
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:
@@ -374,12 +375,12 @@ def _into_outside(
     fragments = _branch_fragments(root, base, branch) if base is not None else []
     if fragments:  # R54: the fragment is the feature's `change-fragment` artifact now
         from fr.artifacts.atomic import write_text_atomic
-        from fr.artifacts.paths import artifact_root as _froot
+        from fr.artifacts.layout import layout_for
         from fr.change import model as change_model
         from fr.change.write import inside as contained
 
-        froot = _froot(root)
-        target = paths.below(froot, "change") / f"{paths.checked_feature_id(branch)}.yaml"
+        layout = layout_for(root)
+        target = layout.path("change", layout.feature_for_branch(branch))
         # From the trusted placement root (the fr worktree), never the feature root: a
         # symlinked `features/` or `features/<id>` would otherwise redirect the base itself.
         contained(paths.space_for(root).root, target)
@@ -555,9 +556,10 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
 
     _refuse_stealth_bound(root)
     frwt = quiet.worktree_path(root)
-    fid = paths.checked_feature_id(branch)
-    prefix = f"{paths.FEATURES_DIR}/{fid}"
-    froot = frwt / prefix
+    layout = layout_over(frwt, paths.QUIET)
+    fid = layout.feature_for_branch(branch)
+    froot = layout.emitted("", feature=fid)
+    prefix = layout.name_of(froot)
     remote = _remote(root)
     moved = 0
     if (frwt / ".git").exists() and froot.is_dir():

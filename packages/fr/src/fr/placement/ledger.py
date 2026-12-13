@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_of
 from fr.settings import SettingsError
 
 
@@ -50,7 +51,7 @@ class LedgerTarget:
 
     @property
     def root(self) -> Path:
-        return paths.ledger_root(self.space, self.feature)
+        return layout_of(self.space).record_dir(self.feature)
 
 
 def _features_of_slug(repo_root: Path, slug: str) -> dict[str, str | None]:

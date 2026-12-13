@@ -34,6 +34,13 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from fr.artifacts import paths
+from fr.artifacts.layout import (
+    feature_for_branch,
+    layout_over,
+    shown_name,
+    slug_of_branch,
+    tree_of,
+)
 from fr.config import transition
 from fr.settings import SettingsError
 
@@ -255,7 +262,7 @@ def unfetched_configuration(root: Path) -> SettingsError | None:
             "if its artifacts were in the product branches (R3, R24)"
         )
     names = {n for n in listed.stdout.split("\0") if n}
-    if not names & {paths.FEATURES_DIR, paths.LEDGER_DIR}:
+    if not names & set(tree_of(paths.QUIET).tops()):
         return None
     return SettingsError(
         f"placement quiet: origin/fr holds fr's artifacts but the switch that says so, "
@@ -584,9 +591,7 @@ def fr_branch_problem(root: Path) -> str | None:
     if listed.returncode != 0:
         return f"its tree cannot be read ({listed.stderr.strip()})"
     allowed = {
-        paths.FEATURES_DIR,
-        paths.LEDGER_DIR,
-        paths.EPIC_ROOT_DIR,  # the shared epic root (spec 2026-12-09-epics-off-repo R2)
+        *tree_of(paths.QUIET).tops(epics=True),  # with the shared epic root (2026-12-09 R2)
         paths.README_FILE,  # the placement branch's README (R15)
         paths.LEGACY_SWITCH_SETTINGS,
     }
@@ -719,10 +724,10 @@ def check_feature_id(root: Path, branch: str, placement: str = "quiet") -> str:
             f"placement quiet: a feature branch cannot be named `{branch}`, the branch "
             "that holds the " + ("artifacts" if branch == QUIET_BRANCH else "configuration")
         )
-    fid = paths.checked_feature_id(branch)
+    fid = feature_for_branch(branch)
     common = paths._common_dir(Path(root))
     others = (
-        sorted(n for n in _branch_names(common) if n != branch and paths.feature_id(n) == fid)
+        sorted(n for n in _branch_names(common) if n != branch and slug_of_branch(n) == fid)
         if common is not None
         else []
     )
@@ -1114,8 +1119,8 @@ def owner_of(fr_root: Path, fid: str) -> str | None:
     `-`...) is ignored, with a notice that names the file but never echoes the text
     (lens l-security-r2)."""
     try:
-        text = (fr_root / paths.FEATURES_DIR / fid / paths.FEATURE_OWNER).read_text()
-    except OSError, UnicodeDecodeError:
+        text = layout_over(fr_root, paths.QUIET).bookkeeping(fid, "owner").read_text()
+    except OSError, UnicodeDecodeError, SettingsError:
         return None
     owner = text.strip()
     if not owner:
@@ -1123,7 +1128,7 @@ def owner_of(fr_root: Path, fid: str) -> str | None:
     why = paths.unsafe_branch(owner)
     if why is not None:
         print(
-            f"fr: ignoring {paths.FEATURES_DIR}/{fid}/{paths.FEATURE_OWNER}: it does not "
+            f"fr: ignoring {shown_name(fid, paths.FEATURE_OWNER)}: it does not "
             f"hold a safe branch name ({why})",
             file=sys.stderr,
         )
@@ -1139,7 +1144,7 @@ def check_owner(fr_root: Path, fid: str, branch: str, placement: str = "quiet") 
         raise SettingsError(
             f"{_where(placement)[0]}: branch {branch!r} has the feature id {fid!r}, whose path "
             f"in {_where(placement)[1]} is owned by {owner!r} "
-            f"({paths.FEATURES_DIR}/{fid}/{paths.FEATURE_OWNER}). Rename the branch"
+            f"({shown_name(fid, paths.FEATURE_OWNER)}). Rename the branch"
         )
 
 
@@ -1174,7 +1179,7 @@ def read_run_plan_slugs(feature_root: Path, branch: str) -> tuple[set[str], list
     slugs: set[str] = set()
     unreadable: list[str] = []
     for kind in ("run", "run-archived"):
-        directory = paths.below(feature_root, kind)  # a feature root by construction
+        directory = layout_over(feature_root, paths.REPO).path(kind)  # a feature's own directory
         for path in sorted(directory.glob("*.yaml")) if directory.is_dir() else ():
             try:
                 state = parse_run_state(path.read_text())
@@ -1206,21 +1211,23 @@ def acts_for_problem(
             f"the workspace branch {workspace_branch!r} is neither chore/ops-<slug> nor "
             "chore/archive-<slug>"
         )
+    layout = layout_over(space_root, paths.QUIET)
     try:
-        fid = paths.checked_feature_id(acted)
+        fid = feature_for_branch(acted)
+        feature_dir = layout.emitted("", feature=fid)
     except SettingsError as e:
         return str(e)
     owner = owner_of(space_root, fid)
     if owner != acted:
-        where = f"{paths.FEATURES_DIR}/{fid}/{paths.FEATURE_OWNER}"
+        where = shown_name(fid, paths.FEATURE_OWNER)
         return f"{where} names {owner!r}, not {acted!r}" if owner else f"{where} is missing"
-    slugs, unreadable = read_run_plan_slugs(space_root / paths.FEATURES_DIR / fid, acted)
+    slugs, unreadable = read_run_plan_slugs(feature_dir, acted)
     if match.group(1) not in slugs:
         held = ", ".join(sorted(slugs)) or "none"
         bad = f"; these cursors cannot be read: {'; '.join(unreadable)}" if unreadable else ""
         return (
             f"{match.group(1)!r} is not the plan slug of a run of {acted!r} in "
-            f"{paths.FEATURES_DIR}/{fid} (its runs' plan slugs: {held}{bad})"
+            f"{shown_name(fid)} (its runs' plan slugs: {held}{bad})"
         )
     return None
 
@@ -1871,8 +1878,9 @@ def rehome(root: Path, source: str, dest: str, rels: Collection[str], message: s
         if problem is not None:
             raise SettingsError(f"placement quiet: {problem}")
         parent = _git(fr_root, "rev-parse", "--verify", "HEAD^{commit}").stdout.strip()
-        src_top = f"{paths.FEATURES_DIR}/{paths.checked_feature_id(source)}/"
-        dst_top = f"{paths.FEATURES_DIR}/{paths.checked_feature_id(dest)}/"
+        names = tree_of(paths.QUIET)
+        src_top = f"{names.by_branch(source)}/"
+        dst_top = f"{names.by_branch(dest)}/"
         listed = _git(fr_root, "ls-tree", "-r", "-z", "--full-tree", parent, "--",
                       *(f"{src_top}{r}" for r in rels)).stdout  # fmt: skip
         entries: list[tuple[str, str, str, str]] = []

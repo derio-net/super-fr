@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
-from fr.artifacts.layout import Recorded, Version
+from fr.artifacts.layout import Recorded, Version, layout_of, shown_name
 
 if TYPE_CHECKING:
     from fr.placement.merged import MergedFeature
@@ -63,7 +63,7 @@ class _Held:
 
     def recorded(self, texts: dict[tuple[str, str], str]) -> Recorded:
         def shown(name: str) -> str:
-            return f"{paths.LEDGER_DIR}/{self.feature}/{name.removeprefix(f'{self.rel}/')}"
+            return shown_name(self.feature, name.removeprefix(f"{self.rel}/"), recorded=True)
 
         names = self.names()
         return Recorded(
@@ -116,7 +116,7 @@ def read_recorded(
                 f"{feature.feature}'s ledger root cannot be read: {ref} names no commit in "
                 f"{top} (fetch it: `git fetch origin`)"
             )
-        rel = _rel(paths.ledger_root(space, feature.feature), top)
+        rel = _rel(layout_of(space).record_dir(feature.feature), top)
         roots.append((feature.feature, top, tip, rel))
     tops = {top for _, top, _, _ in roots}
     plain = {top: _plain(top) for top in tops}

@@ -53,6 +53,7 @@ from typing import TYPE_CHECKING, Final, Protocol
 import yaml
 
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_over
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -296,7 +297,7 @@ def record_head(feature_root: Path, sha: str) -> Path | None:
 def _stealth_heads(feature_root: Path) -> list[str]:
     from fr.placement.stealth import PLACEMENT_SUFFIX
 
-    runs = paths.below(feature_root, "run")
+    runs = layout_over(Path(feature_root), paths.REPO).path("run")
     out: list[str] = []
     if not runs.is_dir():
         return out
