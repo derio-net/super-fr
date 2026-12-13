@@ -1271,39 +1271,39 @@ PERMANENT_LAYOUT_NAMED = ("legacy",)
 # path outside `fr.artifacts.layout`, each with its reason. A phase that converts one removes
 # it; an entry with no offence left fails, so the list only shrinks.
 PENDING_LAYOUT: dict[str, str] = {
-    "fr/acceptance/fold.py": "phase 1 hand-over sites",
-    "fr/acceptance/logical.py": "phase 1 hand-over sites",
-    "fr/archive.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/archive_followups.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/artifacts/commit.py": "phase 1 hand-over sites",
-    "fr/artifacts/config_migration.py": "phase 1 hand-over sites",
-    "fr/artifacts/matrix_fragments.py": "phase 1 hand-over sites",
-    "fr/artifacts/record_status_split.py": "phase 1 hand-over sites",
-    "fr/artifacts/registry.py": "phase 1 hand-over sites",
-    "fr/artifacts/structure.py": "phase 1 hand-over sites",
-    "fr/artifacts/view.py": "phase 1 hand-over sites",
-    "fr/closeout.py": "phase 1 hand-over sites",
-    "fr/config/migrate.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/debt/engine.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/epic/close.py": "epic",
-    "fr/epic/root.py": "epic",
+    "fr/acceptance/fold.py": "fragments listed at a tip with layout_at: phase 1 hand-over, needs a tip-reading Layout",  # noqa: E501
+    "fr/acceptance/logical.py": "resolves a logical ref below a found feature root with layout_at (phase 1 hand-over)",  # noqa: E501
+    "fr/archive.py": "plans read below a temporary export tree with layout_at; the archive moves, not yet asked",  # noqa: E501
+    "fr/archive_followups.py": "takes a destination path apart with id_of_rel; needs Layout.id_of on a bare string",  # noqa: E501
+    "fr/artifacts/commit.py": "reads the owner file through TodayTree: placement internals, phase 4",  # noqa: E501
+    "fr/artifacts/config_migration.py": "moves configuration kinds across spaces with entry.below: phase 4",  # noqa: E501
+    "fr/artifacts/matrix_fragments.py": "frozen reader of the retired matrix kind (below/FRAGMENTS_DIR); a migration, phase 4",  # noqa: E501
+    "fr/artifacts/record_status_split.py": "migration of the record kind, reads acceptance/features by name: phase 4",  # noqa: E501
+    "fr/artifacts/registry.py": "locators spell the ledger and features folders: the registry is phase 4's",  # noqa: E501
+    "fr/artifacts/structure.py": "validators ask feature_at/fragment_after_merge of a bare path: phase 4",  # noqa: E501
+    "fr/artifacts/view.py": "the view owns TodayTree for refs: it is the layout's own reader, phase 4",  # noqa: E501
+    "fr/closeout.py": "takes JOURNALS_REL/USAGE_REL apart and uses layout_at (14 sites): phase 1 hand-over",  # noqa: E501
+    "fr/config/migrate.py": "moves configuration across spaces with entry.below: phase 4",
+    "fr/debt/engine.py": "a message spells features/<id>/<key>: needs a Layout rel of a feature's file",  # noqa: E501
+    "fr/epic/close.py": "layout_at on a found feature root; needs Layout of an arbitrary root",
+    "fr/epic/root.py": "builds the epic root's writer home and below(epic_root, kind): phase 4",
     "fr/isolation/landing.py": "archive twin table over KIND_DIRS: needs a Layout twin member",
-    "fr/isolation/local.py": "isolation",
-    "fr/isolation/preserve.py": "isolation",
-    "fr/isolation/rename.py": "isolation",
-    "fr/migrate.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/ops/placement.py": "phase 1 hand-over sites",
-    "fr/ops/placement_writes.py": "phase 1 hand-over sites",
-    "fr/placement/drift.py": "placement",
-    "fr/placement/ledger.py": "placement",
-    "fr/placement/ledger_read.py": "placement",
-    "fr/placement/merged.py": "placement",
-    "fr/placement/quiet.py": "placement",
-    "fr/placement/readme.py": "placement",
-    "fr/placement/stealth.py": "placement",
+    "fr/isolation/local.py": "held module; below(worktree, plan) is the product checkout's own tree",  # noqa: E501
+    "fr/isolation/preserve.py": "below(root, ...) on product trees and RUNS_DIR file names at a ref",  # noqa: E501
+    "fr/isolation/rename.py": "below(wt, run) on the product tree, refused under quiet before it",
+    "fr/migrate.py": "v2 migration below the old superpowers root: frozen-reader territory, phase 4",  # noqa: E501
+    "fr/ops/placement.py": "ops placement reads feature/ledger folders directly: phase 1 hand-over",
+    "fr/ops/placement_writes.py": "ops placement writes feature/ledger folders directly: phase 1 hand-over",  # noqa: E501
+    "fr/placement/drift.py": "placement internals (FEATURES_DIR, owner files): phase 4",
+    "fr/placement/ledger.py": "placement internals (LEDGER_DIR): phase 4",
+    "fr/placement/ledger_read.py": "placement internals (ledger reads): phase 4",
+    "fr/placement/merged.py": "placement internals (merged.yaml per feature): phase 4",
+    "fr/placement/quiet.py": "placement internals (the quiet branch's tree): phase 4",
+    "fr/placement/readme.py": "placement internals (the branch README's tree): phase 4",
+    "fr/placement/stealth.py": "placement internals (the stealth tree): phase 4",
     "fr/proportionality.py": "spec candidates under each SPEC_ROOTS root: needs repo_rels",
-    "fr/refs.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/triage/ledger.py": "triage",
+    "fr/refs.py": "below_root reads a tree outside the checkout's own placement with layout_at",
+    "fr/triage/ledger.py": "kind folders joined to names read at a ref: needs a bare-name member",
     "fr/triage/runview.py": "a kind's folder joined to a suffixed name: needs a bare-name member",
 }
 
