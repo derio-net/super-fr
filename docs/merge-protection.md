@@ -402,10 +402,12 @@ a `gate:` label. GitHub compares label names without case, and so do fr and `ci.
 **Under quiet.** The file `.fr/ci.yaml` is on the `fr-config` branch. `ci.yml` and fr both
 read the label there, and never from the checkout, so a feature branch cannot change it. fr
 fetches `fr-config` first. fr adds the label only while the forge protects `fr-config` with
-a ruleset that requires an approved pull request (see [Set up a repo](#set-up-a-repo)).
+a ruleset that requires an approved pull request. The script in
+[Set up a repo](#set-up-a-repo) creates this ruleset in its step 6. The ruleset does not
+need the app.
 Without that ruleset, any person who can push to the repository could choose the label. Then
-fr writes nothing, says why, and prints the manual steps. If fr cannot read the rules, it
-refuses.
+fr writes nothing, says why, and prints the manual steps. Check the label before you add it.
+If fr cannot read the rules, it refuses.
 
 **The deferred lane.** The `classify` job of `ci.yml` (`scripts/ci_lane.py`) reads
 the pull request when the run starts. The run takes the `deferred` lane when all of

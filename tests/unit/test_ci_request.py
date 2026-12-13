@@ -283,7 +283,7 @@ def test_no_declared_label_requests_nothing(tmp_path: Path) -> None:
 
     assert report.label == "manual" and report.rerun is None
     assert report.manual_lines == () and not report.changed
-    assert "declares no request_label" in report.lines()[-1]
+    assert "declares no usable request_label" in report.lines()[-1]
     assert client.calls == []
 
 

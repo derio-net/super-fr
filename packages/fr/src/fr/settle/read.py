@@ -105,6 +105,9 @@ def ci_requester(
             return CiRequestNote(label=label, changed=False, did=str(e), mismatch=True)
         except CiRequestError as e:
             return CiRequestNote(label=label, changed=False, did=f"the request failed: {e}")
+        if report.manual_lines:
+            steps = ", ".join(report.manual_lines)
+            return CiRequestNote(label=label, changed=False, did=steps, manual=True)
         return CiRequestNote(label=label, changed=report.changed, did=report.summary())
 
     return ask

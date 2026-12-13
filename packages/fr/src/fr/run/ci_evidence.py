@@ -281,9 +281,10 @@ def declared_tests_mode(repo_root: Path) -> Literal["ci"] | None:
 
 def request_label_of(data: object) -> str | None:
     """`request_label` of a parsed `.fr/ci.yaml`, stripped; None when it is not a non-empty
-    string. The one parser: `declared_request_label` and the R6 agreement pin read it."""
+    string of one printable line, because fr prints it inside its own instructions. The one
+    parser: `declared_request_label` and the R6 agreement pin read it."""
     value = data.get("request_label") if isinstance(data, dict) else None
-    if not isinstance(value, str) or not value.strip():
+    if not isinstance(value, str) or not value.strip() or not value.strip().isprintable():
         return None
     return value.strip()
 
@@ -354,7 +355,7 @@ def declared_request_label(repo_root: Path) -> str | None:
 def _quiet_request_label(space: ConfigSpace) -> str | None:
     """`request_label` as the quiet configuration branch's tip declares it, fetched first
     when its origin is a forge repository (`fetch_tip`): the file `ci.yml` defers on. A
-    failed fetch refuses, as it does for the default branch."""
+    failed fetch refuses, as it does for the default branch; so does a file that is not YAML."""
     from fr.config.protection import config_target, fetch_tip
     from fr.settings import SettingsError
 
@@ -366,8 +367,8 @@ def _quiet_request_label(space: ConfigSpace) -> str | None:
         raise CiEvidenceRefused(str(e)) from e
     try:
         return None if text is None else request_label_of(yaml.safe_load(text))
-    except yaml.YAMLError:
-        return None
+    except yaml.YAMLError as e:
+        raise CiEvidenceRefused(f"{CI_CONFIG} on {space.default_ref} is not valid YAML") from e
 
 
 def branch_request_label(repo_root: Path, rev: str = "HEAD") -> str | None:
@@ -677,7 +678,6 @@ def _request_or_refuse(
             raise CiEvidenceRefused(plain)
         raise CiEvidenceRefused(f"{cancelled}: {mismatch}, then resolve again.")
     ask = request if request is not None else request_ci
-    manual: tuple[str, ...] = ()
     why = ""
     try:
         report = ask(repo_root, pr, client, sha=ci_sha)
@@ -691,12 +691,14 @@ def _request_or_refuse(
                 ci_sha,
                 f"requested CI on PR #{pr} ({report.summary()}); waiting on {', '.join(gates)}",
             )
-        manual = tuple(report.manual_lines)
+        if report.manual_lines:  # `fr pr request-ci` would write nothing either
+            steps = "".join(f"\n  {line}" for line in report.manual_lines)
+            raise CiEvidenceRefused(f"{cancelled}, then resolve again after these steps:{steps}")
         why = f" ({report.summary()})"
     raise CiEvidenceRefused(
         f"{cancelled} and fr's request started no run{why}: a plain re-run of a deferred "
         f"draft defers again, so add the label {label} and re-run it with `fr pr request-ci`, "
-        "then resolve again." + "".join(f"\n  {line}" for line in manual)
+        "then resolve again."
     )
 
 

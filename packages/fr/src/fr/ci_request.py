@@ -75,8 +75,6 @@ class RequestReport:
     manual_lines: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
     """What fr did not check (review l-security-r3), or that no label is declared."""
-    why: str = ""
-    """Why fr wrote nothing, when `manual_lines` say what a person does (gh#2016)."""
 
     @property
     def changed(self) -> bool:
@@ -101,8 +99,6 @@ class RequestReport:
             did.append("label added")
         if self.rerun is not None:
             did.append(f"re-run {self.rerun} started")
-        if self.why:
-            return f"fr writes nothing here: {self.why}"
         return ", ".join(did) or "nothing changed"
 
 
@@ -131,8 +127,7 @@ def manual_lines(label: str, pr: int | None, why: str, run_ids: Sequence[int]) -
 
 
 def _manual(label: str, pr: int, why: str, run_ids: Sequence[int]) -> RequestReport:
-    lines = manual_lines(label, pr, why, run_ids)
-    return RequestReport(label="manual", manual_lines=lines, why=why)
+    return RequestReport(label="manual", manual_lines=manual_lines(label, pr, why, run_ids))
 
 
 def _finished(check: dict[str, Any]) -> bool:
@@ -365,24 +360,20 @@ def _why_not(repo_root: Path, settings: Settings, client: Any) -> str | None:
 def _unprotected(repo_root: Path, client: Any) -> str | None:
     """Why the quiet configuration branch's label is not trusted enough for fr to write it,
     or None when the forge enforces the approved-pull-request rule on that branch."""
-    from fr.config.protection import Enforced, ProtectionReadError, protection_of
+    from fr.config.protection import ProtectionReadError, require_protected
     from fr.config.space import config_space
     from fr.settings import SettingsError
 
     try:
-        answer = protection_of(config_space(repo_root), client)
+        space = config_space(repo_root)
+        require_protected(space, client, "add the request label")
     except ProtectionReadError as e:
-        raise CiRequestError(f"fr will not add the request label: {e}") from e
+        raise CiRequestError(str(e)) from e
     except SettingsError as e:
-        raise CiRequestError(f"cannot tell where the request label is declared: {e}") from e
-    if isinstance(answer, Enforced):
-        return None
-    if answer is None:
+        return f"{e}. Anyone who can push there chose this label, so check it before you add it"
+    if space.placement != "quiet":  # `require_protected` guards nothing there: never write
         return "the configuration is not on a configuration branch"
-    return (
-        f"{answer.branch} on {answer.repo} is not protected ({answer.reason}), so fr does not "
-        "trust the label it names; docs/merge-protection.md says how to protect it"
-    )
+    return None
 
 
 def _none_declared(settings: Settings) -> str:
@@ -394,8 +385,8 @@ def _none_declared(settings: Settings) -> str:
         settings.placement, "in this checkout"
     )
     return (
-        f"fr requests nothing: {CI_CONFIG} {where} declares no request_label, so fr knows of "
-        "no label that starts CI on a draft"
+        f"fr requests nothing: {CI_CONFIG} {where} declares no usable request_label, so fr "
+        "knows of no label that starts CI on a draft"
     )
 
 

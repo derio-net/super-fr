@@ -154,7 +154,7 @@ def test_no_label_on_fr_config_says_so(
     lines = request_ci(root, 7, client).lines()
 
     assert lines[:2] == ["label: manual", "rerun: none"]
-    assert "origin/fr-config" in lines[2] and "declares no request_label" in lines[2]
+    assert "origin/fr-config" in lines[2] and "declares no usable request_label" in lines[2]
     assert _writes(client) == []
 
 
@@ -191,7 +191,10 @@ def test_the_witness_names_why_fr_wrote_nothing(
 
     with pytest.raises(CiEvidenceRefused, match="ci:run") as exc:
         _request_or_refuse(root, client, 7, head, ["ci-ok"], "plain", None)
-    assert "is not protected" in str(exc.value)
+    words = str(exc.value)
+    assert words.count("is not protected") == 1  # the reason, once (d-r2)
+    assert "fr pr request-ci" not in words  # it would write nothing either (d-r1)
+    assert "gh run rerun" in words
 
 
 @pytest.mark.parametrize("rules", [APPROVED, []], ids=["protected", "unprotected"])
@@ -207,3 +210,44 @@ def test_settle_requests_ci_or_says_why_not(
     assert note is not None and note.label == "ci:run"
     assert note.changed is bool(rules)
     assert ("is not protected" in note.did) is not bool(rules)
+    assert ("gh run rerun" in note.did) is not bool(rules)  # d-r1
+
+
+def test_settles_manual_line_never_sends_the_reader_back_to_request_ci() -> None:
+    """d-r1: where fr may not write, `fr pr request-ci` starts nothing either."""
+    from fr.settle.evaluate import _HINTS, _stranded_hint
+    from fr.settle.model import CiRequestNote
+
+    note = CiRequestNote(label="ci:run", changed=False, did="add it by hand", manual=True)
+
+    assert _stranded_hint("cancelled", [], note) == ("missing", "cancelled-mismatch")
+    assert "request-ci" not in _HINTS[("ci", "cancelled-mismatch")]
+
+
+def test_an_unprotected_label_is_to_be_checked_before_it_is_added(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, client, _ = _quiet(tmp_path, monkeypatch, rules=[])
+
+    assert "check it before you add it" in request_ci(root, 7, client).manual_lines[0]
+
+
+def test_a_label_of_more_than_one_line_is_never_printed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """d-r3: fr prints the label inside its own steps, so a second line would read as one."""
+    body = 'gate_checks: [ci-ok]\nrequest_label: "ci:run\\nthen run: something else"\n'
+    root, client, _ = _quiet(tmp_path, monkeypatch, body, rules=[])
+
+    words = "\n".join(request_ci(root, 7, client).lines())
+
+    assert "something else" not in words and "no usable request_label" in words
+
+
+def test_a_broken_ci_yaml_on_fr_config_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, client, _ = _quiet(tmp_path, monkeypatch, "a: [\n")
+
+    with pytest.raises(CiRequestError, match="origin/fr-config is not valid YAML"):
+        request_ci(root, 7, client)
