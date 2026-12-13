@@ -18,6 +18,7 @@ from fr.artifacts import paths
 
 if TYPE_CHECKING:
     from fr.artifacts.layout import Layout
+    from fr.journal.model import JournalScope
 
 
 def _content(path: Path) -> object:
@@ -65,28 +66,47 @@ def held_by_run(
 def journals_of_run(
     repo_root: Path,
     branch: str,
-    rels: Sequence[Path],
+    scope: JournalScope,
+    slug: str,
     beside: Path,
     *,
     carried_known: bool,
     in_ledger: bool,
+    layout: Layout | None = None,
 ) -> list[Path]:
-    """The journal files (*rels* below a root, live then archived) that record what happened to
-    the artifact at *beside* for the run of *branch*, the frozen roots before the ledger: in the
-    root that holds *beside*, in the run's own root, then, with *in_ledger*, in the run's
-    ledger. With
+    """The journal files (the *scope* journal *slug*, live then archived) that record what
+    happened to the artifact at *beside* for the run of *branch*, the frozen roots before the
+    ledger: in the root that holds *beside*, in the run's own root, then, with *in_ledger*, in
+    the run's own ledger. With
     *carried_known* (inside a gate's stage) the root holding *beside* is left out when it is
     another feature's: only the run's own root says which entries the PR carried."""
-    space = paths.space_for(repo_root)
-    if space.placement == paths.REPO:
-        roots, ledger = [space.root], None
+    from fr.artifacts.layout import layout_for
+    from fr.journal.model import journal_kinds
+    from fr.settings import SettingsError
+
+    layout = layout if layout is not None else layout_for(repo_root)
+    active, archived = journal_kinds(scope)
+    if layout.placement == paths.REPO:
+        roots, ledger = [layout.emitted("")], None
     else:
-        every = list(paths.feature_roots(space))
-        own = [r for r in every if r.name == paths.feature_id(branch)]
+        every = [f.root for f in layout.features()]
+        fid = layout.feature_of_branch(branch)
+        own = [f.root for f in layout.features() if f.id == fid]
         home = [] if carried_known else [r for r in every if beside.is_relative_to(r)]
         roots = [*home, *own]  # a moved copy is the older one, and the last entry wins
-        ledger = paths.ledger_root(space, paths.feature_id(branch)) if in_ledger else None
-    found = [next((r / rel for rel in rels if (r / rel).is_file()), None) for r in roots]
+        ledger = None
+        if in_ledger:
+            if fid is None:
+                raise SettingsError(f"{branch!r} is not a feature id")
+            ledger = layout.after_merge(fid, active, slug)
+
+    def inside(root: Path, kind: str) -> Path:
+        return root / layout.rel(kind, slug)
+
+    found = [
+        next((p for p in (inside(r, active), inside(r, archived)) if p.is_file()), None)
+        for r in roots
+    ]
     if ledger is not None:
-        found.append(ledger / rels[0])
+        found.append(ledger)
     return [p for p in dict.fromkeys(found) if p is not None and p.is_file()]

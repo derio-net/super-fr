@@ -1165,6 +1165,26 @@ def _kind_path(node: ast.AST, constants: set[str]) -> bool:
     return False
 
 
+_LAYOUT_HELPERS = {"fr.record.model": {"records_dir"}}
+"""Helpers outside the layout that are themselves a layout question (`fr.record.model.
+records_dir` is `layout_for(root).path("records", run)`): a module that imports one calls
+it, and a module that defines one is where it asks."""
+
+
+def _asks_the_layout(tree: ast.AST) -> set[str]:
+    """Names of `_PATH_BUILDERS` the module defines or imports from a `_LAYOUT_HELPERS`
+    module: a call to one is no resolver call."""
+    out: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
+            node.name in names for names in _LAYOUT_HELPERS.values()
+        ):
+            out.add(node.name)
+        elif isinstance(node, ast.ImportFrom) and node.module in _LAYOUT_HELPERS:
+            out |= {a.name for a in node.names if a.name in _LAYOUT_HELPERS[node.module]}
+    return out & _PATH_BUILDERS
+
+
 def layout_offences(rel: str, source: str, constants: set[str]) -> list[tuple[int, str]]:
     """`(line, what)` for each place module *rel* builds an artifact path or takes one
     apart, which only `fr.artifacts.layout` may do: a call that gives a feature's or a
@@ -1178,12 +1198,13 @@ def layout_offences(rel: str, source: str, constants: set[str]) -> list[tuple[in
     tree = ast.parse(source)
     docs = _docstring_ids(tree)
     found: dict[int, str] = {}
+    own = _asks_the_layout(tree)
 
     def add(node: ast.AST, what: str) -> None:
         found.setdefault(getattr(node, "lineno", 0), what)
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and _call_name(node) in _PATH_BUILDERS:
+        if isinstance(node, ast.Call) and _call_name(node) in _PATH_BUILDERS - own:
             add(node, f"{_call_name(node)}(...)")
         elif isinstance(node, (ast.Name, ast.Attribute)) and _name_of(node) in _LAYOUT_DIRS:
             add(node, str(_name_of(node)))
@@ -1273,7 +1294,6 @@ PENDING_LAYOUT: dict[str, str] = {
     "fr/isolation/local.py": "isolation",
     "fr/isolation/preserve.py": "isolation",
     "fr/isolation/rename.py": "isolation",
-    "fr/journal/model.py": "journal, plan, spec_locate",
     "fr/migrate.py": "the rest (usage, gatebackfill, change, commands, ...)",
     "fr/ops/placement.py": "phase 1 hand-over sites",
     "fr/ops/placement_writes.py": "phase 1 hand-over sites",
@@ -1287,18 +1307,8 @@ PENDING_LAYOUT: dict[str, str] = {
     "fr/plan_ops.py": "journal, plan, spec_locate",
     "fr/plan_rework.py": "journal, plan, spec_locate",
     "fr/plan_validator_wrapper.py": "journal, plan, spec_locate",
-    "fr/record/apply.py": "run, record",
-    "fr/record/model.py": "run, record",
     "fr/refs.py": "the rest (usage, gatebackfill, change, commands, ...)",
     "fr/repair.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/run/adopt.py": "run, record",
-    "fr/run/cursors.py": "run, record",
-    "fr/run/deliver.py": "run, record",
-    "fr/run/evidence/derived.py": "run, record",
-    "fr/run/evidence/emitted.py": "run, record",
-    "fr/run/held.py": "run, record",
-    "fr/run/model.py": "run, record",
-    "fr/run/running.py": "run, record",
     "fr/settings/check.py": "the rest (usage, gatebackfill, change, commands, ...)",
     "fr/spec_locate.py": "journal, plan, spec_locate",
     "fr/triage/ledger.py": "triage",
@@ -1405,4 +1415,12 @@ def test_the_layout_scanner_finds_every_form_and_spares_a_layout_user() -> None:
     # line 17, a repo_rel in a message, is fine; every other form is found
     assert lines == [2, 3, *range(8, 17), *range(18, 30)]
     assert not layout_offences("fr/x.py", _PLANTED_LAYOUT_FINE, set())
+    helper = (
+        "from fr.record.model import records_dir\n\ndef f(r):\n    return records_dir(r, 'x')\n"
+    )
+    assert not layout_offences("fr/x.py", helper, set())
+    other = (
+        "from fr.artifacts.paths import records_dir\n\ndef g(s):\n    return records_dir('x', s)\n"
+    )
+    assert layout_offences("fr/x.py", other, set())
     assert not layout_offences("fr/artifacts/layout.py", _PLANTED_LAYOUT, constants)

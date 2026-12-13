@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 from rich.markup import escape
 
-from fr.artifacts.paths import artifact_root
+from fr.artifacts.layout import layout_for
 from fr.run.historical import HISTORICAL_HEADING, historical_review_lines, historical_reviews
 from fr.run.model import AnsweredBy, RunState
 from fr.run.verdict import RunRefusal, Say, Warn
@@ -784,7 +784,7 @@ def local_stamp_plan(
     keeps it (the artifact root); the blobs come from the product checkout's HEAD."""
     from fr.acceptance.edit import append_amendment, local_stamp_target, stamp_local
     from fr.acceptance.fold import effective, merged_row_ids
-    from fr.acceptance.fragment import FRAGMENTS_DIR, SetStatus, parse_fragment
+    from fr.acceptance.fragment import SetStatus, parse_fragment
     from fr.acceptance.local import head_blobs, level_ref_paths
     from fr.acceptance.model import AcceptanceError, LocalStamp, Row
     from fr.settings import SettingsError, disabled
@@ -812,11 +812,14 @@ def local_stamp_plan(
     # gh#1456: a fragment created before #1451 gave a spec slug one spelling may still be
     # named `<slug>-design.yaml`. The fold reads it either way, so deliver reads it either
     # way: a lookup that missed it passed deliver with its `local` rows unstamped.
-    folder = artifact_root(repo_root) / FRAGMENTS_DIR
+    layout = layout_for(repo_root)
     texts: dict[Path, str] = {}
     wanted: dict[Path, list[str]] = {}
     own_rows: set[str] = set()
-    for path in (folder / f"{feature}.yaml", folder / f"{feature}-design.yaml"):
+    for path in (
+        layout.path("acceptance-fragment", feature),
+        layout.path("acceptance-fragment", f"{feature}-design"),
+    ):
         if not path.is_file():
             continue
         texts[path] = path.read_text(encoding="utf-8")

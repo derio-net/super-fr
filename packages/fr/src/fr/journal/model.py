@@ -24,13 +24,8 @@ from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
-from fr.artifacts.paths import (
-    KIND_DIRS,
-    artifact_root,
-    below,
-    epic_read_root,
-    epic_write_root,
-)
+from fr.artifacts.layout import layout_for, repo_rel
+from fr.artifacts.paths import KIND_DIRS
 from fr.gates import GATES
 from fr.run.model import AnsweredBy
 from fr.run.review_return import reviewer_id_grammars
@@ -403,26 +398,24 @@ IMPORTED_RE = re.compile(
 """`imported=<scope>:<slug>#<entry id>` (spec 2026-11-29-epics-architect R5)."""
 
 
+def journal_kinds(scope: JournalScope) -> tuple[str, str]:
+    """The artifact kinds of a *scope*'s journal: the active one, then the archived one."""
+    return f"journal-{SCOPE_DIRS[scope]}", f"journal-archived-{SCOPE_DIRS[scope]}"
+
+
 def journal_path(repo_root: Path, scope: JournalScope, slug: str) -> Path:
     """Active journal path: ``docs/fr/journals/<scope-dir>/<slug>.md``.
 
     The scope names a subdirectory (``specs`` / ``plans`` / ``debug``) so the
     tree is glanceable and a debug-slug can never be mistaken for a plan-slug.
+    An epic's is written below the epic root (spec 2026-12-09-epics-off-repo R2).
     """
-    return below(_write_root(repo_root, scope), "journal") / SCOPE_DIRS[scope] / f"{slug}.md"
+    return layout_for(repo_root).path(journal_kinds(scope)[0], slug)
 
 
 def archived_journal_path(repo_root: Path, scope: JournalScope, slug: str) -> Path:
     """Archived journal path (mirrors ``implemented/plans`` / ``implemented/specs``)."""
-    root = below(_write_root(repo_root, scope), "journal-archived")
-    return root / SCOPE_DIRS[scope] / f"{slug}.md"
-
-
-def _write_root(repo_root: Path, scope: JournalScope) -> Path:
-    """The root a *scope* journal is written below: the epic root for an epic (spec
-    2026-12-09-epics-off-repo R2), else this checkout's artifact root. Either is an
-    artifact root by construction, so the journal directories hang from it (`below`)."""
-    return epic_write_root(repo_root) if scope == "epic" else artifact_root(repo_root)
+    return layout_for(repo_root).path(journal_kinds(scope)[1], slug)
 
 
 def journal_read_candidates(repo_root: Path, scope: JournalScope, slug: str) -> tuple[Path, Path]:
@@ -430,21 +423,16 @@ def journal_read_candidates(repo_root: Path, scope: JournalScope, slug: str) -> 
     them: active, then archived. One list, so a caller that must see every location the
     reader could honour (the DevOps stage's PR-carried exclusion) cannot drift from it.
     An epic's journal is read from the reader's epic root (R7)."""
-    if scope == "epic":
-        root = epic_read_root(repo_root)
-        active, archived = journal_read_rels(scope, slug)
-        return root / active, root / archived
-    return journal_path(repo_root, scope, slug), archived_journal_path(repo_root, scope, slug)
+    layout = layout_for(repo_root, read_only=scope == "epic")
+    active, archived = journal_kinds(scope)
+    return layout.path(active, slug), layout.path(archived, slug)
 
 
 def journal_read_rels(scope: JournalScope, slug: str) -> tuple[Path, Path]:
     """`journal_read_candidates` relative to the artifact root, read from no checkout: what
     a reader of a commit (a PR head, the artifact pin) looks up below the root it reads."""
-    name = f"{slug}.md"
-    return (
-        JOURNALS_REL / SCOPE_DIRS[scope] / name,
-        IMPLEMENTED_JOURNALS_REL / SCOPE_DIRS[scope] / name,
-    )
+    active, archived = journal_kinds(scope)
+    return Path(repo_rel(active, slug)), Path(repo_rel(archived, slug))
 
 
 def resolve_journal_read_path(repo_root: Path, scope: JournalScope, slug: str) -> Path:
@@ -470,14 +458,13 @@ def ledger_journal_path(repo_root: Path, scope: JournalScope, slug: str) -> Path
     *repo_root* writes (`ledger/<feature-id>/…`, spec 2026-12-03 R6, R8a): where what is
     recorded for that feature after its merge goes, a Test Plan outcome among them (review
     p8-r3). None under `repo`, and for a checkout that writes no feature."""
-    from fr.artifacts.paths import REPO, ledger_root, space_for
+    from fr.artifacts.paths import REPO
 
-    space = space_for(repo_root)
-    if space.placement == REPO or space.feature is None:
+    layout = layout_for(repo_root)
+    own = layout.own
+    if layout.placement == REPO or own is None:
         return None
-    # a ledger root is a feature-shaped root by construction: `below` names its journals
-    journals = below(ledger_root(space, space.feature), "journal")
-    return journals / SCOPE_DIRS[scope] / f"{slug}.md"
+    return layout.after_merge(own, journal_kinds(scope)[0], slug)
 
 
 def _ledger_entries(repo_root: Path, scope: JournalScope, slug: str) -> Path | None:

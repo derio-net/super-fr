@@ -90,15 +90,14 @@ def run_journals(
     """`journals_of_run` for the run's spec or plan at *beside*. Only a Test Plan outcome is
     ever recorded in the ledger; an op's evidence there is nothing fr wrote."""
     from fr.archive import spec_slug_of
-    from fr.journal.model import journal_read_rels
     from fr.run.held import journals_of_run
 
     slug = spec_slug_of(beside) if scope == "spec" else beside.name
-    rels = journal_read_rels(scope, slug)
     return journals_of_run(
         repo_root,
         state.branch,
-        rels,
+        scope,
+        slug,
         beside,
         carried_known=in_stage,
         in_ledger=scope == "spec",

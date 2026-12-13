@@ -79,14 +79,15 @@ def parse_emitted(pairs: list[str], repo_root: Path, step: Step | None = None) -
 def repo_relative_artifact(name: str, value: str, repo_root: Path) -> str:
     if name not in REPO_TRACKED_ARTIFACTS:
         return value
-    from fr.artifacts.paths import REPO, feature_root, space_for
+    from fr.artifacts.layout import layout_for
+    from fr.artifacts.paths import REPO
 
     # The artifact root, not the product checkout: under quiet or stealth the spec and
     # plan live in the `fr` worktree or the tracking clone (R1), and a run records them
     # relative to that root, the same layout as under `repo`. Readers resolve them back
     # through `fr.artifacts.paths.emitted_path`.
-    space = space_for(repo_root)
-    base = feature_root(space)
+    layout = layout_for(repo_root)
+    base = layout.emitted("")
     raw = Path(value)
     if raw.is_absolute():
         candidates = [raw]
@@ -95,8 +96,8 @@ def repo_relative_artifact(name: str, value: str, repo_root: Path) -> str:
         # `repo`, also the same path spelled from the `fr` worktree or tracking root
         # (`features/<id>/...`).
         candidates = [base / raw]
-        if space.placement != REPO:
-            candidates.append(space.root / raw)
+        if layout.placement != REPO:
+            candidates.append(layout.root / raw)
     # `resolve()` on BOTH sides (review r5-e2): an fr worktree lives under
     # `~/.cache`, which on macOS is reached through `/private/var/...` — so a
     # resolved artifact path and an unresolved repo root have no common
@@ -112,10 +113,10 @@ def repo_relative_artifact(name: str, value: str, repo_root: Path) -> str:
     if not real_inside and any(t.exists() for t in candidates):
         inside = []  # it exists, but only outside the root: say that, not "missing"
     if not inside:
-        if space.placement == REPO:
+        if layout.placement == REPO:
             where, hint = "the repo", "a run records repo-relative artifact paths"
         else:
-            where = f"this feature's {space.placement} artifact root"
+            where = f"this feature's {layout.placement} artifact root"
             hint = "a run records paths below it; `fr settings paths` names its directories"
         raise RunStateError(
             f"--emitted {name}={value!r} is outside {where} ({resolved_root}) — {hint}"

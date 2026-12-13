@@ -428,7 +428,9 @@ def _fragment(
     folder = tmp / "docs/acceptance/features"
     folder.mkdir(parents=True)
     (folder / "spec.yaml").write_text("rows: []\n", encoding="utf-8")
-    mp.setattr(module, "artifact_root", lambda _r: tmp)
+    from fr.artifacts.layout import layout_at
+
+    mp.setattr(module, "layout_for", lambda _r: layout_at(tmp))
     _patch(mp, "fr.settings.disabled", lambda *_a: False)
     row = SimpleNamespace(id="r-1", status="local", notes="n")
     fragment = SimpleNamespace(amendments=[], rows=[row])

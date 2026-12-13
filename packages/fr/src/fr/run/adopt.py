@@ -49,7 +49,8 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from fr.artifacts.paths import KIND_DIRS, artifact_root, emitted_path
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import KIND_DIRS, emitted_path
 from fr.journal.model import (
     JournalEntry,
     JournalParseError,
@@ -717,7 +718,7 @@ def carry_forward(old: RunState, new: RunState, *, now: str) -> RunState:
 def _rel(repo_root: Path, path: Path) -> str:
     """*path* relative to the checkout, or, under quiet and stealth, to this checkout's
     feature root (its artifact root, where its plans live: the run cursor's convention)."""
-    for top in (repo_root, artifact_root(repo_root)):
+    for top in (repo_root, layout_for(repo_root).emitted("")):
         try:
             return path.resolve().relative_to(top.resolve()).as_posix()
         except ValueError:
@@ -822,7 +823,7 @@ def rehome_slug(repo_root: Path, target: Path) -> Rehome | None:
         return None
     if space.placement != QUIET or space.feature is None:
         return None
-    mine = artifact_root(repo_root) / PLANS_REL / slug
+    mine = layout_for(repo_root).path("plan", slug)
     if (mine / "_meta.yaml").is_file():
         here = (mine / "_meta.yaml").read_text(encoding="utf-8")
         return Rehome(mine, _spec_ref(here), here)
@@ -1450,7 +1451,8 @@ def adoptable_plans(repo_root: Path) -> tuple[Path, ...]:
     """
     from fr.archive import find_run_for_plan
 
-    plans_dir = artifact_root(repo_root) / PLANS_REL
+    layout = layout_for(repo_root)
+    plans_dir = layout.path("plan")
     if not plans_dir.is_dir():
         return ()
 
@@ -1464,7 +1466,7 @@ def adoptable_plans(repo_root: Path) -> tuple[Path, ...]:
             continue
         if plan.phases and all(plan_locally_complete(p) for p in plan.phases):
             continue
-        if find_run_for_plan(repo_root, PLANS_REL / plan_dir.name) is not None:
+        if find_run_for_plan(repo_root, Path(layout.rel("plan", plan_dir.name))) is not None:
             continue
         offers.append(plan_dir)
     return tuple(offers)
@@ -1483,5 +1485,6 @@ def adoption_offer_lines(repo_root: Path) -> tuple[str, ...]:
     lines = [
         f"  {len(plans)} in-flight plan(s) have no run cursor. Adoption is offered, not forced:"
     ]
-    lines.extend(f"    fr run adopt {(PLANS_REL / p.name).as_posix()}" for p in plans)
+    layout = layout_for(repo_root)
+    lines.extend(f"    fr run adopt {layout.rel('plan', p.name)}" for p in plans)
     return tuple(lines)

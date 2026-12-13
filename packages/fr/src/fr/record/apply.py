@@ -1374,11 +1374,15 @@ def _acceptance_writes(
         split_ref,
         walked_error,
     )
-    from fr.artifacts.paths import artifact_root, below, outside_repo
+    from fr.artifacts.layout import layout_for
+    from fr.artifacts.paths import outside_repo
 
-    # a ledger root is an artifact root by construction (R6), so `below` reads no placement
-    froot = ledger.root if ledger is not None else artifact_root(repo_root)
-    folder = below(froot, "acceptance-fragment")
+    layout = layout_for(repo_root)
+    folder = (
+        layout.after_merge(ledger.feature, "acceptance-fragment")
+        if ledger is not None
+        else layout.path("acceptance-fragment")
+    )
     outside = outside_repo(repo_root) is not None
     if ledger is not None and any(
         not isinstance(i, AmendmentItem) and (i.capability or i.acceptance)
@@ -1405,7 +1409,7 @@ def _acceptance_writes(
     deleted: set[Path] = set()  # fragments a moved row emptied
 
     def rel(p: Path) -> str:
-        return p.relative_to(froot).as_posix()
+        return layout.rel("acceptance-fragment", p.stem)
 
     def parsed() -> dict[Path, Fragment]:
         try:
