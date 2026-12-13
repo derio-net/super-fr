@@ -350,3 +350,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-12-fr-branch-layout-p6-1 created=2026-12-13T08:04:09+00:00 -->
 ### phase-split-2026-12-12-fr-branch-layout-p6-1 · decision · review-size: the conversion command, its checks, the frozen old finder and folding in late work are too much to review together with the engine (phase 4) or the switch (phase 5)
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-12-fr-branch-layout-p8-1 created=2026-12-13T08:04:22+00:00 -->
+### phase-split-2026-12-12-fr-branch-layout-p8-1 · decision · review-size: scripts, skills, pages and the branch's README touch many files outside the package and read better apart from the code they describe
