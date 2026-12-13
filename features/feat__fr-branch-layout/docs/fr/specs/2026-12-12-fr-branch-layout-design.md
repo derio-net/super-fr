@@ -224,6 +224,14 @@ The three users of the engine differ only in what they do with the result:
 
 So what CI reads before the conversion is exactly what the conversion will push.
 
+**What R17 compares with.** A conversion compared with itself would prove nothing, so the
+old side is read by other code. `placement/old_layout.py` is a frozen copy of how fr 9.2
+reads the old tree: which features merged, at which commit each froze, its fragments, its
+ledgers and their order. It hands these to the same fold, debt and gate functions, and only
+the converter may import it. The candidate walk on the real branch and the rehearsal op also
+ask the last release before this one, installed beside the candidate, for the rows and the
+debt of the unconverted branch, and compare its answer with the new fr's after the conversion.
+
 **Why a short window exists.** The merge puts the new fr on `main`, and the release makes it
 installable, before the branch is converted. In that window the released fr reads and does
 not write. Sessions still on the older fr keep working on the old layout; what they push
@@ -297,6 +305,7 @@ packages/fr/src/fr/
   artifacts/feature_kind.py          + feature.yaml: model, validator (R4)
   artifacts/paths.py                 ~ keeps spaces and refs; loses path building
   placement/convert.py               + the conversion (R14–R21)
+  placement/old_layout.py            + frozen reader of the old tree, for R17 only
   placement/join.py                  + which files belong together (§D), used by both
   placement/move.py                  ~ writes through join and layout (R22)
   placement/merged.py                ~ loses moved_cursors
