@@ -1305,7 +1305,6 @@ PENDING_LAYOUT: dict[str, str] = {
     "fr/refs.py": "the rest (usage, gatebackfill, change, commands, ...)",
     "fr/triage/ledger.py": "triage",
     "fr/triage/runview.py": "a kind's folder joined to a suffixed name: needs a bare-name member",
-    "fr/triage/wave_driver_archive.py": "triage",
 }
 
 

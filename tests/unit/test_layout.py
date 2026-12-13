@@ -13,6 +13,7 @@ import pytest
 from fr.artifacts.layout import Layout, RowUnknownError, layout_at, layout_for, layout_of
 from fr.artifacts.paths import KIND_DIRS
 from fr.placement.merged import merged_features
+from fr.settings import SettingsError
 
 from tests.unit.settings_repo import git, make_repo
 from tests.unit.test_placement_merged import Product, _home, _row, quiet, stealthy, tick
@@ -219,6 +220,22 @@ def test_the_feature_of_a_branch(quiet: Product) -> None:
     layout = layout_for(quiet.root)
     assert layout.feature_of_branch("feat/a-b") == "feat__a-b"
     assert layout.feature_of_branch("feat/../../x") is None
+
+
+def test_a_branch_gives_its_feature_strictly_or_by_slug(quiet: Product) -> None:
+    layout = layout_for(quiet.root)
+    assert layout.feature_for_branch("feat/a-b") == "feat__a-b"
+    assert layout.slug_of_branch("feat/a-b") == "feat__a-b"
+    with pytest.raises(SettingsError):
+        layout.feature_for_branch("feat/../../x")
+
+
+def test_the_epic_root_is_the_checkout_under_repo(repo: Path) -> None:
+    assert layout_for(repo).epic_root == repo
+
+
+def test_the_epic_root_is_a_folder_beside_the_features_outside_repo(quiet: Product) -> None:
+    assert layout_for(quiet.root).epic_root == quiet.wt / "epics"
 
 
 def test_what_a_root_holds(quiet: Product) -> None:

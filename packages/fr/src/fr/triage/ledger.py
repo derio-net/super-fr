@@ -33,6 +33,7 @@ from typing import TYPE_CHECKING
 import yaml
 
 from fr.acceptance.walks import latest_walk, row_walked
+from fr.artifacts.layout import Layout, layout_for
 from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
 from fr.artifacts.view import ArtifactView, FileProblem
 from fr.config.space import SPACE_DIR
@@ -296,12 +297,12 @@ def _recorded_rows(
     feature git finds no merge of, can hide no row. What is said of a row the fold does not
     know cannot be judged: that row is unwalked."""
     from fr.acceptance.fold import effective, fold_of_space
-    from fr.artifacts.paths import feature_id, pushed_space
+    from fr.artifacts.paths import pushed_space
     from fr.placement.merged import merged_features
 
     if view.placement == "repo":
         return None
-    own = feature_id(branch)
+    own = _layout().slug_of_branch(branch)
     said = _said_elsewhere(view, spec, own)
     others = frozenset(s.feature for s in said)
     if not others:
@@ -439,11 +440,10 @@ def _append_outcomes(view: ArtifactView, branch: str, spec: str, root: Path) -> 
     """Append the spec journal of *branch*'s ledger root to the copy's own: the Test Plan
     outcomes recorded after the merge, the last entry of a step being the one that counts."""
     from fr.archive import spec_slug_of
-    from fr.artifacts.paths import feature_id
     from fr.journal.model import journal_read_rels
 
     rels = journal_read_rels("spec", spec_slug_of(Path(spec)))
-    text = view.ledger("journal-specs", feature=feature_id(branch)).get(rels[0].name)
+    text = view.ledger("journal-specs", feature=_layout().slug_of_branch(branch)).get(rels[0].name)
     if text is None:
         return
     path = next((root / r for r in rels if (root / r).is_file()), root / rels[0])
@@ -701,13 +701,12 @@ def _ledger_owed(view: ArtifactView, branch: str) -> tuple[tuple[str, str], ...]
     """(gate, tracker) for each gate whose LATEST pass in *branch*'s feature's
     `ledger/<fid>/gate-passes.yaml` says its walks are owed. An unreadable or invalid
     record is a `TriageError`: never read as "every walk ran"."""
-    from fr.artifacts.paths import checked_feature_id
     from fr.verification.gate_passes import FILE_NAME, parse
 
     if view.placement == "repo":
         return ()
     with triage_errors():
-        text = view.ledger_file(FILE_NAME, feature=checked_feature_id(branch))
+        text = view.ledger_file(FILE_NAME, feature=_layout().feature_for_branch(branch))
     if text is None:
         return ()
     try:
@@ -716,3 +715,8 @@ def _ledger_owed(view: ArtifactView, branch: str) -> tuple[tuple[str, str], ...]
         raise TriageError(f"{branch}'s {FILE_NAME} cannot be read: {exc}") from exc
     latest = {p.gate: p for p in passes}
     return tuple((g, p.tracker) for g, p in latest.items() if p.walks == "owed" and p.tracker)
+
+
+def _layout() -> Layout:
+    """The layout that answers a question about a branch's name: it reads nothing."""
+    return layout_for(Path("."), read_only=True)

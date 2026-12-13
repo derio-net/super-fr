@@ -166,6 +166,10 @@ class Layout(Protocol):
         """`feature_of_branch`, refused (`SettingsError` naming the branch) when it is None:
         for a caller that is about to name a directory with it."""
 
+    def slug_of_branch(self, branch: str) -> str:
+        """*branch*'s isolation slug (`feat/a-b` -> `feat__a-b`), unchecked: what a message or
+        an event names a feature by, never a directory."""
+
     def owner_of_row(self, feature: str, spec: str | None = None) -> str:
         """The feature whose PR carries the gate of a row of *spec* (a fragment's slug) that
         *feature* holds; with no *spec*, of *feature*'s own one. `RowUnknownError` when it
@@ -538,6 +542,9 @@ class TodayLayout:
 
     def feature_for_branch(self, branch: str) -> str:
         return paths.checked_feature_id(branch)
+
+    def slug_of_branch(self, branch: str) -> str:
+        return paths.feature_id(branch)
 
     def owner_of_row(self, feature: str, spec: str | None = None) -> str:
         """A row the move to quiet filed under `moved/<slug>`, a branch that never existed, is

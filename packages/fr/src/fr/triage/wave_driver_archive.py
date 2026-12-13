@@ -57,7 +57,6 @@ class ArchiveConflictMixin(DriverState):
         writes nothing on the placement branch: it is recorded as a hold whose reason starts
         `refused: ` (once while that reason stands), so it is a Need, and is tried again
         each pass (l-errors-r7)."""
-        from fr.artifacts.paths import feature_id
         from fr.closeout import CloseOutRefused
         from fr.settings import SettingsError
         from fr.triage.batch_closeout import REFUSED_HOLD, hold_text
@@ -78,7 +77,7 @@ class ArchiveConflictMixin(DriverState):
             if standing is None or standing.reason != reason:
                 self._append(judgements, facts, batch, CloseoutHoldEvent(
                     kind="closeout_hold", at=self.ports.now_after(batch),
-                    item=feature_id(action.key), reason=reason))  # fmt: skip
+                    item=_slug(action.key), reason=reason))  # fmt: skip
             return f"close-out of {action.key} {reason}; tried again next pass", True
         filed = "".join(f"; filed {url}" for _, url in getattr(result, "filed", ()))
         notes = "".join(f"\n  note: {n}" for n in getattr(result, "notices", ()))
@@ -201,3 +200,12 @@ class ArchiveConflictMixin(DriverState):
         if live:
             return f"recorded the live {item.id}", True
         return f"handed back to a fresh session {item.id}", True
+
+
+def _slug(branch: str) -> str:
+    """*branch*'s feature slug, asked of the layout."""
+    from pathlib import Path
+
+    from fr.artifacts.layout import layout_for
+
+    return layout_for(Path("."), read_only=True).slug_of_branch(branch)
