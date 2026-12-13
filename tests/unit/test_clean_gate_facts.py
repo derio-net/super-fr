@@ -200,6 +200,50 @@ def test_a_delivery_taken_out_after_the_merge_is_an_unknown_gate(branch: Branch)
     assert "changed" in branch.said() and B in branch.said()
 
 
+def test_a_feature_file_that_could_not_be_read_at_its_merge_may_have_delivered(
+    branch: Branch,
+) -> None:
+    """What it says now, that it delivered nothing, is not what it said then."""
+    now = feature(branch.facts["feat/b"], "feat/b")
+    spec_apart(branch, **{at(B, "runs/built/run.yaml"): None,
+                          at(B, "feature.yaml"): "fr_schema: 1\nbranch: [\n"})  # fmt: skip
+    branch.write(T0 + 21 * DAY, {at(B, "feature.yaml"): now})
+    assert branch.status() == "walk-owed"
+    assert f"{B} cannot be read as it merged" in branch.said()
+
+
+def test_a_run_that_cannot_be_read_may_have_emitted_the_spec(branch: Branch) -> None:
+    spec_apart(branch, b={}, **{at(B, "runs/built/run.yaml"): "x: {\n"})
+    assert branch.status() == "walk-owed"
+    assert B in branch.said() and "run" in branch.said()
+
+
+def test_runs_git_cannot_give_are_unknown_never_none(branch: Branch) -> None:
+    spec_apart(branch, b={}, **{at(B, "runs/built/run.yaml"): None})
+    layout = branch.layout()
+    facts = layout.as_merged(layout.rows_merged(merged_features(layout, branch.repo)))
+    assert facts.shapes_elsewhere(A) == []
+    facts.__dict__["_runs"] = {B: "git says no"}
+    with pytest.raises(RowUnknownError, match=f"{B}.*git says no"):
+        facts.shapes_elsewhere(A)
+
+
+@pytest.mark.parametrize("own_run", [True, False], ids=["a merged run too", "the only run"])
+def test_a_run_in_flight_counts_only_when_the_spec_has_no_other(
+    branch: Branch, own_run: bool
+) -> None:
+    """A later plan of the same spec must not hold back the rows whose own run merged."""
+    flight = "2026-12-flight"
+    spec_apart(branch, b={}, **{
+        at(B, "runs/built/run.yaml"): None,
+        at(flight, "feature.yaml"): feature(None, "feat/flight"),
+        at(flight, "runs/flight/run.yaml"): run("feat/flight"),
+        **({at(A, "runs/spun/run.yaml"): run("feat/a")} if own_run else {}),
+    })  # fmt: skip
+    assert branch.status() == ("walked" if own_run else "walk-owed")
+    assert ("not merged" in branch.said() and flight in branch.said()) is not own_run
+
+
 def test_git_is_asked_no_more_for_many_delivered_specs(
     branch: Branch, monkeypatch: pytest.MonkeyPatch
 ) -> None:

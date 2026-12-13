@@ -1076,7 +1076,7 @@ class CleanLayout:
 
     def carried_runs(self, feature: str) -> list[str] | None:
         """None: a feature's runs are its own files, and those that delivered its spec from
-        another are `as_merged`'s (`runs_elsewhere`), read as each merged."""
+        another are `as_merged`'s (`shapes_elsewhere`), read as each merged."""
         return None
 
     def as_merged(self, view: MergedView) -> AsMerged:

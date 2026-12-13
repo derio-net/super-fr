@@ -59,7 +59,6 @@ from fr.artifacts.layout import (
     RowUnknownError,
     Want,
     emitted_by,
-    emitted_specs,
     layout_of,
     spec_slug_of,
 )
@@ -576,7 +575,7 @@ class Admission:
         names = {home, *self._slugs(owner, home)}
         read = [emitted_by(self.layout, text) for text in texts]
         shapes = [shape for shape, slugs in read if names & slugs]
-        shapes += [emitted_specs(t)[0] for t in self._merged.runs_elsewhere(owner)]
+        shapes += self._merged.shapes_elsewhere(owner)
         out: list[str] = []
         for shape in shapes:
             try:

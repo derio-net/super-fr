@@ -127,9 +127,9 @@ class AsMerged(Protocol):
         """The other features that say they delivered the spec *feature* holds: whose pull
         request carries a gate of it cannot be told then (`owner_of_row`)."""
 
-    def runs_elsewhere(self, feature: str) -> list[str]:
-        """The run cursors of other features that delivered the spec *feature* holds, each as
-        it merged."""
+    def shapes_elsewhere(self, feature: str) -> list[str | None]:
+        """The workflow shape of each run of another feature that delivered the spec *feature*
+        holds, as that one merged; None for a run that names no shape."""
 
 
 class Layout(Protocol):
@@ -986,7 +986,7 @@ class PlainAsMerged:
     def deliverers(self, feature: str) -> tuple[str, ...]:
         return ()
 
-    def runs_elsewhere(self, feature: str) -> list[str]:
+    def shapes_elsewhere(self, feature: str) -> list[str | None]:
         return []
 
 
