@@ -20,3 +20,8 @@
 ### f-1983 · finding [fixed] · The gate names what closes each open op (#1983)
 
 apply_phase leaves an op with nothing to run (fr.ops.apply.by_hand) to the operator, skips only the ops that need it, and stops with the exact attest or prove command per op. Tests: test_ops_gate_review.py, the three after 'gh#1983'.
+
+<!-- fr:journal kind=finding scope=debug id=f-1987 created=2026-12-13T00:06:40+00:00 state=fixed -->
+### f-1987 · finding [fixed] · fr ops attest records again over its own closure (#1987)
+
+attest_op takes the same confirmed re-record path as prove_op (_again). An op that has a check, or is closed another way, is still refused. Test: test_an_attested_op_can_be_attested_again_after_a_confirmation.
