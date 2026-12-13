@@ -116,3 +116,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2023.
 
 <!-- fr:journal kind=finding scope=debug id=live-session-binding-reopen-1 created=2026-12-13T08:21:15+00:00 state=open resolves=live-session-binding -->
 ### live-session-binding-reopen-1 · finding [open] · reopen live-session-binding: the operator wants it in this change
+
+<!-- fr:journal kind=finding scope=debug id=live-session-binding-resolved-2 created=2026-12-13T08:21:44+00:00 state=fixed resolves=live-session-binding -->
+### live-session-binding-resolved-2 · finding [fixed] · resolves live-session-binding: gc does not ask whether a live session is bound to the workspace
+
+live_session in fr.isolation.sessions, asked before any other hold. Pinned by test_gc_keeps_a_merged_workspace_a_live_session_is_bound_to, test_a_session_bound_long_ago_holds_only_while_it_still_speaks and test_an_explicit_down_ignores_the_binding.
