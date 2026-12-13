@@ -250,3 +250,8 @@ The workspace move deleted a staged new file where the default branch has a fold
 ### late-tracked-link · finding [fixed] · The workspace move refused a tracked link that the default branch made a folder
 
 The workspace move refused a tracked link that the default branch made a folder. The reviewer returned it as d-r22 after the review step had closed, while checking the CI fix to this guard; the reviewer then confirmed the fix. What HEAD holds is never judged, and links are not followed. Test: test_what_a_commit_holds_never_stops_the_move[link].
+
+<!-- fr:journal kind=finding scope=debug id=late-case-rename created=2026-12-13T01:07:51+00:00 state=fixed -->
+### late-case-rename · finding [fixed] · The workspace move refused a rename by case alone on a disk that ignores case
+
+The workspace move refused a rename by case alone on a disk that ignores case. The reviewer returned it as d-r23 after the review step had closed, while checking the CI fix to this guard; the reviewer then confirmed the fix. Same rule. Test: test_what_a_commit_holds_never_stops_the_move[rename].
