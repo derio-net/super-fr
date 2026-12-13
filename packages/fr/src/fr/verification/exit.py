@@ -22,6 +22,7 @@ from fr.verification.resolve import resolve_strategy
 from fr.verification.rows import SpecVerification, run_verification, spec_verification
 
 if TYPE_CHECKING:
+    from fr.acceptance.fold import Effective
     from fr.acceptance.model import Row
     from fr.run.model import RunState
 
@@ -178,16 +179,17 @@ def _promote(exit_: Exit, repo_root: Path, state: RunState) -> Exit:
     )
 
 
-def run_exit(repo_root: Path, state: RunState) -> Exit:
+def run_exit(repo_root: Path, state: RunState, *, rows: Effective | None = None) -> Exit:
     """The exit of a run: its spec's section bound to the shape's default, and
     the rows citing that spec, plus `devops` when its plan has ops (R13). A run
-    with no spec has the empty exit, still promoted when its plan has ops."""
+    with no spec has the empty exit, still promoted when its plan has ops. *rows*: the
+    acceptance fold, when *repo_root* is a copy that cannot give it."""
     from fr.requirements import load_spec_effective, rows_citing
 
     spec_rel, verification = run_verification(repo_root, state)
     if spec_rel is None:
         return _promote(_build(verification, []), repo_root, state)
-    found, spec_ref = load_spec_effective(repo_root, spec_rel)
+    found, spec_ref = load_spec_effective(repo_root, spec_rel, rows)
     built = _build(verification, rows_citing(found.matrix, spec_ref))
     awaiting = {
         rid: a.row

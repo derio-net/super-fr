@@ -27,12 +27,14 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
+    from fr.artifacts.view import ArtifactView
     from fr.settings import SettingsError
 
 REPO: Final = "repo"
@@ -793,6 +795,26 @@ def _snapshot(root: Path) -> ArtifactSpace:
         )
         _SNAPSHOTS[key] = ArtifactSpace(view.placement, tmp, None)
     return _SNAPSHOTS[key]
+
+
+@contextmanager
+def pushed_space(view: ArtifactView, dest: Path) -> Iterator[ArtifactSpace]:
+    """The feature-less space of *view*'s ref as it is PUSHED, whatever a local placement
+    worktree holds, materialised below *dest* while the context lasts: only the files that
+    say which features merged (each root's own bookkeeping, and a stealth run's placement
+    file), since a fold reads everything else from git."""
+    from fr.placement.stealth import PLACEMENT_SUFFIX
+
+    def keep(rel: str) -> bool:
+        parts = rel.split("/")
+        return parts[0] == FEATURES_DIR and (len(parts) == 3 or rel.endswith(PLACEMENT_SUFFIX))
+
+    top = view.materialise(dest, keep=keep).resolve()
+    _SOURCES[top] = SnapshotSource(top, view.repo, view.ref or "", view.prefix.rpartition("/")[0])
+    try:
+        yield ArtifactSpace(view.placement, top, None)
+    finally:
+        del _SOURCES[top]
 
 
 def epic_read_root(repo_root: Path) -> Path:

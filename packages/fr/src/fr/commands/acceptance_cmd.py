@@ -666,6 +666,7 @@ def _apply_rows(
     repo: str | None = None,
     amend_feature: str | None = None,
     origins: dict[str, tuple[str, ...]] | None = None,
+    link_only: bool = False,
 ) -> Any:
     """A one-entry record through the step-record engine (spec 2026-09-25
     §5.C.6): the fragment edit, one commit holding only the fragment.
@@ -688,6 +689,7 @@ def _apply_rows(
                 acceptance_features={item.id: feature} if feature else {},  # type: ignore[attr-defined]
                 acceptance_repo=repo,
                 acceptance_origins=origins or {},
+                acceptance_links=frozenset({item.id} if link_only else ()),  # type: ignore[attr-defined]
                 feature=amend_feature,
             ),
         )
@@ -952,6 +954,7 @@ def set_status_cmd(
         f"chore(fr): acceptance — {row_id} {describe_move(target, new_row)}",
         {row_id: {k: tuple(v) for k, v in drops.items()}} if drops else None,
         amend_feature=resolve_feature(root, feature),
+        link_only=link_only,
     )
     typer.echo(f"{row_id}: {describe_move(target, new_row)}")
     if new_walk is not None:

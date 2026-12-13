@@ -595,12 +595,15 @@ def run_spec_file(repo_root: Path, state: RunState) -> Path | None:
     return held_by_run(repo_root, state.branch, rels, f"run {state.run}'s spec {spec_rel}")
 
 
-def load_spec_effective(repo_root: Path, spec_rel: str) -> tuple[Effective, str]:
-    """`load_spec_matrix`, with everything else the fold learned."""
+def load_spec_effective(
+    repo_root: Path, spec_rel: str, found: Effective | None = None
+) -> tuple[Effective, str]:
+    """`load_spec_matrix`, with everything else the fold learned. *found*: the fold, when
+    the caller read it elsewhere than at *repo_root*."""
     from fr.acceptance.check import resolve_identity
     from fr.acceptance.fold import effective
 
-    found = effective(repo_root)
+    found = found if found is not None else effective(repo_root)
     _, repo = resolve_identity(found.matrix, repo_root)
     return found, f"{repo}:{spec_rel}"
 
