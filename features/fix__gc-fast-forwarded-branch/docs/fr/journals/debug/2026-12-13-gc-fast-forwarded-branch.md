@@ -103,3 +103,13 @@ Predates this change; to be filed as its own issue.
 ### d-r7-resolved · finding [out-of-scope] · resolves d-r7: A sweep that finds the gc lock held prints `gc: no isolation workspaces.`
 
 Predates this change; to be filed as its own issue.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved-2 created=2026-12-13T08:14:34+00:00 state=open resolves=d-r6 tracked_by=https://github.com/derio-net/super-fr/issues/2022 -->
+### d-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2022] · resolves d-r6: A workspace reopened on a branch whose work already landed is reaped by the next sweep
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2022.
+
+<!-- fr:journal kind=finding scope=debug id=d-r7-resolved-2 created=2026-12-13T08:14:34+00:00 state=open resolves=d-r7 tracked_by=https://github.com/derio-net/super-fr/issues/2023 -->
+### d-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2023] · resolves d-r7: A sweep that finds the gc lock held prints `gc: no isolation workspaces.`
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2023.
