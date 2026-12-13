@@ -25,3 +25,8 @@ The new checks apply only to merged-by-content, the verdict with no merged PR be
 ### live-session-binding · finding [open] (reviewer: out of scope) · gc does not ask whether a live session is bound to the workspace
 
 A comment on #2018 suggests that a background sweep keeps a workspace a live session is bound to, whatever the verdict, and names the session. A binding carries no process id or last-seen time, and a session holds one binding at a time, so fr cannot tell a live one from a dead one today. That needs a signal per harness and a rule for a crashed session.
+
+<!-- fr:journal kind=finding scope=debug id=live-session-binding-resolved created=2026-12-13T08:00:51+00:00 state=open resolves=live-session-binding out_of_scope=true -->
+### live-session-binding-resolved · finding [out-of-scope] · resolves live-session-binding: gc does not ask whether a live session is bound to the workspace
+
+Needs its own design: a liveness signal per harness and a rule for a crashed session. To be filed as its own issue.
