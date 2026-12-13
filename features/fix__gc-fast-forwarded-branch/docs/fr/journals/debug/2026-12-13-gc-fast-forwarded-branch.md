@@ -126,3 +126,16 @@ live_session in fr.isolation.sessions, asked before any other hold. Pinned by te
 ### live-sessions-in-scope · decision · The live-session hold is part of this change, as the operator answered when asked
 
 The question was whether to file it separately or add it to #2021; the answer was to add it. Rule: a bound session holds its workspace, whatever the verdict, for 48 hours after it was last seen in the harness's own records (or attached). 48 hours is the age at which fr already drops an inactive session's pipeline sentinel.
+
+<!-- fr:journal kind=discovery scope=debug id=second-review-pass created=2026-12-13T08:42:47+00:00 -->
+### second-review-pass · discovery · Second adversarial pass, over the live-session hold: five findings in scope, all dealt with
+
+The same reviewer, after the review step had closed, so the reviewer's ids d-r8 to d-r12 are named here and not as findings.
+
+- d-r8: an unreadable or ambiguous session record counted as silence. Now the newest write to any transcript of the id counts, and a store that cannot be read keeps the workspace.
+- d-r9: a binding with harness unknown had no reader. Transcripts are now looked up whatever harness it names.
+- d-r10: the bind hooks dropped the session's binding after any fr isolation down. They no longer match down.
+- d-r11: an exited-and-resumed session has no binding. Stated as a limit, as the reviewer offered.
+- d-r12: shipped texts called bindings traceability only. Corrected.
+
+Tests: test_isolation_gc_fast_forward.py and test_down_leaves_the_sessions_binding_to_the_engine. The five fixes themselves had no third pass.
