@@ -13,13 +13,15 @@ kind for one feature (`files`, `show`), for every feature (`every`, `features`),
 laid out as under `repo` (`snapshot`). Each reads at the ref's tip, or at `commit=`.
 
 `_ls` and `_cat` are the two git calls every read goes through (one `ls-tree`, one
-`cat-file --batch`), with git's credential-free, prompt-free environment (`fr.git`).
+`cat-file --batch`; `_ls_each` is `_ls` for many directories at once), with git's
+credential-free, prompt-free environment (`fr.git`).
 Pure: no `typer`, no console, no `fr.commands`, no `fr.triage`.
 """
 
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterable, Iterator
@@ -159,13 +161,110 @@ def _ls(repo: Path, commit: str, prefix: str, *, recursive: bool = True) -> list
     base = prefix.rstrip("/")
     out = _git(repo, [*args, "--end-of-options", commit, "--", f"{base}/" if base else "."])
     names = [raw.decode("utf-8", "surrogateescape") for raw in out.split(b"\0") if raw]
+    _refuse_unsafe(repo, commit, names)
+    return [n for n in names if not base or n.startswith(f"{base}/")]
+
+
+def _refuse_unsafe(repo: Path, commit: str, names: list[str]) -> None:
     for name in names:
         if unsafe_path(name):
             raise ViewUnreachable(
                 f"{name!r} at {commit[:12]} in {repo} has a component (empty, `.`, `..` or "
                 "`.git`) that would write outside a copy of the tree; refusing to read it"
             )
-    return [n for n in names if not base or n.startswith(f"{base}/")]
+
+
+Listed = tuple[str, str, str]
+"""A directory to list: a commit, a root in its tree, and a directory below that root."""
+
+
+class _Trees:
+    """Tree objects of one repository, each read once, a level at a time."""
+
+    def __init__(self, repo: Path) -> None:
+        self.repo = repo
+        self.held: dict[str, list[tuple[str, str, bool]]] = {}
+        """What a tree was asked by (its id, or `<commit>:<path>`) -> its entries in git's
+        order: name, id, whether a tree."""
+
+    def load(self, names: Iterable[str]) -> None:
+        """Read the trees of *names* not held yet, in one process; one git does not answer
+        with a tree stays out of `held`."""
+        asked = [n for n in dict.fromkeys(names) if n not in self.held]
+        for name, got in zip(asked, _objects(self.repo, asked), strict=True):
+            if got is not None and got[1] == b"tree":
+                oid, _, body = got
+                entry = re.compile(rb"([0-7]+) ([^\0]+)\0(.{%d})" % (len(oid) // 2), re.DOTALL)
+                self.held[name] = [
+                    (path.decode("utf-8", "surrogateescape"), sha.hex(), int(mode, 8) == 0o40000)
+                    for mode, path, sha in entry.findall(body)
+                ]
+
+    def entries(self, name: str) -> list[tuple[str, str, bool]]:
+        if name not in self.held:
+            raise ViewUnreachable(f"git cannot read the tree {name} in {self.repo}")
+        return self.held[name]
+
+    def files(self, name: str, prefix: str) -> list[str]:
+        """Every file below the tree *name*, at *prefix*, in `ls-tree -r`'s order."""
+        out: list[str] = []
+        for path, oid, is_tree in self.entries(name):
+            out += self.files(oid, f"{prefix}{path}/") if is_tree else [f"{prefix}{path}"]
+        return out
+
+
+def _ls_each(repo: Path, wants: Iterable[Listed]) -> dict[Listed, list[str] | ViewUnreachable]:
+    """`_ls(repo, commit, f"{root}/{sub}")` for each of *wants*, or the refusal it raises. The
+    processes it takes depend on how deep the directories are, never on how many are asked
+    for (gh#2024).
+
+    A path git finds nothing at is followed from the commit's own tree, entry by entry, for
+    git says `missing` of an absent path and of one it could not read alike."""
+    asked = list(dict.fromkeys(wants))
+    trees = _Trees(repo)
+    roots = {w: f"{w[0]}:{w[1]}" for w in asked if "\n" not in w[1]}
+    trees.load(roots.values())
+    out: dict[Listed, list[str] | ViewUnreachable] = {}
+    at: dict[Listed, tuple[str, list[str]]] = {}  # the tree each stands in, the way still to go
+    for want in asked:
+        commit, root, sub = want
+        below = [step for step in sub.split("/") if step]
+        if roots.get(want) in trees.held:
+            at[want] = (roots[want], below)
+        else:
+            at[want] = (f"{commit}^{{tree}}", [*root.split("/"), *below])
+    while going := {w: here for w, here in at.items() if here[1]}:
+        trees.load(name for name, _ in going.values())
+        for want, (name, (step, *rest)) in going.items():
+            try:
+                found = next((e for e in trees.entries(name) if e[0] == step), None)
+            except ViewUnreachable as e:
+                out[want] = e
+            else:
+                if found is not None and found[2]:
+                    at[want] = (found[1], rest)
+                    continue
+                out[want] = []
+            del at[want]
+    level = {name for name, _ in at.values()}
+    while level:
+        trees.load(level)
+        level = {
+            oid
+            for name in level
+            for _, oid, is_tree in trees.held.get(name, [])
+            if is_tree and oid not in trees.held
+        }
+    for want, (name, _) in at.items():
+        commit, root, sub = want
+        try:
+            names = trees.files(name, f"{root}/{sub}".strip("/") + "/")
+            _refuse_unsafe(repo, commit, names)
+        except ViewUnreachable as e:
+            out[want] = e
+        else:
+            out[want] = names
+    return {want: out[want] for want in asked}
 
 
 def unsafe_path(rel: str) -> bool:
@@ -186,24 +285,35 @@ def _cat_each(repo: Path, wants: list[tuple[str, str]]) -> dict[tuple[str, str],
     wanted = [w for w in dict.fromkeys(wants) if "\n" not in w[1]]
     if not wanted:
         return {}
-    query = "".join(f"{commit}:{r}\n" for commit, r in wanted).encode("utf-8", "surrogateescape")
+    texts = _objects(repo, [f"{commit}:{r}" for commit, r in wanted])
+    return {
+        want: got[2].decode("utf-8", "surrogateescape")
+        for want, got in zip(wanted, texts, strict=True)
+        if got is not None and got[1] == b"blob"  # not a tree or a commit
+    }
+
+
+def _objects(repo: Path, names: list[str]) -> list[tuple[str, bytes, bytes] | None]:
+    """The object each of *names* names, `(id, type, content)`, in one `git cat-file --batch`;
+    None for one git does not hold."""
+    if not names:
+        return []
+    query = "".join(f"{n}\n" for n in names).encode("utf-8", "surrogateescape")
     out = _git(repo, ["cat-file", "--batch"], stdin=query)
-    found: dict[tuple[str, str], str] = {}
+    found: list[tuple[str, bytes, bytes] | None] = []
     pos = 0
-    for want in wanted:
+    for _ in names:
         end = out.index(b"\n", pos)
         line = out[pos:end]
         pos = end + 1
         # `<object> missing` / `<object> ambiguous` echo the query, whose path may hold
         # spaces; a found object's header is `<sha> <type> <size>`.
         if line.endswith((b" missing", b" ambiguous")):
+            found.append(None)
             continue
-        _, kind, size_text = line.rsplit(b" ", 2)
+        oid, kind, size_text = line.rsplit(b" ", 2)
         size = int(size_text)
-        if kind != b"blob":  # a tree or a commit: skip its body
-            pos += size + 1
-            continue
-        found[want] = out[pos : pos + size].decode("utf-8", "surrogateescape")
+        found.append((oid.decode(), kind, out[pos : pos + size]))
         pos += size + 1
     return found
 

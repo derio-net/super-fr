@@ -1,0 +1,233 @@
+"""Answers about MANY paths of one git history, from one read of it (gh#2024).
+
+A question asked of git per merged feature costs a process per merged feature, and a repo
+has hundreds. These two readers load a history once and answer the rest in memory:
+
+- `RefHistory`: what `git log <commit> -- <path>` shows, for any feature or ledger root of a
+  placement branch;
+- `Ancestry`: which commits the product's default ref holds, and where each entered its
+  first-parent line (`git merge-base --is-ancestor`, and the search over it).
+
+Both answer what git answers, merges and unordered commit dates included
+(`tests/unit/test_refhistory.py` holds them to git itself on random histories). A read git
+cannot make raises `ViewUnreachable`: never an empty history.
+"""
+
+from __future__ import annotations
+
+import heapq
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Final
+
+from fr.artifacts.view import ViewUnreachable, _git
+
+
+@dataclass(frozen=True)
+class Commit:
+    sha: str
+    tree: str
+    when: int
+    """The committer time, as `%ct`."""
+    parents: tuple[str, ...]
+
+
+Change = dict[int, list[str]]
+"""Parent number -> the paths a commit holds differently from that parent. A commit with no
+parent differs from the empty tree, as from its parent 0."""
+
+
+@dataclass
+class RefHistory:
+    """Every commit *tip* reaches in *repo*."""
+
+    repo: Path
+    tip: str
+    commits: dict[str, Commit]
+    _line: dict[str, int]
+    """Each commit from the tip down to the first merge (left out) or the root -> its place.
+    Git's walk has one way to go there, so commits that leave a path alone are skipped."""
+    _rest: str | None
+    """That first merge, where the walk has to be replayed commit by commit."""
+    _changes: dict[str, dict[str, dict[str, Change]]] = field(default_factory=dict)
+    """Directory -> each entry of it -> commit -> what it changed there."""
+
+    def shown(self, top: str, entry: str, below: str = "") -> Iterator[tuple[Commit, list[str]]]:
+        """Each commit `git log --name-only --no-renames <tip> -- <top>/<entry>/<below>` shows,
+        in its order, with the paths it names there (a merge names none). *top* is read
+        whole, once, for all its entries."""
+        if top not in self._changes:
+            self._changes[top] = self._diffs(top)
+        changes = self._changes[top].get(entry, {})
+        if below:
+            base = f"{top}/{entry}/{below.strip('/')}/"
+            narrowed = {
+                sha: {
+                    n: kept
+                    for n, ps in c.items()
+                    if (kept := [p for p in ps if p.startswith(base)])
+                }
+                for sha, c in changes.items()
+            }
+            changes = {sha: c for sha, c in narrowed.items() if c}
+        for sha in sorted((s for s in changes if s in self._line), key=self._line.__getitem__):
+            yield self.commits[sha], changes[sha][0]
+        if self._rest is None:
+            return
+        # git's own walk: the newest commit next, the first seen first among equals; a commit
+        # that has the path as one of its parents has it is not shown, and only that parent
+        # (the first such) is followed
+        seen, count = {self._rest}, 0
+        heap = [(-self.commits[self._rest].when, count, self._rest)]
+        while heap:
+            commit = self.commits[heapq.heappop(heap)[2]]
+            change = changes.get(commit.sha, {})
+            parents = commit.parents
+            same = next((p for n, p in enumerate(parents) if n not in change), None)
+            for parent in parents if same is None else (same,):
+                if parent not in seen:
+                    seen.add(parent)
+                    count += 1
+                    heapq.heappush(heap, (-self.commits[parent].when, count, parent))
+            if same is None and (parents or change):
+                yield commit, change[0] if len(parents) < 2 else []
+
+    def last(self, top: str, entry: str, when: int) -> str | None:
+        """`git log -1 --before=<when> <tip> -- <top>/<entry>`: the commit, or None."""
+        return next((c.sha for c, _ in self.shown(top, entry) if c.when <= when), None)
+
+    def _diffs(self, top: str) -> dict[str, dict[str, Change]]:
+        """Every commit's changes below *top* against each of its parents, by the entry of
+        *top* they sit in: one `git diff-tree` over pairs of trees."""
+        empty = _git(self.repo, ["hash-object", "-t", "tree", "--stdin"], b"").decode().strip()
+        pairs: dict[str, list[tuple[str, int]]] = {}  # "<old tree> <new tree>" -> who asks
+        for c in self.commits.values():
+            for n, old in enumerate([self.commits[p].tree for p in c.parents] or [empty]):
+                if old != c.tree:
+                    pairs.setdefault(f"{old} {c.tree}", []).append((c.sha, n))
+        out: dict[str, dict[str, Change]] = {}
+        if not pairs:
+            return out
+        listed = _git(
+            self.repo,
+            ["diff-tree", "--stdin", "-r", "-z", "--no-renames", "--name-only", "--", top],
+            "".join(f"{pair}\n" for pair in pairs).encode(),
+        )
+        # each pair as it was asked, on a line of its own, then the paths it differs in, each
+        # ended by a NUL; no path looks like a pair, for each starts with *top*
+        prefix, pos = f"{top}/", 0
+        for pair, asking in pairs.items():
+            head = pair.encode()
+            if listed[pos : pos + len(head)] != head:
+                raise ViewUnreachable(f"`git diff-tree` in {self.repo} lost the trees {pair}")
+            pos += len(head) + 1
+            while listed.startswith(prefix.encode(), pos):
+                end = listed.index(b"\0", pos)
+                path = listed[pos:end].decode("utf-8", "surrogateescape")
+                pos = end + 1
+                entry = path.removeprefix(prefix).split("/", 1)[0]
+                for sha, n in asking:
+                    out.setdefault(entry, {}).setdefault(sha, {}).setdefault(n, []).append(path)
+        if pos != len(listed):
+            raise ViewUnreachable(f"`git diff-tree` in {self.repo} said more than it was asked")
+        return out
+
+
+_KEPT: dict[tuple[str, str], RefHistory] = {}
+_KEPT_MAX: Final = 4
+
+
+def clear() -> None:
+    """Forget every history read (tests)."""
+    _KEPT.clear()
+
+
+def history(repo: Path, tip: str) -> RefHistory:
+    """The history of the commit *tip* (a full sha) of *repo*, read once per process: what a
+    commit reaches never changes, and a write in between moves the ref, so it is a miss."""
+    key = (str(repo), tip)
+    if key not in _KEPT:
+        listed = _git(repo, ["rev-list", "--format=%T %ct %P", tip, "--"]).decode().splitlines()
+        commits: dict[str, Commit] = {}
+        for named, row in zip(listed[::2], listed[1::2], strict=True):
+            tree, when, *parents = row.split()
+            sha = named.removeprefix("commit ")
+            commits[sha] = Commit(sha, tree, int(when), tuple(parents))
+        line: dict[str, int] = {}
+        at: str | None = tip
+        while at is not None and len(commits[at].parents) < 2:
+            line[at] = len(line)
+            at = next(iter(commits[at].parents), None)
+        while len(_KEPT) >= _KEPT_MAX:
+            del _KEPT[next(iter(_KEPT))]
+        _KEPT[key] = RefHistory(repo, tip, commits, line, at)
+    return _KEPT[key]
+
+
+def commit_times(repo: Path, shas: Iterable[str]) -> dict[str, int]:
+    """Each commit of *shas* -> its committer time; one *repo* does not hold is left out."""
+    asked = list(dict.fromkeys(shas))
+    if not asked:
+        return {}
+    out = _git(
+        repo,
+        ["rev-list", "--no-walk=unsorted", "--timestamp", "--ignore-missing", "--stdin"],
+        "".join(f"{s}\n" for s in asked).encode(),
+    )
+    return {sha: int(when) for when, sha in (row.split() for row in out.decode().splitlines())}
+
+
+@dataclass(frozen=True)
+class Ancestry:
+    """The commits a tip holds, and the first-parent line they entered it by."""
+
+    line: list[str]
+    """The tip's first-parent history, oldest first."""
+    entered: dict[str, int]
+    """Each commit the tip holds -> the index in *line* of the first commit that holds it."""
+    parents: dict[str, tuple[str, ...]]
+    index: dict[str, int]
+    """Each commit of *line* -> its index there."""
+
+    @classmethod
+    def read(cls, repo: Path, tip: str) -> Ancestry:
+        rows = _git(repo, ["rev-list", "--parents", tip, "--"]).decode().splitlines()
+        parents = {sha: tuple(rest) for sha, *rest in (row.split() for row in rows)}
+        line = [tip]
+        while parents[line[-1]]:
+            line.append(parents[line[-1]][0])
+        line.reverse()
+        entered: dict[str, int] = {}
+        for i, sha in enumerate(line):
+            todo = [sha]
+            while todo:
+                at = todo.pop()
+                if at not in entered:
+                    entered[at] = i
+                    todo += parents[at]
+        return cls(line, entered, parents, {sha: i for i, sha in enumerate(line)})
+
+    def contains(self, commit: str, of: str) -> bool | None:
+        """Whether *commit* is *of* or an ancestor of it; None when the tip does not hold *of*,
+        whose history this is then not."""
+        if of not in self.entered:
+            return None
+        if commit not in self.entered:
+            return False
+        since, until = self.entered[commit], self.entered[of]
+        if self.line[until] == of:
+            return since <= until
+        seen, todo = {of}, [of]
+        while todo:
+            at = todo.pop()
+            if at == commit:
+                return True
+            for p in self.parents[at]:
+                if p not in seen and self.entered[p] >= since:
+                    seen.add(p)
+                    todo.append(p)
+        return False
+
+
+__all__ = ["Ancestry", "Commit", "RefHistory", "clear", "commit_times", "history"]
