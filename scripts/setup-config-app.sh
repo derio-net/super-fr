@@ -7,9 +7,11 @@
 #   setup-config-app.sh <owner>/<repo> --check
 #
 # --check writes nothing and asks nothing: it exits 0 only when the branch fr-config is
-# protected (step 6) and, when the default branch holds the workflow, the environment, its
-# key and the variable are set too (steps 2, 3 and 5). Its last line says what is missing.
-# It is the `check:` of an op whose `apply:` is this script.
+# protected (step 6) and, once any part of the app's setup is there (the workflow, its pull
+# request's branch or the environment), every other part is too (steps 2 to 5). Its last line
+# says what is missing, or that it could not check. It is the `check:` of an op whose `apply:`
+# is this script. It does not compare the variable with the app's id, which only an org owner
+# may read.
 #
 # Every check and write runs under YOUR credential (your own `gh`). The app's key is an
 # ENVIRONMENT secret of this repo, in the environment `fr-config-app`, whose deployment
@@ -64,7 +66,7 @@ WANT_PERMS='{"contents":"write","metadata":"read","pull_requests":"write"}'
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SOURCE="$HERE/workflows/fr-config-change.yml"
 
-repo="" dry=0 check=0 missing="" yes=0 accept=0 KEYPATH="" TRUST=""
+repo="" dry=0 check=0 missing="" concluded=0 leaked=0 yes=0 accept=0 KEYPATH="" TRUST=""
 usage() {
   echo "usage: $0 <owner>/<repo> [--dry-run] [--yes] [--accept-single-approver] [--app-slug SLUG] [--key PATH] [--trust-fr-config SHA]" >&2
   echo "       $0 <owner>/<repo> --check" >&2
@@ -106,7 +108,16 @@ if [ "$check" -eq 1 ] && [ -n "$KEYPATH" ]; then usage; fi
 [ -f "$SOURCE" ] || { echo "error: $SOURCE is missing; run this script from a complete super-fr checkout or marketplace copy" >&2; exit 1; }
 
 TMPD="$(mktemp -d)"
-trap 'rm -rf "$TMPD"' EXIT
+on_exit() {
+  local rc=$?
+  rm -rf "$TMPD"
+  if [ "$check" -eq 1 ] && [ "$concluded" -ne 1 ]; then # the last line is an op's reason
+    echo "could not check: a read failed; run this command by hand to see its error"
+    rc=1
+  fi
+  exit "$rc"
+}
+trap on_exit EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -454,10 +465,12 @@ step_key() {
   # a copy of the key anywhere a branch's workflow can read it undoes the environment
   secret_present
   if [ "$PRESENT" -eq 1 ]; then
+    leaked=1
     note "leak path: a repository secret $SECRET_NAME exists, which any branch's workflow can read;"
     note "delete it: gh secret delete $SECRET_NAME --repo $repo"
   fi
   if org="$(gh api "orgs/$owner/actions/secrets/$SECRET_NAME" 2>"$err" </dev/null)"; then
+    leaked=1
     note "leak path: an org secret $SECRET_NAME exists ($(jq -r '.visibility // "?"' <<<"$org") visibility), which any"
     note "branch's workflow of a repo it reaches can read; an org owner deletes it."
   elif ! grep -q 'HTTP 404' "$err"; then
@@ -621,6 +634,12 @@ step_ruleset() {
     return 0
   fi
   current="$(gh api "repos/$repo/rulesets/$id" </dev/null)"
+  # the forge leaves the bypass list out for a caller that may not edit the ruleset
+  if [ "$check" -eq 1 ] && ! jq -e 'has("bypass_actors")' <<<"$current" >/dev/null; then
+    concluded=1
+    echo "could not check: this credential does not see who may bypass '$RS_NAME'"
+    exit 1
+  fi
   if jq -e --arg b "$b" "$RS_STRONG" <<<"$current" >/dev/null; then
     ok "'$RS_NAME' requires a reviewed pull request on $CONFIG_BRANCH with no bypass actor"
     return 0
@@ -652,30 +671,40 @@ review_gate() {
 
 # run_check: --check. A dry run of the steps that decide it; each `would:` is a gap.
 run_check() {
-  local gaps="" value
+  local gaps="" value workflow=0 app=0
   read_json "repos/$repo"
   DEFAULT_BRANCH="$(jq -r .default_branch <<<"$READ_OUT")"
   read_json "repos/$repo/branches/$CONFIG_BRANCH" || missing=1
   step_ruleset
   if [ -n "$missing" ]; then gaps="$CONFIG_BRANCH is not protected; "; fi
   if read_json "repos/$repo/contents/$WORKFLOW_REL?ref=$DEFAULT_BRANCH"; then
+    workflow=1 app=1
+  elif read_json "repos/$repo/git/ref/heads/$WORKFLOW_BRANCH" \
+    || read_json "repos/$repo/environments/$ENV_NAME"; then
+    app=1 # this script began the app's setup, so it is not one without the app
+  fi
+  if [ "$app" -eq 1 ]; then
+    if [ "$workflow" -ne 1 ]; then gaps+="$DEFAULT_BRANCH does not hold $WORKFLOW_REL (merge its pull request); "; fi
     missing=""
     step_env
     if [ -n "$missing" ]; then gaps+="the environment $ENV_NAME is not set up; "; fi
     step_key
     if [ "$ENV_SECRET" -ne 1 ]; then gaps+="$ENV_NAME has no secret $SECRET_NAME; "; fi
+    if [ "$leaked" -eq 1 ]; then gaps+="a copy of $SECRET_NAME outside $ENV_NAME is readable from any branch; "; fi
     echo "== 5 variable =="
     value="$(gh variable list --repo "$repo" --json name,value </dev/null \
       | jq -r --arg n "$VAR_NAME" '[.[] | select(.name == $n)][0].value // empty')"
-    if [ -n "$value" ]; then ok "$VAR_NAME is $value"; else gaps+="the variable $VAR_NAME is not set; "; fi
-  else
-    note "no $WORKFLOW_REL on $DEFAULT_BRANCH: the app is not used, so only the ruleset is checked"
+    case "$value" in
+      "" | *[!0-9]*) gaps+="the variable $VAR_NAME holds no app id; " ;;
+      *) ok "$VAR_NAME is $value" ;;
+    esac
   fi
+  concluded=1
   if [ -n "$gaps" ]; then
     echo "not set up: ${gaps%; }"
     exit 1
   fi
-  echo "set up."
+  if [ "$app" -eq 1 ]; then echo "set up."; else echo "set up: the ruleset alone, without the configuration app"; fi
 }
 
 if [ "$check" -eq 1 ]; then

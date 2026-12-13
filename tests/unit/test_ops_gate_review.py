@@ -524,46 +524,123 @@ def test_an_unclosed_proof_op_names_fr_ops_prove(ops_root: Path) -> None:
 # ---------------------------- gh#1983: an op only a person can close, and its dependents
 
 
-def _phase_stop(ops_root: Path, ops: str, live: dict[str, str]) -> tuple[str, list[list[str]]]:
+def _phase(ops_root: Path, ops: str, live: dict[str, str], hand: dict[str, str | None]):  # type: ignore[no-untyped-def]
+    """Stage 1 over *ops*. *hand* names the ops with nothing to run and the op whose apply
+    makes their check pass (None: only a person does): for them the fake host answers as the
+    real `fr ops apply` does, recording a DONE and else exiting 1 with the op's own text."""
     (ops_root / PLAN / "ops.yaml").write_text("schema_version: 1\nops:\n" + ops)
-    gate, host, tree, *_ = _gate(ops_root)
+    gate, host, tree, *_, said = _gate(ops_root)
     tree.snapshot_head()
     host.live = live
-    result = run(gate)
-    assert result.failed == 1, result.why
-    return result.why, [a for a, _ in host.calls if "apply" in a]
+    real, ran = host.fr, []
+
+    def fr(args, *, terminal=False):  # type: ignore[no-untyped-def]
+        args = list(args)
+        if "apply" not in args:
+            return real(args, terminal=terminal)
+        op = args[args.index("apply") + 1]
+        if op in hand and host.live[op] != "DONE":
+            return 1, f"{op}: no apply — do it by hand: \x1b[1Aopen the page"
+        ran.append(op)
+        out = real(args, terminal=terminal)
+        for other, after in hand.items():
+            if after == op:
+                host.live[other] = "DONE"
+        return out
+
+    host.fr = fr
+    return gate, run(gate), ran, said
 
 
-def test_a_manual_op_stops_with_its_commands_and_the_exact_attest_command(ops_root: Path) -> None:
-    why, applied = _phase_stop(
+def test_a_manual_op_stops_with_its_steps_and_the_exact_attest_command(ops_root: Path) -> None:
+    gate, result, ran, said = _phase(
         ops_root,
-        "  - {id: hand, summary: in a UI, phase: pre-merge, commands: [open the page, click it]}\n",
+        "  - {id: hand, summary: in a UI, phase: pre-merge, commands: open the page}\n",
         {"hand": "UNVERIFIABLE"},
+        {"hand": None},
     )
-    assert applied == []  # nothing to run, so nothing was asked of `fr ops apply`
-    assert "exited 1" not in why
-    assert "open the page; click it" in why
-    assert "--branch chore/ops-p -- fr ops attest hand --plan" in why
-    assert "fr ops gate --run run-1 --yes` again" in why
+    assert result.failed == 1 and ran == [] and "exited 1" not in result.why
+    assert gate.prompt.asked == []  # type: ignore[attr-defined]  # nothing runs: nothing to confirm
+    assert any("open the page" in line and "\x1b" not in line for line in said)
+    assert "open the page" not in result.why  # plan text never sits among fr's instructions
+    assert "--branch chore/ops-p -- fr ops attest hand --plan" in result.why
+    assert "fr ops gate --run run-1 --yes` again" in result.why
 
 
 def test_a_manual_op_with_a_check_says_its_check_closes_it(ops_root: Path) -> None:
-    why, applied = _phase_stop(
+    _, result, _, _ = _phase(
         ops_root,
         "  - {id: land, summary: land it, phase: pre-merge, check: 'false', commands: merge it}\n",
         {"land": "OPEN"},
+        {"land": None},
     )
-    assert applied == [] and "merge it; it closes when its check passes" in why
-    assert "attest" not in why and "prove" not in why
+    assert "land: do the steps printed for it above; it closes when its check passes" in result.why
+    assert "attest" not in result.why and "prove" not in result.why
 
 
-def test_the_stage_goes_on_with_the_ops_that_need_no_manual_one(ops_root: Path) -> None:
-    why, applied = _phase_stop(
+CHAIN = (
+    "  - {id: verify, summary: only verifies, phase: pre-merge, check: 'x'NEEDS}\n"
+    "  - {id: pre, summary: acts, phase: pre-merge, check: 'x', apply: y}\n"
+    "  - {id: rotate, summary: acts unchecked, phase: pre-merge, check: 'x', apply: y,"
+    " needs: [verify]}\n"
+)
+
+
+@pytest.mark.parametrize("needs", ["", ", needs: [pre]"])
+def test_an_op_a_later_apply_closed_is_recorded(ops_root: Path, needs: str) -> None:
+    """review d-r1: it read OPEN before anything ran; unrecorded, stage 6 holds it as never
+    checked (gh#1293) after the stage that records it is done."""
+    from fr.ops.holds import devops_blockers
+
+    live = {"verify": "OPEN", "pre": "OPEN", "rotate": "OPEN"}
+    _, result, ran, _ = _phase(ops_root, CHAIN.replace("NEEDS", needs), live, {"verify": "pre"})
+    assert "verify" in ran
+    held = devops_blockers(ops_root, _state_with_ops())
+    assert not [b for b in held if "verify" in b]
+    if needs:  # in needs order everything was seen done in one pass
+        assert ran == ["pre", "verify", "rotate"] and result.failed != 1, result.why
+    else:  # its dependent was passed over: the next run applies it
+        assert "rotate: not run: it needs verify; the next run applies it" in result.why
+        assert "verify:" not in result.why
+
+
+def test_an_op_that_did_not_run_is_never_offered_a_closing_command(ops_root: Path) -> None:
+    """review d-r2: attesting it would close it with its `apply:` never run."""
+    _, result, ran, _ = _phase(
         ops_root,
         "  - {id: hand, summary: in a UI, phase: pre-merge}\n"
-        "  - {id: after, summary: s, phase: pre-merge, check: 'x', apply: y, needs: [hand]}\n"
+        "  - {id: rotate, summary: no check, phase: pre-merge, apply: y, needs: [hand]}\n"
         "  - {id: pre, summary: alone, phase: pre-merge, check: 'x', apply: y}\n",
-        {"hand": "UNVERIFIABLE", "after": "OPEN", "pre": "OPEN"},
+        {"hand": "UNVERIFIABLE", "rotate": "UNVERIFIABLE", "pre": "OPEN"},
+        {"hand": None},
     )
-    assert [a[a.index("apply") + 1] for a in applied] == ["pre"]
-    assert "after: waits for hand" in why and "pre:" not in why
+    assert ran == ["pre"]  # the stage goes on with the op that waits for nobody
+    assert "rotate: not run: it needs hand" in result.why and "attest rotate" not in result.why
+
+
+@pytest.mark.parametrize(
+    ("state", "said"), [("ESCALATE", "already happening"), ("CANNOT-VERIFY", "could not run")]
+)
+def test_no_record_is_offered_for_an_op_that_refuses_one(
+    ops_root: Path, state: str, said: str
+) -> None:
+    _, result, _, _ = _phase(
+        ops_root, "  - {id: hand, summary: s, phase: pre-merge}\n", {"hand": state}, {"hand": None}
+    )
+    assert f"hand: {state}" in result.why and said in result.why
+    assert "fr ops attest" not in result.why
+
+
+def test_a_refusal_of_a_manual_op_still_ends_the_stage(ops_root: Path) -> None:
+    """Exit 1 says the op is open; exit 2 is a refusal, never "left to the operator"."""
+    (ops_root / PLAN / "ops.yaml").write_text(
+        "schema_version: 1\nops:\n  - {id: hand, summary: s, phase: pre-merge}\n"
+    )
+    gate, host, *_ = _gate(ops_root)
+    host.live = {"hand": "UNVERIFIABLE"}
+    real = host.fr
+    host.fr = lambda a, *, terminal=False: (
+        (2, "refused") if "apply" in a else real(a, terminal=terminal)
+    )
+    result = run(gate)
+    assert result.failed == 1 and "exited 2" in result.why

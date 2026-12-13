@@ -167,6 +167,15 @@ def test_a_done_entry_says_whether_the_apply_ran() -> None:
         ('test -n "$(a | head -n 1)"', "head -n 1"),
         ("if a | grep -q x; then b; fi", "grep -q x"),
         ("(a)|LC_ALL=C grep -lq x", "LC_ALL=C grep -lq x"),
+        ("a | (grep -q x)", "grep -q x"),
+        ("a | timeout 5 grep -q x", "timeout 5 grep -q x"),
+        ("a | env LC_ALL=C /opt/bin/grep -q x", "env LC_ALL=C /opt/bin/grep -q x"),
+        ("a | rg -q x", "rg -q x"),
+        ("a | 2>/dev/null grep -q x", "2 > /dev/null grep -q x"),
+        ("a | \\\n  grep -q x", "grep -q x"),
+        ("a | sed 1q", "sed 1q"),
+        ("a | sed -n '/x/{p;q}'", "sed -n /x/{p;q}"),
+        ("a | awk '{print; exit}'", "awk {print; exit}"),
     ],
 )
 def test_a_reader_that_may_stop_before_the_writer_ends_is_found(command: str, reader: str) -> None:
@@ -181,6 +190,12 @@ def test_a_reader_that_may_stop_before_the_writer_ends_is_found(command: str, re
         "a | grep -e q",
         "a | grep -eq x",  # the pattern `q`
         "a | sed -n 1p",
+        "a | sed 's/ q/q/'",
+        "a | awk '/x/{n=1} END{exit !n}'",
+        "a | head -n -1",
+        "set +o pipefail; a | grep -q x",
+        "case $x in foo|head) b;; esac",
+        "[[ $x =~ (a|head) ]]",
         "a || grep -q x file",
         "grep -q x file; head -1 file",
         "a | tee log; head -1 log",

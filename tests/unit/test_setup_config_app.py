@@ -933,7 +933,7 @@ def test_check_names_every_gap_and_passes_once_the_setup_is_whole(sandbox: Path)
         "fr-config is not protected",
         "the environment fr-config-app is not set up",
         "fr-config-app has no secret FR_CONFIG_APP_KEY",
-        "the variable FR_CONFIG_APP_ID is not set",
+        "the variable FR_CONFIG_APP_ID holds no app id",
     ):
         assert gap in said
     assert full(sandbox).returncode == 0
@@ -943,7 +943,7 @@ def test_check_names_every_gap_and_passes_once_the_setup_is_whole(sandbox: Path)
 def test_check_passes_on_the_ruleset_alone_where_the_app_is_not_used(sandbox: Path) -> None:
     _j(sandbox, "installations.json", {"installations": []})
     assert run(sandbox).returncode == 0
-    assert _check(sandbox) == (0, "set up.")
+    assert _check(sandbox) == (0, "set up: the ruleset alone, without the configuration app")
 
 
 def test_check_fails_on_a_weak_ruleset_or_a_missing_branch(sandbox: Path) -> None:
@@ -970,3 +970,46 @@ def test_check_fails_when_the_environment_admits_another_branch(sandbox: Path) -
 def test_check_takes_no_key(sandbox: Path) -> None:
     """`--key` marks the secret as stored, so a check given one would pass without it."""
     assert full(sandbox, "--check").returncode == 2
+
+
+def test_check_fails_while_the_apps_setup_is_half_done(sandbox: Path) -> None:
+    """review d-r3: right after an apply without the key, the workflow's pull request is
+    unmerged and nothing else of the app exists."""
+    assert run(sandbox).returncode == 0
+    code, said = _check(sandbox)
+    assert code == 1 and "main does not hold .github/workflows/fr-config-change.yml" in said
+    assert "fr-config-app has no secret FR_CONFIG_APP_KEY" in said
+
+
+def test_check_never_passes_a_ruleset_whose_bypass_list_it_cannot_see(sandbox: Path) -> None:
+    """review d-r6: the forge leaves `bypass_actors` out for a caller without write access."""
+    _merged(sandbox)
+    assert full(sandbox).returncode == 0
+    rulesets = json.loads((sandbox / "rulesets.json").read_text())
+    hidden = [{k: v for k, v in r.items() if k != "bypass_actors"} for r in rulesets]
+    _j(sandbox, "rulesets.json", hidden)
+    code, said = _check(sandbox)
+    assert code == 1 and said.startswith("could not check: ") and "bypass" in said
+
+
+@pytest.mark.parametrize(
+    "gone", ["repo.json", "rulesets.json", "env_secrets.json", "variables.json"]
+)
+def test_a_failed_read_says_it_could_not_check(sandbox: Path, gone: str) -> None:
+    """review d-r10: the last line is the op's reason; it was a step heading, or nothing."""
+    _merged(sandbox)
+    assert full(sandbox).returncode == 0
+    (sandbox / gone).unlink()
+    code, said = _check(sandbox)
+    assert code == 1 and said.startswith("could not check: ")
+
+
+def test_check_names_a_readable_copy_of_the_key_and_a_variable_that_is_no_id(
+    sandbox: Path,
+) -> None:
+    _merged(sandbox)
+    assert full(sandbox).returncode == 0
+    _j(sandbox, "repo_secrets.json", [{"name": "FR_CONFIG_APP_KEY"}])
+    _j(sandbox, "variables.json", [{"name": "FR_CONFIG_APP_ID", "value": "super-fr"}])
+    code, said = _check(sandbox)
+    assert code == 1 and "a copy of FR_CONFIG_APP_KEY" in said and "holds no app id" in said

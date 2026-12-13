@@ -317,10 +317,15 @@ first run of the workflow opens its pull request. The script does these steps, a
 
 To examine the setup later, run `scripts/setup-config-app.sh <owner>/<repo> --check`. It
 writes nothing and asks nothing. It exits 0 only when `fr-config` has a ruleset that is strong
-enough. When the default branch holds the workflow, the environment, its secret and the
-variable must also be there. If not, it exits 1 and its last line names each part that is
-missing. Use it as the `check` of an op whose `apply` is this script. A check that reads only
-the ruleset passes while the app's parts are missing.
+enough. When one part of the app's setup is there, all the others must be there too: the
+workflow on the default branch, the environment, its secret and the variable. No copy of the
+secret may be outside the environment. If not, it exits 1 and its last line names each part
+that is missing. When a read fails, or your credential does not show the bypass list of the
+ruleset, it exits 1 and its last line says `could not check`. It does not compare the variable
+with the app's id, because only an org owner can read that id.
+
+Use it as the `check` of an op whose `apply` is this script. A check that reads only the
+ruleset passes while the app's parts are missing.
 
 The ruleset makes all files on `fr-config` trusted configuration: workflows, verification
 strategies and an executable `candidate-install`. So the move to quiet also checks

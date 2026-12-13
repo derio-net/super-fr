@@ -116,6 +116,23 @@ class OpsWorkspace:
         git(["fetch", "--quiet", "origin"], self.path)
         git(["reset", "--quiet", "--keep", ref], self.path)
 
+    def take_files_of(self, ref: str, message: str) -> None:
+        import os
+
+        from fr.triage.gitseam import GitError, git, git_bytes
+
+        tip = git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], self.path).strip()
+        new = git_bytes(["diff", "-z", "--name-only", "--no-renames", "--diff-filter=A",
+                         "HEAD", tip], self.path)  # fmt: skip
+        # `--keep` refuses over an untracked file, but writes over an ignored one
+        lost = [p for p in map(os.fsdecode, new.split(b"\0"))
+                if p and os.path.lexists(self.path / p)]  # fmt: skip
+        if lost:
+            raise GitError(f"{lost[0]} is on disk and {ref} now tracks it")
+        commit = git(["commit-tree", f"{tip}^{{tree}}", "-p", "HEAD", "-p", tip, "-m", message],
+                     self.path).strip()  # fmt: skip
+        git(["reset", "--quiet", "--keep", commit], self.path)
+
     def is_ancestor(self, sha: str) -> bool:
         from fr.ops.gate import SHA_RE
         from fr.triage.gitseam import GitError, git, git_ok

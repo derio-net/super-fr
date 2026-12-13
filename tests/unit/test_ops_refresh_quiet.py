@@ -467,7 +467,8 @@ def moved(quiet: tuple, tmp_path: Path) -> tuple:  # type: ignore[type-arg]
     seed = tmp_path / "product-seed"
     git(tmp_path, "clone", "-q", str(origin), str(seed))
     git(seed, "checkout", "-q", "-b", "main")
-    _commit(seed, {f"{PLAN}/ops.yaml": OPS, ".fr/triage.yaml": "a: 1\n", "app.txt": "one\n"})
+    _commit(seed, {f"{PLAN}/ops.yaml": OPS, ".fr/triage.yaml": "a: 1\n", "app.txt": "one\n",
+                   "scripts/validate-plans.sh": "v1\n", ".gitignore": "*.env\n"})  # fmt: skip
     git(seed, "push", "-q", "origin", "main")
     ops = tmp_path / "ops-ws"
     git(tmp_path, "clone", "-q", str(origin), str(ops))
@@ -499,30 +500,69 @@ def test_the_workspace_moves_to_the_default_branch_once_the_removal_landed(moved
     assert tree.head() == old  # the default branch still holds them: nothing to leave behind
     removal = _land_the_removal(seed)
     refresh(gate, tree, 5)
-    assert tree.head() == removal and tree.branch() == "chore/ops-p"
+    moved_to = tree.head()
+    assert git(tree.path, "diff", removal, "HEAD") == "" and tree.branch() == "chore/ops-p"
+    # forward only (review d-r9): a push from before the move is still the branch's own
+    assert tree.is_ancestor(old) and tree.is_ancestor(removal)
+    assert tree.product_changes("main") == ([], [])  # and nothing is left for a code PR
     assert not (tree.path / PLAN).exists() and not (tree.path / ".fr").exists()
     assert any(old[:12] in line for line in gate.said)  # type: ignore[attr-defined]
     refresh(gate, tree, 6)
-    assert tree.head() == removal and tree.trusted_at == [removal]  # asked on the moved tree
+    assert tree.head() == moved_to and tree.trusted_at == [moved_to]  # asked on the moved tree
 
 
-def test_an_ops_own_product_commit_is_never_reset_away(moved: tuple) -> None:  # type: ignore[type-arg]
+@pytest.mark.parametrize("path", ["app.txt", "scripts/validate-plans.sh"])
+def test_an_ops_own_product_commit_is_never_dropped(moved: tuple, path: str) -> None:  # type: ignore[type-arg]
+    """The second is a path only fr writes that stays in the product (review d-r4)."""
     gate, tree, seed = moved
-    mine = _commit(tree.path, {"app.txt": "two\n"})
+    mine = _commit(tree.path, {path: "two\n"})
     _land_the_removal(seed)
-    with pytest.raises(StageFailed, match=r"app\.txt.*merge origin/main") as exc:
+    with pytest.raises(StageFailed, match=rf"{path}.*merge origin/main") as exc:
         refresh(gate, tree, 5)
     assert exc.value.code == 2 and tree.head() == mine
     git(tree.path, "merge", "-q", "--no-edit", "origin/main")  # what the refusal asks for
     refresh(gate, tree, 5)
-    assert (tree.path / "app.txt").read_text() == "two\n"
+    assert (tree.path / path).read_text() == "two\n"
 
 
 def test_an_uncommitted_edit_of_a_removed_file_refuses(moved: tuple) -> None:  # type: ignore[type-arg]
     gate, tree, seed = moved
     (tree.path / PLAN / "ops.yaml").write_text("mine\n")
     _land_the_removal(seed)
-    with pytest.raises(StageFailed, match="cannot move") as exc:
+    with pytest.raises(StageFailed, match="cannot bring") as exc:
         refresh(gate, tree, 5)
     assert exc.value.code == 2
     assert (tree.path / PLAN / "ops.yaml").read_text() == "mine\n"
+
+
+def test_an_ignored_file_the_default_branch_now_tracks_is_not_overwritten(moved: tuple) -> None:  # type: ignore[type-arg]
+    """review d-r5: `git reset --keep` writes over an ignored file without a word."""
+    gate, tree, seed = moved
+    (tree.path / "local.env").write_text("mine\n")
+    (seed / "local.env").write_text("theirs\n")
+    git(seed, "add", "-f", "local.env")
+    _land_the_removal(seed)
+    before = tree.head()
+    with pytest.raises(StageFailed, match=r"local\.env is on disk"):
+        refresh(gate, tree, 5)
+    assert (tree.path / "local.env").read_text() == "mine\n" and tree.head() == before
+
+
+def test_stage_8_takes_a_removal_that_landed_after_stage_7(
+    moved: tuple,  # type: ignore[type-arg]
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """review d-r8: its code PR step refused the old evidence commits as fr's own files."""
+    from fr.ops import product_pr
+
+    gate, tree, seed = moved
+    _commit(tree.path, {f"{PLAN}/ops.yaml": OPS + "# evidence of the repo placement\n"})
+    _land_the_removal(seed)
+    carried: list[int | None] = []
+    real = product_pr.carry
+    monkeypatch.setattr(product_pr, "carry", lambda g, t: carried.append(real(g, t)))
+    monkeypatch.setattr(gate, "tree", lambda: tree)
+    monkeypatch.setattr(gate_mod, "held_after_last_devops", lambda g: ["tester"])
+    monkeypatch.setattr(gate, "finish", lambda *a, **k: None)
+    gate_mod.stage_8(gate)
+    assert carried == [None] and not (tree.path / PLAN).exists()
