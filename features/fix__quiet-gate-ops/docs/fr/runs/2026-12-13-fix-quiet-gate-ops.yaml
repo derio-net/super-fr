@@ -36,6 +36,14 @@ steps:
           reviewer: a6c704488b02764f8
           findings: f-1983,f-1987,f-2002,f-2003,d-r1,d-r2,d-r3,d-r4,d-r5,d-r6,d-r7,d-r8,d-r9,d-r10,d-r11,d-r12,d-r13,d-r14,d-r15,d-r16,d-r17,d-r18,d-r19,d-r20
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-13T00:44:03+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-13T00:44:03+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: 8d47a22e-946d-4b1e-9027-4ce4b136d11d
 fr_version: 9.2.0
 pr: https://github.com/derio-net/super-fr/pull/2019
