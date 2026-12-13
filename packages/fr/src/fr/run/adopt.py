@@ -734,7 +734,7 @@ def _closed_out_feature(view: Any, fid: str) -> bool:
     2026-12-09-epics-off-repo R13): archived history, never adopted."""
     from fr.placement.merged import parse_cache
 
-    text = view.feature_file("merged.yaml", branch=view_owner(view, fid))
+    text = view.merge_records(branch=view_owner(view, fid))
     if text is None:
         return False
     records, notice = parse_cache(text)

@@ -57,13 +57,10 @@ def _named(files: list[str]) -> str:
 def _fragment_dirs(co: ArtifactCheckout) -> list[str]:
     """Every feature's acceptance fragments directory in *co* (relative to its toplevel):
     the pin's walks are read from all of them (`fr.ops.placement._pin_walks`)."""
-    features = co.toplevel / co.features_rel
-    if not features.is_dir():
-        return []
+    layout = co.layout
     return [
-        co.tree.in_entry(f"{co.features_rel}/{d.name}", "acceptance-fragment")
-        for d in sorted(features.iterdir())
-        if d.is_dir()
+        layout.path("acceptance-fragment", feature=f.id).relative_to(co.toplevel).as_posix()
+        for f in layout.features()
     ]
 
 

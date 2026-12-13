@@ -14,7 +14,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
-from fr.artifacts.layout import Tree, layout_of, shown_name, slug_of_branch, tree_of
+from fr.artifacts.layout import (
+    Layout,
+    Tree,
+    layout_of,
+    layout_over,
+    shown_bookkeeping,
+    slug_of_branch,
+    tree_around,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -62,7 +70,7 @@ def _owner(space_root: Path, fid: str) -> str:
     if owner is None:
         raise RunLookupError(
             f"the feature {fid!r} records no owner branch "
-            f"({space_root / shown_name(fid, paths.FEATURE_OWNER)} is missing or "
+            f"({space_root / shown_bookkeeping(fid, 'owner')} is missing or "
             "unsafe), so fr cannot tell which branch the stage acts for"
         )
     return owner
@@ -111,17 +119,18 @@ def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
     except SettingsError as exc:
         raise RunLookupError(str(exc)) from exc
     path = placement_file.with_name(f"{run_id}.yaml")
-    # the feature's directory: whether the run is live or archived (the two sit at
-    # different depths)
-    feature = tree_of(paths.STEALTH).feature_dir_of(path)
+    layout = layout_over(stealth.worktree_path(root, ref) / stealth.target_dir(root), paths.STEALTH)
+    home = layout.home_of(path)
+    if home is None:
+        raise RunLookupError(f"run {run_id!r} ({path}) is in no feature of {layout.root}")
     return Located(
         path,
         _parse(path),
         paths.STEALTH,
-        feature.name,
-        _owner(feature.parent.parent, feature.name),
+        home.feature,
+        _owner(layout.root, home.feature),
         ref,
-        feature,
+        layout.emitted("", feature=home.feature),
     )
 
 
@@ -323,15 +332,14 @@ class ArtifactCheckout:
     feature_rel: str
 
     @property
-    def features_rel(self) -> str:
-        """The directory every feature root of the space sits in, relative to *toplevel*."""
-        return Path(self.feature_rel).parent.as_posix()
-
-    @property
     def tree(self) -> Tree:
         """The names of the space's tree, relative to *toplevel*."""
-        base = Path(self.features_rel).parent.as_posix()
-        return tree_of(paths.QUIET, "" if base == "." else base)
+        return tree_around(paths.QUIET, self.feature_rel)
+
+    @property
+    def layout(self) -> Layout:
+        """The space as it is checked out there."""
+        return layout_over(self.toplevel / self.tree.base, paths.QUIET)
 
     def _git(self, args: list[str]) -> str:
         from fr.triage.gitseam import git
@@ -403,6 +411,17 @@ class ArtifactCheckout:
 
         try:
             return sorted(_ls(self.toplevel, ref, folder, recursive=False))
+        except SettingsError as e:
+            raise GitError(str(e)) from e
+
+    def names(self, ref: str, folder: str) -> list[str]:
+        """Every file below *folder* at *ref*, at any depth, sorted."""
+        from fr.artifacts.view import _ls
+        from fr.settings import SettingsError
+        from fr.triage.gitseam import GitError
+
+        try:
+            return sorted(_ls(self.toplevel, ref, folder))
         except SettingsError as e:
             raise GitError(str(e)) from e
 
@@ -872,17 +891,17 @@ def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:
     from fr.acceptance.walks import fragment_walks
 
     texts: list[tuple[str, str]] = []
-    ledgers = co.tree.ledgers
-    roots = [f for d in (co.features_rel, ledgers) for f in co.list_files(pin, d)]
-    for feature in roots:
-        for path in co.list_files(pin, co.tree.in_entry(feature, "acceptance-fragment")):
-            if path.endswith(".yaml") and (text := co.show(pin, path)):
-                if path.startswith(f"{ledgers}/"):
-                    try:
-                        parse_fragment(text, source=path)
-                    except AcceptanceError:
-                        continue
-                texts.append((path, text))
+    tree = co.tree
+    for path in (name for place in tree.places for name in co.names(pin, place)):
+        if (tree.artifact_of(path) or ("",))[0] != "acceptance-fragment":
+            continue
+        if text := co.show(pin, path):
+            if tree.recorded_after_merge(path):
+                try:
+                    parse_fragment(text, source=path)
+                except AcceptanceError:
+                    continue
+            texts.append((path, text))
     try:
         return fragment_walks(texts)
     except AcceptanceError as exc:

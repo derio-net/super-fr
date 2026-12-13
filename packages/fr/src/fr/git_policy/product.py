@@ -116,29 +116,23 @@ def _record_pushed_head(repo_root: Path, space: Any) -> str | None:
     which `atomic_push` takes back off `fr` when the push fails (gh#1433), or None."""
     from fr.artifacts.commit import commit_paths
     from fr.artifacts.layout import layout_of
-    from fr.artifacts.paths import FEATURE_HEADS, FEATURE_OWNER
-    from fr.placement.merged import record_head
 
     if space.feature is None:
         return None
-    froot = layout_of(space).emitted("")
-    if not (froot / FEATURE_OWNER).is_file():
+    book = layout_of(space).bookkeeping(space.feature)
+    if not book.claimed:
         return None
     done = run_git(repo_root, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])
     head = done.stdout.strip() if done.returncode == 0 else ""
     if not head:
         return None
-    heads = froot / FEATURE_HEADS
-    before = heads.read_bytes() if heads.is_file() else None
-    path = record_head(froot, head)
+    before = book.snapshot()
+    path = book.add_head(head)
     if path is None:
         return None
     subject = f"chore(fr): record pushed head {head[:12]}"
     outcome = commit_paths(space.root, [path], subject)
     if not (outcome.committed or outcome.unchanged):
-        if before is None:
-            path.unlink(missing_ok=True)
-        else:
-            path.write_bytes(before)
+        book.restore(before)
         raise PushRefusedError(f"cannot record the pushed head in {path}: {outcome.reason}")
     return subject if outcome.committed else None

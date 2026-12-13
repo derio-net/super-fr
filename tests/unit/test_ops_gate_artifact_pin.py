@@ -814,7 +814,7 @@ def test_a_stealth_feature_root_below_a_target_dir_is_read_at_its_prefix(
     )
     gate.state.set_artifact_pin(_head(checkout))
     co = ops_placement.artifact_checkout(gate)
-    assert co is not None and (co.feature_rel, co.features_rel) == (root, "tdir/features")
+    assert co is not None and (co.feature_rel, co.tree.features) == (root, "tdir/features")
     ex = ops_placement.exclusions(gate, tree)
     assert _walk_evidence(ex.walks) == {"at the pin"}
     assert "test-plan-step-1" in ex.entries_spec

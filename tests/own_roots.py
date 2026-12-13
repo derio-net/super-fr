@@ -139,8 +139,8 @@ def own_artifact_root(root: Path, dest: Path) -> Path:
     one would shadow the other, and which one a test read would depend on a sort order."""
     if not is_quiet(root):
         return root
+    from fr.artifacts.bookkeeping import MERGE_RECORDS
     from fr.artifacts.paths import FEATURE_OWNER, read_space
-    from fr.placement.merged import MERGED_FILE
     from fr.settings import SettingsError
 
     try:
@@ -165,7 +165,7 @@ def own_artifact_root(root: Path, dest: Path) -> Path:
                 FEATURE_OWNER,
                 "BASE",
                 "HEADS",
-                MERGED_FILE,
+                MERGE_RECORDS,
             }:
                 continue
             rel = _repo_layout(feature, rel)

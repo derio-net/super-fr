@@ -38,6 +38,7 @@ from types import MappingProxyType
 from typing import TYPE_CHECKING, Final, Protocol
 
 from fr.artifacts import paths
+from fr.artifacts.bookkeeping import MERGE_RECORDS, Bookkeeping, Item, bookkeeping_in, shown_item
 
 if TYPE_CHECKING:
     from fr.artifacts.view import FileProblem, ViewUnreachable
@@ -144,9 +145,10 @@ class Layout(Protocol):
     def record_dir(self, feature: str) -> Path:
         """The directory of what is recorded about *feature* after its merge."""
 
-    def bookkeeping(self, feature: str, which: str) -> Path:
-        """The file fr keeps about *feature* itself: `owner` (its branch), `base` (the
-        product commit it started on) or `heads` (the product heads it has had)."""
+    def bookkeeping(self, feature: str) -> Bookkeeping:
+        """What fr keeps about *feature* itself: its branch, the product commit it started on,
+        the product heads it has had and its merge records, to read or to record. Values, not
+        files: how many files hold them is the layout's own."""
 
     def path_in(self, root: Path, kind: str, name: str = "") -> Path:
         """`path`, in the directory *root*, which the layout (or `features()`, `epic_root`,
@@ -183,8 +185,8 @@ class Layout(Protocol):
         One whose directory is a link out of the features directory is no feature here: see
         `linked_out`."""
 
-    def linked_out(self) -> Sequence[str]:
-        """The ids of the entries of the features directory that resolve out of it (a link
+    def linked_out(self) -> Mapping[str, Path]:
+        """Id -> path of the entries of the features directory that resolve out of it (a link
         pushed to the placement branch). They are left out of `features`, so a reader of
         many features reads the others; whoever reports problems names them."""
 
@@ -277,7 +279,7 @@ _JOURNAL_TREES: Final = ("journal", "journal-archived")
 _FILES_OF_CONFIG: Final = frozenset({"plan-config", "models", "trackers"})
 GATE_PASSES: Final = "gate-passes"
 MERGED: Final = "merged"
-_BOOKKEEPING: Final = {f"{k}.yaml": k for k in (GATE_PASSES, MERGED)}
+_BOOKKEEPING: Final = {f"{GATE_PASSES}.yaml": GATE_PASSES, MERGE_RECORDS: MERGED}
 
 
 def _by_folder() -> tuple[tuple[str, tuple[tuple[str, str], ...]], ...]:
@@ -396,7 +398,29 @@ class TodayTree:
 
     def owner_file(self, fid: str) -> str:
         """The file that names the branch of the feature *fid*."""
-        return f"{self.feature(fid)}/{paths.FEATURE_OWNER}"
+        return f"{self.feature(fid)}/{shown_item('owner')}"
+
+    def merge_records(self, entry: str) -> str:
+        """The file of the merge records of *entry*, a feature's own name in the tree; at the
+        tree's top under `repo`, where it is empty."""
+        return f"{entry}/{MERGE_RECORDS}" if entry else self._at(MERGE_RECORDS)
+
+    @property
+    def places(self) -> tuple[str, ...]:
+        """The directories that hold every artifact of every feature, what was recorded after
+        a merge included: what to list for all of them."""
+        return tuple(p for p in (self.features, self.ledgers) if p)
+
+    def artifact_of(self, name: str) -> tuple[str, str] | None:
+        """(kind, name) of the artifact the file *name* below one of `places` is or lies in."""
+        for place in self.places:
+            if name.startswith(f"{place}/"):
+                return id_of_rel(name.removeprefix(f"{place}/").partition("/")[2])
+        return None
+
+    def recorded_after_merge(self, name: str) -> bool:
+        """Whether *name* holds something recorded about a feature after its merge."""
+        return bool(self.ledgers) and name.startswith(f"{self.ledgers}/")
 
     def tops(self, *, epics: bool = False) -> tuple[str, ...]:
         """The top-level entries of the placement's tree that hold artifacts: the features'
@@ -419,12 +443,6 @@ class TodayTree:
         features = self.features
         return bool(features) and name.startswith(f"{features}/") and name != f"{features}/"
 
-    def feature_dir_of(self, path: Path) -> Path:
-        """The directory of the feature *path* is in: the first entry below `features`.
-        `StopIteration` when *path* is in none."""
-        features = next(p for p in Path(path).parents if p.name == paths.FEATURES_DIR)
-        return features / Path(path).relative_to(features).parts[0]
-
     def split(self, name: str) -> tuple[str, str]:
         """(feature id, the rest) of a *name* below `features`."""
         fid, _, rest = name.removeprefix(f"{self.features}/").partition("/")
@@ -439,6 +457,13 @@ def tree_of(placement: str, base: str = "") -> TodayTree:
     """The names in the tree of *placement*'s ref, *base* being the directory its root is at
     there: what a reader of git objects lists and shows. Nothing is read."""
     return TodayTree(placement, base)
+
+
+def tree_around(placement: str, entry: str) -> TodayTree:
+    """The tree whose feature *entry* is, a feature's own name in it: `tree_of` for a caller
+    that holds one feature's directory and not the placement's root."""
+    base = PurePosixPath(entry).parent.parent.as_posix()
+    return TodayTree(placement, "" if base == "." else base)
 
 
 def feature_for_branch(branch: str) -> str:
@@ -472,10 +497,10 @@ def readme_layout_text() -> str:
     )
 
 
-def readme_done_text(merged_file: str, closed_file: str) -> str:
+def readme_done_text(closed_file: str) -> str:
     """The README's account of when a feature and an epic are done."""
     return (
-        f"- A feature is done when its `{paths.FEATURES_DIR}/<feature>/{merged_file}` holds a "
+        f"- A feature is done when its `{paths.FEATURES_DIR}/<feature>/{MERGE_RECORDS}` holds a "
         "record\n"
         "  with `closeout: true`. fr writes that record when it closes the feature out. fr does\n"
         "  not validate or migrate a done feature's files again: they are history.\n"
@@ -540,10 +565,8 @@ class TodayFeature:
 
     @cached_property
     def base(self) -> str | None:
-        from fr.placement.merged import base_of
-
         _ = self.stamp
-        return base_of(self.root)
+        return bookkeeping_in(self.root).base
 
     @cached_property
     def heads(self) -> tuple[str, ...]:
@@ -554,17 +577,13 @@ class TodayFeature:
 
     @cached_property
     def stamp(self) -> object:
-        """The size and change time of each bookkeeping file (`stat` only)."""
-
-        def stat(rel: str) -> tuple[int, int] | None:
-            try:
-                st = (self.root / rel).stat()
-            except OSError:
-                return None
-            return (st.st_size, st.st_mtime_ns)
-
-        names = (f"{MERGED}.yaml", paths.FEATURE_HEADS, paths.FEATURE_BASE, paths.FEATURE_OWNER)
-        return (*(stat(n) for n in names), stat(repo_rel("run")))
+        """The size and change time of the bookkeeping, and of the runs' folder, where stealth
+        keeps the heads it pushed (`stat` only)."""
+        try:
+            runs = (self.root / repo_rel("run")).stat()
+        except OSError:
+            return bookkeeping_in(self.root).stamp, None
+        return bookkeeping_in(self.root).stamp, (runs.st_size, runs.st_mtime_ns)
 
 
 @dataclass
@@ -629,13 +648,8 @@ class TodayLayout:
     def record_dir(self, feature: str) -> Path:
         return paths.ledger_root(self.space, feature)
 
-    def bookkeeping(self, feature: str, which: str) -> Path:
-        name = {
-            "owner": paths.FEATURE_OWNER,
-            "base": paths.FEATURE_BASE,
-            "heads": paths.FEATURE_HEADS,
-        }[which]
-        return self._below(_checked(feature)) / name
+    def bookkeeping(self, feature: str) -> Bookkeeping:
+        return bookkeeping_in(self._below(_checked(feature)))
 
     def rel(self, kind: str, name: str = "") -> str:
         return repo_rel(kind, name)
@@ -690,7 +704,7 @@ class TodayLayout:
 
     def after_merge(self, feature: str, kind: str, name: str = "") -> Path:
         if kind == MERGED:
-            return self._below(_checked(feature)) / f"{MERGED}.yaml"
+            return self.bookkeeping(feature).merge_records
         ledger = paths.ledger_root(self.space, feature)
         return ledger / (f"{GATE_PASSES}.yaml" if kind == GATE_PASSES else repo_rel(kind, name))
 
@@ -709,17 +723,17 @@ class TodayLayout:
         )
 
     @cached_property
-    def _linked_out(self) -> tuple[str, ...]:
+    def _linked_out(self) -> dict[str, Path]:
         if self.space.placement == paths.REPO:
-            return ()
-        features = self.root / paths.FEATURES_DIR
-        return tuple(
-            root.name
+            return {}
+        features = (self.root / paths.FEATURES_DIR).resolve()
+        return {
+            root.name: root
             for root in paths.feature_roots(self.space)
-            if not root.resolve().is_relative_to(features.resolve())
-        )
+            if not root.resolve().is_relative_to(features)
+        }
 
-    def linked_out(self) -> Sequence[str]:
+    def linked_out(self) -> Mapping[str, Path]:
         return self._linked_out
 
     def feature_of_branch(self, branch: str) -> str | None:
@@ -906,6 +920,33 @@ def layout_for(repo_root: Path, *, read_only: bool = False, create: bool = True)
     )
 
 
+def feature_holding(
+    repo_root: Path, kind: str, name: str
+) -> tuple[TodayFeature, Path | None] | None:
+    """Under quiet or stealth, the feature that holds the artifact *name* of *kind* when this
+    checkout's own does not, and the product checkout that feature belongs to (None for the
+    checkout: its workspace is gone). None under `repo`, when this checkout's own feature
+    holds it, or when no feature does. What a base clone's close-out reads a merged feature's
+    run with: its own feature is the default branch, which holds no run (R23). More than one
+    holder raises `paths.AmbiguousArtifactError`: never whichever sorts first (review F8 of
+    PR #1437)."""
+    root = Path(repo_root)
+    if paths.outside_repo(root) is None:
+        return None
+    layout = layout_for(root, create=False)
+    if layout.path(kind, name).exists():
+        return None
+    holders = [f for f in layout.features() if layout.path(kind, name, feature=f.id).exists()]
+    if len(holders) > 1:
+        raise paths.AmbiguousArtifactError(
+            f"{repo_rel(kind, name)} is held by more than one feature: "
+            + ", ".join(f"{h.id} ({h.root})" for h in holders)
+        )
+    if holders:
+        return holders[0], paths.product_checkout_for(holders[0].root, layout.root)
+    return None
+
+
 def layout_of(space: paths.ArtifactSpace, product: Path | None = None) -> TodayLayout:
     """The layout of *space*, asked by the product checkout *product* (default: its root)."""
     return TodayLayout(product or space.root, lambda: space)
@@ -915,6 +956,12 @@ def shown_name(feature: str, name: str = "", *, recorded: bool = False) -> str:
     """How a message names *name* in *feature*'s directory (or, *recorded*, in what is
     recorded about it after its merge), from a layout's root. Nothing is read."""
     return f"{paths.LEDGER_DIR if recorded else paths.FEATURES_DIR}/{feature}/{name}".rstrip("/")
+
+
+def shown_bookkeeping(feature: str, item: Item) -> str:
+    """How a message names the file that holds *item* of *feature*'s bookkeeping, from a
+    layout's root. Nothing is read."""
+    return shown_name(feature, shown_item(item))
 
 
 def layout_over(root: Path, placement: str, feature: str | None = None) -> TodayLayout:

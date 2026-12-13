@@ -221,12 +221,13 @@ def _journal_resolve(root: Path, key: str) -> str | None:
         from fr.debt.engine import read_journals
 
         by_dir = {sub: scope for scope, sub in SCOPE_DIRS.items()}
-        for path, entries in read_journals(root).entries.items():
+        read = read_journals(root)
+        for path, entries in read.entries.items():
             scope = by_dir.get(path.parent.name)
             if scope is None:  # a directory that is no journal scope is never a `--scope`
                 continue
             mine = layout_for(root).path(journal_kinds(scope)[0], path.stem).is_file()
-            note = "" if mine else features.owner_note(root, path.parts[0])
+            note = "" if mine else features.owner_note(root, read.features[path])
             hit = found(scope, path.stem, entries, note)
             if hit is not None:
                 return hit

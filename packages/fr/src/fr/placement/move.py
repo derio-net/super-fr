@@ -49,6 +49,12 @@ from typing import TYPE_CHECKING, Any, Final
 import yaml
 
 from fr.artifacts import paths
+from fr.artifacts.bookkeeping import (
+    bookkeeping_problems,
+    is_bookkeeping,
+    merge_records_of,
+    new_bookkeeping,
+)
 from fr.artifacts.layout import (
     feature_for_branch,
     layout_of,
@@ -71,9 +77,6 @@ BODY_NAME: Final = "fr-placement-move-pr.md"
 MOVED: Final = "moved"
 """Owner prefix of a feature synthesised from repo artifacts no run names: `moved/<key>`
 (feature id `moved__<key>`)."""
-MERGED_FILE: Final = "merged.yaml"
-META: Final = frozenset({paths.FEATURE_OWNER, paths.FEATURE_BASE, paths.FEATURE_HEADS, MERGED_FILE})
-"""fr's own bookkeeping in a feature root, never a repo-layout artifact."""
 TARGETS: Final = (paths.REPO, paths.QUIET, paths.STEALTH)
 _ZERO: Final = "0" * 40
 _FR_REF: Final = "refs/heads/fr"
@@ -554,7 +557,7 @@ class Group:
     sources: dict[str, str] = field(default_factory=dict)
 
     def content(self) -> dict[str, bytes]:
-        return {rel: data for rel, (_, data) in self.files.items() if rel not in META}
+        return {rel: data for rel, (_, data) in self.files.items() if not is_bookkeeping(rel)}
 
     def source_paths(self) -> list[str]:
         """Where each of the group's artifacts lives in the source: what the remove step
@@ -564,7 +567,8 @@ class Group:
     def closed_out(self) -> bool:
         """Whether the group's `merged.yaml` holds a `closeout: true` record (R13: a frozen
         root, skipped by validation)."""
-        return MERGED_FILE in self.files and _closed_out_text(self.files[MERGED_FILE][1])
+        found = merge_records_of(self.files)
+        return found is not None and _closed_out_text(found[1])
 
 
 def _closed_out_text(data: bytes) -> bool:
@@ -724,16 +728,11 @@ def _repo_groups(root: Path, ref: str, emit: Callable[[str], None] | None = None
         dated = [amended[r] for r in real if r in amended]
         head_sha = max(dated)[1] if dated else _content_head(root, ref, real)
         base = _sha(root, f"{head_sha}^1") if head_sha else None
-        meta: dict[str, tuple[str, bytes]] = {
-            paths.FEATURE_OWNER: ("100644", f"{owner}\n".encode())
-        }
-        date = None
+        date = text = None
         if head_sha:
             ct = _git(root, "log", "-1", "--format=%ct", head_sha).decode().strip()
             date = f"{ct} +0000"
-            meta[paths.FEATURE_HEADS] = ("100644", f"{head_sha}\n".encode())
             if base:
-                meta[paths.FEATURE_BASE] = ("100644", f"{base}\n".encode())
                 text = record_text(
                     head_sha,
                     (head_sha,),
@@ -741,7 +740,8 @@ def _repo_groups(root: Path, ref: str, emit: Callable[[str], None] | None = None
                     moved=not done,
                     archived=() if done else move_paths.archived_plans(rels),
                 )
-                meta[MERGED_FILE] = ("100644", text.encode())
+        book = new_bookkeeping(owner, base=base, head=head_sha, records=text)
+        meta = {rel: ("100644", data) for rel, data in book.items()}
         groups.append(Group(fid, owner, {**body, **meta}, date, sources))
     _migrate_groups(groups, emit or print)
     return groups
@@ -763,7 +763,7 @@ def _migrate_groups(groups: Sequence[Group], emit: Callable[[str], None]) -> Non
     owner: dict[str, Group] = {}
     for g in groups:
         for rel in g.files:
-            if rel not in META:
+            if not is_bookkeeping(rel):
                 owner[rel] = g
     if not owner:
         return
@@ -1637,68 +1637,6 @@ def _validation(files: Mapping[str, bytes]) -> Any:
         return report.checked, issues
 
 
-_SHA_LINE: Final = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
-
-
-def bookkeeping_problems(fid: str, files: Mapping[str, bytes]) -> list[str]:
-    """What is wrong with the bookkeeping a feature root *fid* carries (its `OWNER`,
-    `BASE`, `HEADS` and `merged.yaml`, keyed relative to the root), as its readers
-    (`fr.placement.quiet.owner_of`, `fr.placement.merged`) need it (review p7-r4)."""
-    problems: list[str] = []
-
-    def lines(name: str) -> list[str] | None:
-        if name not in files:
-            return None
-        try:
-            text = files[name].decode()
-        except UnicodeDecodeError:
-            problems.append(f"{fid}/{name} is not text")
-            return []
-        return [line.strip() for line in text.splitlines() if line.strip()]
-
-    owner = lines(paths.FEATURE_OWNER)
-    if not owner or len(owner) != 1:
-        problems.append(f"{fid}/{paths.FEATURE_OWNER} must hold one branch name")
-    else:
-        try:
-            named = feature_for_branch(owner[0])
-        except SettingsError as e:
-            problems.append(f"{fid}/{paths.FEATURE_OWNER}: {e}")
-        else:
-            if named != fid:
-                problems.append(
-                    f"{fid}/{paths.FEATURE_OWNER} names {owner[0]!r}, whose feature id is {named!r}"
-                )
-    for name, single in ((paths.FEATURE_BASE, True), (paths.FEATURE_HEADS, False)):
-        found = lines(name)
-        if found is None:
-            continue
-        if not found or (single and len(found) != 1):
-            problems.append(f"{fid}/{name} must hold {'one commit' if single else 'commits'}")
-        problems += [f"{fid}/{name}: {x!r} is not a commit" for x in found
-                     if not _SHA_LINE.fullmatch(x)]  # fmt: skip
-    if MERGED_FILE in files:
-        try:
-            doc = yaml.safe_load(files[MERGED_FILE].decode())
-        except (yaml.YAMLError, UnicodeDecodeError) as e:
-            problems.append(f"{fid}/{MERGED_FILE} does not parse: {e}")
-        else:
-            entries = doc if isinstance(doc, list) else None
-            ok = entries is not None and all(
-                isinstance(x, dict)
-                and isinstance(x.get("merged"), str)
-                and _SHA_LINE.fullmatch(x["merged"].strip())
-                and (
-                    x.get("head") is None
-                    or (isinstance(x["head"], str) and _SHA_LINE.fullmatch(x["head"].strip()))
-                )  # fmt: skip
-                for x in entries
-            )
-            if not ok:
-                problems.append(f"{fid}/{MERGED_FILE} is not a list of `merged:` records")
-    return problems
-
-
 def _dest_roots(ctx: Ctx) -> dict[str, dict[str, bytes]] | None:
     """The destination's feature roots for this move's features, every file of each
     (bookkeeping included), as the destination holds them; None for a repo destination."""
@@ -1736,7 +1674,7 @@ def _dest_files(ctx: Ctx) -> dict[str, bytes]:
             rel: d
             for key, files in roots.items()
             for rel, d in files.items()
-            if rel not in (META if key != EPIC_ROOT else {CLOSED_FILE})
+            if not (is_bookkeeping(rel) if key != EPIC_ROOT else rel == CLOSED_FILE)
         }
     head = ctx.state.get("copy_sha") or "HEAD"
     return {
@@ -1756,10 +1694,11 @@ def _space_validation(roots: Mapping[str, Mapping[str, bytes]]) -> tuple[int, li
     checked, issues = 0, []
     with tempfile.TemporaryDirectory() as tmp:
         for fid, files in sorted(roots.items()):
-            if MERGED_FILE in files and _closed_out_text(files[MERGED_FILE]):
+            records = merge_records_of(files)
+            if records is not None and _closed_out_text(records):
                 continue  # frozen history (R13), as `fr validate artifacts` skips it
             layout = layout_over(Path(tmp), paths.QUIET)
-            top = layout.epic_root if fid == EPIC_ROOT else inside(layout.features_dir, fid)
+            top = layout.epic_root if fid == EPIC_ROOT else layout.emitted("", feature=fid)
             for rel, data in files.items():
                 path = inside(top, rel)
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -1805,7 +1744,7 @@ def _validate_destination(ctx: Ctx, source: Mapping[str, bytes]) -> list[str]:
         for g in ctx.groups():
             have = roots.get(g.fid, {})
             problems += bookkeeping_problems(g.fid, have)
-            for name in sorted(META & (set(have) | set(g.files))):
+            for name in sorted(filter(is_bookkeeping, set(have) | set(g.files))):
                 if have.get(name) != (g.files[name][1] if name in g.files else None):
                     problems.append(f"{g.fid}/{name} differs from the bookkeeping fr synthesised")
         problems += _epic_root_problems(ctx.epics(), roots.get(EPIC_ROOT, {}))
@@ -1826,7 +1765,7 @@ def _epic_root_problems(epics: EpicGroup | None, have: Mapping[str, bytes]) -> l
         return []
     epic_dir = tree_of(paths.QUIET).epics
     problems = [f"{epic_dir}/{name} is a feature's bookkeeping" for name in
-                sorted(META & set(have))]  # fmt: skip
+                sorted(filter(is_bookkeeping, have))]  # fmt: skip
     want = epics.files[CLOSED_FILE][1] if CLOSED_FILE in epics.files else None
     if have.get(CLOSED_FILE) != want:
         problems.append(f"{epic_dir}/{CLOSED_FILE} differs from the one fr synthesised")

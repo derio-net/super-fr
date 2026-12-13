@@ -756,20 +756,13 @@ def _owner_file(repo_root: Path, space: ArtifactSpace) -> tuple[Path, ...]:
     from fr.placement.quiet import branch_of
 
     layout = layout_of(space)
-    owner = layout.bookkeeping(space.feature or "", "owner")
-    if owner.exists():
+    book = layout.bookkeeping(space.feature or "")
+    if book.claimed:
         return ()
     branch = branch_of(repo_root)
     if branch is None:
         return ()
-    owner.parent.mkdir(parents=True, exist_ok=True)
-    owner.write_text(f"{branch}\n")
-    base = _claim_base(repo_root)
-    if base is None:
-        return (owner,)
-    base_file = layout.bookkeeping(space.feature or "", "base")
-    base_file.write_text(f"{base}\n")
-    return (owner, base_file)
+    return book.claim(branch, _claim_base(repo_root))
 
 
 def _claim_base(repo_root: Path) -> str | None:

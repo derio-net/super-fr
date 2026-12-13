@@ -20,6 +20,7 @@ Exit code conventions (consistent across all v2 commands):
 from __future__ import annotations
 
 import json as _json
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -615,10 +616,11 @@ def apply_command(
         resolved_dir = plan_dir.resolve()
         plan_repo = _find_repo_root(resolved_dir) or Path.cwd()
         layout = layout_for(plan_repo)
+        # As the path was given, and where it leads: a feature directory that is a link is no
+        # feature, and an archived plan named through one is archived all the same.
         under_archived = any(
-            layout.path(kind, feature=feature.id).resolve() in resolved_dir.parents
-            for feature in layout.features()
-            for kind in ("plan-archived", "plan-legacy-archived")
+            (layout.id_of(path) or ("",))[0] in ("plan-archived", "plan-legacy-archived")
+            for path in (resolved_dir, Path(os.path.abspath(plan_dir)))
         )
         if under_archived:
             err_console.print(

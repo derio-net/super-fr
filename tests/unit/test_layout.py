@@ -162,7 +162,7 @@ def test_a_feature_directory_that_leaves_the_features_names_no_path(
     with pytest.raises(SettingsError, match="outside the features"):
         layout.emitted("", feature="feat__link")
     # a reader of many features reads the others and names the link
-    assert layout.linked_out() == ("feat__link",)
+    assert list(layout.linked_out()) == ["feat__link"]
     assert "feat__link" not in [f.id for f in layout.features()]
     # a link that stays inside the features is a path like any other
     (quiet.space.root / "features" / "feat__same").symlink_to("feat__x", target_is_directory=True)

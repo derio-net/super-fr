@@ -1081,14 +1081,23 @@ def test_a_root_from_feature_roots_of_is_the_resolvers_answer() -> None:
 # (spec 2026-12-12-fr-branch-layout). Every reader and writer asks a `Layout`; no other module
 # of fr builds an artifact path or takes one apart. `layout_offences` is the scanner.
 
-_LAYOUT_HOMES = ("fr/artifacts/layout.py", RESOLVER)
-"""The two modules that decide where an artifact is: the layout and the placement's spaces."""
+_LAYOUT_HOMES = ("fr/artifacts/layout.py", "fr/artifacts/bookkeeping.py", RESOLVER)
+"""The modules that decide where an artifact is: the layout, the files fr keeps about a
+feature, and the placement's spaces."""
 _PATH_BUILDERS = frozenset(
     {"feature_root", "ledger_root", "below", "kind_dir", "records_dir", "feature_id",
-     "checked_feature_id"}
+     "checked_feature_id", "feature_roots"}
 )  # fmt: skip
 """Resolver calls that give a directory of a layout, or take a branch's id for one."""
-_LAYOUT_DIRS = frozenset({"FEATURES_DIR", "LEDGER_DIR", "EPIC_ROOT_DIR"})
+_LAYOUT_DIRS = frozenset(
+    {"FEATURES_DIR", "LEDGER_DIR", "EPIC_ROOT_DIR", "FEATURE_OWNER", "FEATURE_BASE",
+     "FEATURE_HEADS", "MERGE_RECORDS", "MERGED_FILE"}
+)  # fmt: skip
+"""The names of the layout's directories and of the files fr keeps about a feature."""
+_BOOKKEEPING_FILES = frozenset({"OWNER", "BASE", "HEADS", "merged.yaml"})
+_TOPS = frozenset({"features", "ledger", "epics"})
+_A_FEATURES_DIRECTORY = frozenset({"froot", "feature_root", "feature_dir", "fdir"})
+"""What this code base calls a variable that holds a feature's directory."""
 _LAYOUT_NAMES = frozenset({"layout_at", "TodayTree", "id_of_rel"})
 """Names `fr.artifacts.layout` gives for today's paths: held the same way. `feature_at` and
 `fragment_after_merge` are not here: they answer from a path alone, for a validator that
@@ -1223,6 +1232,53 @@ def _is_builder_call(node: ast.Call, own: set[str]) -> bool:
     return True
 
 
+def _is_feature_directory(node: ast.AST) -> bool:
+    """`froot`, `x.feature_root`, or `feature.root` of a layout's feature."""
+    if isinstance(node, ast.Attribute) and node.attr == "root":
+        return _name_of(node.value) in ("feature", "feat")
+    return _name_of(node) in _A_FEATURES_DIRECTORY
+
+
+def _hidden_offence(node: ast.AST) -> bool:
+    """The forms that say where an artifact is without a name the other rules know (review
+    p2-r1, p2-r3, p2-r4): a feature's directory taken apart (`froot.name`, `froot.parent`,
+    `froot.parts[0]`), a layout's top directory or a bookkeeping file by its bare name in a
+    join or a comparison with a path's part, and a layout constant under another name."""
+    watched = _LAYOUT_DIRS | _PATH_BUILDERS | _LAYOUT_NAMES
+
+    def names(value: ast.AST, words: frozenset[str]) -> bool:
+        return isinstance(value, ast.Constant) and value.value in words
+
+    if isinstance(node, ast.Attribute) and node.attr in ("name", "parent", "parents", "parts"):
+        # a layout's `Feature` has an id and a root: one with a parent is a path
+        apart = node.attr != "name" and _name_of(node.value) == "feature"
+        return apart or _is_feature_directory(node.value)
+    if names(node, frozenset({"merged.yaml"})):
+        return True
+    if isinstance(node, ast.ImportFrom):
+        return any(a.asname not in (None, a.name) and a.name in watched for a in node.names)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        return names(node.right, _TOPS | _BOOKKEEPING_FILES)
+    if isinstance(node, ast.Compare):
+        sides = [node.left, *node.comparators]
+        apart = any(
+            isinstance(s, ast.Subscript)
+            and (_name_of(s.value) == "parts" or _name_of(getattr(s.value, "func", s)) == "split")
+            for s in sides
+        )
+        return apart and any(names(s, _TOPS) for s in sides)
+    if isinstance(node, ast.Call):
+        called = _call_name(node)
+        if called == "getattr":
+            return any(names(a, watched) for a in node.args[1:2])
+        if called in (*_PATH_CALLS, "joinpath"):
+            parts = node.args if called == "joinpath" else node.args[1:]
+            return any(names(a, _TOPS | _BOOKKEEPING_FILES) for a in parts)
+        if called == "join" and node.args and isinstance(node.args[0], (ast.List, ast.Tuple)):
+            return any(names(a, _TOPS) for a in node.args[0].elts)
+    return False
+
+
 def layout_offences(rel: str, source: str, constants: set[str]) -> list[tuple[int, str]]:
     """`(line, what)` for each place module *rel* builds an artifact path or takes one
     apart, which only `fr.artifacts.layout` may do: a call that gives a feature's or a
@@ -1230,7 +1286,10 @@ def layout_offences(rel: str, source: str, constants: set[str]) -> list[tuple[in
     `EPIC_ROOT_DIR`, a string that spells `features/`, `ledger/` or `moved__`, a kind's path
     (`KIND_DIRS[...]`, `repo_rel(...)`, a name bound to one) joined with `/`, `+` or in
     `Path(...)`, an f-string joining one to a directory, and a name `fr.artifacts.layout`
-    gives for today's paths (`_LAYOUT_NAMES`). A name in a message or a cursor is fine."""
+    gives for today's paths (`_LAYOUT_NAMES`), and the forms of `_hidden_offence`. A name in
+    a message or a cursor is fine. Not seen: a path split by hand, or a directory listed,
+    in a variable no rule knows (`rel.partition("/")`, `d.name for d in top.iterdir()`),
+    which is too common to flag; a review looks for it."""
     if rel in _LAYOUT_HOMES:
         return []
     tree = ast.parse(source)
@@ -1242,6 +1301,8 @@ def layout_offences(rel: str, source: str, constants: set[str]) -> list[tuple[in
         found.setdefault(getattr(node, "lineno", 0), what)
 
     for node in ast.walk(tree):
+        if _hidden_offence(node):
+            add(node, ast.unparse(node))
         if isinstance(node, ast.Call) and _is_builder_call(node, own):
             add(node, f"{_call_name(node)}(...)")
         elif isinstance(node, (ast.Name, ast.Attribute)) and _name_of(node) in _LAYOUT_DIRS:
@@ -1277,6 +1338,7 @@ PERMANENT_LAYOUT: dict[str, str] = {
     "the tree as it was written, which no layout describes",
 }
 PERMANENT_LAYOUT_NAMED = ("legacy",)
+"""A module with this in its name is a frozen reader of a shape that no longer exists."""
 
 # Sites that stay for good, one per (module, enclosing function), each with the reason that
 # still holds once `TodayLayout` serves `repo` only: the tree is `repo` by construction (the
@@ -1303,7 +1365,6 @@ PERMANENT_SITES: dict[tuple[str, str], str] = {
     ("fr/ops/placement_writes.py", "repo_records"): "returns first when the placement is not "
     "`repo`: the product checkout's own fragments",
 }
-"""A module with this in its name is a frozen reader of a shape that no longer exists."""
 
 # Modules (relative to their package's `src/`) that still build or take apart an artifact
 # path outside `fr.artifacts.layout`, each with its reason. A phase that converts one removes
@@ -1474,6 +1535,49 @@ def test_the_layout_scanner_finds_every_form_and_spares_a_layout_user() -> None:
     )
     assert layout_offences("fr/x.py", other, set())
     assert not layout_offences("fr/artifacts/layout.py", _PLANTED_LAYOUT, constants)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "x = Path(root, 'features', fid)",
+        "x = root.joinpath('ledger', fid)",
+        "x = root / 'epics'",
+        "x = '/'.join(['features', fid])",
+        "x = p.parts[1] == 'features'",
+        "x = rel.split('/')[0] == 'ledger'",
+        "from fr.artifacts.paths import FEATURES_DIR as F",
+        "from fr.artifacts.paths import feature_root as f",
+        "x = getattr(paths, 'FEATURES_DIR')",
+        "x = froot.name",
+        "x = owner_of(froot.parent.parent, fid)",
+        "x = located.feature_root.parts[-1]",
+        "x = [f.root.name for feature in fs for _ in feature.root.parents]",
+        "x = owner_of(feature.parent.parent, fid)",
+        "x = froot / 'OWNER'",
+        "x = froot / FEATURE_HEADS",
+        "x = view.file('merged.yaml')",
+        "x = list(feature_roots(space))",
+    ],
+)
+def test_the_layout_scanner_sees_the_hidden_forms(code: str) -> None:
+    """Forms that held real sites, or could (review p2-r1, p2-r3, p2-r4)."""
+    assert layout_offences("fr/x.py", code, set())
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "x = feature.id, feature.root, feature.name",
+        "x = layout.bookkeeping(fid).claim(branch, base)",
+        "x = facts['features']",
+        "x = kind == 'features'",
+        "x = checkout.root.name",
+        "x = 'fix the merged.yaml on the placement branch'",
+    ],
+)
+def test_the_hidden_forms_spare_code_that_takes_no_path_apart(code: str) -> None:
+    assert not layout_offences("fr/x.py", code, set())
 
 
 def test_no_module_is_left_pending() -> None:

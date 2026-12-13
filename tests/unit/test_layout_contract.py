@@ -1,0 +1,167 @@
+"""What every `Layout` promises, whatever its directories are called (spec
+2026-12-12-fr-branch-layout R13; phase 2 review p2-r8).
+
+No test here names a directory. `LAYOUTS` holds one builder per implementation: a new one is
+added there and must pass every test as it is. What each layout's paths ARE is pinned in its
+own file (`test_layout.py` for today's).
+"""
+
+from __future__ import annotations
+
+import inspect
+from collections.abc import Callable
+from pathlib import Path
+from typing import get_protocol_members
+
+import pytest
+from fr.artifacts import paths
+from fr.artifacts.layout import Layout, layout_over, tree_of
+
+A, B = "a" * 40, "b" * 40
+Make = Callable[[Path, str, str | None], Layout]
+
+LAYOUTS: dict[str, Make] = {"today": layout_over}
+OUTSIDE = (paths.QUIET, paths.STEALTH)
+NAMED = [
+    ("spec", "2026-01-02-a-design"),
+    ("plan", "2026-01-02-a"),
+    ("run", "2026-01-02-r"),
+    ("run-archived", "2026-01-02-r"),
+    ("records", "2026-01-02-r"),
+    ("journal-specs", "2026-01-02-a"),
+    ("journal-plans", "2026-01-02-a"),
+    ("journal-debug", "2026-01-02-a"),
+    ("change", "feat__x"),
+    ("usage", "2026-01-02-r"),
+    ("acceptance-fragment", "2026-01-02-a"),
+]
+
+
+@pytest.fixture(params=[(n, p) for n in LAYOUTS for p in OUTSIDE], ids=lambda p: "-".join(p))
+def layout(request: pytest.FixtureRequest, tmp_path: Path) -> Layout:
+    """Two claimed features, the first this checkout's own, and one link out."""
+    name, placement = request.param
+    made = LAYOUTS[name](tmp_path / "top", placement, None)
+    own = made.feature_for_branch("feat/x")
+    for branch in ("feat/x", "fix/y"):
+        made.bookkeeping(made.feature_for_branch(branch)).claim(branch, A)
+    (tmp_path / "elsewhere").mkdir()
+    link = made.emitted("", feature=own).parent / "feat__link"
+    link.symlink_to(tmp_path / "elsewhere", target_is_directory=True)
+    return LAYOUTS[name](tmp_path / "top", placement, own)
+
+
+def test_every_path_says_what_it_is_and_whose(layout: Layout) -> None:
+    for feature in layout.features():
+        for kind, name in NAMED:
+            path = layout.path(kind, name, feature=feature.id)
+            assert layout.id_of(path) == (kind, name)
+            assert layout.id_of(layout.name_of(path)) == (kind, name)
+            assert layout.id_of(layout.rel(kind, name)) == (kind, name)
+            home = layout.home_of(path)
+            assert home is not None and (home.feature, home.after_merge) == (feature.id, False)
+            assert layout.emitted(layout.rel(kind, name), feature=feature.id) == path
+            assert layout.path_in(feature.root, kind, name) == path
+            assert path.resolve().is_relative_to(layout.features_dir.resolve())
+
+
+def test_no_two_artifacts_share_a_path(layout: Layout) -> None:
+    every = [
+        layout.path(kind, name, feature=f.id) for f in layout.features() for kind, name in NAMED
+    ]
+    assert len(set(every)) == len(every)
+
+
+def test_the_own_feature_is_the_default(layout: Layout) -> None:
+    assert layout.own == layout.feature_for_branch("feat/x")
+    assert layout.path("plan", "a") == layout.path("plan", "a", feature=layout.own)
+
+
+def test_the_features_by_id_branch_and_base(layout: Layout) -> None:
+    found = {f.id: (f.branch, f.base, list(f.heads)) for f in layout.features()}
+    assert found == {
+        layout.feature_of_branch("feat/x"): ("feat/x", A, []),
+        layout.feature_of_branch("fix/y"): ("fix/y", A, []),
+    }
+    assert [f.id for f in layout.features()] == sorted(found)
+
+
+def test_a_link_out_is_no_feature_and_is_named(layout: Layout) -> None:
+    linked = layout.linked_out()
+    assert len(linked) == 1 and not set(linked) & {f.id for f in layout.features()}
+    assert all(p.is_symlink() for p in linked.values())
+
+
+def test_bookkeeping_is_recorded_per_feature(layout: Layout) -> None:
+    own = layout.own or ""
+    layout.bookkeeping(own).add_head(B)
+    heads = {f.id: list(f.heads) for f in layout.features()}
+    assert heads.pop(own) == [B]
+    assert list(heads.values()) == [[]]
+
+
+def test_what_is_recorded_after_a_merge_is_that_features(layout: Layout) -> None:
+    own = layout.own or ""
+    for kind, name in (("gate-passes", ""), ("acceptance-fragment", "a"), ("journal-specs", "a")):
+        where = layout.after_merge(own, kind, name)
+        home = layout.home_of(where)
+        assert home is not None and (home.feature, home.after_merge) == (own, True)
+        assert layout.id_of(where) == (kind, name)
+        assert where.is_relative_to(layout.record_dir(own))
+    assert layout.after_merge(own, "merged") == layout.bookkeeping(own).merge_records
+
+
+def test_what_is_held_is_what_was_written(layout: Layout) -> None:
+    for kind in ("spec", "run", "journal-plans", "acceptance-fragment", "usage"):
+        path = layout.path(kind, "2026-01-02-a")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x\n")
+        assert layout.held(kind) == {"2026-01-02-a": path}, kind
+
+
+def test_an_epic_belongs_to_no_feature(layout: Layout) -> None:
+    path = layout.path("epic", "a")
+    assert path.is_relative_to(layout.epic_root)
+    assert layout.id_of(path) == ("epic", "a")
+    assert layout.home_of(path) is None
+
+
+def test_a_message_names_a_feature_and_a_file_of_it(layout: Layout) -> None:
+    own = layout.own or ""
+    assert own in layout.shown(own, "x.yaml") and "x.yaml" in layout.shown(own, "x.yaml")
+    assert layout.shown(own, "x.yaml") != layout.shown(own, "x.yaml", recorded=True)
+    assert layout.slug_of_branch("feat/a-b") == "feat__a-b"
+
+
+def test_the_tree_of_the_ref_names_what_the_checkout_holds(layout: Layout) -> None:
+    """A reader of git objects and a reader of the checkout agree on every name."""
+    tree = tree_of(layout.placement)
+    for feature in layout.features():
+        path = layout.path("acceptance-fragment", "a", feature=feature.id)
+        name = path.relative_to(layout.root).as_posix()
+        assert tree.holds(name) and not tree.recorded_after_merge(name)
+        assert any(name.startswith(f"{place}/") for place in tree.places)
+        assert tree.artifact_of(name) == ("acceptance-fragment", "a")
+        records = layout.bookkeeping(feature.id).merge_records.relative_to(layout.root)
+        assert tree.merge_records(tree.feature(feature.id)) == records.as_posix()
+        late = layout.after_merge(feature.id, "acceptance-fragment", "a")
+        late_name = late.relative_to(layout.root).as_posix()
+        assert tree.recorded_after_merge(late_name)
+        assert tree.artifact_of(late_name) == ("acceptance-fragment", "a")
+
+
+READ_FROM_A_REF = {
+    "placement", "root", "owner_of_row", "carried_runs", "frozen_commits", "frozen_commit",
+    "files", "recorded", "holders", "every",
+}  # fmt: skip
+"""Members that need a placement with history; `test_layout.py` tests them on a real one."""
+
+
+def test_every_member_is_under_this_contract() -> None:
+    source = inspect.getsource(inspect.getmodule(test_every_member_is_under_this_contract))  # type: ignore[arg-type]
+    missing = {
+        m
+        for m in get_protocol_members(Layout) - READ_FROM_A_REF
+        if f"layout.{m}" not in source and f"made.{m}" not in source
+    }
+    assert not missing, f"add a test of {sorted(missing)} to this file"

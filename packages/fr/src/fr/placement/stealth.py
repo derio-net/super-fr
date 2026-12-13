@@ -1374,7 +1374,7 @@ def prepare_resume(root: Path, ref: StealthRef, run_id: str) -> Resume:
     (reachable, private enough), the run found, the product branch fetched from the
     target's remote, and the recorded product head reconciled with it. A state that is
     ahead of the code refuses here, naming the missing commit."""
-    from fr.placement.merged import is_full_sha
+    from fr.artifacts.bookkeeping import is_full_sha
 
     root = Path(root)
     check_reachable(ref, root)

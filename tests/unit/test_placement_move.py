@@ -21,6 +21,7 @@ import pytest
 import yaml
 from fr.acceptance.fold import clear_fold_cache, effective, fold
 from fr.artifacts import paths
+from fr.artifacts.bookkeeping import MERGE_RECORDS
 from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS
 from fr.cli import app
 from fr.placement import move, quiet, stealth
@@ -1038,7 +1039,7 @@ def test_a_moved_feature_that_was_not_closed_out_is_merged_but_not_archived(
     assert alpha is not None and beta is not None
     assert alpha.cached  # every artifact came from implemented/: closed out
     assert not beta.cached  # a live spec: merged, its archive still owed
-    records, _ = parse_cache((beta.root / move.MERGED_FILE).read_text())
+    records, _ = parse_cache((beta.root / MERGE_RECORDS).read_text())
     assert [r.moved for r in records] == [True]
     assert not [n for n in view.notices if f"moved__{SPEC_B}" in n]  # no "ignored" notice
 
@@ -1176,7 +1177,7 @@ def test_a_moved_features_archived_and_unbuilt_plans_owe_no_archive(
     feature = merged_features(space, root).get(f"moved__{spec}")
     assert feature is not None and not feature.cached
     assert feature.moved_archived == (f"{spec}-old",)
-    records, _ = parse_cache((feature.root / move.MERGED_FILE).read_text())
+    records, _ = parse_cache((feature.root / MERGE_RECORDS).read_text())
     assert records[-1].archived == (f"{spec}-old",)
 
     sweep = plan_sweep(

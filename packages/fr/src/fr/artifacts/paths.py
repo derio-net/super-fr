@@ -385,31 +385,6 @@ class AmbiguousArtifactError(Exception):
     """More than one feature root holds the artifact a lookup asked for."""
 
 
-def feature_of_artifact(repo_root: Path, rel: str) -> tuple[Path, Path | None] | None:
-    """Under quiet or stealth, the feature root holding *rel* (an artifact path relative
-    to an artifact root, `<runs dir>/<id>.yaml`) when this checkout's own feature does
-    not, and the product checkout that feature belongs to (None for the checkout: its
-    workspace is gone). None under `repo`, when this checkout's own root holds it, or
-    when no feature does. What a base clone's close-out reads a merged feature's run
-    with: its own feature is the default branch, which holds no run (R23)."""
-    root = Path(repo_root)
-    if outside_repo(root) is None:
-        return None
-    space = space_for(root, create=False)
-    if (feature_root(space) / rel).exists():
-        return None
-    holders = [froot for froot in feature_roots(space) if (froot / rel).exists()]
-    if len(holders) > 1:
-        # Review F8 of PR #1437: never read whichever sorts first.
-        raise AmbiguousArtifactError(
-            f"{rel} is held by more than one feature: "
-            + ", ".join(f"{h.name} ({h})" for h in holders)
-        )
-    if holders:
-        return holders[0], product_checkout_for(holders[0], space.root)
-    return None
-
-
 def kind_dir(kind: str, space: ArtifactSpace) -> Path:
     """The absolute path of *kind* in *space*; `KeyError` naming an unknown kind. A
     configuration kind (`CONFIG_KINDS`) has no place below a feature root: ask

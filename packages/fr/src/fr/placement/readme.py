@@ -16,7 +16,6 @@ from typing import Final
 
 from fr.artifacts.layout import readme_done_text, readme_layout_text
 from fr.epic.root import CLOSED_FILE
-from fr.placement.merged import MERGED_FILE
 
 README_TEXT: Final = f"""\
 # fr's records for this repository
@@ -31,7 +30,7 @@ commands below, from a checkout of the product repository.
 
 ## What "done" means here
 
-{readme_done_text(MERGED_FILE, CLOSED_FILE)}
+{readme_done_text(CLOSED_FILE)}
 
 ## Commands that show the state
 

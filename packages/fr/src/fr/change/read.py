@@ -62,8 +62,8 @@ def located(root: Path, branch: str) -> tuple[model.Fragment | None, str]:
     else:
         fid = layout.feature_for_branch(branch)
         name = f"{fid}.yaml"
-        path = layout.path("change", fid, feature=fid)
         try:
+            path = layout.path("change", fid, feature=fid)
             inside(layout.root, path)
         except SettingsError:
             raise FragmentProblemError(name, "a symlink or a path outside the root") from None

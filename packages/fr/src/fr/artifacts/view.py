@@ -539,12 +539,9 @@ class ArtifactView:
             out = _git(self.repo, ["log", "-1", "--format=%cI", sha, "--", *roots])
         return out.decode().strip() or None
 
-    def feature_file(self, name: str, *, branch: str, commit: str | None = None) -> str | None:
-        """The file *name* directly in *branch*'s feature root (`merged.yaml`, R8), or None
-        when it is absent; under `repo`, at the tree's top."""
-        if not name.strip(".") or unsafe_path(name) or "/" in name:
-            raise self._refusal(f"{name!r} is not a file of a feature root")
-        rel = f"{self._root(branch)}{name}"
+    def merge_records(self, *, branch: str, commit: str | None = None) -> str | None:
+        """The text of *branch*'s feature's merge records (R8), or None when it has none."""
+        rel = self._tree.merge_records(self._root(branch).rstrip("/"))
         sha = self._commit(commit)
         with self._reading():
             return _cat(self.repo, sha, [rel]).get(rel)

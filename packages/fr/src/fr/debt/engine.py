@@ -210,6 +210,8 @@ class JournalsRead:
     unreadable: tuple[str, ...]
     ids: Mapping[Path, tuple[str, str]] = field(default_factory=dict)
     """Key -> (kind, slug): which journal it is, as the layout says."""
+    features: Mapping[Path, str] = field(default_factory=dict)
+    """Key -> the feature that holds it; empty under `repo`."""
 
     def find(self, scope: str, slug: str, exact: Path) -> list[JournalEntry] | None:
         """The entries of journal *slug* of *scope*: the one at *exact* (where this
@@ -240,6 +242,7 @@ def read_journals(repo_root: Path, *, layout: Layout | None = None) -> JournalsR
     layout = layout if layout is not None else layout_for(repo_root, read_only=True)
     entries: dict[Path, list[JournalEntry]] = {}
     ids: dict[Path, tuple[str, str]] = {}
+    features: dict[Path, str] = {}
     unreadable: list[str] = []
     if layout.placement != REPO:
         for kind in ("journal", "journal-archived"):
@@ -251,13 +254,14 @@ def read_journals(repo_root: Path, *, layout: Layout | None = None) -> JournalsR
                     if not name.endswith(".md"):
                         continue
                     path = Path(fid, layout.rel(kind, name))
+                    features[path] = fid
                     if (found := layout.id_of(layout.path(kind, name, feature=fid))) is not None:
                         ids[path] = found
                     try:
                         entries[path] = parse_journal(text)
                     except JournalParseError:
                         unreadable.append(path.as_posix())
-        return JournalsRead(entries, tuple(unreadable), ids)
+        return JournalsRead(entries, tuple(unreadable), ids, features)
     for kind in ("journal", "journal-archived"):
         for path in layout.held(kind).values():
             if (found := layout.id_of(path)) is not None:

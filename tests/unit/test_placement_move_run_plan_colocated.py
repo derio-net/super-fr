@@ -16,6 +16,7 @@ import subprocess
 from pathlib import Path
 
 from fr.artifacts import paths
+from fr.artifacts.bookkeeping import is_bookkeeping
 from fr.placement import move
 
 ROOT = paths.ARTIFACT_ROOT
@@ -51,7 +52,7 @@ def _owners(root: Path) -> dict[str, str]:
     out: dict[str, str] = {}
     for group in move._repo_groups(root, "origin/main", emit=lambda _line: None):
         for rel in group.files:
-            if rel not in move.META:
+            if not is_bookkeeping(rel):
                 out[rel] = group.owner
     return out
 

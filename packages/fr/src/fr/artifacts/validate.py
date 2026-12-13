@@ -244,10 +244,10 @@ def _linked_feature_issues(repo_root: Path) -> list[ValidationIssue]:
     return [
         ValidationIssue(
             kind=FEATURE_LABEL,
-            path=layout.features_dir / fid,
+            path=path,
             message="is a link out of the features directory: fr uses nothing through it",
         )
-        for fid in layout.linked_out()
+        for path in layout.linked_out().values()
     ]
 
 

@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from fr.artifacts import paths
+from fr.artifacts.bookkeeping import is_bookkeeping
 from fr.artifacts.layout import layout_over
 from fr.settings import SettingsError
 
@@ -552,7 +553,7 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
     from fr.git_policy.product import push_product_branch
     from fr.git_policy.push import PushRefusedError, atomic_push, fr_pending
     from fr.placement import quiet
-    from fr.placement.move import META, _files, inside, record_placement, refuse_foreign
+    from fr.placement.move import _files, inside, record_placement, refuse_foreign
 
     _refuse_stealth_bound(root)
     frwt = quiet.worktree_path(root)
@@ -569,7 +570,7 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
         files = {
             p.removeprefix(f"{prefix}/"): data
             for p, (_, data) in got.items()
-            if p.removeprefix(f"{prefix}/").split("/", 1)[0] not in META
+            if not is_bookkeeping(p.removeprefix(f"{prefix}/"))
         }
         # Only fr artifacts reach the product branch (review p7-r5): anyone who can push
         # to `fr` could otherwise plant `.github/workflows/x.yml` here.

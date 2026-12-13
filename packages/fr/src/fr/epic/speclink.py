@@ -85,21 +85,22 @@ class _ClosedOut:
         self._view = view_for(root)
 
     def __call__(self, feature_root: Path, fid: str) -> bool:
-        from fr.placement.merged import MERGED_FILE, parse_cache, read_cache
+        from fr.artifacts.bookkeeping import shown_item
+        from fr.placement.merged import parse_cache, read_cache
         from fr.settings import SettingsError
 
         if not fid:
             return False
         try:
-            text = self._view.feature_file(MERGED_FILE, branch=fid)
+            text = self._view.merge_records(branch=fid)
         except SettingsError as e:
             raise EpicError(f"cannot tell whether {fid} is closed out: {e}") from e
-        at_ref, bad = parse_cache(text or "", f"{fid}/{MERGED_FILE} at {self._view.ref}")
+        at_ref, bad = parse_cache(text or "", f"{fid}/{shown_item('merged')} at {self._view.ref}")
         local, bad_local = read_cache(feature_root)
         if bad or bad_local:
             raise EpicError(
                 f"cannot tell whether {fid} is closed out: {bad or bad_local}; fix its "
-                f"{MERGED_FILE} on the placement branch"
+                f"{shown_item('merged')} on the placement branch"
             )
         return any(r.closeout for r in (*at_ref, *local))
 

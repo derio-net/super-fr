@@ -15,10 +15,11 @@ from pathlib import Path
 import pytest
 from fr.acceptance.logical import resolve_logical_at
 from fr.artifacts import paths
+from fr.artifacts.bookkeeping import MERGE_RECORDS
 from fr.artifacts.registry import iter_artifact_paths
 from fr.artifacts.validate import validate_repo
 from fr.isolation.hostworktree import HostWorktreeTarget
-from fr.placement.merged import MERGED_FILE, record_text
+from fr.placement.merged import record_text
 
 from tests.unit.settings_repo import git, make_repo
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
@@ -48,7 +49,7 @@ def _feature(fr_root: Path, feature: str, slug: str, merged: str | None) -> Path
     spec.parent.mkdir(parents=True, exist_ok=True)
     spec.write_text(SPEC)
     if merged is not None:
-        (root / MERGED_FILE).write_text(merged)
+        (root / MERGE_RECORDS).write_text(merged)
     git(fr_root, "add", "-A")
     git(fr_root, "commit", "-qm", f"chore(fr): {feature}")
     return meta

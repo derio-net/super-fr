@@ -37,6 +37,7 @@ from fr.artifacts import paths
 from fr.artifacts.layout import (
     feature_for_branch,
     layout_over,
+    shown_bookkeeping,
     shown_name,
     slug_of_branch,
     tree_of,
@@ -1119,16 +1120,16 @@ def owner_of(fr_root: Path, fid: str) -> str | None:
     `-`...) is ignored, with a notice that names the file but never echoes the text
     (lens l-security-r2)."""
     try:
-        text = layout_over(fr_root, paths.QUIET).bookkeeping(fid, "owner").read_text()
-    except OSError, UnicodeDecodeError, SettingsError:
+        text = layout_over(fr_root, paths.QUIET).bookkeeping(fid).branch_text
+    except SettingsError:
         return None
-    owner = text.strip()
+    owner = (text or "").strip()
     if not owner:
         return None
     why = paths.unsafe_branch(owner)
     if why is not None:
         print(
-            f"fr: ignoring {shown_name(fid, paths.FEATURE_OWNER)}: it does not "
+            f"fr: ignoring {shown_bookkeeping(fid, 'owner')}: it does not "
             f"hold a safe branch name ({why})",
             file=sys.stderr,
         )
@@ -1144,7 +1145,7 @@ def check_owner(fr_root: Path, fid: str, branch: str, placement: str = "quiet") 
         raise SettingsError(
             f"{_where(placement)[0]}: branch {branch!r} has the feature id {fid!r}, whose path "
             f"in {_where(placement)[1]} is owned by {owner!r} "
-            f"({shown_name(fid, paths.FEATURE_OWNER)}). Rename the branch"
+            f"({shown_bookkeeping(fid, 'owner')}). Rename the branch"
         )
 
 
@@ -1219,7 +1220,7 @@ def acts_for_problem(
         return str(e)
     owner = owner_of(space_root, fid)
     if owner != acted:
-        where = shown_name(fid, paths.FEATURE_OWNER)
+        where = shown_bookkeeping(fid, "owner")
         return f"{where} names {owner!r}, not {acted!r}" if owner else f"{where} is missing"
     slugs, unreadable = read_run_plan_slugs(feature_dir, acted)
     if match.group(1) not in slugs:

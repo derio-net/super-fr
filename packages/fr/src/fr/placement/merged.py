@@ -43,7 +43,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
@@ -53,6 +52,7 @@ from typing import TYPE_CHECKING, Final, Protocol
 import yaml
 
 from fr.artifacts import paths
+from fr.artifacts.bookkeeping import append, bookkeeping_in, is_full_sha, shown_item
 from fr.artifacts.layout import layout_over
 
 if TYPE_CHECKING:
@@ -63,7 +63,6 @@ if TYPE_CHECKING:
     from fr.ghclient import GhClient
     from fr.placement.refhistory import Ancestry
 
-MERGED_FILE: Final = "merged.yaml"
 """`<root>/features/<feature-id>/merged.yaml`: the feature's merged-status cache (R25)."""
 
 
@@ -161,7 +160,7 @@ def _names(value: object) -> tuple[str, ...]:
 
 
 def merged_file(feature_root: Path) -> Path:
-    return Path(feature_root) / MERGED_FILE
+    return bookkeeping_in(feature_root).merge_records
 
 
 def read_cache(feature_root: Path) -> tuple[list[CacheRecord], str | None]:
@@ -181,7 +180,9 @@ def read_records(path: Path) -> tuple[list[CacheRecord], str | None]:
     return parse_cache(text, str(path))
 
 
-def parse_cache(text: str, where: str = MERGED_FILE) -> tuple[list[CacheRecord], str | None]:
+def parse_cache(
+    text: str, where: str = shown_item("merged")
+) -> tuple[list[CacheRecord], str | None]:
     """`read_cache` over the file's *text* (read from a checkout, or at a ref through the
     view): the records, oldest first, and a notice when it is not a readable list."""
     try:
@@ -235,15 +236,6 @@ def record_text(
     return "\n".join(lines) + "\n"
 
 
-def _append(path: Path, text: str) -> Path:
-    before = path.read_text(encoding="utf-8") if path.is_file() else ""
-    if before and not before.endswith("\n"):
-        before += "\n"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(before + text, encoding="utf-8")
-    return path
-
-
 def append_record(
     feature_root: Path,
     sha: str,
@@ -254,44 +246,23 @@ def append_record(
 ) -> Path:
     """Append one `merged:` record to the feature's cache (R25: append-only); *closeout*
     marks the close-out's own record."""
-    return _append(merged_file(feature_root), record_text(sha, heads, pr, closeout=closeout))
-
-
-_FULL_SHA: Final = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
-"""A full SHA-1 or SHA-256 commit id: the only thing BASE, HEADS and a stealth
-placement file's `product_head` may hold. They are input from whoever can push to the
-placement's repo and reach git argv, so anything else is dropped (lens l-security-r2)."""
-
-
-def is_full_sha(text: str) -> bool:
-    return bool(_FULL_SHA.fullmatch(text))
-
-
-def _sha_lines(path: Path) -> list[str]:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError, UnicodeDecodeError:
-        return []
-    return [line.strip() for line in text.splitlines() if is_full_sha(line.strip())]
+    return append(merged_file(feature_root), record_text(sha, heads, pr, closeout=closeout))
 
 
 def base_of(feature_root: Path) -> str | None:
     """The product commit the feature claimed its root from (`BASE`), or None."""
-    found = _sha_lines(Path(feature_root) / paths.FEATURE_BASE)
-    return found[0] if found else None
+    return bookkeeping_in(feature_root).base
 
 
 def recorded_heads(feature_root: Path) -> list[str]:
     """The product heads `fr push` recorded for the feature (`HEADS`), oldest first."""
-    return list(dict.fromkeys(_sha_lines(Path(feature_root) / paths.FEATURE_HEADS)))
+    return list(bookkeeping_in(feature_root).heads)
 
 
 def record_head(feature_root: Path, sha: str) -> Path | None:
     """Append *sha* to the feature's `HEADS` (append-only); the file when it changed,
     None when it already held *sha*."""
-    if sha in recorded_heads(feature_root):
-        return None
-    return _append(Path(feature_root) / paths.FEATURE_HEADS, f"{sha}\n")
+    return bookkeeping_in(feature_root).add_head(sha)
 
 
 def _stealth_heads(feature_root: Path) -> list[str]:
@@ -493,7 +464,7 @@ class _Judge:
         base = feature.base
         if base is not None and line.commit(base) is None:
             self.notices.append(
-                f"{root / paths.FEATURE_BASE}: {base} is not a commit this clone holds; "
+                f"{bookkeeping_in(root).where('base')}: {base} is not a commit this clone holds; "
                 f"{fid}'s own commits cannot be told apart"
             )
             base = None
@@ -503,7 +474,7 @@ class _Judge:
         if base is None:
             if live or owned or cache:
                 self.notices.append(
-                    f"{fid} records no {paths.FEATURE_BASE} (its root was claimed before fr "
+                    f"{fid} records no {shown_item('base')} (its root was claimed before fr "
                     "wrote one), so git cannot tell its commits from the default ref's: it "
                     "is merged only through the forge's merged PR"
                 )
@@ -826,7 +797,7 @@ def moved_cursors(feature_root: Path, placement: str) -> dict[str, dict[str, str
 
     The limit: whoever can push the placement branch can also write a history that looks
     like this one. They can add the passed label by hand too, so it opens nothing new."""
-    from fr.artifacts.layout import repo_rels
+    from fr.artifacts.layout import repo_rels, tree_of
     from fr.artifacts.view import ViewUnreachable, _cat_each
 
     found = pushed_ref(feature_root, placement)
@@ -835,6 +806,8 @@ def moved_cursors(feature_root: Path, placement: str) -> dict[str, dict[str, str
     top, ref = found
     git = _Git(top)
     base = Path(_rel(feature_root, top)).parent.as_posix()
+    above = Path(base).parent.as_posix()
+    names = tree_of(placement, "" if above == "." else above)
     log = git.out(
         "-c", "core.quotePath=false", "log", "--reverse", "--first-parent", "-m",
         "--no-renames", "--diff-filter=A", "--format=commit %H %P", "--name-only", ref, "--",
@@ -858,7 +831,11 @@ def moved_cursors(feature_root: Path, placement: str) -> dict[str, dict[str, str
         new = {p[0] for p in split if len(p) == 2} - known
         known |= new
         fid = next(iter(new), "")
-        if len(new) != 1 or [fid, MERGED_FILE] not in split or (last and parents != last):
+        if (
+            len(new) != 1
+            or names.merge_records(names.feature(fid)) not in added
+            or (last and parents != last)
+        ):
             if last:
                 break  # the move is over
             continue
@@ -939,7 +916,6 @@ def forge_for(product_root: Path) -> tuple[MergedPrs | None, str]:
 
 
 __all__ = [
-    "MERGED_FILE",
     "NO_FORGE",
     "CacheRecord",
     "ClientMergedPrs",

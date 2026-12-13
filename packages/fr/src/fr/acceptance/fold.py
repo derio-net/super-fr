@@ -469,6 +469,11 @@ def fold(
     Memoised per process on (repo, the ref's commit, the working tree's fragments);
     every call returns its own deep copy."""
     root = Path(repo_root)
+    if include_pending and _quiet_root(root) is not None:
+        raise FoldError(
+            f"{root} keeps its artifacts off the product branches: its own fragments are read "
+            "by `effective`, never by this fold of the product's history"
+        )
     run = runner or git_runner(root)
     merged_ref, notice = _merged_ref(root, ref)
     done = run(["rev-parse", "--verify", "--quiet", f"{merged_ref}^{{commit}}"], None)

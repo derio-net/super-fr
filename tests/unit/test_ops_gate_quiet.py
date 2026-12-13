@@ -125,6 +125,7 @@ def test_stealth_with_a_ref_asks_the_tracking_clone(
         return placement_file
 
     monkeypatch.setattr(stealth, "find_run", find_run)
+    monkeypatch.setattr(stealth, "worktree_path", lambda r, ref: tmp_path / "track")
     ref = stealth.parse_ref("/srv/track.git@main")
     found = ops_placement.locate_run(root, "run-1", ref)
     assert asked == [(root, ref, "run-1")]

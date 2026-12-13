@@ -877,7 +877,7 @@ def _run_spec(
     return (spec if isinstance(spec, str) and spec.strip() else None), None
 
 
-def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Path) -> _Reading:
+def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str) -> _Reading:
     """Every run of *branch*'s feature, read through the view: a hold per Test Plan step
     with no recorded outcome (and per thing that cannot be read: fail closed), and the
     out-of-scope findings of each run's spec and plan journals (R11), each naming its
@@ -905,9 +905,9 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
     out = _Reading()
     no_test_plan = disabled(product_root, "test_plan")
     try:  # R7: a gate whose walks are owed leaves its steps open, unheld
-        out.owed, passed = _gate_passes(view, froot.name)
+        out.owed, passed = _gate_passes(view, fid)
     except ValueError as e:
-        out.holds.append(Hold(f"the gate passes of {froot.name} cannot be read: {e}"))
+        out.holds.append(Hold(f"the gate passes of {fid} cannot be read: {e}"))
         return out
     fallback = next((g for g in ("devops", "tester") if g in passed), "tester")
     cursors = {
@@ -916,22 +916,22 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
         if name.endswith(".yaml") and "/" not in name and not unsafe_path(name)
     }
     if not cursors:
-        out.notices.append(f"{froot.name} has no run cursor: no Test Plan, no finding read")
+        out.notices.append(f"{fid} has no run cursor: no Test Plan, no finding read")
     seen_journals: set[tuple[str, str]] = set()
     for name, text in cursors.items():
         run_id = name.removesuffix(".yaml")
         try:
             validate_run_id(run_id)
         except RunStateError:
-            out.holds.append(Hold(f"run cursor {name!r} of {froot.name} is not named by a run id"))
+            out.holds.append(Hold(f"run cursor {name!r} of {fid} is not named by a run id"))
             continue
         state = _read_any_version(text)
         if state is None:
-            out.holds.append(Hold(f"run cursor {name} of {froot.name} cannot be read"))
+            out.holds.append(Hold(f"run cursor {name} of {fid} cannot be read"))
             continue
         if state.run != run_id:
             out.holds.append(Hold(
-                f"run cursor {name} of {froot.name} names run {state.run!r}, not {run_id!r}: "
+                f"run cursor {name} of {fid} names run {state.run!r}, not {run_id!r}: "
                 "it is read as no run"
             ))  # fmt: skip
             continue
@@ -951,7 +951,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
             if plan is None:
                 out.holds.append(Hold(
                     f"run {run_id} names the plan {emitted['plan']!r}, which is not a plan "
-                    f"of feature {froot.name}"
+                    f"of feature {fid}"
                 ))  # fmt: skip
                 continue
         spec_rel = emitted.get("spec")
@@ -971,7 +971,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
             if found is None:
                 out.holds.append(Hold(
                     f"run {run_id} names the spec {spec_rel!r}, which is not a spec "
-                    f"of feature {froot.name}"
+                    f"of feature {fid}"
                 ))  # fmt: skip
                 continue
             kind, spec_name = found
@@ -988,7 +988,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
             try:
                 steps = [] if no_test_plan else test_plan_steps(spec_text, source=spec_rel)
                 read = _journal(view, branch, "spec", slug) if steps else None
-                after = _ledger_journal(view, froot.name, slug) if steps else []
+                after = _ledger_journal(view, fid, slug) if steps else []
             except TestPlanHeadingError as e:
                 out.holds.append(Hold(str(e)))
                 continue
@@ -1028,7 +1028,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
             if read is None:
                 continue
             entries, kind = read
-            path = layout_for(product_root, read_only=True).path_in(froot, kind, slug)
+            path = layout_for(product_root).path(kind, slug, feature=fid)
             out.ends += [
                 e for e in ends_of(scope, slug, entries, path) if e.state == "out-of-scope"
             ]
@@ -1046,7 +1046,7 @@ def _closed_already(
     agrees with the merge. *pushed*: it is on the ref, not only committed locally."""
     from fr.placement.merged import merged_features, parse_cache, read_cache
 
-    at_ref, bad = parse_cache(view.feature_file("merged.yaml", branch=branch) or "")
+    at_ref, bad = parse_cache(view.merge_records(branch=branch) or "")
     local, bad_local = read_cache(froot)
     if bad or bad_local:  # unreadable is never "not closed out" (R3, l-errors-r6)
         raise CloseOutRefused(
@@ -1209,7 +1209,7 @@ def _record_writes(
         added = merged_status.record_head(froot, head)
         if added is not None and added not in written:
             written.append(added)
-    report = refresh_archived(product_root, os.environ, feature=froot.name)
+    report = refresh_archived(product_root, os.environ, feature=feature.feature)
     for path in report.refreshed:
         if not path.resolve().is_relative_to(top):  # held by refresh_archived; kept here too
             raise CloseOutRefused(f"repricing wrote {path}, outside {froot}")
@@ -1400,7 +1400,7 @@ def close_out(
     if merged is None:
         why = f" (no forge to ask: {forge_why})" if forge is None and forge_why else ""
         raise CloseOutRefused(f"cannot close out {fid}: {mview.no_merge(branch)}{why}")
-    reading = _read_feature(root, view, branch, froot)
+    reading = _read_feature(root, view, branch, fid)
     if not reading.holds and reading.owed:
         if (hold := _link_owed_rows(root, space, fid, branch, reading)) is not None:
             reading.holds.append(hold)
@@ -1434,7 +1434,7 @@ def closed_out_at(view: ArtifactView, branch: str) -> bool:
     closed out" (l-errors-r6)."""
     from fr.placement.merged import parse_cache
 
-    at_ref, bad = parse_cache(view.feature_file("merged.yaml", branch=branch) or "")
+    at_ref, bad = parse_cache(view.merge_records(branch=branch) or "")
     if bad:
         raise CloseOutRefused(f"cannot tell whether {branch} was closed out: {bad}")
     return any(r.closeout for r in at_ref)

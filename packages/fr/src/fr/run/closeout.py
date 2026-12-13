@@ -113,13 +113,12 @@ def run_checkout(repo_root: Path, run_id: str) -> Path:
     read as it did when the run was delivered. *repo_root* otherwise, unchanged.
     `RunElsewhereError` (naming how to bring the workspace back) when the feature's
     workspace is gone: its run is still on the placement branch."""
-    from fr.artifacts.layout import repo_rel
-    from fr.artifacts.paths import AmbiguousArtifactError, feature_of_artifact
-    from fr.placement.quiet import owner_of
+    from fr.artifacts.layout import feature_holding
+    from fr.artifacts.paths import AmbiguousArtifactError
     from fr.settings import SettingsError
 
     try:
-        found = feature_of_artifact(repo_root, repo_rel("run", run_id))
+        found = feature_holding(repo_root, "run", run_id)
     except SettingsError:
         return repo_root
     except AmbiguousArtifactError as e:
@@ -129,11 +128,11 @@ def run_checkout(repo_root: Path, run_id: str) -> Path:
         ) from e
     if found is None:
         return repo_root
-    froot, checkout = found
+    feature, checkout = found
     if checkout is None:
-        owner = owner_of(froot.parent.parent, froot.name) or "<branch>"
+        owner = feature.branch or "<branch>"
         raise RunElsewhereError(
-            f"run {run_id} belongs to feature {froot.name} ({froot}), whose workspace is "
+            f"run {run_id} belongs to feature {feature.id} ({feature.root}), whose workspace is "
             f"gone. Bring it back with `fr isolation up --branch {owner}` from this base "
             "clone, then run the command again."
         )
