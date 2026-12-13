@@ -120,6 +120,11 @@ class Layout(Protocol):
     def own(self) -> str | None:
         """The feature this checkout writes; None under `repo` and for a checkout of none."""
 
+    @property
+    def epic_root(self) -> Path:
+        """The directory the epics and their journals hang from: shared by every feature
+        outside `repo`, the root itself under it."""
+
     # --- a file and its id
 
     def path(self, kind: str, name: str = "", *, feature: str | None = None) -> Path:
@@ -156,6 +161,10 @@ class Layout(Protocol):
 
     def feature_of_branch(self, branch: str) -> str | None:
         """The id of *branch*'s feature; None for text that can name no branch."""
+
+    def feature_for_branch(self, branch: str) -> str:
+        """`feature_of_branch`, refused (`SettingsError` naming the branch) when it is None:
+        for a caller that is about to name a directory with it."""
 
     def owner_of_row(self, feature: str, spec: str | None = None) -> str:
         """The feature whose PR carries the gate of a row of *spec* (a fragment's slug) that
@@ -430,6 +439,10 @@ class TodayLayout:
     def own(self) -> str | None:
         return self.space.feature
 
+    @property
+    def epic_root(self) -> Path:
+        return self.root if self.space.placement == paths.REPO else self.root / paths.EPIC_ROOT_DIR
+
     def _below(self, feature: str | None) -> Path:
         if feature is None or self.space.placement == paths.REPO:
             return paths.feature_root(self.space)
@@ -522,6 +535,9 @@ class TodayLayout:
             return paths.checked_feature_id(branch)
         except SettingsError:
             return None
+
+    def feature_for_branch(self, branch: str) -> str:
+        return paths.checked_feature_id(branch)
 
     def owner_of_row(self, feature: str, spec: str | None = None) -> str:
         """A row the move to quiet filed under `moved/<slug>`, a branch that never existed, is

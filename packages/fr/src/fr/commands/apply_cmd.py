@@ -28,7 +28,8 @@ from rich.console import Console
 
 from fr import plan_ops
 from fr.apply import apply
-from fr.artifacts.paths import KIND_DIRS, feature_roots, kind_dir, space_for
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import KIND_DIRS
 from fr.commands.common import (
     PlanReport,
     build_plan_report,
@@ -594,7 +595,7 @@ def apply_command(
             raise typer.Exit(2)
 
     if all_plans:
-        plans_dir = kind_dir("plan", space_for(Path.cwd()))
+        plans_dir = layout_for(Path.cwd()).path("plan")
         if not plans_dir.is_dir():
             err_console.print(f"plans dir not found: {plans_dir}")
             raise typer.Exit(2)
@@ -613,9 +614,10 @@ def apply_command(
         # that merely happens to be named "archived-plans" isn't refused.
         resolved_dir = plan_dir.resolve()
         plan_repo = _find_repo_root(resolved_dir) or Path.cwd()
+        layout = layout_for(plan_repo)
         under_archived = any(
-            (froot / KIND_DIRS[kind]).resolve() in resolved_dir.parents
-            for froot in feature_roots(space_for(plan_repo))
+            layout.path(kind, feature=feature.id).resolve() in resolved_dir.parents
+            for feature in layout.features()
             for kind in ("plan-archived", "plan-legacy-archived")
         )
         if under_archived:

@@ -16,7 +16,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from fr.artifacts.paths import KIND_DIRS, outside_repo
+from fr.artifacts.paths import outside_repo
 from fr.artifacts.view import unsafe_path, view_for
 from fr.settings import SettingsError
 
@@ -99,7 +99,8 @@ def history_path(root: Path, feature: str, kind: str, name: str) -> tuple[Path, 
     """`(repository, ref, path)` to ask git for the history of *name* of *kind* in *feature*:
     the placement's repository and ref, with the feature's prefix on the path."""
     view = view_for(root)
-    rel = f"{view.prefix}/{feature}/{KIND_DIRS[kind]}/{name}"
+    checkout = view.checkout(root)
+    rel = view.tree_name(checkout.name_of(checkout.path(kind, feature=feature) / name))
     return view.repo, view.ref or "", rel
 
 

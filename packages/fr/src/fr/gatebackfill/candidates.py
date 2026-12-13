@@ -16,7 +16,8 @@ from typing import TYPE_CHECKING, Any
 from pydantic import BaseModel, ConfigDict
 
 from fr.archive_followups import owned_owed_key
-from fr.artifacts.paths import KIND_DIRS, artifact_root, below
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import KIND_DIRS
 from fr.gatebackfill import features
 from fr.gatebackfill.forge import OPEN_ISSUE_LIMIT, BackfillForge, Git
 from fr.gatebackfill.model import BackfillError, Manifest, ManifestItem, PlanEntry, PlanFile, PrHit
@@ -147,12 +148,13 @@ def find_spec(root: Path, slug: str) -> str | None:
                 if entry.name.endswith(".md") and spec_slug_of(Path(entry.name)) == slug:
                     return features.materialised(kind, entry).as_posix()
         return None
+    layout = layout_for(root)
     for kind in ("spec", "spec-archived"):
-        d = below(artifact_root(root), kind)
+        d = layout.path(kind)
         if d.is_dir():
             for p in sorted(d.glob("*.md")):
                 if spec_slug_of(p) == slug:
-                    return (below(Path(), kind) / p.name).as_posix()
+                    return layout.rel(kind, p.name.removesuffix(".md"))
     return None
 
 
@@ -180,8 +182,8 @@ def spec_plans(root: Path, spec_rel: str) -> tuple[str, ...]:
                 if name in known or (
                     not outside
                     and (
-                        (artifact_root(root) / PLANS_REL / name).is_dir()
-                        or (artifact_root(root) / IMPLEMENTED_PLANS_REL / name).is_dir()
+                        layout_for(root).path("plan", name).is_dir()
+                        or layout_for(root).path("plan-archived", name).is_dir()
                     )
                 ):
                     found.append(name)
@@ -195,7 +197,6 @@ def row_spec(root: Path, origins: tuple[str, ...]) -> str | None:
     under the repo, absolute when found in a feature root elsewhere (which `root / found`
     still reads)."""
     from fr.acceptance.logical import is_logical, origin_spec_path, resolve_logical_at
-    from fr.artifacts.paths import feature_roots, space_for
 
     def shown(feature_root: Path, cand: Path) -> str:
         return cand.as_posix() if feature_root == root else (feature_root / cand).as_posix()
@@ -209,10 +210,12 @@ def row_spec(root: Path, origins: tuple[str, ...]) -> str | None:
         path = origin_spec_path(origin, root)
         if path is None:
             continue
-        for feature_root in feature_roots(space_for(root)):
-            for cand in (Path(path), IMPLEMENTED_SPECS_REL / Path(path).name):
-                if (feature_root / cand).is_file():
-                    return shown(feature_root, cand)
+        layout = layout_for(root)
+        for feature in layout.features():
+            archived = layout.rel("spec-archived", Path(path).name.removesuffix(".md"))
+            for cand in (Path(path), Path(archived)):
+                if layout.emitted(cand.as_posix(), feature=feature.id).is_file():
+                    return shown(feature.root, cand)
     return None
 
 
@@ -224,11 +227,11 @@ def _plan_dir(root: Path, name: str) -> tuple[Path | None, bool]:
         _, in_archive, entry = found
         kind = "plan-archived" if in_archive else "plan"
         return features.materialised(kind, entry, folder=True), in_archive
-    base = artifact_root(root)
-    live = base / PLANS_REL / name
+    layout = layout_for(root)
+    live = layout.path("plan", name)
     if live.is_dir():
         return live, False
-    archived = base / IMPLEMENTED_PLANS_REL / name
+    archived = layout.path("plan-archived", name)
     return (archived, True) if archived.is_dir() else (None, False)
 
 
@@ -265,8 +268,8 @@ def _age_days(git: Git, ref: str | None, root: Path, name: str, now: datetime) -
         if ref is None:
             return None
         d, archived = _plan_dir(root, name)
-        rel = (IMPLEMENTED_PLANS_REL if archived else PLANS_REL) / name
-        iso = git.last_commit(ref, rel.as_posix())
+        rel = layout_for(root).rel("plan-archived" if archived else "plan", name)
+        iso = git.last_commit(ref, rel)
     if iso is None:
         return None
     try:

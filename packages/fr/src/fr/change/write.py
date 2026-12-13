@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fr.artifacts import paths
+from fr.artifacts.layout import Layout, layout_for, layout_of
 from fr.change import model
 from fr.settings import SettingsError
 
@@ -28,14 +29,14 @@ this repository has an id with it, and a fork's fragment is never another branch
 _OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 
 
-def fragment_id(key: str) -> str:
+def fragment_id(key: str, layout: Layout | None = None) -> str:
     """The feature id a fragment of *key* is filed under: a head branch of this repository
     (`paths.checked_feature_id`), or a fork's head `<owner>:<branch>` (`alice:feat/a` ->
     `alice..feat__a`), which only a maintainer writes, with `--branch`."""
     owner, sep, branch = key.rpartition(":")
     if sep and not _OWNER.fullmatch(owner):
         raise SettingsError(f"{COMMAND}: head {key!r}: {owner!r} is not a forge account name")
-    fid = paths.checked_feature_id(branch)
+    fid = (layout or layout_for(Path("."))).feature_for_branch(branch)
     return f"{owner}{FORK_SEPARATOR}{fid}" if sep else fid
 
 
@@ -147,7 +148,7 @@ def _quiet(root: Path, space: paths.ArtifactSpace, branch: str, fid: str, text: 
 
     frwt = space.root
     quiet.check_owner(frwt, fid, branch)
-    target = paths.kind_dir("change", paths.ArtifactSpace(paths.QUIET, frwt, fid)) / f"{fid}.yaml"
+    target = layout_of(paths.ArtifactSpace(paths.QUIET, frwt)).path("change", fid, feature=fid)
     where = target.relative_to(frwt).as_posix()
     from fr.commands.push_cmd import remote_of
 
@@ -185,7 +186,7 @@ def _stealth(root: Path, space: paths.ArtifactSpace, fid: str, text: str) -> Wri
     from fr.artifacts.atomic import write_text_atomic
     from fr.artifacts.commit import commit_paths
 
-    target = paths.feature_root(space) / paths.KIND_DIRS["change"] / f"{fid}.yaml"
+    target = layout_of(space).path("change", fid)
     _inside(space.root, target)  # before the read, the mkdir and the write
     replaced = target.is_file()
     changed = not replaced or target.read_text() != text

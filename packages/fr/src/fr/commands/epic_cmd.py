@@ -23,7 +23,8 @@ from typing import TYPE_CHECKING, Annotated, NoReturn
 import typer
 
 from fr._hosts import origin_slug
-from fr.artifacts.paths import EPIC_ROOT_DIR, outside_repo
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import outside_repo
 from fr.commands.common import resolve_repo_root
 from fr.epic.check import check_epic, check_spec_links
 from fr.epic.close import apply_close, close_plan
@@ -317,7 +318,8 @@ def _close_off_repo(root: Path, slug: str, yes: bool, offline: bool) -> None:
     from fr.epic.root import CLOSED_FILE
     from fr.epic.root import close as close_record
 
-    where = f"{EPIC_ROOT_DIR}/{CLOSED_FILE}"
+    layout = layout_for(root)
+    where = layout.name_of(layout.epic_root / CLOSED_FILE)
     if not yes:
         typer.echo(f"would record {slug} closed in {where}")
         typer.echo("fr epic close: a preview; run again with --yes to record and push it")

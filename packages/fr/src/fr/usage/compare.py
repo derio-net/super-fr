@@ -30,7 +30,7 @@ from typing import Any
 
 import yaml
 
-from fr.artifacts.paths import artifact_root, below
+from fr.artifacts.layout import layout_for
 from fr.journal.model import (
     JournalEntry,
     finding_states_and_reopens,
@@ -140,7 +140,8 @@ def _plan_phase_count(repo: Path, cursor: Mapping[str, Any]) -> int | None:
             if inside:
                 return sum(1 for n in inside if _PHASE_FILE.match(n))
         return None
-    candidates = [repo / str(rel), *(below(artifact_root(repo), k) / slug for k in _PLAN_KINDS)]
+    layout = layout_for(repo)
+    candidates = [repo / str(rel), *(layout.path(k, slug) for k in _PLAN_KINDS)]
     for folder in candidates:
         if folder.is_dir():
             return sum(1 for f in folder.iterdir() if _PHASE_FILE.match(f.name))
@@ -208,7 +209,7 @@ def _all_runs(repo: Path) -> dict[str, str | None]:
                     found[run] = str(started) if started else None
         return found
     for kind in _RUN_KINDS:
-        for path in sorted(below(artifact_root(repo), kind).glob("*.yaml")):
+        for path in sorted(layout_for(repo).path(kind).glob("*.yaml")):
             if path.stem in found:
                 continue
             data = yaml.safe_load(path.read_text())

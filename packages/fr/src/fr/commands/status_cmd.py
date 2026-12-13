@@ -220,7 +220,7 @@ def _block(heading: str, rows: list[str]) -> _Block:
 def _archivable_block(names: list[str], on: str, commands: dict[str, str] | None = None) -> _Block:
     """The only bucket that prints a command: one `fr archive` per plan, the sweep's own
     where it names one (`fr archive --branch <b>` outside `repo`, R25)."""
-    from fr.archive import PLANS_REL
+    from fr.artifacts.layout import repo_rel
 
     if not names:
         return [f"no merged plans waiting to be archived ({on})."]
@@ -228,7 +228,7 @@ def _archivable_block(names: list[str], on: str, commands: dict[str, str] | None
     for name in names:
         block += [
             f"  {name}",
-            f"    {(commands or {}).get(name) or f'fr archive {PLANS_REL}/{name}'}",
+            f"    {(commands or {}).get(name) or f'fr archive {repo_rel("plan", name)}'}",
         ]
     return block
 

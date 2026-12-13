@@ -115,12 +115,13 @@ def _record_pushed_head(repo_root: Path, space: Any) -> str | None:
     directly (the product-root seam would take that lock again). The commit's subject,
     which `atomic_push` takes back off `fr` when the push fails (gh#1433), or None."""
     from fr.artifacts.commit import commit_paths
-    from fr.artifacts.paths import FEATURE_HEADS, FEATURE_OWNER, feature_root
+    from fr.artifacts.layout import layout_of
+    from fr.artifacts.paths import FEATURE_HEADS, FEATURE_OWNER
     from fr.placement.merged import record_head
 
     if space.feature is None:
         return None
-    froot = feature_root(space)
+    froot = layout_of(space).emitted("")
     if not (froot / FEATURE_OWNER).is_file():
         return None
     done = run_git(repo_root, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])

@@ -32,8 +32,8 @@ from typing import Any
 
 import yaml
 
-from fr.artifacts import paths
-from fr.artifacts.paths import KIND_DIRS, artifact_root, below
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import KIND_DIRS
 from fr.usage import features
 from fr.usage.file import (
     NO_SESSION_FOUND,
@@ -98,6 +98,7 @@ def _archived_runs(repo_root: Path) -> list[_Archived]:
 
         merged = {f.feature for f in merged_features(space_for(repo_root), repo_root).features}
         out: list[_Archived] = []
+        layout = layout_for(repo_root)
         for kind, usage_kind in (("run-archived", "usage-archived"), ("run", "usage")):
             for fid, texts in features.every(repo_root, kind).items():
                 if kind == "run" and fid not in merged:
@@ -107,7 +108,7 @@ def _archived_runs(repo_root: Path) -> list[_Archived]:
                         fid,
                         name.removesuffix(".yaml"),
                         text,
-                        below(features.feature_root(repo_root, fid), usage_kind) / name,
+                        layout.path(usage_kind, name.removesuffix(".yaml"), feature=fid),
                         usage_kind,
                     )
                     for name, text in texts.items()
@@ -118,7 +119,7 @@ def _archived_runs(repo_root: Path) -> list[_Archived]:
                     )
                 ]
         return out
-    runs = artifact_root(repo_root) / ARCHIVED_RUNS_REL
+    runs = layout_for(repo_root).path("run-archived")
     return [
         _Archived("", p.stem, p.read_text(), archived_usage_path(repo_root, p.stem))
         for p in (sorted(runs.glob("*.yaml")) if runs.is_dir() else ())
@@ -133,7 +134,7 @@ def _held_usage(repo_root: Path, run: _Archived, kind: str) -> bool:
     name = f"{run.run}.yaml"
     return (
         name in features.every(repo_root, kind).get(run.feature, {})
-        or (below(features.feature_root(repo_root, run.feature), kind) / name).exists()
+        or layout_for(repo_root).path(kind, run.run, feature=run.feature).exists()
     )
 
 
@@ -302,8 +303,8 @@ def _below_owner(repo_root: Path, run: _Archived) -> bool:
     """*run*'s usage target lies below the root of the feature that owns the run (R12): a
     run name or feature id read from the unreviewed placement branch never writes anywhere
     else."""
-    root = features.feature_root(repo_root, run.feature).resolve()
-    return run.target.resolve().is_relative_to(root) and root.parent.name == paths.FEATURES_DIR
+    home = layout_for(repo_root).home_of(run.target.resolve())
+    return home is not None and home.feature == run.feature and not home.after_merge
 
 
 def backfill(repo_root: Path, env: Mapping[str, str]) -> BackfillReport:

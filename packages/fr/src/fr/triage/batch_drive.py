@@ -28,6 +28,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 
+from fr.artifacts.layout import repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.checkstate import bucket_verdict
 from fr.labels import awaiting_devops, gate_held
@@ -1014,7 +1015,7 @@ def attributed(pr: LivePr, batch: Batch, event: CloseoutEvent) -> bool:
     archive = event.archive or ""
     plan = archive.removeprefix("chore/archive-") if archive.startswith("chore/archive-") else ""
     for f in pr.files:
-        if event.run and (f == f"{RUNS_DIR}/{event.run}.yaml" or f.endswith(f"/{event.run}.yaml")):
+        if event.run and (f == repo_rel("run", event.run) or f.endswith(f"/{event.run}.yaml")):
             return True
         if plan and f.startswith(JOURNAL_DIRS) and PurePosixPath(f).stem == plan:
             return True

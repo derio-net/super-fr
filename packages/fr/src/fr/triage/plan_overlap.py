@@ -21,6 +21,7 @@ from typing import Any, Protocol
 
 import yaml
 
+from fr.artifacts.layout import repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.view import ArtifactView
 from fr.settings import SettingsError
@@ -138,7 +139,7 @@ def read_plan_paths(
     for name, text in sorted(runs.items()):
         if not name.endswith(".yaml"):
             continue
-        doc = _parse(f"{RUNS_DIR}/{name}", text)
+        doc = _parse(repo_rel("run", name.removesuffix(".yaml")), text)
         if isinstance(doc, Unread):
             broken = broken or doc
             continue

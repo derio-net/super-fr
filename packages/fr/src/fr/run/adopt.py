@@ -49,7 +49,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from fr.artifacts.layout import layout_for
+from fr.artifacts.layout import layout_for, repo_rel
 from fr.artifacts.paths import KIND_DIRS, emitted_path
 from fr.journal.model import (
     JournalEntry,
@@ -853,7 +853,7 @@ def rehome_slug(repo_root: Path, target: Path) -> Rehome | None:
             "whose feature root holds it"
         )
     (source,) = holders
-    plan_rel = f"{KIND_DIRS['plan']}/{slug}"
+    plan_rel = repo_rel("plan", slug)
     if source == space.feature:
         found = view.show("plan", f"{slug}/_meta.yaml", branch=view_owner(view, source))
         return Rehome(mine, _spec_ref(found), found)
@@ -873,7 +873,7 @@ def rehome_slug(repo_root: Path, target: Path) -> Rehome | None:
     from fr.artifacts.paths import to_old_root
     from fr.placement import quiet
 
-    journal = f"{KIND_DIRS['journal-plans']}/{slug}.md"
+    journal = repo_rel("journal-plans", slug)
     rels = [plan_rel, journal]
     rels += [old for rel in (plan_rel, journal) if (old := to_old_root(rel)) is not None]
     dest = space.feature

@@ -600,10 +600,9 @@ def _head_walks(root: Path, sha: str) -> dict[str, set[Any]]:
     an unreadable head or fragment refuses, never an empty exclusion."""
     import subprocess
 
-    from fr.acceptance.fragment import FRAGMENTS_DIR
     from fr.acceptance.model import AcceptanceError
     from fr.acceptance.walks import fragment_walks
-    from fr.artifacts.paths import artifact_root
+    from fr.artifacts.layout import layout_for
 
     if not re.fullmatch(r"[0-9a-f]{7,64}", sha):
         raise _refuse(f"--pr-head {sha!r} is not a commit sha")
@@ -618,7 +617,7 @@ def _head_walks(root: Path, sha: str) -> dict[str, set[Any]]:
     if top.returncode != 0:
         raise _refuse(f"cannot read the PR head {sha}: {top.stderr.decode(errors='replace')}")
     toplevel = Path(top.stdout.decode().strip()).resolve()
-    folder = (artifact_root(root) / FRAGMENTS_DIR).resolve()
+    folder = layout_for(root).path("acceptance-fragment").resolve()
     if not folder.is_relative_to(toplevel):  # not in the product: the head cannot carry it
         return {}
     rel = folder.relative_to(toplevel).as_posix()

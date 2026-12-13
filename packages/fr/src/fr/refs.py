@@ -103,13 +103,9 @@ def _resolve(
     if suffix and not slug.endswith(suffix):
         slug += suffix
     # lazy: fr.artifacts imports this module
-    from fr.artifacts.paths import below, kind_dir, space_for
+    from fr.artifacts.layout import layout_at, layout_for
 
-    sp = (
-        below(repo_root, "superpowers")
-        if below_root
-        else kind_dir("superpowers", space_for(repo_root))
-    )
+    sp = (layout_at(repo_root) if below_root else layout_for(repo_root)).path("superpowers")
     tried = tuple(sp.joinpath(*root.split("/")) / slug for root in roots)
     exists = Path.is_dir if is_dir else Path.is_file
     matches = tuple(p for p in tried if exists(p))
@@ -180,9 +176,9 @@ def keeps_spec_ref_verbatim(value: str, repo_root: Path, res: RefResolution | No
         return True
     candidate = (repo_root / token).resolve()
     if candidate.is_file() and candidate != res.path.resolve():
-        from fr.artifacts.paths import kind_dir, space_for  # lazy: see _resolve
+        from fr.artifacts.layout import layout_for  # lazy: see _resolve
 
-        sp = kind_dir("superpowers", space_for(repo_root)).resolve()
+        sp = layout_for(repo_root).path("superpowers").resolve()
         roots = [(sp / r) for r in SPEC_ROOTS]
         if not any(candidate.is_relative_to(r) for r in roots):
             return True
@@ -195,7 +191,8 @@ def _below_artifact_root(repo_root: Path, target: str) -> bool:
     paths` says specs go (`$FR_SPECS_DIR/<file>`), not a pointer out of the repo, so it
     canonicalizes like one written inside the checkout (debug journal
     2026-11-13-placement-plan-paths)."""
-    from fr.artifacts.paths import REPO, feature_root, space_for  # lazy: see _resolve
+    from fr.artifacts.layout import layout_of  # lazy: see _resolve
+    from fr.artifacts.paths import REPO, space_for
     from fr.settings import SettingsError
 
     try:
@@ -204,7 +201,7 @@ def _below_artifact_root(repo_root: Path, target: str) -> bool:
         return False
     if space.placement == REPO:
         return False
-    froot = os.path.abspath(feature_root(space))
+    froot = os.path.abspath(layout_of(space).emitted(""))
     return os.path.commonpath([froot, target]) == froot
 
 

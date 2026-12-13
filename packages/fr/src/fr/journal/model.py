@@ -398,7 +398,7 @@ IMPORTED_RE = re.compile(
 """`imported=<scope>:<slug>#<entry id>` (spec 2026-11-29-epics-architect R5)."""
 
 
-def journal_kinds(scope: JournalScope) -> tuple[str, str]:
+def journal_kinds(scope: str) -> tuple[str, str]:
     """The artifact kinds of a *scope*'s journal: the active one, then the archived one."""
     return f"journal-{SCOPE_DIRS[scope]}", f"journal-archived-{SCOPE_DIRS[scope]}"
 

@@ -23,7 +23,8 @@ import typer
 from rich.console import Console
 from rich.markup import escape
 
-from fr.artifacts.paths import KIND_DIRS, kind_dir, outside_repo, space_for
+from fr.artifacts.layout import layout_for, repo_rel
+from fr.artifacts.paths import KIND_DIRS, outside_repo
 from fr.commands.common import resolve_repo_root
 from fr.gates import Gate
 from fr.git import head_on_default_branch
@@ -121,7 +122,7 @@ def _resolve_slug_and_plan_dir(slug: str | None, plan_dir: str | None) -> tuple[
             raise typer.Exit(2)
         return resolved_slug, plan_dir
     if slug is not None:
-        return slug, f"{KIND_DIRS['plan']}/{slug}"
+        return slug, repo_rel("plan", slug)
     err_console.print("[red]give --slug or --plan-dir (at least one is required)[/red]")
     raise typer.Exit(2)
 
@@ -159,17 +160,17 @@ def _orphan_refusal(root: Path, scope: str, slug: str, path: Path, *, is_input: 
     if scope == "debug" or path.exists() or (scope in ("spec", "epic") and is_input):
         return None
     if scope == "epic":
-        epics = kind_dir("epic", space_for(root))
+        epics = layout_for(root).path("epic")
         known = sorted(p.stem for p in epics.glob("*.md"))
-        where = f"{KIND_DIRS['epic']}/{slug}.md"
+        where = repo_rel("epic", slug)
     elif scope == "spec":
-        specs = kind_dir("spec", space_for(root))
+        specs = layout_for(root).path("spec")
         known = sorted({spec_journal_slug(p.stem) for p in specs.glob("*.md")})
-        where = f"{KIND_DIRS['spec']}/{slug}-design.md"
+        where = repo_rel("spec", f"{slug}-design")
     else:
-        plans = kind_dir("plan", space_for(root))
+        plans = layout_for(root).path("plan")
         known = sorted(p.name for p in plans.iterdir() if p.is_dir()) if plans.is_dir() else []
-        where = f"{KIND_DIRS['plan']}/{slug}/"
+        where = f"{repo_rel('plan', slug)}/"
     if slug in known:
         return None
     return (
@@ -1267,7 +1268,7 @@ def handoff(
     except JournalParseError as e:
         err_console.print(f"[red]journal parse error:[/red] {escape(str(e))}")
         raise typer.Exit(2) from e
-    plan_path = root / plan_dir if plan_dir else kind_dir("plan", space_for(root)) / slug
+    plan_path = root / plan_dir if plan_dir else layout_for(root).path("plan", slug)
     try:
         plan = parse(plan_path)
     except (PlanSchemaError, OSError) as e:

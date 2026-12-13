@@ -52,7 +52,8 @@ from fr.archive import (
     undoing_staged_moves,
     unticked_manual_phases,
 )
-from fr.artifacts.paths import KIND_DIRS, artifact_root, kind_dir, space_for
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import KIND_DIRS
 from fr.closeout import BranchArtifact, branch_artifacts, journal_scope_and_slug, owed_artifacts
 from fr.commands.common import build_plan_report, require_migrated_layout, resolve_repo_root
 from fr.isolation.branchrefs import resolve_branch_refs
@@ -230,7 +231,7 @@ def _archive_branch(repo_root: Path, branch: str, *, no_spec_sweep: bool) -> Non
         reason = _archive_branch_plan(repo_root, a.path, gh, evidence)
         if reason is None:
             moved_plans.append(a.path.name)
-            _echo_archived(a.path, IMPLEMENTED_REL / "plans" / a.path.name)
+            _echo_archived(a.path, Path(layout_for(repo_root).rel("plan-archived", a.path.name)))
         else:
             _echo_held(a.path, reason)
 
@@ -272,7 +273,7 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     *preview* (`--dry-run`, R10/R11) resolves the merge by reads alone — no placement worktree is
     created — prints the record it would append and the push it would make, and returns before
     anything is appended, committed or pushed."""
-    from fr.artifacts.paths import FEATURES_DIR, STEALTH, checked_feature_id
+    from fr.artifacts.paths import STEALTH
     from fr.placement import merged as merged_status
     from fr.placement.quiet import owner_of
     from fr.settings import SettingsError
@@ -286,21 +287,23 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     # Fetches the branch's remote ref; a branch gone everywhere is no refusal here.
     resolve_branch_refs(subprocess_runner, repo_root, branch, evidence.ref.ref.split("/", 1)[0])
     _note_fetch_error(evidence)
-    space = space_for(repo_root, create=not preview)
+    layout = layout_for(repo_root, create=not preview)
+    space = layout.space
     try:
-        fid = checked_feature_id(branch)
+        fid = layout.feature_for_branch(branch)
     except SettingsError as e:
         err_console.print(f"refusing to archive: {e}", soft_wrap=True, markup=False)
         raise typer.Exit(2) from e
-    froot = space.root / FEATURES_DIR / fid
+    froot = layout.emitted("", feature=fid)
+    shown = layout.name_of(froot)
+    merged_at = layout.name_of(layout.after_merge(fid, "merged"))
     if not froot.is_dir():
         typer.echo(f"nothing to archive for {branch}: it has no feature path under {placement}")
         return
     owner = owner_of(space.root, fid)
     if owner is not None and owner != branch:
         err_console.print(
-            f"refusing to archive — the feature path {FEATURES_DIR}/{fid} belongs to "
-            f"{owner!r}, not {branch!r}",
+            f"refusing to archive — the feature path {shown} belongs to {owner!r}, not {branch!r}",
             soft_wrap=True,
         )
         raise typer.Exit(2)
@@ -344,7 +347,7 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
         via_pr = f" (PR #{feature.pr})" if feature.pr else ""
         typer.echo(
             f"would record: {branch} merged at {short}{via_pr} "
-            f"in {FEATURES_DIR}/{fid}/{merged_status.MERGED_FILE}; nothing moved (R25)\n"
+            f"in {merged_at}; nothing moved (R25)\n"
             f"would commit it in one commit and push it to {target}"
         )
         return
@@ -358,10 +361,7 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     _commit_merged_record(
         repo_root, space, placement, written, f"chore(fr): record {branch} merged at {short}"
     )
-    typer.echo(
-        f"recorded: {branch} merged at {short}{via} "
-        f"({FEATURES_DIR}/{fid}/{merged_status.MERGED_FILE}); nothing moved (R25)"
-    )
+    typer.echo(f"recorded: {branch} merged at {short}{via} ({merged_at}); nothing moved (R25)")
 
 
 def _refuse_cannot_tell(repo_root: Path, placement: str) -> None:
@@ -600,7 +600,7 @@ def _archive_follower(repo_root: Path, a: BranchArtifact, branch: str) -> Path |
             return "names no plan and its deliver is not done"
     elif (repo_root / plan).exists():
         return f"follows plan {plan}, still live"
-    elif not (artifact_root(repo_root) / IMPLEMENTED_REL / "plans" / Path(plan).name).is_dir():
+    elif not layout_for(repo_root).path("plan-archived", Path(plan).name).is_dir():
         return f"follows plan {plan}, which is neither live nor archived"
     # The orphan rule (§C): its plan is already archived (or it names none and
     # follows its branch), so it follows.
@@ -625,12 +625,12 @@ def _archive_branch_journal(repo_root: Path, a: BranchArtifact) -> Path | str:
     if not (repo_root / a.path).exists():  # its owner's move carried it
         return dst.relative_to(repo_root)
     if scope == "plan":
-        owner_archived = (artifact_root(repo_root) / IMPLEMENTED_REL / "plans" / slug).is_dir()
+        owner_archived = layout_for(repo_root).path("plan-archived", slug).is_dir()
         owner = f"plan {slug}"
     elif scope == "spec":
         owner_archived = any(
-            (artifact_root(repo_root) / IMPLEMENTED_REL / "specs" / name).is_file()
-            for name in (f"{slug}-design.md", f"{slug}.md")
+            layout_for(repo_root).path("spec-archived", name).is_file()
+            for name in (f"{slug}-design", slug)
         )
         owner = f"spec {slug}"
     else:  # debug: on the default ref (§B.3 proved it) means done (d2/d3)
@@ -1280,7 +1280,7 @@ def archive_command(
     _note_fetch_error(evidence)
 
     if all_plans:
-        plans_root = kind_dir("plan", space_for(repo_root))
+        plans_root = layout_for(repo_root).path("plan")
         targets = (
             sorted(p for p in plans_root.iterdir() if p.is_dir() and (p / "_meta.yaml").exists())
             if plans_root.is_dir()

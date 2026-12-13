@@ -10,10 +10,10 @@ placement worktree, nowhere else. A ref the view cannot read raises `ViewUnreach
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_for
 from fr.artifacts.view import view_for
 
 _memo: dict[tuple[str, str, str], dict[str, dict[str, str]]] = {}
@@ -46,4 +46,4 @@ def find(repo: Path, kinds: tuple[str, ...], name: str) -> tuple[str, str] | Non
 
 def feature_root(repo: Path, feature: str) -> Path:
     """Feature *feature*'s root in the placement worktree, where the resolver puts it."""
-    return paths.feature_root(replace(paths.space_for(repo), feature=feature))
+    return layout_for(repo).emitted("", feature=feature)

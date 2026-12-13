@@ -14,7 +14,7 @@ from typing import Final
 
 import yaml
 
-from fr.artifacts.paths import KIND_DIRS, feature_roots, space_for
+from fr.artifacts.layout import layout_for
 from fr.config.space import config_space, rel
 from fr.settings import SettingsError, load_settings
 from fr.settings.model import Settings
@@ -39,8 +39,9 @@ def _live_plans_with_ops(root: Path, settings: Settings) -> tuple[str, ...]:
 
     # Every feature's live plans: under quiet each feature has its own plans directory.
     found: set[str] = set()
-    for froot in feature_roots(space_for(root)):
-        plans = froot / KIND_DIRS["plan"]
+    layout = layout_for(root)
+    for feature in layout.features():
+        plans = layout.path("plan", feature=feature.id)
         if plans.is_dir():
             found |= {d.name for d in plans.iterdir() if d.is_dir() and plan_has_ops(root, d)}
     return tuple(sorted(found))

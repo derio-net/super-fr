@@ -30,7 +30,8 @@ from typing import Any
 from fr import _plan_io, refs, spec_table
 from fr._urls import is_cross_repo_spec
 from fr._yaml import LiteralStr, dump_plan_yaml
-from fr.artifacts.paths import KIND_DIRS, kind_dir, space_for
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import KIND_DIRS
 from fr.parser import PlanSchemaError
 from fr.parser import parse as _parse_v2
 from fr.plan.parser import _RE_STEP, _strip_fenced_regions
@@ -101,7 +102,7 @@ def migrate_repo(
     formats).
     """
     outcomes: list[MigrationOutcome] = []
-    sp = kind_dir("superpowers", space_for(repo_root))
+    sp = layout_for(repo_root).path("superpowers")
     # Canonical layout: active plans/ + implemented/plans/ (the archive,
     # 2026-06-05 spec). Legacy archived-plans/ kept in the walk for direct
     # library callers; the CLI's layout guard prevents reaching it there.
@@ -912,7 +913,7 @@ def _spec_fully_implemented(
     meta = parse_spec(spec_path)
     if not meta.plans:
         return False, "no Implementation Plans rows — leaving in place"
-    sp = kind_dir("superpowers", space_for(repo_root))
+    sp = layout_for(repo_root).path("superpowers")
     for ref in meta.plans:
         if not ref.file or ref.file in ("—", "-"):
             continue  # manual/informational row — non-blocking
@@ -962,7 +963,9 @@ def plan_dirs_migration(repo_root: Path) -> tuple[list[DirsMove], list[str]]:
     """
     moves: list[DirsMove] = []
     notes: list[str] = []
-    sp = kind_dir("superpowers", space_for(repo_root))
+    layout = layout_for(repo_root)
+    sp = layout.path("superpowers")
+    archived_specs = layout.name_of(layout.path("spec-archived"))
 
     legacy = sp / "archived-plans"
     if legacy.is_dir():
@@ -982,7 +985,7 @@ def plan_dirs_migration(repo_root: Path) -> tuple[list[DirsMove], list[str]]:
             moves.append(
                 DirsMove(
                     src=entry.relative_to(repo_root),
-                    dst=Path(KIND_DIRS["spec-archived"]) / entry.name,
+                    dst=Path(archived_specs) / entry.name,
                     kind="spec",
                 )
             )
@@ -995,7 +998,7 @@ def plan_dirs_migration(repo_root: Path) -> tuple[list[DirsMove], list[str]]:
                 moves.append(
                     DirsMove(
                         src=spec_path.relative_to(repo_root),
-                        dst=Path(KIND_DIRS["spec-archived"]) / spec_path.name,
+                        dst=Path(archived_specs) / spec_path.name,
                         kind="spec",
                     )
                 )
@@ -1025,7 +1028,7 @@ def migrate_dirs(repo_root: Path, *, dry_run: bool = True) -> tuple[list[DirsMov
             ) from e
     # Per-entry moves out of archived-specs/ leave the (untracked, empty)
     # directory husk behind — git mv removes files, not dirs.
-    legacy_specs = kind_dir("spec-legacy-archived", space_for(repo_root))
+    legacy_specs = layout_for(repo_root).path("spec-legacy-archived")
     if legacy_specs.is_dir() and not any(legacy_specs.iterdir()):
         legacy_specs.rmdir()
     return moves, notes

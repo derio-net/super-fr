@@ -113,12 +113,13 @@ def run_checkout(repo_root: Path, run_id: str) -> Path:
     read as it did when the run was delivered. *repo_root* otherwise, unchanged.
     `RunElsewhereError` (naming how to bring the workspace back) when the feature's
     workspace is gone: its run is still on the placement branch."""
-    from fr.artifacts.paths import KIND_DIRS, AmbiguousArtifactError, feature_of_artifact
+    from fr.artifacts.layout import repo_rel
+    from fr.artifacts.paths import AmbiguousArtifactError, feature_of_artifact
     from fr.placement.quiet import owner_of
     from fr.settings import SettingsError
 
     try:
-        found = feature_of_artifact(repo_root, f"{KIND_DIRS['run']}/{run_id}.yaml")
+        found = feature_of_artifact(repo_root, repo_rel("run", run_id))
     except SettingsError:
         return repo_root
     except AmbiguousArtifactError as e:

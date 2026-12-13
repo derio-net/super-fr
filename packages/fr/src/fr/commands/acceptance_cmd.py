@@ -14,12 +14,11 @@ from rich.markup import escape
 
 from fr.acceptance.fragment import FRAGMENTS_DIR
 from fr.acceptance.model import AcceptanceError, Matrix, Row, Walk
+from fr.artifacts.layout import layout_for, repo_rel
 from fr.artifacts.paths import (
     KIND_DIRS,
     artifact_root,
-    feature_root,
     is_snapshot,
-    kind_dir,
     read_space,
     space_for,
 )
@@ -31,7 +30,7 @@ if TYPE_CHECKING:
 console = Console(highlight=False)
 err_console = Console(stderr=True, highlight=False)
 
-RETIRED_MATRIX_REL = Path(KIND_DIRS["acceptance"]) / "matrix.yaml"
+RETIRED_MATRIX_REL = Path(repo_rel("acceptance", "matrix.yaml"))
 """The retired matrix (spec 2026-11-04-repo-feature-settings R19): read only from a
 base ref older than the split, never written."""
 
@@ -76,7 +75,10 @@ def _load_effective(root: Path) -> Effective:
     reader that needs more than the matrix (its retired rows)."""
     from fr.acceptance.fold import effective, has_fragments
 
-    if not has_fragments(root) and not (feature_root(read_space(root)) / FRAGMENTS_DIR).is_dir():
+    if (
+        not has_fragments(root)
+        and not layout_for(root, read_only=True).path("acceptance-fragment").is_dir()
+    ):
         err_console.print(
             f"no acceptance fragments under {FRAGMENTS_DIR}/ "
             "(run `fr acceptance init` to scaffold, then `fr acceptance add`)"
@@ -347,7 +349,7 @@ def comment_cmd(
         err_console.print("[red]error:[/red] no origin remote to name the repository")
         raise typer.Exit(2)
     matrix = _load(root)
-    out_dir = kind_dir("acceptance", space_for(root))
+    out_dir = layout_for(root).path("acceptance")
     try:
         report = render_report(matrix, root, out_dir, "..", "github", ref, "md")
     except AcceptanceError as e:
@@ -457,7 +459,7 @@ def status_cmd(
 def _echo_merged_features(root: Path) -> None:
     """Under quiet and stealth, which features the fold took as merged, in merge order
     (R17's clause), and every `merged:` record it ignored. Nothing under `repo`."""
-    from fr.artifacts.paths import outside_repo, space_for
+    from fr.artifacts.paths import outside_repo
     from fr.placement.merged import forge_for, merged_features
 
     if outside_repo(root) is None:
@@ -1086,7 +1088,7 @@ def _own_statement(root: Path, row_id: str) -> str | None:
     then refuses the row as it does today (spec 2026-11-17 R2)."""
     from fr.acceptance.fragment import parse_fragment
 
-    folder = artifact_root(root) / FRAGMENTS_DIR
+    folder = layout_for(root).path("acceptance-fragment")
     for path in sorted(folder.glob("*.yaml")) if folder.is_dir() else ():
         try:
             frag = parse_fragment(path.read_text(encoding="utf-8"), source=path.name)
@@ -1294,7 +1296,7 @@ def _init_quiet(root: Path, *, refresh_ci: bool) -> bool:
             soft_wrap=True,
         )
         raise typer.Exit(2)
-    keep = artifact_root(root) / FRAGMENTS_DIR / ".gitkeep"
+    keep = layout_for(root).path("acceptance-fragment") / ".gitkeep"
     if keep.exists():
         typer.echo(f"exists  {keep} (left untouched)")
     else:
@@ -1579,7 +1581,7 @@ def backfill_cmd() -> None:
     ]
 
     unlinked_plans: list[str] = []
-    plans_dir = kind_dir("plan", space_for(root))
+    plans_dir = layout_for(root).path("plan")
     if plans_dir.is_dir():
         for plan_dir in sorted(p for p in plans_dir.iterdir() if p.is_dir()):
             linked = False

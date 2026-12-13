@@ -127,7 +127,7 @@ def _static_str(node: ast.AST) -> str | None:
 # A bare `"superpowers"` is the artifact root's own name: a kind-dir lookup key
 # (`KIND_DIRS["superpowers"]`, `kind_dir("superpowers", ...)`, the layout's
 # `repo_rel("superpowers")`) is the one legitimate use.
-_KEY_CALLS = frozenset({"kind_dir", "shell_name", "repo_rel"})
+_KEY_CALLS = frozenset({"kind_dir", "shell_name", "repo_rel", "path", "rel"})  # `layout.path(kind)`
 
 
 def _key_ids(tree: ast.AST) -> set[int]:
@@ -633,7 +633,6 @@ PENDING_READERS: tuple[str, ...] = (
     "fr/acceptance/fold.py",  # ls-tree/cat-file of FRAGMENTS_REL at a tip: owed, not planned
     "fr/archive.py",  # the plan archive reads PLANS_REL at a ref
     "fr/commands/acceptance_cmd.py",  # the retired matrix, read at a ref
-    "fr/commands/push_cmd.py",  # debug journals added on the branch
     "fr/isolation/local.py",  # held module (1734 of 1735 lines): owed, not planned
     "fr/isolation/preserve.py",  # a run cursor at the default ref: owed, not planned
 )
@@ -1155,13 +1154,36 @@ def _kind_path(node: ast.AST, constants: set[str]) -> bool:
             return _kind_path(node.func.value, constants)
         if name in (*_PATH_CALLS, "str", "joinpath"):
             return any(_kind_path(a, constants) for a in node.args)
-    if isinstance(node, ast.JoinedStr):
-        return any(
-            isinstance(p, ast.FormattedValue) and _kind_path(p.value, constants)
-            for p in node.values
-        )
     if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Div)):
         return _kind_path(node.left, constants) or _kind_path(node.right, constants)
+    return False
+
+
+def _joins_in_a_string(node: ast.JoinedStr, constants: set[str]) -> bool:
+    """An f-string that joins a kind's path to a directory (`f"{root}/{kind path}"`) or to a
+    name (`f"{kind path}/{name}.yaml"`): a path built. A kind's path followed by prose is a
+    message."""
+    parts = node.values
+
+    def text(i: int) -> str | None:
+        part = parts[i] if 0 <= i < len(parts) else None
+        if isinstance(part, ast.Constant) and isinstance(part.value, str):
+            return part.value
+        return None
+
+    for i, part in enumerate(parts):
+        if not (isinstance(part, ast.FormattedValue) and _kind_path(part.value, constants)):
+            continue
+        before, after = text(i - 1), text(i + 1)
+        if before is not None and before.endswith("/") and i > 1:
+            return True
+        tail = parts[i + 2] if i + 2 < len(parts) else None
+        if (
+            after is not None
+            and re.fullmatch(r"/[\w.-]*", after)
+            and isinstance(tail, ast.FormattedValue)
+        ):
+            return True
     return False
 
 
@@ -1216,6 +1238,9 @@ def layout_offences(rel: str, source: str, constants: set[str]) -> list[tuple[in
             assert isinstance(node, ast.Constant)
             if _SPELLING.search(node.value):
                 add(node, repr(node.value))
+        elif isinstance(node, ast.JoinedStr):
+            if _joins_in_a_string(node, constants):
+                add(node, ast.unparse(node))
         elif isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.Add)):
             if _kind_path(node.left, constants) or _kind_path(node.right, constants):
                 add(node, ast.unparse(node))
@@ -1248,7 +1273,6 @@ PERMANENT_LAYOUT_NAMED = ("legacy",)
 PENDING_LAYOUT: dict[str, str] = {
     "fr/acceptance/fold.py": "phase 1 hand-over sites",
     "fr/acceptance/logical.py": "phase 1 hand-over sites",
-    "fr/acceptance/report.py": "phase 1 hand-over sites",
     "fr/archive.py": "the rest (usage, gatebackfill, change, commands, ...)",
     "fr/archive_followups.py": "the rest (usage, gatebackfill, change, commands, ...)",
     "fr/artifacts/commit.py": "phase 1 hand-over sites",
@@ -1258,26 +1282,7 @@ PENDING_LAYOUT: dict[str, str] = {
     "fr/artifacts/registry.py": "phase 1 hand-over sites",
     "fr/artifacts/structure.py": "phase 1 hand-over sites",
     "fr/artifacts/view.py": "phase 1 hand-over sites",
-    "fr/change/read.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/change/write.py": "the rest (usage, gatebackfill, change, commands, ...)",
     "fr/closeout.py": "phase 1 hand-over sites",
-    "fr/commands/acceptance_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/apply_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/archive_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/closeout_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/common.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/debt_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/epic_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/gate_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/journal_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/migrate_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/ops_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/pickup_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/push_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/repair_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/run_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/settings_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/commands/spec_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
     "fr/config/migrate.py": "the rest (usage, gatebackfill, change, commands, ...)",
     "fr/debt/engine.py": "the rest (usage, gatebackfill, change, commands, ...)",
     "fr/epic/close.py": "epic",
@@ -1285,12 +1290,7 @@ PENDING_LAYOUT: dict[str, str] = {
     "fr/epic/root.py": "epic",
     "fr/epic/speclink.py": "epic",
     "fr/epic/status.py": "epic",
-    "fr/gatebackfill/candidates.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/gatebackfill/delivery.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/gatebackfill/render.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/gatebackfill/trackers.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/git_policy/product.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/git_policy/templates.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/isolation/landing.py": "archive twin table over KIND_DIRS: needs a Layout twin member",
     "fr/isolation/local.py": "isolation",
     "fr/isolation/preserve.py": "isolation",
     "fr/isolation/rename.py": "isolation",
@@ -1304,17 +1304,11 @@ PENDING_LAYOUT: dict[str, str] = {
     "fr/placement/quiet.py": "placement",
     "fr/placement/readme.py": "placement",
     "fr/placement/stealth.py": "placement",
+    "fr/proportionality.py": "spec candidates under every SPEC_ROOTS root: needs repo_rels with the archive",
     "fr/refs.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/repair.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/settings/check.py": "the rest (usage, gatebackfill, change, commands, ...)",
     "fr/triage/ledger.py": "triage",
+    "fr/triage/runview.py": "a kind's folder joined to a suffixed name: needs a bare-name member",
     "fr/triage/wave_driver_archive.py": "triage",
-    "fr/usage/backfill.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/usage/compare.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/usage/features.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr/usage/file.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr_dispatch/__init__.py": "the rest (usage, gatebackfill, change, commands, ...)",
-    "fr_herdr/managed.py": "the rest (usage, gatebackfill, change, commands, ...)",
 }
 
 
@@ -1408,8 +1402,7 @@ def test_the_layout_scanner_finds_every_form_and_spares_a_layout_user() -> None:
     constants = _any_kind_constants({"x": ast.parse(_PLANTED_LAYOUT)})
     assert constants == {"RUNS"}
     lines = [line for line, _ in layout_offences("fr/x.py", _PLANTED_LAYOUT, constants)]
-    # line 17, a repo_rel in a message, is fine; every other form is found
-    assert lines == [2, 3, *range(8, 17), *range(18, 30)]
+    assert lines == [2, 3, *range(8, 30)]  # every form; the clean one below is spared
     assert not layout_offences("fr/x.py", _PLANTED_LAYOUT_FINE, set())
     helper = (
         "from fr.record.model import records_dir\n\ndef f(r):\n    return records_dir(r, 'x')\n"

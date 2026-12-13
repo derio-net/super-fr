@@ -110,7 +110,6 @@ from fr.run.liveness import gate_pending as _gate_pending
 from fr.run.liveness import hold_on as _hold_on
 from fr.run.liveness import next_step_id as _next_step_id
 from fr.run.model import (
-    RUNS_REL,
     AnsweredBy,
     RunState,
     RunStateConflictError,
@@ -139,7 +138,8 @@ from fr.shape import shown_path
 
 if TYPE_CHECKING:
     from fr.record.model import QuestionRounds, VisualEvidence
-from fr.artifacts.paths import KIND_DIRS, artifact_root, emitted_path
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import KIND_DIRS, emitted_path
 from fr.run import leftovers as _leftovers
 from fr.run.evidence.ci import ci_tests_witness as _ci_tests_witness
 from fr.run.evidence.derived import docs_witness as _docs_witness
@@ -1117,7 +1117,7 @@ def _existing_run_for_workflow(repo_root: Path, workflow: str, branch: str) -> s
     what CI structurally could not, since every unit fixture creates its runs in
     the workspace and so satisfies the false assumption by construction.
     """
-    runs_dir = artifact_root(repo_root) / RUNS_REL
+    runs_dir = layout_for(repo_root).path("run")
     if not runs_dir.is_dir():
         return None
     for candidate in sorted(runs_dir.glob("*.yaml")):

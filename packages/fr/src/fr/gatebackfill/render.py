@@ -10,8 +10,8 @@ import shlex
 from pathlib import Path
 
 from fr.acceptance.amend import feature_flag
-from fr.artifacts.paths import KIND_DIRS, artifact_root
-from fr.gatebackfill.candidates import PLANS_REL, Candidate, find_spec, split_key
+from fr.artifacts.layout import layout_for
+from fr.gatebackfill.candidates import Candidate, find_spec, split_key
 from fr.gatebackfill.model import PlanClose, PlanEntry
 
 ACCEPTED = {
@@ -35,9 +35,9 @@ def _unticked(root: Path, name: str, phase: int) -> tuple[list[str], str | None]
             return [], "an archived plan is frozen"
         d = features.materialised("plan", found[2], folder=True)
     else:
-        d = artifact_root(root) / PLANS_REL / name
+        d = layout_for(root).path("plan", name)
     if not d.is_dir():
-        archived = (artifact_root(root) / KIND_DIRS["plan-archived"] / name).is_dir()
+        archived = layout_for(root).path("plan-archived", name).is_dir()
         return (
             [],
             "an archived plan is frozen" if archived else f"plan {name} is not in this checkout",
@@ -67,11 +67,11 @@ def plan_ref(root: Path, name: str) -> tuple[str, str]:
     as `<plan-dir>` with a note naming that feature, never a path absent from the caller."""
     from fr.gatebackfill import features
 
-    if features.outside(root) and not (artifact_root(root) / PLANS_REL / name).is_dir():
+    if features.outside(root) and not layout_for(root).path("plan", name).is_dir():
         found = features.find_plan(root, name)
         if found is not None:
             return "<plan-dir>", features.owner_note(root, found[0])
-    return shlex.quote((PLANS_REL / name).as_posix()), ""
+    return shlex.quote(layout_for(root).rel("plan", name)), ""
 
 
 def decision_commands(entry: PlanEntry, root: Path) -> tuple[list[str], str | None]:

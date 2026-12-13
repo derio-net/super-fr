@@ -15,13 +15,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from fr.gatebackfill.candidates import (
-    IMPLEMENTED_PLANS_REL,
-    IMPLEMENTED_SPECS_REL,
-    PLANS_REL,
-    SPECS_REL,
-    Candidate,
-)
+from fr.artifacts.layout import layout_for
+from fr.gatebackfill.candidates import Candidate
 from fr.gatebackfill.forge import BackfillForge, Git, pr_number_of
 from fr.gatebackfill.model import PlanEntry, PrHit
 from fr.ghclient import UnsupportedForgeOperation
@@ -158,13 +153,13 @@ class _Chain:
         one thing, which has ONE origin commit — the oldest add among them (the archive PR's
         `git mv` reads as an add of the archived path)."""
         if c.plans:
-            return [
-                [(PLANS_REL / n).as_posix(), (IMPLEMENTED_PLANS_REL / n).as_posix()]
-                for n in c.plans
-            ]
+            layout = layout_for(self.root)
+            return [[layout.rel("plan", n), layout.rel("plan-archived", n)] for n in c.plans]
         if c.spec_rel:
             name = Path(c.spec_rel).name
-            return [[(SPECS_REL / name).as_posix(), (IMPLEMENTED_SPECS_REL / name).as_posix()]]
+            layout = layout_for(self.root)
+            stem = name.removesuffix(".md")
+            return [[layout.rel("spec", stem), layout.rel("spec-archived", stem)]]
         return []
 
     def _by_owner_branch(self, c: Candidate) -> Delivery | None:

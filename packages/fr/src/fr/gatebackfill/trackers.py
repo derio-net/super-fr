@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fr.acceptance.amend import feature_flag
-from fr.artifacts.paths import artifact_root, below
+from fr.artifacts.layout import layout_for
 
 _GATE = r"[a-z][a-z0-9-]*(?:@[a-z][a-z0-9-]*)?"
 """A gate instance in a marker (`tester`, `devops@prod`; spec 2026-11-29-tester-gate-walker
@@ -198,6 +198,7 @@ def _journal_resolve(root: Path, key: str) -> str | None:
     from fr.journal.model import (
         SCOPE_DIRS,
         JournalParseError,
+        journal_kinds,
         open_owed_ids,
         owed_key,
         parse_journal,
@@ -224,15 +225,16 @@ def _journal_resolve(root: Path, key: str) -> str | None:
             scope = by_dir.get(path.parent.name)
             if scope is None:  # a directory that is no journal scope is never a `--scope`
                 continue
-            mine = (below(artifact_root(root), "journal") / path.parent.name / path.name).is_file()
+            mine = layout_for(root).path(journal_kinds(scope)[0], path.stem).is_file()
             note = "" if mine else features.owner_note(root, path.parts[0])
             hit = found(scope, path.stem, entries, note)
             if hit is not None:
                 return hit
         return None
-    for kind in ("journal", "journal-archived"):
-        for scope, sub in SCOPE_DIRS.items():
-            d = below(artifact_root(root), kind) / sub
+    layout = layout_for(root)
+    for archived in (False, True):
+        for scope in SCOPE_DIRS:
+            d = layout.path(journal_kinds(scope)[archived])
             if not d.is_dir():
                 continue
             for path in sorted(d.glob("*.md")):

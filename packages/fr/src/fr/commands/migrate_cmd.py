@@ -325,7 +325,7 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
     from fr.epic.root import commit_epic
     from fr.settings import SettingsError
 
-    def below(top: Path) -> Callable[[Path], bool]:
+    def owned_below(top: Path) -> Callable[[Path], bool]:
         return lambda p: p.resolve().is_relative_to(top)
 
     from fr.artifacts import root_rename
@@ -343,7 +343,7 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
         assert top is not None
         rename = root_rename.plan_at([top])
         say_renamed(rename)
-        report = run_migrations(repo_root, dry_run=True, owned=below(top))
+        report = run_migrations(repo_root, dry_run=True, owned=owned_below(top))
         for action in report.applied:
             typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
         return len(rename.moves) + len(report.applied)
@@ -371,7 +371,7 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
         root_rename.apply(rename)
         renamed[:] = [rename]
         moved = [p for m in rename.moves for p in (m.source, m.dest)]
-        report = run_migrations(repo_root, dry_run=False, owned=below(epic_root.resolve()))
+        report = run_migrations(repo_root, dry_run=False, owned=owned_below(epic_root.resolve()))
         done[:] = [report]
         if report.failed:
             failure = report.failed[0]
@@ -403,11 +403,13 @@ def _offer_adoption(repo_root: Path, *, adopt: bool, yes: bool) -> None:
     adoption that fails is reported and the others still happen: a
     half-adoptable tree must not make the migration look broken.
     """
-    from fr.run.adopt import PLANS_REL, AdoptError, adopt_run, adoptable_plans
+    from fr.artifacts.layout import layout_for
+    from fr.run.adopt import AdoptError, adopt_run, adoptable_plans
 
     plans = adoptable_plans(repo_root)
     if not plans:
         return
+    layout = layout_for(repo_root)
 
     if not adopt:
         typer.echo(
@@ -415,13 +417,13 @@ def _offer_adoption(repo_root: Path, *, adopt: bool, yes: bool) -> None:
             "not forced — run `fr migrate artifacts --yes --adopt`, or adopt one at a time:"
         )
         for plan_dir in plans:
-            typer.echo(f"  fr run adopt {(PLANS_REL / plan_dir.name).as_posix()}")
+            typer.echo(f"  fr run adopt {layout.rel('plan', plan_dir.name)}")
         return
 
     if not yes:
         typer.echo(f"\nwould adopt {len(plans)} in-flight plan(s) (dry-run; pass --yes to apply)")
         for plan_dir in plans:
-            typer.echo(f"  {(PLANS_REL / plan_dir.name).as_posix()}")
+            typer.echo(f"  {layout.rel('plan', plan_dir.name)}")
         return
 
     typer.echo("")

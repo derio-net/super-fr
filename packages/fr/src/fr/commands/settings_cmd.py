@@ -388,14 +388,8 @@ def paths_answers(toplevel: Path | None, *, create: bool = True) -> dict[str, st
     whether S1's transition has ended, then one per `fr.artifacts.paths.KIND_DIRS` entry.
     `FR_PLACEMENT=none` alone outside a git repo. Raises `SettingsError` for a placement
     this fr cannot serve."""
-    from fr.artifacts.paths import (
-        CONFIG_KINDS,
-        KIND_DIRS,
-        config_kind_path,
-        kind_dir,
-        shell_name,
-        space_for,
-    )
+    from fr.artifacts.layout import layout_of
+    from fr.artifacts.paths import KIND_DIRS, shell_name, space_for
     from fr.config import transition
 
     if toplevel is None:
@@ -410,14 +404,8 @@ def paths_answers(toplevel: Path | None, *, create: bool = True) -> dict[str, st
         "FR_OLD_PATHS_ENDED": "1" if transition.refusing() else "0",
     }
     # The configuration kinds name the configuration space under every placement (S1 R9).
-    out.update(
-        {
-            shell_name(kind): str(
-                config_kind_path(toplevel, kind) if kind in CONFIG_KINDS else kind_dir(kind, space)
-            )
-            for kind in KIND_DIRS
-        }
-    )
+    layout = layout_of(space, toplevel)
+    out.update({shell_name(kind): str(layout.path(kind)) for kind in KIND_DIRS})
     return out
 
 

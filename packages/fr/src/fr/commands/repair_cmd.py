@@ -13,7 +13,8 @@ import typer
 from rich.console import Console
 
 from fr.archive import GitStatusError, paths_dirty
-from fr.artifacts.paths import KIND_DIRS, kind_dir, space_for
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import KIND_DIRS
 from fr.commands.common import require_migrated_layout, resolve_repo_root
 from fr.config.movers import mover
 from fr.repair import RepairResult, repair_repo, repairable_plan_config
@@ -59,7 +60,7 @@ def repair_command(
     """Normalize stale plan/spec refs to the lifecycle-independent form."""
     require_migrated_layout()
     repo_root = resolve_repo_root()
-    sp = kind_dir("superpowers", space_for(repo_root))
+    sp = layout_for(repo_root).path("superpowers")
 
     # The guard covers every file repair may write, each asked of its own checkout: under
     # quiet and stealth the plans and specs sit in the `fr` worktree or the tracking

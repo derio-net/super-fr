@@ -644,16 +644,17 @@ def _record_in_ledger(
     from datetime import UTC, datetime
 
     from fr.artifacts import paths
+    from fr.artifacts.layout import GATE_PASSES, layout_for
     from fr.placement import ledger
     from fr.settings import SettingsError
-    from fr.verification.gate_passes import FILE_NAME, GatePassEntry, appended
+    from fr.verification.gate_passes import GatePassEntry, appended
 
     root = _evidence_root(repo)
     if root is None or paths.outside_repo(root) != paths.QUIET or not head_ref:
         return True
     try:
-        space = paths.space_for(root)
-        target = paths.ledger_root(space, paths.checked_feature_id(head_ref)) / FILE_NAME
+        layout = layout_for(root)
+        target = layout.after_merge(layout.feature_for_branch(head_ref), GATE_PASSES)
         at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         entry = GatePassEntry(gate=gate, walks=walks, tracker=tracker, at=at, pr=pr)  # type: ignore[arg-type]
         text = target.read_text(encoding="utf-8") if target.is_file() else None
@@ -664,7 +665,7 @@ def _record_in_ledger(
         typer.echo(f"fr gate pass: the pass stands, but its ledger record did not land: {exc}",
                    err=True)  # fmt: skip
         return False
-    typer.echo(f"recorded: {paths.LEDGER_DIR}/{target.parent.name}/{FILE_NAME} ({walks})")
+    typer.echo(f"recorded: {layout.name_of(target)} ({walks})")
     return True
 
 
