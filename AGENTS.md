@@ -453,6 +453,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     changes) and `unconverted.py` (`reader_layout`: the conversion of the checkout as it stands, its commits
     and files not pushed included, built once per tip and remembered under `~/.cache/fr/converted/`, said in
     one line on stderr; merges and what was recorded after them are read from the pushed branch alone).
+    `as_merged.py` answers which gate holds a row from what each feature said when it merged (its names,
+    who delivered its spec, the runs that emitted it), and `rows_stand.py` at which merge the rows of a
+    feature stand, read from the FIRST version of `feature.yaml`: no later edit moves either. What cannot be
+    read there is never "none": the gate is a `RowUnknownError`, and rows whose merge cannot be told
+    (`MergedFeature.rows_untold`) stay in the fold as contested, with the reason as a notice, while
+    `own_merged_fragments` refuses. A shallow clone is refused by `refhistory.whole` for every history read.
     Records keep the names of before, so a reader that shows or matches one asks `first_name`. The old tree
     is input: parse it through `join.read_old`. The modules that build paths are `_LAYOUT_HOMES` of
     `test_tripwire_artifact_paths.py`.

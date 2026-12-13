@@ -393,14 +393,62 @@ def test_the_legacy_rows_and_what_was_added_to_them_are_two_parts(repo: Path) ->
     assert [v.when for v in later.versions] == [T0 + 10 * DAY]
 
 
-def test_legacy_rows_with_no_merge_on_record_are_said_not_to_count(repo: Path) -> None:
-    old.commits(repo, "refs/remotes/origin/fr",
-                [(T0 + 40 * DAY, {"features/moved__legacy/merged.yaml": None})],
-                parent=git(repo, "rev-parse", "refs/remotes/origin/fr"))  # fmt: skip
+def changed(repo: Path, files: dict[str, str | None]) -> None:
+    ref = "refs/remotes/origin/fr"
+    old.commits(repo, ref, [(T0 + 40 * DAY, files)], parent=git(repo, "rev-parse", ref))
+    unconverted.clear()
     clear_fold_cache()
+
+
+@pytest.mark.parametrize("record", [None, f"- merged: {'a' * 40}\n"], ids=["none", "not here"])
+def test_legacy_rows_with_no_merge_on_record_are_owed(repo: Path, record: str | None) -> None:
+    changed(repo, {"features/moved__legacy/merged.yaml": record,
+                   f"ledger/moved__legacy/{KIND_DIRS['acceptance-fragment']}/legacy.yaml":
+                       None})  # fmt: skip
     folded = effective(repo)
-    assert "old-row" not in {r.id for r in folded.matrix.rows}
-    assert any("legacy-acceptance.yaml" in n and "none of them count" in n for n in folded.notices)
+    assert "old-row" in {r.id for r in folded.matrix.rows} and "old-row" in folded.contested
+    assert any("repo/formerly.yaml" in n and "old-row" in n for n in folded.notices)
+
+
+@pytest.mark.parametrize("record", [None, f"- merged: {'a' * 40}\n"], ids=["none", "not here"])
+def test_rows_apart_from_their_run_whose_merge_the_branch_does_not_say_are_owed(
+    repo: Path, record: str | None
+) -> None:
+    """Their directory merged after the run's. With no record of it, or one that names a commit
+    this clone does not have, the run's own merge is not taken for theirs."""
+    changed(repo, {f"{old.MOVED}/merged.yaml": record})
+    folded = effective(repo)
+    assert {"r1", "r2"} <= {r.id for r in folded.matrix.rows}
+    assert {"r1", "r2"} <= folded.contested
+    assert any("cannot be told" in n and "r1, r2" in n for n in folded.notices)
+
+
+def test_a_checkout_whose_directory_became_two_features_is_not_told_it_has_none(
+    repo: Path,
+) -> None:
+    from fr.settings import SettingsError
+
+    top = "features/feat__nobody"
+    changed(repo, {f"{top}/{FR}/specs/2026-12-03-{n}-design.md": f"# {n}\n" for n in "ab"})
+    layout = read(repo)
+    with pytest.raises(SettingsError, match="feat__nobody.*names no branch.*cannot be told"):
+        unconverted._of_directory(layout, "feat__nobody")
+
+
+def test_a_default_branch_nobody_can_read_is_no_list_of_unmerged_features(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts.view import ViewUnreachable
+
+    def cut(*a: object) -> None:
+        raise ViewUnreachable("the pack is broken")
+
+    read(repo)
+    monkeypatch.setattr(refhistory.Ancestry, "read", cut)
+    monkeypatch.setattr(merged, "_VIEWS", {})
+    clear_fold_cache()
+    with pytest.raises(AcceptanceError, match="cannot be told.*the pack is broken"):
+        effective(repo)
 
 
 def test_a_branch_that_cannot_be_read_is_an_acceptance_error_that_names_the_file(

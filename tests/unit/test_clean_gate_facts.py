@@ -218,6 +218,13 @@ def test_a_run_that_cannot_be_read_may_have_emitted_the_spec(branch: Branch) -> 
     assert B in branch.said() and "run" in branch.said()
 
 
+def test_a_cursor_that_emitted_what_is_no_path_is_unknown(branch: Branch) -> None:
+    odd = run("feat/b").replace(f"spec: {FR}/specs/{OLD_SPEC}-design.md", "spec: [x]")
+    spec_apart(branch, {}, **{at(B, "runs/built/run.yaml"): odd})
+    assert branch.status() == "walk-owed"
+    assert "cannot be told" in branch.said() and B in branch.said()
+
+
 def test_runs_git_cannot_give_are_unknown_never_none(branch: Branch) -> None:
     spec_apart(branch, b={}, **{at(B, "runs/built/run.yaml"): None})
     layout = branch.layout()
@@ -376,11 +383,14 @@ def position(branch: Branch, fid: str = A) -> str:
     return found.sha if found.rows_at is None else found.rows_at
 
 
-def uncounted(branch: Branch) -> None:
-    """Where the rows stand cannot be told: none of them is in the matrix, and it is said."""
-    assert position(branch) == ""
-    assert ROW not in {r.id for r in branch.fold().matrix.rows}
-    assert f"{A}: which merge its acceptance rows stand at cannot be told" in branch.said()
+def owed(branch: Branch, at: str, status: str = "walk-owed") -> None:
+    """Where the rows stand cannot be told: the row is there as it stood at the earliest merge
+    known (*at*, "" for the tip), it is debt whatever its status says, and it is said."""
+    assert position(branch) == at
+    folded = branch.fold()
+    assert {r.id: r.status for r in folded.matrix.rows}[ROW] == status
+    assert ROW in folded.contested and ROW not in folded.awaiting
+    assert any(A in n and "cannot be told" in n and ROW in n for n in folded.notices)
 
 
 def test_rows_stand_at_the_merge_written_for_them(branch: Branch) -> None:
@@ -429,8 +439,7 @@ def test_a_file_deleted_and_written_again_keeps_its_first_merge(branch: Branch) 
 
 def test_a_side_history_never_stands_in_for_the_first_version(branch: Branch) -> None:
     """`git log` follows the one parent of a merge that has the same file: a pushed merge could
-    show another beginning. Two beginnings that differ are no answer, and the rows do not
-    count."""
+    show another beginning. Two beginnings that differ are no answer, and the rows are owed."""
     rows_elsewhere(branch)
     f, repo, ref = branch.facts, branch.repo, "refs/remotes/origin/fr"
     tip = git(repo, "rev-parse", ref)
@@ -442,7 +451,7 @@ def test_a_side_history_never_stands_in_for_the_first_version(branch: Branch) ->
         repo, "-c", "user.name=x", "-c", "user.email=x@example.com", "commit-tree", "-p", tip,
         "-p", side, "-m", "merge", f"{side}^{{tree}}"))  # fmt: skip
     unconverted.clear()
-    uncounted(branch)
+    owed(branch, f["feat/a"][2])
     assert "two first versions" in branch.said()
 
 
@@ -451,7 +460,7 @@ def test_a_merge_its_own_record_contradicts_is_not_followed(branch: Branch) -> N
     f = branch.facts
     rows_elsewhere(branch, acceptance_merged=f["feat/b"][2],
                    merge_records=[{"base": f["feat/c"][0], "heads": [f["feat/c"][1]]}])  # fmt: skip
-    uncounted(branch)
+    owed(branch, f["feat/a"][2])
     assert "merge_records" in branch.said()
 
 
@@ -489,3 +498,167 @@ def test_names_that_cannot_be_read_are_unknown_never_none(branch: Branch) -> Non
     assert facts.names(A, A) == {A, OLD_SPEC}
     with pytest.raises(RowUnknownError):
         facts.names("2026-12-ghost", "2026-12-ghost")
+
+
+# --- rows whose merge cannot be told are owed, never gone
+
+
+def contradicted(branch: Branch, status: str = "manual") -> None:
+    """A's rows claim day 5's merge, and the directory's own record contradicts it."""
+    f = branch.facts
+    rows_elsewhere(branch, acceptance_merged=f["feat/b"][2],
+                   merge_records=[{"base": f["feat/c"][0], "heads": [f["feat/c"][1]]}])  # fmt: skip
+    branch.write(T0 + 1, {at(A, "acceptance.yaml"): fragment().replace("walk-owed", status)})
+
+
+def test_a_row_no_debt_status_holds_is_owed_while_its_merge_cannot_be_told(branch: Branch) -> None:
+    from fr.debt.engine import acceptance_from_matrix
+
+    contradicted(branch)
+    owed(branch, branch.facts["feat/a"][2], "manual")
+    folded = branch.fold()
+    debt = acceptance_from_matrix(folded.matrix, folded.contested, folded.retired, {})
+    assert [r.id for r in debt.rows if r.contested] == [ROW]
+
+
+def test_a_row_added_after_the_earliest_merge_is_not_lost(branch: Branch) -> None:
+    contradicted(branch)
+    later = yaml.safe_load(fragment())
+    later["rows"].append({**later["rows"][0], "id": "later", "status": "manual"})
+    later["amendments"] = [{"row": "elsewhere", "op": "retire", "base": 0, "why": "w",
+                            "notes": "n"}]  # fmt: skip
+    other = fragment().replace(OLD_SPEC, "2026-12-02-t").replace(f"id: {ROW}", "id: elsewhere")
+    f = branch.facts
+    branch.write(
+        T0 + 2,
+        {
+            at(B, "feature.yaml"): feature(f["feat/b"], "feat/b"),
+            at(B, "acceptance.yaml"): other.replace("walk-owed", "manual"),
+        },
+    )
+    branch.write(T0 + 20 * DAY, {at(A, "acceptance.yaml"): yaml.safe_dump(later, sort_keys=False)})
+    folded = branch.fold()
+    assert {r.id for r in folded.matrix.rows} == {ROW, "later", "elsewhere"}
+    assert folded.contested == {ROW, "later", "elsewhere"}  # what it amends is not known either
+
+
+def test_a_merge_this_clone_does_not_have_is_not_the_features_own(branch: Branch) -> None:
+    rows_elsewhere(branch, acceptance_merged="a" * 40)
+    owed(branch, branch.facts["feat/a"][2])
+
+
+def test_rows_with_no_known_merge_at_all_are_read_from_the_tip(branch: Branch) -> None:
+    """The run has not merged, and the merge named for its rows is none here."""
+    gone = branch.facts["feat/a"][0], "b" * 40, ""
+    branch.write(T0, {
+        at(A, "feature.yaml"): feature(gone, "feat/gone", formerly={
+            "acceptance_merged": "a" * 40}),
+        at(A, "acceptance.yaml"): fragment().replace("walk-owed", "manual")})  # fmt: skip
+    owed(branch, "", "manual")
+
+
+def test_a_feature_file_made_unreadable_hides_no_row(branch: Branch) -> None:
+    f = branch.facts
+    branch.write(
+        T0,
+        {
+            at(A, "feature.yaml"): feature(f["feat/a"], "feat/a"),
+            at(A, "acceptance.yaml"): fragment().replace("walk-owed", "manual"),
+        },
+    )
+    assert ROW not in branch.fold().contested
+    branch.write(T0 + 20 * DAY, {at(A, "feature.yaml"): "branch: [\n"})
+    owed(branch, "", "manual")
+
+
+def test_a_held_feature_with_a_row_of_another_breaks_no_read(branch: Branch) -> None:
+    f = branch.facts
+    branch.write(T0, {
+        at(B, "feature.yaml"): feature(f["feat/b"], "feat/b"),
+        at(B, "acceptance.yaml"): fragment(),
+        at(A, "feature.yaml"): "branch: [\n",
+        at(A, "acceptance.yaml"): fragment().replace("walk-owed", "manual")})  # fmt: skip
+    folded = branch.fold()
+    assert {r.id: r.status for r in folded.matrix.rows} == {ROW: "walk-owed"}
+    assert ROW in folded.contested
+
+
+@pytest.mark.parametrize("formerly", [None, "", "a" * 40], ids=["no file", "no merge", "unknown"])
+def test_legacy_rows_with_no_merge_here_are_owed(branch: Branch, formerly: str | None) -> None:
+    legacy = yaml.safe_load(fragment().replace(f"feature: {OLD_SPEC}", "feature: legacy"))
+    legacy["rows"][0]["status"] = "manual"
+    files = {"repo/legacy-acceptance.yaml": yaml.safe_dump(legacy, sort_keys=False)}
+    if formerly is not None:
+        text = f"acceptance_merged: {formerly}\n" if formerly else "{}\n"
+        files["repo/formerly.yaml"] = text
+    branch.write(T0, files)
+    link = {"row": ROW, "op": "set-status", "base": 0, "status": "manual", "notes": "again",
+            "why": "w"}  # fmt: skip
+    legacy["amendments"] = [link]
+    branch.write(
+        T0 + 20 * DAY, {"repo/legacy-acceptance.yaml": yaml.safe_dump(legacy, sort_keys=False)}
+    )
+    folded = branch.fold()
+    assert [(r.id, r.notes) for r in folded.matrix.rows] == [(ROW, "again")]
+    assert folded.revisions[ROW] == 1 and ROW in folded.contested
+    assert any("repo/formerly.yaml" in n and ROW in n for n in folded.notices)
+
+
+def own(branch: Branch, name: str = "feat/a") -> Any:
+    """The layout of a reader that has *name* checked out, with its `fr` worktree."""
+    from fr.placement.quiet import ensure_worktree
+
+    git(branch.repo, "checkout", "-q", name)
+    ensure_worktree(branch.repo)
+    return branch.layout()
+
+
+def test_no_edit_of_a_merged_row_passes_while_its_merge_cannot_be_told(branch: Branch) -> None:
+    from fr.acceptance.amend import outside_merged_row_edits
+    from fr.acceptance.fold import merged_row_ids, own_merged_fragments
+    from fr.acceptance.model import AcceptanceError
+
+    contradicted(branch)
+    git(branch.repo, "branch", "feat/a", branch.facts["feat/a"][1])
+    layout = own(branch)
+    assert layout.own == A
+    for ask in (lambda: own_merged_fragments(branch.repo, layout),
+                lambda: merged_row_ids(branch.repo, frozenset({ROW}), layout=layout),
+                lambda: outside_merged_row_edits(branch.repo)):  # fmt: skip
+        with pytest.raises(AcceptanceError, match=f"{A}.*cannot be told"):
+            ask()
+
+
+def test_rows_that_merged_elsewhere_are_merged_though_the_branch_is_not(branch: Branch) -> None:
+    """The run is in flight and its spec had merged: its rows change only by amendment."""
+    from fr.acceptance.fold import own_merged_fragments
+
+    f = branch.facts
+    old.commits(branch.repo, "refs/heads/feat/new", [(T0 + 12 * DAY, {"new.txt": "n"})],
+                parent=git(branch.repo, "rev-parse", "main"))  # fmt: skip
+    branch.write(T0, {
+        at(A, "feature.yaml"): feature((f["feat/a"][2], git(branch.repo, "rev-parse", "feat/new"),
+                                        ""), "feat/new", formerly={
+                                            "acceptance_merged": f["feat/c"][2]}),
+        at(A, "acceptance.yaml"): fragment()})  # fmt: skip
+    layout = own(branch, "feat/new")
+    assert A in merged_features(layout, branch.repo).unmerged
+    found = own_merged_fragments(branch.repo, layout)
+    assert found is not None and ROW in "".join(found[0].values())
+
+
+def test_a_shallow_clone_is_refused_for_the_whole_read(branch: Branch, tmp_path: Path) -> None:
+    """Its first commit is no first version, and no last commit before a merge either."""
+    from fr.acceptance.fold import FoldHistoryError
+
+    f = branch.facts
+    branch.write(T0, {at(A, "feature.yaml"): feature(f["feat/a"], "feat/a"),
+                      at(A, "acceptance.yaml"): fragment()})  # fmt: skip
+    branch.write(T0 + 20 * DAY, {at(A, "notes.md"): "n\n"})
+    cut = git(branch.repo, "rev-parse", "refs/remotes/origin/fr")
+    (Path(git(branch.repo, "rev-parse", "--absolute-git-dir")) / "shallow").write_text(f"{cut}\n")
+    from fr.placement import refhistory
+
+    refhistory.clear()
+    with pytest.raises(FoldHistoryError, match=r"shallow.*git fetch --unshallow.*fetch-depth: 0"):
+        branch.fold()

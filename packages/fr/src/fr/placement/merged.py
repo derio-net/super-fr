@@ -105,8 +105,10 @@ class MergedFeature:
     """Set when the feature's last record is the move's (`moved: true`) and agrees: the
     plans it carried from the archive. None for every other feature."""
     rows_at: str | None = None
-    """The merge its acceptance rows stand at, when that is not its own (`Layout.rows_merged`);
-    "" when it cannot be told, and then none of them count."""
+    """The merge its acceptance rows stand at, when that is not its own (`Layout.rows_merged`)."""
+    rows_untold: str = ""
+    """Why the merge its rows stand at cannot be told; "" when it can. Then `rows_at` is the
+    earliest merge known for them, "" for none, and every one of them is owed."""
 
 
 @dataclass(frozen=True)
@@ -698,6 +700,7 @@ def frozen_commits(
     branch's history (gh#2024): git's own answer for `git log -1 --before=<the merge's
     committer time> <ref> -- <root>`. A history that cannot be read raises `ViewUnreachable`:
     one failed read must not say of every feature that none of it counts."""
+    from fr.artifacts.view import ViewUnreachable
     from fr.placement import refhistory
 
     asked = list(features)
@@ -708,9 +711,8 @@ def frozen_commits(
     for f in asked:
         when, found = times.get(f.sha), pushed[f.root]
         if when is None or found is None:
-            why = f"{f.feature}: cannot read the fr history its merge is frozen at"
-            out[f.feature] = None, why
-            continue
+            what = f"its merge {f.sha[:12]}" if when is None else "the pushed placement branch"
+            raise ViewUnreachable(f"{f.feature}: {what} cannot be read here")
         tip, rel = tips[found], _rel(f.root, found[0])
         top, _, entry = rel.rpartition("/")
         sha = refhistory.history(found[0], tip).last(top, entry, when) if tip else None

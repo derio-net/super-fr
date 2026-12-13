@@ -1020,6 +1020,8 @@ def _emitted(text: str) -> tuple[str | None, list[str]]:
         steps = data["steps"]
         emitted = [record.get("emitted") for record in steps.values()]
         specs = [e.get("spec") for e in emitted if e is not None]
+        if odd := [s for s in specs if not isinstance(s, str | None)]:
+            raise ValueError(f"a step emitted the spec {str(odd[0])[:80]!r}, which is no path")
     except (
         yaml.YAMLError, ValueError, LookupError, AttributeError, TypeError, RecursionError,
     ) as e:  # fmt: skip

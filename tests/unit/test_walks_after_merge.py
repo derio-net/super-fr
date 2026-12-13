@@ -807,10 +807,10 @@ def test_a_walk_of_a_gated_row_in_legacy_counts(quiet: Product, feature: str) ->
     assert not [n for n in folded.notices if "not read" in n], folded.notices
     assert _st(folded) == "walked"
     assert _st(_fold_as_written(quiet.root, _forge(quiet, sha, HELD))) == "not-implemented"
-    assert _owed(quiet, "devops") == []
 
-    told = " ".join(_fold(quiet.root, _forge(quiet, sha, PASSED)).notices)
-    assert "legacy-acceptance.yaml" in told
+    # the old directory has no merge record, so where its legacy rows stand cannot be told
+    now = _fold(quiet.root, _forge(quiet, sha, PASSED))
+    assert ROW in now.contested and "repo/formerly.yaml" in " ".join(now.notices)
 
 
 def test_a_ledger_fragment_of_a_spec_the_feature_never_held_is_not_read(quiet: Product) -> None:

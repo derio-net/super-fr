@@ -147,7 +147,11 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   stale amendment that merged anyway marks its row **contested**, which is debt
   (`fr acceptance status`, `fr debt`, the digest) whatever its status, until the
   next amendment based on its current revision; a retired row a merged amendment
-  still names is listed too, as `retired, contested`.
+  still names is listed too, as `retired, contested`. Under quiet and stealth the rows of
+  a feature are contested too while the merge they stand at cannot be told (a
+  `feature.yaml` that is not valid, an `acceptance_merged` this clone does not hold or the
+  history contradicts): the fold's notice says why, and `check` refuses on that feature's
+  own branch, since no in-place edit can be judged there.
 - Anchor a Python ref on the test's NAME, never its line:
   `<repo>:tests/x.py#test_y` or `#TestX::test_y` (pytest's node spelling). A
   `#L<n>` slides onto whatever test lands there next, silently — 27 of this

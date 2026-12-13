@@ -40,7 +40,7 @@ from fr.artifacts.bookkeeping import FilesBookkeeping, Item, is_full_sha
 from fr.artifacts.clean_index import AFTER, FORMERLY_FILE, MERGED_FILE, REPO_DIR
 from fr.artifacts.feature_kind import render_feature, render_repo_formerly
 from fr.artifacts.layout import FEATURE_FILE
-from fr.artifacts.view import _git, _objects, _Trees
+from fr.artifacts.view import ViewUnreachable, _git, _objects, _Trees
 from fr.placement import refhistory
 from fr.placement.join import (
     KEPT,
@@ -57,7 +57,7 @@ from fr.placement.join import (
 )
 from fr.settings import SettingsError
 
-ENGINE: Final = 1
+ENGINE: Final = 2
 """Moves whenever the same tip would give other commits: a cached answer names it."""
 IDENTITY: Final = "fr <fr@fr.invalid>"
 """The author and committer of every commit: no person's, and no address there could be."""
@@ -149,6 +149,7 @@ class _Source:
                         if v.blob in texts
                     ),
                     merged=sha if sha in times else None,
+                    absent=sha if sha not in times else None,
                     frozen_at=history.commits[froze].when if froze is not None else None,
                     frozen=trees.get(fid, {}),
                     born=min((v.when for v in mine), default=history.commits[self.tip].when),
@@ -246,11 +247,12 @@ class _Source:
 
     def _texts(self, blobs: Iterable[str]) -> dict[str, str]:
         asked = list(dict.fromkeys(blobs))
-        return {
-            blob: found[2].decode("utf-8", "surrogateescape")
-            for blob, found in zip(asked, _objects(self.repo, asked), strict=True)
-            if found is not None
-        }
+        out: dict[str, str] = {}
+        for blob, found in zip(asked, _objects(self.repo, asked), strict=True):
+            if found is None:  # a tree names it: it is missing, not empty
+                raise ViewUnreachable(f"the file {blob} cannot be read in {self.repo}")
+            out[blob] = found[2].decode("utf-8", "surrogateescape")
+        return out
 
     def _trees(self, at: Mapping[str, str]) -> dict[str, dict[str, str]]:
         """Directory -> {path below it: blob} at the commit it froze at; read a level at a

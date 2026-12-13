@@ -127,6 +127,8 @@ class OldDirectory:
     """What it held there: path below it -> blob, files that are gone since included."""
     born: int = 0
     """The date of its first commit."""
+    absent: str | None = None
+    """The commit its last record names, when this history does not hold it."""
 
 
 @dataclass(frozen=True)
@@ -978,7 +980,9 @@ def _lay(joined: _Join, feature: _Feature, runs: dict[str, str]) -> _Laid:
         plans={folder: old for old, folder in plans.items()},
         runs={folder: old for old, folder in known.items()},
         debug={debug[i.name]: i.name for i in feature.items if i.kind == "journal-debug"},
-        acceptance_merged=elsewhere.merged if elsewhere is not anchor else None,
+        acceptance_merged=(elsewhere.merged or elsewhere.absent)
+        if elsewhere is not anchor
+        else None,
         merge_records=kept,
     )
     return _Laid(feature, formerly, plans, known, debug)
@@ -1191,7 +1195,7 @@ def _repo_formerly(work: _Join) -> RepoFormerly:
         if not path.startswith(f"{_REPO}/"):
             continue
         if path == _REPO_LEGACY:
-            merged = work.dirs[directory].merged
+            merged = work.dirs[directory].merged or work.dirs[directory].absent
             continue
         rel = file.path.split("/", 2)[2]
         moved[rel] = path.removeprefix(f"{_REPO}/")

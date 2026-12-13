@@ -91,7 +91,7 @@ def recorded(
                 key = f"{REPO_DIR}/{LEGACY_SINCE}"
                 legacy = next((texts.get((c, name), "") for c in stood), "")
             if (tip, name) not in texts:
-                continue
+                raise ViewUnreachable(f"{name} at {tip[:12]} cannot be read in {repo}")
             now = added(texts[tip, name], legacy) if fid == REPO_DIR else texts[tip, name]
             if now is None:
                 continue
@@ -148,14 +148,21 @@ def every(
 ) -> dict[str, dict[str, str]]:
     """`Layout.every` over the files *listed*. A journal in two files is one text: what it held
     at the merge, then what was added. A usage file priced again is the later one."""
-    from fr.artifacts.view import FileProblem, NewerStamp, ViewFileError, _as_current, _cat
+    from fr.artifacts.view import (
+        FileProblem,
+        NewerStamp,
+        ViewFileError,
+        ViewUnreachable,
+        _as_current,
+        _cat,
+    )
     from fr.placement.convert import joined_journal
 
     texts = _cat(repo, tip, [at.path for at in listed])
     out: dict[str, dict[str, str]] = {}
     for at in listed:
         if at.path not in texts:
-            continue
+            raise ViewUnreachable(f"{at.path} at {tip[:12]} cannot be read in {repo}")
         key = f"{at.artifact}/{at.inside}"
         if is_one_file(kind):
             key = f"{at.artifact}{PurePosixPath(at.path).suffix}"

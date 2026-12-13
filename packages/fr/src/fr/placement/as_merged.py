@@ -66,7 +66,7 @@ class CleanAsMerged:
         """Each merged feature's `feature.yaml` as it merged, or why it cannot be read."""
         out: dict[str, FeatureFile | str] = {}
         entries = self.layout.index.entries
-        fids = [f.feature for f in self.view.features if f.feature != REPO_DIR]
+        fids = [f.feature for f in self.view.features if f.sha and f.feature != REPO_DIR]
         for fid, files in self._files(fids, "feature").items():
             entry = entries.get(fid)
             if isinstance(files, str) or not files:

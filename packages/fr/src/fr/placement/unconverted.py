@@ -43,6 +43,7 @@ from fr.artifacts.layout import FEATURE_FILE, id_of_rel
 from fr.artifacts.view import ViewUnreachable, _cat, _git, _ls, view_for
 from fr.placement import refhistory
 from fr.placement.convert import ENGINE, build
+from fr.settings import SettingsError
 
 CLEAN: Final = "clean"
 OLD: Final = "old"
@@ -241,7 +242,12 @@ def _of_directory(layout: CleanLayout, name: str) -> str | None:
         if e.file is not None and e.file.branch is None and e.file.formerly is not None
         and name in e.file.formerly.features
     ]  # fmt: skip
-    return made[0] if len(made) == 1 else None
+    if len(made) > 1:
+        raise SettingsError(
+            f"the old directory {name!r} names no branch, and {', '.join(sorted(made))} were all "
+            "made of it, so which of them is this checkout's cannot be told"
+        )
+    return made[0] if made else None
 
 
 def reader_layout(product: Path, placement: str) -> CleanLayout:
