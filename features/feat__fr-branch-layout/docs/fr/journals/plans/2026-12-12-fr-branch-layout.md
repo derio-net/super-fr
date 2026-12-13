@@ -20,3 +20,8 @@ Any wording change would fail it. Phase 6 makes the op and the real-copy scenari
 ### epic-key-dangles · discovery · The spec's epic key dangles until the op epic-s6 adds S6 (phase 8)
 
 epic/check.py reports spec-link-dangling for a spec key whose sub-project the epic lacks, so from the commit that adds 'epic: metadata-off-product-branch#S6' any fr epic save that leaves S6 out is refused. The key has to be in before the merge, because the spec freezes then. Add it in the last commit of phase 8, and say so in the PR body, so the window is short.
+
+<!-- fr:journal kind=discovery scope=plan id=month-is-the-history-top created=2026-12-13T11:27:24+00:00 phase=3 -->
+### month-is-the-history-top · discovery · RefHistory already reads features/<month>/<name>: pass features/<month> as its top (phase 3)
+
+RefHistory.shown and last take (top, entry) and group a diff by the first path part below top. With top 'features/2026-12' and entry '<name>' nothing in refhistory.py has to change; only merged.frozen_commits and its callers split the path. One diff-tree runs for each month, not for each feature.
