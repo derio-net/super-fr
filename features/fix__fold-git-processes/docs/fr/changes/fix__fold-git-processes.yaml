@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: Under quiet and stealth, reading the acceptance rows no longer starts git processes for every merged feature, so acceptance status, plan review and the gates take seconds again
