@@ -15,3 +15,8 @@
 ### root-cause · root-cause · Four separate causes
 
 1983: the gate sends every open op through fr ops apply, an op with nothing to run included. 1987: attest_op has no re-record path; prove_op got one in #1988 (d-r2). 2002: probes run under pipefail and nothing reads the shape of a pipe; and the only check for the configuration setup is a one-line ruleset read in the op itself, because setup-config-app.sh has no read-only answer. 2003: after the move _refresh returns through refresh_artifact, which by design never moves the product ops branch, and stage 3's reset ran before the move.
+
+<!-- fr:journal kind=finding scope=debug id=f-1983 created=2026-12-13T00:06:29+00:00 state=fixed -->
+### f-1983 · finding [fixed] · The gate names what closes each open op (#1983)
+
+apply_phase leaves an op with nothing to run (fr.ops.apply.by_hand) to the operator, skips only the ops that need it, and stops with the exact attest or prove command per op. Tests: test_ops_gate_review.py, the three after 'gh#1983'.
