@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: fr isolation gc keeps the workspace of a branch that only moved along main, and logs each removal before it starts
