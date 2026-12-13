@@ -242,15 +242,20 @@ def test_labels_off_writes_nothing_and_names_the_run(tmp_path: Path) -> None:
     assert f"gh run rerun {CI_RUN}" in report.manual_lines[1]
 
 
-def test_stealth_writes_nothing(tmp_path: Path) -> None:
-    """The checkout's own `.fr/ci.yaml` names the label shown (what `ci.yml` reads)."""
+@pytest.mark.parametrize(
+    ("placement", "why"),
+    [("stealth", "placement stealth"), ("quiet", "not on a configuration branch")],
+)
+def test_quiet_and_stealth_write_nothing(tmp_path: Path, placement: str, why: str) -> None:
+    """Stealth never writes the target's forge. Quiet writes only what a protected `fr-config`
+    names (`test_ci_request_quiet.py`), and this checkout has no configuration branch."""
     repo, client, _ = _pr_world(tmp_path)
-    settings = parse_settings({"placement": "stealth"}, source="test")
+    settings = parse_settings({"placement": placement}, source="test")
 
     report = request_ci(repo, 7, client, settings=settings)
 
     _assert_manual(report, client)
-    assert "placement stealth" in report.manual_lines[0]
+    assert why in report.manual_lines[0]
 
 
 def test_a_gitlab_remote_writes_nothing_and_reads_nothing(tmp_path: Path) -> None:
