@@ -1,0 +1,52 @@
+schema_version: 3
+ops:
+- id: rehearse-conversion
+  summary: Convert the `fr` branch of a throwaway clone with the released fr, and compare the rows and the debt with what fr 9.2.5 says of the unconverted branch. Nothing is pushed outside the temporary directory. Keep the two comparisons as evidence. Ready once the installed fr has the command.
+  phase: post-merge
+  ready: fr placement convert --help >/dev/null 2>&1
+  check: proof
+  commands: |
+    SCRATCH="$(mktemp -d)"
+    git clone --mirror https://github.com/derio-net/super-fr "$SCRATCH/origin.git"
+    git clone "$SCRATCH/origin.git" "$SCRATCH/clone" && cd "$SCRATCH/clone"
+    OLD='uvx --from git+https://github.com/derio-net/super-fr@v9.2.5#subdirectory=packages/fr fr'
+    export FR_SKIP_IDENTITY=1
+    $OLD acceptance status > "$SCRATCH/rows-before.txt"
+    $OLD debt --offline > "$SCRATCH/debt-before.txt"
+    fr placement convert
+    fr placement convert --yes
+    fr acceptance status | diff "$SCRATCH/rows-before.txt" -
+    fr debt --offline | diff "$SCRATCH/debt-before.txt" -
+    fr validate artifacts
+    git ls-tree --name-only origin/fr
+- id: convert-fr-branch
+  summary: Convert this repo's own `fr` branch. Every other session on this host and elsewhere has pushed its `fr` commits first, and no landing or close-out is under way; the command refuses otherwise and names what blocks it. Open PRs must merge `main` before their CI can read the converted branch.
+  phase: post-merge
+  needs:
+  - rehearse-conversion
+  mutating: true
+  interactive: true
+  check: |
+    git fetch -q origin fr
+    test "$(git ls-tree --name-only origin/fr | LC_ALL=C sort | tr '\n' ' ')" = "README.md epics features repo "
+    test -z "$(git ls-tree -r --name-only origin/fr | sed -n '/moved__/p')"
+    test -z "$(git ls-tree --name-only origin/fr features/ | sed -n '/^features\/[0-9][0-9][0-9][0-9]-[0-9][0-9]$/!p')"
+  apply: fr placement convert --yes
+  undo:
+    none: the old tree stays whole as the first parent of the conversion commit, but no fr from this release on writes to it; a wrong conversion is repaired forward
+- id: epic-s6
+  summary: 'Add S6 to the epic (operator decision d-epic-s6-after): `| S6 | fr-branch-layout | #2000 | S3 | The clean layout of the placement branch. |` after S5, and `S3, S6` in the Needs cell of S4.'
+  phase: post-merge
+  needs:
+  - convert-fr-branch
+  mutating: true
+  check: |
+    git fetch -q origin fr
+    test -n "$(git show origin/fr:epics/metadata-off-product-branch/epic.md | sed -n '/^| S6 | fr-branch-layout |/p')"
+    test -n "$(git show origin/fr:epics/metadata-off-product-branch/epic.md | sed -n '/^| S4 |.*S3, S6/p')"
+  commands:
+  - fr epic edit metadata-off-product-branch
+  - edit the two lines in the copy it names
+  - fr epic save metadata-off-product-branch
+  undo:
+    none: an epic's table is corrected by another edit and save
