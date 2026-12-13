@@ -20,3 +20,8 @@ A workspace of another repo still holds .devcontainer/fr-profiles.yaml, which fr
 ### doubt · decision · In doubt gc keeps the workspace; a merged PR is still reaped as before
 
 The new checks apply only to merged-by-content, the verdict with no merged PR behind it. No reflog, or an unresolvable feature root, keeps the workspace.
+
+<!-- fr:journal kind=finding scope=debug id=live-session-binding created=2026-12-13T07:44:59+00:00 state=open review_scope=out -->
+### live-session-binding · finding [open] (reviewer: out of scope) · gc does not ask whether a live session is bound to the workspace
+
+A comment on #2018 suggests that a background sweep keeps a workspace a live session is bound to, whatever the verdict, and names the session. A binding carries no process id or last-seen time, and a session holds one binding at a time, so fr cannot tell a live one from a dead one today. That needs a signal per harness and a rule for a crashed session.
