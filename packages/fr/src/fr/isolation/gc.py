@@ -203,8 +203,10 @@ class GcSweeper:
             # never reaped, by a worktree sweep (same verdict ExternalTarget.gc
             # reports).
             return GcAction(wt, state.branch, "external", "skipped", GC_EXTERNAL_DETAIL)
-        hold = _preserve.gc_run_hold(Path(wt), state.branch)
-        if hold is not None:  # R9: a running or unreadable cursor, at the placement's root
+        from fr.isolation.sessions import live_session
+
+        hold = live_session(state) or _preserve.gc_run_hold(Path(wt), state.branch)
+        if hold is not None:  # a live session, or R9: a running or unreadable cursor
             return GcAction(wt, state.branch, verdict, "skipped", f"kept: {hold}")
         if verdict == "merged-by-content":
             hold = _preserve.gc_root_hold(Path(wt), state.branch)

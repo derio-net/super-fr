@@ -7,7 +7,9 @@ are real git repos with a bare origin; no forge and no docker runs.
 
 from __future__ import annotations
 
+import json
 import subprocess
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -17,7 +19,7 @@ from fr.isolation import preserve
 from fr.isolation.gc import GcSweeper
 from fr.isolation.landing import tip_made_on_branch
 from fr.isolation.reap import GcAction
-from fr.isolation.types import load_state
+from fr.isolation.types import SessionBinding, load_state, save_state
 
 from tests.unit.test_isolation import _commit_in_worktree, _gc_env_origin, _land_on_origin_main
 from tests.unit.test_isolation_preserve import _write_run
@@ -198,6 +200,85 @@ def test_a_root_gc_cannot_resolve_keeps_the_workspace(
 
     monkeypatch.setattr(paths, "space_for", lost)
     assert preserve.gc_root_hold(tmp_path, BRANCH) == "feature root unknown (no marker)"
+
+
+# --- a session still bound to the workspace ------------------------------------------------
+
+
+def _bound_merged(  # type: ignore[no-untyped-def]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, hours: float, harness: str = "claude"
+):
+    """A workspace whose PR merged, bound to session `s1` attached *hours* ago."""
+    repo, _origin, _runner, target, up = _gc_env_origin(
+        tmp_path, monkeypatch, pr_by_branch={BRANCH: '{"state": "MERGED", "url": "u"}'}
+    )
+    monkeypatch.setenv("FR_TRANSCRIPT_ROOT", str(tmp_path / "transcripts"))
+    wt = up(BRANCH)
+    state = load_state(repo, BRANCH)
+    assert state is not None
+    binding = SessionBinding(session_id="s1", harness=harness, attached_at=_ago(hours))
+    save_state(state.model_copy(update={"sessions": [binding]}))
+    return repo, target, wt
+
+
+def _ago(hours: float) -> str:
+    return (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
+
+
+def test_gc_keeps_a_merged_workspace_a_live_session_is_bound_to(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _repo, target, wt = _bound_merged(tmp_path, monkeypatch, hours=1)
+
+    action = _only(target.gc())
+
+    assert (action.verdict, action.action) == ("merged", "skipped")
+    assert "session s1 (claude) is bound to it" in action.detail
+    assert wt.is_dir()
+
+
+@pytest.mark.parametrize(("spoke", "kept"), [(1, True), (60, False), (None, False)])
+def test_a_session_bound_long_ago_holds_only_while_it_still_speaks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, spoke: float | None, kept: bool
+) -> None:
+    """A crashed session goes silent, so it cannot hold its workspace forever."""
+    _repo, target, wt = _bound_merged(tmp_path, monkeypatch, hours=72)
+    if spoke is not None:
+        line = {
+            "type": "assistant",
+            "timestamp": _ago(spoke),
+            "message": {"id": "m1", "model": "claude-opus-5-5", "usage": {"output_tokens": 1}},
+        }
+        transcript = tmp_path / "transcripts" / "p" / "s1.jsonl"
+        transcript.parent.mkdir(parents=True)
+        transcript.write_text(json.dumps(line) + "\n")
+
+    assert _only(target.gc()).action == ("skipped" if kept else "reaped")
+    assert wt.is_dir() is kept
+
+
+def test_an_unreadable_attach_time_keeps_the_workspace(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, target, _wt = _bound_merged(tmp_path, monkeypatch, hours=72, harness="unknown")
+    state = load_state(repo, BRANCH)
+    assert state is not None
+    binding = state.sessions[0].model_copy(update={"attached_at": "yesterday"})
+    save_state(state.model_copy(update={"sessions": [binding]}))
+
+    assert "last seen unknown" in _only(target.gc()).detail
+
+
+def test_an_explicit_down_ignores_the_binding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo, target, wt = _bound_merged(tmp_path, monkeypatch, hours=1)
+    state = load_state(repo, BRANCH)
+    assert state is not None
+
+    target.down(state)
+
+    assert not wt.exists()
 
 
 # --- the sweep says what it does as it does it ----------------------------------------------

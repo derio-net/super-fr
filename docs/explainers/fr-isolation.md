@@ -316,7 +316,9 @@ design docs say so.
   session that was still designing. Its branch had no commits, and a fast-forward to the
   newer `main` made the commits of `main` look like finished work. Without a merged pull request,
   the sweep now asks git whether the last commit was made on the branch. It also looks for a
-  spec or a journal that no finished run covers. The background sweep names each workspace in
+  spec or a journal that no finished run covers. A workspace also stays, merged or not, while
+  the session bound to it was active in the last 48 hours. A crashed session goes silent, so
+  it cannot hold the workspace for longer. `fr isolation down` still removes it at once. The background sweep names each workspace in
   `~/.cache/fr/isolation-gc.log` before it removes it.
 
 ## How do you drive the boundary by hand?
