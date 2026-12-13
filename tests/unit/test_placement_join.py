@@ -6,8 +6,16 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable
+from dataclasses import replace
 
 import pytest
+import yaml
+from fr.artifacts.feature_kind import (
+    parse_repo_formerly,
+    problems_of,
+    render_feature,
+    render_repo_formerly,
+)
 from fr.artifacts.paths import ARTIFACT_ROOT as FR
 from fr.artifacts.paths import OLD_ARTIFACT_ROOT as OLD
 from fr.placement.join import (
@@ -375,7 +383,7 @@ def test_a_plan_a_spec_and_a_fragment_nothing_joined_are_features_of_their_own()
         ("2026-04-11-lone-spec", spec("2026-04-11-lone-spec")),
         ("2026-04-12-lone-rows", "docs/acceptance/features/2026-04-12-lone-rows.yaml"),
     ):
-        tree.directory(f"moved__{slug}", f"moved/{slug}", {rel: meta(None) + slug})
+        tree.directory(f"moved__{slug}", f"moved/{slug}", {rel: f"{meta(None)}# {slug}"})
     assert list(by_id(tree.join())) == [
         "2026-04-lone-plan",
         "2026-04-lone-rows",
@@ -777,13 +785,165 @@ def test_a_new_id_is_never_an_old_one() -> None:
 # --- input from whoever can push -----------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "text", ["[", "steps: [1]\nbranch: 3\n", "x", "a: &a [*a]", "steps:\n  s: 1\n"]
+BOMB = "a: &a [x, x, x, x, x, x, x, x, x]\n" + "".join(
+    f"{c}: &{c} [{', '.join([f'*{b}'] * 9)}]\n" for b, c in zip("abcdefghijk", "bcdefghijkl")
 )
-def test_a_cursor_that_is_none_names_nothing_and_its_file_stays_with_its_branch(text: str) -> None:
+"""Some hundred bytes that a walk of every path, or `str()`, makes 9 ** 12 nodes of."""
+DEEP = "x: " + "[" * 100_000 + "]" * 100_000
+
+
+@pytest.mark.parametrize("text", ["steps: [1]\nbranch: 3\n", "", "steps:\n  s: 1\n"])
+def test_a_cursor_that_names_nothing_stays_with_its_branch(text: str) -> None:
     run = f"{FR}/runs/2026-12-01-feat-x.yaml"
     (feature,) = Tree().directory("feat__x", "feat/x", {run: text}).join().features
     assert (feature.file.branch, placed(feature)) == ("feat/x", {run: "runs/x/run.yaml"})
+
+
+BAD = {
+    "unclosed": "[", "no mapping": "x", "itself": "a: &a [*a]", "bomb": BOMB, "deep": DEEP,
+    "no date": "started: 2026-13-45\n", "tag": "a: !!python/name:os.system\n",
+    "unhashable": "? [a]\n: b\n", "long": "a: " + "x" * 5_000_000,
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("text", BAD.values(), ids=BAD)
+@pytest.mark.parametrize(
+    "rel", [f"{FR}/runs/2026-12-01-feat-x.yaml", f"{FR}/plans/2026-12-01-p/_meta.yaml"]
+)
+def test_a_file_that_names_others_and_cannot_be_read_is_refused_by_name(
+    rel: str, text: str
+) -> None:
+    with pytest.raises(JoinError) as refused:
+        Tree().directory("feat__x", "feat/x", {rel: text}).join()
+    assert rel in str(refused.value) and len(str(refused.value)) < 1000
+
+
+@pytest.mark.parametrize("text", BAD.values(), ids=BAD)
+def test_rows_that_cannot_be_read_are_refused_by_name_when_evidence_is_there(text: str) -> None:
+    rel = "docs/acceptance/features/2026-12-01-s.yaml"
+    files: dict[str, str | list[tuple[int, str]]] = {
+        rel: text + "\n# evidence/\n", "docs/acceptance/evidence/a.md": "x"
+    }  # fmt: skip
+    with pytest.raises(JoinError, match="2026-12-01-s.yaml"):
+        Tree().directory("feat__x", "feat/x", files).join()
+
+
+def test_a_citation_is_found_wherever_a_row_spells_it_and_a_row_that_is_no_name_is_none() -> None:
+    cited = "o/p:docs/acceptance/evidence"
+    fragment = (
+        f"rows:\n  - id: r\n    levels: {{unit: ['{cited}/a.md'], '{cited}/b.md': [1]}}\n"
+        f"  - id: [r]\namendments:\n  - row: [r]\n    note: '{cited}/c.md'\n"
+        f"  - row: r\n    note: {{x: [{{y: '{cited}/d.md'}}]}}\n"
+    )
+    files: dict[str, str | list[tuple[int, str]]] = {
+        "docs/acceptance/features/2026-12-01-s.yaml": fragment,
+        **{f"docs/acceptance/evidence/{n}.md": n for n in "abcd"},
+    }
+    joined = Tree().directory("feat__x", "feat/x", files).join()
+    (feature,) = joined.features
+    assert {p.path for p in feature.files if p.path.startswith("evidence/")} == {
+        "evidence/a.md", "evidence/b.md", "evidence/d.md"
+    }  # fmt: skip
+    assert [p.path for p in joined.shared] == ["repo/evidence/c.md"]
+
+
+@pytest.mark.parametrize("started", ["[a, b]", "{a: b}", "7", "2026-12-01T10:00:00Z", "2026-12-01"])
+def test_when_a_run_started_is_a_date_or_nothing(started: str) -> None:
+    run = f"{FR}/runs/2026-12-01-feat-x.yaml"
+    text = cursor("feat/x").replace("'2026-12-01T00:00:00Z'", started)
+    assert Tree().directory("feat__x", "feat/x", {run: text}).join().features
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "- epic: big\n  closed: \"2026-12-01'\\n- epic: other\\n  closed: '2026-12-01\"\n",
+        "- epic: big\n  closed: soon\n",
+        '- epic: big\n  closed: "2026-12-01\'10:00:00"\n',
+        "- epic: big\n  closed: [2026-12-01]\n",
+        "- epic: big\n  closed: 2026-13-45\n",
+        "- epic: \"big'\\n- x\"\n  closed: '2026-12-01'\n",
+        "- epic: ../big\n  closed: '2026-12-01'\n",
+        "- epic: big\n",
+        "big\n",
+        *BAD.values(),
+    ],
+)
+def test_a_record_of_a_closed_epic_that_is_none_is_refused_naming_its_file(text: str) -> None:
+    with pytest.raises(JoinError, match=r"epics/closed\.yaml") as refused:
+        Tree().file("epics/closed.yaml", text).join()
+    assert len(str(refused.value)) < 1000
+
+
+@pytest.mark.parametrize(
+    ("when", "kept"),
+    [("'2026-12-01T10:00:00+00:00'", "2026-12-01T10:00:00+00:00"), ("'2026-12-01'", "2026-12-01"),
+     ("2026-12-01", "2026-12-01"), ("2026-12-01T10:00:00Z", "2026-12-01 10:00:00+00:00")],
+)  # fmt: skip
+def test_a_closed_epic_keeps_its_date(when: str, kept: str) -> None:
+    joined = Tree().file("epics/closed.yaml", f"- epic: big\n  closed: {when}\n").join()
+    assert [(p, t) for _, p, t in joined.closed] == [
+        ("epics/big/closed.yaml", f"- epic: big\n  closed: '{kept}'\n")
+    ]
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [f"{FR}/debugging/a\\b.md", "docs/acceptance/evidence/a\\b.md",
+     f"{FR}/plans/2026-12-01-p/a\\b.md", "docs/acceptance/evidence/a\0b.md"],
+)  # fmt: skip
+@pytest.mark.parametrize("directory", ["feat__x", "moved__repo"])
+def test_a_name_the_clean_layout_would_not_read_is_refused(rel: str, directory: str) -> None:
+    tree = Tree().directory(directory, directory.replace("__", "/"), {rel: "x"})
+    with pytest.raises(JoinError, match="cannot be trusted"):
+        tree.join()
+
+
+def test_merge_records_that_cannot_be_read_are_refused_and_never_take_anothers_along() -> None:
+    def of(text: str) -> Joined:
+        run, slug = "2026-12-01-feat-x", "2026-12-02-s"
+        tree = Tree().directory("feat__x", "feat/x", {f"{FR}/runs/{run}.yaml":
+                                cursor("feat/x", spec=spec(slug))}, merged=SHA["a"])  # fmt: skip
+        tree.directory("moved__s", "moved/s", {spec(slug): "s"}, merged=SHA["d"])
+        tree.dirs["moved__s"] = replace(tree.dirs["moved__s"], records=((T0, text),))
+        return tree.join()
+
+    (feature,) = of(f"- merged: {SHA['d']}\n  closeout: true").features
+    assert [r["merged"] for r in yaml.safe_load(feature.records[-1][1])] == [SHA["d"], SHA["a"]]
+    for bad in (*BAD.values(), "a: b\n", f"[{{merged: {SHA['d']}}}]\n", "- merged: x\n...\n"):
+        with pytest.raises(JoinError, match=r"moved__s/merged\.yaml"):
+            of(bad)
+
+
+def test_a_merge_record_of_its_own_that_cannot_be_read_is_refused() -> None:
+    tree = Tree().directory("feat__x", "feat/x", {}, merged=SHA["a"])
+    tree.dirs["feat__x"] = replace(tree.dirs["feat__x"], records=((T0, "- merged: ["),))
+    with pytest.raises(JoinError, match=r"feat__x/merged\.yaml"):
+        tree.join()
+
+
+def test_what_is_written_for_each_feature_reads_back_without_a_problem() -> None:
+    """Every `feature.yaml` and `repo/formerly.yaml`, whatever the old names are."""
+    odd = "caf\u00e9 \u2028'\"#: {x}"
+    run = "2026-12-01-feat-x"
+    tree = Tree().directory("feat__x", "feat/x", {
+        f"{FR}/runs/{run}.yaml": cursor("feat/x", plan=plan("2026-12-01-p")),
+        f"{FR}/plans/2026-12-01-p/{odd}.md": "x",
+        f"{FR}/debugging/2026-12-01-x.md": "n"})  # fmt: skip
+    tree.directory("moved__repo", "moved/repo", {
+        f"docs/acceptance/evidence/{odd}.md": "x", f"{FR}/brainstorms/{odd}.md": "x"})  # fmt: skip
+    joined = tree.join()
+    for feature in joined.features:
+        assert problems_of(render_feature(feature.file)) == (feature.file, [])
+    assert len(joined.formerly.paths) == 2
+    assert parse_repo_formerly(render_repo_formerly(joined.formerly)) == joined.formerly
+
+
+def test_a_feature_file_longer_than_readers_take_is_refused() -> None:
+    heads = tuple(hashlib.sha1(b"%d" % n).hexdigest() for n in range(7000))
+    tree = Tree().directory("feat__x", "feat/x", {}, heads=heads)
+    with pytest.raises(JoinError, match="feat__x.*longer"):
+        tree.join()
 
 
 @pytest.mark.parametrize("branch", ["../../etc", "a..b", "-x", "x.lock", "a b", "@{u}", "///"])

@@ -9,9 +9,10 @@ convert` reads the one and writes the other.
 
 The old tree is input from whoever can push to the placement branch. An id, a branch or a path
 in it is judged before it names anything, by the rules the clean layout itself reads by
-(`feature_kind`'s models, `clean_layout.below`). A cursor or a plan that does not parse names
-nothing, and its file is placed by where it is. A file no rule covers is an error that names
-it, all of them at once: nothing is dropped, and nothing goes under a catch-all.
+(`feature_kind`'s models, `clean_layout.below`), and `read_old` is the one reader of its YAML.
+A cursor or a plan that says nothing is placed by where it is; one that cannot be read, and a
+file no rule covers, is an error that names it, all of them at once: nothing is dropped, and
+nothing goes under a catch-all.
 
 The old paths are spelled here because this module takes the old layout apart, once. It is one
 of the homes `tests/unit/test_tripwire_artifact_paths.py` names.
@@ -20,27 +21,40 @@ of the homes `tests/unit/test_tripwire_artifact_paths.py` names.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Final, Literal
 
+import yaml
 from pydantic import ValidationError
 
 from fr.artifacts import clean_names, paths
 from fr.artifacts.bookkeeping import is_bookkeeping, is_full_sha
 from fr.artifacts.clean_layout import RUN_KINDS, below
-from fr.artifacts.feature_kind import FeatureFile, Formerly, MergeRecordPart, RepoFormerly
+from fr.artifacts.feature_kind import (
+    FeatureFile,
+    FeatureFileError,
+    Formerly,
+    MergeRecordPart,
+    RepoFormerly,
+    parse_repo_formerly,
+    problems_of,
+    render_feature,
+    render_repo_formerly,
+)
 from fr.artifacts.layout import GATE_PASSES, id_of_rel, is_one_file
 from fr.artifacts.view import unsafe_path
 from fr.settings import SettingsError
-from fr.yamlio import safe_load
+from fr.yamlio import SafeLoader, safe_load
 
 MOVED: Final = "moved"
 """`moved/<slug>`: the branch, which never existed, that the first move wrote for an artifact no
 run named. No feature is on such a branch."""
 DEFAULT_BRANCHES: Final = frozenset({"main", "master", "fr"})
 """A run on one of these, or on the repository's default branch, gives its feature no branch."""
+MAX_OLD_TEXT: Final = 4 * 1024 * 1024
+"""The longest file of the old tree whose YAML is read."""
 KEPT: Final = ("README.md", "settings.yaml")
 """Files at the placement's root that are no feature's and stay where they are: the branch's
 README, and the switch fr read there before 9.2."""
@@ -51,6 +65,9 @@ _BEGUN: Final = re.compile(
     r"^<!-- fr:journal .*?\bcreated=(\d{4}-(?:0[1-9]|1[0-2]))-", re.M | re.ASCII
 )
 """The date of a journal's first entry."""
+_UNREADABLE: Final = re.compile(r"[\x00-\x1f\x7f\\]")
+"""What no path of the clean layout holds (`feature_kind`'s rule for an old one)."""
+_ISO: Final = re.compile(r"\d{4}-\d{2}-\d{2}([T ][0-9:.]+(Z|[+-][0-9:]+)?)?", re.ASCII)
 _NOTES: Final = f"{paths.ARTIFACT_ROOT}/debugging/"
 _AUDITS: Final = f"{paths.ARTIFACT_ROOT}/audits/"
 _BRAINSTORMS: Final = f"{paths.ARTIFACT_ROOT}/brainstorms/"
@@ -222,6 +239,16 @@ def classify(rel: str) -> tuple[str, str, str] | None:
     return (kind, name, "") if is_one_file(kind) and not inside and name else None
 
 
+def _is_date(text: str) -> bool:
+    if not _ISO.fullmatch(text):
+        return False
+    try:
+        datetime.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
 def _spec_slug(name: str) -> str:
     return name.removesuffix("-design")
 
@@ -241,15 +268,33 @@ def _named(value: object, kind: str) -> str | None:
         "-archived", "") == kind else None  # fmt: skip
 
 
-def _load(text: str | None) -> Mapping[str, Any]:
-    """*text* as a mapping; an empty one for what does not parse: it names nothing."""
-    if text is None:
-        return {}
+def read_old(text: str) -> Any:
+    """What a YAML file of the old tree holds; `ValueError` saying in a line why it cannot be
+    read. fr writes no alias, and one is refused: a few nested ones stand for more than any
+    machine holds, and whatever compares, prints or writes the answer would spell it out."""
+    if len(text) > MAX_OLD_TEXT:
+        raise ValueError(f"it is longer than {MAX_OLD_TEXT} characters")
     try:
-        data = safe_load(text)
-    except Exception:  # a cursor is somebody else's text: yaml raises whatever it meets
-        return {}
-    return data if isinstance(data, dict) else {}
+        if "*" in text and any(
+            isinstance(e, yaml.AliasEvent) for e in yaml.parse(text, SafeLoader)
+        ):
+            raise ValueError("it has a YAML alias, which fr never writes")
+        return safe_load(text)
+    except Exception as e:  # somebody else's text: YAML's constructors raise whatever they meet
+        raise ValueError(" ".join(str(e).split())[:200] or type(e).__name__) from e
+
+
+def _strings(node: object) -> Iterator[str]:
+    """Every text in *node*, keys too."""
+    waiting = [node]
+    while waiting:
+        found = waiting.pop()
+        if isinstance(found, str):
+            yield found
+        elif isinstance(found, dict):
+            waiting += [*found.values(), *found.keys()]
+        elif isinstance(found, list | tuple | set):
+            waiting += found
 
 
 # --- the pieces while they are being joined ------------------------------------------------
@@ -341,6 +386,7 @@ class _Join:
         self.closed: list[tuple[int, str, str]] = []
         self.homes: dict[str, dict[tuple[str, str], _Feature]] = {}
         """kind -> (old directory, old name) -> the feature that has it."""
+        self.loaded: dict[str, Mapping[str, Any]] = {}
         self.claims: dict[str, _Feature] = {}
         """A branch's own old directory -> its feature, when it is one feature's."""
 
@@ -349,7 +395,7 @@ class _Join:
     def read(self) -> None:
         for file in sorted(self.tree.files, key=lambda f: f.path):
             head, _, rest = file.path.partition("/")
-            if unsafe_path(file.path):
+            if unsafe_path(file.path) or _UNREADABLE.search(file.path):
                 self.uncovered(file, "its path cannot be trusted")
             elif file.path.rpartition("/")[2] == _DROPPED:
                 continue
@@ -364,6 +410,21 @@ class _Join:
                 self._of_a_feature(file, head == paths.LEDGER_DIR, *rest.partition("/")[::2])
             else:
                 self.uncovered(file)
+
+    def load(self, file: OldFile) -> Mapping[str, Any]:
+        """*file*'s YAML as a mapping; an empty one when it holds nothing. One that cannot be
+        read is a problem: what it would have joined is not known."""
+        if file.path not in self.loaded:
+            data: Any = None
+            try:
+                data = read_old(file.text or "")
+                if data is not None and not isinstance(data, dict):
+                    raise ValueError("it is not a mapping")
+            except ValueError as e:
+                data = None
+                self.uncovered(file, f"it cannot be read: {e}")
+            self.loaded[file.path] = data or {}
+        return self.loaded[file.path]
 
     def uncovered(self, file: OldFile, why: str = "no rule says where it belongs") -> None:
         self.problems.append(f"{file.path!r}: {why}")
@@ -401,13 +462,17 @@ class _Join:
         from fr.epic.root import closed_record, parse_closed
 
         try:
+            read_old(file.text or "")
             records = parse_closed(file.text or "", file.path)
-        except EpicError as e:
-            self.uncovered(file, str(e))
+        except (ValueError, EpicError) as e:
+            self.uncovered(file, f"it cannot be read: {e}")
             return
         for slug, when in sorted(records.items()):
             if not clean_names.is_segment(slug):
-                self.uncovered(file, f"{slug!r} is not an epic's name")
+                self.uncovered(file, f"{slug[:100]!r} is not an epic's name")
+                continue
+            if not _is_date(when):
+                self.uncovered(file, f"{when[:100]!r} is not when {slug!r} closed")
                 continue
             where = f"{paths.EPIC_ROOT_DIR}/{slug}/closed.yaml"
             self.closed.append((file.versions[-1].when, where, closed_record(slug, when)))
@@ -480,11 +545,11 @@ class _Join:
     def _runs(self) -> None:
         """Rule 1. Runs of one branch share a feature only when they built the same spec."""
         metas = {i.key: i for i in self.of("plan") if i.inside == "_meta.yaml"}
-        self.plan_spec = {k: _named(_load(i.file.text).get("spec"), "spec")
+        self.plan_spec = {k: _named(self.load(i.file).get("spec"), "spec")
                           for k, i in metas.items()}  # fmt: skip
         runs = []
         for item in self.of("run"):
-            cursor = _load(item.file.text)
+            cursor = self.load(item.file)
             steps = cursor.get("steps")
             emitted: dict[str, object] = {}
             debug: set[str] = set()
@@ -497,11 +562,12 @@ class _Join:
             spec = _named(emitted.get("spec"), "spec")
             if spec is None and plan is not None:
                 spec = self._spec_of_plan(item.directory, plan)
-            branch = cursor.get("branch")
+            branch, started = cursor.get("branch"), cursor.get("started")
+            began = str(started) if isinstance(started, str | date) else ""
             runs.append(
                 (_Run(item.directory, item.name, self._judged(branch) if isinstance(branch, str)
                       else self.branch_of(item.directory), _spec_slug(spec) if spec else None, plan,
-                      frozenset(debug), str(cursor.get("started") or "")), item)
+                      frozenset(debug), began), item)
             )  # fmt: skip
         groups: dict[tuple[str | None, ...], _Feature] = {}
         for run, item in sorted(runs, key=lambda r: r[0].order):
@@ -674,11 +740,11 @@ class _Join:
         texts: list[tuple[_Feature | None, OldFile]] = [(f, i.file) for f, i in fragments]
         texts += every
         texts += [(None, i.file) for i in self.ledger if i.kind == "acceptance-fragment"]
-        citing = [(f, _load(file.text)) for f, file in texts
+        citing = [(f, self.load(file)) for f, file in texts
                   if file.text is not None and "evidence/" in file.text]  # fmt: skip
         rows: dict[str, _Feature] = {}
         for feature, item in fragments if citing else ():
-            for row in _listed(_load(item.file.text).get("rows")):
+            for row in _listed(self.load(item.file).get("rows")):
                 if isinstance(row.get("id"), str):
                     rows.setdefault(row["id"], feature)
         out: dict[str, list[_Feature]] = {}
@@ -686,7 +752,8 @@ class _Join:
             for row in _listed(data.get("rows")):
                 _cite(out, owner, row)
             for change in _listed(data.get("amendments")):
-                _cite(out, rows.get(str(change.get("row"))), change)
+                named = change.get("row")
+                _cite(out, rows.get(named) if isinstance(named, str) else None, change)
         return out
 
     def _shared_kinds(self) -> None:
@@ -773,10 +840,11 @@ def _cite(
 ) -> None:
     if feature is None:
         return
-    for found in _CITED.findall(str(dict(node))):
-        piece = found.rstrip("./")
-        if feature not in out.setdefault(piece, []):
-            out[piece].append(feature)
+    for text in _strings(node):
+        for found in _CITED.findall(text):
+            piece = found.rstrip("./")
+            if feature not in out.setdefault(piece, []):
+                out[piece].append(feature)
 
 
 def _bare(slug: str) -> str:
@@ -968,14 +1036,16 @@ class _Placer:
             files.append(Placed(path, item.file.path, versions))
             first.append(versions[0].when)
         born = merged if merged is not None else min(first)
-        data = FeatureFile(
-            fr_schema=1,
-            branch=f.branch,
-            base=_sha(anchor.base),
-            heads=_shas(anchor.heads),
-            spec=f.delivers.id if f.delivers is not None else None,
-            formerly=laid.formerly.model_copy(update={"paths": dict(sorted(old_paths.items()))}),
-        )
+        # over plain data, so that every value is judged: an `update` of a model is not
+        data = FeatureFile.model_validate({
+            "fr_schema": 1, "branch": f.branch, "base": _sha(anchor.base),
+            "heads": _shas(anchor.heads),
+            "spec": f.delivers.id if f.delivers is not None else None,
+            "formerly": {**laid.formerly.model_dump(), "paths": dict(sorted(old_paths.items()))},
+        })  # fmt: skip
+        wrong = problems_of(render_feature(data))[1]
+        if wrong:  # no reader would take it
+            raise SettingsError(f"the feature.yaml of {anchor.id!r} {'; '.join(wrong)[:400]}")
         return JoinedFeature(
             f.id, f"{paths.FEATURES_DIR}/{f.month}/{f.name}", data, born, tuple(files),
             tuple(late), self._records(laid, anchor),
@@ -996,15 +1066,48 @@ class _Placer:
     def _records(self, laid: _Laid, anchor: OldDirectory) -> tuple[tuple[int, str], ...]:
         """Every part's merge records as one list, the anchor's last: the last is the current
         one (section D)."""
-        others = [self.joined.dirs[p] for p in laid.formerly.features if p != anchor.id]
-        before = "".join(_ended(d.records[-1][1]) for d in others if d.records)
-        if not anchor.records and before:
-            return ((max(d.records[-1][0] for d in others if d.records), before),)
-        return tuple((when, before + text) for when, text in anchor.records)
+        others = [d for p in laid.formerly.features
+                  if p != anchor.id and (d := self.joined.dirs[p]).records]  # fmt: skip
+        if anchor.records:
+            self._list(anchor, anchor.records[-1][1])
+        if not others:
+            return anchor.records
+        before = [self._list(d, d.records[-1][1]) for d in others]
+        if not anchor.records:
+            return ((max(d.records[-1][0] for d in others), _one_list(before, others)),)
+        out = []
+        for when, text in anchor.records:
+            try:
+                rows = _merge_list(text)
+            except ValueError:
+                continue  # a version no reader took, and a later one put right
+            out.append((when, _one_list([*before, (text, rows)], [*others, anchor])))
+        return tuple(out)
+
+    def _list(self, directory: OldDirectory, text: str) -> tuple[str, list[Any]]:
+        try:
+            return text, _merge_list(text)
+        except ValueError as e:
+            raise SettingsError(f"{directory.id}/merged.yaml cannot be read: {e}") from e
 
 
-def _ended(text: str) -> str:
-    return text if not text or text.endswith("\n") else f"{text}\n"
+def _merge_list(text: str) -> list[Any]:
+    data = read_old(text)
+    if data is not None and not isinstance(data, list):
+        raise ValueError("it is not a list")
+    return data or []
+
+
+def _one_list(parts: Sequence[tuple[str, list[Any]]], of: Sequence[OldDirectory]) -> str:
+    """The text of several lists as one, which holds what each held and nothing else."""
+    made = "".join(t if not t or t.endswith("\n") else f"{t}\n" for t, _ in parts)
+    try:
+        if _merge_list(made) == [row for _, rows in parts for row in rows]:
+            return made
+    except ValueError:
+        pass
+    named = ", ".join(f"{d.id}/merged.yaml" for d in of)
+    raise SettingsError(f"{named} cannot be put together as one list")
 
 
 def _after(versions: tuple[Version, ...], blob: str, at: int | None) -> tuple[Version, ...]:
@@ -1032,6 +1135,7 @@ def join(tree: OldTree) -> Joined:
             laid[feature.number] = _lay(work, feature, folders.get(feature.number, {}))
         except (ValidationError, SettingsError) as e:
             where = ", ".join(repr(i.file.path) for i in feature.items[:3])
+            where = where or f"features/{feature.anchor}"
             work.problems.append(f"{where}: an old id of it cannot be kept: {_first(e)}")
     by_old = _Recorded(work, laid)
     for n, its in laid.items():
@@ -1040,6 +1144,7 @@ def join(tree: OldTree) -> Joined:
             out.append(by_old.add(n, made))
         except (ValidationError, SettingsError) as e:
             shown = ", ".join(repr(i.file.path) for i in its.feature.items[:3])
+            shown = shown or f"features/{its.feature.anchor}"
             work.problems.append(f"{shown}: it has no place: {_first(e)}")
     shared_late = by_old.legacy()
     shared = tuple(
@@ -1047,7 +1152,7 @@ def join(tree: OldTree) -> Joined:
     )
     try:
         formerly = _repo_formerly(work)
-    except ValidationError as e:
+    except (ValidationError, FeatureFileError) as e:
         work.problems.append(f"repo/formerly.yaml cannot be written: {_first(e)}")
         formerly = RepoFormerly()
     if work.problems:
@@ -1071,7 +1176,8 @@ def _repo_formerly(work: _Join) -> RepoFormerly:
             continue
         rel = file.path.split("/", 2)[2]
         moved[rel] = path.removeprefix(f"{_REPO}/")
-    return RepoFormerly(paths=dict(sorted(moved.items())), acceptance_merged=merged)
+    made = RepoFormerly(paths=dict(sorted(moved.items())), acceptance_merged=merged)
+    return parse_repo_formerly(render_repo_formerly(made), f"{_REPO}/formerly.yaml")
 
 
 class _Recorded:
@@ -1166,4 +1272,5 @@ __all__ = [
     "classify",
     "join",
     "names_others",
+    "read_old",
 ]

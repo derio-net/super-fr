@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 from fr.artifacts import paths
 from fr.cli import app
+from fr.epic.model import EpicError
+from fr.epic.root import closed_record, parse_closed
 from fr.journal.model import JournalEntry, appended_journal_text, parse_journal
 from typer.testing import CliRunner
 
@@ -217,6 +219,29 @@ def test_close_appends_a_record_and_moves_nothing(
     assert again.exit_code == 2 and "closed" in again.output, again.output
     create = _fr(fixture, monkeypatch, "epic", "create", "demo")
     assert create.exit_code == 2, create.output
+
+
+@pytest.mark.parametrize("when", ["2026-12-01T10:00:00+00:00", "2026-12-01", "x" * 300])
+def test_a_closed_record_is_the_text_it_always_was(when: str) -> None:
+    assert closed_record("big-one", when) == f"- epic: big-one\n  closed: '{when}'\n"
+
+
+@pytest.mark.parametrize(
+    ("slug", "when"),
+    [("big", "2026-12-01'\n- epic: other\n  closed: 'x"), ("a: b\n- x", "2026"), ("12", "\x1b[2J")],
+)
+def test_a_closed_record_is_one_record_whatever_it_is_given(slug: str, when: str) -> None:
+    assert parse_closed(closed_record(slug, when), "x") == {slug: when}
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["- epic: big\n  closed: 2026-13-45\n", "- epic: big\n  closed: [a]\n", "x: " + "[" * 100_000],
+)
+def test_a_closed_file_that_cannot_be_read_is_refused_by_name(text: str) -> None:
+    with pytest.raises(EpicError, match=r"^closed\.yaml") as refused:
+        parse_closed(text, "closed.yaml")
+    assert len(str(refused.value)) < 1000
 
 
 @pytest.mark.parametrize("kind", KINDS)

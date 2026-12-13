@@ -22,9 +22,11 @@ Pure of the CLI: no `typer`, no console, no `fr.commands`. A refusal is a `Setti
 
 from __future__ import annotations
 
+import reprlib
 import subprocess
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -294,8 +296,9 @@ def parse_closed(text: str, where: str) -> dict[str, str]:
 
     try:
         data = yaml.safe_load(text)
-    except yaml.YAMLError as e:
-        raise EpicError(f"{where} does not parse ({e}): fix it on the placement branch") from e
+    except Exception as e:  # YAML's own constructors raise whatever they meet: a date that is none
+        why = str(e)[:200]
+        raise EpicError(f"{where} does not parse ({why}): fix it on the placement branch") from e
     if data is None:
         return {}
     if not isinstance(data, list):
@@ -305,9 +308,10 @@ def parse_closed(text: str, where: str) -> dict[str, str]:
         if (
             not isinstance(item, dict)
             or not isinstance(item.get("epic"), str)
-            or ("closed" not in item)
+            or not isinstance(item.get("closed"), str | date)  # a datetime is a date
         ):
-            raise EpicError(f"{where}: {item!r} is not an `{{epic: <slug>, closed: <ISO>}}` record")
+            shown = reprlib.repr(item)  # never the whole of somebody else's text
+            raise EpicError(f"{where}: {shown} is not an `{{epic: <slug>, closed: <ISO>}}` record")
         out.setdefault(item["epic"], str(item["closed"]))
     return out
 
@@ -338,8 +342,21 @@ def closed(repo_root: Path) -> dict[str, str]:
 
 def closed_record(slug: str, when: str) -> str:
     """One `closed.yaml` record, a list item, so the file stays a valid list: what
-    `fr epic close` appends and `fr placement move` writes for an archived epic (R11)."""
-    return f"- epic: {slug}\n  closed: '{when}'\n"
+    `fr epic close` appends and `fr placement move` writes for an archived epic (R11). YAML
+    writes both values, so neither can end its own and begin another record."""
+    import yaml
+
+    class Quoted(str):
+        """A date, quoted as it always was."""
+
+    class Dumper(yaml.SafeDumper):
+        pass
+
+    Dumper.add_representer(
+        Quoted, lambda d, v: d.represent_scalar("tag:yaml.org,2002:str", str(v), style="'")
+    )
+    record = [{"epic": slug, "closed": Quoted(when)}]
+    return str(yaml.dump(record, Dumper=Dumper, sort_keys=False, allow_unicode=True, width=10**6))
 
 
 def _append_closed(epic_root: Path, slug: str, when: str) -> Path:

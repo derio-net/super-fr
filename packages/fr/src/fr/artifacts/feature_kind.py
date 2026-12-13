@@ -238,6 +238,12 @@ def render_feature(feature: FeatureFile) -> str:
     return yaml.safe_dump(data, sort_keys=False, default_flow_style=False, allow_unicode=True)
 
 
+def render_repo_formerly(formerly: RepoFormerly) -> str:
+    """The text of `repo/formerly.yaml`, what is absent left out."""
+    data = formerly.model_dump(exclude_none=True)
+    return yaml.safe_dump(data, sort_keys=False, default_flow_style=False, allow_unicode=True)
+
+
 __all__ = [
     "FEATURE_ID",
     "FILE",
@@ -254,4 +260,5 @@ __all__ = [
     "parse_repo_formerly",
     "problems_of",
     "render_feature",
+    "render_repo_formerly",
 ]
