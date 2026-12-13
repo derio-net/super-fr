@@ -123,6 +123,14 @@ class AsMerged(Protocol):
     def names(self, feature: str, spec: str) -> frozenset[str]:
         """Every name the spec *spec* that *feature* holds has, and had when it merged."""
 
+    def deliverers(self, feature: str) -> tuple[str, ...]:
+        """The other features that say they delivered the spec *feature* holds: whose pull
+        request carries a gate of it cannot be told then (`owner_of_row`)."""
+
+    def runs_elsewhere(self, feature: str) -> list[str]:
+        """The run cursors of other features that delivered the spec *feature* holds, each as
+        it merged."""
+
 
 class Layout(Protocol):
     """The interface every reader and writer of fr's artifacts asks."""
@@ -974,14 +982,37 @@ class PlainAsMerged:
     def names(self, feature: str, spec: str) -> frozenset[str]:
         return frozenset({spec})
 
+    def deliverers(self, feature: str) -> tuple[str, ...]:
+        return ()
+
+    def runs_elsewhere(self, feature: str) -> list[str]:
+        return []
+
+
+def emitted_by(layout: Layout, text: str) -> tuple[str | None, set[str]]:
+    """`emitted_specs`, with each spec's slug also as *layout* names the file it wrote."""
+    shape, files = _emitted(text)
+    held = [f[1] for p in files if (f := layout.id_of(p)) is not None and f[0] == "spec"]
+    return shape, {*map(_slug_of_path, files), *map(spec_slug_of, held)}
+
+
+def _slug_of_path(path: str) -> str:
+    from fr.acceptance.fragment import fragment_slug_for_spec
+
+    return fragment_slug_for_spec(path)
+
 
 def emitted_specs(text: str) -> tuple[str | None, set[str]]:
     """(the workflow shape, the slugs of the specs its steps emitted) of a run cursor of any
     version. One that is no cursor raises `RowUnknownError`: a possible owner that went
     unread would leave the others looking like the only one."""
-    import yaml
+    shape, specs = _emitted(text)
+    return shape, {_slug_of_path(s) for s in specs}
 
-    from fr.acceptance.fragment import fragment_slug_for_spec
+
+def _emitted(text: str) -> tuple[str | None, list[str]]:
+    """(the workflow shape, the spec files its steps emitted) of `emitted_specs`' cursor."""
+    import yaml
 
     try:
         data = yaml.safe_load(text)
@@ -995,7 +1026,7 @@ def emitted_specs(text: str) -> tuple[str | None, set[str]]:
     shape = data.get("workflow")
     return (
         shape.partition("@")[0] if isinstance(shape, str) else None,
-        {fragment_slug_for_spec(s) for s in specs if isinstance(s, str)},
+        [s for s in specs if isinstance(s, str)],
     )
 
 

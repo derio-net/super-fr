@@ -144,6 +144,103 @@ def spec_apart(branch: Branch, b: Mapping[str, Any] | None = None, **files: str 
     branch.write(T0 + 20 * DAY, {at(A, "after-merge/acceptance.yaml"): walked()})
 
 
+# --- the runs that delivered a spec ---------------------------------------------------------
+
+
+@pytest.mark.usefixtures("live_default")
+def test_a_spec_another_feature_delivered_is_held_by_that_runs_default(branch: Branch) -> None:
+    spec_apart(branch)
+    assert branch.status() == "walk-owed"
+    assert B in branch.said()  # R24: whose pull request carries the gate cannot be told
+
+
+def test_a_delivering_run_whose_default_gates_nothing_frees_the_row(branch: Branch) -> None:
+    spec_apart(branch)
+    assert branch.status() == "walked"
+
+
+def test_a_delivering_feature_that_has_not_merged_is_an_unknown_gate(branch: Branch) -> None:
+    branch.facts["feat/b"] = old.product(branch.repo.parent / "p2", {"feat/z": T0})["feat/z"]
+    spec_apart(branch)
+    assert branch.status() == "walk-owed"
+    assert f"{B}" in branch.said() and "merged" in branch.said()
+
+
+def test_another_feature_file_that_is_not_valid_is_an_unknown_gate(branch: Branch) -> None:
+    spec_apart(branch, b={}, **{at(B, "runs/built/run.yaml"): None,
+                                at(C, "feature.yaml"): "fr_schema: 1\nbranch: [\n"})  # fmt: skip
+    assert branch.status() == "walk-owed"
+    assert C in branch.said()
+
+
+def test_a_spec_with_no_run_anywhere_is_held_by_no_default(branch: Branch) -> None:
+    """What the old layout answers too: no run took a default strategy for it."""
+    spec_apart(branch, b={}, **{at(B, "runs/built/run.yaml"): run("feat/b", "null")})
+    assert branch.status() == "walked"
+
+
+@pytest.mark.parametrize("name", [f"{FR}/specs/{OLD_SPEC}-design.md", at(A, "spec.md")],
+                         ids=["old name", "new name"])  # fmt: skip
+@pytest.mark.parametrize("where", [A, B], ids=["its own run", "elsewhere"])
+@pytest.mark.usefixtures("live_default")
+def test_a_run_that_emitted_the_spec_counts_though_no_feature_says_so(
+    branch: Branch, where: str, name: str
+) -> None:
+    spec_apart(branch, b={}, **{at(B, "runs/built/run.yaml"): None,
+                                at(where, "runs/r/run.yaml"): run("feat/a", name)})  # fmt: skip
+    assert branch.status() == "walk-owed"
+
+
+@pytest.mark.usefixtures("live_default")
+def test_a_delivery_taken_out_after_the_merge_is_an_unknown_gate(branch: Branch) -> None:
+    spec_apart(branch, **{at(B, "runs/built/run.yaml"): run("feat/b", "null")})
+    assert branch.status() == "walk-owed"
+    branch.write(T0 + 21 * DAY, {at(B, "feature.yaml"): feature(branch.facts["feat/b"], "feat/b")})
+    assert branch.status() == "walk-owed"
+    assert "changed" in branch.said() and B in branch.said()
+
+
+def test_git_is_asked_no_more_for_many_delivered_specs(
+    branch: Branch, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.placement import merged, refhistory
+
+    real = subprocess.run
+    calls: list[Any] = []
+
+    def counting(argv: Any, *a: Any, **k: Any) -> Any:
+        calls.append(argv)
+        return real(argv, *a, **k)
+
+    def asked() -> tuple[int, Effective]:
+        refhistory.clear()
+        merged._VIEWS.clear()
+        calls.clear()
+        with monkeypatch.context() as m:
+            m.setattr(subprocess, "run", counting)
+            folded = branch.fold()
+        return len(calls), folded
+
+    spec_apart(branch)
+    few, _ = asked()
+    f = branch.facts
+    for n in range(12):
+        fid, by = f"2026-12-more{n}", f"2026-12-by{n}"
+        row = fragment().replace(ROW, f"row{n}").replace(OLD_SPEC, f"2026-12-03-m{n}")
+        late = walked().replace(ROW, f"row{n}").replace(OLD_SPEC, f"2026-12-03-m{n}")
+        branch.write(T0 + n + 1, {
+            at(fid, "feature.yaml"): feature(f["feat/a"], f"feat/m{n}",
+                                             formerly={"spec": f"2026-12-03-m{n}"}),
+            at(fid, "spec.md"): PLAIN, at(fid, "acceptance.yaml"): row,
+            at(by, "feature.yaml"): feature(f["feat/b"], f"feat/by{n}", spec=fid),
+            at(by, "runs/b/run.yaml"): run(f"feat/by{n}", f"{FR}/specs/2026-12-03-m{n}-design.md"),
+        })  # fmt: skip
+        branch.write(T0 + 20 * DAY + n, {at(fid, "after-merge/acceptance.yaml"): late})
+    many, folded = asked()
+    assert sum(r.status == "walked" for r in folded.matrix.rows) == 13
+    assert many <= few
+
+
 # --- the names a spec had -------------------------------------------------------------------
 
 

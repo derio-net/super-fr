@@ -197,11 +197,13 @@ def _moved(
     junk: dict[str, str] | None = None,
     closed: tuple[str, ...] = (),
     spec_first: bool = False,
+    plain: bool = False,
 ) -> dict[str, str]:
     """What `fr placement move` writes for *runs* and for the spec they emitted: each root in
     ONE commit that already holds its `merged.yaml`, dated at its merge, and the spec with its
     row in `moved__a`, whose branch never existed. *closed* runs had closed out before the
-    move; with *spec_first* the spec had merged before any of them."""
+    move; with *spec_first* the spec had merged before any of them; with *plain* neither the
+    spec nor the row names a strategy or a gate."""
     commit, product.fr_commit = product.fr_commit, lambda *a, **k: None  # type: ignore[method-assign]
     shas: dict[str, str] = {}
     try:
@@ -224,10 +226,16 @@ def _moved(
     (root / "OWNER").write_text("moved/a\n")
     (root / "BASE").write_text(base)
     _spec(product, "a", f"gate: {ROW}=devops", root=root)
+    rows = _rows()
+    if plain:
+        (root / KIND_DIRS["spec"] / f"{SPEC}-design.md").write_text(
+            "# A\n\n## Verification\n\n- another-row: none\n\n## Test Plan\n\n1. Spin it.\n"
+        )
+        del rows[0]["verify"]
     fragment = root / KIND_DIRS["acceptance-fragment"] / f"{SPEC}.yaml"
     fragment.parent.mkdir(parents=True)
     fragment.write_text(yaml.safe_dump(
-        {"schema_version": 1, "feature": SPEC, "repo": REPO, "rows": _rows(), "amendments": []}
+        {"schema_version": 1, "feature": SPEC, "repo": REPO, "rows": rows, "amendments": []}
     ))  # fmt: skip
     for at, name, sha in [(root, origin, merged)] + [
         (product.feature_root(n), n, shas[n]) for n in runs
@@ -266,19 +274,48 @@ def test_a_moved_row_discharges_its_runs_own_gate(quiet: Product) -> None:
     assert _owed(quiet, "devops") == []
 
 
+both_readings = pytest.mark.parametrize(
+    "fold", [_fold_as_written, _fold], ids=["as written", "as a reader converts it"]
+)
+"""The old branch itself, and its conversion, which every reader reads since phase 4."""
+
+
+@both_readings
 @pytest.mark.parametrize(
     ("runs", "spec", "why"),
-    [(("a", "b"), SPEC, "feat__a, feat__b"), (("a",), "other", "no run")],
+    [(("a", "b"), SPEC, ("feat__a, feat__b", "2026-12-b delivered the spec of 2026-12-a")),
+     (("a",), "other", ("no run", "has no branch"))],
     ids=["two runs", "no run"],
-)
+)  # fmt: skip
 def test_a_moved_row_with_no_single_run_never_counts(
-    quiet: Product, runs: tuple[str, ...], spec: str, why: str
+    quiet: Product, runs: tuple[str, ...], spec: str, why: tuple[str, str], fold: Any
 ) -> None:
     sha = _moved(quiet, *runs, spec=spec)["a"]
     _walk(quiet)
-    folded = _fold_as_written(quiet.root, _forge(quiet, sha, "gate:devops-passed"))
+    folded = fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))
     assert _st(folded) == "not-implemented"
-    assert any(ROW in n and why in n for n in folded.notices), folded.notices
+    said = why[fold is _fold]
+    assert any(ROW in n and said in n for n in folded.notices), folded.notices
+
+
+@both_readings
+@pytest.mark.parametrize("runs", [("a",), ("a", "b")], ids=["one run", "two runs"])
+def test_a_moved_row_is_held_through_the_default_of_the_run_that_built_it(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch, runs: tuple[str, ...], fold: Any
+) -> None:
+    """The conversion keeps the spec in one of the runs' features: the other run's default
+    still holds the row."""
+    import fr.workflow.resolve as shapes
+
+    real = shapes.resolve_workflow
+    sha = _moved(quiet, *runs, plain=True)["a"]
+    _walk(quiet)
+    assert _st(fold(quiet.root, _forge(quiet, sha))) == "walked"  # its shape gates nothing
+    monkeypatch.setattr(
+        shapes, "resolve_workflow",
+        lambda *a, **k: real(*a, **k).model_copy(update={"verification": "live"}),
+    )  # fmt: skip
+    assert _st(fold(quiet.root, _forge(quiet, sha))) == "not-implemented"
 
 
 def test_a_run_written_after_the_merge_claims_no_moved_row(quiet: Product) -> None:
@@ -330,9 +367,15 @@ def test_a_run_merged_after_the_moved_feature_owns_none_of_its_rows(quiet: Produ
     later = quiet.merge("c")
     _record(quiet, "c", _sha_head(quiet, "c", later) + "  moved: true\n")
     _walk(quiet)
-    folded = _fold_as_written(quiet.root, _forge(quiet, later, "gate:devops-passed", name="c"))
-    assert _st(folded) == "not-implemented"
+    forge = _forge(quiet, later, "gate:devops-passed", name="c")
+    assert _st(_fold_as_written(quiet.root, forge)) == "not-implemented"
     assert sha != later
+    # a conversion joins a spec with the run that emitted it whenever that merged (spec
+    # 2026-12-12-fr-branch-layout §D rule 3), and the row is then that feature's (R24)
+    assert _st(_fold(quiet.root, forge)) == "walked"
+    assert _st(_fold(quiet.root, _forge(quiet, later, "gate:devops", name="c"))) == (
+        "not-implemented"
+    )
 
 
 @pytest.mark.parametrize("junk", ["x: 2026-02-31\n", "x: {\n"], ids=["bad date", "bad yaml"])
@@ -547,6 +590,9 @@ def test_a_root_born_merged_after_the_move_owns_nothing(quiet: Product) -> None:
     (quiet.feature_root("late") / "merged.yaml").write_text(_sha_head(quiet, "a", sha))
     quiet.fr_commit("late")
     assert _st(_fold_as_written(quiet.root, _forge(quiet, sha, "gate:devops-passed"))) == "walked"
+    # a conversion cannot tell the two runs apart: whose pull request it is is unknown
+    converted = _fold(quiet.root, _forge(quiet, sha, "gate:devops-passed"))
+    assert _st(converted) == "not-implemented"
 
 
 @pytest.mark.parametrize("what", ["junk cursor", "quoted name"])

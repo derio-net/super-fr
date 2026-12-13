@@ -58,6 +58,7 @@ from fr.artifacts.layout import (
     Layout,
     RowUnknownError,
     Want,
+    emitted_by,
     emitted_specs,
     layout_of,
     spec_slug_of,
@@ -383,6 +384,10 @@ class Admission:
             return f"{stays}: {source}, whose PR would carry the {instance} label, is not merged"
         spec = home if source == owner and home else None
         try:
+            if elsewhere := self._merged.deliverers(source):
+                raise RowUnknownError(
+                    f"{', '.join(elsewhere)} delivered the spec of {source} (R24)"
+                )
             named = self.layout.owner_of_row(source, spec)
             carrier = feature if named == source else self.view.get(named)
             if carrier is None or (named != source and not carrier.branch):
@@ -552,10 +557,11 @@ class Admission:
         return None
 
     def _shape_defaults(self, owner: str, home: str) -> list[str]:
-        """The default strategies of the workflow shapes *owner*'s runs of spec *home* took:
-        none when no run emitted it. A run or a shape that cannot be read is an unknown gate,
-        and a default this checkout cannot install still counts: a run drops one it cannot
-        carry out, and dropping it here would drop its gate."""
+        """The default strategies of the workflow shapes that the runs of spec *home*, held by
+        *owner*, took, wherever those runs are: none when no run emitted it. A run or a shape
+        that cannot be read is an unknown gate, and a default this checkout cannot install
+        still counts: a run drops one it cannot carry out, and dropping it here would drop its
+        gate."""
         from fr.verification.model import StrategyError
         from fr.verification.resolve import resolve_strategy
         from fr.workflow.model import WorkflowError
@@ -567,11 +573,12 @@ class Admission:
         texts = self.layout.carried_runs(owner)
         if texts is None:
             texts = self._cursors(feature)
+        names = {home, *self._slugs(owner, home)}
+        read = [emitted_by(self.layout, text) for text in texts]
+        shapes = [shape for shape, slugs in read if names & slugs]
+        shapes += [emitted_specs(t)[0] for t in self._merged.runs_elsewhere(owner)]
         out: list[str] = []
-        for text in texts:
-            shape, slugs = emitted_specs(text)
-            if home not in slugs:
-                continue
+        for shape in shapes:
             try:
                 if shape is None:
                     raise WorkflowError("its run names no workflow")

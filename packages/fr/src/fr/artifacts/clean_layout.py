@@ -1051,16 +1051,7 @@ class CleanLayout:
             raise RowUnknownError(
                 f"{fid} has no branch, so the pull request that carries its gate cannot be told"
             )
-        for other in self.index.entries.values():
-            if other.id != fid and other.file is None:
-                why = "; ".join(other.problems) or f"{other.rel}/{FEATURE_FILE}: there is none"
-                raise RowUnknownError(
-                    f"{other.id} cannot be read ({why}), so whether it delivered the spec of "
-                    f"{fid} is not known"
-                )
-        deliverers = sorted(
-            e.id for e in self.index.entries.values() if e.file is not None and e.file.spec == fid
-        )
+        deliverers = self.deliverers(fid)
         if deliverers:
             raise RowUnknownError(
                 f"{', '.join(deliverers)} delivered the spec of {fid}, so the pull request "
@@ -1068,7 +1059,24 @@ class CleanLayout:
             )
         return fid
 
+    def deliverers(self, fid: str) -> list[str]:
+        """The other features whose `spec` names *fid*. A `feature.yaml` that is not valid may
+        be one's: `RowUnknownError` then, never "none"."""
+        for other in self.index.entries.values():
+            if other.id != fid and other.file is None:
+                why = "; ".join(other.problems) or f"{other.rel}/{FEATURE_FILE}: there is none"
+                raise RowUnknownError(
+                    f"{other.id} cannot be read ({why}), so whether it delivered the spec of "
+                    f"{fid} is not known"
+                )
+        return sorted(
+            e.id for e in self.index.entries.values()
+            if e.id != fid and e.file is not None and e.file.spec == fid
+        )  # fmt: skip
+
     def carried_runs(self, feature: str) -> list[str] | None:
+        """None: a feature's runs are its own files, and those that delivered its spec from
+        another are `as_merged`'s (`runs_elsewhere`), read as each merged."""
         return None
 
     def as_merged(self, view: MergedView) -> AsMerged:
