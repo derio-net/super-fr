@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-12-13-fix-gc-fast-forwarded-branch
+workflow: fr-debugging@1
+branch: fix/gc-fast-forwarded-branch
+started: '2026-12-13T07:24:28+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.2.5
