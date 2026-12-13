@@ -25,3 +25,8 @@ apply_phase leaves an op with nothing to run (fr.ops.apply.by_hand) to the opera
 ### f-1987 · finding [fixed] · fr ops attest records again over its own closure (#1987)
 
 attest_op takes the same confirmed re-record path as prove_op (_again). An op that has a check, or is closed another way, is still refused. Test: test_an_attested_op_can_be_attested_again_after_a_confirmation.
+
+<!-- fr:journal kind=finding scope=debug id=f-2002 created=2026-12-13T00:06:52+00:00 state=fixed -->
+### f-2002 · finding [fixed] · A check that breaks its own pipe is named, and the setup script answers for itself (#2002)
+
+fr.ops.lint.early_reader and a self-review warning; scripts/setup-config-app.sh --check covers the ruleset, environment, secret and variable. Measured on BSD and GNU grep: -q, -m and head fail the pipe, 'grep x >/dev/null' and 'sed -n 1p' do not. Run live against derio-net/super-fr: set up, exit 0.
