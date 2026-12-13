@@ -317,3 +317,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-12-fr-branch-layout-p2 created=2026-12-13T07:47:37+00:00 -->
 ### phase-split-2026-12-12-fr-branch-layout-p2 · decision · review-size: the rest of the mechanical move touches about a hundred modules; with phase 1 it is too much for one review
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-12-fr-branch-layout-p3 created=2026-12-13T07:47:51+00:00 -->
+### phase-split-2026-12-12-fr-branch-layout-p3 · decision · risk-first: the new artifact kind, names and ids are settled and tested as data before any reader or writer uses them
