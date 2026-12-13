@@ -116,7 +116,9 @@ class _GcCapable(Protocol):
     Separate from `_worktree_ops` precisely because `gc` is no longer a
     worktree-family-only operation: `ExternalTarget` implements it too."""
 
-    def gc(self, dry_run: bool = False) -> list[GcAction]: ...
+    def gc(
+        self, dry_run: bool = False, report: Callable[[GcAction], None] | None = None
+    ) -> list[GcAction]: ...
 
 
 def _gc_ops(target: Target) -> _GcCapable:
@@ -1136,15 +1138,23 @@ def gc(
         actions = sweep_agent_worktrees(_resolve_repo(repo), dry_run=dry_run)
     else:
         target = _target_or_exit(_resolve_repo(repo))
-        actions = _gc_ops(target).gc(dry_run=dry_run)
+        # Each decision is printed as it is made: the background sweep's output is its log,
+        # and a sweep that ended early used to log nothing at all (gh#2018).
+        report = None if format == "json" else _echo_gc_action
+        actions = _gc_ops(target).gc(dry_run=dry_run, report=report)
     if format == "json":
         typer.echo(json.dumps([asdict(a) for a in actions], indent=2))
         return
     if not actions:
         typer.echo("gc: no isolation workspaces.")
         return
-    for a in actions:
-        line = f"gc: {a.branch or a.worktree}: {a.verdict} → {a.action}"
-        if a.detail:
-            line += f" ({a.detail})"
-        typer.echo(line)
+    if agent_worktrees:
+        for a in actions:
+            _echo_gc_action(a)
+
+
+def _echo_gc_action(a: GcAction) -> None:
+    line = f"gc: {a.branch or a.worktree}: {a.verdict} → {a.action}"
+    if a.detail:
+        line += f" ({a.detail})"
+    typer.echo(line)

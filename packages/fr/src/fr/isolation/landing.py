@@ -7,6 +7,7 @@ mapping, the commit-log and patch comparison, `branch_changes_present` and
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -614,6 +615,45 @@ def branch_changes_present(
         if not _branch_change_present_in_file(run, repo_root, merge_base, branch, base_ref, path)
     ]
     return MergeVerification(changed=changed, missing=missing, changes_present=not missing)
+
+
+_OWN_COMMIT = re.compile(
+    r"(?:commit|cherry-pick(?!: fast-forward)|revert|am)\b|(?:merge|pull)\b.*: Merge made by\b",
+    re.DOTALL,
+)
+"""The reflog actions that put a commit made on the branch at its tip."""
+
+_REBASED_ONTO = re.compile(r".*\(finish\): \S+ onto ([0-9a-f]{40,64})$")
+
+
+def tip_made_on_branch(run: Runner, repo_root: Path, branch: str) -> bool:
+    """Was `branch`'s tip commit made on the branch, rather than reached by moving it?
+
+    A branch with no commits that was fast-forwarded to the base and a branch the base was
+    fast-forwarded to end at the same commit, so the graph and `start` cannot tell them
+    apart (gh#2018). The branch's reflog can: `commit: ...` against `merge origin/main:
+    Fast-forward`. A finished rebase counts when it replayed something, i.e. did not stop at
+    the commit it rebased onto. No reflog (disabled, expired, a branch fetched from another
+    host) or a failed git call is no evidence, and answers False.
+
+    Limit: a commit of the base rewritten here (amended, reworded, cherry-picked, squashed)
+    is a commit made on the branch. Its content is on the base, so a reap loses nothing."""
+    tip = run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"], cwd=repo_root)
+    log = run(
+        ["git", "reflog", "show", "--no-color", "--format=%H %gs", f"refs/heads/{branch}", "--"],
+        cwd=repo_root,
+    )
+    sha = tip.stdout.strip()
+    if tip.returncode != 0 or log.returncode != 0 or not sha:
+        return False
+    for line in log.stdout.splitlines():
+        at, _, action = line.partition(" ")
+        if at != sha:
+            continue
+        rebased = _REBASED_ONTO.match(action)
+        if _OWN_COMMIT.match(action) or (rebased is not None and rebased.group(1) != sha):
+            return True
+    return False
 
 
 def recorded_start(repo_root: Path, branch: str) -> str | None:

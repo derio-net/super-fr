@@ -54,7 +54,8 @@ fr-enabled), and a session with no active pipeline sentinel is ungated by the
 bash guard entirely. Protecting those paths is the harness permission layer's
 job (`permissions.deny` in `~/.claude/settings.json`), not fr's. Session
 bindings (`fr isolation attach`, `up --session`) are traceability for the edit
-gate — it reads the marker, never a binding. The Bash guard is the exception:
+gate — it reads the marker, never a binding. Two others do read it. `fr isolation gc`
+keeps a workspace whose bound session was active in the last 48 hours. For the Bash guard,
 binding adds the workspace to the session's pipeline sentinel, and the guard
 heals (retires) a sentinel only once every workspace it lists is gone, so a
 session that never bound stays armed after its workspace is reaped.

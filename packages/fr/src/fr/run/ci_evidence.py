@@ -281,9 +281,10 @@ def declared_tests_mode(repo_root: Path) -> Literal["ci"] | None:
 
 def request_label_of(data: object) -> str | None:
     """`request_label` of a parsed `.fr/ci.yaml`, stripped; None when it is not a non-empty
-    string. The one parser: `declared_request_label` and the R6 agreement pin read it."""
+    string of one printable line, because fr prints it inside its own instructions. The one
+    parser: `declared_request_label` and the R6 agreement pin read it."""
     value = data.get("request_label") if isinstance(data, dict) else None
-    if not isinstance(value, str) or not value.strip():
+    if not isinstance(value, str) or not value.strip() or not value.strip().isprintable():
         return None
     return value.strip()
 
@@ -319,20 +320,23 @@ def fresh_default_ref(repo_root: Path) -> str | None:
 def declared_request_label(repo_root: Path) -> str | None:
     """The label that lifts a draft's deferred CI, `.fr/ci.yaml`'s `request_label` (spec
     2026-11-29-run-state-ci-cost R6), as the DEFAULT BRANCH (`origin/<default>`, freshly
-    fetched: `fresh_default_ref`) declares it; None when that ref, the file or the key is
-    missing, or its value is not a non-empty string.
+    fetched: `fresh_default_ref`) declares it, or under quiet the configuration branch
+    (`_quiet_request_label`); None when that ref, the file or the key is missing, or its
+    value is not a non-empty string.
 
     Read at the default branch, never at HEAD: fr itself writes this label onto the PR, so a
     branch that set it to one of fr's own labels (`approved-fr`, a `gate:*`) would have fr
     approve its own PR. A branch's change takes effect once it has merged (security review
-    of phase 3; `fr.ci_request` also refuses a reserved label). Under quiet and stealth fr
-    never reads the key from a configuration branch's tip, so it is not one of
-    `GUARDED_CI_KEYS` (which guard those tips) and this answers None.
+    of phase 3; `fr.ci_request` also refuses a reserved label). It is not one of
+    `GUARDED_CI_KEYS`: an unprotected `fr-config` still names the label for a person, and
+    `fr.ci_request` writes it only while that branch is protected (gh#2016). None under
+    stealth, whose target fr never writes.
     `scripts/ci_lane.py` reads the same line from the checkout with the stdlib (it only
     decides whether the PR's own run defers, and writes nothing); a test pins that the two
     parse it alike."""
-    if _pinned(repo_root) is not None:
-        return None
+    space = _pinned(repo_root)
+    if space is not None:
+        return _quiet_request_label(space) if space.placement == "quiet" else None
     rev = fresh_default_ref(repo_root)
     if rev is None:
         return None
@@ -346,6 +350,25 @@ def declared_request_label(repo_root: Path) -> str | None:
         return request_label_of(yaml.safe_load(res.stdout))
     except yaml.YAMLError:
         return None
+
+
+def _quiet_request_label(space: ConfigSpace) -> str | None:
+    """`request_label` as the quiet configuration branch's tip declares it, fetched first
+    when its origin is a forge repository (`fetch_tip`): the file `ci.yml` defers on. A
+    failed fetch refuses, as it does for the default branch; so does a file that is not YAML."""
+    from fr.config.protection import config_target, fetch_tip
+    from fr.settings import SettingsError
+
+    try:
+        if config_target(space) is not None:
+            fetch_tip(space, f"read request_label in {CI_CONFIG}")
+        text = space.at_default(CI_CONFIG)
+    except SettingsError as e:
+        raise CiEvidenceRefused(str(e)) from e
+    try:
+        return None if text is None else request_label_of(yaml.safe_load(text))
+    except yaml.YAMLError as e:
+        raise CiEvidenceRefused(f"{CI_CONFIG} on {space.default_ref} is not valid YAML") from e
 
 
 def branch_request_label(repo_root: Path, rev: str = "HEAD") -> str | None:
@@ -655,7 +678,6 @@ def _request_or_refuse(
             raise CiEvidenceRefused(plain)
         raise CiEvidenceRefused(f"{cancelled}: {mismatch}, then resolve again.")
     ask = request if request is not None else request_ci
-    manual: tuple[str, ...] = ()
     why = ""
     try:
         report = ask(repo_root, pr, client, sha=ci_sha)
@@ -669,12 +691,14 @@ def _request_or_refuse(
                 ci_sha,
                 f"requested CI on PR #{pr} ({report.summary()}); waiting on {', '.join(gates)}",
             )
-        manual = tuple(report.manual_lines)
+        if report.manual_lines:  # `fr pr request-ci` would write nothing either
+            steps = "".join(f"\n  {line}" for line in report.manual_lines)
+            raise CiEvidenceRefused(f"{cancelled}, then resolve again after these steps:{steps}")
         why = f" ({report.summary()})"
     raise CiEvidenceRefused(
         f"{cancelled} and fr's request started no run{why}: a plain re-run of a deferred "
         f"draft defers again, so add the label {label} and re-run it with `fr pr request-ci`, "
-        "then resolve again." + "".join(f"\n  {line}" for line in manual)
+        "then resolve again."
     )
 
 

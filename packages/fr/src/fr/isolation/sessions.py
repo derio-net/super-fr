@@ -9,10 +9,11 @@ guard, so bindings must not live there (decision d1 refinement).
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -193,6 +194,57 @@ def detach_all(state: IsolationState) -> list[str]:
     if ids and state_path(state.repo_root, state.branch).is_file():
         save_state(state.model_copy(update={"sessions": []}))
     return ids
+
+
+SESSION_IDLE_LIMIT = timedelta(hours=48)
+"""How long a bound session may be silent before gc takes it for dead: the age at which the
+pipeline sentinel of an inactive session is dropped (`fr-pipeline-sentinel.sh`)."""
+
+
+def _last_seen(b: SessionBinding) -> datetime | None:
+    """When the session last did something this host can tell, or None for "cannot tell".
+
+    Its attach; the newest write to any Claude Code transcript of that id, subagents
+    included (the file's time, so a transcript fr cannot parse still counts, and whatever
+    harness the binding names: `up --session` may record `unknown`); and, unless the binding
+    is Claude Code's, its newest message in the other harnesses' stores. A store that is there
+    and cannot be read is "cannot tell"; a session no store knows has only its attach."""
+    from fr.run.telemetry import parse_timestamp, transcript_root
+    from fr.usage.readers import READERS
+    from fr.usage.sources import read_session, source_of
+
+    seen = [parse_timestamp(b.attached_at)]
+    root, name = transcript_root(os.environ), glob.escape(b.session_id)
+    for path in (*root.glob(f"*/{name}.jsonl"), *root.glob(f"*/{name}/**/*.jsonl")):
+        seen.append(datetime.fromtimestamp(path.stat().st_mtime, UTC))
+    others = [h for h in READERS if h != "claude-code"]
+    if b.harness in ("claude", *READERS):
+        others = [h for h in others if h == b.harness]
+    for harness in others:
+        record = read_session(harness, b.session_id, os.environ)
+        store = source_of(harness, b.session_id, os.environ)
+        if "unreadable" in (record.unavailable or "") and store is not None and store.exists():
+            return None
+        seen += [parse_timestamp(m.ts) for m in record.messages]
+    return max((t for t in seen if t is not None), default=None)
+
+
+def live_session(state: IsolationState, now: datetime | None = None) -> str | None:
+    """Why gc must keep a workspace a session may still work in (gh#2018), or None.
+
+    A session that ends normally is unbound (`SessionEnd`, `session.deleted`), so a binding
+    left behind is an open session or a crashed one. The crashed one goes silent: it holds the
+    workspace for `SESSION_IDLE_LIMIT` after it was last seen, then no longer.
+
+    Limit: a session that was exited and then resumed, or cleared, has no binding until its
+    next `fr isolation up|exec|attach` or `fr run start`."""
+    now = now or datetime.now(UTC)
+    for b in state.sessions:
+        seen = _last_seen(b)
+        if seen is None or now - seen < SESSION_IDLE_LIMIT:
+            when = "unknown" if seen is None else seen.isoformat(timespec="seconds")
+            return f"session {b.session_id} ({b.harness}) is bound to it, last seen {when}"
+    return None
 
 
 def stale_session_indexes() -> list[tuple[Path, dict[str, Any]]]:

@@ -9,9 +9,14 @@ only a `pull_request` run of `ci.yml` holding a gate the PR's base declares (rev
 When the branch's own `.fr/ci.yaml` defers on a label the default branch does not declare,
 it refuses (`CiRequestMismatchError`): a re-run would only defer again (review p3-r1).
 
-Where fr may not write (`forge.labels: off`, quiet, stealth, a forge other than GitHub) it
-writes nothing and returns the two lines a person would run instead (`manual`). Without a
-request label fr never requests CI.
+Under quiet the label is `fr-config`'s, read at its freshly fetched tip (the file `ci.yml`
+defers on), and fr writes it only while the forge enforces the approved-pull-request rule on
+that branch (`fr.config.protection`): otherwise anyone who can push there would choose a label
+fr adds (gh#2016).
+
+Where fr may not write (`forge.labels: off`, an unprotected `fr-config`, stealth, a forge
+other than GitHub) it writes nothing and returns the two lines a person would run instead
+(`manual`), with the reason. Without a request label fr never requests CI, and says so.
 
 The callers: `fr push` and `fr pr create` (`request_at_call_site`, which warns and goes on),
 the debt sweep's PR opener, `fr pr request-ci`, and the CI witness and `fr pr settle`
@@ -69,7 +74,7 @@ class RequestReport:
     rerun: int | None = None
     manual_lines: tuple[str, ...] = ()
     notes: tuple[str, ...] = ()
-    """What fr did not check, said beside the report (review l-security-r3)."""
+    """What fr did not check (review l-security-r3), or that no label is declared."""
 
     @property
     def changed(self) -> bool:
@@ -99,7 +104,7 @@ class RequestReport:
 
 def checkout_label(repo_root: Path) -> str | None:
     """The request label the checkout's own `.fr/ci.yaml` names, the file `ci.yml` reads
-    (`scripts/ci_lane.py`); shown to a person under quiet and stealth, never trusted."""
+    (`scripts/ci_lane.py`); shown to a person under stealth, never trusted."""
     from fr.run.ci_evidence import CI_CONFIG
 
     try:
@@ -334,12 +339,14 @@ def _settings(repo_root: Path, settings: Settings | None) -> Settings:
         raise CiRequestError(f"the settings cannot be read: {e}") from e
 
 
-def _why_not(repo_root: Path, settings: Settings) -> str | None:
-    """Why fr may not write the request here, or None when it may (R7)."""
+def _why_not(repo_root: Path, settings: Settings, client: Any) -> str | None:
+    """Why fr may not write the request here, or None when it may (R7). Under quiet it may
+    only while `fr-config`, which names the label, is protected (gh#2016); rules the forge
+    does not answer for raise `CiRequestError`, as any failed read of the label does."""
     from fr.services.resolve import resolve_services
     from fr.settings import setting_block
 
-    if settings.placement != "repo":
+    if settings.placement not in ("repo", "quiet"):
         return f"placement {settings.placement}"
     off = setting_block(settings.forge, "labels")
     if off is not None:
@@ -347,7 +354,40 @@ def _why_not(repo_root: Path, settings: Settings) -> str | None:
     forge = resolve_services(repo_root, lenient=True).forge.type
     if forge != "github":
         return f"the forge is {forge}"
+    return _unprotected(repo_root, client) if settings.placement == "quiet" else None
+
+
+def _unprotected(repo_root: Path, client: Any) -> str | None:
+    """Why the quiet configuration branch's label is not trusted enough for fr to write it,
+    or None when the forge enforces the approved-pull-request rule on that branch."""
+    from fr.config.protection import ProtectionReadError, require_protected
+    from fr.config.space import config_space
+    from fr.settings import SettingsError
+
+    try:
+        space = config_space(repo_root)
+        require_protected(space, client, "add the request label")
+    except ProtectionReadError as e:
+        raise CiRequestError(str(e)) from e
+    except SettingsError as e:
+        return f"{e}. Anyone who can push there chose this label, so check it before you add it"
+    if space.placement != "quiet":  # `require_protected` guards nothing there: never write
+        return "the configuration is not on a configuration branch"
     return None
+
+
+def _none_declared(settings: Settings) -> str:
+    """Why nothing was requested when no label is declared (gh#2016)."""
+    from fr.config.space import CONFIG_BRANCH
+    from fr.run.ci_evidence import CI_CONFIG
+
+    where = {"repo": "on the default branch", "quiet": f"on origin/{CONFIG_BRANCH}"}.get(
+        settings.placement, "in this checkout"
+    )
+    return (
+        f"fr requests nothing: {CI_CONFIG} {where} declares no usable request_label, so fr "
+        "knows of no label that starts CI on a draft"
+    )
 
 
 RESERVED_PREFIXES: tuple[str, ...] = ("fr-",)
@@ -386,12 +426,13 @@ def reserved_label(name: str) -> str | None:
 
 def request_label_for(repo_root: Path, settings: Settings) -> str | None:
     """The request label the request adds (R6): `.fr/ci.yaml` on the default branch under
-    `repo`; under quiet and stealth the checkout's own file, shown to a person and never
-    written. A label that is one of fr's own (`reserved_label`) is refused, before any
-    write: `CiRequestError`, which every call site turns into a warning or a refusal."""
+    `repo`, on `fr-config` under quiet (`declared_request_label`); under stealth the
+    checkout's own file, shown to a person and never written. A label that is one of fr's own
+    (`reserved_label`) is refused, before any write: `CiRequestError`, which every call site
+    turns into a warning or a refusal."""
     from fr.run.ci_evidence import CI_CONFIG, CiEvidenceRefused, declared_request_label
 
-    if settings.placement != "repo":
+    if settings.placement not in ("repo", "quiet"):
         label = checkout_label(repo_root)
     else:
         try:
@@ -429,8 +470,8 @@ def request_ci(
         mismatch = deferral_mismatch(repo_root, None) if chosen.placement == "repo" else None
         if mismatch is not None:
             raise CiRequestMismatchError(mismatch)
-        return RequestReport(label="manual")
-    why = _why_not(repo_root, chosen)
+        return RequestReport(label="manual", notes=(_none_declared(chosen),))
+    why = _why_not(repo_root, chosen, client)
     repo = origin_slug(repo_root)
     if why is not None:
         return _manual(label, pr, why, _runs_to_name(repo_root, client, repo, pr, sha, why))
@@ -446,7 +487,11 @@ def request_ci(
         if foreign is not None:
             return _manual(label, pr, foreign, [])
         have = view.get("labels")
-        rev, notes = _pr_rev(repo_root, pr, str(view.get("head_oid") or ""))
+        # Under quiet no feature branch declares a label of its own: nothing to compare.
+        rev: str | None = None
+        notes: tuple[str, ...] = ()
+        if chosen.placement == "repo":
+            rev, notes = _pr_rev(repo_root, pr, str(view.get("head_oid") or ""))
         mismatch = None if rev is None else deferral_mismatch(repo_root, label, have or (), rev)
         if mismatch is not None:
             raise CiRequestMismatchError(mismatch)

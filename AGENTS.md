@@ -706,7 +706,8 @@ The **deferred** lane is a same-repo draft PR without `.fr/ci.yaml`'s `request_l
 `classify`, `defer` (the one PR-run job with a write scope, `actions: write`, which
 force-cancels its own run and checks nothing out) and `ci-ok` start, and `ci-ok` ends
 cancelled or unreported, never passed. fr lifts it with `fr.ci_request.request_ci` (adds
-the label, which it reads at the default branch and refuses when it is one of fr's own,
+the label, which it reads at the default branch, or under quiet at `fr-config`'s fetched tip
+and writes only while that branch is protected, and refuses when it is one of fr's own,
 then re-runs the cancelled run of `ci.yml`'s `pull_request` event, since `ci.yml` does not
 take `labeled`; `classify` reads the label from the checkout, so a branch whose label the
 default branch does not declare is refused with the fix, never re-run) from `fr push` at
