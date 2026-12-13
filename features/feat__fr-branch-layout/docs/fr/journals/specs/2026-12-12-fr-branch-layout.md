@@ -344,3 +344,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-12-fr-branch-layout-p8 created=2026-12-13T07:49:38+00:00 -->
 ### phase-split-2026-12-12-fr-branch-layout-p8 · decision · ask: releases find fragments in both layouts, and a person can read the branch
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-12-fr-branch-layout-p1 created=2026-12-13T08:03:55+00:00 -->
+### phase-split-2026-12-12-fr-branch-layout-p1 · decision · risk-first: the one layout module and the readers that decide rows, debt and gates move first, with today's answers, so a fault shows before the layout itself changes
