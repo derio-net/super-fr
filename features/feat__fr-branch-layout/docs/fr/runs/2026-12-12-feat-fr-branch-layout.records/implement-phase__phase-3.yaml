@@ -1,0 +1,64 @@
+schema_version: 13
+run: 2026-12-12-feat-fr-branch-layout
+step: implement-phase
+item: phase/3
+outcome: done
+ticks:
+  - P3.T1.S1
+  - P3.T1.S2
+  - P3.T2.S1
+  - P3.T2.S2
+  - P3.T3.S1
+  - P3.T3.S2
+  - P3.T3.S3
+refactor:
+  P3.T1: "feature_kind.py, its registry entry and validator were written once and small; nothing to clean."
+  P3.T2: "names, index and layout were split into clean_names, clean_index and clean_layout while writing (the 99030c8b8 and 7dfc03a40 commits reworked the link rule into one `unlinked`); nothing left to clean."
+  P3.T3: "the git index reuses merged.frozen_commits and RefHistory unchanged; no second history reader exists, so there was nothing to clean."
+journal:
+  - kind: decision
+    id: p3-d1
+    phase: 3
+    title: "CleanLayout lives in clean_layout.py (with clean_names.py and clean_index.py), re-exported from layout.py"
+    body: "The plan names artifacts/layout.py. Putting 1,000 lines beside TodayLayout would cross the module budget and make an import cycle (the clean modules import layout's Home, Want, FEATURE_FILE). layout.py now answers `CleanLayout` and `clean_over` lazily through __getattr__, and the three modules are in _LAYOUT_HOMES of the paths tripwire with the reason. Nothing selects the clean layout; only tests build one."
+  - kind: decision
+    id: p3-d2
+    phase: 3
+    title: "Names never contain `--`; the fork name is `<owner>-<name>` of the R2 name"
+    body: "`--` separates a feature id from a plan or run, so a name keeps single dashes (runs of unsafe characters and dashes collapse to one). The plan's example `alice-fix-x` is the fork `alice` with a branch whose R2 name is `fix-x`. A name taken (index, disk or any old id) gets `-2`."
+  - kind: decision
+    id: p3-d3
+    phase: 3
+    title: "feature_of_branch is the unmerged feature else the newest; feature_for_branch allocates a new directory when only merged ones exist"
+    body: "Mirrors today's pair. The month of a new feature is the month it is first written in (month callable of the layout). A feature.yaml that does not parse leaves the feature listed with no branch, base or heads; its problems are in layout.problems() and no writer writes over it."
+  - kind: decision
+    id: p3-d4
+    phase: 3
+    title: "What the clean layout refuses"
+    body: "One rule, `clean_layout.unlinked(top, path)`: a path must lie below the layout's root by its text (an absolute path, a NUL, an empty, `.`, `..` or `.git` component is refused first) and no component below the root may be a link, dangling or not, inside the same feature or out of it, `features`, a month, a feature, a kind folder, a file, or `epics`/`repo` pointing at `.git`. The root itself and what lies above it may be reached through links. It guards path, path_in, record_dir, after_merge, emitted, held, the bookkeeping reads and writes (feature.yaml and after-merge/merged.yaml; a write whose target is a link is refused). The index uses the same rule: a linked features directory lists nothing and is named, a link where feature.yaml belongs is a problem, a linked month or feature is in linked_out, and repo/formerly.yaml is read by the same helper; a file that cannot be read or is not UTF-8 is a problem naming the file, never an exception. emitted refuses a cursor path in another feature when a feature is given. Formerly.paths are judged by unsafe_path when parsed. A layout is a snapshot, but its own bookkeeping writes drop what it read."
+  - kind: decision
+    id: p3-d5
+    phase: 3
+    title: "An id two features hold is refused naming both, including a live id another feature held before"
+    body: "R9. `_resolve` and `_owner` raise AmbiguousIdError when an old id in one feature's formerly equals the id of a different live feature (features, spec, plans, runs, debug); the feature that holds both is no clash. `Index.problems()` reports the same collision under the holder, so fr validate artifacts can name it later. owner_of_row fails closed (RowUnknownError naming the feature and its problem) while any other feature's feature.yaml is missing or invalid; no other answer does."
+  - kind: decision
+    id: p3-d6
+    phase: 3
+    title: "Contract test generalised, not weakened"
+    body: "test_layout_contract.py runs every assertion over TodayLayout and CleanLayout. What differs is data in an Impl record (how a layout is built, the names a feature's artifacts take, what is recorded after a merge, what a test writes and holds); TODAY_NAMED and today's expectations are unchanged. The `shown` check reads layout.name_of(layout.emitted('', feature=own)) instead of the branch slug. Two other changes: an ids-equal-slug assumption became per-layout names, and archived kinds (run-archived) are only in today's list because the clean layout keeps no archive."
+  - kind: decision
+    id: p3-d7
+    phase: 4
+    title: "Hand-over: the clean layout's tree half and commit-file readers are not built"
+    body: "The tree test of the contract (tree_of) is skipped for the clean layout (has_tree=False) and CleanLayout.files, recorded, holders and every raise NotImplementedError naming phase 4: they need the clean tree and the placement readers turned over, which is phase 4's. read_git already gives the features, branches and every old id from one ls-tree and one cat-file; frozen_commits works through merged.frozen_commits and RefHistory with top `features/<month>`, entry `<name>`, and is checked against git's own `git log -1 --before` on a converted branch of 600 features (a merge commit whose first parent is the old tip) with a process count that does not grow with the features."
+  - kind: discovery
+    id: p3-f1
+    phase: 3
+    title: "A cached layout goes stale after a write through its own bookkeeping"
+    body: "The phase 2 contract test reads features() after add_head. Resolving an id now reads the index (for R9's live-id check), so a layout cached it before the write. CleanBookkeeping takes a `changed` callback and the layout forgets its index and features after its own write."
+  - kind: discovery
+    id: p3-f2
+    phase: 3
+    title: "merged.frozen_commits answers per feature, not by raising, when the branch ref is gone"
+    body: "A missing ref gives (None, why) for every feature, not ViewUnreachable; the test pins that. Only a history git cannot run raises."
+evidence: {}
