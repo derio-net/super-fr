@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_at, repo_rel
 
 if TYPE_CHECKING:
     from fr.ops.gate import Gate, OpsTree
@@ -56,13 +57,11 @@ def _named(files: list[str]) -> str:
 def _fragment_dirs(co: ArtifactCheckout) -> list[str]:
     """Every feature's acceptance fragments directory in *co* (relative to its toplevel):
     the pin's walks are read from all of them (`fr.ops.placement._pin_walks`)."""
-    from fr.acceptance.fragment import FRAGMENTS_DIR
-
     features = co.toplevel / co.features_rel
     if not features.is_dir():
         return []
     return [
-        f"{co.features_rel}/{d.name}/{FRAGMENTS_DIR.as_posix()}"
+        f"{co.features_rel}/{d.name}/{repo_rel('acceptance-fragment')}"
         for d in sorted(features.iterdir())
         if d.is_dir()
     ]
@@ -98,7 +97,6 @@ def require_clean(co: ArtifactCheckout) -> None:
 def stage_owned(gate: Gate, co: ArtifactCheckout, path: str) -> bool:
     """Whether *path* (relative to *co*'s toplevel) is one the stage writes: the run's plan
     or spec journal (live or archived), or an acceptance fragment of the feature."""
-    from fr.acceptance.fragment import FRAGMENTS_DIR
     from fr.ops.gate import _spec_slug
     from fr.ops.placement import journal_rels
 
@@ -108,7 +106,7 @@ def stage_owned(gate: Gate, co: ArtifactCheckout, path: str) -> bool:
         *journal_rels(co, "plan", t.slug),
         *(journal_rels(co, "spec", slug) if slug else ()),
     }
-    fragments = f"{co.feature_rel}/{FRAGMENTS_DIR.as_posix()}/"
+    fragments = f"{co.feature_rel}/{repo_rel('acceptance-fragment')}/"
     rest = path.removeprefix(fragments)
     return path in journals or (rest != path and "/" not in rest and rest.endswith(".yaml"))
 
@@ -147,7 +145,6 @@ def repo_records(gate: Gate, root: Path) -> list[str]:
     the run moved the placement): they are never committed on a product branch then. Empty
     too while a merge or a rebase is in progress there: staging a conflicted journal would
     mark its conflict resolved."""
-    from fr.artifacts.paths import ARTIFACT_ROOT
     from fr.git import git_answer
     from fr.ops.gate import _spec_slug
 
@@ -161,12 +158,12 @@ def repo_records(gate: Gate, root: Path) -> list[str]:
     t = gate.target
     journals = [("plans", t.slug), ("specs", _spec_slug(t.run))]
     rels = [
-        f"{ARTIFACT_ROOT}/{base}/{scope}/{slug}.md"
-        for base in ("journals", "implemented/journals")
+        repo_rel(f"{base}-{scope}", slug)
+        for base in ("journal", "journal-archived")
         for scope, slug in journals
         if slug
     ]
-    fragments = sorted(paths.below(root, "acceptance-fragment").glob("*.yaml"))
+    fragments = layout_at(root).held("acceptance-fragment").values()
     rels += [f.relative_to(root).as_posix() for f in fragments]
     return [rel for rel in rels if (root / rel).is_file()]
 

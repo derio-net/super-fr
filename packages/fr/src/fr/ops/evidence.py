@@ -16,11 +16,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.artifacts.paths import KIND_DIRS, artifact_root
+from fr.artifacts.layout import layout_for
 from fr.journal.model import (
-    IMPLEMENTED_JOURNALS_REL,
-    JOURNALS_REL,
-    SCOPE_DIRS,
     JournalEntry,
     append_journal_entry,
     entries_at,
@@ -36,7 +33,6 @@ from fr.ops.mask import passthrough_values, sanitise_reason
 if TYPE_CHECKING:
     from fr.ops.load import LoadedOp
 
-PLANS_REL = Path(KIND_DIRS["plan"])
 WITHHELD = "reason withheld: it looked like a response body"
 
 
@@ -112,10 +108,9 @@ def recorded_state(lo: LoadedOp, ev: OpEvidence | None) -> str:
 
 
 def _all_plan_journals(repo_root: Path) -> list[Path]:
-    sub = SCOPE_DIRS["plan"]
-    base = artifact_root(repo_root)
-    dirs = (base / JOURNALS_REL / sub, base / IMPLEMENTED_JOURNALS_REL / sub)
-    return [p for d in dirs if d.is_dir() for p in sorted(d.glob("*.md"))]
+    layout = layout_for(repo_root)
+    kinds = ("journal-plans", "journal-archived-plans")
+    return [p for kind in kinds for p in layout.held(kind).values()]
 
 
 class JournalEvidence:
@@ -172,7 +167,7 @@ def record_op(
     that does not exist (R7: a runbook op's evidence needs a named plan). The
     reason goes through `sanitise_reason` once more, with the repo's
     `env_passthrough` values, so no write path can record one unsanitised."""
-    if not (artifact_root(repo_root) / PLANS_REL / plan_slug).is_dir():
+    if not layout_for(repo_root).path("plan", plan_slug).is_dir():
         raise ValueError(f"no plan {plan_slug!r} to record op {op!r} against")
     path = journal_path(repo_root, "plan", plan_slug)
     if reason:

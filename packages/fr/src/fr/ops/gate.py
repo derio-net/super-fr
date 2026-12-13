@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.layout import repo_rel
 from fr.config.space import LEGACY_PROFILES, PROFILES, SPACE_DIR, rel
 from fr.ghclient import UnsupportedForgeOperation
 from fr.git_policy.writer import RemoteWrite, RemoteWriteGate, RemoteWriteRefused
@@ -64,7 +64,7 @@ STAGE_PREFIX = "gate-stage-"
 PROFILES_FILES = (LEGACY_PROFILES, rel(PROFILES))
 """The profile declarations at both their paths (S1 R9, R13): a PR rewriting either never
 brings a privileged profile up."""
-ARCHIVED_JOURNALS = KIND_DIRS["journal-archived"]
+ARCHIVED_JOURNALS = repo_rel("journal-archived")
 INSTANCE_STAGES = frozenset({4, 5, 6, 7})  # recorded per gate instance (R7)
 FIRST_PUSHED_STAGE = 3  # the ops branch holds only default-branch code from the rebase on
 GATE_DIR_ENV = "FR_OPS_GATE_DIR"
@@ -1164,8 +1164,8 @@ def _closes(
 def _head_paths(t: GateTarget, spec_rel: str) -> list[str]:
     """What the ops-gap check reads at the PR head (spec 2026-11-01-ops-gate-probes §A),
     plus the run's own spec when it lives elsewhere."""
-    paths = [KIND_DIRS["spec"], t.plan_rel, KIND_DIRS["acceptance-fragment"], SPACE_DIR]
-    return paths if spec_rel.startswith(f"{KIND_DIRS['spec']}/") else [*paths, spec_rel]
+    paths = [repo_rel("spec"), t.plan_rel, repo_rel("acceptance-fragment"), SPACE_DIR]
+    return paths if spec_rel.startswith(f"{repo_rel('spec')}/") else [*paths, spec_rel]
 
 
 def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
@@ -1855,14 +1855,13 @@ def head_walks(tree: OpsTree, head: str) -> dict[str, set[Walk]]:
     are read where the product keeps them; under quiet and stealth the artifact branch's
     own are the pin's (`fr.ops.placement.exclusions`, spec 2026-12-01-gate-blockers-shared
     R7)."""
-    from fr.acceptance.fragment import FRAGMENTS_DIR
     from fr.acceptance.model import AcceptanceError
     from fr.acceptance.walks import fragment_walks
 
     texts: list[tuple[str, str]] = []
     # the fragments the HEAD's tree holds, never the workspace's listing (l-security-r4): a
     # fragment only the head carries still names walks the head wrote
-    for path in tree.list_files(head, FRAGMENTS_DIR.as_posix()):
+    for path in tree.list_files(head, repo_rel("acceptance-fragment")):
         if not path.endswith(".yaml"):
             continue
         text = tree.show(head, path)
@@ -2070,12 +2069,12 @@ def head_manual_ticks(
     changes the state and counts."""
     import yaml
 
-    from fr.verification.exit import IMPLEMENTED_PLANS_REL, run_plan_dir
+    from fr.verification.exit import run_plan_dir
 
     plan_dir = run_plan_dir(tree.path, run)  # live, or archived by stage 8
     if plan_dir is None:
         return set()
-    homes = (plan_rel, (IMPLEMENTED_PLANS_REL / Path(plan_rel).name).as_posix())
+    homes = (plan_rel, repo_rel("plan-archived", Path(plan_rel).name))
     out: set[int] = set()
     for local in sorted(plan_dir.glob("[0-9][0-9].yaml")):
         try:

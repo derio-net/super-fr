@@ -28,7 +28,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fr.artifacts.paths import KIND_DIRS, feature_root, kind_dir, space_for
+from fr.artifacts.layout import layout_of, repo_rel
+from fr.artifacts.paths import space_for
 from fr.journal.model import (
     OP_TRUST_ID_RE,
     JournalEntry,
@@ -47,16 +48,16 @@ names — `make check`, `python -m pkg`, a sourced script, even a script under
 `docs/fr/` — so any committed change outside fr's evidence files
 invalidates trust. Deliberately NOT `fr.run.code_tree.code_tree`, which drops all of
 `docs/fr/` and `docs/acceptance/`."""
-_ACC = KIND_DIRS["acceptance"]
+_ACC = repo_rel("acceptance")
 TRUST_EXCLUDED: tuple[str, ...] = (
-    f"{KIND_DIRS['journal']}/<scope>/<slug>.md",
-    f"{KIND_DIRS['journal-archived']}/<scope>/<slug>.md",
-    f"{KIND_DIRS['run']}/<run-id>.yaml",
-    f"{KIND_DIRS['run']}/<run-id>.records/*.yaml",
-    f"{KIND_DIRS['run']}/<run-id>.records/pr-body.md",
-    f"{KIND_DIRS['run']}/<run-id>.pr-body.md",
-    f"{KIND_DIRS['run']}/<run-id>.shape.md",
-    f"{KIND_DIRS['acceptance-fragment']}/<feature>.yaml",
+    f"{repo_rel('journal')}/<scope>/<slug>.md",
+    f"{repo_rel('journal-archived')}/<scope>/<slug>.md",
+    repo_rel("run", "<run-id>"),
+    f"{repo_rel('records', '<run-id>')}/*.yaml",
+    f"{repo_rel('records', '<run-id>')}/pr-body.md",
+    repo_rel("pr-body", "<run-id>"),
+    repo_rel("shape", "<run-id>"),
+    repo_rel("acceptance-fragment", "<feature>"),
     f"{_ACC}/matrix.yaml",
     f"{_ACC}/report_local.html",
     f"{_ACC}/report_linked.html",
@@ -176,9 +177,9 @@ _ACCEPTANCE = frozenset(
         f"{_ACC}/report_linked.md",
     }
 )
-_FRAGMENT_PARTS = KIND_DIRS["acceptance-fragment"].split("/")
-_ARCHIVE_PARTS = KIND_DIRS["archive"].split("/")
-_SUPERPOWERS_PARTS = KIND_DIRS["superpowers"].split("/")
+_FRAGMENT_PARTS = repo_rel("acceptance-fragment").split("/")
+_ARCHIVE_PARTS = repo_rel("archive").split("/")
+_SUPERPOWERS_PARTS = repo_rel("superpowers").split("/")
 # Not `epics` (spec 2026-11-29-epics-architect R5): an epic journal holds operator decisions,
 # not evidence fr writes as a run goes, so it stays in the trusted tree and an edit to it
 # re-opens the grant.
@@ -440,7 +441,8 @@ def grant_trust(
     resolution = resolve_plan_ref(plan_slug, root)
     # The plan's own tree: the checkout under `repo`, the feature root under quiet and
     # stealth, which lies outside the workspace (a gate workspace acting for a feature).
-    base = feature_root(space_for(root))
+    layout = layout_of(space_for(root), root)
+    base = layout.emitted("")
     base_resolved = base.resolve()
     # Check every match, not just the preferred one: ambiguity and symlink
     # aliases must never silently select a trust target.
@@ -463,8 +465,7 @@ def grant_trust(
         raise ValueError(f"no plan {plan_slug!r} to record trust against")
 
     plan_dir = resolution.path
-    plan_root = plan_dir.parent.relative_to(kind_dir("superpowers", space_for(root))).as_posix()
-    archived = plan_root != "plans"
+    archived = layout.id_of(plan_dir) != ("plan", plan_dir.name)
     path = (
         archived_journal_path(root, "plan", plan_slug)
         if archived

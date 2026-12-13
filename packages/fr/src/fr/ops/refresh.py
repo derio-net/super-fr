@@ -202,7 +202,7 @@ def refresh(gate: Gate, tree: OpsTree, stage: int) -> None:
     the Test Plan (back to stage 5, which walks it again)."""
     import shutil
 
-    from fr.artifacts.paths import KIND_DIRS
+    from fr.artifacts.layout import repo_rel
     from fr.ops.gate import _head_paths, valid_sha
     from fr.ops.placement import artifact_checkout
     from fr.requirements import run_spec
@@ -227,7 +227,7 @@ def refresh(gate: Gate, tree: OpsTree, stage: int) -> None:
     sha = valid_sha(gate.host.rev_parse(tip) or "", f"{tip}'s tip")
     ref = f"{tip} at {sha[:12]}"
     spec_rel = run_spec(t.run)
-    paths = _head_paths(t, spec_rel or f"{KIND_DIRS['spec']}/")
+    paths = _head_paths(t, spec_rel or f"{repo_rel('spec')}/")
     scratch = gate.host.materialise(sha, [*paths, *_runbook_rel(tree.path)])
     try:
         if (more := _runbook_rel(scratch)) and not (scratch / more[0]).is_file():

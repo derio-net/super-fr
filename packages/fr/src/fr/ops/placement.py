@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
+from fr.artifacts.layout import TodayTree, layout_of, repo_rel
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -61,7 +62,7 @@ def _owner(space_root: Path, fid: str) -> str:
     if owner is None:
         raise RunLookupError(
             f"the feature {fid!r} records no owner branch "
-            f"({space_root / paths.FEATURES_DIR / fid / paths.FEATURE_OWNER} is missing or "
+            f"({space_root / TodayTree(paths.QUIET).owner_file(fid)} is missing or "
             "unsafe), so fr cannot tell which branch the stage acts for"
         )
     return owner
@@ -70,15 +71,14 @@ def _owner(space_root: Path, fid: str) -> str:
 def _quiet(root: Path, run_id: str) -> Located:
     from fr.placement.quiet import worktree_path
     from fr.run.cursors import RunLookupError, RunNotFoundError
-    from fr.run.model import IMPLEMENTED_RUNS_REL, RUNS_REL
 
     fr_root = worktree_path(root)
-    space = paths.ArtifactSpace(paths.QUIET, fr_root, None)
+    layout = layout_of(paths.ArtifactSpace(paths.QUIET, fr_root, None), root)
     hits = [
-        (feature, feature / rel / f"{run_id}.yaml")
-        for feature in paths.feature_roots(space)
-        for rel in (RUNS_REL, IMPLEMENTED_RUNS_REL)
-        if (feature / rel / f"{run_id}.yaml").is_file()
+        (feature, path)
+        for feature in layout.features()
+        for kind in ("run", "run-archived")
+        if (path := layout.path(kind, run_id, feature=feature.id)).is_file()
     ]
     if not hits:
         raise RunNotFoundError(
@@ -88,16 +88,16 @@ def _quiet(root: Path, run_id: str) -> Located:
     if len(hits) > 1:
         raise RunLookupError(
             f"run {run_id!r} is held by more than one feature of the `fr` worktree "
-            f"({', '.join(sorted(f.name for f, _ in hits))}); fr will not pick one"
+            f"({', '.join(sorted(f.id for f, _ in hits))}); fr will not pick one"
         )
     feature, path = hits[0]
     return Located(
         path,
         _parse(path),
         paths.QUIET,
-        feature.name,
-        _owner(fr_root, feature.name),
-        feature_root=feature,
+        feature.id,
+        _owner(fr_root, feature.id),
+        feature_root=feature.root,
     )
 
 
@@ -327,6 +327,12 @@ class ArtifactCheckout:
     def features_rel(self) -> str:
         """The directory every feature root of the space sits in, relative to *toplevel*."""
         return Path(self.feature_rel).parent.as_posix()
+
+    @property
+    def tree(self) -> TodayTree:
+        """The names of the space's tree, relative to *toplevel*."""
+        base = Path(self.features_rel).parent.as_posix()
+        return TodayTree(paths.QUIET, "" if base == "." else base)
 
     def _git(self, args: list[str]) -> str:
         from fr.triage.gitseam import git
@@ -862,16 +868,15 @@ def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:
     fragment, and a walk recorded after a merge lives in a ledger (spec 2026-12-03 R6), where
     `gate_items` counts it. A ledger fragment that does not parse is left out, as the fold
     leaves it out (`fr.acceptance.ledger_fold.read_ledgers`): no walk in it counts."""
-    from fr.acceptance.fragment import FRAGMENTS_DIR, parse_fragment
+    from fr.acceptance.fragment import parse_fragment
     from fr.acceptance.model import AcceptanceError
     from fr.acceptance.walks import fragment_walks
-    from fr.artifacts.paths import LEDGER_DIR
 
     texts: list[tuple[str, str]] = []
-    ledgers = (Path(co.features_rel).parent / LEDGER_DIR).as_posix()
+    ledgers = co.tree.ledgers
     roots = [f for d in (co.features_rel, ledgers) for f in co.list_files(pin, d)]
     for feature in roots:
-        for path in co.list_files(pin, f"{feature}/{FRAGMENTS_DIR.as_posix()}"):
+        for path in co.list_files(pin, f"{feature}/{repo_rel('acceptance-fragment')}"):
             if path.endswith(".yaml") and (text := co.show(pin, path)):
                 if path.startswith(f"{ledgers}/"):
                     try:
