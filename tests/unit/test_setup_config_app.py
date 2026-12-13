@@ -908,3 +908,65 @@ def test_a_ruleset_already_strong_asks_nothing_and_reads_no_tree(sandbox: Path) 
     done = run(sandbox, "--yes")  # no --trust-fr-config: nothing to trust
     assert done.returncode == 0, done.stdout + done.stderr
     assert not [c for c in calls(sandbox) if "git/trees" in c]
+
+
+# ------------------------------------------------ --check: the read-only answer (gh#2002)
+
+
+def _check(sandbox: Path) -> tuple[int, str]:
+    """The exit code and the last stdout line, which `fr ops status` shows as the reason."""
+    _reset_logs(sandbox)
+    done = run(sandbox, "--check", answers="")
+    assert writes(sandbox) == [], "--check writes nothing"
+    assert not [c for c in calls(sandbox) if "orgs/o/installations" in c]  # needs no org owner
+    assert "git/trees" not in "".join(calls(sandbox))
+    return done.returncode, done.stdout.strip().splitlines()[-1]
+
+
+def test_check_names_every_gap_and_passes_once_the_setup_is_whole(sandbox: Path) -> None:
+    code, said = _check(sandbox)  # nothing is set up, and the app's workflow is not used
+    assert (code, said) == (1, "not set up: fr-config is not protected")
+    _merged(sandbox)
+    code, said = _check(sandbox)
+    assert code == 1
+    for gap in (
+        "fr-config is not protected",
+        "the environment fr-config-app is not set up",
+        "fr-config-app has no secret FR_CONFIG_APP_KEY",
+        "the variable FR_CONFIG_APP_ID is not set",
+    ):
+        assert gap in said
+    assert full(sandbox).returncode == 0
+    assert _check(sandbox) == (0, "set up.")
+
+
+def test_check_passes_on_the_ruleset_alone_where_the_app_is_not_used(sandbox: Path) -> None:
+    _j(sandbox, "installations.json", {"installations": []})
+    assert run(sandbox).returncode == 0
+    assert _check(sandbox) == (0, "set up.")
+
+
+def test_check_fails_on_a_weak_ruleset_or_a_missing_branch(sandbox: Path) -> None:
+    _merged(sandbox)
+    assert full(sandbox).returncode == 0
+    rulesets = json.loads((sandbox / "rulesets.json").read_text())
+    weak = [{**r, "enforcement": "disabled"} for r in rulesets]
+    _j(sandbox, "rulesets.json", weak)
+    assert _check(sandbox) == (1, "not set up: fr-config is not protected")
+    _j(sandbox, "rulesets.json", rulesets)
+    (sandbox / "config_branch").unlink()
+    assert _check(sandbox) == (1, "not set up: fr-config is not protected")
+
+
+def test_check_fails_when_the_environment_admits_another_branch(sandbox: Path) -> None:
+    _merged(sandbox)
+    assert full(sandbox).returncode == 0
+    policies = json.loads((sandbox / "policies.json").read_text())
+    policies["branch_policies"].append({"id": 7, "name": "*", "type": "branch"})
+    _j(sandbox, "policies.json", policies)
+    assert _check(sandbox) == (1, "not set up: the environment fr-config-app is not set up")
+
+
+def test_check_takes_no_key(sandbox: Path) -> None:
+    """`--key` marks the secret as stored, so a check given one would pass without it."""
+    assert full(sandbox, "--check").returncode == 2

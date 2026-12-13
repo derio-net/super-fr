@@ -198,6 +198,17 @@ def confirmation_text(lo: LoadedOp) -> str:
     return text
 
 
+def by_hand(lo: LoadedOp) -> str | None:
+    """What a person does for an op with nothing to run (no `apply:`, or one that only
+    prints, gh#1614), or None when its apply acts."""
+    op = lo.op
+    if op.apply and not print_only(op.apply):
+        return None
+    if op.apply:
+        return op.apply.strip()
+    return op.commands if isinstance(op.commands, str) else "; ".join(op.commands or ())
+
+
 def _flag_gap(lo: LoadedOp, yes: bool, yes_mutating: bool) -> str | None:
     """The flag still missing for `lo` to run without a terminal (a mutating op needs
     BOTH `--yes` and `--yes-mutating`), or `None`."""
@@ -284,8 +295,7 @@ def apply_ops(
         for lo in ordered:
             if (
                 row_of(lo).state in ("DONE", "N/A", "CANNOT-VERIFY")
-                or not lo.op.apply
-                or print_only(lo.op.apply)  # gh#1614: a manual step, never run
+                or by_hand(lo) is not None  # a manual step, never run
             ):
                 continue
             if lo.op.interactive:
@@ -323,13 +333,19 @@ def apply_ops(
                 )
                 break
         prove = f"then record its proof: `fr ops prove {op.id} --note …`"
+        closes = (
+            prove
+            if op.is_proof
+            else f"then attest it: `fr ops attest {op.id} --note …`"
+            if op.check is None
+            else "its check closes it once that is done"
+        )
         if not op.apply:
-            by_hand = op.commands if isinstance(op.commands, str) else "; ".join(op.commands or ())
-            text = f"{op.id}: no apply — do it by hand" + (f": {by_hand}" if by_hand else "")
+            todo = by_hand(lo)
+            text = f"{op.id}: no apply — do it by hand" + (f": {todo}" if todo else "")
             # A proof op closes only by its proof, so the by-hand step is the expected path,
             # not a failure: the gate then names the ops-workspace `fr ops prove`.
-            step(op.id, "needs-proof" if op.is_proof else "manual", (
-                f"{text}; {prove}" if op.is_proof else text))  # fmt: skip
+            step(op.id, "needs-proof" if op.is_proof else "manual", f"{text}; {closes}")
             break
         if op.is_proof and _latest_reason(lo, journal) == APPLIED_AWAITING_PROOF:
             step(op.id, "needs-proof", f"{op.id}: already applied; {prove}")
@@ -341,7 +357,7 @@ def apply_ops(
                 op.id,
                 "manual",
                 f"{op.id}: its apply only prints, so it changes nothing — do it by hand "
-                f"(or give the op a real apply): {op.apply.strip()}",
+                f"(or give the op a real apply): {op.apply.strip()}; {closes}",
             )
             break
         if op.interactive and not prompt.has_terminal():

@@ -1029,8 +1029,10 @@ def _status_rows(gate: Gate, phase: str) -> dict[str, Mapping[str, Any]]:
 def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
     """Status, then each op not closed by recorded evidence: confirmed on the host,
     applied through `fr isolation exec … fr ops apply <id> --yes [--yes-mutating]`. With a
-    devops *instance*, only the ops of its environment (R7)."""
-    from fr.ops.apply import confirmation_text
+    devops *instance*, only the ops of its environment (R7). An op with nothing to run is
+    left to the operator, and so is every op that needs one still open; the stage goes on
+    with the others, then stops naming what closes each (gh#1983)."""
+    from fr.ops.apply import by_hand, confirmation_text
 
     t = gate.target
     tree = gate.tree()
@@ -1040,11 +1042,15 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
     gate.say(f"{phase} ops of {t.slug}{of}: {len(ops)}")
     rows = _status_rows(gate, phase)
     excluded = _excluded(gate, tree)
+    waiting: set[str] = set()  # ops left to the operator, and the ops that need one
     for lo in ops:
         op = lo.op
         skip = excluded(op.id)
         closed = _closed(lo, rows.get(op.id), tree, t.slug, skip) is not None
         if closed and _recorded_here(lo, tree, t.slug, skip):
+            continue
+        if not closed and (by_hand(lo) is not None or waiting.intersection(op.needs)):
+            waiting.add(op.id)
             continue
         state = str(rows.get(op.id, {}).get("state") or "")
         flags = ["--yes"]
@@ -1061,22 +1067,41 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
             gate.say(out.rstrip())
         if code != 0:
             raise StageFailed(f"op {op.id}: `fr ops apply {op.id}` exited {code}")
-    left = _unclosed(gate, tree, ops, _status_rows(gate, phase))
+        if not closed and (op.is_proof or op.check is None):  # only their word closes it
+            waiting.add(op.id)
+    rows = _status_rows(gate, phase)
+    left = [(lo, why) for lo in ops for why in _unclosed(gate, tree, [lo], rows)]
     if left:
-
-        def by_word(verb: str, note: str) -> str:
-            argv = gate.exec_args(
-                "ops", verb, "<op>", "--plan", gate.plan_arg(tree), "--note", note
-            )
-            return " ".join(shlex.quote(a) for a in argv)
-
-        attest = by_word("attest", "<what you did>")
-        prove = by_word("prove", "<what proved it>")
+        open_ids = {lo.op.id for lo, _ in left}
         raise StageFailed(
-            f"{phase} ops not closed: {'; '.join(left)} — an op with no "
-            f"check closes by attestation (`fr {attest}`), a `check: proof` op by a "
-            f"recorded proof (`fr {prove}`), any other by a passing check"
+            f"{phase} ops not closed: {'; '.join(why for _, why in left)}\n"
+            + "\n".join(f"  {lo.op.id}: {_closes(gate, tree, lo, open_ids)}" for lo, _ in left)
+            + f"\nthen run `{gate.COMMAND} --run {t.run.run} --yes` again"
         )
+
+
+def _closes(gate: Gate, tree: OpsTree, lo: LoadedOp, open_ids: set[str]) -> str:
+    """What closes the open op *lo* (gh#1983): what to do by hand, then the exact command
+    that records it in the ops workspace, or its check; or the open ops it waits for."""
+    from fr.ops.apply import by_hand
+
+    op = lo.op
+    if needs := [n for n in op.needs if n in open_ids]:
+        return f"waits for {', '.join(needs)}"
+    todo = by_hand(lo)
+    lead = "" if todo is None else f"do it by hand{f': {todo.rstrip()}' if todo else ''}; "
+
+    def record(verb: str, note: str) -> str:
+        argv = gate.exec_args("ops", verb, op.id, "--plan", gate.plan_arg(tree), "--note", note)
+        return f"`fr {shlex.join(argv)}`"
+
+    if op.is_proof:
+        return f"{lead}it closes by a recorded proof: {record('prove', '<what proved it>')}"
+    if op.check is None:
+        return f"{lead}it has no check and closes by attestation: " + record(
+            "attest", "<what you did>"
+        )
+    return f"{lead}it closes when its check passes"
 
 
 # ------------------------------------------------------------------------ stages

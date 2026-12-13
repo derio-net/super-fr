@@ -4,6 +4,12 @@
 #
 #   setup-config-app.sh <owner>/<repo> [--dry-run] [--yes] [--accept-single-approver]
 #                                      [--app-slug SLUG] [--key PATH] [--trust-fr-config SHA]
+#   setup-config-app.sh <owner>/<repo> --check
+#
+# --check writes nothing and asks nothing: it exits 0 only when the branch fr-config is
+# protected (step 6) and, when the default branch holds the workflow, the environment, its
+# key and the variable are set too (steps 2, 3 and 5). Its last line says what is missing.
+# It is the `check:` of an op whose `apply:` is this script.
 #
 # Every check and write runs under YOUR credential (your own `gh`). The app's key is an
 # ENVIRONMENT secret of this repo, in the environment `fr-config-app`, whose deployment
@@ -58,14 +64,16 @@ WANT_PERMS='{"contents":"write","metadata":"read","pull_requests":"write"}'
 HERE="$(cd "$(dirname "$0")" && pwd)"
 SOURCE="$HERE/workflows/fr-config-change.yml"
 
-repo="" dry=0 yes=0 accept=0 KEYPATH="" TRUST=""
+repo="" dry=0 check=0 missing="" yes=0 accept=0 KEYPATH="" TRUST=""
 usage() {
   echo "usage: $0 <owner>/<repo> [--dry-run] [--yes] [--accept-single-approver] [--app-slug SLUG] [--key PATH] [--trust-fr-config SHA]" >&2
+  echo "       $0 <owner>/<repo> --check" >&2
   exit 2
 }
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1; shift ;;
+    --check) check=1 dry=1; shift ;;
     --yes) yes=1; shift ;;
     --accept-single-approver) accept=1; shift ;;
     --app-slug)
@@ -93,6 +101,8 @@ case "$repo" in
   *) usage ;;
 esac
 owner="${repo%%/*}"
+# a key handed to --check would read as one already stored
+if [ "$check" -eq 1 ] && [ -n "$KEYPATH" ]; then usage; fi
 [ -f "$SOURCE" ] || { echo "error: $SOURCE is missing; run this script from a complete super-fr checkout or marketplace copy" >&2; exit 1; }
 
 TMPD="$(mktemp -d)"
@@ -129,6 +139,7 @@ act() {
   shift
   if [ "$dry" -eq 1 ]; then
     echo "would: $desc"
+    missing=1
     return 0
   fi
   echo "write: $desc"
@@ -530,6 +541,7 @@ config_tip() {
 # commits no merged pull request brought, and have the operator trust that tip
 # (l-security-r2). Sets TRUSTED. Forge text is printed with its control characters replaced.
 trust_config() {
+  if [ "$check" -eq 1 ]; then return 0; fi # nothing is being protected, so nothing to trust
   local tip tree commits c merged
   tip="$(config_tip)"
   [ -n "$tip" ] || { echo "error: cannot read the tip of $CONFIG_BRANCH" >&2; exit 1; }
@@ -638,6 +650,38 @@ review_gate() {
   fi
 }
 
+# run_check: --check. A dry run of the steps that decide it; each `would:` is a gap.
+run_check() {
+  local gaps="" value
+  read_json "repos/$repo"
+  DEFAULT_BRANCH="$(jq -r .default_branch <<<"$READ_OUT")"
+  read_json "repos/$repo/branches/$CONFIG_BRANCH" || missing=1
+  step_ruleset
+  if [ -n "$missing" ]; then gaps="$CONFIG_BRANCH is not protected; "; fi
+  if read_json "repos/$repo/contents/$WORKFLOW_REL?ref=$DEFAULT_BRANCH"; then
+    missing=""
+    step_env
+    if [ -n "$missing" ]; then gaps+="the environment $ENV_NAME is not set up; "; fi
+    step_key
+    if [ "$ENV_SECRET" -ne 1 ]; then gaps+="$ENV_NAME has no secret $SECRET_NAME; "; fi
+    echo "== 5 variable =="
+    value="$(gh variable list --repo "$repo" --json name,value </dev/null \
+      | jq -r --arg n "$VAR_NAME" '[.[] | select(.name == $n)][0].value // empty')"
+    if [ -n "$value" ]; then ok "$VAR_NAME is $value"; else gaps+="the variable $VAR_NAME is not set; "; fi
+  else
+    note "no $WORKFLOW_REL on $DEFAULT_BRANCH: the app is not used, so only the ruleset is checked"
+  fi
+  if [ -n "$gaps" ]; then
+    echo "not set up: ${gaps%; }"
+    exit 1
+  fi
+  echo "set up."
+}
+
+if [ "$check" -eq 1 ]; then
+  run_check
+  exit 0
+fi
 step_app
 if [ "$HAVE_APP" -eq 1 ]; then
   review_gate

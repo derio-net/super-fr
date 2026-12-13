@@ -20,7 +20,9 @@ Plan live on the artifact branch, not the product: `refresh_artifact` compares t
 stage last saw them (`artifact_seen`: the pin, then each confirmed update) with the
 artifact branch's fetched tip, and a confirmed update fast-forwards the artifact checkout
 and records that commit. Nothing is merged into the product ops branch, and the pin never
-moves.
+moves. The product workspace itself moves once only: a run whose own op moved the repo to
+quiet cut it while the product still held fr's files, and `_leave_removed_artifacts` resets
+it when their removal has landed (gh#2003).
 """
 
 from __future__ import annotations
@@ -206,6 +208,7 @@ def refresh(gate: Gate, tree: OpsTree, stage: int) -> None:
     from fr.requirements import run_spec
 
     if (co := artifact_checkout(gate)) is not None:
+        _leave_removed_artifacts(gate, tree)
         refresh_artifact(gate, tree, stage, co)
         return
     t = gate.target
@@ -336,6 +339,43 @@ def _artifact_drift(
         for snapshot in (mine, theirs):
             if snapshot is not None:
                 shutil.rmtree(snapshot, ignore_errors=True)
+
+
+def _leave_removed_artifacts(gate: Gate, tree: OpsTree) -> None:
+    """Reset an ops workspace that still holds the run's plan to the default branch, once
+    that branch holds it no more (gh#2003). It was cut before the move to quiet, whose
+    removal of fr's files landed since: no later stage may read or compare that copy. The
+    ops branch holds no evidence here (R14), so nothing is replayed; a product change of an
+    op is never reset away, it refuses with the merge to make by hand."""
+    from fr.placement.stealth import is_fr_owned
+
+    t = gate.target
+    old = tree.head()
+    if not tree.list_files(old, t.plan_rel):
+        return
+    ref = f"origin/{gate.default}"
+    try:
+        committed, _ = tree.product_changes(gate.default, gate.state.carried())  # it fetches
+        if tree.list_files(ref, t.plan_rel):
+            return  # the removal has not landed: the byte-equal copy is the plan (`plan_dir`)
+        mine = [f for f in committed if not is_fr_owned(f)]
+        if not mine:
+            tree.reset_to(ref)
+    except Exception as exc:  # noqa: BLE001 — git's own words
+        raise StageFailed(
+            f"cannot move {t.ops_branch}, which still holds {t.plan_rel}, to {ref}: {exc}; "
+            f"if a change is uncommitted in {tree.path}, commit or remove it, then re-run",
+            code=2,
+        ) from exc
+    if mine:
+        raise StageFailed(
+            f"{ref} no longer holds fr's files and {t.ops_branch} does, beside product changes "
+            f"of its own ({', '.join(mine[:5])}); bring it up to date by hand: "
+            f"`git -C {tree.path} merge {ref}`, then re-run",
+            code=2,
+        )
+    gate.say(f"{t.ops_branch} moved from {old[:12]} to {ref}, which no longer holds fr's files")
+    gate.trust(tree)  # the tree moved: the grant must cover what it now runs
 
 
 def refresh_artifact(gate: Gate, tree: OpsTree, stage: int, co: ArtifactCheckout) -> None:

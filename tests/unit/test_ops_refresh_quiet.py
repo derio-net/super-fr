@@ -448,3 +448,81 @@ def test_a_failed_read_at_the_artifact_pin_refuses_never_not_checked(
     assert caught.value.code == 2 and "disk says no" in caught.value.why
     assert not any("not checked" in line for line in said)
     assert not [a for a, _ in gate.host.calls if a[:2] == ["isolation", "up"]]  # type: ignore[attr-defined]
+
+
+# ------------------- gh#2003: a workspace cut before the removal of fr's files landed
+
+
+@pytest.fixture
+def moved(quiet: tuple, tmp_path: Path) -> tuple:  # type: ignore[type-arg]
+    """(the gate, its REAL ops workspace, the product's seed clone): `main` still holds the
+    plan and `.fr/`, and so does the ops branch cut from it."""
+    from fr.commands.ops_gate_cmd import OpsWorkspace
+
+    gate, *_ = quiet
+    gate.said = []
+    gate.say = gate.said.append
+    origin = tmp_path / "product.git"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    seed = tmp_path / "product-seed"
+    git(tmp_path, "clone", "-q", str(origin), str(seed))
+    git(seed, "checkout", "-q", "-b", "main")
+    _commit(seed, {f"{PLAN}/ops.yaml": OPS, ".fr/triage.yaml": "a: 1\n", "app.txt": "one\n"})
+    git(seed, "push", "-q", "origin", "main")
+    ops = tmp_path / "ops-ws"
+    git(tmp_path, "clone", "-q", str(origin), str(ops))
+    git(ops, "checkout", "-q", "-b", "chore/ops-p")
+    tree = OpsWorkspace(ops)
+    tree.trusted_at = []
+
+    def fr(args: list[str], *, terminal: bool = False) -> tuple[int, str]:
+        assert args[:2] == ["ops", "trust"] and terminal
+        tree.trusted_at.append(tree.head())
+        return 0, ""
+
+    tree.fr = fr
+    return gate, tree, seed
+
+
+def _land_the_removal(seed: Path) -> str:
+    git(seed, "rm", "-rq", PLAN, ".fr")
+    git(seed, "commit", "-qm", "remove fr's files")
+    git(seed, "push", "-q", "origin", "main")
+    return git(seed, "rev-parse", "HEAD").strip()
+
+
+def test_the_workspace_moves_to_the_default_branch_once_the_removal_landed(moved: tuple) -> None:  # type: ignore[type-arg]
+    gate, tree, seed = moved
+    old = _commit(tree.path, {f"{PLAN}/ops.yaml": OPS + "# evidence of the repo placement\n"})
+    refresh(gate, tree, 5)
+    assert tree.trusted_at == []
+    assert tree.head() == old  # the default branch still holds them: nothing to leave behind
+    removal = _land_the_removal(seed)
+    refresh(gate, tree, 5)
+    assert tree.head() == removal and tree.branch() == "chore/ops-p"
+    assert not (tree.path / PLAN).exists() and not (tree.path / ".fr").exists()
+    assert any(old[:12] in line for line in gate.said)  # type: ignore[attr-defined]
+    refresh(gate, tree, 6)
+    assert tree.head() == removal and tree.trusted_at == [removal]  # asked on the moved tree
+
+
+def test_an_ops_own_product_commit_is_never_reset_away(moved: tuple) -> None:  # type: ignore[type-arg]
+    gate, tree, seed = moved
+    mine = _commit(tree.path, {"app.txt": "two\n"})
+    _land_the_removal(seed)
+    with pytest.raises(StageFailed, match=r"app\.txt.*merge origin/main") as exc:
+        refresh(gate, tree, 5)
+    assert exc.value.code == 2 and tree.head() == mine
+    git(tree.path, "merge", "-q", "--no-edit", "origin/main")  # what the refusal asks for
+    refresh(gate, tree, 5)
+    assert (tree.path / "app.txt").read_text() == "two\n"
+
+
+def test_an_uncommitted_edit_of_a_removed_file_refuses(moved: tuple) -> None:  # type: ignore[type-arg]
+    gate, tree, seed = moved
+    (tree.path / PLAN / "ops.yaml").write_text("mine\n")
+    _land_the_removal(seed)
+    with pytest.raises(StageFailed, match="cannot move") as exc:
+        refresh(gate, tree, 5)
+    assert exc.value.code == 2
+    assert (tree.path / PLAN / "ops.yaml").read_text() == "mine\n"

@@ -1,4 +1,5 @@
-"""Whether an op's `apply` can act at all (gh#1614).
+"""What a static read of an op's shell strings finds: an `apply` that cannot act (gh#1614,
+below), and a pipe whose reader stops early (`early_reader`, gh#2002).
 
 An `apply` that only prints (`echo "docker buildx build --push …"`) exits 0 and
 changes nothing, so `fr ops apply` would count the op applied while the real action
@@ -216,15 +217,21 @@ def _word(token: str) -> str:
     return token
 
 
+def _tokens(text: str) -> tuple[list[str], list[str]]:
+    """`(tokens, bodies)`: the shell words and operators of `text`, a newline read as `;`,
+    and its substitution bodies. `ValueError` when it cannot be balanced."""
+    outer, bodies = _scan(text)
+    lexer = shlex.shlex(outer.replace("\n", " ; "), posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""  # `_scan` already removed the comments
+    return list(lexer), bodies
+
+
 def _acts(text: str, allowed: Callable[[str, str | None], bool]) -> bool:
     """Whether `text` may change state: a command `allowed` refuses, an output redirect
     to a file, or a substitution whose own body may. Unparseable text acts."""
     try:
-        outer, bodies = _scan(text)
-        lexer = shlex.shlex(outer.replace("\n", " ; "), posix=True, punctuation_chars=True)
-        lexer.whitespace_split = True
-        lexer.commenters = ""  # `_scan` already removed the comments
-        tokens = list(lexer)
+        tokens, bodies = _tokens(text)
     except ValueError:  # `_UnbalancedError`, or shlex's "No closing quotation"
         return True
     if any(_acts(body, _value_only) for body in bodies):
@@ -278,3 +285,55 @@ def print_only(command: str) -> bool:
     # Something must be there: a printing command, or at least an assignment.
     words = outer.replace(";", " ").split()
     return any(w in PRINT_ONLY or _ASSIGNMENT.match(w) for w in map(_word, words))
+
+
+_GREP_STOPS = frozenset("qml")  # `-q`, `-m N` and `-l` stop at a match
+_GREP_TAKES = frozenset("efABCDd")  # the rest of the cluster is this option's value
+
+
+def _stops_early(argv: list[str]) -> bool:
+    """Whether the command may exit before it read all of its input."""
+    words = list(argv)
+    while words and (words[0] in _PREFIX or _ASSIGNMENT.match(words[0])):
+        words.pop(0)
+    if not words:
+        return False
+    word = _word(words[0])
+    if word not in ("grep", "egrep", "fgrep"):
+        return word == "head"
+    for arg in words[1:]:
+        if arg == "--":
+            return False
+        if arg.startswith("--"):
+            if arg.split("=")[0] in ("--quiet", "--silent", "--max-count", "--files-with-matches"):
+                return True
+        elif arg.startswith("-"):
+            for c in arg[1:]:
+                if c in _GREP_STOPS:
+                    return True
+                if c in _GREP_TAKES:
+                    break
+    return False
+
+
+def early_reader(command: str) -> str | None:
+    """The first command of `command` that reads a pipe and may stop before its end
+    (`… | grep -q x`, `… | head -1`), or None. Every op string runs under `pipefail`
+    (`fr.ops.probe`), so the writer it cuts off fails the whole pipe with SIGPIPE, whatever
+    the reader found (gh#2002). Text the scan cannot balance is not judged."""
+    try:
+        tokens, bodies = _tokens(command)
+    except ValueError:
+        return None
+    argv: list[str] = []
+    piped = False
+    for tok in [*tokens, ";"]:
+        if not set(tok) <= _PUNCT or "<" in tok or ">" in tok:
+            argv.append(tok)
+            continue
+        if piped and _stops_early(argv):
+            return " ".join(argv)
+        if argv or tok != ";":  # a newline after `|` continues the pipe
+            piped = tok.strip("()") in ("|", "|&")
+        argv = []
+    return next((found for body in bodies if (found := early_reader(body))), None)

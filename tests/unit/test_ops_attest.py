@@ -147,3 +147,26 @@ def test_p3_r8_an_overlong_note_is_refused_with_the_length_rule(repo: Path) -> N
     assert res.exit_code == 2 and "200 characters" in res.output
     assert "response body" not in res.output
     assert "op click-ui" not in _journal(repo)
+
+
+def test_an_attested_op_can_be_attested_again_after_a_confirmation(repo: Path, monkeypatch) -> None:
+    """gh#1987: the gate ignores an attestation the PR head carried or one from before a
+    refresh, while status still reads DONE (attested); a fresh one is the way out."""
+    asked: list[str] = []
+
+    class Spy(Prompt):
+        def confirm(self, text: str) -> bool:
+            asked.append(text)
+            return super().confirm(text)
+
+    spy = Spy()
+    monkeypatch.setattr("fr.commands.ops_cmd._prompt", lambda: spy)
+    assert _attest("click-ui", "--note", "first").exit_code == 0
+    assert "already" not in asked[-1]
+    res = _attest("click-ui", "--note", "again on the ops branch")
+    assert res.exit_code == 0, res.output
+    assert "already DONE (attested)" in asked[-1]
+    assert _journal(repo).count("result: attested") == 2
+    spy.answer = False
+    assert _attest("click-ui", "--note", "a third time").exit_code == 2
+    assert _journal(repo).count("result: attested") == 2

@@ -72,6 +72,11 @@ An op whose `check:` is `proof` closes only by a recorded proof: run it by hand,
 `fr isolation exec --branch chore/ops-<slug> -- fr ops prove <op> --note "<what you ran and saw>"
 --plan <plan>` at a terminal.
 
+When only a person can close an op, the stage runs the ops that do not need it, then stops
+and prints the exact `attest` or `prove` command for each: do the step, run that command, re-run
+the stage. If it still does not count an op that reads DONE (attested) or DONE (proof), the
+record came with the PR or predates a refresh: run the same command again and confirm.
+
 ## Confirming the release
 
 The release asks its own question even under `--yes`. Before answering yes, read it:

@@ -18,6 +18,7 @@ from fr.plan_review.checks import (
     _gated_row_coverage_issues,
     _has_cycle,
     _manual_placement_issues,
+    _ops_early_reader_issues,
     _ops_env_issues,
     _ops_floor_issues,
     _ops_gap_issues,
@@ -201,6 +202,7 @@ def self_review(plan: Plan) -> list[ReviewIssue]:
     issues.extend(_ops_env_issues(plan))
     issues.extend(_probe_pointer_issues(plan))
     issues.extend(_ops_print_only_issues(plan))
+    issues.extend(_ops_early_reader_issues(plan))
 
     # The refactor-or-justify gate moved to `fr run resolve` (spec 2026-09-25
     # §5.C.2.2, `fr.record.gates.refactor_gaps`): at plan time "nothing to

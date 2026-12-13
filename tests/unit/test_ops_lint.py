@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fr.ops.lint import print_only
+from fr.ops.lint import early_reader, print_only
 
 from tests.unit.test_ops_apply import FakePrompt, World, op, run
 
@@ -151,3 +151,58 @@ def test_a_done_entry_says_whether_the_apply_ran() -> None:
     assert found.ran == [] and found.written[-1]["reason"] == FOUND_DONE
     assert applied.ran and applied.written[-1]["reason"] == APPLIED_DONE
     assert FOUND_DONE != APPLIED_DONE and "not run" in FOUND_DONE
+
+
+# ------------------------------------------------ gh#2002: a reader that stops early
+
+
+@pytest.mark.parametrize(
+    ("command", "reader"),
+    [
+        ("gh api x --jq y | grep -q true", "grep -q true"),
+        ("git ls-tree HEAD | head -1", "head -1"),
+        ("a | sort | grep -Eq 'x|y'", "grep -Eq x|y"),
+        ("a |\n  grep -m1 x", "grep -m1 x"),
+        ("a | grep --max-count=1 x >/dev/null", "grep --max-count=1 x > /dev/null"),
+        ('test -n "$(a | head -n 1)"', "head -n 1"),
+        ("if a | grep -q x; then b; fi", "grep -q x"),
+        ("(a)|LC_ALL=C grep -lq x", "LC_ALL=C grep -lq x"),
+    ],
+)
+def test_a_reader_that_may_stop_before_the_writer_ends_is_found(command: str, reader: str) -> None:
+    assert early_reader(command) == reader
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh api x | grep -c true >/dev/null",
+        "a | grep -v README.md",
+        "a | grep -e q",
+        "a | grep -eq x",  # the pattern `q`
+        "a | sed -n 1p",
+        "a || grep -q x file",
+        "grep -q x file; head -1 file",
+        "a | tee log; head -1 log",
+        "echo 'a | grep -q b'",
+        "a | grep 'unbalanced",
+    ],
+)
+def test_a_reader_that_reads_everything_is_not(command: str) -> None:
+    assert early_reader(command) is None
+
+
+def test_self_review_warns_on_an_early_reader(tmp_path: Path, monkeypatch) -> None:
+    from fr.parser import parse as parse_plan
+    from fr.plan_ops import self_review
+
+    plan_dir = _with_ops(
+        tmp_path,
+        monkeypatch,
+        "schema_version: 2\nops:\n"
+        "  - {id: protect, summary: s, phase: post-merge, check: a | grep -q true, apply: b}\n"
+        "  - {id: fine, summary: s, phase: post-merge, check: a | grep -c true, apply: b}\n",
+    )
+    said = [i for i in self_review(parse_plan(plan_dir)) if "pipefail" in i.message]
+    assert [i.severity for i in said] == ["warn"]
+    assert "`protect`" in said[0].message and "`check:`" in said[0].message

@@ -518,4 +518,52 @@ def test_an_unclosed_proof_op_names_fr_ops_prove(ops_root: Path) -> None:
     _apply_needs_proof(host)
     result = run(gate)
     assert result.failed == 1 and "rehearse: OPEN" in result.why
-    assert "fr ops prove '<op>'" in result.why and "<what proved it>" in result.why
+    assert "fr ops prove rehearse" in result.why and "<what proved it>" in result.why
+
+
+# ---------------------------- gh#1983: an op only a person can close, and its dependents
+
+
+def _phase_stop(ops_root: Path, ops: str, live: dict[str, str]) -> tuple[str, list[list[str]]]:
+    (ops_root / PLAN / "ops.yaml").write_text("schema_version: 1\nops:\n" + ops)
+    gate, host, tree, *_ = _gate(ops_root)
+    tree.snapshot_head()
+    host.live = live
+    result = run(gate)
+    assert result.failed == 1, result.why
+    return result.why, [a for a, _ in host.calls if "apply" in a]
+
+
+def test_a_manual_op_stops_with_its_commands_and_the_exact_attest_command(ops_root: Path) -> None:
+    why, applied = _phase_stop(
+        ops_root,
+        "  - {id: hand, summary: in a UI, phase: pre-merge, commands: [open the page, click it]}\n",
+        {"hand": "UNVERIFIABLE"},
+    )
+    assert applied == []  # nothing to run, so nothing was asked of `fr ops apply`
+    assert "exited 1" not in why
+    assert "open the page; click it" in why
+    assert "--branch chore/ops-p -- fr ops attest hand --plan" in why
+    assert "fr ops gate --run run-1 --yes` again" in why
+
+
+def test_a_manual_op_with_a_check_says_its_check_closes_it(ops_root: Path) -> None:
+    why, applied = _phase_stop(
+        ops_root,
+        "  - {id: land, summary: land it, phase: pre-merge, check: 'false', commands: merge it}\n",
+        {"land": "OPEN"},
+    )
+    assert applied == [] and "merge it; it closes when its check passes" in why
+    assert "attest" not in why and "prove" not in why
+
+
+def test_the_stage_goes_on_with_the_ops_that_need_no_manual_one(ops_root: Path) -> None:
+    why, applied = _phase_stop(
+        ops_root,
+        "  - {id: hand, summary: in a UI, phase: pre-merge}\n"
+        "  - {id: after, summary: s, phase: pre-merge, check: 'x', apply: y, needs: [hand]}\n"
+        "  - {id: pre, summary: alone, phase: pre-merge, check: 'x', apply: y}\n",
+        {"hand": "UNVERIFIABLE", "after": "OPEN", "pre": "OPEN"},
+    )
+    assert [a[a.index("apply") + 1] for a in applied] == ["pre"]
+    assert "after: waits for hand" in why and "pre:" not in why
