@@ -400,11 +400,12 @@ Also, fr does not accept a label that is one of its own labels, for example `app
 a `gate:` label. GitHub compares label names without case, and so do fr and `ci.yml`.
 
 **Under quiet.** The file `.fr/ci.yaml` is on the `fr-config` branch. `ci.yml` and fr both
-read the label there, and never from the checkout, so a feature branch cannot change it. fr
-fetches `fr-config` first. fr adds the label only while the forge protects `fr-config` with
-a ruleset that requires an approved pull request. The script in
+read the label there, and never from the checkout. A feature branch cannot change it. First,
+fr fetches `fr-config`. Then fr adds the label, but only while the forge protects `fr-config`
+with a ruleset that requires an approved pull request. The script in
 [Set up a repo](#set-up-a-repo) creates this ruleset in its step 6. The ruleset does not
 need the app.
+
 Without that ruleset, any person who can push to the repository could choose the label. Then
 fr writes nothing, says why, and prints the manual steps. Check the label before you add it.
 If fr cannot read the rules, it refuses.
