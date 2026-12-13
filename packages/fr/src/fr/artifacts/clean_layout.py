@@ -26,7 +26,7 @@ This module is one of the few that decides where an artifact is
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, NoReturn
@@ -44,6 +44,7 @@ from fr.artifacts.clean_index import (
     Entry,
     Index,
     read_disk,
+    read_git,
     read_text_checked,
 )
 from fr.artifacts.clean_names import RUN_SEPARATOR, split_id
@@ -127,29 +128,28 @@ def _refuse(why: str) -> NoReturn:
     raise SettingsError(why)
 
 
-def contained(path: Path, base: Path) -> Path:
-    """*path*, when its resolved form (or that of its nearest parent that exists) is below the
-    resolved *base*; a link that leads out of *base*, at any level, is refused. A link that
-    stays inside *base* keeps working for reads."""
-    probe = path
-    while not (probe.exists() or probe.is_symlink()) and probe.parent != probe:
-        probe = probe.parent
-    if base.is_relative_to(probe):
-        return path  # nothing at or below *base* exists, so no link does
-    if not probe.resolve().is_relative_to(base.resolve()):
-        _refuse(
-            f"{path} is outside {base}: it is, or lies below, a link that leads out of it, "
-            "and no file is read or written through one"
-        )
-    return path
+def unlinked(top: Path, path: Path) -> Path:
+    """*path*, when it is below *top* by its text and no component below *top* is a link.
 
-
-def _inside(path: Path, base: Path) -> bool:
+    One rule for every path the layout makes or reads: fr writes no link on the placement
+    branch, so a link below the root is something somebody else put there, whether it leads out
+    of the checkout, into another feature, or into `.git`. *top* itself, and what lies above
+    it, may be reached through links (a temporary directory is): they are never judged. A
+    link that points nowhere is a link."""
     try:
-        contained(path, base)
-    except SettingsError:
-        return False
-    return True
+        rel = Path(path).relative_to(top)
+    except ValueError:
+        _refuse(f"{path} is not below {top}")
+    if rel.parts and unsafe_path(rel.as_posix()):
+        _refuse(f"{path} is not a path below {top} (a component is empty, `.`, `..` or `.git`)")
+    here = Path(top)
+    for part in rel.parts:
+        here = here / part
+        if here.is_symlink():
+            _refuse(f"{here} is a link: no file below {top} is read or written through one")
+        if not here.exists():
+            break
+    return Path(path)
 
 
 def month_of_today() -> str:
@@ -360,6 +360,8 @@ class CleanBookkeeping:
     directory: Path
     shown: str
     """How a message names the directory."""
+    top: Path
+    """The layout's root: nothing below it may be a link."""
     changed: Callable[[], None] | None = None
     """Called after a write, so the layout that made this reads what it wrote."""
 
@@ -370,11 +372,15 @@ class CleanBookkeeping:
                 _refuse(f"{file} is a link: merge records are never read or written through one")
         else:
             file = self.directory / FEATURE_FILE
-        return contained(file, self.directory)
+        return unlinked(self.top, file)
 
     def _read(self) -> tuple[FeatureFile | None, list[str], str | None]:
         """(the file, what is wrong with it, its text); (None, [], None) when there is none."""
         named = f"{self.shown}/{FEATURE_FILE}"
+        try:
+            unlinked(self.top, self.directory / FEATURE_FILE)
+        except SettingsError as e:
+            return None, [f"{named}: {e}"], None
         text, why = read_text_checked(self.directory, self.directory / FEATURE_FILE)
         if why is not None:
             return None, [f"{named}: {why}"], None
@@ -514,7 +520,7 @@ class CleanFeature:
 
     @cached_property
     def stamp(self) -> object:
-        return CleanBookkeeping(self.root, self.entry.rel).stamp
+        return CleanBookkeeping(self.root, self.entry.rel, self.root.parents[2]).stamp
 
 
 def _age(entry: Entry) -> tuple[str, int, str]:
@@ -555,8 +561,12 @@ class CleanLayout:
     product: Path | None
     month: Callable[[], str]
     pushed: tuple[Path, str] | None = None
-    """(the placement repository's toplevel, its pushed ref) when it is not found from
-    *top*."""
+    """(the placement repository, the ref of its branch): when given, the features are read
+    from that commit (`read_git`: three git processes however many there are), never from the
+    checkout. The checkout is still where a path is, and what a write changes."""
+    _frozen: dict[str, tuple[str | None, str | None]] = field(
+        default_factory=dict, init=False, repr=False
+    )
 
     # --- the layout's own places
 
@@ -583,12 +593,17 @@ class CleanLayout:
     @cached_property
     def index(self) -> Index:
         """Every feature below the root, read at the first question that needs them."""
+        if self.pushed is not None:
+            return read_git(*self.pushed)
         return read_disk(self.top)
 
     def _forget(self) -> None:
         """What was read is stale after one of this layout's own writes: read again."""
         for cached in ("index", "_features"):
             self.__dict__.pop(cached, None)
+
+    def _u(self, path: Path) -> Path:
+        return unlinked(self.top, path)
 
     def _own(self) -> str:
         if self.own_id is None:
@@ -600,9 +615,7 @@ class CleanLayout:
         if found is None:
             _refuse(f"{fid!r} is not a feature id")
         here = self.features_dir / found[0] / found[1]
-        if here.is_symlink() or here.parent.is_symlink():
-            _refuse(f"{fid!r} is a link, and no feature is read or written through one")
-        return contained(here, self.features_dir)
+        return self._u(here)
 
     def _holders_of(self, kind: str, name: str) -> list[tuple[str, str]]:
         n = clean_names.normalise_id(name)
@@ -682,19 +695,18 @@ class CleanLayout:
             kept = Path(repo_rel(kind, name)).relative_to(paths.KIND_DIRS[kind])
             return paths.config_kind_path(self.product, kind) / kept
         if kind in _EPICS:
-            return contained(
+            return self._u(
                 self.epic_root / _segment(name, "an epic's name") / _EPICS[kind]
                 if name
-                else self.epic_root,
-                self.top,
+                else self.epic_root
             )
         if kind in _REPO:
             folder = self.top / REPO_DIR / _REPO[kind]
-            return contained(folder / _segment(name, "a name") if name else folder, self.top)
+            return self._u(folder / _segment(name, "a name") if name else folder)
         if kind == "formerly":
-            return contained(self.top / REPO_DIR / _FORMERLY_FILE, self.top)
+            return self._u(self.top / REPO_DIR / _FORMERLY_FILE)
         if kind == "acceptance-fragment" and name == _LEGACY:
-            return contained(self.top / REPO_DIR / _LEGACY_FILE, self.top)
+            return self._u(self.top / REPO_DIR / _LEGACY_FILE)
         if kind not in FEATURE_KINDS:
             _refuse(
                 f"the clean layout keeps no {kind!r}"
@@ -707,16 +719,16 @@ class CleanLayout:
         name = clean_names.normalise_id(name) if kind != "evidence" else name
         fid, directory = self._where(kind, name, feature)
         month = fid[:MONTH_DIGITS]
-        return contained(directory / below(kind, name, fid, month, self._formerly(fid)), directory)
+        return self._u(directory / below(kind, name, fid, month, self._formerly(fid)))
 
     def path_in(self, root: Path, kind: str, name: str = "") -> Path:
         here = f"{Path(root).parent.name}-{Path(root).name}"
         asked = clean_names.normalise_id(name)
         fid = here if split_id(here) is not None else asked.partition(RUN_SEPARATOR)[0]
         month = fid[:MONTH_DIGITS] if split_id(fid) is not None else MONTH_PLACEHOLDER
-        return contained(
-            Path(root) / below(kind, asked, fid, month, self._formerly_at(Path(root))), Path(root)
-        )
+        made = Path(root) / below(kind, asked, fid, month, self._formerly_at(Path(root)))
+        top = self.top if Path(root).is_relative_to(self.top) else Path(root)
+        return unlinked(top, made)
 
     @staticmethod
     def _formerly_at(directory: Path) -> Formerly | None:
@@ -730,11 +742,11 @@ class CleanLayout:
 
     def record_dir(self, feature: str) -> Path:
         directory = self._dir_of(self._resolve(feature))
-        return contained(directory / AFTER, directory)
+        return self._u(directory / AFTER)
 
     def bookkeeping(self, feature: str) -> Bookkeeping:
         directory = self._dir_of(self._resolve(feature))
-        return CleanBookkeeping(directory, self.name_of(directory), self._forget)
+        return CleanBookkeeping(directory, self.name_of(directory), self.top, self._forget)
 
     def rel(self, kind: str, name: str = "") -> str:
         return self.name_of(self.path(kind, name))
@@ -748,15 +760,15 @@ class CleanLayout:
             _refuse(f"{rel!r} is not a path inside a feature or the placement")
         parts = text.split("/")
         if parts[0] in (FEATURES, EPICS, REPO_DIR, README):
-            base = self.top
             if parts[0] == FEATURES and len(parts) >= 3:  # noqa: PLR2004
                 here = f"{parts[1]}-{parts[2]}"
                 if asked is not None and here != asked:
                     _refuse(f"{rel!r} is in another feature than {asked}")
-                base = self._dir_of(here) if split_id(here) is not None else self.top
+                if split_id(here) is not None:
+                    self._dir_of(here)
             elif parts[0] == FEATURES and asked is not None:
                 _refuse(f"{rel!r} is in another feature than {asked}")
-            return contained(self.top / text, base)
+            return self._u(self.top / text)
         hits = [h for h in self.index.old_path(text) if asked in (None, h[0])]
         if len(hits) > 1:
             raise AmbiguousIdError(
@@ -765,15 +777,15 @@ class CleanLayout:
             )
         if hits:
             directory = self._dir_of(hits[0][0])
-            return contained(directory / hits[0][1], directory)
+            return self._u(directory / hits[0][1])
         found = id_of_rel(text)
         if found is not None and self._keeps(found[0]):
             kind, name = found
             inside = text.removeprefix(repo_rel(kind, name)).strip("/")
             where = self.path(kind, name, feature=asked)
-            return contained(where / inside, where.parent) if inside else where
+            return self._u(where / inside) if inside else where
         directory = self._dir_of(asked or self._own())
-        return contained(directory / text, directory)
+        return self._u(directory / text)
 
     @staticmethod
     def _keeps(kind: str) -> bool:
@@ -873,9 +885,7 @@ class CleanLayout:
         month = fid[:MONTH_DIGITS]
         asked = clean_names.normalise_id(name)
         directory = self._dir_of(fid)
-        return contained(
-            directory / below(kind, asked, fid, month, self._formerly(fid), after=True), directory
-        )
+        return self._u(directory / below(kind, asked, fid, month, self._formerly(fid), after=True))
 
     def journal_parts(self, kind: str, name: str) -> list[Path]:
         """The files that hold the journal *name*, in the order they are read: the one before
@@ -967,29 +977,61 @@ class CleanLayout:
     def carried_runs(self, feature: str) -> list[str] | None:
         return None
 
-    # --- what the placement branch holds (task 3)
+    # --- what the placement branch holds
+
+    def _product(self) -> Path:
+        if self.product is None:
+            _refuse(
+                "the history of the placement branch is read from the product checkout: none given"
+            )
+        return self.product
 
     def frozen_commits(
         self, features: Iterable[MergedFeature], kind: str
     ) -> dict[str, tuple[str | None, str | None]]:
-        raise NotImplementedError
+        """Each feature's files froze together, at its merge: *kind* changes nothing, and what
+        one call found the next one knows. One read of the branch's history for all of them,
+        by `fr.placement.merged` and `RefHistory`, whose `features/<month>` and `<name>` are
+        the `top` and `entry` they take from a root (git's own `--before` answer)."""
+        from fr.placement.merged import frozen_commits
+
+        asked = list(features)
+        new = [f for f in asked if f.feature not in self._frozen]
+        if new:
+            self._frozen |= frozen_commits(new, self.placement_name, self._product())
+        return {f.feature: self._frozen[f.feature] for f in asked}
 
     def frozen_commit(self, feature: MergedFeature, kind: str) -> tuple[str | None, str | None]:
-        raise NotImplementedError
+        from fr.artifacts.view import ViewUnreachable
+
+        try:
+            return self.frozen_commits([feature], kind)[feature.feature]
+        except ViewUnreachable as e:
+            return None, (
+                f"{feature.feature}: cannot read the fr history its merge is frozen at ({e}); "
+                "none of its fragments count as merged"
+            )
+
+    # The readers of a commit's files (`files`, `recorded`, `holders`, `every`) are turned over
+    # to this layout with the writers, in phase 4 (spec 2026-12-12-fr-branch-layout): they
+    # read the tree and the old ids this index keeps.
 
     def files(self, wants: Iterable[Want]) -> dict[Want, dict[str, str] | ViewUnreachable]:
-        raise NotImplementedError
+        raise NotImplementedError(_PHASE_4)
 
     def recorded(self, features: Iterable[MergedFeature], kind: str) -> dict[str, Recorded]:
-        raise NotImplementedError
+        raise NotImplementedError(_PHASE_4)
 
     def holders(self, kind: str) -> list[tuple[str, str]]:
-        raise NotImplementedError
+        raise NotImplementedError(_PHASE_4)
 
     def every(
         self, kind: str, *, problems: list[FileProblem] | None = None
     ) -> dict[str, dict[str, str]]:
-        raise NotImplementedError
+        raise NotImplementedError(_PHASE_4)
+
+
+_PHASE_4 = "the clean layout reads a commit's files with the placement readers (phase 4)"
 
 
 def clean_over(
@@ -1018,4 +1060,5 @@ __all__ = [
     "clean_over",
     "location_problems",
     "role_of",
+    "unlinked",
 ]

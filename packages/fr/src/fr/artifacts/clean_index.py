@@ -47,16 +47,17 @@ LINK_REFUSED: Final = "is a link, and no file is read through a link"
 
 
 def read_text_checked(base: Path, path: Path) -> tuple[str | None, str | None]:
-    """(the text of *path*, None), or (None, why not): refused when the file, or any directory
-    between *base* and it (*base* included), is a link; a file that cannot be read, or is not
-    UTF-8, is a reason too, never an exception. (None, None) when there is no such file."""
+    """(the text of *path*, None), or (None, why not): refused when any component of *path*
+    below *base* is a link (*base* itself, and what lies above it, are not judged: the same
+    rule as `clean_layout.unlinked`); a file that cannot be read, or is not UTF-8, is a reason
+    too, never an exception. (None, None) when there is no such file."""
     here = Path(base)
     try:
         parts = Path(path).relative_to(base).parts
     except ValueError:
         return None, "is outside the layout"
-    for part in ("", *parts):
-        here = here / part if part else here
+    for part in parts:
+        here = here / part
         if here.is_symlink():
             return None, LINK_REFUSED
     if not here.is_file():
@@ -270,6 +271,143 @@ def read_disk(root: Path) -> Index:
     )  # fmt: skip
 
 
+_CACHE: dict[tuple[str, str], Index] = {}
+"""(repository, commit) -> what was read there. A commit never changes, so an answer is kept
+for as long as the process lives, and a tip that moved is another key, never an old answer."""
+
+
+def clear() -> None:
+    """Forget every commit read (tests, and a process that wants memory back)."""
+    _CACHE.clear()
+
+
+def tip_of(repo: Path, ref: str) -> str:
+    """The commit *ref* names in *repo*: one git process. `ViewUnreachable` when it names none."""
+    from fr.artifacts.view import ViewUnreachable, _git
+
+    out = _git(
+        Path(repo),
+        ["rev-parse", "--verify", "--quiet", "--end-of-options", f"{ref}^{{commit}}"],
+        missing_ok=True,
+    )
+    tip = out.decode().strip()
+    if not tip:
+        raise ViewUnreachable(f"{ref} names no commit in {repo}")
+    return tip
+
+
+def read_git(repo: Path, ref: str) -> Index:
+    """The features at the commit *ref* names in *repo*: its tree is listed once
+    (`git ls-tree -r`) and every `feature.yaml` is read in one `git cat-file --batch`, so the
+    processes are three however many features there are, and none when the commit was read
+    before but the one that names it. Names and links are judged as `read_disk` judges them;
+    nothing is trusted: a path with a component git would write outside a copy of the tree
+    refuses the whole read."""
+    from fr.artifacts.view import _git, _objects, _refuse_unsafe
+
+    tip = tip_of(repo, ref)
+    key = (str(Path(repo).resolve()), tip)
+    if key in _CACHE:
+        return _CACHE[key]
+    listing = _git(
+        Path(repo),
+        ["ls-tree", "-r", "-z", "--end-of-options", tip, "--", paths.FEATURES_DIR,
+         f"{REPO_DIR}/{FORMERLY_FILE}"],
+    )  # fmt: skip
+    rows: list[tuple[str, str, str]] = []  # (mode, blob id, path)
+    for raw in listing.split(b"\0"):
+        if not raw:
+            continue
+        meta, _, name = raw.decode("utf-8", "surrogateescape").partition("\t")
+        mode, _, rest = meta.partition(" ")
+        rows.append((mode, rest.partition(" ")[2], name))
+    _refuse_unsafe(Path(repo), tip, [r[2] for r in rows])
+    linked: dict[str, str] = {}
+    stray: dict[str, str] = {}
+    files: dict[str, list[str]] = {}
+    sources: dict[str, str] = {}  # feature dir -> blob of its feature.yaml
+    broken: dict[str, str] = {}
+    merged: set[str] = set()
+    formerly_blob = ""
+    formerly_why: str | None = None
+    for mode, blob, name in rows:
+        parts = name.split("/")
+        link = mode == "120000"
+        if name == f"{REPO_DIR}/{FORMERLY_FILE}":
+            formerly_blob, formerly_why = (blob, None) if not link else ("", LINK_REFUSED)
+            continue
+        if len(parts) < 3 or split_id(f"{parts[1]}-x") is None:  # noqa: PLR2004
+            if len(parts) == 2 and link and split_id(f"{parts[1]}-x") is not None:  # noqa: PLR2004
+                linked[parts[1]] = name
+            continue
+        here = "/".join(parts[:3])
+        if len(parts) == 3:  # noqa: PLR2004
+            if link:
+                linked[f"{parts[1]}-{parts[2]}"] = name
+            continue
+        if _usable(parts[1], parts[2]) is not None:
+            stray[here] = _usable(parts[1], parts[2]) or ""
+            continue
+        inside = "/".join(parts[3:])
+        if link:
+            if inside == FEATURE_FILE:
+                broken[here] = LINK_REFUSED
+            continue
+        if mode == "160000":
+            continue
+        files.setdefault(here, []).append(inside)
+        if inside == FEATURE_FILE:
+            sources[here] = blob
+        if inside == f"{AFTER}/{MERGED_FILE}":
+            merged.add(here)
+    names = [(here, blob) for here, blob in sorted(sources.items())]
+    wanted = [blob for _, blob in names] + ([formerly_blob] if formerly_blob else [])
+    objects = _objects(Path(repo), wanted)
+    texts: dict[str, str | None] = {}
+    problems: dict[str, str] = dict(broken)
+    for (here, _), found in zip(names, objects, strict=False):
+        try:
+            texts[here] = found[2].decode("utf-8") if found is not None else None
+        except UnicodeDecodeError as e:
+            texts[here] = None
+            problems[here] = f"cannot be read as text: {e}"
+    entries: dict[str, Entry] = {}
+    seen = set(files) | set(broken)
+    for here in sorted(seen):
+        _, month, name = here.split("/")
+        why = _usable(month, name)
+        if why is not None:
+            stray[here] = why
+            continue
+        entry = _entry(here, month, name, texts.get(here), merged=here in merged,
+                       why_not=problems.get(here))  # fmt: skip
+        entries[entry.id] = entry
+    repo_formerly: RepoFormerly | None = None
+    repo_problems: tuple[str, ...] = ()
+    named = f"{REPO_DIR}/{FORMERLY_FILE}"
+    if formerly_why is not None:
+        repo_problems = (f"{named}: {formerly_why}",)
+    elif formerly_blob:
+        found = objects[len(names)] if len(objects) > len(names) else None
+        try:
+            text = found[2].decode("utf-8") if found is not None else None
+        except UnicodeDecodeError as e:
+            repo_problems = (f"{named}: cannot be read as text: {e}",)
+        else:
+            repo_formerly, repo_problems = _formerly(text, named)
+    below = {e.rel: sorted(files.get(e.rel, [])) for e in entries.values()}
+
+    def lister(entry: Entry) -> list[str]:
+        return below[entry.rel]
+
+    index = Index(
+        dict(sorted(entries.items())), dict(sorted(linked.items())), dict(sorted(stray.items())),
+        repo_formerly, repo_problems, lister, f"{ref} at {tip[:12]}",
+    )  # fmt: skip
+    _CACHE[key] = index
+    return index
+
+
 def _scan(directory: Path) -> list[os.DirEntry[str]]:
     try:
         with os.scandir(directory) as found:
@@ -290,6 +428,9 @@ def walk(directory: Path) -> list[str]:
 
 __all__ = [
     "AFTER",
+    "clear",
+    "read_git",
+    "tip_of",
     "LINK_REFUSED",
     "MERGED_FILE",
     "REPO_DIR",

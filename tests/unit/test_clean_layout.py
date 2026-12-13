@@ -643,12 +643,12 @@ def test_a_folder_that_is_a_link_out_of_the_feature_is_refused_for_every_path(
         lambda: lay.path_in(here, "plan", "2026-12-x--p"),
         lambda: lay.bookkeeping("2026-12-x").merge_records,
     ):
-        with pytest.raises(SettingsError, match="outside"):
+        with pytest.raises(SettingsError, match="link"):
             call()
     assert (out / "merged.yaml").read_text() == "- {merged: x}\n"
 
 
-def test_a_file_that_is_a_link_out_is_refused_and_a_link_inside_the_feature_reads(
+def test_a_file_that_is_a_link_is_refused_even_when_it_stays_inside_the_feature(
     root: Path,
 ) -> None:
     out = _elsewhere(root)
@@ -657,9 +657,9 @@ def test_a_file_that_is_a_link_out_is_refused_and_a_link_inside_the_feature_read
     (here / "real.md").write_text("t\n")
     (here / "change.yaml").symlink_to(here / "real.md")
     lay = layout(root, "2026-12-x")
-    with pytest.raises(SettingsError, match="outside"):
-        lay.path("spec", "2026-12-x")
-    assert lay.path("change", "2026-12-x") == here / "change.yaml"
+    for kind in ("spec", "change"):
+        with pytest.raises(SettingsError, match="link"):
+            lay.path(kind, "2026-12-x")
 
 
 def test_the_bookkeeping_files_never_go_through_a_link(root: Path) -> None:
@@ -686,7 +686,7 @@ def test_an_epic_or_repo_path_through_a_link_is_refused(root: Path) -> None:
     (root / "repo").symlink_to(out, target_is_directory=True)
     lay = layout(root)
     for kind, name in (("epic", "e"), ("brainstorm", "b"), ("formerly", "")):
-        with pytest.raises(SettingsError, match="outside"):
+        with pytest.raises(SettingsError, match="link"):
             lay.path(kind, name)
 
 
@@ -757,3 +757,168 @@ def test_a_row_is_not_told_while_another_features_file_cannot_be_read(
     assert [f.id for f in lay.features()] == ["2026-12-bad", "2026-12-ok"]
     assert lay.path("spec", "2026-12-ok").name == "spec.md"
     assert lay.feature_of_branch("feat/ok") == "2026-12-ok"
+
+
+# --- no component below the root is a link ---------------------------------------------------
+
+
+def _tree(root: Path) -> set[str]:
+    return {p.relative_to(root).as_posix() for p in root.rglob("*")}
+
+
+def _x(root: Path) -> Path:
+    return make(root, "2026-12", "x", branch="feat/x")
+
+
+def _stash(root: Path) -> Path:
+    out = root.parent / "stash"
+    out.mkdir(exist_ok=True)
+    return out
+
+
+def _linked_features_out(root: Path) -> None:
+    out = _stash(root)
+    make(out, "2026-12", "x", branch="feat/x")
+    (root / "features").symlink_to(out / "features", target_is_directory=True)
+
+
+def _linked_features_inside(root: Path) -> None:
+    make(root / "stash", "2026-12", "x", branch="feat/x")
+    (root / "features").symlink_to(root / "stash" / "features", target_is_directory=True)
+
+
+def _linked_month(root: Path) -> None:
+    out = _stash(root)
+    (out / "x").mkdir()
+    (root / "features").mkdir()
+    (root / "features/2026-12").symlink_to(out, target_is_directory=True)
+
+
+def _linked_feature(root: Path) -> None:
+    here = make(root / "stash", "2026-12", "x", branch="feat/x")
+    (root / "features/2026-12").mkdir(parents=True)
+    (root / "features/2026-12/x").symlink_to(here, target_is_directory=True)
+
+
+def _linked_folder(root: Path) -> None:
+    here = _x(root)
+    (here / "after-merge").symlink_to(_stash(root), target_is_directory=True)
+    (here / "plans").symlink_to(here / "runs", target_is_directory=True)
+
+
+def _linked_file(root: Path) -> None:
+    here = _x(root)
+    (here / "real.md").write_text("t\n")
+    for name in ("spec.md", "change.yaml", "acceptance.yaml"):
+        (here / name).symlink_to(here / "real.md")
+
+
+def _dangling(root: Path) -> None:
+    here = _x(root)
+    (here / "after-merge").symlink_to(root / "nowhere", target_is_directory=True)
+    (here / "spec.md").symlink_to(root / "nowhere.md")
+
+
+def _to_dot_git(root: Path) -> None:
+    (root / ".git").mkdir()
+    for name in ("epics", "repo"):
+        (root / name).symlink_to(root / ".git", target_is_directory=True)
+    _x(root)
+
+
+SETUPS = {
+    "features-out": _linked_features_out,
+    "features-inside": _linked_features_inside,
+    "month": _linked_month,
+    "feature": _linked_feature,
+    "folder": _linked_folder,
+    "file": _linked_file,
+    "dangling": _dangling,
+    "dot-git": _to_dot_git,
+}
+
+
+@pytest.mark.parametrize("setup", sorted(SETUPS))
+def test_no_component_below_the_root_may_be_a_link(root: Path, setup: str) -> None:
+    SETUPS[setup](root)
+    before = _tree(root.parent)
+    f = "2026-12-x"
+    lay = layout(root, f)
+    calls = [
+        lambda: lay.path("spec", f),
+        lambda: lay.path("change", f),
+        lambda: lay.path("plan", f"{f}--p"),
+        lambda: lay.path("epic", "e"),
+        lambda: lay.path("brainstorm", "b"),
+        lambda: lay.path("formerly"),
+        lambda: lay.emitted("spec.md", feature=f),
+        lambda: lay.emitted("epics/e/epic.md"),
+        lambda: lay.emitted("repo/formerly.yaml"),
+        lambda: lay.record_dir(f),
+        lambda: lay.after_merge(f, "gate-passes"),
+        lambda: lay.bookkeeping(f).claim("feat/x", A),
+        lambda: lay.bookkeeping(f).add_head(B),
+    ]
+    refused = 0
+    for call in calls:
+        try:
+            call()
+        except SettingsError as e:
+            refused += 1
+            assert "link" in str(e), e
+    assert refused, setup
+    assert _tree(root.parent) == before, "nothing is written through a link"
+
+
+@pytest.mark.parametrize(
+    "setup, calls",
+    [
+        ("features-out", ["path", "emitted", "record_dir", "after_merge", "claim", "add_head"]),
+        ("features-inside", ["path", "emitted", "record_dir", "after_merge", "claim", "add_head"]),
+        ("month", ["path", "emitted", "record_dir", "after_merge", "claim", "add_head"]),
+        ("feature", ["path", "emitted", "record_dir", "after_merge", "claim", "add_head"]),
+        ("folder", ["after_merge", "record_dir"]),
+        ("dot-git", ["epic", "repo"]),
+    ],
+)
+def test_each_way_to_a_link_is_refused_by_name_where_it_is_met(
+    root: Path, setup: str, calls: list[str]
+) -> None:
+    SETUPS[setup](root)
+    f = "2026-12-x"
+    lay = layout(root, f)
+    ways = {
+        "path": lambda: lay.path("spec", f),
+        "emitted": lambda: lay.emitted("spec.md", feature=f),
+        "record_dir": lambda: lay.record_dir(f) / "merged.yaml",
+        "after_merge": lambda: lay.after_merge(f, "gate-passes"),
+        "claim": lambda: lay.bookkeeping(f).claim("feat/x", A),
+        "add_head": lambda: lay.bookkeeping(f).add_head(B),
+        "epic": lambda: lay.path("epic", "e"),
+        "repo": lambda: lay.path("brainstorm", "b"),
+    }
+    for name in calls:
+        with pytest.raises(SettingsError, match="link"):
+            ways[name]()
+
+
+def test_a_root_reached_through_a_link_works(tmp_path: Path) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    via = tmp_path / "via"
+    via.symlink_to(real, target_is_directory=True)
+    make(real, "2026-12", "x", branch="feat/x")
+    lay = layout(via, "2026-12-x")
+    assert lay.path("spec", "2026-12-x") == via / "features/2026-12/x/spec.md"
+    lay.bookkeeping("2026-12-x").add_head(A)
+    assert lay.emitted("features/2026-12/x/spec.md", feature="2026-12-x").name == "spec.md"
+    assert layout(via).feature_of_branch("feat/x") == "2026-12-x"
+
+
+def test_a_path_outside_the_root_is_refused(root: Path) -> None:
+    from fr.artifacts.clean_layout import unlinked
+
+    with pytest.raises(SettingsError, match="not below"):
+        unlinked(root, root.parent / "else")
+    with pytest.raises(SettingsError):
+        unlinked(root, root / "a" / ".." / "b")
