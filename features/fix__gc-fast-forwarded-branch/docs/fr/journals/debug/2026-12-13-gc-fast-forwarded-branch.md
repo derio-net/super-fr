@@ -15,3 +15,8 @@ branch_changes_present takes the recorded base_sha as the start (#757), so after
 ### silent-log · root-cause · The sweep logged no decision because one unreadable workspace ended it
 
 A workspace of another repo still holds .devcontainer/fr-profiles.yaml, which fr 9.2 refuses (TransitionError). _gc_one_guarded caught IsolationError only, so the sweep exited 2 at that workspace, and decisions were printed only after the whole sweep. fr isolation gc --dry-run on the operator's host: exit 2 and no line before the fix, one line per workspace after it.
+
+<!-- fr:journal kind=decision scope=debug id=doubt created=2026-12-13T07:44:45+00:00 -->
+### doubt · decision · In doubt gc keeps the workspace; a merged PR is still reaped as before
+
+The new checks apply only to merged-by-content, the verdict with no merged PR behind it. No reflog, or an unresolvable feature root, keeps the workspace.
