@@ -76,12 +76,12 @@ fr isolation gc [--repo <path>] [--dry-run] [--format json]                     
 
 ## Session bindings (traceability)
 
-Which harness session holds which workspace — traceability only; the edit gate never reads a binding. `attach` records
+Which harness session holds which workspace: traceability, plus `gc`'s live-session hold (below); the edit gate never reads a binding. `attach` records
 `{session_id, harness, attached_at}` in the workspace state (source of truth) plus a derived index `~/.cache/fr/sessions/<id>.json`
 (`FR_SESSIONS_DIR`; keys `session_id, harness, repo_root, branch, worktree, profile, attached_at`), one binding per session.
 `up --session` binds in the same call; `down` detaches everyone AFTER a successful teardown (a refused `down` keeps bindings);
 `gc` prunes stale indexes. Claude transports (plugin hooks, always exit 0): `fr-session-bind.sh` (PostToolUse Bash; parses
-`fr isolation up|exec|down …`, leading `cd` folded), `fr-session-unbind.sh` (SessionEnd), `fr-worktree-create.sh` (`claude --worktree` /
+`fr isolation up|exec …`, leading `cd` folded), `fr-session-unbind.sh` (SessionEnd), `fr-worktree-create.sh` (`claude --worktree` /
 `EnterWorktree` → `up --session --print-path`, branch `wt/<name>`; `agent-*` go detached and locked to `~/.cache/fr/agent-worktrees/<repo>/`,
 reaped by `gc` once finished and clean), `fr-worktree-remove.sh` (`down --worktree`; a refusal keeps the workspace). Hermes has no bind transport yet.
 

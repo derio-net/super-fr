@@ -182,12 +182,16 @@ class TestSessionBind:
             f"isolation attach --session sess-1 --repo {repo} --branch feat/x --harness claude"
         ]
 
-    def test_down_detaches(self, tmp_path: Path, stub_fr: dict[str, str]) -> None:
+    def test_down_leaves_the_sessions_binding_to_the_engine(
+        self, tmp_path: Path, stub_fr: dict[str, str]
+    ) -> None:
+        """gh#2018: cleaning up another branch must not unbind this session's workspace,
+        which gc keeps by its binding. `fr isolation down` unbinds what it removed."""
         repo = tmp_path / "repo"
         repo.mkdir()
         result = run_hook(BIND, bash_payload("fr isolation down --branch feat/x", repo), stub_fr)
         assert result.returncode == 0, result.stderr
-        assert logged(stub_fr) == ["isolation detach --session sess-1"]
+        assert logged(stub_fr) == []
 
     @pytest.mark.parametrize(
         "command",

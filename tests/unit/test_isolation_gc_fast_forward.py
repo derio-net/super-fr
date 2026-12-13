@@ -7,7 +7,7 @@ are real git repos with a bare origin; no forge and no docker runs.
 
 from __future__ import annotations
 
-import json
+import os
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -221,6 +221,15 @@ def _bound_merged(  # type: ignore[no-untyped-def]
     return repo, target, wt
 
 
+def _transcript(tmp_path: Path, rel: str, hours: float) -> Path:
+    path = tmp_path / "transcripts" / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("not read, only dated\n")
+    at = (datetime.now(UTC) - timedelta(hours=hours)).timestamp()
+    os.utime(path, (at, at))
+    return path
+
+
 def _ago(hours: float) -> str:
     return (datetime.now(UTC) - timedelta(hours=hours)).isoformat()
 
@@ -244,17 +253,37 @@ def test_a_session_bound_long_ago_holds_only_while_it_still_speaks(
     """A crashed session goes silent, so it cannot hold its workspace forever."""
     _repo, target, wt = _bound_merged(tmp_path, monkeypatch, hours=72)
     if spoke is not None:
-        line = {
-            "type": "assistant",
-            "timestamp": _ago(spoke),
-            "message": {"id": "m1", "model": "claude-opus-5-5", "usage": {"output_tokens": 1}},
-        }
-        transcript = tmp_path / "transcripts" / "p" / "s1.jsonl"
-        transcript.parent.mkdir(parents=True)
-        transcript.write_text(json.dumps(line) + "\n")
+        _transcript(tmp_path, "p/s1.jsonl", spoke)
 
     assert _only(target.gc()).action == ("skipped" if kept else "reaped")
     assert wt.is_dir() is kept
+
+
+@pytest.mark.parametrize("harness", ["claude", "claude-code", "unknown"])
+def test_a_live_session_is_seen_however_its_transcript_looks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, harness: str
+) -> None:
+    """d-r8, d-r9: two transcripts of one id, only a subagent's recent, whatever harness
+    the binding names."""
+    _repo, target, wt = _bound_merged(tmp_path, monkeypatch, hours=72, harness=harness)
+    _transcript(tmp_path, "p/s1.jsonl", 60)
+    _transcript(tmp_path, "q/s1.jsonl", 60)
+    _transcript(tmp_path, "q/s1/subagents/agent-a.jsonl", 1)
+
+    assert _only(target.gc()).action == "skipped" and wt.is_dir()
+
+
+@pytest.mark.parametrize(("store", "kept"), [("not a database", True), (None, False)])
+def test_a_store_fr_cannot_read_keeps_the_workspace_and_an_absent_one_does_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, store: str | None, kept: bool
+) -> None:
+    _repo, target, _wt = _bound_merged(tmp_path, monkeypatch, hours=72, harness="hermes")
+    db = tmp_path / "state.db"
+    monkeypatch.setenv("FR_HERMES_DB", str(db))
+    if store is not None:
+        db.write_text(store * 100)
+
+    assert _only(target.gc()).action == ("skipped" if kept else "reaped")
 
 
 def test_an_unreadable_attach_time_keeps_the_workspace(
