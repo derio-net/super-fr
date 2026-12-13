@@ -1,3 +1,3 @@
 schema_version: 1
 bump: patch
-summary: The DevOps gate names the exact attest or prove command for an op only a person can close and runs the ops that do not wait for it; fr ops attest can record again; self-review warns on a check whose pipe stops early; scripts/setup-config-app.sh gains a read-only --check; and a gate workspace cut before fr's files left the default branch is reset to it
+summary: The DevOps gate names the exact attest or prove command for an op only a person can close and runs the ops that do not wait for it; fr ops attest can record again; self-review warns on a check whose pipe stops early; scripts/setup-config-app.sh gains a read-only --check; and a gate workspace cut before fr's files left the default branch takes that branch's files
