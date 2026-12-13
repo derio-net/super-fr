@@ -6,81 +6,103 @@ outcome: done
 ticks:
   - P2.T1.S1
   - P2.T1.S2
+  - P2.T2.S1
+  - P2.T2.S2
   - P2.T2.S3
 refactor:
-  P2.T1: "a test-only task: the scanner was reshaped once while it was written (the f-string rule), nothing further to clean"
-  P2.T2: "each commit is mechanical and was formatted and type-checked; no second cleanup pass was left"
+  P2.T1: "a test-only task: the scanner was reshaped while it was written (the f-string rule, the per-site exemptions, the method-call rule), nothing further to clean"
+  P2.T2: "each commit is mechanical, formatted and type-checked; no second cleanup pass was left"
 resolves: []
 evidence: {}
 journal:
   - kind: decision
     id: p2-layout-members
     phase: 2
-    title: The layout gained feature_for_branch, slug_of_branch and epic_root
+    title: The layout gained the members the other modules asked for
     body: >-
-      feature_for_branch is checked (SettingsError, for a directory) and slug_of_branch is the
-      old unchecked feature_id (for a message or an event), so no caller changed what a bad
-      branch does. epic_root is the checkout under repo and the folder beside the features
-      elsewhere. ArtifactView gained checkout(product) and tree_name(name) for spec location.
+      Layout: path_in(root, kind, name) (a directory in hand, not an id), shown(feature, name,
+      recorded=), features_dir, record_dir(feature), bookkeeping(feature, owner|base|heads),
+      epic_root, feature_for_branch (checked, for a directory), slug_of_branch (unchecked, for a
+      message), linked_out(). Module functions: file_rel(kind, file), archived_rel(rel),
+      shown_name, tree_of(placement, base) (Tree: tops, by_branch, in_entry, holds,
+      feature_dir_of, feature, ledger, epics), layout_over(root, placement), record_glob,
+      readme_layout_text, readme_done_text. TodayTree is reached only through tree_of/Tree.
+  - kind: decision
+    id: p2-path-in-departs-from-feature-id
+    phase: 2
+    title: path_in takes a directory where the brief said to ask path(kind, feature=fid)
+    body: >-
+      logical, epic close, refs (below_root), closeout, preserve, rename, local and the epic
+      root hold a directory (a feature root, the epic root, a worktree), not an id, so
+      path_in(root, kind, name) is the member they ask; it is a Layout member so a layout with
+      other shapes maps the directory itself. layout_over(root, placement) is the same for a
+      root that is not a product checkout (the fr worktree, a tracking clone, one feature's
+      directory with REPO). Callers that hold an id (apply, plan_rework, settings, epic status)
+      ask path(kind, feature=fid).
   - kind: decision
     id: p2-tripwire-shape
     phase: 2
-    title: The tripwire reads joins, path-builder calls, dir constants, spellings and f-strings
+    title: The tripwire exempts per (module, function) and takes another object's .below() for its own
     body: >-
-      layout_offences flags a path-builder call, a dir constant or layout name, a features/ledger/
-      moved__ spelling, a join with a kind path and an f-string that joins a kind's folder to a
-      name. A message that ends in a kind's folder is spared. layout.path/rel are kind-key calls
-      for the older literal tripwire. PERMANENT_LAYOUT holds root_rename.py and placement/move.py
-      (the whole module, see the finding) and the legacy modules.
+      layout_offences flags a resolver path-builder call, a dir constant or layout name
+      (layout_at, TodayTree, id_of_rel), a features/ledger/moved__ spelling, a join with a kind
+      path and an f-string that joins a kind's folder to a name. A call to .below/.kind_dir on
+      anything but `paths` is not the resolver's (Moved.below of the config migrations was a
+      false positive; self-tested). feature_at and fragment_after_merge answer from a path
+      alone for validators and are the layout's own functions. PERMANENT_SITES holds nine
+      (module, function) sites that read a tree that is repo by construction (the product
+      checkout, its history, a tree exported from it); an unused entry fails, and a new
+      offending function in the same module fails. PERMANENT_LAYOUT holds only root_rename.py;
+      PERMANENT_LAYOUT_NAMED the legacy modules. PENDING_LAYOUT is empty and
+      test_no_module_is_left_pending keeps it so.
+  - kind: decision
+    id: p2-guards-checked
+    phase: 2
+    title: Every guard of 1b798f7f8 still acts at the same place or earlier
+    body: >-
+      Lost and restored: close_out's features/<id> containment (resolve and is_relative_to),
+      now in TodayLayout._below (a link out of the features is a SettingsError, close_out
+      refuses with "no feature root"; tests in test_layout.py and test_closeout_quiet.py, red
+      first). Checked and unchanged or stricter: checked_feature_id in change read/write,
+      archive_cmd (now also refuses a link), gate_cmd, triage ledger, quiet (check_feature_id,
+      acts_for_problem, rehome), drift, move (checked_owner, bookkeeping_problems);
+      closeout._close_out_id and the owner check; apply_cmd's archived-plan resolve; closeout_cmd's
+      fragment folder resolve and toplevel containment; migrate_cmd owned_below; pickup's
+      resolve; preserve._safe; refs' per-kind resolve; usage backfill._below_owner (home_of of the
+      resolved target: a target outside its feature's root has no home); registry.own_feature
+      (resolve kept); move's ledger resolve and inside() of a feature id in the validation tree.
+      Only stricter: features() leaves a linked-out directory out and linked_out() names it for
+      fr validate artifacts; backfill._held_usage reads such a feature as holding nothing.
   - kind: discovery
     id: p2-hand-over-for-phase-3
-    phase: 3
+    phase: 2
     title: What phase 3 must know about the converted callers
     body: >-
-      run.held.journals_of_run now takes scope and slug instead of rels (run/held.py is deleted in
-      phase 4, R24). fr.record.model.records_dir stays a thin layout wrapper because tests patch it.
-      change.write.fragment_id takes layout=. plan_rework's helpers take (layout, fid).
-      PENDING_LAYOUT names each remaining module with its reason; test_pending_layout_only_shrinks
-      fails a stale entry. Fixtures that patched artifact_root now patch layout_for with
-      layout_at(tmp) (only how a test finds a file; no expected value changed).
-  - kind: finding
-    id: p2-pending-layout-left
+      run.held.journals_of_run now takes scope and slug instead of rels (run/held.py is deleted
+      in phase 4, R24). fr.record.model.records_dir stays a thin layout wrapper because tests
+      patch it. change.write.fragment_id takes layout=. plan_rework's helpers take (layout,
+      fid). refs.PLAN_ROOTS and SPEC_ROOTS became PLAN_KINDS and SPEC_KINDS. Fixtures that
+      patched artifact_root now patch layout_for with layout_at(tmp) (only how a test finds a
+      file; no expected value changed).
+  - kind: discovery
+    id: p2-hand-over-for-phases-4-and-5
     phase: 2
-    state: open
-    review_scope: in
-    title: 34 modules are still in PENDING_LAYOUT, so T2.S1 and T2.S2 are not complete
+    title: What phases 4 and 5 turn over
     body: >-
-      Not converted, each with its reason in tests/unit/test_tripwire_artifact_paths.py:
-      placement/{drift,ledger,ledger_read,merged,quiet,readme,stealth}.py; artifacts/{commit,
-      config_migration,matrix_fragments,record_status_split,registry,structure,view}.py;
-      acceptance/{fold,logical}.py; archive.py, archive_followups.py, closeout.py,
-      config/migrate.py, debt/engine.py, epic/{close,root}.py, isolation/{landing,local,preserve,
-      rename}.py, migrate.py, ops/placement.py, ops/placement_writes.py, proportionality.py,
-      refs.py, triage/{ledger,runview}.py. Most read placement internals (FEATURES_DIR,
-      LEDGER_DIR, owner files) or are layout_at on a product tree, which the tripwire flags;
-      they need a Layout member (a twin of a kind, a bare-name join, id_of on a bare string,
-      a tip reader) before they can move. Time ran out before they were done; none was
-      called permanent to empty the list.
-  - kind: finding
-    id: p2-move-py-wholesale-exempt
+      TodayLayout must serve repo only in phase 4: every placement member (features_dir,
+      record_dir, bookkeeping, epic_root, path_in over a placement root, layout_over,
+      linked_out, tree_of/Tree and its tops, by_branch, in_entry, holds, feature_dir_of,
+      shown_name, record_glob, readme_*_text) is where the new two-deep ids, the after-merge
+      files inside the feature's directory and the single feature.yaml land. Callers name no
+      directory, so they need no change. layout_over(root, REPO) is the one spelling for a
+      feature's own directory (merged._stealth_heads, quiet.read_run_plan_slugs, epic root);
+      layout_at stays only in the PERMANENT_SITES functions and root_rename.
+  - kind: discovery
+    id: p2-wrapped-paths-flake-under-xdist
     phase: 2
-    state: open
-    review_scope: in
-    title: placement/move.py is exempt as a whole, though only its source side should be
+    title: Two tests that compare a long scratch path with rich output flake under -n 3
     body: >-
-      PERMANENT_LAYOUT exempts the module wholesale, since the tripwire cannot tell the source
-      side from the destination. Its destination side should ask the layout; split the
-      exemption or convert that half in phase 4.
-  - kind: finding
-    id: p2-tests-run
-    phase: 2
-    state: open
-    review_scope: in
-    title: The full unit suite did not run on the final commit
-    body: >-
-      The repo declares tests ci. On the final commit the fast tier ran (1305 passed, 620 left
-      to its 240 s deadline, 689 selected files left to CI by its budget) and a second run of 48
-      files for usage, gatebackfill, triage cursor/drift/overlap/ledger, repair, migrate, pickup,
-      push, debt, settings, status, journal and change (999 passed, 10 skipped), plus the layout,
-      tripwire, epic and v2 migrate files. The other unit files, and the tests of run, record,
-      journal, plan and placement beyond the fast tier's reach, ran only at their own commits.
+      test_models_cmd TestModelsSetClosesTheLoop::test_set_names_the_file_it_changed and
+      test_repos_cmd::test_an_old_path_config_counts_as_existing fail in the full run because
+      rich wraps the pytest-NN/popen-gwN path across lines; each passes alone. Neither touches
+      this phase's code.
