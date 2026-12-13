@@ -1069,11 +1069,14 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
         closed = _closed(lo, rows.get(op.id), tree, t.slug, skip) is not None
         if closed and _recorded_here(lo, tree, t.slug, skip):
             continue
-        if not closed and (needs := [n for n in op.needs if n in left_open or n in not_run]):
+        # a closed one too: `fr ops apply` refuses an op while one it needs is open
+        if needs := [n for n in op.needs if n in left_open or n in not_run]:
             not_run[op.id] = needs
             continue
         hand = by_hand(lo) is not None
         state = str(rows.get(op.id, {}).get("state") or "")
+        if hand and state == "ESCALATE":  # dealt with before any other op runs
+            raise StageFailed(f"op {op.id}: {_closes(gate, tree, lo, rows.get(op.id), not_run)}")
         flags = ["--yes"]
         if state not in CLOSED_STATES and not hand:  # it will run: the operator confirms it here
             if not gate.prompt.confirm(confirmation_text(lo)):
@@ -1085,13 +1088,17 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
         if code != 0 or (not closed and (op.is_proof or op.check is None)):
             left_open.add(op.id)
     rows = _status_rows(gate, phase)
+    still_open = {
+        lo.op.id
+        for lo in ops
+        if _closed(lo, rows.get(lo.op.id), tree, t.slug, excluded(lo.op.id)) is None
+    }
     for lo in ops:  # closed by what ran after it was looked at: recorded, or stage 6 holds it
-        if lo.op.id not in left_open and lo.op.id not in not_run:
+        if lo.op.id in still_open or lo.op.id not in {*left_open, *not_run}:
             continue
-        skip = excluded(lo.op.id)
-        if _closed(lo, rows.get(lo.op.id), tree, t.slug, skip) is None or _recorded_here(
-            lo, tree, t.slug, skip
-        ):
+        if still_open.intersection(lo.op.needs):  # recorded by the run that closes its need
+            continue
+        if _recorded_here(lo, tree, t.slug, excluded(lo.op.id)):
             continue
         if (code := fr_apply(lo, ["--yes"])) != 0:
             raise StageFailed(f"op {lo.op.id}: `fr ops apply {lo.op.id}` exited {code}")

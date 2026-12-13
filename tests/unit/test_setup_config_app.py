@@ -1030,3 +1030,14 @@ def test_check_fails_on_an_org_copy_of_the_key_or_when_it_cannot_tell(sandbox: P
     _j(sandbox, "org_secrets.json", {"message": "not a list"})
     code, said = _check(sandbox)
     assert code == 1 and said.startswith("could not check: ")
+
+
+def test_check_fails_on_a_workflow_the_script_would_replace(sandbox: Path) -> None:
+    import base64
+
+    _merged(sandbox)
+    assert full(sandbox).returncode == 0
+    old = {"content": base64.b64encode(b"name: old\n").decode(), "sha": "s0"}
+    _j(sandbox, "workflow_remote.json", old)
+    code, said = _check(sandbox)
+    assert code == 1 and "fr-config-change.yml on main is not this checkout's" in said

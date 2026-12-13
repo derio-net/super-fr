@@ -118,15 +118,24 @@ class OpsWorkspace:
 
     def take_files_of(self, ref: str, message: str) -> None:
         import os
+        from pathlib import PurePosixPath
 
-        from fr.triage.gitseam import GitError, git, git_bytes
+        from fr.triage.gitseam import GitError, git, git_bytes, git_ok
 
         tip = git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], self.path).strip()
         new = git_bytes(["diff", "-z", "--name-only", "--no-renames", "--diff-filter=A",
                          "HEAD", tip], self.path)  # fmt: skip
-        # `--keep` refuses over an untracked file, but writes over an ignored one
-        lost = [p for p in map(os.fsdecode, new.split(b"\0"))
-                if p and os.path.lexists(self.path / p)]  # fmt: skip
+        # `--keep` refuses over an untracked file, but writes over an ignored one, also one
+        # that stands where the new file's folder goes
+        added = [PurePosixPath(os.fsdecode(p)) for p in new.split(b"\0") if p]
+        lost = [p for p in added if os.path.lexists(self.path / p)]
+        lost += [
+            d
+            for d in sorted({d for p in added for d in p.parents})
+            if os.path.lexists(self.path / d)
+            and not (self.path / d).is_dir()
+            and git_ok(["check-ignore", "--quiet", str(d)], self.path)
+        ]
         if lost:
             raise GitError(f"{lost[0]} is on disk and {ref} now tracks it")
         commit = git(["commit-tree", f"{tip}^{{tree}}", "-p", "HEAD", "-p", tip, "-m", message],

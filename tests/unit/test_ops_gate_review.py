@@ -644,3 +644,49 @@ def test_a_refusal_of_a_manual_op_still_ends_the_stage(ops_root: Path) -> None:
     )
     result = run(gate)
     assert result.failed == 1 and "exited 2" in result.why
+
+
+@pytest.mark.parametrize("after", [None, "pre"])
+def test_a_passing_op_that_needs_an_open_one_is_left_alone(
+    ops_root: Path, after: str | None
+) -> None:
+    """review d-r15: `fr ops apply` refuses it (exit 2) while its need is open, which ended
+    the stage without a word on what closes that need. Read passing at the start, or only
+    once another op ran."""
+    (ops_root / PLAN / "ops.yaml").write_text(
+        "schema_version: 1\nops:\n"
+        "  - {id: hand, summary: in a UI, phase: pre-merge}\n"
+        "  - {id: seen, summary: passes, phase: pre-merge, check: 'x', apply: y, needs: [hand]}\n"
+        "  - {id: pre, summary: acts, phase: pre-merge, check: 'x', apply: y}\n"
+    )
+    gate, host, tree, *_ = _gate(ops_root)
+    tree.snapshot_head()
+    host.live = {"hand": "UNVERIFIABLE", "seen": "OPEN" if after else "DONE", "pre": "OPEN"}
+    real = host.fr
+
+    def fr(args, *, terminal=False):  # type: ignore[no-untyped-def]
+        op = args[args.index("apply") + 1] if "apply" in args else None
+        if op == "hand":
+            return 1, "hand: no apply — do it by hand"
+        if op == "seen":
+            return 2, "op 'hand' is needed but not selected; bring it to DONE first"
+        out = real(args, terminal=terminal)
+        if op == after:
+            host.live["seen"] = "DONE"
+        return out
+
+    host.fr = fr
+    result = run(gate)
+    assert "exited 2" not in result.why and "fr ops attest hand" in result.why
+
+
+def test_an_escalating_manual_op_stops_the_stage_before_anything_else_runs(ops_root: Path) -> None:
+    """review d-r20: "deal with that before anything else" comes before the other ops."""
+    _, result, ran, _ = _phase(
+        ops_root,
+        "  - {id: hand, summary: s, phase: pre-merge}\n"
+        "  - {id: pre, summary: acts, phase: pre-merge, check: 'x', apply: y}\n",
+        {"hand": "ESCALATE", "pre": "OPEN"},
+        {"hand": None},
+    )
+    assert result.failed == 1 and "already happening" in result.why and ran == []

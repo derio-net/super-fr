@@ -566,3 +566,28 @@ def test_stage_8_takes_a_removal_that_landed_after_stage_7(
     monkeypatch.setattr(gate, "finish", lambda *a, **k: None)
     gate_mod.stage_8(gate)
     assert carried == [None] and not (tree.path / PLAN).exists()
+
+
+def test_what_an_open_code_pr_carries_is_never_dropped(moved: tuple) -> None:  # type: ignore[type-arg]
+    """review d-r16: counted from the carried head there was no change to see, and the next
+    push took it out of the open pull request."""
+    gate, tree, seed = moved
+    mine = _commit(tree.path, {"app.txt": "two\n"})
+    gate.state.set_carried(mine)
+    _land_the_removal(seed)
+    with pytest.raises(StageFailed, match=r"app\.txt.*merge origin/main"):
+        refresh(gate, tree, 5)
+    assert tree.head() == mine
+
+
+def test_an_ignored_file_where_the_default_branch_has_a_folder_is_kept(moved: tuple) -> None:  # type: ignore[type-arg]
+    """review d-r17: the new path `d.env/f` does not exist yet, its parent is the file."""
+    gate, tree, seed = moved
+    (tree.path / "d.env").write_text("mine\n")
+    (seed / "d.env").mkdir()
+    (seed / "d.env" / "f").write_text("theirs\n")
+    git(seed, "add", "-f", "d.env/f")
+    _land_the_removal(seed)
+    with pytest.raises(StageFailed, match=r"d\.env is on disk"):
+        refresh(gate, tree, 5)
+    assert (tree.path / "d.env").read_text() == "mine\n"

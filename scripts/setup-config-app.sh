@@ -684,6 +684,9 @@ run_check() {
   if [ -n "$missing" ]; then gaps="$CONFIG_BRANCH is not protected; "; fi
   if read_json "repos/$repo/contents/$WORKFLOW_REL?ref=$DEFAULT_BRANCH"; then
     workflow=1 app=1
+    if [ "$(jq -r '.content // empty' <<<"$READ_OUT" | tr -d '\n')" != "$(openssl base64 -A <"$SOURCE")" ]; then
+      gaps+="$WORKFLOW_REL on $DEFAULT_BRANCH is not this checkout's; "
+    fi
   elif read_json "repos/$repo/git/ref/heads/$WORKFLOW_BRANCH" \
     || read_json "repos/$repo/environments/$ENV_NAME"; then
     app=1 # this script began the app's setup, so it is not one without the app

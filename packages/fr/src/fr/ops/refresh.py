@@ -358,7 +358,9 @@ def leave_removed_artifacts(gate: Gate, tree: OpsTree, branch: str) -> bool:
         return False
     ref = f"origin/{gate.default}"
     try:
-        committed, _ = tree.product_changes(gate.default, gate.state.carried())  # it fetches
+        # against the default branch, never the carried head: what an open code PR carries
+        # is the branch's own change too. The call fetches.
+        committed, _ = tree.product_changes(gate.default)
         if tree.list_files(ref, t.plan_rel):
             return False  # not removed yet: the byte-equal copy is the plan (`plan_dir`)
         mine = [
