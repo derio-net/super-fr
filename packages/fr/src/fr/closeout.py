@@ -26,7 +26,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from fr.archive import PLANS_REL
-from fr.artifacts.paths import KIND_DIRS, below
+from fr.artifacts.layout import layout_at, layout_for, repo_rel
+from fr.artifacts.paths import REPO, below
 from fr.journal.model import JOURNALS_REL, SCOPE_DIRS
 from fr.run.model import RUNS_REL
 from fr.settings import SettingsError
@@ -45,10 +46,10 @@ if TYPE_CHECKING:
 
 ArtifactKind = Literal["plan", "spec", "journal", "run", "usage"]
 
-SPECS_REL = Path(KIND_DIRS["spec"])
-IMPLEMENTED_PLANS_REL = Path(KIND_DIRS["plan-archived"])
-IMPLEMENTED_SPECS_REL = Path(KIND_DIRS["spec-archived"])
-EPIC_RELS = (Path(KIND_DIRS["epic"]), Path(KIND_DIRS["epic-archived"]))
+SPECS_REL = Path(repo_rel("spec"))
+IMPLEMENTED_PLANS_REL = Path(repo_rel("plan-archived"))
+IMPLEMENTED_SPECS_REL = Path(repo_rel("spec-archived"))
+EPIC_RELS = (Path(repo_rel("epic")), Path(repo_rel("epic-archived")))
 """No archive moves an epic (spec 2026-12-09-epics-off-repo R10): only `fr epic close` does."""
 
 # dir name (e.g. "specs") -> journal scope (e.g. "spec")
@@ -205,9 +206,6 @@ def plan_sweep(
 ) -> PlanSweep:
     """Bucket every live plan by `evidence` (already fetched by the caller: this never
     fetches), read where *layout* (default: the checkout's own) holds it."""
-    from fr.artifacts.layout import layout_for
-    from fr.artifacts.paths import REPO
-
     where = layout if layout is not None else layout_for(repo_root)
     if where.placement != REPO:
         read = layout if layout is not None else layout_for(repo_root, read_only=True)
@@ -364,11 +362,8 @@ def _owed_debug_journals(repo_root: Path, ref_files: frozenset[str] | None) -> l
     same rule `fr archive --branch` uses for a branch's own debug journal."""
     if ref_files is None:
         return []
-    debug_dir = below(repo_root, "journal") / SCOPE_DIRS["debug"]
-    if not debug_dir.is_dir():
-        return []
     owed: list[Owed] = []
-    for p in sorted(debug_dir.glob("*.md")):
+    for p in layout_at(repo_root).held("journal-debug").values():
         rel = p.relative_to(repo_root)
         if str(rel) in ref_files:
             owed.append(Owed(kind="debug_journal", path=rel, clear="fr archive --all"))
@@ -441,10 +436,7 @@ def _owed_specs(
     held: list[HeldSpec] = []
     if ref_files is None:
         return owed, held
-    specs_dir = below(repo_root, "spec")
-    if not specs_dir.is_dir():
-        return owed, held
-    for spec_path in sorted(specs_dir.glob("*.md")):
+    for spec_path in layout_at(repo_root).held("spec").values():
         rel = spec_path.relative_to(repo_root)
         if str(rel) not in ref_files:
             continue  # only on this branch — its PR has not merged yet
@@ -467,25 +459,22 @@ def _owed_orphan_journals(repo_root: Path, ref_files: frozenset[str] | None) -> 
     owed: list[Owed] = []
     if ref_files is None:
         return owed
+    layout = layout_at(repo_root)
     for scope in ("plan", "spec"):
-        live_dir = below(repo_root, "journal") / SCOPE_DIRS[scope]
-        if not live_dir.is_dir():
-            continue
-        for p in sorted(live_dir.glob("*.md")):
+        for slug, p in layout.held(f"journal-{SCOPE_DIRS[scope]}").items():
             rel = p.relative_to(repo_root)
             if str(rel) not in ref_files:
                 continue  # the journal itself has not merged yet
-            slug = p.stem
             if scope == "plan":
-                owner_rel = IMPLEMENTED_PLANS_REL / slug
+                owner_rel = Path(repo_rel("plan-archived", slug))
                 owner_archived = (repo_root / owner_rel).is_dir() and _dir_on_ref(
                     ref_files, owner_rel
                 )
             else:
                 owner_archived = any(
-                    (below(repo_root, "spec-archived") / name).is_file()
-                    and f"{IMPLEMENTED_SPECS_REL / name}" in ref_files
-                    for name in (f"{slug}-design.md", f"{slug}.md")
+                    layout.path("spec-archived", name).is_file()
+                    and repo_rel("spec-archived", name) in ref_files
+                    for name in (f"{slug}-design", slug)
                 )
             if owner_archived:
                 owed.append(Owed(kind="orphan_journal", path=rel, clear="fr archive --all"))
@@ -502,16 +491,13 @@ def _owed_orphan_runs(repo_root: Path, ref_files: frozenset[str] | None) -> list
     owed: list[Owed] = []
     if ref_files is None:
         return owed
-    runs_dir = below(repo_root, "run")
-    if not runs_dir.is_dir():
-        return owed
-    for cursor in sorted(runs_dir.glob("*.yaml")):
+    for cursor in layout_at(repo_root).held("run").values():
         rel = cursor.relative_to(repo_root)
         if str(rel) not in ref_files:
             continue  # the cursor itself has not merged yet
         plan = emitted_plan(cursor)
         if plan:
-            owner_rel = IMPLEMENTED_PLANS_REL / Path(plan).name
+            owner_rel = Path(repo_rel("plan-archived", Path(plan).name))
             if _dir_on_ref(ref_files, owner_rel):
                 owed.append(Owed(kind="orphan_run", path=rel, clear="fr archive --all"))
             continue
@@ -538,11 +524,10 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
     when the ref cannot be read: unread is never "owes nothing". `ViewFileError` when a
     file of one of those merged features cannot be read; another feature's is named on
     stderr and skipped."""
-    from fr.artifacts.paths import space_for
     from fr.artifacts.view import FileProblem, own_problems, view_for
     from fr.placement.merged import merged_features
 
-    merged = merged_features(space_for(repo_root), repo_root)
+    merged = merged_features(layout_for(repo_root), repo_root)
     live = [f for f in merged.features if not f.cached]
     if not live:
         return []
@@ -555,7 +540,7 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
         (
             f,
             {
-                f"{KIND_DIRS['plan-archived' if kind == 'plan' else kind]}/{name}": text
+                f"{repo_rel('plan-archived' if kind == 'plan' else kind)}/{name}": text
                 for kind, by_feature in per_kind.items()
                 for name, text in by_feature.get(f.feature, {}).items()
             },
@@ -840,7 +825,7 @@ def _kind_name(rel: str, kinds: tuple[str, ...]) -> tuple[str, str] | None:
     from fr.artifacts.view import unsafe_path
 
     for kind in kinds:
-        base = f"{KIND_DIRS[kind]}/"
+        base = f"{repo_rel(kind)}/"
         if rel.startswith(base):
             name = rel.removeprefix(base).rstrip("/")
             if name and "/" not in name and not unsafe_path(name):

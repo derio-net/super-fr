@@ -18,9 +18,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.artifacts.paths import KIND_DIRS, artifact_root
+from fr.artifacts.layout import id_of_rel, layout_for, repo_rel
 from fr.journal.model import (
-    IMPLEMENTED_JOURNALS_REL,
     SCOPE_DIRS,
     TRACKED_BY_RE,
     JournalEntry,
@@ -96,15 +95,11 @@ def journals_from_log(moves: list[tuple[Path, Path]]) -> list[tuple[str, str]]:
     read off destinations under `implemented/journals/<scope-dir>/`."""
     found: list[tuple[str, str]] = []
     for _src, dst in moves:
-        try:
-            rel = dst.relative_to(IMPLEMENTED_JOURNALS_REL)
-        except ValueError:
-            continue
-        if len(rel.parts) != 2 or rel.suffix != ".md":
-            continue
-        scope = _DIR_TO_SCOPE.get(rel.parts[0])
-        if scope is not None and (scope, rel.stem) not in found:
-            found.append((scope, rel.stem))
+        kind, slug = id_of_rel(dst.as_posix()) or ("", "")
+        head, _, sub = kind.rpartition("-")
+        scope = _DIR_TO_SCOPE.get(sub) if head == "journal-archived" else None
+        if scope is not None and (scope, slug) not in found:
+            found.append((scope, slug))
     return found
 
 
@@ -292,18 +287,15 @@ def context_for(repo_root: Path, end: OpenEnd) -> list[str]:
     """The spec/plan the end belongs to, repo-relative, whichever location it
     is at now (archived or live) — independent of what this run moved."""
     if end.scope == "plan":
-        cands = [
-            Path(KIND_DIRS["plan-archived"]) / end.slug,
-            Path(KIND_DIRS["plan"]) / end.slug,
-        ]
-        return [c.as_posix() for c in cands if (repo_root / c).is_dir()][:1]
+        cands = [repo_rel(kind, end.slug) for kind in ("plan-archived", "plan")]
+        return [c for c in cands if (repo_root / c).is_dir()][:1]
     if end.scope == "spec":
         cands = [
-            Path(d) / f"{end.slug}{suffix}"
-            for d in (KIND_DIRS["spec-archived"], KIND_DIRS["spec"])
-            for suffix in ("-design.md", ".md")
+            repo_rel(kind, name)
+            for kind in ("spec-archived", "spec")
+            for name in (f"{end.slug}-design", end.slug)
         ]
-        return [c.as_posix() for c in cands if (repo_root / c).is_file()][:1]
+        return [c for c in cands if (repo_root / c).is_file()][:1]
     return []
 
 
@@ -492,10 +484,7 @@ def _matrix_identity(repo_root: Path) -> str | None:
     `fragment-repo-identity`), or None when there is none to read."""
     import yaml
 
-    from fr.acceptance.fragment import FRAGMENTS_DIR
-
-    folder = artifact_root(repo_root) / FRAGMENTS_DIR
-    for path in sorted(folder.glob("*.yaml")) if folder.is_dir() else ():
+    for path in layout_for(repo_root).held("acceptance-fragment").values():
         try:
             data = yaml.safe_load(path.read_text())
         except OSError, yaml.YAMLError:
@@ -718,7 +707,7 @@ def write_manual_owed(repo_root: Path, plan_name: str, phases: list[int]) -> Pat
                 what=f"do manual phase {n} of {plan_name} and tick its steps",
                 why="fr archive holds the plan until its manual phases are ticked",
                 how=f"tick phase {n} (fr plan edit --tick), then fr archive "
-                f"{KIND_DIRS['plan']}/{plan_name}",
+                f"{repo_rel('plan', plan_name)}",
                 key=key,
             ),
         )

@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.artifacts.paths import KIND_DIRS, artifact_root, below, kind_dir, space_for
+from fr.artifacts.layout import layout_at, layout_for, repo_rel
 from fr.git import (
     GIT_TIMEOUT_SECONDS,
     GitRefusal,
@@ -37,7 +37,6 @@ from fr.journal.model import archived_journal_path, journal_path, spec_journal_s
 from fr.migrate import DirsMove, MigrationError, _spec_fully_implemented
 from fr.run.legacy import RunStateV4, RunStateV6, parse_run_state_v4, parse_run_state_v6
 from fr.run.model import (
-    RUNS_REL,
     RunState,
     RunStateError,
     archived_run_path,
@@ -80,7 +79,7 @@ __all__ = [
     "run_spec_path",
 ]
 
-PLANS_REL = Path(KIND_DIRS["plan"])
+PLANS_REL = Path(repo_rel("plan"))
 
 
 def completed_unarchived_plans(repo_root: Path) -> list[str]:
@@ -102,7 +101,7 @@ def completed_unarchived_plans(repo_root: Path) -> list[str]:
     """
     return [
         name
-        for name, plan in _parsed_plans(artifact_root(repo_root) / PLANS_REL)
+        for name, plan in _parsed_plans(layout_for(repo_root).path("plan"))
         if plan is not None and _fully_complete(plan)
     ]
 
@@ -341,7 +340,7 @@ def _plans_on_ref(repo_root: Path, ref: str) -> _PlanSets:
             check=True,
             timeout=GIT_TIMEOUT_SECONDS,
         )
-        for name, plan in _parsed_plans(below(Path(td), "plan")):
+        for name, plan in _parsed_plans(layout_at(Path(td)).path("plan")):
             if plan is None:
                 unparsed.append(name)
                 continue
@@ -478,7 +477,7 @@ def _keep_live_root(repo_root: Path, plan_dir: Path) -> None:
     fails says so on stderr, naming the path and the cause, because the result is the
     silent ungated clone this exists to prevent (review l-errors-r1).
     """
-    live_root = kind_dir("plan", space_for(repo_root))
+    live_root = layout_for(repo_root).path("plan")
     # Compared resolved, then used as fr computes it: a caller may reach the plan through
     # a symlinked prefix (macOS `/var` vs `/private/var`) that `repo_root` does not carry
     # (independent review of #1478, item 3).
@@ -557,7 +556,7 @@ def archive_plan_dir(repo_root: Path, plan_dir: Path) -> Path:
             f"plan dir {plan_dir} is not under this repo root ({repo_root}); "
             f"run fr archive from the repo that owns the plan"
         ) from e
-    dst_rel = Path(KIND_DIRS["plan-archived"]) / plan_dir.name
+    dst_rel = Path(repo_rel("plan-archived", plan_dir.name))
     if (repo_root / dst_rel).exists():
         # A prior botched archive (copied to implemented/ but never removed
         # from plans/) leaves a duplicate; `git mv` would nest src INTO the
@@ -704,11 +703,8 @@ def find_run_for_plan(repo_root: Path, plan_rel: Path) -> str | None:
     "does this plan already have a run?" — and a second implementation of
     the match would be a second chance to key it on a name.
     """
-    runs_dir = artifact_root(repo_root) / RUNS_REL
-    if not runs_dir.is_dir():
-        return None
     target = str(plan_rel).rstrip("/")
-    for run_file in sorted(runs_dir.glob("*.yaml")):
+    for run_file in layout_for(repo_root).held("run").values():
         state = _read_any_version(run_file.read_text())
         if state is None:
             continue
@@ -968,14 +964,11 @@ def spec_archive_sweep(repo_root: Path, gh: GhClient | None) -> SpecSweepResult:
     """
     moves: list[DirsMove] = []
     notes: list[str] = []
-    specs_dir = kind_dir("spec", space_for(repo_root))
-    if not specs_dir.is_dir():
-        return SpecSweepResult(moves=(), notes=())
-    for spec_path in sorted(specs_dir.glob("*.md")):
+    for name, spec_path in layout_for(repo_root).held("spec").items():
         implemented, note = _spec_fully_implemented(spec_path, repo_root, gh)
         if implemented:
             src_rel = spec_path.relative_to(repo_root)
-            dst_rel = Path(KIND_DIRS["spec-archived"]) / spec_path.name
+            dst_rel = Path(repo_rel("spec-archived", name))
             try:
                 _git_mv(repo_root, src_rel, dst_rel)
             except ArchiveError as e:
@@ -1149,11 +1142,9 @@ def outcome_hold(repo_root: Path, plan: Plan, plan_rel: Path) -> list[str]:
     if dirty:
         # Under quiet and stealth the journal sits in the feature root, not below
         # repo_root (`fr debt` reads this under every placement).
-        home = repo_root if journal.is_relative_to(repo_root) else artifact_root(repo_root)
-        rel = journal.relative_to(home).as_posix() if journal.is_relative_to(home) else journal
         return [
-            f"{rel} holds uncommitted Test Plan outcomes — commit it on a branch "
-            "(not the default branch), then re-run fr archive"
+            f"{repo_rel('journal-specs', journal.stem)} holds uncommitted Test Plan outcomes — "
+            "commit it on a branch (not the default branch), then re-run fr archive"
         ]
     return []
 
