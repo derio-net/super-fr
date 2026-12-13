@@ -752,11 +752,11 @@ def _owner_file(repo_root: Path, space: ArtifactSpace) -> tuple[Path, ...]:
     (p3-r6) and which product commits were already there when it claimed it (review
     p5-r1: a branch fresh from the default ref is not merged). Empty when OWNER was
     already recorded (`space_for` has refused a different owner)."""
-    from fr.artifacts.layout import TodayTree
-    from fr.artifacts.paths import FEATURE_BASE
+    from fr.artifacts.layout import layout_of
     from fr.placement.quiet import branch_of
 
-    owner = space.root / TodayTree(space.placement).owner_file(space.feature or "")
+    layout = layout_of(space)
+    owner = layout.bookkeeping(space.feature or "", "owner")
     if owner.exists():
         return ()
     branch = branch_of(repo_root)
@@ -767,7 +767,7 @@ def _owner_file(repo_root: Path, space: ArtifactSpace) -> tuple[Path, ...]:
     base = _claim_base(repo_root)
     if base is None:
         return (owner,)
-    base_file = owner.parent / FEATURE_BASE
+    base_file = layout.bookkeeping(space.feature or "", "base")
     base_file.write_text(f"{base}\n")
     return (owner, base_file)
 

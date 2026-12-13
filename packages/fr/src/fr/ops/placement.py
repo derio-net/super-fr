@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
-from fr.artifacts.layout import TodayTree, layout_of, repo_rel
+from fr.artifacts.layout import Tree, layout_of, shown_name, slug_of_branch, tree_of
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -62,7 +62,7 @@ def _owner(space_root: Path, fid: str) -> str:
     if owner is None:
         raise RunLookupError(
             f"the feature {fid!r} records no owner branch "
-            f"({space_root / TodayTree(paths.QUIET).owner_file(fid)} is missing or "
+            f"({space_root / shown_name(fid, paths.FEATURE_OWNER)} is missing or "
             "unsafe), so fr cannot tell which branch the stage acts for"
         )
     return owner
@@ -111,10 +111,9 @@ def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
     except SettingsError as exc:
         raise RunLookupError(str(exc)) from exc
     path = placement_file.with_name(f"{run_id}.yaml")
-    # <space root>/features/<fid>: the first segment below `features/`, whether the run is
-    # live or archived (the two sit at different depths).
-    features = next(p for p in path.parents if p.name == paths.FEATURES_DIR)
-    feature = features / path.relative_to(features).parts[0]
+    # the feature's directory: whether the run is live or archived (the two sit at
+    # different depths)
+    feature = tree_of(paths.STEALTH).feature_dir_of(path)
     return Located(
         path,
         _parse(path),
@@ -298,10 +297,10 @@ def reuse_problem(target: GateTarget, branch: str) -> str | None:
         space = paths.space_for(state.worktree, create=False)
     except SettingsError as exc:
         return f"{exc}; {fix}"
-    if space.feature != paths.feature_id(wanted):
+    if space.feature != slug_of_branch(wanted):
         return (
             f"the workspace {branch} resolves to the feature {space.feature!r}, not "
-            f"{paths.feature_id(wanted)!r}; {fix}"
+            f"{slug_of_branch(wanted)!r}; {fix}"
         )
     return None
 
@@ -329,10 +328,10 @@ class ArtifactCheckout:
         return Path(self.feature_rel).parent.as_posix()
 
     @property
-    def tree(self) -> TodayTree:
+    def tree(self) -> Tree:
         """The names of the space's tree, relative to *toplevel*."""
         base = Path(self.features_rel).parent.as_posix()
-        return TodayTree(paths.QUIET, "" if base == "." else base)
+        return tree_of(paths.QUIET, "" if base == "." else base)
 
     def _git(self, args: list[str]) -> str:
         from fr.triage.gitseam import git
@@ -876,7 +875,7 @@ def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:
     ledgers = co.tree.ledgers
     roots = [f for d in (co.features_rel, ledgers) for f in co.list_files(pin, d)]
     for feature in roots:
-        for path in co.list_files(pin, f"{feature}/{repo_rel('acceptance-fragment')}"):
+        for path in co.list_files(pin, co.tree.in_entry(feature, "acceptance-fragment")):
             if path.endswith(".yaml") and (text := co.show(pin, path)):
                 if path.startswith(f"{ledgers}/"):
                     try:

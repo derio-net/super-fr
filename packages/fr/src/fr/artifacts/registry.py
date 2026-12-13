@@ -45,7 +45,8 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.paths import LEDGER_DIR, RECORDS_SUFFIX, repo_glob, search_roots
+from fr.artifacts.layout import record_glob
+from fr.artifacts.paths import RECORDS_SUFFIX, repo_glob, search_roots
 from fr.artifacts.structure import (
     validate_agents,
     validate_change,
@@ -687,7 +688,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             current_version=2,
             locator=repo_glob("acceptance-fragment", "*.yaml"),
             locators=(
-                f"{LEDGER_DIR}/*/{repo_glob('acceptance-fragment', '*.yaml')}",
+                record_glob(repo_glob("acceptance-fragment", "*.yaml")),
                 repo_glob("acceptance-fragment", "*.yaml"),
             ),
             roots=_fragment_roots,
@@ -938,7 +939,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # pass` under quiet appends `{gate, walks, tracker, at, pr}`. Evidence only:
             # the forge label stays the gate ledger. Born at 1, so it owes no migration.
             current_version=1,
-            locator=f"{LEDGER_DIR}/*/gate-passes.yaml",
+            locator=record_glob("gate-passes.yaml"),
             roots=_ledger_roots,
             stamp="`schema_version` in the gate-passes yaml",
             read_stamp=_read_yaml_stamp,
@@ -1044,14 +1045,16 @@ def own_feature(repo_root: Path) -> Callable[[Path], bool]:
     neither refuses nor makes a worktree. The epic root is no checkout's own (spec
     2026-12-09-epics-off-repo R14): every writer shares it, so only `fr migrate artifacts`
     migrates it, committing through `fr.epic.root.commit_epic`."""
-    from fr.artifacts.paths import EPIC_ROOT_DIR, FEATURES_DIR, REPO, feature_root, read_space
+    from fr.artifacts.layout import layout_of
+    from fr.artifacts.paths import REPO, read_space
 
     space = read_space(repo_root)
     if space.placement == REPO:
         return lambda _path: True
-    features = (space.root / FEATURES_DIR).resolve()
-    epics = (space.root / EPIC_ROOT_DIR).resolve()
-    mine = feature_root(space).resolve() if space.feature is not None else None
+    layout = layout_of(space)
+    features = layout.features_dir.resolve()
+    epics = layout.epic_root.resolve()
+    mine = layout.emitted("").resolve() if space.feature is not None else None
     if mine is not None and _merged(space, repo_root):
         mine = None  # a merged root is frozen, the caller's own too (spec 2026-12-09 R27)
 

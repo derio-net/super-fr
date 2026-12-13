@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_of, layout_over
 from fr.settings import SettingsError
 
 ATTEMPTS = 3
@@ -63,7 +64,7 @@ def home(repo_root: Path) -> Home:
     if space.placement == paths.QUIET:
         from fr.placement.quiet import QUIET_BRANCH
 
-        return Home(space.root, space.root / paths.EPIC_ROOT_DIR, QUIET_BRANCH)
+        return Home(space.root, layout_of(space).epic_root, QUIET_BRANCH)
     if space.placement == paths.STEALTH:
         from fr.placement import stealth
 
@@ -72,7 +73,7 @@ def home(repo_root: Path) -> Home:
             raise EpicRootRefused("placement stealth: no tracking ref is recorded")
         stealth.check_privacy(found[0], stealth.origin_url(repo_root), target_root=repo_root)
         wt = stealth.tracking_root(space)
-        return Home(wt, space.root / paths.EPIC_ROOT_DIR, found[0].branch)
+        return Home(wt, layout_of(space).epic_root, found[0].branch)
     raise EpicRootRefused(
         "the repo placement has no epic root: an epic there is a file on the branch, "
         "edited and committed like any other"
@@ -391,9 +392,10 @@ def create(repo_root: Path, slug: str, title: str) -> tuple[Path, Path]:
             raise EpicError(f"epic {slug!r} already exists (live or archived)")
         if slug in closed(repo_root):
             raise EpicError(f"epic {slug!r} is closed ({CLOSED_FILE}): choose another slug")
-        epic = paths.below(epic_root, "epic") / f"{slug}.md"
-        journal = paths.below(epic_root, "journal-epics") / f"{slug}.md"
-        taken = paths.below(epic_root, "journal-archived-epics") / f"{slug}.md"
+        inside = layout_over(epic_root, paths.REPO)
+        epic = inside.path("epic", slug)
+        journal = inside.path("journal-epics", slug)
+        taken = inside.path("journal-archived-epics", slug)
         for path in (journal, taken):
             if path.exists():
                 raise EpicError(
@@ -464,7 +466,9 @@ def _off_repo(repo_root: Path) -> None:
 
 
 def _epic_rel(h: Home, slug: str) -> str:
-    return (paths.below(h.epic_root, "epic") / f"{slug}.md").relative_to(h.worktree).as_posix()
+    return (
+        layout_over(h.epic_root, paths.REPO).path("epic", slug).relative_to(h.worktree).as_posix()
+    )
 
 
 def _blob(h: Home, commit: str, rel: str) -> str | None:
@@ -547,7 +551,7 @@ def save(repo_root: Path, slug: str) -> str | None:
             raise EpicError(
                 f"cannot save {copy}:\n  " + "\n  ".join(f"{p.code}: {p.message}" for p in problems)
             )
-        target = paths.below(epic_root, "epic") / f"{slug}.md"
+        target = layout_over(epic_root, paths.REPO).path("epic", slug)
         target.write_text(text)
         return [target]
 

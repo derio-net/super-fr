@@ -620,7 +620,7 @@ class TodayLayout:
         return layout_at(root).path(kind, name)
 
     def shown(self, feature: str, name: str, *, recorded: bool = False) -> str:
-        return f"{paths.LEDGER_DIR if recorded else paths.FEATURES_DIR}/{feature}/{name}"
+        return shown_name(feature, name, recorded=recorded)
 
     @property
     def features_dir(self) -> Path:
@@ -911,9 +911,16 @@ def layout_of(space: paths.ArtifactSpace, product: Path | None = None) -> TodayL
     return TodayLayout(product or space.root, lambda: space)
 
 
+def shown_name(feature: str, name: str = "", *, recorded: bool = False) -> str:
+    """How a message names *name* in *feature*'s directory (or, *recorded*, in what is
+    recorded about it after its merge), from a layout's root. Nothing is read."""
+    return f"{paths.LEDGER_DIR if recorded else paths.FEATURES_DIR}/{feature}/{name}".rstrip("/")
+
+
 def layout_over(root: Path, placement: str, feature: str | None = None) -> TodayLayout:
-    """The layout of the placement's own root in hand (the `fr` worktree, a tracking clone),
-    *feature* being the one it writes."""
+    """The layout of a root in hand that is not a product checkout: the placement's own (the
+    `fr` worktree, a tracking clone), *feature* being the one it writes; under `repo` a
+    directory laid out as a checkout is, such as one feature's own directory."""
     return layout_of(paths.ArtifactSpace(placement, Path(root), feature))
 
 

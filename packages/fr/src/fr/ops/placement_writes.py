@@ -61,7 +61,7 @@ def _fragment_dirs(co: ArtifactCheckout) -> list[str]:
     if not features.is_dir():
         return []
     return [
-        f"{co.features_rel}/{d.name}/{repo_rel('acceptance-fragment')}"
+        co.tree.in_entry(f"{co.features_rel}/{d.name}", "acceptance-fragment")
         for d in sorted(features.iterdir())
         if d.is_dir()
     ]
@@ -106,7 +106,7 @@ def stage_owned(gate: Gate, co: ArtifactCheckout, path: str) -> bool:
         *journal_rels(co, "plan", t.slug),
         *(journal_rels(co, "spec", slug) if slug else ()),
     }
-    fragments = f"{co.feature_rel}/{repo_rel('acceptance-fragment')}/"
+    fragments = f"{co.tree.in_entry(co.feature_rel, 'acceptance-fragment')}/"
     rest = path.removeprefix(fragments)
     return path in journals or (rest != path and "/" not in rest and rest.endswith(".yaml"))
 

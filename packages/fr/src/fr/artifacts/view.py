@@ -31,7 +31,7 @@ from functools import cached_property
 from pathlib import Path
 
 from fr.artifacts import paths
-from fr.artifacts.layout import TodayLayout, TodayTree, layout_of, repo_rels
+from fr.artifacts.layout import TodayLayout, Tree, layout_of, repo_rels, tree_of
 from fr.settings import SettingsError
 
 
@@ -341,9 +341,9 @@ class ArtifactView:
     prefix: str
 
     @cached_property
-    def _tree(self) -> TodayTree:
+    def _tree(self) -> Tree:
         """The names of the ref's tree; *prefix* is its `features`."""
-        return TodayTree(self.placement, self.prefix.rpartition("/")[0])
+        return tree_of(self.placement, self.prefix.rpartition("/")[0])
 
     def checkout(self, product: Path) -> TodayLayout:
         """The layout of the checkout this view's ref is kept in, where a feature's file
@@ -437,7 +437,7 @@ class ArtifactView:
         `repo`)."""
         if not self.prefix:
             return ""
-        return f"{self._tree.feature(paths.checked_feature_id(branch))}/"
+        return f"{self._tree.by_branch(branch)}/"
 
     def show(self, kind: str, name: str, *, branch: str, commit: str | None = None) -> str | None:
         """*name* below *kind*'s directory of *branch*'s feature, or None when absent."""
@@ -748,7 +748,7 @@ def view_for(repo_root: Path) -> ArtifactView:
     root = Path(repo_root)
     placement = paths.outside_repo(root)
     if placement == paths.QUIET:
-        return ArtifactView(paths.QUIET, root, paths.MEMORY_REF, TodayTree(paths.QUIET).features)
+        return ArtifactView(paths.QUIET, root, paths.MEMORY_REF, tree_of(paths.QUIET).features)
     if placement == paths.STEALTH:
         from fr.placement import stealth
 
@@ -759,7 +759,7 @@ def view_for(repo_root: Path) -> ArtifactView:
             paths.STEALTH,
             stealth.worktree_path(root, tracking),
             stealth._remote_ref(tracking),
-            TodayTree(paths.STEALTH, target).features,
+            tree_of(paths.STEALTH, target).features,
         )
     from fr.placement.merged import default_ref
 

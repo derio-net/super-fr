@@ -42,15 +42,13 @@ import re
 from pathlib import Path
 
 from fr.artifacts.atomic import write_text_atomic
+from fr.artifacts.layout import file_rel, layout_for
 from fr.artifacts.matrix_strategies import UnconvertibleMatrixError
 from fr.artifacts.matrix_verify import UnreadableMatrixError
 from fr.artifacts.paths import (
     ARTIFACT_ROOT,
     KIND_DIRS,
     OLD_ARTIFACT_ROOT,
-    below,
-    kind_dir,
-    space_for,
 )
 from fr.artifacts.runner import MIGRATIONS, SchemaMigration
 from fr.artifacts.text import read_utf8
@@ -107,7 +105,6 @@ def split_texts(text: str, root: Path) -> dict[str, str]:
     from fr.acceptance.edit import insert_row, render_fragment
     from fr.acceptance.fold import fold_texts
     from fr.acceptance.fragment import (
-        FRAGMENTS_DIR,
         LEGACY_FEATURE,
         fragment_slug_for_spec,
         parse_fragment,
@@ -126,7 +123,7 @@ def split_texts(text: str, root: Path) -> dict[str, str]:
         ) from e
     repo = _identity(old.org, old.repo, root)
     own = repo.partition("/")[2]
-    anchors = conversions(kind_dir("acceptance", space_for(root)) / "matrix.yaml")
+    anchors = conversions(layout_for(root).path("acceptance", "matrix.yaml"))
 
     def convert(ref: str) -> str:
         return to_logical(_live_root(anchors.get(ref, ref)), own_repo=own)
@@ -153,9 +150,11 @@ def split_texts(text: str, root: Path) -> dict[str, str]:
         by_feature.setdefault(feature, []).append(row)
         expected[row.id] = row.model_dump()
 
-    folder = below(root, "acceptance-fragment")  # root: the one this matrix's path names
+    folder = layout_for(root, read_only=True).path_in(
+        root, "acceptance-fragment"
+    )  # root: the one this matrix's path names
     on_disk = (
-        {f"{FRAGMENTS_DIR.as_posix()}/{p.name}": p.read_text() for p in folder.glob("*.yaml")}
+        {file_rel("acceptance-fragment", p.name): p.read_text() for p in folder.glob("*.yaml")}
         if folder.is_dir()
         else {}
     )
@@ -220,7 +219,7 @@ def split_texts(text: str, root: Path) -> dict[str, str]:
         lacking = [r for r in rows if r.id not in known and r.id not in defined]
         if not lacking:
             continue
-        rel = f"{FRAGMENTS_DIR.as_posix()}/{feature}.yaml"
+        rel = file_rel("acceptance-fragment", f"{feature}.yaml")
         if rel in on_disk:
             text_out = on_disk[rel]
             for r in lacking:
@@ -280,7 +279,9 @@ def _companions(path: Path) -> list[Path]:
             root / rel for rel in split_texts(read_utf8(path, translate_newlines=True), root)
         ]
     except Exception:
-        written = sorted(below(root, "acceptance-fragment").glob("*.yaml"))
+        written = sorted(
+            layout_for(root, read_only=True).path_in(root, "acceptance-fragment").glob("*.yaml")
+        )
     return [*written, *_deleted(path)]
 
 
