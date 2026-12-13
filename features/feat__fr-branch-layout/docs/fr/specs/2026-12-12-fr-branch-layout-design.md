@@ -49,9 +49,9 @@ for good.
 | R4 | `feature.yaml` is a registered artifact kind (`feature`, born at version 1, with a structure validator). It replaces `OWNER`, `BASE` and `HEADS`. It records the branch, the base commit and the pushed heads. Two keys are written only by a conversion or a move: `formerly`, the old ids (R9), and `spec`, the feature whose spec this one delivered (R6). |
 | R5 | Everything recorded for a feature after its merge is in its `after-merge/` directory: `merged.yaml`, `gate-passes.yaml`, `acceptance.yaml`, `spec-journal.md`, `plan-journal-<plan name>.md` and `usage/<run name>.yaml`. The records of `fr ops` made after the merge, which go to the feature's own plan journal today, go there too. The top-level `ledger/` is gone. After the merge nothing else in the directory changes, close-out's repriced usage included; `fr validate artifacts` fails naming a merged feature whose other files differ from those at its merge. |
 | R6 | One feature directory is one branch, one PR and one merge. `fr run start`, `fr run adopt` and `fr plan create` refuse to build a spec that belongs to another branch's feature, and name epics as the way to deliver one design through several branches. Only a conversion or a move writes the `spec` key, for work already delivered that way. |
-| R7 | A spec with no run waits in its own feature directory with no `branch` in `feature.yaml`. The first branch on which fr starts work for that spec (`fr run adopt <spec>`) claims the directory by recording itself there; the directory keeps its month and name. A second branch is refused, naming the first; when the first was abandoned, `fr run adopt <spec> --take-over` records the new branch instead, and refuses once the first has merged. |
+| R7 | A spec with no run waits in its own feature directory with no `branch` in `feature.yaml`. The first branch on which fr starts work for that spec (`fr run adopt <spec>`) becomes its owner by recording itself there; the directory keeps its month and name. A second branch is refused, naming the first; when the first was abandoned, `fr run adopt <spec> --take-over` records the new branch instead, and refuses once the first has merged. |
 | R8 | An epic is `epics/<name>/` holding `epic.md`, `journal.md` and, once closed, `closed.yaml`. What belongs to no feature is in `repo/`: `legacy-acceptance.yaml`, `evidence/`, `audits/`, `brainstorms/`, `old-plans/` and `formerly.yaml` (the old paths of these files). Neither directory ever freezes. A branch amends a legacy row in its own `acceptance.yaml`, pending until it merges, as today; only an amendment made for no feature is written to `legacy-acceptance.yaml`. The rule for who owns a gated row there stays as `main` has it when this is built (derio-net/super-fr#2005). |
-| R9 | Every old id keeps resolving: a feature id (`feat__x`, `moved__x`), a spec, plan, debug-journal or run slug, in a row's `spec:`/`plan:` reference, a journal's `imported=`, an epic's key, a command argument, and an old artifact path written inside a file or cited by a row, evidence included. `formerly` holds them. An id that two features claim is refused by name, never guessed. |
+| R9 | Every old id keeps resolving: a feature id (`feat__x`, `moved__x`), a spec, plan, debug-journal or run slug, in a row's `spec:`/`plan:` reference, a journal's `imported=`, an epic's key, a command argument, and an old artifact path written inside a file or cited by a row, evidence included. `formerly` holds them. An id that two features hold is refused by name, never guessed. |
 | R10 | A new feature's id is `<YYYY-MM>-<name>`, and the same text with `/` after the month is accepted wherever an id is. It is the id of its spec, and of its first run; a second run of the feature adds `-2`. A plan's id is `<feature id>--<plan name>`. References are stored in the `-` form, so no reference grammar changes. |
 | R11 | Any fr command finds a run, plan, spec or journal by its id from any checkout of the repo, the base clone included (#2007). |
 | R12 | Moving or renaming an artifact reopens nothing: an op's closure, its proof, the devops gate's pin and a walk are matched to the plan and op by id, never by the path they were recorded at (#2007). |
@@ -115,10 +115,10 @@ A run's folder is its id without the month; a plan's folder is the name given to
 `fr plan create`. A converted name is the old slug without its date, and without the type
 segment a run id took from its branch.
 
-**Claiming.** A branch's directory is looked up by `branch:`. When none names it, the first
+**Which directory belongs to a branch.** A branch's directory is looked up by `branch:`. When none names it, the first
 write makes the directory and pushes that commit at once, through the same write policy as
 `fr push`. If the push loses a race, fr fetches and picks the name again; nothing else has
-been written yet. Offline, the claim stays local with a notice, and a clash found at the
+been written yet. Offline, the new directory stays local with a notice, and a clash found at the
 later push is refused, naming both branches. `branch:` is text from whoever can push, so it
 passes `paths.unsafe_branch` before use, as `OWNER` does. A branch name used again after
 its feature merged gets a new directory: the lookup takes the feature that has not merged,
@@ -138,6 +138,14 @@ stealth, and omits the variables that name a directory the clean layout does not
 the spec to `$FR_SPEC_FILE` when it is set, else to `$FR_SPECS_DIR/<date>-<slug>-design.md`.
 
 ### C. The layout module (R13, R24)
+
+**The wave driver.** A directory's owner is unrelated to a batch's claim on an issue
+(`fr:claimed`, `fr.triage.claims`), which lives on the forge and does not change. The driver
+is a reader of the layout all the same: today it computes a feature's id from the batch's
+branch name in three places (`wave_driver_archive.py`, `triage/ledger.py`, `closeout.py`).
+Those ask the layout module, which looks the branch up in `feature.yaml`. A
+`closeout_hold` event already stored in `judgements.yaml` keeps its old id, which R9 resolves,
+so the triage state needs no migration.
 
 First the module appears with today's paths only, and every path construction moves into
 it. Nothing visible changes, and the existing tests are the proof: a test may change how it
