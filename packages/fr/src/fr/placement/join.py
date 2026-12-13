@@ -1,0 +1,1169 @@
+"""What belongs together: which files of the old quiet layout make one feature of the clean
+one, and where each file goes (spec 2026-12-12-fr-branch-layout R14, R15, section D).
+
+Pure: it is given what a commit of the placement branch holds (`OldTree`: each old directory
+with the fr commit its files froze at, each file with the blobs it had, and the text of the few
+files that name others) and answers with what the clean branch holds (`Joined`). It reads no
+git, no disk and no clock, so the same tree gives the same answer anywhere; `fr.placement.
+convert` reads the one and writes the other.
+
+The old tree is input from whoever can push to the placement branch. An id, a branch or a path
+in it is judged before it names anything, by the rules the clean layout itself reads by
+(`feature_kind`'s models, `clean_layout.below`). A cursor or a plan that does not parse names
+nothing, and its file is placed by where it is. A file no rule covers is an error that names
+it, all of them at once: nothing is dropped, and nothing goes under a catch-all.
+
+The old paths are spelled here because this module takes the old layout apart, once. It is one
+of the homes `tests/unit/test_tripwire_artifact_paths.py` names.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any, Final, Literal
+
+from pydantic import ValidationError
+
+from fr.artifacts import clean_names, paths
+from fr.artifacts.bookkeeping import is_bookkeeping, is_full_sha
+from fr.artifacts.clean_layout import RUN_KINDS, below
+from fr.artifacts.feature_kind import FeatureFile, Formerly, MergeRecordPart, RepoFormerly
+from fr.artifacts.layout import GATE_PASSES, id_of_rel, is_one_file
+from fr.artifacts.view import unsafe_path
+from fr.settings import SettingsError
+from fr.yamlio import safe_load
+
+MOVED: Final = "moved"
+"""`moved/<slug>`: the branch, which never existed, that the first move wrote for an artifact no
+run named. No feature is on such a branch."""
+DEFAULT_BRANCHES: Final = frozenset({"main", "master", "fr"})
+"""A run on one of these, or on the repository's default branch, gives its feature no branch."""
+KEPT: Final = ("README.md", "settings.yaml")
+"""Files at the placement's root that are no feature's and stay where they are: the branch's
+README, and the switch fr read there before 9.2."""
+_DROPPED: Final = ".gitkeep"
+_V1: Final = ".v1-archive"
+_DATED: Final = re.compile(r"(\d{4}-(?:0[1-9]|1[0-2]))-\d{2}(?:-|$)", re.ASCII)
+_BEGUN: Final = re.compile(
+    r"^<!-- fr:journal .*?\bcreated=(\d{4}-(?:0[1-9]|1[0-2]))-", re.M | re.ASCII
+)
+"""The date of a journal's first entry."""
+_NOTES: Final = f"{paths.ARTIFACT_ROOT}/debugging/"
+_AUDITS: Final = f"{paths.ARTIFACT_ROOT}/audits/"
+_BRAINSTORMS: Final = f"{paths.ARTIFACT_ROOT}/brainstorms/"
+_EVIDENCE: Final = f"{paths.KIND_DIRS['acceptance']}/evidence/"
+_LEGACY: Final = "legacy"
+_LATE: Final = "after-merge/late/"
+
+
+class JoinError(SettingsError):  # noqa: N818 - a refusal, named like the others
+    """The old tree cannot be joined: each reason names its file."""
+
+    def __init__(self, reasons: Sequence[str]) -> None:
+        self.reasons = tuple(reasons)
+        super().__init__(
+            f"the placement branch cannot be read in the clean layout: {'; '.join(self.reasons)}"
+        )
+
+
+@dataclass(frozen=True)
+class Version:
+    """What a file held from one commit of the placement branch on."""
+
+    when: int
+    """The commit's date (seconds)."""
+    blob: str
+
+
+@dataclass(frozen=True)
+class OldFile:
+    """One file of the old tree."""
+
+    path: str
+    """Below the placement's root."""
+    versions: tuple[Version, ...]
+    """Oldest first; the last is what the tree holds."""
+    text: str | None = None
+    """Given for what names other files (`names_others`)."""
+
+
+@dataclass(frozen=True)
+class OldDirectory:
+    """One feature's directory in the old tree, and the fr commit its files froze at."""
+
+    id: str
+    branch: str | None
+    """Its `OWNER`, unjudged."""
+    base: str | None = None
+    heads: tuple[str, ...] = ()
+    records: tuple[tuple[int, str], ...] = ()
+    """Each version of its merge records, oldest first: (the commit's date, the text)."""
+    merged: str | None = None
+    """The product commit its last record names, when the product's history holds it."""
+    frozen_at: int | None = None
+    """The date of the last commit of it at or before that merge; None when it has not merged,
+    or when no commit of it is that old."""
+    frozen: Mapping[str, str] = field(default_factory=dict)
+    """What it held there: path below it -> blob, files that are gone since included."""
+    born: int = 0
+    """The date of its first commit."""
+
+
+@dataclass(frozen=True)
+class OldTree:
+    directories: tuple[OldDirectory, ...]
+    files: tuple[OldFile, ...]
+    default_branch: str | None = None
+
+
+How = Literal["journal", "replace", "legacy"]
+
+
+@dataclass(frozen=True)
+class Late:
+    """What a file became after its feature merged: each version goes to `path`.
+
+    `journal`: only the entries `frozen` does not hold (a version that is not `frozen` with
+    entries after it goes to `otherwise` whole). `legacy`: added to the rows at `path`."""
+
+    path: str
+    how: How
+    old: str
+    versions: tuple[Version, ...]
+    frozen: str | None = None
+    otherwise: str | None = None
+
+
+@dataclass(frozen=True)
+class Placed:
+    """One old file at its clean path, with the versions committed there, oldest first."""
+
+    path: str
+    old: str
+    versions: tuple[Version, ...]
+
+
+@dataclass(frozen=True)
+class JoinedFeature:
+    id: str
+    rel: str
+    """Its directory, below the placement's root."""
+    file: FeatureFile
+    born: int
+    """The date of its first commit: where its part froze, or when it was first written."""
+    files: tuple[Placed, ...]
+    late: tuple[Late, ...]
+    records: tuple[tuple[int, str], ...]
+    """Each version of its merge records, as `OldDirectory.records`."""
+
+
+@dataclass(frozen=True)
+class Joined:
+    features: tuple[JoinedFeature, ...]
+    shared: tuple[Placed, ...]
+    """`epics/`, `repo/` and what stays at the root: none of it ever freezes."""
+    shared_late: tuple[Late, ...]
+    closed: tuple[tuple[int, str, str], ...]
+    """`epics/<name>/closed.yaml`: (date, path, text)."""
+    formerly: RepoFormerly
+
+    def late(self) -> list[str]:
+        """The old paths whose later version is under `after-merge/late/`, for the command."""
+        return sorted(x.old for f in self.features for x in f.late if x.path.startswith(_LATE))
+
+
+def names_others(rel: str) -> bool:
+    """Whether the old file *rel* (below the placement's root) is one `join` reads the text of."""
+    parts = rel.split("/", 2)
+    if parts[0] == paths.EPIC_ROOT_DIR:
+        return len(parts) == 2  # noqa: PLR2004 - `closed.yaml`
+    if len(parts) < 3 or parts[0] not in (paths.FEATURES_DIR, paths.LEDGER_DIR):  # noqa: PLR2004
+        return False
+    kind, name, inside = classify(parts[2]) or ("", "", "")
+    if kind.startswith("journal-"):  # one whose name has no date says when it was begun
+        return not _DATED.match(name)
+    return kind in ("run", "acceptance-fragment") or (kind == "plan" and inside == "_meta.yaml")
+
+
+def classify(rel: str) -> tuple[str, str, str] | None:
+    """(kind, name, the path inside it) of the file *rel* below an old artifact root, an
+    archived one as the live one and one below the root's older name as below the new; None
+    when no kind covers it."""
+    rel = paths.from_old_root(rel) or rel
+    for folder, kind in ((_AUDITS, "audit"), (_BRAINSTORMS, "brainstorm"), (_EVIDENCE, "evidence")):
+        if rel.startswith(folder):
+            return kind, rel.removeprefix(folder), ""
+    if rel.startswith(_NOTES):
+        stem = rel.removeprefix(_NOTES).removesuffix(".md")
+        return ("note", stem, "") if rel.endswith(".md") and "/" not in stem else None
+    found = id_of_rel(rel)
+    if found is None:
+        return None
+    kind, name = found
+    if kind == "audit-archived":
+        return "audit", rel.removeprefix(f"{paths.KIND_DIRS[kind]}/"), ""
+    if kind == "plan-legacy-archived":
+        return "old-plan", rel.removeprefix(f"{paths.KIND_DIRS[kind]}/"), ""
+    kind = kind.replace("-legacy-archived", "").replace("-archived", "")
+    folder = next(
+        f"{paths.KIND_DIRS[k]}/" for k in (found[0], "run-archived" if "-archived" in found[0] else
+        "run") if k in paths.KIND_DIRS
+    )  # fmt: skip
+    entry, _, inside = rel.removeprefix(folder).partition("/")
+    if kind == "plan":
+        if entry.endswith(_V1) and not inside:
+            return "old-plan", entry, ""
+        return ("plan", entry, inside) if inside else None
+    if kind == "records":
+        return (kind, name, inside) if inside else None
+    return (kind, name, "") if is_one_file(kind) and not inside and name else None
+
+
+def _spec_slug(name: str) -> str:
+    return name.removesuffix("-design")
+
+
+def _named(value: object, kind: str) -> str | None:
+    """The name of the artifact of *kind* that *value*, a path a cursor or a plan records (or a
+    bare name), names; None for anything else."""
+    if not isinstance(value, str) or not value.strip() or "\0" in value:
+        return None
+    text = value.strip().rpartition(":")[2].rstrip("/")
+    if "/" not in text:
+        return text.removesuffix(".md")
+    found = id_of_rel(text)
+    if found is None:
+        return None
+    return found[1] if found[0].replace("-legacy-archived", "").replace(
+        "-archived", "") == kind else None  # fmt: skip
+
+
+def _load(text: str | None) -> Mapping[str, Any]:
+    """*text* as a mapping; an empty one for what does not parse: it names nothing."""
+    if text is None:
+        return {}
+    try:
+        data = safe_load(text)
+    except Exception:  # a cursor is somebody else's text: yaml raises whatever it meets
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+# --- the pieces while they are being joined ------------------------------------------------
+
+
+@dataclass
+class _Item:
+    """One file, and what it is in the old layout."""
+
+    file: OldFile
+    directory: str
+    rel: str
+    kind: str
+    name: str
+    inside: str
+
+    @property
+    def key(self) -> tuple[str, str]:
+        return self.directory, self.name
+
+
+@dataclass
+class _Run:
+    directory: str
+    name: str
+    branch: str | None
+    spec: str | None
+    plan: str | None
+    debug: frozenset[str]
+    started: str
+
+    @property
+    def order(self) -> tuple[str, str, str, str]:
+        return self.name[:10] if _DATED.match(self.name) else "9", self.started, self.name, (
+            self.directory
+        )  # fmt: skip
+
+
+@dataclass
+class _Feature:
+    number: int
+    anchor: str
+    """The old directory its branch, base, heads and place in the merge order come from."""
+    branch: str | None = None
+    spec: str | None = None
+    """The spec its runs built."""
+    runs: list[_Run] = field(default_factory=list)
+    titles: list[tuple[int, str]] = field(default_factory=list)
+    """(rank, old name): what it is named and dated by when it has no branch."""
+    items: list[_Item] = field(default_factory=list)
+    delivers: _Feature | None = None
+    month: str = ""
+    name: str = ""
+
+    def has(self, kind: str) -> bool:
+        return any(i.kind == kind for i in self.items)
+
+    @property
+    def id(self) -> str:
+        return f"{self.month}-{self.name}"
+
+
+def _rank(kind: str) -> int | None:
+    """How much the name of an artifact of *kind* says what its feature is called, 0 the most;
+    None for what says nothing of it."""
+    if kind in ("run", "spec"):
+        return int(kind == "spec")
+    if kind == "plan":
+        return 2
+    if kind.startswith("journal-") and not kind.endswith("debug"):
+        return 3
+    if kind == "acceptance-fragment":
+        return 3
+    return 4 if kind in ("journal-debug", "note") else None
+
+
+class _Join:
+    """The rules of section D, first match first."""
+
+    def __init__(self, tree: OldTree) -> None:
+        self.tree = tree
+        self.dirs = {d.id: d for d in tree.directories}
+        self.problems: list[str] = []
+        self.features: list[_Feature] = []
+        self.items: list[_Item] = []
+        self.ledger: list[_Item] = []
+        self.shared: list[tuple[OldFile, str, str]] = []
+        """(file, the directory it came from, its clean path)."""
+        self.closed: list[tuple[int, str, str]] = []
+        self.homes: dict[str, dict[tuple[str, str], _Feature]] = {}
+        """kind -> (old directory, old name) -> the feature that has it."""
+        self.claims: dict[str, _Feature] = {}
+        """A branch's own old directory -> its feature, when it is one feature's."""
+
+    # --- reading the old tree
+
+    def read(self) -> None:
+        for file in sorted(self.tree.files, key=lambda f: f.path):
+            head, _, rest = file.path.partition("/")
+            if unsafe_path(file.path):
+                self.uncovered(file, "its path cannot be trusted")
+            elif file.path.rpartition("/")[2] == _DROPPED:
+                continue
+            elif not rest:
+                if head in KEPT:
+                    self.shared.append((file, "", head))
+                else:
+                    self.uncovered(file)
+            elif head == paths.EPIC_ROOT_DIR:
+                self._epic(file, rest)
+            elif head in (paths.FEATURES_DIR, paths.LEDGER_DIR):
+                self._of_a_feature(file, head == paths.LEDGER_DIR, *rest.partition("/")[::2])
+            else:
+                self.uncovered(file)
+
+    def uncovered(self, file: OldFile, why: str = "no rule says where it belongs") -> None:
+        self.problems.append(f"{file.path!r}: {why}")
+
+    def _of_a_feature(self, file: OldFile, recorded: bool, fid: str, rel: str) -> None:
+        if not rel or fid not in self.dirs:
+            self.uncovered(file)
+            return
+        if is_bookkeeping(rel) and not recorded:
+            return  # carried by `OldDirectory`
+        if recorded and rel == f"{GATE_PASSES}.yaml":
+            self.ledger.append(_Item(file, fid, rel, GATE_PASSES, "", ""))
+            return
+        found = classify(rel)
+        if found is None or found[0].endswith("epic") or found[0] == "journal-epics":
+            self.uncovered(file)
+            return
+        item = _Item(file, fid, rel, *found)
+        (self.ledger if recorded else self.items).append(item)
+
+    def _epic(self, file: OldFile, rest: str) -> None:
+        if rest == "closed.yaml":
+            self._closed(file)
+            return
+        found = classify(rest)
+        kinds = {"epic": "epic.md", "journal-epics": "journal.md"}
+        if found is None or found[0] not in kinds or not clean_names.is_segment(found[1]):
+            self.uncovered(file)
+            return
+        self._share(file, "", f"{paths.EPIC_ROOT_DIR}/{found[1]}/{kinds[found[0]]}")
+
+    def _closed(self, file: OldFile) -> None:
+        """One list of every closed epic becomes a file beside each epic (R8)."""
+        from fr.epic.model import EpicError
+        from fr.epic.root import closed_record, parse_closed
+
+        try:
+            records = parse_closed(file.text or "", file.path)
+        except EpicError as e:
+            self.uncovered(file, str(e))
+            return
+        for slug, when in sorted(records.items()):
+            if not clean_names.is_segment(slug):
+                self.uncovered(file, f"{slug!r} is not an epic's name")
+                continue
+            where = f"{paths.EPIC_ROOT_DIR}/{slug}/closed.yaml"
+            self.closed.append((file.versions[-1].when, where, closed_record(slug, when)))
+
+    def _share(self, file: OldFile, directory: str, path: str) -> None:
+        for other, _, taken in self.shared:
+            if taken.casefold() == path.casefold():
+                if other.versions[-1].blob != file.versions[-1].blob:
+                    self.uncovered(file, f"{other.path!r} has the same place, {path}")
+                return
+        self.shared.append((file, directory, path))
+
+    # --- the rules
+
+    def start(self, anchor: str, branch: str | None = None, spec: str | None = None) -> _Feature:
+        made = _Feature(len(self.features), anchor, branch, spec)
+        self.features.append(made)
+        return made
+
+    def take(self, feature: _Feature, item: _Item) -> None:
+        feature.items.append(item)
+        home = _spec_slug(item.name) if item.kind == "spec" else item.name
+        self.homes.setdefault(item.kind, {}).setdefault((item.directory, home), feature)
+        rank = _rank(item.kind)
+        if rank is not None:
+            feature.titles.append((rank, _spec_slug(item.name)))
+
+    def find(self, kind: str, directory: str, name: str) -> _Feature | None:
+        """The feature that has the artifact *name* of *kind*: the copy in *directory* first,
+        then the earliest feature's."""
+        homes = self.homes.get(kind, {})
+        if (directory, name) in homes:
+            return homes[directory, name]
+        others = [f for (_, n), f in homes.items() if n == name]
+        return min(others, key=lambda f: f.number) if others else None
+
+    def branch_of(self, directory: str) -> str | None:
+        """The branch that owns an old directory; None for a name the first move made up, for
+        one that cannot be a branch's, and for the default branch."""
+        return self._judged(self.dirs[directory].branch)
+
+    def _judged(self, text: object) -> str | None:
+        branch = text.strip() if isinstance(text, str) else ""
+        if paths.unsafe_branch(branch) is not None or branch.startswith(f"{MOVED}/"):
+            return None
+        if branch in DEFAULT_BRANCHES or branch == self.tree.default_branch:
+            return None
+        try:
+            clean_names.name_of_branch(branch)
+        except clean_names.NamingError:
+            return None
+        return branch
+
+    def join(self) -> None:
+        self._runs()
+        self._branches()
+        self._specs()
+        self._plans()
+        self._fragments()
+        self._spec_journals()
+        self._followers()
+        self._name()
+        self._debug()
+        self._evidence()
+        self._shared_kinds()
+
+    def of(self, *kinds: str) -> list[_Item]:
+        return [i for i in self.items if i.kind in kinds]
+
+    def _runs(self) -> None:
+        """Rule 1. Runs of one branch share a feature only when they built the same spec."""
+        metas = {i.key: i for i in self.of("plan") if i.inside == "_meta.yaml"}
+        self.plan_spec = {k: _named(_load(i.file.text).get("spec"), "spec")
+                          for k, i in metas.items()}  # fmt: skip
+        runs = []
+        for item in self.of("run"):
+            cursor = _load(item.file.text)
+            steps = cursor.get("steps")
+            emitted: dict[str, object] = {}
+            debug: set[str] = set()
+            for step in steps.values() if isinstance(steps, dict) else ():
+                gave = step.get("emitted") if isinstance(step, dict) else None
+                if isinstance(gave, dict):
+                    emitted.update({k: v for k, v in gave.items() if k in ("spec", "plan")})
+                    debug |= {n for v in (gave.get("debug"),) if (n := _named(v, "journal-debug"))}
+            plan = _named(emitted.get("plan"), "plan")
+            spec = _named(emitted.get("spec"), "spec")
+            if spec is None and plan is not None:
+                spec = self._spec_of_plan(item.directory, plan)
+            branch = cursor.get("branch")
+            runs.append(
+                (_Run(item.directory, item.name, self._judged(branch) if isinstance(branch, str)
+                      else self.branch_of(item.directory), _spec_slug(spec) if spec else None, plan,
+                      frozenset(debug), str(cursor.get("started") or "")), item)
+            )  # fmt: skip
+        groups: dict[tuple[str | None, ...], _Feature] = {}
+        for run, item in sorted(runs, key=lambda r: r[0].order):
+            key: tuple[str | None, ...] = (run.branch, run.spec)
+            if run.branch is None:  # the default branch is many pieces of work, not one
+                key = (None, run.spec or run.plan or f"{run.directory}/{run.name}")
+            if key not in groups:
+                groups[key] = self.start(run.directory, run.branch, run.spec)
+            groups[key].runs.append(run)
+            self.take(groups[key], item)
+
+    def _spec_of_plan(self, directory: str, plan: str) -> str | None:
+        if (directory, plan) in self.plan_spec:
+            return self.plan_spec[directory, plan]
+        return next((s for (_, p), s in sorted(self.plan_spec.items()) if p == plan), None)
+
+    def _branches(self) -> None:
+        """One old directory was one branch. One that holds no run is still its branch's."""
+        held: dict[str, list[_Feature]] = {}
+        for feature in self.features:
+            for run in feature.runs:
+                if feature not in held.setdefault(run.directory, []):
+                    held[run.directory].append(feature)
+        for fid in sorted(self.dirs):
+            branch = self.branch_of(fid)
+            if fid not in held and branch is not None:
+                held[fid] = [self.start(fid, branch)]
+            if len(held.get(fid, ())) == 1 and branch is not None:
+                self.claims[fid] = held[fid][0]
+
+    def _specs(self) -> None:
+        """Rule 3, then rule 6."""
+        specs = self.of("spec")
+        for item in specs:
+            slug = _spec_slug(item.name)
+            built = [f for f in self.features if f.spec == slug]
+            own = {s.directory for s in specs if _spec_slug(s.name) == slug}
+            here = [f for f in built if any(r.directory == item.directory for r in f.runs)]
+            free = [f for f in built if not any(r.directory in own for r in f.runs)]
+            claim = self.claims.get(item.directory)
+            open_ = [f for f in (here or free or ([claim] if claim else [])) if not f.has("spec")]
+            feature = open_[0] if open_ else self.start(item.directory)
+            self.take(feature, item)
+        for feature in self.features:
+            if feature.spec is not None and not feature.has("spec"):
+                found = self.find("spec", feature.anchor, feature.spec)
+                feature.delivers = found if found is not feature else None
+
+    def _plans(self) -> None:
+        """Rule 2, then rule 6."""
+        homes: dict[tuple[str, str], _Feature] = {}
+        for item in self.of("plan"):
+            if item.key not in homes:
+                homes[item.key] = self._home_of_plan(*item.key)
+            self.take(homes[item.key], item)
+
+    def _home_of_plan(self, directory: str, plan: str) -> _Feature:
+        recorded = [(f, r) for f in self.features for r in f.runs if r.plan == plan]
+        here = [f for f, r in recorded if r.directory == directory]
+        if here or recorded:
+            return (here or [recorded[0][0]])[0]
+        spec = self._spec_of_plan(directory, plan)
+        found = self.find("spec", directory, _spec_slug(spec)) if spec else None
+        return found or self.claims.get(directory) or self.start(directory)
+
+    def _fragments(self) -> None:
+        """Rule 4: an acceptance fragment follows its spec; else rule 6."""
+        for item in self.of("acceptance-fragment"):
+            if item.name == _LEGACY:
+                self._share(item.file, item.directory, _REPO_LEGACY)
+                continue
+            claim = self.claims.get(item.directory)
+            options = [self.find("spec", item.directory, item.name), claim]
+            free = [f for f in options if f is not None and not f.has(item.kind)]
+            if not free and any(options):
+                self.uncovered(item.file, "its feature has acceptance rows of its own")
+                continue
+            self.take(free[0] if free else self.start(item.directory), item)
+
+    def _spec_journals(self) -> None:
+        """Rule 4: a spec journal follows its spec; else rule 6, a feature of its name and month
+        first."""
+        left: list[_Item] = []
+        for item in self.of("journal-specs"):
+            found = self.find("spec", item.directory, item.name) or self.find(
+                "acceptance-fragment", item.directory, item.name
+            )
+            claim = self.claims.get(item.directory)
+            free = [f for f in (found, claim) if f is not None and not f.has(item.kind)]
+            if free:
+                self.take(free[0], item)
+            elif found is not None or claim is not None:
+                self.uncovered(item.file, "its feature has a spec journal of its own")
+            else:
+                left.append(item)
+        self.unjoined = left
+
+    def _followers(self) -> None:
+        """Rule 4: what names a run, a plan or a branch follows it; what is in a branch's own
+        directory, and names nothing that is there, is that branch's."""
+        for item in self.of("journal-plans", *sorted(RUN_KINDS - {"run"}), "change"):
+            if item.kind == "journal-plans":
+                found = self.find("plan", item.directory, item.name)
+            elif item.kind == "change":
+                found = self._of_branch_slug(item)
+            else:
+                found = self.find("run", item.directory, item.name)
+            feature = found or self.claims.get(item.directory)
+            if feature is None:
+                self.uncovered(item.file, f"no {_FOLLOWED[item.kind]} {item.name!r} is there")
+            elif item.kind == "change" and feature.has("change"):
+                self.uncovered(item.file, "its feature has a change fragment of its own")
+            else:
+                self.take(feature, item)
+
+    def _of_branch_slug(self, item: _Item) -> _Feature | None:
+        named = [f for f in self.features
+                 if f.branch is not None and paths.feature_id(f.branch) == item.name]  # fmt: skip
+        here = [f for f in named if f.anchor == item.directory]
+        return next(reversed(here or named), None)
+
+    def _debug(self) -> None:
+        """Rule 5, and the spec journals nothing joined: both may join a feature by its name and
+        month, so they come after the names are given."""
+        for item in [*self.unjoined, *self.of("journal-debug", "note")]:
+            feature: _Feature | None = None
+            if item.kind == "journal-debug":
+                for same in (True, False):
+                    feature = feature or next(
+                        (f for f in self.features for r in f.runs
+                         if item.name in r.debug and (r.directory == item.directory) is same),
+                        None,
+                    )  # fmt: skip
+            feature = feature or self._of_name(item) or self.claims.get(item.directory)
+            if feature is None:
+                feature = self.start(item.directory)
+                self.take(feature, item)
+                self._give_name(feature)
+            else:
+                self.take(feature, item)
+
+    def _of_name(self, item: _Item) -> _Feature | None:
+        month, name = self._month(item.name, [item]), _bare(item.name)
+        return next(
+            (f for f in self.features if f.month == month and self.asked[f.number] == name
+             and not (item.kind == "journal-specs" and f.has("journal-specs"))), None
+        )  # fmt: skip
+
+    def _evidence(self) -> None:
+        """Rule 4: a piece of evidence goes with the feature that owns the row citing it."""
+        pieces = self.of("evidence")
+        if not pieces:
+            return
+        owners = self._citations()
+        for item in pieces:
+            folders = item.name.split("/")
+            cited = [
+                f for n in range(len(folders), 0, -1) for f in owners.get("/".join(folders[:n]), ())
+            ]
+            if not cited:
+                self._share(item.file, item.directory, f"{_REPO}/evidence/{item.name}")
+            else:
+                self.take(min(cited, key=lambda f: (f.id, f.number)), item)
+
+    def _citations(self) -> dict[str, list[_Feature]]:
+        """A path below the evidence folder -> the features that own a row citing it."""
+        fragments = [(f, i) for f in self.features for i in f.items
+                     if i.kind == "acceptance-fragment"]  # fmt: skip
+        every = [(None, f) for f, _, path in self.shared if path == _REPO_LEGACY]
+        texts: list[tuple[_Feature | None, OldFile]] = [(f, i.file) for f, i in fragments]
+        texts += every
+        texts += [(None, i.file) for i in self.ledger if i.kind == "acceptance-fragment"]
+        citing = [(f, _load(file.text)) for f, file in texts
+                  if file.text is not None and "evidence/" in file.text]  # fmt: skip
+        rows: dict[str, _Feature] = {}
+        for feature, item in fragments if citing else ():
+            for row in _listed(_load(item.file.text).get("rows")):
+                if isinstance(row.get("id"), str):
+                    rows.setdefault(row["id"], feature)
+        out: dict[str, list[_Feature]] = {}
+        for owner, data in citing:
+            for row in _listed(data.get("rows")):
+                _cite(out, owner, row)
+            for change in _listed(data.get("amendments")):
+                _cite(out, rows.get(str(change.get("row"))), change)
+        return out
+
+    def _shared_kinds(self) -> None:
+        """Rule 7."""
+        folders = {"audit": "audits", "brainstorm": "brainstorms", "old-plan": "old-plans"}
+        for item in self.of(*folders):
+            self._share(item.file, item.directory, f"{_REPO}/{folders[item.kind]}/{item.name}")
+
+    # --- names
+
+    def _name(self) -> None:
+        """Each feature's month and name, in an order that does not depend on how they came: the
+        month, those with a run before the rest, the earliest first."""
+        self.asked: dict[int, str] = {}
+        old = {*self.dirs}
+        for item in self.items:
+            old |= {item.name, _spec_slug(item.name)}
+        self.old_ids = frozenset(n for n in old if n)
+        self.taken: list[str] = []
+        for feature in self.features:
+            feature.month = self._month_of(feature)
+        order = sorted(
+            self.features,
+            key=lambda f: (f.month, not f.runs, f.runs[0].order if f.runs else ("", "", "", ""),
+                           f.anchor, f.number),
+        )  # fmt: skip
+        for feature in order:
+            self._give_name(feature)
+
+    def _give_name(self, feature: _Feature) -> None:
+        feature.month = feature.month or self._month_of(feature)
+        branch = feature.branch or self._title(feature)
+        self.asked[feature.number] = clean_names.name_of_branch(branch)
+        feature.name = clean_names.choose_name(
+            branch, feature.month, taken=self.taken, formerly=self.old_ids
+        )
+        self.taken.append(feature.id)
+
+    def _title(self, feature: _Feature) -> str:
+        """The old name a feature without a branch is named for: its plan's, when a run started
+        it; else its spec's, its plan's, its journal's."""
+        ranked = sorted(set(feature.titles))
+        if feature.runs:
+            ranked = [t for t in ranked if t[0] == _rank("plan")] + ranked
+        for _, title in ranked:
+            if name := _bare(title):
+                return name
+        return _bare(feature.anchor) or "unnamed"
+
+    def _month_of(self, feature: _Feature) -> str:
+        titles = [r.name for r in sorted(feature.runs, key=lambda r: r.order)]
+        titles += [t for _, t in sorted(set(feature.titles))]
+        return self._month("", feature.items, titles, self.dirs[feature.anchor].born)
+
+    @staticmethod
+    def _month(name: str, items: Iterable[_Item], names: Sequence[str] = (), born: int = 0) -> str:
+        for title in (name, *names):
+            if found := _DATED.match(title):
+                return found[1]
+        for item in items:
+            begun = _BEGUN.search(item.file.text or "") if "journal" in item.kind else None
+            if begun:
+                return begun[1]
+        first = min((i.file.versions[0].when for i in items), default=born)
+        return datetime.fromtimestamp(first, UTC).strftime("%Y-%m")
+
+
+_REPO: Final = "repo"
+_REPO_LEGACY: Final = f"{_REPO}/legacy-acceptance.yaml"
+_FOLLOWED: Final = {
+    "journal-plans": "plan", "change": "branch", **{k: "run" for k in RUN_KINDS}
+}  # fmt: skip
+
+
+def _listed(value: object) -> list[Mapping[str, Any]]:
+    return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+
+
+_CITED: Final = re.compile(r"acceptance/evidence/([A-Za-z0-9._/-]+)")
+
+
+def _cite(
+    out: dict[str, list[_Feature]], feature: _Feature | None, node: Mapping[str, Any]
+) -> None:
+    if feature is None:
+        return
+    for found in _CITED.findall(str(dict(node))):
+        piece = found.rstrip("./")
+        if feature not in out.setdefault(piece, []):
+            out[piece].append(feature)
+
+
+def _bare(slug: str) -> str:
+    """An old slug as a name: without its date and without `-design`; empty when nothing is
+    left."""
+    text = _DATED.sub("", _spec_slug(slug), count=1) or slug
+    try:
+        return clean_names.name_of_branch(re.sub(r"[^A-Za-z0-9._-]+|\.{2,}", "-", text).strip("-."))
+    except clean_names.NamingError:
+        return ""
+
+
+# --- where each file goes --------------------------------------------------------------------
+
+
+def _free(wanted: str, taken: set[str]) -> str:
+    """*wanted*, or the first free `<wanted>-<n>`; taken names are compared without case."""
+    name, n = wanted, 1
+    while name.casefold() in taken:
+        n += 1
+        name = f"{wanted}-{n}"
+    taken.add(name.casefold())
+    return name
+
+
+def _run_folders(features: Sequence[_Feature]) -> dict[int, dict[str, str]]:
+    """Feature -> old run id -> folder: the old id without its date and without the type segment
+    the branch gave it. The id of a run a conversion named is `<month>-<folder>` and says no
+    feature's name, so no two in a month are one, nor is one another feature's id."""
+    out: dict[int, dict[str, str]] = {}
+    taken = {f.id.casefold() for f in features}
+    for f in sorted(features, key=lambda f: f.id):
+        for run in f.runs:
+            folder = _bare(run.name)
+            kind = (f.branch or "").partition("/")[0]
+            if "/" in (f.branch or "") and kind in clean_names.TYPE_SEGMENTS:
+                folder = folder.removeprefix(f"{kind}-")
+            folder = folder or f.name
+            own = out.setdefault(f.number, {})
+            month = f"{f.month}-"
+            like = folder.casefold() == f.name.casefold() or f"{month}{folder}".casefold() in taken
+            if like and f.name not in own.values():
+                own[run.name] = f.name
+                continue
+            own[run.name] = _free(f"{month}{folder}", taken).removeprefix(month)
+    return out
+
+
+def _folders(feature: _Feature, kinds: tuple[str, ...]) -> dict[str, str]:
+    """Old name -> folder, for the plans or the debug journals of *feature*."""
+    taken: set[str] = set()
+    out: dict[str, str] = {}
+    for name in sorted({i.name for i in feature.items if i.kind in kinds}):
+        folder = _bare(name) or "unnamed"
+        try:
+            clean_names.check_plan_name(folder)
+        except clean_names.NamingError:
+            folder = f"plan-{folder}"
+        out[name] = _free(folder, taken)
+    return out
+
+
+@dataclass
+class _Laid:
+    """One feature's paths: what `below` needs to say where each old artifact is."""
+
+    feature: _Feature
+    formerly: Formerly
+    plans: dict[str, str]
+    runs: dict[str, str]
+    debug: dict[str, str]
+
+    def where(self, kind: str, name: str, inside: str = "", *, after: bool = False) -> str:
+        f = self.feature
+        asked = name
+        if kind in ("journal-specs", "spec", "acceptance-fragment", "change", GATE_PASSES):
+            asked = "" if kind == GATE_PASSES else f.id
+        if kind == "note":
+            return f"debug/{self.debug[name]}.md"
+        if kind in ("plan", "journal-plans") and name not in self.formerly.plans.values():
+            asked = f"{f.id}{clean_names.RUN_SEPARATOR}{_bare(name) or 'unnamed'}"
+        if kind in RUN_KINDS and name not in self.formerly.runs.values():
+            asked = f"{f.month}-{_bare(name)}"
+        found = below(kind, asked, f.id, f.month, self.formerly, after=after)
+        return f"{found}/{inside}" if inside else found
+
+
+def _lay(joined: _Join, feature: _Feature, runs: dict[str, str]) -> _Laid:
+    """What *feature* keeps of its old ids (R9)."""
+    plans = _folders(feature, ("plan", "journal-plans"))
+    debug = _folders(feature, ("journal-debug", "note"))
+    slugs = [_spec_slug(i.name) for kind in ("spec", "acceptance-fragment", "journal-specs")
+             for i in feature.items if i.kind == kind]  # fmt: skip
+    asked = {r for i in feature.items if i.kind in RUN_KINDS for r in (i.name,)}
+    known = dict(runs)
+    taken = {f.casefold() for f in known.values()}
+    for name in sorted(asked - set(known)):  # a record, a usage file, of a run that is gone
+        known[name] = _free(_bare(name) or "unnamed", taken)
+    others = {i.directory for i in feature.items if i.kind != "evidence"} - {feature.anchor}
+    parts = [feature.anchor, *sorted(others)]
+    anchor = joined.dirs[feature.anchor]
+    rows = next((i for i in feature.items if i.kind == "acceptance-fragment"), None)
+    elsewhere = joined.dirs[rows.directory] if rows is not None else anchor
+    kept = []
+    for part in (joined.dirs[p] for p in parts[1:]):
+        if part.base or part.heads or part.branch:
+            kept.append(MergeRecordPart(base=_sha(part.base), heads=_shas(part.heads),
+                                        branch=_recorded(part.branch)))  # fmt: skip
+    formerly = Formerly(
+        features=parts,
+        spec=slugs[0] if slugs else None,
+        plans={folder: old for old, folder in plans.items()},
+        runs={folder: old for old, folder in known.items()},
+        debug={debug[i.name]: i.name for i in feature.items if i.kind == "journal-debug"},
+        acceptance_merged=elsewhere.merged if elsewhere is not anchor else None,
+        merge_records=kept,
+    )
+    return _Laid(feature, formerly, plans, known, debug)
+
+
+def _sha(value: str | None) -> str | None:
+    return value if value is not None and is_full_sha(value) else None
+
+
+def _shas(values: Iterable[str]) -> list[str]:
+    return list(dict.fromkeys(v for v in values if is_full_sha(v)))
+
+
+def _recorded(branch: str | None) -> str | None:
+    text = (branch or "").strip()
+    return text if paths.unsafe_branch(text) is None else None
+
+
+class _Placer:
+    """Which version of each file is at its place, and where the later ones go."""
+
+    def __init__(self, joined: _Join) -> None:
+        self.joined = joined
+        at_tip = {(i.directory, i.rel) for i in joined.items}
+        self.came: dict[str, list[tuple[int, str, str]]] = {}
+        """A path below a directory -> where it froze once and is gone now: (date, blob, id)."""
+        for d in joined.dirs.values():
+            for rel, blob in d.frozen.items():
+                if (d.id, rel) not in at_tip and d.frozen_at is not None:
+                    self.came.setdefault(rel, []).append((d.frozen_at, blob, d.id))
+
+    def frozen(self, item: _Item) -> str:
+        """The blob that has *item*'s place in a merged feature (section D)."""
+        own = self.joined.dirs[item.directory]
+        if item.rel in own.frozen:
+            return own.frozen[item.rel]
+        came = [c for c in self.came.get(item.rel, ()) if c[2] != item.directory]
+        return max(came)[1] if came else item.file.versions[0].blob
+
+    def feature(self, laid: _Laid) -> JoinedFeature:
+        f = laid.feature
+        anchor = self.joined.dirs[f.anchor]
+        merged = anchor.frozen_at
+        files: list[Placed] = []
+        late: list[Late] = []
+        taken: dict[str, str] = {}
+        old_paths: dict[str, str] = {}
+        first = [anchor.born]
+        for item in f.items:
+            path = (
+                f"evidence/{item.name}"
+                if item.kind == "evidence"
+                else laid.where(item.kind, item.name, item.inside)
+            )
+            if item.kind in ("evidence", "note"):
+                old_paths[item.rel] = path
+            if path.casefold() in taken:
+                self.joined.uncovered(item.file, f"{taken[path.casefold()]!r} has the same place")
+                continue
+            taken[path.casefold()] = item.file.path
+            at = merged
+            own = self.joined.dirs[item.directory]
+            if item.kind == "acceptance-fragment":  # its own commit, with its own date (§E)
+                at = own.frozen_at if item.rel in own.frozen else None
+                if at is None and merged is not None:
+                    at = item.file.versions[0].when
+            versions = item.file.versions
+            if at is not None:
+                blob = self.frozen(item)
+                later = _after(versions, blob, own.frozen_at if item.rel in own.frozen else None)
+                versions = (Version(at, blob),)
+                if later:
+                    late.append(self._late(laid, item, path, blob, later))
+            files.append(Placed(path, item.file.path, versions))
+            first.append(versions[0].when)
+        born = merged if merged is not None else min(first)
+        data = FeatureFile(
+            fr_schema=1,
+            branch=f.branch,
+            base=_sha(anchor.base),
+            heads=_shas(anchor.heads),
+            spec=f.delivers.id if f.delivers is not None else None,
+            formerly=laid.formerly.model_copy(update={"paths": dict(sorted(old_paths.items()))}),
+        )
+        return JoinedFeature(
+            f.id, f"{paths.FEATURES_DIR}/{f.month}/{f.name}", data, born, tuple(files),
+            tuple(late), self._records(laid, anchor),
+        )  # fmt: skip
+
+    @staticmethod
+    def _late(laid: _Laid, item: _Item, path: str, blob: str, later: tuple[Version, ...]) -> Late:
+        aside = f"{_LATE}{path}"
+        if item.kind in ("journal-specs", "journal-plans"):
+            part = laid.where(item.kind, item.name, after=True)
+            return Late(part, "journal", item.file.path, later, blob, aside)
+        if item.kind == "usage":
+            return Late(
+                laid.where("usage", item.name, after=True), "replace", item.file.path, later
+            )
+        return Late(aside, "replace", item.file.path, later)
+
+    def _records(self, laid: _Laid, anchor: OldDirectory) -> tuple[tuple[int, str], ...]:
+        """Every part's merge records as one list, the anchor's last: the last is the current
+        one (section D)."""
+        others = [self.joined.dirs[p] for p in laid.formerly.features if p != anchor.id]
+        before = "".join(_ended(d.records[-1][1]) for d in others if d.records)
+        if not anchor.records and before:
+            return ((max(d.records[-1][0] for d in others if d.records), before),)
+        return tuple((when, before + text) for when, text in anchor.records)
+
+
+def _ended(text: str) -> str:
+    return text if not text or text.endswith("\n") else f"{text}\n"
+
+
+def _after(versions: tuple[Version, ...], blob: str, at: int | None) -> tuple[Version, ...]:
+    """The versions that follow the one that held *blob*: those after the last that did, or,
+    when none did, all that are newer than *at*."""
+    held = [n for n, v in enumerate(versions) if v.blob == blob]
+    if held and versions[-1].blob == blob:
+        return ()
+    if held:
+        return versions[held[-1] + 1 :]
+    return tuple(v for v in versions if at is None or v.when > at) or versions[-1:]
+
+
+def join(tree: OldTree) -> Joined:
+    """What the clean branch holds for *tree*. `JoinError` names every file that has no place."""
+    work = _Join(tree)
+    work.read()
+    work.join()
+    folders = _run_folders(work.features)
+    out: list[JoinedFeature] = []
+    laid: dict[int, _Laid] = {}
+    placer = _Placer(work)
+    for feature in work.features:
+        try:
+            laid[feature.number] = _lay(work, feature, folders.get(feature.number, {}))
+        except (ValidationError, SettingsError) as e:
+            where = ", ".join(repr(i.file.path) for i in feature.items[:3])
+            work.problems.append(f"{where}: an old id of it cannot be kept: {_first(e)}")
+    by_old = _Recorded(work, laid)
+    for n, its in laid.items():
+        try:
+            made = placer.feature(its)
+            out.append(by_old.add(n, made))
+        except (ValidationError, SettingsError) as e:
+            shown = ", ".join(repr(i.file.path) for i in its.feature.items[:3])
+            work.problems.append(f"{shown}: it has no place: {_first(e)}")
+    shared_late = by_old.legacy()
+    shared = tuple(
+        Placed(path, f.path, f.versions) for f, _, path in sorted(work.shared, key=lambda s: s[2])
+    )
+    try:
+        formerly = _repo_formerly(work)
+    except ValidationError as e:
+        work.problems.append(f"repo/formerly.yaml cannot be written: {_first(e)}")
+        formerly = RepoFormerly()
+    if work.problems:
+        raise JoinError(sorted(set(work.problems)))
+    return Joined(tuple(sorted(out, key=lambda f: f.id)), shared, shared_late,
+                  tuple(work.closed), formerly)  # fmt: skip
+
+
+def _first(e: Exception) -> str:
+    return str(e.errors()[0]["msg"]) if isinstance(e, ValidationError) else str(e)
+
+
+def _repo_formerly(work: _Join) -> RepoFormerly:
+    moved: dict[str, str] = {}
+    merged: str | None = None
+    for file, directory, path in work.shared:
+        if not path.startswith(f"{_REPO}/"):
+            continue
+        if path == _REPO_LEGACY:
+            merged = work.dirs[directory].merged
+            continue
+        rel = file.path.split("/", 2)[2]
+        moved[rel] = path.removeprefix(f"{_REPO}/")
+    return RepoFormerly(paths=dict(sorted(moved.items())), acceptance_merged=merged)
+
+
+class _Recorded:
+    """Rule 4 for what was recorded after a merge, in the old `ledger/`: each file goes to the
+    `after-merge/` of the feature that has what it names."""
+
+    def __init__(self, work: _Join, laid: Mapping[int, _Laid]) -> None:
+        self.work = work
+        self.laid = laid
+        self.of: dict[int, list[Late]] = {}
+        self.rows: list[Late] = []
+        for item in work.ledger:
+            self._place(item)
+
+    def _place(self, item: _Item) -> None:
+        work = self.work
+        if item.kind == "acceptance-fragment" and item.name == _LEGACY:
+            self.rows.append(Late(_REPO_LEGACY, "legacy", item.file.path, item.file.versions))
+            return
+        there = [f for f in work.features if f.anchor == item.directory
+                 or any(r.directory == item.directory for r in f.runs)]  # fmt: skip
+        if item.kind == GATE_PASSES:  # a pull request's label: every feature it carried
+            homes = there
+        else:
+            found = self._named(item)
+            homes = [found] if found is not None else there if len(there) == 1 else []
+        if not homes:
+            work.uncovered(item.file, "no feature has what it was recorded for")
+        for home in homes:
+            laid = self.laid.get(home.number)
+            if laid is None:
+                continue
+            try:
+                path = laid.where(item.kind, item.name, after=True)
+            except SettingsError as e:
+                work.uncovered(item.file, str(e))
+                continue
+            self.of.setdefault(home.number, []).append(
+                Late(path, "replace", item.file.path, item.file.versions)
+            )
+
+    def _named(self, item: _Item) -> _Feature | None:
+        kinds: dict[str, tuple[str, ...]] = {
+            "acceptance-fragment": ("acceptance-fragment", "spec"),
+            "journal-specs": ("spec", "journal-specs", "acceptance-fragment"),
+            "journal-plans": ("plan", "journal-plans"),
+            "usage": ("run", "usage"),
+        }
+        finders: list[Callable[[], _Feature | None]] = [
+            lambda k=k: self.work.find(k, item.directory, item.name)  # type: ignore[misc]
+            for k in kinds.get(item.kind, ())
+        ]
+        return next((f for find in finders if (f := find()) is not None), None)
+
+    def add(self, number: int, made: JoinedFeature) -> JoinedFeature:
+        """*made* with what was recorded for it. Where the feature's own directory also has a
+        later part for that place, a journal's parts follow each other and any other keeps the
+        recorded one, the feature's own later version going to `after-merge/late/`."""
+        recorded = self.of.get(number, [])
+        if not recorded:
+            return made
+        late = list(made.late)
+        taken = {x.path for x in recorded}
+        if len(taken) != len(recorded):
+            doubled = [x.old for x in recorded if [y.path for y in recorded].count(x.path) > 1]
+            self.work.problems.append(f"{', '.join(map(repr, doubled))}: they have one place")
+        for n, x in enumerate(late):
+            if x.path in taken and x.how != "journal":
+                where = next(p.path for p in made.files if p.old == x.old)
+                late[n] = Late(f"{_LATE}{where}", "replace", x.old, x.versions)
+        return JoinedFeature(made.id, made.rel, made.file, made.born, made.files,
+                             (*late, *recorded), made.records)  # fmt: skip
+
+    def legacy(self) -> tuple[Late, ...]:
+        for row in self.rows:
+            if not any(path == _REPO_LEGACY for _, _, path in self.work.shared):
+                self.work.problems.append(f"{row.old!r}: there are no legacy rows it could amend")
+        return tuple(self.rows)
+
+
+__all__ = [
+    "DEFAULT_BRANCHES",
+    "Joined",
+    "JoinedFeature",
+    "JoinError",
+    "Late",
+    "OldDirectory",
+    "OldFile",
+    "OldTree",
+    "Placed",
+    "Version",
+    "classify",
+    "join",
+    "names_others",
+]

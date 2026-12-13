@@ -366,6 +366,11 @@ def id_of_rel(rel: str) -> tuple[str, str] | None:
     return None
 
 
+def is_one_file(kind: str) -> bool:
+    """Whether an artifact of *kind* is one file in its folder, not a folder of its own."""
+    return _SHAPES.get(kind, (kind, ""))[1] not in ("", paths.RECORDS_SUFFIX)
+
+
 @dataclass(frozen=True)
 class TodayTree:
     """Names in the tree of a placement's ref, relative to its top: what a reader of git
@@ -1014,6 +1019,7 @@ __all__ = [
     "feature_at",
     "fragment_after_merge",
     "id_of_rel",
+    "is_one_file",
     "layout_at",
     "layout_for",
     "layout_of",

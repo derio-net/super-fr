@@ -103,6 +103,7 @@ _PER_RUN: Final = {
     "heads": "heads.json",
 }
 """Kinds kept under `runs/<name>/`, and the file in it."""
+RUN_KINDS: Final = frozenset(_PER_RUN)
 _FOLDERS: Final = {
     "plan": "plans",
     "journal-plans": "plans",
@@ -1117,6 +1118,7 @@ def clean_over(
 
 __all__ = [
     "FEATURE_KINDS",
+    "RUN_KINDS",
     "AmbiguousIdError",
     "CleanBookkeeping",
     "CleanFeature",
