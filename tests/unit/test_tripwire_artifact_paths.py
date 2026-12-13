@@ -1072,3 +1072,337 @@ def test_a_root_from_feature_roots_of_is_the_resolvers_answer() -> None:
         "    e = root / paths.KIND_DIRS[kind]\n"
     )
     assert [line for line, _ in raw_root_joins(planted, set())] == [5]
+
+
+# --- R13: only `fr.artifacts.layout` decides where an artifact is ------------------------
+# (spec 2026-12-12-fr-branch-layout). Every reader and writer asks a `Layout`; no other module
+# of fr builds an artifact path or takes one apart. `layout_offences` is the scanner.
+
+_LAYOUT_HOMES = ("fr/artifacts/layout.py", RESOLVER)
+"""The two modules that decide where an artifact is: the layout and the placement's spaces."""
+_PATH_BUILDERS = frozenset(
+    {"feature_root", "ledger_root", "below", "kind_dir", "records_dir", "feature_id",
+     "checked_feature_id"}
+)  # fmt: skip
+"""Resolver calls that give a directory of a layout, or take a branch's id for one."""
+_LAYOUT_DIRS = frozenset({"FEATURES_DIR", "LEDGER_DIR", "EPIC_ROOT_DIR"})
+_LAYOUT_NAMES = frozenset(
+    {"layout_at", "TodayTree", "feature_at", "fragment_after_merge", "id_of_rel"}
+)
+"""Names `fr.artifacts.layout` gives for today's paths: held the same way."""
+_SPELLING = re.compile(r"(?:^|(?<!devcontainers)/)(?:features|ledger)/|moved__")
+
+
+def _name_of(node: ast.AST) -> str | None:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return node.attr
+    return None
+
+
+def _is_table(node: ast.AST) -> bool:
+    return isinstance(node, ast.Subscript) and _is_kind_table(node.value)
+
+
+def _any_kind_constants(trees: dict[str, ast.Module]) -> set[str]:
+    """Module-level names assigned a `KIND_DIRS[...]` or `repo_rel(...)` path, or a path
+    derived from one, in any module (`_bound_constants` for every kind, not the bound ones)."""
+    names: set[str] = set()
+    assigns: list[tuple[ast.expr, list[str]]] = []
+    for tree in trees.values():
+        for node in tree.body:
+            if isinstance(node, ast.Assign):
+                targets = node.targets
+            elif isinstance(node, ast.AnnAssign) and node.value is not None:
+                targets = [node.target]
+            else:
+                continue
+            assigns.append((node.value, [t.id for t in targets if isinstance(t, ast.Name)]))
+
+    def holds(value: ast.AST) -> bool:
+        return any(
+            _is_table(n)
+            or (isinstance(n, ast.Call) and _call_name(n) in ("repo_rel", "repo_rels"))
+            or (isinstance(n, ast.Name) and n.id in names)
+            for n in ast.walk(value)
+        )
+
+    while True:
+        more = set(names)
+        for value, targets in assigns:
+            if holds(value):
+                more |= set(targets)
+        if more == names:
+            return names
+        names = more
+
+
+def _kind_path(node: ast.AST, constants: set[str]) -> bool:
+    """A path of a kind: `KIND_DIRS[k]`, `repo_rel(...)`, `repo_rels(...)`, a name bound to
+    one, or `Path(...)`/`.as_posix()`/`str(...)` of one."""
+    if _is_table(node):
+        return True
+    if isinstance(node, ast.Name):
+        return node.id in constants
+    if isinstance(node, ast.Attribute):
+        return node.attr in constants or _kind_path(node.value, constants)
+    if isinstance(node, ast.Call):
+        name = _call_name(node)
+        if name in ("repo_rel", "repo_rels"):
+            return True
+        if name == "as_posix" and isinstance(node.func, ast.Attribute):
+            return _kind_path(node.func.value, constants)
+        if name in (*_PATH_CALLS, "str", "joinpath"):
+            return any(_kind_path(a, constants) for a in node.args)
+    if isinstance(node, ast.JoinedStr):
+        return any(
+            isinstance(p, ast.FormattedValue) and _kind_path(p.value, constants)
+            for p in node.values
+        )
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Div)):
+        return _kind_path(node.left, constants) or _kind_path(node.right, constants)
+    return False
+
+
+def layout_offences(rel: str, source: str, constants: set[str]) -> list[tuple[int, str]]:
+    """`(line, what)` for each place module *rel* builds an artifact path or takes one
+    apart, which only `fr.artifacts.layout` may do: a call that gives a feature's or a
+    ledger's directory (`_PATH_BUILDERS`), a use of `FEATURES_DIR`, `LEDGER_DIR` or
+    `EPIC_ROOT_DIR`, a string that spells `features/`, `ledger/` or `moved__`, a kind's path
+    (`KIND_DIRS[...]`, `repo_rel(...)`, a name bound to one) joined with `/`, `+` or in
+    `Path(...)`, an f-string joining one to a directory, and a name `fr.artifacts.layout`
+    gives for today's paths (`_LAYOUT_NAMES`). A name in a message or a cursor is fine."""
+    if rel in _LAYOUT_HOMES:
+        return []
+    tree = ast.parse(source)
+    docs = _docstring_ids(tree)
+    found: dict[int, str] = {}
+
+    def add(node: ast.AST, what: str) -> None:
+        found.setdefault(getattr(node, "lineno", 0), what)
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and _call_name(node) in _PATH_BUILDERS:
+            add(node, f"{_call_name(node)}(...)")
+        elif isinstance(node, (ast.Name, ast.Attribute)) and _name_of(node) in _LAYOUT_DIRS:
+            add(node, str(_name_of(node)))
+        elif isinstance(node, (ast.Name, ast.Attribute)) and _name_of(node) in _LAYOUT_NAMES:
+            add(node, str(_name_of(node)))
+        elif isinstance(node, ast.alias) and node.name in (_LAYOUT_DIRS | _LAYOUT_NAMES):
+            add(node, node.name)
+        elif _is_str(node) and id(node) not in docs:
+            assert isinstance(node, ast.Constant)
+            if _SPELLING.search(node.value):
+                add(node, repr(node.value))
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.Add)):
+            if _kind_path(node.left, constants) or _kind_path(node.right, constants):
+                add(node, ast.unparse(node))
+            elif isinstance(node.op, ast.Div) and (
+                _is_str(node.right, "features") or _is_str(node.right, "ledger")
+            ):
+                add(node, ast.unparse(node))
+        elif isinstance(node, ast.Call) and _call_name(node) in (*_PATH_CALLS, "joinpath"):
+            args = [*node.args, *([node.func.value] if _call_name(node) == "joinpath" else [])]
+            if len(args) > 1 and any(_kind_path(a, constants) for a in args):  # type: ignore[attr-defined]
+                add(node, ast.unparse(node))
+    return sorted(found.items())
+
+
+# Frozen readers and the code that moves an old tree stay exempt for good, each with the
+# reason that holds when an id is two directories deep and `TodayLayout` serves `repo` only
+# (phase 4 of plan 2026-12-12-fr-branch-layout).
+PERMANENT_LAYOUT: dict[str, str] = {
+    "fr/artifacts/root_rename.py": "moves the old root `docs/superpowers` to `docs/fr`: it reads "
+    "the tree as it was written, which no layout describes",
+    "fr/placement/move.py": "reads the SOURCE tree of a move (the product branch's own "
+    "artifacts, as written before the move); its destination side asks the layout",
+}
+PERMANENT_LAYOUT_NAMED = ("legacy",)
+"""A module with this in its name is a frozen reader of a shape that no longer exists."""
+
+# Modules (relative to their package's `src/`) that still build or take apart an artifact
+# path outside `fr.artifacts.layout`, each with its reason. A phase that converts one removes
+# it; an entry with no offence left fails, so the list only shrinks.
+PENDING_LAYOUT: dict[str, str] = {
+    "fr/acceptance/fold.py": "phase 1 hand-over sites",
+    "fr/acceptance/logical.py": "phase 1 hand-over sites",
+    "fr/acceptance/report.py": "phase 1 hand-over sites",
+    "fr/archive.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/archive_followups.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/artifacts/commit.py": "phase 1 hand-over sites",
+    "fr/artifacts/config_migration.py": "phase 1 hand-over sites",
+    "fr/artifacts/matrix_fragments.py": "phase 1 hand-over sites",
+    "fr/artifacts/record_status_split.py": "phase 1 hand-over sites",
+    "fr/artifacts/registry.py": "phase 1 hand-over sites",
+    "fr/artifacts/structure.py": "phase 1 hand-over sites",
+    "fr/artifacts/view.py": "phase 1 hand-over sites",
+    "fr/change/read.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/change/write.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/closeout.py": "phase 1 hand-over sites",
+    "fr/commands/acceptance_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/apply_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/archive_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/closeout_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/common.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/debt_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/epic_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/gate_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/journal_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/migrate_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/ops_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/pickup_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/push_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/repair_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/run_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/settings_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/commands/spec_cmd.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/config/migrate.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/debt/engine.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/epic/close.py": "epic",
+    "fr/epic/create.py": "epic",
+    "fr/epic/root.py": "epic",
+    "fr/epic/speclink.py": "epic",
+    "fr/epic/status.py": "epic",
+    "fr/gatebackfill/candidates.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/gatebackfill/delivery.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/gatebackfill/render.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/gatebackfill/trackers.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/git_policy/product.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/git_policy/templates.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/isolation/local.py": "isolation",
+    "fr/isolation/preserve.py": "isolation",
+    "fr/isolation/rename.py": "isolation",
+    "fr/journal/model.py": "journal, plan, spec_locate",
+    "fr/migrate.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/ops/placement.py": "phase 1 hand-over sites",
+    "fr/ops/placement_writes.py": "phase 1 hand-over sites",
+    "fr/placement/drift.py": "placement",
+    "fr/placement/ledger.py": "placement",
+    "fr/placement/ledger_read.py": "placement",
+    "fr/placement/merged.py": "placement",
+    "fr/placement/quiet.py": "placement",
+    "fr/placement/readme.py": "placement",
+    "fr/placement/stealth.py": "placement",
+    "fr/plan_ops.py": "journal, plan, spec_locate",
+    "fr/plan_rework.py": "journal, plan, spec_locate",
+    "fr/plan_validator_wrapper.py": "journal, plan, spec_locate",
+    "fr/record/apply.py": "run, record",
+    "fr/record/model.py": "run, record",
+    "fr/refs.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/repair.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/run/adopt.py": "run, record",
+    "fr/run/cursors.py": "run, record",
+    "fr/run/deliver.py": "run, record",
+    "fr/run/evidence/derived.py": "run, record",
+    "fr/run/evidence/emitted.py": "run, record",
+    "fr/run/held.py": "run, record",
+    "fr/run/model.py": "run, record",
+    "fr/run/running.py": "run, record",
+    "fr/settings/check.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/spec_locate.py": "journal, plan, spec_locate",
+    "fr/triage/ledger.py": "triage",
+    "fr/triage/wave_driver_archive.py": "triage",
+    "fr/usage/backfill.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/usage/compare.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/usage/features.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr/usage/file.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr_dispatch/__init__.py": "the rest (usage, gatebackfill, change, commands, ...)",
+    "fr_herdr/managed.py": "the rest (usage, gatebackfill, change, commands, ...)",
+}
+
+
+def _layout_offenders() -> dict[str, list[tuple[int, str]]]:
+    trees = {rel: ast.parse(path.read_text()) for rel, path in _modules().items()}
+    constants = _any_kind_constants(trees)
+    out = {}
+    for rel, path in _modules().items():
+        found = layout_offences(rel, path.read_text(), constants)
+        if found:
+            out[rel] = found
+    return out
+
+
+def _exempt_for_good(rel: str) -> bool:
+    return rel in PERMANENT_LAYOUT or any(n in Path(rel).stem for n in PERMANENT_LAYOUT_NAMED)
+
+
+def test_only_the_layout_builds_an_artifact_path() -> None:
+    offenders = {
+        rel: v
+        for rel, v in _layout_offenders().items()
+        if rel not in PENDING_LAYOUT and not _exempt_for_good(rel)
+    }
+    assert not offenders, (
+        "an artifact path built or taken apart outside fr.artifacts.layout (ask a Layout: "
+        "`layout_for(root)`, then path/rel/id_of/home_of/features/held):\n"
+        + "\n".join(f"  {rel}:{line} {what}" for rel, v in offenders.items() for line, what in v)
+    )
+
+
+def test_pending_layout_only_shrinks() -> None:
+    flagged = _layout_offenders()
+    stale = [rel for rel in PENDING_LAYOUT if rel not in flagged]
+    assert not stale, f"these PENDING_LAYOUT modules offend no more; remove them: {stale}"
+    assert all(rel in _modules() for rel in PENDING_LAYOUT)
+    assert list(PENDING_LAYOUT) == sorted(PENDING_LAYOUT), "keep it sorted"
+    assert not [rel for rel in PENDING_LAYOUT if _exempt_for_good(rel)]
+
+
+def test_every_permanent_exemption_is_used_and_has_a_reason() -> None:
+    flagged = _layout_offenders()
+    for rel, reason in PERMANENT_LAYOUT.items():
+        assert rel in _modules() and reason.strip()
+        assert rel in flagged, f"{rel} offends no more: drop its exemption"
+
+
+_PLANTED_LAYOUT = """
+from fr.artifacts.paths import KIND_DIRS, feature_root, FEATURES_DIR
+from fr.artifacts.layout import layout_at, repo_rel
+
+RUNS = KIND_DIRS["run"]
+
+def a(space, root, fid, branch):
+    x = feature_root(space)
+    y = root / FEATURES_DIR
+    z = "ledger/x"
+    w = root / "features" / fid
+    v = feature_id(branch)
+    u = root / KIND_DIRS["plan"]
+    t = root / RUNS
+    s = Path(root, repo_rel("spec"))
+    r = layout_at(root)
+    q = f"{root}/{repo_rel('run')}"
+    p = "moved__a"
+    o = checked_feature_id(branch)
+    n = below(root, "plan")
+    m = kind_dir("run", space)
+    l = ledger_root(space, fid)
+    k = records_dir("r", space)
+    j = TodayTree("quiet")
+    i = feature_at(root)
+    h = fragment_after_merge(root)
+    g = id_of_rel("x")
+    f = EPIC_ROOT_DIR
+    e = LEDGER_DIR
+"""
+
+_PLANTED_LAYOUT_FINE = '''
+from fr.artifacts.layout import layout_for, repo_rel
+
+def a(root, kind):
+    """Docstrings may say features/ and ledger/ and moved__."""
+    lay = layout_for(root)
+    msg = f"see {repo_rel('run')} for the cursor"
+    return lay.path(kind), lay.rel(kind), msg, repo_rel("run")
+'''
+
+
+def test_the_layout_scanner_finds_every_form_and_spares_a_layout_user() -> None:
+    constants = _any_kind_constants({"x": ast.parse(_PLANTED_LAYOUT)})
+    assert constants == {"RUNS"}
+    lines = [line for line, _ in layout_offences("fr/x.py", _PLANTED_LAYOUT, constants)]
+    # line 17, a repo_rel in a message, is fine; every other form is found
+    assert lines == [2, 3, *range(8, 17), *range(18, 30)]
+    assert not layout_offences("fr/x.py", _PLANTED_LAYOUT_FINE, set())
+    assert not layout_offences("fr/artifacts/layout.py", _PLANTED_LAYOUT, constants)
