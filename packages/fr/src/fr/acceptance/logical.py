@@ -206,9 +206,11 @@ def _resolve(
     searched = list(feature_roots_of(repo_root) if roots is None else roots)
     if logical.kind == "epic":
         searched = epic_roots(repo_root, searched)
+    named = tuple(_named(logical))
     for feature_root in searched:
-        for kind, name in _named(logical):
-            target = layout_at(feature_root).path(kind, name)
+        layout = layout_at(feature_root)
+        for kind, name in named:
+            target = layout.path(kind, name)
             if target.is_dir() if logical.kind == "plan" else target.is_file():
                 if logical.kind == "epic" and logical.anchor:
                     problem = _epic_anchor_problem(ref, logical.anchor, target)

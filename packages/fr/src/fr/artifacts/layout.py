@@ -100,8 +100,9 @@ class Feature(Protocol):
 
     @property
     def stamp(self) -> object:
-        """A value that moves when the branch, base, heads or merge records do, cheap to
-        take for every feature."""
+        """A value that moves when the branch, base, heads or merge records do, cheap to take
+        for every feature. Taken once, before any of those is read: an answer kept under it is
+        then never an old one under a new value."""
 
 
 class Layout(Protocol):
@@ -126,13 +127,15 @@ class Layout(Protocol):
         checkout's own); with no name, where the kind is kept."""
 
     def rel(self, kind: str, name: str = "") -> str:
-        """The same, as a command, a message or a cursor names it."""
+        """The same, as a command, a message or a cursor names it. `id_of` takes it back:
+        `id_of(rel(kind, name)) == (kind, name)` for every artifact."""
 
     def emitted(self, rel: str, *, feature: str | None = None) -> Path:
         """The file a name that `rel` gives, or a run cursor recorded, stands for."""
 
     def id_of(self, path: Path | str) -> tuple[str, str] | None:
-        """(kind, name) of the artifact *path* is or lies in; None when it is none."""
+        """(kind, name) of the artifact *path* is or lies in; None when it is none. Takes a
+        path, the form `name_of` gives and the one `rel` does."""
 
     def home_of(self, path: Path | str) -> Home | None:
         """Whose *path* is; None when no feature holds it."""
@@ -354,7 +357,7 @@ def _checked(fid: str) -> str:
 @dataclass(frozen=True)
 class TodayFeature:
     """A feature root as fr writes it today: `OWNER`, `BASE` and `HEADS` beside the files.
-    Each is read when it is asked for."""
+    Each is read when it is asked for, the first time, and after the stamp."""
 
     id: str
     root: Path
@@ -365,21 +368,24 @@ class TodayFeature:
     def branch(self) -> str | None:
         from fr.placement.quiet import owner_of
 
+        _ = self.stamp
         return owner_of(self.top, self.id) if self.id else None
 
     @cached_property
     def base(self) -> str | None:
         from fr.placement.merged import base_of
 
+        _ = self.stamp
         return base_of(self.root)
 
     @cached_property
     def heads(self) -> tuple[str, ...]:
         from fr.placement.merged import owned_heads
 
+        _ = self.stamp
         return tuple(owned_heads(self.root))
 
-    @property
+    @cached_property
     def stamp(self) -> object:
         """The size and change time of each bookkeeping file (`stat` only)."""
 

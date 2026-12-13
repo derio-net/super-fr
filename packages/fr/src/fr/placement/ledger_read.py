@@ -85,7 +85,7 @@ def _plain(top: Path) -> re.Pattern[str]:
     from fr.placement.merged import _Git
 
     quoted = _Git(top).out("config", "--type=bool", "--get", "core.quotePath") != "false"
-    return re.compile(r"[ !#-\[\]-~]+" if quoted else r"[^\x00-\x1f\x7f\"\\\x85  ]+")
+    return re.compile(r"[ !#-\[\]-~]+" if quoted else r"[^\x00-\x1f\x7f\"\\\x85\u2028\u2029]+")
 
 
 def read_recorded(

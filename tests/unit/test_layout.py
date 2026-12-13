@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from fr.artifacts.layout import Layout, RowUnknownError, layout_at, layout_for, layout_of
 from fr.artifacts.paths import KIND_DIRS
+from fr.placement.merged import merged_features
 
 from tests.unit.settings_repo import git, make_repo
 from tests.unit.test_placement_merged import Product, _home, _row, quiet, stealthy, tick
@@ -178,6 +179,35 @@ def test_the_features_with_their_branch_base_and_heads(
         f = got[f"feat__{n}"]
         assert f.root == product.space.root / "features" / f"feat__{n}"
         assert (f.branch, f.base, tuple(f.heads)) == (f"feat/{n}", base, (heads[n],))
+
+
+def test_a_layout_kept_over_a_write_gives_no_later_one_its_old_answer(quiet: Product) -> None:
+    """`merged_features` keeps its answers by each feature's stamp: one taken after what it
+    stands for was read would file the old answer under the new key (review p1-r2)."""
+    quiet.feature("a")
+    quiet.merge("a")
+    quiet.delete_branch("a")  # only HEADS says what the branch held
+    heads = quiet.feature_root("a") / "HEADS"
+    recorded = heads.read_text()
+    heads.write_text("")
+    kept = layout_for(quiet.root)
+    assert [tuple(f.heads) for f in kept.features() if f.id == "feat__a"] == [()]
+    heads.write_text(recorded)
+    assert merged_features(kept, quiet.root).features == (), "what it read first"
+    (found,) = merged_features(layout_for(quiet.root), quiet.root).features
+    assert found.feature == "feat__a"
+
+
+@pytest.mark.parametrize("placement", ["repo", "quiet", "stealthy"])
+def test_the_name_rel_gives_is_taken_back_by_id_of(
+    placement: str, request: pytest.FixtureRequest
+) -> None:
+    got = request.getfixturevalue(placement)
+    layout = layout_for(got if isinstance(got, Path) else got.root)
+    folders = {"superpowers", "archive", "journal", "journal-archived", "acceptance"}
+    for kind, name in ENTRIES:
+        if kind not in folders:  # those hold other kinds, or files that are no artifact
+            assert layout.id_of(layout.rel(kind, name)) == (kind, name)
 
 
 def test_the_features_of_a_repo_are_its_one_root(repo: Path) -> None:

@@ -89,8 +89,9 @@ class MemoryLayout:
 
     def id_of(self, path: Path | str) -> tuple[str, str] | None:
         parts = self.name_of(path).split("/")
-        if "drawer-" not in str(path):
-            return None
+        if "drawer-" not in str(path):  # what `rel` gives, or nothing
+            kind, named, name = str(path).partition(":")
+            return (kind, name) if named and kind in KIND_DIRS else None
         at = next(i for i, p in enumerate(parts) if p.startswith("drawer-"))
         return parts[at].removeprefix("drawer-"), "/".join(parts[at + 1 :])
 
@@ -231,6 +232,26 @@ def test_the_fold_reads_the_rows_and_what_was_recorded_after_the_merge(world: Wo
     unlabelled = FakeForge({BRANCH: [MergedPr(7, world.layout.feature.heads[0], world.sha)]})
     (row,) = _outside_fold(world.root, layout=world.layout, forge=unlabelled).matrix.rows
     assert row.status == "not-implemented", "the gate's label is asked of the layout's feature"
+
+
+def test_the_fold_reads_the_checkouts_own_fragments_under_the_layouts_names(world: World) -> None:
+    """The branch of a feature whose id is no slug: a row it adds is pending beside the merged
+    one, and its edit of the merged one is kept out (review p1-r3)."""
+    world.layout.own = FID
+    merged_row = {**_gated(), "origin": [f"spec:{SLUG}#R1"]}
+    mine = world.layout.path("acceptance-fragment", SLUG)
+    mine.parent.mkdir(parents=True)
+    mine.write_text(_fragment(rows=[merged_row, {**merged_row, "id": "spins-twice"}]))
+    folded = _outside_fold(world.root, layout=world.layout, forge=world.forge)
+    assert {r.id: r.status for r in folded.matrix.rows} == {
+        ROW: "walked",
+        "spins-twice": "not-implemented",
+    }
+    clear_fold_cache()
+    mine.write_text(_fragment(rows=[{**merged_row, "acceptance": "edited in place"}]))
+    folded = _outside_fold(world.root, layout=world.layout, forge=world.forge)
+    assert [(r.id, r.acceptance) for r in folded.matrix.rows] == [(ROW, _gated()["acceptance"])]
+    assert any("differs from the merged one" in n for n in folded.notices), folded.notices
 
 
 def test_the_ledger_reader_names_fragments_as_the_layout_does(world: World) -> None:
