@@ -5,3 +5,8 @@
 ### repro · repro · fr pr request-ci on a deferred draft in a quiet repo prints label: manual, rerun: none and nothing else
 
 Run on a draft of this repo (placement quiet) without ci:run: no label is added, no run is re-run, no reason is printed. tests/unit/test_ci_request_quiet.py reproduces it on v9.2.5 (every test failed before the fix).
+
+<!-- fr:journal kind=root-cause scope=debug id=root-cause created=2026-12-13T07:22:33+00:00 -->
+### root-cause · root-cause · fr read the request label from the product checkout, where .fr/ci.yaml no longer is under quiet
+
+request_label_for read checkout_label(repo_root) for every placement but repo, and declared_request_label (the CI witness and fr pr settle ask it directly) answered None for every configuration branch. The file moved to fr-config, so every caller read 'no label' and returned a manual report with no lines. ci_lane.py reads origin/fr-config, so CI deferred on a label fr could not see.
