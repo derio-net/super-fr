@@ -1275,8 +1275,6 @@ def layout_offences(rel: str, source: str, constants: set[str]) -> list[tuple[in
 PERMANENT_LAYOUT: dict[str, str] = {
     "fr/artifacts/root_rename.py": "moves the old root `docs/superpowers` to `docs/fr`: it reads "
     "the tree as it was written, which no layout describes",
-    "fr/placement/move.py": "reads the SOURCE tree of a move (the product branch's own "
-    "artifacts, as written before the move); its destination side asks the layout",
 }
 PERMANENT_LAYOUT_NAMED = ("legacy",)
 
@@ -1310,23 +1308,7 @@ PERMANENT_SITES: dict[tuple[str, str], str] = {
 # Modules (relative to their package's `src/`) that still build or take apart an artifact
 # path outside `fr.artifacts.layout`, each with its reason. A phase that converts one removes
 # it; an entry with no offence left fails, so the list only shrinks.
-PENDING_LAYOUT: dict[str, str] = {
-    "fr/artifacts/commit.py": "reads the owner file through TodayTree: placement internals, phase 4",  # noqa: E501
-    "fr/artifacts/matrix_fragments.py": "frozen reader of the retired matrix kind (below/FRAGMENTS_DIR); a migration, phase 4",  # noqa: E501
-    "fr/artifacts/record_status_split.py": "migration of the record kind, reads acceptance/features by name: phase 4",  # noqa: E501
-    "fr/artifacts/registry.py": "locators spell the ledger and features folders: the registry is phase 4's",  # noqa: E501
-    "fr/artifacts/view.py": "the view owns TodayTree for refs: it is the layout's own reader, phase 4",  # noqa: E501
-    "fr/epic/root.py": "builds the epic root's writer home and below(epic_root, kind): phase 4",
-    "fr/ops/placement.py": "ops placement reads feature/ledger folders directly: phase 1 hand-over",
-    "fr/ops/placement_writes.py": "ops placement writes feature/ledger folders directly: phase 1 hand-over",  # noqa: E501
-    "fr/placement/drift.py": "placement internals (FEATURES_DIR, owner files): phase 4",
-    "fr/placement/ledger.py": "placement internals (LEDGER_DIR): phase 4",
-    "fr/placement/ledger_read.py": "placement internals (ledger reads): phase 4",
-    "fr/placement/merged.py": "placement internals (merged.yaml per feature): phase 4",
-    "fr/placement/quiet.py": "placement internals (the quiet branch's tree): phase 4",
-    "fr/placement/readme.py": "placement internals (the branch README's tree): phase 4",
-    "fr/placement/stealth.py": "placement internals (the stealth tree): phase 4",
-}
+PENDING_LAYOUT: dict[str, str] = {}
 
 
 def enclosing_functions(source: str) -> dict[int, str]:
@@ -1492,3 +1474,9 @@ def test_the_layout_scanner_finds_every_form_and_spares_a_layout_user() -> None:
     )
     assert layout_offences("fr/x.py", other, set())
     assert not layout_offences("fr/artifacts/layout.py", _PLANTED_LAYOUT, constants)
+
+
+def test_no_module_is_left_pending() -> None:
+    """Phase 2 of plan 2026-12-12-fr-branch-layout converted every module: a new offence is
+    fixed, or exempt per site with a reason that holds once `repo` is all a layout serves."""
+    assert not PENDING_LAYOUT
