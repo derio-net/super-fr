@@ -10,3 +10,8 @@ A workspace cut at an older main, with no commits, moved to origin/main by merge
 ### root-cause · root-cause · base_sha..tip holds only main's commits, and they count as the branch's landed work
 
 branch_changes_present takes the recorded base_sha as the start (#757), so after a fast-forward main's own commits are the branch's changes and all of them are on main. A branch main was fast-forwarded to ends at the same commit, so the graph cannot tell the two apart. The branch's reflog can: it records how the tip got there.
+
+<!-- fr:journal kind=root-cause scope=debug id=silent-log created=2026-12-13T07:44:32+00:00 -->
+### silent-log · root-cause · The sweep logged no decision because one unreadable workspace ended it
+
+A workspace of another repo still holds .devcontainer/fr-profiles.yaml, which fr 9.2 refuses (TransitionError). _gc_one_guarded caught IsolationError only, so the sweep exited 2 at that workspace, and decisions were printed only after the whole sweep. fr isolation gc --dry-run on the operator's host: exit 2 and no line before the fix, one line per workspace after it.
