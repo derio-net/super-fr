@@ -769,14 +769,14 @@ def test_no_ci_yaml_declares_no_request_label(tmp_path: Path) -> None:
     assert declared_request_label(_with_ci_yaml(tmp_path, None)) is None
 
 
-def test_quiet_ignores_the_request_label(tmp_path: Path) -> None:
-    """R6: fr never reads `request_label` from a configuration branch's tip."""
+def test_quiet_reads_the_request_label_from_the_configuration_branch(tmp_path: Path) -> None:
+    """gh#2016: under quiet the declaration is `fr-config`'s, the file `ci.yml` reads."""
     from fr.run.ci_evidence import declared_request_label
 
     from tests.unit.test_config_protection_executors import _quiet_with_config
 
     root = _quiet_with_config(tmp_path, {".fr/ci.yaml": 'request_label: "ci:run"\n'})
-    assert declared_request_label(root) is None
+    assert declared_request_label(root) == "ci:run"
 
 
 def test_stealth_ignores_the_request_label(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -800,8 +800,8 @@ def test_stealth_ignores_the_request_label(tmp_path: Path, monkeypatch: pytest.M
 
 
 def test_request_label_is_not_a_guarded_key() -> None:
-    """`GUARDED_CI_KEYS` guard a configuration branch's tip (quiet, stealth), where fr never
-    reads `request_label`; under `repo` it is read at the default branch instead."""
+    """A guarded key of an unprotected configuration branch is ignored. `request_label` is
+    still read there, to name the label for a person: `fr.ci_request` guards the write."""
     from fr.run.ci_evidence import GUARDED_CI_KEYS
 
     assert "request_label" not in GUARDED_CI_KEYS
