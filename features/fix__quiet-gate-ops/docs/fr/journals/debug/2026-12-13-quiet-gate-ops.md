@@ -30,3 +30,8 @@ attest_op takes the same confirmed re-record path as prove_op (_again). An op th
 ### f-2002 · finding [fixed] · A check that breaks its own pipe is named, and the setup script answers for itself (#2002)
 
 fr.ops.lint.early_reader and a self-review warning; scripts/setup-config-app.sh --check covers the ruleset, environment, secret and variable. Measured on BSD and GNU grep: -q, -m and head fail the pipe, 'grep x >/dev/null' and 'sed -n 1p' do not. Run live against derio-net/super-fr: set up, exit 0.
+
+<!-- fr:journal kind=finding scope=debug id=f-2003 created=2026-12-13T00:07:03+00:00 state=fixed -->
+### f-2003 · finding [fixed] · A workspace cut before the removal is reset to the default branch (#2003)
+
+refresh_artifact is preceded by _leave_removed_artifacts: plan tracked at HEAD and gone from origin/<default> means reset, keeping uncommitted edits and refusing over an op's own product commits. Tests on a real git workspace: test_ops_refresh_quiet.py, after 'gh#2003'.
