@@ -432,7 +432,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     is opaque: never take an id or a path apart, and take a new layout after a write. The fold,
     `compute`, `plan_sweep` and `run_exit` take a `layout=`, `read_ledgers` and `merged_features`
     a space or a layout, so a test can give them one in memory (`tests/unit/test_layout_injected.py`). `TodayLayout` is the one
-    implementation. `fr.artifacts.paths` keeps the placement (which root) and the folder table.
+    implementation. `fr.artifacts.paths` keeps the placement (which root) and the folder table. Outside the layout and `paths`, no module under `packages/*/src` builds or takes apart an artifact path (spec R13): `tests/unit/test_tripwire_artifact_paths.py`'s `layout_offences` fails one, `PERMANENT_LAYOUT` names the frozen readers and old-tree movers that stay exempt, and `PENDING_LAYOUT` (module to reason, only shrinks) lists the sites phases 3 and 4 convert. A branch gives its feature through `feature_for_branch` (checked, for a directory) or `slug_of_branch` (unchecked, for a message).
   - **`fr/config`** (2026-11-19 spec, `event-driven-a-la-carte` S1) — where repo
     configuration lives. `space.py`'s `config_space` is the ONE resolver of the
     configuration space (`.fr/` in the product under `repo`, the orphan `fr-config` branch
