@@ -545,7 +545,7 @@ def test_an_ignored_file_the_default_branch_now_tracks_is_not_overwritten(moved:
     git(seed, "add", "-f", "local.env")
     _land_the_removal(seed)
     before = tree.head()
-    with pytest.raises(StageFailed, match=r"local\.env is on disk"):
+    with pytest.raises(StageFailed, match=r"local\.env is here, in no commit"):
         refresh(gate, tree, 5)
     assert (tree.path / "local.env").read_text() == "mine\n" and tree.head() == before
 
@@ -590,6 +590,66 @@ def test_an_ignored_file_where_the_default_branch_has_a_folder_is_kept(moved: tu
     (seed / "d.env" / "f").write_text("theirs\n")
     git(seed, "add", "-f", "d.env/f")
     _land_the_removal(seed)
-    with pytest.raises(StageFailed, match=r"d\.env is on disk"):
+    with pytest.raises(StageFailed, match=r"d\.env is here, in no commit"):
         refresh(gate, tree, 5)
     assert (tree.path / "d.env").read_text() == "mine\n"
+
+
+@pytest.mark.parametrize("flag", ["-f", "-N"])
+def test_a_staged_new_file_where_the_default_branch_has_a_folder_is_kept(
+    moved: tuple,  # type: ignore[type-arg]
+    flag: str,
+) -> None:
+    """review d-r21: no commit holds it, so the index knowing it is not enough."""
+    gate, tree, seed = moved
+    (tree.path / "notes").write_text("mine\n")
+    git(tree.path, "add", flag, "notes")
+    (seed / "notes").mkdir()
+    (seed / "notes" / "f").write_text("theirs\n")
+    git(seed, "add", "notes/f")
+    _land_the_removal(seed)
+    with pytest.raises(StageFailed, match="notes is here, in no commit"):
+        refresh(gate, tree, 5)
+    assert (tree.path / "notes").read_text() == "mine\n"
+
+
+def test_an_ignored_file_below_a_folder_the_default_branch_made_a_file_is_kept(
+    moved: tuple,  # type: ignore[type-arg]
+) -> None:
+    gate, tree, seed = moved
+    (tree.path / "out").mkdir()
+    (tree.path / "out" / "d.env").write_text("mine\n")
+    (seed / "out").write_text("theirs\n")
+    git(seed, "add", "out")
+    _land_the_removal(seed)
+    with pytest.raises(StageFailed, match=r"out/d\.env is here, in no commit"):
+        refresh(gate, tree, 5)
+    assert (tree.path / "out" / "d.env").read_text() == "mine\n"
+
+
+@pytest.mark.parametrize("case", ["link", "rename"])
+def test_what_a_commit_holds_never_stops_the_move(moved: tuple, case: str) -> None:  # type: ignore[type-arg]
+    """review d-r22 (a tracked link the default branch made a folder, whose target has a file of
+    the same name) and d-r23 (a rename by case alone, on a disk that ignores case)."""
+    gate, tree, seed = moved
+    (seed / "real").mkdir()
+    (seed / "real" / "a").write_text("a\n")
+    (seed / "lnk").symlink_to("real")
+    (seed / "low.txt").write_text("x\n")
+    git(seed, "add", "real", "lnk", "low.txt")
+    git(seed, "commit", "-qm", "before")
+    git(seed, "push", "-q", "origin", "HEAD:main")
+    git(tree.path, "pull", "-q", "--ff-only", "origin", "main")
+    if case == "link":
+        (seed / "lnk").unlink()
+        (seed / "lnk").mkdir()
+        (seed / "lnk" / "a").write_text("a\n")
+        git(seed, "add", "-A", "lnk")
+    else:
+        git(seed, "mv", "low.txt", "Low.txt")
+    _land_the_removal(seed)
+    refresh(gate, tree, 5)
+    assert not (tree.path / PLAN).exists()
+    names = {p.name for p in tree.path.iterdir()}
+    assert (tree.path / "lnk" / "a").is_file() if case == "link" else "Low.txt" in names
+    assert (tree.path / "real" / "a").read_text() == "a\n"
