@@ -39,12 +39,12 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.bookkeeping import Bookkeeping, Item, is_full_sha
 from fr.artifacts.clean_index import (
     AFTER,
-    LINK_REFUSED,
     MERGED_FILE,
     REPO_DIR,
     Entry,
     Index,
     read_disk,
+    read_text_checked,
 )
 from fr.artifacts.clean_names import RUN_SEPARATOR, split_id
 from fr.artifacts.feature_kind import FeatureFile, Formerly, problems_of, render_feature
@@ -58,6 +58,8 @@ from fr.artifacts.layout import (
     id_of_rel,
     repo_rel,
 )
+from fr.artifacts.view import unsafe_path
+from fr.settings import SettingsError
 
 if TYPE_CHECKING:
     from fr.artifacts.layout import Recorded
@@ -122,9 +124,32 @@ class AmbiguousIdError(paths.AmbiguousArtifactError):
 
 
 def _refuse(why: str) -> NoReturn:
-    from fr.settings import SettingsError
-
     raise SettingsError(why)
+
+
+def contained(path: Path, base: Path) -> Path:
+    """*path*, when its resolved form (or that of its nearest parent that exists) is below the
+    resolved *base*; a link that leads out of *base*, at any level, is refused. A link that
+    stays inside *base* keeps working for reads."""
+    probe = path
+    while not (probe.exists() or probe.is_symlink()) and probe.parent != probe:
+        probe = probe.parent
+    if base.is_relative_to(probe):
+        return path  # nothing at or below *base* exists, so no link does
+    if not probe.resolve().is_relative_to(base.resolve()):
+        _refuse(
+            f"{path} is outside {base}: it is, or lies below, a link that leads out of it, "
+            "and no file is read or written through one"
+        )
+    return path
+
+
+def _inside(path: Path, base: Path) -> bool:
+    try:
+        contained(path, base)
+    except SettingsError:
+        return False
+    return True
 
 
 def month_of_today() -> str:
@@ -335,23 +360,26 @@ class CleanBookkeeping:
     directory: Path
     shown: str
     """How a message names the directory."""
+    changed: Callable[[], None] | None = None
+    """Called after a write, so the layout that made this reads what it wrote."""
 
     def where(self, item: Item) -> Path:
         if item == "merged":
-            return self.directory / AFTER / MERGED_FILE
-        return self.directory / FEATURE_FILE
+            file = self.directory / AFTER / MERGED_FILE
+            if file.is_symlink():
+                _refuse(f"{file} is a link: merge records are never read or written through one")
+        else:
+            file = self.directory / FEATURE_FILE
+        return contained(file, self.directory)
 
     def _read(self) -> tuple[FeatureFile | None, list[str], str | None]:
         """(the file, what is wrong with it, its text); (None, [], None) when there is none."""
-        file, named = self.where("owner"), f"{self.shown}/{FEATURE_FILE}"
-        if file.is_symlink():
-            return None, [f"{named}: {LINK_REFUSED}"], None
-        if not file.is_file():
+        named = f"{self.shown}/{FEATURE_FILE}"
+        text, why = read_text_checked(self.directory, self.directory / FEATURE_FILE)
+        if why is not None:
+            return None, [f"{named}: {why}"], None
+        if text is None:
             return None, [], None
-        try:
-            text = file.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError) as e:
-            return None, [f"{named}: cannot be read as text: {e}"], None
         parsed, problems = problems_of(text)
         return parsed, [f"{named}: {p}" for p in problems], text
 
@@ -395,12 +423,16 @@ class CleanBookkeeping:
 
     @property
     def stamp(self) -> object:
-        return _stat(self.where("owner")), _stat(self.where("merged"))
+        return _stat(self.directory / FEATURE_FILE), _stat(self.directory / AFTER / MERGED_FILE)
 
     def _write(self, data: FeatureFile) -> Path:
-        self.directory.mkdir(parents=True, exist_ok=True)
         file = self.where("owner")
+        if file.is_symlink():
+            _refuse(f"{file} is a link: it is never written through")
+        file.parent.mkdir(parents=True, exist_ok=True)
         write_text_atomic(file, render_feature(data))
+        if self.changed is not None:
+            self.changed()
         return file
 
     def claim(self, branch: str, base: str | None) -> tuple[Path, ...]:
@@ -553,6 +585,11 @@ class CleanLayout:
         """Every feature below the root, read at the first question that needs them."""
         return read_disk(self.top)
 
+    def _forget(self) -> None:
+        """What was read is stale after one of this layout's own writes: read again."""
+        for cached in ("index", "_features"):
+            self.__dict__.pop(cached, None)
+
     def _own(self) -> str:
         if self.own_id is None:
             _refuse("this checkout writes no feature: name one (`feature=`)")
@@ -563,9 +600,9 @@ class CleanLayout:
         if found is None:
             _refuse(f"{fid!r} is not a feature id")
         here = self.features_dir / found[0] / found[1]
-        if not here.resolve().is_relative_to(self.features_dir.resolve()):
-            _refuse(f"{fid!r} is a link outside the features directory")
-        return here
+        if here.is_symlink() or here.parent.is_symlink():
+            _refuse(f"{fid!r} is a link, and no feature is read or written through one")
+        return contained(here, self.features_dir)
 
     def _holders_of(self, kind: str, name: str) -> list[tuple[str, str]]:
         n = clean_names.normalise_id(name)
@@ -574,17 +611,30 @@ class CleanLayout:
         group = "plans" if kind in _PER_PLAN else "runs" if kind in _PER_RUN else "debug"
         return self.index.old(group, n)
 
+    def _ambiguous(self, text: str, holders: Iterable[str]) -> NoReturn:
+        raise AmbiguousIdError(
+            f"{text!r} names more than one feature: {', '.join(sorted(holders))}"
+        )
+
+    def _live_clash(self, text: str, live: str, holders: Iterable[str]) -> None:
+        """An id a live feature has as its own, that another feature held before: refused,
+        naming both (R9); the feature that holds both is no clash."""
+        others = set(holders) - {live}
+        if live in self.index.entries and others:
+            self._ambiguous(text, {live, *others})
+
     def _resolve(self, feature: str, kind: str = "", name: str = "") -> str:
         """The new id of *feature*, which may be a slash id, an old feature id, or new."""
         n = clean_names.normalise_id(feature)
-        if split_id(n) is not None:
-            return n
         holders = [fid for fid, _ in self.index.old("features", n)]
+        self._live_clash(n, n, holders)
+        if n in self.index.entries or (not holders and split_id(n) is not None):
+            return n
         if len(holders) > 1 and kind in FEATURE_KINDS and name:
             asked = {fid for fid, _ in self._holders_of(kind, name)}
             holders = [h for h in holders if h in asked] or holders
         if len(holders) > 1:
-            raise AmbiguousIdError(f"{n!r} names more than one feature: {', '.join(holders)}")
+            self._ambiguous(n, holders)
         if holders:
             return holders[0]
         _refuse(f"{feature!r} is not a feature id")
@@ -599,14 +649,15 @@ class CleanLayout:
         if not found and kind in _PER_RUN:
             found = [(fid, "") for fid in self.index.run_feature(n)]
         holders = sorted({fid for fid, _ in found})
+        text = n.partition(RUN_SEPARATOR)[0]
+        self._live_clash(n, text.removesuffix("-design" if kind in _SPECS else ""), holders)
         if len(holders) > 1:
-            raise AmbiguousIdError(f"{n!r} names more than one feature: {', '.join(holders)}")
+            self._ambiguous(n, holders)
         if holders:
             return holders[0]
-        fid = n.partition(RUN_SEPARATOR)[0]
-        if split_id(fid) is None:
+        if split_id(text) is None:
             _refuse(f"no feature holds the {kind} {name!r}")
-        return fid
+        return text
 
     def _formerly(self, fid: str) -> Formerly | None:
         entry = self.index.entries.get(fid)
@@ -631,18 +682,19 @@ class CleanLayout:
             kept = Path(repo_rel(kind, name)).relative_to(paths.KIND_DIRS[kind])
             return paths.config_kind_path(self.product, kind) / kept
         if kind in _EPICS:
-            return (
+            return contained(
                 self.epic_root / _segment(name, "an epic's name") / _EPICS[kind]
                 if name
-                else self.epic_root
+                else self.epic_root,
+                self.top,
             )
         if kind in _REPO:
             folder = self.top / REPO_DIR / _REPO[kind]
-            return folder / _segment(name, "a name") if name else folder
+            return contained(folder / _segment(name, "a name") if name else folder, self.top)
         if kind == "formerly":
-            return self.top / REPO_DIR / _FORMERLY_FILE
+            return contained(self.top / REPO_DIR / _FORMERLY_FILE, self.top)
         if kind == "acceptance-fragment" and name == _LEGACY:
-            return self.top / REPO_DIR / _LEGACY_FILE
+            return contained(self.top / REPO_DIR / _LEGACY_FILE, self.top)
         if kind not in FEATURE_KINDS:
             _refuse(
                 f"the clean layout keeps no {kind!r}"
@@ -655,21 +707,21 @@ class CleanLayout:
         name = clean_names.normalise_id(name) if kind != "evidence" else name
         fid, directory = self._where(kind, name, feature)
         month = fid[:MONTH_DIGITS]
-        return directory / below(kind, name, fid, month, self._formerly(fid))
+        return contained(directory / below(kind, name, fid, month, self._formerly(fid)), directory)
 
     def path_in(self, root: Path, kind: str, name: str = "") -> Path:
         here = f"{Path(root).parent.name}-{Path(root).name}"
         asked = clean_names.normalise_id(name)
         fid = here if split_id(here) is not None else asked.partition(RUN_SEPARATOR)[0]
         month = fid[:MONTH_DIGITS] if split_id(fid) is not None else MONTH_PLACEHOLDER
-        return Path(root) / below(kind, asked, fid, month, self._formerly_at(Path(root)))
+        return contained(
+            Path(root) / below(kind, asked, fid, month, self._formerly_at(Path(root))), Path(root)
+        )
 
     @staticmethod
     def _formerly_at(directory: Path) -> Formerly | None:
-        try:
-            parsed = problems_of((directory / FEATURE_FILE).read_text(encoding="utf-8"))[0]
-        except OSError, UnicodeDecodeError:
-            return None
+        text, _ = read_text_checked(directory, directory / FEATURE_FILE)
+        parsed = problems_of(text)[0] if text is not None else None
         return parsed.formerly if parsed is not None else None
 
     def shown(self, feature: str, name: str, *, recorded: bool = False) -> str:
@@ -677,11 +729,12 @@ class CleanLayout:
         return f"{shown}/{AFTER + '/' if recorded else ''}{name}".rstrip("/")
 
     def record_dir(self, feature: str) -> Path:
-        return self._dir_of(self._resolve(feature)) / AFTER
+        directory = self._dir_of(self._resolve(feature))
+        return contained(directory / AFTER, directory)
 
     def bookkeeping(self, feature: str) -> Bookkeeping:
         directory = self._dir_of(self._resolve(feature))
-        return CleanBookkeeping(directory, self.name_of(directory))
+        return CleanBookkeeping(directory, self.name_of(directory), self._forget)
 
     def rel(self, kind: str, name: str = "") -> str:
         return self.name_of(self.path(kind, name))
@@ -691,8 +744,19 @@ class CleanLayout:
         if rel == "":
             return self._dir_of(asked or self._own())
         text = rel.replace("\\", "/")
-        if text.split("/", 1)[0] in (FEATURES, EPICS, REPO_DIR, README):
-            return self.top / text
+        if text.startswith("/") or "\0" in text or unsafe_path(text):
+            _refuse(f"{rel!r} is not a path inside a feature or the placement")
+        parts = text.split("/")
+        if parts[0] in (FEATURES, EPICS, REPO_DIR, README):
+            base = self.top
+            if parts[0] == FEATURES and len(parts) >= 3:  # noqa: PLR2004
+                here = f"{parts[1]}-{parts[2]}"
+                if asked is not None and here != asked:
+                    _refuse(f"{rel!r} is in another feature than {asked}")
+                base = self._dir_of(here) if split_id(here) is not None else self.top
+            elif parts[0] == FEATURES and asked is not None:
+                _refuse(f"{rel!r} is in another feature than {asked}")
+            return contained(self.top / text, base)
         hits = [h for h in self.index.old_path(text) if asked in (None, h[0])]
         if len(hits) > 1:
             raise AmbiguousIdError(
@@ -700,14 +764,16 @@ class CleanLayout:
                 + ", ".join(h[0] for h in hits)
             )
         if hits:
-            return self._dir_of(hits[0][0]) / hits[0][1]
+            directory = self._dir_of(hits[0][0])
+            return contained(directory / hits[0][1], directory)
         found = id_of_rel(text)
         if found is not None and self._keeps(found[0]):
             kind, name = found
             inside = text.removeprefix(repo_rel(kind, name)).strip("/")
             where = self.path(kind, name, feature=asked)
-            return where / inside if inside else where
-        return self._dir_of(asked or self._own()) / text
+            return contained(where / inside, where.parent) if inside else where
+        directory = self._dir_of(asked or self._own())
+        return contained(directory / text, directory)
 
     @staticmethod
     def _keeps(kind: str) -> bool:
@@ -806,7 +872,10 @@ class CleanLayout:
         fid = self._resolve(feature, kind, name)
         month = fid[:MONTH_DIGITS]
         asked = clean_names.normalise_id(name)
-        return self._dir_of(fid) / below(kind, asked, fid, month, self._formerly(fid), after=True)
+        directory = self._dir_of(fid)
+        return contained(
+            directory / below(kind, asked, fid, month, self._formerly(fid), after=True), directory
+        )
 
     def journal_parts(self, kind: str, name: str) -> list[Path]:
         """The files that hold the journal *name*, in the order they are read: the one before
@@ -878,6 +947,13 @@ class CleanLayout:
             raise RowUnknownError(
                 f"{fid} has no branch, so the pull request that carries its gate cannot be told"
             )
+        for other in self.index.entries.values():
+            if other.id != fid and other.file is None:
+                why = "; ".join(other.problems) or f"{other.rel}/{FEATURE_FILE}: there is none"
+                raise RowUnknownError(
+                    f"{other.id} cannot be read ({why}), so whether it delivered the spec of "
+                    f"{fid} is not known"
+                )
         deliverers = sorted(
             e.id for e in self.index.entries.values() if e.file is not None and e.file.spec == fid
         )

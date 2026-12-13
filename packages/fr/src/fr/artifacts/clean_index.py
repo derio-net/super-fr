@@ -46,6 +46,27 @@ GROUPS: Final = ("features", "spec", "plans", "runs", "debug")
 LINK_REFUSED: Final = "is a link, and no file is read through a link"
 
 
+def read_text_checked(base: Path, path: Path) -> tuple[str | None, str | None]:
+    """(the text of *path*, None), or (None, why not): refused when the file, or any directory
+    between *base* and it (*base* included), is a link; a file that cannot be read, or is not
+    UTF-8, is a reason too, never an exception. (None, None) when there is no such file."""
+    here = Path(base)
+    try:
+        parts = Path(path).relative_to(base).parts
+    except ValueError:
+        return None, "is outside the layout"
+    for part in ("", *parts):
+        here = here / part if part else here
+        if here.is_symlink():
+            return None, LINK_REFUSED
+    if not here.is_file():
+        return None, None
+    try:
+        return here.read_text(encoding="utf-8"), None
+    except (OSError, UnicodeDecodeError) as e:
+        return None, f"cannot be read as text: {e}"
+
+
 @dataclass(frozen=True)
 class Entry:
     """One feature as the placement holds it."""
@@ -139,6 +160,20 @@ class Index:
         """Id (or the name below the features directory) -> what is wrong there."""
         out = {e.id: list(e.problems) for e in self.entries.values() if e.problems}
         out.update({rel: [f"{rel}: {why}"] for rel, why in self.stray.items()})
+        for group, named in self._old.items():
+            for old, holders in named.items():
+                live = old.partition(RUN_SEPARATOR)[0].removesuffix(
+                    "-design" if group == "spec" else ""
+                )
+                if live not in self.entries:
+                    continue
+                for fid, _ in holders:
+                    if fid != live:
+                        rel = self.entries[fid].rel
+                        out.setdefault(fid, []).append(
+                            f"{rel}/{FEATURE_FILE}: formerly {group} id {old!r} is also the id "
+                            f"of the feature {live}: an id two features hold is never guessed"
+                        )
         if self.repo_problems:
             out[REPO_DIR] = list(self.repo_problems)
         return out
@@ -184,7 +219,9 @@ def read_disk(root: Path) -> Index:
     stray: dict[str, str] = {}
     dirs: dict[str, Path] = {}
     top = paths.FEATURES_DIR
-    for month in _scan(features):
+    if features.is_symlink():
+        stray[top] = f"{LINK_REFUSED} (no feature below it is listed)"
+    for month in () if features.is_symlink() else _scan(features):
         rel = f"{top}/{month.name}"
         if not month.is_dir(follow_symlinks=False):
             if month.is_symlink():
@@ -204,25 +241,28 @@ def read_disk(root: Path) -> Index:
                 stray[here] = why
                 continue
             directory = Path(item.path)
-            file = directory / FEATURE_FILE
-            text, why_not = None, None
-            if file.is_symlink():
-                why_not = LINK_REFUSED
-            elif file.is_file():
-                try:
-                    text = file.read_text(encoding="utf-8")
-                except (OSError, UnicodeDecodeError) as e:
-                    why_not = f"cannot be read as text: {e}"
-            merged = (directory / AFTER / MERGED_FILE).is_file()
+            text, why_not = read_text_checked(directory, directory / FEATURE_FILE)
+            after = directory / AFTER
+            merged = (
+                not after.is_symlink()
+                and not (after / MERGED_FILE).is_symlink()
+                and (after / MERGED_FILE).is_file()
+            )
             entry = _entry(here, month.name, item.name, text, merged=merged, why_not=why_not)
             entries[entry.id] = entry
             dirs[entry.id] = directory
     formerly_file = Path(root) / REPO_DIR / FORMERLY_FILE
-    text = formerly_file.read_text(encoding="utf-8") if formerly_file.is_file() else None
-    repo_formerly, repo_problems = _formerly(text, f"{REPO_DIR}/{FORMERLY_FILE}")
+    formerly_text, why_formerly = read_text_checked(Path(root), formerly_file)
+    named = f"{REPO_DIR}/{FORMERLY_FILE}"
+    repo_formerly: RepoFormerly | None
+    repo_problems: tuple[str, ...]
+    if why_formerly is not None:
+        repo_formerly, repo_problems = None, (f"{named}: {why_formerly}",)
+    else:
+        repo_formerly, repo_problems = _formerly(formerly_text, named)
 
     def lister(entry: Entry) -> list[str]:
-        return _walk(dirs[entry.id])
+        return walk(dirs[entry.id])
 
     return Index(
         dict(sorted(entries.items())), dict(sorted(linked.items())), dict(sorted(stray.items())),
@@ -238,7 +278,7 @@ def _scan(directory: Path) -> list[os.DirEntry[str]]:
         return []
 
 
-def _walk(directory: Path) -> list[str]:
+def walk(directory: Path) -> list[str]:
     """The files below *directory*, relative to it and sorted; no link, and none below one."""
     out: list[str] = []
     for here, subdirs, names in os.walk(directory, followlinks=False):
@@ -248,4 +288,14 @@ def _walk(directory: Path) -> list[str]:
     return sorted(out)
 
 
-__all__ = ["AFTER", "MERGED_FILE", "REPO_DIR", "Entry", "Index", "read_disk"]
+__all__ = [
+    "AFTER",
+    "LINK_REFUSED",
+    "MERGED_FILE",
+    "REPO_DIR",
+    "Entry",
+    "Index",
+    "read_disk",
+    "read_text_checked",
+    "walk",
+]

@@ -542,3 +542,218 @@ def test_the_clean_layout_is_named_where_the_layouts_are() -> None:
     assert layouts.clean_over is clean_over
     with pytest.raises(AttributeError):
         layouts.NoSuchLayout  # noqa: B018
+
+
+# --- what the layout refuses (path safety) -------------------------------------------------
+
+
+def _elsewhere(root: Path) -> Path:
+    out = root.parent / "elsewhere"
+    out.mkdir(exist_ok=True)
+    (out / "formerly.yaml").write_text("fr_schema: 1\n")
+    (out / "merged.yaml").write_text("- {merged: x}\n")
+    (out / "feature.yaml").write_text("fr_schema: 1\nbranch: feat/leak\n")
+    return out
+
+
+def test_repo_formerly_is_never_read_through_a_link(root: Path) -> None:
+    out = _elsewhere(root)
+    (root / "repo").mkdir()
+    (root / "repo/formerly.yaml").symlink_to(out / "formerly.yaml")
+    problems = layout(root).problems()
+    assert "link" in " ".join(problems["repo"]) and "repo/formerly.yaml" in problems["repo"][0]
+    assert layout(root).index.repo_formerly is None
+
+
+def test_a_linked_repo_directory_is_no_place_to_read_formerly_from(root: Path) -> None:
+    out = _elsewhere(root)
+    (root / "repo").symlink_to(out, target_is_directory=True)
+    assert "link" in " ".join(layout(root).problems()["repo"])
+
+
+@pytest.mark.parametrize("where", ["feature", "repo"])
+def test_a_file_that_is_not_text_is_a_problem_naming_it_never_a_crash(
+    root: Path, where: str
+) -> None:
+    if where == "feature":
+        make(root, "2026-12", "x", branch="feat/x")
+        (root / "features/2026-12/x/feature.yaml").write_bytes(b"\xff\xfe\x00")
+        problems = layout(root).problems()["2026-12-x"]
+    else:
+        (root / "repo").mkdir()
+        (root / "repo/formerly.yaml").write_bytes(b"\xff\xfe\x00")
+        problems = layout(root).problems()["repo"]
+    assert any("cannot be read as text" in p for p in problems)
+    assert any("feature.yaml" in p or "formerly.yaml" in p for p in problems)
+
+
+def test_a_linked_features_directory_lists_nothing_and_says_why(root: Path) -> None:
+    out = _elsewhere(root)
+    make(out, "2026-12", "leak", branch="feat/leak")
+    (root / "features").symlink_to(out / "features", target_is_directory=True)
+    lay = layout(root)
+    assert not lay.features()
+    assert "link" in " ".join(lay.problems()["features"])
+
+
+@pytest.mark.parametrize(
+    "rel",
+    [
+        "/etc/passwd",
+        "a\0b",
+        "../x",
+        "features/2026-12/x/../../../y",
+        "features/2026-12/x/.git/config",
+        "./x",
+        "a//b",
+    ],
+)
+def test_a_cursor_path_that_leaves_the_tree_is_refused_before_any_join(
+    root: Path, rel: str
+) -> None:
+    make(root, "2026-12", "x", branch="feat/x")
+    with pytest.raises(SettingsError):
+        layout(root, "2026-12-x").emitted(rel, feature="2026-12-x")
+
+
+def test_a_path_in_another_feature_is_refused_when_a_feature_is_given(root: Path) -> None:
+    make(root, "2026-12", "x", branch="feat/x")
+    make(root, "2026-12", "y", branch="feat/y")
+    lay = layout(root, "2026-12-x")
+    assert lay.emitted("features/2026-12/x/spec.md", feature="2026-12-x") == (
+        root / "features/2026-12/x/spec.md"
+    )
+    with pytest.raises(SettingsError, match="another feature"):
+        lay.emitted("features/2026-12/y/spec.md", feature="2026-12-x")
+
+
+def test_a_folder_that_is_a_link_out_of_the_feature_is_refused_for_every_path(
+    root: Path,
+) -> None:
+    out = _elsewhere(root)
+    here = make(root, "2026-12", "x", branch="feat/x")
+    (here / "after-merge").symlink_to(out, target_is_directory=True)
+    (here / "plans").symlink_to(out, target_is_directory=True)
+    lay = layout(root, "2026-12-x")
+    for call in (
+        lambda: lay.path("plan", "2026-12-x--p"),
+        lambda: lay.after_merge("2026-12-x", "gate-passes"),
+        lambda: lay.record_dir("2026-12-x") / "merged.yaml",
+        lambda: lay.emitted("plans/p/_meta.yaml", feature="2026-12-x"),
+        lambda: lay.path_in(here, "plan", "2026-12-x--p"),
+        lambda: lay.bookkeeping("2026-12-x").merge_records,
+    ):
+        with pytest.raises(SettingsError, match="outside"):
+            call()
+    assert (out / "merged.yaml").read_text() == "- {merged: x}\n"
+
+
+def test_a_file_that_is_a_link_out_is_refused_and_a_link_inside_the_feature_reads(
+    root: Path,
+) -> None:
+    out = _elsewhere(root)
+    here = make(root, "2026-12", "x", branch="feat/x")
+    (here / "spec.md").symlink_to(out / "formerly.yaml")
+    (here / "real.md").write_text("t\n")
+    (here / "change.yaml").symlink_to(here / "real.md")
+    lay = layout(root, "2026-12-x")
+    with pytest.raises(SettingsError, match="outside"):
+        lay.path("spec", "2026-12-x")
+    assert lay.path("change", "2026-12-x") == here / "change.yaml"
+
+
+def test_the_bookkeeping_files_never_go_through_a_link(root: Path) -> None:
+    out = _elsewhere(root)
+    here = make(root, "2026-12", "x", branch="feat/x")
+    (here / "after-merge").mkdir()
+    (here / "after-merge/merged.yaml").symlink_to(out / "merged.yaml")
+    book = layout(root, "2026-12-x").bookkeeping("2026-12-x")
+    with pytest.raises(SettingsError, match="link"):
+        book.merge_records  # noqa: B018
+    (here / "feature.yaml").unlink()
+    (here / "feature.yaml").symlink_to(out / "feature.yaml")
+    with pytest.raises(SettingsError, match="link"):
+        book.claim("feat/x", A)
+    with pytest.raises(SettingsError, match="link"):
+        book.add_head(A)
+    assert (out / "feature.yaml").read_text() == "fr_schema: 1\nbranch: feat/leak\n"
+    assert not layout(root).index.entries["2026-12-x"].merged
+
+
+def test_an_epic_or_repo_path_through_a_link_is_refused(root: Path) -> None:
+    out = _elsewhere(root)
+    (root / "epics").symlink_to(out, target_is_directory=True)
+    (root / "repo").symlink_to(out, target_is_directory=True)
+    lay = layout(root)
+    for kind, name in (("epic", "e"), ("brainstorm", "b"), ("formerly", "")):
+        with pytest.raises(SettingsError, match="outside"):
+            lay.path(kind, name)
+
+
+def test_listing_resolves_no_file_of_a_feature(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for i in range(30):
+        make(root, "2026-12", f"f{i}", branch=f"feat/f{i}")
+    calls = []
+    real = Path.resolve
+    monkeypatch.setattr(Path, "resolve", lambda self, *a, **k: (calls.append(self), real(self))[1])
+    assert len(layout(root).features()) == 30
+    assert calls == []
+
+
+# --- an id two features hold ----------------------------------------------------------------
+
+
+def test_an_old_id_that_is_a_live_features_own_id_is_refused_naming_both(root: Path) -> None:
+    make(root, "2026-12", "live", branch="feat/live")
+    make(root, "2026-12", "other", branch="feat/o", formerly=Formerly(
+        features=["2026-12-live"], spec="2026-12-live-s", plans={"p": "2026-12-live--p"},
+        runs={"r": "2026-12-live--r"}, debug={"d": "2026-12-live--d"}))  # fmt: skip
+    lay = layout(root)
+    for call in (
+        lambda: lay.path("spec", "2026-12-live"),
+        lambda: lay.path("change", "2026-12-live"),
+        lambda: lay.path("plan", "2026-12-live--p"),
+        lambda: lay.path("run", "2026-12-live--r"),
+        lambda: lay.path("journal-debug", "2026-12-live--d"),
+        lambda: lay.bookkeeping("2026-12-live"),
+        lambda: lay.path("spec", "2026-12-live", feature="2026-12-live"),
+    ):
+        with pytest.raises(AmbiguousIdError) as raised:
+            call()
+        assert "2026-12-live" in str(raised.value) and "2026-12-other" in str(raised.value)
+
+
+def test_a_feature_that_holds_its_own_id_in_formerly_is_not_ambiguous(root: Path) -> None:
+    make(root, "2026-12", "x", branch="feat/x", formerly=Formerly(features=["2026-12-x"]))
+    assert layout(root).path("spec", "2026-12-x").name == "spec.md"
+
+
+def test_an_old_id_equal_to_another_live_features_id_is_an_index_problem(root: Path) -> None:
+    make(root, "2026-12", "live", branch="feat/live")
+    make(root, "2026-12", "other", branch="feat/o", formerly=Formerly(features=["2026-12-live"]))
+    problems = layout(root).problems()
+    assert any(
+        "2026-12-live" in p and "features/2026-12/other" in p for p in problems["2026-12-other"]
+    )
+    assert "2026-12-live" not in problems
+
+
+# --- a row's owner fails closed only for the owner ------------------------------------------
+
+
+@pytest.mark.parametrize("broken", ["invalid", "missing"])
+def test_a_row_is_not_told_while_another_features_file_cannot_be_read(
+    root: Path, broken: str
+) -> None:
+    make(root, "2026-12", "ok", branch="feat/ok")
+    bad = make(root, "2026-12", "bad", branch="feat/bad")
+    if broken == "invalid":
+        (bad / "feature.yaml").write_text("fr_schema: 1\nsurprise: 1\n")
+    else:
+        (bad / "feature.yaml").unlink()
+    lay = layout(root)
+    with pytest.raises(RowUnknownError, match="2026-12-bad"):
+        lay.owner_of_row("2026-12-ok")
+    assert [f.id for f in lay.features()] == ["2026-12-bad", "2026-12-ok"]
+    assert lay.path("spec", "2026-12-ok").name == "spec.md"
+    assert lay.feature_of_branch("feat/ok") == "2026-12-ok"
