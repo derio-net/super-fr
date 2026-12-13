@@ -131,3 +131,63 @@ rows:
     status: not-implemented
     notes: walked after the conversion op, which holds the devops gate
     verify: live
+  - id: fr-branch-one-feature-one-branch
+    capability: artifact placement
+    acceptance: A second branch that starts work on a started spec is refused, naming
+      the first branch and epics; an abandoned one can be taken over until it merges;
+      and fr validate artifacts fails, naming the feature, when anything outside after-merge/
+      changed after the merge.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R5
+    - spec:2026-12-12-fr-branch-layout#R6
+    - spec:2026-12-12-fr-branch-layout#R7
+    levels: {}
+    status: not-implemented
+    notes: to be walked before the merge by tests/scenarios/fr-branch-one-feature-one-branch.sh
+      on the installed candidate
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-one-feature-one-branch.sh
+  - id: fr-branch-convert-refuses
+    capability: artifact placement
+    acceptance: The conversion changes nothing and names each blocker while work is
+      uncommitted or unpushed or a landing or close-out is under way, starts again when
+      the branch moved, and can be run again after a stop.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R18
+    - spec:2026-12-12-fr-branch-layout#R23
+    levels: {}
+    status: not-implemented
+    notes: to be walked before the merge by tests/scenarios/fr-branch-convert-refuses.sh
+      on the installed candidate
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-convert-refuses.sh
+  - id: fr-branch-release-fragments
+    capability: artifact placement
+    acceptance: A release finds the change fragment of a PR merged before the conversion
+      and of one merged after it, and never takes a fork's fragment for a branch of
+      the same name.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R26
+    levels: {}
+    status: not-implemented
+    notes: to be walked before the merge by tests/scenarios/fr-branch-release-fragments.sh
+      on the installed candidate
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-release-fragments.sh
+amendments:
+  - row: fr-branch-old-ids-resolve
+    op: reword
+    base: 0
+    acceptance: After the conversion every old feature, spec, plan, journal and run
+      id, and every old path written in a file, still finds its file, both parts of
+      a split journal included; fr epic check passes on an epic whose decisions come
+      from other features' journals; an id two features hold is refused by name.
+    why: 'spec review s14, s15: the row must fail when its requirements are not delivered'
+  - row: fr-branch-unconverted-safe
+    op: reword
+    base: 0
+    acceptance: The new fr reads an unconverted branch with the same rows and debt,
+      and refuses to write to it, naming the conversion command. After the conversion,
+      what a released older fr did for a feature, pushed or not, is named and folded
+      in, never lost.
+    why: 'spec review s14, s15: the row must fail when its requirements are not delivered'

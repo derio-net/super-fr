@@ -116,3 +116,198 @@ The operator, 2026-12-13: 'yes I approve'. This covers the calls listed with the
 ### d-epic-s6-after · decision · S6 enters the epic after this work has merged and the branch is converted
 
 The operator, 2026-12-13: wait for the fix. `fr epic save` refuses the epic metadata-off-product-branch because 35 imported decisions name journals that `fr epic check` looks for only in the caller's own root since the move to quiet. R9 (a journal's `imported=` resolves) fixes that. Then S6 (#2000) is added with `fr epic edit` and `fr epic save`, S4 needs S6, and the epic is never edited past the check.
+
+<!-- fr:journal kind=finding scope=spec id=s1 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s1 · finding [open] (reviewer: in scope) · R5 has no place for the merged head that close-out records after the merge
+
+R5: a head learned after the merge goes to after-merge/merged.yaml.
+
+<!-- fr:journal kind=finding scope=spec id=s2 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s2 · finding [open] (reviewer: in scope) · No rule for a file that first reached its root after the merge
+
+Section D: it takes its role's place, in the version frozen where it came from.
+
+<!-- fr:journal kind=finding scope=spec id=s3 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s3 · finding [open] (reviewer: in scope) · Which original date a joined feature's commit carries is not said
+
+Section E, the date of a commit; R17 proves each feature freezes at the same content.
+
+<!-- fr:journal kind=finding scope=spec id=s4 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s4 · finding [open] (reviewer: in scope) · How base and heads are built when parts join or split is not stated
+
+Section D, branch, base and heads: from the run's directory alone; both halves of a split get all.
+
+<!-- fr:journal kind=finding scope=spec id=s5 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s5 · finding [open] (reviewer: in scope) · legacy-acceptance.yaml has nowhere to keep its merge position
+
+Section E: repo/formerly.yaml holds it; later amendments are placed by the commit that added them.
+
+<!-- fr:journal kind=finding scope=spec id=s6 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s6 · finding [open] (reviewer: in scope) · An older fr cannot simply push after the conversion, as R21 assumes
+
+Confirmed on a scratch repository: a code push conflicts on HEADS and is refused, an edit follows git's rename, a new file arrives in the old form. R21 and section E rewritten to that.
+
+<!-- fr:journal kind=finding scope=spec id=s7 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s7 · finding [open] (reviewer: in scope) · The R19 exception needs an old-layout writer the spec rules out, and the gate's commits can trip R18
+
+Section E: placement_writes asks old_layout.py, and the gate pushes before it runs an op.
+
+<!-- fr:journal kind=finding scope=spec id=s8 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s8 · finding [open] (reviewer: in scope) · old_layout.py does not give the fold, debt and gate functions what they need
+
+Sections C and E: these functions take a layout as an argument, and old_layout.py implements the same interface, owners included.
+
+<!-- fr:journal kind=finding scope=spec id=s9 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s9 · finding [open] (reviewer: in scope) · R24's new owner rule can change gated-row answers
+
+R24: the owner cannot be told when the feature has no branch or another's spec key names it, which is today's answer; R17 compares withheld rows too.
+
+<!-- fr:journal kind=finding scope=spec id=s11 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s11 · finding [open] (reviewer: in scope) · A second run's id can equal the id of another feature
+
+R10: a second run adds --run-2.
+
+<!-- fr:journal kind=finding scope=spec id=s12 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s12 · finding [open] (reviewer: in scope) · Change fragments of fork pull requests have no place
+
+Section A: a fork key beside branch, matched as a pair.
+
+<!-- fr:journal kind=finding scope=spec id=s13 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s13 · finding [open] (reviewer: in scope) · File roles and joining rules omit some files fr writes
+
+R3 and section D rules 4 and 5 name them.
+
+<!-- fr:journal kind=finding scope=spec id=s14 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s14 · finding [open] (reviewer: in scope) · A split journal makes one id two files, and no row covers the epic check
+
+R9, and the reworded row fr-branch-old-ids-resolve.
+
+<!-- fr:journal kind=finding scope=spec id=s15 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s15 · finding [open] (reviewer: in scope) · Several requirements are cited by a row that would pass without them
+
+Three rows added (one branch for each feature, the conversion's refusals, release fragments) and two reworded.
+
+<!-- fr:journal kind=finding scope=spec id=s10 created=2026-12-13T07:36:49+00:00 state=open review_scope=in -->
+### s10 · finding [open] (reviewer: in scope) · A third kind of history reader loses versions at the merge commit
+
+Section E claims completeness over the history readers; fragment_versions is a third.
+
+<!-- fr:journal kind=review scope=spec id=spec-review created=2026-12-13T07:36:49+00:00 -->
+### spec-review · review · independent spec review: 15 findings, 14 fixed in the spec, 1 refuted
+
+Reviewed read-only by fr-spec-reviewer. s6 and s10 were tried on a scratch repository.
+
+<!-- fr:journal kind=lens scope=spec id=lens-errors-1 created=2026-12-13T07:36:49+00:00 lens=errors step=spec-review -->
+### lens-errors-1 · lens · The conversion, its refusals and the window with an older fr must fail closed on shared, pushed state
+
+<!-- fr:journal kind=lens scope=spec id=lens-tests-1 created=2026-12-13T07:36:49+00:00 lens=tests step=spec-review -->
+### lens-tests-1 · lens · The conversion's proof rests on rows and an old-side reader that must be able to fail
+
+<!-- fr:journal kind=finding scope=spec id=s1-resolved created=2026-12-13T07:36:49+00:00 state=fixed resolves=s1 -->
+### s1-resolved · finding [fixed] · resolves s1: R5 has no place for the merged head that close-out records after the merge
+
+R5: a head learned after the merge goes to after-merge/merged.yaml.
+
+<!-- fr:journal kind=finding scope=spec id=s2-resolved created=2026-12-13T07:36:49+00:00 state=fixed resolves=s2 -->
+### s2-resolved · finding [fixed] · resolves s2: No rule for a file that first reached its root after the merge
+
+Section D: it takes its role's place, in the version frozen where it came from.
+
+<!-- fr:journal kind=finding scope=spec id=s3-resolved created=2026-12-13T07:36:49+00:00 state=fixed resolves=s3 -->
+### s3-resolved · finding [fixed] · resolves s3: Which original date a joined feature's commit carries is not said
+
+Section E, the date of a commit; R17 proves each feature freezes at the same content.
+
+<!-- fr:journal kind=finding scope=spec id=s4-resolved created=2026-12-13T07:36:49+00:00 state=fixed resolves=s4 -->
+### s4-resolved · finding [fixed] · resolves s4: How base and heads are built when parts join or split is not stated
+
+Section D, branch, base and heads: from the run's directory alone; both halves of a split get all.
+
+<!-- fr:journal kind=finding scope=spec id=s5-resolved created=2026-12-13T07:36:49+00:00 state=fixed resolves=s5 -->
+### s5-resolved · finding [fixed] · resolves s5: legacy-acceptance.yaml has nowhere to keep its merge position
+
+Section E: repo/formerly.yaml holds it; later amendments are placed by the commit that added them.
+
+<!-- fr:journal kind=finding scope=spec id=s6-resolved created=2026-12-13T07:36:49+00:00 state=fixed resolves=s6 -->
+### s6-resolved · finding [fixed] · resolves s6: An older fr cannot simply push after the conversion, as R21 assumes
+
+Confirmed on a scratch repository: a code push conflicts on HEADS and is refused, an edit follows git's rename, a new file arrives in the old form. R21 and section E rewritten to that.
+
+<!-- fr:journal kind=finding scope=spec id=s7-resolved created=2026-12-13T07:36:49+00:00 state=fixed resolves=s7 -->
+### s7-resolved · finding [fixed] · resolves s7: The R19 exception needs an old-layout writer the spec rules out, and the gate's commits can trip R18
+
+Section E: placement_writes asks old_layout.py, and the gate pushes before it runs an op.
+
+<!-- fr:journal kind=finding scope=spec id=s8-resolved created=2026-12-13T07:36:49+00:00 state=fixed resolves=s8 -->
+### s8-resolved · finding [fixed] · resolves s8: old_layout.py does not give the fold, debt and gate functions what they need
+
+Sections C and E: these functions take a layout as an argument, and old_layout.py implements the same interface, owners included.
+
+<!-- fr:journal kind=finding scope=spec id=s9-resolved created=2026-12-13T07:36:49+00:00 state=fixed resolves=s9 -->
+### s9-resolved · finding [fixed] · resolves s9: R24's new owner rule can change gated-row answers
+
+R24: the owner cannot be told when the feature has no branch or another's spec key names it, which is today's answer; R17 compares withheld rows too.
+
+<!-- fr:journal kind=finding scope=spec id=s11-resolved created=2026-12-13T07:36:49+00:00 state=fixed resolves=s11 -->
+### s11-resolved · finding [fixed] · resolves s11: A second run's id can equal the id of another feature
+
+R10: a second run adds --run-2.
+
+<!-- fr:journal kind=finding scope=spec id=s12-resolved created=2026-12-13T07:36:49+00:00 state=fixed resolves=s12 -->
+### s12-resolved · finding [fixed] · resolves s12: Change fragments of fork pull requests have no place
+
+Section A: a fork key beside branch, matched as a pair.
+
+<!-- fr:journal kind=finding scope=spec id=s13-resolved created=2026-12-13T07:36:49+00:00 state=fixed resolves=s13 -->
+### s13-resolved · finding [fixed] · resolves s13: File roles and joining rules omit some files fr writes
+
+R3 and section D rules 4 and 5 name them.
+
+<!-- fr:journal kind=finding scope=spec id=s14-resolved created=2026-12-13T07:36:49+00:00 state=fixed resolves=s14 -->
+### s14-resolved · finding [fixed] · resolves s14: A split journal makes one id two files, and no row covers the epic check
+
+R9, and the reworded row fr-branch-old-ids-resolve.
+
+<!-- fr:journal kind=finding scope=spec id=s15-resolved created=2026-12-13T07:36:49+00:00 state=fixed resolves=s15 -->
+### s15-resolved · finding [fixed] · resolves s15: Several requirements are cited by a row that would pass without them
+
+Three rows added (one branch for each feature, the conversion's refusals, release fragments) and two reworded.
+
+<!-- fr:journal kind=finding scope=spec id=s10-resolved created=2026-12-13T07:36:49+00:00 state=refuted resolves=s10 -->
+### s10-resolved · finding [refuted] · resolves s10: A third kind of history reader loses versions at the merge commit
+
+Tried on a scratch repository: the reader's own git log finds all five versions across the merge commit. Section E now names this reader, because it must recognise the old paths in history.
+
+<!-- fr:journal kind=decision scope=spec id=exit-baseline created=2026-12-13T07:44:37+00:00 -->
+### exit-baseline · decision · exit when spec-review resolved
+
+The exit when spec-review resolved; `fr verification set` and `deliver` compare against it.
+
+```yaml
+row_gates:
+  fr-branch-clean-layout: none
+  fr-branch-convert: none
+  fr-branch-convert-real-copy: none
+  fr-branch-convert-refuses: none
+  fr-branch-converted-live: devops
+  fr-branch-old-ids-resolve: none
+  fr-branch-one-feature-one-branch: none
+  fr-branch-release-fragments: none
+  fr-branch-unconverted-safe: none
+  placement-move-clean-layout: none
+  run-found-anywhere: none
+row_kinds:
+  fr-branch-clean-layout: candidate
+  fr-branch-convert: candidate
+  fr-branch-convert-real-copy: candidate
+  fr-branch-convert-refuses: candidate
+  fr-branch-converted-live: live
+  fr-branch-old-ids-resolve: candidate
+  fr-branch-one-feature-one-branch: candidate
+  fr-branch-release-fragments: candidate
+  fr-branch-unconverted-safe: candidate
+  placement-move-clean-layout: candidate
+  run-found-anywhere: candidate
+run_gate: none
+run_kind: candidate
+```
