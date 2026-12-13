@@ -3,11 +3,13 @@ run: 2026-12-13-fix-quiet-ci-label
 workflow: fr-debugging@1
 branch: fix/quiet-ci-label
 started: '2026-12-13T07:11:20+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-13T07:13:01+00:00'
+    state: done
+    at: '2026-12-13T07:23:13+00:00'
+    emitted:
+      debug: docs/fr/journals/debug/2026-12-13-quiet-ci-label.md
     units:
       step/debug:
         attempts:
@@ -15,6 +17,8 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: d54fc0d8-9fe9-432e-abfa-9140933fc82a
+          returned: '2026-12-13T07:23:13+00:00'
+          outcome: done
   review:
     state: pending
   deliver:

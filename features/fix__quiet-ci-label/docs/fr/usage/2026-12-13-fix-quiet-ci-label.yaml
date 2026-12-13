@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-13-fix-quiet-ci-label
+captures:
+- host: h-f37dbde3
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-13T07:23:13+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: d54fc0d8-9fe9-432e-abfa-9140933fc82a
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 42
+        cache_write: 242631
+        cache_read: 3656294
+        output: 25603
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 9
+      other:
+        usd: null
+        turns: 7
+      paperwork:
+        usd: null
+        turns: 9
+    steps:
+      (outside run):
+        usd: null
+        turns: 2
+        input: 6
+        cache_write: 109075
+        cache_read: 138583
+        output: 545
+      debug:
+        usd: null
+        turns: 17
+        input: 36
+        cache_write: 133556
+        cache_read: 3517711
+        output: 25058
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 2
+          input: 6
+          cache_write: 109075
+          cache_read: 138583
+          output: 545
+        debug:
+          usd: null
+          turns: 17
+          input: 36
+          cache_write: 133556
+          cache_read: 3517711
+          output: 25058
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 9
+          input: 18
+          cache_write: 43839
+          cache_read: 2198559
+          output: 17177
