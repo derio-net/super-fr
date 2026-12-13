@@ -1,0 +1,10 @@
+fr_schema: 1
+branch: fix/quiet-ci-label
+base: 12c7337c0f3b6d5d6e701bbc323f3a407d55b4ef
+formerly:
+  features:
+  - fix__quiet-ci-label
+  runs:
+    quiet-ci-label: 2026-12-13-fix-quiet-ci-label
+  debug:
+    quiet-ci-label: 2026-12-13-quiet-ci-label
