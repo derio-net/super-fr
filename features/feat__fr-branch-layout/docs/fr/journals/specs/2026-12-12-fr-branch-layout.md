@@ -332,3 +332,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-12-fr-branch-layout-p5 created=2026-12-13T07:48:43+00:00 -->
 ### tier-2026-12-12-fr-branch-layout-p5 · decision · changes every quiet and stealth write path, the ownership rule and the gate's matching at once
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-12-fr-branch-layout-p6 created=2026-12-13T07:48:56+00:00 -->
+### phase-split-2026-12-12-fr-branch-layout-p6 · decision · ask: the conversion command, its checks and refusals, and an older fr's late work
