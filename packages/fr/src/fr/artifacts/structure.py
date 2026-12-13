@@ -472,6 +472,20 @@ def validate_change(path: Path) -> list[str]:
     return problems
 
 
+def validate_feature(path: Path) -> list[str]:
+    """A feature's `feature.yaml` (spec 2026-12-12-fr-branch-layout R4) against its
+    closed-world model (`fr.artifacts.feature_kind`): every branch, commit and path judged,
+    no repeated key, and the file in a feature's own directory."""
+    from fr.artifacts.clean_layout import location_problems
+    from fr.artifacts.feature_kind import problems_of
+
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        return [f"cannot be read as text: {e}"]
+    return [*location_problems(path), *problems_of(text)[1]]
+
+
 def validate_gate_pass(path: Path) -> list[str]:
     """A feature's `ledger/<feature-id>/gate-passes.yaml` (spec
     2026-12-03-metadata-off-product-branch R7) against its closed-world model

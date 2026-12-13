@@ -481,6 +481,16 @@ def record_glob(file: str) -> str:
     return f"{paths.LEDGER_DIR}/*/{file}"
 
 
+FEATURE_FILE: Final = "feature.yaml"
+"""A feature's own record in the clean layout (`fr.artifacts.feature_kind`)."""
+
+
+def feature_file_glob() -> str:
+    """The locator of every `feature.yaml` below the placement root, in the clean layout: a
+    feature is two directories deep, a month and a name."""
+    return f"{paths.FEATURES_DIR}/*/*/{FEATURE_FILE}"
+
+
 def readme_layout_text() -> str:
     """The README's account of the directories of the placement branch."""
     return (

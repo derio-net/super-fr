@@ -45,13 +45,14 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.layout import record_glob
+from fr.artifacts.layout import feature_file_glob, record_glob
 from fr.artifacts.paths import RECORDS_SUFFIX, repo_glob, search_roots
 from fr.artifacts.structure import (
     validate_agents,
     validate_change,
     validate_consumer_pipeline,
     validate_epic,
+    validate_feature,
     validate_fragment,
     validate_gate_pass,
     validate_isolation_allow,
@@ -535,6 +536,14 @@ def _verify_consumer_pipeline_stamp(path: Path, version: int) -> None:
         raise ArtifactStampError(f"{path}: reads as consumer-pipeline {got}, not {version}")
 
 
+def _read_feature_stamp(path: Path) -> int | None:
+    return _yaml_read_key(path, "fr_schema")
+
+
+def _write_feature_stamp(path: Path, version: int) -> None:
+    _yaml_write_key(path, "fr_schema", version)
+
+
 # --- the registry --------------------------------------------------------
 
 
@@ -945,6 +954,21 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
             validate=validate_gate_pass,
+        ),
+        ArtifactKind(
+            name="feature",
+            # A feature's own record in the clean layout of the placement branch
+            # (spec `2026-12-12-fr-branch-layout` R4): `feature.yaml` holds its branch, the
+            # product commit it stood on and the heads fr pushed, in place of `OWNER`, `BASE`
+            # and `HEADS`. Born at 1, so it owes no migration; nothing writes it until the
+            # layout is selected (phase 4).
+            current_version=1,
+            locator=feature_file_glob(),
+            roots=_ledger_roots,
+            stamp="`fr_schema` in `feature.yaml`",
+            read_stamp=_read_feature_stamp,
+            write_version=_write_feature_stamp,
+            validate=validate_feature,
         ),
         ArtifactKind(
             name="consumer-pipeline",

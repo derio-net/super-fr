@@ -1081,9 +1081,16 @@ def test_a_root_from_feature_roots_of_is_the_resolvers_answer() -> None:
 # (spec 2026-12-12-fr-branch-layout). Every reader and writer asks a `Layout`; no other module
 # of fr builds an artifact path or takes one apart. `layout_offences` is the scanner.
 
-_LAYOUT_HOMES = ("fr/artifacts/layout.py", "fr/artifacts/bookkeeping.py", RESOLVER)
+_LAYOUT_HOMES = (
+    "fr/artifacts/layout.py",
+    "fr/artifacts/bookkeeping.py",
+    "fr/artifacts/clean_layout.py",
+    RESOLVER,
+)
 """The modules that decide where an artifact is: the layout, the files fr keeps about a
-feature, and the placement's spaces."""
+feature, the clean layout of the placement branch (a second implementation of the layout, its
+directories and its index; spec 2026-12-12-fr-branch-layout, phase 3), and the placement's
+spaces."""
 _PATH_BUILDERS = frozenset(
     {"feature_root", "ledger_root", "below", "kind_dir", "records_dir", "feature_id",
      "checked_feature_id", "feature_roots"}
