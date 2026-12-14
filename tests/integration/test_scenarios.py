@@ -318,6 +318,9 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "cutover-rehearsal",
         "spec-requirements-table",
         "ops-gate-quiet",
+        "fr-branch-clean-layout",
+        "fr-branch-one-feature-one-branch",
+        "run-found-anywhere",
     }
     assert on_disk == here
 
@@ -439,6 +442,24 @@ def test_epics(installed: Path, tmp_path: Path) -> None:
 
 def test_epics_quiet(installed: Path, tmp_path: Path) -> None:
     _scenario("epics-quiet", installed, tmp_path)
+
+
+def test_fr_branch_clean_layout(installed: Path, tmp_path: Path) -> None:
+    """What fr writes for a feature under quiet, start to close-out, is where the clean layout
+    has it (spec 2026-12-12-fr-branch-layout R1-R5, R8, R10)."""
+    _scenario("fr-branch-clean-layout", installed, tmp_path)
+
+
+def test_fr_branch_one_feature_one_branch(installed: Path, tmp_path: Path) -> None:
+    """One branch owns a feature until it merges, and then its files stay as they merged
+    (spec 2026-12-12-fr-branch-layout R5, R6, R7)."""
+    _scenario("fr-branch-one-feature-one-branch", installed, tmp_path)
+
+
+def test_run_found_anywhere(installed: Path, tmp_path: Path) -> None:
+    """An id finds its run, spec and plan from any checkout, and a rename reopens nothing
+    (spec 2026-12-12-fr-branch-layout R11, R12)."""
+    _scenario("run-found-anywhere", installed, tmp_path)
 
 
 def test_placement_merged_status(installed: Path, tmp_path: Path) -> None:
