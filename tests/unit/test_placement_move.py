@@ -1131,7 +1131,7 @@ def test_one_command_judges_the_moved_features_once(
     assert beta is not None and not beta.cached
     records = space.after_merge(beta.feature, MERGED)  # as `fr archive --branch` wrote it
     append(records, merged.record_text(beta.sha, beta.heads, None))
-    again = merged.merged_features(space, root)
+    again = merged.merged_features(OldLayout(space.root), root)  # a layout is one reading
     assert judged and again is not first
     after = again.get(f"moved__{SPEC_B}")
     assert after is not None and after.cached

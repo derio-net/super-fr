@@ -32,7 +32,8 @@ from typing import TYPE_CHECKING, Final
 
 from fr.artifacts import paths
 from fr.artifacts.bookkeeping import is_bookkeeping
-from fr.placement.old_layout import OldLayout, refuse_beside_clean
+from fr.placement.old_layout import OldLayout
+from fr.placement.unconverted import refuse_beside_clean
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:

@@ -1,0 +1,302 @@
+{
+ "awaiting": {
+  "b1": [
+   "Awaiting(row=Row(id='b1', capability='c b1', acceptance='a b1', origin=('spec:2026-10-01-b#R1',), levels={'unit': (), 'api': (), 'int': (), 'ui': ()}, status='walked', notes='seen', verify=None, visual=None, scenario=None, issues=(), harnesses=(), walks=(Walk(strategy='live', harness='h', model='m', outcome='pass', at='2026-12-10T00:00:00Z', evidence='e'),), local=None), needs=('tester', 'feat/b'), owner='moved__2026-10-01-b', checked=frozenset(), claimants={'moved__2026-10-01-b': '2026-10-01-b'})"
+  ],
+  "rt": [
+   "Awaiting(row=Row(id='rt', capability='c rt', acceptance='a rt', origin=('spec:2026-12-01-a#R1',), levels={'unit': (), 'api': (), 'int': (), 'ui': ()}, status='walked', notes='seen', verify=None, visual=None, scenario=None, issues=(), harnesses=(), walks=(Walk(strategy='live', harness='h', model='m', outcome='pass', at='2026-12-10T00:00:00Z', evidence='e'),), local=None), needs=('tester', 'feat/a'), owner='feat__a', checked=frozenset(), claimants={'feat__a': '2026-12-01-a'})"
+  ]
+ },
+ "contested": [
+  "ra"
+ ],
+ "debt": {
+  "acceptance": {
+   "available": true,
+   "by_status": {
+    "unwired": 2,
+    "walk-owed": 5
+   },
+   "contested": 0,
+   "local_debt": 0,
+   "rows": [
+    {
+     "acceptance": "a b1",
+     "contested": false,
+     "id": "b1",
+     "local_at": null,
+     "local_debt": null,
+     "notes": "n",
+     "retired": false,
+     "status": "walk-owed",
+     "walked_at": null
+    },
+    {
+     "acceptance": "a b2",
+     "contested": false,
+     "id": "b2",
+     "local_at": null,
+     "local_debt": null,
+     "notes": "later",
+     "retired": false,
+     "status": "unwired",
+     "walked_at": null
+    },
+    {
+     "acceptance": "a c1",
+     "contested": false,
+     "id": "c1",
+     "local_at": null,
+     "local_debt": null,
+     "notes": "n",
+     "retired": false,
+     "status": "walk-owed",
+     "walked_at": null
+    },
+    {
+     "acceptance": "a ra",
+     "contested": true,
+     "id": "ra",
+     "local_at": null,
+     "local_debt": null,
+     "notes": "w said",
+     "retired": false,
+     "status": "unwired",
+     "walked_at": null
+    },
+    {
+     "acceptance": "a rd",
+     "contested": false,
+     "id": "rd",
+     "local_at": null,
+     "local_debt": null,
+     "notes": "n",
+     "retired": false,
+     "status": "walk-owed",
+     "walked_at": null
+    },
+    {
+     "acceptance": "a rt",
+     "contested": false,
+     "id": "rt",
+     "local_at": null,
+     "local_debt": null,
+     "notes": "n",
+     "retired": false,
+     "status": "walk-owed",
+     "walked_at": null
+    },
+    {
+     "acceptance": "a rw",
+     "contested": false,
+     "id": "rw",
+     "local_at": null,
+     "local_debt": null,
+     "notes": "n",
+     "retired": false,
+     "status": "walk-owed",
+     "walked_at": null
+    }
+   ]
+  },
+  "generated_at": "2026-12-25T00:00:00+00:00",
+  "owed": [
+   {
+    "how": "do phase 1, tick it, then fr archive docs/fr/plans/2026-12-01-a",
+    "key": "plan:2026-12-01-a#p1",
+    "ref": "",
+    "source": "plan",
+    "title": "2026-12-01-a: manual phase 1 is not ticked"
+   },
+   {
+    "how": "walk row b1 (fr verification walk), then fr acceptance set-status",
+    "key": "row:b1",
+    "ref": "",
+    "source": "row",
+    "title": "a b1"
+   },
+   {
+    "how": "walk row c1 (fr verification walk), then fr acceptance set-status",
+    "key": "row:c1",
+    "ref": "",
+    "source": "row",
+    "title": "a c1"
+   },
+   {
+    "how": "walk row rd (fr verification walk), then fr acceptance set-status",
+    "key": "row:rd",
+    "ref": "",
+    "source": "row",
+    "title": "a rd"
+   },
+   {
+    "how": "walk row rt (fr verification walk), then fr acceptance set-status",
+    "key": "row:rt",
+    "ref": "",
+    "source": "row",
+    "title": "a rt"
+   },
+   {
+    "how": "walk row rw (fr verification walk), then fr acceptance set-status",
+    "key": "row:rw",
+    "ref": "",
+    "source": "row",
+    "title": "a rw"
+   },
+   {
+    "how": "look at it",
+    "key": "spec:2026-12-01-a#step1",
+    "ref": "",
+    "source": "journal",
+    "title": "someone must look"
+   }
+  ],
+  "plans": {
+   "archivable": [
+    {
+     "age_days": 43,
+     "command": "fr archive --branch feat/b",
+     "merged_at": "2026-11-11T00:53:20+00:00",
+     "name": "2026-10-01-b"
+    }
+   ],
+   "manual_open": [
+    {
+     "name": "2026-12-01-a",
+     "phases": [
+      1
+     ]
+    }
+   ],
+   "stale": [
+    {
+     "basis": "git",
+     "idle_days": 14,
+     "last_activity": "2026-12-10T00:53:20+00:00",
+     "name": "2026-12-11-open"
+    }
+   ]
+  },
+  "schema_version": 1,
+  "sources": {
+   "forge": {
+    "state": "unavailable",
+    "why": "offline: staleness comes from git alone"
+   },
+   "git": {
+    "state": "read",
+    "why": ""
+   },
+   "journals": {
+    "state": "read",
+    "why": ""
+   },
+   "matrix": {
+    "state": "read",
+    "why": ""
+   },
+   "runs": {
+    "state": "read",
+    "why": ""
+   },
+   "specs": {
+    "state": "read",
+    "why": ""
+   }
+  },
+  "stale_days": 14
+ },
+ "gates": {
+  "r-a.yaml": {
+   "devops": [
+    [
+     "op k [post-merge]",
+     false,
+     "never checked",
+     null
+    ],
+    [
+     "Test Plan step 1 (devops)",
+     false,
+     "no recorded outcome \u2014 run the op",
+     1
+    ],
+    [
+     "row rd (devops)",
+     false,
+     "no walk (status walk-owed)",
+     null
+    ]
+   ],
+   "tester": [
+    [
+     "Test Plan step 2 (tester)",
+     true,
+     "recorded ran or n/a \u2014 click the page",
+     2
+    ],
+    [
+     "row rt (tester)",
+     true,
+     "walked; it counts everywhere once gate:tester-passed is on the PR",
+     null
+    ]
+   ]
+  },
+  "r-b.yaml": {
+   "tester": [
+    [
+     "Test Plan step 2 (tester)",
+     false,
+     "no recorded outcome \u2014 click the page",
+     2
+    ],
+    [
+     "row b1 (tester)",
+     true,
+     "walked; it counts everywhere once gate:tester-passed is on the PR",
+     null
+    ]
+   ]
+  }
+ },
+ "matrix": {
+  "b1": "walk-owed",
+  "b2": "unwired",
+  "c1": "walk-owed",
+  "ra": "unwired",
+  "rd": "walk-owed",
+  "rt": "walk-owed",
+  "rw": "walk-owed"
+ },
+ "notices": [
+  "ledger/feat__a/docs/acceptance/features/2026-12-01-a.yaml: row rt stays as it was: the change claims the tester gate, and the label gate:tester-passed of feat/a's merged PR could not be read (not read (no origin remote names a forge repository))",
+  "ledger/moved__2026-10-01-b/docs/acceptance/features/2026-10-01-b.yaml: row b1 stays as it was: the change claims the tester gate, and the label gate:tester-passed of feat/b's merged PR could not be read (not read (no origin remote names a forge repository))",
+  "ledger/moved__2026-10-02-c/docs/acceptance/features/2026-10-02-c.yaml: row c1 stays as it was: moved/2026-10-02-c is no branch of the product (the move to this placement made it), and the PR that would carry the tester label cannot be told: no run the move carried emitted spec 2026-10-02-c"
+ ],
+ "owners": {
+  "b1": "2026-10-01-b",
+  "b2": "2026-10-01-b",
+  "c1": "2026-10-02-c",
+  "ra": "2026-12-01-a",
+  "rb": "2026-12-01-a",
+  "rd": "2026-12-01-a",
+  "rt": "2026-12-01-a",
+  "rw": "2026-12-03-w"
+ },
+ "pending": [],
+ "retired": [
+  "id='rb' capability='c rb' acceptance='a rb' origin=('spec:2026-12-01-a#R1',) levels={'unit': (), 'api': (), 'int': (), 'ui': ()} status='walk-owed' notes='w said' verify=None visual=None scenario=None issues=() harnesses=() walks=() local=None"
+ ],
+ "revisions": {
+  "b1": 1,
+  "b2": 1,
+  "c1": 1,
+  "ra": 2,
+  "rb": 1,
+  "rd": 0,
+  "rt": 1,
+  "rw": 0
+ },
+ "stale_pending": []
+}

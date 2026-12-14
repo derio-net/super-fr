@@ -24,7 +24,7 @@ from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
-from fr.artifacts.layout import layout_for, repo_rel
+from fr.artifacts.layout import Layout, layout_for, repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.gates import GATES
 from fr.run.model import AnsweredBy
@@ -421,13 +421,15 @@ def archived_journal_path(repo_root: Path, scope: JournalScope, slug: str) -> Pa
     return layout_for(repo_root).path(journal_kinds(scope)[1], slug)
 
 
-def journal_files(repo_root: Path, scope: JournalScope, slug: str) -> list[Path]:
+def journal_files(
+    repo_root: Path, scope: JournalScope, slug: str, *, layout: Layout | None = None
+) -> list[Path]:
     """The files that hold a journal, in the order they are read, whether or not they are
     there. Under `repo` one: the live place, or the archived one when only that is there.
     Under quiet and stealth two: the feature's own, then what was recorded after it merged
     (R9 of spec 2026-12-12-fr-branch-layout), whichever feature of the repository that is. A
     name no feature has is a `SettingsError`, as a name two have is."""
-    layout = layout_for(repo_root, read_only=True)
+    layout = layout if layout is not None else layout_for(repo_root, read_only=True)
     return layout.journal_parts(journal_kinds(scope)[0], slug)
 
 

@@ -58,8 +58,8 @@ from fr.artifacts.bookkeeping import (
 from fr.artifacts.layout import repo_rel
 from fr.debt import sweep as _debt_sweep
 from fr.placement import move_paths
-from fr.placement.old_layout import OldLayout, OldNames, refuse_beside_clean, shown_name
-from fr.placement.unconverted import reader_layout
+from fr.placement.old_layout import OldLayout, OldNames, shown_name
+from fr.placement.unconverted import reader_layout, refuse_beside_clean
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:

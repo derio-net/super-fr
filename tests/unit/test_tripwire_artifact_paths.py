@@ -46,6 +46,9 @@ def spells(text: str, needles: tuple[str, ...] = _NEEDLES) -> bool:
 
 # Modules (relative to their package's `src/`) still allowed a literal. Empty by design.
 PENDING: tuple[str, ...] = ()
+FROZEN: tuple[str, ...] = ("fr/placement/old_layout.py",)
+"""The reader of a tree that is already written: the names in it do not move with the live ones
+(`tests/unit/test_old_layout.py` pins the file)."""
 
 
 def _docstring_ids(tree: ast.AST) -> set[int]:
@@ -225,7 +228,7 @@ def _violating() -> dict[str, list[tuple[int, str]]]:
 
 
 def test_no_artifact_path_literal_outside_the_resolver() -> None:
-    offenders = {rel: v for rel, v in _violating().items() if rel not in PENDING}
+    offenders = {rel: v for rel, v in _violating().items() if rel not in (*PENDING, *FROZEN)}
     assert not offenders, (
         "artifact paths spelled outside fr.artifacts.paths (use kind_dir / KIND_DIRS):\n"
         + "\n".join(f"  {rel}:{line} {what}" for rel, v in offenders.items() for line, what in v)
