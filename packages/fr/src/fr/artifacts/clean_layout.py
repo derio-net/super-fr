@@ -1213,11 +1213,15 @@ class CleanLayout:
         found = self._lookup(branch, fork, unmerged=True)
         return found.id if found is not None else self.new_feature(branch, fork=fork)
 
-    def new_feature(self, branch: str, *, fork: str | None = None) -> str:
-        """The id a directory made for *branch* now would have: the first free name. No
+    def new_feature(
+        self, branch: str, *, fork: str | None = None, also: Index | None = None
+    ) -> str:
+        """The id a directory made for *branch* now would have: the first free name, which
+        *also* (the pushed branch's index, where it is not what is here) has free too. No
         directory is made."""
         month = self.month()
         there = [f"{month}-{name}" for name in _names_in(self.features_dir / month)]
+        there += also.unavailable() if also is not None else ()
         try:
             name = clean_names.choose_name(
                 branch, month, taken=there, formerly=self.index.unavailable(), fork=fork

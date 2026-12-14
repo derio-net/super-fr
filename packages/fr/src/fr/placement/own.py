@@ -4,9 +4,11 @@ R4, R6, §A).
 A branch's directory is the one whose `feature.yaml` names it. When none does, the first write
 makes it: `begin` writes `feature.yaml` alone, commits it and pushes that commit at once, so
 that the name is the branch's before anything is filed under it. A push that loses the race is
-taken back, the branch is fetched and the name picked again. Offline the directory stays in
-this clone, with a notice, and a later push that meets another branch's directory of that name
-is refused (`fr.git_policy.push`).
+taken back, the branch is fetched and the name picked again. A name is free when neither this
+checkout nor the branch as it was last fetched has it, for a local `fr` with commits that are not
+pushed stays beside the fetched one. Offline the directory stays in this clone, with a notice,
+and a later push that meets another branch's directory of that name is refused
+(`fr.git_policy.push`).
 
 `clean_space` is the `ArtifactSpace` of a checkout; one whose branch is not in the clean
 layout carries why (`ArtifactSpace.refused`), and whoever asks it for a place is refused.
@@ -168,15 +170,51 @@ def begin(product: Path, placement: str, root: Path, branch: str, fork: str | No
     return _begin_quiet(product, root, branch, fork)
 
 
+def fetched(product: Path, placement: str, root: Path) -> CleanLayout | None:
+    """The layout over the placement branch as this clone last fetched it, when it knows one: it
+    may hold what another host pushed and this checkout, with commits of its own, does not."""
+    checkout, base = _checkout(placement, root)
+    ref = pushed_name(placement, checkout)
+    if not _there(checkout, ref):
+        return None
+    return clean_over(root, placement, product=product, pushed=(checkout, ref), pushed_base=base)
+
+
+def _held_elsewhere(product: Path, root: Path, branch: str, fork: str | None) -> str | None:
+    """*branch*'s feature where another clone of it pushed one and this checkout does not hold
+    it: the checkout is brought up to the pushed branch, its own commits on top, so that the
+    branch never has a second directory."""
+    from fr.git_policy.push import PushRefusedError, replay
+    from fr.placement.quiet import fast_forward, fr_worktree_lock
+
+    there = fetched(product, paths.QUIET, root)
+    found = there.feature_of_branch(branch, fork=fork) if there is not None else None
+    if there is None or found is None or (fork is None and _used_again(there, found, product)):
+        return None
+    if found in clean_over(root, paths.QUIET).index.entries:
+        return None  # as this checkout has it, it is the branch's no more
+    with fr_worktree_lock(root):
+        fast_forward(product)
+        if found not in clean_over(root, paths.QUIET).index.entries:
+            try:
+                replay(root, "origin")
+            except PushRefusedError as e:
+                raise SettingsError(
+                    f"{branch!r} has the feature {found} on the pushed branch, and this clone "
+                    f"cannot take it up: {e}"
+                ) from e
+    return found
+
+
 def _used_again(layout: CleanLayout, fid: str, product: Path) -> bool:
     """Whether *fid* has merged and the checkout's HEAD holds that merge: the branch was made
     again since, for something new (§A)."""
     from fr.git import GitUnavailableError, git_answer
-    from fr.placement.merged import read_records
+    from fr.placement.merged import parse_cache
 
     if not layout.index.entries[fid].merged:
         return False
-    records, _ = read_records(layout.bookkeeping(fid).merge_records)
+    records, _ = parse_cache(layout.index.entries[fid].records or "")
     try:
         return any(
             is_full_sha(r.merged)
@@ -209,7 +247,8 @@ def _claim(product: Path, placement: str, root: Path, branch: str, fork: str | N
     from fr.artifacts.commit import claim_base
 
     layout = clean_over(root, placement, product=product)
-    fid = layout.new_feature(branch, fork=fork)
+    there = fetched(product, placement, root)
+    fid = layout.new_feature(branch, fork=fork, also=there.index if there is not None else None)
     book = layout.bookkeeping(fid)
     return fid, list(book.claim(branch, claim_base(product), fork=fork))
 
@@ -245,6 +284,9 @@ def _begin_quiet(product: Path, root: Path, branch: str, fork: str | None) -> st
 
     why = ""
     for _ in range(TRIES):
+        held = _held_elsewhere(product, root, branch, fork)
+        if held is not None:
+            return held
         try:
             atomic_push(product, root, "origin", QUIET_BRANCH, code=False, record=record)
             return made[0]
@@ -254,8 +296,8 @@ def _begin_quiet(product: Path, root: Path, branch: str, fork: str | None) -> st
                 raise SettingsError(why) from e
         with fr_worktree_lock(root):
             fast_forward(product)
-        taken = clean_over(root, paths.QUIET, product=product, pushed=(root, paths.MEMORY_REF))
-        if made[0] not in taken.index.entries:
+        taken = fetched(product, paths.QUIET, root)
+        if taken is None or made[0] not in taken.index.entries:
             break  # it was no race for the name: the push cannot be made now
     with fr_worktree_lock(root):
         record()
@@ -291,9 +333,12 @@ def _begin_stealth(product: Path, root: Path, branch: str) -> str:
         try:
             outcome = commit_paths(product, files, subject(fid, branch))
         except StealthPushError:
-            again = clean_over(root, paths.STEALTH, product=product)
-            if left and fid in again.index.entries:
-                continue  # another branch took the name first
+            there = fetched(product, paths.STEALTH, root)
+            if left and there is not None and fid in there.index.entries:
+                held = _synced(product, root, branch)
+                if held is None:
+                    continue  # another branch took the name first
+                return held
             raise
         if not (outcome.committed or outcome.unchanged):
             raise SettingsError(f"cannot start {fid} for {branch!r}: {outcome.reason}")
@@ -301,9 +346,25 @@ def _begin_stealth(product: Path, root: Path, branch: str) -> str:
     raise AssertionError("unreachable")  # pragma: no cover
 
 
+def _synced(product: Path, root: Path, branch: str) -> str | None:
+    """*branch*'s feature once the tracking clone is at the pushed tip, which moved; None when
+    it has none there, or has one to start."""
+    from fr.placement import stealth
+    from fr.placement.quiet import fr_worktree_lock
+
+    found = stealth.marker_tracking(product)
+    assert found is not None  # noqa: S101 — a stealth workspace's marker names its ref
+    with fr_worktree_lock(root.parent):
+        stealth.sync(root.parent, found[0])
+    layout = clean_over(root, paths.STEALTH, product=product)
+    held = layout.feature_of_branch(branch)
+    return held if held is not None and not _used_again(layout, held, product) else None
+
+
 __all__ = [
     "begin",
     "clean_space",
+    "fetched",
     "layout_at_root",
     "pushed_name",
     "refusal",
