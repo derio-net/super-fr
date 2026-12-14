@@ -144,10 +144,14 @@ rows:
     - spec:2026-12-12-fr-branch-layout#R5
     - spec:2026-12-12-fr-branch-layout#R6
     - spec:2026-12-12-fr-branch-layout#R7
-    levels: {}
-    status: not-implemented
-    notes: to be walked before the merge by tests/scenarios/fr-branch-one-feature-one-branch.sh
-      on the installed candidate
+    levels:
+      unit:
+      - super-fr:tests/unit/test_feature_ownership.py#test_a_second_branch_may_not_build_the_spec
+      - super-fr:tests/unit/test_feature_ownership.py#test_a_merged_feature_whose_files_changed_after_its_merge_is_named
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_one_feature_one_branch
+    status: ci
+    notes: a second branch is refused or takes over; a merged feature is frozen
     verify: candidate
     scenario: tests/scenarios/fr-branch-one-feature-one-branch.sh
   - id: fr-branch-convert-refuses
