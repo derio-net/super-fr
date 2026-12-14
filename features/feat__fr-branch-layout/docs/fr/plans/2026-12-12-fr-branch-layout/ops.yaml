@@ -19,7 +19,7 @@ ops:
     FR="$(command -v fr)"
     NEW="$(dirname "$(readlink -f "$FR")")/python"
     OLD="$SCRATCH/fr-9.2.8/bin/python"
-    uv venv -q "$SCRATCH/fr-9.2.8"
+    uv venv -q --python "$NEW" "$SCRATCH/fr-9.2.8"
     uv pip install -q --python "$OLD" 'git+https://github.com/derio-net/super-fr@v9.2.8#subdirectory=packages/fr'
     HOME="$SCRATCH/home-before" "$OLD" -P "$SAYS" of "$SCRATCH/before/copy" > "$SCRATCH/before.json"
     export HOME="$SCRATCH/home-after"
