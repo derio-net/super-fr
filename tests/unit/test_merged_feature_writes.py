@@ -14,6 +14,8 @@ from typing import Any
 
 import pytest
 from fr.cli import app
+from fr.placement import stealth
+from fr.records_commit import commit_records
 from typer.testing import CliRunner
 
 from tests.unit.settings_repo import feature_id_of, git
@@ -123,6 +125,9 @@ def merged(shop: Shop, tmp_path: Path) -> tuple[Shop, Path]:
     git(at, "add", "a.txt")
     git(at, "commit", "-qm", "feat: a")
     shop.fr(at, "push")
+    if shop.ref == "main":  # under stealth the run's last step records the pushed head
+        with chdir(at):
+            commit_records(at, stealth.write_product_head(at, ID, "feat/build"), "chore(fr): head")
     _merge(shop, at)
     return shop, at
 
@@ -211,6 +216,26 @@ def test_a_branch_used_again_starts_its_next_feature(merged: tuple[Shop, Path]) 
     month = feature_id_of("x")[:7]
     assert f"features/{month}/build/change.yaml" in shop.tree()
     assert _frozen(shop, feature) == before
+
+
+def test_a_run_resumed_after_its_merge_records_the_head_after_it(
+    merged: tuple[Shop, Path],
+) -> None:
+    """`fr isolation up --resume` of a stealth run whose branch went on."""
+    shop, at = merged
+    feature = _feature(shop, at)
+    (at / "b.txt").write_text("b\n")
+    git(at, "add", "b.txt")
+    git(at, "commit", "-qm", "feat: late")
+    git(at, "push", "-q", "origin", "HEAD:feat/build")
+    before = _frozen(shop, feature)
+
+    written = stealth.write_product_head(at, ID, "feat/build")
+
+    assert written == [feature / "after-merge/merged.yaml"]
+    assert git(at, "rev-parse", "HEAD").strip() in written[0].read_text()
+    assert _frozen(shop, feature) == before
+    assert stealth.write_product_head(at, ID, "feat/build") == []
 
 
 DEBUG = ("journal", "add", "--scope", "debug", "--slug", "why", "--kind", "decision", "--title",

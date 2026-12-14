@@ -313,11 +313,12 @@ def _finish_resume(state: IsolationState, found: Any, run_id: str) -> None:
         typer.echo(f"resume {run_id}: the state and origin/{found.branch} agree", err=True)
         return
     written = stealth.write_product_head(state.worktree, run_id, found.branch)
-    commit_records(
-        state.worktree,
-        written,
-        f"chore(fr): run {run_id} — resume, product head {(verdict.branch_head or '')[:12]}",
-    )
+    if written:
+        commit_records(
+            state.worktree,
+            written,
+            f"chore(fr): run {run_id} — resume, product head {(verdict.branch_head or '')[:12]}",
+        )
     typer.echo(
         f"resume {run_id}: origin/{found.branch} is ahead of the state "
         f"({(verdict.recorded or 'none')[:12]} -> {(verdict.branch_head or '')[:12]}); the "

@@ -1275,10 +1275,12 @@ def write_product_head(
 ) -> list[Path]:
     """Write the run's `heads.json` beside its cursor (R24 of spec 2026-11-04 "resume"): the
     target's remote and branch and the product head this state describes. The head is added to
-    the feature's own `heads` too, where it outlives the branch. *before* is given each file
-    before it is written. The caller commits them with the step."""
+    the feature's own `heads` too, where it outlives the branch; after the feature's merge there
+    alone, below `after-merge/` (R5). *before* is given each file before it is written. The
+    caller commits them with the step."""
     from fr.artifacts.bookkeeping import is_full_sha
     from fr.artifacts.layout import layout_for
+    from fr.placement.ledger import known_merged
 
     layout = layout_for(root)
     path = layout.path("heads", run_id)
@@ -1288,12 +1290,19 @@ def write_product_head(
         "target_branch": branch,
         "product_head": head,
     }
+    home = layout.home_of(path)
+    if home is not None and known_merged(root, home.feature):
+        late = layout.bookkeeping(home.feature)
+        for file in late.snapshot():
+            before(file)
+        full = head is not None and is_full_sha(head)
+        wrote = late.add_head(str(head), merged=True) if full else None
+        return [] if wrote is None else [wrote]
     before(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(body, indent=2, sort_keys=True) + "\n"
     if not path.is_file() or path.read_text() != text:
         path.write_text(text)
-    home = layout.home_of(path)
     if home is None or head is None or not is_full_sha(head):
         return [path]
     book = layout.bookkeeping(home.feature)
