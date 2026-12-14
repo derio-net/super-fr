@@ -94,6 +94,20 @@ def few(names: Collection[str]) -> str:
     return f"{shown} and {len(names) - _SHOWN} more" if len(names) > _SHOWN else shown
 
 
+def plain(text: str) -> str:
+    """*text*, which may hold a name or a line of the branch, as one line that changes nothing
+    of what the terminal shows: each character that does not print is told by its escape."""
+    return "".join(
+        c if c.isprintable() else c.encode("unicode_escape", "surrogatepass").decode("ascii")
+        for c in text
+    )
+
+
+def plain_lines(text: str) -> str:
+    """`plain`, of a text whose lines are its own (git's words, or a list of steps)."""
+    return "\n".join(plain(line) for line in text.split("\n"))
+
+
 def mixed(forms: Forms, where: str) -> str:
     """What is said of *where*, which holds both."""
     return (

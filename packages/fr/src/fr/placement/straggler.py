@@ -68,7 +68,7 @@ class StragglerError(SettingsError):
     def __init__(self, why: str) -> None:
         super().__init__(
             f"an older fr wrote in the old layout after the placement branch was converted, and "
-            f"that cannot be folded in, so nothing was folded: {why}"
+            f"that cannot be folded in, so nothing was folded: {forms.plain_lines(why)}"
         )
 
 
@@ -241,7 +241,7 @@ class _Fold:
             first = self.changes.get(path)
             if first is not None and first.after != change.after:
                 raise StragglerError(
-                    f"{change.old}: what was pushed and what is here differ."
+                    f"{forms.plain(change.old)}: what was pushed and what is here differ."
                     f"{self._mine_by_hand({path: change})}"
                 )
             self.changes[path] = change
@@ -290,8 +290,8 @@ class _Fold:
         if new.startswith(old):
             return now
         raise StragglerError(
-            f"both sides changed {name}: the conversion moved it, and an older fr wrote another "
-            "one at its old place. Put what is new in it into the clean file by hand (`fr spec "
+            f"both sides changed {forms.plain(name)}: the conversion moved it, and an older fr "
+            "wrote another one at its old place. Put what is new in it into the clean file by hand (`fr spec "
             f"show` and `fr status` name the places), and take the old file away{self._where()}"
         )
 
@@ -337,6 +337,12 @@ class _Fold:
         self._judge(sha)
         return Folded(sha, self.onto, tuple(sorted(self.old)), tuple(changed))
 
+    def _aside(self) -> Path:
+        """Where the steps keep something: below the repository's own git directory, where no
+        other user can write and no checkout sees it. They make it themselves."""
+        asked = ["rev-parse", "--path-format=absolute", "--git-common-dir"]
+        return Path(_git(self.place.shared, asked).decode().rstrip("\n")) / "fr-by-hand"
+
     def _where(self) -> str:
         """Where to do by hand what the pushed branch needs, when the shared checkout has not
         the clean files yet: in a checkout beside it."""
@@ -344,15 +350,17 @@ class _Fold:
         head = unconverted.commit_of(shared, "HEAD")
         if unconverted.forms_at(self.repo, head, self.place.base).clean:
             return ""
+        if none := _no_command(self.left):
+            return f". {none}"
         git = f"git -C {shlex.quote(str(shared))}"
-        aside = shlex.quote(str(Path(tempfile.gettempdir()) / f"fr-by-hand-{self.onto[:12]}"))
+        aside = shlex.quote(str(self._aside() / self.onto[:12]))
         old = " ".join(shlex.quote(n) for n in sorted(self.left))
         return (
             f". {shared} is in the old layout still, so do it in a checkout of its own, in this "
             "order:\n"
             f"1. make it:\n    {git} worktree add --detach {aside} {self.onto}\n"
             f"2. change the clean file in {aside}, and take the old ones away:\n"
-            f"    git -C {aside} rm --quiet -- {old}\n"
+            f"    git -C {aside} --literal-pathspecs rm --quiet -- {old}\n"
             f"3. commit and push it:\n    git -C {aside} commit --quiet --all -m "
             "'put together by hand'\n"
             f"    git -C {aside} push {REMOTE} HEAD:{self.place.ref}\n"
@@ -374,11 +382,14 @@ class _Fold:
             # a file that is made of several: every change of the old ones goes the same way
             files = {n for n in was.keys() | now.keys()
                      if was.get(n) != now.get(n) and _is_old(self.place, n)}  # fmt: skip
-        git = f"git -C {shlex.quote(str(shared))}"
+        if none := _no_command([*files, *both]):
+            return f" Put the two together by hand. {none}"
+        git = f"git -C {shlex.quote(str(shared))} --literal-pathspecs"
+        aside = self._aside()
         keep, back = [], []
         for n, name in enumerate(sorted(files), 1):
             if name in now:
-                copy = Path(tempfile.gettempdir()) / f"fr-mine-{after[:12]}-{n}-{Path(name).name}"
+                copy = aside / f"{after[:12]}-{n}"
                 keep.append(f"    {git} show {shlex.quote(f'{after}:{name}')} > "
                             f"{shlex.quote(str(copy))}\n")  # fmt: skip
             back.append(f"    {git} restore --source={before} --staged --worktree -- "
@@ -389,7 +400,8 @@ class _Fold:
         return (
             f" {shared} is in the old layout still, so the clean file is not there yet. Put the "
             "two together by hand, in this order:\n"
-            f"1. keep what is yours:\n{''.join(keep)}"
+            "1. keep what is yours:\n"
+            f"    mkdir -p -m 700 {shlex.quote(str(aside))}\n{''.join(keep)}"
             f"2. take it back there, so that nothing is in the way:\n{''.join(back)}"
             f"    {git} commit --quiet -m 'take back, to put together by hand'\n"
             "3. bring the checkout up to the branch:\n    fr placement convert --yes\n"
@@ -448,6 +460,13 @@ class _Fold:
         new = [f"{fid}: {p}" for fid, ps in found.items() for p in ps if p not in was.get(fid, [])]
         if new:
             raise StragglerError(f"it would leave {forms.few(new)}")
+
+
+def _no_command(names: Iterable[str]) -> str:
+    """Why no command is printed that has *names*, which come from the branch, in it: quoted for
+    a shell, one that does not print still changes what the terminal shows. Empty when all do."""
+    odd = [n for n in names if not n.isprintable()]
+    return f"fr prints no command for it: {forms.few(odd)} is no name to copy" if odd else ""
 
 
 def _join(before: Any, after: Any, now: Any) -> Any | None:
@@ -526,7 +545,7 @@ def _ancestor(repo: Path, a: str, b: str) -> bool:
 
 
 def _warn(text: str) -> None:
-    print(f"fr: {text}", file=sys.stderr)
+    print(f"fr: {forms.plain_lines(text)}", file=sys.stderr)
 
 
 def fold_in(product: Path, *, emit: Callable[[str], None] = _warn) -> bool:

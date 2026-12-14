@@ -203,6 +203,29 @@ def test_what_starts_to_land_while_the_conversion_is_made_is_in_the_way(repo: Re
     assert repo.state() == before
 
 
+ODD = ["a\x1b[2Kb.md", "a\nis converted: x.md"]
+
+
+@pytest.mark.parametrize("odd", ODD, ids=["escape", "newline"])
+def test_nothing_of_the_branch_changes_what_the_terminal_shows(repo: Repo, odd: str) -> None:
+    """A file's name, a commit's subject and what the check says of a file: each in its line."""
+    quietly.ensure_worktree(repo.product)
+    repo.elsewhere(f"features/feat__open/{FR}/plans/2026-12-11-open/{odd}", "# New\n")
+    repo.elsewhere(f"features/feat__open/{odd}", "# no place\n")
+    (repo.shared / odd).write_text("x\n")
+    git(repo.shared, "add", "-A")
+    git(repo.shared, "commit", "-qm", "now \x1b[2K", "--", odd)
+    (repo.shared / odd).write_text("y\n")
+    for yes in (False, True):
+        with pytest.raises(SettingsError) as e:
+            repo.convert(yes=yes)
+        assert all(line.isprintable() for line in repo.said), repo.said
+        assert str(e.value).replace("\n", "").isprintable()
+        assert "\nis converted" not in str(e.value)
+    shown = "\n".join([*repo.said, str(e.value)])
+    assert repr(odd)[1:-1] in shown and "now \\x1b[2K" in shown
+
+
 HOLD = "fr-hold: {} scope s-1 wave 3 opened 2026-12-13T09:00:00Z refreshed 2026-12-13T09:30:00Z"
 
 

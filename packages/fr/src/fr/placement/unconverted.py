@@ -387,7 +387,7 @@ def _copy(repo: Path, commit: str, base: str, pushed: str) -> Path:
     texts = _cat(repo, commit, names)
     absent = next((n for n in names if n not in texts), None)
     if absent is not None:
-        raise ViewUnreachable(f"{absent} at {commit[:12]} cannot be read in {repo}")
+        raise ViewUnreachable(f"{absent!r} at {commit[:12]} cannot be read in {repo}")
     tmp = Path(tempfile.mkdtemp(prefix="fr-artifacts-")).resolve()
     atexit.register(shutil.rmtree, tmp, ignore_errors=True)
     prefix = f"{base}/" if base else ""

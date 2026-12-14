@@ -96,7 +96,7 @@ def recorded(
                 legacy = next((texts.get((c, name), "") for c in stood), "")
             if name in there:
                 if (tip, name) not in texts:
-                    raise ViewUnreachable(f"{name} at {tip[:12]} cannot be read in {repo}")
+                    raise ViewUnreachable(f"{name!r} at {tip[:12]} cannot be read in {repo}")
                 now = added(texts[tip, name], legacy) if fid == REPO_DIR else texts[tip, name]
                 if now is not None:
                     at_tip[key] = now
@@ -212,7 +212,7 @@ def every(
     read: dict[tuple[str, str], At] = {}
     for at in listed:
         if at.path not in texts:
-            raise ViewUnreachable(f"{at.path} at {tip[:12]} cannot be read in {repo}")
+            raise ViewUnreachable(f"{at.path!r} at {tip[:12]} cannot be read in {repo}")
         key = f"{at.artifact}/{at.inside}"
         if is_one_file(kind):
             key = f"{at.artifact}{PurePosixPath(at.path).suffix}"

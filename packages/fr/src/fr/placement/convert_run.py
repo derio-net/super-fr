@@ -46,6 +46,9 @@ REMOTE: Final = "origin"
 class ConvertError(SettingsError):
     """The branch was not converted, and why; nothing was pushed."""
 
+    def __init__(self, why: str) -> None:
+        super().__init__(forms.plain_lines(why))
+
 
 @dataclass(frozen=True)
 class Place:
@@ -104,8 +107,8 @@ def place_of(product: Path) -> Place:
 
 
 def _few(lines: Sequence[str]) -> str:
-    return "; ".join(lines[:_NAMED]) + (f"; and {len(lines) - _NAMED} more" if
-                                        len(lines) > _NAMED else "")  # fmt: skip
+    more = f"; and {len(lines) - _NAMED} more" if len(lines) > _NAMED else ""
+    return "; ".join(forms.plain(line) for line in lines[:_NAMED]) + more
 
 
 _NAMED: Final = 5
@@ -368,9 +371,23 @@ def convert(
 ) -> None:
     """R14: say what the conversion of the branch is, and with *yes* push it. *queue* names what
     is landing or being closed out; `ConvertError` for every reason not to convert."""
+
+    def told(line: str) -> None:
+        emit(forms.plain(line))  # it may name a file of the branch, or quote one
+
+    _convert(Path(product), yes, told, queue, forge, now)
+
+
+def _convert(
+    product: Path,
+    yes: bool,
+    emit: Callable[[str], None],
+    queue: QueueBusy | None,
+    forge: OpenHeads | None,
+    now: datetime | None,
+) -> None:
     from fr.placement import straggler
 
-    product = Path(product)
     place = place_of(product)
     if yes:
         _refuse_visible(place)

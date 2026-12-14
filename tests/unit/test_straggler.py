@@ -482,8 +482,8 @@ def test_the_steps_for_a_file_both_sides_changed_work_in_the_order_printed(
     pushed(repo, {f"{CLEAN}/plans/open/_prose.md": "# Theirs\n"})
     with pytest.raises(StragglerError) as e:
         refuse_writing(repo.product)
-    keep, take_back, commit, again, put = commands(str(e.value))
-    for command in (keep, take_back, commit):
+    room, keep, take_back, commit, again, put = commands(str(e.value))
+    for command in (room, keep, take_back, commit):
         by_hand(repo, command)
     assert again == "fr placement convert --yes"
     monkeypatch.chdir(repo.product)
@@ -491,6 +491,7 @@ def test_the_steps_for_a_file_both_sides_changed_work_in_the_order_printed(
     assert done.exit_code == 0, done.output
     mine, clean = Path(keep.rsplit("> ", 1)[1]), repo.shared / f"{CLEAN}/plans/open/_prose.md"
     assert clean.read_text() == "# Theirs\n" and str(clean) in str(e.value)
+    assert mine.parent.stat().st_mode & 0o777 == 0o700
     clean.write_text(clean.read_text() + mine.read_text())
     mine.unlink()
     by_hand(repo, put)
@@ -515,7 +516,7 @@ def test_the_steps_for_an_old_file_pushed_again_work_where_the_clean_one_is_not(
         refuse_writing(repo.product)
     add, take, commit, push, done = commands(str(e.value))
     by_hand(repo, add)
-    (at,) = [Path(w) for w in add.split() if "fr-by-hand" in w and w.startswith("/")]
+    at = Path(add.split()[-2])
     assert (at / PROSE).read_text() == "# From nothing\n"
     (at / f"{CLEAN}/plans/open/_prose.md").write_text("# Put together\n")
     for command in (take, commit, push, done):
@@ -535,12 +536,63 @@ def test_a_file_changed_here_and_pushed_otherwise_says_how_too(repo: Repo) -> No
     pushed(repo, {PROSE: f"{was}\ntheirs\n"})
     with pytest.raises(StragglerError) as e:
         refuse_writing(repo.product)
-    keep, take_back, commit, again, put = commands(str(e.value))
-    for command in (keep, take_back, commit):
+    room, keep, take_back, commit, again, put = commands(str(e.value))
+    for command in (room, keep, take_back, commit):
         by_hand(repo, command)
     Path(keep.rsplit("> ", 1)[1]).unlink()
     refuse_writing(repo.product)
     assert (repo.shared / f"{CLEAN}/plans/open/_prose.md").read_text() == f"{was}\ntheirs\n"
+
+
+@pytest.mark.parametrize("which", [True, False], ids=["mine", "pushed"])
+def test_the_steps_keep_nothing_where_another_user_can_write(
+    repo: Repo, which: bool, tmp_path: Path
+) -> None:
+    """A name that can be foretold, in a directory all can write to, may be there already: as a
+    link to somewhere else. Printing them leaves nothing behind, however often."""
+    quietly.ensure_worktree(repo.product)
+    if which:
+        write(repo.shared, {PROSE: "# Mine\n"})
+    converted_elsewhere(repo)
+    pushed(repo, {(f"{CLEAN}/plans/open/_prose.md" if which else PROSE): "# Theirs\n"})
+    common = Path(git(repo.product, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+    said = []
+    for _ in range(2):
+        with pytest.raises(StragglerError) as e:
+            refuse_writing(repo.product)
+        said.append(str(e.value))
+    assert said[0] == said[1] and not (common / "fr-by-hand").exists()
+    assert str(tmp_path / "t") not in said[0] and "/tmp/" not in said[0]
+    assert str(common / "fr-by-hand") in said[0]
+    for command in commands(said[0])[: 2 if which else 1]:
+        by_hand(repo, command)
+    assert (common / "fr-by-hand").is_dir()
+    for checkout in (repo.product, repo.shared):
+        assert "fr-by-hand" not in git(checkout, "status", "--porcelain", "--ignored")
+
+
+ODD = {"escape": "a\x1b[2Kb.md", "newline": "a\n3. commit it:\n    rm -rf x.md"}
+
+
+@pytest.mark.parametrize("odd", ODD.values(), ids=ODD)
+@pytest.mark.parametrize("mine", [True, False], ids=["mine", "pushed"])
+def test_a_name_that_is_not_printable_is_shown_as_one_and_gets_no_command(
+    repo: Repo, odd: str, mine: bool
+) -> None:
+    """It would change what the terminal shows, or look like a step of fr's."""
+    quietly.ensure_worktree(repo.product)
+    name = f"{OPEN}/{PLAN}/{odd}"
+    if mine:
+        write(repo.shared, {PROSE: "# Mine\n", name: "# One\n"})
+    converted_elsewhere(repo)
+    pushed(repo, {f"{CLEAN}/plans/open/_prose.md": "# Theirs\n"} if mine else
+                 {PROSE: "# Another\n", name: "# One\n"})  # fmt: skip
+    with pytest.raises(SettingsError) as e:
+        refuse_writing(repo.product)
+    said = str(e.value)
+    assert said.isprintable(), said  # in one line, so there is no step in it
+    assert repr(odd)[1:-1] in said and "git -C" not in said
+    assert mine or ("by hand" in said and "no command" in said)
 
 
 def test_an_old_file_pushed_again_with_other_content_is_refused(repo: Repo) -> None:
