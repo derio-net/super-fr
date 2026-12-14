@@ -35,7 +35,8 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+import shlex
+from collections.abc import Callable, Sequence
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -51,6 +52,7 @@ from fr.placement import (
     forms,
     move_back,
     move_check,
+    move_paths,
     move_tree,
     move_write,
     refhistory,
@@ -332,8 +334,9 @@ class Ctx:
 
     def check_source(self, step: str) -> None:
         """Raise `_SourceMovedError` when the source moved since the copy. A run has one writer,
-        this workspace, which the move found clean."""
-        if self.run is not None:
+        this workspace, which the move found clean. A copy that nothing may replace any more is
+        what the move ends with, whatever the source got since."""
+        if self.run is not None or FINAL in self.state:
             return
         if self.source == paths.REPO:
             _git(self.root, "fetch", "--quiet", "--no-tags", "origin", check=False)
@@ -607,6 +610,40 @@ def _place(ctx: Ctx) -> move_write.Place:
     return move_write.Place(ctx.to, root, quiet.QUIET_BRANCH, "", tip, "origin/fr")
 
 
+EARLIER: Final = "earlier"
+"""The state key with the last copy that this move published before the source changed."""
+FINAL: Final = "final"
+"""The state key that says the published copy is the one this move ends with."""
+
+
+def _copy_or_published(ctx: Ctx) -> None:
+    """The copy; where the one that this move published already stands in the way of a newer one,
+    that one, as it is. What a placement branch says of a feature is written once, and its first
+    version is read from all of its history, so nothing on top of a published copy can replace
+    it. What the default branch got since stays there, and the remove step names it, as it does
+    with what comes after the switch."""
+    try:
+        _copy_outside(ctx)
+    except move_write.HeldError as e:
+        was, tip = ctx.state.get(EARLIER), _place(ctx).tip
+        if was and tip == was["copy"]:
+            ctx.forget()
+            ctx.state.update(was)
+            ctx.state[FINAL] = True
+            ctx.told(
+                f"the copy that this move published ({tip[:12]}) holds some of what changed since, "
+                f"and is written once: the move ends with it, as {ctx.pinned()[:12]} was. The last "
+                "step names what came later"
+            )
+            return
+        if ctx.to == paths.STEALTH:
+            raise MoveError(
+                f"{e}. Before that, end the move in progress: `rm "
+                f"{shlex.quote(str(state_path(ctx.root)))}`"
+            ) from e
+        raise
+
+
 def _copy_outside(ctx: Ctx) -> None:
     """The copy on a placement branch: commits that nothing names but this move's state and a
     ref of its own, on top of what the branch has."""
@@ -866,11 +903,17 @@ def _run_back(ctx: Ctx) -> dict[str, tuple[str, bytes]]:
     return move_back.feature_files(own.layout, own.fid, files).files
 
 
+RUN_FILES: Final = "run_files"
+"""The state key with what a run's move put on the workspace's branch."""
+
+
 def _copy_run_back(ctx: Ctx) -> None:
     """The run's feature into this workspace's own tree, as one commit."""
     root = ctx.root
     written: list[str] = []
-    for rel, (mode, data) in _run_back(ctx).items():
+    back = _run_back(ctx)
+    ctx.state[RUN_FILES] = sorted(back)
+    for rel, (mode, data) in back.items():
         path = inside(root, rel)
         if path.is_file() and path.read_bytes() == data:
             continue
@@ -1225,6 +1268,8 @@ def _switch(ctx: Ctx) -> None:
         return
     if not _switched(ctx):
         ctx.check_source("switch")
+        if ctx.source == paths.QUIET and ctx.to == paths.STEALTH:
+            refuse_live_quiet(root)  # asked again before the switch: this one keeps it unpushed
         if ctx.to != paths.REPO:
             _publish(ctx)
     if ctx.to == paths.QUIET:
@@ -1274,26 +1319,24 @@ def _remove(ctx: Ctx) -> None:
             "the moved files there"
         )
         return
-    gone = sorted({*ctx.artifacts().source_paths(), *ctx.state.get(CARRIED, [])})
+    _git(root, "fetch", "--quiet", "--no-tags", "origin", check=False)
     branch = f"chore/fr-placement-move-to-{ctx.to}"
     ref = ctx.default_ref()
     tip = _sha(root, ref)
     if tip is None:
         raise MoveError("fr placement move: the default ref names no commit")
-    at_tip, copied = _tree(root, tip), _tree(root, ctx.pinned())
-    later = [p for p in gone if p in at_tip and at_tip[p] != copied.get(p)]
-    if later:
-        ctx.told(
-            f"not removed: {forms.few(later)} changed on the default branch after the copy, which "
-            f"does not have the change; carry it to placement {ctx.to} by hand"
-        )
-        gone = [p for p in gone if p not in set(later)]
-    existing = _sha(root, f"refs/heads/{branch}")
+    at_tip, late = _tree(root, tip), _late(ctx, tip)
+    gone = sorted({*ctx.artifacts().source_paths(), *ctx.state.get(CARRIED, []), *late.moved})
+    gone = [p for p in gone if p not in late.every]
+    _tell_late(ctx, late)
+    existing = old = _sha(root, f"refs/heads/{branch}")
+    if existing is not None and _ok(root, "merge-base", "--is-ancestor", existing, tip):
+        existing = None  # an earlier move's, which merged
     if existing is None:
         present = [p for p in gone if p in at_tip]
         subject = f"chore(placement): remove fr's artifacts (moved to placement {ctx.to})"
         new = _commit_tree(root, tip, present, {}, subject, None)
-        _git(root, "update-ref", f"refs/heads/{branch}", new, _ZERO)
+        _git(root, "update-ref", f"refs/heads/{branch}", new, old or _ZERO)
         existing = new
     elif set(gone) & set(_tree(root, existing)):
         raise MoveError(
@@ -1319,6 +1362,125 @@ def _remove(ctx: Ctx) -> None:
     )
 
 
+@dataclass(frozen=True)
+class _Late:
+    """What the default branch has and the copy has not."""
+
+    artifacts: tuple[str, ...]
+    config: tuple[str, ...]
+    moved: tuple[str, ...]
+    """Files that are in the copy, and only went to another path since (an archive)."""
+
+    @property
+    def every(self) -> frozenset[str]:
+        return frozenset({*self.artifacts, *self.config})
+
+
+def _late(ctx: Ctx, tip: str) -> _Late:
+    """Every path that belongs to the placement at *tip*, the default branch now, compared with
+    the commit that was copied."""
+    from fr.config.migrate import quiet_carries
+    from fr.config.space import SPACE_DIR
+
+    top = f"{SPACE_DIR}/"
+
+    def live(path: str) -> str:
+        return move_paths.live_path(paths.from_old_root(path) or path)
+
+    at_tip, copied = _tree(ctx.root, tip), _tree(ctx.root, ctx.pinned())
+    carried = {*ctx.artifacts().source_paths()}
+    known = {(live(p), copied[p]) for p in carried if p in copied}
+    artifacts: list[str] = []
+    moved: list[str] = []
+    config: list[str] = []
+    for path, entry in sorted(at_tip.items()):
+        if entry == copied.get(path):
+            continue
+        if path in carried or not foreign(path):
+            if path.rpartition("/")[2] != ".gitkeep":
+                (moved if (live(path), entry) in known else artifacts).append(path)
+        elif path in ctx.state.get(CARRIED, ()) or (
+            CARRIED in ctx.state
+            and path.startswith(top)
+            and (path == SETTINGS_REL or quiet_carries(path.removeprefix(top)))
+        ):
+            config.append(path)
+    return _Late(tuple(artifacts), tuple(config), tuple(moved))
+
+
+CARRY_BRANCH: Final = "chore/carry-late-artifacts"
+
+
+def carry_commands(copied: str, ref: str, rels: Sequence[str]) -> list[str] | None:
+    """What carries *rels*, which the default branch *ref* got after *copied* was: run in a new
+    workspace, one after another. The branch starts again at the commit that was copied, so that
+    they are its own change, which `fr placement migrate-branch` takes; then it takes them off
+    *ref*, and its pull request merges both. None when a name cannot be copied to a shell."""
+    if not all(rel.isprintable() for rel in rels):
+        return None
+    tip, names = shlex.quote(ref.removeprefix("refs/remotes/")), shlex.join(rels)
+    return [
+        f"git reset -q --hard {copied[:12]}",
+        f"git checkout {tip} -- {names}",
+        'git commit -qm "chore(fr): artifacts that came after the move"',
+        "fr placement migrate-branch",
+        f"git merge -q --no-edit {tip}",
+        f"git rm -q -- {names}",
+        'git commit -qm "chore(fr): remove artifacts that were carried"',
+    ]
+
+
+def _tell_late(ctx: Ctx, late: _Late) -> None:
+    from fr.placement.quiet import CONFIG_BRANCH
+
+    if late.config:
+        ctx.told(
+            f"not removed: {', '.join(late.config)} came to the default branch, or changed there, "
+            f"after the copy, and `{CONFIG_BRANCH}` does not have it: bring the change there by a "
+            "pull request to that branch, then delete the file from the default branch"
+        )
+    if not late.artifacts:
+        return
+    unread = ". Nothing reads it there now" if ctx.to == paths.QUIET else ""
+    ctx.told(
+        f"not removed: {', '.join(late.artifacts)} came to the default branch, or changed there, "
+        f"after the copy, which does not have it{unread}"
+    )
+    if ctx.to != paths.QUIET:
+        ctx.told(
+            f"to carry it: once the pull request below is merged, run {resume.command(ctx.state)} "
+            "again. A change of a file that was copied is refused then; that one is for a stealth "
+            "run of its own"
+        )
+        return
+    steps = carry_commands(ctx.pinned(), ctx.default_ref(), late.artifacts)
+    if steps is None:
+        ctx.told("to carry it: give each of these files a printable name first")
+        return
+    ctx.emit(
+        f"to carry it: `fr isolation up --branch {CARRY_BRANCH}`, then in that workspace:\n  "
+        + "\n  ".join(steps)
+        + "\nand open its pull request (`fr push`, `fr pr create`). A change of a file that was "
+        "copied is kept in that branch's feature, and the command says where"
+    )
+
+
+def _refuse_unheld(ctx: Ctx, tracking: str) -> None:
+    """Refuse to take the run off the tracking repository while its destination does not hold it:
+    the workspace may have been made again since the copy, its branch too."""
+    if ctx.to == paths.QUIET:
+        place, sha = _place(ctx), str(ctx.state.get("copy") or "")
+        lost = [] if sha and move_write.published(place, sha, place.tip) else [place.name]
+    else:
+        lost = sorted(set(ctx.state.get(RUN_FILES, ())) - _tree(ctx.root, "HEAD").keys())
+    if lost:
+        raise MoveError(
+            f"fr placement move: run {ctx.run} is still in {tracking}, and where it was copied to "
+            f"does not have it any more ({forms.few(lost)}): bring the commit back that has it; "
+            "nothing was removed"
+        )
+
+
 def _remove_run(ctx: Ctx) -> None:
     from fr.placement import stealth
 
@@ -1330,6 +1492,7 @@ def _remove_run(ctx: Ctx) -> None:
     present = list(_tree(wt, "HEAD", f"{prefix}/"))
     if not present:
         return
+    _refuse_unheld(ctx, ref.text)
     files = [inside(wt, p) for p in present if p.startswith(f"{prefix}/")]
     for f in files:
         f.unlink(missing_ok=True)
@@ -1352,7 +1515,7 @@ def _remove_run(ctx: Ctx) -> None:
 
 def _copy(ctx: Ctx) -> None:
     if ctx.to != paths.REPO:
-        _copy_outside(ctx)
+        _copy_or_published(ctx)
     elif ctx.run is not None:
         _copy_run_back(ctx)
     else:
@@ -1442,9 +1605,9 @@ def _start(
                 "fr placement move --run moves a stealth run to repo or quiet (moving a run "
                 "between tracking repos is a non-goal)"
             )
-        from fr.placement.quiet import read_switch
+        from fr.placement import quiet
 
-        repo_now = paths.QUIET if read_switch(root) is not None else paths.REPO
+        repo_now = paths.QUIET if quiet.read_switch(root) is not None else paths.REPO
         if repo_now != to:
             raise MoveError(
                 f"fr placement move --run: this repo's placement is {repo_now}, so its run "
@@ -1457,6 +1620,8 @@ def _start(
             "from": paths.STEALTH,
             "run": run,
             "tracking": found[0].text,
+            "workspace": resume.workspace(root),
+            "branch": quiet.branch_of(root),
             "done": [],
             "layout": forms.CLEAN,
             "started": datetime.now(UTC).isoformat(),
@@ -1508,6 +1673,20 @@ def _of_older_fr(ctx: Ctx) -> None:
         ctx.state["done"] = []
         ctx.forget()
     ctx.state["layout"] = forms.CLEAN
+    ctx.save()
+
+
+def _of_run_again(ctx: Ctx) -> None:
+    """Go on with a run's move. While its workspace says stealth nothing is switched here, though
+    the state may say so: the workspace was made again. Then every step before the switch is
+    made again, on what is in the workspace now; what it wrote before is found and kept."""
+    if ctx.run is None or _current(ctx.root) != paths.STEALTH:
+        return
+    own = _own_run(ctx)  # refused where the run is another workspace's
+    ctx.state["run_prefix"] = f"{own.base}/{own.top}"
+    ctx.state["workspace"] = resume.workspace(ctx.root)
+    ctx.state["done"] = []
+    ctx.forget()
     ctx.save()
 
 
@@ -1586,9 +1765,15 @@ def move(
                 f"steps done: {', '.join(state['done']) or 'none'}); "
                 f"re-run {resume.command(state)} to finish it"
             )
+        if (why := resume.elsewhere(state, root)) is not None:
+            raise MoveError(
+                f"fr placement move: the move of run {run} is in progress ({path}), and {why}; "
+                "nothing was done"
+            )
         ref = stealth.parse_ref(state["tracking"]) if state.get("tracking") else None
         ctx = Ctx(root, to, state["from"], state, emit, ref, run)
         _of_older_fr(ctx)
+        _of_run_again(ctx)
         ctx.keep_config = keep_config_from_branch
         ctx.gate = _move_gate(ctx)  # the settings, read once when the move starts (R3)
         emit(f"resuming the move to {to} (done: {', '.join(state['done']) or 'nothing'})")
@@ -1610,7 +1795,12 @@ def move(
             outcome = _steps(ctx)
         except _SourceMovedError as e:
             # Never switch on a stale copy (review p7-r1): forget it and copy again, on what
-            # the destination has now.
+            # the destination has now. From the default branch, what cannot be copied again
+            # stays there and is named; what `fr` got since would stay unread, so that refuses.
+            if ctx.source == paths.REPO and ctx.state["copy"] == _place(ctx).tip:
+                ctx.state[EARLIER] = {
+                    k: ctx.state[k] for k in ("copy", "parent", "source_sha", "source_print")
+                }
             ctx.state["done"] = []
             ctx.forget()
             ctx.save()

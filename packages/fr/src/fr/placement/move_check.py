@@ -5,8 +5,8 @@ by other code than made the copy.
 - `of_repo`: a copy of the product's artifacts. Every file of the copied commit, as git lists it,
   is at the place where its old path is found, with its content; nothing else is there but what
   fr keeps itself; each feature merged at a commit of the default branch that touched its files,
-  and froze there, and has the branch its runs name; the acceptance rows, what they wait for and what `fr validate artifacts` says
-  are the same.
+  and froze there, and has the branch its runs name; the acceptance rows, what they wait for and
+  what `fr validate artifacts` says are the same.
 - `of_features`: features carried from one placement branch to another. Each directory, what
   merged, what froze at each merge and the rows are the same.
 - `to_product`: the way back. Every file that the product gets is the one its path finds on the

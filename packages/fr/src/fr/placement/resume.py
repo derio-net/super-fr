@@ -6,7 +6,8 @@ step to its last. Between two steps the repository may be one that every reader 
 must: `origin/fr` holds the artifacts while nothing says quiet yet. The one command that may
 still run there is the one that stopped, so the gate (`fr.artifacts.trigger`) asks here. The
 answer is yes only for `fr placement move` with the destination, the tracking ref and the run
-the state file names; a state file that cannot be read says nothing.
+the state file names, and for a run only in the workspace it names; a state file that cannot be
+read says nothing.
 
 A conversion needs no such answer: it keeps no state file, because it writes objects only
 until its one push, and after that push the branch is converted.
@@ -21,6 +22,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from fr.artifacts import paths
+from fr.placement import forms
 
 STATE_NAME: Final = "fr-placement-move.json"
 """The move's progress, in the repository's common git directory (R25: never in the tree)."""
@@ -35,6 +37,68 @@ def same_move(state: Mapping[str, Any], to: str, tracking: str | None, run: str 
     if run is not None and tracking is None:
         tracking = state.get("tracking")
     return (state.get("to"), state.get("tracking"), state.get("run")) == (to, tracking, run)
+
+
+def _toplevel(root: Path) -> Path:
+    here = Path(root).resolve()
+    return next((at for at in (here, *here.parents) if (at / ".git").exists()), here)
+
+
+def workspace(root: Path) -> str:
+    """The checkout at *root*, as the state of a run's move names the one it was started in: the
+    state file is every checkout's of the clone, and the run is this one's."""
+    return str(_toplevel(root))
+
+
+def _up(root: Path, state: Mapping[str, Any]) -> str:
+    """The command that makes the workspace of a run's move again, under the placement that the
+    move had given it when it went: fr keeps that, and takes no other one."""
+    from fr.isolation.types import load_state
+
+    branch = str(state.get("branch") or "")
+    try:
+        kept = load_state(_toplevel(root), branch) if branch else None
+    except OSError, ValueError:
+        return f"`fr isolation up` for its branch, {forms.plain(branch)}"
+    moved = kept.placement != paths.STEALTH if kept is not None else "switch" in state["done"]
+    argv = ["fr", "isolation", "up"]
+    if not moved:
+        argv += ["--stealth", str(state.get("tracking"))]
+    argv += ["--branch", branch]
+    if not branch or not all(part.isprintable() for part in argv):
+        return "`fr isolation up` for its branch"
+    return f"`{shlex.join(argv)}`"
+
+
+def elsewhere(state: Mapping[str, Any], root: Path) -> str | None:
+    """Why the checkout at *root* cannot finish the move that *state* is of, with what to do;
+    None when it can. Only a run's move belongs to one checkout: it writes that one's placement
+    and, at its end, takes that one's run off the tracking repository."""
+    if state.get("run") is None:
+        return None
+    where, again = state.get("workspace"), command(state)
+    if isinstance(where, str) and where:
+        if where == workspace(root):
+            return None
+        if Path(where).is_dir():
+            return f"it was started in the workspace {forms.plain(where)}: run {again} there"
+        return (
+            f"the workspace it was started in, {forms.plain(where)}, is gone, and no other one "
+            f"has that run: make it again with {_up(root, state)}, then run {again} there"
+        )
+    from fr.isolation.marker import marker_at
+
+    marker = marker_at(_toplevel(root)) or {}
+    tracking = marker.get("tracking")
+    ref = tracking.get("ref") if isinstance(tracking, dict) else None
+    if marker.get("placement") == paths.STEALTH and ref == state.get("tracking"):
+        return None
+    return (
+        "its state file does not say in which workspace it was started (an older fr began it), and "
+        f"this is no stealth workspace of {forms.plain(str(state.get('tracking')))}: run {again} "
+        "in the workspace of that run. Where that one is under another placement already, name it "
+        'in the state file first: `"workspace": "<its directory>"`'
+    )
 
 
 def read_state(path: Path) -> dict[str, Any] | None:
@@ -96,6 +160,8 @@ def finishes_the_move(root: Path, tokens: Sequence[str]) -> bool:
     if common is None:
         return False
     state = read_state(common / STATE_NAME)
-    return state is not None and same_move(
-        state, given["--to"], given.get("--tracking"), given.get("--run")
+    return (
+        state is not None
+        and same_move(state, given["--to"], given.get("--tracking"), given.get("--run"))
+        and elsewhere(state, Path(root)) is None
     )

@@ -17,6 +17,7 @@ Pure of the CLI: no `typer`, no console.
 
 from __future__ import annotations
 
+import shlex
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,6 +71,10 @@ class _Tree:
 
     repo: Path
     modes: Mapping[str, str]
+
+
+class HeldError(MoveError):
+    """The destination holds some of the files with other content."""
 
 
 def refuse_old_form(place: Place) -> None:
@@ -132,12 +137,12 @@ def _only_new(place: Place, held: Mapping[str, str], steps: Sequence[Step]) -> l
         last.update(step.puts)
     taken = sorted(p for p, put in last.items() if p in held and (put is None or held[p] != put[1]))
     if taken:
-        raise MoveError(
+        raise HeldError(
             f"fr placement move: refused: {place.name} already holds {len(taken)} of these files "
             f"with other content ({forms.few(taken)}), and what a "
             "placement branch says of a feature is written once. The branch was written by an "
-            "earlier move or an earlier use. Where nothing reads it yet, "
-            f"{_put_aside(place)}, then run this command again (nothing was written)"
+            "earlier move or an earlier use; nothing was written. Where nothing reads it yet, "
+            f"{_put_aside(place)}" + ("" if place.base else ". Then run this command again")
         )
     new = (Step(s.when, s.message, {p: v for p, v in s.puts.items() if p not in held})
            for s in steps)  # fmt: skip
@@ -145,12 +150,38 @@ def _only_new(place: Place, held: Mapping[str, str], steps: Sequence[Step]) -> l
 
 
 def _put_aside(place: Place) -> str:
+    """What takes the branch out of the way, as commands that can be run one after another. Never
+    a commit on top that deletes the files: what its first version says of a feature is read from
+    the whole history of the branch (`fr.placement.rows_stand`), so a second copy there would
+    have two."""
+    tip, branch = place.tip[:12], place.branch
     if place.base:
-        return f"move {place.base}/features and {place.base}/repo out of the way on {place.branch}"
-    return (
-        f"rename that branch on origin (`git push origin {place.tip[:12]}:refs/heads/"
-        f"{place.branch}-before` and `git push origin --delete {place.branch}`)"
-    )
+        line = _git(place.repo, "rev-list", "--first-parent", place.tip, "--", place.base)
+        first = line.decode().split()[-1]
+        before = _sha(place.repo, f"{first}^")
+        what = (
+            f"`git -C {shlex.quote(str(place.repo))} push origin {before[:12]}:refs/heads/{branch}"
+            "-again`"
+            if before
+            else f"push a branch that does not hold {place.base}/ to the tracking repository"
+        )
+        return (
+            f"start on a branch of the tracking repository that does not have them: {what}, and "
+            f"give `--tracking` with that branch in place of {branch}"
+        )
+    steps = [
+        f"git push origin {tip}:refs/heads/{branch}-before",
+        f"git push origin --delete {branch}",
+    ]
+    if _sha(place.repo, f"refs/heads/{branch}") is not None:
+        at = ""
+        for row in _git(place.repo, "worktree", "list", "--porcelain").decode().splitlines():
+            if row.startswith("worktree "):
+                at = row.removeprefix("worktree ")
+            elif row == f"branch refs/heads/{branch}":
+                steps.append(f"git worktree remove {shlex.quote(at)}")
+        steps.append(f"git branch -m {branch} {branch}-before")
+    return f"rename that branch, on origin and here: {', '.join(f'`{s}`' for s in steps)}"
 
 
 def _commit(
