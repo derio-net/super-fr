@@ -301,6 +301,8 @@ def _made(place: Place, tip: str, emit: Callable[[str], None], now: datetime) ->
          + ", ".join(f"{n} {what}" for what, n in checked.counts.items()))  # fmt: skip
     for line in checked.expected:
         emit(f"  otherwise on purpose: {line}")
+    for line in checked.unread:
+        emit(f"  not compared, for neither side can be read, for one reason: {line}")
     if checked.problems:
         for line in checked.problems:
             emit(f"  NOT AS BEFORE: {line}")

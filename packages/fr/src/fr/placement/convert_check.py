@@ -27,8 +27,9 @@ Pure of the CLI: no `typer`, no console, no `fr.commands`.
 
 from __future__ import annotations
 
+import re
+from collections import Counter
 from collections.abc import Iterable, Iterator, Mapping, Sequence
-from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
 from fnmatch import fnmatchcase
@@ -50,6 +51,7 @@ from fr.artifacts.clean_layout import AmbiguousIdError, CleanLayout, clean_over
 from fr.artifacts.layout import FEATURE_FILE, Layout
 from fr.artifacts.view import ViewUnreachable, _git
 from fr.placement import unconverted
+from fr.placement.forms import plain
 from fr.placement.old_layout import (
     EPICS,
     FEATURES,
@@ -80,6 +82,8 @@ class Checked:
     """What it says otherwise on purpose, each with the reason."""
     counts: Mapping[str, int]
     """How many of each thing were compared, for the command's report."""
+    unread: tuple[str, ...] = ()
+    """What neither side can tell, for the same reason: no difference, and not compared."""
 
 
 @dataclass
@@ -143,6 +147,7 @@ def check(
     work = _Check(
         repo,
         tip,
+        made.sha,
         base,
         _Side(old, was, _tree(repo, tip, base), product),
         _Side(
@@ -159,6 +164,8 @@ def check(
 class _Check:
     repo: Path
     tip: str
+    made: str
+    """The commit of the conversion."""
     base: str
     old: _Side
     new: _Side
@@ -174,7 +181,12 @@ class _Check:
     """New path -> the old one it is explained by."""
     parts: dict[str, list[tuple[str, list[str]]]] = field(default_factory=dict)
     """New path of what was recorded after a merge -> (old path, the entries it added)."""
-    _gone: set[str] | None = None
+    went: list[tuple[str, str]] = field(default_factory=list)
+    """(an old path, a place that has what it held): of one old path there may be several."""
+    unread: list[str] = field(default_factory=list)
+    _unnamed: dict[str, str] = field(default_factory=dict)
+    """The text of a cursor nobody can read -> what it is called."""
+    _gone: dict[str, set[str]] | None = None
 
     @property
     def was(self) -> OldLayout:
@@ -190,6 +202,7 @@ class _Check:
         self.problems += [str(p) for each in self.clean.problems().values() for p in each]
         for what, asked in (
             ("the files", self._files),
+            ("the old names", self._claims),
             ("what merged", self._merged),
             ("what froze", self._frozen),
             ("the acceptance rows", self._rows),
@@ -201,7 +214,12 @@ class _Check:
                 asked()
             except Exception as e:  # what cannot be compared is never the same
                 self.wrong(f"{what} cannot be compared: {type(e).__name__}: {str(e)[:400]}")
-        return Checked(tuple(self.problems), tuple(self.expected), self.counts)
+        # what is told may quote a file of the branch: each is one line, which does nothing
+        problems, expected, unread = (
+            tuple(plain(line) for line in each)
+            for each in (self.problems, self.expected, self.unread)
+        )
+        return Checked(problems, expected, self.counts, unread)
 
     def wrong(self, what: str) -> None:
         self.problems.append(what)
@@ -225,6 +243,7 @@ class _Check:
                 where = self._recorded_place(path, fid, rel)
                 for one in where:
                     added.setdefault(one, []).append(path)
+                    self.went.append((path, one))
                 continue
             if path == f"{EPICS}/closed.yaml":
                 self._closed(path)
@@ -233,6 +252,7 @@ class _Check:
             if place is None:
                 continue
             self.home[path] = place
+            self.went.append((path, place))
             if place == f"{REPO_DIR}/{LEGACY_FILE}":  # what was recorded later is added to it
                 added.setdefault(place, []).insert(0, path)
                 continue
@@ -268,7 +288,7 @@ class _Check:
                 found = self.clean.name_of(ask(feature))
             except AmbiguousIdError as e:
                 if not said:
-                    self.count("old names that several features had", 1)
+                    self._of_several_directories(path)
                 said = said or str(e)
                 continue
             except SettingsError as e:
@@ -279,6 +299,85 @@ class _Check:
         if held is None:
             self.wrong(f"{path}: its old path finds nothing: {said}")
         return held
+
+    def _of_several_directories(self, path: str) -> None:
+        """An old name may stand for several features only where several old directories had it.
+        (That each of those features may have it is judged in `_claims`.)"""
+        self.count("old names that several features had", 1)
+        had = self._had[_old_name(path)]
+        if len(had) < 2:  # noqa: PLR2004
+            self.wrong(f"{path}: its old name names several features now, and only "
+                       f"{', '.join(sorted(had))} ever had it")  # fmt: skip
+
+    @cached_property
+    def _had(self) -> dict[tuple[str, str], set[str]]:
+        """What an old path names -> the old directories that had it, at the tip or before."""
+        out: dict[tuple[str, str], set[str]] = {}
+        for path in (*self.old.tree, *(p for ps in self._taken_away().values() for p in ps)):
+            if path.startswith((f"{FEATURES}/", f"{LEDGER_DIR}/")):
+                out.setdefault(_old_name(path), set()).add(path.split("/")[1])
+        return out
+
+    def _claims(self) -> None:
+        """Each old name a feature is found by was one of it: an old directory it names gave it
+        something, and the spec, the plan, the run, the debug journal or the file that had an
+        old id or an old path is the one that has its place. A false one would send a reader to
+        another feature, or make a name that was plain ambiguous."""
+        gave: dict[str, set[str]] = {}  # an old directory -> the features that got something
+        at: dict[tuple[str, str], list[str]] = {}  # what an old path names -> its places
+        rels: set[tuple[str, str]] = set()  # (an old path below its directory, its place)
+        back = [(old, place) for place, (_, blob) in self.new.tree.items() if place not in self.by
+                for old in self._taken_away().get(blob, ())]  # fmt: skip
+        for old, place in [*self.went, *((o, p) for p, o in self.by.items()), *back]:
+            head, _, rest = old.partition("/")
+            rels.add((old, place))
+            if head not in (FEATURES, LEDGER_DIR):
+                continue
+            home = self.clean.home_of(place)
+            fid, _, rel = rest.partition("/")
+            gave.setdefault(fid, set()).add(home.feature if home is not None else REPO_DIR)
+            at.setdefault(_old_name(old), []).append(place)
+            rels.add((rel, place))
+        there = {f.id for f in self.was.features()} | {
+            p.split("/")[1] for p in self.old.tree if p.startswith(f"{LEDGER_DIR}/")
+        }
+        files = [(e, e.file.formerly) for e in self.clean.index.entries.values()
+                 if e.file is not None and e.file.formerly is not None]  # fmt: skip
+        claimed = Counter(old for _, f in files for old in f.features)
+        n = 0
+        for e, kept in files:
+            for old in kept.features:
+                n += 1
+                if old not in there:
+                    self.wrong(f"{e.id}: it was never made of {FEATURES}/{old}: there is none")
+                elif e.id not in gave.get(old, ()) and (gave.get(old) or claimed[old] > 1):
+                    # (one that held nothing but what fr kept of it went to one feature)
+                    self.wrong(f"{e.id}: it was never made of {FEATURES}/{old}, which gave it "
+                               "nothing")  # fmt: skip
+            names = [("spec", "", kept.spec)] if kept.spec is not None else []
+            names += [(group, folder, old) for group in ("plans", "runs", "debug")
+                      for folder, old in getattr(kept, group).items()]  # fmt: skip
+            for group, folder, old in names:
+                n += 1
+                places = [p.removeprefix(f"{e.rel}/").split("/") for p in at.get((group, old), ())
+                          if p.startswith(f"{e.rel}/")]  # fmt: skip
+                if not any(not folder or any(_is_of(part, folder) for part in p) for p in places):
+                    what = f"{group}/{folder}" if folder else group
+                    self.wrong(f"{e.id}: its {what} never had the old id {old!r}")
+            for old, new in kept.paths.items():
+                n += 1
+                if (old, f"{e.rel}/{new}") not in rels:
+                    self.wrong(f"{e.id}: {new} never had the old path {old!r}")
+        repo = self.clean.index.repo_formerly
+        for old in repo.features if repo is not None else ():
+            n += 1
+            if old not in there or gave.get(old, {REPO_DIR}) != {REPO_DIR} or claimed[old]:
+                self.wrong(f"{REPO_DIR}: {FEATURES}/{old} never was a directory of no feature's")
+        for old, new in repo.paths.items() if repo is not None else ():
+            n += 1
+            if (old, f"{REPO_DIR}/{new}") not in rels:
+                self.wrong(f"{REPO_DIR}: {new} never had the old path {old!r}")
+        self.count("old names", n)
 
     def _of_several(self, path: str, fid: str) -> str | None:
         """The place of a file of an old directory that came apart, where the directory's name
@@ -309,9 +408,12 @@ class _Check:
         if (kind, name) == ("acceptance-fragment", "legacy"):
             return [f"{REPO_DIR}/{LEGACY_FILE}"]
         homes: list[str] = []
+        why: list[str] = []
         if name:
-            with suppress(SettingsError):
+            try:
                 homes = [self.clean._owner(kind, name)]
+            except SettingsError as e:
+                why.append(str(e))
         if not homes:
             homes = [e.id for e in self.clean.index.entries.values()
                      if e.file is not None and e.file.formerly is not None
@@ -320,12 +422,16 @@ class _Check:
                 homes = homes[:1] if len(homes) == 1 else []
         out = []
         for home in homes:
-            with suppress(SettingsError):
+            try:
                 at = self.clean.name_of(self.clean.after_merge(home, kind, name))
-                if at in self.new.tree:
-                    out.append(at)
+            except SettingsError as e:
+                why.append(str(e))
+                continue
+            if at in self.new.tree:
+                out.append(at)
         if not out:
-            self.wrong(f"{path}: the conversion lost it: no feature has it below {AFTER}/")
+            self.wrong(f"{path}: the conversion lost it: no feature has it below {AFTER}/"
+                       + "".join(f" ({w})" for w in why))  # fmt: skip
         return out
 
     def _changed_since(self, moved: Sequence[tuple[str, str]]) -> None:
@@ -492,15 +598,17 @@ class _Check:
             else:
                 self.wrong(f"{place}: no file of the old branch explains it")
 
-    def _taken_away(self) -> set[str]:
-        """Every blob of a file that was there and was taken away."""
+    def _taken_away(self) -> dict[str, set[str]]:
+        """Every blob of a file that was there and was taken away -> the paths it had."""
         if self._gone is None:
             prefix = f"{self.base}/" if self.base else ""
             said = _git(self.repo, ["log", "-m", "--raw", "--no-abbrev", "--no-renames", "-z",
                                     "--diff-filter=D", "--format=", self.tip, "--",
                                     f"{prefix}{FEATURES}"])  # fmt: skip
             words = said.decode("utf-8", "surrogateescape").replace("\n", "").split("\0")
-            self._gone = {meta.split()[2] for meta in words[::2] if meta}
+            self._gone = {}
+            for meta, name in zip(words[::2], words[1::2]):
+                self._gone.setdefault(meta.split()[2], set()).add(name.removeprefix(prefix))
         return self._gone
 
     # --- 2. what merged, and what it froze ------------------------------------------------------
@@ -667,21 +775,31 @@ class _Check:
     def _gates(self) -> None:
         branches = {f.branch for f in self.old.view.features}
         was, now = (self._held(side, branches) for side in (self.old, self.new))
-        self.count("runs whose gates were compared", len(was))
         self._same("gates of run", was, now)
+        failed = {
+            run: why[0]
+            for run in was
+            if (why := [f for f in (*was[run], *now.get(run, ())) if isinstance(f, _Failed)])
+        }
+        self.count("runs whose gates were compared", len(was) - len(failed))
+        for run, reason in failed.items():
+            if was[run] == now.get(run):
+                self.unread.append(f"the gates of run {run}: {reason}")
 
     def _held(self, side: _Side, branches: set[str | None]) -> dict[str, Any]:
-        """Run -> gate -> each thing it holds, for every run of a merged branch."""
+        """Run -> gate -> each thing it holds, for every run of a merged branch; `_Failed` for
+        what cannot be told."""
         from fr.ops.holds import gate_items
         from fr.run.model import parse_run_state
         from fr.verification.exit import run_exit
 
         out: dict[str, list[Any]] = {}
-        for text in _cursors(side):
+        for path, text in _cursors(side):
             try:
                 state = parse_run_state(text)
-            except Exception as e:  # one nobody can read is the same on both sides
-                out.setdefault(f"(unreadable) {hash(text)}", []).append(type(e).__name__)
+            except Exception as e:  # noqa: BLE001 — nobody can read it, and that is told
+                name = self._unnamed.setdefault(text, f"in {path}")  # the old side's, for both
+                out.setdefault(name, []).append(self._failed(side, e))
                 continue
             if state.branch not in branches:
                 continue
@@ -698,11 +816,56 @@ class _Check:
                     for gate in sorted(exit_.gates)
                     if gate.partition("@")[0] in _POST_MERGE
                 }
-            except Exception as e:
-                said = f"{type(e).__name__}"
+            except Exception as e:  # noqa: BLE001 — it may be so on both sides; it is told
+                said = self._failed(side, e)
             # one branch may have had two runs with one name, for two specs
             out.setdefault(f"{state.run} ({state.branch})", []).append(said)
         return {run: sorted(each, key=repr) for run, each in out.items()}
+
+    def _failed(self, side: _Side, e: Exception) -> _Failed:
+        return _Failed(f"{type(e).__name__}: {self._alike(side, str(e))}")
+
+    def _alike(self, side: _Side, text: str) -> str:
+        """*text*, which *side* said, with what is never the same on both sides made so: where
+        the copies of the two commits are, the path of a file, by its place below its feature,
+        the name of a feature, and a commit of the branch's own history. Nothing else: what is
+        left differs because the two sides say otherwise."""
+        text = text.replace(f"{side.root.resolve()}/", "").replace(f"{side.root}/", "")
+        text = _COPY.sub("", text)
+        if side is self.old:
+            for old, new in self._renamed:
+                text = text.replace(old, new)
+        else:
+            text = _FEATURE_DIR.sub("", text)
+
+        def commit(found: re.Match[str]) -> str:
+            own = unconverted.commit_of(self.repo, found[0]) in self._history
+            return "<commit>" if own else found[0]
+
+        return _HEX.sub(commit, text)
+
+    @cached_property
+    def _history(self) -> frozenset[str]:
+        """The commits of the conversion, the old branch's among them."""
+        return frozenset(_git(self.repo, ["rev-list", self.made, "--"]).decode().split())
+
+    @cached_property
+    def _renamed(self) -> list[tuple[str, str]]:
+        """Each old path, and each directory of one, with its place below its feature, the
+        longest first; then the features."""
+        out: dict[str, str] = {}
+        for old, place in self.home.items():
+            new = _FEATURE_DIR.sub("", place)
+            while new and "/" in old:
+                out.setdefault(old, new)
+                if old.startswith(f"{FEATURES}/") and old.count("/") > 1:
+                    out.setdefault(old.split("/", 2)[2], new)
+                if old.rpartition("/")[2] != new.rpartition("/")[2]:
+                    break
+                old, new = old.rpartition("/")[0], new.rpartition("/")[0]
+        paths = sorted(out.items(), key=lambda o: (-len(o[0]), o[0]))
+        ids = {(old, homes[0]) for old, homes in self._homes().items()}
+        return [*paths, *sorted(ids, key=lambda o: (-len(o[0]), o[0]))]
 
     # --- 6. what is valid -----------------------------------------------------------------------
 
@@ -723,8 +886,9 @@ class _Check:
                     stale.append(place)
                     continue
                 source = self.by.get(place)
-                if source is None or message not in (
-                    _judged(self.was, self.old.root, source, tries) or ()
+                before = _judged(self.was, self.old.root, source, tries) if source else None
+                if self._alike(self.new, message) not in (
+                    self._alike(self.old, m) for m in before or ()
                 ):
                     self.wrong(f"{place}: {message}")
         for rel in self.clean.stray_files():
@@ -823,15 +987,54 @@ def _difference(old: Any, new: Any) -> str:
 _SHOWN: Final = 200
 
 
-def _cursors(side: _Side) -> Iterator[str]:
-    """The text of every run's cursor, once for each that says the same."""
+def _cursors(side: _Side) -> Iterator[tuple[str, str]]:
+    """The name and the text of every run's cursor, once for each that says the same."""
     seen: set[str] = set()
     for kind in ("run", "run-archived") if isinstance(side.layout, OldLayout) else ("run",):
-        for files in side.layout.every(kind).values():
+        for feature, files in side.layout.every(kind).items():
             for name, text in sorted(files.items()):
                 if name.endswith(".yaml") and ".records/" not in name and text not in seen:
                     seen.add(text)
-                    yield text
+                    yield f"{name} of {feature}", text
+
+
+@dataclass(frozen=True)
+class _Failed:
+    """What stopped the answer about a run, in words that are the same on both sides when the
+    reason is."""
+
+    why: str
+
+    def __str__(self) -> str:
+        return self.why
+
+
+_COPY: Final = re.compile(r"(?:/[^\s/:]+)*/fr-(?:artifacts|text)-[^\s/:]+/?")
+"""The directory of a copy of one commit, or of one file that a migration is tried on."""
+_FEATURE_DIR: Final = re.compile(r"features/[0-9]{4}-[0-9]{2}/[^\s/:]+/")
+_HEX: Final = re.compile(r"\b[0-9a-f]{7,64}\b")
+
+
+def _old_name(path: str) -> tuple[str, str]:
+    """What the old *path* is found by: (the kind of id, the id), or its path below its
+    directory, when it has none."""
+    rel = path.split("/", 2)[2] if path.startswith((f"{FEATURES}/", f"{LEDGER_DIR}/")) else path
+    kind, name = old_id_of(rel) or ("", "")
+    kind = kind.replace("-legacy-archived", "").replace("-archived", "")
+    if kind in ("spec", "journal-specs", "acceptance-fragment"):
+        return "spec", name.removesuffix("-design")
+    group = _GROUPS.get(kind)
+    return (group, name) if group is not None else ("path", rel)
+
+
+_GROUPS: Final = {
+    "plan": "plans", "journal-plans": "plans", "journal-debug": "debug",
+    **dict.fromkeys(("run", "records", "shape", "pr-body", "heads", "usage"), "runs"),
+}  # fmt: skip
+
+
+def _is_of(part: str, folder: str) -> bool:
+    return part == folder or part.startswith(f"{folder}.")
 
 
 def _judged(layout: Layout, root: Path, path: str, tries: Any) -> list[str] | None:

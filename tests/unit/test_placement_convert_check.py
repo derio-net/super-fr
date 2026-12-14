@@ -7,9 +7,11 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fr.acceptance.fold import clear_fold_cache
+from fr.artifacts.clean_layout import CleanLayout
 from fr.placement import convert
 from fr.placement.convert import Built, build
 from fr.placement.convert_check import Checked, _Check, check
@@ -29,7 +31,7 @@ __all__ = ["_home"]
 A, B, C, W = ("features/2026-12/a", "features/2026-10/b", "features/2026-10/c",
               "features/2026-12/w")  # fmt: skip
 OLD_A = "features/feat__a"
-STAGES = {"_files", "_merged", "_frozen", "_rows", "_debts", "_gates", "_valid"}
+STAGES = {"_files", "_claims", "_merged", "_frozen", "_rows", "_debts", "_gates", "_valid"}
 
 
 @pytest.fixture(autouse=True)
@@ -209,6 +211,119 @@ def test_each_thing_that_differs_is_refused_by_name(
     if stage != "_files":  # and the stage that looks for it sees it by itself
         alone = asked(repo, built, stage, monkeypatch).problems
         assert any(all(n in p for n in names) for p in alone), "\n".join(alone)
+
+
+@pytest.mark.parametrize(
+    ("broken", "names"),
+    [
+        (edit(f"{C}/feature.yaml", f"spec: {world.C}", f"spec: {world.C}\n  runs: {{zz: r-a}}"),
+         ["2026-10-c", "runs", "r-a"]),
+        (edit(f"{A}/feature.yaml", "    r-a: r-a", "    r-a: r-a\n    zz: r-a"),
+         ["2026-12-a", "runs", "zz"]),
+        (edit(f"{C}/feature.yaml", f"spec: {world.C}", f"spec: {world.C}\n  runs: {{zz: r-z}}"),
+         ["2026-10-c", "runs", "r-z"]),
+        (edit(f"{C}/feature.yaml", f"spec: {world.C}",
+              f"spec: {world.C}\n  plans: {{zz: {world.A}}}"), ["2026-10-c", "plans", world.A]),
+        (edit(f"{C}/feature.yaml", f"spec: {world.C}", f"spec: {world.C}\n  debug: {{zz: z}}"),
+         ["2026-10-c", "debug", "zz"]),
+        (edit(f"{B}/feature.yaml", f"spec: {world.B}", f"spec: {world.C}"),
+         ["2026-10-b", "spec", world.C]),
+        (edit(f"{C}/feature.yaml", f"spec: {world.C}",
+              f"spec: {world.C}\n  paths: {{notes/x.md: spec.md}}"), ["2026-10-c", "notes/x.md"]),
+        (edit(f"{C}/feature.yaml", "  - moved__", "  - feat__a\n  - moved__"),
+         ["2026-10-c", OLD_A]),
+        (edit(f"{C}/feature.yaml", f"  - moved__{world.C}\n",
+              f"  - moved__{world.C}\n  - feat__gone\n"), ["2026-10-c", "features/feat__gone"]),
+        (lambda *_: {"repo/formerly.yaml": "features: [feat__a]\n"}, ["repo", OLD_A]),
+        (lambda *_: {"repo/formerly.yaml": "paths: {notes/x.md: x.md}\n"}, ["repo", "notes/x.md"]),
+    ],
+)  # fmt: skip
+def test_an_old_name_a_feature_never_had_is_refused(
+    repo: Path, broken: Break, names: list[str]
+) -> None:
+    """Every reader would find the feature, or call the name ambiguous, by a false one."""
+    built = changed(repo, (whole := made(repo)), broken(repo, whole))
+    every = asked(repo, built).problems
+    assert any(all(n in p for n in names) and "never" in p for p in every), "\n".join(every)
+
+
+def test_a_directory_that_held_only_what_is_no_features_is_none_of_one(repo: Path) -> None:
+    """`fr placement move` made one for the rows no spec owns."""
+    ref, top = "refs/remotes/origin/fr", "features/moved__legacy"
+    merged = {f"{top}/{n}": git(repo, "show", f"{ref}:features/moved__{world.C}/{n}") + "\n"
+              for n in ("BASE", "HEADS", "merged.yaml")}  # fmt: skip
+    old.commits(repo, ref, [(T0 + 10 * DAY, {
+        **merged, f"{top}/OWNER": "moved/legacy\n",
+        f"{top}/{ACC}/features/legacy.yaml": world.rows("l1", feature="legacy"),
+    })], parent=tip(repo))  # fmt: skip
+    built = made(repo)
+    assert "moved__legacy" in show(repo, built, "repo/formerly.yaml")
+    assert asked(repo, built).problems == ()
+
+
+def test_a_name_that_one_old_directory_had_is_not_ambiguous_afterwards(repo: Path) -> None:
+    built = changed(repo, (whole := made(repo)), edit(
+        f"{C}/feature.yaml", f"spec: {world.C}", f"spec: {world.C}\n  runs: {{zz: r-a}}"
+    )(repo, whole))  # fmt: skip
+    said = [p for p in asked(repo, built).problems if f"{OLD_A}/{FR}/runs/r-a.yaml" in p]
+    assert len(said) == 1 and "names several features" in said[0], said
+
+
+def unread(repo: Path, monkeypatch: pytest.MonkeyPatch,
+           why: Callable[[str, Path], str]) -> Checked:  # fmt: skip
+    """The check when the gates of run r-a cannot be told, for the reason *why* gives from the
+    side and the root it is read from."""
+    from fr.verification import exit as exits
+
+    asks = exits.run_exit
+
+    def run_exit(product: Path, state: Any, *, rows: Any, layout: Any) -> Any:
+        if state.run != "r-a":
+            return asks(product, state, rows=rows, layout=layout)
+        if isinstance(layout, CleanLayout):
+            raise ValueError(why("new", layout.top))
+        raise ValueError(why("old", layout.root))
+
+    monkeypatch.setattr(exits, "run_exit", run_exit)
+    return asked(repo, made(repo))
+
+
+def test_two_gate_readings_that_fail_for_other_reasons_are_refused(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    said = unread(repo, monkeypatch, lambda side, _: f"the {side} one cannot be read")
+    (line,) = [p for p in said.problems if p.startswith("gates of run")]
+    assert "r-a (feat/a)" in line and "the old one" in line and "the new one" in line
+
+
+def test_the_same_failure_on_both_sides_is_told_and_is_no_comparison(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Where it is and which commit it is at differ between the sides, and say nothing."""
+    where = {"old": f"{OLD_A}/{FR}/runs/r-a.yaml", "new": f"{A}/runs/r-a/run.yaml"}
+    at = {"old": tip(repo), "new": made(repo).sha}
+    said = unread(
+        repo,
+        monkeypatch,
+        lambda side, top: f"{top}/{where[side]} at {at[side][:12]}: no \x1b[2K step",
+    )
+    assert said.problems == () and said.expected == ()
+    (line,) = said.unread
+    assert "r-a (feat/a)" in line and "ValueError" in line and "no \\x1b[2K step" in line
+    assert said.counts["runs whose gates were compared"] == 1
+
+
+def test_a_cursor_nobody_can_read_is_named_and_is_no_comparison(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ref, at = "refs/remotes/origin/fr", f"features/feat__open/{FR}/runs"
+    old.commits(repo, ref, [(T0 + 10 * DAY, {f"{at}/r-bad.yaml": "run: r-bad\nsteps: 3\n"})],
+                parent=tip(repo))  # fmt: skip
+    said = asked(repo, made(repo))
+    assert said.problems == (), "\n".join(said.problems)
+    (line,) = said.unread
+    assert "r-bad" in line and "steps" in line
+    assert said.counts["runs whose gates were compared"] == 2
 
 
 def otherwise(repo: Path, tmp_path: Path, without: Mapping[str, str | None]) -> Built:

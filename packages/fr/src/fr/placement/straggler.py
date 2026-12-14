@@ -291,8 +291,9 @@ class _Fold:
             return now
         raise StragglerError(
             f"both sides changed {forms.plain(name)}: the conversion moved it, and an older fr "
-            "wrote another one at its old place. Put what is new in it into the clean file by hand (`fr spec "
-            f"show` and `fr status` name the places), and take the old file away{self._where()}"
+            "wrote another one at its old place. Put what is new in it into the clean file by "
+            "hand (`fr spec show` and `fr status` name the places), and take the old file "
+            f"away{self._where()}"
         )
 
     def _blob(self, text: bytes) -> str:
