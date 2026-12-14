@@ -26,10 +26,13 @@ rows:
     - spec:2026-12-12-fr-branch-layout#R24
     - spec:2026-12-12-fr-branch-layout#R25
     - spec:2026-12-12-fr-branch-layout#R26
-    levels: {}
-    status: not-implemented
-    notes: to be walked before the merge by tests/scenarios/fr-branch-clean-layout.sh
-      on the installed candidate
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_clean_tree.py#test_a_whole_feature_is_where_the_clean_layout_has_it
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_clean_layout
+    status: ci
+    notes: every writer uses the clean tree; an unconverted branch is refused
     verify: candidate
     scenario: tests/scenarios/fr-branch-clean-layout.sh
   - id: fr-branch-old-ids-resolve
