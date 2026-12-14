@@ -1676,6 +1676,12 @@ def _of_older_fr(ctx: Ctx) -> None:
     ctx.save()
 
 
+def _in(state: dict[str, Any]) -> str:
+    """Where a run's move is finished."""
+    where = state.get("workspace")
+    return f", in the workspace {forms.plain(where)}" if isinstance(where, str) else ""
+
+
 def _of_run_again(ctx: Ctx) -> None:
     """Go on with a run's move. While its workspace says stealth nothing is switched here, though
     the state may say so: the workspace was made again. Then every step before the switch is
@@ -1763,7 +1769,7 @@ def move(
             raise MoveError(
                 f"fr placement move: a move to {state['to']} is in progress ({path}, "
                 f"steps done: {', '.join(state['done']) or 'none'}); "
-                f"re-run {resume.command(state)} to finish it"
+                f"re-run {resume.command(state)} to finish it{_in(state)}"
             )
         if (why := resume.elsewhere(state, root)) is not None:
             raise MoveError(

@@ -157,21 +157,18 @@ def _put_aside(place: Place) -> str:
     tip, branch = place.tip[:12], place.branch
     if place.base:
         line = _git(place.repo, "rev-list", "--first-parent", place.tip, "--", place.base)
-        first = line.decode().split()[-1]
-        before = _sha(place.repo, f"{first}^")
-        what = (
-            f"`git -C {shlex.quote(str(place.repo))} push origin {before[:12]}:refs/heads/{branch}"
-            "-again`"
-            if before
-            else f"push a branch that does not hold {place.base}/ to the tracking repository"
-        )
+        before = _sha(place.repo, f"{line.decode().split()[-1]}^")
+        push = ["git", "-C", str(place.repo), "push", "origin",
+                f"{before}:refs/heads/{branch}-again"]  # fmt: skip
+        printable = all(word.isprintable() for word in push)
+        what = f"`{shlex.join(push)}`" if before and printable else "push one"
         return (
-            f"start on a branch of the tracking repository that does not have them: {what}, and "
-            f"give `--tracking` with that branch in place of {branch}"
+            "start on a branch of the tracking repository that does not have them "
+            f"({what}), and give `--tracking` with that branch in place of {forms.plain(branch)}"
         )
     steps = [
-        f"git push origin {tip}:refs/heads/{branch}-before",
-        f"git push origin --delete {branch}",
+        ["git", "push", "origin", f"{tip}:refs/heads/{branch}-before"],
+        ["git", "push", "origin", "--delete", branch],
     ]
     if _sha(place.repo, f"refs/heads/{branch}") is not None:
         at = ""
@@ -179,9 +176,13 @@ def _put_aside(place: Place) -> str:
             if row.startswith("worktree "):
                 at = row.removeprefix("worktree ")
             elif row == f"branch refs/heads/{branch}":
-                steps.append(f"git worktree remove {shlex.quote(at)}")
-        steps.append(f"git branch -m {branch} {branch}-before")
-    return f"rename that branch, on origin and here: {', '.join(f'`{s}`' for s in steps)}"
+                steps.append(["git", "worktree", "remove", at])
+        steps.append(["git", "branch", "-m", branch, f"{branch}-before"])
+    said = ", ".join(
+        f"`{shlex.join(step)}`" if "".join(step).isprintable() else "remove that branch's worktree"
+        for step in steps
+    )
+    return f"rename that branch, on origin and here: {said}"
 
 
 def _commit(

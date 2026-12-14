@@ -332,6 +332,9 @@ def test_a_stopped_run_is_finished_in_its_own_workspace_only(
     with pytest.raises(move.MoveError) as refused:
         base._run(other, "quiet", run=run)
     assert str(ws.resolve()) in str(refused.value) and "nothing was done" in str(refused.value)
+    with pytest.raises(move.MoveError, match="in progress") as refused:
+        base._run(other, "quiet")  # another move: it says where the first one is finished
+    assert f"in the workspace {ws.resolve()}" in str(refused.value)
     assert (_placement(other), move.state_path(root).read_text()) == (said, state)
     assert git(tracking, "ls-remote", "origin", "main") == held
 
