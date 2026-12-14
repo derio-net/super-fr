@@ -666,3 +666,173 @@ convert.py reuses RefHistory, merged.frozen_commits and the bookkeeping's own ch
 ### no-refactor-p4-t3 · discovery · no-refactor-because P4.T3 (phase 4)
 
 the duplicates found (two journal joins, checkout-shaped trees asked through layout_at) were folded into convert.joined_journal and layout_over while going green
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r1 · finding [open] (reviewer: in scope) · An unpushed feature can take a merged feature's name in one conversion only, and that feature's merged rows vanish (phase 4)
+
+The checkout and the pushed branch are converted apart and matched by new id, while a name depends on the whole tree. Reproduced: a new fix/b with a run takes 2026-12-b from the merged feat/b, whose rows are then gone.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r2 · finding [open] (reviewer: in scope) · A fragment deleted from a merged old directory loses its merged rows in the conversion, though the frozen version is known (phase 4)
+
+Reproduced: OLD {r1, r2}, NEW {}, nothing contested. With the legacy fragment deleted the whole read is refused.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r3 · finding [open] (reviewer: in scope) · Any stray untracked file in the shared fr worktree makes the fold and the debt report refuse (phase 4)
+
+Reproduced with .DS_Store, an editor's swap file and another session's .fr-tmp.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r4 · finding [open] (reviewer: in scope) · With commit dates that go back, the converted tip holds an older version of a file (phase 4)
+
+A version dated as the feature's first commit goes into that commit, past the guard against skewed clocks. Reproduced.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r5 · finding [open] (reviewer: in scope) · Two ledger roots recording into one spec's journal or fragment make the whole branch unreadable and unconvertible (phase 4)
+
+fr's own writes after a merge reach it when two branches delivered one spec. Reproduced.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r6 · finding [open] (reviewer: in scope) · One feature.yaml in the clean form on an unconverted branch hides every old feature's rows and debt without a notice (phase 4)
+
+Reproduced. The reverse, an older fr pushing after the conversion, is as silent.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r7 · finding [open] (reviewer: in scope) · A directory whose files all go to repo/ keeps neither its old id nor its bookkeeping (phase 4)
+
+moved__legacy is the one of 618 old ids on the real branch that resolves to nothing.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r8 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r8 · finding [open] (reviewer: in scope) · Of two ledger fragments for the legacy rows the later overwrites the earlier one's amendments (phase 4)
+
+Reproduced: a retired row comes back.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r9 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r9 · finding [open] (reviewer: in scope) · A file named `... blob` that was deleted and added again crashes the build with a traceback (phase 4)
+
+cat-file's answer for a missing name is split on spaces and read as a blob.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r10 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r10 · finding [open] (reviewer: in scope) · An equal duplicate of a repo/ file is dropped without keeping its old path (phase 4)
+
+The same audit live and archived: the archived path resolves to nothing.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r11 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r11 · finding [open] (reviewer: in scope) · settings.yaml stays at the converted root against R1, with no recorded decision (phase 4)
+
+R1 leaves four names there.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r12 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r12 · finding [open] (reviewer: in scope) · Two quadratic loops in convert.py (phase 4)
+
+Every file is scanned for every directory, and `twice` is computed again for each late file.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r13 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r13 · finding [open] (reviewer: in scope) · Nothing ties ENGINE to what is built (phase 4)
+
+A rule changed without raising it leaves stale cached conversions.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r14 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r14 · finding [open] (reviewer: in scope) · Ten section D, skew and cache rules have no test (phase 4)
+
+Breaking each in a scratch copy leaves the phase's tests green.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r15 created=2026-12-14T03:37:01+00:00 phase=4 state=open review_scope=in -->
+### p4-r15 · finding [open] (reviewer: in scope) · test_tip_removes_nothing.py takes about 4 minutes on 4 workers and is missing from .test_durations (phase 4)
+
+pytest-split cannot balance it.
+
+<!-- fr:journal kind=review scope=plan id=review-phase-4 created=2026-12-14T03:37:01+00:00 phase=4 -->
+### review-phase-4 · review · Review of phase 4: 15 findings, all in scope (phase 4)
+
+Raised p4-r1 to p4-r15, all fixed (42e2573eb..565d65294). The reviewer reproduced 11 with failing tests. It suggested a compatibility lens, for the time between the merge and the conversion; this repository has no such lens, and the reason the errors lens is in the set already names that time. While fixing, one more was found and fixed: what was recorded after a merge was read from git's simplified history, which passes over one side of a merge commit (test_no_merge_hides_what_was_recorded).
+
+<!-- fr:journal kind=decision scope=plan id=take-over-and-the-reader created=2026-12-14T03:37:01+00:00 phase=5 -->
+### take-over-and-the-reader · decision · A changed branch, fork or base is a take-over unless an earlier one merged (phase 5)
+
+R7 lets a branch take over the feature of one that was given up, and P5.T2 writes it. The reader (rows_stand._moved) used to call every such change an edit. It now judges each version that says another branch, fork or base alone, by its base, heads, the merge records and where its branch is now. When one of those merged, the rows are contested; when none did, the tip counts. Two limits stay: a new branch that goes on from the abandoned branch's own commits lands the old heads with it, and its rows read contested, which is the safe side; and a squash merge that no record holds yet cannot be seen here, so a `branch` changed by hand to another merged branch could ask that one's pull request for the labels. The writer of P5.T2 clears the heads and base it takes over, and its refusal of a merged feature must ask the forge, so that no squash merge is taken over.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-review-hand-over created=2026-12-14T03:37:01+00:00 phase=5 -->
+### p4-review-hand-over · discovery · What the phase 4 review changed for phases 5 to 7 (phase 5)
+
+forms.forms_of is the one answer to which layout a tree is in: the writers of phase 5 (R21) and the convert command of phase 6 use it, and each says what it does for BOTH. join.covered(path) asks of a name alone whether a rule places it. FeatureFile versions matter now: the conversion writes one commit for each thing feature.yaml ever said, and rows_stand reads them all, so a writer never rewrites branch, fork or base but for a take-over. repo/formerly.yaml has features and merge_records.
+
+<!-- fr:journal kind=discovery scope=plan id=ledger-evidence-has-no-place created=2026-12-14T03:37:01+00:00 phase=6 -->
+### ledger-evidence-has-no-place · discovery · An evidence file in an old ledger refuses the whole conversion (phase 6)
+
+ledger/<id>/docs/acceptance/evidence/<file> is covered by no rule, so a committed one is refused by name and every read with it. fr writes none there and the real branch has none (its 13 are in feature directories). Phase 6 decides: place it with the feature's evidence below after-merge/, if CleanLayout has a home for it, or keep the refusal and say in it what to do.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r1 -->
+### p4-r1-resolved · finding [fixed] · resolves p4-r1: An unpushed feature can take a merged feature's name in one conversion only, and that feature's merged rows vanish (phase 4)
+
+The pushed tree is converted first and the checkout's conversion is given its names (placement/pins.py), matched by old directory and by what a feature is made of; the pins are in the cache key. test_unconverted_read.py, test_placement_pins.py.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r2 -->
+### p4-r2-resolved · finding [fixed] · resolves p4-r2: A fragment deleted from a merged old directory loses its merged rows in the conversion, though the frozen version is known (phase 4)
+
+What a merge froze and the tip lacks comes back: fragments, specs, cursors, plan files and journals. Records, usage files and epics stay gone. The property of test_tip_removes_nothing.py now runs on the old branch too. 0 files come back on the real copy.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r3 -->
+### p4-r3-resolved · finding [fixed] · resolves p4-r3: Any stray untracked file in the shared fr worktree makes the fold and the debt report refuse (phase 4)
+
+An untracked file no rule covers is left out and named in a notice, fr's own temp names are passed over in silence, and files that go while they are read are read again, up to five times. A committed one is still refused by name.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r4 -->
+### p4-r4-resolved · finding [fixed] · resolves p4-r4: With commit dates that go back, the converted tip holds an older version of a file (phase 4)
+
+Only a file's first version goes into the first commit. A test with shuffled dates holds the converted tip to the old tip.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r5 -->
+### p4-r5-resolved · finding [fixed] · resolves p4-r5: Two ledger roots recording into one spec's journal or fragment make the whole branch unreadable and unconvertible (phase 4)
+
+Journal parts follow each other in the order they were begun, and amendments are one list in the order they were recorded. Two files of any other kind must be equal, else they are refused by name.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r6 -->
+### p4-r6-resolved · finding [fixed] · resolves p4-r6: One feature.yaml in the clean form on an unconverted branch hides every old feature's rows and debt without a notice (phase 4)
+
+placement/forms.py tells both layouts from the names. A pushed tree that holds both is refused and the directories are named; old-layout work that only the checkout holds over a clean branch is named and not read.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r7 -->
+### p4-r7-resolved · finding [fixed] · resolves p4-r7: A directory whose files all go to repo/ keeps neither its old id nor its bookkeeping (phase 4)
+
+repo/formerly.yaml has features and merge_records, and such an id is refused as belonging to no feature. On the real copy 610 ids resolve, 7 are refused as ambiguous with every candidate named, and 1 belongs to no feature.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r8-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r8 -->
+### p4-r8-resolved · finding [fixed] · resolves p4-r8: Of two ledger fragments for the legacy rows the later overwrites the earlier one's amendments (phase 4)
+
+The amendments of all of them are one list, in the order recorded.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r9-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r9 -->
+### p4-r9-resolved · finding [fixed] · resolves p4-r9: A file named `... blob` that was deleted and added again crashes the build with a traceback (phase 4)
+
+The answer is taken only when its first field is a full id and it does not end in ` missing`.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r10-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r10 -->
+### p4-r10-resolved · finding [fixed] · resolves p4-r10: An equal duplicate of a repo/ file is dropped without keeping its old path (phase 4)
+
+Every old path of equal copies is kept.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r11-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r11 -->
+### p4-r11-resolved · finding [fixed] · resolves p4-r11: settings.yaml stays at the converted root against R1, with no recorded decision (phase 4)
+
+It goes to repo/settings.yaml and its old path is kept.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r12-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r12 -->
+### p4-r12-resolved · finding [fixed] · resolves p4-r12: Two quadratic loops in convert.py (phase 4)
+
+Versions are grouped by directory once and the places are counted once. No test of its own; a build of the real copy takes 1.6 to 1.9 s.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r13-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r13 -->
+### p4-r13-resolved · finding [fixed] · resolves p4-r13: Nothing ties ENGINE to what is built (phase 4)
+
+ENGINE is 4, pinned with the fixture's commit id by test_the_engines_number_names_what_it_makes.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r14-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r14 -->
+### p4-r14-resolved · finding [fixed] · resolves p4-r14: Ten section D, skew and cache rules have no test (phase 4)
+
+Each has a test now. The executor broke the new code in 44 more places, and 6 for the property test; each that still applied fails a test.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r15-resolved created=2026-12-14T03:37:01+00:00 phase=4 state=fixed resolves=p4-r15 -->
+### p4-r15-resolved · finding [fixed] · resolves p4-r15: test_tip_removes_nothing.py takes about 4 minutes on 4 workers and is missing from .test_durations (phase 4)
+
+Many edits share one read: 170 s of summed call time with the old-branch property included, 980 s before. 470 entries were added to .test_durations and none changed; they are estimates from a loaded host, divided by the ratio that existing tests showed, until CI refreshes them.
