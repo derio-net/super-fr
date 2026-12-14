@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import shlex
 import tempfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -35,7 +35,7 @@ from fr.artifacts.layout import (
     layout_over,
     repo_rel,
 )
-from fr.artifacts.paths import REPO
+from fr.artifacts.paths import KIND_DIRS, REPO
 from fr.journal.model import JOURNALS_REL, SCOPE_DIRS
 from fr.run.model import RUNS_REL
 from fr.settings import SettingsError
@@ -282,8 +282,7 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence, layout: Layout) -> 
                 (sweep.complete_unmerged if complete else sweep.in_progress).append(name)
                 continue
             sweep.merged_commits[name] = feature.sha
-            if branch:
-                sweep.commands[name] = archive_branch_command(branch)
+            sweep.commands[name] = archive_branch_command(branch or each.id)
             if complete:
                 sweep.archivable.append(name)
             else:
@@ -292,7 +291,8 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence, layout: Layout) -> 
 
 
 def archive_branch_command(branch: str) -> str:
-    """`fr archive --branch <branch>`, with the branch shell-quoted: it comes from a
+    """`fr archive --branch <branch>`, or with the id of a feature that has no branch: no other
+    command closes one out. Shell-quoted: it comes from a
     placement's `feature.yaml` and is printed as a command to paste (lens l-security-r2)."""
     return f"fr archive --branch {shlex.quote(branch)}"
 
@@ -525,6 +525,10 @@ which is where the predicates look for a plan that is done, under its id and und
 it had before a conversion, which a spec's table or a cursor may still call it by."""
 
 
+_NAMES_PLANS = tuple(f"{KIND_DIRS[kind]}/" for kind in ("spec", "run"))
+"""What names a plan that may be another feature's: a spec's table, a run's record."""
+
+
 def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str, str]]]:
     """Every merged, not yet archived feature outside `repo` with its files of
     `_FEATURE_KINDS` (repo-relative path -> text), read through the view in one pass per
@@ -547,26 +551,38 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
     # a merged feature's own bad file fails the read; another feature's is named (p7-r1)
     own_problems(problems, [f.feature for f in live])
 
-    def names(kind: str, name: str) -> Iterator[str]:
+    def names(kind: str, name: str, home: str = "plan-archived") -> Iterator[str]:
         plan, _, inside = name.partition("/")
         if kind != "plan":
             yield file_rel(kind, name)
             return
         for known in sorted(layout.known_as("plan", plan) | {plan}):
-            yield file_rel("plan-archived", f"{known}/{inside}")
+            yield file_rel(home, f"{known}/{inside}")
 
-    return [
-        (
-            f,
-            {
-                rel: text
-                for kind, by_feature in per_kind.items()
-                for name, text in by_feature.get(f.feature, {}).items()
-                for rel in names(kind, name)
-            },
-        )
-        for f in live
-    ]
+    done = {f.feature for f in merged.features}
+
+    def elsewhere(feature: str, tree: Mapping[str, str]) -> dict[str, str]:
+        """The plans a text of *feature* names that another feature has: made on a branch of
+        its own, a plan is no less there. One that has not merged is still active."""
+        said = "\n".join(text for rel, text in tree.items() if rel.startswith(_NAMES_PLANS))
+        return {
+            rel: text
+            for fid, files in per_kind["plan"].items() if fid != feature
+            for name, text in files.items() if name.endswith("/_meta.yaml")
+            for rel in names("plan", name, "plan-archived" if fid in done else "plan")
+            if Path(rel).parent.name in said
+        }  # fmt: skip
+
+    trees = []
+    for f in live:
+        tree = {
+            rel: text
+            for kind, by_feature in per_kind.items()
+            for name, text in by_feature.get(f.feature, {}).items()
+            for rel in names(kind, name)
+        }
+        trees.append((f, elsewhere(f.feature, tree) | tree))
+    return trees
 
 
 def _owed_in_features(repo_root: Path) -> tuple[dict[OwedKind, list[Owed]], list[HeldSpec]]:
@@ -601,9 +617,7 @@ def _owed_in_features(repo_root: Path) -> tuple[dict[OwedKind, list[Owed]], list
                     replace(
                         owed,
                         path=Path(layout.name_of(layout.emitted(owed.path.as_posix()))),
-                        clear=archive_branch_command(feature.branch)
-                        if feature.branch
-                        else owed.clear,
+                        clear=archive_branch_command(feature.branch or feature.feature),
                         feature=feature.feature,
                     )
                 )

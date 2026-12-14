@@ -20,7 +20,7 @@ from typing import get_protocol_members
 import pytest
 from fr.artifacts import paths
 from fr.artifacts.clean_layout import CleanTree, clean_over
-from fr.artifacts.layout import Layout
+from fr.artifacts.layout import Layout, feature_named
 
 A, B = "a" * 40, "b" * 40
 Make = Callable[[Path, str, str | None], Layout]
@@ -144,6 +144,12 @@ def test_the_features_by_id_branch_and_base(layout: Layout) -> None:
         layout.feature_of_branch("fix/y"): ("fix/y", A, []),
     }
     assert [f.id for f in layout.features()] == sorted(found)
+
+
+def test_a_feature_is_named_by_its_id(layout: Layout) -> None:
+    for feature in layout.features():
+        assert feature_named(layout, feature.id) == feature.id
+    assert feature_named(layout, "feat/none") is None
 
 
 def test_a_link_out_is_no_feature_and_is_named(layout: Layout) -> None:

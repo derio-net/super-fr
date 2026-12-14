@@ -278,7 +278,7 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     *preview* (`--dry-run`, R10/R11) resolves the merge by reads alone — no placement worktree is
     created — prints the record it would append and the push it would make, and returns before
     anything is appended, committed or pushed."""
-    from fr.artifacts.layout import layout_of
+    from fr.artifacts.layout import feature_named, layout_of
     from fr.artifacts.paths import STEALTH, space_for
     from fr.placement import merged as merged_status
     from fr.placement.quiet import owner_of
@@ -295,7 +295,11 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     _note_fetch_error(evidence)
     space = space_for(repo_root, create=not preview).usable()
     layout = layout_of(space, repo_root)
-    fid = layout.feature_of_branch(branch)
+    try:
+        fid = layout.feature_of_branch(branch) or feature_named(layout, branch)
+    except SettingsError as e:
+        err_console.print(f"refusing to archive: {e}", soft_wrap=True, markup=False)
+        raise typer.Exit(2) from e
     if fid is None:
         typer.echo(f"nothing to archive for {branch}: it has no feature under {placement}")
         return

@@ -974,3 +974,22 @@ __all__ = [
     "repo_rel",
     "repo_rels",
 ]
+
+
+def feature_named(layout: Layout, name: str) -> str | None:
+    """The id of the feature that *name* names itself, for one with no branch to name it by: its
+    id, or the directory or the made-up branch (`moved/x`) it had before a conversion. None when
+    none is named so; `AmbiguousArtifactError` when more than one is."""
+    from fr.settings import SettingsError
+
+    ids = {f.id for f in layout.features()}
+    for text in (name, name.replace("/", "__")):
+        try:
+            home = layout.home_of(layout.after_merge(text, "merged"))
+        except paths.AmbiguousArtifactError:
+            raise
+        except SettingsError:
+            continue  # it names no feature
+        if home is not None and home.feature in ids:
+            return home.feature
+    return None
