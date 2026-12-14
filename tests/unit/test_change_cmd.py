@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 import yaml
-from fr.artifacts.paths import KIND_DIRS
 from fr.cli import app
 from fr.placement import quiet
+from fr.settings import SettingsError
 from typer.testing import CliRunner
 
 from tests.unit.clean_product import CleanProduct
@@ -213,57 +213,33 @@ def test_stealth_refuses_a_symlinked_target_file(
     assert victim.read_text() == "keep\n"
 
 
-def _plant_link_dir(frwt: Path, outside: Path, fid: str) -> None:
-    froot = frwt / "features" / fid
-    froot.mkdir(parents=True, exist_ok=True)
-    link = froot / KIND_DIRS["change"]
-    link.parent.mkdir(parents=True, exist_ok=True)
-    link.symlink_to(outside, target_is_directory=True)
-
-
-def test_migrate_branch_refuses_a_symlinked_change_directory(tmp_path: Path) -> None:
+@pytest.mark.parametrize("pushed", [False, True])
+@pytest.mark.parametrize("linked", ["month", "feature", "file"])
+def test_migrate_branch_writes_through_no_link(tmp_path: Path, linked: str, pushed: bool) -> None:
+    """A link where the branch's feature goes, left in the shared worktree or on the branch
+    already: refused, by git or by fr, with nothing written outside and nothing pushed."""
     from tests.unit.test_placement_drift import _drifted_with_changes_fragment, drift
 
     root, ws = _drifted_with_changes_fragment(tmp_path, "bump: minor\nsummary: x\n")
-    quiet.ensure_worktree(ws)
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    _plant_link_dir(quiet.worktree_path(ws), outside, "feat__live")
-    with pytest.raises(Exception, match="symlink|leaves"):
-        drift.migrate_branch(ws, emit=lambda _: None)
-    assert list(outside.iterdir()) == []
-
-
-def test_migrate_branch_refuses_a_symlinked_target_file(tmp_path: Path) -> None:
-    from tests.unit.test_placement_drift import _drifted_with_changes_fragment, drift
-
-    root, ws = _drifted_with_changes_fragment(tmp_path, "bump: minor\nsummary: x\n")
-    quiet.ensure_worktree(ws)
-    victim = tmp_path / "victim.txt"
-    victim.write_text("keep\n")
-    d = quiet.worktree_path(ws) / "features" / "feat__live" / KIND_DIRS["change"]
-    d.mkdir(parents=True)
-    (d / "feat__live.yaml").symlink_to(victim)
-    with pytest.raises(Exception, match="symlink|leaves"):
-        drift.migrate_branch(ws, emit=lambda _: None)
-    assert victim.read_text() == "keep\n"
-
-
-def test_migrate_branch_refuses_a_symlinked_feature_root(tmp_path: Path) -> None:
-    from tests.unit.test_placement_drift import _drifted_with_changes_fragment, drift
-
-    root, ws = _drifted_with_changes_fragment(tmp_path, "bump: minor\nsummary: x\n")
-    quiet.ensure_worktree(ws)
+    frwt = quiet.ensure_worktree(ws)
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "keep.txt").write_text("keep\n")
-    feats = quiet.worktree_path(ws) / "features"
-    feats.mkdir(exist_ok=True)
-    (feats / "feat__live").symlink_to(outside, target_is_directory=True)
-    with pytest.raises(Exception, match="symlink|leaves|owned|not a|link outside"):
+    here = frwt / feature_path("live")
+    link = {"month": here.parent, "feature": here, "file": here / "change.yaml"}[linked]
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(outside / "keep.txt" if linked == "file" else outside)
+    if pushed:
+        git(frwt, "add", "-A")
+        git(frwt, "commit", "-qm", "chore: a link")
+        git(frwt, "push", "-q", "origin", "HEAD:fr")
+    before = git(ws, "ls-remote", "origin")
+    with pytest.raises(SettingsError, match="symlink" if pushed else "would be overwritten"):
         drift.migrate_branch(ws, emit=lambda _: None)
-    assert sorted(p.name for p in outside.iterdir()) == ["keep.txt"]
+    assert [p.name for p in outside.iterdir()] == ["keep.txt"]
     assert (outside / "keep.txt").read_text() == "keep\n"
+    assert link.is_symlink() and git(ws, "ls-remote", "origin") == before
+    assert (ws / ".changes" / "feat-live.yaml").is_file()
 
 
 # p5-r9: under quiet the add pushes `fr` alone, which starts no run on the PR: fr re-runs the
