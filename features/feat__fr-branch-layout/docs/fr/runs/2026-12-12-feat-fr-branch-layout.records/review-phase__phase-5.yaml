@@ -1,0 +1,145 @@
+schema_version: 13
+run: 2026-12-12-feat-fr-branch-layout
+step: review-phase
+item: phase/5
+outcome: done
+journal:
+- kind: finding
+  id: p5-r1
+  title: A name race is never renumbered when the local fr branch has unpushed commits
+  body: The name was picked from this checkout alone, which cannot be fast-forwarded while it is ahead.
+    The offline fallback then kept the taken name, and every session's `fr push` was blocked by it.
+  phase: 5
+  review_scope: in
+- kind: finding
+  id: p5-r2
+  title: A refused `fr run adopt` leaves the feature claimed, and `--take-over --supersede` writes without
+    `--yes`
+  body: The claim was pushed before adoption's own refusals ran.
+  phase: 5
+  review_scope: in
+- kind: finding
+  id: p5-r3
+  title: After the merge `fr plan edit` and `fr change add` still write the frozen part
+  body: R5 says nothing else in the directory changes; `fr validate artifacts` failed afterwards on fr's
+    own write.
+  phase: 5
+  review_scope: in
+- kind: finding
+  id: p5-r4
+  title: '`fr status` and `fr validate artifacts` read every feature again for each plan'
+  body: The stamp of the own feature and the resolution of spec refs read the whole index each time, so
+    the cost grew with plans times features.
+  phase: 5
+  review_scope: in
+- kind: finding
+  id: p5-r5
+  title: A claim that cannot be pushed is a traceback in `fr run adopt`, and a spec on the pushed branch
+    is invisible while the local one is ahead
+  body: PushRefusedError was not caught, and the lookup read this checkout alone.
+  phase: 5
+  review_scope: in
+- kind: finding
+  id: p5-r6
+  title: A debug journal on a merged feature's branch is refused with a message that makes no sense
+  body: The journal has no place below after-merge/, and the refusal spoke of a kind.
+  phase: 5
+  review_scope: in
+- kind: finding
+  id: p5-r7
+  title: '`fr spec status --all` prints nothing outside a feature and heads every block `spec.md`'
+  body: It listed the specs held in the checkout's own feature only.
+  phase: 5
+  review_scope: in
+- kind: finding
+  id: p5-r8
+  title: Three docstrings describe the layout before this phase
+  body: acceptance/fold.py, artifacts/clean_layout.py and artifacts/bookkeeping.py.
+  phase: 5
+  review_scope: in
+- kind: finding
+  id: p5-r9
+  title: A refused `fr plan rework` leaves the folder it made
+  body: '`append_spec_row` can refuse after the folder is written.'
+  phase: 5
+  review_scope: out
+- kind: review
+  id: review-phase-5
+  phase: 5
+  title: 'Review of phase 5: 9 findings, 8 in scope and fixed, 1 out of scope'
+  body: 'Raised p5-r1 to p5-r9 over 565d65294..624bd80b6; the fixes are 555d14bc4..39c1d8e38. The fixes
+    exposed four more defects, fixed with them: `fr plan rework` never found its parent under stealth,
+    `fr usage backfill` failed outside `repo`, a kept answer outlived this process''s own write (made
+    by the fix of p5-r4), and a stealth run resumed after its merge wrote the frozen part.'
+- kind: discovery
+  id: p5-guard-limits
+  phase: 8
+  title: What the guard of a merged feature does not see
+  body: frozen.refuse asks git and the merge records, never the forge, so a squash merge that nobody recorded
+    is not refused; under stealth neither is a merge whose pushed head no step recorded. `fr validate
+    artifacts` names the change once the merge is recorded. The writers of after-merge/ (the ledger, the
+    close-out, `fr ops`) do not pass the guard. After the merge `fr run resolve` is refused too, so a
+    run merged before its deliver step closed keeps an open cursor; close-out under quiet and stealth
+    does not ask for that step. In the test over every command, the 24 of the group OTHER are only held
+    to leave what merged as it was, and some stop before they would write.
+- kind: discovery
+  id: p5-index-reads-left
+  phase: 8
+  title: Writing commands and fr triage still read the index for each plan they parse
+  body: 'one_reading covers the read-only commands. The triage group is left out because its driver can
+    run for days and has to see what changed. On 431 features, with the load the same: `fr status` 8.4
+    s before, 7.2 s after; `fr validate artifacts` 9.1 s before, 8.1 s after. The rest is not index reads
+    and was not profiled.'
+- kind: discovery
+  id: p5-converted-branch-differences
+  phase: 6
+  title: Three things to explain on the converted real branch before R17 can pass
+  body: '`fr status` lists 62 owed items there against 44 before; 2026-11-queue-gaps-1677 shows as held
+    live; four old debug notes are version 1 journals and fail `fr validate artifacts` without --allow-migratable.
+    Phase 6 finds the cause of each: a difference the conversion made is fixed, and one that was there
+    before is named in the report.'
+resolves:
+- id: p5-r1
+  state: fixed
+  body: 555d14bc4. A name is free only when this checkout and the fetched branch both have it free, a
+    branch whose other clone started its feature takes up that directory, and a push replays when the
+    fetched tip stands beside local commits. test_feature_start_race.py.
+- id: p5-r2
+  state: fixed
+  body: cbfc032fc. Every refusal comes before the claim, the claim is the last thing before the run is
+    written, and a superseding take-over is a preview without `--yes`. A plain take-over leaves the first
+    run and starts the feature's next one (R10). test_feature_ownership.py.
+- id: p5-r3
+  state: fixed
+  body: b1871bbdf and 39c1d8e38. placement/frozen.refuse is the one guard, asked where fr commits and
+    before any effect where a cursor is loaded to be written, at `run start`, `change add` and `verification
+    set`. test_merged_feature_writes.py goes through every writing command under quiet and stealth, and
+    fails when a new command is not placed in it.
+- id: p5-r4
+  state: fixed
+  body: 'ecf2798af and 37140c133. A command that only reads answers from one reading: 78 and 71 index
+    passes became 1 on the 431 features. Kept answers end with a write of this process, a commit or a
+    new directory. test_index_reads.py counts the passes.'
+- id: p5-r5
+  state: fixed
+  body: cbfc032fc. Both are refusals that say what to do; a claim that lost names the new owner. test_a_claim_that_lost_names_the_owner,
+    test_a_claim_that_cannot_be_pushed_is_refused, test_a_spec_that_another_host_pushed_is_named_while_this_clone_is_ahead.
+- id: p5-r6
+  state: fixed
+  body: b1871bbdf. It goes to the branch's next feature when the checkout holds the merge, else the refusal
+    says that the feature has merged and where to write. test_merged_feature_writes.py.
+- id: p5-r7
+  state: fixed
+  body: ff9c4e3ff. It lists every spec of the branch, each headed by its id. test_spec_status_placements.py.
+- id: p5-r8
+  state: fixed
+  body: 6f5ebaeaa and ecf2798af. The texts are right, and effective_as_written, which had become the same
+    as effective, is deleted.
+- id: p5-r9
+  state: out-of-scope
+  body: 'The order is the same on main: the folder is written before append_spec_row can refuse. This
+    change did not cause it.'
+evidence:
+  review: review-phase-5
+  reviewer: a827093f5d3ac1a7a
+  model: claude-opus-5-5
