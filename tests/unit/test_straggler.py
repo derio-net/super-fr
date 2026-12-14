@@ -6,14 +6,15 @@ from __future__ import annotations
 
 import os
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
 from fr.cli import app
 from fr.placement import quiet as quietly
-from fr.placement import stealth
+from fr.placement import stealth, straggler
 from fr.placement.convert_run import ConvertError, convert
 from fr.placement.modes import refuse_writing
 from fr.placement.straggler import StragglerError, fold_in
@@ -300,6 +301,136 @@ def test_a_base_is_written_once(repo: Repo) -> None:
     assert fold_in(repo.product)
     assert feature(repo.shared, "features/2026-12/a") == was and old_in(repo.shared) == []
     assert git(repo.shared, "rev-parse", "HEAD^") == tip
+
+
+# --- a commit made there meanwhile ------------------------------------------------------------
+
+LATER = {f"features/feat__later/{FR}/plans/2026-12-13-later/_prose.md": "# Later\n",
+         f"features/feat__later/{FR}/plans/2026-12-13-later/_meta.yaml": "spec: null\n",
+         "features/feat__later/OWNER": "feat/later\n"}  # fmt: skip
+
+
+def unpushed(repo: Repo) -> None:
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, NEW)
+    converted_elsewhere(repo)
+
+
+def only_behind(repo: Repo) -> None:
+    quietly.ensure_worktree(repo.product)
+    converted_elsewhere(repo)
+
+
+def behind_a_pushed_one(repo: Repo) -> None:
+    converted_elsewhere(repo)
+    behind(repo)
+    pushed(repo, NEW)
+
+
+def to_replay(repo: Repo) -> None:
+    converted_elsewhere(repo)
+    behind(repo)
+    write(repo.shared, NEW)
+    pushed(repo, {f"{CLEAN}/plans/open/more.md": "# More\n"})
+
+
+@pytest.fixture
+def meanwhile(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[str]]:
+    """`git commit` in the shared checkout, by a session that takes no lock of fr's, while the
+    fold is made: just before the checkout is moved."""
+    made: list[str] = []
+
+    def set_up(times: int = 1) -> list[str]:
+        move = straggler._move
+
+        def moved(*args: Any) -> None:
+            if len(made) < times:
+                text = {n: f"{t}{len(made)}\n" if n.endswith("prose.md") else t
+                        for n, t in LATER.items()}  # fmt: skip
+                made.append(write(repo.shared, dict(text), f"meanwhile {len(made)}"))
+            move(*args)
+
+        monkeypatch.setattr(straggler, "_move", moved)
+        return made
+
+    return set_up
+
+
+@pytest.mark.parametrize("there", [unpushed, only_behind, behind_a_pushed_one, to_replay])
+def test_a_commit_made_there_while_the_fold_is_made_is_folded_too(
+    repo: Repo, there: Callable[[Repo], None], meanwhile: Callable[..., list[str]]
+) -> None:
+    there(repo)
+    made = meanwhile()
+    fold_in(repo.product, emit=lambda _: None)
+    assert len(made) == 1
+    assert (repo.shared / "features/2026-12/later/plans/later/_prose.md").read_text() == (
+        "# Later\n0\n"
+    )
+    assert old_in(repo.shared) == [] and git(repo.shared, "status", "--porcelain") == ""
+
+
+def test_commits_that_keep_coming_stop_the_fold_and_stay(
+    repo: Repo, meanwhile: Callable[..., list[str]]
+) -> None:
+    unpushed(repo)
+    made = meanwhile(99)
+    with pytest.raises(StragglerError, match="commits keep being made in .*nothing was folded"
+                       "|nothing was folded.*commits keep being made"):  # fmt: skip
+        fold_in(repo.product)
+    assert len(made) == straggler.ATTEMPTS
+    assert git(repo.shared, "rev-parse", "fr") == made[-1]  # each on the branch, on the last
+    assert git(repo.shared, "status", "--porcelain") == ""
+
+
+def test_a_commit_that_lands_as_the_checkout_moves_is_kept(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One whose `git commit` was past the index when fr took it: both move HEAD only from the
+    commit they know, so the second one to come does not. One that starts later is refused by
+    git itself."""
+    unpushed(repo)
+    run, late, refused_by_git = straggler.run_git, [], []
+
+    def at_the_last(cwd: Path, args: Sequence[str], *rest: Any) -> Any:
+        if args[0] == "update-ref" and not late:
+            (repo.shared / "other.txt").write_text("x\n")
+            done = subprocess.run(["git", "add", "other.txt"], cwd=repo.shared,
+                                  capture_output=True, text=True, check=False)  # fmt: skip
+            refused_by_git.append(done.stderr)
+            (repo.shared / "other.txt").unlink()
+            index = {"GIT_INDEX_FILE": str(repo.origin.parent / "its-index")}
+            head = git(repo.shared, "rev-parse", "HEAD")
+            blob = git(repo.shared, "hash-object", "-w", "--stdin", stdin=b"# Edited\n")
+            for argv in (["read-tree", head],
+                         ["update-index", "--add", "--cacheinfo", f"100644,{blob},{PROSE}"]):  # fmt: skip
+                subprocess.run(["git", *argv], cwd=repo.shared, check=True,
+                               env=os.environ | index)  # fmt: skip
+            tree = subprocess.run(["git", "write-tree"], cwd=repo.shared, check=True, text=True,
+                                  capture_output=True, env=os.environ | index).stdout.strip()  # fmt: skip
+            late.append(git(repo.shared, "commit-tree", tree, "-p", head, "-m", "late"))
+            git(repo.shared, "update-ref", "refs/heads/fr", late[0], head)
+        return run(cwd, args, *rest)
+
+    monkeypatch.setattr(straggler, "run_git", at_the_last)
+    with pytest.raises(StragglerError, match="not committed"):
+        fold_in(repo.product)  # its index is not here, so its file reads as changed
+    assert "index.lock" in refused_by_git[0]
+    assert git(repo.shared, "rev-parse", "fr") == late[0]
+    git(repo.shared, "reset", "--hard", "-q")
+    assert fold_in(repo.product, emit=lambda _: None)
+    assert (repo.shared / f"{CLEAN}/plans/open/_prose.md").read_text() == "# Edited\n"
+    assert (repo.shared / "features/2026-12/new/plans/new/_prose.md").read_text() == "# New\n"
+
+
+def test_a_git_command_at_work_there_is_waited_for_by_hand(repo: Repo) -> None:
+    unpushed(repo)
+    lock = Path(git(repo.shared, "rev-parse", "--path-format=absolute", "--git-path", "index.lock"))
+    lock.touch()
+    assert "index.lock" in refused(repo, "another git command")
+    assert lock.exists()
+    lock.unlink()
+    assert fold_in(repo.product, emit=lambda _: None) and not lock.exists()
 
 
 # --- refused, and nothing is folded -------------------------------------------------------------

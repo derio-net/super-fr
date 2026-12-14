@@ -22,6 +22,7 @@ Pure of the CLI: no `typer`, no console, no `fr.commands`.
 from __future__ import annotations
 
 import dataclasses
+import shutil
 import sys
 import tempfile
 from collections.abc import Callable, Iterable, Mapping
@@ -52,6 +53,9 @@ from fr.placement.convert_run import REMOTE, Place, _alone, _push, _tell_default
 from fr.placement.join import KEPT
 from fr.placement.pins import Pin, pins_of
 from fr.settings import SettingsError
+
+ATTEMPTS: Final = 3
+"""How often a fold is made again because somebody committed in the shared checkout meanwhile."""
 
 Entry = tuple[str, str]
 """(mode, blob) of a file."""
@@ -465,13 +469,23 @@ def fold_in(product: Path, *, emit: Callable[[str], None] = _warn) -> bool:
             return False
         quiet.ensure_worktree(place.product)
     with _alone(place):
-        tip = _fetched(place)
-        if not tip or not unconverted.forms_at(place.repo, tip, place.base).clean:
-            return False
-        try:
-            folded = _fold_here(place, tip)
-        except ViewUnreachable as e:
-            raise StragglerError(str(e)) from e
+        for _ in range(ATTEMPTS):
+            tip = _fetched(place)
+            if not tip or not unconverted.forms_at(place.repo, tip, place.base).clean:
+                return False
+            try:
+                folded = _fold_here(place, tip)
+                break
+            except _MovedOn:
+                continue  # what was committed there is folded too
+            except ViewUnreachable as e:
+                raise StragglerError(str(e)) from e
+        else:
+            raise StragglerError(
+                f"commits keep being made in {place.shared} ({ATTEMPTS} attempts). Each is on "
+                f"`{place.branch}` there; run the command again when the session that makes them "
+                "is done"
+            )
         if folded is None:
             return False
         sent = folded.was_pushed and _sent(place, folded.sha, tip)
@@ -524,7 +538,7 @@ def _fold_here(place: Place, tip: str) -> Folded | None:
         )
     if _ancestor(place.repo, head, tip):
         fold = pushed(place, tip)  # this clone is only behind
-        _move(place, fold.sha if fold is not None else tip)
+        _move(place, fold.sha if fold is not None else tip, head)
         return _here(place, tip, fold)
     since = _git(place.repo, ["merge-base", head, tip], missing_ok=True).decode().strip()
     if since and not unconverted.forms_at(place.repo, since, place.base).clean:
@@ -538,7 +552,7 @@ def _fold_here(place: Place, tip: str) -> Folded | None:
             head, _ = state()
         made = pushed(place, head)
     if made is not None:
-        _move(place, made.sha)
+        _move(place, made.sha, head)
     return _here(place, tip, made)
 
 
@@ -549,13 +563,61 @@ def _here(place: Place, tip: str, made: Folded | None) -> Folded | None:
     return dataclasses.replace(made, was_pushed=old)
 
 
-def _move(place: Place, sha: str) -> None:
-    """The shared checkout at *sha*: what is not committed there stays, and stops it when it is
-    of a file that differs."""
-    done = run_git(place.shared, ["reset", "--quiet", "--keep", sha])
-    if done.returncode != 0:
-        why = (done.stderr or done.stdout).strip()
-        raise StragglerError(f"{place.shared} cannot be brought up to the branch ({why})")
+def _move(place: Place, sha: str, onto: str) -> None:
+    """The shared checkout from *onto*, the commit that *sha* was made of, to *sha*; `_MovedOn`
+    when it is at another one. What is not committed there stays, and stops it when it is of a
+    file that differs.
+
+    A session commits there with plain git, which takes no lock of fr's, and no commit may end
+    on no branch (R21). So it is not `git reset`, which moves away from whatever is there by
+    then: git's own lock of the index is held from before HEAD is read, so no `git add` or
+    `git commit` begins meanwhile, and HEAD is moved only from *onto*, as `git commit` moves it
+    only from its parent. Of one that had begun before and this, the first to come stands, and
+    the other changes nothing."""
+    named = ["rev-parse", "--path-format=absolute", "--git-path", "index"]
+    index = Path(_git(place.shared, named).decode().rstrip("\n"))
+    lock = index.with_name(f"{index.name}.lock")
+    try:
+        lock.touch(exist_ok=False)
+    except FileExistsError:
+        raise StragglerError(
+            f"another git command is at work in {place.shared} ({lock} is there). Run the command "
+            "again when it is done; when none is, one was stopped there: take that file away"
+        ) from None
+    try:
+        with tempfile.TemporaryDirectory(prefix="fr-index-") as tmp:
+            other = Path(tmp) / "index"
+            shutil.copyfile(index, other)
+            env = {"GIT_INDEX_FILE": str(other)}
+
+            def files(old: str, new: str) -> str | None:
+                """The files from *old* to *new*, as `git checkout` does it; why not."""
+                done = run_git(place.shared, ["read-tree", "-m", "-u", old, new], env)
+                return (done.stderr or done.stdout).strip() if done.returncode != 0 else None
+
+            if unconverted.commit_of(place.shared, "HEAD") != onto:
+                raise _MovedOn
+            run_git(place.shared, ["update-index", "-q", "--refresh"], env)
+            if (why := files(onto, sha)) is not None:
+                raise StragglerError(f"{place.shared} cannot be brought up to the branch ({why})")
+            moved = run_git(place.shared, ["update-ref", "-m", "fr: to the clean layout", "HEAD",
+                                           sha, onto])  # fmt: skip
+            if moved.returncode != 0:
+                if (why := files(sha, onto)) is not None:
+                    raise StragglerError(
+                        f"{place.shared} went on while it was brought up to the branch, and its "
+                        f"files cannot be put back ({why}): every commit is on "
+                        f"`{place.branch}`; see `git -C {place.shared} status`"
+                    )
+                raise _MovedOn
+            shutil.copyfile(other, lock)
+            lock.replace(index)
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+class _MovedOn(Exception):
+    """Somebody committed in the shared checkout while what was to follow was made."""
 
 
 def _forget() -> None:
