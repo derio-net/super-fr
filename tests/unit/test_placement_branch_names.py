@@ -349,3 +349,59 @@ def test_the_feature_has_the_workspaces_branch_whatever_its_cursor_names(
     quiet.fast_forward(root)
     unconverted.clear()
     assert layout_for(ws).start() == "2026-04-inflight"
+
+
+# --- a file of a feature that went to the archive --------------------------------------------
+
+
+def _archived(rel: str) -> str:
+    kind, _ = NAMES[rel]
+    to = kind.replace("journal-", "journal-archived-") if "-" in kind else f"{kind}-archived"
+    return rel.replace(KIND_DIRS[kind], KIND_DIRS[to])
+
+
+@pytest.mark.parametrize("own", [False, True], ids=["alone", "beside-its-own-work"])
+@pytest.mark.parametrize("rel", [r for r in NAMES if r != ROWS],
+                         ids=[k for r, (k, _) in NAMES.items() if r != ROWS])  # fmt: skip
+def test_an_archived_file_of_another_feature_is_that_features_too(
+    tmp_path: Path, rel: str, own: bool
+) -> None:
+    """The old path is the archive's, and the name is the live one's: found on a copy of this
+    repository, where most features had been archived."""
+    root = _repo(tmp_path)
+    base.tick()
+    for old in (r for r in NAMES if r != ROWS):
+        (root / _archived(old)).parent.mkdir(parents=True, exist_ok=True)
+        git(root, "mv", old, _archived(old))
+    git(root, "commit", "-qm", "chore: archive")
+    git(root, "push", "-q", "origin", "HEAD:main")
+    git(root, "fetch", "-q", "origin")
+    gone = _archived(rel)
+    mine = clean._work("2026-04-01-mine", "feat/inflight") if own else {}
+    ws = _flight(root, {**mine, gone: _changed(root, gone)})
+    base._run(root, "quiet")
+    before, names, rows = _features(root), _answers(root), _rows(root)
+    said = _migrate(ws)
+    _, entry, files = _own(root, before)
+    assert (entry["branch"], _answers(root), _rows(root)) == ("feat/inflight", names, rows)
+    assert f"{ASIDE}/{gone.removeprefix('docs/')}" in files and gone in said
+
+
+def test_a_feature_that_its_own_branch_archived_stays_whole(tmp_path: Path) -> None:
+    """The branch migrated once, and then archived its own files in its tree."""
+    root = _repo(tmp_path)
+    ws = _flight(root, clean._work("2026-04-01-mine", "feat/inflight"))
+    tip = git(ws, "rev-parse", "HEAD").strip()
+    base._run(root, "quiet")
+    _migrate(ws)
+    before = _features(root)
+    _again(ws, tip)
+    spec = f"{KIND_DIRS['spec']}/2026-04-01-mine-design.md"
+    to = f"{KIND_DIRS['spec-archived']}/2026-04-01-mine-design.md"
+    (ws / to).parent.mkdir(parents=True, exist_ok=True)
+    git(ws, "mv", spec, to)
+    git(ws, "commit", "-qm", "chore: archive")
+    _migrate(ws)
+    after = _features(root)
+    entry = "features/2026-04/inflight/feature.yaml"  # a head more, and nothing else
+    assert {**after, entry: ""} == {**before, entry: ""}

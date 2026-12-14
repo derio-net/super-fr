@@ -37,7 +37,7 @@ from fr.artifacts.clean_index import LEGACY_FILE, REPO_DIR, one_reading
 from fr.artifacts.clean_layout import AmbiguousIdError, CleanLayout, clean_over
 from fr.artifacts.feature_kind import RepoFormerly, render_repo_formerly
 from fr.artifacts.layout import id_of_rel, repo_rel
-from fr.placement import forms, unconverted
+from fr.placement import forms, move_paths, unconverted
 from fr.placement.convert import Chain, Step, Store, commit_steps
 from fr.placement.join import (
     JoinError,
@@ -136,7 +136,7 @@ def into(
         top = "/".join((paths.FEATURES_DIR, fid[:7], fid[8:]))
         for rel in found.aside:
             mode, data = files[rel]
-            kept[rel] = f"{top}/evidence/{CHANGED}/{_live(rel).removeprefix('docs/')}"
+            kept[rel] = f"{top}/evidence/{CHANGED}/{_root(rel).removeprefix('docs/')}"
             puts[kept[rel]] = mode, store.add("blob", data)
         sha = made(puts)
     if sha is None:
@@ -154,8 +154,14 @@ def _reading(place: Place, commit: str, product: Path) -> CleanLayout:
     return clean_over(copy, place.placement, product=product)
 
 
-def _live(rel: str) -> str:
+def _root(rel: str) -> str:
     return paths.from_old_root(rel) or rel
+
+
+def _live(rel: str) -> str:
+    """The path that names *rel* to the layout: below today's root, and of a file that went to
+    the archive the one that it had before."""
+    return move_paths.live_path(_root(rel))
 
 
 # --- whose a file is ----------------------------------------------------------------------------
@@ -200,7 +206,7 @@ def _sort(
         elif whose == _REPO and there is None:
             out.shared[where] = mode, blob
             if not where.endswith(f"/{LEGACY_FILE}"):
-                out.formerly[_live(rel)] = where.removeprefix(f"{_REPO}/")
+                out.formerly[_root(rel)] = where.removeprefix(f"{_REPO}/")
         elif there == blob:
             continue
         elif whose not in (_REPO, paths.EPIC_ROOT_DIR):
@@ -290,7 +296,10 @@ def _own(
     nowhere: list[str] = []
     for rel, (mode, data) in files.items():
         try:
-            out[layout.name_of(layout.emitted(rel, feature=fid))] = mode, store.add("blob", data)
+            out[layout.name_of(layout.emitted(_live(rel), feature=fid))] = (
+                mode,
+                store.add("blob", data),
+            )
         except SettingsError as e:
             kind, name, _ = classify(_live(rel)) or ("", "", "")
             if kind != "evidence":
