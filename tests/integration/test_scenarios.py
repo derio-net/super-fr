@@ -320,6 +320,10 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "ops-gate-quiet",
         "fr-branch-clean-layout",
         "fr-branch-one-feature-one-branch",
+        "fr-branch-convert",
+        "fr-branch-convert-refuses",
+        "fr-branch-convert-real-copy",
+        "fr-branch-unconverted",
         "run-found-anywhere",
     }
     assert on_disk == here
@@ -454,6 +458,31 @@ def test_fr_branch_one_feature_one_branch(installed: Path, tmp_path: Path) -> No
     """One branch owns a feature until it merges, and then its files stay as they merged
     (spec 2026-12-12-fr-branch-layout R5, R6, R7)."""
     _scenario("fr-branch-one-feature-one-branch", installed, tmp_path)
+
+
+def test_fr_branch_convert(installed: Path, tmp_path: Path) -> None:
+    """`fr placement convert` moves every file and changes no row, debt line or gate, and the
+    old names still find their files (spec 2026-12-12-fr-branch-layout R9, R14-R18, R23)."""
+    _scenario("fr-branch-convert", installed, tmp_path)
+
+
+def test_fr_branch_convert_refuses(installed: Path, tmp_path: Path) -> None:
+    """What is in the way is named and nothing moves; a moved branch is done again, and a
+    killed command leaves the branch whole (spec 2026-12-12-fr-branch-layout R18, R23)."""
+    _scenario("fr-branch-convert-refuses", installed, tmp_path)
+
+
+def test_fr_branch_convert_real_copy(installed: Path, tmp_path: Path) -> None:
+    """A copy of this repo's own `fr` branch, from the refs of this checkout: what the last
+    released fr says of it before is what the candidate says after. The copy has no remote.
+    Without origin/fr or the release's tag the scenario fails, it never skips."""
+    _scenario("fr-branch-convert-real-copy", installed, tmp_path)
+
+
+def test_fr_branch_unconverted(installed: Path, tmp_path: Path) -> None:
+    """The released fr beside the candidate: the same answers before the conversion, and what
+    the released one pushes after it is named and folded in (R19, R20, R21)."""
+    _scenario("fr-branch-unconverted", installed, tmp_path)
 
 
 def test_run_found_anywhere(installed: Path, tmp_path: Path) -> None:

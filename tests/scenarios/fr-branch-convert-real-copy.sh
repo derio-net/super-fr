@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# Row fr-branch-convert-real-copy (spec 2026-12-12-fr-branch-layout R15, R16, R17): a copy of this
+# repository's own `fr` branch, as it was at its newest commit in the old layout, converted by the
+# candidate. The copy is made of the refs this checkout has (origin/fr, origin/fr-config and
+# origin/main as of that commit's date) in a bare repository that has no remote at all, so the
+# real branch is out of reach and the scenario works after the real conversion too. The released
+# fr says the rows, the debt and the gates of the copy before, the candidate after, and they are
+# the same; every file arrives with its bytes; the epic whose decisions were imported from other
+# features' journals passes its check; and the one difference that is on purpose is the one the
+# command names: a spec nobody ever worked on has not merged. Two specs of this repository are so.
+# Without the refs or the released fr the scenario fails: it never passes by doing nothing.
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/_common.sh"
+. "$here/_fr_branch.sh"
+scenario_require_fresh_repo
+HOME="$FRB_TOP/home" && mkdir -p "$HOME" && export HOME
+export FR_ISOLATION_TARGET=worktree
+
+for ref in fr fr-config main; do
+  git -C "$FRB_REPO" rev-parse -q --verify "refs/remotes/origin/$ref" >/dev/null \
+    || fail "this checkout has no origin/$ref: git fetch origin $ref (the copy is made of it)"
+done
+found=""
+while read -r sha; do
+  names="$(git -C "$FRB_REPO" ls-tree --name-only "$sha" features/)"
+  if grep -q '__' <<< "$names" && ! grep -Eq '^features/[0-9]{4}-[0-9]{2}$' <<< "$names"; then
+    found="$sha"; break
+  fi
+done < <(git -C "$FRB_REPO" rev-list --first-parent refs/remotes/origin/fr)
+[ -n "$found" ] || fail "origin/fr has no commit in the old layout (a shallow checkout? git fetch --unshallow)"
+when="$(git -C "$FRB_REPO" show -s --format=%cI "$found")"
+main="$(git -C "$FRB_REPO" rev-list -1 --first-parent --before="$when" refs/remotes/origin/main)"
+[ -n "$main" ] || fail "origin/main has no commit as old as $when"
+
+ORIGIN="$FRB_TOP/copy.git" WORK="$FRB_TOP/copy"
+git init -q --bare -b main "$ORIGIN" || fail "the bare copy"
+git -C "$ORIGIN" fetch -q --no-tags "$FRB_REPO" refs/remotes/origin/fr:refs/heads/all-of-fr \
+  refs/remotes/origin/main:refs/heads/all-of-main refs/remotes/origin/fr-config:refs/heads/fr-config \
+  || fail "copy the refs"
+git -C "$ORIGIN" update-ref refs/heads/fr "$found"
+git -C "$ORIGIN" update-ref refs/heads/main "$main"
+git -C "$ORIGIN" update-ref -d refs/heads/all-of-fr
+git -C "$ORIGIN" update-ref -d refs/heads/all-of-main
+[ -z "$(git -C "$ORIGIN" remote)" ] || fail "the copy has a remote"
+released_fr
+git clone -q "$ORIGIN" "$WORK" && mkdir -p "$FRB_TOP/old" && git clone -q "$ORIGIN" "$FRB_TOP/old/copy" \
+  || fail "clones of the copy"
+only_ours "$WORK" "$FRB_TOP/old/copy"
+says "$RELEASED" "$FRB_TOP/old/copy" "$FRB_TOP/before.json"
+
+cd "$WORK" || fail "cd $WORK"
+run_fr out placement convert --yes
+require_exit 0 "$out"
+printf '%s\n' "$out"
+expect_grep 'is converted' "$out" "the conversion says it is done"
+new="$(tip)"
+[ "$(git -C "$ORIGIN" rev-parse "$new^1")" = "$found" ] || fail "the old tip is not its first parent"
+[ "$(git -C "$ORIGIN" rev-list --count --first-parent "$found..$new")" = 1 ] || fail "more than one commit"
+stray="$(git -C "$ORIGIN" ls-tree --name-only fr | grep -vxE 'README\.md|features|epics|repo' || true)"
+[ -z "$stray" ] || fail "the top level holds more than R1 names: $stray"
+refuse_grep '__[^/]*/' "$(on_fr)" "a directory of the old layout is left"
+git -C "$ORIGIN" ls-tree -r "$found" \
+  | grep -vE '/(OWNER|BASE|HEADS|FORK|merged\.yaml|\.gitkeep)$|	(README\.md|ledger/.*)$' \
+  | awk '{ print $3 }' | sort -u > "$FRB_TOP/old.txt"
+git -C "$ORIGIN" ls-tree -r "$new" | awk '{ print $3 }' | sort -u > "$FRB_TOP/new.txt"
+# A journal that went on after its merge is two files now, so its bytes are in no one file: then
+# each of its lines is in some journal.
+git -C "$ORIGIN" ls-tree -r "$new" | grep 'journal[^/]*\.md$' | awk '{ print $3 }' \
+  | while read -r sha; do git -C "$ORIGIN" cat-file blob "$sha"; done | LC_ALL=C sort -u \
+  > "$FRB_TOP/said.txt"
+while read -r sha; do
+  lost="$(git -C "$ORIGIN" cat-file blob "$sha" | LC_ALL=C sort -u | LC_ALL=C comm -23 - "$FRB_TOP/said.txt")"
+  [ -z "$lost" ] || fail "a file did not arrive ($sha): $(head -c 400 <<< "$lost")"
+done < <(comm -23 "$FRB_TOP/old.txt" "$FRB_TOP/new.txt")
+
+# What is different on purpose: only a spec nobody worked on, and of those only these two. One
+# of them that a branch took up before the conversion has an owner, and is not named.
+shared="$HOME/.cache/fr/worktrees/copy/fr"
+named="$(sed -n 's/.*nobody started it.*: //p' <<< "$out" | sort -u)"
+extra="$(grep -vxE '2026-12-(gates-and-queue|quiet-cleanup-and-default)' <<< "$named" | grep . || true)"
+[ -z "$extra" ] || fail "said to be started by nobody: $extra"
+for spec in gates-and-queue quiet-cleanup-and-default; do
+  if grep -qx "2026-12-$spec" <<< "$named"; then
+    git show "origin/fr:features/2026-12/$spec/feature.yaml" | grep -q '^branch:' \
+      && fail "$spec was started by nobody and has a branch"
+  else
+    grep -rq "spec: 2026-12-.*$spec" "$shared/features" || fail "what became of the spec $spec?"
+  fi
+done
+
+says "$CANDIDATE" "$WORK" "$FRB_TOP/after.json"
+same "$FRB_TOP/before.json" "$FRB_TOP/after.json" "the released fr before, the candidate after"
+run_fr out epic check metadata-off-product-branch
+require_exit 0 "$out"
+run_fr out spec show 2026-12-09-quiet-cutover
+require_exit 0 "$out"
+expect_grep 'features/2026-12/quiet-cutover/spec\.md' "$out" "a spec by its old id"
+run_fr out validate artifacts --allow-migratable
+require_exit 0 "$out"
+echo "ok: fr-branch-convert-real-copy"
