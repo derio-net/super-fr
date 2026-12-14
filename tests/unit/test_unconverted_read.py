@@ -423,6 +423,26 @@ def test_rows_apart_from_their_run_whose_merge_the_branch_does_not_say_are_owed(
     assert any("cannot be told" in n and "r1, r2" in n for n in folded.notices)
 
 
+def test_the_versions_of_a_file_are_told_newest_first_and_when_it_is_gone(repo: Path) -> None:
+    """Asked for features whose rows nobody can place; today's layout has none of those."""
+    from fr.artifacts.clean_index import REPO_DIR
+
+    kind, name = "acceptance-fragment", "repo/legacy-acceptance.yaml"
+    assert layout_as_written(repo).versions(["feat__x"], kind) == {}
+    git(repo, "update-ref", "refs/remotes/origin/fr", git(repo, "rev-parse", convert.build(
+        repo, git(repo, "rev-parse", "refs/remotes/origin/fr"), product=repo,
+        default_branch="main").sha))  # fmt: skip
+    (before,) = read(repo).versions([REPO_DIR], kind).values()
+    changed(repo, {name: "later: 1\n"})
+    changed(repo, {name: None})
+    layout = read(repo)
+    assert layout.versions([REPO_DIR], kind) == {
+        REPO_DIR: {name: ["later: 1\n", *before[name]]}
+    }  # fmt: skip
+    assert len(before[name]) > 1  # the conversion's own commits are versions too
+    assert "2026-12-nobody" not in layout.versions([REPO_DIR], "spec")
+
+
 def test_a_checkout_whose_directory_became_two_features_is_not_told_it_has_none(
     repo: Path,
 ) -> None:

@@ -244,7 +244,7 @@ def test_the_tree_of_the_ref_names_what_the_checkout_holds(layout: Layout, impl:
 
 READ_FROM_A_REF = {
     "placement", "root", "owner_of_row", "carried_runs", "frozen_commits", "frozen_commit",
-    "files", "recorded", "holders", "every", "rows_merged", "as_merged",
+    "files", "recorded", "holders", "every", "rows_merged", "as_merged", "versions",
 }  # fmt: skip
 """Members that need a placement with history; `test_layout.py` tests them on a real one, and
 `test_unconverted_read.py` says both layouts answer alike there."""
