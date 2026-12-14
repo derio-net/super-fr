@@ -31,6 +31,7 @@ from pydantic import ValidationError
 
 from fr.artifacts import clean_names, paths
 from fr.artifacts.bookkeeping import is_bookkeeping, is_full_sha
+from fr.artifacts.clean_index import AFTER, LATE
 from fr.artifacts.clean_layout import RUN_KINDS, below
 from fr.artifacts.feature_kind import (
     FeatureFile,
@@ -76,7 +77,7 @@ _AUDITS: Final = f"{paths.ARTIFACT_ROOT}/audits/"
 _BRAINSTORMS: Final = f"{paths.ARTIFACT_ROOT}/brainstorms/"
 _EVIDENCE: Final = f"{paths.KIND_DIRS['acceptance']}/evidence/"
 _LEGACY: Final = "legacy"
-_LATE: Final = "after-merge/late/"
+_LATE: Final = f"{AFTER}/{LATE}/"
 _CLOSED: Final = "closed.yaml"
 
 

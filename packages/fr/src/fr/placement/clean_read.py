@@ -209,6 +209,7 @@ def every(
 
     texts = _cat(repo, tip, [at.path for at in listed])
     out: dict[str, dict[str, str]] = {}
+    read: dict[tuple[str, str], At] = {}
     for at in listed:
         if at.path not in texts:
             raise ViewUnreachable(f"{at.path} at {tip[:12]} cannot be read in {repo}")
@@ -233,6 +234,13 @@ def every(
             problems.append(FileProblem(at.feature, key, why))
             continue
         files = out.setdefault(at.feature, {})
+        before = read.get((at.feature, key))
+        if before is not None and (before.after or not at.after):  # no later part of it
+            raise ViewUnreachable(
+                f"{before.path} and {at.path} at {tip[:12]} in {repo} are both the {kind} {key} "
+                f"of {at.feature}: which one it is cannot be told"
+            )
+        read[(at.feature, key)] = at
         if key in files and kind != "usage":
             text = joined_journal([files[key], text])
         files[key] = text

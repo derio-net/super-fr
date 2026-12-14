@@ -44,6 +44,8 @@ from fr.artifacts.layout import FEATURE_FILE
 
 AFTER: Final = "after-merge"
 """What is recorded for a feature after its merge goes below this, inside its directory."""
+LATE: Final = "late"
+"""Below `AFTER`: the later version of a file that changed after its merge, kept by a conversion."""
 MERGED_FILE: Final = "merged.yaml"
 REPO_DIR: Final = "repo"
 """What belongs to no feature (R8)."""
@@ -566,6 +568,7 @@ def walk(directory: Path) -> list[str]:
 
 __all__ = [
     "AFTER",
+    "LATE",
     "clear",
     "read_git",
     "tip_of",

@@ -38,6 +38,7 @@ from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.bookkeeping import Bookkeeping, Item, append, is_full_sha
 from fr.artifacts.clean_index import (
     AFTER,
+    LATE,
     LEGACY_FILE,
     MERGED_FILE,
     REPO_DIR,
@@ -227,9 +228,10 @@ def feature_at(directory: Path) -> tuple[Path, str] | None:
 
 
 def role_of(fid: str, month: str, parts: Sequence[str]) -> tuple[str, str, str] | None:
-    """(kind, id, the path inside the artifact) of the file *parts*, below the directory of
-    feature *fid* (which started in *month*); None for what is no artifact's. `inner` is empty
-    for the artifact's own file."""
+    """(kind, id, the path inside the artifact) of the path *parts*, below the directory of
+    feature *fid* (which started in *month*); None for what is no artifact's. The path inside is
+    empty for the artifact's own file, and for the folder of a plan or a run. A run's folder
+    holds the files of `_PER_RUN` and nothing else: any other file in it is no artifact's."""
     if not parts:
         return None
     head, rest = parts[0], list(parts[1:])
@@ -252,7 +254,7 @@ def role_of(fid: str, month: str, parts: Sequence[str]) -> tuple[str, str, str] 
             found = next((k for k, f in _PER_RUN.items() if f == rest[1]), None)
             if found is not None:
                 return found, run, ""
-        return "run", run, "/".join(rest[1:])
+        return None
     if head == "debug" and len(rest) == 1 and rest[0].endswith(".md"):
         return "journal-debug", f"{fid}{RUN_SEPARATOR}{rest[0][:-3]}", ""
     if head == "evidence":
@@ -260,6 +262,16 @@ def role_of(fid: str, month: str, parts: Sequence[str]) -> tuple[str, str, str] 
     if head == AFTER:
         return _after_role(fid, month, rest)
     return None
+
+
+def file_role(fid: str, month: str, parts: Sequence[str]) -> tuple[str, str, str] | None:
+    """`role_of` for a path that is known to be a file, which is what whoever lists a commit
+    has: a file where the folder of a plan, a run or its records belongs is no artifact's."""
+    role = role_of(fid, month, parts)
+    folder = role is not None and role[0] in ("plan", "run", "records") and not role[2]
+    if folder and tuple(parts[2:]) != (_PER_RUN["run"],):
+        return None
+    return role
 
 
 def _after_role(fid: str, month: str, rest: list[str]) -> tuple[str, str, str] | None:
@@ -1412,7 +1424,7 @@ class CleanLayout:
         if fid == REPO_DIR:
             found = self._repo_id(parts)
             return found[0] if found is not None else None
-        role = role_of(fid, fid[:MONTH_DIGITS], parts) if parts[0] != AFTER else None
+        role = file_role(fid, fid[:MONTH_DIGITS], parts) if parts[0] != AFTER else None
         return role[0] if role is not None else None
 
     def versions(self, features: Iterable[str], kind: str) -> dict[str, dict[str, list[str]]]:
@@ -1442,11 +1454,28 @@ class CleanLayout:
         prefix = f"{base}/" if base else ""
         for name in _ls(repo, tip, f"{prefix}{FEATURES}"):
             _, fid, month, rest = self._placed(name.removeprefix(prefix))
-            role = role_of(fid, month, rest) if fid else None
+            role = file_role(fid, month, rest) if fid else None
             after = bool(rest) and rest[0] == AFTER
             if role is not None and role[0] == kind and (not after or kind in _GOES_ON):
                 out.append(At(fid, role[1], role[2], name, after))
         return sorted(out, key=lambda a: a.after)
+
+    def stray_files(self) -> list[str]:
+        """The files of the pushed branch, below its root, that are in a feature's directory and
+        are no file of a feature: no reader takes one. What a conversion kept of a late push
+        (`after-merge/late/`) is there for people, and is not among them."""
+        from fr.artifacts.view import _ls
+
+        repo, tip, base = self._commit()
+        prefix = f"{base}/" if base else ""
+        out = []
+        for name in _ls(repo, tip, f"{prefix}{FEATURES}"):
+            rel = name.removeprefix(prefix)
+            _, fid, month, rest = self._placed(rel)
+            kept = rest[:2] == [AFTER, LATE]
+            if fid and rest and not kept and file_role(fid, month, rest) is None:
+                out.append(rel)
+        return out
 
     def every(
         self, kind: str, *, problems: list[FileProblem] | None = None
@@ -1611,6 +1640,7 @@ __all__ = [
     "globs_of",
     "is_clean_name",
     "location_problems",
+    "file_role",
     "role_of",
     "unlinked",
 ]

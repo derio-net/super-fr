@@ -261,6 +261,30 @@ def _linked_feature_issues(repo_root: Path) -> list[ValidationIssue]:
     ]
 
 
+def _stray_file_issues(repo_root: Path) -> list[ValidationIssue]:
+    """A file of the pushed branch that is in a feature's directory and is no file of a feature
+    (spec 2026-12-12-fr-branch-layout R3): readers leave it out, and this names it."""
+    from fr.artifacts.clean_layout import CleanLayout
+    from fr.settings import SettingsError
+
+    layout = layout_for(repo_root, read_only=True)
+    if not isinstance(layout, CleanLayout):
+        return []
+    try:
+        strays = layout.stray_files()
+    except SettingsError as e:
+        message = f"cannot tell whether a feature holds a file that is not its own: {e}"
+        return [ValidationIssue(kind=FEATURE_LABEL, path=layout.root, message=message)]
+    return [
+        ValidationIssue(
+            kind=FEATURE_LABEL,
+            path=layout.top / rel,
+            message="is no file of a feature: fr reads nothing from it, so remove it",
+        )
+        for rel in strays
+    ]
+
+
 def _frozen_issues(repo_root: Path) -> list[ValidationIssue]:
     """The files of a merged feature that are not as they were at its merge (spec
     2026-12-12-fr-branch-layout R5): what comes after a merge is in `after-merge/`."""
@@ -420,6 +444,7 @@ def validate_repo(
         issues.extend(_records_dir_issues(repo_root))
         issues.extend(_linked_feature_issues(repo_root))
     if kind_name in (None, FEATURE_LABEL):
+        issues.extend(_stray_file_issues(repo_root))
         issues.extend(_frozen_issues(repo_root))
     if kind_name in (None, AGENTS_KIND):
         issues.extend(_agents_set_issues(repo_root))

@@ -26,7 +26,7 @@ from fr.artifacts.clean_layout import (
     FEATURES,
     CleanLayout,
     clean_over,
-    role_of,
+    file_role,
 )
 from fr.artifacts.clean_names import RUN_SEPARATOR
 from fr.artifacts.layout import MERGED, first_name, id_of_rel, is_one_file, repo_rel
@@ -163,6 +163,13 @@ class PlacementView(ArtifactView):
         absent = next((f.path for f in wanted if f.path not in texts), None)
         if absent is not None:
             raise self._refusal(f"{absent} cannot be read")
+        paths_of: dict[str, str] = {}
+        for f in wanted:
+            if (other := paths_of.setdefault(f.key, f.path)) != f.path:
+                raise ViewUnreachable(
+                    f"{other} and {f.path} at {self._clean(commit)[:12]} in {self.repo} are both "
+                    f"the {kind} {f.key} of {fid}: which one it is cannot be told"
+                )
         return {f.key: texts[f.path] for f in sorted(wanted, key=lambda f: f.key)}
 
     # --- one feature's files
@@ -438,7 +445,7 @@ def _file(path: str, rel: str) -> _File | None:
     if len(parts) < 4:  # noqa: PLR2004
         return None
     fid = f"{parts[1]}-{parts[2]}"
-    role = role_of(fid, parts[1], parts[3:])
+    role = file_role(fid, parts[1], parts[3:])
     if role is None:
         return None
     kind, artifact, inside = role
