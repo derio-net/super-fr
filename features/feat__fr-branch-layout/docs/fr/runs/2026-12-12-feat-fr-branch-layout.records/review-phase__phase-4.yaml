@@ -1,0 +1,209 @@
+schema_version: 13
+run: 2026-12-12-feat-fr-branch-layout
+step: review-phase
+item: phase/4
+outcome: done
+journal:
+- kind: finding
+  id: p4-r1
+  title: An unpushed feature can take a merged feature's name in one conversion only, and that feature's
+    merged rows vanish
+  body: 'The checkout and the pushed branch are converted apart and matched by new id, while a name depends
+    on the whole tree. Reproduced: a new fix/b with a run takes 2026-12-b from the merged feat/b, whose
+    rows are then gone.'
+  phase: 4
+  review_scope: in
+- kind: finding
+  id: p4-r2
+  title: A fragment deleted from a merged old directory loses its merged rows in the conversion, though
+    the frozen version is known
+  body: 'Reproduced: OLD {r1, r2}, NEW {}, nothing contested. With the legacy fragment deleted the whole
+    read is refused.'
+  phase: 4
+  review_scope: in
+- kind: finding
+  id: p4-r3
+  title: Any stray untracked file in the shared fr worktree makes the fold and the debt report refuse
+  body: Reproduced with .DS_Store, an editor's swap file and another session's .fr-tmp.
+  phase: 4
+  review_scope: in
+- kind: finding
+  id: p4-r4
+  title: With commit dates that go back, the converted tip holds an older version of a file
+  body: A version dated as the feature's first commit goes into that commit, past the guard against skewed
+    clocks. Reproduced.
+  phase: 4
+  review_scope: in
+- kind: finding
+  id: p4-r5
+  title: Two ledger roots recording into one spec's journal or fragment make the whole branch unreadable
+    and unconvertible
+  body: fr's own writes after a merge reach it when two branches delivered one spec. Reproduced.
+  phase: 4
+  review_scope: in
+- kind: finding
+  id: p4-r6
+  title: One feature.yaml in the clean form on an unconverted branch hides every old feature's rows and
+    debt without a notice
+  body: Reproduced. The reverse, an older fr pushing after the conversion, is as silent.
+  phase: 4
+  review_scope: in
+- kind: finding
+  id: p4-r7
+  title: A directory whose files all go to repo/ keeps neither its old id nor its bookkeeping
+  body: moved__legacy is the one of 618 old ids on the real branch that resolves to nothing.
+  phase: 4
+  review_scope: in
+- kind: finding
+  id: p4-r8
+  title: Of two ledger fragments for the legacy rows the later overwrites the earlier one's amendments
+  body: 'Reproduced: a retired row comes back.'
+  phase: 4
+  review_scope: in
+- kind: finding
+  id: p4-r9
+  title: A file named `... blob` that was deleted and added again crashes the build with a traceback
+  body: cat-file's answer for a missing name is split on spaces and read as a blob.
+  phase: 4
+  review_scope: in
+- kind: finding
+  id: p4-r10
+  title: An equal duplicate of a repo/ file is dropped without keeping its old path
+  body: 'The same audit live and archived: the archived path resolves to nothing.'
+  phase: 4
+  review_scope: in
+- kind: finding
+  id: p4-r11
+  title: settings.yaml stays at the converted root against R1, with no recorded decision
+  body: R1 leaves four names there.
+  phase: 4
+  review_scope: in
+- kind: finding
+  id: p4-r12
+  title: Two quadratic loops in convert.py
+  body: Every file is scanned for every directory, and `twice` is computed again for each late file.
+  phase: 4
+  review_scope: in
+- kind: finding
+  id: p4-r13
+  title: Nothing ties ENGINE to what is built
+  body: A rule changed without raising it leaves stale cached conversions.
+  phase: 4
+  review_scope: in
+- kind: finding
+  id: p4-r14
+  title: Ten section D, skew and cache rules have no test
+  body: Breaking each in a scratch copy leaves the phase's tests green.
+  phase: 4
+  review_scope: in
+- kind: finding
+  id: p4-r15
+  title: test_tip_removes_nothing.py takes about 4 minutes on 4 workers and is missing from .test_durations
+  body: pytest-split cannot balance it.
+  phase: 4
+  review_scope: in
+- kind: review
+  id: review-phase-4
+  phase: 4
+  title: 'Review of phase 4: 15 findings, all in scope'
+  body: 'Raised p4-r1 to p4-r15, all fixed (42e2573eb..565d65294). The reviewer reproduced 11 with failing
+    tests. It suggested a compatibility lens, for the time between the merge and the conversion; this
+    repository has no such lens, and the reason the errors lens is in the set already names that time.
+    While fixing, one more was found and fixed: what was recorded after a merge was read from git''s simplified
+    history, which passes over one side of a merge commit (test_no_merge_hides_what_was_recorded).'
+- kind: decision
+  id: take-over-and-the-reader
+  phase: 5
+  title: A changed branch, fork or base is a take-over unless an earlier one merged
+  body: 'R7 lets a branch take over the feature of one that was given up, and P5.T2 writes it. The reader
+    (rows_stand._moved) used to call every such change an edit. It now judges each version that says another
+    branch, fork or base alone, by its base, heads, the merge records and where its branch is now. When
+    one of those merged, the rows are contested; when none did, the tip counts. Two limits stay: a new
+    branch that goes on from the abandoned branch''s own commits lands the old heads with it, and its
+    rows read contested, which is the safe side; and a squash merge that no record holds yet cannot be
+    seen here, so a `branch` changed by hand to another merged branch could ask that one''s pull request
+    for the labels. The writer of P5.T2 clears the heads and base it takes over, and its refusal of a
+    merged feature must ask the forge, so that no squash merge is taken over.'
+- kind: discovery
+  id: p4-review-hand-over
+  phase: 5
+  title: What the phase 4 review changed for phases 5 to 7
+  body: 'forms.forms_of is the one answer to which layout a tree is in: the writers of phase 5 (R21) and
+    the convert command of phase 6 use it, and each says what it does for BOTH. join.covered(path) asks
+    of a name alone whether a rule places it. FeatureFile versions matter now: the conversion writes one
+    commit for each thing feature.yaml ever said, and rows_stand reads them all, so a writer never rewrites
+    branch, fork or base but for a take-over. repo/formerly.yaml has features and merge_records.'
+- kind: discovery
+  id: ledger-evidence-has-no-place
+  phase: 6
+  title: An evidence file in an old ledger refuses the whole conversion
+  body: 'ledger/<id>/docs/acceptance/evidence/<file> is covered by no rule, so a committed one is refused
+    by name and every read with it. fr writes none there and the real branch has none (its 13 are in feature
+    directories). Phase 6 decides: place it with the feature''s evidence below after-merge/, if CleanLayout
+    has a home for it, or keep the refusal and say in it what to do.'
+resolves:
+- id: p4-r1
+  state: fixed
+  body: The pushed tree is converted first and the checkout's conversion is given its names (placement/pins.py),
+    matched by old directory and by what a feature is made of; the pins are in the cache key. test_unconverted_read.py,
+    test_placement_pins.py.
+- id: p4-r2
+  state: fixed
+  body: 'What a merge froze and the tip lacks comes back: fragments, specs, cursors, plan files and journals.
+    Records, usage files and epics stay gone. The property of test_tip_removes_nothing.py now runs on
+    the old branch too. 0 files come back on the real copy.'
+- id: p4-r3
+  state: fixed
+  body: An untracked file no rule covers is left out and named in a notice, fr's own temp names are passed
+    over in silence, and files that go while they are read are read again, up to five times. A committed
+    one is still refused by name.
+- id: p4-r4
+  state: fixed
+  body: Only a file's first version goes into the first commit. A test with shuffled dates holds the converted
+    tip to the old tip.
+- id: p4-r5
+  state: fixed
+  body: Journal parts follow each other in the order they were begun, and amendments are one list in the
+    order they were recorded. Two files of any other kind must be equal, else they are refused by name.
+- id: p4-r6
+  state: fixed
+  body: placement/forms.py tells both layouts from the names. A pushed tree that holds both is refused
+    and the directories are named; old-layout work that only the checkout holds over a clean branch is
+    named and not read.
+- id: p4-r7
+  state: fixed
+  body: repo/formerly.yaml has features and merge_records, and such an id is refused as belonging to no
+    feature. On the real copy 610 ids resolve, 7 are refused as ambiguous with every candidate named,
+    and 1 belongs to no feature.
+- id: p4-r8
+  state: fixed
+  body: The amendments of all of them are one list, in the order recorded.
+- id: p4-r9
+  state: fixed
+  body: The answer is taken only when its first field is a full id and it does not end in ` missing`.
+- id: p4-r10
+  state: fixed
+  body: Every old path of equal copies is kept.
+- id: p4-r11
+  state: fixed
+  body: It goes to repo/settings.yaml and its old path is kept.
+- id: p4-r12
+  state: fixed
+  body: Versions are grouped by directory once and the places are counted once. No test of its own; a
+    build of the real copy takes 1.6 to 1.9 s.
+- id: p4-r13
+  state: fixed
+  body: ENGINE is 4, pinned with the fixture's commit id by test_the_engines_number_names_what_it_makes.
+- id: p4-r14
+  state: fixed
+  body: Each has a test now. The executor broke the new code in 44 more places, and 6 for the property
+    test; each that still applied fails a test.
+- id: p4-r15
+  state: fixed
+  body: 'Many edits share one read: 170 s of summed call time with the old-branch property included, 980
+    s before. 470 entries were added to .test_durations and none changed; they are estimates from a loaded
+    host, divided by the ratio that existing tests showed, until CI refreshes them.'
+evidence:
+  review: review-phase-4
+  reviewer: a5f5e1fb81472606e
+  model: claude-opus-5-5
