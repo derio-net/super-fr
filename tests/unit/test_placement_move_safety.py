@@ -23,6 +23,8 @@ from tests.unit import test_placement_move_clean as clean
 from tests.unit.settings_repo import git, make_repo, write_own
 from tests.unit.stealth_repo import make_tracking
 
+SPECS = paths.KIND_DIRS["spec"]
+
 _home = base._home
 PLANTED = ".github/workflows/x.yml"
 
@@ -48,7 +50,7 @@ def _crafted(root: Path, tmp_path: Path) -> None:
     blob = git(origin, "rev-parse", "fr:features/2026-01/one/spec.md").strip()
     entry = clean._entry(root, "2026-01/one")
     entry.setdefault("formerly", {})["paths"] = {
-        f"docs/fr/specs/a.md\n100644 {blob}\t{PLANTED}": "spec.md"
+        f"{SPECS}/a.md\n100644 {blob}\t{PLANTED}": "spec.md"
     }
     _with_fr(root, tmp_path, {"features/2026-01/one/feature.yaml": yaml.safe_dump(entry)})
 
@@ -83,7 +85,7 @@ def test_a_crafted_old_path_puts_no_second_file_in_the_product(
 
 @pytest.mark.parametrize("char", ["\n", "\t", "\r", "\x1b", "\x7f", "\x85"])
 def test_a_path_with_a_control_character_is_no_path_of_fr(char: str) -> None:
-    rel = f"docs/fr/specs/a{char}b.md"
+    rel = f"{SPECS}/a{char}b.md"
     assert move_git.foreign(rel)
     with pytest.raises(move.MoveError) as refused:
         move_git.refuse_foreign([rel], "the copy")
@@ -93,7 +95,7 @@ def test_a_path_with_a_control_character_is_no_path_of_fr(char: str) -> None:
 
 
 def test_a_path_in_another_script_stays_a_path_of_fr() -> None:
-    rel = "docs/fr/specs/2026-01-05-σχέδιο-é-日本.md"
+    rel = f"{SPECS}/2026-01-05-σχέδιο-é-日本.md"
     assert feature_kind._relative(rel) == rel
     assert not move_git.foreign(rel)
 
@@ -101,7 +103,7 @@ def test_a_path_in_another_script_stays_a_path_of_fr() -> None:
 def test_one_name_is_one_entry_of_the_index_whatever_it_holds(tmp_path: Path) -> None:
     root = clean._repo(tmp_path)
     blob = git(root, "rev-parse", "HEAD:README.md").strip()
-    name = f"docs/fr/specs/a.md\n100644 {blob}\t{PLANTED}"
+    name = f"{SPECS}/a.md\n100644 {blob}\t{PLANTED}"
     commit = move_git._commit_tree(root, None, [], {name: ("100644", b"x\n")}, "x", None)
     assert list(move_git._tree(root, commit)) == [name]
     again = move_git._commit_tree(root, commit, [name], {"b.md": ("100644", b"y\n")}, "x", None)

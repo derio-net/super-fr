@@ -44,7 +44,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from fr.artifacts import paths
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.clean_index import AFTER, MERGED_FILE, REPO_DIR
+from fr.artifacts.clean_index import AFTER, REPO_DIR
 from fr.artifacts.layout import tree_of
 from fr.debt import sweep as _debt_sweep
 from fr.placement import (
@@ -718,7 +718,8 @@ def _run_date(ctx: Ctx) -> int:
         then = sha
     top = f"{own.base}/{own.top}/"
     now, was = (_tree(own.checkout, at, top) for at in (own.tip, then))
-    record = {f"{top}{AFTER}/{MERGED_FILE}"} if found is not None else set()
+    merged = own.layout.bookkeeping(own.fid).merge_records.relative_to(own.layout.place(own.fid))
+    record = {f"{top}{merged.as_posix()}"} if found is not None else set()
     needs = sorted(
         p.removeprefix(f"{own.base}/")
         for p in (now.keys() | was.keys()) - record

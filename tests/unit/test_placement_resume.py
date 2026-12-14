@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fr.artifacts import paths
 from fr.artifacts.trigger import ensure_artifacts_current
 from fr.cli import app
 from fr.placement import convert_run, move, quiet
@@ -226,7 +227,7 @@ def test_a_copy_that_an_older_fr_pushed_in_the_old_layout_is_refused_by_name(
     """Nothing reads that copy yet, and this fr writes none beside it: the operator is told how
     to put it away, and then the same command goes on."""
     root = base.repo_with_artifacts(tmp_path)
-    old = "features/moved__2026-01-01-alpha/docs/fr/specs/2026-01-01-alpha-design.md"
+    old = f"features/moved__2026-01-01-alpha/{paths.KIND_DIRS['spec']}/2026-01-01-alpha-design.md"
     pushed = _elsewhere(root, tmp_path, {old: "# alpha\n"}, start=True)
     git(root, "fetch", "-q", "origin", "+refs/heads/fr:refs/remotes/origin/fr")
     _as_an_older_fr_left_it(root, "copy")
