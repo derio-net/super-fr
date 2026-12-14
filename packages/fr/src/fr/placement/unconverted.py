@@ -11,6 +11,9 @@ Two commits are read. The FILES are those of the checkout as it stands, when the
 commits of the `fr` worktree not pushed yet, and its files not committed yet, which are made a
 commit that no ref names (`_as_it_stands`). What is judged by the branch's HISTORY (where a
 merged feature froze, what was recorded after) is read from the PUSHED branch alone, as before.
+The two are compared by name, so the pushed one is converted first and the other is given the
+names it made. A branch that holds both layouts is refused, whoever put the second one there;
+work of the old layout that only the checkout holds, once the branch is clean, is named.
 
 A conversion is built once for each commit. What was built is kept under `~/.cache/fr/`, the
 commits themselves in the repository's object store, and an answer found there is trusted only
@@ -27,6 +30,7 @@ import functools
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -38,45 +42,48 @@ from typing import Final
 from fr.artifacts import paths
 from fr.artifacts.bookkeeping import is_full_sha
 from fr.artifacts.clean_layout import FEATURES, CleanLayout, clean_over
-from fr.artifacts.clean_names import split_id
-from fr.artifacts.layout import FEATURE_FILE, id_of_rel
+from fr.artifacts.feature_kind import parse_feature
+from fr.artifacts.layout import FEATURE_FILE
 from fr.artifacts.view import ViewUnreachable, _cat, _git, _ls, view_for
 from fr.placement import refhistory
-from fr.placement.convert import ENGINE, build
+from fr.placement.convert import ENGINE, IDENTITY, _unusable, build
+from fr.placement.forms import (
+    BOTH,
+    CLEAN,
+    EMPTY,
+    OLD,
+    Forms,
+    clean_place,
+    few,
+    forms_of,
+    mixed,
+    old_place,
+)
+from fr.placement.join import covered
+from fr.placement.pins import Pin, pins_of
 from fr.settings import SettingsError
 
-CLEAN: Final = "clean"
-OLD: Final = "old"
-EMPTY: Final = "empty"
 KEPT: Final = 64
 """How many conversions the cache remembers."""
-_CLOSED: Final = "closed.yaml"
-
-
-def form_of(names: Iterable[str]) -> str:
-    """Which layout the files *names* (below the placement's root) are in (§E): `CLEAN` when
-    any feature has its directory there, else `OLD` when there is a feature, a record or an
-    epic where fr kept it before, else `EMPTY`."""
-    old = False
-    for name in names:
-        parts = name.split("/")
-        if parts[0] == FEATURES and len(parts) > 2:  # noqa: PLR2004
-            if split_id(f"{parts[1]}-x") is None:
-                old = True
-            elif len(parts) == 4 and parts[3] == FEATURE_FILE:  # noqa: PLR2004
-                return CLEAN
-        elif parts[0] == paths.LEDGER_DIR or (
-            parts[0] == paths.EPIC_ROOT_DIR
-            and (parts[1:] == [_CLOSED] or id_of_rel("/".join(parts[1:])) is not None)
-        ):
-            old = True
-    return OLD if old else EMPTY
+_TRIES: Final = 5
+"""How often the files of a checkout are read again when they change meanwhile."""
 
 
 @functools.lru_cache(maxsize=KEPT)
-def _form_at(repo: Path, commit: str, base: str) -> str:
+def _forms_at(repo: Path, commit: str, base: str) -> Forms:
+    return forms_of(_names(repo, commit, base))
+
+
+def _names(repo: Path, commit: str, base: str) -> list[str]:
     prefix = f"{base}/" if base else ""
-    return form_of(n.removeprefix(prefix) for n in _ls(repo, commit, base))
+    return [n.removeprefix(prefix) for n in _ls(repo, commit, base)]
+
+
+def _say(key: str, text: str) -> None:
+    """*text* on stderr, once in this process for *key*."""
+    if key not in _SAID:
+        _SAID.add(key)
+        print(f"fr: {text}", file=sys.stderr)
 
 
 # --- what was built ---------------------------------------------------------------------------
@@ -86,8 +93,10 @@ def _cache_dir() -> Path:
     return Path.home() / ".cache" / "fr" / "converted"
 
 
-def _cache_file(repo: Path, tip: str, base: str, product: Path, default_branch: str | None) -> Path:
-    asked = [ENGINE, str(repo.resolve()), tip, base, str(product.resolve()), default_branch]
+def _cache_file(
+    repo: Path, tip: str, base: str, product: Path, default_branch: str | None, like: str
+) -> Path:
+    asked = [ENGINE, str(repo.resolve()), tip, base, str(product.resolve()), default_branch, like]
     return _cache_dir() / f"{hashlib.sha256(json.dumps(asked).encode()).hexdigest()[:40]}.json"
 
 
@@ -130,67 +139,170 @@ _SAID: set[str] = set()
 
 
 def clean_commit(
-    repo: Path, tip: str, *, base: str, product: Path, default_branch: str | None
+    repo: Path, tip: str, *, base: str, product: Path, default_branch: str | None, like: str = ""
 ) -> str:
     """The commit that holds in the clean layout what *tip* (a full id) of *repo* holds: *tip*
-    itself when it is not in the old one, else its conversion, built when nobody built it."""
-    if _form_at(repo, tip, base) != OLD:
+    itself when it is not in the old one, else its conversion, built when nobody built it. One
+    that holds both is refused. *like* is the conversion of nearly the same tree, whose names
+    this one is given (`fr.placement.pins`)."""
+    forms = _forms_at(repo, tip, base)
+    if forms.form == BOTH:
+        raise SettingsError(mixed(forms, f"the placement branch at {tip[:12]}"))
+    if forms.form != OLD:
         return tip
-    if str(repo) not in _SAID:
-        _SAID.add(str(repo))
-        print(
-            "fr: the placement branch is in the old layout; it is read through a conversion "
-            "made here and pushed nowhere (`fr placement convert` converts the branch)",
-            file=sys.stderr,
-        )
-    file = _cache_file(repo, tip, base, product, default_branch)
+    _say(
+        str(repo),
+        "the placement branch is in the old layout; it is read through a conversion "
+        "made here and pushed nowhere (`fr placement convert` converts the branch)",
+    )
+    file = _cache_file(repo, tip, base, product, default_branch, like)
     if file not in _BUILT:
         found = _remembered(file, repo, tip, product)
         if found is None:
-            made = build(repo, tip, base=base, product=product, default_branch=default_branch)
+            made = build(
+                repo, tip, base=base, product=product, default_branch=default_branch,
+                pins=_pins(repo, like, base) if like else (),
+            )  # fmt: skip
             found = made.sha
             _remember(file, found, made.needs)
         _BUILT[file] = found
     return _BUILT[file]
 
 
+def _pins(repo: Path, commit: str, base: str) -> tuple[Pin, ...]:
+    """The features of the conversion *commit*, for the next one to name alike."""
+    prefix = f"{base}/" if base else ""
+    files = {n: rel.split("/") for n in _ls(repo, commit, f"{prefix}{FEATURES}")
+             if (rel := n.removeprefix(prefix)).count("/") == 3  # noqa: PLR2004
+             and rel.endswith(f"/{FEATURE_FILE}")}  # fmt: skip
+    return pins_of({
+        f"{parts[1]}-{parts[2]}": parse_feature(text, name)
+        for name, text in _cat(repo, commit, sorted(files)).items() for parts in (files[name],)
+    })  # fmt: skip
+
+
 # --- the checkout as it stands ----------------------------------------------------------------
 
 
-def _as_it_stands(top: Path) -> str:
+_UNFINISHED: Final = re.compile(r"\..+\.fr-tmp", re.DOTALL)
+"""What `fr.artifacts.atomic` calls a file it has not finished."""
+
+
+def _ignored(rel: str, form: str) -> bool | None:
+    """Whether the file *rel* (below the placement's root), which nobody added, is left out of
+    a read of a checkout in the layout *form*: True, and it is said; None, and it is not (fr
+    itself is writing it); False for one that has a place."""
+    if _UNFINISHED.fullmatch(rel.rpartition("/")[2]):
+        return None
+    if form == CLEAN:
+        return False  # its readers pass over what is no artifact
+    if _unusable(rel, "100644") is not None:
+        return True
+    return not (covered(rel) or (form != OLD and clean_place(rel) is not None))
+
+
+def _as_it_stands(top: Path, base: str = "") -> str:
     """The commit that holds the files of the checkout *top*: its HEAD, or, when they differ
     from it, a commit over HEAD made of them. No ref names it and no index is touched; the
-    same files give the same commit. Empty when there is neither a commit nor a file."""
-    from fr.placement.convert import IDENTITY
+    same files give the same commit. Empty when there is neither a commit nor a file.
 
+    Many sessions write in one checkout. A file that nobody added and that has no place in the
+    layout is left out, and said, so that what one leaves there stops no other's read; a
+    committed one is not left out, and the conversion refuses it by name."""
     head = _git(
         top, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], missing_ok=True
     ).decode().strip()  # fmt: skip
     if not _git(top, ["status", "--porcelain", "-z", "--untracked-files=all"]):
         return head
-    when = _git(top, ["show", "-s", "--format=%ct", head]).decode().strip() if head else "0"
+    form = _forms_at(top, head, base).form if head else EMPTY
     index = Path(_git(top, ["rev-parse", "--path-format=absolute", "--git-path", "index"])
                  .decode().rstrip("\n"))  # fmt: skip
-    with tempfile.TemporaryDirectory(prefix="fr-index-") as tmp:
-        own = Path(tmp) / "index"
-        if index.is_file():
-            shutil.copy2(index, own)
-        env = {"GIT_INDEX_FILE": str(own)}
-        _git(top, ["add", "--all", "--", "."], env=env)
-        tree = _git(top, ["write-tree"], env=env).decode().strip()
+    prefix = f"{base}/" if base else ""
+    for left in reversed(range(_TRIES)):
+        changed = _git(top, ["diff-files", "--name-only", "-z"]).split(b"\0")
+        new: list[bytes] = []
+        out: list[str] = []
+        for raw in _git(top, ["ls-files", "--others", "--exclude-standard", "-z"]).split(b"\0"):
+            name = raw.decode("utf-8", "surrogateescape")
+            ours = name.startswith(prefix)  # beside it, a tracking branch holds others' files
+            ignored = _ignored(name.removeprefix(prefix), form) if raw and ours else False
+            if name.endswith("/") or (raw and (top / name).is_symlink()):
+                ignored = True if ignored is False else ignored  # a repository in it, or a link
+            if ignored is False:
+                new.append(raw)
+            elif ignored:
+                out.append(name)
+        with tempfile.TemporaryDirectory(prefix="fr-index-") as tmp:
+            own = Path(tmp) / "index"
+            if index.is_file():
+                shutil.copy2(index, own)
+            env = {"GIT_INDEX_FILE": str(own)}
+            asked = b"".join(raw + b"\0" for raw in dict.fromkeys([*changed, *new]) if raw)
+            try:  # one that is gone by now is taken out
+                _git(top, ["update-index", "--add", "--remove", "-z", "--stdin"], asked, env=env)
+                tree = _git(top, ["write-tree"], env=env).decode().strip()
+                break
+            except ViewUnreachable:
+                if not left:  # it is no file that went while it was read
+                    raise
+    if out:
+        _say(
+            f"{top}: {out}",
+            f"left out of this read, for no rule says where they belong in {top}: {few(out)}",
+        )
+    if head and tree == _git(top, ["rev-parse", f"{head}^{{tree}}"]).decode().strip():
+        return head
+    when = _git(top, ["show", "-s", "--format=%ct", head]).decode().strip() if head else "0"
+    return _commit_of(top, tree, head, when, "files not committed")
+
+
+def _commit_of(repo: Path, tree: str, parent: str, when: str, message: str) -> str:
+    """A commit of *tree* that no ref names, by fr itself and dated *when*."""
     name, _, mail = IDENTITY.partition(" <")
     who = {
         f"GIT_{role}_{what}": value
         for role in ("AUTHOR", "COMMITTER")
         for what, value in (("NAME", name), ("EMAIL", mail.rstrip(">")), ("DATE", f"@{when} +0000"))
     }
+    parents = ["-p", parent] if parent else []
     made = _git(
-        top,
-        ["commit-tree", "--no-gpg-sign", *(["-p", head] if head else []),
-         "-m", "files not committed", tree],
-        env=who,
+        repo, ["commit-tree", "--no-gpg-sign", *parents, "-m", message, tree], env=who
     )  # fmt: skip
     return made.decode().strip()
+
+
+def _clean_part(repo: Path, base: str, files: str, pushed: str) -> str:
+    """The commit a reader takes the files from when the PUSHED branch is clean and the
+    checkout's files, *files*, hold some of the old layout (R21): those of them that are clean,
+    or the pushed ones when none is (the checkout is behind the conversion). What was done here
+    in the old layout and not pushed is not read, and is named."""
+    forms = _forms_at(repo, files, base)
+    if not forms.old:
+        return files
+    since = _git(repo, ["merge-base", files, pushed], missing_ok=True).decode().strip()
+    prefix = f"{base}/" if base else ""
+    listed = (
+        _git(repo, ["diff-tree", "-r", "-z", "--no-renames", "--name-only", since, files])
+        if since else _git(repo, ["ls-tree", "-r", "-z", "--name-only", files])
+    ).decode("utf-8", "surrogateescape")  # fmt: skip
+    new = {n for n in listed.split("\0") if n.startswith(prefix) and old_place(n[len(prefix) :])}
+    if new:
+        _say(
+            f"{files} old",
+            "the placement branch is in the clean layout, and this checkout holds work in the "
+            f"old one that is not pushed, which is not read: {few(new)}",
+        )
+    if not forms.clean:
+        return pushed
+    old = [n for n in _ls(repo, files, base) if old_place(n.removeprefix(prefix))]
+    with tempfile.TemporaryDirectory(prefix="fr-index-") as tmp:
+        env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
+        _git(repo, ["read-tree", files], env=env)
+        gone = "".join(f"{n}\0" for n in old).encode("utf-8", "surrogateescape")
+        _git(repo, ["update-index", "--force-remove", "-z", "--stdin"], gone, env=env)
+        tree = _git(repo, ["write-tree"], env=env).decode().strip()
+    when = _git(repo, ["show", "-s", "--format=%ct", files]).decode().strip()
+    return _commit_of(repo, tree, files, when, "the clean files")
 
 
 # --- the layout ---------------------------------------------------------------------------------
@@ -264,7 +376,7 @@ def reader_layout(product: Path, placement: str) -> CleanLayout:
     if space is None:
         view = view_for(product)
         repo, at, base = view.repo, view.ref or "", view.prefix.rpartition("/")[0]
-        pushed = files = view.tip()
+        pushed = files = disk = view.tip()
     else:
         repo = Path(_git(space.root, ["rev-parse", "--show-toplevel"]).decode().rstrip("\n"))
         base = space.root.resolve().relative_to(repo.resolve()).as_posix()
@@ -276,17 +388,23 @@ def reader_layout(product: Path, placement: str) -> CleanLayout:
             ["rev-parse", "--verify", "--quiet", "--end-of-options", f"{at}^{{commit}}"],
             missing_ok=True,
         ).decode().strip() if at else ""  # fmt: skip
-        files = _as_it_stands(repo)
+        files = disk = _as_it_stands(repo, base)
+        if files and pushed and _forms_at(repo, pushed, base).form == CLEAN:
+            files = _clean_part(repo, base, files, pushed)
 
-    def converted(commit: str) -> str:
-        return clean_commit(repo, commit, base=base, product=product, default_branch=default_branch)
+    def converted(commit: str, like: str = "") -> str:
+        return clean_commit(
+            repo, commit, base=base, product=product, default_branch=default_branch, like=like
+        )
 
-    here = converted(files) if files else ""
     history = converted(pushed) if pushed else at
+    # named as the pushed ones are, for the two are compared by name
+    like = history if pushed not in (history, files) else ""
+    here = converted(files, like) if files else ""
     branch = branch_of(product) if space is not None else None
     if branch is not None and paths.unsafe_branch(branch) is not None:
         branch = None
-    if space is not None and here == files and history == pushed:
+    if space is not None and here == files == disk and history == pushed:
         return _layout(space.root, placement, product, branch, converted=False)
     top = _copy(repo, here, base, history)
     key = (top, product, branch)
@@ -308,4 +426,4 @@ def _layout(
     return clean_over(top, placement, own or layout.feature_for_branch(branch), product=product)
 
 
-__all__ = ["CLEAN", "EMPTY", "OLD", "clean_commit", "clear", "form_of", "reader_layout"]
+__all__ = ["clean_commit", "clear", "reader_layout"]

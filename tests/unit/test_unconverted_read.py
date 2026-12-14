@@ -26,7 +26,7 @@ from fr.artifacts.layout import (
 from fr.artifacts.paths import ARTIFACT_ROOT as FR
 from fr.artifacts.paths import KIND_DIRS
 from fr.debt.engine import DEFAULT_STALE_DAYS, compute, read_journals
-from fr.placement import convert, merged, refhistory, stealth, unconverted
+from fr.placement import convert, forms, merged, refhistory, stealth, unconverted
 from fr.placement.merged import merged_features
 from fr.settings import SettingsError
 
@@ -217,21 +217,23 @@ def test_a_clean_branch_and_an_empty_one_are_read_as_they_are(
 @pytest.mark.parametrize(
     ("names", "form"),
     [
-        (["features/2026-12/s/feature.yaml"], unconverted.CLEAN),
-        (["features/2026-12/s/feature.yaml", "ledger/feat__x/a"], unconverted.CLEAN),
-        (["features/2026-12/s/spec.md"], unconverted.EMPTY),
-        (["features/2026-12/OWNER"], unconverted.EMPTY),
-        (["features/feat__x/OWNER"], unconverted.OLD),
-        (["ledger/feat__x/gate-passes.yaml"], unconverted.OLD),
-        (["epics/closed.yaml"], unconverted.OLD),
-        ([f"epics/{FR}/epics/big.md"], unconverted.OLD),
-        (["epics/big/epic.md"], unconverted.EMPTY),
-        (["README.md", "repo/formerly.yaml"], unconverted.EMPTY),
-        ([], unconverted.EMPTY),
+        (["features/2026-12/s/feature.yaml"], forms.CLEAN),
+        (["features/2026-12/s/feature.yaml", "ledger/feat__x/a"], forms.BOTH),
+        (["features/2026-12/s/feature.yaml", "features/feat__x/OWNER"], forms.BOTH),
+        (["features/2026-12/s/feature.yaml", "epics/closed.yaml"], forms.BOTH),
+        (["features/2026-12/s/spec.md"], forms.EMPTY),
+        (["features/2026-12/OWNER"], forms.EMPTY),
+        (["features/feat__x/OWNER"], forms.OLD),
+        (["ledger/feat__x/gate-passes.yaml"], forms.OLD),
+        (["epics/closed.yaml"], forms.OLD),
+        ([f"epics/{FR}/epics/big.md"], forms.OLD),
+        (["epics/big/epic.md"], forms.EMPTY),
+        (["README.md", "repo/formerly.yaml"], forms.EMPTY),
+        ([], forms.EMPTY),
     ],
 )
 def test_the_form_of_a_branch_is_judged_by_its_names(names: list[str], form: str) -> None:
-    assert unconverted.form_of(names) == form
+    assert forms.forms_of(names).form == form
 
 
 # --- what the checkout wrote and did not push -----------------------------------------------
@@ -269,7 +271,9 @@ def test_the_rows_of_this_branch_are_read_before_anything_is_committed(quiet: Pr
 
 def test_the_same_files_not_committed_give_the_same_commit(quiet: Product) -> None:
     quiet.feature("a", rows=[_row("r")])
-    (quiet.wt / "note.md").write_text("later\n")
+    note = f"features/feat__a/{FR}/audits/note.md"
+    (quiet.wt / note).parent.mkdir(parents=True)
+    (quiet.wt / note).write_text("later\n")
     once = unconverted._as_it_stands(quiet.wt)
     os.environ["GIT_COMMITTER_DATE"] = "1999999999 +0000"
     os.environ["GIT_AUTHOR_NAME"] = "nobody"
@@ -277,7 +281,7 @@ def test_the_same_files_not_committed_give_the_same_commit(quiet: Product) -> No
         assert unconverted._as_it_stands(quiet.wt) == once
     finally:
         del os.environ["GIT_AUTHOR_NAME"]
-    assert "note.md" in git(quiet.wt, "ls-tree", "--name-only", once).splitlines()
+    assert note in git(quiet.wt, "ls-tree", "-r", "--name-only", once).splitlines()
 
 
 def test_under_stealth_the_branch_is_read_below_its_directory(
@@ -300,6 +304,230 @@ def test_under_stealth_the_branch_is_read_below_its_directory(
     assert layout.own == held[0].partition("--")[0]
     assert not (layout.root / "other-team").exists()
     assert capsys.readouterr().err.count(LINE) == 1
+
+
+def rows_now(root: Path) -> dict[str, str]:
+    """Row -> status, as read now; contested rows are named so."""
+    unconverted.clear()
+    clear_fold_cache()
+    found = effective(root)
+    return {r.id: r.status + (" ?" if r.id in found.contested else "") for r in found.matrix.rows}
+
+
+def merged_row(quiet: Product, name: str = "a") -> dict[str, str]:
+    quiet.feature(name, rows=[_row(f"row-{name}")])
+    quiet.merge(name)
+    return rows_now(quiet.root)
+
+
+def test_one_more_feature_here_takes_no_name_from_a_merged_one(quiet: Product) -> None:
+    """`fix/b`, with a run, would come before `feat/b`, which has none, if both were named now."""
+    before = merged_row(quiet, "b")
+    was = {f.id for f in layout_for(quiet.root, read_only=True).features()}
+    assert "2026-12-b" in was
+    git(quiet.root, "checkout", "-q", "-b", "fix/b", "main")
+    top = quiet.wt / "features/fix__b"
+    (top / FR / "runs").mkdir(parents=True)
+    (top / "OWNER").write_text("fix/b\n")
+    (top / FR / "runs/2026-12-01-fix-b.yaml").write_text(old.cursor("fix/b"))
+    assert before and rows_now(quiet.root) == before
+    now = {f.id: f.branch for f in layout_for(quiet.root, read_only=True).features()}
+    assert {i for i, b in now.items() if b == "feat/b"} == was and now["2026-12-b-2"] == "fix/b"
+
+
+STRAYS = (".DS_Store", ".spec.md.swp", f"features/feat__a/{FR}/plans/.tmpabc", "a/b/c.txt",
+          "features/feat__z/note.txt", "odd\nname")  # fmt: skip
+
+
+@pytest.mark.parametrize("name", STRAYS)
+def test_a_file_somebody_left_in_the_worktree_stops_nobodys_read(
+    quiet: Product, name: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = merged_row(quiet)
+    (quiet.wt / name).parent.mkdir(parents=True, exist_ok=True)
+    (quiet.wt / name).write_bytes(b"\x00\x01")
+    capsys.readouterr()
+    state = state_of(quiet.root)
+    assert rows_now(quiet.root) == before and state_of(quiet.root) == state
+    said = [line for line in capsys.readouterr().err.splitlines() if "left out" in line]
+    assert len(said) == 1 and said[0].endswith(f"fr: {name if name.isprintable() else repr(name)}")
+
+
+def test_many_files_left_there_are_a_few_names_and_a_count(
+    quiet: Product, capsys: pytest.CaptureFixture[str]
+) -> None:
+    merged_row(quiet)
+    (quiet.wt / "junk").mkdir()
+    for n in range(40):
+        (quiet.wt / f"junk/{n:02}").write_text("")
+    capsys.readouterr()
+    rows_now(quiet.root)
+    (line,) = [x for x in capsys.readouterr().err.splitlines() if "left out" in x]
+    assert "junk/04" in line and "junk/05" not in line and "35 more" in line
+
+
+def test_a_link_and_a_repository_left_there_are_left_out(quiet: Product) -> None:
+    before = merged_row(quiet)
+    plans = quiet.wt / f"features/feat__a/{FR}/plans"
+    plans.mkdir(parents=True)
+    (plans / "x.md").symlink_to("/nowhere")
+    subprocess.run(["git", "init", "-q", str(plans / "clone")], check=True)
+    old.commits(plans / "clone", "refs/heads/main", [(T0, {"a": "a"})])
+    assert rows_now(quiet.root) == before
+
+
+def test_a_file_fr_is_writing_is_passed_over_in_silence(
+    quiet: Product, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = merged_row(quiet)
+    runs = quiet.wt / f"features/feat__other/{FR}/runs"
+    runs.mkdir(parents=True)
+    (runs / ".2026-12-01-x.yaml.abc.fr-tmp").write_text("run: x")
+    capsys.readouterr()
+    assert rows_now(quiet.root) == before
+    assert "fr-tmp" not in capsys.readouterr().err
+
+
+def test_a_committed_file_no_rule_covers_is_still_refused(quiet: Product) -> None:
+    merged_row(quiet)
+    (quiet.feature_root("a") / "surprise.bin").write_text("?")
+    quiet.fr_commit("a", push=False)
+    with pytest.raises(AcceptanceError, match=r"features/feat__a/surprise\.bin"):
+        rows_now(quiet.root)
+
+
+def test_files_that_go_while_they_are_read_stop_nothing(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One nobody added, and one that is committed."""
+    before = merged_row(quiet)
+    top = quiet.feature_root("a")
+    audit = top / f"{FR}/audits/new.md"
+    audit.parent.mkdir(parents=True)
+    audit.write_text("new\n")
+    switch = quiet.wt / "settings.yaml"
+    switch.write_text(switch.read_text() + "\n")
+    real, gone = unconverted._git, []
+
+    def meanwhile(where: Path, args: list[str], *a: Any, **k: Any) -> bytes:
+        if args[0] == "update-index" and not gone:
+            audit.unlink()
+            switch.unlink()
+            gone.append(args)
+        return real(where, args, *a, **k)
+
+    monkeypatch.setattr(unconverted, "_git", meanwhile)
+    assert rows_now(quiet.root) == before and gone
+
+
+@pytest.mark.parametrize("own", [True, False], ids=["a branch", "main"])
+def test_a_checkout_behind_what_was_pushed_reads_what_it_did(quiet: Product, own: bool) -> None:
+    before = merged_row(quiet)
+    assert len(merged_row(quiet, "b")) == 2
+    if own:
+        git(quiet.root, "checkout", "-q", "-b", "feat/mine", "main")
+    git(quiet.wt, "reset", "-q", "--hard", "HEAD~1")
+    assert rows_now(quiet.root) == before
+    as_before(quiet.root)
+
+
+# --- both layouts in one tree ---------------------------------------------------------------
+
+
+def convert_pushed(quiet: Product) -> str:
+    """The pushed branch is converted; the worktree is not told."""
+    repo = quiet.root
+    tip = git(repo, "rev-parse", "refs/remotes/origin/fr").strip()
+    made = convert.build(repo, tip, product=repo, default_branch="main").sha
+    git(repo, "push", "-q", "origin", f"{made}:refs/heads/fr")
+    git(repo, "fetch", "-q", "origin")
+    return made
+
+
+def test_a_clean_feature_among_old_directories_is_refused_and_hides_nothing(repo: Path) -> None:
+    changed(repo, {"features/2026-12/zz/feature.yaml": "fr_schema: 1\n"})
+    with pytest.raises(AcceptanceError) as e:
+        rows_now(repo)
+    said = str(e.value)
+    assert "Clean: features/2026-12/zz" in said and old.X in said and "more" in said
+
+
+def test_work_an_older_fr_pushed_onto_a_converted_branch_is_refused(quiet: Product) -> None:
+    merged_row(quiet)
+    git(quiet.wt, "reset", "-q", "--hard", convert_pushed(quiet))
+    late = quiet.wt / "features/feat__late"
+    late.mkdir(parents=True)
+    (late / "OWNER").write_text("feat/late\n")
+    quiet.fr_commit("late")
+    with pytest.raises(AcceptanceError, match="Old: features/feat__late[.] Clean: features/"):
+        rows_now(quiet.root)
+
+
+def test_old_work_not_pushed_is_named_and_the_converted_branch_is_read(
+    quiet: Product, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = merged_row(quiet)
+    git(quiet.wt, "reset", "-q", "--hard", convert_pushed(quiet))
+    late = quiet.wt / "features/feat__late"
+    late.mkdir(parents=True)
+    (late / "OWNER").write_text("feat/late\n")
+    for committed in (False, True):
+        if committed:
+            quiet.fr_commit("late", push=False)
+        capsys.readouterr()
+        assert rows_now(quiet.root) == before
+        (line,) = [x for x in capsys.readouterr().err.splitlines() if "not pushed" in x]
+        assert line.endswith(" features/feat__late/OWNER")
+        assert not [f for f in layout_for(quiet.root, read_only=True).features()
+                    if f.branch == "feat/late"]  # fmt: skip
+
+
+def test_a_worktree_not_yet_moved_onto_the_converted_branch_reads_it(
+    quiet: Product, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before = merged_row(quiet)
+    convert_pushed(quiet)
+    capsys.readouterr()
+    assert rows_now(quiet.root) == before
+    assert "not pushed" not in capsys.readouterr().err
+    (quiet.feature_root("a") / "HEADS").write_text("e" * 40 + "\n")
+    assert rows_now(quiet.root) == before
+    said = capsys.readouterr().err
+    assert "features/feat__a/HEADS" in said and "OWNER" not in said
+
+
+def test_a_clean_feature_that_only_this_checkout_holds_is_left_out(
+    quiet: Product, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Nobody added it, and the branch is in the old layout; a committed one is refused."""
+    before = merged_row(quiet)
+    stray = quiet.wt / "features/2026-12/zz/feature.yaml"
+    stray.parent.mkdir(parents=True)
+    stray.write_text("fr_schema: 1\n")
+    capsys.readouterr()
+    assert rows_now(quiet.root) == before
+    assert "features/2026-12/zz/feature.yaml" in capsys.readouterr().err
+    git(quiet.wt, "add", "-A")
+    git(quiet.wt, "commit", "-qm", "x")
+    with pytest.raises(AcceptanceError, match="Clean: features/2026-12/zz"):
+        rows_now(quiet.root)
+
+
+# --- an old directory that was no feature ---------------------------------------------------
+
+
+def test_every_old_id_resolves_or_is_said_to_belong_to_no_feature(repo: Path) -> None:
+    layout = read(repo)
+    said = {}
+    for fid in ("feat__x", f"moved__{SPEC}", "feat__open", "moved__legacy", "feat__nobody"):
+        try:
+            said[fid] = layout._resolve(fid, "spec")
+        except SettingsError as e:
+            said[fid] = str(e)
+    assert [said[i] for i in ("feat__x", f"moved__{SPEC}", "feat__open")] == [
+        "2026-12-x", "2026-12-x", "2026-12-open"]  # fmt: skip
+    assert "belongs to no feature" in said["moved__legacy"] and "repo/" in said["moved__legacy"]
+    assert "belongs to no feature" not in said["feat__nobody"]
 
 
 # --- the same answers as before -------------------------------------------------------------
@@ -400,24 +628,37 @@ def changed(repo: Path, files: dict[str, str | None]) -> None:
     clear_fold_cache()
 
 
-@pytest.mark.parametrize("record", [None, f"- merged: {'a' * 40}\n"], ids=["none", "not here"])
+RECORDS = pytest.mark.parametrize(
+    "record", [None, f"- merged: {'a' * 40}\n"], ids=["none", "not here"]
+)
+
+
+def never(repo: Path, files: dict[str, str | None]) -> Path:
+    """A product whose branch never held *files* as `old_branch` does."""
+    other = repo.parent / "other"
+    old.old_branch(other, files)
+    publish(other)
+    git(other, "checkout", "-q", "--detach", "main")
+    return other
+
+
+@RECORDS
 def test_legacy_rows_with_no_merge_on_record_are_owed(repo: Path, record: str | None) -> None:
-    changed(repo, {"features/moved__legacy/merged.yaml": record,
-                   f"ledger/moved__legacy/{KIND_DIRS['acceptance-fragment']}/legacy.yaml":
-                       None})  # fmt: skip
+    repo = never(repo, {"features/moved__legacy/merged.yaml": record,
+                        f"ledger/moved__legacy/{KIND_DIRS['acceptance-fragment']}/legacy.yaml":
+                            None})  # fmt: skip
     folded = effective(repo)
     assert "old-row" in {r.id for r in folded.matrix.rows} and "old-row" in folded.contested
     assert any("repo/formerly.yaml" in n and "old-row" in n for n in folded.notices)
 
 
-@pytest.mark.parametrize("record", [None, f"- merged: {'a' * 40}\n"], ids=["none", "not here"])
+@RECORDS
 def test_rows_apart_from_their_run_whose_merge_the_branch_does_not_say_are_owed(
     repo: Path, record: str | None
 ) -> None:
     """Their directory merged after the run's. With no record of it, or one that names a commit
     this clone does not have, the run's own merge is not taken for theirs."""
-    changed(repo, {f"{old.MOVED}/merged.yaml": record})
-    folded = effective(repo)
+    folded = effective(never(repo, {f"{old.MOVED}/merged.yaml": record}))
     assert {"r1", "r2"} <= {r.id for r in folded.matrix.rows}
     assert {"r1", "r2"} <= folded.contested
     assert any("cannot be told" in n and "r1, r2" in n for n in folded.notices)
@@ -539,6 +780,52 @@ def test_the_git_processes_of_a_fold_do_not_grow_with_the_features(
     add("cdefgh")
     many = counted()
     assert (few[1], many[1]) == (2, 8) and many[0] == few[0]
+
+
+# --- what is gone, or recorded twice: the rows are the old layout's ----------------------------
+
+
+def as_before(repo: Path, *suspected: str) -> None:
+    """The rows, each with all that was recorded for it, are those of the old layout, and no
+    more than *suspected* are contested now."""
+    clear_fold_cache()
+    was = effective(repo, layout=layout_as_written(repo))
+    clear_fold_cache()
+    now = effective(repo)
+
+    def each(found: Any) -> dict[str, Any]:
+        return {r.id: (r.status, r.acceptance, r.notes) for r in found.matrix.rows}
+
+    assert each(now) == each(was) and now.contested - {*suspected} == was.contested
+
+
+ACC = KIND_DIRS["acceptance-fragment"]
+GONE = {
+    "the fragment": {f"{old.MOVED}/{ACC}/{SPEC}.yaml": None},
+    "the legacy rows": {f"features/moved__legacy/{ACC}/legacy.yaml": None},
+    "two ledgers for the legacy rows": {f"ledger/feat__x/{ACC}/legacy.yaml": old.rows(
+        feature="legacy", changes=old.amendment("old-row", "reword", acceptance="other"))},
+    "two ledgers for a feature's rows": {f"ledger/feat__x/{ACC}/{SPEC}.yaml": old.rows(
+        feature=SPEC, changes=old.amendment("r2", "reword", acceptance="other"))},
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("case", GONE)
+def test_the_rows_are_those_of_the_old_layout_when(repo: Path, case: str) -> None:
+    changed(repo, GONE[case])
+    as_before(repo)
+
+
+def test_a_ledger_that_is_gone_leaves_a_suspicion(repo: Path) -> None:
+    """With it went what it recorded of one row; nobody but a later amendment may take it back."""
+    changed(repo, {f"ledger/moved__{SPEC}/{ACC}/{SPEC}.yaml": None})
+    as_before(repo, "r1")
+    assert "r1" in effective(repo).contested
+
+
+def test_a_feature_that_no_more_says_where_it_merged_keeps_its_rows(repo: Path) -> None:
+    changed(repo, {f"{old.X}/HEADS": None, f"{old.X}/merged.yaml": None})
+    as_before(repo, "r1", "r2")
 
 
 # --- debt -----------------------------------------------------------------------------------
