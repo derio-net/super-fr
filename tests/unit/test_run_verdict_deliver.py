@@ -442,7 +442,7 @@ def _fragment(
     current = SimpleNamespace(matrix=SimpleNamespace(rows=[row]), revisions={}, pending=[])
     _patch(
         mp,
-        "fr.acceptance.fold.effective_as_written",
+        "fr.acceptance.fold.effective",
         _raising(matrix) if isinstance(matrix, BaseException) else (lambda _r: current),
     )
     _patch(mp, "fr.acceptance.local.level_ref_paths", lambda _r: paths or [])

@@ -2,9 +2,10 @@
 it, the product commit it started on, the product heads it has had, and its merge records
 (spec 2026-12-12-fr-branch-layout R4, R5).
 
-A caller asks for a value or records one. Which files hold them, and how many there are, is
-known here and nowhere else (`tests/unit/test_tripwire_artifact_paths.py`): today four, below
-the feature's directory.
+A caller asks for a value or records one, and never opens the files that hold them
+(`tests/unit/test_tripwire_artifact_paths.py`): `feature.yaml` and `after-merge/merged.yaml` in
+the clean layout (`fr.artifacts.clean_layout.CleanBookkeeping`), and the four here in the old
+one, which only a conversion reads.
 
 `bookkeeping_in(directory)` is for a caller that holds a feature's directory, and
 `Layout.bookkeeping(feature)` for one that holds its id. `is_bookkeeping`, `new_bookkeeping`

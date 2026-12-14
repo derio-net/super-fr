@@ -67,14 +67,14 @@ def _say_if_off(root: Path) -> bool:
 def _load(root: Path, *, writing: bool = False) -> Matrix:
     """The effective matrix (`fr.acceptance.fold.load_effective`). A repo with no
     fragment and no `docs/acceptance/features/` directory has no acceptance: exit 1.
-    *writing*: for a command that writes rows, as it writes them (`effective_as_written`)."""
+    *writing*: for a command that writes rows, which needs no row there yet."""
     return _load_effective(root, writing=writing).matrix
 
 
 def _load_effective(root: Path, *, writing: bool = False) -> Effective:
     """The whole fold (`fr.acceptance.fold.effective`), with `_load`'s refusals, for a
     reader that needs more than the matrix (its retired rows)."""
-    from fr.acceptance.fold import effective, effective_as_written, has_fragments
+    from fr.acceptance.fold import effective, has_fragments
 
     if not has_fragments(root):
         layout = layout_for(root, read_only=True)
@@ -90,7 +90,7 @@ def _load_effective(root: Path, *, writing: bool = False) -> Effective:
             err_console.print(f"{none}{how}", soft_wrap=True)
             raise typer.Exit(1)
     try:
-        return effective_as_written(root) if writing else effective(root)
+        return effective(root)
     except AcceptanceError as e:
         err_console.print(f"[red]error:[/red] {escape(str(e))}", soft_wrap=True)
         raise typer.Exit(1) from e
@@ -1108,12 +1108,12 @@ def _rebase(root: Path) -> None:
     """`amend --rebase`: every stale pending amendment's `base` set to the revision
     its row has when it applies (R17), one commit holding only the fragments."""
     from fr.acceptance.edit import rebase_amendment
-    from fr.acceptance.fold import effective_as_written
+    from fr.acceptance.fold import effective
     from fr.artifacts.atomic import write_text_atomic
     from fr.artifacts.commit import commit_paths
 
     try:
-        stale = effective_as_written(root).stale_pending
+        stale = effective(root).stale_pending
     except AcceptanceError as e:
         err_console.print(f"[red]error:[/red] {escape(str(e))}")
         raise typer.Exit(1) from e

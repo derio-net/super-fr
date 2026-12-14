@@ -535,13 +535,6 @@ def has_fragments(repo_root: Path, *, layout: Layout | None = None) -> bool:
         return False
 
 
-def effective_as_written(repo_root: Path) -> Effective:
-    """The fold a writer judges its own write by: of the fragments where fr writes them, with
-    the names and paths it writes. Under quiet and stealth that is the old layout until writers
-    write the clean one (plan 2026-12-12-fr-branch-layout, phase 5); a reader reads `effective`."""
-    return effective(repo_root, layout=layout_for(Path(repo_root), read_only=True))
-
-
 def load_effective(repo_root: Path, *, ref: str | None = None) -> Matrix:
     """The effective matrix (`effective(...).matrix`); see `effective`."""
     return effective(repo_root, ref=ref).matrix
