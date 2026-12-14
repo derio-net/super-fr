@@ -117,10 +117,14 @@ rows:
     origin:
     - spec:2026-12-12-fr-branch-layout#R11
     - spec:2026-12-12-fr-branch-layout#R12
-    levels: {}
-    status: not-implemented
-    notes: to be walked before the merge by tests/scenarios/run-found-anywhere.sh on
-      the installed candidate
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_found_anywhere.py#test_a_run_a_spec_and_a_plan_are_found_by_either_id_from_any_checkout
+      - super-fr:tests/unit/test_run_found_anywhere.py#test_what_was_recorded_for_a_plan_counts_after_its_directory_is_renamed
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_run_found_anywhere
+    status: ci
+    notes: found by new or old id from any checkout (under stealth, from a workspace)
     verify: candidate
     scenario: tests/scenarios/run-found-anywhere.sh
   - id: fr-branch-converted-live
