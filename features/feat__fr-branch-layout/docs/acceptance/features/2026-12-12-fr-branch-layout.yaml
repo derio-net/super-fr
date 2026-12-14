@@ -185,10 +185,17 @@ rows:
     origin:
     - spec:2026-12-12-fr-branch-layout#R18
     - spec:2026-12-12-fr-branch-layout#R23
-    levels: {}
-    status: not-implemented
-    notes: to be walked before the merge by tests/scenarios/fr-branch-convert-refuses.sh
-      on the installed candidate
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_convert_refuses.py#test_what_lands_or_closes_out_is_in_the_way
+      - super-fr:tests/unit/test_placement_convert_refuses.py#test_what_starts_to_land_while_the_conversion_is_made_is_in_the_way
+      - super-fr:tests/unit/test_placement_convert_refuses.py#test_killed_before_its_push_it_leaves_the_branch_as_it_was
+      - super-fr:tests/unit/test_placement_convert_refuses.py#test_when_the_branch_moved_it_starts_again_from_the_new_tip
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_convert_refuses
+    status: ci
+    notes: Each blocker named and nothing moved; starts again on a moved branch; a killed
+      run can be repeated.
     verify: candidate
     scenario: tests/scenarios/fr-branch-convert-refuses.sh
   - id: fr-branch-release-fragments
