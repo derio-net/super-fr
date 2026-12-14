@@ -77,9 +77,6 @@ USERS = {
     "placement/convert_check.py",
     "placement/convert_run.py",
     "ops/placement_writes.py",
-    # until phase 7 of plan 2026-12-12-fr-branch-layout these still make the old form
-    "placement/move.py",
-    "placement/drift.py",
     "spec_locate.py",  # names the file where a person finds it on a branch nobody converted
 }
 

@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 from fr.artifacts import paths
 from fr.artifacts.runner import MIGRATIONS
-from fr.placement import move
+from fr.placement import move_tree
 
 JOURNAL = "journals/plans/2026-01-01-alpha.md"
 OLD_JOURNAL = (
@@ -48,10 +48,8 @@ def _repo(tmp_path: Path, files: dict[str, str]) -> Path:
 
 
 def _copied(root: Path, said: list[str]) -> dict[str, bytes]:
-    out: dict[str, bytes] = {}
-    for g in move._repo_groups(root, "origin/main", said.append):
-        out.update(g.content())
-    return out
+    commit = _git(root, "rev-parse", "origin/main")
+    return move_tree.read(root, commit, "main", said.append).files()
 
 
 def test_an_archived_journal_is_copied_at_this_frs_version(tmp_path: Path) -> None:

@@ -44,7 +44,7 @@ from fr.artifacts.feature_kind import (
     render_feature,
     render_repo_formerly,
 )
-from fr.artifacts.layout import GATE_PASSES, id_of_rel, is_one_file
+from fr.artifacts.layout import GATE_PASSES, id_of_rel, is_one_file, repo_rel
 from fr.artifacts.view import unsafe_path
 from fr.placement.pins import Mark, Pin, match
 from fr.settings import SettingsError
@@ -374,6 +374,13 @@ one of another name keeps its old path beside it."""
 
 def _spec_slug(name: str) -> str:
     return name.removesuffix("-design")
+
+
+def _named_for(kind: str, spec: str | None) -> str:
+    """The path that fr itself gives the artifact of *kind* of the spec *spec*: one that had
+    another, a spec whose file is not called `<spec>-design.md`, keeps its own beside it, so the
+    way back (`fr.placement.move_back`) finds it."""
+    return repo_rel(kind, f"{spec}{'-design' if kind == 'spec' else ''}")
 
 
 def _named(value: object, kind: str) -> str | None:
@@ -1335,7 +1342,8 @@ class _Placer:
                 else laid.where(item.kind, item.name, item.inside)
             )
             own_name = item.kind not in _NAMED_AS_SPEC or (
-                _spec_slug(item.name) == laid.formerly.spec
+                (paths.from_old_root(item.rel) or item.rel)
+                == _named_for(item.kind, laid.formerly.spec)
             )
             if item.kind in ("evidence", "note") or not own_name:
                 old_paths[item.rel] = path

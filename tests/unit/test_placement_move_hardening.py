@@ -82,7 +82,7 @@ def test_a_feature_merged_after_the_copy_is_copied_before_verify(
 
     assert "copying again" in out
     origin = _origin(root)
-    assert f"features/moved__{GAMMA}/{GAMMA_FRAG}" in _listed(origin, "fr")
+    assert "features/2026-01/gamma/acceptance.yaml" in _listed(origin, "fr")
     assert GAMMA_FRAG in _listed(origin, "main")
     assert GAMMA_FRAG not in _listed(origin, REMOVAL)  # the removal covers the final copy
     assert "gamma-row" in _quiet_rows(root)
@@ -106,7 +106,7 @@ def test_a_feature_merged_between_verify_and_the_switch_is_copied_first(
 
     assert "copying again before switch" in out
     origin = _origin(root)
-    assert f"features/moved__{GAMMA}/{GAMMA_FRAG}" in _listed(origin, "fr")
+    assert "features/2026-01/gamma/acceptance.yaml" in _listed(origin, "fr")
     assert GAMMA_FRAG not in _listed(origin, REMOVAL)
     assert "gamma-row" in _quiet_rows(root)
 
@@ -116,7 +116,9 @@ def test_a_source_that_keeps_moving_refuses_and_switches_nothing(
 ) -> None:
     root = repo_with_artifacts(tmp_path)
     prints = iter(range(1000))
-    monkeypatch.setattr(move.Ctx, "current_print", lambda self: f"moved-{next(prints)}")
+    tips = iter(git(root, "log", "--first-parent", "--format=%H", "main").split() * 9)
+    monkeypatch.setattr(move.Ctx, "default_tip", lambda self: next(tips))
+    monkeypatch.setattr(move.Ctx, "print_of", lambda self, sha: f"moved-{next(prints)}")
     with pytest.raises(move.MoveError, match="Re-run `fr placement move --to quiet`"):
         _run(root, "quiet")
     assert quiet.read_switch(root) is None
@@ -128,27 +130,27 @@ def test_a_source_that_keeps_moving_refuses_and_switches_nothing(
 
 @pytest.mark.s1_open  # seeds the old form: the transition window (spec 2026-11-28-s1-followups R10)
 @pytest.mark.parametrize(
-    ("branch", "nth"),
-    [("fr", 1), ("fr", 2), (REMOVAL, 1)],
+    "branch",
+    ["copy", "fr", REMOVAL],
     ids=["copy", "switch", "remove"],
 )
 def test_a_move_killed_between_a_commit_and_its_push_completes_on_rerun(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, branch: str, nth: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, branch: str
 ) -> None:
     root = repo_with_artifacts(tmp_path)
     real = move._push_branch
-    seen: dict[str, int] = {}
 
     def killed(r: Path, b: str, *ctx: Any) -> None:
-        seen[b] = seen.get(b, 0) + 1
-        if b == branch and seen[b] == nth:
+        if b == branch:
             raise KeyboardInterrupt(f"killed before pushing {b}")
         real(r, b, *ctx)
 
-    monkeypatch.setattr(move, "_push_branch", killed)
-    with pytest.raises(KeyboardInterrupt):
-        _run(root, "quiet")
-    monkeypatch.setattr(move, "_push_branch", real)
+    with monkeypatch.context() as patch:
+        patch.setattr(move, "_push_branch", killed)
+        if branch == "copy":
+            patch.setattr(move, "_push_copy", lambda r, sha: killed(r, "copy"))
+        with pytest.raises(KeyboardInterrupt):
+            _run(root, "quiet")
 
     _run(root, "quiet")
 
@@ -175,21 +177,6 @@ def test_verify_refuses_a_destination_whose_synthesised_bookkeeping_is_corrupt(
         _run(root, "quiet")
     assert quiet.read_switch(root) is None
     assert "verify" not in json.loads(move.state_path(root).read_text())["done"]
-
-
-def test_bookkeeping_problems_reads_each_file_as_its_reader_does() -> None:
-    sha = "a" * 40
-    good = {
-        "OWNER": b"feat/x\n",
-        "BASE": f"{sha}\n".encode(),
-        "HEADS": f"{sha}\n".encode(),
-        "merged.yaml": f"- merged: {sha}\n  head: {sha}\n".encode(),
-    }
-    assert move.bookkeeping_problems("feat__x", good) == []
-    assert move.bookkeeping_problems("feat__y", good)  # OWNER names another feature
-    assert move.bookkeeping_problems("feat__x", {**good, "BASE": b"zzz\n"})
-    assert move.bookkeeping_problems("feat__x", {**good, "HEADS": b""})
-    assert move.bookkeeping_problems("feat__x", {k: v for k, v in good.items() if k != "OWNER"})
 
 
 # --- p7-r5: only fr artifacts are copied --------------------------------------------------
@@ -220,7 +207,7 @@ def test_a_planted_workflow_on_fr_refuses_the_move_to_repo_and_writes_nothing(
     root = repo_with_artifacts(tmp_path)
     _run(root, "quiet")
     _land(root, REMOVAL)
-    _plant_on_fr(root, f"features/moved__{SPEC_A}/.github/workflows/x.yml", "on: push\n")
+    _plant_on_fr(root, "features/2026-01/alpha/.github/workflows/x.yml", "on: push\n")
     main_before = git(root, "rev-parse", "main").strip()
 
     with pytest.raises(move.MoveError, match=r"\.github/workflows/x\.yml"):

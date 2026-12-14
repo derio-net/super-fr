@@ -88,19 +88,6 @@ def commit_of(repo: Path, rev: str) -> str:
     return _git(Path(repo), asked, missing_ok=True).decode().strip()
 
 
-def refuse_beside_clean(checkout: Path, commit: str, base: str = "") -> None:
-    """`SettingsError` when the placement's root (*base*) holds a feature in the clean layout
-    at *commit*: what still writes the old one would leave the branch in both."""
-    found = commit_of(checkout, commit)
-    form = forms_at(checkout, found, base).form if found else EMPTY
-    if form not in (EMPTY, OLD):
-        held = "already in the clean layout" if form == CLEAN else "in both layouts"
-        raise SettingsError(
-            f"the placement branch is {held}, and this command still handles only the "
-            "old one: nothing was written"
-        )
-
-
 def _ref_file(checkout: Path, rev: str) -> str | None:
     """The commit that HEAD, or a ref named in full, is at, from the files git keeps it in: a
     command asks this of its placement's checkout for every place it looks up. None where those
@@ -507,5 +494,5 @@ def _layout(
 
 
 __all__ = [
-    "clean_commit", "clear", "commit_of", "forms_at", "reader_layout", "refuse_beside_clean",
+    "clean_commit", "clear", "commit_of", "forms_at", "reader_layout",
 ]  # fmt: skip

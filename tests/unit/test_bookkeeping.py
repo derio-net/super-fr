@@ -8,10 +8,7 @@ from pathlib import Path
 import pytest
 from fr.artifacts.bookkeeping import (
     bookkeeping_in,
-    bookkeeping_problems,
     is_bookkeeping,
-    merge_records_of,
-    new_bookkeeping,
 )
 from fr.artifacts.paths import ARTIFACT_ROOT
 
@@ -70,19 +67,6 @@ def test_the_stamp_moves_with_every_item(tmp_path: Path) -> None:
     assert len(set(map(repr, seen))) == 4
 
 
-def test_the_files_a_move_writes_are_the_ones_read_back(tmp_path: Path) -> None:
-    files = new_bookkeeping("feat/x", base=A, head=B, records=f"- merged: {C}\n")
-    assert all(is_bookkeeping(rel) for rel in files)
+def test_only_the_files_of_a_feature_itself_are_bookkeeping() -> None:
+    assert all(is_bookkeeping(rel) for rel in ("OWNER", "BASE", "HEADS", "merged.yaml"))
     assert not is_bookkeeping(f"{ARTIFACT_ROOT}/specs/a.md")
-    assert bookkeeping_problems("feat__x", files) == []
-    assert merge_records_of(files) == f"- merged: {C}\n".encode()
-    for rel, data in files.items():
-        (tmp_path / rel).write_bytes(data)
-    book = bookkeeping_in(tmp_path)
-    assert ((book.branch_text or "").strip(), book.base, list(book.heads)) == ("feat/x", A, [B])
-    assert book.merge_records.read_text() == f"- merged: {C}\n"
-
-
-def test_a_move_with_no_commit_to_name_writes_the_owner_alone() -> None:
-    files = new_bookkeeping("moved/x")
-    assert merge_records_of(files) is None and len(files) == 1

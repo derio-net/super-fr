@@ -1092,6 +1092,10 @@ _LAYOUT_HOMES = (
     "fr/placement/join.py",
     "fr/placement/convert.py",
     "fr/placement/convert_check.py",
+    "fr/placement/move_tree.py",
+    "fr/placement/move_branch.py",
+    "fr/placement/move_back.py",
+    "fr/placement/move_check.py",
     "fr/placement/straggler.py",
     "fr/placement/forms.py",
     "fr/placement/unconverted.py",
@@ -1103,10 +1107,12 @@ _LAYOUT_HOMES = (
 feature, the clean layout of the placement branch (a second implementation of the layout, its
 directories and the index of them; spec 2026-12-12-fr-branch-layout, phase 3), the join, which takes
 the old quiet layout apart to say where its files go, the conversion, which reads that layout's tree
-for it and writes the clean one's (phase 4), what tells a branch in the old layout from one in the
-clean one by the names in its tree (`forms.forms_of`), the old layout itself while something still
-writes it, the view, which asks the history of a ref for both layouts' names, and the placement's
-spaces."""
+for it and writes the clean one's (phase 4), the move, which hands that join the product's files as
+such a tree (`move_tree`, `move_branch`), takes a feature's names back to the product's
+(`move_back`) and reads both sides by a way of its own to check them
+(`move_check`), what tells a branch in the old layout from one in the clean one by the names in its
+tree (`forms.forms_of`), the reader of the old layout (`old_layout`, frozen), the view, which asks
+the history of a ref for both layouts' names, and the placement's spaces."""
 _PATH_BUILDERS = frozenset(
     {"feature_root", "ledger_root", "below", "kind_dir", "records_dir", "feature_id",
      "checked_feature_id", "feature_roots"}
@@ -1390,8 +1396,6 @@ PERMANENT_SITES: dict[tuple[str, str], str] = {
     "it, in either layout, for a checkout held at a pin",
     ("fr/artifacts/registry.py", "<module>"): "the locators of the two kinds that only the "
     "placement branch has: the same globs as their `clean` ones, shown and never globbed",
-    ("fr/placement/move.py", "checked_owner"): "refuses a branch whose name gives no safe path "
-    "segment; it builds no path",
     ("fr/placement/quiet.py", "check_branch"): "refuses a branch whose name gives no safe path "
     "segment; it builds no path",
     ("fr/placement/quiet.py", "fr_branch_problem"): "the tops of a branch nobody converted yet "

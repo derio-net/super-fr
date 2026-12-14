@@ -84,6 +84,22 @@ def plant_old(top: Path, branch: str, files: Mapping[str, str], message: str = "
     return here
 
 
+def write_own(ws: Path, files: Mapping[str, str], message: str = "chore(fr): own") -> Path:
+    """*files*, by their path in its directory, in the feature of the workspace *ws*'s own branch,
+    which fr starts here, in one commit of the checkout that holds the placement. The
+    directory."""
+    from fr.artifacts.layout import layout_for
+
+    layout = layout_for(ws)
+    here = layout.place(layout.start())
+    for rel, text in files.items():
+        (here / rel).parent.mkdir(parents=True, exist_ok=True)
+        (here / rel).write_text(text)
+    git(here, "add", "-A", ".")
+    git(here, "commit", "-qm", message)
+    return here
+
+
 def plant(
     top: Path, name: str, branch: str | None = None, files: Mapping[str, str] | None = None
 ) -> Path:

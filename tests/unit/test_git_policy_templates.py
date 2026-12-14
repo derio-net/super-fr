@@ -283,6 +283,8 @@ _NOT_A_PRODUCER = {
     "fr.placement.ledger.commit, which commits with commit_paths",
     "placement/convert.py": "the same tip gives the same commits on every machine (spec "
     "2026-12-12-fr-branch-layout, section E), so no setting may change their messages",
+    "placement/move_write.py": "its subjects reach git through `say`, which `move` passes: "
+    "`fr_message` with the repository's own settings",
 }
 
 

@@ -46,6 +46,7 @@ from tests.unit.test_placement_move import (
     _origin,
     _row,
     _run,
+    break_copy,
 )
 
 __all__ = ["_home"]
@@ -156,42 +157,62 @@ def _join(base: str, rel: str) -> str:
     return f"{base}/{rel}" if base else rel
 
 
+def _place(fid: str) -> str:
+    month, name = fid[:7], fid[8:]
+    return f"features/{month}/{name}"
+
+
+ALPHA, BETA, GAMMA = _place("2026-01-alpha"), _place("2026-01-beta"), _place("2026-01-gamma")
+ALPHA_AT = {
+    "spec-archived": "spec.md",
+    "plan-archived": "plans/alpha/_meta.yaml",
+    "journal-archived-specs": "spec-journal.md",
+    "journal-archived-plans": "plans/alpha/journal.md",
+}
+
+
 def _check_destination(listed: list[str], show: Show, base: str) -> None:
     """The layout every destination shares, *base* the placement's top directory in the
     branch's tree (empty under quiet, `<target-dir>` under stealth)."""
-    top = _join(base, paths.FEATURES_DIR)
-    a = f"{top}/moved__{SPEC_A}"
-    for (kind, rest), _ in ARCHIVED_ALPHA.items():
-        owner = f"{top}/feat__alpha" if kind in ("run-archived", "usage-archived") else a
-        assert f"{owner}/{_live(LIVE_OF[kind], rest)}" in listed, (kind, rest)
-    assert f"{a}/{_live('acceptance-fragment', f'{SPEC_A}.yaml')}" in listed
-    assert f"{top}/moved__{SPEC_G}/{_live('plan', f'{SPEC_G}/_meta.yaml')}" in listed
-    # nothing at an archived path, but the audit, which has no live kind
-    archive = KIND_DIRS["archive"]
-    held = [
-        p for p in listed if f"/{archive}/" in p or f"/{KIND_DIRS['plan-legacy-archived']}/" in p
-    ]
-    assert held == [f"{top}/moved__repo/{_live('audit-archived', AUDIT)}"]
+    a, b, g = (_join(base, x) for x in (ALPHA, BETA, GAMMA))
+    # this cursor names neither spec nor plan, so its run is a feature of its own, with its
+    # usage file beside it
+    (run,) = [p for p in listed if p.endswith("/runs/r-alpha/run.yaml")]
+    own = run.removesuffix("/runs/r-alpha/run.yaml")
+    assert own not in (a, b, g) and f"{own}/runs/r-alpha/usage.yaml" in listed
+    assert _closed_out(show(f"{own}/after-merge/merged.yaml"))
+    for (kind, rest), text in ARCHIVED_ALPHA.items():
+        if kind not in ALPHA_AT:
+            continue
+        assert f"{a}/{ALPHA_AT[kind]}" in listed, (kind, rest)
+        if kind in ("spec-archived", "journal-archived-specs"):
+            # what it says came along, at this fr's version (the copy migrates it)
+            assert show(f"{a}/{ALPHA_AT[kind]}").endswith(text.split("\n", 1)[0] + "\n")
+    assert f"{a}/acceptance.yaml" in listed
+    assert f"{g}/plans/gamma/_meta.yaml" in listed
+    # nothing at a path of the product, archived or live, and no directory made up for it
+    assert not [p for p in listed if "/docs/" in f"/{p}" or "archive" in p or "moved" in p]
+    assert f"{_join(base, 'repo')}/audits/{AUDIT}" in listed
     # one representation of done: closeout: true on the archived features alone
-    assert _closed_out(show(f"{a}/merged.yaml"))
-    assert _closed_out(show(f"{top}/feat__alpha/merged.yaml"))
-    assert _closed_out(show(f"{top}/moved__{SPEC_G}/merged.yaml"))
-    assert not _closed_out(show(f"{top}/moved__{SPEC_B}/merged.yaml"))
-    assert not _closed_out(show(f"{top}/moved__repo/merged.yaml"))
+    assert _closed_out(show(f"{a}/after-merge/merged.yaml"))
+    assert _closed_out(show(f"{g}/after-merge/merged.yaml"))
+    assert not _closed_out(show(f"{b}/after-merge/merged.yaml"))
     _check_epics(listed, show, base)
 
 
 def _check_epics(listed: list[str], show: Show, base: str) -> None:
-    """R11, R15: both epics and their journals at live paths in the epic root, which holds
-    no feature bookkeeping; one closed record, for the archived epic; the README."""
+    """R11, R15: both epics and their journals in the epic root, which holds no feature
+    bookkeeping; one closed record, for the archived epic; the README."""
     epics = _join(base, paths.EPIC_ROOT_DIR)
+    at = {"epic": "epic.md", "journal-epics": "journal.md"}
+    wanted = set()
     for (kind, rest), text in EPICS.items():
-        assert show(f"{epics}/{_live(EPIC_LIVE_OF[kind], rest)}") == text, (kind, rest)
-    below = [p.removeprefix(f"{epics}/") for p in listed if p.startswith(f"{epics}/")]
-    assert not [p for p in below if "/" not in p and p != CLOSED_FILE], below
-    assert not [p for p in below if KIND_DIRS["archive"] in p], below
-    closed = parse_closed(show(f"{epics}/{CLOSED_FILE}"), CLOSED_FILE)
-    assert list(closed) == [OLD_EPIC]
+        name = f"{epics}/{rest.removesuffix('.md')}/{at[EPIC_LIVE_OF[kind]]}"
+        assert show(name) == text, (kind, rest)
+        wanted.add(name)
+    closed = f"{epics}/{OLD_EPIC}/closed.yaml"
+    assert {p for p in listed if p.startswith(f"{epics}/")} == wanted | {closed}
+    assert "closed" in show(closed)
     assert show(_join(base, paths.README_FILE)) == README_TEXT
 
 
@@ -211,18 +232,18 @@ def test_move_to_quiet_puts_archived_artifacts_at_live_paths_closed_out(tmp_path
     # the closed record is dated by the default ref's newest commit touching the epic
     archived = _live("epic-archived", f"{OLD_EPIC}.md")
     when = git(root, "log", "--first-parent", "-1", "--format=%cI", "origin/main", "--", archived)
-    closed = parse_closed(git(origin, "show", f"fr:{paths.EPIC_ROOT_DIR}/{CLOSED_FILE}"), "x")
+    at = f"fr:{paths.EPIC_ROOT_DIR}/{OLD_EPIC}/{CLOSED_FILE}"
+    closed = parse_closed(git(origin, "show", at), "x")
     assert closed == {OLD_EPIC: when.strip()}
-    # one commit, after every feature's, writes the epic root and the README
-    log = git(origin, "log", "--format=%x00%s", "--name-only", "fr").split("\x00")[1:]
-    commits = [(b.split("\n")[0], [n for n in b.split("\n")[1:] if n.strip()]) for b in log]
-    subjects = [s for s, _ in commits]
-    epic_at = next(i for i, s in enumerate(subjects) if "move epics" in s)
-    assert all(i > epic_at for i, s in enumerate(subjects) if "from placement" in s), subjects
-    names = commits[epic_at][1]
-    assert names and all(
-        n == paths.README_FILE or n.startswith(f"{paths.EPIC_ROOT_DIR}/") for n in names
-    ), names
+    # the epics and the README belong to no feature: no commit that writes one writes a feature,
+    # so none of them moves a feature's freeze
+    log = git(origin, "log", "--format=%x00", "--name-only", "fr").split("\x00")[1:]
+    commits = [[n for n in block.split("\n") if n.strip()] for block in log]
+    epics = [c for c in commits if any(n.startswith(f"{paths.EPIC_ROOT_DIR}/") for n in c)]
+    readme = [c for c in commits if paths.README_FILE in c]
+    assert epics and readme
+    for names in (*epics, *readme):
+        assert not [n for n in names if n.startswith(f"{paths.FEATURES_DIR}/")], names
     # the destination validates: the closed-out roots are frozen history (R13)
     report = validate_repo(root)
     assert not report.issues, [(i.path, i.message) for i in report.issues]
@@ -261,7 +282,7 @@ def test_two_archived_files_mapping_to_one_live_path_refuse_before_any_commit(
 def test_the_closed_out_record_is_a_parseable_merged_list(tmp_path: Path) -> None:
     root = repo_with_history(tmp_path)
     _run(root, "quiet")
-    text = git(_origin(root), "show", f"fr:{paths.FEATURES_DIR}/moved__{SPEC_A}/merged.yaml")
+    text = git(_origin(root), "show", f"fr:{ALPHA}/after-merge/merged.yaml")
     doc = yaml.safe_load(text)
     assert isinstance(doc, list) and doc[-1]["closeout"] is True
 
@@ -308,27 +329,12 @@ def test_verify_refuses_when_an_epic_file_is_missing_in_the_destination(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = repo_with_history(tmp_path)
-    real = move.STEP_FUNCS["verify"]
-
-    def dies(ctx: object) -> None:
-        raise KeyboardInterrupt("killed before verify")
-
-    monkeypatch.setitem(move.STEP_FUNCS, "verify", dies)
-    with pytest.raises(KeyboardInterrupt):
+    gone = f"{paths.EPIC_ROOT_DIR}/{LIVE_EPIC}/epic.md"
+    break_copy(monkeypatch, lambda at: (at / gone).unlink())
+    with pytest.raises(move.MoveError, match="verify refused") as e:
         _run(root, "quiet")
-    monkeypatch.setitem(move.STEP_FUNCS, "verify", real)
-    origin = _origin(root)
-    clone = tmp_path / "fr-clone"
-    git(tmp_path, "clone", "-q", "-b", "fr", str(origin), str(clone))
-    git(clone, "config", "user.name", "t")
-    git(clone, "config", "user.email", "t@example.invalid")
-    gone = f"{paths.EPIC_ROOT_DIR}/{_live('epic', f'{LIVE_EPIC}.md')}"
-    git(clone, "rm", "-q", gone)
-    git(clone, "commit", "-qm", "lose an epic")
-    git(clone, "push", "-q", "origin", "fr")
-    git(root, "fetch", "-q", "origin", "+refs/heads/fr:refs/remotes/origin/fr")
-    with pytest.raises(move.MoveError, match="verify refused"):
-        _run(root, "quiet")
+    assert LIVE_EPIC in str(e.value)
+    assert not git(_origin(root), "branch", "--list", "fr").strip()
 
 
 # --- review p2-r1: a move out of quiet never drops the epic root ---------------------------

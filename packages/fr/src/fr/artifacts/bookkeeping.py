@@ -8,9 +8,8 @@ the clean layout (`fr.artifacts.clean_layout.CleanBookkeeping`), and the four he
 one, which only a conversion reads.
 
 `bookkeeping_in(directory)` is for a caller that holds a feature's directory, and
-`Layout.bookkeeping(feature)` for one that holds its id. `is_bookkeeping`, `new_bookkeeping`
-and `bookkeeping_problems` are for `fr placement move`, which builds and checks a feature's
-files before they are on disk.
+`Layout.bookkeeping(feature)` for one that holds its id. `is_bookkeeping` is for the conversion,
+which reads a feature's files by their names.
 """
 
 from __future__ import annotations
@@ -20,8 +19,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Final, Literal, Protocol
-
-import yaml
 
 from fr.artifacts import paths
 
@@ -196,81 +193,3 @@ def is_bookkeeping(rel: str) -> bool:
     """Whether the file *rel* of a feature, below its directory, is fr's own bookkeeping and
     no artifact."""
     return rel in _FILES.values()
-
-
-def new_bookkeeping(
-    branch: str, *, base: str | None = None, head: str | None = None, records: str | None = None
-) -> dict[str, bytes]:
-    """The files that say all of this about a feature, by their name below its directory."""
-    held: dict[Item, str | None] = {
-        "owner": f"{branch}\n",
-        "heads": f"{head}\n" if head else None,
-        "base": f"{base}\n" if base else None,
-        "merged": records,
-    }
-    return {_FILES[item]: text.encode() for item, text in held.items() if text is not None}
-
-
-def merge_records_of[T](files: Mapping[str, T]) -> T | None:
-    """The merge records among a feature's *files*, by name below its directory."""
-    return files.get(MERGE_RECORDS)
-
-
-def bookkeeping_problems(fid: str, files: Mapping[str, bytes]) -> list[str]:
-    """What is wrong with the bookkeeping the feature *fid* carries, as its readers
-    (`fr.placement.quiet.owner_of`, `fr.placement.merged`) need it (review p7-r4); *files* by
-    name below its directory."""
-    from fr.settings import SettingsError
-
-    problems: list[str] = []
-
-    def lines(name: str) -> list[str] | None:
-        if name not in files:
-            return None
-        try:
-            text = files[name].decode()
-        except UnicodeDecodeError:
-            problems.append(f"{fid}/{name} is not text")
-            return []
-        return [line.strip() for line in text.splitlines() if line.strip()]
-
-    owner = lines(paths.FEATURE_OWNER)
-    if not owner or len(owner) != 1:
-        problems.append(f"{fid}/{paths.FEATURE_OWNER} must hold one branch name")
-    else:
-        try:
-            named = paths.checked_feature_id(owner[0])
-        except SettingsError as e:
-            problems.append(f"{fid}/{paths.FEATURE_OWNER}: {e}")
-        else:
-            if named != fid:
-                problems.append(
-                    f"{fid}/{paths.FEATURE_OWNER} names {owner[0]!r}, whose feature id is {named!r}"
-                )
-    for name, single in ((paths.FEATURE_BASE, True), (paths.FEATURE_HEADS, False)):
-        found = lines(name)
-        if found is None:
-            continue
-        if not found or (single and len(found) != 1):
-            problems.append(f"{fid}/{name} must hold {'one commit' if single else 'commits'}")
-        problems += [f"{fid}/{name}: {x!r} is not a commit" for x in found if not is_full_sha(x)]
-    if MERGE_RECORDS in files:
-        try:
-            doc = yaml.safe_load(files[MERGE_RECORDS].decode())
-        except (yaml.YAMLError, UnicodeDecodeError) as e:
-            problems.append(f"{fid}/{MERGE_RECORDS} does not parse: {e}")
-        else:
-            entries = doc if isinstance(doc, list) else None
-            ok = entries is not None and all(
-                isinstance(x, dict)
-                and isinstance(x.get("merged"), str)
-                and is_full_sha(x["merged"].strip())
-                and (
-                    x.get("head") is None
-                    or (isinstance(x["head"], str) and is_full_sha(x["head"].strip()))
-                )
-                for x in entries
-            )
-            if not ok:
-                problems.append(f"{fid}/{MERGE_RECORDS} is not a list of `merged:` records")
-    return problems

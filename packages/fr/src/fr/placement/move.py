@@ -5,22 +5,22 @@
 repo's artifacts, archived features included; `--run <id>` moves one stealth run out of
 its tracking repo. Four steps, as data (`STEP_FUNCS`), always in this order:
 
-- **copy** writes every feature into the destination. From `repo` it reads the default
-  ref's tree and groups each artifact into a feature (`_owner`), synthesising the
-  feature's `OWNER`, `BASE`, `HEADS` and `merged:` record from the default ref's
-  history (R27): the feature's head is the newest first-parent commit that touched its
-  files, its base that commit's first parent. Into quiet each feature is one commit on
-  `fr` (R23: one feature path per commit), dated at that head so the fold freezes the
-  feature's fragments there (`fr.placement.merged.frozen_commit`), pushed plainly; into
-  stealth the same commits go through the stealth push seam (privacy guard, CAS push).
-  Out of quiet only MERGED features are copied, frozen at their merge: an unmerged one is
-  a live branch's, and `fr placement migrate-branch` moves it. Into `repo` the copy is a
-  branch off the default ref, which lands through a PR.
-- **verify** re-reads the destination and refuses unless its files, its fold and its
-  `fr validate artifacts` report equal the source's.
-- **switch** makes the destination the placement: the quiet switch commit on `fr`, or
-  `placement: repo` written there by a NEW commit (never a force push). Into `repo` it
-  waits, paused, until the copy has landed on the default ref.
+- **copy** makes the destination's commits, and publishes nothing. From `repo` it reads the
+  default branch (`move_tree`) and asks the rules that the conversion of an old branch asks
+  (`join`) which files are one feature and where each goes, so a placement branch has one
+  layout whoever made it; the commits are the conversion's too (`move_write`,
+  `convert.commit_steps`), dated as the product merged each file, so the fold freezes a
+  feature where it merged. From quiet to stealth each feature's directory goes over as it is.
+  Into `repo` the one inverse (`move_back`) gives every file the name it had, on a branch off
+  the default ref, which lands through a PR. Out of quiet only what merged goes to `repo`,
+  frozen at its merge: an unmerged feature is a live branch's, and `fr placement
+  migrate-branch` moves it.
+- **verify** reads the copy through the layout every reader asks, and the source by other
+  code (`move_check`), and refuses, naming each difference, unless they say the same.
+- **switch** publishes the copy (one plain push of `fr`; into stealth one compare-and-swap
+  push behind the privacy guard) and then makes the destination the placement: the switch
+  commit, or `placement: repo` written there by a NEW commit (never a force push). Into
+  `repo` it waits, paused, until the copy has landed on the default ref.
 - **remove**: out of `repo`, a branch deleting the files from the default branch,
   pushed, with the `fr pr create` command printed and the reminder that git history
   still holds them; nothing is pushed to the default branch and no PR is opened.
@@ -33,33 +33,44 @@ has uncommitted work.
 
 from __future__ import annotations
 
-import hashlib
 import json
-import os
 import re
-import subprocess
-import tempfile
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
-import yaml
-
 from fr.artifacts import paths
-from fr.artifacts.bookkeeping import (
-    bookkeeping_problems,
-    is_bookkeeping,
-    merge_records_of,
-    new_bookkeeping,
-)
-from fr.artifacts.layout import repo_rel
+from fr.artifacts.atomic import write_text_atomic
+from fr.artifacts.clean_index import REPO_DIR
+from fr.artifacts.layout import tree_of
 from fr.debt import sweep as _debt_sweep
-from fr.placement import move_paths
-from fr.placement.old_layout import OldLayout, OldNames, shown_name
-from fr.placement.unconverted import reader_layout, refuse_beside_clean
+from fr.placement import (
+    forms,
+    move_back,
+    move_check,
+    move_tree,
+    move_write,
+    resume,
+    unconverted,
+)
+from fr.placement.move_git import (
+    _ZERO,
+    MoveError,
+    _commit_tree,
+    _files,
+    _git,
+    _ok,
+    _sha,
+    _tree,
+    foreign,
+    inside,
+    refuse_foreign,
+)
+from fr.placement.move_tree import Source
+from fr.placement.resume import STATE_NAME
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:
@@ -67,18 +78,9 @@ if TYPE_CHECKING:
     from fr.git_policy.writer import Prompt, RemoteWriteGate
 
 STEPS: Final = ("copy", "verify", "switch", "remove")
-STATE_NAME: Final = "fr-placement-move.json"
 BODY_NAME: Final = "fr-placement-move-pr.md"
-MOVED: Final = "moved"
-"""Owner prefix of a feature synthesised from repo artifacts no run names: `moved/<key>`
-(feature id `moved__<key>`)."""
 TARGETS: Final = (paths.REPO, paths.QUIET, paths.STEALTH)
-_ZERO: Final = "0" * 40
 _FR_REF: Final = "refs/heads/fr"
-
-
-class MoveError(SettingsError):
-    """A move refused (exit 2); the state file keeps what was done."""
 
 
 class _PausedError(Exception):
@@ -93,191 +95,6 @@ class _SourceMovedError(Exception):
 MAX_RECOPIES: Final = 3
 """How many times one invocation re-copies a source that keeps moving before it refuses
 and asks for a re-run."""
-
-
-# --- git, in bytes ---------------------------------------------------------------------
-
-
-def _git(
-    root: Path,
-    *args: str,
-    data: bytes | None = None,
-    env: Mapping[str, str] | None = None,
-    check: bool = True,
-) -> bytes:
-    from fr.git import git_argv
-
-    done = subprocess.run(
-        git_argv(root, *args),
-        cwd=root,
-        input=data,
-        capture_output=True,
-        timeout=120,
-        env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C", **(env or {})},
-        check=False,
-    )
-    if check and done.returncode != 0:
-        why = done.stderr.decode(errors="replace").strip()
-        raise MoveError(f"fr placement move: `git {' '.join(args)}` failed: {why}")
-    return done.stdout
-
-
-def _ok(root: Path, *args: str) -> bool:
-    from fr.git import git_argv
-
-    return (
-        subprocess.run(git_argv(root, *args), cwd=root, capture_output=True, check=False)
-    ).returncode == 0
-
-
-def _sha(root: Path, rev: str) -> str | None:
-    out = _git(root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False)
-    return out.decode().strip() or None
-
-
-def _tree(root: Path, commit: str, prefix: str = "") -> dict[str, tuple[str, str]]:
-    """path -> (mode, blob) of every file at *commit*, below *prefix* when given."""
-    argv = ["ls-tree", "-r", "-z", "--full-tree", commit]
-    if prefix:
-        argv += ["--", prefix]
-    out: dict[str, tuple[str, str]] = {}
-    for entry in _git(root, *argv).split(b"\0"):
-        if not entry:
-            continue
-        meta, _, name = entry.partition(b"\t")
-        mode, kind, sha = meta.decode().split()
-        if kind in ("blob", "commit"):
-            out[name.decode()] = (mode, sha)
-    return out
-
-
-LINK_MODES: Final = {"120000": "a symlink", "160000": "a submodule (gitlink)"}
-"""Tree entries a move never copies: a symlink's target could be anything on the host
-(`~/.ssh/...`), and a gitlink is another repository. Refused, naming the path."""
-
-
-def refuse_links(entries: Mapping[str, tuple[str, str]], where: str) -> None:
-    for path, (mode, _) in sorted(entries.items()):
-        if mode in LINK_MODES:
-            raise MoveError(
-                f"fr placement move: refused: {path} in {where} is {LINK_MODES[mode]}; fr "
-                "copies only regular files (a link could read or write outside the repo)"
-            )
-
-
-_HFS_IGNORABLE: Final = frozenset(
-    [*range(0x200C, 0x2010), *range(0x202A, 0x202F), *range(0x206A, 0x2070), 0xFEFF]
-)
-"""Codepoints HFS+ ignores in a name (git's `is_hfs_dotgit` list): `.g\u200cit` IS `.git`."""
-_GIT_NAMES: Final = frozenset({".git", ".gitmodules", ".gitattributes", ".gitignore"})
-"""The names git itself acts on in a tree: the repository, its submodules, its
-attributes (filters and diff drivers), its ignore rules. `.gitkeep` is a plain file,
-and fr's acceptance tree carries one (`docs/acceptance/features/.gitkeep`), so it stays."""
-_NTFS_SHORT: Final = re.compile(r"(?:git|gitmod|gitatt|gitign)~\d+|gi[0-9a-f]{4}~\d+")
-"""NTFS 8.3 short names git refuses for those (`git~1`, `gitmod~1`, and the hashed
-`gi7eba~1` forms)."""
-
-
-def git_like(component: str) -> bool:
-    """Is one path component `.git`, `.gitmodules` or `.gitattributes` on SOME
-    filesystem? Read as git's `verify_path` reads it (review p7-r5, security
-    follow-up): NFC-normalised, HFS-ignorable codepoints removed, trailing dots and
-    spaces stripped (NTFS), casefolded (APFS, HFS+, NTFS); and the NTFS short names.
-    A component holding `:` is refused outright: on NTFS `.git::$INDEX_ALLOCATION` and
-    `.gitattributes:s` are alternate streams of the real names, and no fr artifact name
-    needs a colon."""
-    import unicodedata
-
-    if ":" in component:
-        return True
-    name = unicodedata.normalize("NFC", component)
-    name = "".join(ch for ch in name if ord(ch) not in _HFS_IGNORABLE)
-    name = name.rstrip(". ").casefold()
-    return name in _GIT_NAMES or bool(_NTFS_SHORT.fullmatch(name))
-
-
-def foreign(rel: str) -> bool:
-    """Is *rel* (a repo-layout path) something other than an fr artifact? An allowlist
-    first: only paths `paths.placement_bound` names, matched exactly and case-sensitively,
-    are fr's to copy. Then, on top of it, never one with a `.git`-like component in any
-    spelling a filesystem would honour (`git_like`): `.gitattributes`, `.GIT/hooks/`,
-    `git~1/`, which configure git rather than holding fr state."""
-    parts = PurePosixPath(rel).parts
-    return not paths.placement_bound(rel) or any(git_like(p) for p in parts)
-
-
-def refuse_foreign(rels: Iterable[str], where: str) -> None:
-    """Refuse (exit 2, before anything is written) when *where* holds a path that is not an
-    fr artifact (review p7-r5): whoever can push to `fr` or a tracking repo must not be able
-    to plant `.github/workflows/x.yml` or `.gitattributes` in the product checkout."""
-    bad = sorted({r for r in rels if foreign(r)})
-    if bad:
-        listed = ", ".join(bad[:5]) + (" ..." if len(bad) > 5 else "")
-        raise MoveError(
-            f"fr placement move: refused: {where} holds {listed}, which "
-            f"{'is not an fr artifact' if len(bad) == 1 else 'are not fr artifacts'} (fr "
-            "copies only its own placement-bound artifacts, never a file git acts on); "
-            "nothing was written"
-        )
-
-
-def _blobs(root: Path, shas: Sequence[str]) -> dict[str, bytes]:
-    """sha -> bytes, in one `git cat-file --batch`."""
-    wanted = list(dict.fromkeys(shas))
-    if not wanted:
-        return {}
-    raw = _git(root, "cat-file", "--batch", data="".join(f"{s}\n" for s in wanted).encode())
-    out: dict[str, bytes] = {}
-    pos = 0
-    for sha in wanted:
-        end = raw.index(b"\n", pos)
-        header = raw[pos:end].decode().split()
-        size = int(header[2])
-        out[sha] = raw[end + 1 : end + 1 + size]
-        pos = end + 1 + size + 1
-    return out
-
-
-def _files(
-    root: Path, commit: str, prefix: str = "", keep: Callable[[str], bool] | None = None
-) -> dict[str, tuple[str, bytes]]:
-    """Every file (*keep*-filtered) at *commit*, read from git, never the working tree; a
-    symlink or gitlink among them refuses (`refuse_links`)."""
-    tree = {p: v for p, v in _tree(root, commit, prefix).items() if keep is None or keep(p)}
-    refuse_links(tree, f"{root} at {commit[:12]}")
-    data = _blobs(root, [b for _, b in tree.values()])
-    return {p: (mode, data[b]) for p, (mode, b) in tree.items()}
-
-
-def _hash(root: Path, data: bytes) -> str:
-    return _git(root, "hash-object", "-w", "--stdin", data=data).decode().strip()
-
-
-def _commit_tree(
-    root: Path,
-    parent: str | None,
-    removals: Sequence[str],
-    additions: Mapping[str, tuple[str, bytes]],
-    message: str,
-    date: str | None,
-) -> str:
-    """A commit of *parent*'s tree with *removals* dropped and *additions* written, built
-    in a private index (no checkout is touched)."""
-    with tempfile.TemporaryDirectory() as tmp:
-        env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
-        if parent:
-            _git(root, "read-tree", parent, env=env)
-        else:
-            _git(root, "read-tree", "--empty", env=env)
-        lines = [f"0 {_ZERO}\t{p}" for p in removals]
-        lines += [f"{mode} {_hash(root, data)}\t{p}" for p, (mode, data) in additions.items()]
-        if lines:
-            _git(root, "update-index", "--index-info", data=("\n".join(lines) + "\n").encode(),
-                 env=env)  # fmt: skip
-        tree = _git(root, "write-tree", env=env).decode().strip()
-    dated = {"GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date} if date else {}
-    argv = ["commit-tree", tree, *(["-p", parent] if parent else []), "-F", "-"]
-    return _git(root, *argv, data=message.encode(), env=dated).decode().strip()
 
 
 _QUIET_BRANCHES: Final = ("fr", "fr-config")
@@ -404,7 +221,7 @@ def _push_product(root: Path, branch: str, ctx: Ctx) -> None:
     except RemoteWriteRefused as e:
         raise MoveError(
             f"fr placement move: stopped before pushing {branch}: {e}; re-run "
-            f"`fr placement move --to {ctx.to}` at a terminal to continue"
+            f"{resume.command(ctx.state)} at a terminal to continue"
         ) from e
     try:
         push_product_branch(root, "origin", branch, rev=f"refs/heads/{branch}")
@@ -419,540 +236,6 @@ def _fr_message(root: Path, text: str) -> str:
         return fr_message(root, text)
     except SettingsError:
         return text
-
-
-# --- the source: which feature each repo artifact belongs to ----------------------------
-
-
-def _under(rel: str, kind: str) -> str | None:
-    rest = rel.removeprefix(repo_rel(kind))
-    return rest[1:] if rest != rel and rest.startswith("/") else None
-
-
-def _stem(name: str) -> str:
-    return name.rsplit(".", 1)[0]
-
-
-def _spec_slug(name: str) -> str:
-    from fr.archive import spec_slug_of
-
-    return spec_slug_of(Path(name))
-
-
-EPIC_ROOT: Final = "<epic root>"
-"""`_owner`'s answer for an epic or an epic journal, live or archived: the shared epic
-root (spec 2026-12-09-epics-off-repo R11), which belongs to no feature. Not a branch name
-(`git check-ref-format` refuses it), so no feature can own it."""
-
-
-def _epic_path(rel: str) -> bool:
-    return any(_under(rel, kind) is not None for kind in paths.EPIC_KINDS)
-
-
-def _owner(
-    rel: str,
-    plan_spec: Mapping[str, str],
-    run_branch: Mapping[str, str],
-    plan_branch: Mapping[str, str] | None = None,
-) -> str:
-    """The branch that owns *rel*'s feature root: `EPIC_ROOT` for an epic and its
-    journal; a run's own branch for its cursor, records and usage, and for the live plan
-    and plan journal that run names (*plan_branch*: plan slug -> branch), so every reader
-    that finds a run's plan beside its cursor finds it (the cut-over gate did not,
-    2026-12-11); `moved/<spec slug>` for a spec, its other plans, journals and fragment;
-    `moved/debug-<slug>` for a debug journal; `moved/repo` for anything else."""
-    plan_branch = plan_branch or {}
-
-    def moved(key: str) -> str:
-        return f"{MOVED}/{key}"
-
-    if _epic_path(rel):
-        return EPIC_ROOT
-
-    rest = _under(rel, "acceptance-fragment")
-    if rest is not None and "/" not in rest and rest.endswith(".yaml"):
-        return moved(_stem(rest))
-    for kind in ("journal-archived-specs", "journal-specs"):
-        rest = _under(rel, kind)
-        if rest is not None and "/" not in rest:
-            return moved(_stem(rest))
-    rest = _under(rel, "journal-plans")
-    if rest is not None and "/" not in rest and _stem(rest) in plan_branch:
-        return plan_branch[_stem(rest)]
-    for kind in ("journal-archived-plans", "journal-plans"):
-        rest = _under(rel, kind)
-        if rest is not None and "/" not in rest:
-            return moved(plan_spec.get(_stem(rest), _stem(rest)))
-    for kind in ("journal-archived-debug", "journal-debug"):
-        rest = _under(rel, kind)
-        if rest is not None and "/" not in rest:
-            return moved(f"debug-{_stem(rest)}")
-    for kind in ("run-archived", "run", "usage-archived", "usage"):
-        rest = _under(rel, kind)
-        if rest is not None:
-            rid = rest.split("/", 1)[0].partition(".")[0]
-            return run_branch.get(rid) or moved(f"run-{rid}")
-    rest = _under(rel, "plan")
-    if rest is not None and "/" in rest and rest.split("/", 1)[0] in plan_branch:
-        return plan_branch[rest.split("/", 1)[0]]
-    for kind in ("plan-archived", "plan-legacy-archived", "plan"):
-        rest = _under(rel, kind)
-        if rest is not None and "/" in rest:
-            plan = rest.split("/", 1)[0]
-            return moved(plan_spec.get(plan, plan))
-    for kind in ("spec-archived", "spec-legacy-archived", "spec"):
-        rest = _under(rel, kind)
-        if rest is not None and "/" not in rest:
-            return moved(_spec_slug(rest))
-    return moved("repo")
-
-
-def _yaml_key(data: bytes, key: str) -> str | None:
-    try:
-        doc = yaml.safe_load(data.decode())
-    except yaml.YAMLError, UnicodeDecodeError:
-        return None
-    value = doc.get(key) if isinstance(doc, dict) else None
-    return value if isinstance(value, str) and value else None
-
-
-def _named_plans(data: bytes) -> set[str]:
-    """The slugs of the live plans a run cursor's steps emitted (`emitted.plan`, below
-    either root's name, a trailing slash allowed); an archived plan is never named here."""
-    try:
-        doc = yaml.safe_load(data.decode())
-    except yaml.YAMLError, UnicodeDecodeError:
-        return set()
-    steps = doc.get("steps") if isinstance(doc, dict) else None
-    out: set[str] = set()
-    for record in steps.values() if isinstance(steps, dict) else ():
-        emitted = record.get("emitted") if isinstance(record, dict) else None
-        plan = emitted.get("plan") if isinstance(emitted, dict) else None
-        if not isinstance(plan, str) or not plan:
-            continue
-        rel = plan.rstrip("/")
-        rel = paths.from_old_root(rel) or rel
-        rest = _under(rel, "plan")
-        if rest is not None and rest and "/" not in rest:
-            out.add(rest)
-    return out
-
-
-@dataclass
-class Group:
-    """One feature's files (relative to its feature root, bookkeeping included), the date
-    its fr commit carries, and, for each file the move remapped (an archived artifact
-    written at its live path, spec 2026-12-09-epics-off-repo R12), the source path it
-    came from (`sources`; a file not in it came from its own path)."""
-
-    fid: str
-    owner: str
-    files: dict[str, tuple[str, bytes]]
-    date: str | None = None
-    sources: dict[str, str] = field(default_factory=dict)
-
-    def content(self) -> dict[str, bytes]:
-        return {rel: data for rel, (_, data) in self.files.items() if not is_bookkeeping(rel)}
-
-    def source_paths(self) -> list[str]:
-        """Where each of the group's artifacts lives in the source: what the remove step
-        deletes."""
-        return [self.sources.get(rel, rel) for rel in self.content()]
-
-    def closed_out(self) -> bool:
-        """Whether the group's `merged.yaml` holds a `closeout: true` record (R13: a frozen
-        root, skipped by validation)."""
-        found = merge_records_of(self.files)
-        return found is not None and _closed_out_text(found[1])
-
-
-def _closed_out_text(data: bytes) -> bool:
-    from fr.placement.merged import parse_cache
-
-    try:
-        records, notice = parse_cache(data.decode())
-    except UnicodeDecodeError:
-        return False
-    return notice is None and any(r.closeout for r in records)
-
-
-@dataclass
-class EpicGroup:
-    """The epic root a move writes (R11): every epic and epic journal of the source at its
-    live path, relative to the epic root, `closed.yaml` among them when an epic was
-    archived; `sources` as `Group.sources`. No `OWNER`, `BASE`, `HEADS` or `merged.yaml`:
-    the epic root belongs to no feature (R2)."""
-
-    files: dict[str, tuple[str, bytes]]
-    sources: dict[str, str] = field(default_factory=dict)
-
-    def content(self) -> dict[str, bytes]:
-        from fr.epic.root import CLOSED_FILE
-
-        return {rel: data for rel, (_, data) in self.files.items() if rel != CLOSED_FILE}
-
-    def source_paths(self) -> list[str]:
-        return [self.sources.get(rel, rel) for rel in self.content()]
-
-
-def checked_owner(root: Path, owner: str) -> str:
-    """*owner*'s feature id, refused unless the branch is a valid ref name (`git
-    check-ref-format --branch`) and its id one safe path segment
-    (`paths.checked_feature_id`): a run cursor's `branch:` is repo content, untrusted."""
-    try:
-        fid = paths.checked_feature_id(owner)
-    except SettingsError as e:
-        raise MoveError(f"fr placement move: refused: {e}") from e
-    if not _ok(root, "check-ref-format", "--branch", owner):
-        raise MoveError(
-            f"fr placement move: refused: branch {owner!r} is not a valid branch name "
-            "(`git check-ref-format --branch`), so it cannot name a feature root"
-        )
-    return fid
-
-
-def inside(base: Path, rel: str) -> Path:
-    """`base / rel`, refused unless it stays inside *base*: a relative path with no `..`,
-    no component from *base* down to it a symlink (lstat), and resolving below *base*.
-    The ONE check every write and unlink of a move or `fr placement migrate-branch` takes
-    (defence in depth: each lands in its one feature root, or the workspace)."""
-    path = base / rel
-    if not rel or Path(rel).is_absolute() or ".." in Path(rel).parts:
-        raise MoveError(f"fr placement move: refused: {rel!r} is not a path inside {base}")
-    walk = Path(base)
-    for part in Path(rel).parts:
-        walk = walk / part
-        if walk.is_symlink():
-            raise MoveError(
-                f"fr placement move: refused: {walk} is a symlink; fr writes nothing through "
-                "a link (it could land outside the repo)"
-            )
-    real, top = path.resolve(), base.resolve()
-    if real != top and not real.is_relative_to(top):
-        raise MoveError(f"fr placement move: refused: {rel!r} leaves {base}")
-    return path
-
-
-def _renamed(
-    files: Mapping[str, tuple[str, bytes]],
-) -> tuple[dict[str, tuple[str, bytes]], dict[str, str]]:
-    """*files* keyed at the live root's name (`paths.from_old_root`, spec
-    2026-12-09-quiet-cutover R47, R48), and the source path of each one renamed, so a repo
-    still on the old root moves below `docs/fr/` too. Two that land on one path refuse,
-    naming both, before anything is written."""
-    out: dict[str, tuple[str, bytes]] = {}
-    old_of: dict[str, str] = {}
-    for rel in sorted(files):
-        new = paths.from_old_root(rel) or rel
-        if new in out:
-            raise MoveError(
-                f"fr placement move: refused: {old_of.get(new, new)} and {rel} both name "
-                f"{new} below the artifact root; keep one of them and retry (nothing was "
-                "written)"
-            )
-        out[new] = files[rel]
-        if new != rel:
-            old_of[new] = rel
-    return out, old_of
-
-
-def _composed(
-    body: Mapping[str, Any], sources: Mapping[str, str], old_of: Mapping[str, str]
-) -> dict[str, str]:
-    """`Group.sources` for *body*: each file's path in the source tree, through the live
-    path map (*sources*) and then the old root's name (*old_of*)."""
-    out: dict[str, str] = {}
-    for dest in body:
-        mid = sources.get(dest, dest)
-        src = old_of.get(mid, mid)
-        if src != dest:
-            out[dest] = src
-    return out
-
-
-def _repo_groups(root: Path, ref: str, emit: Callable[[str], None] | None = None) -> list[Group]:
-    """Every placement-bound artifact at *ref* (the default ref), grouped by feature, with
-    the bookkeeping a feature root carries synthesised from the default ref's history.
-    Below either root's name: the groups key every file at the live root's name. Each
-    artifact is migrated to this fr's version (`_migrate_groups`): a merged root is frozen
-    from here on, and an archived artifact was never migrated under `repo`."""
-    from fr.placement.merged import record_text
-
-    files, old_of = _renamed(_files(root, ref, keep=lambda p: not foreign(p)))
-    plan_spec: dict[str, str] = {}
-    run_branch: dict[str, str] = {}
-    named: dict[str, set[str]] = {}
-    default = ref.rsplit("/", 1)[-1]
-    for rel, (_, data) in files.items():
-        for kind in ("plan-archived", "plan-legacy-archived", "plan"):
-            rest = _under(rel, kind)
-            if rest is not None and rest.count("/") == 1 and rest.endswith("/_meta.yaml"):
-                spec = _yaml_key(data, "spec")
-                if spec:
-                    plan_spec[rest.split("/", 1)[0]] = _spec_slug(Path(spec).name)
-        for kind in ("run-archived", "run"):
-            rest = _under(rel, kind)
-            if rest is not None and "/" not in rest and rest.endswith(".yaml"):
-                branch = _yaml_key(data, "branch")
-                if branch and branch not in (default, "fr"):
-                    run_branch[_stem(rest)] = branch
-                    for plan in _named_plans(data):
-                        named.setdefault(plan, set()).add(branch)
-    # a live plan joins the feature root of the one branch whose runs name it; a plan two
-    # branches name keeps its spec's root, since fr cannot tell which owns it
-    plan_branch = {plan: next(iter(bs)) for plan, bs in named.items() if len(bs) == 1}
-    owned: dict[str, list[str]] = {}
-    for rel in sorted(files):
-        owned.setdefault(_owner(rel, plan_spec, run_branch, plan_branch), []).append(rel)
-    owned.pop(EPIC_ROOT, None)  # the epic root is no feature's: `_repo_epics`
-    groups: list[Group] = []
-    seen: dict[str, str] = {}
-    amended = _amendment_heads(root, ref)
-    for owner, rels in sorted(owned.items()):
-        fid = checked_owner(root, owner)
-        if fid in seen:
-            raise MoveError(
-                f"fr placement move: {owner!r} and {seen[fid]!r} share the feature id {fid!r}; "
-                "rename one of the branches the runs name and retry"
-            )
-        seen[fid] = owner
-        body, live = _remapped(files, rels)
-        sources = _composed(body, live, old_of)
-        done = move_paths.closed_out(rels)
-        real = [old_of.get(r, r) for r in rels]
-        dated = [amended[r] for r in real if r in amended]
-        head_sha = max(dated)[1] if dated else _content_head(root, ref, real)
-        base = _sha(root, f"{head_sha}^1") if head_sha else None
-        date = text = None
-        if head_sha:
-            ct = _git(root, "log", "-1", "--format=%ct", head_sha).decode().strip()
-            date = f"{ct} +0000"
-            if base:
-                text = record_text(
-                    head_sha,
-                    (head_sha,),
-                    closeout=done,
-                    moved=not done,
-                    archived=() if done else move_paths.archived_plans(rels),
-                )
-        book = new_bookkeeping(owner, base=base, head=head_sha, records=text)
-        meta = {rel: ("100644", data) for rel, data in book.items()}
-        groups.append(Group(fid, owner, {**body, **meta}, date, sources))
-    _migrate_groups(groups, emit or print)
-    return groups
-
-
-def _migrate_groups(groups: Sequence[Group], emit: Callable[[str], None]) -> None:
-    """Migrate every group's artifacts to this fr's version, in place (operator decision,
-    2026-12-10: the move migrates archived artifacts as it copies them). Under `repo` an
-    archived artifact is frozen and never migrated; once moved it is a merged feature's
-    root, frozen too, so a read across features would migrate it in memory on every read,
-    and a hop that writes a companion (the run's usage file) cannot run there at all.
-
-    One temporary tree lays out every group's files at their repo paths (`flat` already
-    refuses two features writing one path) and the disk runner migrates it once. A file
-    the runner cannot migrate is copied as it is, and named. A companion a hop wrote goes
-    to the group holding the file of the same stem; one no group claims refuses."""
-    from fr.artifacts import run_migrations
-
-    owner: dict[str, Group] = {}
-    for g in groups:
-        for rel in g.files:
-            if not is_bookkeeping(rel):
-                owner[rel] = g
-    if not owner:
-        return
-    with tempfile.TemporaryDirectory(prefix="fr-move-migrate-") as tmp:
-        top = Path(tmp)
-        _git(top, "init", "-q")
-        for rel, g in owner.items():
-            dest = inside(top, rel)  # the one check every write of a move takes
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.write_bytes(g.files[rel][1])
-        report = run_migrations(top, dry_run=False)
-        for failed in report.failed:
-            emit(
-                f"copied as it is: {failed.path.relative_to(top)} could not be migrated "
-                f"({failed.summary}): {failed.error}"
-            )
-        written = {
-            p.relative_to(top).as_posix()
-            for p in top.rglob("*")
-            if p.is_file() and ".git" not in p.relative_to(top).parts
-        }
-        stems = {PurePosixPath(rel).stem: g for rel, g in owner.items()}
-        for rel in sorted(written - set(owner)):
-            claimed = stems.get(PurePosixPath(rel).stem)
-            if claimed is None:
-                raise MoveError(
-                    f"fr placement move: migrating the copy wrote {rel}, which no feature "
-                    "holds a file for; nothing was written"
-                )
-            owner[rel] = claimed
-            claimed.files[rel] = ("100644", inside(top, rel).read_bytes())
-        for rel, g in owner.items():
-            if rel not in written:
-                del g.files[rel]  # a retiring hop removed it
-            elif rel in g.files:
-                g.files[rel] = (g.files[rel][0], inside(top, rel).read_bytes())
-    if report.applied:
-        emit(f"migrated {len({a.path for a in report.applied})} artifact(s) to this fr's version")
-
-
-def _amendment_heads(root: Path, ref: str) -> dict[str, tuple[int, str]]:
-    """Fragment path -> the commit that introduced its newest amendment (`fr.acceptance.fold
-    .amendment_heads`). A feature whose fragments carry amendments is dated by the newest
-    of these, never by `_content_head`: the quiet fold orders a moved feature's amendments
-    by its head, and the source fold orders each by the commit that introduced it, so an
-    unrelated later edit of the feature's spec must not move them (rehearse-cutover,
-    2026-12-11: a spec heading fix put one feature's base-0 amendment after another's
-    base 1)."""
-    from fr.acceptance.fold import amendment_heads
-
-    return amendment_heads(root, ref)
-
-
-def _content_head(root: Path, ref: str, rels: Sequence[str]) -> str:
-    """The newest first-parent commit of *ref* that changed one of *rels*, "" when none did.
-    A commit whose only changes to them are pure renames from the old artifact root
-    (`paths.to_old_root`, R48) is skipped: renaming the old root to `docs/fr` changed
-    no feature, and taking it as every renamed feature's head reorders the amendments the
-    quiet fold applies by head (rehearse-cutover). A rename that also edits a file counts."""
-    olds = {r: old for r in rels if (old := paths.to_old_root(r)) is not None}
-    out = _git(root, "log", "--first-parent", "-m", "-M", "--format=%x01%H", "--name-status",
-               ref, "--", *rels, *olds.values())  # fmt: skip
-    for block in out.decode().split("\x01")[1:]:
-        sha, *entries = [line for line in block.splitlines() if line.strip()]
-        for entry in entries:
-            status, *names = entry.split("\t")
-            pure = status == "R100" and len(names) == 2 and olds.get(names[1]) == names[0]
-            if not pure:
-                return sha.strip()
-    return ""
-
-
-def _repo_epics(root: Path, ref: str) -> EpicGroup:
-    """The epic root a move from `repo` writes (R11): every epic and epic journal at *ref*,
-    live or archived, at its live path, and `closed.yaml` with one record for each archived
-    epic, dated by the newest first-parent commit of *ref* that touched it."""
-    from fr.epic.root import CLOSED_FILE, closed_record
-
-    named, old_of = _renamed(_files(root, ref, keep=lambda p: not foreign(p)))
-    files = {p: v for p, v in named.items() if _epic_path(p)}
-    body, live = _remapped(files, sorted(files))
-    sources = _composed(body, live, old_of)
-    records: list[str] = []
-    for src in sorted(live.values()):
-        rest = _under(src, "epic-archived")
-        if rest is None or "/" in rest or not rest.endswith(".md"):
-            continue
-        real = old_of.get(src, src)
-        head = _content_head(root, ref, [real])
-        when = _git(root, "log", "-1", "--format=%cI", head) if head else b""
-        records.append(closed_record(_stem(rest), when.decode().strip()))
-    if records:
-        body[CLOSED_FILE] = ("100644", "".join(records).encode())
-    return EpicGroup(body, sources)
-
-
-def _remapped(
-    files: Mapping[str, tuple[str, bytes]], rels: Sequence[str]
-) -> tuple[dict[str, tuple[str, bytes]], dict[str, str]]:
-    """One feature's *rels*, each at its live path (`move_paths.live_path`, R12), and the
-    source of every remapped one; two that land on one path refuse, naming both, before
-    anything is written."""
-    body: dict[str, tuple[str, bytes]] = {}
-    sources: dict[str, str] = {}
-    for rel in rels:
-        dest = move_paths.live_path(rel)
-        if dest in body:
-            raise MoveError(
-                f"fr placement move: refused: {sources.get(dest, dest)} and {rel} both map to "
-                f"{dest} at its live path; keep one of them and retry (nothing was written)"
-            )
-        body[dest] = files[rel]
-        if dest != rel:
-            sources[dest] = rel
-    return body, sources
-
-
-def _outside_groups(ctx: Ctx, space: OldLayout) -> list[Group]:
-    """The MERGED features below a quiet or stealth *space*, each at the fr commit its
-    fragments are frozen at; an unmerged feature is a live branch's and stays."""
-    from fr.placement.merged import frozen_commit, merged_features, pushed_ref
-
-    view = merged_features(space, ctx.root)
-    for fid in view.unmerged:
-        ctx.emit(
-            f"left in place: {fid} is not merged; its branch moves with "
-            "`fr placement migrate-branch` (R28)"
-        )
-    _refuse_ledgers(space, view.features, ctx.to)
-    _refuse_epic_root(ctx, space)
-    groups: list[Group] = []
-    for feature in view.features:
-        commit, why = frozen_commit(feature, space.placement, ctx.root)
-        found = pushed_ref(feature.root, space.placement)
-        if commit is None or found is None:
-            raise MoveError(f"fr placement move: {why or feature.feature}: nothing to copy")
-        top = found[0]
-        rel = feature.root.resolve().relative_to(top.resolve()).as_posix()
-        got = _files(top, commit, f"{rel}/")
-        ct = _git(ctx.root, "log", "-1", "--format=%ct", feature.sha).decode().strip()
-        group = Group(
-            feature.feature,
-            feature.branch or feature.feature,
-            {p.removeprefix(f"{rel}/"): v for p, v in got.items()},
-            f"{ct} +0000",
-        )
-        refuse_foreign(group.content(), f"{rel}/ on {space.placement}")
-        groups.append(group)
-    return groups
-
-
-def _refuse_ledgers(space: OldLayout, features: Iterable[Any], to: str) -> None:
-    """Refuse a move away from quiet while any merged feature has a ledger root on `fr`
-    (R6/R7: amendments and gate passes recorded after its merge). The repo placement has
-    no ledger and is to be retired, and a move back was never agreed, so the ledger is
-    neither carried nor dropped (operator, 2026-12-08; review p4-r7)."""
-    from fr.placement.merged import pushed_ref
-
-    held: list[str] = []
-    for feature in features:
-        found = pushed_ref(feature.root, space.placement)
-        if found is None:
-            continue
-        top, ref = found
-        rel = space.record_dir(feature.feature).resolve().relative_to(top.resolve())
-        if _files(top, ref, f"{rel.as_posix()}/"):
-            held.append(feature.feature)
-    if held:
-        raise MoveError(
-            f"fr placement move: refused: {', '.join(held)} "
-            f"{'has' if len(held) == 1 else 'have'} a ledger on {space.placement}'s fr branch "
-            f"({shown_name('<feature>', recorded=True)}/); moving back to the repo "
-            f"placement is not supported once a ledger exists, and the {to} placement would drop it"
-        )
-
-
-def _refuse_epic_root(ctx: Ctx, space: OldLayout) -> None:
-    """Refuse a move out of quiet while the `fr` branch holds an epic root (review p2-r1).
-    A move out of quiet copies feature roots only, so the epics, their journals and
-    `closed.yaml` would be left behind on `fr` and read by no placement; as with a ledger,
-    they are neither carried nor dropped."""
-    root = ctx.root
-    prefix = f"{OldNames().epics}/"
-    held: set[str] = set()
-    for ref in (paths.MEMORY_REF, _FR_REF):
-        if _sha(root, ref) is not None:
-            held |= set(_tree(root, ref, prefix))
-    if held:
-        raise MoveError(
-            f"fr placement move: refused: {space.placement}'s fr branch holds an epic root "
-            f"({prefix}: {len(held)} file(s), the epics, their journals and their closed "
-            f"records); a move out of {space.placement} copies feature roots only and does "
-            f"not carry it, so the {ctx.to} placement would drop it (nothing was written)"
-        )
 
 
 # --- the move's context and state ---------------------------------------------------------
@@ -974,17 +257,21 @@ class Ctx:
     emit: Callable[[str], None]
     tracking: Any = None  # StealthRef
     run: str | None = None
-    _groups: list[Group] | None = field(default=None, repr=False)
-    _epics: EpicGroup | None = field(default=None, repr=False)
     gate: RemoteWriteGate | None = field(default=None, repr=False)
     """The remote-write gate, built once per `move()` invocation (R3)."""
     keep_config: str | None = None
     """`--keep-config-from-branch <sha>`: the `fr-config` tip whose files beyond the
     product's the operator reviewed; the move keeps exactly those (l-security-r2)."""
+    _read: Source | None = field(default=None, repr=False)
+    _back: move_back.Back | None = field(default=None, repr=False)
 
     def save(self) -> None:
         path = state_path(self.root)
-        path.write_text(json.dumps(self.state, indent=2, sort_keys=True) + "\n")
+        write_text_atomic(path, json.dumps(self.state, indent=2, sort_keys=True) + "\n")
+
+    def told(self, line: str) -> None:
+        """`emit`, for a line that may name a file of a branch, or quote one."""
+        self.emit(forms.plain(line))
 
     def default_ref(self) -> str:
         from fr.placement.merged import default_ref
@@ -994,114 +281,80 @@ class Ctx:
             raise MoveError(f"fr placement move: {why}")
         return ref
 
-    def groups(self) -> list[Group]:
-        if self._groups is None:
-            self._groups = self._read_groups()
-        return self._groups
+    def default_tip(self) -> str:
+        sha = _sha(self.root, self.default_ref())
+        if sha is None:
+            raise MoveError("fr placement move: the default ref names no commit")
+        return sha
 
-    def epics(self) -> EpicGroup | None:
-        """The epic root this move writes: a move out of `repo` carries the repo's epics
-        (R11); None for any other move, which has no epic root to write."""
-        if self.run is not None or self.source != paths.REPO:
-            return None
-        if self._epics is None:
-            self.groups()  # pins `source_sha`
-            self._epics = _repo_epics(self.root, self.state["source_sha"])
-        return self._epics
+    def forget(self) -> None:
+        """Nothing is copied: the next copy reads the source as it is then."""
+        for key in ("source_sha", "source_print", "copy", "parent"):
+            self.state.pop(key, None)
+        self._read = self._back = None
 
-    def _read_groups(self) -> list[Group]:
-        if self.run is not None:
-            return [_run_group(self)]
-        if self.source == paths.REPO:
-            sha = self.state.get("source_sha")
-            if not sha:
-                sha = _sha(self.root, self.default_ref())
-                if sha is None:
-                    raise MoveError("fr placement move: the default ref names no commit")
-                self.state["source_sha"] = sha
-            return _repo_groups(self.root, sha, self.emit)
-        from fr.placement import quiet
+    def pinned(self) -> str:
+        """The commit of the source that this move copies: of the default branch, or of the
+        placement branch it leaves."""
+        sha = self.state.get("source_sha")
+        if not sha:
+            sha = self.default_tip() if self.source == paths.REPO else _quiet_tip(self.root)
+            self.state["source_sha"] = sha
+        return str(sha)
 
-        wt = quiet.ensure_worktree(self.root)
-        quiet.fast_forward(self.root)
-        refuse_beside_clean(wt, "HEAD")
-        return _outside_groups(self, OldLayout(wt))
+    def artifacts(self) -> Source:
+        """What a move out of the `repo` placement carries."""
+        if self._read is None:
+            default = self.default_ref().removeprefix("refs/remotes/origin/")
+            self._read = move_tree.read(self.root, self.pinned(), default, self.told)
+        return self._read
 
-    def flat(self) -> dict[str, bytes]:
-        """Every copied artifact at its repo-layout path; two features writing one path
-        differently refuse."""
-        out: dict[str, bytes] = {}
-        owner: dict[str, str] = {}
-        for g in self.groups():
-            for rel, data in g.content().items():
-                if rel in out and out[rel] != data:
-                    raise MoveError(
-                        f"fr placement move: {rel} differs between features {owner[rel]} and "
-                        f"{g.fid}; the repo layout holds one file there"
-                    )
-                out[rel], owner[rel] = data, g.fid
-        epics = self.epics()
-        for rel, data in (epics.content() if epics is not None else {}).items():
-            if rel in out and out[rel] != data:
-                raise MoveError(
-                    f"fr placement move: {rel} differs between feature {owner[rel]} and the "
-                    "epic root; the repo layout holds one file there"
-                )
-            out[rel], owner[rel] = data, "the epic root"
-        return out
+    def back(self) -> move_back.Back:
+        """What a move back to the `repo` placement puts in the product."""
+        if self._back is None:
+            self._back = move_back.whole(self.root, self.pinned(), self.root)
+        return self._back
 
     # The source's digest (review p7-r1): taken at copy, compared at verify and at switch,
     # so a move never switches on a copy the source has moved past.
 
-    def copied_print(self) -> str | None:
-        """The digest of the source this move's copy was made from (None for `--run`)."""
-        if self.run is not None:
-            return None
+    def print_of(self, sha: str) -> str:
+        """One value for what this move carries of its source at *sha*."""
         if self.source == paths.REPO:
-            return _tree_print(self.root, self.state["source_sha"])
-        return _flat_print(self.flat())
-
-    def current_print(self) -> str | None:
-        """The digest of the source as it stands now, freshly fetched."""
-        if self.run is not None:
-            return None
-        if self.source == paths.REPO:
-            _git(self.root, "fetch", "--quiet", "--no-tags", "origin", check=False)
-            sha = _sha(self.root, self.default_ref())
-            if sha is None:
-                raise MoveError("fr placement move: the default ref names no commit")
-            return _tree_print(self.root, sha)
-        from fr.placement import quiet
-
-        _git(self.root, "fetch", "--quiet", "--no-tags", "origin", quiet.FETCH_REFSPEC,
-             check=False)  # fmt: skip
-        fresh = Ctx(self.root, self.to, self.source, {}, lambda _line: None, self.tracking)
-        return _flat_print(fresh.flat())
+            tree = _tree(self.root, sha)
+            return move_tree.digest({p: v for p, v in tree.items() if not foreign(p)})
+        if self.to == paths.REPO:
+            return move_tree.digest(move_back.whole(self.root, sha, self.root).files)
+        tops = tuple(f"{top}/" for top in tree_of(paths.QUIET).tops(epics=True))
+        tree = _tree(self.root, sha)
+        return move_tree.digest({p: v for p, v in tree.items() if p.startswith(tops)})
 
     def check_source(self, step: str) -> None:
-        """Raise `_SourceMovedError` when the source moved since the copy."""
-        copied = self.state.get("source_print")
-        now = self.current_print()
-        if now is not None and copied != now:
+        """Raise `_SourceMovedError` when the source moved since the copy. A run has one writer,
+        this workspace, which the move found clean."""
+        if self.run is not None:
+            return
+        if self.source == paths.REPO:
+            _git(self.root, "fetch", "--quiet", "--no-tags", "origin", check=False)
+            now = self.default_tip()
+        else:
+            now = _quiet_tip(self.root)
+        if now != self.pinned() and self.print_of(now) != self.state.get("source_print"):
             raise _SourceMovedError(
                 f"the source (placement {self.source}) changed since the copy (a feature "
                 f"merged or changed meanwhile): copying again before {step}"
             )
 
 
-def _tree_print(root: Path, commit: str) -> str:
-    """A digest of every placement-bound path (mode and blob) at *commit*."""
-    entries = sorted(
-        (p, mode, blob) for p, (mode, blob) in _tree(root, commit).items() if not foreign(p)
-    )
-    return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
+def _quiet_tip(root: Path) -> str:
+    """The commit that origin has `fr` at, fetched."""
+    from fr.placement import quiet
 
-
-def _flat_print(flat: Mapping[str, bytes]) -> str:
-    digest = hashlib.sha256()
-    for rel in sorted(flat):
-        digest.update(rel.encode() + b"\0" + hashlib.sha256(flat[rel]).digest())
-    return digest.hexdigest()
+    _git(root, "fetch", "--quiet", "--no-tags", "origin", quiet.FETCH_REFSPEC, check=False)
+    sha = _sha(root, paths.MEMORY_REF)
+    if sha is None:
+        raise MoveError("fr placement move: origin/fr cannot be read")
+    return sha
 
 
 # --- workspaces: the precondition, and the placement a workspace records ------------------
@@ -1303,118 +556,12 @@ def paths_cache_reset() -> None:
     clear_fold_cache()
 
 
-# --- copy ---------------------------------------------------------------------------------
-
-
-def _commit_files(
-    root: Path,
-    parent: str | None,
-    prefix: str,
-    files: Mapping[str, tuple[str, bytes]],
-    message: str,
-    date: str | None,
-    extra: Mapping[str, tuple[str, bytes]] | None = None,
-) -> str:
-    """*parent* with `<prefix>/` holding exactly *files* (keyed below it) and each path of
-    *extra* (a path of the branch's tree, such as the top-level README) set to its
-    content, as one commit; *parent* itself when it already is (the copy is idempotent by
-    content). The ONE tree writer for `features/<id>/`, `epics/` and the README."""
-    have = _tree(root, parent, f"{prefix}/") if parent else {}
-    fake = Path("/") / prefix
-    for rel in files:
-        inside(fake, rel)
-    extra = dict(extra or {})
-    for rel in extra:
-        inside(Path("/"), rel)
-    want = {f"{prefix}/{rel}": (mode, data) for rel, (mode, data) in files.items()}
-    hashed = {p: (mode, _hash(root, data)) for p, (mode, data) in {**want, **extra}.items()}
-    current = dict(have)
-    for rel in extra:
-        current.update({p: v for p, v in (_tree(root, parent, rel) if parent else {}).items()
-                        if p == rel})  # fmt: skip
-    if current == hashed:
-        return parent or ""
-    removals = [p for p in have if p not in want]
-    return _commit_tree(root, parent, removals, {**want, **extra}, message, date)
-
-
-def _commit_feature(root: Path, parent: str | None, prefix: str, group: Group, message: str) -> str:
-    """*parent* with `<prefix>/` holding exactly *group*'s files, as one commit."""
-    return _commit_files(root, parent, prefix, group.files, message, group.date)
-
-
-def _readme() -> dict[str, tuple[str, bytes]]:
-    """The placement branch's README (R15), at the top of the placement's tree."""
-    from fr.placement.readme import README_TEXT
-
-    return {paths.README_FILE: ("100644", README_TEXT.encode())}
-
-
-EPICS_MESSAGE: Final = "chore(fr): move epics"
+# --- copy: built here, pushed by the switch -----------------------------------------------
 
 
 def _remote_branch(root: Path, branch: str) -> str | None:
     out = _git(root, "ls-remote", "--heads", "origin", f"refs/heads/{branch}").decode().split()
     return out[0] if out else None
-
-
-def _copy_quiet(ctx: Ctx) -> None:
-    from fr.placement import quiet
-
-    root = ctx.root
-    remote = _remote_branch(root, "fr")
-    if remote is not None:
-        _git(root, "fetch", "--quiet", "--no-tags", "origin", quiet.FETCH_REFSPEC)
-    local = _sha(root, _FR_REF)
-    if local and remote and not _ok(root, "merge-base", "--is-ancestor", remote, local):
-        raise MoveError(
-            "fr placement move: the local `fr` branch is not a descendant of origin/fr; "
-            "rename it (`git branch -m fr fr-old`) and retry"
-        )
-    parent = local or (_sha(root, paths.MEMORY_REF) if remote else None)
-    at = local  # what refs/heads/fr holds now: absent until the first commit creates it
-    source = ctx.source
-    if parent:
-        refuse_beside_clean(root, parent)
-    for g in sorted(ctx.groups(), key=lambda g: (g.date or "", g.fid)):
-        message = _fr_message(root, f"chore(fr): move {g.fid} from placement {source}")
-        new = _commit_feature(root, parent, OldNames().feature(g.fid), g, message)
-        if new and new != parent:
-            _git(root, "update-ref", _FR_REF, new, at or _ZERO)
-            parent = at = new
-    epics = ctx.epics()
-    if parent is None and not (epics is not None and epics.files):
-        raise MoveError("fr placement move: nothing to copy (no fr artifact found)")
-    if epics is not None:  # after every feature: the epic root and the README (R11, R15)
-        message = _fr_message(root, EPICS_MESSAGE)
-        new = _commit_files(root, parent, OldNames().epics, epics.files, message, None,
-                            _readme())  # fmt: skip
-        if new and new != parent:
-            _git(root, "update-ref", _FR_REF, new, at or _ZERO)
-            parent = at = new
-    _push_branch(root, "fr")
-    wt = quiet.worktree_path(root)
-    if (wt / ".git").exists():
-        _git(wt, "read-tree", "-u", "--reset", "HEAD")
-    quiet.ensure_worktree(root)
-    quiet.fast_forward(root)
-
-
-@contextmanager
-def _dated(date: str | None) -> Iterator[None]:
-    keys = ("GIT_COMMITTER_DATE", "GIT_AUTHOR_DATE")
-    saved = {k: os.environ.get(k) for k in keys}
-    if date:
-        for k in keys:
-            os.environ[k] = date
-    try:
-        yield
-    finally:
-        for k, v in saved.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
 
 
 def _tracking(ctx: Ctx) -> tuple[Any, Path, str]:
@@ -1432,73 +579,174 @@ def _tracking(ctx: Ctx) -> tuple[Any, Path, str]:
     return ref, wt, stealth.target_dir(ctx.root)
 
 
-def _stealth_commit(
-    ctx: Ctx,
-    ref: Any,
-    wt: Path,
-    base: str,
-    prefix: str,
-    files: Mapping[str, tuple[str, bytes]],
-    message: str,
-    date: str | None,
-    extra: Mapping[str, tuple[str, bytes]] | None = None,
-) -> None:
-    """`_commit_files` for a stealth tracking worktree: `<base>/<prefix>/` holding exactly
-    *files*, each path of *extra* (below *base*) set, committed and pushed through the
-    stealth push seam (privacy guard, CAS push); nothing when it already holds them."""
+def _place(ctx: Ctx) -> move_write.Place:
+    """The placement branch that this move writes, as its remote has it now. Under quiet, what
+    this clone committed on `fr` and did not push goes along, as with every push of `fr`."""
+    from fr.placement import quiet, stealth
+
+    root = ctx.root
+    if ctx.to == paths.STEALTH:
+        ref, wt, target = _tracking(ctx)
+        tip = _sha(wt, stealth._remote_ref(ref)) or ""
+        return move_write.Place(ctx.to, wt, ref.branch, target, tip, f"{ref.text} ({target}/)")
+    remote = _remote_branch(root, quiet.QUIET_BRANCH)
+    if remote is not None:
+        _git(root, "fetch", "--quiet", "--no-tags", "origin", quiet.FETCH_REFSPEC)
+        remote = _sha(root, paths.MEMORY_REF)
+    local = _sha(root, _FR_REF)
+    tip = remote or ""
+    if local and local != remote and not (remote and _ok(
+            root, "merge-base", "--is-ancestor", local, remote)):  # fmt: skip
+        if remote is None or not _ok(root, "merge-base", "--is-ancestor", remote, local):
+            raise MoveError(
+                "fr placement move: refused: the local `fr` branch holds commits that origin/fr "
+                "does not continue from; rename it (`git branch -m fr fr-old`) and retry"
+            )
+        tip = local
+    return move_write.Place(ctx.to, root, quiet.QUIET_BRANCH, "", tip, "origin/fr")
+
+
+def _copy_outside(ctx: Ctx) -> None:
+    """The copy on a placement branch: commits that nothing names but this move's state and a
+    ref of its own, on top of what the branch has."""
+    root = ctx.root
+
+    def say(message: str) -> str:
+        return _fr_message(root, message)
+
+    if ctx.source == paths.REPO:
+        source = ctx.artifacts()  # every refusal of the source, before the place is asked
+        place = _place(ctx)
+        move_write.refuse_old_form(place)
+        made = move_write.of_repo(place, source, ctx.pinned(), say)
+        assert made.joined is not None
+        for fid, why in made.joined.unjudged:
+            ctx.told(f"cannot tell whether anyone started it, so it keeps its merge record: {fid} "
+                     f"({why})")  # fmt: skip
+        what = f"{len(made.joined.features)} feature(s)"
+    else:
+        left = _leaving(ctx)
+        place = _place(ctx)
+        move_write.refuse_old_form(place)
+        made = move_write.of_features(place, left.repo, left.tip, left.base, left.tops, say)
+        what = f"{len([t for t in left.tops if t != REPO_DIR])} feature(s)"
+    ctx.state["copy"], ctx.state["parent"] = made.sha, place.tip
+    ctx.told(f"copied {what} for {place.name}: {made.sha[:12]}, not pushed yet")
+
+
+@dataclass(frozen=True)
+class _Leaving:
+    """The placement branch that a move leaves for another one."""
+
+    repo: Path
+    tip: str
+    base: str
+    tops: tuple[str, ...]
+    """The directories that go over as they are."""
+    placement: str
+
+    def place(self) -> move_write.Place:
+        return move_write.Place(self.placement, self.repo, "", self.base, self.tip, "the source")
+
+
+def _leaving(ctx: Ctx) -> _Leaving:
+    if ctx.run is not None:
+        own = _own_run(ctx)
+        return _Leaving(own.checkout, own.tip, own.base, (own.top,), paths.STEALTH)
+    tip = ctx.pinned()
+    layout = move_back.reading(ctx.root, tip, "", ctx.root, paths.QUIET)
+    move_back.refuse_unmovable(layout, ctx.to)
+    tops = [layout.name_of(layout.place(fid)) for fid in layout.index.entries]
+    if _tree(ctx.root, tip, f"{REPO_DIR}/"):
+        tops.append(REPO_DIR)
+    return _Leaving(ctx.root, tip, "", tuple(tops), paths.QUIET)
+
+
+@dataclass(frozen=True)
+class _OwnRun:
+    """This workspace's own feature in its stealth tracking clone."""
+
+    layout: Any
+    checkout: Path
+    tip: str
+    base: str
+    fid: str
+    top: str
+    """Its directory, below *base*."""
+
+
+def _own_run(ctx: Ctx) -> _OwnRun:
+    from fr.placement import quiet, stealth
+
+    space = stealth.stealth_space(ctx.root)
+    wt = stealth.tracking_root(space)
+    base = space.root.resolve().relative_to(wt.resolve()).as_posix()
+    tip = _sha(wt, "HEAD")
+    if tip is None:
+        raise MoveError(f"fr placement move: the tracking clone {wt} holds no commit")
+    layout = move_back.reading(wt, tip, base, ctx.root, paths.STEALTH)
+    fid = layout.feature_of_branch(quiet.branch_of(ctx.root) or "")
+    if fid is None or ctx.run not in layout.held("run", feature=fid):
+        raise MoveError(f"fr placement move: run {ctx.run} is not in this workspace's feature")
+    top = layout.name_of(layout.place(fid))
+    ctx.state.setdefault("run_prefix", f"{base}/{top}")
+    return _OwnRun(layout, wt, tip, base, fid, top)
+
+
+def _publish(ctx: Ctx) -> None:
+    """Push the copy that was verified, and bring this clone's checkout of the branch up to it.
+    The branch moved since the copy was built: it is built again on what the branch has now."""
+    from fr.placement import quiet, stealth
+    from fr.placement.quiet import fr_worktree_lock
+
+    sha = str(ctx.state["copy"])
+    place = _place(ctx)
+    shared = quiet.worktree_path(ctx.root) if ctx.to == paths.QUIET else place.repo
+    with fr_worktree_lock(shared) if (shared / ".git").exists() else nullcontext():
+        if not move_write.published(place, sha, place.tip):
+            if place.tip != ctx.state.get("parent"):
+                raise _SourceMovedError(f"{place.name} moved since the copy: copying again")
+            if ctx.to == paths.STEALTH:
+                _push_stealth(ctx, place, sha)
+            else:
+                _push_copy(ctx.root, sha)
+            ctx.told(f"pushed to {place.name}: {sha[:12]}")
+        if ctx.to == paths.STEALTH:
+            stealth.sync(place.repo, ctx.tracking)
+    if ctx.to == paths.QUIET:
+        _git(ctx.root, "fetch", "--quiet", "--no-tags", "origin", quiet.FETCH_REFSPEC)
+        quiet.ensure_worktree(ctx.root)
+        with fr_worktree_lock(shared):
+            quiet.fast_forward(ctx.root)
+    ctx.state["published"] = sha
+    ctx.save()
+    _git(place.repo, "update-ref", "-d", move_write.KEEP_REF, check=False)  # the branch has it
+    unconverted.clear()
+    paths_cache_reset()
+
+
+def _push_copy(root: Path, sha: str) -> None:
+    """The copy as quiet's `fr` on origin, by one plain push (never forced, never gated)."""
+    try:
+        _git(root, "push", "--quiet", "origin", f"{sha}:{_FR_REF}")
+    except MoveError as e:
+        raise MoveError(f"{e}; nothing was switched, run the same command again") from e
+
+
+def _push_stealth(ctx: Ctx, place: move_write.Place, sha: str) -> None:
+    """The copy on the tracking branch, compare-and-swap. The privacy guard is held here, at the
+    push: the push itself asks nothing."""
     from fr.placement import stealth
+    from fr.triage.gitseam import GitError, PushRefusedError, push_ref_cas
 
-    full = f"{base}/{prefix}"
-    extra = dict(extra or {})
-    have = _tree(wt, "HEAD", f"{full}/")
-    want = {f"{full}/{rel}": (mode, _hash(wt, data)) for rel, (mode, data) in files.items()}
-    want_extra = {f"{base}/{rel}": (mode, _hash(wt, d)) for rel, (mode, d) in extra.items()}
-    have_extra = {p: v for q in want_extra for p, v in _tree(wt, "HEAD", q).items() if p == q}
-    if have == want and have_extra == want_extra:
-        return
-    top = wt / base
-    written: list[Path] = []
-    entries = [*((f"{prefix}/{rel}", v) for rel, v in files.items()), *extra.items()]
-    for rel, (mode, data) in entries:
-        path = inside(top, rel)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-        if mode == "100755":
-            path.chmod(0o755)
-        written.append(path)
-    for stale in (p for p in have if p not in want):
-        if not stale.startswith(f"{full}/"):
-            continue  # the stale pass is limited to exactly this root
-        gone = inside(top, stale.removeprefix(f"{base}/"))
-        gone.unlink(missing_ok=True)
-        written.append(gone)
-    with _dated(date):
-        outcome = stealth.commit_and_push(
-            ref,
-            wt,
-            written,
-            message,
-            stealth.plain_commit,
-            target_remote=stealth.origin_url(ctx.root),
-            target_root=ctx.root,
-        )
-    if not (outcome.committed or outcome.unchanged):
-        raise MoveError(f"fr placement move: {outcome.reason}")
-
-
-def _copy_stealth(ctx: Ctx) -> None:
-    ref, wt, target = _tracking(ctx)
-    refuse_beside_clean(wt, "HEAD", target)
-    for g in sorted(ctx.groups(), key=lambda g: (g.date or "", g.fid)):
-        message = _fr_message(ctx.root, f"chore(fr): move {g.fid} from placement {ctx.source}")
-        prefix = OldNames().feature(g.fid)
-        _stealth_commit(ctx, ref, wt, target, prefix, g.files, message, g.date)
-    epics = ctx.epics()
-    if epics is not None:  # after every feature: the epic root and the README (R11, R15)
-        message = _fr_message(ctx.root, EPICS_MESSAGE)
-        epic_dir = OldNames().epics
-        _stealth_commit(ctx, ref, wt, target, epic_dir, epics.files, message, None, _readme())
-    ctx.emit(f"copied {len(ctx.groups())} feature(s) into {ref.text} ({target}/)")
+    stealth.check_privacy(ctx.tracking, stealth.origin_url(ctx.root), target_root=ctx.root)
+    try:
+        landed = push_ref_cas(place.repo, "origin", sha, place.ref, expected_old=place.tip or None)
+    except (PushRefusedError, GitError) as e:
+        raise MoveError(f"fr placement move: {place.name} refused the copy: {str(e).strip()}"
+                        ) from e  # fmt: skip
+    if not landed:
+        raise _SourceMovedError(f"{place.name} moved since the copy: copying again")
 
 
 COPY_BRANCH: Final = "chore/fr-placement-move-to-repo"
@@ -1514,20 +762,25 @@ def _pr_command(ctx: Ctx, branch: str, title: str, body: str) -> None:
 def _copy_repo(ctx: Ctx) -> None:
     root = ctx.root
     _git(root, "fetch", "--quiet", "--no-tags", "origin")
-    flat = ctx.flat()
-    tip = _sha(root, ctx.default_ref())
-    if tip is None:
-        raise MoveError("fr placement move: the default ref names no commit")
+    back = ctx.back()
+    flat = back.files
+    if not flat:
+        raise MoveError("fr placement move: nothing to copy (no merged feature found)")
+    for fid in back.left:
+        ctx.told(
+            f"left in place: {fid} is not merged; its branch moves with "
+            "`fr placement migrate-branch` (R28)"
+        )
+    tip = ctx.default_tip()
     refuse_foreign(flat, "the copy")
     existing = _sha(root, f"refs/heads/{COPY_BRANCH}")
     message = _fr_message(root, "chore(fr): move fr artifacts to the repo placement")
     if existing is None:
-        additions = {rel: ("100644", data) for rel, data in flat.items()}
-        new = _commit_tree(root, tip, [], additions, message, None)
+        new = _commit_tree(root, tip, [], flat, message, None)
         _git(root, "update-ref", f"refs/heads/{COPY_BRANCH}", new, _ZERO)
         existing = new
     else:
-        got = {p: d for p, (_, d) in _files(root, existing, keep=flat.__contains__).items()}
+        got = _files(root, existing, keep=flat.__contains__)
         if got != flat:
             ours = ctx.state.get("copy_sha")
             if not ours or not _ok(root, "merge-base", "--is-ancestor", ours, existing):
@@ -1542,7 +795,7 @@ def _copy_repo(ctx: Ctx) -> None:
                 p for p in _tree(root, existing) if not foreign(p) and p not in flat
                 and p not in at_tip
             ]  # fmt: skip
-            changed = {rel: ("100644", d) for rel, d in flat.items() if got.get(rel) != d}
+            changed = {rel: v for rel, v in flat.items() if got.get(rel) != v}
             new = _commit_tree(root, existing, stale, changed, message, None)
             _git(root, "update-ref", f"refs/heads/{COPY_BRANCH}", new, existing)
             existing = new
@@ -1558,42 +811,24 @@ def _copy_repo(ctx: Ctx) -> None:
     )
 
 
-def _run_group(ctx: Ctx) -> Group:
-    """The stealth run's feature root, as the tracking repo holds it."""
-    from fr.placement import quiet, stealth
-
-    wt = stealth.tracking_root(space := stealth.stealth_space(ctx.root))
-    base = space.root.resolve().relative_to(wt.resolve()).as_posix()
-    refuse_beside_clean(wt, "HEAD", base)
-    branch = quiet.branch_of(ctx.root) or ""
-    layout = OldLayout.of_branch(space.root, branch)
-    froot = layout.emitted("")
-    cursor = layout.path("run", ctx.run or "")
-    if not cursor.is_file():
-        raise MoveError(f"fr placement move: run {ctx.run} is not in this workspace's feature")
-    rel = froot.resolve().relative_to(wt.resolve()).as_posix()
-    got = _files(wt, "HEAD", f"{rel}/")
-    ctx.state.setdefault("run_prefix", rel)
-    group = Group(layout.own or "", branch, {p.removeprefix(f"{rel}/"): v for p, v in got.items()})
-    refuse_foreign(group.content(), f"{rel}/ in the tracking repo")
-    return group
+def _run_back(ctx: Ctx) -> dict[str, tuple[str, bytes]]:
+    own = _own_run(ctx)
+    files = move_back.files_at(own.checkout, own.tip, f"{own.base}/{own.top}")
+    return move_back.feature_files(own.layout, own.fid, files).files
 
 
-def _copy_run(ctx: Ctx) -> None:
+def _copy_run_back(ctx: Ctx) -> None:
+    """The run's feature into this workspace's own tree, as one commit."""
     root = ctx.root
-    group = ctx.groups()[0]
-    if ctx.to == paths.QUIET:
-        _copy_quiet(ctx)
-        return
-    content = group.content()
-    refuse_foreign(content, f"run {ctx.run}'s feature root")
     written: list[str] = []
-    for rel, data in content.items():
+    for rel, (mode, data) in _run_back(ctx).items():
         path = inside(root, rel)
         if path.is_file() and path.read_bytes() == data:
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
+        if mode == "100755":
+            path.chmod(0o755)
         written.append(rel)
     if written:
         _git(root, "add", "--", *written)
@@ -1604,223 +839,32 @@ def _copy_run(ctx: Ctx) -> None:
 # --- verify -------------------------------------------------------------------------------
 
 
-def _fold_key(eff: Any) -> Any:
-    return (
-        eff.matrix.model_dump(),
-        eff.revisions,
-        sorted(eff.contested),
-        sorted(r.id for r in eff.retired),
-        eff.owners,
-    )
-
-
-def _validation(files: Mapping[str, bytes]) -> Any:
-    """`fr validate artifacts`'s report over *files* laid out at their repo paths."""
-    from fr.artifacts.validate import validate_repo
-
-    with tempfile.TemporaryDirectory() as tmp:
-        top = Path(tmp)
-        for rel, data in files.items():
-            (top / rel).parent.mkdir(parents=True, exist_ok=True)
-            (top / rel).write_bytes(data)
-        report = validate_repo(top)
-        prefixes = sorted({str(top), str(top.resolve())}, key=len, reverse=True)
-
-        def norm(text: str) -> str:
-            for p in prefixes:
-                text = text.replace(p, "<root>")
-            return text
-
-        issues = sorted((i.kind, norm(str(i.path)), norm(i.message)) for i in report.issues)
-        return report.checked, issues
-
-
-def _dest_roots(ctx: Ctx) -> dict[str, dict[str, bytes]] | None:
-    """The destination's feature roots for this move's features, every file of each
-    (bookkeeping included), as the destination holds them; None for a repo destination."""
-    root = ctx.root
-    fids = {g.fid for g in ctx.groups()}
-    if ctx.to == paths.QUIET:
-        reader, ref, base = root, paths.MEMORY_REF, ""
-    elif ctx.to == paths.STEALTH:
-        from fr.placement import stealth
-
-        reader = stealth.worktree_path(root, ctx.tracking)
-        ref, base = stealth._remote_ref(ctx.tracking), f"{stealth.target_dir(root)}/"
-    else:
-        return None
-    names = OldNames(base.rstrip("/"))
-    prefix = f"{names.features}/"
-    out: dict[str, dict[str, bytes]] = {}
-    for p, (_, data) in _files(reader, ref, prefix).items():
-        fid, _, rel = p.removeprefix(prefix).partition("/")
-        if fid in fids:
-            out.setdefault(fid, {})[rel] = data
-    if ctx.epics() is not None:  # the epic root this move wrote (R11), keyed `EPIC_ROOT`
-        prefix = f"{names.epics}/"
-        got = _files(reader, ref, prefix)
-        out[EPIC_ROOT] = {p.removeprefix(prefix): d for p, (_, d) in got.items()}
-    return out
-
-
-def _dest_files(ctx: Ctx) -> dict[str, bytes]:
-    from fr.epic.root import CLOSED_FILE
-
-    roots = _dest_roots(ctx)
-    if roots is not None:
-        return {
-            rel: d
-            for key, files in roots.items()
-            for rel, d in files.items()
-            if not (is_bookkeeping(rel) if key != EPIC_ROOT else rel == CLOSED_FILE)
-        }
-    head = ctx.state.get("copy_sha") or "HEAD"
-    return {
-        p: d
-        for p, (_, d) in _files(ctx.root, head, keep=paths.placement_bound).items()
-        if (ctx.run is None or p in ctx.groups()[0].content())
-    }
-
-
-def _space_validation(roots: Mapping[str, Mapping[str, bytes]]) -> tuple[int, list[Any]]:
-    """`fr validate artifacts`'s report over a quiet or stealth space laid out as its
-    readers see it: every feature root below `features/`, each validated the way
-    `fr.artifacts.registry.iter_paths_of` reaches it under that placement (every kind's
-    locator below each root), paths reported repo-relative."""
-    from fr.artifacts.validate import validate_repo
-
-    checked, issues = 0, []
-    with tempfile.TemporaryDirectory() as tmp:
-        for fid, files in sorted(roots.items()):
-            records = merge_records_of(files)
-            if records is not None and _closed_out_text(records):
-                continue  # frozen history (R13), as `fr validate artifacts` skips it
-            layout = OldLayout(Path(tmp))
-            top = layout.epic_root if fid == EPIC_ROOT else layout.emitted("", feature=fid)
-            for rel, data in files.items():
-                path = inside(top, rel)
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(data)
-            top.mkdir(parents=True, exist_ok=True)
-            report = validate_repo(top)
-            checked += report.checked
-            prefixes = sorted({str(top), str(top.resolve())}, key=len, reverse=True)
-
-            def norm(text: str, prefixes: list[str] = prefixes) -> str:
-                for p in prefixes:
-                    text = text.replace(p, "<root>")
-                return text
-
-            issues += [(i.kind, norm(str(i.path)), norm(i.message)) for i in report.issues]
-    return checked, sorted(issues)
-
-
-def _validate_destination(ctx: Ctx, source: Mapping[str, bytes]) -> list[str]:
-    """Why the destination, AS LAID OUT, fails validation where the source does not
-    (review p7-r4): its feature roots with their synthesised bookkeeping under quiet and
-    stealth, the copy branch's tree under repo."""
-    roots = _dest_roots(ctx)
-    if roots is not None:
-        # A closed-out root is frozen history (R13): neither side validates it.
-        frozen = {g.fid for g in ctx.groups() if g.closed_out()}
-        source = {
-            rel: d for g in ctx.groups() if g.fid not in frozen for rel, d in g.content().items()
-        }
-        epics = ctx.epics()
-        source.update(epics.content() if epics is not None else {})
-    want_checked, want = _validation(source)
-    problems: list[str] = []
-    if roots is None:
-        head = ctx.state.get("copy_sha") or "HEAD"
-        laid = {
-            p: d
-            for p, (_, d) in _files(ctx.root, head, keep=paths.placement_bound).items()
-            if ctx.run is None or p in source
-        }
-        checked, got = _validation(laid)
-    else:
-        for g in ctx.groups():
-            have = roots.get(g.fid, {})
-            problems += bookkeeping_problems(g.fid, have)
-            for name in sorted(filter(is_bookkeeping, set(have) | set(g.files))):
-                if have.get(name) != (g.files[name][1] if name in g.files else None):
-                    problems.append(f"{g.fid}/{name} differs from the bookkeeping fr synthesised")
-        problems += _epic_root_problems(ctx.epics(), roots.get(EPIC_ROOT, {}))
-        checked, got = _space_validation(roots)
-    if checked < want_checked:
-        problems.append(f"{checked} artifact(s) validated, the source has {want_checked}")
-    problems += [f"{kind}: {path}: {message}" for kind, path, message in got
-                 if (kind, path, message) not in want]  # fmt: skip
-    return problems
-
-
-def _epic_root_problems(epics: EpicGroup | None, have: Mapping[str, bytes]) -> list[str]:
-    """What is wrong with the destination's epic root: a feature's bookkeeping in it, or
-    a `closed.yaml` other than the one fr synthesised (R11)."""
-    from fr.epic.root import CLOSED_FILE
-
-    if epics is None:
-        return []
-    epic_dir = OldNames().epics
-    problems = [f"{epic_dir}/{name} is a feature's bookkeeping" for name in
-                sorted(filter(is_bookkeeping, have))]  # fmt: skip
-    want = epics.files[CLOSED_FILE][1] if CLOSED_FILE in epics.files else None
-    if have.get(CLOSED_FILE) != want:
-        problems.append(f"{epic_dir}/{CLOSED_FILE} differs from the one fr synthesised")
-    return problems
-
-
-def _space_fold(ctx: Ctx, placement: str) -> Any:
-    from fr.acceptance.fold import clear_fold_cache, fold, fold_of_space
-
-    clear_fold_cache()
-    root = ctx.root
-    if placement == paths.REPO:
-        sha = ctx.state["source_sha"] if ctx.source == paths.REPO else ctx.state["copy_sha"]
-        return fold(root, ref=sha, include_pending=False)
-    if placement == paths.QUIET:
-        from fr.placement import quiet
-
-        wt = quiet.ensure_worktree(root)
-        quiet.fast_forward(root)
-        return fold_of_space(root, reader_layout(root, paths.QUIET, wt))
-    from fr.placement import stealth
-
-    wt = stealth.worktree_path(root, ctx.tracking)
-    there = wt / stealth.target_dir(root)
-    return fold_of_space(root, reader_layout(root, paths.STEALTH, there))
-
-
 def _verify(ctx: Ctx) -> None:
     ctx.check_source("verify")
-    source = ctx.flat()
-    dest = _dest_files(ctx)
-    if dest != source:
-        missing = sorted(set(source) - set(dest))
-        extra = sorted(set(dest) - set(source))
-        changed = sorted(p for p in set(source) & set(dest) if source[p] != dest[p])
-        raise MoveError(
-            "fr placement move: verify refused: the destination's files differ from the "
-            f"source's (missing {missing[:3]}, extra {extra[:3]}, changed {changed[:3]}); "
-            "nothing was switched"
-        )
-    if ctx.run is None and _fold_key(_space_fold(ctx, ctx.source)) != _fold_key(
-        _space_fold(ctx, ctx.to)
-    ):
-        raise MoveError(
-            "fr placement move: verify refused: the destination's acceptance fold differs "
-            "from the source's (an amendment would apply in another order); nothing was "
-            "switched"
-        )
-    problems = _validate_destination(ctx, source)
-    if problems:
-        listed = "; ".join(problems[:3]) + (" ..." if len(problems) > 3 else "")
-        raise MoveError(
-            "fr placement move: verify refused: `fr validate artifacts` fails on the "
-            f"destination as laid out where the source passes ({listed}); nothing was "
-            "switched"
-        )
-    ctx.emit(f"verified: {len(source)} file(s), the fold and the validation report agree")
+    root = ctx.root
+    if ctx.to == paths.REPO:
+        if ctx.run is not None:
+            own = _own_run(ctx)
+            report = move_check.run_to_product(root, own.layout, own.fid)
+        else:
+            layout = move_back.reading(root, ctx.pinned(), "", root, paths.QUIET)
+            report = move_check.to_product(
+                root, str(ctx.state["copy_sha"]), ctx.back().files, layout, root
+            )
+    else:
+        place, sha = _place(ctx), str(ctx.state["copy"])
+        if _sha(place.repo, sha) is None:  # git cleaned it up, or the clone is another
+            raise _SourceMovedError(f"the copy {sha[:12]} is not here any more: copying again")
+        if ctx.source == paths.REPO:
+            report = move_check.of_repo(
+                root, ctx.pinned(), ctx.artifacts().files(), place, sha, str(ctx.state["parent"])
+            )
+        else:
+            left = _leaving(ctx)
+            report = move_check.of_features(root, left.place(), left.tip, place, sha, left.tops)
+    for line in report.told:
+        ctx.told(line)
+    ctx.emit(f"verified: {report.files} file(s), the fold and the validation report agree")
 
 
 # --- switch -------------------------------------------------------------------------------
@@ -1924,14 +968,13 @@ def _to_repo(text: str | None) -> str | None:
 
 
 def live_quiet_features(root: Path) -> list[str]:
-    """The quiet features that are not merged: each is a live branch's (review p7-r6)."""
-    from fr.placement import quiet
+    """The quiet features that some branch is still working on (review p7-r6). A spec nobody
+    started is no branch's: it goes over as it is."""
     from fr.placement.merged import merged_features
 
-    wt = quiet.ensure_worktree(root)
-    quiet.fast_forward(root)
-    refuse_beside_clean(wt, "HEAD")
-    return sorted(merged_features(OldLayout(wt), root).unmerged)
+    layout = move_back.reading(root, _quiet_tip(root), "", root, paths.QUIET)
+    open_now = merged_features(layout, root).unmerged
+    return sorted(fid for fid in open_now if move_back.is_live(layout, fid))
 
 
 def refuse_live_quiet(root: Path) -> None:
@@ -1958,9 +1001,8 @@ def _config_files(ctx: Ctx) -> dict[str, tuple[str, bytes]]:
     from fr.config.migrate import quiet_carries
     from fr.config.space import SPACE_DIR
 
-    ctx.groups()  # pins `source_sha`
     top = f"{SPACE_DIR}/"
-    got = _files(ctx.root, ctx.state["source_sha"], top)
+    got = _files(ctx.root, ctx.pinned(), top)
     return {p: v for p, v in got.items() if quiet_carries(p.removeprefix(top))}
 
 
@@ -1970,7 +1012,7 @@ SETTINGS_REL: Final = paths.SWITCH_SETTINGS
 
 def _product_settings(ctx: Ctx) -> str | None:
     """The product's `.fr/settings.yaml` at the copied commit, or None when it has none."""
-    got = _files(ctx.root, ctx.state["source_sha"], keep=SETTINGS_REL.__eq__)
+    got = _files(ctx.root, ctx.pinned(), keep=SETTINGS_REL.__eq__)
     if SETTINGS_REL not in got:
         return None
     try:
@@ -2108,14 +1150,28 @@ def _carry_config(ctx: Ctx) -> None:
         )
 
 
+def _switched(ctx: Ctx) -> bool:
+    """Whether the copy is published and the repository reads it already: a move to quiet that
+    stopped after its switch took effect. What the product's default branch got since is no part
+    of the copy, and a second one could not change what was written once: the remove step leaves
+    it there, and names it."""
+    return ctx.to == paths.QUIET and "published" in ctx.state and _current(ctx.root) == paths.QUIET
+
+
 def _switch(ctx: Ctx) -> None:
+    """Publish the copy, then make the destination the placement. In this order: a reader asks
+    the placement branch from the moment the switch says quiet."""
     root = ctx.root
     if ctx.run is not None:
-        tracking = None
-        record_placement(root, ctx.to, tracking)
+        if ctx.to == paths.QUIET:
+            _publish(ctx)
+        record_placement(root, ctx.to, None)
         ctx.emit(f"this workspace's run {ctx.run} is now under placement {ctx.to}")
         return
-    ctx.check_source("switch")
+    if not _switched(ctx):
+        ctx.check_source("switch")
+        if ctx.to != paths.REPO:
+            _publish(ctx)
     if ctx.to == paths.QUIET:
         if ctx.source == paths.REPO:
             _carry_config(ctx)
@@ -2126,7 +1182,7 @@ def _switch(ctx: Ctx) -> None:
         return
     if ctx.to == paths.REPO:
         _git(root, "fetch", "--quiet", "--no-tags", "origin")
-        flat = ctx.flat()
+        flat = {p: data for p, (_, data) in ctx.back().files.items()}
         landed = {
             p: d for p, (_, d) in _files(root, ctx.default_ref(), keep=flat.__contains__).items()
         }
@@ -2163,21 +1219,22 @@ def _remove(ctx: Ctx) -> None:
             "the moved files there"
         )
         return
-    ctx.flat()  # refuses two features writing one path differently, as the copy did
-    epics = ctx.epics()
-    gone = sorted(
-        {p for g in ctx.groups() for p in g.source_paths()}
-        | set(epics.source_paths() if epics is not None else [])
-        | set(ctx.state.get(CARRIED, []))
-    )
+    gone = sorted({*ctx.artifacts().source_paths(), *ctx.state.get(CARRIED, [])})
     branch = f"chore/fr-placement-move-to-{ctx.to}"
     ref = ctx.default_ref()
     tip = _sha(root, ref)
     if tip is None:
         raise MoveError("fr placement move: the default ref names no commit")
+    at_tip, copied = _tree(root, tip), _tree(root, ctx.pinned())
+    later = [p for p in gone if p in at_tip and at_tip[p] != copied.get(p)]
+    if later:
+        ctx.told(
+            f"not removed: {forms.few(later)} changed on the default branch after the copy, which "
+            f"does not have the change; carry it to placement {ctx.to} by hand"
+        )
+        gone = [p for p in gone if p not in set(later)]
     existing = _sha(root, f"refs/heads/{branch}")
     if existing is None:
-        at_tip = _tree(root, tip)
         present = [p for p in gone if p in at_tip]
         subject = f"chore(placement): remove fr's artifacts (moved to placement {ctx.to})"
         new = _commit_tree(root, tip, present, {}, subject, None)
@@ -2239,24 +1296,17 @@ def _remove_run(ctx: Ctx) -> None:
 
 
 def _copy(ctx: Ctx) -> None:
-    if ctx.run is None:
-        # Every refusal of the source (two files on one live path, a feature's or the epic
-        # root's) fires before anything is written (R12, review p2-r3).
-        ctx.groups()
-        ctx.epics()
-    if ctx.run is not None:
-        _copy_run(ctx)
-    elif ctx.to == paths.QUIET:
-        _copy_quiet(ctx)
-    elif ctx.to == paths.STEALTH:
-        _copy_stealth(ctx)
+    if ctx.to != paths.REPO:
+        _copy_outside(ctx)
+    elif ctx.run is not None:
+        _copy_run_back(ctx)
     else:
         _copy_repo(ctx)
     if ctx.run is None:
-        ctx.state["source_print"] = ctx.copied_print()  # what verify and switch compare
+        ctx.state["source_print"] = ctx.print_of(ctx.pinned())  # verify and switch compare
     if ctx.run is None and ctx.source == paths.REPO:
         for name in carrying_branches(ctx.root, ctx.default_ref()):
-            ctx.emit(
+            ctx.told(
                 f"carry {name}: it changes fr artifacts; run `fr placement migrate-branch` in "
                 "its workspace once the move is done (R28)"
             )
@@ -2353,6 +1403,7 @@ def _start(
             "run": run,
             "tracking": found[0].text,
             "done": [],
+            "layout": forms.CLEAN,
             "started": datetime.now(UTC).isoformat(),
         }
         return Ctx(root, to, paths.STEALTH, state, emit, found[0], run)
@@ -2382,9 +1433,27 @@ def _start(
         "run": None,
         "tracking": tracking,
         "done": [],
+        "layout": forms.CLEAN,
         "started": datetime.now(UTC).isoformat(),
     }
     return Ctx(root, to, current, state, emit, ref, None)
+
+
+def _of_older_fr(ctx: Ctx) -> None:
+    """Take over the state of a move that an fr before the clean layout began. It pushed its copy
+    in the old layout before its switch. Where the repository reads that copy already, the move
+    ends as it began, and `fr placement convert` converts the branch; where nothing reads it, the
+    copy is made again, and the old one is refused by name (`move_write.refuse_old_form`)."""
+    if ctx.state.get("layout") == forms.CLEAN:
+        return
+    if ctx.to == paths.QUIET and _current(ctx.root) == paths.QUIET:
+        ctx.state["done"] = [s for s in STEPS if s in ctx.state["done"] or s in ("copy", "verify")]
+        ctx.state["published"] = True
+    elif "switch" not in ctx.state["done"]:
+        ctx.state["done"] = []
+        ctx.forget()
+    ctx.state["layout"] = forms.CLEAN
+    ctx.save()
 
 
 def _steps(ctx: Ctx) -> str:
@@ -2404,8 +1473,7 @@ def _steps(ctx: Ctx) -> str:
             if not ctx.state["done"]:
                 # Nothing verified yet: a re-run reads the default ref afresh, so a fixed
                 # source (a crafted cursor removed) is what it copies.
-                ctx.state.pop("source_sha", None)
-                ctx.state.pop("source_print", None)
+                ctx.forget()
             ctx.save()
             raise
         ctx.state["done"].append(step)
@@ -2450,16 +1518,22 @@ def move(
             )
     path = state_path(root)
     if path.is_file():
-        state = json.loads(path.read_text())
-        asked = (to, tracking if run is None else state.get("tracking"), run)
-        if (state.get("to"), state.get("tracking"), state.get("run")) != asked:
+        state = resume.read_state(path)
+        if state is None:
             raise MoveError(
-                f"fr placement move: a move to {state.get('to')} is in progress ({path}, steps "
-                f"done: {', '.join(state.get('done', [])) or 'none'}); re-run "
-                f"`fr placement move --to {state.get('to')}` to finish it"
+                f"fr placement move: cannot read the state of the move in progress ({path}); "
+                "nothing was done. fr does not guess which steps ran: restore the file, or, once "
+                "you have checked what the move left on origin, remove it and start again"
+            )
+        if not resume.same_move(state, to, tracking, run):
+            raise MoveError(
+                f"fr placement move: a move to {state['to']} is in progress ({path}, "
+                f"steps done: {', '.join(state['done']) or 'none'}); "
+                f"re-run {resume.command(state)} to finish it"
             )
         ref = stealth.parse_ref(state["tracking"]) if state.get("tracking") else None
         ctx = Ctx(root, to, state["from"], state, emit, ref, run)
+        _of_older_fr(ctx)
         ctx.keep_config = keep_config_from_branch
         ctx.gate = _move_gate(ctx)  # the settings, read once when the move starts (R3)
         emit(f"resuming the move to {to} (done: {', '.join(state['done']) or 'nothing'})")
@@ -2473,19 +1547,17 @@ def move(
         if ctx.to == paths.QUIET and ctx.source == paths.REPO and ctx.run is None:
             _check_foreign_config(ctx)  # before any state is recorded: nothing to undo
         if ctx.source == paths.QUIET and ctx.run is None:
-            ctx.groups()  # a ledger on fr refuses here, before any state is recorded
+            # what cannot leave the branch refuses here, before any state is recorded
+            ctx.back() if to == paths.REPO else _leaving(ctx)
         ctx.save()
     for attempt in range(MAX_RECOPIES + 1):
         try:
             outcome = _steps(ctx)
         except _SourceMovedError as e:
-            # Never switch on a stale copy (review p7-r1): forget the copy's source and
-            # copy again. Every copy is idempotent by content, so what already landed in
-            # the destination is kept and only what the source gained is added.
+            # Never switch on a stale copy (review p7-r1): forget it and copy again, on what
+            # the destination has now.
             ctx.state["done"] = []
-            ctx.state.pop("source_sha", None)
-            ctx.state.pop("source_print", None)
-            ctx._groups = None
+            ctx.forget()
             ctx.save()
             if attempt == MAX_RECOPIES:
                 raise MoveError(

@@ -34,7 +34,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Protocol
 
 import yaml
 
@@ -67,13 +67,13 @@ from fr.placement.join import (
 from fr.placement.pins import Pin
 from fr.settings import SettingsError
 
-ENGINE: Final = 7
+ENGINE: Final = 8
 """Moves whenever the same tip would give other commits: a cached answer names it."""
 IDENTITY: Final = "fr <fr@fr.invalid>"
 """The author and committer of every commit: no person's, and no address there could be."""
 _FILE: Final = "100644"
 _PROGRAM: Final = "100755"
-_DIRECTORY: Final = "40000"
+DIRECTORY: Final = "40000"
 _ENTRY: Final = b"<!-- fr:journal "
 """How an entry of a journal starts, on a line of its own."""
 
@@ -481,7 +481,7 @@ def _last_merged(texts: Sequence[str]) -> str | None:
 # --- objects ------------------------------------------------------------------------------------
 
 
-class _Store:
+class Store:
     """The objects of the conversion: each is named here, and written at the end, together."""
 
     def __init__(self, repo: Path, tip: str) -> None:
@@ -502,7 +502,7 @@ class _Store:
             (name.encode("utf-8", "surrogateescape"), mode, oid)
             for name, (mode, oid) in entries.items()
         )
-        rows.sort(key=lambda r: r[0] + (b"/" if r[1] == _DIRECTORY else b""))
+        rows.sort(key=lambda r: r[0] + (b"/" if r[1] == DIRECTORY else b""))
         return self.add(
             "tree", b"".join(m.encode() + b" " + n + b"\0" + bytes.fromhex(o) for n, m, o in rows)
         )
@@ -542,17 +542,17 @@ class _Store:
 
 
 @dataclass
-class _Step:
+class Step:
     """One commit of the chain: what it puts at each path."""
 
     when: int
     message: str
-    puts: dict[str, _Put] = field(default_factory=dict)
+    puts: dict[str, Put] = field(default_factory=dict)
     """Path below the root -> (mode, blob), or None where the file was taken away."""
 
 
-_Put = tuple[str, str] | None
-_Row = tuple[int, int, int, Mapping[str, _Put]]
+Put = tuple[str, str] | None
+_Row = tuple[int, int, int, Mapping[str, Put]]
 """(the newest date so far, the place among those of that date, the commit's own date, what it
 puts where)."""
 
@@ -661,10 +661,23 @@ def _with_amendments(rows: bytes, added: bytes, names: str) -> bytes:
     return yaml.safe_dump(wanted, sort_keys=False, allow_unicode=True).encode()
 
 
-class _Chain:
+class Held(Protocol):
+    """Where the files of a joined tree are, whoever read it: the conversion of a branch, or
+    `fr placement move`, whose tree is no commit."""
+
+    @property
+    def repo(self) -> Path:
+        """The repository that has their content, but for what the chain's store holds."""
+
+    @property
+    def modes(self) -> Mapping[str, str]:
+        """Path in that tree -> its mode."""
+
+
+class Chain:
     """The steps of the chain, from what `join` answered."""
 
-    def __init__(self, source: _Source, store: _Store, joined: Joined) -> None:
+    def __init__(self, source: Held, store: Store, joined: Joined) -> None:
         self.source = source
         self.store = store
         self.joined = joined
@@ -703,17 +716,17 @@ class _Chain:
     def _rows(self, path: str, old: str, versions: Sequence[Version], gone: int | None
               ) -> Iterator[_Row]:  # fmt: skip
         """One row for each version of a file, and for its end."""
-        puts: list[_Put] = [(self._mode(old), v.blob) for v in versions]
+        puts: list[Put] = [(self._mode(old), v.blob) for v in versions]
         dates = [v.when for v in versions]
         if gone is not None:
             puts, dates = [*puts, None], [*dates, gone]
         for (newest, n), when, put in zip(_in_order(dates), dates, puts, strict=True):
             yield newest, n, when, {path: put}
 
-    def steps(self) -> list[_Step]:
-        out: list[tuple[int, int, str, int, _Step]] = []  # the order, then the step
+    def steps(self) -> list[Step]:
+        out: list[tuple[int, int, str, int, Step]] = []  # the order, then the step
         for feature in self.joined.features:
-            first = _Step(feature.born, f"chore(fr): {feature.id}")
+            first = Step(feature.born, f"chore(fr): {feature.id}")
             rows: list[_Row] = []
             for placed in feature.files:
                 each = list(self._rows(f"{feature.rel}/{placed.path}", placed.old,
@@ -742,10 +755,10 @@ class _Chain:
     @staticmethod
     def _grouped(
         rows: list[_Row], name: str, message: str
-    ) -> list[tuple[int, int, str, int, _Step]]:
-        steps: dict[tuple[int, int, int], _Step] = {}
+    ) -> list[tuple[int, int, str, int, Step]]:
+        steps: dict[tuple[int, int, int], Step] = {}
         for newest, n, when, puts in sorted(rows, key=lambda r: r[:3]):
-            steps.setdefault((newest, n, when), _Step(when, message)).puts.update(puts)
+            steps.setdefault((newest, n, when), Step(when, message)).puts.update(puts)
         return [(newest, 1, name, k, step) for k, ((newest, *_), step) in enumerate(steps.items())]
 
     def _after(self, rel: str, late: Sequence[Late]) -> list[_Row]:
@@ -810,7 +823,7 @@ class _Chain:
             held.put(n, said.get("amendments") or [])
             yield newest, k, when, {path: self._text(_dump({**heads[0], "amendments": held.all()}))}
 
-    def _shared(self) -> list[tuple[int, int, str, int, _Step]]:
+    def _shared(self) -> list[tuple[int, int, str, int, Step]]:
         rows: list[_Row] = []
         last: dict[str, tuple[tuple[int, int], Placed]] = {}
         for placed in self.joined.shared:
@@ -882,15 +895,15 @@ def _events(
     return [(place, (when, n, v)) for place, (_, n, when, v) in zip(places, each, strict=True)]
 
 
-class _Dir:
+class Directory:
     """A directory of the tree being built: only what changed is named again."""
 
     def __init__(self) -> None:
         self.files: dict[str, tuple[str, str]] = {}
-        self.dirs: dict[str, _Dir] = {}
+        self.dirs: dict[str, Directory] = {}
         self._sha: str | None = None
 
-    def put(self, path: str, entry: _Put) -> None:
+    def put(self, path: str, entry: Put) -> None:
         self._sha = None
         head, _, rest = path.partition("/")
         if entry is None:
@@ -904,15 +917,35 @@ class _Dir:
         if head in (self.files if rest else self.dirs):
             raise SettingsError(f"{path!r} is both a file and a directory of the clean layout")
         if rest:
-            self.dirs.setdefault(head, _Dir()).put(rest, entry)
+            self.dirs.setdefault(head, Directory()).put(rest, entry)
         else:
             self.files[head] = entry
 
-    def sha(self, store: _Store) -> str:
+    def sha(self, store: Store) -> str:
         if self._sha is None:
-            found = {n: (_DIRECTORY, d.sha(store)) for n, d in self.dirs.items()}
+            found = {n: (DIRECTORY, d.sha(store)) for n, d in self.dirs.items()}
             self._sha = store.tree({**self.files, **found})
         return self._sha
+
+
+def commit_steps(
+    store: Store,
+    steps: Iterable[Step],
+    root: Directory,
+    at: Callable[[str], str],
+    parent: str | None = None,
+    say: Callable[[str], str] = lambda message: message,
+) -> str | None:
+    """One commit for each of *steps*, each on the one before and the first on *parent*, whose
+    tree *root* is, and holds then what the last leaves there. *at* says where in that tree a
+    path of the placement is; *say* is the message as the repository writes one. The last
+    commit; *parent* itself for no step."""
+    for step in steps:
+        for path, entry in sorted(step.puts.items()):
+            root.put(at(path), entry)
+        parents = [parent] if parent else []
+        parent = store.commit(root.sha(store), parents, step.when, say(step.message))
+    return parent
 
 
 def _outside(source: _Source) -> dict[str, tuple[str, str]]:
@@ -952,15 +985,12 @@ def build(
         raise SettingsError(f"{base!r} is not a directory at the top of the placement branch")
     source = _Source(Path(repo), tip, base, Path(product or repo), default_branch, merges or {})
     joined = join(source.read(), pins)
-    store = _Store(Path(repo), tip)
-    root = _Dir()
-    parent: str | None = None
+    store = Store(Path(repo), tip)
+    root = Directory()
     newest = refhistory.history(Path(repo), tip).commits[tip].when
-    for step in _Chain(source, store, joined).steps():
-        for path, entry in sorted(step.puts.items()):
-            root.put(source.at(path), entry)
-        parent = store.commit(root.sha(store), [parent] if parent else [], step.when, step.message)
-        newest = max(newest, step.when)
+    steps = Chain(source, store, joined).steps()
+    parent = commit_steps(store, steps, root, source.at)
+    newest = max([newest, *(step.when for step in steps)])
     if parent is None:
         raise SettingsError(f"{tip[:12]} of {repo} holds nothing to convert")
     for name in KEPT:
@@ -969,7 +999,7 @@ def build(
     top = root.sha(store)
     if base:
         others = _outside(source)
-        others[base] = (_DIRECTORY, root.dirs[base].sha(store))
+        others[base] = (DIRECTORY, root.dirs[base].sha(store))
         top = store.tree(others)
     merge = store.commit(
         top, [tip, parent], newest + 1, "chore(fr): the placement branch in the clean layout"
@@ -978,4 +1008,17 @@ def build(
     return Built(merge, parent, joined, tuple(source.needs), default_branch)
 
 
-__all__ = ["ENGINE", "IDENTITY", "Built", "build", "joined_journal", "split_journal"]
+__all__ = [
+    "ENGINE",
+    "IDENTITY",
+    "Built",
+    "Chain",
+    "Directory",
+    "Held",
+    "Step",
+    "Store",
+    "build",
+    "commit_steps",
+    "joined_journal",
+    "split_journal",
+]
