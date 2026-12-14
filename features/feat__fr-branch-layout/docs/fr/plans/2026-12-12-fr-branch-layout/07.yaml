@@ -8,7 +8,7 @@ phase:
   tracking_issue: null
   acceptance:
   - placement-move-clean-layout
-  tier: standard
+  tier: hard
   files:
   - packages/fr/src/fr/placement/**
   - packages/fr/src/fr/artifacts/trigger.py
