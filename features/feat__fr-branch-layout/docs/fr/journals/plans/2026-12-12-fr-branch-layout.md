@@ -1289,3 +1289,113 @@ ce34dbde9. Asked again beside the unpushed work, under the lock, just before the
 ### p7-moves-out-stay · decision · A move out of a clean branch keeps working (phase 7)
 
 The orchestrator's decision, from the spec and the present behaviour; the operator may change it. Quiet to stealth is R22's --to stealth: both sides are clean, so a feature's directory goes over as it is, and the refusal while a quiet feature is unmerged stays. To repo (the whole repository, --run and migrate-branch) the spec is silent, so what works today goes on working: one inverse from the clean layout to the repo placement's paths serves all three. The original names come from formerly, else the ids of the feature and its plans are the names; a place that is taken, or a name that would be ambiguous, is refused by name. The present refusals stay (a ledger, now what is recorded in after-merge/ and repo has no place for; an epic root). Out of an unconverted branch every move refuses and names fr placement convert. The page goes on saying that a way back is not supported for the cut-over.
+
+<!-- fr:journal kind=decision scope=plan id=p7-one-engine-two-inputs created=2026-12-14T22:21:45+00:00 phase=7 -->
+### p7-one-engine-two-inputs · decision · The move gives join.py an old tree it builds from the repository, and asks it twice (phase 7)
+
+No rule of join.py or convert.py is copied. move_tree.py turns the product's files into the old
+tree that join reads. Whose a file is was guessed file by file, before the features are known, so
+once join has said them the input is put right and join is asked again (`Source.regroup`): a part
+that went into several features is taken apart and each piece is dated by its own files, and the
+close-out is judged over all files of a feature. ENGINE is 8, so a state file of an older engine
+starts the copy afresh. The unused old-form writers and `refuse_beside_clean` are deleted.
+
+<!-- fr:journal kind=discovery scope=plan id=p7-real-history-found-four-faults created=2026-12-14T22:21:45+00:00 phase=7 -->
+### p7-real-history-found-four-faults · discovery · Moving a copy of this repository found faults that no small test had (phase 7)
+
+The first move of a copy of this repository was refused by the move's own verification, in 373
+things and then in 12. Causes: the check did not know what merged before the artifact root was
+renamed; a branch name used again gave the older feature the later merge; the notes of
+`debugging/` shared one merge; the close-out of a feature made of two pieces was read from one of
+them. Each has a small test now. A note of `debugging/` gets an artifact kind only in the clean
+layout, so an older stamp that a migration moves passes there, as it does in the conversion.
+
+<!-- fr:journal kind=discovery scope=plan id=p7-path-with-newline created=2026-12-14T22:21:45+00:00 phase=7 -->
+### p7-path-with-newline · discovery · A path with a newline became several entries of git's index (security) (phase 7)
+
+The index was written from lines, so a `formerly.paths` value with a newline added entries of its
+own to the commit of a move back, which was pushed before it was checked. Fixed in commit
+77cd03534: NUL-ended records, a path holding NUL refused, control characters refused in
+`feature_kind._relative` and `move_git.foreign` (names printed through `forms.plain`), an
+unreadable feature.yaml refused by name, and the way back checked before any push, in the whole
+move and in a single branch's. Only control characters (Unicode Cc) are refused: U+2028 ends no
+line for git, and a conversion test keeps such a name. The real `fr` branch and this repository
+hold no such path, and no artifact kind's version moved. The same newline-joined index input is
+in `fr/triage/gitseam.py` (`commit_tree_from_paths`), for triage state; it is not changed here.
+
+<!-- fr:journal kind=discovery scope=plan id=p7-run-history-published created=2026-12-14T22:21:45+00:00 phase=7 -->
+### p7-run-history-published · discovery · A run that left stealth published its private history (security) (phase 7)
+
+`fr placement move --run` from stealth to quiet replayed every version of the run's files onto the
+product's `fr` branch. Fixed in commit 77cd03534: it writes what is at the tip, in one step, with
+fr's own message, dated by the merge commit, or by the workspace's HEAD for a run not merged. The
+check accepts that one step and refuses any commit that holds a file the tip does not. A merged run
+is refused when its files changed after the merge, or when it has records made after the merge
+other than merged.yaml: what was true at its merge is then told only by the private history. Quiet
+to stealth keeps its history; `check_privacy` holds there when the repository is named and at the
+push itself, tested with a more visible and an unreadable one.
+
+<!-- fr:journal kind=decision scope=plan id=p7-verify-before-publish created=2026-12-14T22:21:45+00:00 phase=7 -->
+### p7-verify-before-publish · decision · Nothing leaves the machine before the copy is checked (phase 7)
+
+The copy step builds objects only, verify checks that commit, and the switch publishes it. A move
+back to `repo` pushes its branch only after verify. After the copy alone nothing is on the remote,
+so no other command is refused then. Features the destination had are kept, and rows are compared
+for the source's only; a feature published already with other content is refused with a way out.
+Merge records and close-outs are checked as well. A conversion keeps no state file: it builds its
+whole result before it publishes.
+
+<!-- fr:journal kind=decision scope=plan id=p7-ways-back created=2026-12-14T22:21:45+00:00 phase=7 -->
+### p7-ways-back · decision · One inverse serves every move out of a clean branch (phase 7)
+
+move_back.py serves `--to repo`, `--run` and fr's drift repair. Archived artifacts return at their
+live paths (spec 2026-12-09-epics-off-repo R12), a name made anew under quiet returns under the
+feature's id, and commits of the local `fr` branch that were not pushed go along. Files changed
+later on the default branch are left by the remove step, and named.
+
+<!-- fr:journal kind=decision scope=plan id=p7-branch-in-flight created=2026-12-14T22:21:45+00:00 phase=7 -->
+### p7-branch-in-flight · decision · migrate-branch gives a branch a feature of its own (phase 7)
+
+A branch that only changed another feature's plan writes in its own feature, never in one that
+merged, and its partial copy does not take the plan's old name from the feature that has the plan.
+A branch that has a feature keeps it; a file with no name there is refused. A branch in flight that
+holds a whole copy of a spec nobody started gets its own feature beside the open one, as before, and
+adoption then refuses the two whole plans.
+It builds git objects and git updates the shared worktree, so a link where the feature goes is
+refused, by git when it is untracked and by fr when it is on the branch (tested for the month, the
+feature and the file).
+
+<!-- fr:journal kind=decision scope=plan id=p7-old-layout-users created=2026-12-14T22:21:45+00:00 phase=7 -->
+### p7-old-layout-users · decision · old_layout.py stays frozen, and spec_locate.py stays a user of it (phase 7)
+
+move.py and drift.py left the list of users. spec_locate.py stays: it finds specs on a branch that
+is not converted. A merged run whose merge has no record and no merge commit of its own (a squash
+or a rebase) is not seen as merged by `--run` from stealth, and goes as a run in flight.
+
+<!-- fr:journal kind=decision scope=plan id=p7-cutover-release-waits created=2026-12-14T22:21:45+00:00 phase=8 -->
+### p7-cutover-release-waits · decision · The release part of the cutover rehearsal is a strict expected failure until P8.T1 (phase 8)
+
+cutover-rehearsal.sh runs whole but for what the release scripts must find on `fr`
+(CUTOVER_RELEASE=off). test_cutover_rehearsal_with_its_release runs that too, marked
+xfail(strict): scripts/changes.py still reads a fragment where the old layout had it. When P8.T1
+lands the test passes and the mark fails the suite: remove the mark, the variable and the first
+test's override. The adoption part uses a third spec, since adoption is for a spec nobody started
+and one spec is one feature (R7).
+
+<!-- fr:journal kind=discovery scope=plan id=p7-left-for-the-pages created=2026-12-14T22:21:45+00:00 phase=8 -->
+### p7-left-for-the-pages · discovery · What the pages and later work should know of the move (phase 8)
+
+01-fr-goal.md's move sections, the acceptance pages and the acceptance rule are current. Two facts
+for the rest: a move back to `repo` leaves the configuration on `fr-config` (as before this phase),
+and a spec that has no plan and no row is said to be undecided and keeps its merge record (two in
+this repository: 2026-06-bridge-dispatch-hardening, 2026-06-migration-drift-scanner).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p7-t1 created=2026-12-14T22:21:45+00:00 phase=7 -->
+### no-refactor-p7-t1 · discovery · no-refactor-because P7.T1 (phase 7)
+
+refactored while green: the move was split into move_tree, move_write, move_check, move_back, move_branch and move_git, and the old-form writers were deleted
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p7-t2 created=2026-12-14T22:21:45+00:00 phase=7 -->
+### no-refactor-p7-t2 · discovery · no-refactor-because P7.T2 (phase 7)
+
+refactored while green: which command finishes a move is decided in resume.py alone, read by the trigger, the placement check and the move's own messages
