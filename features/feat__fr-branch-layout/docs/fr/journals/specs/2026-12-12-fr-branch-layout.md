@@ -353,3 +353,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-12-fr-branch-layout-p8-1 created=2026-12-13T08:04:22+00:00 -->
 ### phase-split-2026-12-12-fr-branch-layout-p8-1 · decision · review-size: scripts, skills, pages and the branch's README touch many files outside the package and read better apart from the code they describe
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-12-fr-branch-layout-p7 created=2026-12-14T18:55:18+00:00 -->
+### tier-2026-12-12-fr-branch-layout-p7 · decision · rewrites the migration that every other repo will run once on its own history, with its verification and its resume; the first run on the standard tier stopped without a change
