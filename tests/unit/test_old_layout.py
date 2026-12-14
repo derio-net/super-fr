@@ -159,10 +159,13 @@ def test_a_branch_gives_the_directory_it_gave() -> None:
 
 
 def test_a_cursor_names_the_specs_it_named() -> None:
-    text = ("run: r\nworkflow: fr-goal@1\nsteps:\n"
-            "  a: {emitted: {spec: docs/fr/specs/s-design.md}}\n  b: {emitted: null}\n  c: {}\n")  # fmt: skip
+    spec = f"{old_answers.FR}/specs/s-design.md"
+    text = (
+        f"run: r\nworkflow: fr-goal@1\nsteps:\n  a: {{emitted: {{spec: {spec}}}}}\n"
+        "  b: {emitted: null}\n  c: {}\n"
+    )
     assert old_layout._emitted_specs(text) == ("fr-goal", {"s"})
-    odd = text.replace("docs/fr/specs/s-design.md", "[1]")
+    odd = text.replace(spec, "[1]")
     for wrong in ("steps: 3\n", "a: [", odd):
         with pytest.raises(RowUnknownError, match="a run cursor cannot be read"):
             old_layout._emitted_specs(wrong)

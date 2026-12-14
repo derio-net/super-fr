@@ -83,11 +83,12 @@ def convert_cmd(
     close-out is under way, and on any difference. Stopped, it is run again the same way.
     """
     from fr.placement.convert_run import convert
+    from fr.placement.forms import plain_lines
 
     try:
         convert(resolve_repo_root(), yes=yes, emit=typer.echo, queue=_landing)
     except SettingsError as e:
-        typer.echo(str(e), err=True)
+        typer.echo(plain_lines(str(e)), err=True)
         raise typer.Exit(2) from e
 
 
