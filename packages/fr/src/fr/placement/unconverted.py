@@ -399,7 +399,7 @@ def reader_layout(product: Path, placement: str) -> CleanLayout:
 
     history = converted(pushed) if pushed else at
     # named as the pushed ones are, for the two are compared by name
-    like = history if pushed not in (history, files) else ""
+    like = history if pushed and pushed not in (history, files) else ""
     here = converted(files, like) if files else ""
     branch = branch_of(product) if space is not None else None
     if branch is not None and paths.unsafe_branch(branch) is not None:

@@ -301,7 +301,9 @@ def covered(path: str) -> bool:
     return own or _artifact(rel) is not None
 
 
-_RESTORED: Final = frozenset({"acceptance-fragment", "spec", "run", "plan"})
+_STAYS_GONE: Final = ("usage", "epic")
+"""Of the kinds with a directory of their own, those whose files are not what a merge is judged
+by."""
 
 
 def lost(directories: Iterable[OldDirectory], held: Collection[str]) -> list[tuple[str, str]]:
@@ -320,7 +322,7 @@ def lost(directories: Iterable[OldDirectory], held: Collection[str]) -> list[tup
             found = classify(rel)
             if found is None or found in there or f"{paths.FEATURES_DIR}/{d.id}/{rel}" in held:
                 continue
-            if found[0] in _RESTORED or found[0].startswith("journal-"):
+            if found[0] in paths.KIND_DIRS and found[0] not in _STAYS_GONE:
                 there.add(found)
                 out.append((d.id, rel))
     return sorted(out)
