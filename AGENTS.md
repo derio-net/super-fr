@@ -439,6 +439,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
     `2026-12-03-metadata-off-product-branch` R24), never `space_for`: it makes no worktree, and on a
     detached CI checkout with no `fr` worktree it materialises `origin/fr` through the view into a
     temporary feature-less space (`is_snapshot`, `snapshot_source`); a writer keeps `space_for`.
+    A question about MANY merged features is asked of git once (gh#2024): `fr.placement.refhistory`
+    replays `git log -- <root>` and `merge-base --is-ancestor` over one read of the history, and
+    `merged.frozen_commits`, `files_at_each`, `pushed_refs` and `view._ls_each` are the batched
+    reads; `tests/unit/test_fold_git_calls.py` fails a fold whose git processes grow with the features.
     `fr spec show <slug>` (`fr.spec_locate`) prints a spec's path and forge link under any placement. `protection.py` answers whether the forge enforces a pull-request rule
     (one approving review that a later push cannot keep, no force-push, no deletion) on the
     configuration branch, read
@@ -702,7 +706,8 @@ The **deferred** lane is a same-repo draft PR without `.fr/ci.yaml`'s `request_l
 `classify`, `defer` (the one PR-run job with a write scope, `actions: write`, which
 force-cancels its own run and checks nothing out) and `ci-ok` start, and `ci-ok` ends
 cancelled or unreported, never passed. fr lifts it with `fr.ci_request.request_ci` (adds
-the label, which it reads at the default branch and refuses when it is one of fr's own,
+the label, which it reads at the default branch, or under quiet at `fr-config`'s fetched tip
+and writes only while that branch is protected, and refuses when it is one of fr's own,
 then re-runs the cancelled run of `ci.yml`'s `pull_request` event, since `ci.yml` does not
 take `labeled`; `classify` reads the label from the checkout, so a branch whose label the
 default branch does not declare is refused with the fix, never re-run) from `fr push` at

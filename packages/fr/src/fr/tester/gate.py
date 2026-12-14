@@ -281,6 +281,10 @@ def workspace(gate: TesterGate) -> EvidenceTree:
             + "; nothing is recorded there",
             code=2,
         )
+    if ops_placement.artifact_checkout(gate) is not None:
+        from fr.ops.refresh import leave_removed_artifacts
+
+        leave_removed_artifacts(gate, tree, gate.branch)  # gh#2003; before a merge conflicts
     if reused:
         _refresh(gate, tree)
     forge: TesterForge = gate.forge  # type: ignore[assignment]

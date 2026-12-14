@@ -183,6 +183,12 @@ class OpsTree(Protocol):
         ops branch holds no evidence there, so nothing is replayed)."""
         ...
 
+    def take_files_of(self, ref: str, message: str) -> None:
+        """A merge commit of *ref* whose files are exactly *ref*'s (gh#2003): the branch moves
+        forward, so one pushed before still pushes. An uncommitted change, or a file on disk
+        that git would write over, is refused, never lost."""
+        ...
+
     def is_ancestor(self, sha: str) -> bool:
         """Whether the commit *sha* is already in the ops branch (`git merge-base
         --is-ancestor`): merging it again would change nothing (review p1-r5)."""
@@ -1029,8 +1035,12 @@ def _status_rows(gate: Gate, phase: str) -> dict[str, Mapping[str, Any]]:
 def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
     """Status, then each op not closed by recorded evidence: confirmed on the host,
     applied through `fr isolation exec … fr ops apply <id> --yes [--yes-mutating]`. With a
-    devops *instance*, only the ops of its environment (R7)."""
-    from fr.ops.apply import confirmation_text
+    devops *instance*, only the ops of its environment (R7). An op with nothing to run goes
+    through `fr ops apply` too, which checks it again and records it when an op before it
+    made its check pass (gh#1293); still open, it is left to the operator. The ops that need
+    it are not run, the others are, then the stage stops naming what closes each (gh#1983)."""
+    from fr.ops.apply import by_hand, confirmation_text
+    from fr.ops.mask import strip_control
 
     t = gate.target
     tree = gate.tree()
@@ -1040,43 +1050,112 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
     gate.say(f"{phase} ops of {t.slug}{of}: {len(ops)}")
     rows = _status_rows(gate, phase)
     excluded = _excluded(gate, tree)
+
+    def fr_apply(lo: LoadedOp, flags: list[str]) -> int:
+        # an op may refuse a dirty workspace (a placement move does, gh#1990), and the
+        # gate's own records must not be what makes it dirty
+        placement_writes.keep_partial(gate, f"chore(ops): {t.slug} records before op {lo.op.id}")
+        argv = gate.exec_args("ops", "apply", lo.op.id, "--plan", gate.plan_arg(tree), *flags)
+        code, out = gate.host.fr(argv, terminal=lo.op.interactive)
+        if out.strip():
+            gate.say(strip_control(out.rstrip()))
+        return code
+
+    left_open: set[str] = set()  # the operator closes it
+    not_run: dict[str, list[str]] = {}  # op -> the open ops it needs
     for lo in ops:
         op = lo.op
         skip = excluded(op.id)
         closed = _closed(lo, rows.get(op.id), tree, t.slug, skip) is not None
         if closed and _recorded_here(lo, tree, t.slug, skip):
             continue
+        # a closed one too: `fr ops apply` refuses an op while one it needs is open
+        if needs := [n for n in op.needs if n in left_open or n in not_run]:
+            not_run[op.id] = needs
+            continue
+        hand = by_hand(lo) is not None
         state = str(rows.get(op.id, {}).get("state") or "")
+        if hand and state == "ESCALATE":  # dealt with before any other op runs
+            raise StageFailed(f"op {op.id}: {_closes(gate, tree, lo, rows.get(op.id), not_run)}")
         flags = ["--yes"]
-        if state not in CLOSED_STATES:  # it will run: the operator confirms it here
+        if state not in CLOSED_STATES and not hand:  # it will run: the operator confirms it here
             if not gate.prompt.confirm(confirmation_text(lo)):
                 raise StageFailed(f"op {op.id} declined; nothing applied")
             flags += ["--yes-mutating"] if op.mutating else []
-        # an op may refuse a dirty workspace (a placement move does, gh#1990), and the
-        # gate's own records must not be what makes it dirty
-        placement_writes.keep_partial(gate, f"chore(ops): {t.slug} records before op {op.id}")
-        argv = gate.exec_args("ops", "apply", op.id, "--plan", gate.plan_arg(tree), *flags)
-        code, out = gate.host.fr(argv, terminal=op.interactive)
-        if out.strip():
-            gate.say(out.rstrip())
-        if code != 0:
+        code = fr_apply(lo, flags)
+        if code != 0 and not (hand and code == 1):  # 1: open, and nothing ran; 2: a refusal
             raise StageFailed(f"op {op.id}: `fr ops apply {op.id}` exited {code}")
-    left = _unclosed(gate, tree, ops, _status_rows(gate, phase))
+        if code != 0 or (not closed and (op.is_proof or op.check is None)):
+            left_open.add(op.id)
+    rows = _status_rows(gate, phase)
+    still_open = {
+        lo.op.id
+        for lo in ops
+        if _closed(lo, rows.get(lo.op.id), tree, t.slug, excluded(lo.op.id)) is None
+    }
+    for lo in ops:  # closed by what ran after it was looked at: recorded, or stage 6 holds it
+        if lo.op.id in still_open or lo.op.id not in {*left_open, *not_run}:
+            continue
+        if still_open.intersection(lo.op.needs):  # recorded by the run that closes its need
+            continue
+        if _recorded_here(lo, tree, t.slug, excluded(lo.op.id)):
+            continue
+        if (code := fr_apply(lo, ["--yes"])) != 0:
+            raise StageFailed(f"op {lo.op.id}: `fr ops apply {lo.op.id}` exited {code}")
+    left = [(lo, why) for lo in ops for why in _unclosed(gate, tree, [lo], rows)]
     if left:
-
-        def by_word(verb: str, note: str) -> str:
-            argv = gate.exec_args(
-                "ops", verb, "<op>", "--plan", gate.plan_arg(tree), "--note", note
-            )
-            return " ".join(shlex.quote(a) for a in argv)
-
-        attest = by_word("attest", "<what you did>")
-        prove = by_word("prove", "<what proved it>")
         raise StageFailed(
-            f"{phase} ops not closed: {'; '.join(left)} — an op with no "
-            f"check closes by attestation (`fr {attest}`), a `check: proof` op by a "
-            f"recorded proof (`fr {prove}`), any other by a passing check"
+            f"{phase} ops not closed: {'; '.join(why for _, why in left)}\n"
+            + "\n".join(
+                f"  {lo.op.id}: {_closes(gate, tree, lo, rows.get(lo.op.id), not_run)}"
+                for lo, _ in left
+            )
+            + f"\nthen run `{gate.COMMAND} --run {t.run.run} --yes` again"
         )
+
+
+def _closes(
+    gate: Gate,
+    tree: OpsTree,
+    lo: LoadedOp,
+    row: Mapping[str, Any] | None,
+    not_run: Mapping[str, list[str]],
+) -> str:
+    """What closes the open op *lo* (gh#1983): its check, or the exact command that records
+    the operator's word in the ops workspace. The op's own text is never repeated here, beside
+    fr's instructions: `fr ops apply` printed it. An op that did not run is never offered a
+    command that would close it unrun."""
+    from fr.ops.apply import by_hand
+
+    op = lo.op
+    state = str((row or {}).get("state") or "")
+    if state == "ESCALATE":
+        return (
+            "ESCALATE: what it guards against is already happening; deal with that before "
+            "anything else. No record closes it while it reads so"
+        )
+    if state == "CANNOT-VERIFY":
+        return "a probe of it could not run; fix the ops profile or the identity"
+    if needs := not_run.get(op.id):
+        return f"not run: it needs {', '.join(needs)}; the next run applies it"
+    lead = "" if by_hand(lo) is None else "do the steps printed for it above; "
+    if state in CLOSED_STATES:  # only its record closed it, and that record does not count
+        lead = (
+            "its record does not count here (it came with the PR, or is from before an update), "
+            "and this stage did not do it; make sure it is done; "
+        )
+
+    def record(verb: str, note: str) -> str:
+        argv = gate.exec_args("ops", verb, op.id, "--plan", gate.plan_arg(tree), "--note", note)
+        return f"`fr {shlex.join(argv)}`"
+
+    if op.is_proof:
+        return f"{lead}it closes by a recorded proof: {record('prove', '<what proved it>')}"
+    if op.check is None:
+        return f"{lead}it has no check and closes by attestation: " + record(
+            "attest", "<what you did>"
+        )
+    return f"{lead}it closes when its check passes"
 
 
 # ------------------------------------------------------------------------ stages
@@ -2311,7 +2390,9 @@ def stage_8(gate: Gate) -> None:
     carried = ""
     if ops_placement.artifact_checkout(gate) is not None:
         from fr.ops import product_pr
+        from fr.ops.refresh import leave_removed_artifacts
 
+        leave_removed_artifacts(gate, tree, t.ops_branch)  # it may land after stage 7
         if (code_pr := product_pr.carry(gate, tree)) is not None:
             carried = f"; code PR #{code_pr} from {t.ops_branch}"
     if waiting := held_after_last_devops(gate):

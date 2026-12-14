@@ -42,9 +42,11 @@ and its ORDER come from its code branch's merge into the product's default ref.
 from __future__ import annotations
 
 import json
+import os
 import re
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping
+from contextlib import suppress
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Protocol
 
@@ -55,7 +57,9 @@ from fr.artifacts import paths
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from fr.artifacts.view import ViewUnreachable
     from fr.ghclient import GhClient
+    from fr.placement.refhistory import Ancestry
 
 MERGED_FILE: Final = "merged.yaml"
 """`<root>/features/<feature-id>/merged.yaml`: the feature's merged-status cache (R25)."""
@@ -379,51 +383,62 @@ def _branch_refs(git: _Git) -> dict[str, str]:
     return out
 
 
-def _introduced(
-    git: _Git, history: list[str], head: str, index: Mapping[str, int] | None = None
-) -> int:
-    """The index of the first commit of *history* (first-parent, oldest first) that
-    *head* is an ancestor of; the caller knows the last one is. A head on the line enters
-    at its own index (no commit before it on a first-parent chain contains it); any other
-    head is found by binary search, ancestry being monotone along the chain, asking git
-    log2(n) times."""
-    if index is not None and head in index:
-        return index[head]
-    lo, hi = 0, len(history) - 1
-    while lo < hi:
-        mid = (lo + hi) // 2
-        if git.is_ancestor(head, history[mid]):
-            hi = mid
-        else:
-            lo = mid + 1
-    return lo
-
-
 @dataclass
 class _Line:
-    """The default ref's first-parent line, read once per view."""
+    """The default ref's first-parent line and all it holds, read once per view: no root is
+    judged by a git call of its own (rehearse-cutover: 25,000 calls made one `fr debt` take
+    six minutes; gh#2024)."""
 
     git: _Git
     ref: str
-    history: list[str]
-    index: dict[str, int]
+    graph: Ancestry
     refs: dict[str, str] = field(default_factory=dict)
     """Every branch ref and its commit (`_branch_refs`), read once per view."""
+    known: dict[str, str | None] = field(default_factory=dict)
+    """`_Git.commit` of the recorded and live shas the default ref does not hold."""
+
+    @property
+    def history(self) -> list[str]:
+        return self.graph.line
+
+    @property
+    def index(self) -> dict[str, int]:
+        return self.graph.index
+
+    def holds(self, sha: str, base: str) -> bool:
+        """*base* holds the commit *sha*. Git is asked only about a base whose history could
+        not be read with the others (`Ancestry.beyond`)."""
+        told = self.graph.contains(sha, base)
+        return self.git.is_ancestor(sha, base) if told is None else told
 
     def own(self, sha: str, base: str) -> bool:
-        """*sha* is on the default ref and holds a commit *base* does not. Two commits on
-        the first-parent line are ordered by their index there, which is exactly git's
-        ancestry between them: a moved feature's head and base both are, so the move's
-        ~600 roots are judged without a git call each (rehearse-cutover: 25,000 calls
-        made one `fr debt` take six minutes)."""
-        if sha in self.index and base in self.index:
-            return self.index[sha] > self.index[base]
-        on_ref = sha in self.index or self.git.is_ancestor(sha, self.ref)
-        return on_ref and not self.git.is_ancestor(sha, base)
+        """*sha* is on the default ref and holds a commit *base* does not."""
+        return sha in self.graph.entered and not self.holds(sha, base)
 
     def commit(self, rev: str) -> str | None:
-        """`_Git.commit`, with a full sha already on the line answered from the line."""
-        return rev if rev in self.index else self.git.commit(rev)
+        """`_Git.commit`, answered from what was read when it was."""
+        if rev in self.graph.entered:
+            return rev
+        return self.known[rev] if rev in self.known else self.git.commit(rev)
+
+
+def _commits(git: _Git, revs: Iterable[str]) -> dict[str, str | None]:
+    """`_Git.commit` of each full sha in *revs*, in one process; empty when git cannot say,
+    so each is then asked about alone."""
+    from fr.git import GitUnavailableError, git_answer
+
+    asked = list(dict.fromkeys(revs))
+    if not asked:
+        return {}
+    query = "".join(f"{r}^{{commit}}\n" for r in asked)
+    try:
+        done = git_answer(git.root, "cat-file", "--batch-check", stdin=query)
+    except GitUnavailableError:
+        return {}
+    rows = [row.split() for row in done.stdout.splitlines()]
+    if done.returncode != 0 or len(rows) != len(asked):
+        return {}
+    return {r: row[0] if row[1:2] == ["commit"] else None for r, row in zip(asked, rows)}
 
 
 def _corroborated(line: _Line, rec: CacheRecord, base: str | None, owned: list[str]) -> bool:
@@ -434,8 +449,7 @@ def _corroborated(line: _Line, rec: CacheRecord, base: str | None, owned: list[s
         return False
     if rec.head not in owned:
         return False
-    git = line.git
-    return not git.is_ancestor(rec.merged, base) and not git.is_ancestor(rec.head, base)
+    return not line.holds(rec.merged, base) and not line.holds(rec.head, base)
 
 
 @dataclass
@@ -455,18 +469,17 @@ class _Judge:
             return None
         if self.forge_state == "not read":
             self.forge_state = "read"
-        git = self.line.git
         hits = [
             (self.line.index[p.merge_commit], p)
             for p in prs
             if p.merge_commit in self.line.index
-            and (base is None or not git.is_ancestor(p.merge_commit, base))
+            and (base is None or not self.line.holds(p.merge_commit, base))
         ]
         return min(hits, key=lambda t: t[0]) if hits else None
 
     def __call__(self, root: Path, branch: str | None) -> MergedFeature | None:
         fid = root.name
-        line, git = self.line, self.line.git
+        line = self.line
         cache, problem = read_cache(root)
         if problem:
             self.notices.append(problem)
@@ -491,7 +504,7 @@ class _Judge:
             for head in dict.fromkeys([*live, *owned]):
                 sha = line.commit(head)
                 if sha is not None and line.own(sha, base):
-                    found.append((_introduced(git, line.history, sha, line.index), sha))
+                    found.append((line.graph.entered[sha], sha))
         how: str = "git"
         pr: int | None = None
         heads = tuple(sha for _, sha in found)
@@ -545,18 +558,36 @@ def merged_features(
     key = _view_key(space, product_root, forge, ref, tip, refs, roots)
     if key in _VIEWS:
         return _VIEWS[key]
-    listed = git.out("rev-list", "--first-parent", "--reverse", ref) if tip else None
-    history = listed.split() if listed else []
-    line = _Line(git, ref, history, {sha: i for i, sha in enumerate(history)}, refs)
-    default_branch = ref.removeprefix("refs/remotes/").split("/", 1)[-1]
+    from fr.artifacts.view import ViewUnreachable
     from fr.placement.quiet import owner_of
+    from fr.placement.refhistory import Ancestry
+
+    if tip is None:
+        return MergedView(ref, (), tuple(r.name for r in roots), ())
+    try:
+        graph = Ancestry.read(Path(product_root), tip)
+    except ViewUnreachable as e:
+        why = f"cannot read the history of {ref}: no feature is merged ({e})"
+        return MergedView(ref, (), tuple(r.name for r in roots), (why,))
+    owners = {root: owner_of(space.root, root.name) for root in roots}
+    revs = [
+        rev
+        for root, branch in owners.items()
+        for rev in (base_of(root), *owned_heads(root), *_live_heads(refs, branch, remote_of(ref)))
+        if rev is not None and rev not in graph.entered
+    ]
+    known = _commits(git, revs)
+    bases = {b for root in roots if (b := base_of(root)) is not None and known.get(b) == b}
+    with suppress(ViewUnreachable):  # then git is asked about each
+        graph = replace(graph, beside=Ancestry.beyond(Path(product_root), tip, bases))
+    line = _Line(git, ref, graph, refs, known)
+    default_branch = ref.removeprefix("refs/remotes/").split("/", 1)[-1]
 
     judge = _Judge(line, forge, [])
     merged: list[MergedFeature] = []
     unmerged: list[str] = []
-    for root in roots:
-        branch = owner_of(space.root, root.name)
-        feature = None if branch == default_branch or not history else judge(root, branch)
+    for root, branch in owners.items():
+        feature = None if branch == default_branch else judge(root, branch)
         if feature is None:
             unmerged.append(root.name)
         else:
@@ -638,6 +669,23 @@ def pushed_ref(feature_root: Path, placement: str) -> tuple[Path, str] | None:
     return (Path(top), f"refs/remotes/origin/{branch}") if branch else None
 
 
+def pushed_refs(roots: Iterable[Path], placement: str) -> dict[Path, tuple[Path, str] | None]:
+    """`pushed_ref` of each of *roots*. Feature roots side by side are in one checkout, so git
+    is asked once for the directory that holds them (gh#2024); a root that may be a checkout
+    of its own (a `.git` in it, a link) is asked about alone."""
+    out: dict[Path, tuple[Path, str] | None] = {}
+    beside: dict[Path, tuple[Path, str]] = {}
+    for root in dict.fromkeys(roots):
+        plain = root.is_dir() and not root.is_symlink() and not os.path.lexists(root / ".git")
+        if plain and root.parent in beside:
+            out[root] = beside[root.parent]
+            continue
+        found = out[root] = pushed_ref(root, placement)
+        if plain and found and root.parent.resolve().is_relative_to(found[0].resolve()):
+            beside[root.parent] = found
+    return out
+
+
 def _rel(feature_root: Path, top: Path) -> str:
     source = paths.snapshot_source(feature_root)
     if source is not None:
@@ -651,42 +699,117 @@ def frozen_commit(
     """(the last PUSHED fr commit touching *feature*'s root at or before its merge
     commit's committer time, a notice when there is none). Its fragments are the merged
     ones; anything the feature's path gained later is pending on its branch."""
-    when = _Git(product_root).out("log", "-1", "--format=%ct", feature.sha)
-    found = pushed_ref(feature.root, placement)
-    if not when or found is None:
-        return None, f"{feature.feature}: cannot read the fr history its merge is frozen at"
-    top, ref = found
-    rel = _rel(feature.root, top)
-    sha = _Git(top).out("log", "-1", "--format=%H", f"--before={when}", ref, "--", rel)
-    if not sha:
+    from fr.artifacts.view import ViewUnreachable
+
+    try:
+        return frozen_commits([feature], placement, product_root)[feature.feature]
+    except ViewUnreachable as e:
         return None, (
-            f"{feature.feature}: no pushed fr commit of {rel} at or before its merge at "
-            f"{feature.sha[:12]}; none of its fragments count as merged"
+            f"{feature.feature}: cannot read the fr history its merge is frozen at ({e}); none "
+            "of its fragments count as merged"
         )
-    return sha, None
+
+
+def frozen_commits(
+    features: Iterable[MergedFeature], placement: str, product_root: Path
+) -> dict[str, tuple[str | None, str | None]]:
+    """Feature id -> `frozen_commit` of each of *features*, from one read of the placement
+    branch's history (gh#2024): git's own answer for `git log -1 --before=<the merge's
+    committer time> <ref> -- <root>`. A history that cannot be read raises `ViewUnreachable`:
+    one failed read must not say of every feature that none of it counts."""
+    from fr.placement import refhistory
+
+    asked = list(features)
+    times = refhistory.commit_times(Path(product_root), [f.sha for f in asked])
+    pushed = pushed_refs([f.root for f in asked], placement)
+    tips = {found: _Git(found[0]).commit(found[1]) for found in set(pushed.values()) if found}
+    out: dict[str, tuple[str | None, str | None]] = {}
+    for f in asked:
+        when, found = times.get(f.sha), pushed[f.root]
+        if when is None or found is None:
+            why = f"{f.feature}: cannot read the fr history its merge is frozen at"
+            out[f.feature] = None, why
+            continue
+        tip, rel = tips[found], _rel(f.root, found[0])
+        top, _, entry = rel.rpartition("/")
+        sha = refhistory.history(found[0], tip).last(top, entry, when) if tip else None
+        out[f.feature] = (
+            sha,
+            None
+            if sha
+            else (
+                f"{f.feature}: no pushed fr commit of {rel} at or before its merge at "
+                f"{f.sha[:12]}; none of its fragments count as merged"
+            ),
+        )
+    return out
 
 
 def files_at(feature_root: Path, placement: str, commit: str, sub: str) -> dict[str, str]:
     """Every file below *sub* of *feature_root* at the placement repo's *commit*, keyed
     relative to the feature root. A placement repo or a commit that cannot be read raises
     `ViewUnreachable` (review p1-r6): never an empty answer that reads as "no files"."""
-    from fr.artifacts.view import ViewUnreachable, _cat, _ls
+    want = (Path(feature_root), commit, sub)
+    got = files_at_each([want], placement)[want]
+    if isinstance(got, Exception):
+        raise got
+    return got
 
-    found = pushed_ref(feature_root, placement)
-    if found is None:
-        raise ViewUnreachable(
-            f"{feature_root} is in no git repository, so its files at {commit[:12]} cannot be read"
-        )
-    top = found[0]
-    rel = _rel(feature_root, top)
-    try:
-        texts = _cat(top, commit, _ls(top, commit, f"{rel}/{sub}"))
-    except ViewUnreachable as e:
-        raise ViewUnreachable(
-            f"cannot read {rel}/{sub} at {commit[:12]} in {top}: {e}. Fetch the placement "
+
+At = tuple[Path, str, str]
+"""What `files_at` reads: a feature root, a placement commit, a directory below the root."""
+
+
+def files_at_each(
+    wants: Iterable[At], placement: str
+) -> dict[At, dict[str, str] | ViewUnreachable]:
+    """`files_at` of each of *wants*, or the refusal it raises, so a caller refuses for the one
+    it needs. The processes it takes do not depend on how many it is asked for (gh#2024)."""
+    from fr.artifacts.view import ViewUnreachable, _cat_each, _ls_each
+
+    out: dict[At, dict[str, str] | ViewUnreachable] = {}
+    asked = list(dict.fromkeys(wants))
+    pushed = pushed_refs([root for root, _, _ in asked], placement)
+    below: dict[Path, list[tuple[At, str]]] = {}  # the repository -> what is read there
+    for want in asked:
+        found = pushed[want[0]]
+        if found is None:
+            out[want] = ViewUnreachable(
+                f"{want[0]} is in no git repository, so its files at {want[1][:12]} cannot be read"
+            )
+            continue
+        below.setdefault(found[0], []).append((want, _rel(want[0], found[0])))
+
+    def refusal(top: Path, want: At, rel: str, e: ViewUnreachable) -> ViewUnreachable:
+        told = ViewUnreachable(
+            f"cannot read {rel}/{want[2]} at {want[1][:12]} in {top}: {e}. Fetch the placement "
             "branch and run the command again"
-        ) from e
-    return {name.removeprefix(f"{rel}/"): text.strip() + "\n" for name, text in texts.items()}
+        )
+        told.__cause__ = e
+        return told
+
+    for top, here in below.items():
+        try:
+            listed = _ls_each(top, [(commit, rel, sub) for (_, commit, sub), rel in here])
+            names = {
+                want: [] if isinstance(ls := listed[want[1], rel, want[2]], Exception) else ls
+                for want, rel in here
+            }
+            texts = _cat_each(top, [(want[1], n) for want, _ in here for n in names[want]])
+        except ViewUnreachable as e:
+            out |= {want: refusal(top, want, rel, e) for want, rel in here}
+            continue
+        for want, rel in here:
+            ls = listed[want[1], rel, want[2]]
+            if isinstance(ls, ViewUnreachable):
+                out[want] = refusal(top, want, rel, ls)
+                continue
+            out[want] = {
+                n.removeprefix(f"{rel}/"): texts[want[1], n].strip() + "\n"
+                for n in ls
+                if (want[1], n) in texts
+            }
+    return out
 
 
 def moved_cursors(feature_root: Path, placement: str) -> dict[str, dict[str, str]]:
@@ -827,13 +950,16 @@ __all__ = [
     "base_of",
     "default_ref",
     "files_at",
+    "files_at_each",
     "forge_for",
     "frozen_commit",
+    "frozen_commits",
     "merged_features",
     "merged_file",
     "owned_heads",
     "parse_cache",
     "pushed_ref",
+    "pushed_refs",
     "read_cache",
     "record_head",
     "recorded_heads",

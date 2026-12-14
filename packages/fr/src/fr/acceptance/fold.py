@@ -747,7 +747,7 @@ def _outside_fold(
     )  # fmt: skip
     ledgers, ledger_intro, ledger_notices = read_ledgers(
         root, space, read, repo=next(iter(frozen_repos)) if len(frozen_repos) == 1 else None,
-        slugs=slugs, holds_spec=admit.holds_spec,
+        slugs=slugs, holds_spec=admit.holds_spec, ahead=admit.read_ahead,
     )  # fmt: skip
     notices = (*notices, *ledger_notices)
     for fid, texts in (ledger or {}).items():  # a writer's own, replacing what was read
@@ -768,6 +768,7 @@ def _outside_fold(
         working = {f"{FEATURES_DIR}/{space.feature}/{path}": text for path, text in own().items()}
     if not merged and not working:
         return replace(_empty(), notices=notices)
+    admit.prefetch(merged, working)
     result = _fold_from(merged, intro, working, admit=admit)
     awaiting = _awaiting(admit, lambda: _fold_from(merged, intro, working, admit=admit))
     return replace(result, notices=(*notices, *result.notices), awaiting=awaiting)
@@ -808,24 +809,32 @@ def _merged_outside(
 ) -> tuple[MergedView, dict[str, dict[str, str]], tuple[str, ...]]:
     """(the merged view, feature id -> its frozen fragment texts, the notices). *commits*
     takes each feature's frozen commit, so a later read of its root need not find it again;
-    *only* limits whose texts are read, never the view."""
+    *only* limits whose texts are read, never the view. Git is asked once for all the
+    features, as `_fold` asks it once for all the fragments (gh#2024)."""
     from fr.artifacts.view import ViewUnreachable
-    from fr.placement.merged import files_at, frozen_commit, merged_features
+    from fr.placement.merged import files_at_each, frozen_commits, merged_features
 
     placement = space.placement
     view = merged_features(space, root)
     notices = list(view.notices)
     frozen: dict[str, dict[str, str]] = {}
-    for feature in (view if only is None else _narrowed(view, only)).features:
-        commit, why = frozen_commit(feature, placement, root)
-        if commits is not None:
-            commits[feature.feature] = commit
+    try:
+        found = frozen_commits(view.features, placement, root)
+    except ViewUnreachable as e:
+        raise FoldError(f"the commits the merged features are frozen at cannot be read: {e}") from e
+    if commits is not None:
+        commits.update({fid: commit for fid, (commit, _) in found.items()})
+    read = (view if only is None else _narrowed(view, only)).features
+    at = {f.feature: (f.root, c, FRAGMENTS_REL) for f in read if (c := found[f.feature][0])}
+    got = files_at_each(at.values(), placement)
+    for feature in read:
+        why = found[feature.feature][1]
         if why:
             notices.append(why)
-        try:
-            texts = files_at(feature.root, placement, commit, FRAGMENTS_REL) if commit else {}
-        except ViewUnreachable as e:
-            raise FoldError(f"{feature.feature}'s merged fragments cannot be read: {e}") from e
+        texts = got[at[feature.feature]] if feature.feature in at else {}
+        if isinstance(texts, ViewUnreachable):
+            msg = f"{feature.feature}'s merged fragments cannot be read: {texts}"
+            raise FoldError(msg) from texts
         frozen[feature.feature] = {p: t for p, t in sorted(texts.items()) if _is_fragment_path(p)}
     return view, frozen, tuple(notices)
 

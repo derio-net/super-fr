@@ -38,7 +38,9 @@ Pure of the CLI. A git failure reading a ledger is a `FoldError`, never an empty
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
@@ -57,6 +59,7 @@ from fr.acceptance.model import AcceptanceError, Row
 if TYPE_CHECKING:
     from fr.artifacts.paths import ArtifactSpace
     from fr.placement.merged import MergedFeature, MergedPrs, MergedView
+    from fr.placement.refhistory import Commit
 
 Position = tuple[int, int, int, int]
 """(product position, 0 for a frozen amendment or 1 for a ledger one, commit time, commit
@@ -96,6 +99,57 @@ def _position(times: list[int], when: int, floor: int) -> int:
     return max(bisect.bisect_right(times, when) - 1, floor)
 
 
+def _is_direct(name: str, base: str) -> bool:
+    """Whether the path *name* is a fragment directly in the directory *base*."""
+    return name.endswith(".yaml") and "/" not in name.removeprefix(base)
+
+
+@dataclass(frozen=True)
+class _Held:
+    """One ledger root that holds files below the fragment directory."""
+
+    feature: MergedFeature
+    top: Path
+    tip: str
+    rel: str
+    listed: list[str]
+    shown: list[tuple[Commit, list[str]]]
+    """The commits that changed that directory, oldest first, and the files each names."""
+    plain: re.Pattern[str]
+    """The names git prints as they are in this repository (`_plain`)."""
+
+    def names(self, frag_rel: str) -> list[str]:
+        return [n for n in self.listed if _is_direct(n, f"{self.rel}/{frag_rel}/")]
+
+    def touched(self, frag_rel: str) -> dict[str, list[int]]:
+        """Fragment -> the indexes in `shown` of the commits that changed it. A name git
+        prints quoted is in none: its amendments count from the last commit."""
+        names = {n for n in self.names(frag_rel) if self.plain.fullmatch(n)}
+        out: dict[str, list[int]] = {}
+        for i, (_, changed) in enumerate(self.shown):
+            for name in changed:
+                if name in names:
+                    out.setdefault(name, []).append(i)
+        return out
+
+    def wants(self, frag_rel: str) -> list[tuple[str, str]]:
+        """Every `(commit, path)` whose text the fold compares."""
+        return [(self.tip, n) for n in self.names(frag_rel)] + [
+            (self.shown[i][0].sha, name)
+            for name, idxs in self.touched(frag_rel).items()
+            for i in idxs
+        ]
+
+
+def _plain(top: Path) -> re.Pattern[str]:
+    """A path that `git log` in *top* prints as it is, on one line: not one with a quote, a
+    backslash or a control character, nor, unless `core.quotePath` is off, one outside ASCII."""
+    from fr.placement.merged import _Git
+
+    quoted = _Git(top).out("config", "--type=bool", "--get", "core.quotePath") != "false"
+    return re.compile(r"[ !#-\[\]-~]+" if quoted else r"[^\x00-\x1f\x7f\"\\\x85\u2028\u2029]+")
+
+
 def read_ledgers(
     root: Path,
     space: ArtifactSpace,
@@ -104,6 +158,7 @@ def read_ledgers(
     repo: str | None = None,
     slugs: Mapping[str, frozenset[str]] | None = None,
     holds_spec: Callable[[str, str], bool] = lambda _feature, _slug: False,
+    ahead: Callable[[set[str]], None] = lambda _features: None,
 ) -> tuple[dict[str, Fragment], dict[tuple[str, int], Position], list[str]]:
     """(key -> ledger fragment, (key, index) -> position, notices) for every merged feature
     of *view*. Keys are `ledger/<feature-id>/<fragment path>`.
@@ -113,11 +168,13 @@ def read_ledgers(
     frozen fragments' identity, when known) or a feature its owner's frozen root does not
     hold (*slugs*: feature id -> the fragment slugs of its frozen root; a feature with none
     is not judged; *holds_spec*: whether that root holds the spec of a slug, whose rows may
-    sit in another fragment such as `legacy.yaml`) is dropped whole with a notice, and so is
+    sit in another fragment such as `legacy.yaml`; *ahead*: told, before the first such
+    question, the features with a ledger) is dropped whole with a notice, and so is
     any other file below the fragment directory (nested, or not `.yaml`)."""
     from fr.artifacts.paths import LEDGER_DIR, ledger_root
-    from fr.artifacts.view import ViewUnreachable, _cat, _ls
-    from fr.placement.merged import _Git, _rel, pushed_ref
+    from fr.artifacts.view import ViewUnreachable, _cat_each, _ls_each
+    from fr.placement.merged import _Git, _rel, pushed_refs
+    from fr.placement.refhistory import history as history_of
 
     fragments: dict[str, Fragment] = {}
     intro: dict[tuple[str, int], Position] = {}
@@ -126,61 +183,71 @@ def read_ledgers(
     def drop(key: str, why: str) -> None:
         notices.append(f"{key}: {why}")
 
-    times: list[int] | None = None
+    # Git is asked once for every ledger root, never once for each (gh#2024): where they are,
+    # what each holds, the commits that changed it, then every text.
     frag_rel = FRAGMENTS_DIR.as_posix()
+    pushed = pushed_refs([f.root for f in view.features], space.placement)
+    tips_of = {at: _Git(at[0]).commit(at[1]) for at in set(pushed.values()) if at}
+    roots: list[tuple[MergedFeature, Path, str, str]] = []  # feature, repository, tip, its root
     for feature in view.features:
-        found = pushed_ref(feature.root, space.placement)
+        found = pushed[feature.root]
         if found is None:  # a failed read, never an empty ledger (l-errors-r10)
             raise _fold_error(
                 f"{feature.feature}'s ledger root cannot be read: git names no pushed ref of "
                 f"the {space.placement} placement branch for {feature.root}"
             )
         top, ref = found
-        git = _Git(top)
-        tip = git.commit(ref)
+        tip = tips_of[found]
         if tip is None:
             raise _fold_error(
                 f"{feature.feature}'s ledger root cannot be read: {ref} names no commit in "
                 f"{top} (fetch it: `git fetch origin`)"
             )
-        rel = _rel(ledger_root(space, feature.feature), top)
-        base = f"{rel}/{frag_rel}/"
-        try:
-            listed = _ls(top, tip, base)
-            names = [n for n in listed if n.endswith(".yaml") and "/" not in
-                     n.removeprefix(base)]  # fmt: skip
-            for other in sorted(set(listed) - set(names)):
-                drop(
-                    f"{LEDGER_DIR}/{feature.feature}/{other.removeprefix(f'{rel}/')}",
-                    f"not read: a ledger root's fragments are {frag_rel}/*.yaml, directly",
-                )
-            if not names:
-                continue
-            log = git.out(
-                "log", "--reverse", "--no-renames", "--format=commit %H %ct", "--name-only",
-                tip, "--", base,
-            )  # fmt: skip
-            if log is None:
-                raise ViewUnreachable(f"cannot read the history of {base} at {ref}")
-            commits: list[tuple[str, int]] = []
-            touched: dict[str, list[int]] = {}
-            for line in log.splitlines():
-                if line.startswith("commit "):
-                    sha, when = line.removeprefix("commit ").split()
-                    commits.append((sha, int(when)))
-                elif line in names:
-                    touched.setdefault(line, []).append(len(commits) - 1)
-            versions: dict[tuple[str, int], str] = {}
-            for name, idxs in touched.items():
-                for i in idxs:
-                    got = _cat(top, commits[i][0], [name])
-                    if name in got:
-                        versions[(name, i)] = got[name]
-            tips = _cat(top, tip, names)
-        except ViewUnreachable as e:
-            raise _fold_error(f"{feature.feature}'s ledger root cannot be read: {e}") from e
-        if times is None and view.ref is not None:
-            times = _history(root, view.ref)
+        roots.append((feature, top, tip, _rel(ledger_root(space, feature.feature), top)))
+    held: list[_Held] = []
+    plain = {top: _plain(top) for top in {top for _, top, _, _ in roots}}
+    texts: dict[Path, dict[tuple[str, str], str]] = {}
+    try:
+        listings = {
+            top: _ls_each(top, [(tip, rel, frag_rel) for _, at, tip, rel in roots if at == top])
+            for top in {top for _, top, _, _ in roots}
+        }
+        for feature, top, tip, rel in roots:
+            listed = listings[top][tip, rel, frag_rel]
+            if isinstance(listed, ViewUnreachable):
+                raise _fold_error(
+                    f"{feature.feature}'s ledger root cannot be read: {listed}"
+                ) from listed
+            if listed:
+                parent, _, entry = rel.rpartition("/")
+                shown = list(history_of(top, tip).shown(parent, entry, frag_rel))
+                held.append(_Held(feature, top, tip, rel, listed, shown[::-1], plain[top]))
+        for top in {h.top for h in held}:
+            here = [h for h in held if h.top == top]
+            texts[top] = _cat_each(top, [want for h in here for want in h.wants(frag_rel)])
+    except ViewUnreachable as e:
+        raise _fold_error(f"the merged features' ledger roots cannot be read: {e}") from e
+
+    ahead({h.feature.feature for h in held})
+    times = _history(root, view.ref) if view.ref is not None and any(texts.values()) else []
+    for h in held:
+        feature, rel = h.feature, h.rel
+        names = h.names(frag_rel)
+        for other in sorted(set(h.listed) - set(names)):
+            drop(
+                f"{LEDGER_DIR}/{feature.feature}/{other.removeprefix(f'{rel}/')}",
+                f"not read: a ledger root's fragments are {frag_rel}/*.yaml, directly",
+            )
+        commits = [(c.sha, c.when) for c, _ in h.shown]
+        touched = h.touched(frag_rel)
+        read = texts[h.top]
+        versions = {
+            (name, i): read[commits[i][0], name]
+            for name, idxs in touched.items()
+            for i in idxs
+            if (commits[i][0], name) in read
+        }
+        tips = {name: read[h.tip, name] for name in names if (h.tip, name) in read}
         for name in sorted(tips):
             key = f"{LEDGER_DIR}/{feature.feature}/{name.removeprefix(f'{rel}/')}"
             try:
@@ -188,14 +255,14 @@ def read_ledgers(
             except AcceptanceError as e:
                 drop(key, f"not read: {e}")
                 continue
-            held = (slugs or {}).get(feature.feature) or frozenset()
+            own = (slugs or {}).get(feature.feature) or frozenset()
             if (repo is not None and frag.repo != repo) or (
-                held and frag.feature not in held and not holds_spec(feature.feature, frag.feature)
+                own and frag.feature not in own and not holds_spec(feature.feature, frag.feature)
             ):
                 drop(
                     key,
                     f"not read: it names feature {frag.feature} of {frag.repo}, and "
-                    f"{feature.feature} holds {', '.join(sorted(held)) or 'no fragment'} of "
+                    f"{feature.feature} holds {', '.join(sorted(own)) or 'no fragment'} of "
                     f"{repo or frag.repo}",
                 )
                 continue
@@ -217,7 +284,7 @@ def read_ledgers(
                 at = next((i for i, got in history if got.count(amendment) > nth), None)
                 sha_i = at if at is not None else len(commits) - 1
                 ct = commits[sha_i][1] if commits else 0
-                pos = _position(times or [], ct, feature.position)
+                pos = _position(times, ct, feature.position)
                 intro[(key, k)] = (pos, 1, ct, sha_i)
     return fragments, intro, notices
 
@@ -252,6 +319,10 @@ class Admission:
     taken_back: set[str] = field(default_factory=set)
     """Rows a refused change would have put back in debt: whoever wrote it no longer stands by
     the walk before it, so that walk passes no gate."""
+    _read: dict[tuple[str, str], dict[str, str]] = field(default_factory=dict)
+    """(feature id, directory below its root) -> its files there as it merged."""
+    _defaults: dict[str, str | None] = field(default_factory=dict)
+    """Workflow shape -> its default strategy, each resolved once."""
     _births: dict[str, list[str]] | None = None
     _roots: dict[str, list[str]] | None = None
     _remap: tuple[dict[str, str], str | None] | None = None
@@ -591,17 +662,75 @@ class Admission:
             try:
                 if shape is None:
                     raise WorkflowError("its run names no workflow")
-                default = resolve_workflow(shape, self.root).verification
-                if default is not None:
-                    resolve_strategy(default, self.root)
+                if shape not in self._defaults:
+                    default = resolve_workflow(shape, self.root).verification
+                    if default is not None:
+                        resolve_strategy(default, self.root)
+                    self._defaults[shape] = default
             except (WorkflowError, StrategyError, OSError) as e:
                 raise _GateUnknownError(
                     f"which gate holds it cannot be told, its run's shape {shape} cannot be "
                     f"read ({e})"
                 ) from e
-            if default is not None and default not in out:
-                out.append(default)
+            named = self._defaults[shape]
+            if named is not None and named not in out:
+                out.append(named)
         return out
+
+    def prefetch(self, fragments: Mapping[str, Fragment], working: Mapping[str, str]) -> None:
+        """`read_ahead` of what judging the amendments of *fragments* and of the branch's
+        *working* fragments may ask for: the features of each root that holds one it judges,
+        of the owner of each row that one changes and of the roots holding a spec that row
+        cites."""
+        from fr.artifacts.paths import LEDGER_DIR
+
+        fids: set[str] = set()
+        changed: set[str] = set()
+        rows: dict[str, tuple[str, str, Row]] = {}
+        for key, frag in fragments.items():
+            space_dir, fid = key.split("/")[:2]
+            if space_dir == LEDGER_DIR:
+                fids.add(fid)
+                changed |= {a.row for a in frag.amendments}
+            else:
+                rows |= {row.id: (fid, frag.feature, row) for row in frag.rows}
+        for path, text in working.items():
+            if self.judges(path, False):
+                with suppress(AcceptanceError):  # refused where it is folded
+                    fids.add(path.split("/")[1])
+                    changed |= {a.row for a in parse_fragment(text, source=path).amendments}
+        if not changed:
+            return
+        slugs: set[str] = set()
+        for fid, home, row in (rows[rid] for rid in changed if rid in rows):
+            fids.add(fid)
+            slugs |= {home, *(s for o in row.origin if (s := cited_spec(o)))}
+        try:
+            fids |= {fid for slug in slugs for fid in self._spec_roots().get(slug, ())}
+        except _GateUnknownError:
+            self._roots = None  # asked again, and refused, by the row that needs it
+        self.read_ahead(fids)
+
+    def read_ahead(self, fids: set[str]) -> None:
+        """Read together the specs and the run cursors of the features *fids* as they merged
+        (gh#2024: one gated row must not cost a git call). Only saves calls: what cannot be
+        read here is read again, and refused, where it is needed."""
+        from fr.artifacts.view import _prefixes
+        from fr.placement.merged import files_at_each
+
+        wants = {
+            (fid, prefix): (feature.root, commit, prefix)
+            for feature in self.view.features
+            if (fid := feature.feature) in fids and (commit := self.frozen.get(fid))
+            for kind in ("spec", "spec-archived", "run", "run-archived")
+            for prefix in _prefixes(kind)
+            if (fid, prefix) not in self._read
+        }
+        got = files_at_each(wants.values(), self.placement)
+        for at, want in wants.items():
+            files = got[want]
+            if isinstance(files, dict):
+                self._read[at] = files
 
     def _at_merge(self, feature: MergedFeature, kind: str) -> dict[str, str]:
         """*feature*'s files of *kind* as the placement branch held them at its merge."""
@@ -616,7 +745,10 @@ class Admission:
         found: dict[str, str] = {}
         try:
             for prefix in _prefixes(kind):
-                for path, text in files_at(feature.root, self.placement, commit, prefix).items():
+                at = (feature.feature, prefix)
+                if at not in self._read:
+                    self._read[at] = files_at(feature.root, self.placement, commit, prefix)
+                for path, text in self._read[at].items():
                     found.setdefault(path, text)
             return found
         except ViewUnreachable as e:

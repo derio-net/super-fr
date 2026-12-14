@@ -260,6 +260,25 @@ def test_reuses_the_archive_workspace_it_brought_up(ops_root: Path) -> None:
     assert not any(c[0][:2] == ["isolation", "up"] for c in host.calls)
 
 
+def test_a_workspace_cut_before_frs_files_were_removed_is_brought_up_first(
+    ops_root: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """gh#2003, review d-r8: before the merge of the default branch, which would conflict
+    with the evidence the workspace committed while the product still held fr's files."""
+    from fr.ops import placement, refresh
+    from fr.tester import gate as tester_gate
+
+    gate, tree, *_ = _setup(ops_root)
+    order: list[str] = []
+    monkeypatch.setattr(placement, "artifact_checkout", lambda g: object())
+    monkeypatch.setattr(
+        refresh, "leave_removed_artifacts", lambda g, t, b: order.append(f"leave {b}")
+    )
+    monkeypatch.setattr(tester_gate, "_refresh", lambda g, t: order.append("merge"))
+    tester_gate.workspace(gate)
+    assert order[0] == f"leave {gate.branch}" and order[1:] in ([], ["merge"])
+
+
 def test_refuses_when_the_workspace_head_is_the_default_branch(ops_root: Path) -> None:
     gate, host, tree, *_ = _setup(ops_root)
     tree.on = "main"

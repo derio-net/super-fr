@@ -4,10 +4,9 @@
 // super-fr-parity: fr-session-bind.sh
 // super-fr-parity: fr-session-unbind.sh
 //
-// A completed `shell` call whose first line is `fr isolation up|exec|down` or
+// A completed `shell` call whose first line is `fr isolation up|exec` or
 // `fr run start` (after an optional leading `cd <dir> &&|;`, env assignments
-// and `uv run`) binds or unbinds this session through `fr isolation
-// attach|detach`. A `session.deleted` event detaches. Transport only — the
+// and `uv run`) binds this session through `fr isolation attach`. A `session.deleted` event detaches. Transport only — the
 // engine is `fr isolation attach/detach` — and best-effort: bounded, never
 // throws, never blocks the call it follows. A child session never rebinds its
 // parent (the bash hook's `agent_id` rule).
@@ -21,7 +20,7 @@ import type { RunAnswer } from "./spawn";
 const DEFAULT_TIMEOUT_MS = 20_000;
 const S = "[ \\t\\n\\v\\f\\r]";
 const CD = new RegExp(`^${S}*cd${S}+("([^"]+)"|'([^']+)'|([^ \\t\\n\\v\\f\\r;&|]+))${S}*(&&|;)${S}*(.*)$`);
-const ISOLATION_VERB = new RegExp(`^${S}*fr${S}+isolation${S}+(up|exec|down)(${S}|$)`);
+const ISOLATION_VERB = new RegExp(`^${S}*fr${S}+isolation${S}+(up|exec)(${S}|$)`);
 const RUN_START = new RegExp(`^${S}*fr${S}+run${S}+start(${S}|$)`);
 // Greedy `.*` first, as sed's is: the LAST `--branch` on the line wins.
 const BRANCH = new RegExp(`.*--branch(=|${S}+)("([^"]+)"|'([^']+)'|([^ \\t\\n\\v\\f\\r]+))`);
@@ -48,7 +47,7 @@ function realDir(path: string): string | undefined {
 }
 
 /** Whether a shell command's first line could bind at all: pure command text
- * (an optional leading `cd`, then `fr isolation up|exec|down` / `fr run start`),
+ * (an optional leading `cd`, then `fr isolation up|exec` / `fr run start`),
  * no filesystem and no session. The cheap check before any session lookup. */
 export function canBind(command: string): boolean {
   let first = command.split("\n")[0] ?? "";
@@ -75,7 +74,6 @@ export function bindArgs(command: string, cwd: string, sessionID: string, home =
   let verb = ISOLATION_VERB.exec(first)?.[1];
   if (!verb && RUN_START.test(first)) verb = "up";
   if (!verb) return undefined;
-  if (verb === "down") return ["isolation", "detach", "--session", sessionID];
   const b = BRANCH.exec(first);
   const branch = b ? (b[3] ?? "") + (b[4] ?? "") + (b[5] ?? "") : "";
   return [
@@ -117,7 +115,8 @@ function defaultRunner(timeoutMs: number): FrRunner {
   return (args, cwd) => runFr(args, { cwd, timeoutMs });
 }
 
-/** `execute.after`: bind on a completed `fr isolation up|exec|down` / `fr run start`. */
+/** `execute.after`: bind on a completed `fr isolation up|exec` / `fr run start`. A
+ * `down` unbinds nothing here: the engine does, for the workspace it removed (gh#2018). */
 export function createBindHandler(options: BindOptions) {
   const runFr = options.runFr ?? defaultRunner(options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   return async (event: AfterEvent | null | undefined): Promise<void> => {

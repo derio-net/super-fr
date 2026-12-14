@@ -90,8 +90,9 @@ case "$*" in
     cat > "$d/stored_key"
     echo "secret-set" >> "$d/bodies.log"
     echo '[{"name":"FR_CONFIG_APP_KEY"}]' > "$d/env_secrets.json" ;;
-  "api orgs/o/actions/secrets/FR_CONFIG_APP_KEY")
-    [ -f "$d/org_secret.json" ] && cat "$d/org_secret.json" || nf ;;
+  "api --paginate repos/o/r/actions/organization-secrets?per_page=100")
+    [ -f "$d/org_secrets.fail" ] && { echo "gh: Resource not accessible (HTTP 403)" >&2; exit 1; }
+    cat "$d/org_secrets.json" ;;
   "variable list --repo o/r --json name,value") cat "$d/variables.json" ;;
   "variable set FR_CONFIG_APP_ID --body "*" --repo o/r")
     s="$*"; v="${s#*--body }"; v="${v%% --repo*}"
@@ -180,6 +181,7 @@ def sandbox(tmp_path: Path) -> Path:
     _j(d, "policies.json", {"branch_policies": []})
     _j(d, "env_secrets.json", [])
     _j(d, "repo_secrets.json", [])
+    _j(d, "org_secrets.json", {"total_count": 0, "secrets": []})
     (d / "config_branch").write_text("")
     (d / "config_tip").write_text(TIP)
     _j(d, "config_tree.json", {"truncated": False, "tree": [
@@ -453,7 +455,7 @@ def test_reviewers_and_a_wait_already_on_the_environment_are_kept(sandbox: Path)
 
 def test_a_copy_of_the_key_a_branch_can_read_is_named(sandbox: Path) -> None:
     _j(sandbox, "repo_secrets.json", [{"name": "FR_CONFIG_APP_KEY"}])
-    _j(sandbox, "org_secret.json", {"name": "FR_CONFIG_APP_KEY", "visibility": "selected"})
+    _j(sandbox, "org_secrets.json", {"secrets": [{"name": "FR_CONFIG_APP_KEY"}]})
     done = full(sandbox)
     assert done.returncode == 0, done.stderr
     assert "repository secret FR_CONFIG_APP_KEY" in done.stdout
@@ -908,3 +910,134 @@ def test_a_ruleset_already_strong_asks_nothing_and_reads_no_tree(sandbox: Path) 
     done = run(sandbox, "--yes")  # no --trust-fr-config: nothing to trust
     assert done.returncode == 0, done.stdout + done.stderr
     assert not [c for c in calls(sandbox) if "git/trees" in c]
+
+
+# ------------------------------------------------ --check: the read-only answer (gh#2002)
+
+
+def _check(sandbox: Path) -> tuple[int, str]:
+    """The exit code and the last stdout line, which `fr ops status` shows as the reason."""
+    _reset_logs(sandbox)
+    done = run(sandbox, "--check", answers="")
+    assert writes(sandbox) == [], "--check writes nothing"
+    assert not [c for c in calls(sandbox) if "orgs/o/installations" in c]  # needs no org owner
+    assert "git/trees" not in "".join(calls(sandbox))
+    return done.returncode, done.stdout.strip().splitlines()[-1]
+
+
+def test_check_names_every_gap_and_passes_once_the_setup_is_whole(sandbox: Path) -> None:
+    code, said = _check(sandbox)  # nothing is set up, and the app's workflow is not used
+    assert (code, said) == (1, "not set up: fr-config is not protected")
+    _merged(sandbox)
+    code, said = _check(sandbox)
+    assert code == 1
+    for gap in (
+        "fr-config is not protected",
+        "the environment fr-config-app is not set up",
+        "fr-config-app has no secret FR_CONFIG_APP_KEY",
+        "the variable FR_CONFIG_APP_ID holds no app id",
+    ):
+        assert gap in said
+    assert full(sandbox).returncode == 0
+    assert _check(sandbox) == (0, "set up.")
+
+
+def test_check_passes_on_the_ruleset_alone_where_the_app_is_not_used(sandbox: Path) -> None:
+    _j(sandbox, "installations.json", {"installations": []})
+    assert run(sandbox).returncode == 0
+    assert _check(sandbox) == (0, "set up: the ruleset alone, without the configuration app")
+
+
+def test_check_fails_on_a_weak_ruleset_or_a_missing_branch(sandbox: Path) -> None:
+    _merged(sandbox)
+    assert full(sandbox).returncode == 0
+    rulesets = json.loads((sandbox / "rulesets.json").read_text())
+    weak = [{**r, "enforcement": "disabled"} for r in rulesets]
+    _j(sandbox, "rulesets.json", weak)
+    assert _check(sandbox) == (1, "not set up: fr-config is not protected")
+    _j(sandbox, "rulesets.json", rulesets)
+    (sandbox / "config_branch").unlink()
+    assert _check(sandbox) == (1, "not set up: fr-config is not protected")
+
+
+def test_check_fails_when_the_environment_admits_another_branch(sandbox: Path) -> None:
+    _merged(sandbox)
+    assert full(sandbox).returncode == 0
+    policies = json.loads((sandbox / "policies.json").read_text())
+    policies["branch_policies"].append({"id": 7, "name": "*", "type": "branch"})
+    _j(sandbox, "policies.json", policies)
+    assert _check(sandbox) == (1, "not set up: the environment fr-config-app is not set up")
+
+
+def test_check_takes_no_key(sandbox: Path) -> None:
+    """`--key` marks the secret as stored, so a check given one would pass without it."""
+    assert full(sandbox, "--check").returncode == 2
+
+
+def test_check_fails_while_the_apps_setup_is_half_done(sandbox: Path) -> None:
+    """review d-r3: right after an apply without the key, the workflow's pull request is
+    unmerged and nothing else of the app exists."""
+    assert run(sandbox).returncode == 0
+    code, said = _check(sandbox)
+    assert code == 1 and "main does not hold .github/workflows/fr-config-change.yml" in said
+    assert "fr-config-app has no secret FR_CONFIG_APP_KEY" in said
+
+
+def test_check_never_passes_a_ruleset_whose_bypass_list_it_cannot_see(sandbox: Path) -> None:
+    """review d-r6: the forge leaves `bypass_actors` out for a caller without write access."""
+    _merged(sandbox)
+    assert full(sandbox).returncode == 0
+    rulesets = json.loads((sandbox / "rulesets.json").read_text())
+    hidden = [{k: v for k, v in r.items() if k != "bypass_actors"} for r in rulesets]
+    _j(sandbox, "rulesets.json", hidden)
+    code, said = _check(sandbox)
+    assert code == 1 and said.startswith("could not check: ") and "bypass" in said
+
+
+@pytest.mark.parametrize(
+    "gone", ["repo.json", "rulesets.json", "env_secrets.json", "variables.json"]
+)
+def test_a_failed_read_says_it_could_not_check(sandbox: Path, gone: str) -> None:
+    """review d-r10: the last line is the op's reason; it was a step heading, or nothing."""
+    _merged(sandbox)
+    assert full(sandbox).returncode == 0
+    (sandbox / gone).unlink()
+    code, said = _check(sandbox)
+    assert code == 1 and said.startswith("could not check: ")
+
+
+def test_check_names_a_readable_copy_of_the_key_and_a_variable_that_is_no_id(
+    sandbox: Path,
+) -> None:
+    _merged(sandbox)
+    assert full(sandbox).returncode == 0
+    _j(sandbox, "repo_secrets.json", [{"name": "FR_CONFIG_APP_KEY"}])
+    _j(sandbox, "variables.json", [{"name": "FR_CONFIG_APP_ID", "value": "super-fr"}])
+    code, said = _check(sandbox)
+    assert code == 1 and "a copy of FR_CONFIG_APP_KEY" in said and "holds no app id" in said
+
+
+def test_check_fails_on_an_org_copy_of_the_key_or_when_it_cannot_tell(sandbox: Path) -> None:
+    _merged(sandbox)
+    assert full(sandbox).returncode == 0
+    _j(sandbox, "org_secrets.json", {"secrets": [{"name": "FR_CONFIG_APP_KEY"}]})
+    code, said = _check(sandbox)
+    assert code == 1 and "a copy of FR_CONFIG_APP_KEY" in said
+    (sandbox / "org_secrets.fail").write_text("")
+    code, said = _check(sandbox)
+    assert code == 1 and said.startswith("could not check: ")
+    (sandbox / "org_secrets.fail").unlink()
+    _j(sandbox, "org_secrets.json", {"message": "not a list"})
+    code, said = _check(sandbox)
+    assert code == 1 and said.startswith("could not check: ")
+
+
+def test_check_fails_on_a_workflow_the_script_would_replace(sandbox: Path) -> None:
+    import base64
+
+    _merged(sandbox)
+    assert full(sandbox).returncode == 0
+    old = {"content": base64.b64encode(b"name: old\n").decode(), "sha": "s0"}
+    _j(sandbox, "workflow_remote.json", old)
+    code, said = _check(sandbox)
+    assert code == 1 and "fr-config-change.yml on main is not this checkout's" in said

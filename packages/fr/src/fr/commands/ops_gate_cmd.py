@@ -116,6 +116,36 @@ class OpsWorkspace:
         git(["fetch", "--quiet", "origin"], self.path)
         git(["reset", "--quiet", "--keep", ref], self.path)
 
+    def take_files_of(self, ref: str, message: str) -> None:
+        import os
+
+        from fr.triage.gitseam import GitError, git, git_bytes
+
+        def names(*args: str) -> set[str]:
+            out = git_bytes([*args], self.path).split(b"\0")
+            return {os.fsdecode(p).rstrip("/") for p in out if p}
+
+        def under(path: str) -> list[str]:
+            """*path* and each folder above it, in one case: a disk may ignore case."""
+            parts = path.casefold().split("/")
+            return ["/".join(parts[:n]) for n in range(1, len(parts) + 1)]
+
+        tip = git(["rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], self.path).strip()
+        added = names("diff", "-z", "--name-only", "--no-renames", "--diff-filter=A", "HEAD", tip)
+        # What HEAD does not hold (untracked, ignored or only staged) no commit can give back,
+        # and `--keep` does not refuse over all of it: the file a new one would replace, one
+        # where its folder goes, or one in a folder where it goes.
+        mine = names("ls-files", "-z", "--cached", "--others")
+        mine -= names("ls-tree", "-r", "-z", "--name-only", "HEAD")
+        files = {p.casefold() for p in added}
+        taken = {d for p in added for d in under(p)}
+        lost = sorted(p for p in mine if p.casefold() in taken or files.intersection(under(p)))
+        if lost:
+            raise GitError(f"{lost[0]} is here, in no commit, and {ref} has files in its place")
+        commit = git(["commit-tree", f"{tip}^{{tree}}", "-p", "HEAD", "-p", tip, "-m", message],
+                     self.path).strip()  # fmt: skip
+        git(["reset", "--quiet", "--keep", commit], self.path)
+
     def is_ancestor(self, sha: str) -> bool:
         from fr.ops.gate import SHA_RE
         from fr.triage.gitseam import GitError, git, git_ok

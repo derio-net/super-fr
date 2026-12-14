@@ -1483,9 +1483,11 @@ def _stub_gc(monkeypatch: pytest.MonkeyPatch, actions, captured=None):
     from fr.isolation.reap import GcAction  # noqa: F401 (referenced by callers)
 
     class StubTarget:
-        def gc(self, dry_run=False):
+        def gc(self, dry_run=False, report=None):
             if captured is not None:
                 captured["dry_run"] = dry_run
+            for a in actions if report is not None else ():
+                report(a)
             return actions
 
     monkeypatch.setattr(isolation_cmd, "_target", lambda _repo: StubTarget())
@@ -1747,7 +1749,7 @@ def test_gc_repo_option_targets_the_named_repo(
     seen: list[Path] = []
 
     class StubTarget:
-        def gc(self, dry_run=False):
+        def gc(self, dry_run=False, report=None):
             return []
 
     def _fake_target(repo: Path):

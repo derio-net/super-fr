@@ -1,13 +1,15 @@
 #!/bin/bash
 # PostToolUse(Bash): bind this session to the fr workspace the command just
 # targeted (spec 2026-09-04 §5.B.1). Transport only — the engine is
-# `fr isolation attach/detach`. Never blocks: exits 0 on every path, and an
+# `fr isolation attach`. Never blocks: exits 0 on every path, and an
 # attach after a FAILED `up` finds no state and is a harmless no-op.
 #
 # Matches, start-anchored (only a LEADING `fr …`, mirroring the guard):
 #   fr isolation up|exec [--branch <b>] … → attach --session --repo [--branch]
 #   fr run start <shape> --branch <b> …    → attach (same branch; #500)
-#   fr isolation down …                    → detach --session
+# `fr isolation down` is not matched: a successful one unbinds the sessions of the
+# workspace it removed, and a detach here would drop this session's binding to ANOTHER
+# workspace, which `fr isolation gc` keeps by it (gh#2018).
 # A leading `cd <dir> &&|;` folds into --repo — same shape the guard strips
 # (#421). Subagent input (agent_id present) never rebinds the parent session.
 
@@ -49,7 +51,7 @@ fi
 # session out: #472, on exactly the hosts that use the prefix (review H1).
 first=$(fr_strip_command_prefix "$first")
 
-verb=$(printf '%s' "$first" | sed -nE 's/^[[:space:]]*fr[[:space:]]+isolation[[:space:]]+(up|exec|down)([[:space:]]|$).*/\1/p')
+verb=$(printf '%s' "$first" | sed -nE 's/^[[:space:]]*fr[[:space:]]+isolation[[:space:]]+(up|exec)([[:space:]]|$).*/\1/p')
 # `fr run start` ENTERS isolation itself (spec 2026-09-20 §3.C.2), so it creates
 # exactly the workspace this hook exists to attribute — but it could never match
 # the regex above, which is why every fr-goal workspace reported sessions=none
@@ -70,8 +72,6 @@ case "$verb" in
     else
       "$FR_FR_BIN" isolation attach --session "$session_id" --repo "$repo" --harness claude >/dev/null 2>&1 || true
     fi ;;
-  down)
-    "$FR_FR_BIN" isolation detach --session "$session_id" >/dev/null 2>&1 || true ;;
 esac
 
 exit 0

@@ -684,6 +684,33 @@ def _ops_print_only_issues(plan: Plan) -> list[ReviewIssue]:
     ]
 
 
+def _ops_early_reader_issues(plan: Plan) -> list[ReviewIssue]:
+    """gh#2002: a warning per op string whose pipe ends in a reader that may stop early
+    (`fr.ops.lint.early_reader`): under `pipefail` it can fail although the reader matched.
+    An unreadable carrier is the ops floor's error, not this one's."""
+    from fr.ops.lint import early_reader
+    from fr.ops.load import OpsLoadError, load_ops
+
+    try:
+        ops = load_ops(plan.dir, plan.repo_root or plan.dir).ops
+    except OpsLoadError:
+        return []
+    return [
+        ReviewIssue(
+            severity="warn",
+            message=(
+                f"op `{lo.op.id}` ({lo.where}) pipes into `{reader}` in its `{name}:`, which "
+                "may stop reading before the writer ends; ops run under `pipefail`, so the "
+                "pipe can then fail although it matched — read all of the input "
+                "(`grep … >/dev/null`, `sed -n 1p`), or capture it first"
+            ),
+        )
+        for lo in ops
+        for name in ("check", "na_if", "escalate", "ready", "apply")
+        if (command := getattr(lo.op, name)) and (reader := early_reader(command))
+    ]
+
+
 def _version_floor_issue(
     fr_version: str,
     *,

@@ -106,6 +106,7 @@ class CiRequestNote(_Closed):
     failed. *mismatch*: the branch's own `.fr/ci.yaml` defers on a label the default branch
     does not declare, so fr requested nothing and `did` says why (review p3-r1). *unreadable*:
     fr could not read the declared label at all, and `did` names why (review l-errors-r2).
+    *manual*: fr may not write here, and `did` is what a person does instead (gh#2016).
     Any note that did not start a re-run fails the stranded gate (review l-errors-r3)."""
 
     label: str
@@ -113,8 +114,10 @@ class CiRequestNote(_Closed):
     did: str = ""
     mismatch: bool = False
     unreadable: bool = False
+    manual: bool = False
 
     @property
     def says_why(self) -> bool:
-        """`did` is the whole reason fr requested nothing (a mismatch, an unreadable file)."""
-        return self.mismatch or self.unreadable
+        """`did` is the whole reason fr requested nothing (a mismatch, an unreadable file,
+        a repo fr may not write)."""
+        return self.mismatch or self.unreadable or self.manual

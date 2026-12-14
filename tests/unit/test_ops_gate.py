@@ -48,7 +48,7 @@ HEAD = "a" * 40
 TIP = "c" * 40  # the default branch's tip, where a merged PR's ops workspace is cut
 OPS = """schema_version: 1
 ops:
-  - {id: pre, summary: create the thing, phase: pre-merge, check: 'false', apply: 'true'}
+  - {id: pre, summary: create the thing, phase: pre-merge, check: 'false', apply: deploy}
   - id: mut
     summary: rewrite the other thing
     phase: pre-merge
@@ -56,8 +56,8 @@ ops:
     side_effects: [rewrites it]
     undo: 'true'
     check: 'false'
-    apply: 'true'
-  - {id: post, summary: after merge, phase: post-merge, check: 'false', apply: 'true',
+    apply: deploy
+  - {id: post, summary: after merge, phase: post-merge, check: 'false', apply: deploy,
      ready: 'true'}
 """
 PRIMARY = Path("/base")
@@ -1808,9 +1808,9 @@ def test_stage_4_clears_the_reopened_ops(ops_root: Path) -> None:
 
 # -------------------------- ops-gate-truth R1–R6: stages 4–7 refresh the ops workspace
 
-FIXED_OPS = OPS.replace("phase: post-merge, check: 'false', apply: 'true',",
-                        "phase: post-merge, check: 'false', apply: 'echo fixed',")  # fmt: skip
-NEW_OP = "  - {id: extra, summary: n, phase: pre-merge, check: 'false', apply: 'true'}\n"
+FIXED_OPS = OPS.replace("phase: post-merge, check: 'false', apply: deploy,",
+                        "phase: post-merge, check: 'false', apply: deploy-fixed,")  # fmt: skip
+NEW_OP = "  - {id: extra, summary: n, phase: pre-merge, check: 'false', apply: deploy}\n"
 
 
 def _drifted(
@@ -1890,7 +1890,7 @@ def test_the_confirmation_names_every_op_and_a_changed_test_plan(ops_root: Path)
     spec = (ops_root / SPEC).read_text().replace("walk the stage", "walk it twice")
     ops = FIXED_OPS.replace("  - id: mut\n", NEW_OP + "  - id: mut\n").replace(
         "  - {id: pre, summary: create the thing, phase: pre-merge, check: 'false', "
-        "apply: 'true'}\n",
+        "apply: deploy}\n",
         "",
     )
     gate, host, tree, prompt = _drifted(ops_root, 1, 3, ops=ops, spec=spec)

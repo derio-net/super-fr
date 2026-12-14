@@ -191,7 +191,12 @@ above never consults a binding: it reads the `.fr-isolation` marker only, so an
 unbound session inside a valid workspace edits freely and a bound session in the
 base clone is still denied. A missing or stale binding changes nothing here.
 
-**One exception, and it is the Bash guard's, not the edit gate's.** Binding
+**`fr isolation gc` reads it too.** A sweep keeps a workspace, merged or not, while a
+session bound to it was active in the last 48 hours. An unbound session has no such
+protection: one that was exited and resumed is bound again by its next
+`fr isolation up`, `exec` or `attach`.
+
+**The Bash guard depends on it as well.** Binding
 also adds the workspace to the session's pipeline sentinel, and the guard's
 self-heal reads that list: it retires the sentinel only once EVERY workspace the
 session bound is gone (super-fr#472/#529). So for the guard a missing binding

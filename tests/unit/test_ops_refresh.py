@@ -29,8 +29,8 @@ PLAN = f"{ARTIFACT_ROOT}/plans/p"
 SPEC = f"{ARTIFACT_ROOT}/specs/2026-11-27-s-design.md"
 OPS = """schema_version: 1
 ops:
-  - {id: pre, summary: create the thing, phase: pre-merge, check: 'false', apply: 'true'}
-  - {id: post, summary: after merge, phase: post-merge, check: 'false', apply: 'true'}
+  - {id: pre, summary: create the thing, phase: pre-merge, check: 'false', apply: deploy}
+  - {id: post, summary: after merge, phase: post-merge, check: 'false', apply: deploy}
 """
 SPEC_TEXT = "# S\n\n## Test Plan\n\n- [devops] walk the stage\n- [tester] click the page\n"
 
@@ -57,13 +57,13 @@ def test_identical_trees_do_not_drift(tmp_path: Path) -> None:
 
 def test_an_op_whose_apply_changed_is_changed(tmp_path: Path) -> None:
     d = _drift(tmp_path, ops=OPS.replace("after merge, phase: post-merge, check: 'false', "
-                                          "apply: 'true'", "after merge, phase: post-merge, "
-                                          "check: 'false', apply: 'echo fixed'"))  # fmt: skip
+                                          "apply: deploy", "after merge, phase: post-merge, "
+                                          "check: 'false', apply: deploy-fixed"))  # fmt: skip
     assert d == Drift((), (), ("post",), False)
 
 
 def test_an_op_only_on_one_side_is_added_or_removed(tmp_path: Path) -> None:
-    extra = OPS + "  - {id: new, summary: n, phase: post-merge, check: 'false', apply: 'true'}\n"
+    extra = OPS + "  - {id: new, summary: n, phase: post-merge, check: 'false', apply: deploy}\n"
     assert _drift(tmp_path, ops=extra) == Drift(("new",), (), (), False)
     only_pre = "\n".join(line for line in OPS.splitlines() if "id: post" not in line) + "\n"
     ws = _side(tmp_path / "ws2")
