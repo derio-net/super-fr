@@ -208,18 +208,21 @@ def _held_elsewhere(product: Path, root: Path, branch: str, fork: str | None) ->
 
 def _used_again(layout: CleanLayout, fid: str, product: Path) -> bool:
     """Whether *fid* has merged and the checkout's HEAD holds that merge: the branch was made
-    again since, for something new (§A)."""
+    again since, for something new (§A). A merge nobody recorded yet is asked of git, as
+    `fr.placement.ledger.known_merged` asks it: what it knows is merged takes no more writes."""
     from fr.git import GitUnavailableError, git_answer
-    from fr.placement.merged import parse_cache
+    from fr.placement.merged import merged_features, parse_cache
 
-    if not layout.index.entries[fid].merged:
-        return False
     records, _ = parse_cache(layout.index.entries[fid].records or "")
+    merges = [r.merged for r in records]
+    if not merges:
+        found = merged_features(layout, product).get(fid)
+        merges = [found.sha] if found is not None and found.sha else []
     try:
         return any(
-            is_full_sha(r.merged)
-            and git_answer(product, "merge-base", "--is-ancestor", r.merged, "HEAD").returncode == 0
-            for r in records
+            is_full_sha(sha)
+            and git_answer(product, "merge-base", "--is-ancestor", sha, "HEAD").returncode == 0
+            for sha in merges
         )
     except GitUnavailableError as e:
         raise SettingsError(f"whether {fid} has merged here cannot be told: {e}") from e

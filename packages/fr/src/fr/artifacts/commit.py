@@ -715,6 +715,8 @@ def _quiet_commit(
         space = space_for(repo_root)
     except SettingsError as e:
         return CommitOutcome(committed=False, reason=f"refusing to commit: {e}; {_UNCOMMITTED}")
+    if space.placement in (QUIET, STEALTH):
+        _refuse_frozen(repo_root, space, paths)
     if space.placement not in (QUIET, STEALTH) or space.feature is None:
         return CommitOutcome(
             committed=False,
@@ -736,6 +738,23 @@ def _quiet_commit(
 
         return tracking_root(space), _owner_file(repo_root, space)
     return space.root, _owner_file(repo_root, space)
+
+
+def _refuse_frozen(repo_root: Path, space: ArtifactSpace, paths: Sequence[Path]) -> None:
+    """Refuse a commit that changes what a merged feature merged (spec
+    2026-12-12-fr-branch-layout R5), and put the files back as the placement branch has them: a
+    hard error, like an artifact on a product branch, so no command exits 0 over it."""
+    from fr.placement.frozen import MergedFeatureError, refuse
+    from fr.placement.quiet import fr_worktree_lock
+    from fr.placement.stealth import restore_files, tracking_root
+
+    try:
+        refuse(repo_root, paths)
+    except MergedFeatureError:
+        checkout = space.root if space.placement == "quiet" else tracking_root(space)
+        with fr_worktree_lock(checkout):
+            restore_files(checkout, paths)
+        raise
 
 
 def _stealth_ref(repo_root: Path) -> Any:

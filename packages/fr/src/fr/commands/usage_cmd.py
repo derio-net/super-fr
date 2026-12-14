@@ -210,6 +210,7 @@ def backfill_cmd(repo: RepoOpt = None) -> None:
     It also prices an archived file's sessions that were still open when it was
     captured (spec §5.B.5, gh#756). It reads archived cursors and this host's
     transcripts, and never writes a run cursor. Re-running is a no-op."""
+    from fr.artifacts.layout import layout_for
     from fr.usage.backfill import backfill
 
     _require_host(repo)
@@ -221,8 +222,9 @@ def backfill_cmd(repo: RepoOpt = None) -> None:
         f"fr usage: {len(report.written)} backfilled, {len(report.refreshed)} refreshed, "
         f"{len(report.skipped)} already had usage, {len(report.failed)} failed"
     )
+    layout = layout_for(root, read_only=True)
     for path in (*report.written, *report.refreshed):
-        typer.echo(f"  {path.relative_to(root)}")
+        typer.echo(f"  {layout.name_of(path)}")
 
 
 @usage_app.command("compare")

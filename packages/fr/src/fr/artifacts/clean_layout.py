@@ -551,10 +551,10 @@ class CleanBookkeeping:
         data.pop("fork", None)
         return (self._write(FeatureFile.model_validate(data)),)
 
-    def add_head(self, sha: str) -> Path | None:
+    def add_head(self, sha: str, *, merged: bool = False) -> Path | None:
         if not is_full_sha(sha):
             _refuse(f"{sha!r} is not a full commit id")
-        if self._records() is not None:  # it has merged: nothing but the records changes
+        if merged or self._records() is not None:  # it has merged: nothing but the records changes
             if sha in self.heads:
                 return None
             file = append(self.where("merged"), f"- head: {sha}\n")

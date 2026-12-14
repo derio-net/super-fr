@@ -449,6 +449,12 @@ def journal_write_path(repo_root: Path, scope: JournalScope, slug: str) -> Path:
     if home is None:
         return path
     if known_merged(repo_root, home.feature):
+        if scope == "debug":
+            raise SettingsError(
+                f"{home.feature} has merged, and nothing is added to a debug journal after the "
+                f"merge: write {slug!r} on a branch that starts from the merge, which has a "
+                "feature of its own"
+            )
         return layout.after_merge(home.feature, kind, slug)
     if home.feature not in layout.own_parts:
         raise SettingsError(

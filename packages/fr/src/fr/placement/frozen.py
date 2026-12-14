@@ -1,19 +1,55 @@
-"""What changed in a merged feature's directory since its merge (spec
-2026-12-12-fr-branch-layout R5): nothing may, but below `after-merge/`.
+"""What a merged feature's directory holds stays as it was at its merge, but below
+`after-merge/` (spec 2026-12-12-fr-branch-layout R5). `refuse` is the one guard of whoever
+writes, asked where fr commits (`fr.artifacts.commit`) and, so that nothing is done first, where
+a run's cursor is loaded to be written; `changed` finds what got past it.
 
 Pure of the CLI: no `typer`, no console, no `fr.commands`.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Final
 
 from fr.artifacts.clean_index import AFTER
 from fr.artifacts.clean_layout import CleanLayout
 from fr.artifacts.view import ViewUnreachable, _Trees
+from fr.settings import SettingsError
 
 ROWS: Final = "acceptance.yaml"
+
+
+class MergedFeatureError(SettingsError):
+    """A write to the frozen part of a merged feature: nothing was written."""
+
+
+def refuse(product: Path, files: Iterable[Path]) -> None:
+    """`MergedFeatureError` when one of *files*, which the checkout *product* is about to write
+    or commit, is of a feature known to have merged and not below its `after-merge/`. What git
+    and the records alone can tell decides, as for a journal."""
+    from fr.artifacts.layout import layout_for
+    from fr.artifacts.paths import outside_repo
+    from fr.placement.ledger import known_merged
+
+    if outside_repo(product) is None:
+        return
+    layout = layout_for(product, read_only=True)
+    if not isinstance(layout, CleanLayout):
+        return
+    asked: dict[str, Path] = {}
+    for file in files:
+        home = layout.home_of(file)
+        if home is not None and not home.after_merge and home.feature in layout.index.entries:
+            asked.setdefault(home.feature, file)
+    for fid, file in asked.items():
+        if known_merged(product, fid):
+            raise MergedFeatureError(
+                f"{fid} has merged, and {layout.name_of(file)} is part of what merged: nothing was "
+                "written. Only what is recorded after a merge (a Test Plan outcome, an op, a walk, "
+                "usage, a journal entry) goes in, in after-merge/; new work is a feature of its "
+                "own, on a branch that starts from the merge"
+            )
 
 
 def changed(layout: CleanLayout, product: Path) -> dict[str, tuple[list[str], bool]]:
@@ -109,4 +145,4 @@ def _differ(trees: _Trees, now: str, then: str) -> set[str]:
     return out
 
 
-__all__ = ["changed"]
+__all__ = ["MergedFeatureError", "changed", "refuse"]

@@ -81,6 +81,7 @@ def exit_change(
     from fr.artifacts.atomic import write_text_atomic
     from fr.journal.model import spec_journal_slug
     from fr.journal.operator import OperatorClaimRefusedError, verify_operator_answer
+    from fr.placement.frozen import refuse
     from fr.record import apply as engine
     from fr.record.model import JournalItem, StepRecord
     from fr.records_commit import commit_records
@@ -108,6 +109,7 @@ def exit_change(
     spec = layout_for(repo_root).emitted(spec_rel)
     if not spec.is_file():
         raise SetRefusedError(f"{spec_rel} is not in the working tree (archived?)")
+    refuse(repo_root, [spec])
     original = spec.read_text()
     try:
         new_text = rewrite_section(

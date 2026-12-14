@@ -104,6 +104,8 @@ def rework_create(parent_plan_dir: Path, *, checkout: Path | None = None) -> Pla
     if not parent_dir.is_dir():
         raise PlanEditError(f"parent plan dir not found: {parent_dir}")
     home = _feature_of(parent_dir, _find_repo_root(parent_dir))
+    if home is None and checkout is not None:  # a tracking clone says nothing of its placement
+        home = _feature_of(parent_dir, checkout)
     if home is None:
         raise PlanEditError(
             f"parent must live under {KIND_DIRS['superpowers']}/"

@@ -1798,7 +1798,7 @@ def _load_or_exit(repo_root: Path, run_id: str) -> RunState:
             soft_wrap=True,
         )
         raise typer.Exit(2) from e
-    _note_loaded(state)
+    _note_loaded(repo_root, state)
     return state
 
 

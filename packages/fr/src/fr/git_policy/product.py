@@ -116,6 +116,7 @@ def _record_pushed_head(repo_root: Path, space: Any) -> str | None:
     which `atomic_push` takes back off `fr` when the push fails (gh#1433), or None."""
     from fr.artifacts.commit import commit_paths
     from fr.artifacts.layout import layout_of
+    from fr.placement.ledger import known_merged
 
     if space.feature is None:
         return None
@@ -127,7 +128,7 @@ def _record_pushed_head(repo_root: Path, space: Any) -> str | None:
     if not head:
         return None
     before = book.snapshot()
-    path = book.add_head(head)
+    path = book.add_head(head, merged=known_merged(repo_root, space.feature))
     if path is None:
         return None
     subject = f"chore(fr): record pushed head {head[:12]}"

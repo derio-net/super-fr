@@ -182,10 +182,14 @@ def commit_run_writes_now() -> CommitOutcome | None:
     return None
 
 
-def note_loaded(state: RunState) -> None:
-    """The cursor as the command found it — the step `advance` acted on."""
+def note_loaded(repo_root: Path, state: RunState) -> None:
+    """The cursor as the command found it — the step `advance` acted on. That of a merged
+    feature takes no write, and is refused before the command does anything."""
+    from fr.placement.frozen import refuse
+
     writes = RUN_WRITES.get()
     if writes is not None and writes.loaded_cursor is None:
+        refuse(repo_root, [run_path(repo_root, state.run)])
         writes.loaded_cursor = state.cursor
 
 

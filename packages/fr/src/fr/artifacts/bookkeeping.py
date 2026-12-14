@@ -68,9 +68,10 @@ class Bookkeeping(Protocol):
         """Record *branch* (of the fork owner *fork*, when it is a fork's) as the owner and
         *base* as where it started; the files written."""
 
-    def add_head(self, sha: str) -> Path | None:
+    def add_head(self, sha: str, *, merged: bool = False) -> Path | None:
         """Record the product head *sha* after the others; the file written, None when it
-        was there."""
+        was there. *merged*: the caller knows that the feature has merged, which nobody
+        recorded yet."""
 
     def snapshot(self) -> Mapping[Path, bytes | None]:
         """The bytes of every file this writes, for `restore`."""
@@ -128,7 +129,7 @@ class FilesBookkeeping:
         self.where("base").write_text(f"{base}\n")
         return (owner, self.where("base"))
 
-    def add_head(self, sha: str) -> Path | None:
+    def add_head(self, sha: str, *, merged: bool = False) -> Path | None:
         return None if sha in self.heads else append(self.where("heads"), f"{sha}\n")
 
     def snapshot(self) -> dict[Path, bytes | None]:

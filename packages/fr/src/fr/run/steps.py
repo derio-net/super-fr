@@ -82,12 +82,15 @@ def new_run_id(repo_root: Path, asked: str | None) -> str:
     `<feature>--run-<n>` for a later one (spec 2026-12-12-fr-branch-layout R10). The first one
     makes the feature's directory. *asked*, an id the caller chose, can be nothing else there."""
     from fr.artifacts.layout import layout_for
+    from fr.placement import frozen
     from fr.placement.claim import refuse_anothers
 
     if asked is not None:
         refuse_anothers(repo_root, asked, "run", "spec", what=f"run {asked}")
     layout = layout_for(repo_root)
-    return next_run_id(layout, layout.new_name("run", ""), asked)
+    made = next_run_id(layout, layout.new_name("run", ""), asked)
+    frozen.refuse(repo_root, [layout.path("run", made)])
+    return made
 
 
 def next_run_id(layout: Layout, own: str, asked: str | None) -> str:

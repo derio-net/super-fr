@@ -141,7 +141,7 @@ def _quiet(
     from fr.artifacts.atomic import write_text_atomic
     from fr.git import git_answer
     from fr.git_policy.push import PushRefusedError, atomic_push
-    from fr.placement import quiet
+    from fr.placement import frozen, quiet
     from fr.placement.own import begin
 
     frwt = space.root
@@ -155,6 +155,7 @@ def _quiet(
     except PushRefusedError as e:
         raise SettingsError(f"{COMMAND}: {e}") from e
     _inside(frwt, target)
+    frozen.refuse(root, [target])
     with quiet.fr_worktree_lock(frwt):
         replaced = target.is_file()
         changed = not replaced or target.read_text() != text
@@ -183,11 +184,13 @@ def _quiet(
 def _stealth(root: Path, text: str) -> Written:
     from fr.artifacts.atomic import write_text_atomic
     from fr.artifacts.commit import commit_paths
+    from fr.placement import frozen
 
     layout = layout_for(root)
     fid = layout.start()
     target = layout.path("change", fid)
     _inside(layout.root, target)  # before the read, the mkdir and the write
+    frozen.refuse(root, [target])
     replaced = target.is_file()
     changed = not replaced or target.read_text() != text
     committed = False
