@@ -5,9 +5,10 @@ An `Index` lists each feature (its id, month, name, parsed `feature.yaml` and wh
 merged), the entries of the features directory that are links out of it, and the old ids and
 paths that `formerly` keeps. It is a snapshot: a layout takes a new one after a write.
 
-`read_disk` reads a checkout. `read_git` (the pushed branch) reads a commit in two git
-processes however many features there are, and keeps the answer per (repository, commit,
-directory): a commit never changes, so a tip that moved is a miss, never an old answer.
+`read_disk` reads a checkout, and after the first time only the features whose files changed.
+`read_git` (the pushed branch) reads a commit in two git processes however many features there
+are, and keeps the answer per (repository, commit, directory): a commit never changes, so a tip
+that moved is a miss, never an old answer.
 
 `feature.yaml` is input from whoever can push to the placement branch: a file that does not
 parse is a problem named with its path and field (never a crash, never trusted), a link where
@@ -18,7 +19,9 @@ Pure of the CLI: no `typer`, no console, no `fr.commands`.
 
 from __future__ import annotations
 
+import functools
 import os
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from functools import cached_property
@@ -93,6 +96,8 @@ class Entry:
     answers for no branch, but its branch is not free either."""
     merged: bool
     """Whether it holds `after-merge/merged.yaml`."""
+    records: str | None = None
+    """That file's text; None when there is none or it cannot be read."""
 
 
 @dataclass
@@ -204,8 +209,16 @@ class Index:
         return out
 
 
+@functools.lru_cache(maxsize=8192)
 def _entry(
-    rel: str, month: str, name: str, text: str | None, *, merged: bool, why_not: str | None
+    rel: str,
+    month: str,
+    name: str,
+    text: str | None,
+    *,
+    merged: bool,
+    why_not: str | None,
+    records: str | None = None,
 ) -> Entry:
     fid = f"{month}-{name}"
     where = f"{rel}/{FEATURE_FILE}"
@@ -220,7 +233,7 @@ def _entry(
         claims = (file.branch, file.fork)
     else:
         claims = claimed_by(text) if text is not None else (None, None)
-    return Entry(fid, month, name, rel, file, tuple(problems), claims, merged)
+    return Entry(fid, month, name, rel, file, tuple(problems), claims, merged, records)
 
 
 def _usable(month: str, name: str) -> str | None:
@@ -240,6 +253,53 @@ def _formerly(text: str | None, rel: str) -> tuple[RepoFormerly | None, tuple[st
 
 
 _NO_FEATURES: Final = f"{LINK_REFUSED} (no feature below it is listed)"
+
+
+_SETTLED_NS: Final = 2_000_000_000
+_READ: dict[str, tuple[object, Entry]] = {}
+"""A feature's directory -> (what the file system said of its two files, the entry they gave). A
+command asks for the index many times, each a snapshot, and most features are old."""
+
+
+def _signature(directory: str) -> tuple[object, bool]:
+    """(What tells one state of the directory's `feature.yaml` and merge records from another,
+    whether that can be trusted later). A file that changed within the last two seconds may
+    change again and look the same, as git holds of its own index: read again."""
+    out: list[object] = []
+    newest = 0
+    for rel in (FEATURE_FILE, AFTER, f"{AFTER}/{MERGED_FILE}"):
+        try:
+            s = os.lstat(f"{directory}/{rel}")
+        except OSError as e:
+            out.append(e.errno)
+            continue
+        out.append((s.st_mode, s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns))
+        newest = max(newest, s.st_mtime_ns, s.st_ctime_ns)
+    return tuple(out), newest < time.time_ns() - _SETTLED_NS
+
+
+def _entry_at(directory: Path, rel: str, month: str, name: str) -> Entry | None:
+    """The entry of the feature's *directory*; None when it holds no file at all: git keeps no
+    such directory, so it is not in the commit and not here."""
+    signature, settled = _signature(str(directory))
+    known = _READ.get(str(directory))
+    if known is not None and known[0] == signature and known[1].rel == rel:
+        return known[1]
+    text, why_not = read_text_checked(directory, directory / FEATURE_FILE)
+    if text is None and why_not is None and not _has_a_file(directory):
+        return None
+    after = directory / AFTER
+    merged = (
+        not after.is_symlink()
+        and not (after / MERGED_FILE).is_symlink()
+        and (after / MERGED_FILE).is_file()
+    )
+    records = read_text_checked(directory, after / MERGED_FILE)[0] if merged else None
+    entry = _entry(rel, month, name, text, merged=merged, why_not=why_not, records=records)
+    _READ.pop(str(directory), None)
+    if settled and text is not None and not (merged and records is None):
+        _READ[str(directory)] = (signature, entry)
+    return entry
 
 
 def read_disk(root: Path) -> Index:
@@ -273,16 +333,9 @@ def read_disk(root: Path) -> Index:
                 stray[here] = why
                 continue
             directory = Path(item.path)
-            text, why_not = read_text_checked(directory, directory / FEATURE_FILE)
-            if text is None and why_not is None and not _has_a_file(directory):
-                continue  # git keeps no such directory: not in the commit, so not here
-            after = directory / AFTER
-            merged = (
-                not after.is_symlink()
-                and not (after / MERGED_FILE).is_symlink()
-                and (after / MERGED_FILE).is_file()
-            )
-            entry = _entry(here, month.name, item.name, text, merged=merged, why_not=why_not)
+            entry = _entry_at(directory, here, month.name, item.name)
+            if entry is None:
+                continue
             entries[entry.id] = entry
             dirs[entry.id] = directory
     formerly_file = Path(root) / REPO_DIR / FORMERLY_FILE
@@ -304,17 +357,18 @@ def read_disk(root: Path) -> Index:
     )  # fmt: skip
 
 
-_CACHE: dict[tuple[str, str], Index] = {}
-"""(repository, commit) -> what was read there. A commit never changes, so an answer is kept
-while it is among the last `KEPT` asked for, and a tip that moved is another key, never an old
-answer."""
+_CACHE: dict[tuple[str, str, str], Index] = {}
+"""(repository, commit, the root's directory) -> what was read there. A commit never changes, so an
+answer is kept while it is among the last `KEPT` asked for, and a tip that moved is another key,
+never an old answer."""
 KEPT: Final = 8
 """How many commits' indexes are kept: a process that lives for days reads many tips."""
 
 
 def clear() -> None:
-    """Forget every commit read (tests, and a process that wants memory back)."""
+    """Forget everything read (tests, and a process that wants memory back)."""
     _CACHE.clear()
+    _READ.clear()
 
 
 def tip_of(repo: Path, ref: str) -> str:
@@ -334,23 +388,35 @@ def tip_of(repo: Path, ref: str) -> str:
     return tip
 
 
-def read_git(repo: Path, ref: str) -> Index:
+def read_git(repo: Path, ref: str, base: str = "") -> Index:
     """The features at the commit *ref* names in *repo*: its tree is listed once
     (`git ls-tree -r`) and every `feature.yaml` is read in one `git cat-file --batch`, so the
     processes are three however many features there are, and none when the commit was read
     before but the one that names it. Names and links are judged as `read_disk` judges them;
     nothing is trusted: a path with a component git would write outside a copy of the tree is
-    a problem of the feature that holds it, whose files then answer nothing."""
+    a problem of the feature that holds it, whose files then answer nothing. *base* is the
+    directory the placement's root is at there."""
     from fr.artifacts.view import _git, _objects, unsafe_path
 
     tip = tip_of(repo, ref)
-    key = (str(Path(repo).resolve()), tip)
+    key = (str(Path(repo).resolve()), tip, base)
+    prefix = f"{base}/" if base else ""
     if key in _CACHE:
         _CACHE[key] = _CACHE.pop(key)  # asked for last
         return _CACHE[key]
     listing = _git(
         Path(repo),
-        ["ls-tree", "-r", "-l", "-z", "--end-of-options", tip, "--", paths.FEATURES_DIR, REPO_DIR],
+        [
+            "ls-tree",
+            "-r",
+            "-l",
+            "-z",
+            "--end-of-options",
+            tip,
+            "--",
+            f"{prefix}{paths.FEATURES_DIR}",
+            f"{prefix}{REPO_DIR}",
+        ],
     )
     rows: list[tuple[str, str, int, str]] = []  # (mode, blob id, size, path)
     for raw in listing.split(b"\0"):
@@ -358,13 +424,14 @@ def read_git(repo: Path, ref: str) -> Index:
             continue
         meta, _, name = raw.decode("utf-8", "surrogateescape").partition("\t")
         mode, _, blob, length = meta.split()
-        rows.append((mode, blob, int(length) if length.isdigit() else 0, name))
+        size = int(length) if length.isdigit() else 0
+        rows.append((mode, blob, size, name.removeprefix(prefix)))
     linked: dict[str, str] = {}
     stray: dict[str, str] = {}
     files: dict[str, list[str]] = {}
     sources: dict[str, str] = {}  # feature dir -> blob of its feature.yaml
     broken: dict[str, str] = {}
-    merged: set[str] = set()
+    merged: dict[str, str] = {}  # feature dir -> blob of its merge records
     formerly_blob = ""
     formerly_why: str | None = None
     for mode, blob, size, name in rows:
@@ -411,10 +478,17 @@ def read_git(repo: Path, ref: str) -> Index:
         elif inside == FEATURE_FILE:
             sources[here] = blob
         if inside == f"{AFTER}/{MERGED_FILE}":
-            merged.add(here)
+            merged[here] = blob
     names = [(here, blob) for here, blob in sorted(sources.items())]
     wanted = [blob for _, blob in names] + ([formerly_blob] if formerly_blob else [])
+    recorded = sorted(merged.items())
+    wanted += [blob for _, blob in recorded]
     objects = _objects(Path(repo), wanted)
+    records = {
+        here: found[2].decode("utf-8", "replace")
+        for (here, _), found in zip(recorded, objects[len(wanted) - len(recorded) :], strict=True)
+        if found is not None
+    }
     texts: dict[str, str | None] = {}
     problems: dict[str, str] = dict(broken)
     for (here, _), found in zip(names, objects, strict=False):
@@ -432,7 +506,7 @@ def read_git(repo: Path, ref: str) -> Index:
             stray[here] = why
             continue
         entry = _entry(here, month, name, texts.get(here), merged=here in merged,
-                       why_not=problems.get(here))  # fmt: skip
+                       why_not=problems.get(here), records=records.get(here))  # fmt: skip
         entries[entry.id] = entry
     repo_formerly: RepoFormerly | None = None
     repo_problems: tuple[str, ...] = ()

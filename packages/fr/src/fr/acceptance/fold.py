@@ -52,7 +52,6 @@ from fr.acceptance.model import (
 from fr.acceptance.spelling import DESIGN_SUFFIX, design_slug, renamed_keep, respell
 from fr.artifacts.layout import (
     Layout,
-    layout_as_written,
     layout_at,
     layout_for,
     layout_of,
@@ -114,7 +113,8 @@ class Awaiting:
     fragment that holds it (what `--feature` takes)."""
 
     def spoken_by(self, ledger: str | None) -> bool:
-        """Whether a change in feature *ledger*'s ledger root waits for the same label."""
+        """Whether a change in feature *ledger*'s `after-merge/` directory waits for the same
+        label."""
         voice = ledger if ledger in self.checked else self.owner
         return ledger is not None and voice in self.claimants
 
@@ -539,7 +539,7 @@ def effective_as_written(repo_root: Path) -> Effective:
     """The fold a writer judges its own write by: of the fragments where fr writes them, with
     the names and paths it writes. Under quiet and stealth that is the old layout until writers
     write the clean one (plan 2026-12-12-fr-branch-layout, phase 5); a reader reads `effective`."""
-    return effective(repo_root, layout=layout_as_written(Path(repo_root)))
+    return effective(repo_root, layout=layout_for(Path(repo_root), read_only=True))
 
 
 def load_effective(repo_root: Path, *, ref: str | None = None) -> Matrix:
@@ -684,25 +684,28 @@ def fold_outside_with(
     *own* (fragment path -> text, relative to its feature root; None keeps them): what a
     writer validates the fragments it is about to write against, since another merged
     feature's row is only known to the fold across features (R16, R17). *ledger* (feature
-    id -> fragment path -> text, relative to its ledger root) replaces those features'
+    id -> fragment path -> text, relative to its `after-merge/` directory) replaces those features'
     ledger fragments, applied after every other ledger amendment (R6)."""
-    return _outside_fold(root, own, layout=layout_as_written(root), ledger=ledger)
+    return _outside_fold(root, own, layout=layout_for(root, read_only=True), ledger=ledger)
 
 
 def fold_of_space(
     root: Path,
-    space: ArtifactSpace,
+    space: ArtifactSpace | Layout,
     *,
     forge: object = None,
     only: frozenset[str] | None = None,
 ) -> Effective:
     """The quiet/stealth fold of the MERGED features below *space* (a placement root with
-    no feature of its own), judged against *root*'s default ref: what `fr placement move`
-    verifies a destination with before its switch makes it the placement (R27), and what the
-    wave driver reads a run's rows from. *forge*: as `effective`. *only*: the feature ids
-    whose fragments are folded, for a caller that wants the rows no other feature names;
-    which features merged, and which gate holds a row, is still judged among them all."""
-    return _outside_fold(root, layout=layout_of(space, root), forge=forge, only=only)
+    no feature of its own, or the layout over one), judged against *root*'s default ref: what `fr
+    placement move` verifies a destination with before its switch makes it the placement (R27), and
+    what the wave driver reads a run's rows from. *forge*: as `effective`. *only*: the feature ids
+    whose fragments are folded, for a caller that wants the rows no other feature names; which
+    features merged, and which gate holds a row, is still judged among them all."""
+    from fr.artifacts.paths import ArtifactSpace
+
+    layout = layout_of(space, root) if isinstance(space, ArtifactSpace) else space
+    return _outside_fold(root, layout=layout, forge=forge, only=only)
 
 
 def _outside_fold(
@@ -729,7 +732,7 @@ def _outside_fold(
     pending (and stale-checked), an in-place edit of a merged row is kept out with the
     "differs from the merged one" notice.
 
-    Every merged feature's ledger root follows (R6, `fr.acceptance.ledger_fold`): its
+    Every merged feature's `after-merge/` directory follows (R6, `fr.acceptance.ledger_fold`): its
     amendments, read at the pushed placement branch, placed by the `fr` commit that added
     each; a gated walk among them counts only with the merged PR's passed label. *ledger*
     replaces the named features' ledger fragments (a writer's validation)."""

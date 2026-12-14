@@ -15,7 +15,6 @@ import pytest
 import yaml
 from fr.artifacts import view as view_module
 from fr.artifacts.paths import ARTIFACT_ROOT as FR
-from fr.artifacts.view import ArtifactView
 from fr.journal.model import parse_journal
 from fr.placement import refhistory
 from fr.placement.convert import (
@@ -28,6 +27,7 @@ from fr.placement.convert import (
 )
 from fr.placement.join import JoinError
 from fr.placement.pins import pins_of
+from fr.placement.view import PlacementView
 from fr.settings import SettingsError
 
 from tests.unit.old_branch import (
@@ -359,15 +359,16 @@ def test_along_first_parents_the_branch_was_never_half_converted(
 
 def test_every_version_of_a_fragment_is_still_found(built: tuple[Path, str, Built]) -> None:
     repo, tip, made = built
-
-    def versions(commit: str) -> set[tuple[str, str]]:
-        git(repo, "update-ref", "refs/remotes/origin/fr", commit)
-        return set(
-            ArtifactView("quiet", repo, "refs/remotes/origin/fr", "features").fragment_versions()
-        )
-
-    before = versions(tip)
-    assert len(before) == 4 and before <= versions(made.sha)
+    names = git(repo, "log", "--format=commit %H", "--name-only", tip, "--", "features")
+    before, commit = set(), ""
+    for line in names.splitlines():
+        if line.startswith("commit "):
+            commit = line.removeprefix("commit ")
+        elif "/acceptance/features/" in line:
+            before.add(text(repo, commit, line))
+    git(repo, "update-ref", "refs/remotes/origin/fr", made.sha)
+    view = PlacementView("quiet", repo, "refs/remotes/origin/fr", "", repo)
+    assert len(before) == 2 and before <= {v.text for v in view.fragment_versions()}
 
 
 # --- a tracking branch ------------------------------------------------------------------------

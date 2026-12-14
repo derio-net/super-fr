@@ -1,8 +1,8 @@
 """What a commit of the placement branch holds in the clean layout: the files of a kind, and
 what was recorded for a feature after its merge (spec 2026-12-12-fr-branch-layout R13, R20).
 
-`fr.artifacts.clean_layout.CleanLayout` is its one caller; `fr.placement.ledger_read` is the
-same for the old layout. Git is asked for many features at once, never once for each (gh#2024).
+`fr.artifacts.clean_layout.CleanLayout` is its one caller. Git is asked for many
+features at once, never once for each (gh#2024).
 """
 
 from __future__ import annotations
@@ -109,7 +109,7 @@ def recorded(
                     versions.setdefault(c.sha, (c.when, {}))[1][key] = gained
         if at_tip or versions:
             each = (Version(when, its) for when, its in versions.values())
-            out[fid] = Recorded(at_tip, tuple(sorted(each, key=lambda v: v.when)), ())
+            out[fid] = Recorded(at_tip, tuple(sorted(each, key=lambda v: v.when)))
     return out
 
 

@@ -64,8 +64,9 @@ class Bookkeeping(Protocol):
     def stamp(self) -> object:
         """A value that moves when any of these do (`stat` only)."""
 
-    def claim(self, branch: str, base: str | None) -> tuple[Path, ...]:
-        """Record *branch* as the owner and *base* as where it started; the files written."""
+    def claim(self, branch: str, base: str | None, *, fork: str | None = None) -> tuple[Path, ...]:
+        """Record *branch* (of the fork owner *fork*, when it is a fork's) as the owner and
+        *base* as where it started; the files written."""
 
     def add_head(self, sha: str) -> Path | None:
         """Record the product head *sha* after the others; the file written, None when it
@@ -118,7 +119,7 @@ class FilesBookkeeping:
     def stamp(self) -> object:
         return tuple(_stat(self.where(item)) for item in _FILES)
 
-    def claim(self, branch: str, base: str | None) -> tuple[Path, ...]:
+    def claim(self, branch: str, base: str | None, *, fork: str | None = None) -> tuple[Path, ...]:
         self.directory.mkdir(parents=True, exist_ok=True)
         owner = self.where("owner")
         owner.write_text(f"{branch}\n")

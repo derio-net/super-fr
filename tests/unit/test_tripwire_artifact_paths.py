@@ -1090,6 +1090,8 @@ _LAYOUT_HOMES = (
     "fr/placement/convert.py",
     "fr/placement/forms.py",
     "fr/placement/unconverted.py",
+    "fr/placement/old_layout.py",
+    "fr/placement/view.py",
     RESOLVER,
 )
 """The modules that decide where an artifact is: the layout, the files fr keeps about a
@@ -1097,7 +1099,9 @@ feature, the clean layout of the placement branch (a second implementation of th
 directories and the index of them; spec 2026-12-12-fr-branch-layout, phase 3), the join, which takes
 the old quiet layout apart to say where its files go, the conversion, which reads that layout's tree
 for it and writes the clean one's (phase 4), what tells a branch in the old layout from one in the
-clean one by the names in its tree (`forms.forms_of`), and the placement's spaces."""
+clean one by the names in its tree (`forms.forms_of`), the old layout itself while something still
+writes it, the view, which asks the history of a ref for both layouts' names, and the placement's
+spaces."""
 _PATH_BUILDERS = frozenset(
     {"feature_root", "ledger_root", "below", "kind_dir", "records_dir", "feature_id",
      "checked_feature_id", "feature_roots"}
@@ -1112,7 +1116,7 @@ _BOOKKEEPING_FILES = frozenset({"OWNER", "BASE", "HEADS", "merged.yaml"})
 _TOPS = frozenset({"features", "ledger", "epics"})
 _A_FEATURES_DIRECTORY = frozenset({"froot", "feature_root", "feature_dir", "fdir"})
 """What this code base calls a variable that holds a feature's directory."""
-_LAYOUT_NAMES = frozenset({"layout_at", "TodayTree", "id_of_rel"})
+_LAYOUT_NAMES = frozenset({"layout_at", "TodayTree"})
 """Names `fr.artifacts.layout` gives for today's paths: held the same way. `feature_at` and
 `fragment_after_merge` are not here: they answer from a path alone, for a validator that
 holds no layout, and they are the layout's own functions."""
@@ -1347,10 +1351,7 @@ def layout_offences(rel: str, source: str, constants: set[str]) -> list[tuple[in
 # Frozen readers and the code that moves an old tree stay exempt for good, each with the
 # reason that holds when an id is two directories deep and `TodayLayout` serves `repo` only
 # (phase 4 of plan 2026-12-12-fr-branch-layout).
-PERMANENT_LAYOUT: dict[str, str] = {
-    "fr/artifacts/root_rename.py": "moves the old root `docs/superpowers` to `docs/fr`: it reads "
-    "the tree as it was written, which no layout describes",
-}
+PERMANENT_LAYOUT: dict[str, str] = {}
 PERMANENT_LAYOUT_NAMED = ("legacy",)
 """A module with this in its name is a frozen reader of a shape that no longer exists."""
 
@@ -1378,6 +1379,22 @@ PERMANENT_SITES: dict[tuple[str, str], str] = {
     "the default ref's listing: the product tree, `repo` by construction",
     ("fr/ops/placement_writes.py", "repo_records"): "returns first when the placement is not "
     "`repo`: the product checkout's own fragments",
+    ("fr/ops/placement.py", "placement_root"): "the root above a feature's directory, two "
+    "levels up in the old layout (a gate of a branch nobody converted)",
+    ("fr/ops/placement.py", "pin_walks"): "the directory of the run's feature as the branch has "
+    "it, in either layout, for a checkout held at a pin",
+    ("fr/artifacts/registry.py", "<module>"): "the locators of the two kinds that only the "
+    "placement branch has: the same globs as their `clean` ones, shown and never globbed",
+    ("fr/placement/move.py", "checked_owner"): "refuses a branch whose name gives no safe path "
+    "segment; it builds no path",
+    ("fr/placement/quiet.py", "check_branch"): "refuses a branch whose name gives no safe path "
+    "segment; it builds no path",
+    ("fr/placement/quiet.py", "fr_branch_problem"): "the tops of a branch nobody converted yet "
+    "are fr's own as well",
+    ("fr/placement/stealth.py", "tracking_slug"): "names a directory of the worktree cache after "
+    "a branch, as no feature's",
+    ("fr/triage/wave_driver_archive.py", "_slug"): "a branch as one segment of an item's id: "
+    "no path",
 }
 
 # Modules (relative to their package's `src/`) that still build or take apart an artifact
@@ -1510,7 +1527,6 @@ def a(space, root, fid, branch):
     l = ledger_root(space, fid)
     k = records_dir("r", space)
     j = TodayTree("quiet")
-    i = id_of_rel("x")
     f = EPIC_ROOT_DIR
     e = LEDGER_DIR
 """
@@ -1535,7 +1551,7 @@ def test_the_layout_scanner_finds_every_form_and_spares_a_layout_user() -> None:
     constants = _any_kind_constants({"x": ast.parse(_PLANTED_LAYOUT)})
     assert constants == {"RUNS"}
     lines = [line for line, _ in layout_offences("fr/x.py", _PLANTED_LAYOUT, constants)]
-    assert lines == [*range(8, 28)]  # every form; the clean one below is spared
+    assert lines == [*range(8, 27)]  # every form; the clean one below is spared
     assert not layout_offences("fr/x.py", _PLANTED_LAYOUT_FINE, set())
     # a method named like a resolver call is the table's own (`Moved.below`), not the resolver's
     assert not layout_offences("fr/x.py", _PLANTED_METHOD, set())

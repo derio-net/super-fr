@@ -45,12 +45,13 @@ import datetime as _dt
 import re
 import subprocess
 from collections.abc import Callable, Collection, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from fr.artifacts.layout import layout_for, repo_rel
-from fr.artifacts.paths import KIND_DIRS, emitted_path
+from fr.artifacts.layout import held_here, layout_for, repo_rel
+from fr.artifacts.paths import KIND_DIRS, emitted_path, plan_id
 from fr.journal.model import (
     JournalEntry,
     JournalParseError,
@@ -716,191 +717,114 @@ def carry_forward(old: RunState, new: RunState, *, now: str) -> RunState:
 
 
 def _rel(repo_root: Path, path: Path) -> str:
-    """*path* relative to the checkout, or, under quiet and stealth, to this checkout's
-    feature root (its artifact root, where its plans live: the run cursor's convention)."""
-    for top in (repo_root, layout_for(repo_root).emitted("")):
-        try:
-            return path.resolve().relative_to(top.resolve()).as_posix()
-        except ValueError:
-            continue
-    raise AdoptError(f"{path} is not inside the repo at {repo_root}")
-
-
-# --- a moved quiet repo: a plan named by its slug (spec 2026-12-09-quiet-cutover R45) -----
-
-
-def _closed_out_feature(view: Any, fid: str) -> bool:
-    """Whether feature *fid*'s root at the view's ref is closed out (`closeout: true`, spec
-    2026-12-09-epics-off-repo R13): archived history, never adopted."""
-    from fr.placement.merged import parse_cache
-
-    text = view.merge_records(branch=view_owner(view, fid))
-    if text is None:
-        return False
-    records, notice = parse_cache(text)
-    return notice is None and any(r.closeout for r in records)
-
-
-def view_owner(view: Any, fid: str) -> str:
-    """The branch whose feature root is *fid* (its `OWNER`), as the view reads features by
-    branch."""
-    found = next((f for f in view.features() if f.id == fid), None)
-    if found is None or not found.branch:
-        raise AdoptError(f"feature root {fid} names no owner on the `fr` branch")
-    return str(found.branch)
-
-
-def _emitted_plans(view: Any, source: str) -> dict[str, str]:
-    """Every plan a run cursor at the view's ref emitted (live-root spelling), with the run.
-    A cursor of the plan's own feature root *source* that cannot be read refuses (it may be
-    the run that emitted the plan); one of another feature is named and skipped (p7-r1)."""
-    import yaml
-
-    from fr.artifacts.view import FileProblem, own_problems
-    from fr.settings import SettingsError
-
-    plan_key = KIND_DIRS["plan"]
-    out: dict[str, str] = {}
-    problems: list[FileProblem] = []
-    read = view.every("run", problems=problems)
+    """*path* relative to the checkout, or, under quiet and stealth, as a run cursor's reader
+    is given the artifact there (`fr.artifacts.emitted.named`)."""
+    layout = layout_for(repo_root, read_only=True)
+    if not layout.archives:
+        found = layout.id_of(path.resolve())
+        if found is None:
+            raise AdoptError(f"{path} is no artifact of a feature of this repo")
+        return repo_rel(*found)
     try:
-        own_problems(problems, [source])
-    except SettingsError as e:
-        raise AdoptError(str(e)) from e
-    for files in read.values():
-        for name, text in files.items():
-            if "/" in name or not name.endswith(".yaml"):
-                continue
-            try:
-                doc = yaml.safe_load(text)
-            except yaml.YAMLError:
-                continue
-            steps = doc.get("steps") if isinstance(doc, dict) else None
-            for record in (steps or {}).values():
-                emitted = record.get("emitted") if isinstance(record, dict) else None
-                plan = emitted.get("plan") if isinstance(emitted, dict) else None
-                if isinstance(plan, str) and plan:
-                    from fr.artifacts.paths import from_old_root
+        return path.resolve().relative_to(repo_root.resolve()).as_posix()
+    except ValueError:
+        raise AdoptError(f"{path} is not inside the repo at {repo_root}") from None
 
-                    rel = from_old_root(plan.rstrip("/")) or plan.rstrip("/")
-                    if rel.startswith(f"{plan_key}/"):
-                        out[rel] = str(doc.get("run") or name.removesuffix(".yaml"))
-    return out
+
+# --- a feature nobody has started, or one that was given up (R7 of spec
+# 2026-12-12-fr-branch-layout) -------------------------------------------------------------
 
 
 @dataclass(frozen=True)
-class Rehome:
-    """What `rehome_slug` found: the plan folder in this checkout's feature root (where it
-    is, or will be once moved), the logical ref of its spec, the plan's `_meta.yaml` text,
-    and the re-home commit still to make (None when the plan is here already)."""
+class Claimed:
+    """What `claim_target` found below the placement: the plan or spec it names, and the
+    commit that gives its feature to this branch, still to make (None when it is this branch's
+    already). *plan* is False for a spec with no plan."""
 
-    plan: Path
-    spec_ref: str | None
-    meta: str | None
+    target: Path
+    plan: bool
     move: Callable[[], None] | None = None
 
 
-def rehome_slug(repo_root: Path, target: Path) -> Rehome | None:
-    """Under quiet, *target* read as a bare plan slug (spec 2026-12-09-quiet-cutover R45).
-    A plan in another feature root (a moved repo's `moved/<spec slug>`) that no run has
-    started is to be moved, with its plan journal, into this feature root in one commit on
-    `fr` (`fr.placement.quiet.rehome`): `Rehome.move`, which the caller runs only once its
-    own refusals passed (review p4-r6); its spec, spec journal and fragment stay. A plan in
-    this feature root already cites its spec from its `_meta.yaml` too. None when *target*
-    is not a bare slug, names an existing path, or the placement is not quiet: adoption is
-    then unchanged. Refuses, moving nothing, when two roots hold the slug, a run already
-    emitted it, or its root is closed out (archived)."""
-    from fr.artifacts.paths import QUIET, space_for
-    from fr.artifacts.view import view_for
+def claim_target(repo_root: Path, target: Path, *, take_over: bool = False) -> Claimed | None:
+    """Under quiet and stealth, *target* as a plan or a spec of some feature: its id (new, old
+    or with a slash), or a path below the placement. A spec's own id names its plan where it has
+    exactly one, as the spec and the feature have one id. None when it names neither; then, and
+    under `repo`, adoption goes on with *target* as it is. A feature that is another branch's,
+    and a plan that a run drives already, are refused before anything is written."""
+    from fr.artifacts.clean_layout import CleanLayout
+    from fr.artifacts.paths import outside_repo
+    from fr.placement.claim import claim, feature_of
     from fr.settings import SettingsError
 
-    slug = target.as_posix()
-    if target.is_absolute() or len(target.parts) != 1 or target.exists():
+    if outside_repo(repo_root) is None:
+        if take_over:
+            raise AdoptError("--take-over is for the quiet and stealth placements")
         return None
+    layout = layout_for(repo_root, read_only=True)
+    assert isinstance(layout, CleanLayout)  # noqa: S101 — the only layout outside `repo`
+    asked: Path | str = target.resolve() if target.exists() else target.as_posix()
     try:
-        space = space_for(repo_root)
-    except SettingsError:
-        return None
-    if space.placement != QUIET or space.feature is None:
-        return None
-    mine = layout_for(repo_root).path("plan", slug)
-    if (mine / "_meta.yaml").is_file():
-        here = (mine / "_meta.yaml").read_text(encoding="utf-8")
-        return Rehome(mine, _spec_ref(here), here)
-    from fr.artifacts.view import FileProblem, say_skipped
-
-    meta_key = f"{slug}/_meta.yaml"
-    problems: list[FileProblem] = []
-    try:
-        view = view_for(repo_root)
-        holders = sorted(
-            fid for fid, files in view.every("plan", problems=problems).items() if meta_key in files
-        )
+        fid = feature_of(layout, asked, "plan", "spec")
+        if fid is None:
+            return None
+        found = _adoptable(layout, fid, asked)
+        move = claim(repo_root, fid, take_over=take_over)  # another branch's is refused first
+        run = next((r for r, f in layout.held("run", feature=fid).items()
+                    if _drives(f, found, layout)), None)  # fmt: skip
+        if run is not None and move is not None and not take_over:
+            raise AdoptError(
+                f"{found.name if found.is_dir() else fid} already has a run, {run}, and no "
+                f"branch: add `branch:` to {fid}'s feature.yaml, or adopt it with --take-over"
+            )
+        return Claimed(found, found.is_dir(), move)
     except SettingsError as e:
         raise AdoptError(str(e)) from e
-    mine_bad = [p for p in problems if p.key == meta_key]  # the plan being adopted: refuse
-    if mine_bad:
-        raise AdoptError(
-            "; ".join(f"cannot read {slug} of feature root {p.feature}: {p.why}" for p in mine_bad)
-        )
-    say_skipped(problems)  # another plan's bad file never refuses this adoption
-    if not holders:
-        raise AdoptError(f"no feature root on the `fr` branch holds a plan named {slug}")
-    if len(holders) > 1:
-        raise AdoptError(
-            f"{len(holders)} feature roots hold a plan named {slug} ({', '.join(holders)}): "
-            "more than one, so fr cannot tell which to adopt; adopt it from the workspace "
-            "whose feature root holds it"
-        )
-    (source,) = holders
-    plan_rel = repo_rel("plan", slug)
-    if source == space.feature:
-        found = view.show("plan", f"{slug}/_meta.yaml", branch=view_owner(view, source))
-        return Rehome(mine, _spec_ref(found), found)
-    if _closed_out_feature(view, source):
-        raise AdoptError(
-            f"{slug} is an archived plan (its feature root {source} is closed out): adoption "
-            "gives a cursor to work in flight, and archived plans are frozen"
-        )
-    run = _emitted_plans(view, source).get(plan_rel)
-    if run is not None:
-        raise AdoptError(
-            f"{plan_rel} already has a run: {run} (in another feature root); adopt it from "
-            "that run's workspace"
-        )
-    meta = view.show("plan", f"{slug}/_meta.yaml", branch=view_owner(view, source))
-    spec_ref = _spec_ref(meta)
-    from fr.artifacts.paths import to_old_root
-    from fr.placement import quiet
-
-    journal = repo_rel("journal-plans", slug)
-    rels = [plan_rel, journal]
-    rels += [old for rel in (plan_rel, journal) if (old := to_old_root(rel)) is not None]
-    dest = space.feature
-
-    def move() -> None:
-        try:
-            from fr.git_policy.templates import fr_message
-
-            subject = f"chore(fr): re-home plan {slug} from {source} to {dest} (fr run adopt)"
-            quiet.rehome(repo_root, source, dest, rels, fr_message(repo_root, subject))
-        except SettingsError as e:
-            raise AdoptError(str(e)) from e
-
-    return Rehome(mine, spec_ref, meta, move)
 
 
-def _refuse_before_rehome(
-    repo_root: Path,
-    rehomed: Rehome,
-    workflow: str,
-    pr_url: str | None,
-    run_id: str | None,
-    branch: str,
+def _adoptable(layout: Any, fid: str, asked: Path | str) -> Path:
+    """The plan folder or the spec file that *asked* names in feature *fid*."""
+    plans = layout.held("plan", feature=fid)
+    if isinstance(asked, Path):
+        found = layout.id_of(asked)
+        if found is not None and found[0] == "plan":
+            return Path(layout.path(*found))
+        return asked
+    with suppress(Exception):
+        path = layout.path("plan", asked)
+        if path.is_dir():
+            return Path(path)
+    if len(plans) > 1:
+        raise AdoptError(f"{fid} has {len(plans)} plans ({', '.join(plans)}): name one")
+    return Path(next(iter(plans.values()), None) or layout.path("spec", fid, feature=fid))
+
+
+def _drives(cursor: Path, target: Path, layout: Any) -> bool:
+    """Whether the run at *cursor* drives *target* (a run of the spec drives its plans); one
+    that cannot be read may."""
+    import yaml
+
+    try:
+        doc = yaml.safe_load(cursor.read_text(encoding="utf-8"))
+    except OSError, yaml.YAMLError:
+        return True
+    steps = doc.get("steps") if isinstance(doc, dict) else None
+    plans = [
+        e["plan"]
+        for r in (steps or {}).values()
+        if isinstance(r, dict) and isinstance(e := r.get("emitted"), dict) and e.get("plan")
+    ]
+    feature = layout.home_of(cursor).feature
+    return not plans or any(
+        layout.emitted(str(p).rstrip("/"), feature=feature) == target for p in plans
+    )
+
+
+def _refuse_before_claim(
+    repo_root: Path, claimed: Claimed, workflow: str, pr_url: str | None
 ) -> None:
-    """Adoption's own refusals that can fire after a re-home, run before it is pushed
-    (review p4-r6): a refused adoption must leave the plan where it was. The plan is new to
-    this feature root, so no run of it is here to supersede."""
+    """Adoption's own refusals that can fire after a claim, run before it is pushed (review
+    p4-r6 of spec 2026-12-09-quiet-cutover): a refused adoption leaves the feature as it was."""
     import yaml
 
     from fr.workflow.available import refuse_disabled
@@ -909,39 +833,16 @@ def _refuse_before_rehome(
         refuse_disabled(workflow, repo_root)
     except WorkflowError as e:
         raise AdoptError(str(e)) from e
+    if not claimed.plan:
+        return
     try:
-        doc = yaml.safe_load(rehomed.meta or "")
-    except yaml.YAMLError:
-        doc = None
+        doc = yaml.safe_load((claimed.target / "_meta.yaml").read_text(encoding="utf-8"))
+        parse(claimed.target, say_unnamed=False)  # it is no checkout's yet
+    except (OSError, yaml.YAMLError, PlanSchemaError) as e:
+        raise AdoptError(f"{claimed.target} is not a parseable plan: {e}") from e
     target_repo = doc.get("target_repo") if isinstance(doc, dict) else None
     if pr_url is not None and isinstance(target_repo, str):
         _check_pr_repo(pr_url, target_repo)
-    plan_rel = _rel(repo_root, rehomed.plan)
-    try:
-        rid = _adopted_run_id(run_id, plan_rel, branch)
-    except RunStateError as e:
-        raise AdoptError(str(e)) from e
-    if run_path(repo_root, rid).exists():
-        raise AdoptError(
-            f"run {rid!r} already exists at {run_path(repo_root, rid)} — adoption "
-            "reconstructs a cursor for work that has none; use `fr run status` to see the "
-            "one that exists"
-        )
-
-
-def _spec_ref(meta: str | None) -> str | None:
-    """`spec:<slug>` for the spec a plan's `_meta.yaml` names: the run cites a spec it does
-    not carry logically (spec 2026-11-04 R18)."""
-    import yaml
-
-    from fr.archive import spec_slug_of
-
-    try:
-        doc = yaml.safe_load(meta or "")
-    except yaml.YAMLError:
-        return None
-    spec = doc.get("spec") if isinstance(doc, dict) else None
-    return f"spec:{spec_slug_of(Path(spec))}" if isinstance(spec, str) and spec else None
 
 
 ARCHIVE_SEGMENT = "implemented"
@@ -961,6 +862,12 @@ def _check_live_plan_location(repo_root: Path, target: Path) -> None:
       flight, `implemented/` is frozen (2026-08-30 spec §2), and a cursor over
       completed work is exactly the noise §3.E says adoption must not create.
     """
+    layout = layout_for(repo_root, read_only=True)
+    if not layout.archives:
+        found = layout.id_of(target.resolve())
+        if found is None or found[0] != "plan":
+            raise AdoptError(f"{target} is not a plan of this repo")
+        return
     rel = Path(_rel(repo_root, target))
     if ARCHIVE_SEGMENT in rel.parts:
         raise AdoptError(
@@ -1082,7 +989,12 @@ def _check_pr_repo(pr_url: str, target_repo: str) -> None:
         )
 
 
-def _adopted_run_id(run_id: str | None, plan_rel: str | None, branch: str) -> str:
+def _clean(repo_root: Path) -> bool:
+    """Whether a run's id is its feature's: under quiet and stealth, not under `repo`."""
+    return not layout_for(repo_root, read_only=True).archives
+
+
+def _adopted_run_id(repo_root: Path, run_id: str | None, plan_rel: str | None, branch: str) -> str:
     """The id an adopted run takes (super-fr#1219, spec
     `2026-11-17-batch-acceptance-edits` R9, R11).
 
@@ -1093,6 +1005,10 @@ def _adopted_run_id(run_id: str | None, plan_rel: str | None, branch: str) -> st
     be the id its plan's later adoption needs. Every id passes `validate_run_id`,
     the gate `fr run start` applies (review r5-b1) to what becomes a path segment.
     """
+    if _clean(repo_root):
+        from fr.run.steps import new_run_id
+
+        return new_run_id(repo_root, run_id)
     if run_id:
         return validate_run_id(run_id)
     if plan_rel is not None:
@@ -1142,6 +1058,7 @@ def adopt_run(
     shipped_root: Path | None = None,
     notes: list[str] | None = None,
     supersede: bool = False,
+    take_over: bool = False,
     dry_run: bool = False,
     superseded: Superseded | None = None,
     warn: Callable[[str], None] | None = None,
@@ -1168,7 +1085,7 @@ def adopt_run(
     observe, appended in order, for the caller to print. They are not part of
     the run file — a run file records where the cursor is, not why.
     """
-    rehomed = rehome_slug(repo_root, target)
+    claimed = claim_target(repo_root, target, take_over=take_over)
 
     resolved_branch = branch or current_branch(repo_root)
     if not resolved_branch:
@@ -1183,14 +1100,18 @@ def adopt_run(
     except WorkflowError as e:
         raise AdoptError(str(e)) from e
 
-    if rehomed is not None:
-        if rehomed.move is not None:
-            _refuse_before_rehome(repo_root, rehomed, name, pr_url, run_id, resolved_branch)
-            rehomed.move()
-        target = rehomed.plan
+    if claimed is not None:
+        if claimed.move is not None:
+            if branch is not None and branch != current_branch(repo_root):
+                raise AdoptError(
+                    f"--branch {branch}: the feature is given to the branch of this checkout, "
+                    f"{current_branch(repo_root)}"
+                )
+            _refuse_before_claim(repo_root, claimed, name, pr_url)
+            claimed.move()
+        target = claimed.target
     plan, spec_rel, plan_rel = _observe(repo_root, target)
-    if rehomed is not None and spec_rel is None:
-        spec_rel = rehomed.spec_ref
+    taken_over = take_over and claimed is not None and claimed.move is not None
 
     old_id: str | None = None
     old_state: RunState | None = None
@@ -1203,7 +1124,9 @@ def adopt_run(
 
         existing = find_run_for_plan(repo_root, Path(plan_rel))
         if existing is not None:
-            if not supersede:
+            if taken_over:  # the run of the branch that was given up goes on as this one's
+                dry_run = False
+            elif not supersede:
                 raise AdoptError(
                     f"{plan_rel} already has a run: {existing}. Inspect it with "
                     f"`fr run status {existing}`, move it onto the current shape with "
@@ -1237,7 +1160,11 @@ def adopt_run(
     )
 
     try:
-        rid = _adopted_run_id(run_id, plan_rel, resolved_branch)
+        rid = (
+            old_id
+            if old_id is not None and _clean(repo_root) and run_id is None
+            else (_adopted_run_id(repo_root, run_id, plan_rel, resolved_branch))
+        )
     except RunStateError as e:
         raise AdoptError(str(e)) from e
     path = run_path(repo_root, rid)
@@ -1331,7 +1258,7 @@ def _owning_old_cursor(repo_root: Path, run_id: str, plan_rel: str) -> RunState:
         ) from e
     mismatch = AdoptError(
         f"a run file names {plan_rel} with `run: {run_id}`, but "
-        f"{run_path(repo_root, run_id).relative_to(repo_root)} is not that cursor — "
+        f"{_shown(repo_root, run_path(repo_root, run_id))} is not that cursor — "
         "a run file whose name disagrees with its `run:` field. Superseding would "
         "read and delete the wrong file; rename the file to match its `run:` first."
     )
@@ -1347,6 +1274,11 @@ def _owning_old_cursor(repo_root: Path, run_id: str, plan_rel: str) -> RunState:
     return state
 
 
+def _shown(repo_root: Path, path: Path) -> str:
+    """*path* as a message names it: below the checkout, or whole where it is outside it."""
+    return (path.relative_to(repo_root) if path.is_relative_to(repo_root) else path).as_posix()
+
+
 def _refuse_live_step_records(repo_root: Path, run_id: str) -> None:
     """A step record under `<old>.records/` is work in hand whose `run:` names the
     old id. `pr-body.md` is a rendering, not a record."""
@@ -1359,7 +1291,7 @@ def _refuse_live_step_records(repo_root: Path, run_id: str) -> None:
     if live:
         raise AdoptError(
             f"run {run_id!r} has a live step record ({', '.join(live)} under "
-            f"{folder.relative_to(repo_root).as_posix()}/) — work in hand that names it. "
+            f"{_shown(repo_root, folder)}/) — work in hand that names it. "
             "Resolve it (`fr run resolve --record`) or delete it, then retry."
         )
 
@@ -1451,22 +1383,16 @@ def adoptable_plans(repo_root: Path) -> tuple[Path, ...]:
     """
     from fr.archive import find_run_for_plan
 
-    layout = layout_for(repo_root)
-    plans_dir = layout.path("plan")
-    if not plans_dir.is_dir():
-        return ()
-
+    layout = layout_for(repo_root, read_only=True)
     offers: list[Path] = []
-    for plan_dir in sorted(plans_dir.iterdir()):
-        if not (plan_dir / "_meta.yaml").is_file():
-            continue
+    for name, plan_dir in held_here(layout, "plan").items():
         try:
             plan = parse(plan_dir)
         except PlanSchemaError:
             continue
         if plan.phases and all(plan_locally_complete(p) for p in plan.phases):
             continue
-        if find_run_for_plan(repo_root, Path(layout.rel("plan", plan_dir.name))) is not None:
+        if find_run_for_plan(repo_root, Path(repo_rel("plan", name))) is not None:
             continue
         offers.append(plan_dir)
     return tuple(offers)
@@ -1485,6 +1411,9 @@ def adoption_offer_lines(repo_root: Path) -> tuple[str, ...]:
     lines = [
         f"  {len(plans)} in-flight plan(s) have no run cursor. Adoption is offered, not forced:"
     ]
-    layout = layout_for(repo_root)
-    lines.extend(f"    fr run adopt {layout.rel('plan', p.name)}" for p in plans)
+    layout = layout_for(repo_root, read_only=True)
+    lines.extend(
+        f"    fr run adopt {layout.rel('plan', p.name) if layout.archives else plan_id(p)}"
+        for p in plans
+    )
     return tuple(lines)

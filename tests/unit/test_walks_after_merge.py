@@ -15,6 +15,21 @@ from fr.placement.merged import MergedPr
 from fr.triage import ledger
 from fr.triage.gitseam import Checkout
 
+from tests.unit.clean_product import to_clean
+from tests.unit.placement_product import (
+    REPO,
+    ROW,
+    FakeForge,
+    Product,
+    _amend,
+    _fold,
+    _fr_run,
+    _home,
+    _ledger_write,
+    _set,
+    _st,
+    quiet,
+)
 from tests.unit.settings_repo import git
 from tests.unit.test_ledger_gate_claims import (
     SPEC,
@@ -27,21 +42,6 @@ from tests.unit.test_ledger_gate_claims import (
     _spec,
     _walk,
 )
-from tests.unit.test_placement_merged import (
-    REPO,
-    ROW,
-    FakeForge,
-    Product,
-    _amend,
-    _fold,
-    _fold_as_written,
-    _fr_run,
-    _home,
-    _ledger_write,
-    _set,
-    _st,
-    quiet,
-)
 from tests.unit.test_triage_ledger_quiet import BRANCH, quiet_feature
 
 __all__ = ["_home", "quiet"]
@@ -52,6 +52,7 @@ AGAIN = {**WALK, "at": "2026-12-12T12:00:00Z", "evidence": "it spun again"}
 
 
 def _set_status(product: Product, *args: str, feature: str = "a") -> None:
+    to_clean(product)
     done = _fr_run(
         product.root, "acceptance", "set-status", "--id", ROW, "--feature", feature, *args
     )
@@ -185,7 +186,10 @@ def test_a_closeouts_tracker_link_keeps_a_waiting_walk(
     monkeypatch.setattr(closeout, "_gated_rows", lambda *a: (GatedRow(ROW, "devops", False, ()),))
     reading = closeout._Reading(owed={"devops": "o/r#9"}, spec_slug=SPEC)
     space = space_for(quiet.root)
-    assert closeout._link_owed_rows(quiet.root, space, "feat__a", "feat/a", reading) is None
+    assert (
+        closeout._link_owed_rows(quiet.root, space, quiet.feature_id("a"), "feat/a", reading)
+        is None
+    )
     row = _row(_fold(quiet.root, _forge(quiet, sha, PASSED)))
     assert (row.status, row.issues) == ("walked", ("o/r#9",))
 
@@ -220,7 +224,7 @@ def test_a_link_through_another_features_ledger_walks_nothing(quiet: Product) ->
         quiet.root, "acceptance", "set-status", "--id", ROW, "--feature", "d", "--issue", "o/r#9"
     )
     assert refused.exit_code != 0
-    assert "link it with `--feature a`" in " ".join(refused.output.split())
+    assert f"link it with `--feature {quiet.feature_id('a')}`" in " ".join(refused.output.split())
     _ledger_write(quiet, "d", [_set(ROW, 2, "walked", issues=["o/r#9"])])  # written by hand
 
     def forge(label_a: str, label_d: str) -> FakeForge:
@@ -268,6 +272,7 @@ def test_walked_is_refused_over_a_later_failing_walk(quiet: Product) -> None:
     quiet.fr_commit("a")
     quiet.merge("a")
     _ledger_write(quiet, "a", [_set(ROW, 0, "failing", walk={**AGAIN, "outcome": "fail"})])
+    to_clean(quiet)
     done = _fr_run(
         quiet.root, "acceptance", "set-status", "--id", ROW, "--feature", "a",
         "--status", "walked", "--notes", "fine really",
@@ -667,7 +672,9 @@ def test_a_link_on_an_unmerged_branch_restates_no_waiting_walk(quiet: Product) -
     _record_walk(quiet, "one")
     done = _fr_run(quiet.root, "acceptance", "set-status", "--id", ROW, "--issue", "o/r#9")
     assert done.exit_code != 0
-    assert "link it with `--feature a`" in " ".join(done.output.split()), done.output
+    assert f"link it with `--feature {quiet.feature_id('a')}`" in " ".join(done.output.split()), (
+        done.output
+    )
 
 
 def test_the_driver_reads_a_walk_when_the_local_worktree_lacks_the_feature(
@@ -795,30 +802,27 @@ def _merged_legacy(product: Product) -> str:
     return product.merge("a")
 
 
-@pytest.mark.parametrize("feature", [SPEC, "legacy"])
-def test_a_walk_of_a_gated_row_in_legacy_counts(quiet: Product, feature: str) -> None:
-    """fr writes the ledger fragment of the spec `--feature` names; it must read it back.
-
-    Of the old layout: there the row is feature a's. In the clean one a legacy row is no
-    feature's, so whose label it waits for cannot be told (R24) and it stays owed."""
+def test_a_walk_of_a_gated_row_in_legacy_waits_for_no_label(quiet: Product) -> None:
+    """A row no feature owns (`repo/legacy-acceptance.yaml`) is delivered by no pull request, so
+    whose label its walk waits for cannot be told (R24): the walk stays owed."""
     sha = _merged_legacy(quiet)
-    _record_walk(quiet, "one", feature=feature)
-    folded = _fold_as_written(quiet.root, _forge(quiet, sha, PASSED))
-    assert not [n for n in folded.notices if "not read" in n], folded.notices
-    assert _st(folded) == "walked"
-    assert _st(_fold_as_written(quiet.root, _forge(quiet, sha, HELD))) == "not-implemented"
-
-    # the old directory has no merge record, so where its legacy rows stand cannot be told
+    to_clean(quiet)
+    _ledger_write(quiet, "a", [_set(ROW, 0, "walked", walk=WALK)])
     now = _fold(quiet.root, _forge(quiet, sha, PASSED))
-    assert ROW in now.contested and "repo/formerly.yaml" in " ".join(now.notices)
+    assert _st(now) == "not-implemented"
+    assert any(ROW in n for n in now.notices), now.notices
 
 
-def test_a_ledger_fragment_of_a_spec_the_feature_never_held_is_not_read(quiet: Product) -> None:
-    _merged_legacy(quiet)
-    (quiet.space.root / "ledger").mkdir(exist_ok=True)
-    _ledger_file(quiet, f"{KIND_DIRS['acceptance-fragment']}/other.yaml", yaml.safe_dump(
+def test_an_after_merge_fragment_that_names_another_feature_is_not_read(quiet: Product) -> None:
+    sha = _merged_a(quiet, f"gate: {ROW}=devops")
+    to_clean(quiet)
+    path = quiet.after_merge_fragment("a")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(yaml.safe_dump(
         {"schema_version": 1, "feature": "other", "repo": REPO,
          "amendments": [_set(ROW, 0, "walked", walk=WALK)]}
     ))  # fmt: skip
-    folded = _fold_as_written(quiet.root)
+    quiet.wt_commit(path, "chore(fr): a fragment of another")
+    folded = _fold(quiet.root, _forge(quiet, sha, PASSED))
     assert any("names feature other" in n for n in folded.notices), folded.notices
+    assert _st(folded) == "not-implemented"

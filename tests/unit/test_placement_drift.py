@@ -27,7 +27,7 @@ from fr.placement import drift, quiet, stealth
 from fr.settings import SettingsError
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git, make_repo
+from tests.unit.settings_repo import git, make_repo, plant_old
 from tests.unit.test_placement_quiet import QUIET
 
 FRAG = f"{KIND_DIRS['acceptance-fragment']}/2026-02-01-live.yaml"
@@ -293,20 +293,19 @@ def test_migrate_branch_refuses_outside_a_valid_workspace(tmp_path: Path) -> Non
         drift.migrate_branch(root, emit=lambda _: None)
 
 
-def test_migrate_branch_moves_a_quiet_branch_back_into_repo(tmp_path: Path) -> None:
-    from fr.artifacts.commit import commit_paths
-    from fr.artifacts.paths import artifact_root
+def _pushed_old(ws: Path) -> None:
+    """feat/q's fragment on `fr` in the old layout, which `migrate-branch` still handles."""
+    frwt = quiet.ensure_worktree(ws)
+    plant_old(frwt, "feat/q", {FRAG: FRAG_TEXT})
+    git(ws, "push", "-q", "origin", "feat/q")
+    git(frwt, "push", "-q", "origin", "HEAD:fr")
 
+
+def test_migrate_branch_moves_a_quiet_branch_back_into_repo(tmp_path: Path) -> None:
     root = make_repo(tmp_path)
     _switch_to(root, QUIET)
     ws = HostWorktreeTarget(root).up(profile=None, branch="feat/q").worktree
-    path = artifact_root(ws) / FRAG
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(FRAG_TEXT)
-    assert commit_paths(ws, [path], "chore(fr): row").committed
-    from fr.git_policy.push import atomic_push
-
-    atomic_push(ws, quiet.worktree_path(ws), "origin", "feat/q", code=True)  # its fr push
+    _pushed_old(ws)
     _switch_to(root, QUIET.replace("placement: quiet", "placement: repo"))
     lines: list[str] = []
     with pytest.raises(typer.Exit):
@@ -348,18 +347,10 @@ def test_migrate_branch_refuses_a_symlinked_artifact_and_copies_nothing(tmp_path
 
 
 def test_migrate_branch_refuses_to_write_through_a_symlinked_directory(tmp_path: Path) -> None:
-    from fr.artifacts.commit import commit_paths
-    from fr.artifacts.paths import artifact_root
-    from fr.git_policy.push import atomic_push
-
     root = make_repo(tmp_path)
     _switch_to(root, QUIET)
     ws = HostWorktreeTarget(root).up(profile=None, branch="feat/q").worktree
-    path = artifact_root(ws) / FRAG
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(FRAG_TEXT)
-    assert commit_paths(ws, [path], "chore(fr): row").committed
-    atomic_push(ws, quiet.worktree_path(ws), "origin", "feat/q", code=True)
+    _pushed_old(ws)
     _switch_to(root, QUIET.replace("placement: quiet", "placement: repo"))
     outside = tmp_path / "outside"
     outside.mkdir()

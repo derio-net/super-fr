@@ -20,11 +20,16 @@ from fr.ops.gate import HostGateState, Restart, StageFailed
 from fr.ops.refresh import refresh
 
 from tests.unit.settings_repo import git
-from tests.unit.test_ops_gate import OPS, PLAN, SPEC, FakePrompt, _gate
+from tests.unit.test_ops_gate import OPS, PLAN, FakePrompt, _gate
 from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
 from tests.unit.test_ops_gate_quiet import _home as _home  # noqa: F401 — HOME per test
 
-FEATURE = "features/feat__x"
+FEATURE, OTHER = "features/2026-12/x", "features/2026-12/y"
+CLAIM = (
+    "fr_schema: 1\nbranch: feat/x\nformerly:\n  spec: 2026-10-22-s\n  plans: {p: p}\n"
+    "  runs: {x: run-1}\n"
+)
+"""Feature x, whose spec, plan and run still go by the names the stage's fakes give them."""
 SPEC_TEXT = "# S\n\n## Test Plan\n\n- [devops] walk the stage\n"
 
 
@@ -58,9 +63,9 @@ def quiet(
     _commit(
         seed,
         {
-            f"{FEATURE}/OWNER": "feat/x\n",
-            f"{FEATURE}/{PLAN}/ops.yaml": OPS,
-            f"{FEATURE}/{SPEC}": SPEC_TEXT,
+            f"{FEATURE}/feature.yaml": CLAIM,
+            f"{FEATURE}/plans/p/ops.yaml": OPS,
+            f"{FEATURE}/spec.md": SPEC_TEXT,
         },
     )
     _push(seed)
@@ -71,8 +76,16 @@ def quiet(
 
     shutil.rmtree(ops_root / PLAN)  # under quiet the product workspace holds no plan
     gate, host, tree, *_ = _gate(ops_root, up=True, prompt=FakePrompt(confirms=[True]))
+    steps = gate.target.run.steps
+    emitted = {"spec": f"{ARTIFACT_ROOT}/specs/2026-12-x.md"}  # what a reader of its cursor gets
+    emitter = steps["brainstorm"].model_copy(update={"emitted": emitted})
+    run = gate.target.run.model_copy(update={"steps": {**steps, "brainstorm": emitter}})
     gate.target = dataclasses.replace(
-        gate.target, placement="quiet", owner_branch="feat/x", feature_root=checkout / FEATURE
+        gate.target,
+        run=run,
+        placement="quiet",
+        owner_branch="feat/x",
+        feature_root=checkout / FEATURE,
     )
     gate.state.set_artifact_pin(pin)
     gate.state.set_artifact_seen(pin)
@@ -82,7 +95,7 @@ def quiet(
 
 def _changed_op(seed: Path) -> str:
     sha = _commit(
-        seed, {f"{FEATURE}/{PLAN}/ops.yaml": OPS.replace("summary: after merge", "summary: v2")}
+        seed, {f"{FEATURE}/plans/p/ops.yaml": OPS.replace("summary: after merge", "summary: v2")}
     )
     _push(seed)
     return sha
@@ -94,7 +107,7 @@ def _product_writes(tree: object) -> list[object]:
 
 def test_no_change_on_the_artifact_branch_continues_silently(quiet: tuple) -> None:  # type: ignore[type-arg]
     gate, tree, seed, checkout, pin = quiet
-    _commit(seed, {"features/feat__y/OWNER": "feat/y\n"})  # another feature's commit
+    _commit(seed, {f"{OTHER}/spec.md": "# Y\n"})  # another feature's commit
     _push(seed)
     refresh(gate, tree, 5)
     assert gate.prompt.asked == []  # type: ignore[attr-defined]
@@ -120,7 +133,7 @@ def test_a_changed_op_asks_fast_forwards_and_reopens_it(quiet: tuple) -> None:  
 
 def test_a_changed_test_plan_at_stage_6_goes_back_to_stage_5(quiet: tuple) -> None:  # type: ignore[type-arg]
     gate, tree, seed, checkout, pin = quiet
-    tip = _commit(seed, {f"{FEATURE}/{SPEC}": SPEC_TEXT + "- [devops] and this\n"})
+    tip = _commit(seed, {f"{FEATURE}/spec.md": SPEC_TEXT + "- [devops] and this\n"})
     _push(seed)
     with pytest.raises(Restart, match="Test Plan"):
         refresh(gate, tree, 6)
@@ -152,7 +165,7 @@ def test_a_declined_update_moves_nothing(quiet: tuple) -> None:  # type: ignore[
 def test_an_update_that_cannot_fast_forward_leaves_it_pending(quiet: tuple) -> None:  # type: ignore[type-arg]
     gate, tree, seed, checkout, pin = quiet
     tip = _changed_op(seed)
-    _commit(checkout, {"features/feat__z/OWNER": "feat/z\n"})  # a local commit origin lacks
+    _commit(checkout, {f"{OTHER}/spec.md": "# Y\n"})  # a local commit origin lacks
     with pytest.raises(StageFailed) as caught:
         refresh(gate, tree, 5)
     assert caught.value.code == 2
@@ -165,7 +178,7 @@ def test_a_pending_update_is_settled_through_the_artifact_checkout(quiet: tuple)
     """Review p4-r7: the pending commit's plan journal is read from the artifact branch,
     never from the product tree (whose fake `show` refuses any ref but the PR head)."""
     gate, tree, seed, checkout, pin = quiet
-    journal = seed / FEATURE / f"{ARTIFACT_ROOT}/journals/plans/p.md"
+    journal = seed / FEATURE / "plans/p/journal.md"
     journal.parent.mkdir(parents=True, exist_ok=True)
     append_journal_entry(
         journal,
@@ -244,8 +257,8 @@ def test_stage_1_refuses_an_ops_gap_the_artifact_branch_carries(
     worktree_mode: None,
 ) -> None:
     gate, tree, seed, checkout, pin = quiet
-    git(seed, "rm", "-q", f"{FEATURE}/{PLAN}/ops.yaml")
-    sha = _commit(seed, {f"{FEATURE}/{SPEC}": GAPPED_SPEC})
+    git(seed, "rm", "-q", f"{FEATURE}/plans/p/ops.yaml")
+    sha = _commit(seed, {f"{FEATURE}/spec.md": GAPPED_SPEC})
     _push(seed)
     _pin_at(gate, checkout, seed, sha)
     with pytest.raises(StageFailed) as caught:
@@ -261,13 +274,13 @@ def test_stage_1_refuses_a_spec_missing_at_the_pin(
     worktree_mode: None,
 ) -> None:
     gate, tree, seed, checkout, pin = quiet
-    git(seed, "rm", "-q", f"{FEATURE}/{SPEC}")
+    git(seed, "rm", "-q", f"{FEATURE}/spec.md")
     sha = _commit(seed, {})
     _push(seed)
     _pin_at(gate, checkout, seed, sha)
     with pytest.raises(StageFailed) as caught:
         gate_mod.stage_1(gate)
-    assert caught.value.code == 2 and SPEC in caught.value.why
+    assert caught.value.code == 2 and "specs/2026-12-x.md" in caught.value.why
     assert "not checked" not in caught.value.why
     assert not [a for a, _ in gate.host.calls if a[:2] == ["isolation", "up"]]  # type: ignore[attr-defined]
 
@@ -310,7 +323,7 @@ def test_the_update_fast_forwards_to_the_diffed_tip_not_a_newer_one(
     tip = _changed_op(seed)
 
     def newer() -> None:  # origin moves on after the diff
-        _commit(seed, {"features/feat__y/OWNER": "feat/y\n"})
+        _commit(seed, {f"{OTHER}/spec.md": "# Y\n"})
         _push(seed)
 
     gate.prompt = _MovingPrompt(newer)
@@ -327,7 +340,7 @@ def test_a_checkout_moved_past_the_tip_is_diffed_again(
     _changed_op(seed)
 
     def moved() -> None:  # another fr command moves the shared checkout past the tip
-        _commit(seed, {f"{FEATURE}/{PLAN}/ops.yaml": OPS.replace(
+        _commit(seed, {f"{FEATURE}/plans/p/ops.yaml": OPS.replace(
             "summary: after merge", "summary: v2").replace(
             "summary: rewrite the other thing", "summary: rewritten")})  # fmt: skip
         _push(seed)
@@ -350,7 +363,7 @@ def test_a_move_past_the_tip_that_changes_nothing_more_is_not_asked_again(
     _changed_op(seed)
 
     def moved() -> None:
-        _commit(seed, {"features/feat__y/OWNER": "feat/y\n"})
+        _commit(seed, {f"{OTHER}/spec.md": "# Y\n"})
         _push(seed)
         git(checkout, "pull", "-q", "--ff-only", "origin", "fr")
 
@@ -373,14 +386,14 @@ def test_a_gap_refused_then_fixed_pins_the_fixed_tip(
     fresh = HostGateState(gate.state.path.with_name("fresh.json"))  # type: ignore[attr-defined]
     fresh.set_cut(gate.state.cut() or "")  # type: ignore[arg-type]
     gate.state = fresh
-    git(seed, "rm", "-q", f"{FEATURE}/{PLAN}/ops.yaml")
-    _commit(seed, {f"{FEATURE}/{SPEC}": GAPPED_SPEC})
+    git(seed, "rm", "-q", f"{FEATURE}/plans/p/ops.yaml")
+    _commit(seed, {f"{FEATURE}/spec.md": GAPPED_SPEC})
     _push(seed)
     with pytest.raises(StageFailed, match="ops gap") as caught:
         gate_mod.stage_1(gate)
     assert "stage record" not in caught.value.why  # no hand-editing of host state
     assert gate.state.artifact_pin() is None and gate.state.artifact_seen() is None
-    fixed = _commit(seed, {f"{FEATURE}/{PLAN}/ops.yaml": OPS})  # the gap fixed there
+    fixed = _commit(seed, {f"{FEATURE}/plans/p/ops.yaml": OPS})  # the gap fixed there
     _push(seed)
     monkeypatch.setattr(gate_mod, "apply_phase", lambda g, phase: None)
     monkeypatch.setattr(gate, "finish", lambda *a, **k: None)
@@ -393,8 +406,8 @@ def test_a_gap_refusal_keeps_a_pin_an_earlier_run_recorded(
     worktree_mode: None,
 ) -> None:
     gate, tree, seed, checkout, pin = quiet
-    git(seed, "rm", "-q", f"{FEATURE}/{PLAN}/ops.yaml")
-    sha = _commit(seed, {f"{FEATURE}/{SPEC}": GAPPED_SPEC})
+    git(seed, "rm", "-q", f"{FEATURE}/plans/p/ops.yaml")
+    sha = _commit(seed, {f"{FEATURE}/spec.md": GAPPED_SPEC})
     _push(seed)
     _pin_at(gate, checkout, seed, sha)
     with pytest.raises(StageFailed, match="ops gap"):
@@ -418,7 +431,7 @@ def test_an_update_whose_checkout_keeps_moving_refuses_and_stays_pending(
     def always_past(self: ops_placement.ArtifactCheckout, sha: str) -> str:
         git(checkout, "fetch", "-q", "origin")
         git(checkout, "merge", "-q", "--ff-only", sha)
-        moves.append(_commit(checkout, {f"features/feat__z/m{len(moves)}": "x\n"}))
+        moves.append(_commit(checkout, {f"{OTHER}/evidence/m{len(moves)}": "x\n"}))
         return moves[-1]  # another fr command moved it past *sha* again
 
     monkeypatch.setattr(ops_placement.ArtifactCheckout, "fast_forward_to", always_past)

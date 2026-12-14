@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from fr.config import protection
 from fr.config.space import quiet_checkout
 
@@ -310,11 +311,12 @@ def _advance_cli(
     started = CliRunner().invoke(app, ["run", "start", "cli-fr", "--branch", "feat/q"], env=env)
     assert started.exit_code == 0, started.output
     home = Path(os.environ["HOME"])
-    cursors = [*(home / ".cache/fr/worktrees").rglob(f"{KIND_DIRS['run']}/*.yaml")] or [
+    cursors = [*(home / ".cache/fr/worktrees").rglob("runs/*/run.yaml")] or [
         *state.worktree.glob(f"{KIND_DIRS['run']}/*.yaml")
     ]
     (cursor,) = cursors
-    done = CliRunner().invoke(app, ["run", "advance", cursor.stem], env=env)
+    run_id = yaml.safe_load(cursor.read_text())["run"]
+    done = CliRunner().invoke(app, ["run", "advance", run_id], env=env)
     return done.exit_code, done.output, sentinel
 
 

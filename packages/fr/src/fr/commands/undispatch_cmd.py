@@ -27,7 +27,7 @@ from rich.markup import escape
 
 from fr import plan_ops
 from fr._urls import parse_issue_url
-from fr.commands.common import require_migrated_layout, resolve_repo_root
+from fr.commands.common import plan_folder, require_migrated_layout, resolve_repo_root
 from fr.parser import PlanSchemaError, parse
 from fr.plan_errors import PlanEditError
 from fr.services import ServicesError
@@ -48,7 +48,7 @@ def _make_gh_client() -> GhClient:
 
 
 def undispatch_command(
-    plan_dir: Path = typer.Argument(..., help="Path to plan folder."),
+    plan_dir: Path = typer.Argument(..., callback=plan_folder, help="Path to plan folder."),
     yes: bool = typer.Option(
         False,
         "--yes",

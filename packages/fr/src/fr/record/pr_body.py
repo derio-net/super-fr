@@ -19,7 +19,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.artifacts.paths import emitted_path
+from fr.artifacts.emitted import place_of
+from fr.artifacts.paths import emitted_path, plan_id
 from fr.config.space import rel as config_rel
 from fr.journal.model import (
     JournalEntry,
@@ -27,7 +28,7 @@ from fr.journal.model import (
     effective_finding_states,
     leftover_ids,
     parse_journal,
-    resolve_journal_read_path,
+    read_journal,
     spec_journal_slug,
 )
 from fr.spec import TEST_PLAN_HEADING
@@ -50,7 +51,6 @@ __all__ = [
     "HEADING_TEST_PLAN",
     "PrBodyRefused",
     "OWED_ROW_STATUSES",
-    "DURABLE_PR_BODY_SUFFIX",
     "HEADING_OWED_DISCHARGED",
     "HEADING_SHAPE",
     "HEADING_TESTS",
@@ -197,16 +197,14 @@ _RENDER_MARKER = "<!-- rendered by fr for run "
 FR_MARKER_PREFIXES = ("<!-- fr-", "<!-- fr:", _RENDER_MARKER)
 """How every fr marker comment begins (`<!-- fr-technical-debt -->`, `<!-- fr:gate-pass`,
 the render's own stamp): under `forge.pr_body: minimal` the live PR carries none (R10)."""
-DURABLE_PR_BODY_SUFFIX = ".pr-body.md"
-"""`docs/fr/runs/<run-id>.pr-body.md`: the full render kept under
-`forge.pr_body: minimal`, beside the cursor and archived with it (R10)."""
 
 
 def durable_pr_body_path(repo_root: Path, run_id: str) -> Path:
-    """Where the full PR body render is kept when the live PR stays minimal."""
-    from fr.run.model import run_path
+    """Where the full PR body render is kept when the live PR stays minimal
+    (`forge.pr_body`): beside the cursor, and archived with it (R10)."""
+    from fr.artifacts.layout import layout_for
 
-    return run_path(repo_root, run_id).with_name(f"{run_id}{DURABLE_PR_BODY_SUFFIX}")
+    return layout_for(repo_root).path("pr-body", run_id)
 
 
 def fr_markers(body: str) -> list[str]:
@@ -879,7 +877,7 @@ def unread_line(
     """`unknown_line` for one file that could not be read: *what* and its repo-relative
     *rel* (or its bare name, for a file outside the checkout) and `_public_reason`."""
     detail = f"{what} {path or rel} could not be read: {error}"
-    shown = rel if not Path(rel).is_absolute() else Path(rel).name
+    shown = place_of(repo_root, rel) if not Path(rel).is_absolute() else Path(rel).name
     return unknown_line(
         repo_root, f"{what} `{shown}` could not be read ({_public_reason(repo_root, error)})",
         detail,
@@ -888,22 +886,30 @@ def unread_line(
 
 def _closed_in_feature_root(repo_root: Path) -> list[str]:
     """Under quiet and stealth (spec 2026-12-03-metadata-off-product-branch R17): the owed
-    entries the feature's own journals, read from its root, hold fixed with an issue of this
+    entries the feature's own journals hold fixed with an issue of this
     repo. `fr journal resolve` closed each at once, so no line is a `Closes` keyword; each says
     so. Empty when none. `UnreadableDischargeError` when a journal, or the repo's owed
     identity that a settled entry needs, cannot be read: never "not applicable"
     (l-errors-r5)."""
     from fr.archive_followups import owed_identity
-    from fr.artifacts.paths import artifact_root
-    from fr.journal.model import owed_filed_as
+    from fr.artifacts.layout import layout_for
+    from fr.journal.model import journal_files, owed_filed_as
     from fr.owed_refs import own_issue
 
     own: str | None = None
-    root = artifact_root(repo_root)
+    layout = layout_for(repo_root, read_only=True)
+    if layout.own is None:
+        return []
+    names = {
+        "spec": [layout.own],
+        "plan": sorted(layout.held("plan")),
+        "debug": sorted(layout.held("journal-debug")),
+    }
     found: list[str] = []
     seen: set[str] = set()
-    for rel in _journal_dirs():
-        for path in sorted((root / rel).rglob("*.md")):
+    for scope, slugs in names.items():
+        files = (f for slug in slugs for f in journal_files(repo_root, scope, slug))  # type: ignore[arg-type]
+        for path in (f for f in files if f.exists()):
             try:
                 entries = parse_journal(path.read_text(encoding="utf-8"))
             except (OSError, UnicodeDecodeError, JournalParseError) as e:
@@ -1130,16 +1136,16 @@ def _journals(
     if "debug" in emitted:
         wanted.append(("debug", Path(emitted["debug"]).stem))
     for scope, slug in wanted:
-        path = resolve_journal_read_path(repo_root, scope, slug)  # type: ignore[arg-type]
-        if not path.is_file():
-            continue
         try:
-            out.append((scope, slug, parse_journal(path.read_text())))
+            entries, path = read_journal(repo_root, scope, slug)  # type: ignore[arg-type]
         except JournalParseError as e:
             if strict:
-                rel = path.relative_to(repo_root) if path.is_relative_to(repo_root) else path
-                raise UnreadableJournalError(f"{rel} does not parse: {e}") from e
+                raise UnreadableJournalError(
+                    f"the {scope} journal {slug} does not parse: {e}"
+                ) from e
             continue
+        if path is not None:
+            out.append((scope, slug, entries))
     return out
 
 
@@ -1416,7 +1422,7 @@ def _manual_operations(repo_root: Path, state: RunState) -> str:
         return _unavailable(repo_root, e)
     if not ops:
         return "None."
-    journal = JournalEvidence(repo_root, plan_dir.name)
+    journal = JournalEvidence(repo_root, plan_id(plan_dir))
     lines = [
         f"- `{lo.op.id}` [{lo.op.phase}] — {lo.op.summary} — "
         f"{recorded_state(lo, journal.latest(lo.op.id, runbook=False))} — "
@@ -1823,10 +1829,10 @@ def _review_lenses(repo_root: Path, state: RunState) -> str:
 # --- the spec a reviewer cannot diff (spec 2026-12-03-metadata-off-product-branch R17, R18) ---
 
 
-def _pinned_link(repo_root: Path, rel: str) -> str | None:
-    """The web link to *rel* (relative to the feature's artifact root) at the commit the
+def _pinned_link(repo_root: Path, file: Path) -> str | None:
+    """The web link to the artifact *file* at the commit the
     artifact checkout stands on: under `repo` the PR head, under quiet the `fr` branch's
-    commit `fr push` pushed, below `features/<feature-id>/`. None when git or the origin
+    commit `fr push` pushed, below the feature's directory. None when git or the origin
     cannot say, when the commit is on no remote branch (a link to a commit the forge does
     not hold is wrong), and under stealth, whose artifacts sit in a tracking clone of
     another repository than the one the link would name; a body never prints a wrong link."""
@@ -1834,8 +1840,6 @@ def _pinned_link(repo_root: Path, rel: str) -> str | None:
     from fr.artifacts.paths import artifact_root
     from fr.git import git_answer
 
-    if not rel:
-        return None
     root = artifact_root(repo_root)
     if _hosts.origin_slug(root) != _hosts.origin_slug(repo_root):
         return None
@@ -1848,7 +1852,7 @@ def _pinned_link(repo_root: Path, rel: str) -> str | None:
     if pushed.returncode != 0 or not pushed.stdout.strip():
         return None
     try:
-        path = (root / rel).resolve().relative_to(Path(top.stdout.strip()).resolve())
+        path = file.resolve().relative_to(Path(top.stdout.strip()).resolve())
     except ValueError:
         return None
     return _hosts.blob_url(repo_root, sha, path.as_posix())
@@ -1921,8 +1925,8 @@ def _run_spec_text(repo_root: Path, state: RunState) -> tuple[str, str] | None:
 def _fence_pointer(repo_root: Path, rel: str) -> str:
     """One line instead of a pasted block that opens a code fence it never closes: the rest of
     the body would read as code, and the `Closes` lines would stop closing their issues."""
-    url = _pinned_link(repo_root, rel)
-    where = f"[the spec at the pushed commit]({url})" if url else f"`{rel}`"
+    url = _pinned_link(repo_root, emitted_path(repo_root, rel))
+    where = f"[the spec at the pushed commit]({url})" if url else f"`{place_of(repo_root, rel)}`"
     return f"Not pasted, because it leaves a code block open: see {where}."
 
 
@@ -1940,13 +1944,15 @@ def _requirements(repo_root: Path, state: RunState) -> str:
     rel, text = spec
     table = requirements_text(text)
     if table is None:
-        return f"The spec `{rel}` has no Requirements table."
+        return f"The spec `{place_of(repo_root, rel)}` has no Requirements table."
     if leaves_fence_open(table):
         return _fence_pointer(repo_root, rel)
     return _details(
         "Requirements",
         _neutralise_closing(table),
-        _link_line("the spec at the pushed commit", _pinned_link(repo_root, rel)),
+        _link_line(
+            "the spec at the pushed commit", _pinned_link(repo_root, emitted_path(repo_root, rel))
+        ),
     )
 
 
@@ -1966,13 +1972,15 @@ def _test_plan(repo_root: Path, state: RunState) -> str:
     except TestPlanHeadingError as e:  # a heading it cannot read is no "has none" (r4)
         return unread_line(repo_root, "the Test Plan of", rel, e, emitted_path(repo_root, rel))
     if section is None or not section.strip():
-        return f"The spec `{rel}` has no Test Plan."
+        return f"The spec `{place_of(repo_root, rel)}` has no Test Plan."
     if leaves_fence_open(section):
         return _fence_pointer(repo_root, rel)
     return _details(
         "Test Plan",
         _neutralise_closing(section.strip("\n")),
-        _link_line("the spec at the pushed commit", _pinned_link(repo_root, rel)),
+        _link_line(
+            "the spec at the pushed commit", _pinned_link(repo_root, emitted_path(repo_root, rel))
+        ),
     )
 
 
@@ -2007,7 +2015,8 @@ def _plan_phases(repo_root: Path, state: RunState) -> str:
         [
             *lines,
             *_link_line(
-                "the plan at the pushed commit", _pinned_link(repo_root, f"{plan_rel}/_meta.yaml")
+                "the plan at the pushed commit",
+                _pinned_link(repo_root, emitted_path(repo_root, plan_rel) / "_meta.yaml"),
             ),
         ]
     )
@@ -2026,27 +2035,27 @@ def _cut_link(repo_root: Path, state: RunState, heading: str) -> str:
     from fr.run.model import run_path
     from fr.shape import shape_path
 
-    rel: str | None
+    file: Path | None = None
     prefix = ""
     if heading in (HEADING_TEST_PLAN, HEADING_REQUIREMENTS):
-        rel = run_spec(state)
+        spec = run_spec(state)
+        file = emitted_path(repo_root, spec) if spec else None
     elif heading == HEADING_PLAN:
         plan = _plan_rel(state)
-        rel = f"{plan}/_meta.yaml" if plan else None
+        file = emitted_path(repo_root, plan) / "_meta.yaml" if plan else None
     elif heading == "## Findings":
         plan = _plan_rel(state)
-        rel = None
         if plan:
             from fr.journal.model import journal_path
 
-            rel = _under_root(repo_root, journal_path(repo_root, "plan", Path(plan).name))
+            file = journal_path(repo_root, "plan", Path(plan).name)
     elif heading == HEADING_SHAPE:
-        rel = _under_root(repo_root, shape_path(repo_root, state.run))
+        file = shape_path(repo_root, state.run)
     else:
         prefix = "the run's cursor: "
-        rel = _under_root(repo_root, run_path(repo_root, state.run))
+        file = run_path(repo_root, state.run)
     return prefix + (
-        (_pinned_link(repo_root, rel) if rel else None) or "the files under the feature root"
+        (_pinned_link(repo_root, file) if file else None) or "the files under the feature root"
     )
 
 
@@ -2055,15 +2064,6 @@ def _plan_rel(state: RunState) -> str | None:
         (r.emitted["plan"] for r in state.steps.values() if r.emitted and "plan" in r.emitted),
         None,
     )
-
-
-def _under_root(repo_root: Path, path: Path) -> str | None:
-    from fr.artifacts.paths import artifact_root
-
-    try:
-        return path.relative_to(artifact_root(repo_root)).as_posix()
-    except ValueError:
-        return None
 
 
 def _cut_section(body: str, headings: Sequence[str], repo_root: Path, state: RunState) -> str:

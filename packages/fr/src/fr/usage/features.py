@@ -2,7 +2,7 @@
 2026-12-03-metadata-off-product-branch R5).
 
 Under quiet and stealth a run, its usage file, its plan and its plan journal are in the
-feature root that owns the run, on the placement's ref. `every` reads one kind of every
+feature that the run is of, on the placement's ref. `every` reads one kind of every
 feature through the view, once per commit (a read at a commit never changes), and
 `feature_root` is where a write for one feature goes: below that feature's root in the
 placement worktree, nowhere else. A ref the view cannot read raises `ViewUnreachable`.
@@ -34,14 +34,18 @@ def every(repo: Path, kind: str) -> dict[str, dict[str, str]]:
     return _memo[key]
 
 
-def find(repo: Path, kinds: tuple[str, ...], name: str) -> tuple[str, str] | None:
-    """`(feature id, text)` of file *name* in the first of *kinds* (in order) that any
-    feature holds it in."""
-    for kind in kinds:
-        for fid, texts in every(repo, kind).items():
-            if name in texts:
-                return fid, texts[name]
-    return None
+def find(repo: Path, kind: str, name: str) -> tuple[str, str] | None:
+    """`(feature id, id)` of the artifact of *kind* that *name* names, its id or one from
+    before, whichever feature holds it."""
+    from fr.placement.view import placement_view
+
+    return placement_view(repo).find(kind, name)
+
+
+def run_text(repo: Path, kind: str, run: str) -> str | None:
+    """The file of *kind* (`run`, `usage`) of the run *run*, whichever feature holds it."""
+    found = find(repo, "run", run)
+    return every(repo, kind).get(found[0], {}).get(f"{found[1]}.yaml") if found else None
 
 
 def feature_root(repo: Path, feature: str) -> Path:

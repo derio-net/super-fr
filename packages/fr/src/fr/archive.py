@@ -17,14 +17,15 @@ import stat
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.artifacts.layout import layout_at, layout_for, repo_rel
+from fr.artifacts.layout import Layout, layout_at, layout_for, repo_rel
+from fr.artifacts.paths import outside_repo, plan_id, spec_id
 from fr.git import (
     GIT_TIMEOUT_SECONDS,
     GitRefusal,
@@ -46,6 +47,7 @@ from fr.run.model import (
 
 if TYPE_CHECKING:
     from fr.ghclient import GhClient
+    from fr.journal.model import JournalEntry
     from fr.parser import Plan
     from fr.spec import Step
     from fr.states import GhState
@@ -101,25 +103,23 @@ def completed_unarchived_plans(repo_root: Path) -> list[str]:
     """
     return [
         name
-        for name, plan in _parsed_plans(layout_for(repo_root).path("plan"))
+        for name, plan in _parsed_plans(layout_for(repo_root, read_only=True))
         if plan is not None and _fully_complete(plan)
     ]
 
 
-def _parsed_plans(plans_dir: Path) -> Iterator[tuple[str, Plan | None]]:
-    """Every plan dir (one with a ``_meta.yaml``) under ``plans_dir``, sorted,
+def _parsed_plans(layout: Layout) -> Iterator[tuple[str, Plan | None]]:
+    """Every plan dir (one with a ``_meta.yaml``) ``layout`` holds, by its id, sorted,
     with its parse — ``None`` when the current parser rejects it."""
     from fr.parser import PlanSchemaError, parse
 
-    if not plans_dir.is_dir():
-        return
-    for plan_dir in sorted(plans_dir.iterdir()):
+    for name, plan_dir in sorted(layout.held("plan").items()):
         if not (plan_dir / "_meta.yaml").exists():
             continue
         try:
-            yield plan_dir.name, parse(plan_dir)
+            yield name, parse(plan_dir)
         except PlanSchemaError:
-            yield plan_dir.name, None
+            yield name, None
 
 
 def _complete_phases(plan: Plan) -> frozenset[int]:
@@ -303,7 +303,7 @@ def archive_blockers(plan: Plan, observed: GhState, evidence: MergeEvidence) -> 
     return archive_gate(
         plan,
         observed,
-        landed=landed_for(evidence, plan.dir.name),
+        landed=landed_for(evidence, plan_id(plan.dir)),
         ref=evidence.ref.ref if evidence.ref else "the default branch",
         unknown_reason=evidence.ref_error,
     )
@@ -340,7 +340,7 @@ def _plans_on_ref(repo_root: Path, ref: str) -> _PlanSets:
             check=True,
             timeout=GIT_TIMEOUT_SECONDS,
         )
-        for name, plan in _parsed_plans(layout_at(Path(td)).path("plan")):
+        for name, plan in _parsed_plans(layout_at(Path(td))):
             if plan is None:
                 unparsed.append(name)
                 continue
@@ -703,15 +703,32 @@ def find_run_for_plan(repo_root: Path, plan_rel: Path) -> str | None:
     "does this plan already have a run?" — and a second implementation of
     the match would be a second chance to key it on a name.
     """
-    target = str(plan_rel).rstrip("/")
-    for run_file in layout_for(repo_root).held("run").values():
+    layout = layout_for(repo_root, read_only=True)
+    target, feature = _plan_named(layout, str(plan_rel))
+    for run_file in layout.held("run", feature=feature).values():
         state = _read_any_version(run_file.read_text())
         if state is None:
             continue
         for record in state.steps.values():
-            if record.emitted and _emitted(record.emitted.get("plan", "")) == target:
+            plan = (record.emitted or {}).get("plan")
+            if plan and _plan_named(layout, str(plan))[0] == target:
                 return state.run
     return None
+
+
+def _plan_named(layout: Layout, rel: str) -> tuple[str, str | None]:
+    """What identifies the plan at *rel*, so that two spellings of one compare equal, and the
+    feature it is in: under `repo` its path, below the live root's name, and in no feature."""
+    from fr.settings import SettingsError
+
+    if layout.archives:
+        return _emitted(rel), None
+    try:
+        path = layout.emitted(rel.rstrip("/"))
+    except SettingsError:
+        return rel, None
+    home, found = layout.home_of(path), layout.id_of(path)
+    return (found[1] if found is not None else rel), home.feature if home is not None else None
 
 
 def _emitted(path: str) -> str:
@@ -1000,7 +1017,7 @@ def outcome_id(n: int) -> str:
 
 def spec_slug_of(spec_path: Path) -> str:
     """The spec-journal slug of a spec file."""
-    return spec_journal_slug(spec_path.stem)
+    return spec_id(spec_path)
 
 
 def resolve_local_spec(repo_root: Path, ref: str) -> Path | None:
@@ -1022,10 +1039,18 @@ def plan_spec_path(repo_root: Path, plan: Plan) -> Path | None:
     return resolve_local_spec(repo_root, plan.meta.spec) if plan.meta.spec else None
 
 
+def run_files(repo_root: Path, run_id: str) -> tuple[Path, ...]:
+    """Where the cursor of run *run_id* may be, from any checkout: live, then archived."""
+    live = layout_for(repo_root, read_only=True).path("run", run_id)
+    if outside_repo(repo_root) is not None:
+        return (live,)
+    return live, archived_run_path(repo_root, run_id)
+
+
 def run_spec_path(repo_root: Path, run_id: str) -> Path | None:
     """The local spec a run cursor (live or archived, any version) recorded as
     `emitted.spec`, or `None`."""
-    for cursor in (run_path(repo_root, run_id), archived_run_path(repo_root, run_id)):
+    for cursor in run_files(repo_root, run_id):
         if not cursor.is_file():
             continue
         try:
@@ -1041,16 +1066,8 @@ def run_spec_path(repo_root: Path, run_id: str) -> Path | None:
     return None
 
 
-def recorded_outcomes(journal: Path) -> set[str]:
-    """Ids of the Test Plan outcomes a spec journal holds (any kind)."""
-    from fr.journal.model import JournalParseError, parse_journal
-
-    if not journal.is_file():
-        return set()
-    try:
-        entries = parse_journal(journal.read_text())
-    except JournalParseError, OSError:
-        return set()
+def outcomes_in(entries: Iterable[JournalEntry]) -> set[str]:
+    """Ids of the Test Plan outcomes a spec journal's *entries* hold (any kind)."""
     return {e.id for e in entries if e.resolves is None and e.id.startswith(OUTCOME_PREFIX)}
 
 
@@ -1065,7 +1082,7 @@ def display_path(repo_root: Path, path: Path) -> str:
 def missing_outcomes(repo_root: Path, spec_path: Path) -> list[Step]:
     """The spec's Test Plan steps with no recorded outcome (R19), in order.
     `fr.spec.TestPlanHeadingError` when the spec's heading is a near-miss."""
-    from fr.journal.model import resolve_journal_read_path
+    from fr.journal.model import journal_entries
     from fr.settings import disabled
     from fr.spec import test_plan_steps
 
@@ -1079,8 +1096,7 @@ def missing_outcomes(repo_root: Path, spec_path: Path) -> list[Step]:
     steps = test_plan_steps(text, source=display_path(repo_root, spec_path))
     if not steps:
         return []
-    journal = resolve_journal_read_path(repo_root, "spec", spec_slug_of(spec_path))
-    done = recorded_outcomes(journal)
+    done = outcomes_in(journal_entries(repo_root, "spec", spec_slug_of(spec_path)))
     return [s for s in steps if outcome_id(s.n) not in done]
 
 
@@ -1101,6 +1117,8 @@ def outcome_selector(repo_root: Path, plan_rel: Path, spec_path: Path) -> str:
     if run_id:
         return f"--run {run_id}"
     try:
+        if outside_repo(repo_root) is not None:
+            return f"--spec {spec_id(spec_path)}"
         return f"--spec {spec_path.relative_to(repo_root).as_posix()}"
     except ValueError:
         return f"--spec {spec_path.as_posix()}"

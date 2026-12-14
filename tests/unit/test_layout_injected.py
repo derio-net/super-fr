@@ -30,8 +30,8 @@ from fr.placement.merged import MergedPr, merged_features
 from fr.run.model import parse_run_state
 from fr.verification.exit import run_exit
 
+from tests.unit.placement_product import REPO, ROW, FakeForge, _amend, _gated, _home, tick
 from tests.unit.settings_repo import git, make_repo
-from tests.unit.test_placement_merged import REPO, ROW, FakeForge, _amend, _gated, _home, tick
 from tests.unit.test_placement_merged_archive import PLAN, _complete_plan
 
 __all__ = ["_home"]
@@ -60,6 +60,9 @@ class MemoryFeature:
     id: str = FID
     branch: str | None = BRANCH
     stamp: object = 0
+    spec: str | None = None
+    records: str | None = None
+    problems: tuple[str, ...] = ()
 
 
 @dataclass
@@ -74,6 +77,7 @@ class MemoryLayout:
     later: dict[tuple[str, str], str] = field(default_factory=dict)
     placement: str = "quiet"
     own: str | None = None
+    archives: bool = False
 
     def path(self, kind: str, name: str = "", *, feature: str | None = None) -> Path:
         assert feature in (None, FID)
@@ -118,9 +122,6 @@ class MemoryLayout:
 
     def owner_of_row(self, feature: str, spec: str | None = None) -> str:
         return feature
-
-    def carried_runs(self, feature: str) -> list[str] | None:
-        return None
 
     def frozen_commits(
         self, features: Iterable[Any], kind: str

@@ -14,7 +14,7 @@ from rich.markup import escape
 
 from fr.acceptance.fragment import FRAGMENTS_DIR
 from fr.acceptance.model import AcceptanceError, Matrix, Row, Walk
-from fr.artifacts.layout import layout_as_written, layout_for, repo_rel
+from fr.artifacts.layout import held_here, layout_for, plan_folders, repo_rel
 from fr.artifacts.paths import (
     KIND_DIRS,
     artifact_root,
@@ -76,12 +76,19 @@ def _load_effective(root: Path, *, writing: bool = False) -> Effective:
     reader that needs more than the matrix (its retired rows)."""
     from fr.acceptance.fold import effective, effective_as_written, has_fragments
 
-    if not has_fragments(root) and not layout_as_written(root).path("acceptance-fragment").is_dir():
-        err_console.print(
-            f"no acceptance fragments under {FRAGMENTS_DIR}/ "
-            "(run `fr acceptance init` to scaffold, then `fr acceptance add`)"
-        )
-        raise typer.Exit(1)
+    if not has_fragments(root):
+        layout = layout_for(root, read_only=True)
+        if not layout.archives:  # the first row makes its feature's file: no scaffold
+            none = None if writing else "no acceptance rows on the placement branch: "
+            how = "`fr acceptance add` in a feature's workspace records the first"
+        elif layout.path("acceptance-fragment").is_dir():
+            none, how = None, ""
+        else:
+            none = f"no acceptance fragments under {FRAGMENTS_DIR}/ "
+            how = "(run `fr acceptance init` to scaffold, then `fr acceptance add`)"
+        if none is not None:
+            err_console.print(f"{none}{how}", soft_wrap=True)
+            raise typer.Exit(1)
     try:
         return effective_as_written(root) if writing else effective(root)
     except AcceptanceError as e:
@@ -1084,12 +1091,11 @@ def _own_statement(root: Path, row_id: str) -> str | None:
     """The `acceptance` row *row_id* is defined with in this checkout's fragments (the
     ones `fr.record.apply` rewrites), or None when no fragment defines it: the engine
     then refuses the row as it does today (spec 2026-11-17 R2)."""
-    from fr.acceptance.fragment import parse_fragment
+    from fr.acceptance.fragment import parse_fragment, source_of
 
-    folder = layout_for(root).path("acceptance-fragment")
-    for path in sorted(folder.glob("*.yaml")) if folder.is_dir() else ():
+    for path in held_here(layout_for(root, read_only=True), "acceptance-fragment").values():
         try:
-            frag = parse_fragment(path.read_text(encoding="utf-8"), source=path.name)
+            frag = parse_fragment(path.read_text(encoding="utf-8"), source=source_of(path))
         except AcceptanceError, OSError, UnicodeDecodeError:
             continue  # the engine names a fragment that does not parse
         row = next((r for r in frag.rows if r.id == row_id), None)
@@ -1269,12 +1275,11 @@ def add_cmd(
 
 
 def _init_quiet(root: Path, *, refresh_ci: bool) -> bool:
-    """Under quiet, `init` scaffolds only the fragment directory, in this feature's root
-    on the `fr` branch (p3-r1). The CI gate, the rule file, the `.gitignore` lines and
-    the badge are product-branch files, and a quiet product branch holds no row for them
+    """Under quiet and stealth `init` has nothing to scaffold: a feature's rows are in its own
+    `acceptance.yaml`, which the first one makes. The CI gate, the rule file, the `.gitignore`
+    lines and the badge are product-branch files, and a quiet product branch holds no row for them
     to read (R23). False (nothing done) when the repo is not quiet."""
     from fr.artifacts.paths import outside_repo
-    from fr.records_commit import commit_records
 
     placement = outside_repo(root)  # quiet, and stealth alike (R24: nothing in the target)
     if placement is None:
@@ -1294,18 +1299,14 @@ def _init_quiet(root: Path, *, refresh_ci: bool) -> bool:
             soft_wrap=True,
         )
         raise typer.Exit(2)
-    keep = layout_for(root).path("acceptance-fragment") / ".gitkeep"
-    if keep.exists():
-        typer.echo(f"exists  {keep} (left untouched)")
-    else:
-        keep.parent.mkdir(parents=True, exist_ok=True)
-        keep.write_text("")
-        typer.echo(f"created {keep}")
+    typer.echo(
+        f"{placement:<7} nothing to scaffold: the first `fr acceptance add` makes the "
+        "feature's acceptance.yaml"
+    )
     typer.echo(
         f"{placement:<7} no CI workflow, rule file, .gitignore lines or badge: under placement "
         f"{placement} fr writes nothing on {where} ({req})"
     )
-    commit_records(root, [keep], "chore(fr): acceptance init")
     return True
 
 
@@ -1556,7 +1557,7 @@ def backfill_cmd() -> None:
     """Emit the agent backfill protocol + deterministic inventory (markdown)."""
     import yaml
 
-    from fr.acceptance.check import SPEC_DIRS, cited_spec_paths, resolve_identity, spec_test_plan
+    from fr.acceptance.check import cited_spec_paths, resolve_identity, spec_test_plan
 
     root = resolve_repo_root()
     _refuse_if_off(root, "`fr acceptance backfill` writes no row")
@@ -1568,31 +1569,29 @@ def backfill_cmd() -> None:
     except AcceptanceError:
         own = None  # no identity to filter by: every path origin counts, as before
     referenced = cited_spec_paths((*matrix.rows, *folded.retired), own)
-    from fr.artifacts.paths import artifact_root
-
-    aroot = artifact_root(root)  # a quiet or stealth feature's specs live below it
+    layout = layout_for(root, read_only=True)
+    kinds = ("spec", "spec-archived") if layout.archives else ("spec",)
     uncited = [
-        str(spec.relative_to(aroot))
-        for spec_dir in SPEC_DIRS
-        for spec in sorted((aroot / spec_dir).glob("*.md"))
-        if spec_test_plan(root, spec)[0] and str(spec.relative_to(aroot)) not in referenced
+        repo_rel(kind, name)
+        for kind in kinds
+        for name, spec in held_here(layout, kind).items()
+        if spec_test_plan(root, spec)[0]
+        and not referenced & {repo_rel(kind, n) for n in layout.known_as(kind, name)}
     ]
 
     unlinked_plans: list[str] = []
-    plans_dir = layout_for(root).path("plan")
-    if plans_dir.is_dir():
-        for plan_dir in sorted(p for p in plans_dir.iterdir() if p.is_dir()):
-            linked = False
-            for phase_file in sorted(plan_dir.glob("[0-9][0-9].yaml")):
-                try:
-                    doc = yaml.safe_load(phase_file.read_text()) or {}
-                except yaml.YAMLError:
-                    continue  # unparseable plans are skipped gracefully
-                if (doc.get("phase") or {}).get("acceptance"):
-                    linked = True
-                    break
-            if not linked:
-                unlinked_plans.append(plan_dir.name)
+    for name, plan_dir in plan_folders(layout, layout.own_parts).items():
+        linked = False
+        for phase_file in sorted(plan_dir.glob("[0-9][0-9].yaml")):
+            try:
+                doc = yaml.safe_load(phase_file.read_text()) or {}
+            except yaml.YAMLError:
+                continue  # unparseable plans are skipped gracefully
+            if (doc.get("phase") or {}).get("acceptance"):
+                linked = True
+                break
+        if not linked:
+            unlinked_plans.append(name)
 
     lines = ["# Acceptance backfill — inventory + protocol", ""]
     lines.append("## Specs with a Test Plan not yet cited by any row")

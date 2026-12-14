@@ -208,6 +208,7 @@ def artifacts_cmd(
     if path and adopt:
         err_console.print("[red]--path and --adopt do not combine:[/red] adoption is per plan.")
         raise typer.Exit(2)
+    _ensure_placement_checkout(repo_root)
     try:
         with migration_lock(lock_path(repo_root)) as acquired:
             if not acquired:
@@ -307,6 +308,17 @@ def artifacts_cmd(
         raise typer.Exit(2)
 
 
+def _ensure_placement_checkout(repo_root: Path) -> None:
+    """Make the placement branch's checkout when there is none yet: the old settings copy is
+    read there (`fr.config.migrate.settings_roots`), and without it a repository whose only
+    switch is the old one would read as current. A detached HEAD makes none (R24)."""
+    from fr.artifacts.paths import outside_repo, space_for
+    from fr.placement.quiet import branch_of
+
+    if outside_repo(repo_root) is not None and branch_of(repo_root) is not None:
+        space_for(repo_root)
+
+
 def _epic_root(repo_root: Path) -> Path | None:
     """The reader's epic root under quiet and stealth (resolved), None under `repo`."""
     from fr.artifacts.paths import epic_read_root, outside_repo
@@ -328,31 +340,20 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
     def owned_below(top: Path) -> Callable[[Path], bool]:
         return lambda p: p.resolve().is_relative_to(top)
 
-    from fr.artifacts import root_rename
-
     verb = "migrated" if yes else "would migrate"
-
-    def say_renamed(rename: root_rename.RootRename) -> None:
-        # The epic root written before the artifact root moved (review p2-r7): its own
-        # `<old root>/` renamed as path moves, here and nowhere else (R14).
-        for old, new, count in root_rename.summary_of(rename):
-            typer.echo(root_rename.summary_line(old, new, count, f"{verb} (epic root)", str))
-
     if not yes:
         top = _epic_root(repo_root)
         assert top is not None
-        rename = root_rename.plan_at([top])
-        say_renamed(rename)
         report = run_migrations(repo_root, dry_run=True, owned=owned_below(top))
         for action in report.applied:
             typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
-        return len(rename.moves) + len(report.applied)
-    from fr.artifacts.paths import is_snapshot, read_space
+        return len(report.applied)
+    from fr.placement.quiet import branch_of
 
-    if is_snapshot(read_space(repo_root)):
+    if branch_of(repo_root) is None:
         # A detached checkout reads a temporary copy of the placement branch; the epic
         # root is written only from a checkout on a branch, where the reader and the writer
-        # see the same worktree (review p1-r4).
+        # see the same worktree (review p1-r4), made by the write where there is none yet.
         err_console.print(
             "[red]epic root not migrated:[/red] this checkout has no placement worktree (a "
             "detached HEAD reads a snapshot); run `fr migrate artifacts --yes` from a checkout "
@@ -361,22 +362,14 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
         )
         raise typer.Exit(2)
     done: list[MigrationReport] = []
-    renamed: list[root_rename.RootRename] = []
 
     def build(epic_root: Path) -> list[Path]:
-        rename = root_rename.plan_at([epic_root])
-        if rename.refusals:
-            where, why = rename.refusals[0]
-            raise SettingsError(f"{where} could not be renamed: {why}")
-        root_rename.apply(rename)
-        renamed[:] = [rename]
-        moved = [p for m in rename.moves for p in (m.source, m.dest)]
         report = run_migrations(repo_root, dry_run=False, owned=owned_below(epic_root.resolve()))
         done[:] = [report]
         if report.failed:
             failure = report.failed[0]
             raise SettingsError(f"{failure.path} could not be migrated: {failure.error}")
-        return [*moved, *report.changed_paths]
+        return list(report.changed_paths)
 
     try:
         sha = commit_epic(repo_root, build, _migrate_subject(repo_root), retry=False)
@@ -384,14 +377,11 @@ def _migrate_epic_root(repo_root: Path, *, yes: bool) -> int:
         err_console.print(f"[red]epic root not migrated:[/red] {escape(str(e))}", soft_wrap=True)
         raise typer.Exit(2) from e
     applied = done[0].applied if done else ()
-    moves = len(renamed[0].moves) if renamed and sha is not None else 0
-    if moves:
-        say_renamed(renamed[0])
     for action in applied:
         typer.echo(f"  {verb} (epic root): {action.path} · {action.summary}")
     if sha is not None:
-        typer.echo(f"epic root: {moves + len(applied)} migrated, committed and pushed ({sha[:12]})")
-    return moves + len(applied)
+        typer.echo(f"epic root: {len(applied)} migrated, committed and pushed ({sha[:12]})")
+    return len(applied)
 
 
 def _offer_adoption(repo_root: Path, *, adopt: bool, yes: bool) -> None:
@@ -403,13 +393,13 @@ def _offer_adoption(repo_root: Path, *, adopt: bool, yes: bool) -> None:
     adoption that fails is reported and the others still happen: a
     half-adoptable tree must not make the migration look broken.
     """
-    from fr.artifacts.layout import layout_for
+    from fr.artifacts.layout import repo_rel
+    from fr.artifacts.paths import plan_id
     from fr.run.adopt import AdoptError, adopt_run, adoptable_plans
 
     plans = adoptable_plans(repo_root)
     if not plans:
         return
-    layout = layout_for(repo_root)
 
     if not adopt:
         typer.echo(
@@ -417,13 +407,13 @@ def _offer_adoption(repo_root: Path, *, adopt: bool, yes: bool) -> None:
             "not forced — run `fr migrate artifacts --yes --adopt`, or adopt one at a time:"
         )
         for plan_dir in plans:
-            typer.echo(f"  fr run adopt {layout.rel('plan', plan_dir.name)}")
+            typer.echo(f"  fr run adopt {repo_rel('plan', plan_id(plan_dir))}")
         return
 
     if not yes:
         typer.echo(f"\nwould adopt {len(plans)} in-flight plan(s) (dry-run; pass --yes to apply)")
         for plan_dir in plans:
-            typer.echo(f"  {layout.rel('plan', plan_dir.name)}")
+            typer.echo(f"  {repo_rel('plan', plan_id(plan_dir))}")
         return
 
     typer.echo("")

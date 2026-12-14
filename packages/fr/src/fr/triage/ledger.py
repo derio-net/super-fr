@@ -14,11 +14,11 @@ workflow manifests) are copied with `Checkout.snapshot_paths`, modes kept, into 
 temporary directory. This module starts no process. The exit itself is
 `fr.verification.exit.run_exit` over that copy, the one function every consumer reads.
 
-Under quiet and stealth the copy holds the run's feature root, frozen at its merge. What was
-recorded after it, a walk or a Test Plan outcome, is in the feature's ledger root (spec
-2026-12-03-metadata-off-product-branch R6), and a row may be in another feature's root: so
-what a fold of those says is added to the copy's rows (`_recorded_rows`), and the ledger
-journal's outcomes to its journal.
+Under quiet and stealth the copy holds the run's feature as it merged. What was recorded after
+it, a walk or a Test Plan outcome, is in the feature's `after-merge/` (spec
+2026-12-12-fr-branch-layout R5), and a row may be in another feature's: so what a fold of those
+says is added to the copy's rows (`_recorded_rows`), and that journal's outcomes to its
+journal.
 """
 
 from __future__ import annotations
@@ -33,9 +33,9 @@ from typing import TYPE_CHECKING
 import yaml
 
 from fr.acceptance.walks import latest_walk, row_walked
-from fr.artifacts.layout import Layout, file_rel, layout_over, repo_rel
+from fr.artifacts.layout import file_rel, repo_rel
 from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
-from fr.artifacts.view import ArtifactView, FileProblem
+from fr.artifacts.view import ArtifactView, FileProblem, FragmentVersion
 from fr.config.space import SPACE_DIR
 from fr.triage.batch_drive import find_run
 from fr.triage.batch_drive_types import GatedRow
@@ -266,7 +266,7 @@ of tips (the clone, the default ref's tip, the placement's tip), by what else it
 pass asks for each loose PR again."""
 
 
-_VERSIONS: dict[tuple[str, str], list[tuple[str, str]]] = {}
+_VERSIONS: dict[tuple[str, str], list[FragmentVersion]] = {}
 """`ArtifactView.fragment_versions` at the last placement tip asked about."""
 
 
@@ -296,12 +296,12 @@ def _recorded_rows(
     feature git finds no merge of, can hide no row. What is said of a row the fold does not
     know cannot be judged: that row is unwalked."""
     from fr.acceptance.fold import effective, fold_of_space
-    from fr.artifacts.paths import pushed_space
     from fr.placement.merged import merged_features
+    from fr.placement.view import PlacementView
 
-    if view.placement == "repo":
+    if not isinstance(view, PlacementView):
         return None
-    own = _layout().slug_of_branch(branch)
+    own = _feature(view, branch) or ""
     said = _said_elsewhere(view, spec, own)
     others = frozenset(s.feature for s in said)
     if not others:
@@ -311,17 +311,14 @@ def _recorded_rows(
     if key not in _FOLDS:
         for old in [k for k in _FOLDS if k[:3] != tips]:
             del _FOLDS[old]
-        with (
-            tempfile.TemporaryDirectory(prefix="fr-ledger-") as tmp,
-            pushed_space(view, Path(tmp) / "fr") as space,
-        ):
-            _FOLDS[key] = (
-                fold_of_space(
-                    checkout.path, space, forge=_Offline() if offline else None,
-                    only=others | {own},
-                ),
-                frozenset(f.feature for f in merged_features(space, checkout.path).features),
-            )  # fmt: skip
+        layout = view.on_disk()
+        _FOLDS[key] = (
+            fold_of_space(
+                checkout.path, layout, forge=_Offline() if offline else None,
+                only=others | {own},
+            ),
+            frozenset(f.feature for f in merged_features(layout, checkout.path).features),
+        )  # fmt: skip
     (found, merged), copy = _FOLDS[key], effective(root)
     known = found.owners.keys()
     heard: dict[str, set[Walk]] = {}
@@ -388,6 +385,8 @@ def _said_elsewhere(view: ArtifactView, spec: str, own: str) -> list[_Said]:
     from fr.acceptance.ledger_fold import cited_spec
     from fr.acceptance.model import AcceptanceError
     from fr.acceptance.walks import fragment_walks
+    from fr.placement.view import PlacementView
+    from fr.settings import SettingsError
 
     tip, top = view.tip(), f"{view.prefix}/"
     if (tip, top) not in _VERSIONS:
@@ -395,30 +394,32 @@ def _said_elsewhere(view: ArtifactView, spec: str, own: str) -> list[_Said]:
         _VERSIONS[tip, top] = view.fragment_versions()
     versions = _VERSIONS[tip, top]
     slug = fragment_slug_for_spec(spec)
+    slugs = {slug}
+    with contextlib.suppress(SettingsError):
+        if isinstance(view, PlacementView):
+            slugs |= view.layout().known_as("spec", slug)
     citing = {
         rid
-        for _, text in versions
-        if slug in text
-        for rid, origins in (_rows_and_amended(text) or ({}, ()))[0].items()
-        if any(cited_spec(o) == slug for o in origins)
+        for v in versions
+        if any(s in v.text for s in slugs)
+        for rid, origins in (_rows_and_amended(v.text) or ({}, ()))[0].items()
+        if any(cited_spec(o) in slugs for o in origins)
     }
     said: list[_Said] = []
-    for path, text in versions:
+    for v in versions:
+        path, text = v.path, v.text
         named = {rid for rid in citing if rid in text}
-        if path.startswith(f"{top}{own}/") or not (named or slug in text):
+        if (v.feature == own and not v.after_merge) or not (named or any(s in text for s in slugs)):
             continue
         read = _rows_and_amended(text)
         if read is not None:
             if not citing & {*read[0], *read[1]}:
                 continue
             named = citing & set(read[1])
-        ledger = not path.startswith(top)
-        base = f"{view.ledger_prefix('').rstrip('/')}/" if ledger else top
         walks: Mapping[str, Collection[Walk]] = {}
         with contextlib.suppress(AcceptanceError):  # no walk of it counts then
             walks = fragment_walks([(path, text)])
-        fid = path.removeprefix(base).split("/", 1)[0]
-        said.append(_Said(fid, ledger, frozenset(named), walks))
+        said.append(_Said(v.feature, v.after_merge, frozenset(named), walks))
     return said
 
 
@@ -436,13 +437,14 @@ def _rows_and_amended(text: str) -> tuple[dict[str, list[str]], list[str]] | Non
 
 
 def _append_outcomes(view: ArtifactView, branch: str, spec: str, root: Path) -> None:
-    """Append the spec journal of *branch*'s ledger root to the copy's own: the Test Plan
-    outcomes recorded after the merge, the last entry of a step being the one that counts."""
+    """Append the spec journal of *branch*'s `after-merge/` directory to the copy's own: the Test
+    Plan outcomes recorded after the merge, the last entry of a step being the one that counts."""
     from fr.archive import spec_slug_of
     from fr.journal.model import journal_read_rels
 
     rels = journal_read_rels("spec", spec_slug_of(Path(spec)))
-    text = view.ledger("journal-specs", feature=_layout().slug_of_branch(branch)).get(rels[0].name)
+    fid = _feature(view, branch)
+    text = next(iter(view.ledger("journal-specs", feature=fid).values()), None) if fid else None
     if text is None:
         return
     path = next((root / r for r in rels if (root / r).is_file()), root / rels[0])
@@ -633,8 +635,8 @@ class CloseoutRead:
     feature: str | None = None
     """The run's spec slug: the feature a link amendment names (R7)."""
     owed: tuple[tuple[str, str], ...] = ()
-    """The gates whose latest pass the branch's ledger root records as owed, each with its
-    tracker (`gate-passes.yaml`, R7; review p4-r9): the record a pass leaves under
+    """The gates whose latest pass the feature's records from after the merge say is owed, each
+    with its tracker (`gate-passes.yaml`, R7; review p4-r9): the record a pass leaves under
     `forge.comments: off`. Empty under `repo`."""
 
 
@@ -698,14 +700,15 @@ def closeout_read(checkout: Checkout, ref: str, branch: str, repo: str) -> Close
 
 def _ledger_owed(view: ArtifactView, branch: str) -> tuple[tuple[str, str], ...]:
     """(gate, tracker) for each gate whose LATEST pass in *branch*'s feature's
-    `ledger/<fid>/gate-passes.yaml` says its walks are owed. An unreadable or invalid
+    `after-merge/gate-passes.yaml` says its walks are owed. An unreadable or invalid
     record is a `TriageError`: never read as "every walk ran"."""
     from fr.verification.gate_passes import FILE_NAME, parse
 
     if view.placement == "repo":
         return ()
     with triage_errors():
-        text = view.ledger_file(FILE_NAME, feature=_layout().feature_for_branch(branch))
+        fid = _feature(view, branch)
+        text = view.ledger_file(FILE_NAME, feature=fid) if fid else None
     if text is None:
         return ()
     try:
@@ -716,6 +719,8 @@ def _ledger_owed(view: ArtifactView, branch: str) -> tuple[tuple[str, str], ...]
     return tuple((g, p.tracker) for g, p in latest.items() if p.walks == "owed" and p.tracker)
 
 
-def _layout() -> Layout:
-    """The layout that answers a question about a branch's name: it reads nothing."""
-    return layout_over(Path("."), "quiet")
+def _feature(view: ArtifactView, branch: str) -> str | None:
+    """*branch*'s feature at the view's ref; None under `repo`, and when it has none."""
+    from fr.placement.view import PlacementView
+
+    return view.layout().feature_of_branch(branch) if isinstance(view, PlacementView) else None

@@ -106,10 +106,10 @@ def push_product_branch(
 
 
 def _record_pushed_head(repo_root: Path, space: Any) -> str | None:
-    """Quiet (review p5-r3): append the head about to be pushed to the feature's `HEADS`
+    """Quiet (review p5-r3): append the head about to be pushed to the feature's `heads`
     and commit it on `fr`, so the ONE atomic push carries the code and the record of it.
     A feature's merged status then outlives its branch's refs. Only a claimed feature
-    root (one with `OWNER`) records; nothing is created for a branch with no fr work.
+    (one that names its branch) records; nothing is created for a branch with no fr work.
 
     Run by `atomic_push` under the fr worktree's lock, so it commits in the fr worktree
     directly (the product-root seam would take that lock again). The commit's subject,

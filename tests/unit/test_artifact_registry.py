@@ -65,7 +65,7 @@ CONTENT_KINDS = {"consumer-pipeline"}
 
 LEDGER_KINDS = {"gate-pass", "feature"}
 """Kinds that live only on the placement branch, so no resolver directory of `repo` holds
-them: what a merged feature's ledger root has beside `features/` (spec
+them: what a merged feature's `after-merge/` directory has beside `features/` (spec
 2026-12-03-metadata-off-product-branch R7; covered by `test_validate_artifacts.py` and
 `test_gate_cmd.py`), and a feature's own record in the clean layout (spec
 2026-12-12-fr-branch-layout R4; covered by `test_feature_kind.py`)."""
@@ -837,15 +837,27 @@ _REPO_CONFIG_KINDS = {"profiles", "agents", "consumer-pipeline"}
     "name", sorted(set(ARTIFACT_KINDS) - _REPO_CONFIG_KINDS - MOVED_KINDS - LEDGER_KINDS)
 )
 def test_every_locator_is_the_resolvers_repo_output(name: str) -> None:
-    from fr.artifacts.paths import KIND_DIRS, ArtifactSpace, kind_dir
+    from fr.artifacts.layout import layout_over
+    from fr.artifacts.paths import KIND_DIRS
 
     loc = ARTIFACT_KINDS[name].locator
-    space = ArtifactSpace("repo", _REPO, None)
     owners = [k for k in KIND_DIRS if loc.startswith(f"{KIND_DIRS[k]}/")]
     assert owners, f"{name}: {loc} is not below any resolver directory"
     deepest = max(owners, key=lambda k: len(KIND_DIRS[k]))
     rest = loc.removeprefix(f"{KIND_DIRS[deepest]}/")
-    assert (kind_dir(deepest, space) / rest).relative_to(_REPO).as_posix() == loc
+    where = layout_over(_REPO, "repo").path(deepest) / rest
+    assert where.relative_to(_REPO).as_posix() == loc
+
+
+def test_every_kind_the_placement_branch_holds_is_where_its_layout_keeps_it() -> None:
+    from fr.artifacts.clean_layout import globs_of
+    from fr.artifacts.registry import placement_bound
+
+    held = {n: k.clean for n, k in ARTIFACT_KINDS.items() if k.clean}
+    bound = {n for n, k in ARTIFACT_KINDS.items() if placement_bound(k.locator)}
+    assert bound - set(held) == {"matrix"}  # retired before any repo left `repo`
+    for name, kinds in held.items():
+        assert all(globs_of(k.partition(":")[0]) for k in kinds), name
 
 
 def test_the_locators_did_not_move_when_the_resolver_took_them_over() -> None:
@@ -855,42 +867,23 @@ def test_the_locators_did_not_move_when_the_resolver_took_them_over() -> None:
     assert ARTIFACT_KINDS["profiles"].locators[0] == ".devcontainer/fr-profiles.yaml"
 
 
-def _in_root(path: Path, roots: list[Path]) -> tuple[str, Path]:
-    """(the root's name, *path* relative to it) for the search root holding *path*: a
-    snapshot of `origin/fr` may sit in another temporary directory on each read."""
-    parts = path.parts
-    for marker, width in (("ledger", 2), ("features", 2), ("epics", 1)):
-        if marker in parts and not path.is_relative_to(_REPO):
-            i = parts.index(marker)
-            return "/".join(parts[i : i + width]), Path(*parts[i + width :])
-    root = next(r for r in roots if path.is_relative_to(r))
-    return ".", path.relative_to(root)
-
-
 @pytest.mark.parametrize("name", ["plan", "journal", "run", "spec", "usage", "acceptance-fragment"])
 def test_iter_paths_of_yields_the_same_files_on_this_repo(name: str) -> None:
-    """The kind's pre-resolver locator, globbed below every root a reader searches (the
-    checkout under `repo`; under quiet the epic root and every feature root of `origin/fr`
-    that is not closed out, `search_roots`), finds exactly what `iter_paths_of` yields. An
-    acceptance fragment may also sit in a merged feature's ledger root, closed out or not."""
-    from fr.artifacts.paths import LEDGER_DIR, outside_repo, read_space, search_roots
+    """Every one of them is one the layout names: what it is called, and nothing archived."""
+    from fr.artifacts.layout import layout_for
 
-    kind = ARTIFACT_KINDS[name]
-    roots = search_roots(_REPO, _PRE_RESOLVER_LOCATORS[name])
-    if name == "acceptance-fragment" and outside_repo(_REPO) is not None:
-        roots += sorted((read_space(_REPO).root / LEDGER_DIR).glob("*"))
-    before = sorted(
-        _in_root(p, roots)
-        for root in roots
-        for p in root.glob(_PRE_RESOLVER_LOCATORS[name])
-        if "implemented" not in p.relative_to(root).parts
-        and (kind.owns is None or kind.owns(p))
-        and p.is_file()
-    )
-    assert sorted(_in_root(p, roots) for p in iter_paths_of(_REPO, kind)) == before
+    layout = layout_for(_REPO, read_only=True)
+    found = list(iter_paths_of(_REPO, ARTIFACT_KINDS[name]))
+    if layout.archives:
+        assert found == sorted(
+            p for p in _REPO.glob(_PRE_RESOLVER_LOCATORS[name])
+            if "implemented" not in p.relative_to(_REPO).parts
+        )  # fmt: skip
+        return
+    assert all(layout.id_of(p) is not None for p in found)
     # Not "plan": between features every plan is archived, so none is live.
     if name in ("journal", "spec", "acceptance-fragment"):
-        assert before, f"this repo has live {name} artifacts"
+        assert found, f"this repo has live {name} artifacts"
 
 
 def test_registry_py_carries_no_artifact_directory_literal() -> None:

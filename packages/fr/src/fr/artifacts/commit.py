@@ -747,11 +747,10 @@ def _stealth_ref(repo_root: Path) -> Any:
 
 
 def _owner_file(repo_root: Path, space: ArtifactSpace) -> tuple[Path, ...]:
-    """The feature root's OWNER and BASE files, written with this branch and its base
-    when OWNER is not there yet, so the feature's first commit records who owns its path
-    (p3-r6) and which product commits were already there when it claimed it (review
-    p5-r1: a branch fresh from the default ref is not merged). Empty when OWNER was
-    already recorded (`space_for` has refused a different owner)."""
+    """The feature's `feature.yaml`, written with this branch and its base when it names no
+    branch yet, so the feature's first commit records who owns its path (p3-r6) and which
+    product commits were already there when it claimed it (review p5-r1: a branch fresh from
+    the default ref is not merged). Empty when the branch was already recorded."""
     from fr.artifacts.layout import layout_of
     from fr.placement.quiet import branch_of
 
@@ -762,10 +761,10 @@ def _owner_file(repo_root: Path, space: ArtifactSpace) -> tuple[Path, ...]:
     branch = branch_of(repo_root)
     if branch is None:
         return ()
-    return book.claim(branch, _claim_base(repo_root))
+    return book.claim(branch, claim_base(repo_root))
 
 
-def _claim_base(repo_root: Path) -> str | None:
+def claim_base(repo_root: Path) -> str | None:
     """The product commit a feature claims its root from: HEAD's merge base with the
     default ref, else HEAD itself (no default ref: every commit HEAD holds counts as the
     base, which can only under-count the feature's own commits, never over-count)."""

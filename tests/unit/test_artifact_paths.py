@@ -12,23 +12,20 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_of
 from fr.artifacts.paths import (
     ARTIFACT_ROOT,
     CONFIG_KINDS,
-    EPIC_KINDS,
     KIND_DIRS,
     ArtifactSpace,
     config_kind_path,
     feature_id,
-    feature_roots,
-    kind_dir,
-    records_dir,
     shell_name,
     space_for,
 )
 from fr.settings import SettingsError
 
-from tests.unit.settings_repo import git, make_repo
+from tests.unit.settings_repo import feature_id_of, feature_path, git, make_repo, plant
 
 EXPECTED_DIRS = {
     "superpowers": ARTIFACT_ROOT,
@@ -94,47 +91,37 @@ def test_the_repo_space_is_the_toplevel_with_no_feature(tmp_path: Path) -> None:
     for kind, rel in KIND_DIRS.items():
         if kind in CONFIG_KINDS:
             assert config_kind_path(root, kind) == root / rel
-            with pytest.raises(KeyError, match="repo configuration"):
-                kind_dir(kind, space)
+            assert layout_of(space).path(kind) == root / rel
             continue
-        assert kind_dir(kind, space) == root / rel
+        assert layout_of(space).path(kind) == root / rel
 
 
 def test_a_non_git_directory_is_served_as_repo(tmp_path: Path) -> None:
     assert space_for(tmp_path) == ArtifactSpace("repo", tmp_path, None)
 
 
-def test_feature_roots_under_repo_is_the_root_alone(tmp_path: Path) -> None:
-    root = make_repo(tmp_path)
-    assert list(feature_roots(space_for(root))) == [root]
-
-
 @pytest.mark.parametrize("placement", ["quiet", "stealth"])
-def test_quiet_and_stealth_keep_the_layout_below_a_feature_root(
+def test_quiet_and_stealth_keep_the_artifacts_of_a_feature_in_its_directory(
     tmp_path: Path, placement: str
 ) -> None:
-    x = tmp_path / "x"
-    for f in ("feat__b", "feat__a"):
-        (x / "features" / f).mkdir(parents=True)
-    (x / "features" / "stray.txt").write_text("not a feature\n")
-    space = ArtifactSpace(placement, x, "feat__a")
-    assert list(feature_roots(space)) == [x / "features/feat__a", x / "features/feat__b"]
-    for kind, rel in KIND_DIRS.items():
-        if kind in CONFIG_KINDS:  # configuration has no place below a feature root (S1 R9)
-            continue
-        if kind in EPIC_KINDS:  # the epic root, shared by every feature (2026-12-09 R2)
-            assert kind_dir(kind, space) == x / "epics" / rel
-            continue
-        assert kind_dir(kind, space) == x / "features" / "feat__a" / rel
+    plant(tmp_path, "a", "feat/a", {"spec.md": "# a\n", "plans/p/_meta.yaml": "x: 1\n"})
+    plant(tmp_path, "b", "feat/b")
+    fid = feature_id_of("a")
+    layout = layout_of(ArtifactSpace(placement, tmp_path, fid))
+    assert [f.id for f in layout.features()] == [fid, feature_id_of("b")]
+    here = tmp_path / feature_path("a")
+    assert layout.path("spec", fid) == here / "spec.md"
+    assert layout.path("plan", f"{fid}--p") == here / "plans/p"
+    assert layout.path("epic", "e") == tmp_path / "epics/e/epic.md"
 
 
-def test_feature_roots_of_a_quiet_space_with_no_features_is_empty(tmp_path: Path) -> None:
-    assert list(feature_roots(ArtifactSpace("quiet", tmp_path, "feat__a"))) == []
+def test_a_quiet_space_with_no_features_holds_none(tmp_path: Path) -> None:
+    assert not layout_of(ArtifactSpace("quiet", tmp_path, None)).features()
 
 
 def test_records_dir_sits_beside_its_cursor(tmp_path: Path) -> None:
     space = ArtifactSpace("repo", tmp_path, None)
-    assert records_dir("r1", space) == tmp_path / f"{ARTIFACT_ROOT}/runs/r1.records"
+    assert layout_of(space).path("records", "r1") == tmp_path / f"{ARTIFACT_ROOT}/runs/r1.records"
 
 
 def test_feature_id_is_the_isolation_branch_slug() -> None:
@@ -153,7 +140,7 @@ def test_feature_id_reuses_isolation_code(monkeypatch: pytest.MonkeyPatch) -> No
 
 def test_an_unknown_kind_raises_key_error_naming_it(tmp_path: Path) -> None:
     with pytest.raises(KeyError, match="no-such-kind"):
-        kind_dir("no-such-kind", ArtifactSpace("repo", tmp_path, None))
+        layout_of(ArtifactSpace("repo", tmp_path, None)).path("no-such-kind")
     with pytest.raises(KeyError, match="no-such-kind"):
         shell_name("no-such-kind")
 
@@ -270,7 +257,7 @@ def test_a_worktree_sees_its_common_dirs_origin_fr(tmp_path: Path) -> None:
     wt = tmp_path / "wt"
     subprocess.run(["git", "-C", str(root), "worktree", "add", "-q", str(wt)], check=True)
     space = space_for(wt)
-    assert space.placement == "quiet" and space.feature == "wt"
+    assert space.placement == "quiet" and space.feature == feature_id_of("wt")
 
 
 def test_the_module_is_the_only_home_of_its_literals() -> None:

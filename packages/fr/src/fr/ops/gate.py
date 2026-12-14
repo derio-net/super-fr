@@ -44,7 +44,6 @@ from fr.journal.model import (
     JournalEntry,
     append_journal_entry,
     journal_now,
-    resolve_journal_read_path,
 )
 from fr.labels import QUEUE_POSTMERGE_DONE, QUEUE_RELEASE, LabelDef
 from fr.ops import placement as ops_placement
@@ -285,7 +284,7 @@ class JournalLedger:
         self.slug = slug
 
     def record(self, n: int, title: str, body: str) -> None:
-        path = resolve_journal_read_path(self.root, "plan", self.slug)
+        path = placement_writes.ops_journal(self.root, self.slug)
         text = path.read_text() if path.is_file() else ""
         sid, k = f"{STAGE_PREFIX}{n}", 1
         while f"id={sid} " in text:  # a retried stage writes a second audit line
@@ -610,17 +609,17 @@ class GateTarget:
     profile: str
     primary: Path  # the base checkout `fr isolation …` is told about (`--repo`)
     # Under quiet and stealth (spec 2026-12-01-gate-blockers-shared R11-R13): where the run
-    # was found, the branch its feature's OWNER names (the stage's workspace acts for it),
+    # was found, the branch its feature names (the stage's workspace acts for it),
     # and the stealth tracking ref (`fr.placement.stealth.StealthRef`).
     placement: str = "repo"
     owner_branch: str | None = None
     stealth_ref: Any = None
-    # the feature's root in the artifact space (`<space>/features/<id>`); None under repo
+    # the feature's directory in the artifact space; None under repo
     feature_root: Path | None = None
 
     @property
     def feature_branch(self) -> str:
-        """The branch the stage acts for: the feature's OWNER, else the run's branch."""
+        """The branch the stage acts for: the feature's own, else the run's branch."""
         return self.owner_branch or self.run.branch
 
     @property
@@ -1053,8 +1052,10 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
 
     def fr_apply(lo: LoadedOp, flags: list[str]) -> int:
         # an op may refuse a dirty workspace (a placement move does, gh#1990), and the
-        # gate's own records must not be what makes it dirty
-        placement_writes.keep_partial(gate, f"chore(ops): {t.slug} records before op {lo.op.id}")
+        # gate's own records must not be what makes it dirty; nor does it, or a conversion of
+        # the branch, run over commits that the remote lacks, and those would be the gate's
+        message = f"chore(ops): {t.slug} records before op {lo.op.id}"
+        placement_writes.keep_partial(gate, message, push=True)
         argv = gate.exec_args("ops", "apply", lo.op.id, "--plan", gate.plan_arg(tree), *flags)
         code, out = gate.host.fr(argv, terminal=lo.op.interactive)
         if out.strip():

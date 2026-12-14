@@ -2,17 +2,15 @@
 
 One resolver, keyed by kind and placement, produces every artifact path fr writes.
 `KIND_DIRS` is the one table of repo-relative artifact directories (and the few
-repo-local fr files); an `ArtifactSpace` says where they sit for one checkout.
+repo-local fr files) of the `repo` placement; an `ArtifactSpace` says which placement one
+checkout is on and where its root is: the repo toplevel (`repo`), the `fr` worktree
+(`quiet`), or the target's directory in the tracking worktree (`stealth`).
 
-**The layout rule.** A placement changes the ROOT, never the relative layout below it:
-
-- `repo` (today): the root is the repo toplevel, and `kind_dir` is `<toplevel>/<rel>`;
-- `quiet` and `stealth`: the root is the `fr` worktree, or the target's directory in
-  the tracking worktree, and a feature's artifacts sit at
-  `<root>/features/<feature-id>/<rel>`, the same `<rel>` as under `repo`.
-
-So every reader keeps its shape, and a cross-feature reader (the acceptance fold, the
-logical spec lookup) iterates `feature_roots` rather than knowing the placement.
+**Who names a path.** `fr.artifacts.layout` gives a caller the layout of its checkout, and
+the layout alone says where an artifact is: `<toplevel>/<KIND_DIRS[kind]>` under `repo`, a
+feature's own directory outside it (`fr.artifacts.clean_layout`, spec
+2026-12-12-fr-branch-layout). `FEATURE_OWNER`, `LEDGER_DIR` and the rest of the old form of
+the placement branch are for the one reader of it, `fr.placement.old_layout`.
 
 **The only place.** This module is the only place an artifact directory literal
 (`docs/superpowers/...`, `docs/acceptance/...`) may appear in fr's source; the tripwire
@@ -27,14 +25,12 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
 if TYPE_CHECKING:
-    from fr.artifacts.view import ArtifactView
     from fr.settings import SettingsError
 
 REPO: Final = "repo"
@@ -245,24 +241,27 @@ class ArtifactSpace:
     placement: str
     root: Path
     feature: str | None = None
+    refused: str | None = field(default=None, compare=False)
+    """Why fr writes nothing here (the branch is not in the clean layout, spec
+    2026-12-12-fr-branch-layout R19): raised by whoever asks for a place in it."""
+
+    def usable(self) -> ArtifactSpace:
+        """This space, or `SettingsError` saying why nothing is written in it."""
+        if self.refused is not None:
+            from fr.settings import SettingsError
+
+            raise SettingsError(self.refused)
+        return self
 
 
 def feature_root(space: ArtifactSpace) -> Path:
-    """The directory the relative layout hangs from: the root itself under `repo`,
-    `<root>/features/<feature>` otherwise."""
-    if space.placement == REPO or space.feature is None:
+    """The directory of the space's feature: the root itself under `repo` and where the
+    checkout writes no feature."""
+    if space.placement == REPO or space.usable().feature is None:
         return space.root
-    return space.root / FEATURES_DIR / space.feature
+    from fr.artifacts.layout import layout_of
 
-
-def ledger_root(space: ArtifactSpace, feature_id: str) -> Path:
-    """`<root>/ledger/<feature-id>`: where a status change recorded after *feature_id*'s
-    merge is written (R6). Raises `SettingsError` for an id that is not one path segment."""
-    from fr.settings import SettingsError
-
-    if not _SAFE_FEATURE_ID.fullmatch(feature_id) or not feature_id.strip("."):
-        raise SettingsError(f"{feature_id!r} is not a feature id")
-    return space.root / LEDGER_DIR / feature_id
+    return layout_of(space).emitted("")
 
 
 def artifact_root(repo_root: Path) -> Path:
@@ -270,32 +269,74 @@ def artifact_root(repo_root: Path) -> Path:
     *repo_root*: its toplevel under `repo`, this feature's root in the `fr` worktree
     under quiet. `artifact_root(root) / RUNS_REL` is how a module holding a relative
     constant asks the resolver."""
-    return feature_root(space_for(repo_root))
+    from fr.placement.modes import is_reading
+
+    root = Path(repo_root)
+    return feature_root(read_space(root) if is_reading() else space_for(root))
 
 
 def emitted_path(repo_root: Path, rel: str) -> Path:
     """The file or directory a run cursor's `emitted` spec or plan names, for the checkout
-    at *repo_root*. A run records it relative to its feature's artifact root (the same
-    relative layout under every placement), so it resolves there, never against the
-    product checkout, which under quiet or stealth holds no fr artifact (R1, R23)."""
-    return artifact_root(repo_root) / rel
+    at *repo_root*. A run records it as its layout names it, so the layout resolves it, never
+    the product checkout, which under quiet or stealth holds no fr artifact (R1, R23)."""
+    from fr.artifacts.layout import layout_for
+
+    return layout_for(Path(repo_root)).emitted(rel)
 
 
 PLAN_HOME_KINDS: Final = ("plan", "plan-archived", "plan-legacy-archived")
 """The directories a plan folder sits directly below, live or archived."""
 
 
+PLANS_FOLDER: Final = "plans"
+"""Where a feature of the clean layout keeps its plans."""
+
+
 def plan_layout_root(plan_dir: Path) -> Path | None:
     """The artifact root *plan_dir* hangs from, read from the layout alone: when it sits
     directly below a plans directory (`<root>/<plans dir>/<slug>`), `<root>`, else None.
-    No placement read: the relative layout is the same under every placement, so this
-    names a quiet or stealth feature root from the plan's own path."""
+    No placement read: in the clean layout of a quiet or stealth branch a plan is at
+    `features/<YYYY-MM>/<name>/plans/<plan>`, and its feature's directory is named by that
+    path alone."""
+    from fr.artifacts.clean_names import split_id
+
     parent = Path(plan_dir).parent
+    above = parent.parent
+    if (
+        parent.name == PLANS_FOLDER
+        and above.parent.parent.name == FEATURES_DIR
+        and split_id(f"{above.parent.name}-{above.name}") is not None
+    ):
+        return above
     for kind in PLAN_HOME_KINDS:
         rel = Path(KIND_DIRS[kind]).parts
         if len(parent.parts) > len(rel) and parent.parts[-len(rel) :] == rel:
             return Path(*parent.parts[: -len(rel)])
     return None
+
+
+def plan_id(plan_dir: Path) -> str:
+    """The id of the plan in *plan_dir*: its folder's name, and in the clean layout of a quiet
+    or stealth branch `<feature id>--<folder>`. By the path alone, like `plan_layout_root`:
+    the plan may be another feature's, or in a copy of a commit."""
+    from fr.artifacts.clean_names import RUN_SEPARATOR, split_id
+
+    root = plan_layout_root(plan_dir)
+    name = Path(plan_dir).name
+    if root is None or root.parent.parent.name != FEATURES_DIR:
+        return name
+    fid = f"{root.parent.name}-{root.name}"
+    return name if split_id(fid) is None else f"{fid}{RUN_SEPARATOR}{name}"
+
+
+def spec_id(spec: Path) -> str:
+    """The id of the spec in the file *spec*, which its journal and its rows are named for: the
+    file's name without `-design`, and in the clean layout, where every spec's file has one
+    name, the id of its feature. By the path alone, like `plan_id`."""
+    from fr.artifacts.clean_layout import feature_at
+
+    found = feature_at(Path(spec).parent)
+    return found[1] if found is not None else Path(spec).stem.removesuffix("-design")
 
 
 def product_checkout_for(layout_root: Path, toplevel: Path) -> Path | None:
@@ -385,17 +426,6 @@ class AmbiguousArtifactError(Exception):
     """More than one feature root holds the artifact a lookup asked for."""
 
 
-def kind_dir(kind: str, space: ArtifactSpace) -> Path:
-    """The absolute path of *kind* in *space*; `KeyError` naming an unknown kind. A
-    configuration kind (`CONFIG_KINDS`) has no place below a feature root: ask
-    `config_kind_path` with the product checkout."""
-    if kind in CONFIG_KINDS:
-        raise KeyError(f"{kind!r} is repo configuration: ask config_kind_path(<product>, kind)")
-    if kind in EPIC_KINDS and space.placement != REPO:
-        return space.root / EPIC_ROOT_DIR / KIND_DIRS[kind]
-    return feature_root(space) / _known(kind, KIND_DIRS)
-
-
 def config_kind_path(product: Path, kind: str) -> Path:
     """Where configuration kind *kind* (`CONFIG_KINDS`) lives for the product checkout
     *product*: `<configuration space>/.fr/<file>` (S1 R9), under every placement."""
@@ -413,22 +443,6 @@ def below(root: Path, kind: str) -> Path:
     tree, comparing it with its own history (which under quiet holds no fr artifact,
     R23). Every other caller asks `artifact_root` (the tripwire holds the line)."""
     return Path(root) / _known(kind, KIND_DIRS)
-
-
-def records_dir(run_id: str, space: ArtifactSpace) -> Path:
-    """The step-record directory of run *run_id*: `<runs dir>/<run-id>.records`."""
-    return kind_dir("run", space) / f"{run_id}{RECORDS_SUFFIX}"
-
-
-def feature_roots(space: ArtifactSpace) -> Iterator[Path]:
-    """Every feature root a cross-feature reader must look in, sorted: `[root]` under
-    `repo`; every `<root>/features/*` directory under quiet and stealth."""
-    if space.placement == REPO:
-        yield space.root
-        return
-    features = space.root / FEATURES_DIR
-    if features.is_dir():
-        yield from sorted(p for p in features.iterdir() if p.is_dir())
 
 
 def feature_id(branch: str) -> str:
@@ -646,10 +660,6 @@ def space_for(repo_root: Path, *, create: bool = True) -> ArtifactSpace:
     return ArtifactSpace(REPO, root, None)
 
 
-_SNAPSHOTS: dict[tuple[str, str], ArtifactSpace] = {}
-"""`read_space`'s materialised trees, by (checkout, commit): one per process and commit."""
-
-
 @dataclass(frozen=True)
 class SnapshotSource:
     """Where a `read_space` copy came from: its root, the git repository and ref it was
@@ -694,12 +704,11 @@ def snapshot_source(path: Path) -> SnapshotSource | None:
 def read_space(repo_root: Path) -> ArtifactSpace:
     """The artifact space a READER of the checkout at *repo_root* uses (spec
     2026-12-03-metadata-off-product-branch R24). It never creates a worktree. Under `repo`
-    it is `space_for`. Under quiet and stealth it is the placement's own space when that
-    checkout is there and HEAD names a branch; otherwise (a forge's detached checkout with
-    no `fr` worktree: CI) the artifact branch at its fetched ref, read through the view
-    and materialised once into a temporary directory, as a feature-less space, which
-    every cross-feature reader (`feature_roots`) walks. A ref that was not fetched
-    refuses, naming it and the fetch (`ViewUnreachable`). A writer keeps `space_for`."""
+    it is `space_for`. Under quiet and stealth it is where the reader's layout is
+    (`fr.placement.unconverted.reader_layout`): the placement's own checkout when that is
+    there, HEAD names a branch and it is in the clean layout, else a temporary copy of the
+    branch, or of its conversion. A ref that was not fetched refuses, naming it and the fetch
+    (`ViewUnreachable`). A writer keeps `space_for`."""
     root = Path(repo_root)
     placement = outside_repo(root)
     if placement is None:
@@ -708,7 +717,10 @@ def read_space(repo_root: Path) -> ArtifactSpace:
         if (problem := unfetched_configuration(root)) is not None:
             raise problem
         return space_for(root)
-    return live_space(root) or _snapshot(root)
+    from fr.placement.unconverted import reader_layout
+
+    layout = reader_layout(root, placement)
+    return ArtifactSpace(placement, layout.root, layout.own)
 
 
 def live_space(repo_root: Path) -> ArtifactSpace | None:
@@ -725,9 +737,9 @@ def live_space(repo_root: Path) -> ArtifactSpace | None:
 
 
 def is_snapshot(space: ArtifactSpace) -> bool:
-    """Whether *space* is a `read_space` materialisation: a temporary copy no writer may
-    write into, and where nothing durable (a report) belongs."""
-    return any(space is s for s in _SNAPSHOTS.values())
+    """Whether *space* is in a temporary copy of a branch (`read_space`): no writer may write
+    into it, and nothing durable (a report) belongs there."""
+    return space.placement != REPO and snapshot_source(space.root) is not None
 
 
 def _existing(
@@ -764,46 +776,6 @@ def _placement_home(root: Path, placement: str) -> Path | None:
             return None
         home = stealth.worktree_path(root, found[0])
     return home if (home / ".git").exists() else None
-
-
-def _snapshot(root: Path) -> ArtifactSpace:
-    import atexit
-    import shutil
-    import tempfile
-
-    from fr.artifacts.view import view_for
-
-    view = view_for(root)
-    key = (str(root.resolve()), view.tip())
-    if key not in _SNAPSHOTS:
-        tmp = Path(tempfile.mkdtemp(prefix="fr-artifacts-"))
-        atexit.register(shutil.rmtree, tmp, ignore_errors=True)
-        view.materialise(tmp)
-        _SOURCES[tmp.resolve()] = SnapshotSource(
-            tmp.resolve(), view.repo, view.ref or "", view.prefix.rpartition("/")[0]
-        )
-        _SNAPSHOTS[key] = ArtifactSpace(view.placement, tmp, None)
-    return _SNAPSHOTS[key]
-
-
-@contextmanager
-def pushed_space(view: ArtifactView, dest: Path) -> Iterator[ArtifactSpace]:
-    """The feature-less space of *view*'s ref as it is PUSHED, whatever a local placement
-    worktree holds, materialised below *dest* while the context lasts: only the files that
-    say which features merged (each root's own bookkeeping, and a stealth run's placement
-    file), since a fold reads everything else from git."""
-    from fr.placement.stealth import PLACEMENT_SUFFIX
-
-    def keep(rel: str) -> bool:
-        parts = rel.split("/")
-        return parts[0] == FEATURES_DIR and (len(parts) == 3 or rel.endswith(PLACEMENT_SUFFIX))
-
-    top = view.materialise(dest, keep=keep).resolve()
-    _SOURCES[top] = SnapshotSource(top, view.repo, view.ref or "", view.prefix.rpartition("/")[0])
-    try:
-        yield ArtifactSpace(view.placement, top, None)
-    finally:
-        del _SOURCES[top]
 
 
 def epic_read_root(repo_root: Path) -> Path:
@@ -847,57 +819,16 @@ def placement_bound(rel: str) -> bool:
     return any(rel == root or rel.startswith(f"{root}/") for root in OWNED_TREES)
 
 
-_CLOSED_OUT: dict[Path, tuple[tuple[int, int], bool]] = {}
-"""`closed_out`'s answers, per `merged.yaml`, with the (mtime_ns, size) each was read at
-(review p2-r2): `search_roots` runs once per locator of every kind, so one command would
-otherwise parse every feature root's cache kinds x locators times. A write moves the stat
-and is read again."""
+def closed_out(records: str | None) -> bool:
+    """Whether a feature's merge records hold a `closeout: true` one: frozen history (spec
+    2026-12-09-epics-off-repo R13). Records that cannot be read say nothing is closed out, so
+    the feature stays in scope for validation."""
+    if records is None:
+        return False
+    from fr.placement.merged import parse_cache
 
-
-def clear_closed_out_cache() -> None:
-    """Forget every `closed_out` answer (tests)."""
-    _CLOSED_OUT.clear()
-
-
-def closed_out(feature_root: Path) -> bool:
-    """Whether the feature root's `merged.yaml` holds a `closeout: true` record: frozen
-    history (spec 2026-12-09-epics-off-repo R13). A cache that cannot be read is not
-    closed out, so its root stays in scope for validation."""
-    from fr.placement import merged
-
-    path = merged.merged_file(feature_root)
-    try:
-        st = path.stat()
-    except OSError:
-        _CLOSED_OUT.pop(path, None)
-        return False  # no cache, or one that cannot be read: not closed out
-    stamp = (st.st_mtime_ns, st.st_size)
-    hit = _CLOSED_OUT.get(path)
-    if hit is not None and hit[0] == stamp:
-        return hit[1]
-    records, notice = merged.read_cache(feature_root)
-    done = notice is None and any(r.closeout for r in records)
-    _CLOSED_OUT[path] = (stamp, done)
-    return done
-
-
-def search_roots(repo_root: Path, rel: str, *, frozen: bool = False) -> list[Path]:
-    """The roots a reader of *rel* (a repo-relative path or glob) looks below: the
-    toplevel for repo configuration and under `repo`; the epic root, then every feature
-    root otherwise (spec 2026-12-09-epics-off-repo R7). A closed-out feature root
-    (`closed_out`) is frozen history, as `implemented/` is under `repo`: left out, so
-    validation and the migration locators skip it (R13), unless *frozen* asks for it (a
-    state reader)."""
-    if not placement_bound(rel):
-        return [Path(repo_root)]
-    space = read_space(Path(repo_root))
-    roots = list(feature_roots(space))
-    if space.placement == REPO:
-        return roots
-    if not frozen:
-        roots = [r for r in roots if not closed_out(r)]
-    # The epic root holds the epic kinds' files laid out as a feature root does (R7).
-    return [space.root / EPIC_ROOT_DIR, *roots]
+    parsed, notice = parse_cache(records)
+    return notice is None and any(r.closeout for r in parsed)
 
 
 def repo_glob(kind: str, pattern: str) -> str:

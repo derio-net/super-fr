@@ -53,9 +53,10 @@ from fr.artifacts.layout import repo_rel
 from fr.artifacts.paths import KIND_DIRS, outside_repo
 from fr.git import GitRefusal, GitUnavailableError, git_answer, remote_default_ref
 from fr.plan_validator_wrapper import WRAPPER_REL
+from fr.settings import SettingsError
 
 if TYPE_CHECKING:
-    from fr.journal.model import JournalEntry
+    from fr.journal.model import JournalEntry, JournalScope
     from fr.parser import Plan
     from fr.types import PhaseHeader
 
@@ -221,13 +222,10 @@ def _phases(repo_root: Path, plan: Plan, phases: list[PhaseHeader]) -> list[str]
     from fr.acceptance.fold import effective, fold
     from fr.acceptance.model import AcceptanceError
     from fr.journal.model import (
-        JournalParseError,
-        archived_journal_path,
-        journal_path,
-        parse_journal,
         spec_journal_slug,
     )
     from fr.phase_sizing import phase_asks, split_decisions
+    from fr.plan_review.journal import plan_names
     from fr.requirements import RequirementsError, parse_requirements, requirement_order
     from fr.settings import disabled, disabled_because
 
@@ -266,20 +264,8 @@ def _phases(repo_root: Path, plan: Plan, phases: list[PhaseHeader]) -> list[str]
         return ["matrix names no repo; asks cannot be derived."]
 
     slug = spec_journal_slug(PurePosixPath(spec_rel).stem)
-    entries: list[JournalEntry] = []
-    for path in (
-        journal_path(repo_root, "spec", slug),
-        archived_journal_path(repo_root, "spec", slug),
-    ):
-        text = _show_artifact_at_head(repo_root, path)
-        if text is None:
-            continue
-        try:
-            entries = parse_journal(text)
-        except JournalParseError, ValueError:
-            entries = []
-        break
-    decisions = split_decisions(entries, plan_slug)
+    entries = _journal_at_head(repo_root, "spec", slug)
+    decisions = split_decisions(entries, plan_names(repo_root, plan_slug))
     asks = phase_asks(phases, matrix, f"{matrix.repo}:{spec_rel}", decisions)
 
     served = set().union(*(pa.asks for pa in asks)) & {r.id for r in requirements.items}
@@ -333,14 +319,17 @@ def _spec_at_head(repo_root: Path, ref: str) -> tuple[str, str] | None:
         name = slug if slug.endswith(".md") else f"{slug}.md"
         candidates += [repo_rel(kind, name.removesuffix(".md")) for kind in SPEC_KINDS]
     candidates.append(ref.strip())
-    from fr.artifacts.paths import artifact_root
+    from fr.artifacts.layout import layout_for
 
-    # Relative to the artifact root (the run cursor's convention), read at the HEAD of
-    # the repository holding it: under quiet or stealth that is the `fr` worktree or
-    # tracking clone, never the product branch.
-    base = artifact_root(repo_root)
+    # Where the layout has each (the run cursor's convention), read at the HEAD of the
+    # repository holding it: under quiet or stealth that is the `fr` worktree or tracking
+    # clone, never the product branch.
+    layout = layout_for(repo_root, read_only=True)
     for rel in candidates:
-        text = _show_artifact_at_head(repo_root, base / rel)
+        try:
+            text = _show_artifact_at_head(repo_root, layout.emitted(rel))
+        except SettingsError:  # no name of anything there
+            continue
         if text is not None:
             return rel, text
     return None
@@ -451,36 +440,37 @@ def _out_of_plan(
     return out
 
 
+def _journal_at_head(repo_root: Path, scope: JournalScope, slug: str) -> list[JournalEntry]:
+    """The entries of a journal as committed; none for one that is absent or cannot be read
+    (`fr journal check` reports that)."""
+    from fr.journal.model import (
+        JournalParseError,
+        archived_journal_path,
+        journal_files,
+        journal_path,
+        parse_journal,
+    )
+
+    if outside_repo(repo_root) is None:  # HEAD may hold the one that is not on disk
+        places = [f(repo_root, scope, slug) for f in (journal_path, archived_journal_path)]
+        texts = [t for p in places if (t := _show_artifact_at_head(repo_root, p)) is not None][:1]
+    else:
+        files = journal_files(repo_root, scope, slug)
+        texts = [t for p in files if (t := _show_artifact_at_head(repo_root, p)) is not None]
+    try:
+        return [e for text in texts for e in parse_journal(text)]
+    except JournalParseError, ValueError:
+        return []
+
+
 def _justifiers(repo_root: Path, plan: Plan) -> list[JournalEntry]:
     """Plan-journal entries that can justify an out-of-plan touch: findings
     (a reviewer asked for the change) and decisions recorded as deviations
     (the fr-execute convention: a `DEVIATION` title). A missing journal
     justifies nothing; an unreadable one is left to `fr journal check`."""
-    from fr.journal.model import (
-        JournalParseError,
-        archived_journal_path,
-        journal_path,
-        parse_journal,
-    )
-
-    slug = plan.meta.plan
-    text = None
-    for path in (
-        journal_path(repo_root, "plan", slug),
-        archived_journal_path(repo_root, "plan", slug),
-    ):
-        text = _show_artifact_at_head(repo_root, path)
-        if text is not None:
-            break
-    if text is None:
-        return []
-    try:
-        entries = parse_journal(text)
-    except JournalParseError, ValueError:
-        return []
     return [
         e
-        for e in entries
+        for e in _journal_at_head(repo_root, "plan", plan.meta.plan)
         if e.kind == "finding" or (e.kind == "decision" and "deviation" in e.title.casefold())
     ]
 

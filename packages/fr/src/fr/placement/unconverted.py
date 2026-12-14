@@ -41,7 +41,7 @@ from typing import Final
 
 from fr.artifacts import paths
 from fr.artifacts.bookkeeping import is_full_sha
-from fr.artifacts.clean_layout import FEATURES, CleanLayout, clean_over
+from fr.artifacts.clean_layout import FEATURES, CleanLayout, _names_in, clean_over
 from fr.artifacts.feature_kind import parse_feature
 from fr.artifacts.layout import FEATURE_FILE
 from fr.artifacts.view import ViewUnreachable, _cat, _git, _ls, view_for
@@ -72,6 +72,36 @@ _TRIES: Final = 5
 @functools.lru_cache(maxsize=KEPT)
 def _forms_at(repo: Path, commit: str, base: str) -> Forms:
     return forms_of(_names(repo, commit, base))
+
+
+def forms_at(repo: Path, commit: str, base: str = "") -> Forms:
+    """Which layout the placement's root (*base*) is in at *commit*, a full id."""
+    return _forms_at(Path(repo), commit, base)
+
+
+def commit_of(repo: Path, rev: str) -> str:
+    """The full id of the commit *rev* names in *repo*; empty when it names none here."""
+    quick = _ref_file(Path(repo), rev)
+    if quick is not None:
+        return quick
+    asked = ["rev-parse", "--verify", "--quiet", "--end-of-options", f"{rev}^{{commit}}"]
+    return _git(Path(repo), asked, missing_ok=True).decode().strip()
+
+
+def _ref_file(checkout: Path, rev: str) -> str | None:
+    """The commit that HEAD, or a ref named in full, is at, from the files git keeps it in: a
+    command asks this of its placement's checkout for every place it looks up. None where those
+    do not say, and git is asked."""
+    from fr.placement import quiet
+
+    common = paths._common_dir(checkout)
+    if common is None:
+        return None
+    if rev == "HEAD":
+        branch = quiet.head_branch(checkout)
+        rev = f"refs/heads/{branch}" if branch is not None else ""
+    found = quiet._ref_sha(common, rev) if rev.startswith("refs/") else None
+    return found if found is not None and is_full_sha(found) else None
 
 
 def _names(repo: Path, commit: str, base: str) -> list[str]:
@@ -362,20 +392,38 @@ def _of_directory(layout: CleanLayout, name: str) -> str | None:
     return made[0] if made else None
 
 
-def reader_layout(product: Path, placement: str) -> CleanLayout:
-    """The layout a reader of the checkout *product* asks, under quiet or stealth. Nothing is
-    created but objects, a cache file and a temporary copy. A branch that cannot be converted
-    is a `SettingsError` that names the file, never an empty layout."""
+def _is_clean(root: Path, placement: str) -> bool:
+    """Whether the checkout at *root* and the branch as it was pushed hold nothing of the old
+    layout, so a reader reads the files where they are."""
+    from fr.placement.own import pushed_name
+
+    checkout, base = (root, "") if placement == paths.QUIET else (root.parent, root.name)
+    tips = [commit_of(checkout, tip) for tip in ("HEAD", pushed_name(placement, checkout))]
+    if any(tip and forms_at(checkout, tip, base).form not in (CLEAN, EMPTY) for tip in tips):
+        return False
+    old = [n for n in _names_in(root / paths.FEATURES_DIR) if old_place(f"features/{n}/x")]
+    epics = {"closed.yaml", "docs"} & set(_names_in(root / paths.EPIC_ROOT_DIR))
+    return not (old or epics or _names_in(root / paths.LEDGER_DIR))
+
+
+def reader_layout(product: Path, placement: str, root: Path | None = None) -> CleanLayout:
+    """The layout a reader of the checkout *product* asks, under quiet or stealth; *root*: the
+    placement's root, for a checkout that is no workspace of it (then no feature is its own).
+    Nothing is created but objects, a cache file and a temporary copy. A branch that cannot be
+    converted is a `SettingsError` that names the file, never an empty layout."""
     from fr.placement.merged import default_ref, pushed_ref
-    from fr.placement.quiet import branch_of
 
     product = Path(product)
+    space = (
+        paths.live_space(product) if root is None else paths.ArtifactSpace(placement, root, None)
+    )
+    if space is not None and space.refused is None and _is_clean(space.root, placement):
+        return clean_over(space.root, placement, space.feature, product=product)
     ref, _ = default_ref(product)
     default_branch = ref.removeprefix("refs/remotes/").split("/", 1)[-1] if ref else None
-    space = paths.live_space(product)
     if space is None:
         view = view_for(product)
-        repo, at, base = view.repo, view.ref or "", view.prefix.rpartition("/")[0]
+        repo, at, base = view.repo, view.ref or "", view.prefix
         pushed = files = disk = view.tip()
     else:
         repo = Path(_git(space.root, ["rev-parse", "--show-toplevel"]).decode().rstrip("\n"))
@@ -401,9 +449,7 @@ def reader_layout(product: Path, placement: str) -> CleanLayout:
     # named as the pushed ones are, for the two are compared by name
     like = history if pushed and pushed not in (history, files) else ""
     here = converted(files, like) if files else ""
-    branch = branch_of(product) if space is not None else None
-    if branch is not None and paths.unsafe_branch(branch) is not None:
-        branch = None
+    branch = _branch_for(product) if space is not None and root is None else None
     if space is not None and here == files == disk and history == pushed:
         return _layout(space.root, placement, product, branch, converted=False)
     top = _copy(repo, here, base, history)
@@ -413,12 +459,22 @@ def reader_layout(product: Path, placement: str) -> CleanLayout:
     return _READ[key]
 
 
+def _branch_for(product: Path) -> str | None:
+    """The branch whose feature the checkout *product* writes: the one it acts for (R13 of spec
+    2026-12-01-gate-blockers-shared), else its own."""
+    from fr.isolation.marker import marker_at
+    from fr.placement.quiet import branch_of
+
+    acted = (marker_at(product) or {}).get("acts_for")
+    return acted if isinstance(acted, str) else branch_of(product)
+
+
 def _layout(
     top: Path, placement: str, product: Path, branch: str | None, *, converted: bool
 ) -> CleanLayout:
     """The layout over *top* for a checkout of *branch*, whose feature is its own."""
     layout = clean_over(top, placement, product=product)
-    if branch is None:
+    if branch is None or paths.unsafe_branch(branch) is not None:
         return layout
     own = layout.feature_of_branch(branch)
     if own is None and converted:
@@ -426,4 +482,4 @@ def _layout(
     return clean_over(top, placement, own or layout.feature_for_branch(branch), product=product)
 
 
-__all__ = ["clean_commit", "clear", "reader_layout"]
+__all__ = ["clean_commit", "clear", "commit_of", "forms_at", "reader_layout"]

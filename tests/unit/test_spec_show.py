@@ -15,10 +15,11 @@ from fr.artifacts.paths import KIND_DIRS
 from fr.cli import app
 from typer.testing import CliRunner
 
+from tests.unit.clean_product import CleanProduct, clean_quiet
+from tests.unit.placement_product import Product, _home, quiet, stealthy
 from tests.unit.settings_repo import git, make_repo
-from tests.unit.test_placement_merged import Product, _home, quiet, stealthy
 
-__all__ = ["_home", "quiet", "stealthy"]
+__all__ = ["_home", "clean_quiet", "quiet", "stealthy"]
 
 SLUG = "2026-12-01-widgets"
 NAME = f"{SLUG}-design.md"
@@ -156,16 +157,15 @@ def test_quiet_a_pushed_spec_is_still_linked_when_the_worktree_holds_it(quiet: P
 
 
 def test_quiet_a_live_spec_with_an_unread_branch_says_the_branch_was_not_read(
-    quiet: Product,
+    clean_quiet: CleanProduct,
 ) -> None:
     """l-errors-r13: with the artifact branch unreadable, a spec found in the live checkout
     printed `url: none` and nothing else: uniqueness was unchecked and nothing said so."""
+    quiet = clean_quiet
     quiet.feature("a")
-    d = quiet.feature_root("a") / KIND_DIRS["spec"]
-    d.mkdir(parents=True, exist_ok=True)
-    (d / NAME).write_text("# not pushed\n")
+    (quiet.feature_root("a") / "spec.md").write_text("# not pushed\n")
     git(quiet.root, "update-ref", "-d", "refs/remotes/origin/fr")
-    got = _show(SLUG)
+    got = _show(quiet.feature_id("a"))
     assert got.exit_code == 0, got.output
     flat = " ".join(got.output.split())
     assert "the artifact branch was not read" in flat

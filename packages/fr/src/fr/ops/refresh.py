@@ -138,11 +138,14 @@ def _question(d: Drift, ref: str, branch: str) -> str:
 
 def _entry_ids(tree: OpsTree, slug: str) -> set[str]:
     """The ids of the entries the ops workspace's plan journal holds now."""
-    from fr.journal.model import JournalParseError, parse_journal, resolve_journal_read_path
+    from fr.journal.model import JournalParseError, journal_files, parse_journal
 
-    path = resolve_journal_read_path(tree.path, "plan", slug)
+    path = tree.path
+    ids: set[str] = set()
     try:
-        return {e.id for e in parse_journal(path.read_text())} if path.is_file() else set()
+        for path in journal_files(tree.path, "plan", slug):
+            ids |= {e.id for e in parse_journal(path.read_text())} if path.is_file() else set()
+        return ids
     except (OSError, JournalParseError) as exc:  # never an empty `before`: a refusal
         raise StageFailed(f"the plan journal {path} cannot be read: {exc}", code=2) from exc
 

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_of
 
 from tests.unit.epic_root_repos import placed, quiet_placed
 from tests.unit.settings_repo import git
@@ -57,11 +58,13 @@ def test_a_detached_checkout_reads_the_snapshot_and_makes_no_worktree(tmp_path: 
 
 
 @pytest.mark.parametrize("kind", [paths.QUIET, paths.STEALTH])
-def test_feature_roots_never_yield_the_epic_root(kind: str, tmp_path: Path) -> None:
+def test_no_feature_is_at_the_epic_root(kind: str, tmp_path: Path) -> None:
     fixture = placed(kind, tmp_path)
     space = paths.space_for(fixture.root)
     (space.root / paths.EPIC_ROOT_DIR).mkdir(parents=True, exist_ok=True)
-    (space.root / paths.FEATURES_DIR / "feat__x").mkdir(parents=True, exist_ok=True)
-    roots = list(paths.feature_roots(space))
+    made = space.root / paths.FEATURES_DIR / "2026-12/x/feature.yaml"
+    made.parent.mkdir(parents=True, exist_ok=True)
+    made.write_text("fr_schema: 1\nbranch: feat/x\n")
+    roots = [f.root for f in layout_of(space, fixture.root).features()]
     assert space.root / paths.EPIC_ROOT_DIR not in roots
-    assert space.root / paths.FEATURES_DIR / "feat__x" in roots
+    assert made.parent in roots

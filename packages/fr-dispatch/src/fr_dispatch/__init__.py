@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING
 
 from fr import plan_ops
 from fr.apply import apply
-from fr.artifacts.layout import layout_for
+from fr.artifacts.layout import held_here, layout_for
 from fr.diff import Diff, IssueLabelChange, Mutation, RepoLabelEnsure, diff
 from fr.ghclient import GhClient
 from fr.item_state import DISPATCH_STAMP, ItemState, state_from_labels
@@ -167,13 +167,8 @@ def discover_plans(
     """
     m = metrics if metrics is not None else NullMetrics()
     repo_root = _repo_checkout_root(repo)
-    plans_dir = layout_for(repo_root).path("plan")
-    if not plans_dir.is_dir():
-        return []
     out: list[Plan] = []
-    for plan_dir in sorted(plans_dir.iterdir()):
-        if not plan_dir.is_dir() or not (plan_dir / "_meta.yaml").exists():
-            continue
+    for plan_dir in held_here(layout_for(repo_root, read_only=True), "plan").values():
         try:
             plan = parse(plan_dir)
         except PlanSchemaError as e:

@@ -20,6 +20,14 @@ from tests.unit.settings_repo import git
 from tests.unit.stealth_repo import stealth_pair
 from tests.unit.test_placement_quiet import quiet_repo_both
 
+EPIC_REL = "demo/epic.md"
+JOURNAL_REL = "demo/journal.md"
+CLOSED_REL = "demo/closed.yaml"
+"""Where the epic root keeps the epic `demo` (spec 2026-12-12-fr-branch-layout R8)."""
+FEATURE = f"{paths.FEATURES_DIR}/2026-12/x"
+FEATURE_YAML = "fr_schema: 1\nbranch: feat/x\n"
+"""Another branch's feature on the placement branch, and the file that says whose it is."""
+
 
 @dataclass(frozen=True)
 class Placed:

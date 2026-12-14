@@ -24,6 +24,7 @@ from fr.closeout import HeldSpec, Owed, OwedArtifacts, PlanSweep, owed_artifacts
 from fr.commands.common import (
     PlanReport,
     build_plan_report,
+    plan_folder,
     require_migrated_layout,
     resolve_repo_root,
 )
@@ -300,6 +301,7 @@ def _sweep_text(sweep: PlanSweep, owed: OwedArtifacts, behind: int | None) -> st
 def status_command(
     plan_dir: Path | None = typer.Argument(
         None,
+        callback=plan_folder,
         help=(
             "Path to plan folder. Omit for a repo-wide sweep that buckets every plan by "
             "whether its agentic phases are on the default branch (fetched first): merged "

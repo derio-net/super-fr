@@ -101,17 +101,12 @@ def test_the_kind_is_registered_born_at_one_and_validates(tmp_path: Path) -> Non
 
     kind = ARTIFACT_KINDS["change-fragment"]
     assert kind.current_version == 1
-    from fr.artifacts.paths import KIND_DIRS
-
-    good = tmp_path / "features" / "feat__a" / KIND_DIRS["change"] / "feat__a.yaml"
+    good = tmp_path / "features/2026-12/a/change.yaml"
     good.parent.mkdir(parents=True)
     good.write_text(model.dump(model.Fragment("patch", "fix it")))
     assert kind.validate(good) == []
     good.write_text("schema_version: 1\nbump: patch\nsummary: x\nnote: no\n")
     assert any("unknown key" in p for p in kind.validate(good))
-    other = good.with_name("feat__b.yaml")
-    other.write_text(model.dump(model.Fragment("patch", "x")))
-    assert any("named for its feature" in p for p in kind.validate(other))
 
 
 # p5-r3..r5: a quiet summary renders as one inert code span, by one rule in both copies.
@@ -147,26 +142,26 @@ def test_both_copies_of_the_inert_rule_are_the_same_source() -> None:
     assert inspect.getsource(model.inert_summary) == inspect.getsource(changes.inert_summary)
 
 
-# p5-r1: a fork's head is filed under `<owner>..<id>` by both copies.
+# p5-r1: a fork's head names its owner; neither copy takes one no path may hold.
 
 
 @pytest.mark.parametrize(
-    ("key", "fid"),
-    [("feat/a", "feat__a"), ("alice:feat/a", "alice..feat__a"), ("a-1:x", "a-1..x"),
+    ("key", "head"),
+    [("feat/a", (None, "feat/a")), ("alice:feat/a", ("alice", "feat/a")), ("a-1:x", ("a-1", "x")),
      ("-a:x", None), ("a.b:x", None), ("a:../x", None), ("a:b:c", None), ("a b", None)],
 )  # fmt: skip
-def test_both_copies_file_a_head_under_one_id(key: str, fid: str | None) -> None:
+def test_both_copies_take_the_same_heads(key: str, head: tuple[str | None, str] | None) -> None:
     from fr.change import write
     from fr.settings import SettingsError
 
-    if fid is None:
+    if head is None:
         with pytest.raises(SettingsError):
-            write.fragment_id(key)
+            write.split_head(key)
         with pytest.raises(changes.FragmentError):
             changes.fragment_id(key)
         return
-    assert write.fragment_id(key) == changes.fragment_id(key) == fid
-    assert write.FORK_SEPARATOR == changes.FORK_SEPARATOR
+    assert write.split_head(key) == head
+    assert changes.fragment_id(key)
 
 
 def test_a_merged_pr_s_key_is_its_branch_here_and_owner_branch_from_a_fork() -> None:

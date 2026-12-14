@@ -5,17 +5,17 @@ Under `repo` a feature is merged when its fragments are on the default ref. Unde
 and stealth the default ref holds no fr file (R23, R24), so a feature's merged status
 and its ORDER come from its code branch's merge into the product's default ref.
 
-- **Its own commits.** A feature root names its branch in `OWNER` and, written by the
-  same first fr commit, the product commit the branch stood on when it claimed the root
-  in `BASE` (its merge base with the default ref). Only commits `BASE` does not contain
-  are the feature's: a branch fresh from the default ref, or behind it, has none, and is
-  never merged (review p5-r1). A root with no `BASE` (claimed before fr wrote one) is
-  merged only through the forge, and says so.
+- **Its own commits.** A feature's `feature.yaml` names its `branch` and, written by the
+  same first fr commit, the product commit that branch stood on then, its `base` (the merge
+  base with the default ref). Only commits the `base` does not contain are the feature's: a
+  branch fresh from the default ref, or behind it, has none, and is never merged (review
+  p5-r1). A feature with no `base` (claimed before fr wrote one) is merged only through the
+  forge, and says so.
 - **Its heads.** The branch's live refs in the product repository (`refs/heads/<b>`,
   `refs/remotes/<remote>/<b>`, the remote the default ref names) plus the heads fr
-  recorded for it: `HEADS` (one sha a line, appended by `fr push`) and the product heads
-  stealth recorded per run (`<run-id>.stealth.json`). The recorded ones are owned
-  evidence that outlives the branch's refs (review p5-r3).
+  recorded for it: the `heads` of `feature.yaml` (appended by `fr push`; after the merge, a
+  `head` in its merge records) and the product heads stealth recorded in a run's `heads.json`. The
+  recorded ones are owned evidence that outlives the branch's refs (review p5-r3).
 - **Merged (git)** iff at least one head holds a commit of the feature's own and is
   reachable from the default ref: a true merge or a fast-forward. **Order**: the
   first-parent commit of the default ref that introduced the earliest such head, ties
@@ -24,10 +24,10 @@ and its ORDER come from its code branch's merge into the product's default ref.
 - **Merged (forge).** A squash or a rebase merge leaves no head on the default ref; the
   forge's merged PR for the head branch does (review p5-r2, a READ: the stealth forge
   guard blocks writes only). Its merge commit must be on the default ref's first-parent
-  line, after `BASE`, which gives the order. Only the callers that may reach a forge pass
+  line, after the `base`, which gives the order. Only the callers that may reach a forge pass
   one (`fr archive --branch`, `fr acceptance status`); without it such a feature is
   unmerged, and those commands say why.
-- **The cache.** `features/<feature-id>/merged.yaml` is a list of `{merged: <sha>,
+- **The cache.** A feature's `after-merge/merged.yaml` is a list of `{merged: <sha>,
   head: <sha>[, pr: <n>]}` records, appended by `fr archive --branch` (R25) and never
   rewritten. A record `fr closeout feature` writes also carries `closeout: true`: only such
   a record says the feature is closed out (Test Plan outcomes checked, findings filed),
@@ -36,12 +36,11 @@ and its ORDER come from its code branch's merge into the product's default ref.
   cache hit; one disagreeing is ignored with a notice. It never makes a feature merged on
   its own (review p5-r4): a git merge is re-derived from the heads, and a forge merge's
   record (`pr:`) counts only when its head is one fr recorded for the feature and neither
-  it nor its merge commit is in `BASE`.
+  it nor its merge commit is in the `base`.
 """
 
 from __future__ import annotations
 
-import json
 import os
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
@@ -52,16 +51,16 @@ from typing import TYPE_CHECKING, Final, Protocol
 import yaml
 
 from fr.artifacts import paths
-from fr.artifacts.bookkeeping import append, bookkeeping_in, is_full_sha, shown_item
-from fr.artifacts.layout import layout_over
+from fr.artifacts.bookkeeping import Bookkeeping, append, bookkeeping_in, shown_item
 
 if TYPE_CHECKING:
     from fr.artifacts.layout import Feature, Layout
     from fr.artifacts.view import ViewUnreachable
     from fr.ghclient import GhClient
+    from fr.placement.old_layout import OldLayout
     from fr.placement.refhistory import Ancestry
 
-"""`<root>/features/<feature-id>/merged.yaml`: the feature's merged-status cache (R25)."""
+"""`<feature>/after-merge/merged.yaml`: the feature's merged-status cache (R25)."""
 
 
 @dataclass(frozen=True)
@@ -175,8 +174,21 @@ def _names(value: object) -> tuple[str, ...]:
     return tuple(v for v in value if isinstance(v, str) and v and not paths.unsafe_branch(v))
 
 
+def _book(feature_root: Path) -> Bookkeeping:
+    """What fr keeps about the feature in the directory *feature_root*: in the clean layout its
+    path says which feature it is; `fr placement move` still makes the old one."""
+    from fr.artifacts.clean_layout import CleanBookkeeping
+    from fr.artifacts.clean_names import split_id
+
+    root = Path(feature_root)
+    if split_id(f"{root.parent.name}-{root.name}") is None:
+        return bookkeeping_in(root)
+    top = root.parents[2]
+    return CleanBookkeeping(root, root.relative_to(top).as_posix(), top)
+
+
 def merged_file(feature_root: Path) -> Path:
-    return bookkeeping_in(feature_root).merge_records
+    return _book(feature_root).merge_records
 
 
 def read_cache(feature_root: Path) -> tuple[list[CacheRecord], str | None]:
@@ -266,41 +278,19 @@ def append_record(
 
 
 def base_of(feature_root: Path) -> str | None:
-    """The product commit the feature claimed its root from (`BASE`), or None."""
-    return bookkeeping_in(feature_root).base
+    """The product commit the feature stood on when its directory was made (`base`), or None."""
+    return _book(feature_root).base
 
 
 def recorded_heads(feature_root: Path) -> list[str]:
-    """The product heads `fr push` recorded for the feature (`HEADS`), oldest first."""
-    return list(bookkeeping_in(feature_root).heads)
+    """The product heads `fr push` recorded for the feature (`heads`), oldest first."""
+    return list(_book(feature_root).heads)
 
 
 def record_head(feature_root: Path, sha: str) -> Path | None:
-    """Append *sha* to the feature's `HEADS` (append-only); the file when it changed,
+    """Append *sha* to the feature's `heads` (append-only); the file when it changed,
     None when it already held *sha*."""
-    return bookkeeping_in(feature_root).add_head(sha)
-
-
-def _stealth_heads(feature_root: Path) -> list[str]:
-    from fr.placement.stealth import PLACEMENT_SUFFIX
-
-    runs = layout_over(Path(feature_root), paths.REPO).path("run")
-    out: list[str] = []
-    if not runs.is_dir():
-        return out
-    for p in sorted(runs.glob(f"*{PLACEMENT_SUFFIX}")):
-        try:
-            head = json.loads(p.read_text()).get("product_head")
-        except OSError, ValueError, AttributeError:
-            continue
-        if isinstance(head, str) and is_full_sha(head):
-            out.append(head)
-    return out
-
-
-def owned_heads(feature_root: Path) -> list[str]:
-    """Every head fr itself recorded for the feature: `HEADS`, then stealth's."""
-    return list(dict.fromkeys([*recorded_heads(feature_root), *_stealth_heads(feature_root)]))
+    return _book(feature_root).add_head(sha)
 
 
 class _Git:
@@ -484,17 +474,17 @@ class _Judge:
         ]
         return min(hits, key=lambda t: t[0]) if hits else None
 
-    def __call__(self, feature: Feature, records: Path) -> MergedFeature | None:
-        """*feature* when it merged; *records* is its file of merge records."""
+    def __call__(self, feature: Feature, records: str) -> MergedFeature | None:
+        """*feature* when it merged; *records* names its file of merge records."""
         fid, root, branch = feature.id, feature.root, feature.branch
         line = self.line
-        cache, problem = read_records(records)
+        cache, problem = parse_cache(feature.records or "", records)
         if problem:
             self.notices.append(problem)
         base = feature.base
         if base is not None and line.commit(base) is None:
             self.notices.append(
-                f"{bookkeeping_in(root).where('base')}: {base} is not a commit this clone holds; "
+                f"the base of {fid}: {base} is not a commit this clone holds; "
                 f"{fid}'s own commits cannot be told apart"
             )
             base = None
@@ -504,7 +494,7 @@ class _Judge:
         if base is None:
             if live or owned or cache:
                 self.notices.append(
-                    f"{fid} records no {shown_item('base')} (its root was claimed before fr "
+                    f"{fid} records no base (its root was claimed before fr "
                     "wrote one), so git cannot tell its commits from the default ref's: it "
                     "is merged only through the forge's merged PR"
                 )
@@ -549,7 +539,10 @@ class _Judge:
 
 
 def merged_features(
-    where: paths.ArtifactSpace | Layout, product_root: Path, *, forge: MergedPrs | None = None
+    where: paths.ArtifactSpace | Layout | OldLayout,
+    product_root: Path,
+    *,
+    forge: MergedPrs | None = None,
 ) -> MergedView:
     """Every feature of *where* (a layout, or the space one is made of), merged (ordered by
     R17) or not, judged against the default ref of the product repository at *product_root*;
@@ -599,7 +592,7 @@ def merged_features(
     unmerged: list[str] = []
     for f in features:
         own = f.branch != default_branch
-        feature = judge(f, layout.after_merge(f.id, MERGED)) if own else None
+        feature = judge(f, layout.name_of(layout.after_merge(f.id, MERGED))) if own else None
         if feature is None:
             unmerged.append(f.id)
         else:
@@ -625,7 +618,7 @@ _VIEWS_KEPT: Final = 8
 
 
 def _view_key(
-    layout: Layout,
+    layout: Layout | OldLayout,
     product_root: Path,
     forge: MergedPrs | None,
     ref: str,
@@ -822,82 +815,6 @@ def files_at_each(
     return out
 
 
-def moved_cursors(feature_root: Path, placement: str) -> dict[str, dict[str, str]]:
-    """Feature id -> {path: text} of the run cursors it held when `fr placement move` made
-    its root, for every root the move made, beside *feature_root*.
-
-    The move is one unbroken run of commits, each making one root that already holds
-    `merged.yaml` (any other root gains that record after its merge). The first commit that
-    does not, or whose parent is not the one before it, ends the move. Read from the commit
-    that made each root, so nothing written on the (unreviewed) placement branch afterwards
-    adds, hides or changes one, or keeps the rest from being read. A move that was cut short
-    and run again later counts only as far as its first run. Raises `ViewUnreachable` when
-    the history cannot be read whole: never a shorter list.
-
-    The limit: whoever can push the placement branch can also write a history that looks
-    like this one. They can add the passed label by hand too, so it opens nothing new."""
-    from fr.artifacts.layout import repo_rels, tree_of
-    from fr.artifacts.view import ViewUnreachable, _cat_each
-
-    found = pushed_ref(feature_root, placement)
-    if found is None:
-        raise ViewUnreachable(f"{feature_root} is in no git repository")
-    top, ref = found
-    git = _Git(top)
-    base = Path(_rel(feature_root, top)).parent.as_posix()
-    above = Path(base).parent.as_posix()
-    names = tree_of(placement, "" if above == "." else above)
-    log = git.out(
-        "-c", "core.quotePath=false", "log", "--reverse", "--first-parent", "-m",
-        "--no-renames", "--diff-filter=A", "--format=commit %H %P", "--name-only", ref, "--",
-        base,
-    )  # fmt: skip
-    if log is None or git.out("rev-parse", "--is-shallow-repository") != "false":
-        raise ViewUnreachable(f"the whole history of {ref} in {top} cannot be read")
-    commits: list[tuple[str, str, list[str]]] = []  # (commit, its parents, what it adds)
-    for line in log.splitlines():
-        if line.startswith("commit "):
-            sha, _, parents = line.removeprefix("commit ").partition(" ")
-            commits.append((sha, parents, []))
-        elif line:
-            commits[-1][2].append(line)
-    born: dict[str, str] = {}  # each root the move made -> the commit that made it
-    files: dict[str, list[str]] = {}
-    known: set[str] = set()
-    last = ""
-    for sha, parents, added in commits:
-        split = [p.removeprefix(f"{base}/").split("/", 1) for p in added if p[0] != '"']
-        new = {p[0] for p in split if len(p) == 2} - known
-        known |= new
-        fid = next(iter(new), "")
-        if (
-            len(new) != 1
-            or names.merge_records(names.feature(fid)) not in added
-            or (last and parents != last)
-        ):
-            if last:
-                break  # the move is over
-            continue
-        if len(split) != len(added):
-            raise ViewUnreachable(f"{sha[:12]} of {ref} adds a name git can only print quoted")
-        last, born[fid] = sha, sha
-        files[fid] = [p[1] for p in split if p[0] == fid]
-    dirs = tuple(f"{d}/" for kind in ("run", "run-archived") for d in repo_rels(kind))
-    out: dict[str, dict[str, str]] = {}
-    wants: list[tuple[str, str]] = []
-    for fid, rels in files.items():
-        out[fid] = {}
-        wants += [
-            (born[fid], f"{base}/{fid}/{r}")
-            for r in rels
-            if r.startswith(dirs) and r.endswith(".yaml") and ".records/" not in r
-        ]
-    for (_, path), text in _cat_each(top, wants).items():
-        fid, _, rel = path.removeprefix(f"{base}/").partition("/")
-        out[fid][rel] = text
-    return out
-
-
 # --- the forge read (review p5-r2) -----------------------------------------------
 
 
@@ -972,7 +889,6 @@ __all__ = [
     "frozen_commits",
     "merged_features",
     "merged_file",
-    "owned_heads",
     "parse_cache",
     "pushed_ref",
     "pushed_refs",

@@ -287,7 +287,7 @@ for rules in free-plan approved; do
   require_exit 0 "$out"
   cd "$HOME/.cache/fr/worktrees/demo/feat__q-$rules" || fail "no workspace for feat/q-$rules: $out"
   : > "$FAKE_GH_LOG"   # only this start's forge calls, so the route below is this one's
-  run_fr out run start fr-goal --branch "feat/q-$rules" --run-id "q-$rules"
+  run_fr out run start fr-goal --branch "feat/q-$rules"
   require_exit 0 "$out"
   if [ "$rules" = free-plan ]; then
     expect_grep 'ignoring workflows/fr-goal\.yaml .*not protected \(GitHub does not enforce rulesets' \
@@ -299,35 +299,34 @@ for rules in free-plan approved; do
     expect_grep '^api (-i )?repos/example-org/demo/rules/branches/fr-config$' \
       "$(cat "$FAKE_GH_LOG")" "enforced: fr read the rules of fr-config from the forge"
   fi
-  run_fr out run advance "q-$rules"
+  load_paths
+  run_fr out run advance "$FR_FEATURE"
   require_exit 0 "$out"
   expect_grep '"step": "brainstorm"' "$out" "the run advances to brainstorm"
-  load_paths
-  mkdir -p "$FR_SPECS_DIR"
-  printf '# Q\n\n## Design shape\n\nnone — a scenario fixture\n\n## Verification\n\nstrategy: candidate\n' > "$FR_SPECS_DIR/2026-11-25-q-design.md"
-  run_fr out run resolve "q-$rules" --step brainstorm --state done --answered-by agent \
-    --emitted spec=${ART}/specs/2026-11-25-q-design.md
+  printf '# Q\n\n## Design shape\n\nnone — a scenario fixture\n\n## Verification\n\nstrategy: candidate\n' > "$FR_SPEC_FILE"
+  run_fr out run resolve "$FR_FEATURE" --step brainstorm --state done --answered-by agent \
+    --emitted spec="$FR_SPEC_FILE"
   require_exit 0 "$out"
-  runs_dir="$FR_RUNS_DIR"
 done
+cursor="$FR_FEATURE_DIR/runs/q-approved/run.yaml" approved="$FR_FEATURE"
 export FAKE_RULES=free-plan
-grep -q '^cursor: plan$' "$runs_dir/q-approved.yaml" \
-  || fail "enforced: the repo's fr-goal did not follow brainstorm with plan: $(cat "$runs_dir/q-approved.yaml")"
+grep -q '^cursor: plan$' "$cursor" \
+  || fail "enforced: the repo's fr-goal did not follow brainstorm with plan: $(cat "$cursor")"
 cd "$HOME/.cache/fr/worktrees/demo/feat__q-free-plan" || fail "cd feat/q-free-plan"
 load_paths
-grep -q '^cursor: spec-review$' "$FR_RUNS_DIR/q-free-plan.yaml" \
-  || fail "unprotected: the shipped fr-goal did not follow brainstorm with spec-review: $(cat "$FR_RUNS_DIR/q-free-plan.yaml")"
+grep -q '^cursor: spec-review$' "$FR_FEATURE_DIR/runs/q-free-plan/run.yaml" \
+  || fail "unprotected: the shipped fr-goal did not follow brainstorm with spec-review: $(cat "$FR_FEATURE_DIR/runs/q-free-plan/run.yaml")"
 cd "$HOME/.cache/fr/worktrees/demo/feat__q-approved" || fail "cd feat/q-approved"
 
 # The walk runs .fr/candidate-install only when the forge enforces the rules (R7).
-out="$(FAKE_RULES=approved fr verification walk --run q-approved --model scenario 2>&1)"; RC=$?
+out="$(FAKE_RULES=approved fr verification walk --run "$approved" --model scenario 2>&1)"; RC=$?
 expect_grep 'running \.fr/ as origin/fr-config has it at [0-9a-f]+' "$out" "enforced: the walk runs the fetched tip"
 expect_grep '^install: FAILED \(exit 7\)' "$out" "enforced: the candidate install ran"
 log="$(printf '%s\n' "$out" | sed -n 's/^walk log: //p')"
 expect_grep 'candidate-install ran from ' "$(cat "$log")" "the install's own output is in the walk log"
 refuse_grep 'candidate-install ran from .*/worktrees/demo/fr-config/' "$(cat "$log")" \
   "the install never runs from the configuration checkout"
-out="$(FAKE_RULES=free-plan fr verification walk --run q-approved --model scenario 2>&1)"; RC=$?
+out="$(FAKE_RULES=free-plan fr verification walk --run "$approved" --model scenario 2>&1)"; RC=$?
 require_exit 2 "$out"
 expect_grep 'refused: fr will not run the candidate install: fr-config on example-org/demo is not protected \(GitHub does not enforce rulesets on a private repository on the free plan \(HTTP 403\)\)' \
   "$out" "free plan: the walk refuses, naming why"
@@ -338,7 +337,7 @@ refuse_grep 'candidate-install ran' "$out" "free plan: nothing ran"
 # reason. An unreadable answer is a network or auth failure or a 5xx, and none was
 # captured, so the fake gh's own loud failure (`fake gh: no capture for: ...`, exit 1, no
 # HTTP status) stands in for it: a failed read that names no status fr could classify.
-out="$(FAKE_RULES=unreadable fr verification walk --run q-approved --model scenario 2>&1)"; RC=$?
+out="$(FAKE_RULES=unreadable fr verification walk --run "$approved" --model scenario 2>&1)"; RC=$?
 require_exit 2 "$out"
 expect_grep 'the rules of fr-config on example-org/demo could not be read' "$out" \
   "an unreadable answer refuses, never reads as protected or unprotected"

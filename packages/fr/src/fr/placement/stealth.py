@@ -10,7 +10,7 @@ run start` is given `--stealth <tracking-repo>@<branch>` (or, run from the track
 `~/.cache/fr/worktrees/<repo>/stealth--<tracking-slug>`. Each target has its own
 directory there, `<host>--<owner>--<repo>/` (a target with a local-path origin, or none,
 is `local--<dirname>`), and a feature's artifacts sit below
-`<target-dir>/features/<feature-id>/` in the repo layout (`fr.artifacts.paths`).
+`<target-dir>/features/<YYYY-MM>/<name>/` (`fr.artifacts.clean_layout`).
 
 **Fail-fast and fatal.** An unreachable tracking repo, or a missing branch, refuses
 before anything is written; every state write commits in the tracking worktree and is
@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any, Final
 from urllib.parse import urlparse
 
 from fr.artifacts import paths
-from fr.artifacts.layout import layout_over, slug_of_branch, tree_of
+from fr.artifacts.layout import tree_of
 from fr.config import transition
 from fr.config.space import CONFIG_SUFFIX, SPACE_DIR, rel
 from fr.settings import SettingsError
@@ -55,9 +55,6 @@ LEGACY_TARGET_SETTINGS: Final = "settings.yaml"
 policy. Read when the configuration branch holds none (R13), written in step (R6)."""
 QUIET_FORGE: Final = {"labels": "off", "comments": "off", "issues": "off", "pr_body": "minimal"}
 """The forge values stealth sets itself (R5, R24 "what reaches the target")."""
-PLACEMENT_SUFFIX: Final = ".stealth.json"
-"""`<runs dir>/<run-id>.stealth.json`: the target's remote and branch and the product head
-the state describes (R24 "resume"). Not a cursor field: the run kind does not change."""
 _NETWORK_TIMEOUT_S: Final = 60
 _PUSH_ATTEMPTS: Final = 3
 
@@ -121,7 +118,7 @@ def dir_name(repo: str | None, fallback: Path) -> str:
 
 def tracking_slug(ref: StealthRef) -> str:
     """The tracking worktree's name below `stealth--`: the tracking repo and its branch."""
-    return f"{dir_name(ref.repo, Path(ref.repo))}--{slug_of_branch(ref.branch)}"
+    return f"{dir_name(ref.repo, Path(ref.repo))}--{paths.feature_id(ref.branch)}"
 
 
 def origin_url(root: Path) -> str | None:
@@ -383,7 +380,7 @@ def stealth_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
     only computes the space: no reachability check, no sync, and no refusal for a
     tracking worktree that is gone (its path is still the answer)."""
     from fr.isolation.marker import marker_at
-    from fr.placement.quiet import acts_for_holds, branch_of, check_feature_id, check_owner
+    from fr.placement.quiet import branch_of, check_branch
 
     root = Path(root)
     found = marker_tracking(root)
@@ -408,10 +405,10 @@ def stealth_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
             f"placement stealth: {root} has a detached HEAD and no marker branch; a stealth "
             "feature is named by its branch"
         )
-    branch = acts_for_holds(root, marker_at(root), STEALTH, wt / target) or branch  # R13
-    fid = check_feature_id(root, branch, STEALTH)
-    check_owner(wt / target, fid, branch, STEALTH)
-    return paths.ArtifactSpace(STEALTH, wt / target, fid)
+    check_branch(branch)
+    from fr.placement.own import clean_space
+
+    return clean_space(STEALTH, wt / target, root, branch, marker_at(root))
 
 
 def preview_problem(root: Path) -> str | None:
@@ -1048,17 +1045,16 @@ def write_legacy_target(root: Path, ref: StealthRef, target: str, text: str, mes
 
 def enter(root: Path, branch: str, ref: StealthRef) -> dict[str, str]:
     """Everything `up` and `run start` do under stealth before anything is written in the
-    target: the tracking repo reachable with its branch, privacy, the feature id free,
-    then the tracking worktree. Returns the marker's `tracking` entry."""
-    from fr.placement.quiet import check_feature_id, check_owner
+    target: the tracking repo reachable with its branch, privacy, a branch that can name a
+    feature, then the tracking worktree. Returns the marker's `tracking` entry."""
+    from fr.placement.quiet import check_branch
 
     root = Path(root)
     check_reachable(ref, root)
     check_privacy(ref, origin_url(root), target_root=root)
-    fid = check_feature_id(root, branch, STEALTH)
+    check_branch(branch)
     target = target_dir(root)
-    wt = ensure_worktree(root, ref)
-    check_owner(wt / target, fid, branch, STEALTH)
+    ensure_worktree(root, ref)
     adopt_config_clone(root, ref)
     _REACHED.add(ref.text)
     return marker_entry(ref, target)
@@ -1267,10 +1263,6 @@ def plain_commit(wt: Path, files: Sequence[Path], message: str) -> CommitOutcome
 # --- the product head (R24 "resume") ----------------------------------------------
 
 
-def placement_file(runs_dir: Path, run_id: str) -> Path:
-    return runs_dir / f"{run_id}{PLACEMENT_SUFFIX}"
-
-
 def product_head(root: Path, branch: str) -> str | None:
     """The pushed head of the product branch (`refs/remotes/origin/<branch>`): the state
     only ever describes code that is already pushed (R24: code before state)."""
@@ -1278,20 +1270,37 @@ def product_head(root: Path, branch: str) -> str | None:
     return done.stdout.strip() or None if done.returncode == 0 else None
 
 
-def write_placement_file(root: Path, runs_dir: Path, run_id: str, branch: str) -> Path:
-    """Write `<run-id>.stealth.json`: the target's remote and branch and the product head
-    this state describes. The caller commits it with the step."""
-    path = placement_file(runs_dir, run_id)
+def write_product_head(
+    root: Path, run_id: str, branch: str, *, before: Callable[[Path], None] = lambda path: None
+) -> list[Path]:
+    """Write the run's `heads.json` beside its cursor (R24 of spec 2026-11-04 "resume"): the
+    target's remote and branch and the product head this state describes. The head is added to
+    the feature's own `heads` too, where it outlives the branch. *before* is given each file
+    before it is written. The caller commits them with the step."""
+    from fr.artifacts.bookkeeping import is_full_sha
+    from fr.artifacts.layout import layout_for
+
+    layout = layout_for(root)
+    path = layout.path("heads", run_id)
+    head = product_head(root, branch)
     body = {
         "target_remote": origin_url(root),
         "target_branch": branch,
-        "product_head": product_head(root, branch),
+        "product_head": head,
     }
+    before(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     text = json.dumps(body, indent=2, sort_keys=True) + "\n"
     if not path.is_file() or path.read_text() != text:
         path.write_text(text)
-    return path
+    home = layout.home_of(path)
+    if home is None or head is None or not is_full_sha(head):
+        return [path]
+    book = layout.bookkeeping(home.feature)
+    for file in book.snapshot():
+        before(file)
+    added = book.add_head(head)
+    return [path] if added is None else [path, added]
 
 
 def read_placement_file(path: Path) -> dict[str, Any]:
@@ -1350,23 +1359,23 @@ class Resume:
 
 
 def find_run(root: Path, ref: StealthRef, run_id: str) -> Path:
-    """The `<run-id>.stealth.json` of *run_id* in this target's directory of the tracking
-    worktree (any feature), or refuse naming where fr looked."""
+    """The placement file of *run_id* (its id, or the one it had before a conversion) in this
+    target's directory of the tracking worktree, whichever feature holds it, or refuse naming
+    where fr looked."""
+    from fr.placement.unconverted import reader_layout
+
     wt = worktree_path(root, ref)
-    layout = layout_over(wt / target_dir(root), paths.STEALTH)
-    base = layout.features_dir
-    found = sorted(
-        hit
-        for feature in layout.features()
-        for kind in ("heads", "heads-archived")
-        if (hit := layout.held(kind, feature=feature.id).get(run_id)) is not None
-    )
-    if len(found) != 1:
+    try:
+        layout = reader_layout(root, paths.STEALTH, wt / target_dir(root))
+        found = layout.find("heads", run_id)
+    except paths.AmbiguousArtifactError as exc:
+        raise SettingsError(f"placement stealth: {exc}; nothing to resume") from exc
+    if found is None:
         raise SettingsError(
-            f"placement stealth: {ref.text} holds {len(found) or 'no'} run {run_id!r} for "
-            f"this target (looked below {base}); nothing to resume"
+            f"placement stealth: {ref.text} holds no run {run_id!r} for this target (looked "
+            f"below {wt / target_dir(root)}); nothing to resume"
         )
-    return found[0]
+    return found[1]
 
 
 def prepare_resume(root: Path, ref: StealthRef, run_id: str) -> Resume:

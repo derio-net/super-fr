@@ -122,6 +122,12 @@ def looks_old(text: str) -> bool:
     return _OLD_ID.match(text) is not None
 
 
+def undated(name: str) -> str:
+    """*name* without the date or the month it starts with: in this layout the feature's own
+    directory has it."""
+    return re.sub(r"^\d{4}-\d{2}(-\d{2})?-(?=.)", "", name)
+
+
 def is_segment(name: str) -> bool:
     """Whether *name* is one directory's or file's name fr itself would give."""
     return _SEGMENT.fullmatch(name) is not None

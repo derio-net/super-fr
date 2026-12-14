@@ -394,3 +394,51 @@ def test_a_layout_with_no_product_cannot_read_the_history(tmp_path: Path) -> Non
     lay = clean_over(built.wt, paths.QUIET)
     with pytest.raises(Exception, match="product"):
         lay.frozen_commits([merged(built, 0)], "spec")
+
+
+# --- a checkout read again ----------------------------------------------------------------------
+
+
+def test_a_checkout_read_again_opens_only_the_files_that_changed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from fr.artifacts import clean_index
+
+    directories = [tmp_path / "features/2026-12" / name for name in ("a", "b")]
+    for d in directories:
+        (d / "after-merge").mkdir(parents=True)
+        (d / "feature.yaml").write_text(f"fr_schema: 1\nbranch: feat/{d.name}\n")
+    monkeypatch.setattr(clean_index, "_SETTLED_NS", 0)
+    opened: list[str] = []
+    real = clean_index.read_text_checked
+
+    def watched(base: Path, path: Path, *rest: int) -> tuple[str | None, str | None]:
+        opened.append(Path(path).relative_to(tmp_path).as_posix())
+        return real(base, path, *rest)
+
+    monkeypatch.setattr(clean_index, "read_text_checked", watched)
+
+    def read() -> tuple[clean_index.Index, list[str]]:
+        opened.clear()
+        index = clean_index.read_disk(tmp_path)
+        return index, [o for o in opened if o.startswith("features/")]
+
+    first = read()
+    assert len(first[1]) == 2
+    again = read()
+    assert again[1] == [] and again[0].entries == first[0].entries
+    (directories[0] / "feature.yaml").write_text("fr_schema: 1\nbranch: feat/c\n")  # same size
+    index, asked = read()
+    assert asked == ["features/2026-12/a/feature.yaml"]
+    assert index.entries["2026-12-a"].claims[0] == "feat/c"
+    (directories[1] / "after-merge/merged.yaml").write_text("[]\n")
+    assert read()[0].entries["2026-12-b"].merged
+
+
+def test_a_file_that_was_just_written_is_read_every_time(tmp_path: Path) -> None:
+    from fr.artifacts import clean_index
+
+    (d := tmp_path / "features/2026-12/a").mkdir(parents=True)
+    (d / "feature.yaml").write_text("fr_schema: 1\nbranch: feat/a\n")
+    clean_index.read_disk(tmp_path)
+    assert str(d) not in clean_index._READ

@@ -28,16 +28,15 @@ def runs_on_branch(repo_root: Path) -> tuple[list[RunState], list[tuple[Path, st
     `main` and carries every cursor merged and not yet archived, and somebody else's
     cursor is nobody's business here. An unreadable file's branch cannot be told, so
     it is reported, never guessed; each caller decides what that means to it."""
-    from fr.artifacts.layout import layout_for
+    from fr.artifacts.layout import held_here, layout_for
     from fr.run.adopt import current_branch
 
     branch = current_branch(repo_root)
-    runs_dir = layout_for(repo_root).path("run")
-    if branch is None or not runs_dir.is_dir():
+    if branch is None:
         return [], []
     found: list[RunState] = []
     unreadable: list[tuple[Path, str]] = []
-    for candidate in sorted(runs_dir.glob("*.yaml")):
+    for candidate in held_here(layout_for(repo_root, read_only=True), "run").values():
         try:
             state = read_run_state(candidate)
         except (RunStateError, OSError) as e:

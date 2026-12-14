@@ -110,7 +110,9 @@ def plans_referencing_specs(repo_root: Path, spec_paths: list[Path]) -> frozense
     slugs: set[str] = set()
     for p in spec_paths:
         slugs.update(s for ref in parse_spec(p).plans if (s := refs.plan_slug(ref.file)))
-    sp = layout_for(repo_root).path("superpowers")
+    if not (layout := layout_for(repo_root, read_only=True)).archives:
+        return frozenset()
+    sp = layout.path("superpowers")
     for d in (sp / "plans", sp / "implemented" / "plans"):
         for meta_path in sorted(d.glob("*/_meta.yaml")) if d.is_dir() else ():
             try:
@@ -294,8 +296,10 @@ def repair_repo(
     and `plan-config.yaml` repair are repo-level and skipped. `None` is the
     repo-wide behaviour (#686).
     """
-    sp = layout_for(repo_root).path("superpowers")
     out = RepairResult()
+    if not (layout := layout_for(repo_root, read_only=not write)).archives:
+        return out  # nothing moves on a placement branch, so no ref of it goes stale
+    sp = layout.path("superpowers")
     spec_dirs = (sp / "specs", sp / "implemented" / "specs")
     plan_dirs = (sp / "plans", sp / "implemented" / "plans")
     for d in spec_dirs:

@@ -67,23 +67,36 @@ class PhaseAsks:
     agentic phase's rows cite."""
 
 
+def _any(names: str | Iterable[str]) -> str:
+    """A group matching the plan's name: one, or any of several."""
+    several = [names] if isinstance(names, str) else list(names)
+    return f"(?:{'|'.join(re.escape(n) for n in several)})"
+
+
+def _first(names: str | Sequence[str]) -> str:
+    return names if isinstance(names, str) else names[0]
+
+
 def split_id(plan_slug: str, number: int) -> str:
     return f"phase-split-{plan_slug}-p{number}"
 
 
-def _split_id_re(plan_slug: str) -> re.Pattern[str]:
+def _split_id_re(plan: str | Sequence[str]) -> re.Pattern[str]:
     """`phase-split-<plan>-p<N>` (k = 0) or its superseding form
     `phase-split-<plan>-p<N>-<k>` (k a positive integer, review r1)."""
-    return re.compile(rf"^phase-split-{re.escape(plan_slug)}-p([1-9][0-9]*)(?:-([1-9][0-9]*))?$")
+    return re.compile(rf"^phase-split-{_any(plan)}-p([1-9][0-9]*)(?:-([1-9][0-9]*))?$")
 
 
-def split_decisions(entries: Iterable[JournalEntry], plan_slug: str) -> dict[int, SplitDecision]:
-    """The plan's split decisions by phase number. Non-decision entries and
+def split_decisions(
+    entries: Iterable[JournalEntry], plan: str | Sequence[str]
+) -> dict[int, SplitDecision]:
+    """The split decisions of *plan* (its name, or every one of its `plan_names`) by phase
+    number. Non-decision entries and
     other plans' ids are ignored. A journal is append-only and `fr journal
     add` refuses an existing id, so a decision is superseded by recording
     `phase-split-<plan>-p<N>-<k>`: per phase, the highest `k` wins (the bare
     id is k = 0) — a malformed decision superseded by a valid one is gone."""
-    id_re = _split_id_re(plan_slug)
+    id_re = _split_id_re(plan)
     best: dict[int, tuple[int, SplitDecision]] = {}
     for e in entries:
         if e.kind != "decision":
@@ -103,17 +116,17 @@ def split_decisions(entries: Iterable[JournalEntry], plan_slug: str) -> dict[int
     return {n: d for n, (_, d) in best.items()}
 
 
-def next_split_id(entries: Iterable[JournalEntry], plan_slug: str, number: int) -> str:
+def next_split_id(entries: Iterable[JournalEntry], plan: str | Sequence[str], number: int) -> str:
     """The id a new split decision for phase `number` must take: the bare id
     when none exists yet, else one past the highest `k` any entry (of any
     kind — `fr journal add` refuses every taken id) already uses."""
-    id_re = _split_id_re(plan_slug)
+    id_re = _split_id_re(plan)
     taken = [
         int(m.group(2) or 0)
         for e in entries
         if (m := id_re.match(e.id)) is not None and int(m.group(1)) == number
     ]
-    base = split_id(plan_slug, number)
+    base = split_id(_first(plan), number)
     return base if not taken else f"{base}-{max(taken) + 1}"
 
 
@@ -164,17 +177,17 @@ def tier_id(plan_slug: str, number: int) -> str:
     return f"tier-{plan_slug}-p{number}"
 
 
-def tier_reasons(entries: Iterable[JournalEntry], plan_slug: str) -> frozenset[int]:
+def tier_reasons(entries: Iterable[JournalEntry], plan: str | Sequence[str]) -> frozenset[int]:
     """The phase numbers whose tier has a recorded reason: a
     `tier-<plan>-p<N>[-<k>]` decision, or a `phase-split-<plan>-p<N>` split
     whose reason is `tier:` (the phase exists because it needs that tier,
     which already says why — recording it twice would be ceremony)."""
     entries = list(entries)
-    id_re = re.compile(rf"^tier-{re.escape(plan_slug)}-p([1-9][0-9]*)(?:-[1-9][0-9]*)?$")
+    id_re = re.compile(rf"^tier-{_any(plan)}-p([1-9][0-9]*)(?:-[1-9][0-9]*)?$")
     reasoned = {
         int(m.group(1))
         for e in entries
         if e.kind == "decision" and e.title.strip() and (m := id_re.match(e.id)) is not None
     }
-    reasoned |= {n for n, d in split_decisions(entries, plan_slug).items() if d.reason == "tier"}
+    reasoned |= {n for n, d in split_decisions(entries, plan).items() if d.reason == "tier"}
     return frozenset(reasoned)

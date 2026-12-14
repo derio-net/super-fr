@@ -24,7 +24,7 @@ from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
 
-from fr.artifacts.layout import layout_as_written, layout_for, repo_rel
+from fr.artifacts.layout import layout_for, repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.gates import GATES
 from fr.run.model import AnsweredBy
@@ -137,6 +137,9 @@ def spec_journal_slug(spec_stem: str) -> str:
 
 class JournalParseError(Exception):
     """Raised when a journal file cannot be parsed into entries."""
+
+    file: Path | None = None
+    """Which of a journal's files it is, when the message names it (`read_journal`)."""
 
 
 class JournalEntry(BaseModel):
@@ -418,59 +421,70 @@ def archived_journal_path(repo_root: Path, scope: JournalScope, slug: str) -> Pa
     return layout_for(repo_root).path(journal_kinds(scope)[1], slug)
 
 
-def journal_read_candidates(repo_root: Path, scope: JournalScope, slug: str) -> tuple[Path, Path]:
-    """Every place a journal is read from, in the order `resolve_journal_read_path` tries
-    them: active, then archived. One list, so a caller that must see every location the
-    reader could honour (the DevOps stage's PR-carried exclusion) cannot drift from it.
-    An epic's journal is read from the reader's epic root (R7)."""
-    layout = layout_as_written(repo_root) if scope == "epic" else layout_for(repo_root)
-    active, archived = journal_kinds(scope)
-    return layout.path(active, slug), layout.path(archived, slug)
+def journal_files(repo_root: Path, scope: JournalScope, slug: str) -> list[Path]:
+    """The files that hold a journal, in the order they are read, whether or not they are
+    there. Under `repo` one: the live place, or the archived one when only that is there.
+    Under quiet and stealth two: the feature's own, then what was recorded after it merged
+    (R9 of spec 2026-12-12-fr-branch-layout), whichever feature of the repository that is. A
+    name no feature has is a `SettingsError`, as a name two have is."""
+    layout = layout_for(repo_root, read_only=True)
+    return layout.journal_parts(journal_kinds(scope)[0], slug)
+
+
+def journal_write_path(repo_root: Path, scope: JournalScope, slug: str) -> Path:
+    """Where an entry goes now: `journal_path`, and once the journal's feature merged, the part
+    that is recorded after it (R5), since nothing else of a merged feature changes. What git
+    alone can tell of a merge decides; whoever knows of a squash merge asks
+    `fr.placement.ledger.own_merged` itself. The journal of another branch's feature that has
+    not merged is refused: its own branch writes it."""
+    from fr.placement.ledger import known_merged
+    from fr.settings import SettingsError
+
+    layout = layout_for(repo_root)
+    kind = journal_kinds(scope)[0]
+    path = layout.path(kind, slug)
+    if scope == "epic" or layout.archives:
+        return path
+    home = layout.home_of(path)
+    if home is None:
+        return path
+    if known_merged(repo_root, home.feature):
+        return layout.after_merge(home.feature, kind, slug)
+    if home.feature not in layout.own_parts:
+        raise SettingsError(
+            f"the {scope} journal {slug!r} is {home.feature}'s, another branch's feature that "
+            "has not merged: write it from that branch's workspace"
+        )
+    return path
 
 
 def journal_read_rels(scope: JournalScope, slug: str) -> tuple[Path, Path]:
-    """`journal_read_candidates` relative to the artifact root, read from no checkout: what
-    a reader of a commit (a PR head, the artifact pin) looks up below the root it reads."""
+    """A journal's live and archived places below the artifact root of a `repo` checkout, read
+    from none: what a reader of a commit (a PR head, the artifact pin) looks up below the root
+    it reads."""
     active, archived = journal_kinds(scope)
     return Path(repo_rel(active, slug)), Path(repo_rel(archived, slug))
 
 
 def resolve_journal_read_path(repo_root: Path, scope: JournalScope, slug: str) -> Path:
-    """Path to read a journal from: the active location if present, else the
-    archived one.
-
-    ``add`` always writes the active path, but a journal outlives its spec/plan:
-    once archived it lives under ``implemented/journals/<scope>/``. Reads
-    (``render`` / ``check``) resolve through here so they still find it. When
-    neither exists the active path is returned (callers treat a missing file as
-    an empty journal), keeping behaviour identical for never-written slugs.
-    """
-    active, archived = journal_read_candidates(repo_root, scope, slug)
-    if active.exists():
-        return active
-    if archived.exists():
-        return archived
-    return active
+    """The first of `journal_files` that is there, else the first: for a reader of the journal
+    of work under way, which has one file. A journal outlives its spec or plan, so a reader
+    that may come after the merge reads every file (`journal_files`, `journal_text`)."""
+    files = journal_files(repo_root, scope, slug)
+    return next((f for f in files if f.exists()), files[0])
 
 
-def ledger_journal_path(repo_root: Path, scope: JournalScope, slug: str) -> Path | None:
-    """The *scope* journal *slug* in the ledger root of the feature the checkout at
-    *repo_root* writes (`ledger/<feature-id>/…`, spec 2026-12-03 R6, R8a): where what is
-    recorded for that feature after its merge goes, a Test Plan outcome among them (review
-    p8-r3). None under `repo`, and for a checkout that writes no feature."""
-    from fr.artifacts.paths import REPO
-
-    layout = layout_for(repo_root)
-    own = layout.own
-    if layout.placement == REPO or own is None:
+def journal_text(repo_root: Path, scope: JournalScope, slug: str) -> str | None:
+    """The whole journal as one text, its parts in order; None when there is none. A part
+    that cannot be read raises `OSError`."""
+    texts = [f.read_text() for f in journal_files(repo_root, scope, slug) if f.is_file()]
+    if not texts:
         return None
-    return layout.after_merge(own, journal_kinds(scope)[0], slug)
-
-
-def _ledger_entries(repo_root: Path, scope: JournalScope, slug: str) -> Path | None:
-    """`ledger_journal_path` when that file exists, else None."""
-    path = ledger_journal_path(repo_root, scope, slug)
-    return path if path is not None and path.is_file() else None
+    joined = texts[0]
+    for later in texts[1:]:  # each part opens with the journal's own header
+        at = later.find(_DELIM_PREFIX)
+        joined = joined.rstrip("\n") + "\n\n" + (later[at:] if at >= 0 else "")
+    return joined
 
 
 def entries_at(path: Path) -> list[JournalEntry]:
@@ -488,25 +502,39 @@ def entries_at(path: Path) -> list[JournalEntry]:
 
 
 def journal_entries(repo_root: Path, scope: JournalScope, slug: str) -> list[JournalEntry]:
-    """The entries of the *scope* journal *slug*, read-resolved (active else archived,
-    like `render`/`check`), read leniently as `entries_at` says, followed by the entries of
-    the same journal in the feature's ledger root (R6's order: the frozen root first, then
-    what was recorded after the merge; review p8-r3)."""
-    entries = entries_at(resolve_journal_read_path(repo_root, scope, slug))
-    ledger = _ledger_entries(repo_root, scope, slug)
-    return entries + entries_at(ledger) if ledger is not None else entries
+    """The entries of the *scope* journal *slug*, read leniently as `entries_at` says, from
+    every file that holds it (`journal_files`)."""
+    return [e for path in journal_files(repo_root, scope, slug) for e in entries_at(path)]
 
 
 def journal_read_problem(repo_root: Path, scope: JournalScope, slug: str) -> str | None:
-    """Why the *scope* journal *slug*, read-resolved as `journal_entries` reads it, holds
+    """Why the *scope* journal *slug*, read as `journal_entries` reads it, holds
     no entries because it cannot be read (`<path>: <reason>`, the path relative to
     *repo_root*); None when it is absent or parses. Lets a lenient reader's caller say
     "journal unreadable" instead of "nothing recorded" (super-fr#1886)."""
-    for path in (resolve_journal_read_path(repo_root, scope, slug),
-                 _ledger_entries(repo_root, scope, slug)):  # fmt: skip
-        if path is not None and (problem := journal_file_problem(repo_root, path)) is not None:
+    for path in journal_files(repo_root, scope, slug):
+        if (problem := journal_file_problem(repo_root, path)) is not None:
             return problem
     return None
+
+
+def read_journal(
+    repo_root: Path, scope: JournalScope, slug: str
+) -> tuple[list[JournalEntry], Path | None]:
+    """The entries of a journal from every file that holds it, for a reader that fails closed:
+    `JournalParseError` (naming the file) or `OSError`. The path is the
+    file it goes on in (the last one that is there), None when the journal was never written."""
+    entries: list[JournalEntry] = []
+    there = [path for path in journal_files(repo_root, scope, slug) if path.exists()]
+    for path in there:
+        try:
+            entries += parse_journal(path.read_text())
+        except JournalParseError as e:
+            shown = path.relative_to(repo_root) if path.is_relative_to(repo_root) else path
+            named = JournalParseError(f"{shown}: {e}")
+            named.file = path
+            raise named from e
+    return entries, there[-1] if there else None
 
 
 def journal_file_problem(repo_root: Path, path: Path) -> str | None:

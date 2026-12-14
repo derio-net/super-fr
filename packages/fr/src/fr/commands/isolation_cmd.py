@@ -312,12 +312,10 @@ def _finish_resume(state: IsolationState, found: Any, run_id: str) -> None:
     if verdict.verdict == "equal":
         typer.echo(f"resume {run_id}: the state and origin/{found.branch} agree", err=True)
         return
-    written = stealth.write_placement_file(
-        state.worktree, found.placement_file.parent, run_id, found.branch
-    )
+    written = stealth.write_product_head(state.worktree, run_id, found.branch)
     commit_records(
         state.worktree,
-        [written],
+        written,
         f"chore(fr): run {run_id} — resume, product head {(verdict.branch_head or '')[:12]}",
     )
     typer.echo(

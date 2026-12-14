@@ -16,11 +16,13 @@ from fr.cli import app
 from fr.placement import quiet
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git, make_repo
+from tests.unit.clean_product import CleanProduct
+from tests.unit.clean_product import clean_stealthy as stealthy
+from tests.unit.settings_repo import feature_path, git, make_repo
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
+__all__ = ["stealthy"]
 runner = CliRunner()
-REL = KIND_DIRS["change"]
 
 
 @pytest.fixture(autouse=True)
@@ -51,20 +53,12 @@ def _origin_fr(root: Path, rel: str) -> str:
     return git(origin, "show", f"fr:{rel}")
 
 
-def _origin_fr_missing(root: Path, rel: str) -> bool:
-    import subprocess
-
-    origin = Path(git(root, "remote", "get-url", "origin").strip())
-    done = subprocess.run(["git", "cat-file", "-e", f"fr:{rel}"], cwd=origin, capture_output=True)
-    return done.returncode != 0
-
-
 def test_quiet_writes_commits_and_pushes_the_fragment_in_the_feature_root(
     quiet_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     res = _add(quiet_repo, monkeypatch, "--bump", "minor", "--summary", "one line")
     assert res.exit_code == 0, res.output
-    rel = f"features/feat__a/{REL}/feat__a.yaml"
+    rel = f"{feature_path('a')}/change.yaml"
     frwt = quiet.worktree_path(quiet_repo)
     assert yaml.safe_load((frwt / rel).read_text()) == {
         "schema_version": 1,
@@ -84,7 +78,7 @@ def test_a_second_add_replaces_the_fragment_and_says_so(
     res = _add(quiet_repo, monkeypatch, "--bump", "major", "--summary", "second")
     assert res.exit_code == 0, res.output
     assert "replaced" in res.output
-    rel = f"features/feat__a/{REL}/feat__a.yaml"
+    rel = f"{feature_path('a')}/change.yaml"
     assert yaml.safe_load(_origin_fr(quiet_repo, rel)) == {
         "schema_version": 1, "bump": "major", "summary": "second",
     }  # fmt: skip
@@ -98,23 +92,29 @@ def test_branch_writes_another_branchs_fragment_for_a_fork(
         "--branch", "contrib/fix-x",
     )  # fmt: skip
     assert res.exit_code == 0, res.output
-    rel = f"features/contrib__fix-x/{REL}/contrib__fix-x.yaml"
+    rel = f"{feature_path('contrib-fix-x')}/change.yaml"
     assert yaml.safe_load(_origin_fr(quiet_repo, rel))["summary"] == "from a fork"
 
 
 def test_a_forks_head_is_filed_under_its_owner_never_as_a_branch_here(
     quiet_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """p5-r1: `--branch <owner>:<branch>` files the fragment under `<owner>..<id>`, an id no
-    branch of this repository can have (no branch holds `..`)."""
+    """p5-r1: `--branch <owner>:<branch>` files the fragment in a feature whose `feature.yaml`
+    names that owner, so it is never the one of a branch of this repository."""
     res = _add(
         quiet_repo, monkeypatch, "--bump", "patch", "--summary", "from a fork",
         "--branch", "alice:feat/a",
     )  # fmt: skip
     assert res.exit_code == 0, res.output
-    rel = f"features/alice..feat__a/{REL}/alice..feat__a.yaml"
-    assert yaml.safe_load(_origin_fr(quiet_repo, rel))["summary"] == "from a fork"
-    assert _origin_fr_missing(quiet_repo, f"features/feat__a/{REL}/feat__a.yaml")
+    a = feature_path("alice-a")
+    assert yaml.safe_load(_origin_fr(quiet_repo, f"{a}/change.yaml"))["summary"] == "from a fork"
+    claim = yaml.safe_load(_origin_fr(quiet_repo, f"{a}/feature.yaml"))
+    assert (claim["branch"], claim["fork"]) == ("feat/a", "alice")
+    assert _add(quiet_repo, monkeypatch, "--bump", "patch", "--summary", "mine").exit_code == 0
+    assert (
+        yaml.safe_load(_origin_fr(quiet_repo, f"{feature_path('a')}/change.yaml"))["summary"]
+        == "mine"
+    )
 
 
 @pytest.mark.parametrize("key", ["-bad:feat/a", "a.b:feat/a", "alice:../x", "alice:a:b"])
@@ -131,7 +131,7 @@ def test_an_unsafe_branch_name_is_refused(
 ) -> None:
     res = _add(quiet_repo, monkeypatch, "--bump", "patch", "--summary", "x", "--branch", branch)
     assert res.exit_code == 2, res.output
-    assert "cannot name a feature root" in res.output
+    assert "can be no branch" in res.output
     assert not (quiet.worktree_path(quiet_repo) / "features" / "evil").exists()
 
 
@@ -144,7 +144,7 @@ def test_a_bad_bump_or_summary_is_refused(
 ) -> None:
     res = _add(quiet_repo, monkeypatch, "--bump", bump, "--summary", summary)
     assert res.exit_code == 2, res.output
-    assert not (quiet.worktree_path(quiet_repo) / "features" / "feat__a" / REL).exists()
+    assert not (quiet.worktree_path(quiet_repo) / feature_path("a") / "change.yaml").exists()
 
 
 def test_repo_placement_writes_the_changes_file_an_author_writes_today(
@@ -164,23 +164,12 @@ def test_repo_placement_writes_the_changes_file_an_author_writes_today(
 # --- containment: no write follows a link out of the root (p5-sec-1, p5-sec-2) ------------
 
 
-def _plant_link_dir(frwt: Path, outside: Path, fid: str) -> None:
-    froot = frwt / "features" / fid
-    froot.mkdir(parents=True, exist_ok=True)
-    link = froot / KIND_DIRS["change"]
-    link.parent.mkdir(parents=True, exist_ok=True)
-    link.symlink_to(outside, target_is_directory=True)
-
-
-def test_quiet_refuses_a_symlinked_change_directory(
-    quiet_repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    _plant_link_dir(quiet.worktree_path(quiet_repo), outside, "feat__a")
-    res = _add(quiet_repo, monkeypatch, "--bump", "patch", "--summary", "x")
-    assert res.exit_code == 2, res.output
-    assert list(outside.iterdir()) == []
+def _claimed(root: Path, name: str, branch: str) -> Path:
+    """The directory of a feature that *branch* has already begun."""
+    here = quiet.ensure_worktree(root) / feature_path(name)
+    here.mkdir(parents=True)
+    (here / "feature.yaml").write_text(f"fr_schema: 1\nbranch: {branch}\n")
+    return here
 
 
 def test_quiet_refuses_a_symlinked_target_file(
@@ -188,12 +177,48 @@ def test_quiet_refuses_a_symlinked_target_file(
 ) -> None:
     victim = tmp_path / "victim.txt"
     victim.write_text("keep\n")
-    d = quiet.worktree_path(quiet_repo) / "features" / "feat__a" / REL
-    d.mkdir(parents=True)
-    (d / "feat__a.yaml").symlink_to(victim)
+    (_claimed(quiet_repo, "a", "feat/a") / "change.yaml").symlink_to(victim)
     res = _add(quiet_repo, monkeypatch, "--bump", "patch", "--summary", "x")
     assert res.exit_code == 2, res.output
     assert victim.read_text() == "keep\n"
+
+
+@pytest.mark.parametrize("linked", ["name", "month"])
+def test_quiet_writes_through_no_symlinked_directory(
+    quiet_repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, linked: str
+) -> None:
+    here = quiet.ensure_worktree(quiet_repo) / feature_path("a")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = here if linked == "name" else here.parent
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(outside, target_is_directory=True)
+    res = _add(quiet_repo, monkeypatch, "--bump", "patch", "--summary", "x")
+    assert list(outside.iterdir()) == []
+    assert (res.exit_code == 2) or link.is_symlink(), res.output
+
+
+def test_stealth_refuses_a_symlinked_target_file(
+    stealthy: CleanProduct, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """The stealth writer takes the same containment check (p5-sec-1)."""
+    assert _add(stealthy.root, monkeypatch, "--bump", "patch", "--summary", "x").exit_code == 0
+    file = stealthy.at("view", "change")
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep\n")
+    file.unlink()
+    file.symlink_to(victim)
+    res = _add(stealthy.root, monkeypatch, "--bump", "minor", "--summary", "y")
+    assert res.exit_code == 2, res.output
+    assert victim.read_text() == "keep\n"
+
+
+def _plant_link_dir(frwt: Path, outside: Path, fid: str) -> None:
+    froot = frwt / "features" / fid
+    froot.mkdir(parents=True, exist_ok=True)
+    link = froot / KIND_DIRS["change"]
+    link.parent.mkdir(parents=True, exist_ok=True)
+    link.symlink_to(outside, target_is_directory=True)
 
 
 def test_migrate_branch_refuses_a_symlinked_change_directory(tmp_path: Path) -> None:
@@ -216,46 +241,12 @@ def test_migrate_branch_refuses_a_symlinked_target_file(tmp_path: Path) -> None:
     quiet.ensure_worktree(ws)
     victim = tmp_path / "victim.txt"
     victim.write_text("keep\n")
-    d = quiet.worktree_path(ws) / "features" / "feat__live" / REL
+    d = quiet.worktree_path(ws) / "features" / "feat__live" / KIND_DIRS["change"]
     d.mkdir(parents=True)
     (d / "feat__live.yaml").symlink_to(victim)
     with pytest.raises(Exception, match="symlink|leaves"):
         drift.migrate_branch(ws, emit=lambda _: None)
     assert victim.read_text() == "keep\n"
-
-
-def test_stealth_target_is_checked_before_any_write(tmp_path: Path) -> None:
-    """The stealth writer takes the same containment check (p5-sec-1)."""
-    from fr.artifacts.paths import ArtifactSpace
-    from fr.change import write
-    from fr.settings import SettingsError
-
-    root = tmp_path / "space"
-    outside = tmp_path / "outside"
-    root.mkdir()
-    outside.mkdir()
-    _plant_link_dir(root, outside, "feat__a")
-    space = ArtifactSpace("stealth", root, "feat__a")
-    from fr.change import model
-
-    with pytest.raises(SettingsError, match="symlink|leaves|plain"):
-        write._stealth(root, space, "feat__a", model.dump(model.Fragment("patch", "x")))
-    assert list(outside.iterdir()) == []
-
-
-def test_quiet_refuses_a_symlinked_feature_root(
-    quiet_repo: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    quiet.ensure_worktree(quiet_repo)
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    (quiet.worktree_path(quiet_repo) / "features").mkdir(exist_ok=True)
-    (quiet.worktree_path(quiet_repo) / "features" / "feat__a").symlink_to(
-        outside, target_is_directory=True
-    )
-    res = _add(quiet_repo, monkeypatch, "--bump", "patch", "--summary", "x")
-    assert res.exit_code == 2, res.output
-    assert list(outside.iterdir()) == []
 
 
 def test_migrate_branch_refuses_a_symlinked_feature_root(tmp_path: Path) -> None:
@@ -269,7 +260,7 @@ def test_migrate_branch_refuses_a_symlinked_feature_root(tmp_path: Path) -> None
     feats = quiet.worktree_path(ws) / "features"
     feats.mkdir(exist_ok=True)
     (feats / "feat__live").symlink_to(outside, target_is_directory=True)
-    with pytest.raises(Exception, match="symlink|leaves|owned|not a"):
+    with pytest.raises(Exception, match="symlink|leaves|owned|not a|link outside"):
         drift.migrate_branch(ws, emit=lambda _: None)
     assert sorted(p.name for p in outside.iterdir()) == ["keep.txt"]
     assert (outside / "keep.txt").read_text() == "keep\n"

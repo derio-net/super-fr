@@ -26,8 +26,11 @@ from fr.record.pr_body import (
 )
 from typer.testing import CliRunner
 
+from tests.unit.clean_product import CleanProduct as Product
+from tests.unit.clean_product import clean_quiet as quiet
 from tests.unit.lens_repo import lens_repo
-from tests.unit.test_placement_merged import Product, _home, quiet
+from tests.unit.placement_product import _home
+from tests.unit.settings_repo import feature_id_of, plant
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -348,23 +351,24 @@ def test_the_limit_is_the_forges() -> None:
 def test_under_quiet_the_link_names_the_feature_root_at_the_fr_commit(
     quiet: Product, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from fr.artifacts.paths import artifact_root
-
     root = quiet.root
     _git(root, "remote", "set-url", "origin", "https://github.com/example-org/widgets.git")
-    feature = artifact_root(root)
-    (feature / SPEC_REL).parent.mkdir(parents=True, exist_ok=True)
-    (feature / SPEC_REL).write_text(SPEC)
+    feature = plant(quiet.space.root, "view", "feat/view", {"spec.md": SPEC})
     _git(quiet.wt, "add", "-A")
     _git(quiet.wt, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
          "commit", "-qm", "spec")  # fmt: skip
     sha = _git(quiet.wt, "rev-parse", "HEAD")
     _pushed(quiet.wt)
 
-    body = render_pr_body(root, _state(plan=None))  # type: ignore[arg-type]
+    from fr.artifacts.layout import repo_rel
+
+    fid = feature_id_of("view")
+    state = _state(spec=repo_rel("spec", fid), plan=None)  # as a cursor is read
+    state.run = fid
+    body = render_pr_body(root, state)  # type: ignore[arg-type]
 
     rel = feature.relative_to(quiet.wt).as_posix()
-    want = f"https://github.com/example-org/widgets/blob/{sha}/{rel}/{SPEC_REL}"
+    want = f"https://github.com/example-org/widgets/blob/{sha}/{rel}/spec.md"
     assert want in _section(body, HEADING_REQUIREMENTS)
     assert rel.startswith("features/")
 

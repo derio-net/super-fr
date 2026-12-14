@@ -86,22 +86,33 @@ def materialised(kind: str, entry: Held, *, folder: bool = False) -> Path:
 
 
 def find_plan(root: Path, name: str) -> tuple[str, bool, Held] | None:
-    """`(feature id, archived?, the plan)` of plan *name* in the first feature holding it,
-    live before archived; None when no feature does."""
-    for kind in ("plan", "plan-archived"):
-        for entry in held(root, (kind,), folders=True):
-            if entry.name == name:
-                return entry.feature, kind == "plan-archived", entry
-    return None
+    """`(feature id, archived?, the plan)` of plan *name* (its id, or one from before), whichever
+    feature holds it; None when none does. Nothing is archived there."""
+    from fr.placement.view import placement_view
+
+    found = placement_view(root).find("plan", name)
+    entry = next((e for e in held(root, ("plan",), folders=True)
+                  if found is not None and (e.feature, e.name) == found), None)  # fmt: skip
+    return (entry.feature, False, entry) if entry is not None else None
 
 
-def history_path(root: Path, feature: str, kind: str, name: str) -> tuple[Path, str, str]:
-    """`(repository, ref, path)` to ask git for the history of *name* of *kind* in *feature*:
-    the placement's repository and ref, with the feature's prefix on the path."""
-    view = view_for(root)
-    checkout = view.checkout(root)
-    rel = view.tree_name(checkout.name_of(checkout.path(kind, feature=feature) / name))
-    return view.repo, view.ref or "", rel
+def known_as(root: Path, kind: str, name: str) -> frozenset[str]:
+    """Every name that the artifact *name* of *kind* has or had; its own when no feature holds
+    it."""
+    from fr.placement.view import placement_view
+
+    view = placement_view(root)
+    found = view.find(kind, name)
+    return view.layout().known_as(kind, found[1]) | {name} if found else frozenset({name})
+
+
+def history_paths(root: Path, feature: str, kind: str, name: str) -> tuple[Path, str, list[str]]:
+    """`(repository, ref, paths)` to ask git for the history of *name* of *kind* in *feature*:
+    the placement's repository and ref, and every path it had there."""
+    from fr.placement.view import placement_view
+
+    view = placement_view(root)
+    return view.repo, view.ref or "", view.first_places(kind, name, feature=feature)
 
 
 def scratch_feature(path: str | Path) -> str | None:
@@ -119,7 +130,7 @@ def scratch_feature(path: str | Path) -> str | None:
 
 def owner_note(root: Path, feature: str) -> str:
     """A shell comment naming the feature that owns an artifact the printed command acts
-    on, and the branch its `OWNER` names: the artifact is on the placement's ref, not in
+    on, and the branch that feature names: the artifact is on the placement's ref, not in
     this checkout, so the command runs in that feature's workspace."""
     branch = next((f.branch for f in view_for(root).features() if f.id == feature), None)
     who = f"feature {feature}" + (f" (branch {branch})" if branch else "")

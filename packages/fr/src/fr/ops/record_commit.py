@@ -12,9 +12,10 @@ Two limits:
 - a journal that already had uncommitted changes BEFORE the record is left alone and said: a
   commit takes the whole file, and an edit nobody committed must never become evidence
   (`fr.ops.placement_writes.require_clean`);
-- under quiet, only the record of an op declared `post-merge` is pushed, so the gate's
-  pre-merge ops push nothing. A push of the shared `fr` branch carries whatever is committed
-  there (fr's artifacts, never PR code). The grant of `fr ops trust` goes with a later push.
+- under quiet, only the record of an op declared `post-merge` is pushed at once. The gate
+  pushes the others before it runs its next op (`fr.ops.placement_writes.keep_partial`), and
+  the grant of `fr ops trust` goes with a later push. A push of the shared `fr` branch carries
+  whatever is committed there (fr's artifacts, never PR code).
 
 A commit or push that fails, whatever the reason, is one stderr line and never replaces the
 op's own result: the record is on disk, the command's next record commits it too, and the
@@ -69,10 +70,10 @@ def _identity(root: Path) -> Iterator[None]:
 
 
 def _journals(root: Path, slug: str) -> list[Path]:
-    """Where a record of plan *slug* is written: its live journal, or the archived one."""
-    from fr.journal.model import archived_journal_path, journal_path
+    """Where a record of plan *slug* is written."""
+    from fr.ops.placement_writes import ops_journal
 
-    return [journal_path(root, "plan", slug), archived_journal_path(root, "plan", slug)]
+    return [ops_journal(root, slug)]
 
 
 def _dirty(path: Path) -> bool:
@@ -120,7 +121,7 @@ class Recording:
 
     def _commit(self, entry: Any, *, held: bool, phase: str | None) -> None:
         from fr.artifacts.commit import StealthPushError
-        from fr.records_commit import commit_records
+        from fr.ops.placement_writes import commit_records
 
         paths = [p for p in _journals(self.root, self.slug) if p.is_file()]
         if held:

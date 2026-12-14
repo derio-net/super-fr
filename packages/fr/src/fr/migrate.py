@@ -102,7 +102,10 @@ def migrate_repo(
     formats).
     """
     outcomes: list[MigrationOutcome] = []
-    sp = layout_for(repo_root).path("superpowers")
+    layout = layout_for(repo_root, read_only=dry_run)
+    if not layout.archives:
+        return outcomes  # a placement branch never held a plan of one file
+    sp = layout.path("superpowers")
     # Canonical layout: active plans/ + implemented/plans/ (the archive,
     # 2026-06-05 spec). Legacy archived-plans/ kept in the walk for direct
     # library callers; the CLI's layout guard prevents reaching it there.
@@ -964,6 +967,8 @@ def plan_dirs_migration(repo_root: Path) -> tuple[list[DirsMove], list[str]]:
     moves: list[DirsMove] = []
     notes: list[str] = []
     layout = layout_for(repo_root)
+    if not layout.archives:
+        return moves, notes  # a placement branch has no archive
     sp = layout.path("superpowers")
     archived_specs = layout.name_of(layout.path("spec-archived"))
 
@@ -1028,7 +1033,7 @@ def migrate_dirs(repo_root: Path, *, dry_run: bool = True) -> tuple[list[DirsMov
             ) from e
     # Per-entry moves out of archived-specs/ leave the (untracked, empty)
     # directory husk behind — git mv removes files, not dirs.
-    legacy_specs = layout_for(repo_root).path("spec-legacy-archived")
+    legacy_specs = layout_for(repo_root).path("spec-legacy-archived")  # only `repo` has moves
     if legacy_specs.is_dir() and not any(legacy_specs.iterdir()):
         legacy_specs.rmdir()
     return moves, notes

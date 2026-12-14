@@ -60,7 +60,7 @@ def repair_command(
     """Normalize stale plan/spec refs to the lifecycle-independent form."""
     require_migrated_layout()
     repo_root = resolve_repo_root()
-    sp = layout_for(repo_root).path("superpowers")
+    layout = layout_for(repo_root, read_only=not yes)
 
     # The guard covers every file repair may write, each asked of its own checkout: under
     # quiet and stealth the plans and specs sit in the `fr` worktree or the tracking
@@ -68,7 +68,8 @@ def repair_command(
     if yes:
         try:
             cfg = repairable_plan_config(repo_root)
-            dirty = paths_dirty(repo_root, sp, *([cfg] if cfg is not None else []))
+            sp = layout.path("superpowers") if layout.archives else None
+            dirty = paths_dirty(repo_root, *(p for p in (sp, cfg) if p is not None))
         except GitStatusError as e:
             err_console.print(f"refusing to repair: {e}", soft_wrap=True, markup=False)
             raise typer.Exit(2) from e

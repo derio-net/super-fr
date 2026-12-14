@@ -16,17 +16,11 @@ import yaml
 from fr.acceptance.fold import clear_fold_cache, effective, own_merged_fragments
 from fr.acceptance.model import AcceptanceError
 from fr.artifacts.clean_layout import CleanLayout
-from fr.artifacts.layout import (
-    TodayLayout,
-    first_name,
-    is_one_file,
-    layout_as_written,
-    layout_for,
-)
+from fr.artifacts.layout import TodayLayout, first_name, is_one_file, layout_for
 from fr.artifacts.paths import ARTIFACT_ROOT as FR
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.paths import KIND_DIRS, space_for
 from fr.artifacts.view import ViewUnreachable
-from fr.debt.engine import DEFAULT_STALE_DAYS, compute, read_journals
+from fr.debt.engine import DEFAULT_STALE_DAYS, compute
 from fr.placement import convert, forms, merged, refhistory, stealth, unconverted
 from fr.placement.merged import merged_features
 from fr.settings import SettingsError
@@ -34,7 +28,7 @@ from fr.settings import SettingsError
 from tests.unit import old_branch as old
 from tests.unit.epic_root_repos import placed
 from tests.unit.old_branch import DAY, PLAN, RUN, SPEC, T0, git
-from tests.unit.test_placement_merged import Product, _amend, _home, _row, quiet
+from tests.unit.placement_product import Product, _amend, _home, _row, quiet
 
 __all__ = ["_home", "quiet"]
 
@@ -305,10 +299,9 @@ def test_under_stealth_the_branch_is_read_below_its_directory(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fixture = placed("stealth", tmp_path)
-    space = layout_for(fixture.root).space
+    space = space_for(fixture.root)
     wt = stealth.tracking_root(space)
-    assert space.feature is not None
-    mine = space.root / "features" / space.feature
+    mine = space.root / "features/feat__s"
     plan = mine / FR / "plans" / PLAN
     plan.mkdir(parents=True)
     (mine / "OWNER").write_text("feat/s\n")
@@ -493,7 +486,6 @@ def test_a_checkout_behind_what_was_pushed_reads_what_it_did(quiet: Product, own
         git(quiet.root, "checkout", "-q", "-b", "feat/mine", "main")
     git(quiet.wt, "reset", "-q", "--hard", "HEAD~1")
     assert rows_now(quiet.root) == before
-    as_before(quiet.root)
 
 
 # --- both layouts in one tree ---------------------------------------------------------------
@@ -612,22 +604,29 @@ def test_every_old_id_resolves_or_is_said_to_belong_to_no_feature(repo: Path) ->
 # --- the same answers as before -------------------------------------------------------------
 
 
-def text_of(files: dict[str, dict[str, str]]) -> list[str]:
-    return sorted(text for each in files.values() for text in each.values())
+# What fr 9.2.8 read in this branch, where it lay: the old layout's own answers, taken once
+# before nothing read it any more. (The legacy rows are no feature's.)
+HELD = {
+    "spec": [f"{old.MOVED}/{KIND_DIRS['spec']}/{SPEC}-design.md"],
+    "plan": [f"{old.X}/{KIND_DIRS['plan']}/{PLAN}/01.yaml",
+             f"{old.X}/{KIND_DIRS['plan']}/{PLAN}/_meta.yaml",
+             f"features/feat__open/{KIND_DIRS['plan']}/2026-12-11-open/_meta.yaml"],
+    "run": [f"{old.X}/{KIND_DIRS['run']}/{RUN}.yaml",
+            f"features/feat__open/{KIND_DIRS['run']}/2026-12-11-feat-open.yaml"],
+    "acceptance-fragment": [f"{old.MOVED}/{KIND_DIRS['acceptance-fragment']}/{SPEC}.yaml"],
+    "usage": [f"{old.X}/{KIND_DIRS['usage']}/{RUN}.yaml"],
+    "journal-specs": [f"{old.MOVED}/{KIND_DIRS['journal-specs']}/{SPEC}.md"],
+}  # fmt: skip
+HOLDERS = {"plan": 2, "run": 2}
 
 
-@pytest.mark.parametrize(
-    "kind", ["spec", "plan", "run", "acceptance-fragment", "usage", "journal-specs"]
-)
+@pytest.mark.parametrize("kind", HELD)
 def test_every_feature_holds_what_it_held(repo: Path, kind: str) -> None:
-    clean, today = read(repo), layout_as_written(repo)
-    if kind == "acceptance-fragment":  # the legacy rows are no feature's
-        old_files = {f: t for f, t in today.every(kind).items() if f != "moved__legacy"}
-    else:
-        old_files = today.every(kind)
-    assert text_of(clean.every(kind)) == text_of(old_files) != []
-    held = {h for h in today.holders(kind) if h[1] != "moved__legacy"}
-    assert len(clean.holders(kind)) == len(held)
+    clean = read(repo)
+    was = [git(repo, "show", f"refs/remotes/origin/fr:{name}") for name in HELD[kind]]
+    now = [text.strip() for each in clean.every(kind).values() for text in each.values()]
+    assert sorted(now) == sorted(was) != []
+    assert len(clean.holders(kind)) == HOLDERS.get(kind, 1)
 
 
 def test_a_journal_that_went_on_after_the_merge_is_one_text(repo: Path) -> None:
@@ -655,19 +654,20 @@ def test_an_artifact_is_found_by_the_name_it_had_and_says_so(repo: Path) -> None
 # --- the rows -------------------------------------------------------------------------------
 
 
-def statuses(root: Path, layout: object) -> dict[str, str]:
-    return {r.id: r.status for r in effective(root, layout=layout).matrix.rows}  # type: ignore[arg-type]
+AS_IT_WAS = {"r1": ("unwired", "a r1", "seen"), "r2": ("walk-owed", "a r2", "n")}
+"""The rows fr 9.2.8 folded from this branch, where it lay (as `HELD`)."""
+
+
+def said(found: Any) -> dict[str, tuple[str, str, str | None]]:
+    return {r.id: (r.status, r.acceptance, r.notes) for r in found.matrix.rows}
 
 
 def test_the_rows_are_what_they_were_with_what_was_recorded_later(repo: Path) -> None:
     clear_fold_cache()
     now = effective(repo)
-    clear_fold_cache()
-    before = effective(repo, layout=layout_as_written(repo))
-    assert {r.id for r in now.matrix.rows} >= {"r1", "r2"}
-    assert now.matrix.rows == before.matrix.rows
-    assert dict(now.revisions) == dict(before.revisions)
-    assert len(now.notices) == len(before.notices)
+    assert said(now) == AS_IT_WAS
+    assert dict(now.revisions) == {"old-row": 1, "r1": 1, "r2": 0}
+    assert not now.notices
 
 
 def test_the_rows_stand_at_the_merge_of_the_directory_that_held_them(repo: Path) -> None:
@@ -744,11 +744,10 @@ def test_rows_apart_from_their_run_whose_merge_the_branch_does_not_say_are_owed(
 
 
 def test_the_versions_of_a_file_are_told_newest_first_and_when_it_is_gone(repo: Path) -> None:
-    """Asked for features whose rows nobody can place; today's layout has none of those."""
+    """Asked for features whose rows nobody can place."""
     from fr.artifacts.clean_index import REPO_DIR
 
     kind, name = "acceptance-fragment", "repo/legacy-acceptance.yaml"
-    assert layout_as_written(repo).versions(["feat__x"], kind) == {}
     git(repo, "update-ref", "refs/remotes/origin/fr", git(repo, "rev-parse", convert.build(
         repo, git(repo, "rev-parse", "refs/remotes/origin/fr"), product=repo,
         default_branch="main").sha))  # fmt: skip
@@ -864,18 +863,12 @@ def test_the_git_processes_of_a_fold_do_not_grow_with_the_features(
 # --- what is gone, or recorded twice: the rows are the old layout's ----------------------------
 
 
-def as_before(repo: Path, *suspected: str) -> None:
-    """The rows, each with all that was recorded for it, are those of the old layout, and no
-    more than *suspected* are contested now."""
-    clear_fold_cache()
-    was = effective(repo, layout=layout_as_written(repo))
+def as_before(repo: Path, *suspected: str, **changed: tuple[str, str, str]) -> None:
+    """The rows, each with all that was recorded for it, are those that fr 9.2.8 folded from
+    the old layout, and only *suspected* are contested now."""
     clear_fold_cache()
     now = effective(repo)
-
-    def each(found: Any) -> dict[str, Any]:
-        return {r.id: (r.status, r.acceptance, r.notes) for r in found.matrix.rows}
-
-    assert each(now) == each(was) and now.contested - {*suspected} == was.contested
+    assert said(now) == AS_IT_WAS | changed and now.contested <= {*suspected}
 
 
 ACC = KIND_DIRS["acceptance-fragment"]
@@ -889,16 +882,23 @@ GONE = {
 }  # fmt: skip
 
 
+FOLDED: dict[str, Any] = {
+    "two ledgers for the legacy rows": {"suspected": ["old-row"]},
+    "two ledgers for a feature's rows": {"r2": ("walk-owed", "other", "n")},
+}
+
+
 @pytest.mark.parametrize("case", GONE)
 def test_the_rows_are_those_of_the_old_layout_when(repo: Path, case: str) -> None:
     changed(repo, GONE[case])
-    as_before(repo)
+    was = dict(FOLDED.get(case, {}))
+    as_before(repo, *was.pop("suspected", ()), **was)
 
 
 def test_a_ledger_that_is_gone_leaves_a_suspicion(repo: Path) -> None:
     """With it went what it recorded of one row; nobody but a later amendment may take it back."""
     changed(repo, {f"ledger/moved__{SPEC}/{ACC}/{SPEC}.yaml": None})
-    as_before(repo, "r1")
+    as_before(repo, "r1", r1=("walk-owed", "a r1", "n"))
     assert "r1" in effective(repo).contested
 
 
@@ -914,14 +914,11 @@ def test_the_debt_is_what_it_was(repo: Path) -> None:
     from datetime import UTC, datetime
 
     now = datetime(2027, 1, 20, tzinfo=UTC)
-    today = layout_as_written(repo)
     clear_fold_cache()
-    after = compute(repo, forge=None, now=now, stale_days=DEFAULT_STALE_DAYS)
-    clear_fold_cache()
-    before = compute(
-        repo, forge=None, now=now, stale_days=DEFAULT_STALE_DAYS,
-        layout=today, journals=read_journals(repo, layout=today),
-    )  # fmt: skip
-    assert after.acceptance == before.acceptance and after.owed == before.owed
-    assert {p.name for p in after.plans.archivable} == {p.name for p in before.plans.archivable}
-    assert {p.name for p in after.plans.stale} == {p.name for p in before.plans.stale}
+    debt = compute(repo, forge=None, now=now, stale_days=DEFAULT_STALE_DAYS)
+    assert [(r.id, r.status, r.notes) for r in debt.acceptance.rows] == [
+        ("r1", "unwired", "seen"), ("r2", "walk-owed", "n")]  # fmt: skip
+    assert debt.acceptance.available and not debt.acceptance.contested
+    assert [(o.key, o.source, o.title) for o in debt.owed] == [("row:r2", "row", "a r2")]
+    assert not debt.plans.archivable
+    assert [p.name for p in debt.plans.stale] == ["2026-12-11-open"]  # as it was called

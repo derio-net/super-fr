@@ -17,8 +17,13 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from fr.artifacts.layout import Layout
 
 _PLACEHOLDERS = ("—", "-", "")
 
@@ -98,17 +103,17 @@ def _resolve(
     suffix: str = "",
     below_root: bool = False,
 ) -> RefResolution:
-    slug = plan_slug(ref)
-    if not slug:
+    if not plan_slug(ref):
         return RefResolution(slug="", path=None, tried=(), matches=())
+    # lazy: fr.artifacts imports this module
+    from fr.artifacts.layout import layout_for
+
+    layout = _layout_below(repo_root) if below_root else layout_for(repo_root, read_only=True)
+    slug = _id_at(layout, _token(ref), kinds) or plan_slug(ref)
     if suffix and not slug.endswith(suffix):
         slug += suffix
-    # lazy: fr.artifacts imports this module
-    from fr.artifacts.layout import layout_for, layout_over
-
-    layout = layout_over(repo_root, "repo") if below_root else layout_for(repo_root)
     name = slug.removesuffix(suffix) if suffix else slug
-    tried = tuple(layout.path(kind, name) for kind in kinds)
+    tried = tuple(_tried(layout, kinds, name))
     exists = Path.is_dir if is_dir else Path.is_file
     matches = tuple(p for p in tried if exists(p))
     return RefResolution(
@@ -117,6 +122,51 @@ def _resolve(
         tried=tried,
         matches=matches,
     )
+
+
+def _id_at(layout: Layout, token: str, kinds: tuple[str, ...]) -> str | None:
+    """The id that *token* says under quiet and stealth, where a file's own name does not: it is
+    the path of an artifact of *kinds*, or an id with a slash after the month."""
+    from fr.artifacts.clean_names import normalise_id
+    from fr.settings import SettingsError
+
+    if layout.archives or "/" not in token:
+        return None
+    if (fid := normalise_id(token)) != token:
+        return fid
+    try:
+        found = layout.id_of(Path(token) if token.startswith("/") else layout.emitted(token))
+    except SettingsError:
+        return None
+    return found[1] if found is not None and found[0] in kinds else None
+
+
+def _tried(layout: Layout, kinds: tuple[str, ...], name: str) -> Iterator[Path]:
+    """Where *name* may be. Under quiet and stealth that is the one place its id gives, and no
+    place at all for a name no feature has; one that two features have is refused."""
+    from fr.artifacts.paths import AmbiguousArtifactError
+    from fr.settings import SettingsError
+
+    if layout.archives:
+        yield from (layout.path(kind, name) for kind in kinds)
+        return
+    try:
+        yield layout.path(kinds[0], name)
+    except AmbiguousArtifactError:
+        raise
+    except SettingsError:
+        return
+
+
+def _layout_below(root: Path) -> Layout:
+    """The layout that *root* is an artifact root in: a feature's own directory under quiet and
+    stealth, a checkout under `repo`."""
+    from fr.artifacts.clean_layout import feature_at
+    from fr.artifacts.layout import layout_over
+    from fr.artifacts.paths import QUIET, REPO
+
+    found = feature_at(root)
+    return layout_over(root, REPO) if found is None else layout_over(found[0], QUIET, found[1])
 
 
 def resolve_plan_ref(ref: str, repo_root: Path) -> RefResolution:
@@ -137,6 +187,16 @@ def resolve_spec_ref_below(ref: str, root: Path) -> RefResolution:
     """`resolve_spec_ref` below an artifact root already in hand (a plan's own, read
     from its layout), with no placement read."""
     return _resolve(ref, root, SPEC_KINDS, is_dir=False, suffix=".md", below_root=True)
+
+
+def spec_rel(path: Path, root: Path) -> str:
+    """The spec at *path* as a run cursor's reader is given it (`fr.artifacts.emitted`), for
+    the artifact root *root* it was found from."""
+    from fr.artifacts.layout import repo_rel  # lazy: see _resolve
+
+    layout = _layout_below(root)
+    found = None if layout.archives else layout.id_of(path)
+    return path.relative_to(root).as_posix() if found is None else repo_rel(*found)
 
 
 def keeps_spec_ref_verbatim(value: str, repo_root: Path, res: RefResolution | None = None) -> bool:
@@ -180,7 +240,10 @@ def keeps_spec_ref_verbatim(value: str, repo_root: Path, res: RefResolution | No
     if candidate.is_file() and candidate != res.path.resolve():
         from fr.artifacts.layout import layout_for  # lazy: see _resolve
 
-        layout = layout_for(repo_root)
+        layout = layout_for(repo_root, read_only=True)
+        if not layout.archives:  # `_resolve` read the token's last part, not where it points
+            home = layout.home_of(candidate)
+            return home is None or layout.id_of(candidate) is None
         roots = [layout.path(kind).resolve() for kind in SPEC_KINDS]
         if not any(candidate.is_relative_to(r) for r in roots):
             return True
@@ -190,7 +253,7 @@ def keeps_spec_ref_verbatim(value: str, repo_root: Path, res: RefResolution | No
 def _below_artifact_root(repo_root: Path, target: str) -> bool:
     """Does the absolute *target* sit below the checkout's artifact root while that root
     is outside the checkout (quiet or stealth)? Such a ref is the spec where `fr settings
-    paths` says specs go (`$FR_SPECS_DIR/<file>`), not a pointer out of the repo, so it
+    paths` says it goes (`$FR_SPEC_FILE`), not a pointer out of the repo, so it
     canonicalizes like one written inside the checkout (debug journal
     2026-11-13-placement-plan-paths)."""
     from fr.artifacts.layout import layout_of  # lazy: see _resolve
@@ -203,12 +266,13 @@ def _below_artifact_root(repo_root: Path, target: str) -> bool:
         return False
     if space.placement == REPO:
         return False
-    froot = os.path.abspath(layout_of(space).emitted(""))
-    return os.path.commonpath([froot, target]) == froot
+    froot = os.path.realpath(layout_of(space).root)
+    return os.path.commonpath([froot, os.path.realpath(target)]) == froot
 
 
 def canonical_spec_ref(value: str, repo_root: Path, res: RefResolution | None = None) -> str:
-    """The one definition of the canonical `spec:` value: the bare filename.
+    """The one definition of the canonical `spec:` value: the bare filename, or the
+    spec's id under quiet and stealth, where every spec's file has one name.
 
     Lifecycle-independent (it still resolves once the spec moves to
     `implemented/specs/`), unlike a full path. Every `spec:` writer —
@@ -225,4 +289,8 @@ def canonical_spec_ref(value: str, repo_root: Path, res: RefResolution | None = 
     if keeps_spec_ref_verbatim(value, repo_root, res):
         return value
     assert res.path is not None  # keeps_spec_ref_verbatim is True for an unresolved ref
-    return res.path.name
+    from fr.artifacts.layout import layout_for  # lazy: see _resolve
+
+    layout = layout_for(repo_root, read_only=True)
+    found = None if layout.archives else layout.id_of(res.path)
+    return res.path.name if found is None else found[1]

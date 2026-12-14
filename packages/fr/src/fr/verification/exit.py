@@ -144,16 +144,18 @@ def run_plan(state: RunState) -> str | None:
 
 def run_plan_dir(repo_root: Path, state: RunState, *, layout: Layout | None = None) -> Path | None:
     """The plan dir the run emitted, live or archived, in whichever feature root holds it
-    (`fr.run.held.held_by_run`, which raises `AcceptanceError` when several hold different
+    (`fr.artifacts.emitted.file_of_run`, which raises `AcceptanceError` when several hold different
     ones); `None` when it emitted none or the plan is nowhere."""
-    from fr.run.held import held_by_run
+    from fr.artifacts.emitted import file_of_run
+    from fr.artifacts.layout import layout_for
 
     plan_rel = run_plan(state)
     if plan_rel is None:
         return None
     rels = [plan_rel, repo_rel("plan-archived", Path(plan_rel).name)]
     what = f"run {state.run}'s plan {plan_rel}"
-    return held_by_run(repo_root, state.branch, rels, what, layout=layout)
+    at = layout if layout is not None else layout_for(repo_root, read_only=True)
+    return file_of_run(at, rels, what)
 
 
 def _promote(exit_: Exit, repo_root: Path, state: RunState, layout: Layout | None = None) -> Exit:

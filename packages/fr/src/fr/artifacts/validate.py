@@ -41,7 +41,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from fr.artifacts.layout import layout_as_written, repo_rel
+from fr.artifacts.layout import layout_for, repo_rel
 from fr.artifacts.registry import (
     ARTIFACT_KINDS,
     ArtifactKind,
@@ -90,13 +90,12 @@ class ValidationReport:
 class Migratable:
     """Whether a stale artifact is one a registered migration moves (R21): a chain reaches the
     kind's current version from its stamp, and the migration does not refuse it. The refusal is
-    found by running every migration once on a scratch copy of the ARTIFACTS' root (never the
-    checkout itself), lazily, and only when some artifact is stale. The artifacts' root is
-    where the placement keeps them (the checkout's own layout: the checkout under
-    `repo`, the fr worktree's feature root under quiet, the tracking clone's under stealth);
-    the relative layout is the same under every placement, so the copy runs as a plain tree
-    and a refusal is keyed by the path relative to that root, as the artifact's own is. Any
-    error trying them is a failure of every stale artifact, never a pass."""
+    found by trying it, lazily, and only when some artifact is stale. Under `repo` every
+    migration runs once on a scratch copy of the checkout (never the checkout itself), a
+    refusal is keyed by the path relative to it, and any error trying them is a failure of
+    every stale artifact, never a pass. Outside it a file is tried alone, in memory, as a
+    reader of every feature does (`fr.artifacts.runner.migrate_text`): most are merged
+    features', which nothing migrates on disk."""
 
     def __init__(self, repo_root: Path) -> None:
         self.repo_root = repo_root
@@ -113,6 +112,8 @@ class Migratable:
         except MigrationChainError as e:
             return (f"stale and no registered migration reaches version {kind.current_version} "
                     f"from version {version}: {e}")  # fmt: skip
+        if not layout_for(self.repo_root, read_only=True).archives:
+            return self._in_memory(kind, path)
         refused = self._run()
         if self._broken is not None or self._root is None:
             return f"stale and its migration cannot be tried: {self._broken}"
@@ -123,6 +124,15 @@ class Migratable:
         why = refused.get(rel)
         return None if why is None else f"stale and its migration refuses it: {why}"
 
+    def _in_memory(self, kind: ArtifactKind, path: Path) -> str | None:
+        from fr.artifacts.runner import migrate_text
+
+        try:
+            migrate_text(kind.name, path.read_text(encoding="utf-8"), suffix=path.suffix)
+        except Exception as e:  # noqa: BLE001 — as above: what cannot be tried does not pass
+            return f"stale and its migration refuses it: {e}"
+        return None
+
     def _run(self) -> dict[Path, str]:
         if self._refused is not None:
             return self._refused
@@ -130,7 +140,7 @@ class Migratable:
 
         refused: dict[Path, str] = {}
         try:
-            self._root = layout_as_written(self.repo_root).emitted("")
+            self._root = self.repo_root
             with tempfile.TemporaryDirectory(prefix="fr-validate-migratable-") as tmp:
                 copy = Path(tmp) / "tree"
                 shutil.copytree(
@@ -240,7 +250,7 @@ FEATURE_LABEL = "feature"
 def _linked_feature_issues(repo_root: Path) -> list[ValidationIssue]:
     """A feature directory that is a link out of the features directory: readers leave it
     out, and this names it (the placement branch is pushed by others)."""
-    layout = layout_as_written(repo_root)
+    layout = layout_for(repo_root, read_only=True)
     return [
         ValidationIssue(
             kind=FEATURE_LABEL,
@@ -248,6 +258,34 @@ def _linked_feature_issues(repo_root: Path) -> list[ValidationIssue]:
             message="is a link out of the features directory: fr uses nothing through it",
         )
         for path in layout.linked_out().values()
+    ]
+
+
+def _frozen_issues(repo_root: Path) -> list[ValidationIssue]:
+    """The files of a merged feature that are not as they were at its merge (spec
+    2026-12-12-fr-branch-layout R5): what comes after a merge is in `after-merge/`."""
+    from fr.artifacts.clean_layout import CleanLayout
+    from fr.placement.frozen import changed
+    from fr.settings import SettingsError
+
+    layout = layout_for(repo_root, read_only=True)
+    if not isinstance(layout, CleanLayout):
+        return []
+    try:
+        found = changed(layout, repo_root)
+    except SettingsError as e:
+        message = f"cannot tell whether a merged feature's files changed after its merge: {e}"
+        return [ValidationIssue(kind=FEATURE_LABEL, path=layout.root, message=message)]
+    return [
+        ValidationIssue(
+            kind=FEATURE_LABEL,
+            path=layout.place(fid),
+            message=f"has merged, and {', '.join(files)} {'is' if len(files) == 1 else 'are'} not "
+            "as at its merge: what is recorded after a merge goes in after-merge/",
+        )
+        if not untold
+        else ValidationIssue(kind=FEATURE_LABEL, path=layout.place(fid), message=files[0])
+        for fid, (files, untold) in found.items()
     ]
 
 
@@ -260,7 +298,7 @@ def _records_dir_issues(repo_root: Path) -> list[ValidationIssue]:
     from fr.record.pr_body import PR_BODY_NAME
 
     out: list[ValidationIssue] = []
-    layout = layout_as_written(repo_root)
+    layout = layout_for(repo_root, read_only=True)
     # a feature-less space (CI's artifact branch, no worktree) holds every feature's runs
     ids = [f.id for f in layout.features()] if layout.own is None else [layout.own]
     homes = [h for fid in ids for h in layout.held("records", feature=fid).values()]
@@ -381,6 +419,8 @@ def validate_repo(
     if kind_name in (None, RECORD_KIND):
         issues.extend(_records_dir_issues(repo_root))
         issues.extend(_linked_feature_issues(repo_root))
+    if kind_name in (None, FEATURE_LABEL):
+        issues.extend(_frozen_issues(repo_root))
     if kind_name in (None, AGENTS_KIND):
         issues.extend(_agents_set_issues(repo_root))
     if kind_name is None:

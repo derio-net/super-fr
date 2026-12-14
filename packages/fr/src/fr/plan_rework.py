@@ -15,8 +15,8 @@ from fr import refs
 from fr._plan_io import _stage, _yaml_dump
 from fr._urls import is_cross_repo_spec
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.layout import Layout, layout_for
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.layout import Layout, held_here, layout_for
+from fr.artifacts.paths import KIND_DIRS, plan_id
 from fr.parser import Plan, PlanSchemaError, _find_repo_root, parse
 from fr.plan_errors import PlanEditError
 from fr.spec_table import append_spec_row
@@ -36,8 +36,9 @@ def _feature_of(parent_dir: Path, repo_root: Path | None) -> tuple[Layout, str] 
     if repo_root is None:
         return None
     layout = layout_for(repo_root)
+    homes = _PLAN_HOMES if layout.archives else _PLAN_HOMES[:1]
     for feature in layout.features():
-        if any(layout.path(kind, feature=feature.id) == parent_dir.parent for kind in _PLAN_HOMES):
+        if any(layout.path(kind, feature=feature.id) == parent_dir.parent for kind in homes):
             return layout, feature.id
     return None
 
@@ -46,8 +47,16 @@ def _next_rework_number(parent_dir: Path, layout: Layout, fid: str) -> int:
     """Cross-directory N collision check, like v1 next_rework_number.
 
     Scans active plans/, implemented/plans/ (canonical archive), and
-    archived-plans/ (legacy) so an archived rework still claims its number.
+    archived-plans/ (legacy) so an archived rework still claims its number. Outside `repo` it
+    scans the parent's feature and this checkout's, which is where a rework goes.
     """
+    if not layout.archives:
+        prefix = f"{parent_dir.name}-rework-"
+        names = [p.name for f in dict.fromkeys([fid, *layout.own_parts])
+                 for p in layout.held("plan", feature=f).values()]  # fmt: skip
+        taken = [int(m.group(1)) for n in names
+                 if n.startswith(prefix) and (m := _REWORK_SUFFIX_RE.search(n))]  # fmt: skip
+        return max(taken, default=0) + 1
     plans_dir = layout.path("plan", feature=fid)
     implemented_dir = layout.path("plan-archived", feature=fid)
     archived_dir = layout.path("plan-legacy-archived", feature=fid)
@@ -82,12 +91,14 @@ def _next_rework_number(parent_dir: Path, layout: Layout, fid: str) -> int:
     return max(combined) + 1 if combined else 1
 
 
-def rework_create(parent_plan_dir: Path) -> Plan:
+def rework_create(parent_plan_dir: Path, *, checkout: Path | None = None) -> Plan:
     """Scaffold a sibling rework plan folder + append spec row.
 
     The parent may be live (plans/) or archived (implemented/plans/, archived-plans/),
     complete or not; it stays untouched. Rework folder is empty of phases
-    (operator authors them later, informed by origin_items).
+    (operator authors them later, informed by origin_items). Outside `repo` the rework is a plan
+    of *checkout*'s feature, which may be another than the parent's: what merged is never
+    written again, so neither is the spec's table then.
     """
     parent_dir = parent_plan_dir.resolve()
     if not parent_dir.is_dir():
@@ -101,24 +112,29 @@ def rework_create(parent_plan_dir: Path) -> Plan:
 
     parent_plan = parse(parent_dir)
     layout, fid = home
+    repo_root = parent_plan.repo_root
+    if not layout.archives and (here := checkout or repo_root) is not None:
+        repo_root, layout = here, layout_for(here)
     n = _next_rework_number(parent_dir, layout, fid)
     rework_slug = f"{parent_dir.name}-rework-{n}"
-    plans_dir = layout.path("plan", feature=fid)
-    rework_folder = plans_dir / rework_slug
+    if layout.archives:
+        rework_folder = layout.path("plan", feature=fid) / rework_slug
+    else:
+        rework_slug = layout.new_name("plan", rework_slug)
+        rework_folder = layout.path("plan", rework_slug)
+        rework_folder.parent.mkdir(parents=True, exist_ok=True)
     if rework_folder.exists():
         raise PlanEditError(f"rework folder already exists: {rework_folder}")
     rework_folder.mkdir()
 
-    repo_root = parent_plan.repo_root
-
     # Canonical lifecycle-independent refs (2026-06-06 spec-path-repair):
     # bare slugs cannot go stale when plans archive.
-    parent_rel = parent_dir.name
+    parent_rel = plan_id(parent_dir)
     prior_rework_rel: str | None = None
     if n > 1:
         prior_dir = _find_prior_rework(parent_dir, layout, fid, below=n)
         if prior_dir is not None:
-            prior_rework_rel = prior_dir.name
+            prior_rework_rel = plan_id(prior_dir)
 
     parent_spec = parent_plan.meta.spec
     if parent_spec:
@@ -165,7 +181,11 @@ def rework_create(parent_plan_dir: Path) -> Plan:
         and not is_cross_repo_spec(parent_plan.meta.spec)
     ):
         spec_res = refs.resolve_spec_ref(parent_plan.meta.spec, repo_root)
-        if spec_res.path is not None:
+        home_of_spec = layout.home_of(spec_res.path) if spec_res.path is not None else None
+        ours = layout.archives or (
+            home_of_spec is not None and home_of_spec.feature in layout.own_parts
+        )
+        if spec_res.path is not None and ours:
             append_spec_row(
                 spec_res.path,
                 plan_name=rework_slug,
@@ -181,6 +201,8 @@ def rework_create(parent_plan_dir: Path) -> Plan:
 
 def _find_prior_rework(parent_dir: Path, layout: Layout, fid: str, *, below: int) -> Path | None:
     """Highest archived rework N below `below` (in archived-plans/)."""
+    if not layout.archives:
+        return None
     archived_dir = layout.path("plan-legacy-archived", feature=fid)
     if not archived_dir.is_dir():
         return None
@@ -239,17 +261,13 @@ class ReworkRecord:
 def rework_list(repo_root: Path, *, include_archived: bool = False) -> list[ReworkRecord]:
     """Glob plan folders; filter by parent_plan; aggregate status."""
     layout = layout_for(repo_root)
-    dirs = [layout.path("plan")]
-    if include_archived:
-        dirs.append(layout.path("plan-legacy-archived"))
+    folders = [list(held_here(layout, "plan").values())]
+    if include_archived and layout.archives:
+        folders.append(list(layout.held("plan-legacy-archived").values()))
 
     records: list[ReworkRecord] = []
-    for d in dirs:
-        if not d.is_dir():
-            continue
-        for folder in sorted(d.iterdir()):
-            if not folder.is_dir():
-                continue
+    for group in folders:
+        for folder in group:
             try:
                 plan = parse(folder)
             except PlanSchemaError:
@@ -258,7 +276,7 @@ def rework_list(repo_root: Path, *, include_archived: bool = False) -> list[Rewo
                 continue
             m = _REWORK_SUFFIX_RE.search(folder.name)
             n = int(m.group(1)) if m else 0
-            parent_slug = re.sub(r"-rework-\d+$", "", folder.name)
+            parent_slug = re.sub(r"-rework-\d+$", "", plan_id(folder))
 
             total_steps = sum(len(t.steps) for p in plan.phases for t in p.tasks)
             ticked = sum(

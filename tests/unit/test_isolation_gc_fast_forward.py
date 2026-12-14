@@ -14,15 +14,16 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts import paths
-from fr.artifacts.paths import below
 from fr.isolation import preserve
 from fr.isolation.gc import GcSweeper
 from fr.isolation.landing import tip_made_on_branch
 from fr.isolation.reap import GcAction
 from fr.isolation.types import SessionBinding, load_state, save_state
 
+from tests.unit.settings_repo import plant
 from tests.unit.test_isolation import _commit_in_worktree, _gc_env_origin, _land_on_origin_main
-from tests.unit.test_isolation_preserve import _write_run
+from tests.unit.test_isolation_preserve import _quiet as _on_quiet
+from tests.unit.test_isolation_preserve import _write_quiet_run
 
 BRANCH = "feat/x"
 
@@ -137,11 +138,8 @@ def test_without_a_reflog_nothing_says_the_tip_is_the_branchs_own(
 
 
 def _quiet(monkeypatch: pytest.MonkeyPatch, root: Path) -> Path:
-    space = paths.ArtifactSpace(paths.QUIET, root, "feat__x")
-    monkeypatch.setattr(paths, "space_for", lambda wt, create=True: space)
-    feature = root / "features" / "feat__x"
-    feature.mkdir(parents=True)
-    return feature
+    _on_quiet(monkeypatch, root)
+    return plant(root, "x", BRANCH)
 
 
 @pytest.mark.parametrize("state", [None, "pending", "done"])
@@ -153,9 +151,10 @@ def test_gc_keeps_a_feature_root_no_finished_run_covers(
     _commit_in_worktree(wt, "mine.txt")
     _land_on_origin_main(repo, "mine.txt", "payload\n")
     feature = _quiet(monkeypatch, tmp_path / "fr")
-    (feature / "spec.md").write_text("# a design in progress\n")
+    (feature / "evidence").mkdir()
+    (feature / "evidence/notes.md").write_text("a design in progress\n")
     if state is not None:
-        _write_run(feature, states={"deliver": state}, cursor="deliver")
+        _write_quiet_run(tmp_path / "fr", {"deliver": state})
 
     action = _only(target.gc(dry_run=True))
 
@@ -164,28 +163,24 @@ def test_gc_keeps_a_feature_root_no_finished_run_covers(
     assert (str(feature) in action.detail) is (state != "done")
 
 
-def test_a_finished_run_releases_only_the_designs_it_names(
+def test_a_finished_run_releases_only_the_design_it_names(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """d-r4: a follow-up designed on the same branch after its first run finished."""
     feature = _quiet(monkeypatch, tmp_path / "fr")
-    specs = below(feature, "spec")
-    journals = below(feature, "journal") / "specs"
-    specs.mkdir(parents=True)
-    journals.mkdir(parents=True)
-    run = _write_run(feature, states={"deliver": "done"}, cursor="deliver")
-    run.write_text(run.read_text() + "emitted_spec: specs/2026-01-01-one-design.md\n")
-    (specs / "2026-01-01-one-design.md").write_text("# one\n")
-    (journals / "2026-01-01-one.md").write_text("# one\n")
-    assert preserve.gc_root_hold(tmp_path, BRANCH) is None
-
-    (journals / "2026-02-02-two.md").write_text("# two\n")
+    (feature / "spec.md").write_text("# one\n")
+    (feature / "spec-journal.md").write_text("# one\n")
+    run = _write_quiet_run(tmp_path / "fr", {"deliver": "done"}) / "runs/x/run.yaml"
 
     hold = preserve.gc_root_hold(tmp_path, BRANCH)
-    assert hold is not None and "2026-02-02-two.md" in hold and "one" not in hold
+    assert hold is not None and "spec.md" in hold and "no finished run names" in hold
+
+    done = run.read_text().replace("state: done", "state: done\n    emitted: {spec: spec.md}")
+    run.write_text(done)
+    assert preserve.gc_root_hold(tmp_path, BRANCH) is None
 
 
-def test_an_empty_feature_root_holds_nothing(
+def test_a_feature_with_its_claim_alone_holds_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _quiet(monkeypatch, tmp_path / "fr")

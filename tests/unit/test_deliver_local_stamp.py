@@ -355,9 +355,10 @@ def test_under_quiet_the_fragment_is_written_in_the_artifact_root(
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     from fr.acceptance.fold import clear_fold_cache
-    from fr.artifacts.paths import KIND_DIRS, artifact_root
+    from fr.artifacts.paths import space_for
     from fr.run.evidence.suite import local_stamp_witness
 
+    from tests.unit.settings_repo import feature_id_of, plant
     from tests.unit.test_placement_quiet import quiet_repo_both as quiet_repo
 
     root = quiet_repo(tmp_path)
@@ -365,22 +366,21 @@ def test_under_quiet_the_fragment_is_written_in_the_artifact_root(
     (root / TEST).write_text("def test_y():\n    assert True\n")
     git(root, "add", "-A")
     git(root, "commit", "-qm", "test: x")
-    froot = artifact_root(root)
-    assert froot.resolve() != root.resolve()
-    frag = froot / KIND_DIRS["acceptance-fragment"] / "spec.yaml"
-    frag.parent.mkdir(parents=True, exist_ok=True)
+    wt, fid = space_for(root).root, feature_id_of("q")
+    froot = plant(wt, "q", "feat/q", {"spec.md": "# Q\n"})
+    frag = froot / "acceptance.yaml"
     frag.write_text(
         yaml.safe_dump(
             {
                 "schema_version": 2,
-                "feature": "spec",
+                "feature": fid,
                 "repo": "derio-net/widgets",
                 "rows": [
                     {
                         "id": "q-1",
                         "capability": "widgets",
                         "acceptance": "q-1 holds",
-                        "origin": ["spec:spec#R1"],
+                        "origin": ["spec:" + fid + "#R1"],
                         "status": "local",
                         "levels": {"unit": [f"widgets:{TEST}#test_y"]},
                     }
@@ -389,18 +389,20 @@ def test_under_quiet_the_fragment_is_written_in_the_artifact_root(
             sort_keys=False,
         )
     )
+    git(wt, "add", "-A")
+    git(wt, "commit", "-qm", "feature q")
     clear_fold_cache()
 
     plan = deliver.local_stamp_plan(
         root,
-        "spec",
+        fid,
         "suite.log@0123456789ab",
         today="2026-11-14",
         witness=local_stamp_witness,
     )
 
     assert plan is not None and [p for p, _ in plan.files] == [frag] and plan.rows == ("q-1",)
-    assert not (root / KIND_DIRS["acceptance-fragment"]).exists()
+    assert not (root / "docs").exists()
     writes = RunWrites(verb="resolve")
     token = RUN_WRITES.set(writes)
     try:

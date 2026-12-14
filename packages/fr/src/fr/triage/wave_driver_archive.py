@@ -203,7 +203,7 @@ class ArchiveConflictMixin(DriverState):
 
 
 def _slug(branch: str) -> str:
-    """*branch*'s feature slug, asked of the layout."""
-    from fr.artifacts.layout import slug_of_branch
+    """*branch* as one path segment."""
+    from fr.artifacts.paths import feature_id
 
-    return slug_of_branch(branch)
+    return feature_id(branch)

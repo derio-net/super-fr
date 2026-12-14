@@ -10,11 +10,12 @@ import json
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT, space_for
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import space_for
 from fr.settings import SettingsError, load_settings
 from fr.settings.load import SERVABLE_PLACEMENTS
 
-from tests.unit.settings_repo import git, land_on_main, make_repo
+from tests.unit.settings_repo import feature_id_of, feature_path, git, land_on_main, make_repo
 
 # S1's transition behaviour, before fr 9.2 (spec 2026-11-28-s1-followups R10).
 pytestmark = pytest.mark.s1_open
@@ -80,7 +81,7 @@ def test_an_origin_fr_switch_reads_as_quiet(tmp_path: Path, _home: Path) -> None
     space = space_for(root)
     assert space.placement == "quiet"
     assert space.root == _home / ".cache" / "fr" / "worktrees" / "work" / "fr"
-    assert space.feature == "feat__q"
+    assert space.feature == feature_id_of("q")
 
 
 def test_the_quiet_policy_comes_from_origin_fr(tmp_path: Path) -> None:
@@ -160,23 +161,14 @@ def test_a_repo_file_claiming_quiet_is_refused_pointing_at_the_switch(tmp_path: 
     assert ".fr/settings.yaml" in message and "fr settings init --quiet" in message
 
 
-def test_a_feature_id_held_by_another_branch_is_refused_naming_both(tmp_path: Path) -> None:
-    """`branch_slug` is not injective (gh#1419): `feat/a__b` and `feat__a/b` share
-    `feat__a__b`. Under quiet the slug is the feature path, so a second branch with the
-    same id would write into the first one's feature path."""
-    root = quiet_repo(tmp_path, "feat/a__b")
-    git(root, "branch", "feat__a/b")
-    with pytest.raises(SettingsError) as caught:
-        space_for(root)
-    message = str(caught.value)
-    assert "feat/a__b" in message and "feat__a/b" in message and "feat__a__b" in message
-
-
-def test_a_remote_branch_holding_the_feature_id_is_refused_too(tmp_path: Path) -> None:
-    root = quiet_repo(tmp_path, "feat__a/b")
-    git(root, "push", "-q", "origin", "HEAD:refs/heads/feat/a__b")
-    with pytest.raises(SettingsError, match="feat/a__b"):
-        space_for(root)
+def test_two_branches_of_one_name_share_no_directory(tmp_path: Path) -> None:
+    """Two branches may name their features alike (gh#1419: `feat/a__b` and `feat__a/b` once
+    shared an id): each gets a directory of its own, so neither writes into the other's."""
+    root = quiet_repo(tmp_path, "feat/same")
+    first = layout_for(root).start()
+    git(root, "checkout", "-q", "-b", "fix/same")
+    second = layout_for(root).start()
+    assert (first, second) == (feature_id_of("same"), feature_id_of("same-2"))
 
 
 def test_settings_paths_prints_the_quiet_answers(
@@ -187,12 +179,17 @@ def test_settings_paths_prints_the_quiet_answers(
     root = quiet_repo(tmp_path)
     answers = paths_answers(root)
     fr_root = _home / ".cache" / "fr" / "worktrees" / "work" / "fr"
+    feature = fr_root / feature_path("q")
     assert answers["FR_PLACEMENT"] == "quiet"
-    assert answers["FR_FEATURE"] == "feat__q"
-    assert answers["FR_PLANS_DIR"] == str(fr_root / f"features/feat__q/{ARTIFACT_ROOT}/plans")
-    # the worktree was created on demand from origin/fr, on a local `fr` branch
+    assert answers["FR_FEATURE"] == feature_id_of("q")
+    assert answers["FR_FEATURE_DIR"] == str(feature)
+    assert answers["FR_SPEC_FILE"] == str(feature / "spec.md")
+    assert answers["FR_PLANS_DIR"] == str(feature / "plans")
+    # the worktree was created on demand from origin/fr, on a local `fr` branch, and the
+    # feature's directory with it, so that a tool may write there
     assert (fr_root / "settings.yaml").is_file()
     assert git(fr_root, "symbolic-ref", "--short", "HEAD").strip() == "fr"
+    assert (feature / "feature.yaml").is_file()
 
 
 def test_a_same_named_repo_never_reuses_another_repos_fr_worktree(tmp_path: Path) -> None:
@@ -207,6 +204,26 @@ def test_a_same_named_repo_never_reuses_another_repos_fr_worktree(tmp_path: Path
         space_for(second)
     message = str(caught.value)
     assert str(tmp_path / "a") in message and str(tmp_path / "b") in message
+
+
+def test_a_new_fr_worktree_of_an_old_local_branch_is_brought_up_to_origin(tmp_path: Path) -> None:
+    """A clone may hold a local `fr` and no worktree of it (`fr settings init --quiet` leaves
+    that). The worktree made of it holds what was fetched, not what the branch was left at."""
+    repo = make_repo(tmp_path)
+    push_quiet_switch(repo, QUIET)
+    git(repo, "branch", "--no-track", "fr", "origin/fr")
+    other = tmp_path / "other"
+    git(tmp_path, "clone", "-q", "-b", "fr", str(tmp_path / "origin.git"), str(other))
+    (other / "note.txt").write_text("from another host\n")
+    git(other, "add", "-A")
+    git(other, "commit", "-qm", "chore(fr): another host")
+    git(other, "push", "-q", "origin", "fr")
+    git(repo, "fetch", "-q", "origin")
+
+    made = space_for(repo).root
+
+    assert (made / "note.txt").read_text() == "from another host\n"
+    assert git(made, "rev-parse", "HEAD") == git(repo, "rev-parse", "origin/fr")
 
 
 def test_a_worktree_at_the_path_not_on_fr_is_refused(tmp_path: Path, _home: Path) -> None:

@@ -137,11 +137,10 @@ def test_a_level_three_heading_does_not_end_the_section() -> None:
 def test_shape_path_sits_beside_the_durable_pr_body(tmp_path: Path) -> None:
     from fr.record.pr_body import durable_pr_body_path
     from fr.run.model import run_path
-    from fr.shape import SHAPE_FILE_SUFFIX, shape_path
+    from fr.shape import shape_path
 
     run_id = "2026-11-24-feat-x"
     path = shape_path(tmp_path, run_id)
-    assert SHAPE_FILE_SUFFIX == ".shape.md"
     assert path == run_path(tmp_path, run_id).with_name(f"{run_id}.shape.md")
     assert path.parent == durable_pr_body_path(tmp_path, run_id).parent
 

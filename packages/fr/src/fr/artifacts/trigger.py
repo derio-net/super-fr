@@ -514,6 +514,14 @@ def ensure_artifacts_current(
 
     root = gate_root()
 
+    # Spec 2026-12-12-fr-branch-layout R19: a placement branch in the old layout is written by
+    # no command but its conversion, so there is nothing to migrate in it: what is read there
+    # is read through a conversion that migrates it in memory.
+    from fr.placement.modes import refused
+
+    if refused(root) is not None:
+        return
+
     dry_run = asks_for_dry_run(argv=argv, invoked_subcommand=invoked_subcommand)
     if dry_run:
         # Review p3-r5: reading a quiet or stealth placement's artifacts would create or

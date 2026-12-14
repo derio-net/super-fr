@@ -1,7 +1,7 @@
-"""The ledger roots in the fold (spec 2026-12-03-metadata-off-product-branch R6, §B).
+"""The ledgers in the fold (spec 2026-12-03-metadata-off-product-branch R6, §B).
 
-A merged feature's status changes recorded after its merge live in `ledger/<feature-id>/`
-on the placement branch. The fold reads each merged feature's ledger fragments at the
+A merged feature's status changes recorded after its merge live in its `after-merge/`
+directory on the placement branch. The fold reads each merged feature's ledger fragments at the
 placement branch's PUSHED tip (an unpushed ledger commit never counts) and applies their
 amendments after the feature's frozen ones:
 
@@ -29,9 +29,10 @@ amendments after the feature's frozen ones:
   could never pass. A row whose changes wait for one label alone is folded a second time as
   if the PR carried it, and that reading is kept beside the fold (`Effective.awaiting`),
   never in the matrix: only that gate's own check reads it (`fr.ops.holds.gated_rows`).
-- **Rows.** A ledger root holds amendments only. A ledger fragment that defines rows is
-  dropped whole with a notice, as an unreadable ledger root is reported: the `fr` branch is
-  unreviewed, so its rows never enter the matrix, and a duplicate id cannot break the fold.
+- **Rows.** An `after-merge/` directory holds amendments only. A ledger fragment that defines rows
+  is dropped whole with a notice, as an unreadable `after-merge/` directory is reported: the `fr`
+  branch is unreviewed, so its rows never enter the matrix, and a duplicate id cannot break the
+  fold.
 
 Pure of the CLI. A git failure reading a ledger is a `FoldError`, never an empty ledger.
 """
@@ -155,11 +156,6 @@ def read_ledgers(
     times = _history(root, view.ref) if view.ref is not None and read else []
     for feature in (f for f in view.features if f.feature in recorded):
         held = recorded[feature.feature]
-        for other in held.stray:
-            drop(
-                other,
-                f"not read: a ledger root's fragments are {layout.rel(KIND)}/*.yaml, directly",
-            )
         own = (slugs or {}).get(feature.feature) or frozenset()
         for key, text in held.texts.items():
             try:
@@ -180,7 +176,7 @@ def read_ledgers(
             if frag.rows:
                 drop(
                     key,
-                    "a ledger root holds amendments only, and this fragment defines "
+                    "an `after-merge/` directory holds amendments only, and this fragment defines "
                     f"rows ({', '.join(r.id for r in frag.rows)}); none of it is read",
                 )
                 continue
@@ -327,7 +323,8 @@ class Admission:
 
     def judges(self, path: str, is_merged: bool) -> bool:
         """Whether the amendment at *path* was recorded after its feature merged: every one in
-        a ledger root, and one this branch still adds to its own merged (so frozen) root."""
+        an `after-merge/` directory, and one this branch still adds to its own merged (so frozen)
+        root."""
         home = self.layout.home_of(path)
         if home is None or home.after_merge:
             return is_merged
@@ -610,9 +607,7 @@ class Admission:
         feature = self.view.get(owner)
         if feature is None:
             return []
-        texts = self.layout.carried_runs(owner)
-        if texts is None:
-            texts = self._cursors(feature)
+        texts = self._cursors(feature)
         names = {home, *self._slugs(owner, home)}
         read = [emitted_by(self.layout, text) for text in texts]
         shapes = [shape for shape, slugs in read if names & slugs]

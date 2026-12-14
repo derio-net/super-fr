@@ -15,29 +15,25 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fr.artifacts import paths
-from fr.artifacts.layout import Layout, layout_for, layout_of
+from fr.artifacts.layout import layout_for, layout_of
 from fr.change import model
 from fr.settings import SettingsError
 
 COMMAND = "fr change add"
 
-FORK_SEPARATOR = ".."
-"""Between a fork's owner and its branch's id (p5-r1): no branch holds `..`, so no branch of
-this repository has an id with it, and a fork's fragment is never another branch's.
-`scripts/changes.py` holds a copy; `tests/unit/test_change_model.py` pins the two."""
-
 _OWNER = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})")
 
 
-def fragment_id(key: str, layout: Layout | None = None) -> str:
-    """The feature id a fragment of *key* is filed under: a head branch of this repository
-    (`paths.checked_feature_id`), or a fork's head `<owner>:<branch>` (`alice:feat/a` ->
-    `alice..feat__a`), which only a maintainer writes, with `--branch`."""
-    owner, sep, branch = key.rpartition(":")
+def split_head(head: str) -> tuple[str | None, str]:
+    """(the fork's owner, the branch) of *head*: a branch of this repository, or a fork's
+    `<owner>:<branch>`, which only a maintainer names, with `--branch`."""
+    owner, sep, branch = head.rpartition(":")
     if sep and not _OWNER.fullmatch(owner):
-        raise SettingsError(f"{COMMAND}: head {key!r}: {owner!r} is not a forge account name")
-    fid = (layout or layout_for(Path("."))).feature_for_branch(branch)
-    return f"{owner}{FORK_SEPARATOR}{fid}" if sep else fid
+        raise SettingsError(f"{COMMAND}: head {head!r}: {owner!r} is not a forge account name")
+    why = paths.unsafe_branch(branch)
+    if why is not None:
+        raise SettingsError(f"{COMMAND}: {branch!r} can be no branch: {why}")
+    return (owner if sep else None), branch
 
 
 @dataclass(frozen=True)
@@ -92,15 +88,14 @@ def add(root: Path, fragment: model.Fragment, branch: str | None) -> Written:
     """Write *fragment* for *branch* (default: this checkout's), as the placement keeps it."""
     root = Path(root)
     target_branch = branch if branch is not None else _head(root)
-    fid = fragment_id(target_branch)  # refuses a name no path may hold
+    owner, named = split_head(target_branch)  # refuses a name no path may hold
     from fr.placement import quiet
 
     own = branch is None or branch == quiet.head_branch(root)
     space = paths.space_for(root)
     text = model.dump(fragment)
-    fork = ":" in target_branch
     if space.placement == paths.REPO:
-        if fork:
+        if owner is not None:
             raise SettingsError(
                 f"{COMMAND}: under `repo` a fork's PR adds its own `.changes/` file in its diff"
             )
@@ -110,8 +105,8 @@ def add(root: Path, fragment: model.Fragment, branch: str | None) -> Written:
             raise SettingsError(
                 f"{COMMAND}: under stealth a fragment is written for this run's own branch only"
             )
-        return _stealth(root, space, fid, text)
-    return _quiet(root, space, target_branch, fid, text)
+        return _stealth(root, text)
+    return _quiet(root, space.usable(), named, owner, text)
 
 
 def _repo(root: Path, slug: str, fragment: model.Fragment) -> Written:
@@ -140,15 +135,18 @@ def _scalar(summary: str) -> str:
     return "'" + summary.replace("'", "''") + "'"
 
 
-def _quiet(root: Path, space: paths.ArtifactSpace, branch: str, fid: str, text: str) -> Written:
+def _quiet(
+    root: Path, space: paths.ArtifactSpace, branch: str, fork: str | None, text: str
+) -> Written:
     from fr.artifacts.atomic import write_text_atomic
     from fr.git import git_answer
     from fr.git_policy.push import PushRefusedError, atomic_push
     from fr.placement import quiet
+    from fr.placement.own import begin
 
     frwt = space.root
-    quiet.check_owner(frwt, fid, branch)
-    target = layout_of(paths.ArtifactSpace(paths.QUIET, frwt)).path("change", fid, feature=fid)
+    fid = begin(root, paths.QUIET, frwt, branch, fork)
+    target = layout_of(space, root).path("change", fid, feature=fid)
     where = target.relative_to(frwt).as_posix()
     from fr.commands.push_cmd import remote_of
 
@@ -182,12 +180,14 @@ def _quiet(root: Path, space: paths.ArtifactSpace, branch: str, fid: str, text: 
     return Written(where, replaced, changed, committed, pushed)
 
 
-def _stealth(root: Path, space: paths.ArtifactSpace, fid: str, text: str) -> Written:
+def _stealth(root: Path, text: str) -> Written:
     from fr.artifacts.atomic import write_text_atomic
     from fr.artifacts.commit import commit_paths
 
-    target = layout_of(space).path("change", fid)
-    _inside(space.root, target)  # before the read, the mkdir and the write
+    layout = layout_for(root)
+    fid = layout.start()
+    target = layout.path("change", fid)
+    _inside(layout.root, target)  # before the read, the mkdir and the write
     replaced = target.is_file()
     changed = not replaced or target.read_text() != text
     committed = False
@@ -198,4 +198,4 @@ def _stealth(root: Path, space: paths.ArtifactSpace, fid: str, text: str) -> Wri
         if not (outcome.committed or outcome.unchanged):
             raise SettingsError(f"{COMMAND}: {outcome.reason}")
         committed = outcome.committed
-    return Written(target.relative_to(space.root).as_posix(), replaced, changed, committed)
+    return Written(layout.name_of(target), replaced, changed, committed)

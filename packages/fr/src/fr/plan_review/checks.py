@@ -10,7 +10,7 @@ from typing import Literal
 from fr._urls import is_cross_repo_spec
 from fr.artifacts.paths import KIND_DIRS
 from fr.parser import Plan
-from fr.plan_review.journal import _spec_journal_entries
+from fr.plan_review.journal import _spec_journal_entries, plan_names
 from fr.render import plan_locally_complete
 from fr.version_floor import CEILING_VERSION, PRE_4_20_PROBES, admits
 
@@ -839,5 +839,5 @@ def _skeleton_overridden(plan: Plan) -> bool:
     plan. Missing/unparseable journal (or a repo-less plan) is not an override
     — the gate fails closed toward marking the skeleton; the journal's own
     `fr journal check` owns malformed files."""
-    want = f"skeleton-override-{plan.meta.plan}"
-    return any(e.kind == "decision" and e.id == want for e in _spec_journal_entries(plan))
+    want = {f"skeleton-override-{n}" for n in plan_names(plan.repo_root, plan.meta.plan)}
+    return any(e.kind == "decision" and e.id in want for e in _spec_journal_entries(plan))

@@ -2,8 +2,8 @@
 (spec 2026-12-03-metadata-off-product-branch R19): the flat step brief, the phase brief,
 `fr pickup`, and the batch dispatch brief, built on a quiet repo.
 
-A resolved path under the `fr` worktree legitimately ends in `docs/superpowers/…`; what must
-not appear is that string with no resolved root before it.
+Under quiet a feature's files are below `features/<month>/<name>/` of the `fr` worktree, so a
+brief there names an absolute path and no `docs/…` one.
 """
 
 from __future__ import annotations
@@ -14,16 +14,14 @@ import re
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS
+import yaml
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.isolation.hostworktree import HostWorktreeTarget
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import make_repo
+from tests.unit.settings_repo import feature_path, make_repo
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
-
-FEATURE = "feat__q"
-SLUG = "2026-12-01-q"
 
 
 def _fr(cwd: Path, *argv: str) -> tuple[int, str]:
@@ -50,18 +48,19 @@ def quiet_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Pa
     fr_root = Path(os.environ["HOME"]) / ".cache" / "fr" / "worktrees" / "work" / "fr"
     code, out = _fr(state.worktree, "run", "start", "fr-goal", "--branch", "feat/q")
     assert code == 0, out
-    (cursor,) = (fr_root / "features" / FEATURE / KIND_DIRS["run"]).glob("*.yaml")
-    return state.worktree, fr_root, cursor.stem
+    feature = fr_root / feature_path("q")
+    (cursor,) = feature.glob("runs/*/run.yaml")
+    return state.worktree, feature, yaml.safe_load(cursor.read_text())["run"]
 
 
 def test_the_step_brief_names_no_literal_path(quiet_run: tuple[Path, Path, str]) -> None:
-    worktree, _, run_id = quiet_run
+    worktree, feature, run_id = quiet_run
     code, out = _fr(worktree, "run", "advance", run_id)
     assert code == 0, out
     brief = json.loads(out[out.index("{") :])
     assert brief["record"] is not None
     assert f"{ARTIFACT_ROOT}/" not in _bare(out), out
-    assert "<resolved>/" in _bare(out)  # the path was there, resolved
+    assert str(feature) in out  # the path was there, resolved
 
 
 def test_the_phase_dispatch_brief_names_no_literal_path(
@@ -73,7 +72,7 @@ def test_the_phase_dispatch_brief_names_no_literal_path(
     from fr.run.model import load_run_state
     from fr.run.steps import resolve_manifest_for_state
 
-    worktree, _, run_id = quiet_run
+    worktree, feature, run_id = quiet_run
     state = load_run_state(worktree, run_id)
     manifest = resolve_manifest_for_state(worktree, state)
     group = next(s for s in manifest.steps if any(m.id == "implement-phase" for m in s.steps))
@@ -83,28 +82,27 @@ def test_the_phase_dispatch_brief_names_no_literal_path(
     assert brief["step"] == "implement-phase" and brief["item"] == "phase/1"
     assert brief["record"] is not None
     assert f"{ARTIFACT_ROOT}/" not in _bare(text), text
-    assert "<resolved>/" in _bare(text)  # the record path was there, resolved
+    assert str(feature) in text  # the record path was there, resolved
 
 
 def test_pickup_names_no_literal_path(quiet_run: tuple[Path, Path, str], tmp_path: Path) -> None:
-    worktree, fr_root, _ = quiet_run
+    worktree, feature, _ = quiet_run
     phases = tmp_path / "phases.yaml"
     phases.write_text(
         "- number: 1\n  title: One\n  tier: standard\n"
         "  tasks:\n    - number: 1\n      title: t\n"
         "      steps:\n        - id: P1.T1.S1\n          text: s\n"
     )
-    spec = fr_root / "features" / FEATURE / KIND_DIRS["spec"] / f"{SLUG}-design.md"
-    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec = feature / "spec.md"
     spec.write_text(
         "# Q\n\n## Implementation Plans\n\n| Plan | Repo | File | Depends on |\n|--|--|--|--|\n"
     )
     code, out = _fr(
-        worktree, "plan", "create", "--slug", SLUG, "--target-repo", "o/r",
+        worktree, "plan", "create", "--slug", "q", "--target-repo", "o/r",
         "--spec", str(spec), "--phases-file", str(phases),
     )  # fmt: skip
     assert code == 0, out
-    plan = fr_root / "features" / FEATURE / KIND_DIRS["plan"] / SLUG
+    plan = feature / "plans" / "q"
     code, out = _fr(worktree, "pickup", str(plan), "--phase", "1")
     assert code == 0, out
     assert f"{ARTIFACT_ROOT}/" not in _bare(out), out

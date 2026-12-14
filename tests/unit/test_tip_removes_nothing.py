@@ -33,6 +33,7 @@ from fr.placement.merged import MergedPr
 
 from tests.unit import old_branch as old
 from tests.unit.old_branch import DAY, T0, git
+from tests.unit.placement_product import FakeForge
 from tests.unit.test_clean_gate_facts import (
     GATED,
     OLD_SPEC,
@@ -44,7 +45,6 @@ from tests.unit.test_clean_gate_facts import (
     feature,
     run,
 )
-from tests.unit.test_placement_merged import FakeForge
 from tests.unit.test_unconverted_read import publish
 
 __all__ = ["_home"]

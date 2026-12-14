@@ -21,10 +21,13 @@ import pytest
 import yaml
 from fr.acceptance.fold import clear_fold_cache, effective, fold
 from fr.artifacts import paths
-from fr.artifacts.bookkeeping import MERGE_RECORDS
+from fr.artifacts.bookkeeping import append
+from fr.artifacts.layout import MERGED, Layout, layout_for
 from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS
 from fr.cli import app
 from fr.placement import move, quiet, stealth
+from fr.placement.convert import build
+from fr.placement.old_layout import OldLayout
 from fr.settings import SettingsError
 from typer.testing import CliRunner
 
@@ -521,8 +524,7 @@ def test_stealth_needs_a_tracking_ref(tmp_path: Path) -> None:
 
 
 def test_run_moves_one_stealth_run_into_the_repo_placement(tmp_path: Path) -> None:
-    from fr.artifacts.commit import commit_paths
-    from fr.artifacts.paths import artifact_root, space_for
+    from fr.artifacts.paths import space_for
     from fr.isolation.hostworktree import HostWorktreeTarget
     from fr.isolation.marker import marker_at
 
@@ -532,11 +534,14 @@ def test_run_moves_one_stealth_run_into_the_repo_placement(tmp_path: Path) -> No
         profile=None, branch="feat/s", stealth=stealth.parse_ref(f"{bare}@main")
     )
     ws = state.worktree
-    cursor = artifact_root(ws) / KIND_DIRS["run"] / "r-s.yaml"
+    target = stealth.target_dir(ws)
+    tracking = stealth.tracking_root(space_for(ws))
+    cursor = tracking / target / "features/feat__s" / KIND_DIRS["run"] / "r-s.yaml"
     cursor.parent.mkdir(parents=True, exist_ok=True)
     cursor.write_text("run: r-s\nbranch: feat/s\n")
-    assert commit_paths(ws, [cursor], "chore(fr): run r-s").committed
-    target = stealth.target_dir(ws)
+    git(tracking, "add", "-A")
+    git(tracking, "commit", "-qm", "chore(fr): run r-s")  # by an fr of the old layout
+    git(tracking, "push", "-q", "origin", "HEAD:main")
     assert f"{target}/features/feat__s/{KIND_DIRS['run']}/r-s.yaml" in git(
         bare, "ls-tree", "-r", "--name-only", "main"
     )
@@ -1020,6 +1025,13 @@ def test_a_product_settings_the_quiet_switch_refuses_stops_the_move() -> None:
         move._carried_switch("forge:\n  report_comment: on\n")
 
 
+def _holder(layout: Layout, spec: str) -> str:
+    """The feature that holds *spec*."""
+    home = layout.home_of(layout.path("spec", spec))
+    assert home is not None
+    return home.feature
+
+
 def test_a_moved_feature_that_was_not_closed_out_is_merged_but_not_archived(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1028,20 +1040,21 @@ def test_a_moved_feature_that_was_not_closed_out_is_merged_but_not_archived(
     branch (merged, never archived) keeps owing its archive after the move, so its record
     says it was written by the move (rehearse-cutover: 15 archivable plans vanished from
     fr debt)."""
-    from fr.placement.merged import merged_features, parse_cache
+    from fr.placement.merged import merged_features, read_records
 
     _no_pr(monkeypatch)
     root = repo_with_artifacts(tmp_path)
     _run(root, "quiet")
-    space = paths.space_for(root)
-    view = merged_features(space, root)
-    alpha, beta = view.get(f"moved__{SPEC_A}"), view.get(f"moved__{SPEC_B}")
+    layout = layout_for(root, read_only=True)
+    view = merged_features(layout, root)
+    a, b = _holder(layout, SPEC_A), _holder(layout, SPEC_B)
+    alpha, beta = view.get(a), view.get(b)
     assert alpha is not None and beta is not None
     assert alpha.cached  # every artifact came from implemented/: closed out
     assert not beta.cached  # a live spec: merged, its archive still owed
-    records, _ = parse_cache((beta.root / MERGE_RECORDS).read_text())
+    records, _ = read_records(layout.bookkeeping(b).merge_records)
     assert [r.moved for r in records] == [True]
-    assert not [n for n in view.notices if f"moved__{SPEC_B}" in n]  # no "ignored" notice
+    assert not [n for n in view.notices if b in n]  # no "ignored" notice
 
 
 def test_moved_features_are_judged_from_the_first_parent_line_without_git_ancestry(
@@ -1056,7 +1069,7 @@ def test_moved_features_are_judged_from_the_first_parent_line_without_git_ancest
     _no_pr(monkeypatch)
     root = repo_with_artifacts(tmp_path)
     _run(root, "quiet")
-    space = paths.space_for(root)
+    space = OldLayout(quiet.worktree_path(root))
 
     def view_key(v: merged.MergedView) -> list[tuple[str, str, int, bool]]:
         return [(f.feature, f.sha, f.position, f.cached) for f in v.features]
@@ -1099,7 +1112,7 @@ def test_one_command_judges_the_moved_features_once(
     _no_pr(monkeypatch)
     root = repo_with_artifacts(tmp_path)
     _run(root, "quiet")
-    space = paths.space_for(root)
+    space = OldLayout(quiet.worktree_path(root))
     merged._VIEWS.clear()
     first = merged.merged_features(space, root)
 
@@ -1116,7 +1129,8 @@ def test_one_command_judges_the_moved_features_once(
 
     beta = first.get(f"moved__{SPEC_B}")
     assert beta is not None and not beta.cached
-    merged.append_record(beta.root, beta.sha, beta.heads)  # fr archive --branch's record
+    records = space.after_merge(beta.feature, MERGED)  # as `fr archive --branch` wrote it
+    append(records, merged.record_text(beta.sha, beta.heads, None))
     again = merged.merged_features(space, root)
     assert judged and again is not first
     after = again.get(f"moved__{SPEC_B}")
@@ -1150,9 +1164,8 @@ def test_a_moved_features_archived_and_unbuilt_plans_owe_no_archive(
     same feature still is (rehearse-cutover: hermes-agent-compat, run-state-ci-cost and two
     unbuilt epic plans appeared in fr debt after the move)."""
     from fr.archive import MergeEvidence
-    from fr.artifacts.paths import read_space
     from fr.closeout import plan_sweep
-    from fr.placement.merged import merged_features, parse_cache
+    from fr.placement.merged import merged_features, read_records
 
     _no_pr(monkeypatch)
     root = repo_with_artifacts(tmp_path)
@@ -1173,13 +1186,18 @@ def test_a_moved_features_archived_and_unbuilt_plans_owe_no_archive(
     git(root, "fetch", "-q", "origin")
     _run(root, "quiet")
 
-    space = read_space(root)
-    feature = merged_features(space, root).get(f"moved__{spec}")
+    layout = layout_for(root, read_only=True)
+    feature = merged_features(layout, root).get(_holder(layout, spec))
     assert feature is not None and not feature.cached
     assert feature.moved_archived == (f"{spec}-old",)
-    records, _ = parse_cache((feature.root / MERGE_RECORDS).read_text())
+    records, _ = read_records(layout.bookkeeping(feature.feature).merge_records)
     assert records[-1].archived == (f"{spec}-old",)
 
+    # A writer's question, so it is asked once the branch is converted.
+    wt = quiet.worktree_path(root)
+    made = build(root, git(wt, "rev-parse", "HEAD").strip(), default_branch="main")
+    git(wt, "reset", "-q", "--hard", made.sha)
+    git(wt, "push", "-q", "origin", "HEAD:fr")
     sweep = plan_sweep(
         root, MergeEvidence(None, None, False, None, {}, frozenset(), frozenset(), frozenset())
     )

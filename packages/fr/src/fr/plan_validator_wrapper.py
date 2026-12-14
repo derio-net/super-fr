@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fr.artifacts.layout import layout_for
+from fr.artifacts.layout import held_here, layout_for
 
 # Harness-neutral: `fr init validator-wrapper` (below) runs identically on
 # Claude Code, OpenCode, Hermes, or a bare CLI shell — unlike the retired
@@ -39,7 +39,8 @@ class ValidatorWrapperError(RuntimeError):
 
 
 def plans_dir_exists(repo_root: Path) -> bool:
-    return layout_for(repo_root).path("plan").is_dir()
+    layout = layout_for(repo_root, read_only=True)
+    return layout.path("plan").is_dir() if layout.archives else bool(held_here(layout, "plan"))
 
 
 def validator_wrapper_path(repo_root: Path) -> Path:

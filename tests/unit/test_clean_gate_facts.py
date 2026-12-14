@@ -23,7 +23,7 @@ from fr.placement.merged import MergedPr, merged_features
 
 from tests.unit import old_branch as old
 from tests.unit.old_branch import DAY, T0, git
-from tests.unit.test_placement_merged import FakeForge, _home
+from tests.unit.placement_product import FakeForge, _home
 from tests.unit.test_unconverted_read import publish
 
 __all__ = ["_home"]

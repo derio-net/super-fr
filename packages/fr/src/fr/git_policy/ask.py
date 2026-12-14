@@ -137,17 +137,13 @@ def _approved(repo_root: Path, request: RemoteWriteRequest) -> bool:
     from fr.journal.model import (
         JournalParseError,
         journal_stamp_as_utc,
-        parse_journal,
-        resolve_journal_read_path,
+        read_journal,
     )
 
-    path = resolve_journal_read_path(repo_root, request.scope, request.slug)
     try:
-        entries = parse_journal(path.read_text())
-    except FileNotFoundError:
-        return False
+        entries, _ = read_journal(repo_root, request.scope, request.slug)
     except (OSError, JournalParseError) as e:
-        raise AskRefusedError(f"cannot read the {request.scope} journal {path}: {e}") from e
+        raise AskRefusedError(f"cannot read the {request.scope} journal {request.slug}: {e}") from e
     since = journal_stamp_as_utc(request.at)
     return any(
         e.kind == "decision"

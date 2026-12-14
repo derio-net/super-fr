@@ -52,10 +52,15 @@ from fr.archive import (
     undoing_staged_moves,
     unticked_manual_phases,
 )
-from fr.artifacts.layout import layout_for
+from fr.artifacts.layout import held_here, layout_for
 from fr.artifacts.paths import KIND_DIRS
 from fr.closeout import BranchArtifact, branch_artifacts, journal_scope_and_slug, owed_artifacts
-from fr.commands.common import build_plan_report, require_migrated_layout, resolve_repo_root
+from fr.commands.common import (
+    build_plan_report,
+    plan_folder,
+    require_migrated_layout,
+    resolve_repo_root,
+)
 from fr.isolation.branchrefs import resolve_branch_refs
 from fr.isolation.landing import (
     branch_changed_paths,
@@ -273,7 +278,8 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     *preview* (`--dry-run`, R10/R11) resolves the merge by reads alone — no placement worktree is
     created — prints the record it would append and the push it would make, and returns before
     anything is appended, committed or pushed."""
-    from fr.artifacts.paths import STEALTH
+    from fr.artifacts.layout import layout_of
+    from fr.artifacts.paths import STEALTH, space_for
     from fr.placement import merged as merged_status
     from fr.placement.quiet import owner_of
     from fr.settings import SettingsError
@@ -287,19 +293,19 @@ def _record_merged(repo_root: Path, branch: str, placement: str, *, preview: boo
     # Fetches the branch's remote ref; a branch gone everywhere is no refusal here.
     resolve_branch_refs(subprocess_runner, repo_root, branch, evidence.ref.ref.split("/", 1)[0])
     _note_fetch_error(evidence)
-    layout = layout_for(repo_root, create=not preview)
-    space = layout.space
+    space = space_for(repo_root, create=not preview).usable()
+    layout = layout_of(space, repo_root)
+    fid = layout.feature_of_branch(branch)
+    if fid is None:
+        typer.echo(f"nothing to archive for {branch}: it has no feature under {placement}")
+        return
     try:
-        fid = layout.feature_for_branch(branch)
         froot = layout.emitted("", feature=fid)  # refused when it is a link out of the features
     except SettingsError as e:
         err_console.print(f"refusing to archive: {e}", soft_wrap=True, markup=False)
         raise typer.Exit(2) from e
     shown = layout.name_of(froot)
     merged_at = layout.name_of(layout.after_merge(fid, "merged"))
-    if not froot.is_dir():
-        typer.echo(f"nothing to archive for {branch}: it has no feature path under {placement}")
-        return
     owner = owner_of(space.root, fid)
     if owner is not None and owner != branch:
         err_console.print(
@@ -1148,7 +1154,7 @@ def _with_followups(fn: Callable[..., None]) -> Callable[..., None]:
 
 @_with_followups
 def archive_command(
-    plan_dir: Path | None = typer.Argument(None, help="Path to plan folder."),
+    plan_dir: Path | None = typer.Argument(None, callback=plan_folder, help="Path to plan folder."),
     all_plans: bool = typer.Option(
         False, "--all", help=f"Archive every finished plan under {KIND_DIRS['plan']}/."
     ),
@@ -1227,7 +1233,7 @@ def archive_command(
         )
     if dry_run and placement is not None:
         _refuse_cannot_tell(resolve_repo_root(), placement)
-    require_migrated_layout(create=not dry_run)
+    require_migrated_layout()
     if branch is not None:
         for conflicting, name in (
             (plan_dir is not None, "plan_dir"),
@@ -1280,12 +1286,7 @@ def archive_command(
     _note_fetch_error(evidence)
 
     if all_plans:
-        plans_root = layout_for(repo_root).path("plan")
-        targets = (
-            sorted(p for p in plans_root.iterdir() if p.is_dir() and (p / "_meta.yaml").exists())
-            if plans_root.is_dir()
-            else []
-        )
+        targets = list(held_here(layout_for(repo_root), "plan").values())
     else:
         assert plan_dir is not None
         targets = [plan_dir]

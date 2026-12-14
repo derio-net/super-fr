@@ -67,10 +67,13 @@ def plan_ref(root: Path, name: str) -> tuple[str, str]:
     as `<plan-dir>` with a note naming that feature, never a path absent from the caller."""
     from fr.gatebackfill import features
 
-    if features.outside(root) and not layout_for(root).path("plan", name).is_dir():
+    if features.outside(root):
         found = features.find_plan(root, name)
-        if found is not None:
+        if found is None:
+            return shlex.quote(name), ""
+        if found[0] not in layout_for(root, read_only=True).own_parts:
             return "<plan-dir>", features.owner_note(root, found[0])
+        return shlex.quote(found[2].name), ""
     return shlex.quote(layout_for(root).rel("plan", name)), ""
 
 

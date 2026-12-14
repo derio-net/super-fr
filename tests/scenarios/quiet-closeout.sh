@@ -4,10 +4,10 @@
 # phase 4), then closeout-no-pr and closeout-held-is-loud (R8, R9; phase 5).
 #
 # A quiet repo (origin/fr-config says placement: quiet) with a local bare origin. feat/a
-# adds a row and merges into main by a merge commit, which freezes features/feat__a/ on
+# adds a row and merges into main by a merge commit, which freezes feat/a's files on
 # `fr`. From feat/c, `fr acceptance set-status --feature <slug> --status walked` with a
-# walk lands one amendment in `ledger/feat__a/` on origin's `fr`, leaves feat/a's own root
-# as it was, and writes nothing below feat/c's root. A second clone of origin, which never
+# walk lands one amendment in feat/a's after-merge/ on origin's `fr`, leaves the files feat/a
+# merged as they were, and writes nothing for feat/c. A second clone of origin, which never
 # ran fr, reads the row as walked. The same change for feat/b, which has not merged, is
 # refused and names feat/b. Nothing reaches a forge: the fake `gh` refuses every call.
 #
@@ -22,14 +22,14 @@
 # no write (a held close-out's retry is keyed on it, review p8-r5), and its
 # pure pass plans one in-process `closeout-fr` action for e (no collected close-out, no
 # session item); its in-process close-out is held, then, once the step is recorded (in e's
-# ledger root, as an outcome recorded after the merge is: R8a), closes
+# after-merge/ directory, as an outcome recorded after the merge is: R8a), closes
 # e out in exactly one commit on origin's `fr` with no other ref of origin moved. A full
 # drive pass and a gate walker need a forge, which a scenario never reaches: their wiring
 # is unit-tested with fakes (test_triage_collected_closeout_drive, test_ops_gate_quiet).
 #
 # Row pr-body-renders-spec (R17): with the candidate's own renderer, d's PR body holds the
 # spec's requirements table whole, in a collapsed block, and its link names the file below
-# features/feat__d/ at the very commit of `fr` that `fr push` pushed. The fixture's origin
+# d's feature directory at the very commit of `fr` that `fr push` pushed. The fixture's origin
 # is a local path, which names no forge, so the host and repository the link is built on
 # are fixed to a reserved example; everything below them is the real run.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -70,28 +70,33 @@ merge() {
       && git push -q origin main && git fetch -q origin ) || fail "merge $1"
 }
 
+month="$(date -u +%Y-%m)"
+# merged_files <name>: what a feature had merged on origin's fr, without its after-merge/
+merged_files() {
+  git --git-dir="$origin" ls-tree -r fr "features/$month/$1/" | grep -v '/after-merge/'
+}
 walk=(--walk walk.log --harness claude-code --model m --strategy live)
 
 enter feat/a
 run_fr out acceptance init
 require_exit 0 "$out"
 run_fr out acceptance add --id q-row --capability c --acceptance "a walk after the merge counts" \
-  --origin spec:2026-12-08-a#R1 --feature 2026-12-08-a --status walk-owed --notes n \
+  --origin "spec:$month-a#R1" --status walk-owed --notes n \
   --repo derio-net/q
 require_exit 0 "$out"
-# the spec the row cites: a ledger change to a row whose spec no merged root holds never counts
+# the spec the row cites: a change after the merge to a row whose spec no merged feature holds never counts
 run_fr out settings paths --shell
 require_exit 0 "$out"
-specs="$(eval "$out" && printf '%s' "$FR_SPECS_DIR")"
-mkdir -p "$specs" && printf -- '---\nfr_schema: 3\n---\n# A\n' > "$specs/2026-12-08-a-design.md" \
-  && git -C "$specs" add -A . && git -C "$specs" commit -qm "chore(fr): spec" || fail "spec of q-row"
+eval "$out"
+printf -- '---\nfr_schema: 3\n---\n# A\n' > "$FR_SPEC_FILE" && git -C "$FR_FEATURE_DIR" add -- spec.md \
+  && git -C "$FR_FEATURE_DIR" commit -qm "chore(fr): spec" -- spec.md || fail "spec of q-row"
 run_fr out push
 require_exit 0 "$out"
 merge feat/a
 
 enter feat/b
 run_fr out acceptance add --id b-row --capability c --acceptance "b's own row" \
-  --origin spec:2026-12-08-b#R1 --feature 2026-12-08-b --status walk-owed --notes n \
+  --origin "spec:$month-b#R1" --status walk-owed --notes n \
   --repo derio-net/q
 require_exit 0 "$out"
 run_fr out push
@@ -99,27 +104,26 @@ require_exit 0 "$out"
 
 enter feat/c
 echo "walked live" > walk.log
-frozen_a="$(git --git-dir="$origin" rev-parse fr:features/feat__a)"
+frozen_a="$(merged_files a)"
 run_fr out acceptance set-status --id q-row --status walked "${walk[@]}" \
-  --notes "walked after the merge" --feature 2026-12-08-a
+  --notes "walked after the merge" --feature "$month-a"
 require_exit 0 "$out"
-ledger="ledger/feat__a/docs/acceptance/features/2026-12-08-a.yaml"
-git --git-dir="$origin" show "fr:$ledger" | grep -q 'status: walked' \
-  || fail "origin fr lacks the ledger amendment at $ledger"
-git --git-dir="$origin" show "fr:$ledger" | grep -q '^  - id:' \
-  && fail "the ledger fragment defines rows"
-[ "$(git --git-dir="$origin" rev-parse fr:features/feat__a)" = "$frozen_a" ] \
-  || fail "the ledger write changed feat/a's frozen root"
-git --git-dir="$origin" cat-file -e fr:features/feat__c/docs/acceptance 2>/dev/null \
-  && fail "the ledger write landed in the caller's own root"
+after="features/$month/a/after-merge/acceptance.yaml"
+git --git-dir="$origin" show "fr:$after" | grep -q 'status: walked' \
+  || fail "origin fr lacks the amendment made after the merge at $after"
+git --git-dir="$origin" show "fr:$after" | grep -q '^  - id:' \
+  && fail "the after-merge/ fragment defines rows"
+[ "$(merged_files a)" = "$frozen_a" ] || fail "the write changed the files feat/a merged"
+git --git-dir="$origin" cat-file -e "fr:features/$month/c" 2>/dev/null \
+  && fail "the write landed in the caller's own feature"
 
 # a change for feat/b, whose fragment exists but which has not merged, is refused, naming it
 run_fr out acceptance set-status --id q-row --status walked "${walk[@]}" \
-  --notes "too early" --feature 2026-12-08-b
+  --notes "too early" --feature "$month-b"
 require_exit 2 "$out"
 expect_grep 'feat/b' "$(printf '%s' "$out" | tr '\n' ' ')" "the refusal names feat/b's branch"
-git --git-dir="$origin" cat-file -e fr:ledger/feat__b 2>/dev/null \
-  && fail "an unmerged feature got a ledger root"
+git --git-dir="$origin" cat-file -e "fr:features/$month/b/after-merge" 2>/dev/null \
+  && fail "an unmerged feature got an after-merge/ directory"
 
 # a second clone, which never ran fr, reads the row as walked
 second="$(mktemp -d)/second"
@@ -128,19 +132,31 @@ cd "$second" || fail "cd $second"
 git remote set-head origin main >/dev/null
 run_fr out acceptance status
 require_exit 0 "$out"
-expect_grep 'walked: 1' "$out" "the second clone folds the ledger amendment"
+expect_grep 'walked: 1' "$out" "the second clone folds the amendment"
 run_fr out validate artifacts
 require_exit 0 "$out"
 
 # --- R8, R9: the close-out is one push of fr, held loudly ------------------------------
 cd "$base" || fail "cd $base"
 frwt="$HOME/.cache/fr/worktrees/$repo/fr"
-dslug=2026-12-08-d
+# outcome <spec-id>: the outcome of the spec's Test Plan step 1, recorded before the merge
+outcome() {
+  run_fr out journal add --scope spec --slug "$1" --kind discovery --id test-plan-step-1 \
+    --title "Test Plan step 1: ran" --body "Evidence: it spun"
+  require_exit 0 "$out"
+}
+# start: the branch's feature directory, which asking for its paths makes
+start() {
+  run_fr out settings paths --shell
+  require_exit 0 "$out"
+}
+d="$month-d"
 enter feat/d
 dws="$(pwd)"
-droot="$frwt/features/feat__d"
-mkdir -p "$droot/${ART}/specs" "$droot/${ART}/runs"
-cat > "$droot/${ART}/specs/$dslug-design.md" <<MD
+start
+droot="$frwt/features/$month/d"
+mkdir -p "$droot/runs/d"
+cat > "$droot/spec.md" <<MD
 # D
 
 ## Requirements
@@ -154,8 +170,8 @@ cat > "$droot/${ART}/specs/$dslug-design.md" <<MD
 1. Run the widget and see it spin.
 2. Read the log.
 MD
-cat > "$droot/${ART}/runs/rd.yaml" <<YAML
-run: rd
+cat > "$droot/runs/d/run.yaml" <<YAML
+run: $d
 workflow: fr-goal@1
 branch: feat/d
 started: '2026-12-08T09:00:00Z'
@@ -164,13 +180,11 @@ steps:
   brainstorm:
     state: done
     emitted:
-      spec: ${ART}/specs/$dslug-design.md
+      spec: spec.md
   deliver: {state: done}
 YAML
-run_fr out journal add --scope spec --slug "$dslug" --kind discovery --id test-plan-step-1 \
-  --title "Test Plan step 1: ran" --body "Evidence: it spun"
-require_exit 0 "$out"
-git -C "$frwt" add -A -- features/feat__d && git -C "$frwt" commit -qm "chore(fr): d's run and spec" \
+outcome "$d"
+git -C "$frwt" add -A -- "features/$month/d" && git -C "$frwt" commit -qm "chore(fr): d's run and spec" \
   || fail "commit d's run and spec"
 run_fr out push
 require_exit 0 "$out"
@@ -178,7 +192,8 @@ merge feat/d
 
 cd "$dws" || fail "cd $dws"
 pushed="$(git --git-dir="$origin" rev-parse fr)"
-body="$("$(candidate_python)" -P - <<'PY'
+body="$("$(candidate_python)" -P - "$d" <<'PY'
+import sys
 from pathlib import Path
 
 import fr._hosts as hosts
@@ -187,28 +202,28 @@ from fr.run.model import load_run_state
 
 hosts.origin_hostname = lambda _root: "git.example"
 hosts.origin_slug = lambda _root: "derio-net/q"
-print(render_pr_body(Path.cwd(), load_run_state(Path.cwd(), "rd")))
+print(render_pr_body(Path.cwd(), load_run_state(Path.cwd(), sys.argv[1])))
 PY
 )" || fail "render d's PR body"
 expect_grep '^## Requirements$' "$body" "the rendered PR body has a Requirements section"
 expect_grep '^<details>$' "$body" "the requirements are collapsed"
 printf '%s\n' "$body" | grep -qxF '| R1 | It spins. |' || fail "the spec's requirements table is not whole"
-expect_grep "https://git.example/derio-net/q/blob/$pushed/features/feat__d/${ART}/specs/$dslug-design.md" \
-  "$body" "the link names the spec below the feature root at the pushed fr commit"
+expect_grep "https://git.example/derio-net/q/blob/$pushed/features/$month/d/spec.md" \
+  "$body" "the link names the spec in the feature's directory at the pushed fr commit"
 expect_grep '^## Test Plan$' "$body" "the rendered PR body has a Test Plan section"
 
 cd "$base" || fail "cd $base"
-run_fr out closeout feature --feature feat__d
+run_fr out closeout feature --feature "$d"
 require_exit 1 "$out"
 flat="$(printf '%s' "$out" | tr '\n' ' ')"
 expect_grep 'Test Plan step 2' "$flat" "the held close-out names the step with no outcome"
-expect_grep 'fr closeout outcome --run rd --step 2 --ran' "$flat" "and the command that records it"
+expect_grep "fr closeout outcome --run $d --step 2 --ran" "$flat" "and the command that records it"
 refuse_grep 'closed out' "$flat" "a held close-out never says closed out"
-git --git-dir="$origin" cat-file -e fr:features/feat__d/merged.yaml 2>/dev/null \
+git --git-dir="$origin" cat-file -e "fr:features/$month/d/after-merge/merged.yaml" 2>/dev/null \
   && fail "a held close-out wrote the merged record"
 
 cd "$dws" || fail "cd $dws"
-run_fr out journal add --scope spec --slug "$dslug" --kind discovery --id test-plan-step-2 \
+run_fr out journal add --scope spec --slug "$d" --kind discovery --id test-plan-step-2 \
   --title "Test Plan step 2: ran" --body "Evidence: the log is clean"
 require_exit 0 "$out"
 git -C "$frwt" push -q origin fr || fail "push d's outcome"
@@ -217,9 +232,9 @@ cd "$base" || fail "cd $base"
 git fetch -q origin || fail "fetch"
 fr_before="$(git --git-dir="$origin" rev-parse fr)"
 refs_before="$(git --git-dir="$origin" for-each-ref --format='%(refname) %(objectname)' | grep -v '^refs/heads/fr ')"
-run_fr out closeout feature --feature feat__d
+run_fr out closeout feature --feature "$d"
 require_exit 0 "$out"
-expect_grep 'closed out: feat__d' "$out" "the close-out says it closed d out"
+expect_grep "closed out: $d" "$out" "the close-out says it closed d out"
 fr_after="$(git --git-dir="$origin" rev-parse fr)"
 [ "$(git --git-dir="$origin" rev-list --count "$fr_before..$fr_after")" = 1 ] \
   || fail "the close-out is not exactly one commit on origin's fr"
@@ -227,26 +242,23 @@ refs_after="$(git --git-dir="$origin" for-each-ref --format='%(refname) %(object
 [ "$refs_after" = "$refs_before" ] || fail "the close-out moved another ref of origin: $refs_after"
 git --git-dir="$origin" for-each-ref --format='%(refname)' | grep -q 'chore/\(archive\|closeout\)-' \
   && fail "the close-out opened a housekeeping branch"
-git --git-dir="$origin" cat-file -e fr:features/feat__d/merged.yaml || fail "no merged record on fr"
+git --git-dir="$origin" cat-file -e "fr:features/$month/d/after-merge/merged.yaml" || fail "no merged record on fr"
 
-run_fr out closeout feature --feature feat__d
+run_fr out closeout feature --feature "$d"
 require_exit 0 "$out"
 expect_grep 'already closed out' "$out" "a second close-out says so"
 [ "$(git --git-dir="$origin" rev-parse fr)" = "$fr_after" ] || fail "a second close-out wrote"
 # --- phase 8 (R8, R9): the driver's in-process close-out, through its own ports ----------
-eslug=2026-12-08-e
+e="$month-e"
 enter feat/e
 ews="$(pwd)"
-eroot="$frwt/features/feat__e"
-mkdir -p "$eroot/${ART}/specs" "$eroot/${ART}/runs"
-sed "s/^# D$/# E/" "$droot/${ART}/specs/$dslug-design.md" \
-  > "$eroot/${ART}/specs/$eslug-design.md"
-sed -e "s/^run: rd$/run: re/" -e "s#feat/d#feat/e#" -e "s/$dslug/$eslug/" \
-  "$droot/${ART}/runs/rd.yaml" > "$eroot/${ART}/runs/re.yaml"
-run_fr out journal add --scope spec --slug "$eslug" --kind discovery --id test-plan-step-1 \
-  --title "Test Plan step 1: ran" --body "Evidence: it spun"
-require_exit 0 "$out"
-git -C "$frwt" add -A -- features/feat__e && git -C "$frwt" commit -qm "chore(fr): e's run and spec" \
+start
+eroot="$frwt/features/$month/e"
+mkdir -p "$eroot/runs/e"
+sed "s/^# D$/# E/" "$droot/spec.md" > "$eroot/spec.md"
+sed -e "s/^run: $d$/run: $e/" -e "s#feat/d#feat/e#" "$droot/runs/d/run.yaml" > "$eroot/runs/e/run.yaml"
+outcome "$e"
+git -C "$frwt" add -A -- "features/$month/e" && git -C "$frwt" commit -qm "chore(fr): e's run and spec" \
   || fail "commit e's run and spec"
 run_fr out push
 require_exit 0 "$out"
@@ -294,16 +306,16 @@ out="$(drive closeout)" || fail "the driver's close-out port: $out"
 expect_grep '^state: held .*Test Plan step 2' "$out" "the driver's close-out of e is held"
 [ "$(git --git-dir="$origin" rev-parse fr)" = "$fr_before" ] || fail "a held close-out wrote"
 
-# R8a (review p8-r3): e has merged, so the outcome recorded for it now goes to its ledger
-# root on origin's fr, pushed by the verb itself; e's own root stays as it was
+# R8a (review p8-r3): e has merged, so the outcome recorded for it now goes to its
+# after-merge/ on origin's fr, pushed by the verb itself; what e merged stays as it was
 cd "$ews" || fail "cd $ews"
-frozen_e="$(git --git-dir="$origin" rev-parse fr:features/feat__e)"
-run_fr out closeout outcome --run re --step 2 --ran --evidence "the log is clean"
+frozen_e="$(merged_files e)"
+run_fr out closeout outcome --run "$e" --step 2 --ran --evidence "the log is clean"
 require_exit 0 "$out"
-git --git-dir="$origin" show "fr:ledger/feat__e/${ART}/journals/specs/$eslug.md" \
-  | grep -q 'test-plan-step-2' || fail "e's outcome is not in its ledger root on origin's fr"
-[ "$(git --git-dir="$origin" rev-parse fr:features/feat__e)" = "$frozen_e" ] \
-  || fail "recording e's outcome after the merge changed e's own root"
+git --git-dir="$origin" show "fr:features/$month/e/after-merge/spec-journal.md" \
+  | grep -q 'test-plan-step-2' || fail "e's outcome is not in its after-merge/ directory on origin's fr"
+[ "$(merged_files e)" = "$frozen_e" ] \
+  || fail "recording e's outcome after the merge changed what e merged"
 cd "$base" || fail "cd $base"
 git fetch -q origin || fail "fetch"
 fr_before="$(git --git-dir="$origin" rev-parse fr)"

@@ -55,16 +55,11 @@ from fr.artifacts.bookkeeping import (
     merge_records_of,
     new_bookkeeping,
 )
-from fr.artifacts.layout import (
-    feature_for_branch,
-    layout_of,
-    layout_over,
-    repo_rel,
-    shown_name,
-    tree_of,
-)
+from fr.artifacts.layout import repo_rel
 from fr.debt import sweep as _debt_sweep
 from fr.placement import move_paths
+from fr.placement.old_layout import OldLayout, OldNames, refuse_beside_clean, shown_name
+from fr.placement.unconverted import reader_layout
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:
@@ -605,7 +600,7 @@ def checked_owner(root: Path, owner: str) -> str:
     check-ref-format --branch`) and its id one safe path segment
     (`paths.checked_feature_id`): a run cursor's `branch:` is repo content, untrusted."""
     try:
-        fid = feature_for_branch(owner)
+        fid = paths.checked_feature_id(owner)
     except SettingsError as e:
         raise MoveError(f"fr placement move: refused: {e}") from e
     if not _ok(root, "check-ref-format", "--branch", owner):
@@ -881,7 +876,7 @@ def _remapped(
     return body, sources
 
 
-def _outside_groups(ctx: Ctx, space: paths.ArtifactSpace) -> list[Group]:
+def _outside_groups(ctx: Ctx, space: OldLayout) -> list[Group]:
     """The MERGED features below a quiet or stealth *space*, each at the fr commit its
     fragments are frozen at; an unmerged feature is a live branch's and stays."""
     from fr.placement.merged import frozen_commit, merged_features, pushed_ref
@@ -915,7 +910,7 @@ def _outside_groups(ctx: Ctx, space: paths.ArtifactSpace) -> list[Group]:
     return groups
 
 
-def _refuse_ledgers(space: paths.ArtifactSpace, features: Iterable[Any], to: str) -> None:
+def _refuse_ledgers(space: OldLayout, features: Iterable[Any], to: str) -> None:
     """Refuse a move away from quiet while any merged feature has a ledger root on `fr`
     (R6/R7: amendments and gate passes recorded after its merge). The repo placement has
     no ledger and is to be retired, and a move back was never agreed, so the ledger is
@@ -928,7 +923,7 @@ def _refuse_ledgers(space: paths.ArtifactSpace, features: Iterable[Any], to: str
         if found is None:
             continue
         top, ref = found
-        rel = layout_of(space).record_dir(feature.feature).resolve().relative_to(top.resolve())
+        rel = space.record_dir(feature.feature).resolve().relative_to(top.resolve())
         if _files(top, ref, f"{rel.as_posix()}/"):
             held.append(feature.feature)
     if held:
@@ -940,13 +935,13 @@ def _refuse_ledgers(space: paths.ArtifactSpace, features: Iterable[Any], to: str
         )
 
 
-def _refuse_epic_root(ctx: Ctx, space: paths.ArtifactSpace) -> None:
+def _refuse_epic_root(ctx: Ctx, space: OldLayout) -> None:
     """Refuse a move out of quiet while the `fr` branch holds an epic root (review p2-r1).
     A move out of quiet copies feature roots only, so the epics, their journals and
     `closed.yaml` would be left behind on `fr` and read by no placement; as with a ledger,
     they are neither carried nor dropped."""
     root = ctx.root
-    prefix = f"{tree_of(space.placement).epics}/"
+    prefix = f"{OldNames().epics}/"
     held: set[str] = set()
     for ref in (paths.MEMORY_REF, _FR_REF):
         if _sha(root, ref) is not None:
@@ -1029,7 +1024,8 @@ class Ctx:
 
         wt = quiet.ensure_worktree(self.root)
         quiet.fast_forward(self.root)
-        return _outside_groups(self, paths.ArtifactSpace(paths.QUIET, wt, None))
+        refuse_beside_clean(wt, "HEAD")
+        return _outside_groups(self, OldLayout(wt))
 
     def flat(self) -> dict[str, bytes]:
         """Every copied artifact at its repo-layout path; two features writing one path
@@ -1378,9 +1374,11 @@ def _copy_quiet(ctx: Ctx) -> None:
     parent = local or (_sha(root, paths.MEMORY_REF) if remote else None)
     at = local  # what refs/heads/fr holds now: absent until the first commit creates it
     source = ctx.source
+    if parent:
+        refuse_beside_clean(root, parent)
     for g in sorted(ctx.groups(), key=lambda g: (g.date or "", g.fid)):
         message = _fr_message(root, f"chore(fr): move {g.fid} from placement {source}")
-        new = _commit_feature(root, parent, tree_of(paths.QUIET).feature(g.fid), g, message)
+        new = _commit_feature(root, parent, OldNames().feature(g.fid), g, message)
         if new and new != parent:
             _git(root, "update-ref", _FR_REF, new, at or _ZERO)
             parent = at = new
@@ -1389,7 +1387,7 @@ def _copy_quiet(ctx: Ctx) -> None:
         raise MoveError("fr placement move: nothing to copy (no fr artifact found)")
     if epics is not None:  # after every feature: the epic root and the README (R11, R15)
         message = _fr_message(root, EPICS_MESSAGE)
-        new = _commit_files(root, parent, tree_of(paths.QUIET).epics, epics.files, message, None,
+        new = _commit_files(root, parent, OldNames().epics, epics.files, message, None,
                             _readme())  # fmt: skip
         if new and new != parent:
             _git(root, "update-ref", _FR_REF, new, at or _ZERO)
@@ -1490,14 +1488,15 @@ def _stealth_commit(
 
 def _copy_stealth(ctx: Ctx) -> None:
     ref, wt, target = _tracking(ctx)
+    refuse_beside_clean(wt, "HEAD", target)
     for g in sorted(ctx.groups(), key=lambda g: (g.date or "", g.fid)):
         message = _fr_message(ctx.root, f"chore(fr): move {g.fid} from placement {ctx.source}")
-        prefix = tree_of(paths.STEALTH).feature(g.fid)
+        prefix = OldNames().feature(g.fid)
         _stealth_commit(ctx, ref, wt, target, prefix, g.files, message, g.date)
     epics = ctx.epics()
     if epics is not None:  # after every feature: the epic root and the README (R11, R15)
         message = _fr_message(ctx.root, EPICS_MESSAGE)
-        epic_dir = tree_of(paths.STEALTH).epics
+        epic_dir = OldNames().epics
         _stealth_commit(ctx, ref, wt, target, epic_dir, epics.files, message, None, _readme())
     ctx.emit(f"copied {len(ctx.groups())} feature(s) into {ref.text} ({target}/)")
 
@@ -1561,22 +1560,21 @@ def _copy_repo(ctx: Ctx) -> None:
 
 def _run_group(ctx: Ctx) -> Group:
     """The stealth run's feature root, as the tracking repo holds it."""
-    from fr.placement import stealth
+    from fr.placement import quiet, stealth
 
-    space = stealth.stealth_space(ctx.root)
-    layout = layout_of(space)
+    wt = stealth.tracking_root(space := stealth.stealth_space(ctx.root))
+    base = space.root.resolve().relative_to(wt.resolve()).as_posix()
+    refuse_beside_clean(wt, "HEAD", base)
+    branch = quiet.branch_of(ctx.root) or ""
+    layout = OldLayout.of_branch(space.root, branch)
     froot = layout.emitted("")
     cursor = layout.path("run", ctx.run or "")
     if not cursor.is_file():
         raise MoveError(f"fr placement move: run {ctx.run} is not in this workspace's feature")
-    wt = stealth.tracking_root(space)
     rel = froot.resolve().relative_to(wt.resolve()).as_posix()
     got = _files(wt, "HEAD", f"{rel}/")
     ctx.state.setdefault("run_prefix", rel)
-    branch = space.feature or ""
-    group = Group(
-        space.feature or "", branch, {p.removeprefix(f"{rel}/"): v for p, v in got.items()}
-    )
+    group = Group(layout.own or "", branch, {p.removeprefix(f"{rel}/"): v for p, v in got.items()})
     refuse_foreign(group.content(), f"{rel}/ in the tracking repo")
     return group
 
@@ -1651,7 +1649,7 @@ def _dest_roots(ctx: Ctx) -> dict[str, dict[str, bytes]] | None:
         ref, base = stealth._remote_ref(ctx.tracking), f"{stealth.target_dir(root)}/"
     else:
         return None
-    names = tree_of(ctx.to, base.rstrip("/"))
+    names = OldNames(base.rstrip("/"))
     prefix = f"{names.features}/"
     out: dict[str, dict[str, bytes]] = {}
     for p, (_, data) in _files(reader, ref, prefix).items():
@@ -1697,7 +1695,7 @@ def _space_validation(roots: Mapping[str, Mapping[str, bytes]]) -> tuple[int, li
             records = merge_records_of(files)
             if records is not None and _closed_out_text(records):
                 continue  # frozen history (R13), as `fr validate artifacts` skips it
-            layout = layout_over(Path(tmp), paths.QUIET)
+            layout = OldLayout(Path(tmp))
             top = layout.epic_root if fid == EPIC_ROOT else layout.emitted("", feature=fid)
             for rel, data in files.items():
                 path = inside(top, rel)
@@ -1763,7 +1761,7 @@ def _epic_root_problems(epics: EpicGroup | None, have: Mapping[str, bytes]) -> l
 
     if epics is None:
         return []
-    epic_dir = tree_of(paths.QUIET).epics
+    epic_dir = OldNames().epics
     problems = [f"{epic_dir}/{name} is a feature's bookkeeping" for name in
                 sorted(filter(is_bookkeeping, have))]  # fmt: skip
     want = epics.files[CLOSED_FILE][1] if CLOSED_FILE in epics.files else None
@@ -1785,12 +1783,12 @@ def _space_fold(ctx: Ctx, placement: str) -> Any:
 
         wt = quiet.ensure_worktree(root)
         quiet.fast_forward(root)
-        return fold_of_space(root, paths.ArtifactSpace(paths.QUIET, wt, None))
+        return fold_of_space(root, reader_layout(root, paths.QUIET, wt))
     from fr.placement import stealth
 
     wt = stealth.worktree_path(root, ctx.tracking)
-    space = paths.ArtifactSpace(paths.STEALTH, wt / stealth.target_dir(root), None)
-    return fold_of_space(root, space)
+    there = wt / stealth.target_dir(root)
+    return fold_of_space(root, reader_layout(root, paths.STEALTH, there))
 
 
 def _verify(ctx: Ctx) -> None:
@@ -1932,7 +1930,8 @@ def live_quiet_features(root: Path) -> list[str]:
 
     wt = quiet.ensure_worktree(root)
     quiet.fast_forward(root)
-    return sorted(merged_features(paths.ArtifactSpace(paths.QUIET, wt, None), root).unmerged)
+    refuse_beside_clean(wt, "HEAD")
+    return sorted(merged_features(OldLayout(wt), root).unmerged)
 
 
 def refuse_live_quiet(root: Path) -> None:

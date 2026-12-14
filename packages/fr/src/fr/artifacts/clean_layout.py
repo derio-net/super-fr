@@ -35,7 +35,7 @@ from pydantic import ValidationError
 
 from fr.artifacts import clean_names, paths
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.bookkeeping import Bookkeeping, Item, is_full_sha
+from fr.artifacts.bookkeeping import Bookkeeping, Item, append, is_full_sha
 from fr.artifacts.clean_index import (
     AFTER,
     LEGACY_FILE,
@@ -136,6 +136,30 @@ FEATURE_KINDS: Final = frozenset({*_SINGLE, *_PER_PLAN, *_PER_RUN, "journal-debu
 """Every kind a feature's directory holds."""
 
 
+def globs_of(*kinds: str) -> tuple[str, ...]:
+    """Where every file of the artifacts of *kinds* is below the placement's root, as globs, what
+    was recorded after a merge among them: for whoever walks all of them (`fr.artifacts.registry`).
+    A kind that is a folder is globbed as the folder."""
+    feature = f"{FEATURES}/*/*"
+    out: list[str] = []
+    for kind in kinds:
+        if kind in _EPICS:
+            out.append(f"{EPICS}/*/{_EPICS[kind]}")
+        elif kind in _SINGLE:
+            out.append(f"{feature}/{_SINGLE[kind]}")
+        elif kind in _PER_PLAN:
+            out.append(f"{feature}/plans/*/{_PER_PLAN[kind]}".rstrip("/"))
+        elif kind in _PER_RUN:
+            out.append(f"{feature}/runs/*/{_PER_RUN[kind]}")
+        elif kind == "journal-debug":
+            out.append(f"{feature}/debug/*.md")
+        if kind in {*_GOES_ON, "acceptance-fragment", GATE_PASSES}:
+            out.append(f"{feature}/{_below_after(kind, '*')}")
+        if kind == "acceptance-fragment":
+            out.append(f"{REPO_DIR}/{LEGACY_FILE}")
+    return tuple(out)
+
+
 class AmbiguousIdError(paths.AmbiguousArtifactError):
     """An id that more than one feature holds: never guessed (R9)."""
 
@@ -190,6 +214,16 @@ def location_problems(path: Path) -> list[str]:
 
 
 # --- a path, and the id it names ---------------------------------------------------------
+
+
+def feature_at(directory: Path) -> tuple[Path, str] | None:
+    """(the placement's root, the feature's id) of a feature's own *directory*, by its path
+    alone; None for a directory that is no feature's."""
+    month, features = directory.parent, directory.parent.parent
+    fid = f"{month.name}-{directory.name}"
+    if features.name != FEATURES or split_id(fid) is None:
+        return None
+    return features.parent, fid
 
 
 def role_of(fid: str, month: str, parts: Sequence[str]) -> tuple[str, str, str] | None:
@@ -281,6 +315,9 @@ def _segment(name: str, what: str) -> str:
 
 def _plan_folder(name: str, fid: str, formerly: Formerly | None) -> str:
     prefix = f"{fid}{RUN_SEPARATOR}"
+    for folder, old in (formerly.plans if formerly is not None else {}).items():
+        if old == name:  # an old id first: that of a renamed plan looks like a new one
+            return folder
     if name.startswith(prefix):
         folder = name[len(prefix) :]
         if formerly is not None and folder in formerly.plans:
@@ -289,9 +326,6 @@ def _plan_folder(name: str, fid: str, formerly: Formerly | None) -> str:
             return clean_names.check_plan_name(folder)
         except clean_names.NamingError as e:
             _refuse(str(e))
-    for folder, old in (formerly.plans if formerly is not None else {}).items():
-        if old == name:
-            return folder
     _refuse(f"{name!r} is not a plan of {fid} (its plans are `{fid}{RUN_SEPARATOR}<name>`)")
 
 
@@ -439,7 +473,16 @@ class CleanBookkeeping:
     @property
     def heads(self) -> list[str]:
         parsed = self._read()[0]
-        return list(parsed.heads) if parsed is not None else []
+        own = parsed.heads if parsed is not None else []
+        return list(dict.fromkeys([*own, *late_heads(self._records() or "")]))
+
+    def _records(self) -> str | None:
+        """The text of the merge records; None when there are none."""
+        file = self.where("merged")
+        text, why = read_text_checked(self.directory, file)
+        if why is not None:
+            _refuse(f"{file}: {why}")
+        return text
 
     @property
     def merge_records(self) -> Path:
@@ -483,9 +526,29 @@ class CleanBookkeeping:
             _refuse(f"{self.shown}/{FEATURE_FILE} would not be valid: {e.errors()[0]['msg']}")
         return (self._write(valid),)
 
+    def take_over(self, branch: str, base: str | None) -> tuple[Path, ...]:
+        """Give the directory to *branch*, in place of one that was given up (R7): its base and
+        its heads are the new branch's, for the old one's would corroborate a merge that is not
+        this feature's. Nothing else writes over a branch, a fork or a base."""
+        existing = self._for_writing()
+        if existing is None:
+            _refuse(f"{self.shown} has no {FEATURE_FILE}: there is nothing to take over")
+        if self._records() is not None:
+            _refuse(f"{self.shown} has merged: it is never taken over")
+        data: dict[str, Any] = existing.model_dump() | {"branch": branch, "base": base, "heads": []}
+        data.pop("fork", None)
+        return (self._write(FeatureFile.model_validate(data)),)
+
     def add_head(self, sha: str) -> Path | None:
         if not is_full_sha(sha):
             _refuse(f"{sha!r} is not a full commit id")
+        if self._records() is not None:  # it has merged: nothing but the records changes
+            if sha in self.heads:
+                return None
+            file = append(self.where("merged"), f"- head: {sha}\n")
+            if self.changed is not None:
+                self.changed()
+            return file
         existing = self._for_writing()
         heads = list(existing.heads) if existing is not None else []
         if sha in heads:
@@ -532,7 +595,16 @@ class CleanFeature:
 
     @property
     def heads(self) -> tuple[str, ...]:
-        return tuple(self.entry.file.heads) if self.entry.file is not None else ()
+        """Those in `feature.yaml`, then the ones recorded after its merge."""
+        own = self.entry.file.heads if self.entry.file is not None else ()
+        return tuple(dict.fromkeys([*own, *late_heads(self.entry.records or "")]))
+
+    @property
+    def records(self) -> str | None:
+        """The text of its merge records; None when it has none."""
+        if self.entry.merged and self.entry.records is None:
+            return UNREADABLE
+        return self.entry.records
 
     @property
     def spec(self) -> str | None:
@@ -543,9 +615,33 @@ class CleanFeature:
     def merged(self) -> bool:
         return self.entry.merged
 
-    @cached_property
+    @property
     def stamp(self) -> object:
-        return CleanBookkeeping(self.root, self.entry.rel, self.root.parents[2]).stamp
+        """What was read: an answer kept by it is this feature's as long as it says the same."""
+        entry = self.entry
+        return entry.claims, self.base, self.heads, self.records, self.spec, entry.problems
+
+
+UNREADABLE: Final = "\0"
+"""What `CleanFeature.records` gives for a file that cannot be read: no YAML, so a reader says
+so, and never takes it for a feature with no record."""
+
+
+def late_heads(text: str) -> list[str]:
+    """The product heads that the merge records *text* name beside the merges (R5): one `head`
+    of its own for each push after the merge, for nothing else of the feature changes then."""
+    import yaml
+
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return []
+    return [
+        head
+        for entry in (data if isinstance(data, list) else ())
+        if isinstance(entry, dict) and "merged" not in entry
+        and isinstance(head := entry.get("head"), str) and is_full_sha(head)
+    ]  # fmt: skip
 
 
 def _age(entry: Entry) -> tuple[bool, str, int, str]:
@@ -586,11 +682,15 @@ class CleanLayout:
     month: Callable[[], str]
     pushed: tuple[Path, str] | None = None
     """(the placement repository, the ref of its branch): when given, the features are read
-    from that commit (`read_git`: three git processes however many there are), never from the
-    checkout. The checkout is still where a path is, and what a write changes."""
+    from that commit, whose root is the directory `pushed_base` there (`read_git`: three git
+    processes however many there are), never from the checkout. The checkout is still where a path
+    is, and what a write changes."""
+    pushed_base: str = ""
     _frozen: dict[tuple[str, str, bool], tuple[str | None, str | None]] = field(
         default_factory=dict, init=False, repr=False
     )
+    starter: Callable[[], str] | None = field(default=None, repr=False)
+    """What makes this checkout's own directory, on a writer's layout alone (`start`)."""
     _given: set[str] = field(default_factory=set, init=False, repr=False)
     """The ids `feature_for_branch` gave: theirs may have no directory yet."""
 
@@ -607,6 +707,20 @@ class CleanLayout:
     @property
     def own(self) -> str | None:
         return self.own_id
+
+    def start(self) -> str:
+        """The feature this checkout writes, whose directory is there when this returns: the
+        first write of a branch makes it (`fr.placement.own.begin`). Called before an id is
+        made of it, for the name may be another's by then."""
+        if self.starter is not None:
+            make, self.starter = self.starter, None
+            self.own_id = make()
+            self._forget()
+        return self._own()
+
+    @property
+    def archives(self) -> bool:
+        return False
 
     @property
     def own_parts(self) -> tuple[str, ...]:
@@ -635,7 +749,7 @@ class CleanLayout:
     def index(self) -> Index:
         """Every feature below the root, read at the first question that needs them."""
         if self.pushed is not None:
-            return read_git(*self.pushed)
+            return read_git(*self.pushed, self.pushed_base)
         return read_disk(self.top)
 
     def _forget(self) -> None:
@@ -723,11 +837,51 @@ class CleanLayout:
         if holders:
             return holders[0]
         if split_id(text) is None:
+            if self._own_by_name(kind, n):
+                return self._own()
             _refuse(f"no feature holds the {kind} {name!r}")
         bare = text.removesuffix("-design") if kind in _SPECS else text
         return self._new(
             bare if text not in self.index.entries and bare in self.index.entries else text
         )
+
+    def _own_by_name(self, kind: str, name: str) -> bool:
+        """Whether *name* is the bare name of one of this checkout's own artifacts: its
+        folder's, or the feature's own one for what a feature has one of."""
+        if self.own_id is None:
+            return False
+        if kind in _SINGLE:
+            return name.removesuffix("-design") == self.own_id[MONTH_DIGITS + 1 :]
+        where = {"journal-debug": f"debug/{name}.md"}.get(
+            kind, f"{'plans' if kind in _PER_PLAN else 'runs'}/{name}"
+        )
+        if not clean_names.is_segment(name):
+            return False
+        return self._u(self._dir_of(self.own_id) / where).exists()
+
+    def new_name(self, kind: str, name: str, *, begin: bool = True) -> str:
+        n = clean_names.normalise_id(name)
+        if kind in _SINGLE and n:
+            bare = n.removesuffix("-design") if kind in _SPECS else n
+            holders = {fid for fid, _ in self._holders_of(kind, n)} if kind in _SPECS else set()
+            holders |= {fid for fid, _ in self.index.old("features", n)}
+            holders |= {bare} & set(self.index.entries)
+            if len(holders) > 1:
+                self._ambiguous(name, holders)
+            if holders:
+                return holders.pop()
+        own = self.start() if begin else self._own()
+        if kind in _SINGLE or (kind in _PER_RUN and not name):
+            return own
+        if RUN_SEPARATOR in n or self._holders_of(kind, n):
+            return n
+        bare = clean_names.undated(n)
+        if kind in _PER_PLAN:
+            try:
+                clean_names.check_plan_name(bare)
+            except clean_names.NamingError as e:
+                _refuse(str(e))
+        return f"{own}{RUN_SEPARATOR}{bare}"
 
     def _formerly(self, fid: str) -> Formerly | None:
         entry = self.index.entries.get(fid)
@@ -775,8 +929,25 @@ class CleanLayout:
             )
         name = clean_names.normalise_id(name) if kind != "evidence" else name
         fid, directory = self._where(kind, name, feature)
+        if name and fid == self.own_id and fid not in self.index.entries:
+            fid = self.start()  # a writer's, and the branch has no directory yet
+            directory = self._dir_of(fid)
         month = fid[:MONTH_DIGITS]
+        if kind in _PER_PLAN and name:
+            self._reused(fid, directory, name)
         return self._u(directory / below(kind, name, fid, month, self._formerly(fid)))
+
+    def _reused(self, fid: str, directory: Path, name: str) -> None:
+        """Refuse the id of a plan that was renamed, where another plan has its folder now: the
+        id says neither which one is meant."""
+        was = name.removeprefix(f"{fid}{RUN_SEPARATOR}")
+        formerly = self._formerly(fid)
+        now = next((f for f, o in (formerly.plans if formerly else {}).items() if o == name), was)
+        if was != name and now != was and (directory / "plans" / was).exists():
+            raise AmbiguousIdError(
+                f"{name!r} names more than one plan of {fid}: plans/{was}, and plans/{now}, which "
+                f"had that name before ({FEATURE_FILE})"
+            )
 
     def path_in(self, root: Path, kind: str, name: str = "") -> Path:
         here = f"{Path(root).parent.name}-{Path(root).name}"
@@ -971,9 +1142,12 @@ class CleanLayout:
 
     def journal_parts(self, kind: str, name: str) -> list[Path]:
         """The files that hold the journal *name*, in the order they are read: the one before
-        the feature's merge, then the one after it (R9)."""
+        the feature's merge, then the one after it (R9). An epic's and a debug journal have
+        one."""
+        if kind in ("journal-epics", "journal-debug"):
+            return [self.path(kind, name)]
         if kind not in _JOURNALS:
-            _refuse(f"a {kind!r} is not recorded in two parts")
+            _refuse(f"{kind!r} is no journal")
         fid, _ = self._where(kind, clean_names.normalise_id(name), None)
         return [self.path(kind, name, feature=fid), self.after_merge(fid, kind, name)]
 
@@ -1025,8 +1199,11 @@ class CleanLayout:
 
     def feature_for_branch(self, branch: str, *, fork: str | None = None) -> str:
         found = self._lookup(branch, fork, unmerged=True)
-        if found is not None:
-            return found.id
+        return found.id if found is not None else self.new_feature(branch, fork=fork)
+
+    def new_feature(self, branch: str, *, fork: str | None = None) -> str:
+        """The id a directory made for *branch* now would have: the first free name. No
+        directory is made."""
         month = self.month()
         there = [f"{month}-{name}" for name in _names_in(self.features_dir / month)]
         try:
@@ -1078,11 +1255,6 @@ class CleanLayout:
             e.id for e in self.index.entries.values()
             if e.id != fid and e.file is not None and e.file.spec == fid
         )  # fmt: skip
-
-    def carried_runs(self, feature: str) -> list[str] | None:
-        """None: a feature's runs are its own files, and those that delivered its spec from
-        another are `as_merged`'s (`shapes_elsewhere`), read as each merged."""
-        return None
 
     def as_merged(self, view: MergedView) -> AsMerged:
         from fr.placement.as_merged import CleanAsMerged
@@ -1200,7 +1372,7 @@ class CleanLayout:
         if found is None:
             raise ViewUnreachable(f"git names no pushed ref of the placement branch for {self.top}")
         tip = tip_of(*found)
-        base = "" if self.pushed is not None else _rel(self.top, found[0])
+        base = self.pushed_base if self.pushed is not None else _rel(self.top, found[0])
         return found[0], tip, "" if base == "." else base
 
     def files(self, wants: Iterable[Want]) -> dict[Want, dict[str, str] | ViewUnreachable]:
@@ -1298,11 +1470,30 @@ class CleanLayout:
             return None
         return self.place(home.feature), path
 
+    def renamed_from(self, kind: str, name: str) -> list[Path]:
+        """Where the journal *name* of a plan was, its own and what was recorded after the merge,
+        while the plan had another folder: what a commit from before the rename holds."""
+        if kind not in _PER_PLAN:
+            return []
+        fid = self._owner(kind, name)
+        prefix, month = f"{fid}{RUN_SEPARATOR}", fid[:MONTH_DIGITS]
+        now = _folder_in(below(kind, clean_names.normalise_id(name), fid, month,
+                               self._formerly(fid)))  # fmt: skip
+        olds = [n for n in self.known_as(kind, name) if n.startswith(prefix)]
+        return [
+            self._u(self._dir_of(fid) / below(kind, old, fid, month, None, after=after))
+            for old in sorted(olds)
+            if old != f"{prefix}{now}"
+            for after in (False, True)
+        ]
+
     def known_as(self, kind: str, name: str) -> frozenset[str]:
         """Every name the artifact *name* of *kind* has or had (R9): what a text written before
         the conversion may call it."""
         fid = self._owner(kind, name)
         formerly = self._formerly(fid)
+        there = self.id_of(self.path(kind, name, feature=fid))
+        name = there[1] if there is not None else name
         if formerly is None:
             return frozenset({name})
         own = below(kind, clean_names.normalise_id(name), fid, fid[:MONTH_DIGITS], formerly)
@@ -1327,7 +1518,7 @@ def is_clean_name(name: str) -> bool:
 
 @dataclass(frozen=True)
 class CleanTree:
-    """`TodayTree` for the clean layout: names in the tree of the placement's ref, relative to
+    """The clean layout's names in the tree of the placement's ref, relative to
     its top. *base* is the directory the placement's root is at there."""
 
     placement: str
@@ -1397,12 +1588,13 @@ def clean_over(
     product: Path | None = None,
     month: Callable[[], str] = month_of_today,
     pushed: tuple[Path, str] | None = None,
+    pushed_base: str = "",
 ) -> CleanLayout:
     """The clean layout of the placement root *root* (quiet or stealth), *feature* being the
     one this checkout writes, *month* the month a new feature starts in."""
     if placement not in (paths.QUIET, paths.STEALTH):
         _refuse(f"the clean layout is for quiet or stealth, not {placement!r}")
-    return CleanLayout(Path(root), placement, feature, product, month, pushed)
+    return CleanLayout(Path(root), placement, feature, product, month, pushed, pushed_base)
 
 
 __all__ = [
@@ -1414,7 +1606,9 @@ __all__ = [
     "CleanLayout",
     "CleanTree",
     "below",
+    "feature_at",
     "clean_over",
+    "globs_of",
     "is_clean_name",
     "location_problems",
     "role_of",

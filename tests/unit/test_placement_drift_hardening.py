@@ -20,8 +20,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from fr.artifacts.commit import commit_paths
-from fr.artifacts.paths import artifact_root
 from fr.cli import app
 from fr.git_policy import push as git_push
 from fr.isolation.hostworktree import HostWorktreeTarget
@@ -30,7 +28,7 @@ from fr.placement import drift, move, quiet
 from fr.settings import SettingsError
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git, make_repo
+from tests.unit.settings_repo import git, make_repo, plant_old
 from tests.unit.test_placement_drift import (  # noqa: F401  (_home is an autouse fixture)
     FRAG,
     FRAG_TEXT,
@@ -53,11 +51,10 @@ def quiet_branch(tmp_path: Path, branch: str = "feat/q") -> tuple[Path, Path]:
     root = make_repo(tmp_path)
     _switch_to(root, QUIET)
     ws = HostWorktreeTarget(root).up(profile=None, branch=branch).worktree
-    path = artifact_root(ws) / FRAG
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(FRAG_TEXT)
-    assert commit_paths(ws, [path], "chore(fr): row").committed
-    git_push.atomic_push(ws, quiet.worktree_path(ws), "origin", branch, code=True)
+    frwt = quiet.ensure_worktree(ws)
+    plant_old(frwt, branch, {FRAG: FRAG_TEXT})
+    git(ws, "push", "-q", "origin", branch)
+    git(frwt, "push", "-q", "origin", "HEAD:fr")
     _switch_to(root, REPO_SWITCH)
     return root, ws
 

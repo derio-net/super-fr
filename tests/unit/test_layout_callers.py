@@ -8,44 +8,46 @@ from pathlib import Path
 
 import pytest
 from fr.acceptance.fold import FoldError, fold
-from fr.artifacts.layout import feature_holding, layout_for
+from fr.artifacts.layout import feature_holding
 from fr.change.read import FragmentProblemError, located
 from fr.cli import app
 from typer.testing import CliRunner
 
 from tests.fixture_loader import unit_fixture
-from tests.unit.test_placement_merged import Product, _home, quiet, stealthy
+from tests.unit.clean_product import CleanProduct
+from tests.unit.clean_product import clean_quiet as quiet
+from tests.unit.clean_product import clean_stealthy as stealthy
+from tests.unit.placement_product import Product, _home
+from tests.unit.settings_repo import feature_id_of
 
 __all__ = ["_home", "quiet", "stealthy"]
 
 
-def _linked(product: Product, outside: Path, fid: str) -> Path:
-    outside.mkdir(parents=True, exist_ok=True)
-    features = layout_for(product.root).features_dir
-    features.mkdir(exist_ok=True)
-    (features / fid).symlink_to(outside, target_is_directory=True)
-    return features / fid
-
-
 def test_a_change_fragment_behind_a_link_is_a_fragment_problem(
-    quiet: Product, tmp_path: Path
+    quiet: CleanProduct, tmp_path: Path
 ) -> None:
-    _linked(quiet, tmp_path / "outside", "feat__link")
+    quiet.feature("link")
+    outside = tmp_path / "outside.yaml"
+    outside.write_text("schema_version: 1\nbump: patch\nsummary: x\n")
+    quiet.at("link", "change").symlink_to(outside)
     with pytest.raises(FragmentProblemError) as e:
         located(quiet.root, "feat/link")
     assert e.value.field == "a symlink or a path outside the root"
     assert str(tmp_path) not in str(e.value)  # it reaches a published PR body
 
 
-def test_apply_refuses_an_archived_plan_named_through_a_linked_feature(
-    quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_apply_refuses_the_plan_of_a_feature_that_is_closed_out(
+    quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    outside = tmp_path / "outside"
-    link = _linked(quiet, outside, "feat__link")
-    rel = layout_for(quiet.root).rel("plan-archived", "2026-05-09-fixture-minimal")
-    shutil.copytree(unit_fixture("v2_plan_minimal"), outside / rel)
+    quiet.feature("done")
+    plan = quiet.at("done", "plan", "p")
+    shutil.copytree(unit_fixture("v2_plan_minimal"), plan)
     monkeypatch.chdir(quiet.root)
-    result = CliRunner().invoke(app, ["apply", str(link / rel)])
+    assert CliRunner().invoke(app, ["apply", str(plan)]).exit_code == 0
+    sha = quiet.merge("done")
+    quiet.write("done", {"after-merge/merged.yaml": (
+        f"- {{merged: {sha}, method: merge, pr: 1, closeout: true}}\n")})  # fmt: skip
+    result = CliRunner().invoke(app, ["apply", str(plan)])
     assert result.exit_code == 2, result.output
     assert "archived" in result.output
 
@@ -60,14 +62,11 @@ def test_the_fold_of_the_product_refuses_pending_rows_outside_repo(
     fold(product.root, include_pending=False)
 
 
-def test_a_run_another_feature_holds_names_that_feature(quiet: Product) -> None:
-    layout = layout_for(quiet.root)
-    other = layout.feature_for_branch("fix/other")
-    run = layout.path("run", "r1", feature=other)
-    run.parent.mkdir(parents=True)
-    run.write_text("run: r1\n")
-    layout.bookkeeping(other).claim("fix/other", None)
-    found = feature_holding(quiet.root, "run", "r1")
+def test_a_run_another_feature_holds_names_that_feature(quiet: CleanProduct) -> None:
+    quiet.feature("other")
+    fid = feature_id_of("other")
+    quiet.write("other", {"runs/other/run.yaml": f"run: {fid}\n"})
+    found = feature_holding(quiet.root, "run", fid)
     assert found is not None
-    assert (found[0].id, found[0].branch) == (other, "fix/other")
-    assert feature_holding(quiet.root, "run", "r2") is None
+    assert (found.id, found.branch) == (fid, "feat/other")
+    assert feature_holding(quiet.root, "run", f"{fid}--run-2") is None

@@ -79,7 +79,7 @@ def branch_debug_journals(repo_root: Path) -> list[str] | str:
     """The slugs of the debug journals this branch added since it left the default
     branch (every one at the feature root under quiet or stealth), or why fr cannot
     read them."""
-    from fr.artifacts.layout import layout_for
+    from fr.artifacts.layout import held_here, layout_for
     from fr.artifacts.paths import outside_repo
     from fr.git import GitRefusal, remote_default_ref
     from fr.git_policy.push import run_git
@@ -87,8 +87,7 @@ def branch_debug_journals(repo_root: Path) -> list[str] | str:
     if outside_repo(repo_root) is not None:
         # Review pr1431-r9: under quiet or stealth the journal lives at this feature's
         # root, never on the product branch, and every journal there is this branch's.
-        debug = layout_for(repo_root).path("journal-debug")
-        return sorted(p.stem for p in debug.glob("*.md")) if debug.is_dir() else []
+        return list(held_here(layout_for(repo_root, read_only=True), "journal-debug"))
     default = remote_default_ref(repo_root)
     if default is None or isinstance(default, GitRefusal):
         why = default.reason if isinstance(default, GitRefusal) else "no default ref"

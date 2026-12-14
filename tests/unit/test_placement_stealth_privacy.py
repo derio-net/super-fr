@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.types import IsolationError
@@ -21,7 +20,7 @@ from fr.settings import SettingsError
 from fr.triage.privacy import more_visible
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git
+from tests.unit.settings_repo import feature_path, git
 from tests.unit.stealth_repo import approved_asks, stealth_home, stealth_pair, tracked_files
 
 __all__ = ["approved_asks", "stealth_home"]
@@ -172,9 +171,7 @@ def test_pr_create_opens_one_minimal_draft_and_nothing_else(
     import fr.commands.pr_cmd as pr_cmd
 
     root, track, _ = ws
-    assert (
-        _fr(root, "run", "start", "fr-goal", "--branch", "feat/s", "--run-id", "r1").exit_code == 0
-    )
+    assert _fr(root, "run", "start", "fr-goal", "--branch", "feat/s").exit_code == 0
     forge = _Forge()
     monkeypatch.setattr(pr_cmd, "client_for", lambda _root: forge)
     monkeypatch.setattr(pr_cmd, "origin_slug", lambda _root: "acme/widget")
@@ -195,15 +192,13 @@ def test_pr_create_opens_one_minimal_draft_and_nothing_else(
     assert [name for name, _ in forge.calls] == ["create_pr", "pr_status_by_url"]
     assert not [n for n, _ in forge.calls if "label" in n or "comment" in n or "issue" in n]
     # the PR url is state: it went to the tracking repo, not the target
-    cursor = git(track, "show", f"main:local--origin/features/feat__s/{ARTIFACT_ROOT}/runs/r1.yaml")
+    cursor = git(track, "show", f"main:local--origin/{feature_path('s')}/runs/s/run.yaml")
     assert "pull/7" in cursor
 
 
 def test_push_sends_the_code_only(ws: tuple[Path, Path, Path]) -> None:
     root, track, origin = ws
-    assert (
-        _fr(root, "run", "start", "fr-goal", "--branch", "feat/s", "--run-id", "r1").exit_code == 0
-    )
+    assert _fr(root, "run", "start", "fr-goal", "--branch", "feat/s").exit_code == 0
     (root / "code.txt").write_text("code\n")
     git(root, "add", "code.txt")
     git(root, "commit", "-qm", "feat(s): code")
@@ -214,7 +209,7 @@ def test_push_sends_the_code_only(ws: tuple[Path, Path, Path]) -> None:
     assert git(origin, "log", "--format=%s", "main..feat/s").splitlines() == ["feat(s): code"]
     names = git(origin, "ls-tree", "-r", "--name-only", "feat/s").splitlines()
     assert not [n for n in names if n.startswith("docs/")]
-    assert f"local--origin/features/feat__s/{ARTIFACT_ROOT}/runs/r1.yaml" in tracked_files(track)
+    assert f"local--origin/{feature_path('s')}/runs/s/run.yaml" in tracked_files(track)
 
 
 # --- review p4-r7: the target's visibility is read through its own forge client ----------

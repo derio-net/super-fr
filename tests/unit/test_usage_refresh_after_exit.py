@@ -15,6 +15,7 @@ stripped to stage "still open" and restored to stage "exited".
 
 from __future__ import annotations
 
+from contextlib import chdir
 from pathlib import Path
 
 import pytest
@@ -75,7 +76,8 @@ def _delivered_and_archived(tmp_path: Path) -> Path:
 
 
 def _backfill(repo: Path):
-    return CliRunner().invoke(app, ["usage", "backfill", "--repo", str(repo)])
+    with chdir(repo):
+        return CliRunner().invoke(app, ["usage", "backfill", "--repo", str(repo)])
 
 
 @pytest.mark.usefixtures("complete_live_pr")

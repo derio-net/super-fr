@@ -27,7 +27,8 @@ from fr.acceptance.model import (
     latest_passing_walk_at,
 )
 from fr.archive import MergeEvidence, merge_evidence
-from fr.artifacts.layout import Layout, first_name, layout_as_written, layout_for, repo_rel
+from fr.artifacts.emitted import emitted_in
+from fr.artifacts.layout import Layout, first_name, layout_for, repo_rel
 from fr.artifacts.paths import REPO
 from fr.artifacts.view import FileProblem, ViewUnreachable, say_skipped
 from fr.closeout import plan_sweep
@@ -245,7 +246,7 @@ def read_journals(repo_root: Path, *, layout: Layout | None = None) -> JournalsR
     raises `ViewUnreachable`, never an empty read."""
     from fr.journal.model import JournalParseError, parse_journal
 
-    layout = layout if layout is not None else layout_as_written(repo_root)
+    layout = layout if layout is not None else layout_for(repo_root, read_only=True)
     entries: dict[Path, list[JournalEntry]] = {}
     ids: dict[Path, tuple[str, str]] = {}
     features: dict[Path, str] = {}
@@ -430,10 +431,8 @@ def _run_branches(repo_root: Path, *, layout: Layout | None = None) -> dict[str,
             continue
         if not isinstance(data, dict) or not isinstance(data.get("branch"), str):
             continue
-        for step in (data.get("steps") or {}).values():
-            emitted = step.get("emitted") if isinstance(step, dict) else None
-            plan = emitted.get("plan") if isinstance(emitted, dict) else None
-            if isinstance(plan, str) and _safe_branch(repo_root, data["branch"]):
+        for plan in emitted_in(data, "plan"):
+            if _safe_branch(repo_root, data["branch"]):
                 out[Path(plan).name] = data["branch"]
     return out
 
@@ -503,8 +502,11 @@ def acceptance_debt(
     kind = "acceptance-fragment"
     try:
         layout = layout if layout is not None else layout_for(repo_root, read_only=True)
-        if not has_fragments(repo_root, layout=layout) and not layout.path(kind).is_dir():
-            raise AcceptanceError(f"no acceptance fragments under {layout.rel(kind)}/")
+        if not has_fragments(repo_root, layout=layout) and not (
+            layout.archives and layout.path(kind).is_dir()
+        ):
+            where = f"under {layout.rel(kind)}/" if layout.archives else "on the placement branch"
+            raise AcceptanceError(f"no acceptance fragments {where}")
         folded = effective(repo_root, layout=layout)
     except (AcceptanceError, OSError) as e:
         why = " ".join(str(e).split())
@@ -579,7 +581,7 @@ def compute(
     except ViewUnreachable as e:  # the cursors are unread, never absent
         runs = {}
         sources["runs"] = SourceStatus(state="unavailable", why=" ".join(str(e).split()))
-    branches = {**owned, **runs}  # quiet/stealth: OWNER names it
+    branches = {**owned, **runs}  # quiet/stealth: the feature names it
     stale = []
     for name in [*sweep.in_progress, *sweep.complete_unmerged]:
         rel = _plan_rel(name)

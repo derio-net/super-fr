@@ -29,11 +29,146 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from fr.artifacts import paths
-from fr.artifacts.layout import layout_at, repo_rel
+from fr.artifacts.clean_layout import feature_at
+from fr.artifacts.layout import id_of_rel, layout_at, repo_rel, tree_of
+from fr.placement.old_layout import OldLayout
 
 if TYPE_CHECKING:
     from fr.ops.gate import Gate, OpsTree
     from fr.ops.placement import ArtifactCheckout
+    from fr.run.model import RunState
+
+
+# --- a branch that is not converted yet (R19 of spec 2026-12-12-fr-branch-layout) -------------
+#
+# The one thing the new fr still writes there is what `fr ops` records: the plan journal, where
+# the older fr has it. The conversion carries it into the feature's directory.
+
+
+def _is_old(checkout: Path, base: str) -> bool:
+    from fr.placement.forms import OLD
+    from fr.placement.unconverted import commit_of, forms_at
+
+    tip = commit_of(checkout, "HEAD")
+    return bool(tip) and forms_at(checkout, tip, base).form == OLD
+
+
+def _old_layout(root: Path, branch: str) -> OldLayout | None:
+    """The old layout of the placement whose root is *root*, for *branch*'s feature, or None
+    when the branch is not in it."""
+    checkout, base = (root, "") if (root / ".git").exists() else (root.parent, root.name)
+    if not (checkout / ".git").exists() or not _is_old(checkout, base):
+        return None
+    return OldLayout.of_branch(root, branch)
+
+
+def old_feature_root(root: Path, branch: str) -> Path | None:
+    """*branch*'s feature directory below the placement root *root*, while that is in the old
+    layout; else None."""
+    old = _old_layout(root, branch)
+    return None if old is None else old.emitted("")
+
+
+def old_plan_dir(where: Path, run: RunState, plan_rel: str) -> Path | None:
+    """The directory of the run's plan while its feature's directory is an old one: the plan its
+    cursor names, live or archived; None when the directory is a clean one."""
+    if feature_at(where) is not None:
+        return None
+    from fr.ops.placement import placement_root
+
+    old = OldLayout(placement_root(where), where.name)
+    live, kept = old.emitted(plan_rel), old.path("plan-archived", Path(plan_rel).name)
+    return kept if kept.is_dir() and not live.is_dir() else live
+
+
+def old_journal_rels(co: ArtifactCheckout, scope: str, names: list[str]) -> list[str]:
+    """Where the *scope* journal called one of *names* was in the old layout of *co*'s branch:
+    its feature's directory, live or archived, then what was recorded after the merge."""
+    from fr.journal.model import journal_read_rels
+
+    old = OldLayout(Path(co.base))
+    fids = [old.feature_for_branch(co.branch)] if co.branch else []
+    if feature_at(co.toplevel / co.feature_rel) is None:
+        fids = [Path(co.feature_rel).name]
+    tops = [t for fid in fids for t in (old.feature(fid), old.record_dir(fid))]
+    return [
+        (top / rel).as_posix()
+        for top in tops
+        for name in names
+        for rel in journal_read_rels(scope, name)  # type: ignore[arg-type]
+    ]
+
+
+def _branch_for(repo_root: Path) -> str | None:
+    from fr.isolation.marker import marker_at
+    from fr.placement.quiet import branch_of
+
+    acts = (marker_at(repo_root) or {}).get("acts_for")
+    return acts if isinstance(acts, str) else branch_of(repo_root)
+
+
+def ops_journal(repo_root: Path, slug: str) -> Path:
+    """The plan journal that `fr ops` and the DevOps stage write to, for the checkout at
+    *repo_root*: on a branch not converted yet, where the older fr has it."""
+    from fr.journal.model import archived_journal_path, journal_write_path
+    from fr.placement.modes import reading
+
+    with reading(False):
+        if paths.outside_repo(repo_root) is not None:
+            space, branch = paths.space_for(repo_root), _branch_for(repo_root)
+            old = _old_layout(space.root, branch) if branch is not None else None
+            if old is not None:
+                return old_journal(old, repo_root, slug)
+            space.usable()
+            return journal_write_path(repo_root, "plan", slug)
+        path = journal_write_path(repo_root, "plan", slug)
+        if path.is_file():
+            return path
+        kept = archived_journal_path(repo_root, "plan", slug)
+        return kept if kept.is_file() else path
+
+
+def commit_records(repo_root: Path, files: list[Path], message: str, *, quiet: bool) -> Any:
+    """`fr.records_commit.commit_records`, which a branch not converted yet refuses: there the
+    files of `fr ops` are committed as they are, in the branch's own checkout."""
+    from fr import records_commit
+    from fr.artifacts.commit import CommitOutcome, StealthPushError, commit_paths
+    from fr.placement import ledger
+    from fr.placement.quiet import fr_worktree_lock, fr_worktree_problem
+    from fr.settings import SettingsError
+
+    if paths.outside_repo(repo_root) is not None:
+        space = paths.space_for(repo_root)
+        checkout, base = (
+            (space.root, "") if space.placement == paths.QUIET
+            else (space.root.parent, space.root.name)
+        )  # fmt: skip
+        if _is_old(checkout, base) and all(f.is_relative_to(checkout) for f in files):
+            if space.placement == paths.STEALTH:
+                sha = ledger.commit_stealth(
+                    repo_root, space, files, message, StealthPushError, "record"
+                )
+                return CommitOutcome(True, "committed", tuple(files), message=message, sha=sha)
+            with fr_worktree_lock(checkout):
+                if (why := fr_worktree_problem(checkout, dirty=False)) is not None:
+                    raise SettingsError(why)
+                return commit_paths(checkout, files, message, no_verify=True, restore_index=True)
+    return records_commit.commit_records(repo_root, files, message, quiet=quiet)
+
+
+def old_journal(old: OldLayout, repo_root: Path, slug: str) -> Path:
+    """The journal of the plan *slug* (its id, or the one the old layout gives it)."""
+    from fr.artifacts.layout import layout_for
+
+    known = layout_for(repo_root, read_only=True).known_as("plan", slug)
+    for name in sorted(known):
+        for plan, journal in (
+            ("plan", "journal-plans"),
+            ("plan-archived", "journal-archived-plans"),
+        ):
+            if old.path(plan, name).is_dir():
+                return old.path(journal, name)
+    return old.path("journal-plans", slug)
 
 
 def _uncommitted(co: ArtifactCheckout) -> list[str]:
@@ -54,14 +189,12 @@ def _named(files: list[str]) -> str:
     return ", ".join(files[:5]) + (f" and {len(files) - 5} more" if len(files) > 5 else "")
 
 
-def _fragment_dirs(co: ArtifactCheckout) -> list[str]:
-    """Every feature's acceptance fragments directory in *co* (relative to its toplevel):
-    the pin's walks are read from all of them (`fr.ops.placement._pin_walks`)."""
-    layout = co.layout
-    return [
-        layout.path("acceptance-fragment", feature=f.id).relative_to(co.toplevel).as_posix()
-        for f in layout.features()
-    ]
+def _is_fragment(co: ArtifactCheckout, path: str) -> bool:
+    """Whether *path* (relative to *co*'s toplevel) is an acceptance fragment, in either
+    layout: the pin's walks are read from all of them (`fr.ops.placement._pin_walks`)."""
+    rel = path.removeprefix(f"{co.base}/") if co.base else path
+    found = tree_of(co.placement).artifact_of(rel) or id_of_rel("/".join(rel.split("/")[2:]))
+    return found is not None and found[0] == "acceptance-fragment"
 
 
 def require_clean(co: ArtifactCheckout) -> None:
@@ -77,7 +210,7 @@ def require_clean(co: ArtifactCheckout) -> None:
         with fr_worktree_lock(co.toplevel):
             files = sorted(
                 {*co.uncommitted(co.feature_rel)}
-                | {f for d in _fragment_dirs(co) for f in co.uncommitted(d)}
+                | {f for f in co.uncommitted(co.base or ".") if _is_fragment(co, f)}
             )
     except SettingsError as exc:
         raise StageFailed(f"{exc}; nothing was done", code=2) from exc
@@ -103,9 +236,8 @@ def stage_owned(gate: Gate, co: ArtifactCheckout, path: str) -> bool:
         *journal_rels(co, "plan", t.slug),
         *(journal_rels(co, "spec", slug) if slug else ()),
     }
-    fragments = f"{co.tree.in_entry(co.feature_rel, 'acceptance-fragment')}/"
-    rest = path.removeprefix(fragments)
-    return path in journals or (rest != path and "/" not in rest and rest.endswith(".yaml"))
+    mine = path.startswith(f"{co.feature_rel}/")
+    return path in journals or (mine and _is_fragment(co, path))
 
 
 def commit_evidence(gate: Gate, tree: OpsTree, co: ArtifactCheckout, message: str) -> None:
@@ -114,7 +246,6 @@ def commit_evidence(gate: Gate, tree: OpsTree, co: ArtifactCheckout, message: st
     Any other uncommitted file there refuses (exit 2), named, and nothing is committed. A
     commit the seam refuses (a refusal, or a stealth push the tracking repo did not take)
     refuses (exit 2)."""
-    from fr.artifacts import commit
     from fr.ops.gate import StageFailed
 
     files = _uncommitted(co)
@@ -127,7 +258,7 @@ def commit_evidence(gate: Gate, tree: OpsTree, co: ArtifactCheckout, message: st
         )
     if not files:
         return
-    outcome = commit.commit_paths(Path(tree.path), [co.toplevel / f for f in files], message)
+    outcome = commit_records(Path(tree.path), [co.toplevel / f for f in files], message, quiet=True)
     if not (outcome.committed or outcome.unchanged):
         raise StageFailed(
             f"the stage's evidence was not committed on the artifact branch: {outcome.reason}",
@@ -165,12 +296,14 @@ def repo_records(gate: Gate, root: Path) -> list[str]:
     return [rel for rel in rels if (root / rel).is_file()]
 
 
-def keep_partial(gate: Gate, message: str) -> None:
-    """Commit the stage's own evidence so far, pushing nothing: before a step that needs a
-    clean tree, and when a stage stops part-way (the next run's clean-start check under
-    quiet and stealth, its rebase under `repo`, gh#1978, gh#1990). Best effort, its
-    workspace lookup included (lens l-errors-r2): a failure is said, and the stop or the
-    result it follows stands."""
+def keep_partial(gate: Gate, message: str, *, push: bool = False) -> None:
+    """Commit the stage's own evidence so far: before a step that needs a clean tree, and when
+    a stage stops part-way (the next run's clean-start check under quiet and stealth, its
+    rebase under `repo`, gh#1978, gh#1990). Nothing is pushed, but with *push* what an artifact
+    branch of its own has: before an op, which may convert that branch and refuses over
+    unpushed commits (spec 2026-12-12-fr-branch-layout R19). Best effort, its workspace lookup
+    included (lens l-errors-r2): a failure is said, and the stop or the result it follows
+    stands."""
     from fr.ops.gate import StageFailed
     from fr.ops.placement import artifact_checkout
 
@@ -181,11 +314,14 @@ def keep_partial(gate: Gate, message: str) -> None:
             return
         if co is not None:
             commit_evidence(gate, tree, co, message)
+            if push:
+                push_placement(gate, tree, co)
         elif rels := repo_records(gate, Path(tree.path)):
             tree.commit_paths(rels, message)
     except Exception as exc:  # noqa: BLE001 — the stop it follows is the failure reported
         why = exc.why if isinstance(exc, StageFailed) else exc
-        gate.say(f"the stage's evidence so far was not committed: {why}")
+        done = "committed and pushed" if push else "committed"
+        gate.say(f"the stage's evidence so far was not {done}: {why}")
 
 
 def push_placement(gate: Gate, tree: OpsTree, co: ArtifactCheckout) -> None:

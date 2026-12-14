@@ -220,15 +220,14 @@ def _journal_resolve(root: Path, key: str) -> str | None:
     if features.outside(root):  # R5: the journals of every feature, read through the view
         from fr.debt.engine import read_journals
 
-        by_dir = {sub: scope for scope, sub in SCOPE_DIRS.items()}
+        scopes = {kind: scope for scope in SCOPE_DIRS for kind in journal_kinds(scope)}
+        own = layout_for(root, read_only=True).own_parts
         read = read_journals(root)
         for path, entries in read.entries.items():
-            scope = by_dir.get(path.parent.name)
-            if scope is None:  # a directory that is no journal scope is never a `--scope`
-                continue
-            mine = layout_for(root).path(journal_kinds(scope)[0], path.stem).is_file()
-            note = "" if mine else features.owner_note(root, read.features[path])
-            hit = found(scope, path.stem, entries, note)
+            kind, slug = read.ids[path]
+            fid = read.features[path]
+            note = "" if fid in own else features.owner_note(root, fid)
+            hit = found(scopes[kind], slug, entries, note)
             if hit is not None:
                 return hit
         return None

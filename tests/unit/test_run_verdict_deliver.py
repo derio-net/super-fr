@@ -601,11 +601,3 @@ def test_the_record_rows_holder_keeps_its_context_var_name() -> None:
     import fr.run.deliver as deliver
 
     assert deliver.RECORD_ROWS.name == "fr_record_rows"
-
-
-def test_repo_relative_takes_the_root_it_is_given(tmp_path: Path) -> None:
-    import fr.run.deliver as deliver
-
-    assert deliver.repo_relative(tmp_path, str(tmp_path / "a/b.md")) == "a/b.md"
-    assert deliver.repo_relative(tmp_path, "docs/x.md") == "docs/x.md"
-    assert deliver.repo_relative(tmp_path, "/elsewhere/x.md") == "/elsewhere/x.md"

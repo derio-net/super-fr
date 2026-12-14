@@ -21,12 +21,11 @@ from fr.journal.model import (
     JournalEntry,
     append_journal_entry,
     entries_at,
+    journal_files,
     journal_now,
-    journal_path,
     journal_stamp_as_utc,
     op_body,
     op_fields,
-    resolve_journal_read_path,
 )
 from fr.ops.mask import passthrough_values, sanitise_reason
 
@@ -108,14 +107,21 @@ def recorded_state(lo: LoadedOp, ev: OpEvidence | None) -> str:
 
 
 def _all_plan_journals(repo_root: Path) -> list[Path]:
-    layout = layout_for(repo_root)
-    kinds = ("journal-plans", "journal-archived-plans")
-    return [p for kind in kinds for p in layout.held(kind).values()]
+    layout = layout_for(repo_root, read_only=True)
+    if layout.archives:
+        kinds = ("journal-plans", "journal-archived-plans")
+        return [p for kind in kinds for p in layout.held(kind).values()]
+    return [
+        part
+        for feature in layout.features()
+        for name in layout.held("journal-plans", feature=feature.id)
+        for part in layout.journal_parts("journal-plans", name)
+    ]
 
 
 class JournalEvidence:
     """The journal port over a checkout. Folds lazily, once per source. *journals*: the files
-    the plan's evidence is in, when the caller knows them (`fr.run.held.journals_of_run`)."""
+    the plan's evidence is in, when the caller knows them."""
 
     def __init__(
         self, repo_root: Path, plan_slug: str, journals: Sequence[Path] | None = None
@@ -136,7 +142,7 @@ class JournalEvidence:
         if self._plan is None:
             found = self.journals
             if found is None:
-                found = [resolve_journal_read_path(self.repo_root, "plan", self.plan_slug)]
+                found = journal_files(self.repo_root, "plan", self.plan_slug)
             self._plan = fold(e for path in found for e in entries_at(path))
         return self._plan.get(op_id)
 
@@ -167,14 +173,17 @@ def record_op(
     that does not exist (R7: a runbook op's evidence needs a named plan). The
     reason goes through `sanitise_reason` once more, with the repo's
     `env_passthrough` values, so no write path can record one unsanitised."""
-    if not layout_for(repo_root).path("plan", plan_slug).is_dir():
+    if not layout_for(repo_root, read_only=True).path("plan", plan_slug).is_dir():
         raise ValueError(f"no plan {plan_slug!r} to record op {op!r} against")
-    path = journal_path(repo_root, "plan", plan_slug)
+    from fr.ops.placement_writes import ops_journal
+
+    path = ops_journal(repo_root, plan_slug)
     if reason:
         # the operator's note, not a probe's output (p3-r8)
         typed = result in ("attested", "proof")
         reason = sanitise_reason(reason, _config_secrets(repo_root), typed=typed) or WITHHELD
-    taken = {e.id for e in entries_at(path)}
+    taken = {e.id for p in (*journal_files(repo_root, "plan", plan_slug), path)
+             for e in entries_at(p)}  # fmt: skip
     n = 1
     while f"op-{op}-{n}" in taken:
         n += 1

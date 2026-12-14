@@ -47,12 +47,16 @@ def check(repo: Path, branch: str, acts_for: str, stealth: Any) -> None:
         placement, root = _space_root(repo, stealth)
     except SettingsError as e:
         raise IsolationError(str(e)) from e
-    problem = acts_for_problem(placement, branch, acts_for, root)
+    from fr.placement.unconverted import reader_layout
+
+    problem = acts_for_problem(
+        placement, branch, acts_for, lambda: reader_layout(repo, placement or "", root)
+    )
     if problem is not None:
         raise IsolationError(
             f"--acts-for {acts_for}: {problem}. A workspace acts for a feature only under "
             "placement quiet or stealth, on chore/ops-<slug> or chore/archive-<slug>, for the "
-            "branch the feature's OWNER names (R13); nothing was created"
+            "branch the feature's `feature.yaml` names (R13); nothing was created"
         )
 
 

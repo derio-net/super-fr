@@ -421,7 +421,6 @@ def test_the_stamp_moves_with_the_bookkeeping(root: Path) -> None:
 def test_a_row_is_owned_by_the_branch_of_its_feature(root: Path) -> None:
     make(root, "2026-12", "x", branch="feat/x")
     assert layout(root).owner_of_row("2026-12-x") == "2026-12-x"
-    assert layout(root).carried_runs("2026-12-x") is None
 
 
 def test_a_row_cannot_be_told_when_its_feature_has_no_branch_or_another_names_its_spec(
@@ -542,10 +541,7 @@ def test_an_id_takes_back_the_path_it_made_for_every_kind(
 def test_the_clean_layout_is_named_where_the_layouts_are() -> None:
     from fr.artifacts import layout as layouts
 
-    assert layouts.CleanLayout is CleanLayout
-    assert layouts.clean_over is clean_over
-    with pytest.raises(AttributeError):
-        layouts.NoSuchLayout  # noqa: B018
+    assert type(layouts.layout_over(Path("."), "quiet")) is CleanLayout
 
 
 # --- what the layout refuses (path safety) -------------------------------------------------

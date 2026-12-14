@@ -3,12 +3,15 @@
 
 No test here names a directory. `LAYOUTS` holds one builder per implementation: a new one is
 added there and must pass every test as it is. What each layout's paths ARE is pinned in its
-own file (`test_layout.py` for today's).
+own file (`test_clean_layout.py`; `test_layout.py` for the `repo` placement, whose one layout
+has no features and is under no contract here).
 """
 
 from __future__ import annotations
 
 import inspect
+import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,24 +20,10 @@ from typing import get_protocol_members
 import pytest
 from fr.artifacts import paths
 from fr.artifacts.clean_layout import CleanTree, clean_over
-from fr.artifacts.layout import Layout, TodayTree, layout_over, tree_of
+from fr.artifacts.layout import Layout
 
 A, B = "a" * 40, "b" * 40
 Make = Callable[[Path, str, str | None], Layout]
-
-TODAY_NAMED = [
-    ("spec", "2026-01-02-a-design"),
-    ("plan", "2026-01-02-a"),
-    ("run", "2026-01-02-r"),
-    ("run-archived", "2026-01-02-r"),
-    ("records", "2026-01-02-r"),
-    ("journal-specs", "2026-01-02-a"),
-    ("journal-plans", "2026-01-02-a"),
-    ("journal-debug", "2026-01-02-a"),
-    ("change", "feat__x"),
-    ("usage", "2026-01-02-r"),
-    ("acceptance-fragment", "2026-01-02-a"),
-]
 
 
 @dataclass(frozen=True)
@@ -49,7 +38,7 @@ class Impl:
     """The same, for what is recorded after the merge."""
     held: Callable[[str], list[tuple[str, str]]]
     """What a test writes and lists again."""
-    tree: Callable[[str], TodayTree | CleanTree]
+    tree: Callable[[str], CleanTree]
     """The names of the same layout in the tree of the placement's ref."""
 
 
@@ -78,13 +67,6 @@ def _clean_over(root: Path, placement: str, own: str | None) -> Layout:
 
 
 IMPLS: dict[str, Impl] = {
-    "today": Impl(
-        layout_over,
-        lambda fid: TODAY_NAMED,
-        lambda fid: [("gate-passes", ""), ("acceptance-fragment", "a"), ("journal-specs", "a")],
-        lambda fid: [(k, "2026-01-02-a") for k in HELD_KINDS],
-        tree_of,
-    ),
     "clean": Impl(
         _clean_over,
         _clean_named,
@@ -96,7 +78,6 @@ IMPLS: dict[str, Impl] = {
         CleanTree,
     ),
 }  # fmt: skip
-HELD_KINDS = ("spec", "run", "journal-plans", "acceptance-fragment", "usage")
 LAYOUTS: dict[str, Make] = {name: impl.make for name, impl in IMPLS.items()}
 OUTSIDE = (paths.QUIET, paths.STEALTH)
 
@@ -209,6 +190,29 @@ def test_an_artifact_is_found_by_its_name_in_any_feature(layout: Layout, impl: I
     assert layout.find("plan", "2026-11-01-nowhere") is None
 
 
+def test_a_journal_is_remembered_at_no_other_place_until_its_plan_is_renamed(
+    impl: Impl, layout: Layout
+) -> None:
+    name = dict(impl.named(layout.own or ""))["plan"]
+    layout.path("plan", name).mkdir(parents=True)
+    assert list(layout.renamed_from("journal-plans", name)) == []
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        "fr.settings", "fr.artifacts.paths", "fr.artifacts.layout", "fr.artifacts.emitted",
+        "fr.config.space", "fr.placement.modes", "fr.placement.claim", "fr.placement.frozen",
+        "fr.placement.old_layout", "fr.placement.own", "fr.placement.view",
+    ],
+)  # fmt: skip
+def test_each_module_of_the_layout_can_be_the_first_one_imported(module: str) -> None:
+    """They need each other, and which comes first is whoever starts: a cycle that one entry
+    hides fails another."""
+    done = subprocess.run([sys.executable, "-P", "-c", f"import {module}"], capture_output=True)
+    assert done.returncode == 0, done.stderr.decode()
+
+
 def test_an_epic_belongs_to_no_feature(layout: Layout) -> None:
     path = layout.path("epic", "a")
     assert path.is_relative_to(layout.epic_root)
@@ -242,12 +246,30 @@ def test_the_tree_of_the_ref_names_what_the_checkout_holds(layout: Layout, impl:
         assert tree.artifact_of(late_name) == ("acceptance-fragment", named)
 
 
+def test_a_new_artifacts_name_is_the_one_its_path_has(layout: Layout) -> None:
+    own = layout.own or ""
+    assert not layout.archives  # what is done stays where it is
+    assert layout.start() == own
+    plan = layout.new_name("plan", "spare")
+    assert layout.id_of(layout.path("plan", plan)) == ("plan", plan) and plan != "spare"
+    assert layout.new_name("plan", plan) == plan
+
+
+def test_a_journal_is_its_own_file_and_what_was_recorded_after_the_merge(
+    layout: Layout, impl: Impl
+) -> None:
+    for kind in ("journal-specs", "journal-plans"):
+        name = dict(impl.named(layout.own or ""))[kind]
+        own, after = layout.journal_parts(kind, name)
+        assert own == layout.path(kind, name)
+        assert after == layout.after_merge(layout.own or "", kind, name)
+
+
 READ_FROM_A_REF = {
-    "placement", "root", "owner_of_row", "carried_runs", "frozen_commits", "frozen_commit",
+    "placement", "root", "owner_of_row", "frozen_commits", "frozen_commit",
     "files", "recorded", "holders", "every", "rows_merged", "as_merged", "versions",
 }  # fmt: skip
-"""Members that need a placement with history; `test_layout.py` tests them on a real one, and
-`test_unconverted_read.py` says both layouts answer alike there."""
+"""Members that need a placement with history; `test_layout.py` tests them on a real one."""
 
 
 def test_every_member_is_under_this_contract() -> None:

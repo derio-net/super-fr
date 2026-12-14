@@ -555,7 +555,7 @@ describe("the quiet fr worktree and the stealth tracking clone (pr1431-r6)", () 
     sh("git", ["worktree", "add", "--quiet", "-b", "fr", at, "refs/remotes/origin/fr"], repoDir);
     return realpathSync(at);
   }
-  const spec = (r: string) => join(r, "features", "feat__x", ARTIFACT_ROOT, "specs", "x-design.md");
+  const spec = (r: string) => join(r, "features", "2026-12", "x", "spec.md");
   const allowed = (file: string) => {
     const r = resolveMarker(file);
     return !r.toplevel || !r.frEnabled || r.hasValidMarker || r.placementTarget === true;
@@ -573,6 +573,22 @@ describe("the quiet fr worktree and the stealth tracking clone (pr1431-r6)", () 
     withFr("exit 3", () => expect(allowed(spec(wt))).toBe(true));
     // and the primary checkout stays blocked
     withoutFr(() => expect(allowed(join(prod, "src.ts"))).toBe(false));
+  });
+
+  test("the fr worktree is known by its path and branch, never by a feature's name", () => {
+    const prod = plainRepo("prod");
+    quietSwitch(prod);
+    const wt = frWorktree(prod, quietPath("prod"));
+    withoutFr(() => {
+      for (const path of [
+        "features/2026-12/x/plans/x/01.yaml",
+        "features/2026-12/fix-y/after-merge/acceptance.yaml",
+        "epics/e/epic.md",
+        `features/feat__x/${ARTIFACT_ROOT}/specs/x-design.md`,
+      ]) {
+        expect(allowed(join(wt, path))).toBe(true);
+      }
+    });
   });
 
   test("only while the switch reads canonical quiet", () => {

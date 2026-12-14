@@ -74,6 +74,30 @@ def derive_run_id(branch: str, *, today: _dt.date | None = None) -> str:
     return derived[:RUN_ID_MAX_LENGTH].rstrip("-.") or day.isoformat()
 
 
+def new_run_id(repo_root: Path, asked: str | None) -> str:
+    """The id of a run that starts in a checkout under quiet or stealth: its feature's, or
+    `<feature>--run-<n>` for a later one (spec 2026-12-12-fr-branch-layout R10). The first one
+    makes the feature's directory. *asked*, an id the caller chose, can be nothing else there."""
+    from fr.artifacts.clean_names import normalise_id, run_id
+    from fr.artifacts.layout import layout_for
+    from fr.placement.claim import refuse_anothers
+
+    if asked is not None:
+        refuse_anothers(repo_root, asked, "run", "spec", what=f"run {asked}")
+    layout = layout_for(repo_root)
+    own = layout.new_name("run", "")
+    number = 1
+    while layout.path("run", run_id(own, number)).exists():
+        number += 1
+    made = run_id(own, number)
+    if asked is not None and normalise_id(asked) != made:
+        raise RunStateError(
+            f"--run-id {asked}: under the {layout.placement} placement a run is named for its "
+            f"feature, and the next one of this branch is {made}"
+        )
+    return made
+
+
 def step_by_id(manifest: WorkflowManifest, step_id: str) -> Step:
     step, _parent = find_step(manifest, step_id)
     return step

@@ -1,5 +1,5 @@
 """Under quiet, `fr migrate artifacts`, `fr validate artifacts` and the CLI-entry trigger
-see the artifacts in the fr worktree's `features/*/`, and a migration commits there, one
+see the artifacts in the fr worktree's `features/*/*/`, and a migration commits there, one
 commit per feature path (spec 2026-11-04 R23; review p3-r4).
 """
 
@@ -10,12 +10,13 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts.commit import commit_migration
-from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS
+from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.registry import iter_artifact_paths
 from fr.artifacts.runner import run_migrations
 from fr.isolation.hostworktree import HostWorktreeTarget
 
 from tests.unit.settings_repo import git, make_repo
+from tests.unit.test_clean_layout import make
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
 STALE = "schema_version: 2\nplan: {slug}\ntarget_repo: derio-net/q\nfr_version: '>=3.0.0,<4.0.0'\n"
@@ -32,9 +33,10 @@ def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
 
 
 def _stale_plan(fr_root: Path, feature: str, slug: str) -> Path:
-    meta = fr_root / "features" / feature / KIND_DIRS["plan"] / slug / "_meta.yaml"
-    meta.parent.mkdir(parents=True, exist_ok=True)
-    meta.write_text(STALE.format(slug=slug))
+    directory = make(fr_root, "2026-11", feature, branch=f"feat/{feature}")
+    meta = directory / "plans" / slug / "_meta.yaml"
+    meta.parent.mkdir(parents=True)
+    meta.write_text(STALE.format(slug=f"2026-11-{feature}--{slug}"))
     git(fr_root, "add", "-A")
     git(fr_root, "commit", "-qm", f"chore(fr): plan {slug}")
     return meta
@@ -42,8 +44,8 @@ def _stale_plan(fr_root: Path, feature: str, slug: str) -> Path:
 
 def test_iter_paths_finds_every_feature_roots_artifacts(ws: tuple[Path, Path]) -> None:
     wt, fr_root = ws
-    mine = _stale_plan(fr_root, "feat__q", "2026-11-12-a")
-    theirs = _stale_plan(fr_root, "feat__other", "2026-11-12-b")
+    mine = _stale_plan(fr_root, "q", "a")
+    theirs = _stale_plan(fr_root, "other", "b")
     found = list(iter_artifact_paths(wt, "plan"))
     assert mine in found and theirs in found
 
@@ -62,8 +64,8 @@ def test_a_migration_commits_only_the_callers_feature_and_reports_the_other(
     """Another branch's feature root may be live in its own workspace: it is reported,
     never rewritten or committed from here (R23, security review of p3-r4)."""
     wt, fr_root = ws
-    mine = _stale_plan(fr_root, "feat__q", "2026-11-12-a")
-    theirs = _stale_plan(fr_root, "feat__other", "2026-11-12-b")
+    mine = _stale_plan(fr_root, "q", "a")
+    theirs = _stale_plan(fr_root, "other", "b")
     theirs_before = theirs.read_text()
     before = git(fr_root, "rev-parse", "HEAD").strip()
     report = run_migrations(wt, dry_run=False)
@@ -74,7 +76,7 @@ def test_a_migration_commits_only_the_callers_feature_and_reports_the_other(
     assert outcome.committed, outcome.reason
     log = git(fr_root, "log", "--format=%x00%s", "--name-only", f"{before}..HEAD")
     commits = [[n for n in b.split("\n")[1:] if n.strip()] for b in log.split("\x00")[1:]]
-    assert commits == [[f"features/feat__q/{ARTIFACT_ROOT}/plans/2026-11-12-a/_meta.yaml"]]
+    assert commits == [["features/2026-11/q/plans/a/_meta.yaml"]]
     assert not git(fr_root, "status", "--porcelain", "--untracked-files=no").strip()
 
 
@@ -85,11 +87,11 @@ def test_migrate_artifacts_reports_another_features_stale_artifact(
     from typer.testing import CliRunner
 
     wt, fr_root = ws
-    _stale_plan(fr_root, "feat__other", "2026-11-12-b")
+    _stale_plan(fr_root, "other", "b")
     env = {**os.environ, "FR_REPO_ROOT": str(wt)}
     result = CliRunner().invoke(app, ["migrate", "artifacts", "--yes"], env=env)
     flat = " ".join(result.output.split())
-    assert "another feature's, not migrated here" in flat and "2026-11-12-b" in flat, flat
+    assert "another feature's, not migrated here" in flat and "other/plans/b" in flat, flat
 
 
 def test_validate_artifacts_sees_a_stale_plan_in_the_fr_worktree(ws: tuple[Path, Path]) -> None:
@@ -97,11 +99,11 @@ def test_validate_artifacts_sees_a_stale_plan_in_the_fr_worktree(ws: tuple[Path,
     from typer.testing import CliRunner
 
     wt, fr_root = ws
-    _stale_plan(fr_root, "feat__other", "2026-11-12-b")
+    _stale_plan(fr_root, "other", "b")
     env = {**os.environ, "FR_REPO_ROOT": str(wt)}
     result = CliRunner().invoke(app, ["validate", "artifacts"], env=env)
     assert result.exit_code != 0, result.output
-    assert "2026-11-12-b" in result.output
+    assert "other/plans/b" in result.output
 
 
 def test_a_merged_own_root_is_frozen_and_reported_never_rewritten(
@@ -112,13 +114,13 @@ def test_a_merged_own_root_is_frozen_and_reported_never_rewritten(
     from fr.placement import merged
 
     wt, fr_root = ws
-    mine = _stale_plan(fr_root, "feat__q", "2026-11-12-a")
+    mine = _stale_plan(fr_root, "q", "a")
     before_text = mine.read_text()
     real = merged.merged_features
 
     def says_merged(space, product_root, **kw):  # type: ignore[no-untyped-def]
         view = real(space, product_root, **kw)
-        found = merged.MergedFeature("feat__q", mine.parents[3], "feat/q", "0" * 40, (), 0, False)
+        found = merged.MergedFeature("2026-11-q", mine.parents[2], "feat/q", "0" * 40, (), 0, False)
         return merged.MergedView(view.ref, (found,), (), view.notices)
 
     monkeypatch.setattr(merged, "merged_features", says_merged)

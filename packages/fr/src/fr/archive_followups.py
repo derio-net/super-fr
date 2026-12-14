@@ -25,7 +25,7 @@ from fr.journal.model import (
     JournalEntry,
     append_journal_entry,
     effective_finding_states,
-    entries_at,
+    journal_entries,
     journal_now,
     leftover_ids,
     parse_journal,
@@ -81,9 +81,13 @@ class OpenEnd:
     body: str
     state: str
     path: Path
+    """The journal that holds the finding."""
     leftover: bool = False
     """A leftover of the run (spec 2026-12-01-run-leftovers-phase R5): filed at archive,
     when nothing can be fixed any more, and its issue says so."""
+    after: Path | None = None
+    """Where its write-back goes when not in `path`: the part of the journal that is recorded
+    after the feature merged (spec 2026-12-12-fr-branch-layout R5)."""
 
     @property
     def qid(self) -> str:
@@ -105,12 +109,15 @@ def journals_from_log(moves: list[tuple[Path, Path]]) -> list[tuple[str, str]]:
 
 def _ends_in(repo_root: Path, scope: str, slug: str) -> list[OpenEnd]:
     path = resolve_journal_read_path(repo_root, scope, slug)  # type: ignore[arg-type]
-    return ends_of(scope, slug, entries_at(path), path)
+    entries = journal_entries(repo_root, scope, slug)  # type: ignore[arg-type]
+    return ends_of(scope, slug, entries, path)
 
 
-def ends_of(scope: str, slug: str, entries: list[JournalEntry], path: Path) -> list[OpenEnd]:
+def ends_of(
+    scope: str, slug: str, entries: list[JournalEntry], path: Path, after: Path | None = None
+) -> list[OpenEnd]:
     """The open and out-of-scope findings of one journal's *entries*, each naming *path*
-    (where its write-back goes): the reader `fr archive` and the quiet close-out share,
+    and *after* (`OpenEnd`): the reader `fr archive` and the quiet close-out share,
     the one reading a checkout's file, the other a journal read through the view."""
     states = effective_finding_states(entries)
     leftovers = set(leftover_ids(entries))
@@ -122,7 +129,7 @@ def ends_of(scope: str, slug: str, entries: list[JournalEntry], path: Path) -> l
             ends.append(
                 OpenEnd(
                     scope, slug, e.id, e.title, e.body, str(states[e.id]), path,
-                    leftover=e.id in leftovers,
+                    leftover=e.id in leftovers, after=after,
                 )
             )  # fmt: skip
     return ends
@@ -204,11 +211,18 @@ class Filed:
     error: str | None = None
 
 
+def _shown(repo_root: Path, path: Path) -> str:
+    """*path* below the checkout, or below the placement branch that keeps it: an issue names
+    no directory of this host."""
+    from fr.artifacts.layout import layout_for
+
+    if path.is_relative_to(repo_root):
+        return path.relative_to(repo_root).as_posix()
+    return layout_for(repo_root, read_only=True).name_of(path)
+
+
 def _issue_body(end: OpenEnd, repo_root: Path, context: list[str]) -> str:
-    try:
-        journal = end.path.relative_to(repo_root).as_posix()
-    except ValueError:
-        journal = end.path.as_posix()
+    journal = _shown(repo_root, end.path)
     lines = [inert_comments(end.body.strip() or end.title), "", f"Journal: `{journal}`"]
     if end.leftover:
         lines[:0] = [
@@ -285,7 +299,14 @@ def _existing_markers(gh: GhClient, repo: str) -> MarkerLookup:
 
 def context_for(repo_root: Path, end: OpenEnd) -> list[str]:
     """The spec/plan the end belongs to, repo-relative, whichever location it
-    is at now (archived or live) — independent of what this run moved."""
+    is at now (archived or live) — independent of what this run moved. Outside `repo`, as
+    the placement branch names it."""
+    from fr.artifacts.layout import layout_for
+
+    layout = layout_for(repo_root, read_only=True)
+    if not layout.archives:
+        found = layout.find(end.scope, end.slug) if end.scope in ("plan", "spec") else None
+        return [layout.name_of(found[1])] if found is not None else []
     if end.scope == "plan":
         cands = [repo_rel(kind, end.slug) for kind in ("plan-archived", "plan")]
         return [c for c in cands if (repo_root / c).is_dir()][:1]
@@ -342,11 +363,14 @@ def file_open_ends(
 
 def write_back(filed: Filed) -> Path:
     """Append the `deferred` record for a filed (or reused) end to its journal
-    at its current location (R12), through the builder `fr journal resolve`
-    uses. Returns the journal path; the caller stages it."""
+    at its current location (R12), or to the part of it that is recorded after the merge
+    (`OpenEnd.after`), through the builder `fr journal resolve`
+    uses. Returns the file it wrote; the caller stages it."""
     assert filed.url is not None
-    path = filed.end.path
-    entries = parse_journal(path.read_text())
+    entries = parse_journal(filed.end.path.read_text())
+    path = filed.end.after or filed.end.path
+    if path != filed.end.path and path.is_file():
+        entries += parse_journal(path.read_text())
     target = next(e for e in entries if e.id == filed.end.id and e.resolves is None)
     entry = resolution_entry(
         target=target,
@@ -395,7 +419,7 @@ def owed_ends(repo_root: Path, journals: list[tuple[str, str]]) -> list[OwedEnd]
     out: list[OwedEnd] = []
     for scope, slug in journals:
         path = resolve_journal_read_path(repo_root, scope, slug)  # type: ignore[arg-type]
-        entries = entries_at(path)
+        entries = journal_entries(repo_root, scope, slug)  # type: ignore[arg-type]
         filed = owed_filed_as(entries)
         still = set(open_owed_ids(entries))
         for e in entries:
@@ -576,10 +600,7 @@ def _existing_owed(gh: GhClient, repo: str) -> OwedLookup:
 
 
 def _owed_body(end: OwedEnd, repo_root: Path) -> str:
-    try:
-        journal = end.path.relative_to(repo_root).as_posix()
-    except ValueError:
-        journal = end.path.as_posix()
+    journal = _shown(repo_root, end.path)
     lines = [
         f"Owed: {end.what or end.title}",
         "",

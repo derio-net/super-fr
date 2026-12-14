@@ -213,6 +213,19 @@ def archived_usage_path(repo_root: Path, run_id: str) -> Path:
     return layout_for(repo_root).path("usage-archived", run_id)
 
 
+def usage_paths(repo_root: Path, run_id: str) -> tuple[Path, ...]:
+    """Where the usage file of the run *run_id* may be, the one to read first: the active place
+    and then the archived one under `repo`; the one written after its feature merged and then
+    the run's own under quiet and stealth."""
+    layout = layout_for(repo_root, read_only=True)
+    path = layout.path("usage", run_id)
+    if layout.archives:
+        return path, layout.path("usage-archived", run_id)
+    home, found = layout.home_of(path), layout.id_of(path)
+    assert home is not None and found is not None  # `path` names a file of a feature
+    return layout.after_merge(home.feature, "usage", found[1]), path
+
+
 # --- the allowlist projection ---------------------------------------------
 
 

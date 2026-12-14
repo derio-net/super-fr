@@ -32,6 +32,7 @@ git push -q -u origin main || fail "seed push"
 git remote set-head origin main >/dev/null
 repo="$(basename "$(git rev-parse --show-toplevel)")"
 frwt="$HOME/.cache/fr/worktrees/$repo/fr"
+month="$(date -u +%Y-%m)"
 
 run_fr out settings init --quiet
 require_exit 0 "$out"
@@ -42,7 +43,7 @@ require_exit 0 "$out"
 cd "$HOME/.cache/fr/worktrees/$repo/feat__a" || fail "no worktree for feat/a: $out"
 echo a > code-a.txt
 git add -A && git commit -qm "feat(x): code on feat/a" || fail "code commit"
-spec=2026-12-07-a
+spec="$month-a"
 run_fr out acceptance init
 require_exit 0 "$out"
 run_fr out acceptance add --id r-live --capability c --acceptance "the live row holds" \
@@ -50,17 +51,16 @@ run_fr out acceptance add --id r-live --capability c --acceptance "the live row 
 require_exit 0 "$out"
 run_fr out push
 require_exit 0 "$out"
-froot="$frwt/features/feat__a"
-mkdir -p "$froot/${ART}/specs" "$froot/${ART}/runs" "$froot/${ART}/plans"
+froot="$frwt/features/$month/a"
+mkdir -p "$froot/runs/a" "$froot/plans"
 src="$(cd "$here/../.." && pwd)"
-cp -R "$src/tests/unit/fixtures/v2_plan_minimal" "$froot/${ART}/plans/$spec" \
-  || fail "copy the plan"
-template_root "$froot/${ART}/plans/$spec" || fail "template the plan"
-sed -i.bak 's/^    at: null/    at: "2026-12-01T00:00:00+00:00"/' "$froot/${ART}/plans/$spec/01.yaml" \
-  && rm -f "$froot/${ART}/plans/$spec/01.yaml.bak"
-sed -i.bak "s/2026-05-09-fixture-minimal/$spec/" "$froot/${ART}/plans/$spec/_meta.yaml" \
-  && rm -f "$froot/${ART}/plans/$spec/_meta.yaml.bak"
-cat > "$froot/${ART}/specs/$spec-design.md" <<MD
+cp -R "$src/tests/unit/fixtures/v2_plan_minimal" "$froot/plans/a" || fail "copy the plan"
+template_root "$froot/plans/a" || fail "template the plan"
+sed -i.bak 's/^    at: null/    at: "2026-12-01T00:00:00+00:00"/' "$froot/plans/a/01.yaml" \
+  && rm -f "$froot/plans/a/01.yaml.bak"
+sed -i.bak "s/2026-05-09-fixture-minimal/a/" "$froot/plans/a/_meta.yaml" \
+  && rm -f "$froot/plans/a/_meta.yaml.bak"
+cat > "$froot/spec.md" <<MD
 # Spec
 
 ## Requirements
@@ -72,9 +72,9 @@ R1. x
 strategy: candidate
 - r-live: live — needs the merged build
 MD
-cat > "$froot/${ART}/runs/r1.yaml" <<YAML
+cat > "$froot/runs/a/run.yaml" <<YAML
 schema_version: 1
-run: r1
+run: $spec
 workflow: fr-goal@1
 branch: feat/a
 started: '2026-10-01T00:00:00Z'
@@ -83,7 +83,7 @@ steps:
   brainstorm:
     state: done
     emitted:
-      spec: ${ART}/specs/$spec-design.md
+      spec: spec.md
 YAML
 run_fr out journal add --scope spec --slug "$spec" --kind owed --title "step 2 is owed" \
   --body "$(printf 'what: walk it\nwhy: needs the merged build\nhow: resolve it\nowed_key: spec:%s#step2' "$spec")"
@@ -95,7 +95,7 @@ git -C "$frwt" push -q origin fr || fail "push the run"
 cd "$base" || fail "cd $base"
 git fetch -q origin && git merge -q --no-ff -m "Merge feat/a" origin/feat/a \
   && git push -q origin main && git fetch -q origin || fail "merge feat/a"
-git ls-tree -r --name-only origin/main | grep -q ''"${ART}"'/' && fail "main holds fr's artifacts"
+git ls-tree -r --name-only origin/main | grep -qE '^(features|docs)/' && fail "main holds fr's artifacts"
 
 cat > "$HOME/facts.json" <<JSON
 {"repo": "derio-net/m", "last_final": null, "since": null,
@@ -117,7 +117,7 @@ expect_grep 'fr archive --branch feat/a' "$out" "fr status lists the plan with t
 # R20: `fr spec show <slug>` names the spec's path and its link, though main holds no spec
 run_fr out spec show "$spec"
 require_exit 0 "$out"
-expect_grep "features/feat__a/${ART}/specs/$spec-design\\.md" "$out" \
+expect_grep "features/$month/a/spec\\.md" "$out" \
   "fr spec show prints the spec's path on the fr branch"
 expect_grep '^url: ' "$out" "fr spec show prints a url line"
 run_fr out spec show no-such-spec

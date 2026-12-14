@@ -313,13 +313,12 @@ def close_cmd(
 
 def _close_off_repo(root: Path, slug: str, yes: bool, offline: bool) -> None:
     """Under quiet and stealth closing records `{epic: <slug>, closed: <ISO>}` in the epic
-    root's `closed.yaml` through R3 and moves no file (spec 2026-12-09-epics-off-repo R8). It
+    root's `<slug>/closed.yaml` through R3 and moves no file (spec 2026-12-09-epics-off-repo R8). It
     asks nothing of the product's default branch: the record lives on the placement branch."""
-    from fr.epic.root import CLOSED_FILE
     from fr.epic.root import close as close_record
 
     layout = layout_for(root)
-    where = layout.name_of(layout.epic_root / CLOSED_FILE)
+    where = layout.name_of(layout.path("epic-closed", slug))
     if not yes:
         typer.echo(f"would record {slug} closed in {where}")
         typer.echo("fr epic close: a preview; run again with --yes to record and push it")

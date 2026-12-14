@@ -43,16 +43,17 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.layout import layout_as_written
-from fr.artifacts.paths import emitted_path
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import emitted_path, outside_repo, plan_id
 from fr.git import git_argv
 from fr.journal.leftovers import reserved_marker_id
 from fr.journal.model import (
     JournalEntry,
     JournalParseError,
     appended_journal_text,
-    journal_path,
+    journal_files,
     journal_stamp_as_utc,
+    journal_write_path,
     owed_key,
     parse_journal,
     resolution_entry,
@@ -123,10 +124,10 @@ class RecordTarget:
     """`<org>/<repo>` for the first fragment of a repo whose fragments name none and
     whose origin remote does not say (`fr acceptance add --repo`)."""
     ledger: Any = None
-    """A merged feature's ledger root (`fr.placement.ledger.LedgerTarget`) every write of
-    this verb record goes to, committed and pushed there (`fr closeout outcome` after the
-    merge, spec 2026-12-03 R8a, review p8-r3); None derives it from the acceptance write
-    alone, as before."""
+    """A merged feature's `after-merge/` directory (`fr.placement.ledger.LedgerTarget`) every write
+    of this verb record goes to, committed and pushed there (`fr closeout outcome` after the merge,
+    spec 2026-12-03 R8a, review p8-r3); None derives it from the acceptance write alone, as
+    before."""
     feature: str | None = None
     """The feature (spec slug) whose fragment a verb record's amendments are written
     to (`fr acceptance amend|set-status --feature`, else the branch's run; spec
@@ -248,6 +249,8 @@ def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Con
         step, parent = find_step(manifest, record.step)
     except (RunStateError, WorkflowError, AdoptError) as e:
         raise RecordRefusedError(str(e)) from e
+    record = _by_id(repo_root, record)
+    assert record.step is not None  # refused above
     allowed = allowed_sections(step, parent)
     extra = sorted(present_sections(record) - allowed)
     if extra:
@@ -268,7 +271,7 @@ def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Con
     plan_dir = emitted_path(repo_root, plan_rel) if plan_rel else None
     slug: str | None = None
     if scope == "plan" and plan_dir is not None:
-        slug = plan_dir.name
+        slug = plan_id(plan_dir)
     elif scope == "spec":
         spec_rel = record.emitted.get("spec") or next(
             (r.emitted["spec"] for r in state.steps.values() if r.emitted and "spec" in r.emitted),
@@ -313,6 +316,21 @@ def _run_context(repo_root: Path, run_id: str, record: StepRecord) -> tuple[_Con
         review_who=f"the {record.step} record",
     )
     return context, state
+
+
+def _by_id(repo_root: Path, record: StepRecord) -> StepRecord:
+    """*record* with what it emitted as the cursor is going to give it to a reader, which says
+    the artifact's id; under `repo` a path's own name does."""
+    from fr.run.evidence.emitted import repo_relative_artifact
+    from fr.run.model import RunStateError
+
+    if not record.emitted or outside_repo(repo_root) is None:
+        return record
+    try:
+        emitted = {k: repo_relative_artifact(k, v, repo_root) for k, v in record.emitted.items()}
+    except RunStateError as e:
+        raise RecordRefusedError(str(e)) from e
+    return record.model_copy(update={"emitted": emitted})
 
 
 def _feature_of_spec(spec_rel: str | None) -> str | None:
@@ -428,14 +446,18 @@ def _journal_writes(
         return [], counts, notices
     _check_reviewer_ids(ctx, record)
     scope = ctx.scope or ("plan" if refactor else None)
-    slug = ctx.slug or (ctx.plan_dir.name if refactor and ctx.plan_dir is not None else None)
+    slug = ctx.slug or (plan_id(ctx.plan_dir) if refactor and ctx.plan_dir is not None else None)
     if scope is None or slug is None:
         raise RecordRefusedError(
             "record has journal entries but fr cannot tell which journal they belong in "
             "(the step emits no `journal:<scope>`, or its spec/plan is not recorded yet)"
         )
-    path = ctx.journal_file or journal_path(repo_root, scope, slug)  # type: ignore[arg-type]
-    existing = _load_entries(overlay.read(path), path)
+    path = ctx.journal_file or journal_write_path(repo_root, scope, slug)  # type: ignore[arg-type]
+    parts = [path] if ctx.journal_file else journal_files(repo_root, scope, slug)  # type: ignore[arg-type]
+    existing = [
+        e for p in dict.fromkeys([*(p for p in parts if p != path), path])
+        for e in _load_entries(overlay.read(p), p)
+    ]  # fmt: skip
     taken = {e.id for e in existing}
     new: list[JournalEntry] = []
     stamped: set[str] = set()  # decisions the gate attributed, verified by the gate
@@ -847,7 +869,7 @@ def _refactor_check(plan: Any, phase_n: int, overlay: _Overlay) -> None:
 
     extra: set[str] = set()
     if plan.repo_root is not None:
-        path = journal_path(plan.repo_root, "plan", plan.meta.plan)
+        path = journal_write_path(plan.repo_root, "plan", plan.meta.plan)
         if path in overlay.writes:
             extra = _justified_tasks(_load_entries(overlay.read(path), path))
     gaps = refactor_gaps(plan, phase_n, extra)
@@ -976,6 +998,9 @@ class _Amending:
         from collections import Counter
 
         self.taken: Counter[str] = Counter()
+        self.by_spec = True
+        """Whether a row is filed by the spec it cites; a feature of the clean layout has one
+        fragment."""
 
     def _fold(self) -> Any:
         if self._current is None:
@@ -1020,7 +1045,10 @@ class _Amending:
         current = self._fold()
         try:
             self._merged = merged_row_ids(
-                self.repo_root, own_rows, current=current, layout=layout_as_written(self.repo_root)
+                self.repo_root,
+                own_rows,
+                current=current,
+                layout=layout_for(self.repo_root, read_only=True),
             )
         except AcceptanceError as e:
             raise RecordRefusedError(f"the merged fragments do not fold: {e}") from e
@@ -1138,8 +1166,9 @@ class _Amending:
         one `add-level` per ref it adds and one `drop-level` per ref it drops. A *link* of a
         row whose walk waits for a gate's label restates the row as it will read then: the
         status it reads now would undo the walk once the label lands. Only *ledger*, the
-        feature id whose ledger root this writes, may say so, and only where its word waits
-        for that same label (`Awaiting.spoken_by`); from anywhere else the link is refused."""
+        feature id whose `after-merge/` directory this writes, may say so, and only where its word
+        waits for that same label (`Awaiting.spoken_by`); from anywhere else the link is
+        refused."""
         from fr.acceptance.edit import describe_move
 
         old = self.row(item.id)
@@ -1300,7 +1329,7 @@ def _reword_pending(
     # Review F6: only a changed set of origin specs re-files the row; a correction within
     # the same spec keeps it where it is (`--feature` may have put it there).
     slugs = spec_slugs(new_origins)
-    moves = len(slugs) == 1 and slugs != spec_slugs(existing.origin)
+    moves = amending.by_spec and len(slugs) == 1 and slugs != spec_slugs(existing.origin)
     target = owner.parent / f"{next(iter(slugs))}.yaml" if moves else owner
     if target == owner:
         texts[owner] = replace_row(texts[owner], item.row, row)
@@ -1346,8 +1375,8 @@ def _acceptance_writes(
     a row merged on the default ref, and every amendment item, appended as
     amendments to the feature's fragment (*default_feature*). No report is written:
     reports are derived (R20). With *ledger* (`fr.placement.ledger.LedgerTarget`), the
-    amendments go to that merged feature's ledger root instead (spec
-    2026-12-03-metadata-off-product-branch R6): a ledger root holds no row."""
+    amendments go to that merged feature's `after-merge/` directory instead (spec
+    2026-12-03-metadata-off-product-branch R6): an `after-merge/` directory holds no row."""
     if not record.acceptance:
         return {}, []
     from fr.settings import disabled, disabled_because
@@ -1366,7 +1395,7 @@ def _acceptance_writes(
         render_fragment,
         replace_row,
     )
-    from fr.acceptance.fold import fold_outside_with, fold_texts, has_fragments
+    from fr.acceptance.fold import fold_outside_with, fold_texts
     from fr.acceptance.fragment import FRAGMENTS_DIR, Fragment, parse_fragment
     from fr.acceptance.logical import canonical, is_logical, parse_logical, spec_slug, to_logical
     from fr.acceptance.model import (
@@ -1378,31 +1407,42 @@ def _acceptance_writes(
         walked_error,
     )
     from fr.artifacts.layout import layout_for
-    from fr.artifacts.paths import outside_repo
 
     layout = layout_for(repo_root)
-    folder = (
-        layout.after_merge(ledger.feature, "acceptance-fragment")
-        if ledger is not None
-        else layout.path("acceptance-fragment")
-    )
     outside = outside_repo(repo_root) is not None
     if ledger is not None and any(
         not isinstance(i, AmendmentItem) and (i.capability or i.acceptance)
         for i in record.acceptance
     ):
         raise RecordRefusedError(
-            f"a ledger root holds amendments only (R6): {ledger.feature} has merged, so a new "
-            "row is added on a feature's own branch"
+            f"an `after-merge/` directory holds amendments only (R6): {ledger.feature} has "
+            "merged, so a new row is added on a feature's own branch"
         )
-    if not folder.is_dir() and not (outside and has_fragments(repo_root)):
-        # Under quiet and stealth a feature's own fragment folder is made by its first
-        # write: the repo keeps acceptance when any feature root does.
+    if not (outside or layout.path("acceptance-fragment").is_dir()):
+        # Under quiet and stealth a feature's own fragment is made by its first row.
         raise RecordRefusedError(
             f"no {FRAGMENTS_DIR}/ (run `fr acceptance init` to scaffold acceptance)"
         )
-    paths = {p for p in folder.glob("*.yaml") if p.is_file()} if folder.is_dir() else set()
-    paths |= {p for p in overlay.writes if p.parent == folder and p.suffix == ".yaml"}
+    if (
+        outside and ledger is None and default_feature is not None
+        and not all(getattr(i, "acceptance", None) for i in record.acceptance)
+    ):  # fmt: skip
+        _refuse_unknown_feature(layout, default_feature)
+    mine = layout.start() if outside and ledger is None else None
+
+    def place(feature: str) -> Path:
+        """The fragment of *feature*. A feature of the clean layout has one, whichever spec a
+        row of it cites."""
+        if ledger is not None:
+            return layout.after_merge(ledger.feature, "acceptance-fragment")
+        return layout.path("acceptance-fragment", mine if mine is not None else feature)
+
+    if outside:
+        paths = {p for p in (place(""),) if p.is_file() or p in overlay.writes}
+    else:
+        folder = layout.path("acceptance-fragment")
+        paths = {p for p in folder.glob("*.yaml") if p.is_file()} if folder.is_dir() else set()
+        paths |= {p for p in overlay.writes if p.parent == folder and p.suffix == ".yaml"}
     texts: dict[Path, str] = {}
     for p in sorted(paths):
         t = overlay.read(p)
@@ -1412,7 +1452,7 @@ def _acceptance_writes(
     deleted: set[Path] = set()  # fragments a moved row emptied
 
     def rel(p: Path) -> str:
-        return layout.rel("acceptance-fragment", p.stem)
+        return layout.name_of(p)
 
     def parsed() -> dict[Path, Fragment]:
         try:
@@ -1451,14 +1491,15 @@ def _acceptance_writes(
         else None
     )
     amending = _Amending(repo_root, default_feature)
+    amending.by_spec = not outside
     if outside:
         # Under quiet and stealth "merged on the default ref" is a row another feature's
         # merged fragments define (R17's clause): it changes only by amendment (R16).
         amending.merged_outside(frozenset(r.id for f in parsed().values() for r in f.rows))
 
     def write_amendment(amendment: Any) -> None:
-        feature = amending.feature()
-        path = folder / f"{feature}.yaml"
+        feature = mine or amending.feature()
+        path = place(feature)
         text = texts.get(path) or render_fragment(feature, identity(), ())
         texts[path] = append_amendment(text, amendment)
         amending.taken[amendment.row] += 1
@@ -1627,7 +1668,7 @@ def _acceptance_writes(
                 "create a row; drop them to move its status"
             )
         if existing is None:
-            feature = (features or {}).get(item.id)
+            feature = mine or (features or {}).get(item.id)
             if feature is None:
                 slugs = {
                     spec_slug(parse_logical(o).slug) for o in row.origin if o.startswith("spec:")
@@ -1642,8 +1683,8 @@ def _acceptance_writes(
                         "name the fragment (`legacy` for a row with no feature)"
                     )
                 feature = next(iter(slugs))
-            path = folder / f"{feature}.yaml"
-            text = texts.get(path) or render_fragment(feature, identity(), ())
+            path = place(feature)
+            text = texts.get(path) or render_fragment(mine or feature, identity(), ())
             texts[path] = insert_row(text, row)
             lines.append(f"added row {row.id} ({row.status}) to {rel(path)}")
             counts["row added"] = counts.get("row added", 0) + 1
@@ -1909,7 +1950,6 @@ def apply_record(
 def _in_epic_root(repo_root: Path, ctx: _Context) -> bool:
     """Whether a verb record's journal is an epic's in the shared epic root: the epic
     scope under quiet or stealth (spec 2026-12-09-epics-off-repo R5)."""
-    from fr.artifacts.paths import outside_repo
 
     return ctx.scope == "epic" and outside_repo(repo_root) is not None
 
@@ -1956,8 +1996,26 @@ def _apply_epic(
     )
 
 
+def _refuse_unknown_feature(layout: Any, given: str) -> None:
+    """Refuse a change of a row whose feature *given* is not the branch's own: one that merged
+    was found before (`_ledger_target`), and a name that says no feature must not make the
+    change a pending amendment of this branch."""
+    from fr.settings import SettingsError
+
+    try:
+        home = layout.home_of(layout.path("spec", given))
+    except SettingsError as e:
+        raise RecordRefusedError(f"--feature {given}: {e}; nothing was written") from e
+    if home is None or home.feature != layout.own:
+        raise RecordRefusedError(
+            f"--feature {given}: no feature of that id is pushed, and this branch's own is "
+            f"{layout.own}; nothing was written"
+        )
+
+
 def _ledger_target(repo_root: Path, record: StepRecord, feature: str | None) -> Any:
-    """The merged feature's ledger root a verb's acceptance write goes to (R6), or None."""
+    """The merged feature's `after-merge/` directory a verb's acceptance write goes to (R6), or
+    None."""
     if not record.acceptance or feature is None:
         return None
     from fr.placement import ledger

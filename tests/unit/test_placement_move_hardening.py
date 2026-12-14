@@ -21,8 +21,9 @@ import pytest
 from fr.acceptance.fold import clear_fold_cache, effective, fold
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.placement import move, quiet
+from fr.settings import SettingsError
 
-from tests.unit.settings_repo import git
+from tests.unit.settings_repo import git, plant_old
 from tests.unit.stealth_repo import make_tracking
 from tests.unit.test_placement_move import (  # noqa: F401  (_home is an autouse fixture)
     EPOCH,
@@ -170,7 +171,7 @@ def test_verify_refuses_a_destination_whose_synthesised_bookkeeping_is_corrupt(
 
     root = repo_with_artifacts(tmp_path)
     monkeypatch.setattr(merged, "record_text", lambda *a, **k: "merged: not-a-list\n")
-    with pytest.raises(move.MoveError, match=r"verify refused.*merged\.yaml"):
+    with pytest.raises(SettingsError, match=r"merged\.yaml"):
         _run(root, "quiet")
     assert quiet.read_switch(root) is None
     assert "verify" not in json.loads(move.state_path(root).read_text())["done"]
@@ -248,20 +249,17 @@ def test_foreign_names_what_is_not_an_fr_artifact() -> None:
 def test_quiet_to_stealth_refuses_while_a_quiet_feature_is_unmerged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from fr.artifacts.commit import commit_paths
-    from fr.artifacts.paths import artifact_root
-    from fr.git_policy.push import atomic_push
     from fr.isolation.hostworktree import HostWorktreeTarget
 
     root = repo_with_artifacts(tmp_path)
     _run(root, "quiet")
     _land(root, REMOVAL)
     ws = HostWorktreeTarget(root).up(profile=None, branch="feat/live").worktree
-    path = artifact_root(ws) / FRAG / "2026-02-01-live.yaml"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(_fragment("2026-02-01-live", [], []))
-    assert commit_paths(ws, [path], "chore(fr): row").committed
-    atomic_push(ws, quiet.worktree_path(ws), "origin", "feat/live", code=True)
+    frwt = quiet.ensure_worktree(ws)
+    name = f"{FRAG}/2026-02-01-live.yaml"
+    plant_old(frwt, "feat/live", {name: _fragment("2026-02-01-live", [], [])})
+    git(ws, "push", "-q", "origin", "feat/live")
+    git(frwt, "push", "-q", "origin", "HEAD:fr")
     git(root, "fetch", "-q", "origin")
     bare = make_tracking(tmp_path)
     fr_before = git(_origin(root), "rev-parse", "fr").strip()

@@ -12,13 +12,13 @@ import os
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.placement import stealth
+from fr.placement.merged import append_record
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git
+from tests.unit.settings_repo import feature_id_of, feature_path, git
 from tests.unit.stealth_repo import approved_asks, stealth_home, stealth_pair
 
 __all__ = ["approved_asks", "stealth_home"]
@@ -29,7 +29,8 @@ def _asks_approved(approved_asks: None) -> None:
     """Stealth asks before every code push and PR (alacarte R7): taken as approved here."""
 
 
-STATE = f"local--origin/features/feat__s/{ARTIFACT_ROOT}/runs/r1.stealth.json"
+RUN = feature_id_of("s")
+STATE = f"local--origin/{feature_path('s')}/runs/s/heads.json"
 
 
 def _fr(root: Path, *argv: str, env: dict[str, str] | None = None):
@@ -40,7 +41,7 @@ def _fr(root: Path, *argv: str, env: dict[str, str] | None = None):
 
 @pytest.fixture
 def started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
-    """Host one: a stealth run r1 on feat/s with one pushed code commit. Returns
+    """Host one: a stealth run on feat/s with one pushed code commit. Returns
     (host-one workspace, tracking bare repo, target bare origin)."""
     target, track = stealth_pair(tmp_path)
     state = HostWorktreeTarget(target).up(
@@ -52,7 +53,7 @@ def started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path
     git(root, "add", "code.txt")
     git(root, "commit", "-qm", "feat(s): one")
     assert _fr(root, "push").exit_code == 0
-    result = _fr(root, "run", "start", "fr-goal", "--branch", "feat/s", "--run-id", "r1")
+    result = _fr(root, "run", "start", "fr-goal", "--branch", "feat/s")
     assert result.exit_code == 0, result.output
     return root, track, tmp_path / "origin.git"
 
@@ -80,7 +81,7 @@ def test_the_state_records_the_pushed_product_head(started: tuple[Path, Path, Pa
     data = _recorded(track)
     assert data["target_branch"] == "feat/s"
     assert data["product_head"] == git(root, "rev-parse", "HEAD").strip()
-    cursor = git(track, "show", f"main:{STATE.replace('.stealth.json', '.yaml')}")
+    cursor = git(track, "show", f"main:{STATE.replace('heads.json', 'run.yaml')}")
     assert "product_head" not in cursor  # beside the cursor, never in it
 
 
@@ -90,7 +91,7 @@ def test_resume_on_another_host_when_equal(
     _, track, origin = started
     clone = _host_two(tmp_path, monkeypatch, origin)
     before = git(track, "rev-parse", "main")
-    result = _fr(clone, "isolation", "up", "--stealth", f"{track}@main", "--resume", "r1",
+    result = _fr(clone, "isolation", "up", "--stealth", f"{track}@main", "--resume", RUN,
                  env={"FR_ISOLATION_TARGET": "worktree"})  # fmt: skip
     assert result.exit_code == 0, result.output
     assert "agree" in result.output
@@ -109,12 +110,12 @@ def test_resume_redoes_the_bookkeeping_when_the_branch_is_ahead(
     ahead = git(root, "rev-parse", "HEAD").strip()
     assert _recorded(track)["product_head"] != ahead
     clone = _host_two(tmp_path, monkeypatch, origin)
-    result = _fr(clone, "isolation", "up", "--stealth", f"{track}@main", "--resume", "r1",
+    result = _fr(clone, "isolation", "up", "--stealth", f"{track}@main", "--resume", RUN,
                  env={"FR_ISOLATION_TARGET": "worktree"})  # fmt: skip
     assert result.exit_code == 0, result.output
     assert "bookkeeping was redone" in " ".join(result.output.split())
     assert _recorded(track)["product_head"] == ahead
-    again = _fr(clone, "isolation", "up", "--stealth", f"{track}@main", "--resume", "r1",
+    again = _fr(clone, "isolation", "up", "--stealth", f"{track}@main", "--resume", RUN,
                 env={"FR_ISOLATION_TARGET": "worktree"})  # fmt: skip
     assert again.exit_code == 0 and "agree" in again.output  # idempotent
 
@@ -126,7 +127,7 @@ def test_resume_refuses_when_the_state_is_ahead_naming_the_sha(
     recorded = _recorded(track)["product_head"]
     git(root, "push", "-q", "--force", "origin", "main:feat/s")  # the code was lost
     clone = _host_two(tmp_path, monkeypatch, origin)
-    result = _fr(clone, "isolation", "up", "--stealth", f"{track}@main", "--resume", "r1",
+    result = _fr(clone, "isolation", "up", "--stealth", f"{track}@main", "--resume", RUN,
                  env={"FR_ISOLATION_TARGET": "worktree"})  # fmt: skip
     assert result.exit_code == 2, result.output
     assert recorded in " ".join(result.output.split())
@@ -142,50 +143,36 @@ def test_apply_to_is_refused_under_stealth_naming_the_placement(
     assert "placement stealth" in " ".join(result.output.split())
 
 
-# --- R13 (#1882): an archived run is found -------------------------------------------
+# --- R13 (#1882): a run is found after its feature merged -----------------------------
 
 
-def _archive_in_tracking_worktree(root: Path, track: Path) -> Path:
-    """Move r1's cursor and state file below `implemented/runs/` in the tracking worktree,
-    as `fr archive` leaves them. Returns the feature root."""
-    ref = stealth.parse_ref(f"{track}@main")
-    wt = stealth.worktree_path(root, ref) / stealth.target_dir(root)
-    feature = next((wt / "features").iterdir())
-    live = feature / f"{ARTIFACT_ROOT}/runs"
-    archived = feature / f"{ARTIFACT_ROOT}/implemented/runs"
-    archived.mkdir(parents=True)
-    for name in ("r1.yaml", "r1.stealth.json"):
-        (live / name).rename(archived / name)
-    return feature
+def _feature_root(root: Path, track: Path) -> Path:
+    wt = stealth.worktree_path(root, stealth.parse_ref(f"{track}@main"))
+    return wt / stealth.target_dir(root) / feature_path("s")
 
 
-def test_find_run_finds_an_archived_run(started: tuple[Path, Path, Path]) -> None:
-    root, track, _ = started
-    feature = _archive_in_tracking_worktree(root, track)
-    ref = stealth.parse_ref(f"{track}@main")
-    found = stealth.find_run(root, ref, "r1")
-    assert found == feature / f"{ARTIFACT_ROOT}/implemented/runs/r1.stealth.json"
-
-
-def test_locate_run_names_the_feature_of_an_archived_run(
-    started: tuple[Path, Path, Path],
+@pytest.mark.parametrize("merged", [False, True])
+def test_a_run_is_found_whichever_branch_is_checked_out(
+    started: tuple[Path, Path, Path], merged: bool
 ) -> None:
     from fr.ops.placement import locate_run
 
     root, track, _ = started
-    feature = _archive_in_tracking_worktree(root, track)
-    located = locate_run(root, "r1", stealth.parse_ref(f"{track}@main"))
-    assert located.feature_id == feature.name
-    assert located.feature_root == feature
+    feature = _feature_root(root, track)
+    if merged:
+        append_record(feature, "a" * 40, ())
+    git(root, "checkout", "-q", "-b", "feat/other")
+    ref = stealth.parse_ref(f"{track}@main")
+    for name in (RUN, f"{RUN[:7]}/s"):
+        assert stealth.find_run(root, ref, name) == feature / "runs/s/heads.json"
+        located = locate_run(root, name, ref)
+        assert (located.feature_id, located.feature_root) == (RUN, feature)
 
 
-def test_a_run_both_live_and_archived_is_refused_as_two(
+def test_a_run_nobody_has_is_refused_naming_where_fr_looked(
     started: tuple[Path, Path, Path],
 ) -> None:
     root, track, _ = started
-    feature = _archive_in_tracking_worktree(root, track)
-    live = feature / f"{ARTIFACT_ROOT}/runs"
-    live.mkdir(parents=True, exist_ok=True)
-    (live / "r1.stealth.json").write_text("{}")
-    with pytest.raises(stealth.SettingsError, match="holds 2 run 'r1'"):
-        stealth.find_run(root, stealth.parse_ref(f"{track}@main"), "r1")
+    ref = stealth.parse_ref(f"{track}@main")
+    with pytest.raises(stealth.SettingsError, match="holds no run 'r9'.*local--origin"):
+        stealth.find_run(root, ref, "r9")

@@ -9,13 +9,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT, FEATURE_OWNER, FEATURES_DIR
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.commands.gate_cmd import RunLookupError
 from fr.ops import placement as ops_placement
 from fr.placement import quiet, stealth
-from fr.run.model import IMPLEMENTED_RUNS_REL, RUNS_REL, RunState, StepRecord, dump_run_state
+from fr.run.model import RUNS_REL, RunState, StepRecord, dump_run_state
 
-from tests.unit.settings_repo import make_repo
+from tests.unit.settings_repo import feature_id_of, git, make_repo, plant, plant_old
 from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
 from tests.unit.test_ops_gate_quiet_writes import placed as placed  # noqa: F401 — the fixture
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
@@ -41,13 +41,13 @@ def _state(run: str = "run-1", branch: str = "feat/x") -> RunState:
     )
 
 
-def _put(feature: Path, rel: Path, state: RunState, owner: str | None) -> Path:
-    path = feature / rel / f"{state.run}.yaml"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(dump_run_state(state))
-    if owner is not None:
-        (feature / FEATURE_OWNER).write_text(owner + "\n")
-    return path
+def _put(top: Path, name: str, state: RunState, branch: str | None) -> Path:
+    """The run *state*, which was called `state.run` before the feature *name* of *branch* got
+    its id, in the placement whose root is *top*."""
+    here = plant(top, name, branch, {f"runs/{name}/run.yaml": dump_run_state(state)})
+    with (here / "feature.yaml").open("a") as f:
+        f.write(f"formerly:\n  plans: {{p: p}}\n  runs: {{{name}: {state.run}}}\n")
+    return here / f"runs/{name}/run.yaml"
 
 
 def quiet_base(tmp_path: Path) -> tuple[Path, Path]:
@@ -57,39 +57,44 @@ def quiet_base(tmp_path: Path) -> tuple[Path, Path]:
     return root, quiet.ensure_worktree(root)
 
 
-@pytest.mark.parametrize("rel", [RUNS_REL, IMPLEMENTED_RUNS_REL], ids=["live", "archived"])
-def test_quiet_finds_the_run_in_its_feature_root(tmp_path: Path, rel: Path) -> None:
+@pytest.mark.parametrize("run", ["run-1", feature_id_of("x")], ids=["old id", "id"])
+def test_quiet_finds_the_run_in_its_feature(tmp_path: Path, run: str) -> None:
     root, fr_wt = quiet_base(tmp_path)
-    path = _put(fr_wt / FEATURES_DIR / "feat__x", rel, _state(), "feat/x")
-    found = ops_placement.locate_run(root, "run-1", None)
-    assert found.placement == "quiet"
-    assert found.path == path
-    assert found.feature_id == "feat__x"
-    assert found.feature_branch == "feat/x"
-    assert found.state.run == "run-1"
+    path = _put(fr_wt, "x", _state(), "feat/x")
+    found = ops_placement.locate_run(root, run, None)
+    assert (found.placement, found.path) == ("quiet", path)
+    assert (found.feature_id, found.feature_branch) == (feature_id_of("x"), "feat/x")
+    assert found.feature_root == path.parents[2]
     assert found.stealth_ref is None
+
+
+def test_quiet_finds_the_run_on_a_branch_nobody_converted(tmp_path: Path) -> None:
+    root, fr_wt = quiet_base(tmp_path)
+    old = plant_old(fr_wt, "feat/x", {f"{RUNS_REL}/run-1.yaml": dump_run_state(_state())})
+    found = ops_placement.locate_run(root, "run-1", None)
+    assert (found.feature_root, found.feature_branch) == (old, "feat/x")
 
 
 def test_quiet_refuses_a_run_two_features_hold(tmp_path: Path) -> None:
     root, fr_wt = quiet_base(tmp_path)
-    _put(fr_wt / FEATURES_DIR / "feat__x", RUNS_REL, _state(), "feat/x")
-    _put(fr_wt / FEATURES_DIR / "feat__y", IMPLEMENTED_RUNS_REL, _state(), "feat/y")
+    _put(fr_wt, "x", _state(), "feat/x")
+    _put(fr_wt, "y", _state(), "feat/y")
     with pytest.raises(RunLookupError) as caught:
         ops_placement.locate_run(root, "run-1", None)
-    assert "feat__x" in str(caught.value) and "feat__y" in str(caught.value)
+    assert feature_id_of("x") in str(caught.value) and feature_id_of("y") in str(caught.value)
 
 
 def test_quiet_refuses_a_run_no_feature_holds_naming_stealth(tmp_path: Path) -> None:
     root, fr_wt = quiet_base(tmp_path)
-    _put(fr_wt / FEATURES_DIR / "feat__x", RUNS_REL, _state("run-2"), "feat/x")
+    _put(fr_wt, "x", _state("run-2"), "feat/x")
     with pytest.raises(RunLookupError, match="--stealth"):
         ops_placement.locate_run(root, "run-1", None)
 
 
-def test_quiet_refuses_a_feature_with_no_owner(tmp_path: Path) -> None:
+def test_quiet_refuses_a_feature_that_names_no_branch(tmp_path: Path) -> None:
     root, fr_wt = quiet_base(tmp_path)
-    _put(fr_wt / FEATURES_DIR / "feat__x", RUNS_REL, _state(), None)
-    with pytest.raises(RunLookupError, match=FEATURE_OWNER):
+    _put(fr_wt, "x", _state(), None)
+    with pytest.raises(RunLookupError, match="records no branch"):
         ops_placement.locate_run(root, "run-1", None)
 
 
@@ -110,41 +115,32 @@ def test_repo_placement_unknown_run_names_stealth(tmp_path: Path) -> None:
         ops_placement.locate_run(root, "run-1", None)
 
 
+def _tracking(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The placement's root in a stand-in for the clone of the tracking repo."""
+    track = tmp_path / "track"
+    git(tmp_path, "init", "-q", "-b", "main", str(track))
+    git(track, "commit", "-q", "--allow-empty", "-m", "c")
+    monkeypatch.setattr(stealth, "worktree_path", lambda r, ref: track)
+    return track / "local--origin"
+
+
 def test_stealth_with_a_ref_asks_the_tracking_clone(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = make_repo(tmp_path)
-    feature = tmp_path / "track" / "local--origin" / FEATURES_DIR / "feat__x"
-    cursor = _put(feature, RUNS_REL, _state(), "feat/x")
-    placement_file = cursor.with_name("run-1" + stealth.PLACEMENT_SUFFIX)
-    placement_file.write_text("{}\n")
-    asked: list[tuple[Path, stealth.StealthRef, str]] = []
-
-    def find_run(r: Path, ref: stealth.StealthRef, run_id: str) -> Path:
-        asked.append((r, ref, run_id))
-        return placement_file
-
-    monkeypatch.setattr(stealth, "find_run", find_run)
-    monkeypatch.setattr(stealth, "worktree_path", lambda r, ref: tmp_path / "track")
+    cursor = _put(_tracking(tmp_path, monkeypatch), "x", _state(), "feat/x")
     ref = stealth.parse_ref("/srv/track.git@main")
     found = ops_placement.locate_run(root, "run-1", ref)
-    assert asked == [(root, ref, "run-1")]
     assert (found.placement, found.path, found.stealth_ref) == ("stealth", cursor, ref)
-    assert (found.feature_id, found.feature_branch) == ("feat__x", "feat/x")
+    assert (found.feature_id, found.feature_branch) == (feature_id_of("x"), "feat/x")
 
 
 def test_stealth_with_a_ref_that_lacks_the_run_refuses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from fr.settings import SettingsError
-
     root = make_repo(tmp_path)
-
-    def find_run(r: Path, ref: stealth.StealthRef, run_id: str) -> Path:
-        raise SettingsError("placement stealth: holds no run")
-
-    monkeypatch.setattr(stealth, "find_run", find_run)
-    with pytest.raises(RunLookupError, match="holds no run"):
+    _put(_tracking(tmp_path, monkeypatch), "x", _state("run-2"), "feat/x")
+    with pytest.raises(RunLookupError, match=r"no run 'run-1' in any feature of the stealth ref"):
         ops_placement.locate_run(root, "run-1", stealth.parse_ref("/srv/t.git@main"))
 
 
@@ -185,7 +181,7 @@ def quiet_gate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     from tests.unit.test_ops_gate import FakeForge
 
     root, fr_wt = quiet_base(tmp_path)
-    _put(fr_wt / FEATURES_DIR / "feat__x", RUNS_REL, _delivered(), "feat/x")
+    _put(fr_wt, "x", _delivered(), "feat/x")
     monkeypatch.chdir(root)
     monkeypatch.setenv("FR_TESTER_GATE_DIR", str(tmp_path / "tester-state"))
     for mod in (ops_gate_cmd, tester_cmd):
@@ -345,8 +341,10 @@ def _quiet_target(root: Path) -> object:
 def _quiet_feature(tmp_path: Path) -> Path:
     root, fr_wt = quiet_base(tmp_path)
     state = _delivered()
-    state.steps["plan"] = StepRecord(state="done", emitted={"plan": f"{ARTIFACT_ROOT}/plans/x"})
-    _put(fr_wt / FEATURES_DIR / "feat__x", RUNS_REL, state, "feat/x")
+    state.steps["plan"] = StepRecord(
+        state="done", emitted={"plan": f"{ARTIFACT_ROOT}/plans/{feature_id_of('x')}--x"}
+    )
+    _put(fr_wt, "x", state, "feat/x")
     return root
 
 
@@ -497,7 +495,7 @@ def _closes(gate: object, result: object = None, *, seen: list[int] | None = Non
         calls.append((Path(root), feature))
         if placed_pushes is not None:
             placed_pushes.append(len(calls))
-        return result or CloseOut(state="closed", feature="feat__x", merged="a" * 40,
+        return result or CloseOut(state="closed", feature="2026-12-x", merged="a" * 40,
                                   commit="b" * 40)  # fmt: skip
 
     gate.close_out = close_out  # type: ignore[attr-defined]
@@ -509,7 +507,7 @@ def _held_close_out(gate: object) -> list:  # type: ignore[type-arg]
     from a stream (review p8-r1)."""
     from fr.closeout import CloseOut, Hold
 
-    held = CloseOut(state="held", feature="feat__x", holds=(Hold(HELD_REASON, (HELD_COMMAND,)),))
+    held = CloseOut(state="held", feature="2026-12-x", holds=(Hold(HELD_REASON, (HELD_COMMAND,)),))
     return _closes(gate, held)
 
 
@@ -541,7 +539,7 @@ def test_the_last_ops_stage_closes_the_feature_out_with_no_branch_and_no_pr(
     assert _product_writes(tree) == []  # chore/ops-x is never committed or pushed
     assert not [c for c in forge.calls if c[0] == "pr_create"]
     assert 8 in _host(ops_root).stages()
-    assert any("closed out feat__x" in line for line in said), said
+    assert any("closed out 2026-12-x" in line for line in said), said
 
 
 def test_a_held_close_out_leaves_the_last_ops_stage_to_run_again(

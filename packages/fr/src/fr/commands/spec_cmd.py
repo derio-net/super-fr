@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import typer
 from rich.console import Console
 
-from fr.artifacts.layout import layout_for
+from fr.artifacts.layout import held_here, layout_for
 from fr.commands.common import require_migrated_layout
 from fr.spec import compute_status, parse_spec, render_status_md
 
@@ -57,11 +57,11 @@ def status_cmd(
     repo_root = Path.cwd()
 
     if all_specs:
-        specs_dir = layout_for(repo_root).path("spec")
-        if not specs_dir.is_dir():
-            err_console.print(f"specs dir not found: {specs_dir}")
+        layout = layout_for(repo_root, read_only=True)
+        if layout.archives and not layout.path("spec").is_dir():
+            err_console.print(f"specs dir not found: {layout.path('spec')}")
             raise typer.Exit(2)
-        targets = sorted(specs_dir.glob("*.md"))
+        targets = list(held_here(layout, "spec").values())
     else:
         assert spec_path is not None
         targets = [spec_path]

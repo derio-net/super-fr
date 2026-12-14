@@ -25,7 +25,7 @@ from fr.acceptance.model import (
     same_repo,
     split_ref,
 )
-from fr.artifacts.layout import Layout, layout_as_written, layout_for, repo_rel
+from fr.artifacts.layout import Layout, layout_for, repo_rel
 from fr.settings import SettingsError
 
 SPEC_DIRS = (repo_rel("spec"), repo_rel("spec-archived"))
@@ -51,7 +51,7 @@ def spec_test_plan(
         return False, None
     if heading.exact:
         return True, None
-    layout = layout if layout is not None else layout_as_written(root)
+    layout = layout if layout is not None else layout_for(root, read_only=True)
     kind, slug = layout.id_of(spec) or ("", "")
     if kind != "spec":
         return False, None
@@ -303,7 +303,7 @@ def _workflow_coverage_warnings(matrix: Matrix, root: Path, own: str) -> list[st
         return []
     from fr.acceptance.logical import as_path_ref
 
-    layout = layout_as_written(root)
+    layout = layout_for(root, read_only=True)
     uncovered: list[str] = []
     for r in matrix.rows:
         for ref in r.refs():

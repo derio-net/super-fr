@@ -20,6 +20,8 @@ from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
 import typer
 
+from fr.artifacts.paths import plan_id
+from fr.commands.common import plan_folder
 from fr.ops.model import PHASES
 from fr.ops.trust import CODE_KEY, diff, tree_changes
 
@@ -53,11 +55,10 @@ def plan_of_current_branch(repo_root: Path) -> Path | None:
     from fr.run.model import RunStateError, parse_run_state
 
     branch = current_branch(repo_root)
-    runs_dir = layout_for(repo_root).path("run")
-    if branch is None or not runs_dir.is_dir():
+    if branch is None:
         return None
     plans: set[str] = set()
-    for path in sorted(runs_dir.glob("*.yaml")):
+    for path in layout_for(repo_root, read_only=True).held("run").values():
         try:
             state = parse_run_state(path.read_text())
         except RunStateError, OSError:
@@ -83,7 +84,9 @@ def render_text(rows: list[dict[str, object]], *, explain: bool) -> str:
     return "\n".join(lines)
 
 
-PLAN_OPTION = typer.Option("--plan", help="Plan dir (default: the plan of this branch's run).")
+PLAN_OPTION = typer.Option(
+    "--plan", callback=plan_folder, help="Plan dir (default: the plan of this branch's run)."
+)
 RUNBOOK_OPTION = typer.Option("--runbook", help="Also select every op in the repo runbook.")
 
 
@@ -234,7 +237,7 @@ def _require_trust(verb: str, sel: Selection, runbook: bool) -> None:
     """Refuse (exit 2) unless the operator trusted exactly this op set (R19)."""
     from fr.ops.trust import load_trust
 
-    trusted = load_trust(sel.root, sel.plan_dir.name)
+    trusted = load_trust(sel.root, plan_id(sel.plan_dir))
     changes = diff(sel.fingerprint, trusted)
     if not changes.untrusted:
         return
@@ -271,9 +274,9 @@ def _require_ops_profile(verb: str, plan: Path | None) -> None:
         _refuse("not inside a git repository", verb)
     if in_ops_profile(root):
         return
-    slug = plan.name if plan is not None else plan_of_current_branch(root)
-    slug = slug.name if isinstance(slug, Path) else slug
-    _refuse(refusal_route(root, slug=slug or "<slug>"), verb)
+    folder = plan if plan is not None else plan_of_current_branch(root)
+    slug = plan_id(folder) if folder is not None else "<slug>"
+    _refuse(refusal_route(root, slug=slug), verb)
 
 
 def _outside_needs(sel: Selection) -> list[LoadedOp]:
@@ -294,7 +297,7 @@ def _runners(sel: Selection):  # type: ignore[no-untyped-def]
             sel.root, passthrough=sel.config.env_passthrough, timeout=sel.config.timeout_seconds
         ),
         LiveIdentities(sel.config, sel.root),
-        JournalEvidence(sel.root, sel.plan_dir.name),
+        JournalEvidence(sel.root, plan_id(sel.plan_dir)),
     )
 
 
@@ -305,7 +308,7 @@ def _recorder(sel: Selection, rec: Recording):  # type: ignore[no-untyped-def]
     def record(**kw: object) -> object:
         phase = kw.get("phase")
         return rec.write(
-            lambda: record_op(sel.root, sel.plan_dir.name, **kw),  # type: ignore[arg-type]
+            lambda: record_op(sel.root, plan_id(sel.plan_dir), **kw),  # type: ignore[arg-type]
             phase=str(phase) if phase else None,
         )
 
@@ -416,7 +419,7 @@ def apply(
 
     runner, identities, journal = _runners(sel)
     try:
-        with recording(sel.root, sel.plan_dir.name) as rec:
+        with recording(sel.root, plan_id(sel.plan_dir)) as rec:
             result = apply_ops(
                 sel.ordered,
                 runner=runner,
@@ -502,7 +505,7 @@ def _close_by_word(verb: str, op_id: str, note: str, plan: Path | None, runbook:
     runner, identities, journal = _runners(sel)
     close = prove_op if verb == "prove" else attest_op
     try:
-        with recording(sel.root, sel.plan_dir.name) as rec:
+        with recording(sel.root, plan_id(sel.plan_dir)) as rec:
             row = close(
                 lo,
                 note=note,
@@ -538,7 +541,7 @@ def trust(
     except OpsLoadError as e:
         _refuse(str(e), "trust")
     fp, tree = _current_fingerprint("trust", opset.ops, config, root, plan_dir)
-    trusted = load_trust(root, plan_dir.name)
+    trusted = load_trust(root, plan_id(plan_dir))
     if trusted is not None and trusted.sha256 == set_hash(fp):
         typer.echo(f"already trusted (granted {trusted.granted}); nothing written")
         return
@@ -551,8 +554,8 @@ def trust(
     if not typer.confirm(f"Trust these {len(opset.ops)} op(s) to run on this machine?"):
         typer.echo("not trusted; nothing written")
         raise typer.Exit(code=1)
-    with recording(root, plan_dir.name) as rec:
-        entry = rec.write(lambda: grant_trust(root, plan_dir.name, fp, tree=tree))
+    with recording(root, plan_id(plan_dir)) as rec:
+        entry = rec.write(lambda: grant_trust(root, plan_id(plan_dir), fp, tree=tree))
     typer.echo(f"trusted: {entry.id} (sha256 {set_hash(fp)}); the grant is yours, not the repo's")
 
 

@@ -55,6 +55,9 @@ class Plan:
     # it archives to implemented/specs/ (2026-06-06 spec-path-repair).
     # None when meta.spec is unset, cross-repo, or unresolvable.
     spec_path: str | None = None
+    # The file that is, where `spec_path` is the name a run cursor's reader is given it
+    # (`fr.artifacts.emitted`): under quiet and stealth the two are not one path.
+    spec_found: Path | None = None
     # A quiet or stealth plan whose product checkout could not be named (gh#1438): its
     # feature's workspace is gone, or a stealth plan is read from neither the workspace
     # nor the base clone. `repo_root` is then the toplevel HOLDING the plan (the `fr`
@@ -80,9 +83,13 @@ class Plan:
         except ValueError:
             pass
         # A quiet or stealth plan sits below its artifact root, outside the product
-        # checkout: name it relative to that root, as `spec_path` is (review F1 of
-        # PR #1437: the absolute fallback put the operator's path in Issue bodies).
+        # checkout: name it as the placement branch does (review F1 of PR #1437: the
+        # absolute fallback put the operator's path in Issue bodies).
+        from fr.artifacts.clean_layout import feature_at
+
         root = self.artifact_root
+        if root is not None and (placed := feature_at(root)) is not None:
+            root = placed[0]
         if root is not None:
             try:
                 return self.dir.relative_to(root)
@@ -103,8 +110,10 @@ class Plan:
 
     @property
     def spec_file(self) -> Path | None:
-        """The resolved spec file: `spec_path` below the plan's artifact root (None when
-        the spec is unset, cross-repo or unresolvable)."""
+        """The resolved spec file (None when the spec is unset, cross-repo or
+        unresolvable)."""
+        if self.spec_found is not None:
+            return self.spec_found
         root = self.artifact_root
         if self.spec_path is None or root is None:
             return None
@@ -300,12 +309,14 @@ def parse(plan_dir: Path, *, enforce_fr_version: bool = True, say_unnamed: bool 
         layout is not None and repo_root is not None and layout.resolve() != repo_root.resolve()
     )
     spec_path: str | None = None
+    spec_found: Path | None = None
     if meta.spec and repo_root is not None and not is_cross_repo_spec(meta.spec):
         if off_product:
             assert layout is not None
             res = refs.resolve_spec_ref_below(meta.spec, layout.resolve())
             if res.path is not None:
-                spec_path = res.path.relative_to(layout.resolve()).as_posix()
+                spec_found = res.path
+                spec_path = refs.spec_rel(res.path, layout.resolve())
         else:
             res = refs.resolve_spec_ref(meta.spec, repo_root)
             if res.path is not None:
@@ -329,6 +340,7 @@ def parse(plan_dir: Path, *, enforce_fr_version: bool = True, say_unnamed: bool 
         prose=prose,
         phase_texts=phase_texts,
         spec_path=spec_path,
+        spec_found=spec_found,
         checkout_unnamed=checkout_unnamed,
     )
 
@@ -343,12 +355,14 @@ def _say_checkout_unnamed(plan_dir: Path, toplevel: Path) -> None:
     On stderr, so a command's output stays parseable."""
     import sys
 
+    from fr.artifacts.paths import plan_id
+
     key = Path(plan_dir).resolve()
     if key in _SAID_UNNAMED:
         return
     _SAID_UNNAMED.add(key)
     print(
-        f"fr: no product checkout can be named for the plan {key.name} ({key}); its "
+        f"fr: no product checkout can be named for the plan {plan_id(key)} ({key}); its "
         f"settings, acceptance fold and repo config are read from {toplevel}, which holds "
         "it. Run from the feature's workspace (or set FR_REPO_ROOT to it) to read the "
         "product's.",

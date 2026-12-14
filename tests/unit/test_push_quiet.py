@@ -12,14 +12,17 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
+import yaml
 from fr.cli import app
 from fr.git_policy import push as push_mod
 from fr.isolation.hostworktree import HostWorktreeTarget
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git, make_repo
+from tests.unit.settings_repo import feature_path, git, make_repo, plant
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
+Q = feature_path("q")
+OTHER = feature_path("other")
 FORCE = ("-f", "--force", "--force-with-lease", "--force-if-includes", "--mirror")
 
 
@@ -61,18 +64,17 @@ def _code_commit(wt: Path, subject: str = "feat(q): a change") -> None:
 
 
 def _fr_commit(fr_root: Path, name: str = "note.md", text: str = "x\n", subject: str = "") -> None:
-    path = fr_root / "features" / "feat__q" / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    plant(fr_root, "q", "feat/q", {f"evidence/{name}": text})
     git(fr_root, "add", "-A")
     git(fr_root, "commit", "-qm", subject or "chore(fr): note")
 
 
-def _other_feature_pushes(tmp_path: Path, origin: Path, rel: str, text: str = "y\n") -> None:
+def _other_feature_pushes(
+    tmp_path: Path, origin: Path, name: str, rel: str = "evidence/x.md", text: str = "y\n"
+) -> None:
     other = tmp_path / "other"
     git(tmp_path, "clone", "-q", "-b", "fr", str(origin), str(other))
-    (other / rel).parent.mkdir(parents=True, exist_ok=True)
-    (other / rel).write_text(text)
+    plant(other, name, f"feat/{name}", {rel: text})
     git(other, "add", "-A")
     git(other, "-c", "user.name=o", "-c", "user.email=o@example.invalid", "commit", "-qm", "o")
     git(other, "push", "-q", "origin", "fr")
@@ -85,6 +87,11 @@ def _push(wt: Path) -> object:
 
 def _remote(origin: Path, ref: str) -> str:
     return git(origin, "rev-parse", ref).strip()
+
+
+def _heads(origin: Path) -> list[str]:
+    """What the pushed `fr` says was pushed for feature `q`."""
+    return yaml.safe_load(git(origin, "show", f"fr:{Q}/feature.yaml")).get("heads", [])
 
 
 def _no_force(rec: Recorder) -> None:
@@ -112,12 +119,12 @@ def test_a_moved_fr_is_fetched_replayed_and_both_land(ws, recorder: Recorder, tm
     wt, fr_root, origin = ws
     _code_commit(wt)
     _fr_commit(fr_root)
-    _other_feature_pushes(tmp_path, origin, "features/feat__other/x.md")
+    _other_feature_pushes(tmp_path, origin, "other")
     result = _push(wt)
     assert result.exit_code == 0, result.output
     assert len(recorder.pushes()) == 2  # rejected once, replayed, retried
     tree = git(origin, "ls-tree", "-r", "--name-only", "refs/heads/fr").split()
-    assert "features/feat__other/x.md" in tree and "features/feat__q/note.md" in tree
+    assert f"{OTHER}/evidence/x.md" in tree and f"{Q}/evidence/note.md" in tree
     assert _remote(origin, "refs/heads/feat/q") == git(wt, "rev-parse", "HEAD").strip()
     # append-only: the other feature's commit is an ancestor of the new tip
     log = git(origin, "log", "--format=%s", "refs/heads/fr").split("\n")
@@ -129,11 +136,11 @@ def test_a_conflict_on_this_features_path_refuses_naming_it(ws, recorder, tmp_pa
     wt, fr_root, origin = ws
     _code_commit(wt)
     _fr_commit(fr_root, text="mine\n")
-    _other_feature_pushes(tmp_path, origin, "features/feat__q/note.md", "theirs\n")
+    _other_feature_pushes(tmp_path, origin, "q", "evidence/note.md", "theirs\n")
     before = _remote(origin, "refs/heads/fr")
     result = _push(wt)
     assert result.exit_code == 2
-    assert "features/feat__q/note.md" in " ".join(result.output.split())
+    assert f"{Q}/evidence/note.md" in " ".join(result.output.split())
     assert _remote(origin, "refs/heads/fr") == before
     assert not (Path(git(fr_root, "rev-parse", "--git-dir").strip()) / "rebase-merge").exists()
     _no_force(recorder)
@@ -174,7 +181,7 @@ def test_the_replay_is_bounded(ws, recorder, tmp_path, monkeypatch) -> None:
     def moving(cwd, args, env=None, stdin=None):  # type: ignore[no-untyped-def]
         if args and args[0] == "push":
             n["i"] += 1
-            _other_feature_pushes(tmp_path / f"o{n['i']}", origin, f"features/feat__o{n['i']}/x")
+            _other_feature_pushes(tmp_path / f"o{n['i']}", origin, f"o{n['i']}")
         return recorder(cwd, args, env, stdin)
 
     (tmp_path / "o1").mkdir()
@@ -211,7 +218,7 @@ def test_a_held_fr_worktree_lock_refuses_an_artifact_commit(ws, monkeypatch) -> 
     from fr.placement import quiet
 
     wt, fr_root, _ = ws
-    note = fr_root / "features" / "feat__q" / "n.md"
+    note = plant(fr_root, "q", "feat/q") / "evidence/n.md"
     note.parent.mkdir(parents=True, exist_ok=True)
     note.write_text("x\n")
     monkeypatch.setattr(quiet, "LOCK_WAIT_SECONDS", 0.2)
@@ -225,7 +232,7 @@ def test_a_rebase_in_progress_on_the_fr_worktree_is_reported_as_such(ws, tmp_pat
     wt, fr_root, origin = ws
     _code_commit(wt)
     _fr_commit(fr_root)
-    _other_feature_pushes(tmp_path, origin, "features/feat__other/x.md")
+    _other_feature_pushes(tmp_path, origin, "other")
     (Path(git(fr_root, "rev-parse", "--absolute-git-dir").strip()) / "rebase-merge").mkdir()
     result = _push(wt)
     flat = " ".join(result.output.split())
@@ -237,7 +244,7 @@ def test_a_dirty_fr_worktree_is_reported_as_such(ws, tmp_path) -> None:
     wt, fr_root, origin = ws
     _code_commit(wt)
     _fr_commit(fr_root)
-    _other_feature_pushes(tmp_path, origin, "features/feat__other/x.md")
+    _other_feature_pushes(tmp_path, origin, "other")
     (fr_root / "settings.yaml").write_text("edited by hand\n")
     result = _push(wt)
     flat = " ".join(result.output.split())
@@ -250,7 +257,7 @@ def test_a_commit_is_not_blocked_by_an_unrelated_edit_in_the_fr_worktree(ws) -> 
 
     wt, fr_root, _ = ws
     (fr_root / "settings.yaml").write_text("edited by hand\n")
-    note = fr_root / "features" / "feat__q" / "n.md"
+    note = plant(fr_root, "q", "feat/q") / "evidence/n.md"
     note.parent.mkdir(parents=True, exist_ok=True)
     note.write_text("x\n")
     assert commit_paths(wt, [note], "chore(fr): note").committed
@@ -259,24 +266,22 @@ def test_a_commit_is_not_blocked_by_an_unrelated_edit_in_the_fr_worktree(ws) -> 
 
 def test_a_code_push_records_its_head_in_the_feature_root(ws, recorder: Recorder) -> None:
     """Review p5-r3: `fr push` appends the head it pushes to the claimed feature root's
-    HEADS, committed on `fr` and carried by the same atomic push."""
+    `heads`, committed on `fr` and carried by the same atomic push."""
     wt, fr_root, origin = ws
-    froot = fr_root / "features" / "feat__q"
-    froot.mkdir(parents=True, exist_ok=True)
-    (froot / "OWNER").write_text("feat/q\n")
+    plant(fr_root, "q", "feat/q")
     git(fr_root, "add", "-A")
     git(fr_root, "commit", "-qm", "chore(fr): claim")
     _code_commit(wt)
     result = _push(wt)
     assert result.exit_code == 0, result.output
     head = git(wt, "rev-parse", "HEAD").strip()
-    assert git(origin, "show", "fr:features/feat__q/HEADS") == f"{head}\n"
+    assert _heads(origin) == [head]
     assert _remote(origin, "refs/heads/feat/q") == head
     assert len(recorder.pushes()) == 1 and recorder.pushes()[0][:2] == ["push", "--atomic"]
     _code_commit(wt, "feat(q): another")
     assert _push(wt).exit_code == 0
     second = git(wt, "rev-parse", "HEAD").strip()
-    assert git(origin, "show", "fr:features/feat__q/HEADS") == f"{head}\n{second}\n"
+    assert _heads(origin) == [head, second]
 
 
 def test_a_refused_push_leaves_no_unlanded_head_in_heads(ws, recorder: Recorder) -> None:
@@ -284,9 +289,7 @@ def test_a_refused_push_leaves_no_unlanded_head_in_heads(ws, recorder: Recorder)
     refuses the push, that record names a head that never landed, and the next `fr push`
     would publish it. A refused push leaves local `fr` as it found it."""
     wt, fr_root, origin = ws
-    froot = fr_root / "features" / "feat__q"
-    froot.mkdir(parents=True, exist_ok=True)
-    (froot / "OWNER").write_text("feat/q\n")
+    froot = plant(fr_root, "q", "feat/q")
     git(fr_root, "add", "-A")
     git(fr_root, "commit", "-qm", "chore(fr): claim")
     assert _push(wt).exit_code == 0  # the claim lands; nothing is pending on fr
@@ -300,10 +303,9 @@ def test_a_refused_push_leaves_no_unlanded_head_in_heads(ws, recorder: Recorder)
     result = _push(wt)
     assert result.exit_code == 2, result.output
     assert git(fr_root, "rev-parse", "HEAD").strip() == before
-    heads = froot / "HEADS"
-    assert not heads.exists() or head not in heads.read_text()
+    assert head not in (froot / "feature.yaml").read_text()
     assert git(fr_root, "status", "--porcelain") == ""
     hook.unlink()
     assert _push(wt).exit_code == 0  # the retry records it, once, and it lands
-    assert git(origin, "show", "fr:features/feat__q/HEADS") == f"{first}\n{head}\n"
+    assert _heads(origin) == [first, head]
     _no_force(recorder)

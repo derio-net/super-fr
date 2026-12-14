@@ -14,11 +14,12 @@ from fr.isolation.hostworktree import HostWorktreeTarget
 from typer.testing import CliRunner
 
 from tests.unit.requirements_support import DESIGN_SHAPE_SECTION
-from tests.unit.settings_repo import make_repo
+from tests.unit.settings_repo import feature_id_of, feature_path, make_repo
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
-FEATURE = "feat__q"
-SPEC = "2026-11-13-q-design.md"
+FID = feature_id_of("q")
+SPEC = f"{KIND_DIRS['spec']}/{FID}.md"
+"""The spec as a run cursor's reader is given it; its file is `<feature>/spec.md`."""
 
 
 def _fr(cwd: Path, *argv: str) -> tuple[int, str]:
@@ -36,26 +37,24 @@ def started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path
     fr_root = Path(os.environ["HOME"]) / ".cache" / "fr" / "worktrees" / "work" / "fr"
     code, out = _fr(state.worktree, "run", "start", "fr-goal", "--branch", "feat/q")
     assert code == 0, out
-    (cursor,) = (fr_root / "features" / FEATURE / KIND_DIRS["run"]).glob("*.yaml")
-    feature = fr_root / "features" / FEATURE
-    spec = feature / KIND_DIRS["spec"] / SPEC
-    spec.parent.mkdir(parents=True, exist_ok=True)
-    spec.write_text("# Q\n" + DESIGN_SHAPE_SECTION)
-    code, out = _fr(state.worktree, "run", "advance", cursor.stem)
+    feature = fr_root / feature_path("q")
+    assert (feature / "runs/q/run.yaml").is_file()
+    (feature / "spec.md").write_text("# Q\n" + DESIGN_SHAPE_SECTION)
+    code, out = _fr(state.worktree, "run", "advance", FID)
     assert code == 0, out
-    return state.worktree, feature, cursor.stem
+    return state.worktree, feature, FID
 
 
-@pytest.mark.parametrize("spelling", ["logical", "absolute", "fr-relative"])
+@pytest.mark.parametrize("spelling", ["logical", "feature-relative", "absolute", "fr-relative"])
 def test_brainstorm_resolves_an_emitted_spec_under_quiet(
     started: tuple[Path, Path, str], spelling: str
 ) -> None:
     worktree, feature, run_id = started
-    logical = f"{KIND_DIRS['spec']}/{SPEC}"
     value = {
-        "logical": logical,
-        "absolute": str(feature / logical),
-        "fr-relative": f"features/{FEATURE}/{logical}",
+        "logical": SPEC,
+        "feature-relative": "spec.md",
+        "absolute": str(feature / "spec.md"),
+        "fr-relative": f"{feature_path('q')}/spec.md",
     }[spelling]
     code, out = _fr(
         worktree,
@@ -72,8 +71,8 @@ def test_brainstorm_resolves_an_emitted_spec_under_quiet(
         f"spec={value}",
     )
     assert code == 0, out
-    cursor = (feature / KIND_DIRS["run"] / f"{run_id}.yaml").read_text()
-    assert f"spec: {logical}" in cursor, cursor
+    cursor = (feature / "runs/q/run.yaml").read_text()
+    assert "spec: spec.md" in cursor, cursor
 
 
 def test_the_brainstorm_brief_carries_a_record_template_under_quiet(
@@ -90,15 +89,14 @@ def test_the_brainstorm_brief_carries_a_record_template_under_quiet(
     code, out = _fr(state.worktree, "run", "start", "fr-goal", "--branch", "feat/q")
     assert code == 0, out
     fr_root = Path(os.environ["HOME"]) / ".cache" / "fr" / "worktrees" / "work" / "fr"
-    (cursor,) = (fr_root / "features" / FEATURE / KIND_DIRS["run"]).glob("*.yaml")
-    code, out = _fr(state.worktree, "run", "advance", cursor.stem)
+    code, out = _fr(state.worktree, "run", "advance", FID)
     assert code == 0, out
     brief = json.loads(out[out.index("{") :])
     record = brief["record"]
     assert record is not None, brief
     path = Path(record["path"])
     assert path.is_absolute() and path.parent.is_dir(), record
-    assert path.is_relative_to(fr_root / "features" / FEATURE), record
+    assert path.is_relative_to(fr_root / feature_path("q")), record
     assert f"--record {path}" in record["template"]
 
 
@@ -114,7 +112,7 @@ def test_a_spec_in_the_product_checkout_is_refused_under_quiet(
         "--answered-by", "agent", "--emitted", f"spec={stray}",
     )  # fmt: skip
     assert code == 2, out
-    assert "quiet artifact root" in out and "fr settings paths" in out
+    assert "fr settings paths" in out
 
 
 @pytest.mark.parametrize("escape", ["dotdot", "other-feature", "symlink"])
@@ -122,23 +120,26 @@ def test_an_emitted_path_cannot_leave_the_feature_root(
     started: tuple[Path, Path, str], escape: str
 ) -> None:
     worktree, feature, run_id = started
-    other = feature.parent / "feat__other" / KIND_DIRS["spec"] / "x.md"
+    other = feature.parent / "other" / "spec.md"
     other.parent.mkdir(parents=True)
     other.write_text("# other\n")
     if escape == "dotdot":
-        value = f"../feat__other/{KIND_DIRS['spec']}/x.md"
+        value = "../other/spec.md"
     elif escape == "other-feature":
-        value = f"features/feat__other/{KIND_DIRS['spec']}/x.md"
+        value = f"{feature_path('other')}/spec.md"
     else:
-        link = feature / KIND_DIRS["spec"] / "link.md"
+        link = feature / "spec.md"
+        link.unlink()
         link.symlink_to(other)
-        value = f"{KIND_DIRS['spec']}/link.md"
+        value = "spec.md"
     code, out = _fr(
         worktree, "run", "resolve", run_id, "--step", "brainstorm", "--state", "done",
         "--answered-by", "agent", "--emitted", f"spec={value}",
     )  # fmt: skip
     assert code == 2, out
-    assert "outside this feature's quiet artifact root" in out
+    assert f"spec={value!r}" in out, out
+    cursor = (feature / "runs/q/run.yaml").read_text()
+    assert "spec.md" not in cursor, cursor
 
 
 def test_readers_of_the_emitted_paths_follow_the_artifact_root(
@@ -155,15 +156,15 @@ def test_readers_of_the_emitted_paths_follow_the_artifact_root(
     worktree, feature, run_id = started
     code, out = _fr(
         worktree, "run", "resolve", run_id, "--step", "brainstorm", "--state", "done",
-        "--answered-by", "agent", "--emitted", f"spec={KIND_DIRS['spec']}/{SPEC}",
+        "--answered-by", "agent", "--emitted", f"spec={SPEC}",
     )  # fmt: skip
     assert code == 0, out
     code, out = _fr(
-        worktree, "plan", "create", "--slug", "2026-11-13-q", "--target-repo", "derio-net/q",
-        "--spec", f"{KIND_DIRS['spec']}/{SPEC}",
+        worktree, "plan", "create", "--slug", "q", "--target-repo", "derio-net/q",
+        "--spec", SPEC,
     )  # fmt: skip
     assert code == 0, out
-    plan_rel = f"{KIND_DIRS['plan']}/2026-11-13-q"
+    plan_rel = f"{KIND_DIRS['plan']}/{FID}--q"
     state = load_run_state(worktree, run_id)
     record = state.steps["brainstorm"]
     state = state.model_copy(
@@ -179,18 +180,18 @@ def test_readers_of_the_emitted_paths_follow_the_artifact_root(
     _save_run_state(worktree, state)
 
     ctx = template_context(state, worktree)
-    assert ctx["artifacts.spec"] == str(feature / KIND_DIRS["spec"] / SPEC)
-    assert ctx["artifacts.plan"] == str(feature / plan_rel)
+    assert ctx["artifacts.spec"] == str(feature / "spec.md")
+    assert ctx["artifacts.plan"] == str(feature / "plans/q")
     assert template_context(state)["artifacts.plan"] == plan_rel  # no root: as recorded
 
-    plan = parse(feature / plan_rel)
+    plan = parse(feature / "plans/q")
     assert plan.artifact_root == feature
-    # The plan belongs to the product checkout; its spec path is artifact-root relative,
-    # the cursor's convention (debug journal 2026-11-13-placement-plan-paths).
+    # The plan belongs to the product checkout; its spec path is the cursor's convention
+    # (debug journal 2026-11-13-placement-plan-paths).
     assert plan.repo_root == worktree.resolve()
-    assert plan.spec_path == f"{KIND_DIRS['spec']}/{SPEC}"
+    assert plan.spec_path == SPEC
     assert plan.spec_file is not None and plan.spec_file.is_file()
-    code, out = _fr(worktree, "plan", "self-review", str(feature / plan_rel))
+    code, out = _fr(worktree, "plan", "self-review", str(feature / "plans/q"))
     assert code == 0 and "does not resolve" not in out, out
 
     brief = _run_unit_record(plan, 1)

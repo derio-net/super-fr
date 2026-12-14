@@ -14,19 +14,19 @@ does; `is_logical` decides on the prefix alone.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Literal, get_args
 
 from fr.acceptance.model import AcceptanceError, Matrix, same_repo, split_ref
 from fr.artifacts import paths
-from fr.artifacts.layout import Layout, layout_as_written, layout_over, repo_rel
+from fr.artifacts.layout import Layout, layout_for, repo_rel
 
 # A type-level vocabulary, so no runtime literal re-enumerates artifact kinds
 # (tests/unit/test_tripwire_artifact_kinds.py).
 LogicalKind = Literal["spec", "plan", "epic"]
 LOGICAL_KINDS: tuple[str, ...] = get_args(LogicalKind)
+EPIC_KINDS: tuple[str, str] = ("epic", "epic-archived")
 
 
 def spec_dirs() -> tuple[str, ...]:
@@ -37,11 +37,6 @@ def spec_dirs() -> tuple[str, ...]:
 def plan_dirs() -> tuple[str, ...]:
     """The plan directories, live then archived, as the layout names them (`/`-terminated)."""
     return tuple(f"{repo_rel(kind)}/" for kind in ("plan", "plan-archived"))
-
-
-def epic_dirs() -> tuple[str, ...]:
-    """The epic directories, live then archived, as the layout names them (`/`-terminated)."""
-    return tuple(f"{repo_rel(kind)}/" for kind in ("epic", "epic-archived"))
 
 
 SPEC_DIRS: tuple[str, ...] = spec_dirs()
@@ -67,11 +62,15 @@ def is_logical(ref: str) -> bool:
 
 
 def parse_logical(ref: str) -> LogicalRef:
-    """`spec:<slug>[#anchor]` / `plan:<slug>[#anchor]` → `LogicalRef`, or `AcceptanceError`."""
+    """`spec:<slug>[#anchor]` / `plan:<slug>[#anchor]` → `LogicalRef`, or `AcceptanceError`. An
+    id of the clean layout is accepted with a slash after its month too."""
+    from fr.artifacts.clean_names import normalise_id
+
     kind, sep, rest = ref.partition(":")
     if not sep or kind not in LOGICAL_KINDS:
         raise AcceptanceError(f"not a logical ref ({'|'.join(LOGICAL_KINDS)}:<slug>): {ref!r}")
     slug, hashed, anchor = rest.partition("#")
+    slug = normalise_id(slug)
     if not _SLUG_RE.match(slug) or (hashed and not anchor):
         raise AcceptanceError(f"logical ref must be '{kind}:<slug>[#<anchor>]': {ref!r}")
     return LogicalRef(kind, slug, anchor)
@@ -91,8 +90,8 @@ def spec_slug(slug: str) -> str:
 
 
 def canonical(ref: str) -> str:
-    """*ref* with a logical spec slug in its one spelling (`spec_slug`); every other ref,
-    and a logical ref that does not parse, unchanged. What a writer stores."""
+    """*ref* with a logical slug in its one spelling (`parse_logical`, `spec_slug`); every other
+    ref, and a logical ref that does not parse, unchanged. What a writer stores."""
     if not is_logical(ref):
         return ref
     try:
@@ -100,7 +99,7 @@ def canonical(ref: str) -> str:
     except AcceptanceError:
         return ref
     if logical.kind != "spec":
-        return ref
+        return str(logical)
     return str(LogicalRef("spec", spec_slug(logical.slug), logical.anchor))
 
 
@@ -149,33 +148,22 @@ def candidates(ref: LogicalRef) -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class Resolved:
-    """Where a logical ref resolved: the feature root it was found in, and its path
-    relative to that root (the one layout, R1). `rel` is what a path ref spells;
-    `path` is what a reader opens."""
+    """Where a logical ref resolved. `path` is what a reader opens; `rel` is what a path ref
+    spells, which is the path in the checkout under `repo` and, outside it, the one a `repo`
+    checkout would have for the artifact's id (`fr.artifacts.emitted`): never a path inside a
+    feature's directory, which says nothing of which feature."""
 
-    feature_root: Path
+    path: Path
     rel: PurePosixPath
 
-    @property
-    def path(self) -> Path:
-        return self.feature_root / self.rel
 
-
-def feature_roots_of(repo_root: Path) -> tuple[Path, ...]:
-    """Every feature root of *repo_root*'s layout. Finding them reads the filesystem (marker,
-    commondir, packed-refs), so a caller that asks for many epics computes this ONCE and passes
-    it to `epic_roots`."""
-    return tuple(f.root for f in layout_as_written(repo_root).features())
-
-
-def epic_roots(repo_root: Path, roots: Sequence[Path] | None = None) -> list[Path]:
-    """Where an epic is looked for, in order (spec 2026-12-09-epics-off-repo R7): the epic
-    root (`paths.epic_read_root`), then each feature root (*roots*, default
-    `feature_roots_of`), which stay in the search for a repo whose epics have not moved yet.
-    Under `repo` the epic root is the toplevel, the one feature root."""
-    first = paths.epic_read_root(Path(repo_root))
-    rest = feature_roots_of(repo_root) if roots is None else roots
-    return [first, *(r for r in rest if r != first)]
+def epic_file(layout: Layout, slug: str) -> Path | None:
+    """The file of epic *slug* in *layout*, the live one before an archived one, or None."""
+    for kind in EPIC_KINDS if layout.archives else EPIC_KINDS[:1]:
+        path = layout.path(kind, slug)
+        if path.is_file():
+            return path
+    return None
 
 
 _EPIC_ANCHOR_RE = re.compile(r"^[DS][1-9]\d*$")
@@ -204,31 +192,30 @@ def _resolve(
     except AcceptanceError as e:
         return None, str(e)
     named = tuple(_named(logical))
-    if logical.kind == "epic":
-        for feature_root in epic_roots(repo_root):
-            for kind, name in named:
-                target = layout_over(feature_root, "repo").path(kind, name)
-                if target.is_file():
-                    if logical.anchor:
-                        problem = _epic_anchor_problem(ref, logical.anchor, target)
-                        if problem is not None:
-                            return None, problem
-                    return Resolved(feature_root, PurePosixPath(repo_rel(kind, name))), None
-    else:
-        where = layout if layout is not None else layout_as_written(Path(repo_root))
-        try:
+    where = layout if layout is not None else layout_for(Path(repo_root), read_only=True)
+    try:
+        if logical.kind == "epic":
+            target = epic_file(where, logical.slug)
+            found = None if target is None else (where.epic_root, target)
+        else:
             found = next((f for kind, name in named if (f := where.find(kind, name))), None)
-        except paths.AmbiguousArtifactError as e:
-            return None, f"{ref}: {e}"
-        if found is not None:
-            top, target = found
-            return Resolved(top, PurePosixPath(target.relative_to(top).as_posix())), None
+    except paths.AmbiguousArtifactError as e:
+        return None, f"{ref}: {e}"
+    if found is not None:
+        top, target = found
+        if logical.kind == "epic" and logical.anchor:
+            problem = _epic_anchor_problem(ref, logical.anchor, target)
+            if problem is not None:
+                return None, problem
+        is_, name = where.id_of(target) or (logical.kind, logical.slug)
+        rel = target.relative_to(top).as_posix() if where.archives else repo_rel(is_, name)
+        return Resolved(target, PurePosixPath(rel)), None
     tried = ", ".join(candidates(logical))
     return None, f"{ref}: no {logical.kind} {logical.slug!r} in this repo (looked for {tried})"
 
 
 def resolve_logical_at(ref: str, repo_root: Path, layout: Layout | None = None) -> Resolved | None:
-    """Where *ref* resolves (`Resolved`: feature root and relative layout path), or None
+    """Where *ref* resolves (`Resolved`), or None
     (`resolution_problem` says why). The search is `resolve_logical`'s. *layout*: where the
     specs and plans are, for a caller that resolves many (a reader's,
     `layout_for(read_only=True)`); default, where this checkout's writers put them."""
@@ -238,18 +225,17 @@ def resolve_logical_at(ref: str, repo_root: Path, layout: Layout | None = None) 
 def resolve_logical(ref: str, repo_root: Path) -> Path | None:
     """The repo-relative path a logical ref names, or None (`resolution_problem` says why).
 
-    Looks in every feature root of R1's resolver (`fr.artifacts.paths.feature_roots`;
-    the repo toplevel alone under `repo`), in order: a live spec
-    (`specs/<slug>-design.md`, else `specs/<slug>.md`), else its archived twin under
-    `implemented/`; a plan folder, live or archived. Plan 3 swapped the resolver in
-    behind this one function (R18), so no caller changed. The path is repo-relative
-    when found under the repo, absolute when found in a feature root elsewhere (which
+    Looks in every feature of the checkout's layout (the repo alone under `repo`), in order: a
+    live spec (`specs/<slug>-design.md`, else `specs/<slug>.md`), else its archived twin under
+    `implemented/`; a plan folder, live or archived. The path is repo-relative
+    when found under the repo, absolute when found in a feature elsewhere (which
     `repo_root / found` still reads correctly); a path-shaped output wants
     `resolve_logical_at`'s `rel`, never this."""
     found = resolve_logical_at(ref, repo_root)
     if found is None:
         return None
-    return Path(found.rel) if found.feature_root == Path(repo_root) else found.path
+    here = Path(repo_root)
+    return Path(found.rel) if found.path == here / found.rel else found.path
 
 
 def resolution_problem(ref: str, repo_root: Path, layout: Layout | None = None) -> str | None:
@@ -269,8 +255,6 @@ def as_path_ref(ref: str, repo_root: Path, own_repo: str, layout: Layout | None 
         logical = parse_logical(ref)
     except AcceptanceError:
         return ref
-    # The layout path relative to its feature root, never an absolute one: a feature
-    # root outside the repo would otherwise spell `<repo>:/abs/path` (and a local path).
     found = resolve_logical_at(ref, repo_root, layout)
     rel = found.rel.as_posix() if found is not None else candidates(logical)[0]
     return f"{own_repo}:{rel}" + (f"#{logical.anchor}" if logical.anchor else "")
@@ -282,7 +266,7 @@ def path_view(matrix: Matrix, repo_root: Path, own_repo: str) -> Matrix:
     move never rewrites a row)."""
     from fr.acceptance.model import LEVELS
 
-    layout = layout_as_written(repo_root)  # once per matrix, not once per ref
+    layout = layout_for(repo_root, read_only=True)  # once per matrix, not once per ref
 
     def conv(refs: tuple[str, ...]) -> tuple[str, ...]:
         return tuple(as_path_ref(r, repo_root, own_repo, layout) for r in refs)
@@ -301,8 +285,7 @@ def path_view(matrix: Matrix, repo_root: Path, own_repo: str) -> Matrix:
 
 def origin_spec_path(origin: str, repo_root: Path) -> str | None:
     """The repo-relative spec file *origin* names when it names one, or None: a
-    logical `spec:<slug>` resolved in this repo (live, else archived; the layout path,
-    relative to its feature root), or a path
+    logical `spec:<slug>` resolved in this repo (live, else archived), or a path
     origin's own `.md` path (not checked for existence)."""
     if is_logical(origin):
         try:

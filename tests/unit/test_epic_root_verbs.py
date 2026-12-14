@@ -19,6 +19,11 @@ from fr.journal.model import JournalEntry, appended_journal_text, parse_journal
 from typer.testing import CliRunner
 
 from tests.unit.epic_root_repos import (
+    CLOSED_REL,
+    EPIC_REL,
+    FEATURE,
+    FEATURE_YAML,
+    JOURNAL_REL,
     Placed,
     commit_placement,
     fetch_placement,
@@ -33,8 +38,6 @@ from tests.unit.stealth_repo import stealth_home
 __all__ = ["stealth_home"]
 
 KINDS = [paths.QUIET, paths.STEALTH]
-EPIC_REL = f"{paths.KIND_DIRS['epic']}/demo.md"
-JOURNAL_REL = f"{paths.KIND_DIRS['journal-epics']}/demo.md"
 ONE_SUB = """\
 ---
 fr_schema: 1
@@ -87,21 +90,20 @@ def _epic_with(fixture: Placed, text: str) -> None:
 
 
 def _sub_spec(fixture: Placed, *, closeout_here: bool, closeout_at_ref: bool) -> Path:
-    """A spec naming demo#S1 in feature root `feat__x`, with a merged record; the closing
+    """A spec naming demo#S1 in another branch's feature, with a merged record; the closing
     record is in the worktree, at the ref (pushed by another host), or neither."""
-    froot = paths.space_for(fixture.root).root / paths.FEATURES_DIR / "feat__x"
-    spec = froot / paths.KIND_DIRS["spec"] / "2026-01-01-x-design.md"
+    froot = paths.space_for(fixture.root).root / FEATURE
+    spec = froot / "spec.md"
     record = f"- merged: {'a' * 40}\n" + ("  closeout: true\n" if closeout_here else "")
     commit_placement(
         fixture,
         {spec: "---\nfr_schema: 2\nepic: demo#S1\n---\n# x\n\n## Implementation Plans\n",
-         froot / "merged.yaml": record},
+         froot / "feature.yaml": FEATURE_YAML, froot / "after-merge/merged.yaml": record},
     )  # fmt: skip
     if closeout_at_ref:
         tmp = fixture.root.parent
         other = second_clone(fixture, tmp, name="closer")
-        rel = f"{fixture.prefix + '/' if fixture.prefix else ''}{paths.FEATURES_DIR}/feat__x"
-        target = other / rel / "merged.yaml"
+        target = other / fixture.prefix / FEATURE / "after-merge/merged.yaml"
         target.write_text(f"- merged: {'a' * 40}\n  closeout: true\n")
         git(other, "commit", "-qam", "close out")
         git(other, "push", "-q", "origin", f"HEAD:{fixture.branch}")
@@ -133,7 +135,9 @@ def test_create_refuses_a_slug_another_host_created_or_closed(
     result = _fr(fixture, monkeypatch, "epic", "create", "demo")
     assert result.exit_code == 2, result.output
     assert "already exists" in result.output
-    push_from(other, fixture, {"closed.yaml": "- epic: gone\n  closed: '2026-12-01T00:00:00Z'\n"})
+    push_from(
+        other, fixture, {"gone/closed.yaml": "- epic: gone\n  closed: '2026-12-01T00:00:00Z'\n"}
+    )
     result = _fr(fixture, monkeypatch, "epic", "create", "gone")
     assert result.exit_code == 2, result.output
     assert "closed" in result.output
@@ -201,15 +205,15 @@ def test_close_appends_a_record_and_moves_nothing(
     _sub_spec(fixture, closeout_here=True, closeout_at_ref=False)
     preview = _fr(fixture, monkeypatch, "epic", "close", "demo", "--offline")
     assert preview.exit_code == 0, preview.output
-    assert "would record demo closed in epics/closed.yaml" in preview.output
+    assert "would record demo closed in epics/demo/closed.yaml" in preview.output
     before = sorted(fixture.files())
     done = _fr(fixture, monkeypatch, "epic", "close", "demo", "--offline", "--yes")
     assert done.exit_code == 0, done.output
-    assert sorted(fixture.files()) == sorted({*before, fixture.rel("closed.yaml")})
-    assert _changed(fixture) == [fixture.rel("closed.yaml")]
+    assert sorted(fixture.files()) == sorted({*before, fixture.rel(CLOSED_REL)})
+    assert _changed(fixture) == [fixture.rel(CLOSED_REL)]
     import yaml
 
-    records = yaml.safe_load(fixture.show(fixture.rel("closed.yaml")))
+    records = yaml.safe_load(fixture.show(fixture.rel(CLOSED_REL)))
     assert [r["epic"] for r in records] == ["demo"] and records[0]["closed"]
     status = _fr(fixture, monkeypatch, "epic", "status", "demo", "--offline")
     assert status.exit_code == 0 and "closed" in status.output, status.output
@@ -294,11 +298,12 @@ def test_close_yes_judges_the_tip_not_a_stale_worktree(
     _created(fixture, monkeypatch)
     _epic_with(fixture, ONE_SUB.format(questions=""))
     other = second_clone(fixture, tmp_path, name="closer")
-    froot = other / fixture.prefix / paths.FEATURES_DIR / "feat__x"
-    spec = froot / paths.KIND_DIRS["spec"] / "2026-01-01-x-design.md"
-    spec.parent.mkdir(parents=True)
+    froot = other / fixture.prefix / FEATURE
+    spec = froot / "spec.md"
+    (froot / "after-merge").mkdir(parents=True)
+    (froot / "feature.yaml").write_text(FEATURE_YAML)
     spec.write_text("---\nfr_schema: 2\nepic: demo#S1\n---\n# x\n\n## Implementation Plans\n")
-    (froot / "merged.yaml").write_text(f"- merged: {'a' * 40}\n  closeout: true\n")
+    (froot / "after-merge/merged.yaml").write_text(f"- merged: {'a' * 40}\n  closeout: true\n")
     git(other, "add", "-A")
     git(other, "commit", "-qm", "feat/x closed out")
     git(other, "push", "-q", "origin", f"HEAD:{fixture.branch}")
@@ -307,7 +312,7 @@ def test_close_yes_judges_the_tip_not_a_stale_worktree(
     assert "would record demo closed" in preview.output
     done = _fr(fixture, monkeypatch, "epic", "close", "demo", "--offline", "--yes")
     assert done.exit_code == 0, done.output
-    assert "epic: demo" in fixture.show(fixture.rel("closed.yaml"))
+    assert "epic: demo" in fixture.show(fixture.rel(CLOSED_REL))
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -318,12 +323,12 @@ def test_an_unparseable_merged_or_closed_file_refuses(
     _created(fixture, monkeypatch)
     _epic_with(fixture, ONE_SUB.format(questions=""))
     spec = _sub_spec(fixture, closeout_here=False, closeout_at_ref=False)
-    merged = spec.parents[len(Path(paths.KIND_DIRS["spec"]).parts)] / "merged.yaml"
+    merged = spec.parent / "after-merge/merged.yaml"
     commit_placement(fixture, {merged: "- [unclosed\n"}, "bad merged")
     status = _fr(fixture, monkeypatch, "epic", "status", "demo", "--offline")
     assert status.exit_code == 2 and "merged.yaml" in status.output, status.output
     commit_placement(fixture, {merged: f"- merged: {'a' * 40}\n"}, "good merged")
-    closed = paths.epic_write_root(fixture.root) / "closed.yaml"
+    closed = paths.epic_write_root(fixture.root) / CLOSED_REL
     commit_placement(fixture, {closed: "epic: [not a list\n"}, "bad closed")
     for argv in (("epic", "status", "demo", "--offline"), ("epic", "check", "--offline"),
                  ("epic", "create", "other"), ("epic", "close", "demo", "--offline")):  # fmt: skip
@@ -415,10 +420,10 @@ def test_close_rechecks_when_another_host_closes_it_mid_attempt(
     _epic_with(fixture, ONE_SUB.format(questions=""))
     _sub_spec(fixture, closeout_here=True, closeout_at_ref=False)
     record = "- epic: demo\n  closed: '2026-12-01T00:00:00+00:00'\n"
-    _race_on_first_push(monkeypatch, fixture, tmp_path, {"closed.yaml": record})
+    _race_on_first_push(monkeypatch, fixture, tmp_path, {CLOSED_REL: record})
     done = _fr(fixture, monkeypatch, "epic", "close", "demo", "--offline", "--yes")
     assert done.exit_code == 2, done.output
     assert "closed" in done.output
-    records = yaml.safe_load(fixture.show(fixture.rel("closed.yaml")))
+    records = yaml.safe_load(fixture.show(fixture.rel(CLOSED_REL)))
     assert [r["epic"] for r in records] == ["demo"]
     assert git(placement_worktree(fixture), "status", "--porcelain").strip() == ""

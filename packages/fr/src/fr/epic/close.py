@@ -10,7 +10,7 @@ from pathlib import Path
 
 from fr.acceptance.logical import resolve_logical_at
 from fr.artifacts import paths
-from fr.artifacts.layout import layout_over
+from fr.artifacts.layout import layout_for
 from fr.epic.check import load_epic
 from fr.epic.model import EpicError
 from fr.epic.ready import IssueStates, refusal_text, undelivered
@@ -64,7 +64,7 @@ def close_plan(root: Path, slug: str, issues: IssueStates) -> ClosePlan:
     moves = [
         Move(
             found.path,
-            layout_over(found.feature_root, "repo").path("epic-archived", slug),
+            layout_for(root, read_only=True).path("epic-archived", slug),
         )
     ]
     journal = journal_path(root, "epic", slug)

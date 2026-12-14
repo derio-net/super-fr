@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any
 
 import yaml
 
-from fr.artifacts.layout import feature_at, fragment_after_merge
+from fr.artifacts.clean_index import AFTER, LEGACY_FILE
 from fr.yamlio import StrictLoader
 
 if TYPE_CHECKING:  # pragma: no cover — typing only, keeps the runtime
@@ -421,7 +421,7 @@ def validate_fragment(path: Path) -> list[str]:
 
     Whether the fragments FOLD (a row defined twice, an amendment on an unknown row)
     needs git history and is `fr.acceptance.fold`'s answer."""
-    from fr.acceptance.fragment import Fragment, parse_fragment
+    from fr.acceptance.fragment import Fragment, parse_fragment, source_of
     from fr.acceptance.model import AcceptanceError
 
     data, problems = _load_mapping(path)
@@ -431,17 +431,17 @@ def validate_fragment(path: Path) -> list[str]:
     if problems:
         return problems
     try:
-        fragment = parse_fragment(path.read_text(), source=path.name)
+        fragment = parse_fragment(path.read_text(), source=source_of(path))
     except AcceptanceError as e:
         return [str(e)]
-    if fragment_after_merge(path) and fragment.rows:
-        # spec 2026-12-03-metadata-off-product-branch R6: a ledger root records what changed
-        # after a merge, so it amends the feature's frozen rows and defines no rows
+    if AFTER in path.parts and fragment.rows:
+        # what is recorded after a merge amends the feature's frozen rows and defines none
         problems.append(
-            f"{path.name}: a ledger root's fragment holds amendments only, no rows "
+            f"{AFTER}/{path.name}: what is recorded after a merge holds amendments only, no rows "
             f"({', '.join(r.id for r in fragment.rows)})"
         )
-    for sibling, theirs in _fragment_repos(path.parent):
+    problems += _another_feature(path, fragment.feature)
+    for sibling, theirs in _fragment_repos(_fragments_beside(path)):
         if sibling == path:
             continue
         if isinstance(theirs, str) and theirs != fragment.repo:
@@ -453,10 +453,25 @@ def validate_fragment(path: Path) -> list[str]:
     return problems + _matrix_strategy_problems(fragment, path.parents[3])
 
 
+def _another_feature(path: Path, named: str) -> list[str]:
+    """A fragment in a feature's directory names that feature. One that had other ids before a
+    conversion keeps what its fragment said, and the fold judges it."""
+    from fr.artifacts.clean_layout import feature_at
+    from fr.artifacts.layout import FEATURE_FILE
+
+    top = path.parent.parent if path.parent.name == AFTER else path.parent
+    found = feature_at(top)
+    if found is None or named == found[1]:
+        return []
+    claim, _ = _load_mapping(top / FEATURE_FILE) if (top / FEATURE_FILE).is_file() else ({}, [])
+    if (claim or {}).get("formerly"):
+        return []
+    return [f"{path.name}: `feature: {named}` is in the directory of {found[1]}"]
+
+
 def validate_change(path: Path) -> list[str]:
-    """One change fragment below a feature root (spec 2026-12-09-quiet-cutover R54, R57):
-    exactly `bump` and `summary` (one line) and an optional `schema_version: 1`, and its
-    file name is its feature's id, as `fr change add` writes it."""
+    """A feature's change fragment (spec 2026-12-09-quiet-cutover R54, R57): exactly `bump` and
+    `summary` (one line) and an optional `schema_version: 1`."""
     from fr.change.model import ChangeError, parse
 
     problems: list[str] = []
@@ -466,9 +481,6 @@ def validate_change(path: Path) -> list[str]:
         problems.append(str(e))
     except OSError, UnicodeDecodeError:
         problems.append("file cannot be read")
-    fid = feature_at(path.resolve())
-    if fid is not None and path.stem != fid:
-        problems.append(f"{path.name}: a change fragment is named for its feature (`{fid}.yaml`)")
     return problems
 
 
@@ -487,7 +499,7 @@ def validate_feature(path: Path) -> list[str]:
 
 
 def validate_gate_pass(path: Path) -> list[str]:
-    """A feature's `ledger/<feature-id>/gate-passes.yaml` (spec
+    """A feature's `after-merge/gate-passes.yaml` (spec
     2026-12-03-metadata-off-product-branch R7) against its closed-world model
     (`fr.verification.gate_passes`): every pass an instance, `walks` ran or owed, an owed
     pass naming its tracker."""
@@ -509,11 +521,21 @@ def validate_gate_pass(path: Path) -> list[str]:
 _REPO_OF: dict[tuple[Path, int, int], object] = {}
 
 
-def _fragment_repos(folder: Path) -> list[tuple[Path, object]]:
-    """Every `*.yaml` in *folder* with its `repo:` value (None when unreadable or not a
+def _fragments_beside(path: Path) -> list[Path]:
+    """The fragments that must name the repo *path* does: the others of its folder, and in a
+    feature of the clean layout, where no other file of the folder is one, the feature's
+    other part."""
+    if path.name == "acceptance.yaml":
+        top = path.parent.parent if path.parent.name == AFTER else path.parent
+        return [p for p in (top / path.name, top / AFTER / path.name) if p.is_file()]
+    return sorted(path.parent.glob("*.yaml")) if path.name != LEGACY_FILE else []
+
+
+def _fragment_repos(siblings: list[Path]) -> list[tuple[Path, object]]:
+    """Each of *siblings* with its `repo:` value (None when unreadable or not a
     mapping: that sibling's own validation reports it)."""
     out: list[tuple[Path, object]] = []
-    for sibling in sorted(folder.glob("*.yaml")):
+    for sibling in siblings:
         try:
             st = sibling.stat()
         except OSError:

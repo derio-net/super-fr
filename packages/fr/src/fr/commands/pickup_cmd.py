@@ -10,7 +10,9 @@ from rich.console import Console
 from rich.markup import escape
 
 from fr import parse
-from fr.commands.common import require_migrated_layout, resolve_repo_root
+from fr.artifacts.layout import held_here, repo_rel
+from fr.artifacts.paths import plan_id
+from fr.commands.common import plan_folder, require_migrated_layout, resolve_repo_root
 from fr.git import ref_exists, remote_name
 from fr.parser import PlanSchemaError
 from fr.run.closeout import (
@@ -31,7 +33,7 @@ err_console = Console(stderr=True)
 
 
 def pickup_command(
-    plan_dir: Path | None = typer.Argument(None, help="Path to plan folder."),
+    plan_dir: Path | None = typer.Argument(None, callback=plan_folder, help="Path to plan folder."),
     phase: int | None = typer.Option(None, "--phase", help="Phase number to pick up."),
     run: str | None = typer.Option(
         None,
@@ -321,7 +323,9 @@ def _run_unit_record(plan: object, phase: int) -> RecordBrief | None:
         rel = Path(plan_dir).resolve().relative_to(Path(plan_root).resolve()).as_posix()
     except ValueError:
         return None
-    for path in sorted(layout_for(repo_root).path("run").glob("*.yaml")):
+    if (pid := plan_id(Path(plan_dir))) != Path(plan_dir).name:
+        rel = repo_rel("plan", pid)  # the clean layout: a run names its plan by its id
+    for path in held_here(layout_for(repo_root, read_only=True), "run").values():
         try:
             state = parse_run_state(path.read_text())
         except Exception:  # noqa: BLE001, S112 — an unreadable cursor is not this plan's

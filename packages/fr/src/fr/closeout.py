@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import shlex
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -29,7 +29,6 @@ from fr.archive import PLANS_REL
 from fr.artifacts.layout import (
     file_rel,
     first_name,
-    layout_as_written,
     layout_at,
     layout_for,
     layout_of,
@@ -187,7 +186,7 @@ class PlanSweep:
     """Plan name -> the command that archives it, when it is not `fr archive <plan dir>`
     (under quiet and stealth: `fr archive --branch <b>`, R25)."""
     branches: dict[str, str] = field(default_factory=dict)
-    """Plan name -> the code branch its feature path names (`OWNER`), under quiet and
+    """Plan name -> the code branch its feature names, under quiet and
     stealth, where no run cursor of another feature is in this checkout's view."""
     merged_commits: dict[str, str] = field(default_factory=dict)
     """Plan name -> the default ref's commit that merged it, when the sweep knows it
@@ -217,7 +216,7 @@ def plan_sweep(
     fetches), read where *layout* (default: the checkout's own) holds it."""
     where = layout if layout is not None else layout_for(repo_root)
     if where.placement != REPO:
-        read = layout if layout is not None else layout_as_written(repo_root)
+        read = layout if layout is not None else layout_for(repo_root, read_only=True)
         return _feature_sweep(repo_root, evidence, read)
     from fr.parser import PlanSchemaError, parse
     from fr.render import plan_locally_complete
@@ -294,7 +293,7 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence, layout: Layout) -> 
 
 def archive_branch_command(branch: str) -> str:
     """`fr archive --branch <branch>`, with the branch shell-quoted: it comes from a
-    placement's OWNER file and is printed as a command to paste (lens l-security-r2)."""
+    placement's `feature.yaml` and is printed as a command to paste (lens l-security-r2)."""
     return f"fr archive --branch {shlex.quote(branch)}"
 
 
@@ -516,14 +515,14 @@ def _owed_orphan_runs(repo_root: Path, ref_files: frozenset[str] | None) -> list
     return owed
 
 
-_LIVE_KINDS = ("journal", "spec")
-_PLAN_KINDS = ("plan", "plan-archived")
-_FEATURE_KINDS = (*_LIVE_KINDS, *_PLAN_KINDS, "spec-archived", "run")
+_OWED_OWNERS = ("spec", "plan")
+_FEATURE_KINDS = (*(f"journal-{d}" for d in SCOPE_DIRS.values()), *_OWED_OWNERS, "run")
 """The kinds whose files the owed predicates read: a merged feature's tree is laid out
 from them as under `repo`. Under quiet nothing is ever moved into an `implemented/`
 folder (R25: `fr archive --branch` appends a `merged:` record), so a merged feature's LIVE
 plan is what "implemented" means there: it is laid out under the archived plans' directory,
-which is where the predicates look for a plan that is done."""
+which is where the predicates look for a plan that is done, under its id and under every name
+it had before a conversion, which a spec's table or a cursor may still call it by."""
 
 
 def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str, str]]]:
@@ -537,7 +536,8 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
     from fr.artifacts.view import FileProblem, own_problems, view_for
     from fr.placement.merged import merged_features
 
-    merged = merged_features(layout_for(repo_root), repo_root)
+    layout = layout_for(repo_root)
+    merged = merged_features(layout, repo_root)
     live = [f for f in merged.features if not f.cached]
     if not live:
         return []
@@ -546,13 +546,23 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
     per_kind = {kind: view.every(kind, problems=problems) for kind in _FEATURE_KINDS}
     # a merged feature's own bad file fails the read; another feature's is named (p7-r1)
     own_problems(problems, [f.feature for f in live])
+
+    def names(kind: str, name: str) -> Iterator[str]:
+        plan, _, inside = name.partition("/")
+        if kind != "plan":
+            yield file_rel(kind, name)
+            return
+        for known in sorted(layout.known_as("plan", plan) | {plan}):
+            yield file_rel("plan-archived", f"{known}/{inside}")
+
     return [
         (
             f,
             {
-                file_rel("plan-archived" if kind == "plan" else kind, name): text
+                rel: text
                 for kind, by_feature in per_kind.items()
                 for name, text in by_feature.get(f.feature, {}).items()
+                for rel in names(kind, name)
             },
         )
         for f in live
@@ -562,12 +572,13 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
 def _owed_in_features(repo_root: Path) -> tuple[dict[OwedKind, list[Owed]], list[HeldSpec]]:
     """The owed predicates of `repo`, run over each merged feature's tree: it is laid out
     as under `repo` in a scratch directory, and every file of it counts as on the ref (a
-    merged feature is on the default ref by definition, R17). Paths come back in the
-    feature's own root and `clear` is `fr archive --branch <its branch>` (R25)."""
+    merged feature is on the default ref by definition, R17). Paths come back below the
+    placement's root and `clear` is `fr archive --branch <its branch>` (R25)."""
     found: dict[OwedKind, list[Owed]] = {
         "debug_journal": [], "spec": [], "orphan_journal": [], "orphan_run": []
     }  # fmt: skip
     held: list[HeldSpec] = []
+    layout = layout_for(repo_root)
     for feature, tree in _merged_feature_trees(repo_root):
         with tempfile.TemporaryDirectory(prefix="fr-owed-") as scratch:
             root = Path(scratch).resolve()
@@ -589,7 +600,7 @@ def _owed_in_features(repo_root: Path) -> tuple[dict[OwedKind, list[Owed]], list
                 found[owed.kind].append(
                     replace(
                         owed,
-                        path=feature.root / owed.path,
+                        path=Path(layout.name_of(layout.emitted(owed.path.as_posix()))),
                         clear=archive_branch_command(feature.branch)
                         if feature.branch
                         else owed.clear,
@@ -724,20 +735,22 @@ def close_out_forge(product_root: Path) -> tuple[CloseOutForge | None, str]:
     return ClientCloseOutForge(client, slug), ""
 
 
-def _close_out_id(feature: str) -> str:
-    """*feature* as a feature id: a branch (`feat/a`) through `checked_feature_id`, an id
-    (`feat__a`) held to one safe path segment. Refused otherwise."""
-    from fr.artifacts.view import unsafe_path
-
-    layout = layout_over(Path("."), "quiet")
+def _close_out_id(layout: Layout, feature: str) -> str:
+    """The id of the feature that *feature* names in *layout*: its branch (`feat/a`), its id, or
+    one it had before. `CloseOutRefused` when none has it, or when which one cannot be told."""
     try:
-        if "/" in feature:
-            return layout.feature_for_branch(feature)
-        if not feature.strip(".") or unsafe_path(feature) or feature != feature.strip():
-            raise SettingsError(f"{feature!r} is not a feature id")
-        return layout.feature_for_branch(feature)
+        of_branch = layout.feature_of_branch(feature)
+        if of_branch is not None:
+            return of_branch
+        home = layout.home_of(layout.record_dir(feature) / "x")
+        assert home is not None  # a record's directory is in a feature
+        if any(f.id == home.feature for f in layout.features()):
+            return home.feature
     except SettingsError as e:
         raise CloseOutRefused(f"cannot close out {feature!r}: {e}; nothing was written") from e
+    raise CloseOutRefused(
+        f"{feature!r} has no feature root on the placement branch; nothing to close out"
+    )
 
 
 @dataclass
@@ -756,7 +769,7 @@ class _Reading:
 
 
 def _gate_passes(view: ArtifactView, fid: str) -> tuple[dict[str, str], frozenset[str]]:
-    """`(owed gate -> tracker, every gate with a pass)` from *fid*'s ledger root
+    """`(owed gate -> tracker, every gate with a pass)` from *fid*'s `after-merge/` directory
     `gate-passes.yaml` (spec 2026-12-03 R7), the latest pass of each gate deciding.
     `ValueError` for a record that does not parse: never read as "every walk ran"."""
     from fr.verification.gate_passes import FILE_NAME, parse
@@ -784,7 +797,7 @@ def _link_owed_rows(
     root: Path, space: ArtifactSpace, fid: str, branch: str, reading: _Reading
 ) -> Hold | None:
     """R7: link each owed gate's tracker to every row of that gate that does not cite it
-    yet, one link-only amendment in the merged feature's ledger root, committed and
+    yet, one link-only amendment in the merged feature's `after-merge/` directory, committed and
     pushed. The rows keep their status (walk-owed). A Hold when the rows cannot be read or
     the link does not land: the close-out records nothing then."""
     from fr.acceptance.fold import load_effective
@@ -859,13 +872,13 @@ def _journal(
     return None
 
 
-def _ledger_journal(view: ArtifactView, fid: str, slug: str) -> list[JournalEntry]:
-    """The entries of spec journal *slug* in feature *fid*'s ledger root at the view's ref:
-    the outcomes recorded after the merge (spec 2026-12-03 R6, R8a, review p8-r3), read
+def _after_merge_journal(view: ArtifactView, fid: str, kind: str, slug: str) -> list[JournalEntry]:
+    """The entries recorded after feature *fid* merged in its journal *slug* of *kind*, at the
+    view's ref: outcomes and deferrals (spec 2026-12-03 R6, R8a, review p8-r3), read
     after the feature's own. `JournalParseError` for one that does not parse."""
     from fr.journal.model import parse_journal
 
-    text = view.ledger("journal-specs", feature=fid).get(f"{slug}.md")
+    text = view.ledger(kind, feature=fid).get(f"{slug}.md")
     return parse_journal(text) if text is not None else []
 
 
@@ -884,7 +897,10 @@ def _run_spec(
     except yaml.YAMLError as e:
         return None, f"the plan {plan_name}'s _meta.yaml does not parse: {e}"
     spec = meta.get("spec") if isinstance(meta, dict) else None
-    return (spec if isinstance(spec, str) and spec.strip() else None), None
+    if not isinstance(spec, str) or not spec.strip():
+        return None, None
+    # A plan names its spec by its file's name, or by its id where every spec's file has one.
+    return (spec if "/" in spec else repo_rel("spec", spec.removesuffix(".md"))), None
 
 
 def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str) -> _Reading:
@@ -913,6 +929,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
     from fr.spec import TestPlanHeadingError, test_plan_steps
 
     out = _Reading()
+    layout = layout_for(product_root, read_only=True)
     no_test_plan = disabled(product_root, "test_plan")
     try:  # R7: a gate whose walks are owed leaves its steps open, unheld
         out.owed, passed = _gate_passes(view, fid)
@@ -998,14 +1015,14 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
             try:
                 steps = [] if no_test_plan else test_plan_steps(spec_text, source=spec_rel)
                 read = _journal(view, branch, "spec", slug) if steps else None
-                after = _ledger_journal(view, fid, slug) if steps else []
+                after = _after_merge_journal(view, fid, "journal-specs", slug) if steps else []
             except TestPlanHeadingError as e:
                 out.holds.append(Hold(str(e)))
                 continue
             except JournalParseError as e:
                 out.holds.append(Hold(f"the spec journal {slug} cannot be read: {e}"))
                 continue
-            done = {  # the frozen root's outcomes, then the ledger root's (R6, R8a)
+            done = {  # the frozen root's outcomes, then the `after-merge/` directory's (R6, R8a)
                 e.id
                 for e in [*(read[0] if read else []), *after]
                 if e.resolves is None and e.id.startswith(OUTCOME_PREFIX)
@@ -1032,16 +1049,18 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
             seen_journals.add((scope, slug))
             try:
                 read = _journal(view, branch, scope, slug)
+                if read is None:
+                    continue
+                entries, kind = read
+                entries = entries + _after_merge_journal(view, fid, kind, slug)
             except JournalParseError as e:
                 out.holds.append(Hold(f"the {scope} journal {slug} cannot be read: {e}"))
                 continue
-            if read is None:
-                continue
-            entries, kind = read
-            path = layout_for(product_root).path(kind, slug, feature=fid)
-            out.ends += [
-                e for e in ends_of(scope, slug, entries, path) if e.state == "out-of-scope"
-            ]
+            ends = ends_of(
+                scope, slug, entries, layout.path(kind, slug, feature=fid),
+                layout.after_merge(fid, kind, slug),
+            )  # fmt: skip
+            out.ends += [e for e in ends if e.state == "out-of-scope"]
     return out
 
 
@@ -1082,7 +1101,7 @@ def _closed_locally(froot: Path, sha: str) -> bool:
 
 
 def _filing(
-    product_root: Path, froot: Path, ends: list[OpenEnd], forge: CloseOutForge | None,
+    product_root: Path, ends: list[OpenEnd], forge: CloseOutForge | None,
     forge_why: str = "",
 ) -> tuple[list[Filed], list[Hold], list[str]]:  # fmt: skip
     """File each out-of-scope finding as one issue, as `fr archive --issues` does under
@@ -1106,7 +1125,7 @@ def _filing(
     if forge is None:
         why = f": {forge_why}" if forge_why else ""
         return [], [Hold(f"no forge to file the out-of-scope findings with ({qids}){why}")], []
-    filed = af.file_open_ends(froot, ends, forge.issues(), forge.repo)
+    filed = af.file_open_ends(product_root, ends, forge.issues(), forge.repo)
     holds = [
         Hold(f"could not file {f.end.qid}: {f.error or 'no issue'}") for f in filed if f.url is None
     ]
@@ -1175,7 +1194,7 @@ def _under_lock(product_root: Path, froot: Path, fid: str, branch: str, plan: _P
         _ends_on_disk(froot, plan.ends, fix)
     except CloseOutRefused as e:
         raise _Abort(refusal=e) from e
-    filed, holds, notes = _filing(product_root, froot, plan.ends, plan.forge, plan.forge_why)
+    filed, holds, notes = _filing(product_root, plan.ends, plan.forge, plan.forge_why)
     plan.filed = filed
     plan.notices += notes
     if holds:
@@ -1372,32 +1391,41 @@ def close_out(
     a gate walker when the last gate passes (phase 8). *forge_why*: why *forge* is None,
     named in every hold or refusal the missing forge causes (l-errors-r2)."""
     from fr.artifacts import paths
-    from fr.artifacts.view import view_for
-    from fr.placement.merged import merged_features
+    from fr.placement.modes import reading, refuse_writing
 
     root = Path(root)
-    placement = paths.outside_repo(root)
-    if placement is None:
-        raise CloseOutRefused(
-            "under the repo placement a close-out moves files and lands by pull request "
-            "(`fr pickup --run`); `fr closeout feature` serves quiet and stealth only"
-        )
-    fid = _close_out_id(feature)
+    with reading(False):  # the wave driver, which only reads otherwise, calls this too
+        if paths.outside_repo(root) is None:
+            raise CloseOutRefused(
+                "under the repo placement a close-out moves files and lands by pull request "
+                "(`fr pickup --run`); `fr closeout feature` serves quiet and stealth only"
+            )
+        try:
+            refuse_writing(root)
+        except SettingsError as e:
+            raise CloseOutRefused(f"cannot close out {feature!r}: {e}") from e
+        return _close_out(root, feature, forge, forge_why)
+
+
+def _close_out(root: Path, feature: str, forge: CloseOutForge | None, forge_why: str) -> CloseOut:
+    from fr.artifacts import paths
+    from fr.placement.merged import merged_features
+    from fr.placement.view import placement_view
+
+    view = placement_view(root)
+    fid = _close_out_id(view.layout(), feature)
+    view = view.of_feature(fid)  # its branch may have had another feature
     space = paths.space_for(root)
-    layout = layout_of(space, root)
-    try:
-        froot = layout.emitted("", feature=fid)
-    except SettingsError:
-        froot = None
-    if froot is None or not froot.is_dir():
-        raise CloseOutRefused(f"{fid} has no feature root under {placement}; nothing to close out")
-    view = view_for(root)
-    owners = {f.id: f.branch for f in view.features()}
-    branch = owners.get(fid)
-    if fid not in owners or branch is None or layout.feature_for_branch(branch) != fid:
+    froot = layout_of(space, root).emitted("", feature=fid)
+    if not froot.is_dir():
         raise CloseOutRefused(
-            f"{fid} has no owning branch at {view.ref} (fetch the placement branch: "
-            f"`git fetch origin {'fr' if placement == paths.QUIET else '<branch>'}`)"
+            f"{fid} is at {view.ref} but not in {space.root}: bring that checkout up to date "
+            "and run it again"
+        )
+    branch = {f.id: f.branch for f in view.features()}[fid]
+    if branch is None:
+        raise CloseOutRefused(
+            f"{fid} has no owning branch at {view.ref}: its feature.yaml names none"
         )
     known, closed, pushed = _closed_already(view, space, root, fid, branch, froot)
     if closed and known is not None:
@@ -1452,19 +1480,18 @@ def closed_out_at(view: ArtifactView, branch: str) -> bool:
 
 def close_out_inputs_changed(root: Path, *, feature: str) -> datetime | None:
     """When the inputs of *feature*'s close-out last changed on the placement ref: the
-    newest commit that touched its feature root or its ledger root (an outcome, a walk, a
-    gate pass recorded there). The wave driver tries a held close-out again only once this
-    is later than the hold it recorded (R9, review p8-r5); a hold no read can see (a filing
-    that failed) waits for it, or for an explicit `fr closeout feature`. None when no
-    commit touched either. Refuses (`CloseOutRefused`, `ViewUnreachable`) as `close_out`
-    would."""
+    newest commit that touched its feature root or its `after-merge/` directory (an outcome, a
+    walk, a gate pass recorded there). The wave driver tries a held close-out again only once this
+    is later than the hold it recorded (R9, review p8-r5); a hold no read can see (a filing that
+    failed) waits for it, or for an explicit `fr closeout feature`. None when no commit touched
+    either. Refuses (`CloseOutRefused`, `ViewUnreachable`) as `close_out` would."""
     from fr.artifacts import paths
-    from fr.artifacts.view import view_for
+    from fr.placement.view import placement_view
 
     if paths.outside_repo(Path(root)) is None:
         raise CloseOutRefused("under the repo placement no close-out is read here")
-    fid = _close_out_id(feature)
-    view = view_for(Path(root))
+    view = placement_view(Path(root))
+    fid = _close_out_id(view.layout(), feature)
     branch = {f.id: f.branch for f in view.features()}.get(fid)
     if branch is None:
         raise CloseOutRefused(f"{fid} has no owning branch at {view.ref}")

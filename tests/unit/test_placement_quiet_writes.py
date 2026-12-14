@@ -14,10 +14,8 @@ from fr.cli import app
 from fr.isolation.hostworktree import HostWorktreeTarget
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git, make_repo
+from tests.unit.settings_repo import feature_id_of, feature_path, git, make_repo
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
-
-FEATURE = "feat__q"
 
 
 def _fr(cwd: Path, *argv: str) -> str:
@@ -65,26 +63,25 @@ def test_plan_and_journal_land_in_the_feature_path(workspace: tuple[Path, Path])
         "journal", "add", "--scope", "plan", "--slug", "2026-11-12-q", "--kind", "discovery",
         "--title", "t", "--body", "b", "--global",
     )  # fmt: skip
-    feature = fr_root / "features" / FEATURE
-    assert (feature / KIND_DIRS["plan"] / "2026-11-12-q" / "_meta.yaml").is_file()
-    assert (feature / KIND_DIRS["journal-plans"] / "2026-11-12-q.md").is_file()
+    plan = fr_root / feature_path("q") / "plans" / "q"
+    assert (plan / "_meta.yaml").is_file()
+    assert (plan / "journal.md").is_file()
     commits = _fr_commits(fr_root)
     assert commits, "fr committed nothing on the fr branch"
     for subject, names in commits:
-        assert names and all(n.startswith(f"features/{FEATURE}/") for n in names), (subject, names)
+        assert names and all(n.startswith(f"{feature_path('q')}/") for n in names), (subject, names)
     _product_is_clean(worktree)
 
 
 def test_run_start_writes_its_cursor_in_the_fr_worktree(workspace: tuple[Path, Path]) -> None:
     worktree, fr_root = workspace
     _fr(worktree, "run", "start", "fr-goal", "--branch", "feat/q")
-    runs = fr_root / "features" / FEATURE / KIND_DIRS["run"]
-    assert list(runs.glob("*.yaml")), "no run cursor under the feature path"
+    cursor = fr_root / feature_path("q") / "runs" / "q" / "run.yaml"
+    assert cursor.is_file(), "no run cursor under the feature path"
     # every later `fr run` reads the cursor back from there
-    (cursor,) = runs.glob("*.yaml")
-    assert "brainstorm" in _fr(worktree, "run", "status", cursor.stem)
+    assert "brainstorm" in _fr(worktree, "run", "status", feature_id_of("q"))
     for _, names in _fr_commits(fr_root):
-        assert all(n.startswith(f"features/{FEATURE}/") for n in names)
+        assert all(n.startswith(f"{feature_path('q')}/") for n in names)
     _product_is_clean(worktree)
 
 
@@ -92,12 +89,13 @@ def test_a_commit_outside_the_feature_path_is_refused(workspace: tuple[Path, Pat
     from fr.artifacts.commit import commit_paths
 
     worktree, fr_root = workspace
-    other = fr_root / "features" / "feat__other" / "x.md"
+    _fr(worktree, "run", "start", "fr-goal", "--branch", "feat/q")
+    other = fr_root / feature_path("other") / "x.md"
     other.parent.mkdir(parents=True)
     other.write_text("x\n")
     outcome = commit_paths(worktree, [other], "chore(fr): sneak")
     assert not outcome.committed
-    assert f"features/{FEATURE}/" in outcome.reason
+    assert f"{feature_path('q')}/" in outcome.reason
 
 
 def test_code_tree_under_quiet_excludes_nothing(workspace: tuple[Path, Path]) -> None:
@@ -154,7 +152,7 @@ def test_acceptance_init_add_and_set_status_land_on_the_fr_branch(
     workspace: tuple[Path, Path],
 ) -> None:
     worktree, fr_root = workspace
-    _fr(worktree, "acceptance", "init")
+    assert "nothing to scaffold" in _fr(worktree, "acceptance", "init")
     _fr(
         worktree,
         "acceptance", "add", "--id", "q-row", "--capability", "c", "--acceptance", "a thing",
@@ -164,15 +162,12 @@ def test_acceptance_init_add_and_set_status_land_on_the_fr_branch(
     _fr(
         worktree,
         "acceptance", "set-status", "--id", "q-row", "--status", "unwired", "--notes", "m",
-        "--feature", "legacy",
     )  # fmt: skip
-    fragment = fr_root / "features" / FEATURE / KIND_DIRS["acceptance-fragment"] / "legacy.yaml"
-    assert "status: unwired" in fragment.read_text()
-    assert "q-row" in git(
-        fr_root, "show", f"HEAD:features/{FEATURE}/{KIND_DIRS['acceptance-fragment']}/legacy.yaml"
-    )
+    fragment = f"{feature_path('q')}/acceptance.yaml"
+    assert "status: unwired" in (fr_root / fragment).read_text()
+    assert "q-row" in git(fr_root, "show", f"HEAD:{fragment}")
     for _, names in _fr_commits(fr_root):
-        assert all(n.startswith(f"features/{FEATURE}/") for n in names), names
+        assert all(n.startswith(f"{feature_path('q')}/") for n in names), names
     _product_is_clean(worktree)
 
 

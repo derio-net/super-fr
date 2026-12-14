@@ -547,7 +547,7 @@ def pass_command(
     if walks == "owed" and not comment and not _ledger_recordable(repo, head_ref):
         _refuse(
             "--walks owed under forge.comments: off leaves no gate-pass comment, and only the "
-            "quiet placement's ledger root (gate-passes.yaml) records the pass otherwise: here "
+            "quiet placement records the pass otherwise (`after-merge/gate-passes.yaml`): here "
             "nothing would say the walks are owed, so close-out would record them as run"
         )
     if base == "devops":
@@ -638,9 +638,9 @@ def _ledger_recordable(repo: str, head_ref: str) -> bool:
 def _record_in_ledger(
     repo: str, pr: int, gate: str, walks: str, tracker: str | None, head_ref: str
 ) -> bool:
-    """Under quiet, append the pass to the merged feature's ledger root (spec 2026-12-03 R7,
-    `gate-pass` kind) and push it; elsewhere nothing. False when the record did not land:
-    the pass stands (the label is the ledger) and the record is reported as owed."""
+    """Under quiet, append the pass to the merged feature's `after-merge/` directory (spec
+    2026-12-03 R7, `gate-pass` kind) and push it; elsewhere nothing. False when the record did not
+    land: the pass stands (the label is the ledger) and the record is reported as owed."""
     from datetime import UTC, datetime
 
     from fr.artifacts import paths
