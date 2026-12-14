@@ -1092,6 +1092,13 @@ def _fast_forward_linked(root: Path, path: Path, branch: str, tracking: str) -> 
             )
 
 
+def behind(fr_root: Path) -> bool:
+    """Whether `origin/fr`, as last fetched, has commits that the fr worktree does not."""
+    if _git(fr_root, "rev-parse", "--verify", "--quiet", paths.MEMORY_REF).returncode != 0:
+        return False
+    return _git(fr_root, "merge-base", "--is-ancestor", paths.MEMORY_REF, "HEAD").returncode != 0
+
+
 def owner_of(fr_root: Path, fid: str) -> str | None:
     """The branch that the feature *fid* names as its own, or None when it names none.
 

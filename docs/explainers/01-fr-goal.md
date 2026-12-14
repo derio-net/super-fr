@@ -1577,8 +1577,12 @@ name. When the name is taken, the next branch gets `q-2`. From then on each fr
 commit on `fr` touches only its own feature's directory. A second branch cannot
 build a spec that another branch is building: fr refuses and names that branch.
 When the first branch was given up, `fr run adopt <spec or plan> --take-over`
-hands the feature to the branch you are on. fr refuses the take-over once the
-first branch has merged, or when it cannot ask the forge whether it has.
+hands the feature to the branch you are on. The run the first branch left stays
+as it is, and yours is the feature's next one, `2026-12-q--run-2`. To carry its
+answers and finished phases into one run instead, add `--supersede`: fr shows
+what it would do, and `--yes` does it. fr refuses the take-over once the first
+branch has merged, or when it cannot ask the forge whether it has. A refused or
+previewed take-over changes nothing: the feature stays with its branch.
 
 An older fr kept these files in another layout, one directory for each branch
 name. fr still reads a branch in that layout. A command that would write there

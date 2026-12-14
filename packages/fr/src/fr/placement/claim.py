@@ -52,6 +52,48 @@ def feature_of(layout: CleanLayout, target: Path | str, *kinds: str) -> str | No
     return None
 
 
+def catch_up(repo_root: Path) -> None:
+    """Bring this checkout of the placement branch up to the one last fetched, where it is only
+    behind it: a feature that another host pushed is then here to be found."""
+    from fr.placement.quiet import behind, fast_forward, fr_worktree_lock
+
+    space = paths.space_for(repo_root)
+    if space.placement == paths.QUIET and behind(space.root):
+        with fr_worktree_lock(space.root):
+            fast_forward(repo_root)
+
+
+def refuse_unseen(repo_root: Path, layout: CleanLayout, target: Path | str, *kinds: str) -> None:
+    """Refuse an id that names nothing here and something on the pushed branch: this checkout
+    of the placement branch has commits of its own, so it was not brought up to it."""
+    from fr.placement.own import fetched
+
+    if isinstance(target, Path):
+        return
+    there = fetched(repo_root, layout.placement, layout.top)
+    if there is None:
+        return
+    found = None
+    for kind in kinds:
+        try:
+            path = there.path(kind, target)
+        except SettingsError:
+            continue
+        home = there.home_of(path)
+        entry = there.index.entries.get(home.feature) if home is not None else None
+        if home is None or entry is None:
+            continue
+        below = path.relative_to(there.place(home.feature)).as_posix()
+        if any(f == below or f.startswith(f"{below}/") for f in there.index.files_of(entry)):
+            found = home.feature
+            break
+    if found is not None:
+        raise SettingsError(
+            f"{target} is on the pushed placement branch, in {found}, and not in this clone, "
+            "whose own commits there are not pushed yet: run `fr push`, then this command again"
+        )
+
+
 def _owner(layout: CleanLayout, fid: str) -> tuple[str | None, str | None]:
     entry = layout.index.entries[fid]
     if entry.problems or entry.file is None:
@@ -73,9 +115,12 @@ def refuse_anothers(repo_root: Path, target: Path | str, *kinds: str, what: str)
 
     if paths.outside_repo(repo_root) is None:
         return
+    catch_up(repo_root)
     layout = layout_for(repo_root, read_only=True)
     assert isinstance(layout, CleanLayout)  # noqa: S101 — the only layout outside `repo`
     fid = feature_of(layout, target, *kinds)
+    if fid is None:
+        refuse_unseen(repo_root, layout, target, *kinds)
     if fid is None or fid in layout.own_parts:
         return
     if _owner(layout, fid)[0] is None:
@@ -91,8 +136,10 @@ def refuse_anothers(repo_root: Path, target: Path | str, *kinds: str, what: str)
 def claim(repo_root: Path, fid: str, *, take_over: bool = False) -> Callable[[], None] | None:
     """What gives feature *fid* to the branch of the checkout at *repo_root*, once every other
     refusal of the caller passed; None when it is that branch's already. Refuses here, before
-    anything is written, when the feature is another branch's."""
+    anything is written, when the feature is another branch's, here or on the branch as it
+    was last fetched."""
     from fr.artifacts.layout import layout_for
+    from fr.placement.own import fetched
     from fr.placement.quiet import branch_of
 
     layout = layout_for(repo_root, read_only=True)
@@ -103,9 +150,15 @@ def claim(repo_root: Path, fid: str, *, take_over: bool = False) -> Callable[[],
     owner, fork = _owner(layout, fid)
     if (owner, fork) == (branch, None):
         return None
+    there = fetched(repo_root, layout.placement, layout.top)
+    if there is not None and fid in there.index.entries and _owner(there, fid)[0] is not None:
+        layout_now = there
+        owner = _owner(there, fid)[0]
+    else:
+        layout_now = layout
     if owner is not None and not take_over:
         raise OwnedElsewhereError(
-            f"{another(layout, fid, branch)}. If that branch was given up, `--take-over` gives "
+            f"{another(layout_now, fid, branch)}. If that branch was given up, `--take-over` gives "
             "the feature to this one"
         )
     mine = layout.feature_of_branch(branch)
@@ -140,8 +193,15 @@ def _record(
     One that cannot be pushed is taken back: until the branch is recorded where everyone sees
     it, another may claim the same feature."""
     from fr.artifacts.commit import claim_base, commit_paths
-    from fr.git_policy.push import atomic_push
-    from fr.placement.quiet import QUIET_BRANCH, fast_forward, fr_worktree_lock, fr_worktree_problem
+    from fr.git_policy.push import PushRefusedError, atomic_push, replay
+    from fr.placement.own import fetched
+    from fr.placement.quiet import (
+        QUIET_BRANCH,
+        behind,
+        fast_forward,
+        fr_worktree_lock,
+        fr_worktree_problem,
+    )
 
     root, base = space.root, claim_base(repo_root)
     message = f"chore(fr): {fid} is {branch}'s" + (f", taken over from {owner}" if owner else "")
@@ -173,9 +233,28 @@ def _record(
             raise SettingsError(f"{fid} was not given to {branch!r}: {done.reason}")
         return message
 
-    with fr_worktree_lock(root):
-        fast_forward(repo_root)
-    atomic_push(repo_root, root, "origin", QUIET_BRANCH, code=False, record=record)
+    try:
+        with fr_worktree_lock(root):
+            fast_forward(repo_root)
+            if behind(root):  # it has commits of its own: they go on top of the pushed ones
+                replay(root, "origin")
+        atomic_push(repo_root, root, "origin", QUIET_BRANCH, code=False, record=record)
+    except PushRefusedError as e:
+        there = fetched(repo_root, space.placement, root)
+        if there is not None and fid in there.index.entries:
+            now = _owner(there, fid)[0]
+            if now is not None and now != owner:
+                raise OwnedElsewhereError(
+                    f"{another(there, fid, branch)}: it was taken meanwhile"
+                ) from e
+        raise SettingsError(f"{fid} was not given to {branch!r}: {e}") from e
 
 
-__all__ = ["OwnedElsewhereError", "claim", "feature_of", "refuse_anothers"]
+__all__ = [
+    "OwnedElsewhereError",
+    "catch_up",
+    "claim",
+    "feature_of",
+    "refuse_anothers",
+    "refuse_unseen",
+]

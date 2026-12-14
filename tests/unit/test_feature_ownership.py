@@ -318,3 +318,169 @@ def test_a_file_gone_after_the_merge_is_named_too(clean_quiet: CleanProduct) -> 
     quiet.fr_commit("a")
     code, said = _validate(quiet)
     assert code == 1 and "debug/x.md" in said
+
+
+# --- a refused adoption leaves the feature as it was, and a preview writes nothing ------------
+
+RUN = f"{HERE}/runs/idea/run.yaml"
+
+
+def _given_up_plan(shop: Shop, tmp_path: Path) -> Path:
+    """The plan of `feat/build`, whose run was started and given up; on `feat/other`."""
+    shop.write(tmp_path, SPEC | PLAN)
+    shop.fr(shop.on("feat/build"), "run", "adopt", f"{ID}--idea")
+    return shop.on("feat/other")
+
+
+def _fr_files(shop: Shop, at: Path) -> dict[str, str]:
+    """The placement's checkout, as this clone has it."""
+    root = Path(shop.fr(at, "spec", "show", ID, "--path")).parents[3]
+    return {p.relative_to(root).as_posix(): p.read_text(errors="replace")
+            for p in sorted(root.rglob("*")) if p.is_file() and ".git" not in p.parts}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "case",
+    ["a run id of its own", "a run id that is none", "a live step record", "a cursor fr cannot "
+     "read", "a disabled workflow", "a PR elsewhere", "a detached HEAD"],
+)  # fmt: skip
+def test_a_refused_take_over_leaves_the_feature_whose_it_was(
+    shop: Shop, tmp_path: Path, case: str
+) -> None:
+    at = _given_up_plan(shop, tmp_path)
+    plan = f"{ID}--idea"
+    argv = ["run", "adopt", plan, "--take-over", "--supersede", "--yes"]
+    feature = Path(shop.fr(at, "spec", "show", ID, "--path")).parent
+    if case == "a run id of its own":
+        argv += ["--run-id", "taken"]
+    elif case == "a run id that is none":
+        argv += ["--run-id", "../x"]
+    elif case == "a live step record":
+        (feature / "runs/idea/records").mkdir()
+        (feature / "runs/idea/records/implement.yaml").write_text("run: x\n")
+    elif case == "a cursor fr cannot read":
+        cursor = feature / "runs/idea/run.yaml"
+        cursor.write_text(cursor.read_text() + "surprise: 1\n")
+    elif case == "a disabled workflow":
+        argv += ["--workflow", "fr-goal-light"]
+        (at / ".fr").mkdir(exist_ok=True)
+    elif case == "a PR elsewhere":
+        argv += ["--pr", "https://github.com/someone/elsewhere/pull/7"]
+    else:
+        git(at, "checkout", "-q", "--detach")
+    if case == "a disabled workflow":
+        with pytest.MonkeyPatch.context() as patch:
+            from fr.workflow import available
+            from fr.workflow.model import WorkflowError
+
+            def refuse(name: str, _root: Path) -> None:
+                raise WorkflowError(f"{name} is disabled")
+
+            patch.setattr(available, "refuse_disabled", refuse)
+            before, tip = _fr_files(shop, at), shop.tip()
+            shop.fr(at, *argv, code=2)
+    else:
+        before, tip = _fr_files(shop, at), shop.tip()
+        shop.fr(at, *argv, code=2)
+    assert shop.tip() == tip and shop.claim().branch == "feat/build"
+    assert _fr_files(shop, at) == before
+
+
+def test_an_adoption_refused_on_a_run_id_claims_nothing(shop: Shop, tmp_path: Path) -> None:
+    """A feature nobody owns: the claim would be pushed before the id is judged."""
+    shop.write(tmp_path, SPEC | PLAN)
+    at, tip = shop.on("feat/build"), shop.tip()
+    for run in ("taken", f"{ID}--run-2"):
+        said = shop.fr(at, "run", "adopt", f"{ID}--idea", "--run-id", run, code=2)
+        assert f"the next one of this branch is {ID}" in said
+    git(at, "checkout", "-q", "--detach")
+    shop.fr(at, "run", "adopt", f"{ID}--idea", code=2)
+    assert shop.tip() == tip and shop.claim().branch is None
+
+
+def test_a_take_over_goes_on_as_the_features_next_run(shop: Shop, tmp_path: Path) -> None:
+    """The run of the branch that was given up stays as it is, and a second adoption finds the
+    new one."""
+    at = _given_up_plan(shop, tmp_path)
+    first = _fr_files(shop, at)[RUN]
+
+    shop.fr(at, "run", "adopt", f"{ID}--idea", "--take-over")
+
+    assert shop.claim().branch == "feat/other"
+    now = _fr_files(shop, at)
+    assert now[RUN] == first
+    second = yaml.safe_load(now[f"{HERE}/runs/idea--run-2/run.yaml"])
+    assert (second["run"], second["branch"]) == (f"{ID}--run-2", "feat/other")
+    again = shop.fr(at, "run", "adopt", f"{ID}--idea", code=2)
+    assert f"already has a run: {ID}--run-2" in again
+
+
+def test_a_take_over_that_supersedes_the_run_is_previewed_first(shop: Shop, tmp_path: Path) -> None:
+    at = _given_up_plan(shop, tmp_path)
+    argv = ("run", "adopt", f"{ID}--idea", "--take-over", "--supersede")
+    before, tip = _fr_files(shop, at), shop.tip()
+
+    said = shop.fr(at, *argv)
+
+    assert "preview" in said and "feat/build" in said
+    assert shop.tip() == tip and _fr_files(shop, at) == before
+    shop.fr(at, *argv, "--yes")
+    run = yaml.safe_load(_fr_files(shop, at)[RUN])
+    assert (run["run"], run["branch"]) == (ID, "feat/other")
+    assert shop.claim().branch == "feat/other"
+
+
+# --- what another host pushed -----------------------------------------------------------------
+
+
+def _ahead(shop: Shop) -> None:
+    """This clone's `fr` has a commit that was not pushed."""
+    url = git(shop.product, "remote", "get-url", "origin").strip()
+    at = shop.on("feat/mine")
+    git(shop.product, "remote", "set-url", "origin", f"{url}.gone")
+    shop.fr(at, "run", "start", "fr-goal", "--branch", "feat/mine", "--no-fetch")
+    git(shop.product, "remote", "set-url", "origin", url)
+
+
+def test_a_claim_that_lost_names_the_owner(quiet: Shop, tmp_path: Path) -> None:
+    quiet.write(tmp_path, SPEC)
+    at = quiet.on("feat/build")
+    _ahead(quiet)
+    (tmp_path / "b").mkdir()
+    taken = {f"{HERE}/feature.yaml": "fr_schema: 1\nbranch: feat/first\n"}
+    quiet.write(tmp_path / "b", taken)
+    tip = quiet.tip()
+    for argv in (("run", "adopt", ID), ("run", "adopt", ID)):  # raced, then known
+        said = quiet.fr(at, *argv, code=2)
+        assert "belongs to branch 'feat/first'" in said and "Traceback" not in said
+    assert quiet.tip() == tip
+
+
+def test_a_claim_that_cannot_be_pushed_is_refused(quiet: Shop, tmp_path: Path) -> None:
+    quiet.write(tmp_path, SPEC)
+    at = quiet.on("feat/build")
+    url = git(quiet.product, "remote", "get-url", "origin").strip()
+    git(quiet.product, "remote", "set-url", "origin", f"{url}.gone")
+    said = quiet.fr(at, "run", "adopt", ID, code=2)
+    assert f"{ID} was not given to 'feat/build'" in said
+    git(quiet.product, "remote", "set-url", "origin", url)
+    quiet.fr(at, "run", "adopt", ID)
+    assert quiet.claim().branch == "feat/build"
+
+
+def test_a_spec_that_another_host_pushed_is_named_while_this_clone_is_ahead(
+    quiet: Shop, tmp_path: Path
+) -> None:
+    at = quiet.on("feat/build")
+    _ahead(quiet)
+    quiet.write(tmp_path, SPEC)
+    git(at, "fetch", "-q", "origin", "+refs/heads/fr:refs/remotes/origin/fr")
+    for argv in (
+        ("run", "adopt", ID),
+        ("plan", "create", "--slug", "p", "--target-repo", "derio-net/widget", "--spec", ID),
+    ):
+        said = quiet.fr(at, *argv, code=2)
+        assert "`fr push`" in said and "not pushed" in said, (argv, said)
+    quiet.fr(at, "push")
+    quiet.fr(at, "run", "adopt", ID)
+    assert quiet.claim().branch == "feat/build"

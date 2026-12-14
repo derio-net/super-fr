@@ -684,7 +684,7 @@ def _undo_staged(repo_root: Path, log: MoveLog, start: int, error: BaseException
         )
 
 
-def find_run_for_plan(repo_root: Path, plan_rel: Path) -> str | None:
+def find_run_for_plan(repo_root: Path, plan_rel: Path, *, branch: str | None = None) -> str | None:
     """The id of the run whose recorded `emitted.plan` points at `plan_rel`,
     or `None` if no run file references it (a plan not born from `fr run
     start` — the common case today, and a correct no-op).
@@ -702,9 +702,13 @@ def find_run_for_plan(repo_root: Path, plan_rel: Path) -> str | None:
     work) because `fr.run.adopt` asks the same question from the other end —
     "does this plan already have a run?" — and a second implementation of
     the match would be a second chance to key it on a name.
+
+    Under quiet and stealth a feature that was taken over has a run of each branch: the
+    newest one of *branch* then, or the newest of all where it has none.
     """
     layout = layout_for(repo_root, read_only=True)
     target, feature = _plan_named(layout, str(plan_rel))
+    matches: list[tuple[bool, str, str]] = []
     for run_file in layout.held("run", feature=feature).values():
         state = _read_any_version(run_file.read_text())
         if state is None:
@@ -712,8 +716,11 @@ def find_run_for_plan(repo_root: Path, plan_rel: Path) -> str | None:
         for record in state.steps.values():
             plan = (record.emitted or {}).get("plan")
             if plan and _plan_named(layout, str(plan))[0] == target:
-                return state.run
-    return None
+                if layout.archives or branch is None:
+                    return state.run
+                matches.append((state.branch == branch, state.started, state.run))
+                break
+    return max(matches)[2] if matches else None
 
 
 def _plan_named(layout: Layout, rel: str) -> tuple[str, str | None]:

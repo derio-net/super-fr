@@ -1656,7 +1656,7 @@ def adopt_cmd(
         False,
         "--take-over",
         help="Quiet and stealth: take over a feature that another branch started and nobody "
-        "works on now.",
+        "works on now. The run it left stays and a new one starts; --supersede replaces it.",
     ),
     yes: bool = typer.Option(
         False, "--yes", help="With --supersede over an existing run: write it (default: preview)."
@@ -1689,7 +1689,10 @@ def adopt_cmd(
 
     Under quiet and stealth a feature has one branch. Adopting a spec or plan that
     no branch worked on yet gives its feature to this branch; another branch's is
-    refused, unless `--take-over` says that nobody works on it there.
+    refused, unless `--take-over` says that nobody works on it there. The run that
+    branch left then stays as it is, and the adopted one is the feature's next
+    (`<feature>--run-2`); with `--supersede` it replaces that run, carrying its answers
+    forward, and like any replacement it is a preview without `--yes`.
     """
     repo_root = resolve_repo_root()
     notes: list[str] = []

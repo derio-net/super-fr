@@ -737,12 +737,13 @@ def _rel(repo_root: Path, path: Path) -> str:
 
 @dataclass(frozen=True)
 class Claimed:
-    """What `claim_target` found below the placement: the plan or spec it names, and the
-    commit that gives its feature to this branch, still to make (None when it is this branch's
-    already). *plan* is False for a spec with no plan."""
+    """What `claim_target` found below the placement: the plan or spec it names, the feature
+    that holds it and the branch that has it, and the commit that gives that feature to this
+    branch, still to make (None when it is this branch's already)."""
 
     target: Path
-    plan: bool
+    feature: str
+    owner: str | None = None
     move: Callable[[], None] | None = None
 
 
@@ -754,19 +755,21 @@ def claim_target(repo_root: Path, target: Path, *, take_over: bool = False) -> C
     and a plan that a run drives already, are refused before anything is written."""
     from fr.artifacts.clean_layout import CleanLayout
     from fr.artifacts.paths import outside_repo
-    from fr.placement.claim import claim, feature_of
+    from fr.placement.claim import catch_up, claim, feature_of, refuse_unseen
     from fr.settings import SettingsError
 
     if outside_repo(repo_root) is None:
         if take_over:
             raise AdoptError("--take-over is for the quiet and stealth placements")
         return None
-    layout = layout_for(repo_root, read_only=True)
-    assert isinstance(layout, CleanLayout)  # noqa: S101 — the only layout outside `repo`
-    asked: Path | str = target.resolve() if target.exists() else target.as_posix()
     try:
+        catch_up(repo_root)
+        layout = layout_for(repo_root, read_only=True)
+        assert isinstance(layout, CleanLayout)  # noqa: S101 — the only layout outside `repo`
+        asked: Path | str = target.resolve() if target.exists() else target.as_posix()
         fid = feature_of(layout, asked, "plan", "spec")
         if fid is None:
+            refuse_unseen(repo_root, layout, asked, "plan", "spec")
             return None
         found = _adoptable(layout, fid, asked)
         move = claim(repo_root, fid, take_over=take_over)  # another branch's is refused first
@@ -777,7 +780,7 @@ def claim_target(repo_root: Path, target: Path, *, take_over: bool = False) -> C
                 f"{found.name if found.is_dir() else fid} already has a run, {run}, and no "
                 f"branch: add `branch:` to {fid}'s feature.yaml, or adopt it with --take-over"
             )
-        return Claimed(found, found.is_dir(), move)
+        return Claimed(found, fid, layout.index.entries[fid].claims[0], move)
     except SettingsError as e:
         raise AdoptError(str(e)) from e
 
@@ -820,31 +823,6 @@ def _drives(cursor: Path, target: Path, layout: Any) -> bool:
     )
 
 
-def _refuse_before_claim(
-    repo_root: Path, claimed: Claimed, workflow: str, pr_url: str | None
-) -> None:
-    """Adoption's own refusals that can fire after a claim, run before it is pushed (review
-    p4-r6 of spec 2026-12-09-quiet-cutover): a refused adoption leaves the feature as it was."""
-    import yaml
-
-    from fr.workflow.available import refuse_disabled
-
-    try:
-        refuse_disabled(workflow, repo_root)
-    except WorkflowError as e:
-        raise AdoptError(str(e)) from e
-    if not claimed.plan:
-        return
-    try:
-        doc = yaml.safe_load((claimed.target / "_meta.yaml").read_text(encoding="utf-8"))
-        parse(claimed.target, say_unnamed=False)  # it is no checkout's yet
-    except (OSError, yaml.YAMLError, PlanSchemaError) as e:
-        raise AdoptError(f"{claimed.target} is not a parseable plan: {e}") from e
-    target_repo = doc.get("target_repo") if isinstance(doc, dict) else None
-    if pr_url is not None and isinstance(target_repo, str):
-        _check_pr_repo(pr_url, target_repo)
-
-
 ARCHIVE_SEGMENT = "implemented"
 
 
@@ -881,18 +859,21 @@ def _check_live_plan_location(repo_root: Path, target: Path) -> None:
         )
 
 
-def _observe(repo_root: Path, target: Path) -> tuple[Plan | None, str | None, str | None]:
+def _observe(
+    repo_root: Path, target: Path, *, owned: bool = True
+) -> tuple[Plan | None, str | None, str | None]:
     """`(plan, spec_rel, plan_rel)` for an adoption target.
 
     The target is a **plan dir** in the normal case. A **spec file** is also
     accepted, because the table's first row — "spec only" — is a state in
     which no plan dir exists to point at; refusing it would make the row
-    unreachable through the command that implements the table.
+    unreachable through the command that implements the table. *owned* is False for a plan
+    whose feature is no checkout's yet.
     """
     if target.is_dir() and (target / "_meta.yaml").is_file():
         _check_live_plan_location(repo_root, target)
         try:
-            plan = parse(target)
+            plan = parse(target, say_unnamed=owned)
         except PlanSchemaError as e:
             raise AdoptError(f"{target} is not a parseable plan: {e}") from e
         return plan, plan.spec_path, _rel(repo_root, target)
@@ -994,7 +975,13 @@ def _clean(repo_root: Path) -> bool:
     return not layout_for(repo_root, read_only=True).archives
 
 
-def _adopted_run_id(repo_root: Path, run_id: str | None, plan_rel: str | None, branch: str) -> str:
+def _adopted_run_id(
+    repo_root: Path,
+    run_id: str | None,
+    plan_rel: str | None,
+    branch: str,
+    claiming: str | None = None,
+) -> str:
     """The id an adopted run takes (super-fr#1219, spec
     `2026-11-17-batch-acceptance-edits` R9, R11).
 
@@ -1004,10 +991,14 @@ def _adopted_run_id(repo_root: Path, run_id: str | None, plan_rel: str | None, b
     first was refused. A spec with no plan keeps `<date>-<branch>`: its stem would
     be the id its plan's later adoption needs. Every id passes `validate_run_id`,
     the gate `fr run start` applies (review r5-b1) to what becomes a path segment.
+    *claiming* is the feature this branch is about to take, which its checkout does not write
+    yet.
     """
     if _clean(repo_root):
-        from fr.run.steps import new_run_id
+        from fr.run.steps import new_run_id, next_run_id
 
+        if claiming is not None:
+            return next_run_id(layout_for(repo_root, read_only=True), claiming, run_id)
         return new_run_id(repo_root, run_id)
     if run_id:
         return validate_run_id(run_id)
@@ -1072,6 +1063,12 @@ def adopt_run(
     nothing is written — and is ignored when there is nothing to replace.
     `superseded` is the outparam describing it.
 
+    `take_over` (quiet and stealth) gives the feature of a branch that was given up to this
+    one. A run that branch left stays as it is, and this one is the feature's next
+    (`<feature>--run-2`), unless `supersede` says to replace it, with a preview like any other.
+    Every refusal below comes before the claim is made, which is pushed at once: a refused
+    adoption leaves the feature whose it was.
+
     The run file is written beside the artifacts it describes — in
     `repo_root`, never through `ensure_run_workspace`. `fr run start` enters
     isolation because a run being *born* has no workspace yet; an adopted run
@@ -1100,18 +1097,16 @@ def adopt_run(
     except WorkflowError as e:
         raise AdoptError(str(e)) from e
 
+    move = claimed.move if claimed is not None else None
     if claimed is not None:
-        if claimed.move is not None:
-            if branch is not None and branch != current_branch(repo_root):
-                raise AdoptError(
-                    f"--branch {branch}: the feature is given to the branch of this checkout, "
-                    f"{current_branch(repo_root)}"
-                )
-            _refuse_before_claim(repo_root, claimed, name, pr_url)
-            claimed.move()
+        if move is not None and branch is not None and branch != current_branch(repo_root):
+            raise AdoptError(
+                f"--branch {branch}: the feature is given to the branch of this checkout, "
+                f"{current_branch(repo_root) or '(a detached HEAD)'}"
+            )
         target = claimed.target
-    plan, spec_rel, plan_rel = _observe(repo_root, target)
-    taken_over = take_over and claimed is not None and claimed.move is not None
+        _refuse_unreadable_cursor(repo_root, claimed.feature)
+    plan, spec_rel, plan_rel = _observe(repo_root, target, owned=move is None)
 
     old_id: str | None = None
     old_state: RunState | None = None
@@ -1122,11 +1117,9 @@ def adopt_run(
         # the same data `fr archive` keys on — never by a name convention.
         from fr.archive import find_run_for_plan
 
-        existing = find_run_for_plan(repo_root, Path(plan_rel))
-        if existing is not None:
-            if taken_over:  # the run of the branch that was given up goes on as this one's
-                dry_run = False
-            elif not supersede:
+        existing = find_run_for_plan(repo_root, Path(plan_rel), branch=resolved_branch)
+        if existing is not None and not (move is not None and take_over and not supersede):
+            if not supersede:
                 raise AdoptError(
                     f"{plan_rel} already has a run: {existing}. Inspect it with "
                     f"`fr run status {existing}`, move it onto the current shape with "
@@ -1159,13 +1152,21 @@ def adopt_run(
         pr_state=pr_state if pr_state is not None else default_pr_state(repo_root, warn),
     )
 
+    from fr.settings import SettingsError
+
     try:
         rid = (
             old_id
             if old_id is not None and _clean(repo_root) and run_id is None
-            else (_adopted_run_id(repo_root, run_id, plan_rel, resolved_branch))
+            else _adopted_run_id(
+                repo_root,
+                run_id,
+                plan_rel,
+                resolved_branch,
+                claimed.feature if claimed is not None and move is not None else None,
+            )
         )
-    except RunStateError as e:
+    except (RunStateError, SettingsError) as e:
         raise AdoptError(str(e)) from e
     path = run_path(repo_root, rid)
     # The same-day case: the derived path IS the old cursor's, and overwriting
@@ -1177,6 +1178,9 @@ def adopt_run(
         )
 
     if notes is not None:
+        if claimed is not None and move is not None:
+            was = f", in place of {claimed.owner}" if claimed.owner else ""
+            notes.append(f"{claimed.feature} is {resolved_branch}'s{was}")
         notes.extend(adoption.notes)
         warning = _default_branch_warning(repo_root, resolved_branch)
         if warning is not None:
@@ -1197,6 +1201,7 @@ def adopt_run(
         carried=lambda n: _open_carried(repo_root, plan_rel, n) if plan_rel else [],
     )
     if old_id is None or old_state is None:
+        _take(move)
         save_run_state(repo_root, state)
         return state
 
@@ -1211,6 +1216,7 @@ def adopt_run(
     ]
     if dry_run:
         return state
+    _take(move)
     save_run_state(repo_root, state)
     effects.written_new = True
     if old_id != rid:
@@ -1222,6 +1228,35 @@ def adopt_run(
         effects.removed.append(src)
         effects.written.append(dst)
     return state
+
+
+def _refuse_unreadable_cursor(repo_root: Path, feature: str) -> None:
+    """A cursor of *feature* that no reader takes may be the run of what is adopted: refused,
+    naming it, and never read as "there is no run"."""
+    from fr.archive import _read_any_version
+
+    for path in layout_for(repo_root, read_only=True).held("run", feature=feature).values():
+        try:
+            known = _read_any_version(path.read_text(encoding="utf-8")) is not None
+        except OSError, UnicodeDecodeError:
+            known = False
+        if not known:
+            raise AdoptError(
+                f"{path} cannot be read as a run cursor, so whether {feature} has a run is not "
+                "known: nothing was written. Put the file right, or remove it, and run this again"
+            )
+
+
+def _take(move: Callable[[], None] | None) -> None:
+    """Give the feature to this branch, the last thing before its run is written."""
+    from fr.settings import SettingsError
+
+    if move is None:
+        return
+    try:
+        move()
+    except SettingsError as e:
+        raise AdoptError(str(e)) from e
 
 
 def _readable_old_cursor(repo_root: Path, run_id: str) -> RunState:
