@@ -1089,3 +1089,123 @@ ff9c4e3ff. It lists every spec of the branch, each headed by its id. test_spec_s
 ### p5-r9-resolved · finding [out-of-scope] · resolves p5-r9: A refused `fr plan rework` leaves the folder it made (phase 5)
 
 The order is the same on main: the folder is written before append_spec_row can refuse. This change did not cause it.
+
+<!-- fr:journal kind=decision scope=plan id=p6-oracle-928 created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-oracle-928 · decision · The oracle is the released fr 9.2.8, not 9.2.5 (phase 6)
+
+9.2.8 is the last fr that writes the old layout. On the fixture it gives byte-identical answers to 9.2.5 and is about ten times faster, so the captured answers, the scenarios and the op rehearse-conversion use it.
+
+<!-- fr:journal kind=decision scope=plan id=p6-modules created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-modules · decision · The conversion command is three modules (phase 6)
+
+placement/convert_check.py compares a conversion with the old branch, placement/convert_run.py is the command, placement/straggler.py folds an older fr's late work in. old_layout.py is frozen and pinned by its sha; it shares git plumbing with the rest, never a rule.
+
+<!-- fr:journal kind=decision scope=plan id=p6-never-started created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-never-started · decision · When a spec counts as never started (phase 6)
+
+A feature that only the placement move's record says merged, whose spec and plans no run names, whose plan has steps and none of them done, and whose rows are all not-implemented, gets no branch and is not merged: 2026-12-gates-and-queue and 2026-12-quiet-cleanup-and-default on the real branch. A spec with no plan whose steps could say is named as one fr cannot tell about and keeps its merge record (2026-06-bridge-dispatch-hardening, 2026-06-migration-drift-scanner). Acceptance rows of all four stay merged.
+
+<!-- fr:journal kind=decision scope=plan id=p6-ledger-evidence created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-ledger-evidence · decision · Evidence of a ledger root stops the conversion (phase 6)
+
+A file recorded under ledger/ with no place of its own in the clean layout is refused. The message says to move it to features/<feature>/ and convert again; a test follows that and the conversion then completes. The real branch has none.
+
+<!-- fr:journal kind=decision scope=plan id=p6-migratable-stale created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-migratable-stale · decision · Four debug notes become stale, migratable journals (phase 6)
+
+plugin-cache-symlink-installpath, gc-ancestry-and-multitag-reap, install-uv-tool-flaky and spec-table-header-guard are version-1 journals that the released fr never validated, because it never read docs/fr/debugging. The spec makes them debug features, so fr validate artifacts now reads them: the strict command names these 4 as stale, and --allow-migratable, which CI passes, accepts them. This is not a new failure under R17. The op and the scenario pass --allow-migratable.
+
+<!-- fr:journal kind=decision scope=plan id=p6-real-copy-from-refs created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-real-copy-from-refs · decision · The real-copy scenario is made of the checkout's own refs (phase 6)
+
+It takes the newest first-parent commit of origin/fr in the old layout, and origin/main as of that commit's date, into a bare repository with no remote, so it needs no network to the forge for the branch and works after the real conversion too. Without origin/fr, origin/fr-config, origin/main or the tag v9.2.8 it fails and says what to fetch. It never skips.
+
+<!-- fr:journal kind=decision scope=plan id=p6-row-placements created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-row-placements · decision · The scenarios run quiet; unit tests run both placements (phase 6)
+
+Row fr-branch-convert says a quiet or stealth branch. The scenarios convert a quiet branch; tests/unit/test_placement_convert_refuses.py and tests/unit/test_straggler.py run the command under stealth too, so the row cites both.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-stealth-fold-guard created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-stealth-fold-guard · discovery · Under stealth the fold of late work was pushed without the privacy guard (phase 6)
+
+convert_run._push asked nothing in its stealth branch. It now calls _refuse_visible before the compare-and-swap push, and the early call in convert stays. Tested through fold_in and refuse_writing for a more visible tracking repository and for an unreadable visibility (the remote tip does not move), and for the allowed case. Every later sender of that commit asks first: stealth.commit_and_push and stealth.push_pending call check_privacy, convert refuses, stealth.sync pushes nothing.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-fold-in created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-fold-in · discovery · How an older fr's late work is folded in (phase 6)
+
+fold_in takes every session's old-form work at once, because the shared worktree has one HEAD, as one commit with one parent; the folded commits stay reachable only by the reflog. A fold of something already pushed is pushed at once. Uncommitted old-form files are refused. Readers and fr validate artifacts refuse a branch that is in both layouts.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-shared-worktree-name created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-shared-worktree-name · discovery · Two clones of one directory name share the fr worktree's path (phase 6)
+
+On the real copy the command landed its push and then exited 2, because the shared worktree belonged to another clone. It now refuses first, and a push that landed is always reported as landed. Readers do not check that ownership: a reader in one clone can read the fr worktree of another clone of the same name. That was so before this plan and is not fixed here.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-conversion-defects created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-conversion-defects · discovery · Conversion defects the checks found, fixed (phase 6)
+
+Four spec journals whose name is not their spec's; a feature git shows as merged with no merge record; stealth heads in runs/*.stealth.json; the check itself failed on gate-passes files.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-status-differs created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-status-differs · discovery · fr status owes 58 items after the conversion where the released fr says 44 (phase 6)
+
+Rows, debt and gates are the same; the owed close-outs are counted per feature and a run is now in one feature with its plan. 14 more runs are owed for that. The two never-started specs and their journals are gone, and run-state-ci-cost is closed by its own record while its second plan stays owed. queue-gaps-1677 is owed because only one of its two joined halves was closed. Four debug notes from docs/fr/debugging and two joined debug journals are new. Two defects were fixed on the way: a spec whose plan is in another feature was called cross-repo, and a feature with no branch was told to run fr archive --all, which cannot run under quiet; it is now fr archive --branch <feature id>.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-plan-review-ids created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-plan-review-ids · discovery · Two readers of a plan missed the spec after the conversion (phase 6)
+
+proportionality compared rows with the id in the plan's meta alone, so a row added after the conversion, which cites the new id, served no ask; it now asks spec_ref_of. And a plan read through the local conversion of an unconverted branch is in no git checkout, so fr plan self-review left out every check that needs the checkout; the parser now asks unconverted.product_of. Both have a test that failed first.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-unnameable-gate-owner created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-unnameable-gate-owner · discovery · One merged feature with no commit before its merge makes every gate owner unknown (phase 6)
+
+In the clean layout the owner of a gate is read from the frozen files. A merged feature with no commit on fr before its merge makes that cannot be told, and the conversion then refuses and pushes nothing. The real branch has none; another repository's could.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-rename-detection created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-rename-detection · discovery · An older fr's replay can put an edit into another file (phase 6)
+
+When two old files are identical, git's rename detection in the older fr's rebase may apply its edit to the clean file of the other one. fr cannot see that afterwards; a session's work is safest when it is pushed before the conversion.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-hold-any-age created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-hold-any-age · discovery · An open queue hold stops the conversion whatever its age (phase 6)
+
+The release ignores a hold older than 24 hours; the conversion does not, because a landing that stopped half-way is under way for it.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-tripwire-users created=2026-12-14T17:10:15+00:00 phase=7 -->
+### p6-tripwire-users · discovery · For phase 7: the old-layout tripwire still lists the move and the drift check (phase 7)
+
+tests/unit/test_old_layout.py USERS lists who may import the old layout. Phase 7 rewrites placement/move.py and placement/drift.py and takes their entries out; spec_locate.py names a file on an unconverted branch, so phase 7 decides whether its entry stays. The scenarios placement-quiet, placement-stealth, cutover-rehearsal and placement-move-and-drift and one strict xfail in tests/unit/test_placement_product_push.py fail until then.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-real-copy-cost created=2026-12-14T17:10:15+00:00 phase=8 -->
+### p6-real-copy-cost · discovery · For phase 8: the real-copy scenario is the longest test (phase 8)
+
+It takes more than five minutes on this host alone and needs git tags and all branches, which the test shards have (fetch-depth 0). .test_durations has no figure for the four new scenarios; refresh it from a green CI run, and expect the CI time-budget watcher to name ci.yml if one shard exceeds 240 seconds.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-push-posture-and-template created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-push-posture-and-template · discovery · Two standing rules the new code had missed (phase 6)
+
+The broad run found them: the push of convert_run._push had no posture in fr.git_policy.sites (it is exempt, like the other pushes of the placement branch), and the commit that folds an older fr's work in bypassed the repository's commit template. The conversion itself stays outside the template on purpose: the same tip gives the same commits on every machine.
+
+<!-- fr:journal kind=decision scope=plan id=p6-search-rule-kept-frozen created=2026-12-14T17:10:15+00:00 phase=6 -->
+### p6-search-rule-kept-frozen · decision · The frozen reader keeps the old search rule (phase 6)
+
+tests/unit/test_run_found_anywhere.py (R24) refuses moved_cursors anywhere in fr. placement/old_layout.py keeps it, because the check compares with what the old rule said (R14), so that one file is exempt there and test_old_layout.py limits who may import it.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p6-t1 created=2026-12-14T17:10:15+00:00 phase=6 -->
+### no-refactor-p6-t1 · discovery · no-refactor-because P6.T1 (phase 6)
+
+the old reader is a frozen copy, pinned by its sha: nothing in it may be tidied
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p6-t2 created=2026-12-14T17:10:15+00:00 phase=6 -->
+### no-refactor-p6-t2 · discovery · no-refactor-because P6.T2 (phase 6)
+
+refactored while green: the check and the command were split into convert_check.py and convert_run.py
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p6-t3 created=2026-12-14T17:10:15+00:00 phase=6 -->
+### no-refactor-p6-t3 · discovery · no-refactor-because P6.T3 (phase 6)
+
+straggler.py was written as a module of its own and nothing was left to clean after it passed
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p6-t4 created=2026-12-14T17:10:15+00:00 phase=6 -->
+### no-refactor-p6-t4 · discovery · no-refactor-because P6.T4 (phase 6)
+
+the four scenarios share _fr_branch.sh and _fr_branch_says.py from the start; nothing more to clean
