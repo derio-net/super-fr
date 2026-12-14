@@ -1209,3 +1209,78 @@ straggler.py was written as a module of its own and nothing was left to clean af
 ### no-refactor-p6-t4 · discovery · no-refactor-because P6.T4 (phase 6)
 
 the four scenarios share _fr_branch.sh and _fr_branch_says.py from the start; nothing more to clean
+
+<!-- fr:journal kind=finding scope=plan id=p6-r1 created=2026-12-14T18:44:52+00:00 phase=6 state=open review_scope=in -->
+### p6-r1 · finding [open] (reviewer: in scope) · The conversion asks for a queue hold, a landing or a close-out only before the build and the check (phase 6)
+
+Minutes pass between that question and the push. What started meanwhile, without moving the branch yet, was converted over, which R18 refuses.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r2 created=2026-12-14T18:44:52+00:00 phase=6 state=open review_scope=in -->
+### p6-r2 · finding [open] (reviewer: in scope) · The fold moves the shared checkout away from a commit made while it was built (phase 6)
+
+`git reset --keep` ran without asking whether HEAD was still the commit the fold was made of. A plain `git commit` made meanwhile was then on no branch, its file was gone from the disk and the fold said it succeeded. R21 says never lost.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r3 created=2026-12-14T18:44:52+00:00 phase=6 state=open review_scope=in -->
+### p6-r3 · finding [open] (reviewer: in scope) · The check only counts ambiguous old names, so a false `formerly` entry passes (phase 6)
+
+A feature.yaml that claimed another feature's run, or an old directory it never came from, gave no problem. The old reference would have been refused as ambiguous afterwards, against R9.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r4 created=2026-12-14T18:44:52+00:00 phase=6 state=open review_scope=in -->
+### p6-r4 · finding [open] (reviewer: in scope) · Two gate readings that fail for different reasons compare as the same (phase 6)
+
+A failure became the name of its exception type, and such a run still counted as compared.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r5 created=2026-12-14T18:44:52+00:00 phase=6 state=open review_scope=in -->
+### p6-r5 · finding [open] (reviewer: in scope) · The steps printed when both sides changed a file cannot be followed in that order (phase 6)
+
+The clean file is not in a checkout that is still in the old layout, and every writing command of the clone stays refused meanwhile.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r6 created=2026-12-14T18:44:52+00:00 phase=6 state=open review_scope=in -->
+### p6-r6 · finding [open] (reviewer: in scope) · The frozen reader of the old layout takes answers from live helpers that its pin does not cover (phase 6)
+
+feature_id, bookkeeping_in, emitted_specs and _as_current were imported, against its docstring.
+
+<!-- fr:journal kind=review scope=plan id=review-phase-6 created=2026-12-14T18:44:52+00:00 phase=6 -->
+### review-phase-6 · review · Review of phase 6: 6 findings, all in scope and fixed (phase 6)
+
+Raised p6-r1 to p6-r6 over 39c1d8e38..e3bc2a6c6; the fixes are ce34dbde9..81c8d4ab0. No critical finding. On a scratch clone of the real branch the reviewer's own run of the check found no problem. The fixes were not reviewed again by the reviewer; the orchestrator read them.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-terminal-safe-messages created=2026-12-14T18:44:52+00:00 phase=6 -->
+### p6-terminal-safe-messages · discovery · What the conversion and the fold print goes through forms.plain (phase 6)
+
+Names and texts of the branch are data: a name that is not printable is shown by its escapes and gets no command to copy. c4a6f9d41 and d2046b5ed; test_nothing_of_the_branch_changes_what_the_terminal_shows and test_a_name_that_is_not_printable_is_shown_as_one_and_gets_no_command.
+
+<!-- fr:journal kind=discovery scope=plan id=p6-not-measured created=2026-12-14T18:44:52+00:00 phase=8 -->
+### p6-not-measured · discovery · The cost this phase adds to an ordinary command is not measured (phase 8)
+
+refuse_writing now calls fold_in, which fetches under the lock, so a writing command on an unconverted branch fetches before it is refused. Ordinary reading commands were not timed against 9.2.8 after phase 6. Measure both before the release phase closes. Most of the conversion's own time is the check: 232 s of it in the review, 136 s of that the gates.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r1-resolved created=2026-12-14T18:44:52+00:00 phase=6 state=fixed resolves=p6-r1 -->
+### p6-r1-resolved · finding [fixed] · resolves p6-r1: The conversion asks for a queue hold, a landing or a close-out only before the build and the check (phase 6)
+
+ce34dbde9. Asked again beside the unpushed work, under the lock, just before the push. The path that folds in old directories pushed beside the clean ones does not ask, and its docstring says why: every reader refuses a branch in both layouts, so a landing waits for the fold. test_what_starts_to_land_while_the_conversion_is_made_is_in_the_way, test_the_command_folds_a_pushed_old_directory_whatever_is_landing.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r2-resolved created=2026-12-14T18:44:52+00:00 phase=6 state=fixed resolves=p6-r2 -->
+### p6-r2-resolved · finding [fixed] · resolves p6-r2: The fold moves the shared checkout away from a commit made while it was built (phase 6)
+
+2ee882f5b and 81c8d4ab0. The move takes git's own index lock before it reads HEAD and moves HEAD only from the expected commit; when HEAD has moved the fold is made again, three times at most, then refused by name. 81c8d4ab0 fixes a defect of that fix: the clean-up also deleted an index.lock that another git command had taken after fr's had become the index. test_a_commit_made_there_while_the_fold_is_made_is_folded_too, test_commits_that_keep_coming_stop_the_fold_and_stay, test_a_commit_that_lands_as_the_checkout_moves_is_kept, test_the_lock_of_the_git_command_that_comes_next_is_left_alone.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r3-resolved created=2026-12-14T18:44:52+00:00 phase=6 state=fixed resolves=p6-r3 -->
+### p6-r3-resolved · finding [fixed] · resolves p6-r3: The check only counts ambiguous old names, so a false `formerly` entry passes (phase 6)
+
+63b8a36c9. A stage of its own proves every `formerly` claim from the old tree, and an ambiguous name is accepted only where at least two old directories held it. 1557 old names are proved on the real copy, none of them ambiguous. test_an_old_name_a_feature_never_had_is_refused, test_a_name_that_one_old_directory_had_is_not_ambiguous_afterwards.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r4-resolved created=2026-12-14T18:44:52+00:00 phase=6 state=fixed resolves=p6-r4 -->
+### p6-r4-resolved · finding [fixed] · resolves p6-r4: Two gate readings that fail for different reasons compare as the same (phase 6)
+
+63b8a36c9. The message is kept, with what must differ between the two sides made alike. Another message is a problem; the same failure on both sides gets a line of its own and does not count as compared. No gate fails on the real branch. test_two_gate_readings_that_fail_for_other_reasons_are_refused, test_the_same_failure_on_both_sides_is_told_and_is_no_comparison.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r5-resolved created=2026-12-14T18:44:52+00:00 phase=6 state=fixed resolves=p6-r5 -->
+### p6-r5-resolved · finding [fixed] · resolves p6-r5: The steps printed when both sides changed a file cannot be followed in that order (phase 6)
+
+7b86e9018, 343a26bda and d2046b5ed. The refusal prints numbered steps with their commands for both cases, and the tests run the printed commands. d2046b5ed keeps what the steps save below the repository's git directory instead of the shared temporary directory, and prints no command when a name of the branch is not printable. test_the_steps_for_a_file_both_sides_changed_work_in_the_order_printed, test_the_steps_for_an_old_file_pushed_again_work_where_the_clean_one_is_not, test_the_steps_keep_nothing_where_another_user_can_write.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r6-resolved created=2026-12-14T18:44:52+00:00 phase=6 state=fixed resolves=p6-r6 -->
+### p6-r6-resolved · finding [fixed] · resolves p6-r6: The frozen reader of the old layout takes answers from live helpers that its pin does not cover (phase 6)
+
+8711533aa. The deciding helpers are inlined and the pin is updated once. Git access, today's migrations and the writer of the old form stay live, and the docstring says so. The answers still equal those of fr 9.2.8. test_no_rule_of_today_decides_what_it_says.
