@@ -66,10 +66,15 @@ rows:
     - spec:2026-12-12-fr-branch-layout#R17
     - spec:2026-12-12-fr-branch-layout#R18
     - spec:2026-12-12-fr-branch-layout#R23
-    levels: {}
-    status: not-implemented
-    notes: to be walked before the merge by tests/scenarios/fr-branch-convert.sh on
-      the installed candidate
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_convert_refuses.py#test_both_placements_are_converted_by_the_same_command
+      - super-fr:tests/unit/test_placement_convert_check.py#test_each_thing_that_differs_is_refused_by_name
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_convert
+    status: ci
+    notes: The scenario is quiet; the unit tests run quiet and stealth, and break the
+      conversion one way at a time.
     verify: candidate
     scenario: tests/scenarios/fr-branch-convert.sh
   - id: fr-branch-convert-real-copy
