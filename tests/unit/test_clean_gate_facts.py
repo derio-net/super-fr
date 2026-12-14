@@ -5,6 +5,7 @@ the placement branch changes one of these answers silently."""
 
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
@@ -714,6 +715,53 @@ def test_a_base_changed_under_a_live_head_hides_no_merge(branch: Branch) -> None
     suspected(branch)
 
 
+# a branch that is given up, and the one that takes its feature over (R7)
+
+
+def taken_over(branch: Branch, **given_up: Any) -> None:
+    """`feat/old` began the feature and was given up; `feat/b` built it, and merged on day 5."""
+    f = branch.facts
+    old_one = {"base": f["feat/a"][0], "heads": ["d" * 40], **given_up}
+    held_by_a(branch, feature(None, "feat/old", **old_one))
+    branch.write(T0 + DAY, {at(A, "feature.yaml"): feature(f["feat/b"], "feat/b")})
+
+
+def test_a_feature_taken_over_from_a_branch_that_never_merged_is_merged(branch: Branch) -> None:
+    taken_over(branch)
+    live(branch, "feat/old", "feat/a")
+    git(branch.repo, "update-ref", "refs/remotes/origin/feat/old", branch.facts["feat/a"][0])
+    merge, head = branch.facts["feat/b"][2], branch.facts["feat/b"][1]
+    assert position(branch) == merge
+    branch.write(
+        T0 + 9 * DAY,
+        {at(A, "after-merge/merged.yaml"): f"- merged: {merge}\n  head: {head}\n  pr: 2\n"},
+    )
+    folded = branch.fold()
+    assert {r.id for r in folded.matrix.rows} == {ROW} and not folded.contested
+    assert A not in "\n".join(folded.notices) and position(branch) == merge
+
+
+def test_the_branch_that_was_given_up_merging_after_all_makes_it_unknown(branch: Branch) -> None:
+    """Its recorded head is on the default branch, whatever the branch names now."""
+    taken_over(branch, heads=[branch.facts["feat/a"][1]])
+    suspected(branch)
+
+
+def test_a_merge_a_live_head_alone_tells_is_known_under_the_earlier_branch(branch: Branch) -> None:
+    taken_over(branch, heads=[])
+    assert ROW not in branch.fold().contested
+    live(branch, "feat/old", "feat/c")
+    suspected(branch)
+    git(branch.repo, "update-ref", "-d", "refs/remotes/origin/feat/old")
+    assert ROW not in branch.fold().contested
+
+
+def test_a_forks_branch_is_not_looked_for_here(branch: Branch) -> None:
+    taken_over(branch, heads=[], fork="someone")
+    live(branch, "feat/old", "feat/c")
+    assert ROW not in branch.fold().contested
+
+
 @pytest.mark.parametrize("end", ["\r", "\x85", "\u2028", "\u2029"])
 def test_a_version_is_read_as_yaml_reads_it(branch: Branch, end: str) -> None:
     """YAML ends a line at each of these: the heads are the file's, not part of `formerly`."""
@@ -765,6 +813,28 @@ def legacy_rows(branch: Branch, merge: str | None) -> None:
     branch.write(T0, {"repo/legacy-acceptance.yaml": legacy.replace("walk-owed", "manual"),
                       **({"repo/formerly.yaml": f"acceptance_merged: {merge}\n"} if merge else {}),
                       })  # fmt: skip
+
+
+def test_no_merge_hides_what_was_recorded(branch: Branch) -> None:
+    """A merge of the branch with a side that never had the record, whose tree it takes: `git
+    log` follows that side alone."""
+    f = branch.facts
+    held_by_a(branch, feature(f["feat/a"], "feat/a"))
+    ref = "refs/remotes/origin/fr"
+    before = git(branch.repo, "rev-parse", ref)
+    more = {"row": ROW, "op": "set-status", "base": 0, "status": "failing", "notes": "n",
+            "why": "w"}  # fmt: skip
+    branch.write(T0 + 20 * DAY, {
+        at(A, "after-merge/acceptance.yaml"): fragment(rows=False, amendments=[more])})  # fmt: skip
+    assert branch.status() == "failing"
+    env = {"GIT_COMMITTER_DATE": f"@{T0 + 21 * DAY} +0000"}
+    merge = subprocess.run(
+        ["git", "-C", str(branch.repo), "-c", "user.name=x", "-c", "user.email=x@example.com",
+         "commit-tree", "-p", before, "-p", ref, "-m", "m", f"{before}^{{tree}}"],
+        env={**os.environ, **env}, capture_output=True, check=True, text=True).stdout  # fmt: skip
+    git(branch.repo, "update-ref", ref, merge.strip())
+    unconverted.clear()
+    assert ROW in branch.fold().contested
 
 
 @pytest.mark.parametrize("known", [True, False])

@@ -10,9 +10,10 @@ an edited row counts as merged. The value may be later than the merge of the fea
 the run may not have merged: both are what §E asks for, and neither is a fault.
 
 The rest of what says that a feature merged is at the tip: `branch`, `fork` and `base`, which fr
-writes once, and `heads` and the merge records, which it only adds to. So every version must
-agree on the first three and put the merge at one place; where two do not, or the tip no longer
-shows a merge an earlier one did, it cannot be told (`_moved`).
+writes once for a branch, and `heads` and the merge records, which it only adds to. So no
+version with another of the first three may have merged, and the rest must put the merge at one
+place; where one did, where two places are named, or where the tip no longer shows a merge an
+earlier one did, it cannot be told (`_moved`).
 
 Where the merge cannot be told, the rows are not gone: the feature is `untold`, with the
 earliest merge that is known for it, and the fold shows its rows as owed.
@@ -203,6 +204,11 @@ class _Claim:
     base: str | None
     heads: tuple[str, ...]
 
+    def goes_on_as(self, later: _Claim) -> bool:
+        """Whether *later* says the same branch and base, or one that was not said yet."""
+        branch = self.branch is None or (self.branch, self.fork) == (later.branch, later.fork)
+        return branch and self.base in (None, later.base)
+
 
 def _claim(file: FeatureFile | None) -> _Claim | None:
     if file is None:
@@ -216,30 +222,39 @@ def _moved(
     """(the earliest merge known, None for none; why) when the versions of a feature's file and
     of its merge records do not agree with what the tip is judged by. None when they do.
 
-    fr writes `branch`, `fork` and `base` once, then only adds heads and records. So two values
-    of one of the first three, or one that is gone, were an edit: the branch also says which live
-    refs count and whose pull request carries the labels. And every version must put the merge
-    at one place, with the feature's own (*own*) no later: a live head may show that it merged
-    earlier than what was recorded, while a later one is of a branch name used again. (A merge
-    that the forge alone knows is in no version, and no fold asks the forge for one: its rows
-    count as merged only once a record says it.)"""
+    `branch`, `fork` and `base` are written once, then fr only adds heads and records. The one
+    time that fr writes them again is when a branch that never merged is given up and another
+    takes its feature over (R7). So where a version says another of them than the tip does,
+    each such version is judged alone: by its base, its heads and the records, and by where its
+    branch is now. When one of them merged, the change hides that merge, or asks another
+    branch's pull request for the labels; when none did, the tip is what counts.
+
+    And every version must put the merge at one place, with the feature's own (*own*) no later:
+    a live head may show that it merged earlier than what was recorded, while a later one is of
+    a branch name used again. (A merge that the forge alone knows is in no version, and no fold
+    asks the forge for one: its rows count as merged only once a record says it.)"""
     from fr.placement.merged import parse_cache
 
     claims = past.claims
-    told = {view.landed(c.base, c.heads, ()) for c in claims}
-    if None in told:
-        read = [parse_cache(text)[0] for text in dict.fromkeys(past.records)]
-        told |= {view.landed(c.base, c.heads, r) for c in claims for r in read}
-    at = {place for place in told if place is not None}
+    read = [parse_cache(text)[0] for text in dict.fromkeys(past.records)]
+
+    def places(claim: _Claim, *live: str) -> set[int]:
+        heads = (*claim.heads, *live)
+        each = [view.landed(claim.base, heads, ()), *(view.landed(claim.base, heads, r)
+                                                      for r in read)]  # fmt: skip
+        return {place for place in each if place is not None}
+
+    tip = _claim(now)
+    others = [c for c in claims if tip is not None and not c.goes_on_as(tip)]
     mine = own.position if own is not None else None
+    before = {p for c in others for p in places(c, *(view.live(c.branch) if not c.fork else ()))}
+    if before:
+        return min([*before, *([mine] if mine is not None else [])]), (
+            "`branch`, `fork` or `base` was changed after it was written, and what was there "
+            "before had merged"
+        )
+    at = {p for c in claims if c not in others for p in places(c)}
     earliest = min([*at, *([mine] if mine is not None else [])], default=None)
-    for key, values, tip in (
-        # a fork's branch is another than this repository's of the same name
-        ("branch", {(c.branch, c.fork) for c in claims if c.branch}, now and now.branch),
-        ("base", {c.base for c in claims if c.base}, now and now.base),
-    ):
-        if len(values) > 1 or (values and now is not None and tip is None):
-            return earliest, f"`{key}` was changed after it was written, and fr writes it once"
     if len(at) > 1 or (
         at and (mine is None or mine > min(at) or (own and own.how != "git" and mine not in at))
     ):

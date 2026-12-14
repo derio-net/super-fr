@@ -129,6 +129,10 @@ class MergedView:
     """Each commit the default ref holds -> the place in `index` of the first that holds it."""
     landed: Landed = field(default=lambda _base, _heads, _records: None, repr=False, compare=False)
     """Where what some version of a feature's bookkeeping says puts its merge (`_Line.landed`)."""
+    live: Callable[[str | None], Sequence[str]] = field(
+        default=lambda _branch: (), repr=False, compare=False
+    )
+    """The commits that a branch of the product names now, here and on the remote."""
 
     def get(self, feature: str) -> MergedFeature | None:
         return next((f for f in self.features if f.feature == feature), None)
@@ -603,7 +607,7 @@ def merged_features(
     merged.sort(key=lambda f: (f.position, f.feature))
     view = MergedView(
         ref, tuple(merged), tuple(unmerged), tuple(judge.notices), judge.forge_state, line.index,
-        graph.entered, line.landed,
+        graph.entered, line.landed, lambda branch: _live_heads(refs, branch, remote_of(ref)),
     )  # fmt: skip
     if len(_VIEWS) >= _VIEWS_KEPT:
         _VIEWS.pop(next(iter(_VIEWS)))

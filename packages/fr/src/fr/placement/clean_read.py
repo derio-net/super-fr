@@ -57,6 +57,7 @@ def recorded(
     rels = {f.feature: prefix + layout.name_of(layout.place(f.feature)) for f in features}
     listed = _ls_each(repo, [(tip, rel, "") for rel in rels.values()])
     past = history(repo, tip)
+    newest = {sha: n for n, sha in enumerate(past.commits)}
     held: dict[str, list[tuple[str, list[Commit]]]] = {}
     for fid, rel in rels.items():
         names = listed[tip, rel, ""]
@@ -69,12 +70,13 @@ def recorded(
             if home is None or (layout.id_of(below) or ("",))[0] != kind:
                 continue
             if fid == REPO_DIR:
-                changed = past.shown(rel, name.removeprefix(f"{rel}/"))
+                changed = past.written(rel, name.removeprefix(f"{rel}/"), name)
             elif home.after_merge:
-                changed = past.shown(top, entry, name.removeprefix(f"{rel}/"))
+                changed = past.written(top, entry, name)
             else:
                 continue
-            held.setdefault(fid, []).append((name, [c for c, _ in changed][::-1]))
+            changed.sort(key=lambda c: newest[c.sha], reverse=True)  # the first first
+            held.setdefault(fid, []).append((name, changed))
     stood = _stood(layout, [f for f in features if f.feature == REPO_DIR and REPO_DIR in held])
     wants = [(c.sha, n) for files in held.values() for n, commits in files for c in commits]
     there = {n for names in listed.values() if not isinstance(names, Exception) for n in names}
