@@ -290,13 +290,16 @@ def test_the_id_of_a_renamed_plan_whose_folder_was_used_again_is_refused(
 
 
 def test_the_search_and_guess_code_does_not_come_back() -> None:
-    """R24: what decided by a search of every root which feature an artifact belongs to."""
+    """R24: what decided by a search of every root which feature an artifact belongs to. Only
+    the frozen reader that the conversion is checked against (R14) keeps that rule, and
+    `test_old_layout.py` names who may ask it."""
     gone = {"moved_cursors", "_moved_owner", "_synthetic", "layout_as_written"}
     package = Path(fr.__file__).parent
     assert not (package / "run/held.py").exists()
     named = {
         (path.relative_to(package).as_posix(), node.name)
         for path in package.rglob("*.py")
+        if path != package / "placement/old_layout.py"
         for node in ast.walk(ast.parse(path.read_text()))
         if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name in gone
     }
