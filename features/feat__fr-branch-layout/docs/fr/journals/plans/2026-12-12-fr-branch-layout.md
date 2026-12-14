@@ -979,3 +979,113 @@ Tests: one on the real branch naming the three specs of the request and the repo
 ### p7-move-keeps-never-started-specs-open · decision · The move writes a spec nobody started with no branch and no merge record (phase 7)
 
 The same rule as p6-never-started-spec-has-no-branch, by the same function, for the repos that move later: no branch, base, heads or after-merge/merged.yaml; acceptance_merged keeps its merged rows merged; a spec it cannot classify keeps its record and is named in the move's report. A test: move a repo with one delivered, one never-started and one unclassifiable spec, then fr run adopt the never-started one.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1 created=2026-12-14T13:31:37+00:00 phase=5 state=open review_scope=in -->
+### p5-r1 · finding [open] (reviewer: in scope) · A name race is never renumbered when the local fr branch has unpushed commits (phase 5)
+
+The name was picked from this checkout alone, which cannot be fast-forwarded while it is ahead. The offline fallback then kept the taken name, and every session's `fr push` was blocked by it.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2 created=2026-12-14T13:31:37+00:00 phase=5 state=open review_scope=in -->
+### p5-r2 · finding [open] (reviewer: in scope) · A refused `fr run adopt` leaves the feature claimed, and `--take-over --supersede` writes without `--yes` (phase 5)
+
+The claim was pushed before adoption's own refusals ran.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r3 created=2026-12-14T13:31:37+00:00 phase=5 state=open review_scope=in -->
+### p5-r3 · finding [open] (reviewer: in scope) · After the merge `fr plan edit` and `fr change add` still write the frozen part (phase 5)
+
+R5 says nothing else in the directory changes; `fr validate artifacts` failed afterwards on fr's own write.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4 created=2026-12-14T13:31:37+00:00 phase=5 state=open review_scope=in -->
+### p5-r4 · finding [open] (reviewer: in scope) · `fr status` and `fr validate artifacts` read every feature again for each plan (phase 5)
+
+The stamp of the own feature and the resolution of spec refs read the whole index each time, so the cost grew with plans times features.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5 created=2026-12-14T13:31:37+00:00 phase=5 state=open review_scope=in -->
+### p5-r5 · finding [open] (reviewer: in scope) · A claim that cannot be pushed is a traceback in `fr run adopt`, and a spec on the pushed branch is invisible while the local one is ahead (phase 5)
+
+PushRefusedError was not caught, and the lookup read this checkout alone.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r6 created=2026-12-14T13:31:37+00:00 phase=5 state=open review_scope=in -->
+### p5-r6 · finding [open] (reviewer: in scope) · A debug journal on a merged feature's branch is refused with a message that makes no sense (phase 5)
+
+The journal has no place below after-merge/, and the refusal spoke of a kind.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r7 created=2026-12-14T13:31:37+00:00 phase=5 state=open review_scope=in -->
+### p5-r7 · finding [open] (reviewer: in scope) · `fr spec status --all` prints nothing outside a feature and heads every block `spec.md` (phase 5)
+
+It listed the specs held in the checkout's own feature only.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r8 created=2026-12-14T13:31:37+00:00 phase=5 state=open review_scope=in -->
+### p5-r8 · finding [open] (reviewer: in scope) · Three docstrings describe the layout before this phase (phase 5)
+
+acceptance/fold.py, artifacts/clean_layout.py and artifacts/bookkeeping.py.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r9 created=2026-12-14T13:31:37+00:00 phase=5 state=open review_scope=out -->
+### p5-r9 · finding [open] (reviewer: out of scope) · A refused `fr plan rework` leaves the folder it made (phase 5)
+
+`append_spec_row` can refuse after the folder is written.
+
+<!-- fr:journal kind=review scope=plan id=review-phase-5 created=2026-12-14T13:31:37+00:00 phase=5 -->
+### review-phase-5 · review · Review of phase 5: 9 findings, 8 in scope and fixed, 1 out of scope (phase 5)
+
+Raised p5-r1 to p5-r9 over 565d65294..624bd80b6; the fixes are 555d14bc4..39c1d8e38. The fixes exposed four more defects, fixed with them: `fr plan rework` never found its parent under stealth, `fr usage backfill` failed outside `repo`, a kept answer outlived this process's own write (made by the fix of p5-r4), and a stealth run resumed after its merge wrote the frozen part.
+
+<!-- fr:journal kind=discovery scope=plan id=p5-guard-limits created=2026-12-14T13:31:37+00:00 phase=8 -->
+### p5-guard-limits · discovery · What the guard of a merged feature does not see (phase 8)
+
+frozen.refuse asks git and the merge records, never the forge, so a squash merge that nobody recorded is not refused; under stealth neither is a merge whose pushed head no step recorded. `fr validate artifacts` names the change once the merge is recorded. The writers of after-merge/ (the ledger, the close-out, `fr ops`) do not pass the guard. After the merge `fr run resolve` is refused too, so a run merged before its deliver step closed keeps an open cursor; close-out under quiet and stealth does not ask for that step. In the test over every command, the 24 of the group OTHER are only held to leave what merged as it was, and some stop before they would write.
+
+<!-- fr:journal kind=discovery scope=plan id=p5-index-reads-left created=2026-12-14T13:31:37+00:00 phase=8 -->
+### p5-index-reads-left · discovery · Writing commands and fr triage still read the index for each plan they parse (phase 8)
+
+one_reading covers the read-only commands. The triage group is left out because its driver can run for days and has to see what changed. On 431 features, with the load the same: `fr status` 8.4 s before, 7.2 s after; `fr validate artifacts` 9.1 s before, 8.1 s after. The rest is not index reads and was not profiled.
+
+<!-- fr:journal kind=discovery scope=plan id=p5-converted-branch-differences created=2026-12-14T13:31:37+00:00 phase=6 -->
+### p5-converted-branch-differences · discovery · Three things to explain on the converted real branch before R17 can pass (phase 6)
+
+`fr status` lists 62 owed items there against 44 before; 2026-11-queue-gaps-1677 shows as held live; four old debug notes are version 1 journals and fail `fr validate artifacts` without --allow-migratable. Phase 6 finds the cause of each: a difference the conversion made is fixed, and one that was there before is named in the report.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r1-resolved created=2026-12-14T13:31:37+00:00 phase=5 state=fixed resolves=p5-r1 -->
+### p5-r1-resolved · finding [fixed] · resolves p5-r1: A name race is never renumbered when the local fr branch has unpushed commits (phase 5)
+
+555d14bc4. A name is free only when this checkout and the fetched branch both have it free, a branch whose other clone started its feature takes up that directory, and a push replays when the fetched tip stands beside local commits. test_feature_start_race.py.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r2-resolved created=2026-12-14T13:31:37+00:00 phase=5 state=fixed resolves=p5-r2 -->
+### p5-r2-resolved · finding [fixed] · resolves p5-r2: A refused `fr run adopt` leaves the feature claimed, and `--take-over --supersede` writes without `--yes` (phase 5)
+
+cbfc032fc. Every refusal comes before the claim, the claim is the last thing before the run is written, and a superseding take-over is a preview without `--yes`. A plain take-over leaves the first run and starts the feature's next one (R10). test_feature_ownership.py.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r3-resolved created=2026-12-14T13:31:37+00:00 phase=5 state=fixed resolves=p5-r3 -->
+### p5-r3-resolved · finding [fixed] · resolves p5-r3: After the merge `fr plan edit` and `fr change add` still write the frozen part (phase 5)
+
+b1871bbdf and 39c1d8e38. placement/frozen.refuse is the one guard, asked where fr commits and before any effect where a cursor is loaded to be written, at `run start`, `change add` and `verification set`. test_merged_feature_writes.py goes through every writing command under quiet and stealth, and fails when a new command is not placed in it.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r4-resolved created=2026-12-14T13:31:37+00:00 phase=5 state=fixed resolves=p5-r4 -->
+### p5-r4-resolved · finding [fixed] · resolves p5-r4: `fr status` and `fr validate artifacts` read every feature again for each plan (phase 5)
+
+ecf2798af and 37140c133. A command that only reads answers from one reading: 78 and 71 index passes became 1 on the 431 features. Kept answers end with a write of this process, a commit or a new directory. test_index_reads.py counts the passes.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r5-resolved created=2026-12-14T13:31:37+00:00 phase=5 state=fixed resolves=p5-r5 -->
+### p5-r5-resolved · finding [fixed] · resolves p5-r5: A claim that cannot be pushed is a traceback in `fr run adopt`, and a spec on the pushed branch is invisible while the local one is ahead (phase 5)
+
+cbfc032fc. Both are refusals that say what to do; a claim that lost names the new owner. test_a_claim_that_lost_names_the_owner, test_a_claim_that_cannot_be_pushed_is_refused, test_a_spec_that_another_host_pushed_is_named_while_this_clone_is_ahead.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r6-resolved created=2026-12-14T13:31:37+00:00 phase=5 state=fixed resolves=p5-r6 -->
+### p5-r6-resolved · finding [fixed] · resolves p5-r6: A debug journal on a merged feature's branch is refused with a message that makes no sense (phase 5)
+
+b1871bbdf. It goes to the branch's next feature when the checkout holds the merge, else the refusal says that the feature has merged and where to write. test_merged_feature_writes.py.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r7-resolved created=2026-12-14T13:31:37+00:00 phase=5 state=fixed resolves=p5-r7 -->
+### p5-r7-resolved · finding [fixed] · resolves p5-r7: `fr spec status --all` prints nothing outside a feature and heads every block `spec.md` (phase 5)
+
+ff9c4e3ff. It lists every spec of the branch, each headed by its id. test_spec_status_placements.py.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r8-resolved created=2026-12-14T13:31:37+00:00 phase=5 state=fixed resolves=p5-r8 -->
+### p5-r8-resolved · finding [fixed] · resolves p5-r8: Three docstrings describe the layout before this phase (phase 5)
+
+6f5ebaeaa and ecf2798af. The texts are right, and effective_as_written, which had become the same as effective, is deleted.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r9-resolved created=2026-12-14T13:31:37+00:00 phase=5 state=open resolves=p5-r9 out_of_scope=true -->
+### p5-r9-resolved · finding [out-of-scope] · resolves p5-r9: A refused `fr plan rework` leaves the folder it made (phase 5)
+
+The order is the same on main: the folder is written before append_spec_row can refuse. This change did not cause it.
