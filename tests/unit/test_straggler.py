@@ -402,12 +402,12 @@ def test_a_commit_that_lands_as_the_checkout_moves_is_kept(
             index = {"GIT_INDEX_FILE": str(repo.origin.parent / "its-index")}
             head = git(repo.shared, "rev-parse", "HEAD")
             blob = git(repo.shared, "hash-object", "-w", "--stdin", stdin=b"# Edited\n")
-            for argv in (["read-tree", head],
-                         ["update-index", "--add", "--cacheinfo", f"100644,{blob},{PROSE}"]):  # fmt: skip
+            entry = f"100644,{blob},{PROSE}"
+            for argv in (["read-tree", head], ["update-index", "--add", "--cacheinfo", entry]):
                 subprocess.run(["git", *argv], cwd=repo.shared, check=True,
                                env=os.environ | index)  # fmt: skip
-            tree = subprocess.run(["git", "write-tree"], cwd=repo.shared, check=True, text=True,
-                                  capture_output=True, env=os.environ | index).stdout.strip()  # fmt: skip
+            tree = subprocess.check_output(["git", "write-tree"], cwd=repo.shared, text=True,
+                                           env=os.environ | index).strip()  # fmt: skip
             late.append(git(repo.shared, "commit-tree", tree, "-p", head, "-m", "late"))
             git(repo.shared, "update-ref", "refs/heads/fr", late[0], head)
         return run(cwd, args, *rest)
@@ -455,6 +455,88 @@ def test_a_file_both_sides_changed_is_refused_by_name(repo: Repo) -> None:
     assert PROSE in said and f"{CLEAN}/plans/open/_prose.md" in said
     with pytest.raises(StragglerError):  # a writer is told the same, and writes nothing
         refuse_writing(repo.product)
+
+
+def commands(said: str) -> list[str]:
+    """The commands a refusal prints, each on a line of its own."""
+    return [line.strip() for line in said.splitlines() if line.startswith("    ")]
+
+
+def by_hand(repo: Repo, command: str) -> None:
+    """One printed command, as the operator types it in the product's clone."""
+    subprocess.run(["sh", "-ec", command], cwd=repo.product, check=True, capture_output=True)
+
+
+@pytest.mark.parametrize("another", [False, True])
+def test_the_steps_for_a_file_both_sides_changed_work_in_the_order_printed(
+    repo: Repo, another: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The clean file is not in a checkout that is in the old layout still."""
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, {PROSE: "# Mine\n", **(NEW if another else {})})
+    converted_elsewhere(repo)
+    pushed(repo, {f"{CLEAN}/plans/open/_prose.md": "# Theirs\n"})
+    with pytest.raises(StragglerError) as e:
+        refuse_writing(repo.product)
+    keep, take_back, commit, again, put = commands(str(e.value))
+    for command in (keep, take_back, commit):
+        by_hand(repo, command)
+    assert again == "fr placement convert --yes"
+    monkeypatch.chdir(repo.product)
+    done = CliRunner().invoke(app, again.split()[1:])
+    assert done.exit_code == 0, done.output
+    mine, clean = Path(keep.rsplit("> ", 1)[1]), repo.shared / f"{CLEAN}/plans/open/_prose.md"
+    assert clean.read_text() == "# Theirs\n" and str(clean) in str(e.value)
+    clean.write_text(clean.read_text() + mine.read_text())
+    mine.unlink()
+    by_hand(repo, put)
+    refuse_writing(repo.product)
+    assert git(repo.shared, "show", f"HEAD:{CLEAN}/plans/open/_prose.md") == "# Theirs\n# Mine"
+    assert git(repo.shared, "status", "--porcelain") == "" and old_in(repo.shared) == []
+    assert any(n.endswith("new/_prose.md") for n in names(repo.shared)) is another
+    git(repo.shared, "push", "-q", "origin", "fr")  # a plain push is enough
+    assert repo.tip() == git(repo.shared, "rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_the_steps_for_an_old_file_pushed_again_work_where_the_clean_one_is_not(
+    repo: Repo, own: bool
+) -> None:
+    quietly.ensure_worktree(repo.product)
+    if own:
+        write(repo.shared, NEW)
+    converted_elsewhere(repo)
+    pushed(repo, {PROSE: "# From nothing\n"})
+    with pytest.raises(StragglerError) as e:
+        refuse_writing(repo.product)
+    add, take, commit, push, done = commands(str(e.value))
+    by_hand(repo, add)
+    (at,) = [Path(w) for w in add.split() if "fr-by-hand" in w and w.startswith("/")]
+    assert (at / PROSE).read_text() == "# From nothing\n"
+    (at / f"{CLEAN}/plans/open/_prose.md").write_text("# Put together\n")
+    for command in (take, commit, push, done):
+        by_hand(repo, command)
+    assert not at.exists()
+    refuse_writing(repo.product)
+    assert (repo.shared / f"{CLEAN}/plans/open/_prose.md").read_text() == "# Put together\n"
+    assert old_in(repo.shared) == []
+    assert any(n.endswith("new/_prose.md") for n in names(repo.shared)) is own
+
+
+def test_a_file_changed_here_and_pushed_otherwise_says_how_too(repo: Repo) -> None:
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, {PROSE: "# Open\nmine\n"})
+    converted_elsewhere(repo)
+    was = git(repo.shared, "show", f"HEAD~1:{PROSE}")
+    pushed(repo, {PROSE: f"{was}\ntheirs\n"})
+    with pytest.raises(StragglerError) as e:
+        refuse_writing(repo.product)
+    keep, take_back, commit, again, put = commands(str(e.value))
+    for command in (keep, take_back, commit):
+        by_hand(repo, command)
+    Path(keep.rsplit("> ", 1)[1]).unlink()
+    refuse_writing(repo.product)
+    assert (repo.shared / f"{CLEAN}/plans/open/_prose.md").read_text() == f"{was}\ntheirs\n"
 
 
 def test_an_old_file_pushed_again_with_other_content_is_refused(repo: Repo) -> None:

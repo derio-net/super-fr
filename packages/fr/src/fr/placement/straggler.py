@@ -22,6 +22,7 @@ Pure of the CLI: no `typer`, no console, no `fr.commands`.
 from __future__ import annotations
 
 import dataclasses
+import shlex
 import shutil
 import sys
 import tempfile
@@ -97,6 +98,8 @@ class _Change:
     after: Entry | None
     old: str
     """Where the older fr has it."""
+    mine: bool
+    """Whether only this clone has it: what came in on the remote has not."""
 
 
 # --- reading ------------------------------------------------------------------------------------
@@ -157,6 +160,8 @@ class _Fold:
     changes: dict[str, _Change] = field(default_factory=dict)
     old: set[str] = field(default_factory=set)
     """The old directories that something came from."""
+    own: tuple[str | None, str] | None = None
+    """The commits that this clone's own change is between."""
 
     def __post_init__(self) -> None:
         self.repo = self.place.repo
@@ -214,8 +219,11 @@ class _Fold:
         )  # fmt: skip
         return made, _entries(self.repo, made.sha)
 
-    def add(self, before: str | None, after: str) -> None:
-        """What changed between two commits in the old layout, as the clean one has it."""
+    def add(self, before: str | None, after: str, *, mine: bool = False) -> None:
+        """What changed between two commits in the old layout, as the clean one has it. *mine*:
+        in this clone alone."""
+        if mine:
+            self.own = (before, after)
         made, now = self._build(after)
         was = self._build(before)[1] if before is not None else {}
         if before is not None:
@@ -229,12 +237,12 @@ class _Fold:
         for path in sorted(was.keys() | now.keys()):
             if was.get(path) == now.get(path) or _inside(self.place, path) in KEPT:
                 continue  # the README is fr's own text, which this fr has written
-            change = _Change(was.get(path), now.get(path), from_.get(path, path))
+            change = _Change(was.get(path), now.get(path), from_.get(path, path), mine)
             first = self.changes.get(path)
             if first is not None and first.after != change.after:
                 raise StragglerError(
-                    f"{change.old}: what was pushed and what is here differ. Put the two "
-                    f"together in {path} by hand, and take the old file away"
+                    f"{change.old}: what was pushed and what is here differ."
+                    f"{self._mine_by_hand({path: change})}"
                 )
             self.changes[path] = change
 
@@ -284,7 +292,7 @@ class _Fold:
         raise StragglerError(
             f"both sides changed {name}: the conversion moved it, and an older fr wrote another "
             "one at its old place. Put what is new in it into the clean file by hand (`fr spec "
-            "show` and `fr status` name the places), and take the old file away"
+            f"show` and `fr status` name the places), and take the old file away{self._where()}"
         )
 
     def _blob(self, text: bytes) -> str:
@@ -297,7 +305,7 @@ class _Fold:
         if not self.changes and not self.left:
             return None
         out = dict(self.clean)
-        both: list[str] = []
+        both: dict[str, _Change] = {}
         changed: list[str] = []
         for path, change in self.changes.items():
             now = self.clean.get(path)
@@ -308,7 +316,7 @@ class _Fold:
             else:
                 after = self._together(path, change, now)
                 if after is None:
-                    both.append(f"{change.old} (now {path})")
+                    both[path] = change
                     continue
             changed.append(path)
             if after is None:
@@ -316,13 +324,78 @@ class _Fold:
             else:
                 out[path] = after
         if both:
+            # what came in on the remote first: this clone's own can follow only then
+            first = {p: c for p, c in both.items() if not c.mine} or both
+            told = forms.few([f"{change.old} (now {path})" for path, change in first.items()])
+            if first is both:
+                raise StragglerError(f"both sides changed {told}.{self._mine_by_hand(both)}")
             raise StragglerError(
-                f"both sides changed {forms.few(both)}. Put the two together by hand: bring the "
-                "clean file up to date, and take the change of the old one back"
+                f"both sides changed {told}. Put the two together by hand: bring the clean file "
+                f"up to date, and take the change of the old one back{self._where()}"
             )
         sha = self._commit(out, (self.onto,), self._message(changed))
         self._judge(sha)
         return Folded(sha, self.onto, tuple(sorted(self.old)), tuple(changed))
+
+    def _where(self) -> str:
+        """Where to do by hand what the pushed branch needs, when the shared checkout has not
+        the clean files yet: in a checkout beside it."""
+        shared = self.place.shared
+        head = unconverted.commit_of(shared, "HEAD")
+        if unconverted.forms_at(self.repo, head, self.place.base).clean:
+            return ""
+        git = f"git -C {shlex.quote(str(shared))}"
+        aside = shlex.quote(str(Path(tempfile.gettempdir()) / f"fr-by-hand-{self.onto[:12]}"))
+        old = " ".join(shlex.quote(n) for n in sorted(self.left))
+        return (
+            f". {shared} is in the old layout still, so do it in a checkout of its own, in this "
+            "order:\n"
+            f"1. make it:\n    {git} worktree add --detach {aside} {self.onto}\n"
+            f"2. change the clean file in {aside}, and take the old ones away:\n"
+            f"    git -C {aside} rm --quiet -- {old}\n"
+            f"3. commit and push it:\n    git -C {aside} commit --quiet --all -m "
+            "'put together by hand'\n"
+            f"    git -C {aside} push {REMOTE} HEAD:{self.place.ref}\n"
+            f"4. take the checkout away, and run the command again:\n"
+            f"    {git} worktree remove {aside}"
+        )
+
+    def _mine_by_hand(self, both: Mapping[str, _Change]) -> str:
+        """How to put the two sides together when one of them is this clone's alone, in commits
+        of the old layout: until it is taken back the shared checkout cannot move on, and the
+        clean file is not in it."""
+        assert self.own is not None  # noqa: S101 — a change of this clone's is between two
+        before, after = self.own
+        shared = self.place.shared
+        was = _entries(self.repo, before) if before is not None else {}
+        now = _entries(self.repo, after)
+        files = {c.old for c in both.values()}
+        if not all(_is_old(self.place, f) for f in files):
+            # a file that is made of several: every change of the old ones goes the same way
+            files = {n for n in was.keys() | now.keys()
+                     if was.get(n) != now.get(n) and _is_old(self.place, n)}  # fmt: skip
+        git = f"git -C {shlex.quote(str(shared))}"
+        keep, back = [], []
+        for n, name in enumerate(sorted(files), 1):
+            if name in now:
+                copy = Path(tempfile.gettempdir()) / f"fr-mine-{after[:12]}-{n}-{Path(name).name}"
+                keep.append(f"    {git} show {shlex.quote(f'{after}:{name}')} > "
+                            f"{shlex.quote(str(copy))}\n")  # fmt: skip
+            back.append(f"    {git} restore --source={before} --staged --worktree -- "
+                        f"{shlex.quote(name)}\n" if name in was
+                        else f"    {git} rm --quiet -- {shlex.quote(name)}\n")  # fmt: skip
+        clean = [str(shared / path) for path in sorted(both)]
+        put = " ".join(shlex.quote(path) for path in sorted(both))
+        return (
+            f" {shared} is in the old layout still, so the clean file is not there yet. Put the "
+            "two together by hand, in this order:\n"
+            f"1. keep what is yours:\n{''.join(keep)}"
+            f"2. take it back there, so that nothing is in the way:\n{''.join(back)}"
+            f"    {git} commit --quiet -m 'take back, to put together by hand'\n"
+            "3. bring the checkout up to the branch:\n    fr placement convert --yes\n"
+            f"4. put what you kept into {', '.join(clean)}, and commit it:\n"
+            f"    {git} add -- {put} && {git} commit --quiet -m 'put together by hand'"
+        )
 
     def _message(self, changed: list[str]) -> str:
         from fr.git_policy.templates import fr_message
@@ -476,7 +549,7 @@ def fold_in(product: Path, *, emit: Callable[[str], None] = _warn) -> bool:
             try:
                 folded = _fold_here(place, tip)
                 break
-            except _MovedOn:
+            except _MovedOnError:
                 continue  # what was committed there is folded too
             except ViewUnreachable as e:
                 raise StragglerError(str(e)) from e
@@ -544,8 +617,15 @@ def _fold_here(place: Place, tip: str) -> Folded | None:
     if since and not unconverted.forms_at(place.repo, since, place.base).clean:
         both = _Fold(place, tip, _tell_default(place))
         both.add_left()
-        both.add(since if unconverted.forms_at(place.repo, since, place.base).old else None, head)
+        both.add(
+            since if unconverted.forms_at(place.repo, since, place.base).old else None,
+            head,
+            mine=True,
+        )
         made = both.made()
+        if made is None:
+            # all that is here was taken back, or is there already
+            _move(place, tip, head)
     else:
         if not _ancestor(place.repo, tip, head):
             _replayed(place)
@@ -564,7 +644,7 @@ def _here(place: Place, tip: str, made: Folded | None) -> Folded | None:
 
 
 def _move(place: Place, sha: str, onto: str) -> None:
-    """The shared checkout from *onto*, the commit that *sha* was made of, to *sha*; `_MovedOn`
+    """The shared checkout from *onto*, the commit that *sha* was made of, to *sha*; `_MovedOnError`
     when it is at another one. What is not committed there stays, and stops it when it is of a
     file that differs.
 
@@ -596,7 +676,7 @@ def _move(place: Place, sha: str, onto: str) -> None:
                 return (done.stderr or done.stdout).strip() if done.returncode != 0 else None
 
             if unconverted.commit_of(place.shared, "HEAD") != onto:
-                raise _MovedOn
+                raise _MovedOnError
             run_git(place.shared, ["update-index", "-q", "--refresh"], env)
             if (why := files(onto, sha)) is not None:
                 raise StragglerError(f"{place.shared} cannot be brought up to the branch ({why})")
@@ -609,14 +689,14 @@ def _move(place: Place, sha: str, onto: str) -> None:
                         f"files cannot be put back ({why}): every commit is on "
                         f"`{place.branch}`; see `git -C {place.shared} status`"
                     )
-                raise _MovedOn
+                raise _MovedOnError
             shutil.copyfile(other, lock)
             lock.replace(index)
     finally:
         lock.unlink(missing_ok=True)
 
 
-class _MovedOn(Exception):
+class _MovedOnError(Exception):
     """Somebody committed in the shared checkout while what was to follow was made."""
 
 
