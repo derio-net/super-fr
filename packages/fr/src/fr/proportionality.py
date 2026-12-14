@@ -226,7 +226,12 @@ def _phases(repo_root: Path, plan: Plan, phases: list[PhaseHeader]) -> list[str]
     )
     from fr.phase_sizing import phase_asks, split_decisions
     from fr.plan_review.journal import plan_names
-    from fr.requirements import RequirementsError, parse_requirements, requirement_order
+    from fr.requirements import (
+        RequirementsError,
+        parse_requirements,
+        requirement_order,
+        spec_ref_of,
+    )
     from fr.settings import disabled, disabled_because
 
     if disabled(repo_root, "acceptance"):
@@ -262,11 +267,15 @@ def _phases(repo_root: Path, plan: Plan, phases: list[PhaseHeader]) -> list[str]
         return ["no acceptance matrix; asks cannot be derived."]
     if not matrix.repo:
         return ["matrix names no repo; asks cannot be derived."]
+    try:
+        spec_ref = spec_ref_of(repo_root, matrix.repo, spec_rel)
+    except AcceptanceError as e:
+        return [f"{e}; asks cannot be derived."]
 
     slug = spec_journal_slug(PurePosixPath(spec_rel).stem)
     entries = _journal_at_head(repo_root, "spec", slug)
     decisions = split_decisions(entries, plan_names(repo_root, plan_slug))
-    asks = phase_asks(phases, matrix, f"{matrix.repo}:{spec_rel}", decisions)
+    asks = phase_asks(phases, matrix, spec_ref, decisions)
 
     served = set().union(*(pa.asks for pa in asks)) & {r.id for r in requirements.items}
     ordered = sorted(served, key=requirement_order)

@@ -361,6 +361,14 @@ _READ: dict[tuple[Path, Path, str | None], CleanLayout] = {}
 neither do the features read from it."""
 
 
+def product_of(path: Path) -> tuple[Path, Path] | None:
+    """The copy *path* is in and the product checkout that reads it; None for a path in no copy
+    of this process, and for a copy that two checkouts read, which names neither."""
+    path = Path(path).resolve()
+    found = {(top, root) for top, root, _ in _READ if path.is_relative_to(top.resolve())}
+    return found.pop() if len(found) == 1 else None
+
+
 def clear() -> None:
     """Forget what this process read (tests)."""
     _READ.clear()

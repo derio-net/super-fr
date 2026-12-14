@@ -97,8 +97,11 @@ def converted(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Re
         f"epics/{FR}/epics/demo.md": (plain / f"{FR}/epics/demo.md").read_text(),
         f"epics/{FR}/journals/epics/demo.md": entries.read_text(),
         f"{TOP}/OWNER": "feat/linked\n",
-        f"{TOP}/{FR}/specs/{SPEC}-design.md": "---\nepic: demo#S1\n---\n# Linked\n",
-        **world.plan(TOP, PLAN, ticked=False),
+        f"{TOP}/{FR}/specs/{SPEC}-design.md": "---\nepic: demo#S1\n---\n# Linked\n\n"
+            "## Requirements\n\n| ID | Requirement |\n|---|---|\n| R1 | It spins. |\n",
+        f"{TOP}/{ACC}/features/{SPEC}.yaml": world.rows("spins", feature=SPEC),
+        **{path: text.replace(f"specs/{PLAN}-design", f"specs/{SPEC}-design")
+           for path, text in world.plan(TOP, PLAN, ticked=False).items()},
         f"{TOP}/{FR}/journals/specs/{SPEC}.md": journal(SPEC, scope="spec")
             + entry("s-one", scope="spec"),
         f"{TOP}/{FR}/journals/plans/{PLAN}.md": journal(PLAN, "p-one"),
@@ -160,6 +163,26 @@ def test_a_path_inside_a_cursor(converted: Repo) -> None:
     assert said["plan"].startswith(f"{FR}/plans/")  # as it was written
     assert layout.emitted(said["spec"]) == place(converted, "spec.md")
     assert layout.emitted(said["plan"]) == place(converted, "plans/linked")
+
+
+@pytest.mark.parametrize("cited", [SPEC, "2026-12-linked"])
+def test_the_asks_of_a_phase_whatever_id_its_rows_cite(converted: Repo, cited: str) -> None:
+    """`deliver` counts them for a feature that was in flight when the branch was converted:
+    its plan names the spec by the old id, and a row added since cites the new one."""
+    from fr.artifacts.layout import layout_for
+    from fr.parser import parse
+    from fr.proportionality import _phases
+
+    git(converted.product, "checkout", "-q", "-b", "feat/linked")
+    layout_for(converted.product)
+    rows = place(converted, "acceptance.yaml")
+    rows.write_text(rows.read_text().replace(f"spec:{SPEC}#R1", f"spec:{cited}#R1"))
+    assert f"spec:{cited}#R1" in rows.read_text()
+    plan = parse(layout_for(converted.product).path("plan", PLAN))
+    phases = [p.phase.model_copy(update={"acceptance": ["spins"]}) for p in plan.phases]
+    assert "1 agentic phase serves 1 of 1 requirements (R1)." in _phases(
+        converted.product, plan, phases
+    )
 
 
 def test_an_evidence_path(converted: Repo) -> None:

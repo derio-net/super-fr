@@ -250,6 +250,26 @@ def test_the_form_of_a_branch_is_judged_by_its_names(names: list[str], form: str
 # --- what the checkout wrote and did not push -----------------------------------------------
 
 
+def test_a_plan_read_there_knows_its_checkout_and_its_spec(quiet: Product) -> None:
+    """The copy is in no git checkout: without them `fr plan self-review` left checks out."""
+    from fr.parser import parse
+
+    from tests.unit import old_answers
+
+    quiet.feature("a", rows=[_row("x")])
+    name = "2026-12-05-x"
+    files = old_answers.plan("features/feat__a", name, ticked=False)
+    files[f"features/feat__a/{FR}/specs/{name}-design.md"] = "# X\n"
+    for rel, text in files.items():
+        path = quiet.wt / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    layout = read(quiet.root)
+    plan = parse(layout.path("plan", name))
+    assert plan.repo_root == quiet.root and not plan.checkout_unnamed
+    assert plan.spec_found == layout.path("spec", name)
+
+
 def test_a_reader_sees_what_this_checkout_wrote_and_has_not_pushed(quiet: Product) -> None:
     quiet.feature("a", rows=[_row("pushed")])
     quiet.feature("b", rows=[_row("committed")])

@@ -298,6 +298,12 @@ def parse(plan_dir: Path, *, enforce_fr_version: bool = True, say_unnamed: bool 
     repo_root = _find_repo_root(plan_dir)
 
     from fr.artifacts.paths import plan_layout_root, product_checkout_for
+    from fr.placement.unconverted import product_of
+
+    # Read through the copy of a conversion made here, which is in no checkout of its own.
+    copied = product_of(plan_dir)
+    if copied is not None:
+        repo_root = copied[0]
 
     # A quiet or stealth plan hangs from a feature root BELOW the `fr` worktree's or
     # tracking clone's toplevel. It belongs to the product checkout whose artifact root
@@ -324,7 +330,7 @@ def parse(plan_dir: Path, *, enforce_fr_version: bool = True, say_unnamed: bool 
     checkout_unnamed = False
     if off_product:
         assert layout is not None and repo_root is not None
-        named = product_checkout_for(layout, repo_root)
+        named = copied[1] if copied is not None else product_checkout_for(layout, repo_root)
         if named is None:
             checkout_unnamed = True
             if say_unnamed:
