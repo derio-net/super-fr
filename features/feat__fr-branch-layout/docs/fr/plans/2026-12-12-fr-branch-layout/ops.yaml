@@ -1,24 +1,36 @@
 schema_version: 3
 ops:
 - id: rehearse-conversion
-  summary: Convert the `fr` branch of a throwaway clone with the released fr, and compare the rows and the debt with what fr 9.2.5 says of the unconverted branch. Nothing is pushed outside the temporary directory. Keep the two comparisons as evidence. Ready once the installed fr has the command.
+  summary: Convert the `fr` branch of a throwaway mirror with the released fr, and compare what it then says with what fr 9.2.8, the last fr that writes the old layout, says of the branch before. Compared are the row ids with their statuses, the debt keys and the gates of each run, not printed text, which each fr words in its own way. They must be the same, and the script prints `the same`. One difference is expected and is in the conversion's own report, `nobody started it`, for `2026-12-gates-and-queue` and `2026-12-quiet-cleanup-and-default` and no other (one that a branch took up meanwhile is not named). `fr status` lists other owed items than before, because a run and its plan are one feature now. Nothing is pushed outside the temporary directory, and the mirror has no remote. Keep the whole output as evidence. About 10 minutes. Ready once the installed fr has the command.
   phase: post-merge
   ready: fr placement convert --help >/dev/null 2>&1
   check: proof
   commands: |
-    SCRATCH="$(mktemp -d)"
-    git clone --mirror https://github.com/derio-net/super-fr "$SCRATCH/origin.git"
-    git clone "$SCRATCH/origin.git" "$SCRATCH/clone" && cd "$SCRATCH/clone"
-    OLD='uvx --from git+https://github.com/derio-net/super-fr@v9.2.5#subdirectory=packages/fr fr'
+    (
+    set -eu
+    SCRATCH="$(cd "$(mktemp -d)" && pwd -P)"
     export FR_SKIP_IDENTITY=1
-    $OLD acceptance status > "$SCRATCH/rows-before.txt"
-    $OLD debt --offline > "$SCRATCH/debt-before.txt"
-    fr placement convert
-    fr placement convert --yes
-    fr acceptance status | diff "$SCRATCH/rows-before.txt" -
-    fr debt --offline | diff "$SCRATCH/debt-before.txt" -
-    fr validate artifacts
+    git clone -q --mirror https://github.com/derio-net/super-fr "$SCRATCH/origin.git"
+    git -C "$SCRATCH/origin.git" config --remove-section remote.origin
+    mkdir "$SCRATCH/before" "$SCRATCH/home-before" "$SCRATCH/home-after"
+    git clone -q "$SCRATCH/origin.git" "$SCRATCH/before/copy"
+    git clone -q "$SCRATCH/origin.git" "$SCRATCH/copy"
+    SAYS="${SAYS:-$SCRATCH/copy/tests/scenarios/_fr_branch_says.py}"
+    FR="$(command -v fr)"
+    NEW="$(dirname "$(readlink -f "$FR")")/python"
+    OLD="$SCRATCH/fr-9.2.8/bin/python"
+    uv venv -q "$SCRATCH/fr-9.2.8"
+    uv pip install -q --python "$OLD" 'git+https://github.com/derio-net/super-fr@v9.2.8#subdirectory=packages/fr'
+    HOME="$SCRATCH/home-before" "$OLD" -P "$SAYS" of "$SCRATCH/before/copy" > "$SCRATCH/before.json"
+    export HOME="$SCRATCH/home-after"
+    cd "$SCRATCH/copy"
+    git remote -v
+    "$FR" placement convert --yes
+    "$NEW" -P "$SAYS" of "$SCRATCH/copy" > "$SCRATCH/after.json"
+    "$NEW" -P "$SAYS" compare "$SCRATCH/before.json" "$SCRATCH/after.json"
+    "$FR" validate artifacts --allow-migratable
     git ls-tree --name-only origin/fr
+    )
 - id: convert-fr-branch
   summary: Convert this repo's own `fr` branch. Every other session on this host and elsewhere has pushed its `fr` commits first, and no landing or close-out is under way; the command refuses otherwise and names what blocks it. Open PRs must merge `main` before their CI can read the converted branch.
   phase: post-merge
