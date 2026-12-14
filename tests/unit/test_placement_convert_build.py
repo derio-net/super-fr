@@ -700,6 +700,47 @@ def test_rows_taken_away_before_any_merge_went_then(repo: Path) -> None:
     assert new in blobs(repo, at(repo, made, "features", when - 1))
 
 
+def test_rows_moved_to_another_directory_are_not_the_history_of_the_one_they_left(
+    repo: Path,
+) -> None:
+    name, other = "2026-12-11-z", "features/moved__z"
+    frag = f"{ACC}/features/{name}.yaml"
+    held = rows("r", feature=name)
+    product(repo, {})
+    tip = commits(repo, "refs/heads/fr", [
+        (T0, {**opened(), f"{OPEN}/{frag}": held}),
+        (T0 + DAY, {f"{OPEN}/{frag}": None, f"{other}/{frag}": held,
+                    f"{other}/{FR}/specs/{name}-design.md": "# z\n"})])  # fmt: skip
+    made = build(repo, tip, default_branch="main").sha
+    ever = git(repo, "log", "--full-history", "--format=", "--name-only", f"{made}^2").split()
+    assert {p for p in ever if p.endswith("acceptance.yaml")} == {
+        "features/2026-12/z/acceptance.yaml"}  # fmt: skip
+
+
+def test_rows_a_branch_dropped_before_it_merged_did_not_merge(repo: Path) -> None:
+    merge = product(repo, MERGES)["feat/x"][2]
+    path = f"{OPEN}/{ACC}/features/2026-12-11-o.yaml"
+    tip = commits(repo, "refs/heads/fr", [
+        (T0, {**opened(), path: rows("r", feature="2026-12-11-o")}), (T0 + DAY, {path: None}),
+        (T0 + 6 * DAY, {f"{OPEN}/merged.yaml": f"- merged: {merge}\n"})])  # fmt: skip
+    made = build(repo, tip, default_branch="main").sha
+    ever = git(repo, "log", "--full-history", "--format=", "--name-only", f"{made}^2").split()
+    assert "features/2026-12/o/runs/o/run.yaml" in ever
+    assert "features/2026-12/o/acceptance.yaml" not in ever
+
+
+def test_a_record_written_over_moves_no_freeze(repo: Path) -> None:
+    """The directory froze on day 5 with the first usage file. A later merge named in its place
+    would freeze the second."""
+    tip, facts = old_branch(repo)
+    other = f"- merged: {facts[f'moved/{SPEC}'][2]}\n"
+    tip = commits(repo, "refs/heads/fr",
+                  [(T0 + 20 * DAY, {f"{X}/merged.yaml": other})], parent=tip)  # fmt: skip
+    made = build(repo, tip, default_branch="main").sha
+    assert text(repo, made, f"{NEW_X}/runs/x/usage.yaml") == "usd: 1\n"
+    assert other in text(repo, made, f"{NEW_X}/after-merge/merged.yaml")  # kept, as it stands
+
+
 def test_what_a_directory_said_of_its_merge_is_known_after_it_went(repo: Path) -> None:
     tip = later(repo, {f"{X}/HEADS": None, f"{X}/merged.yaml": None})
     was = build(repo, git(repo, "rev-parse", f"{tip}~1"), default_branch="main")
