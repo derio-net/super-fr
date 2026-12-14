@@ -98,7 +98,7 @@ def of_repo(
         _merged(product, commit, layout, mine, came, live, out)
         _same_rows(_product_rows(product, commit), _rows(product, layout), out, whole=not before)
         laid = {rel: migrated[rel] for rel in live if rel in migrated}
-        _valid(layout, {p: r for p, r in came.items() if p in new}, _issues(laid), out)
+        _valid(layout, {p: r for p, r in came.items() if p in new}, _issues(laid), out, product)
     return out.settle()
 
 
@@ -189,7 +189,8 @@ def _merged(
     for block in said.split("\x01")[1:]:
         sha, _, names = block.partition("\0")
         for name in names.replace("\n", "").split("\0"):
-            touched.setdefault(name, set()).add(sha.strip())
+            # by its name of today: what merged before the root was renamed had the old one
+            touched.setdefault(paths.from_old_root(name) or name, set()).add(sha.strip())
     files: dict[str, list[str]] = {}
     for there, rel in came.items():
         home = layout.home_of(there)
@@ -313,12 +314,25 @@ def _bare(message: str, top: Path, rel: str) -> str:
 
 
 def _valid(
-    layout: CleanLayout, came: Mapping[str, str], was: Mapping[str, set[str]], out: Report
+    layout: CleanLayout,
+    came: Mapping[str, str],
+    was: Mapping[str, set[str]],
+    out: Report,
+    product: Path,
 ) -> None:
-    """No content changed, so a file fails nothing now that it did not at its old place."""
+    """No content changed, so a file fails nothing now that it did not at its old place. One
+    that nothing looked at there (a note of `debugging/`) may have an older stamp that a
+    migration moves: a reader does that in memory, as it does for every merged feature."""
+    from fr.artifacts.validate import STALE_MIGRATABLE, Migratable
+    from fr.placement.join import classify
+
     top = layout.root.resolve()
     for there, rel in sorted(came.items()):
-        for message in _judged(layout, layout.root, there, None) or ():
+        unseen = (classify(rel) or ("",))[0] == "note"
+        tries = Migratable(product, alone=True) if unseen else None
+        for message in _judged(layout, layout.root, there, tries) or ():
+            if unseen and message.startswith(STALE_MIGRATABLE):
+                continue
             if _bare(message, top, there) not in was.get(rel, ()):
                 out.problems.append(f"{there}: {message}")
     for stray in layout.stray_files():

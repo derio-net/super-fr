@@ -32,7 +32,7 @@ import yaml
 from fr.artifacts import paths
 from fr.artifacts.layout import repo_rel
 from fr.placement import move_paths
-from fr.placement.join import OldDirectory, OldFile, OldTree, Version
+from fr.placement.join import Joined, OldDirectory, OldFile, OldTree, Version
 from fr.placement.move_git import File, MoveError, _files, _git, _ok, _sha, foreign, inside
 from fr.settings import SettingsError
 
@@ -72,6 +72,8 @@ class Source:
     default_branch: str | None
     renamed: dict[str, str] = field(default_factory=dict)
     """A path in `tree`'s answer -> the file of the product, for what is told of it."""
+    dated: Callable[[Part], None] = lambda _part: None
+    """Says of a part where its files merged, from the history that was read."""
 
     def source_paths(self) -> list[str]:
         """Every file of the product that is carried: what the remove step deletes."""
@@ -124,11 +126,86 @@ class Source:
             add(_CLOSED, self.when, ("100644", self.closed.encode()), "the archived epics")
         return OldTree(tuple(directories), tuple(files), self.default_branch), modes
 
+    def regroup(self, joined: Joined) -> bool:
+        """Whose the files are was guessed file by file, before anyone knew the features; once
+        `join` has said them, each feature merged where ITS files did, and is closed out when
+        all of its files are. So a part that went into several is taken apart (a branch name
+        used again, the debugging notes), and the pieces of one feature say one thing of its
+        close-out. True when something changed: then `join` is asked again."""
+        of = {
+            placed.old: feature.id for feature in joined.features for placed in feature.files
+        }  # fmt: skip
+        before = [(p.id, p.head, p.record) for p in self.parts]
+        taken = {p.id for p in self.parts}
+        parts: list[Part] = []
+        pieces: dict[str, list[Part]] = {}
+        for part in self.parts:
+            groups: dict[str, list[str]] = {}
+            for rel in sorted(part.files):
+                groups.setdefault(of.get(f"{paths.FEATURES_DIR}/{part.id}/{rel}", ""), []).append(
+                    rel
+                )
+            made = [(fid, part if len(groups) == 1 else _piece(part, rels))
+                    for fid, rels in groups.items()]  # fmt: skip
+            if len(made) > 1:
+                for _, piece in made:
+                    self.dated(piece)
+                # the old id stays with what is no feature's, else with what merged last
+                kept = max(made, key=lambda m: (m[0] == "", m[1].when, m[0]))[1]
+                for _, piece in made:
+                    if piece is not kept:
+                        piece.id = _free(piece, taken)
+            for fid, piece in made:
+                parts.append(piece)
+                if fid:
+                    pieces.setdefault(fid, []).append(piece)
+        for mine in pieces.values():
+            done = move_paths.closed_out(_today(s) for p in mine for s in p.sources.values())
+            for piece in mine:
+                piece.record = _record(piece, done)
+        self.parts = parts
+        return [(p.id, p.head, p.record) for p in parts] != before
+
     def said(self, text: str) -> str:
         """*text*, which `join` wrote of its tree, with each file named as the product has it."""
         for path in sorted(self.renamed, key=len, reverse=True):
             text = text.replace(path, self.renamed[path])
         return text
+
+
+def _piece(part: Part, rels: Sequence[str]) -> Part:
+    return Part(part.id, part.branch, {r: part.files[r] for r in rels},
+                {r: part.sources[r] for r in rels}, part.when)  # fmt: skip
+
+
+def _free(piece: Part, taken: set[str]) -> str:
+    """An id for a piece of a part, after the run or the note it holds; no other has it."""
+    stem = next((_stem(rest) for kind in ("run", "journal-debug") for rel in piece.files
+                 if (rest := _under(rel, kind)) is not None and "/" not in rest), "")  # fmt: skip
+    name = stem or _stem(PurePosixPath(min(piece.files)).name)
+    name = name if _ID.fullmatch(name) and not name.startswith("-") else piece.id
+    while name in taken:
+        name += ".files"
+    taken.add(name)
+    return name
+
+
+def _today(source: str) -> str:
+    """The name of *source*, a file of the product, below the artifact root of today."""
+    return paths.from_old_root(source) or source
+
+
+def _record(part: Part, done: bool) -> str | None:
+    """The merge record of *part*; None of one no commit is known of."""
+    from fr.placement.merged import record_text
+
+    if not part.head or not part.base:
+        return None
+    mine = [_today(s) for s in part.sources.values()]
+    return record_text(
+        part.head, (part.head,), closeout=done, moved=not done,
+        archived=() if done else move_paths.archived_plans(mine),
+    )  # fmt: skip
 
 
 # --- whose each file is ------------------------------------------------------------------------
@@ -400,8 +477,6 @@ def read(
     root: Path, commit: str, default_branch: str | None, emit: Callable[[str], None] = print
 ) -> Source:
     """Every placement-bound artifact at *commit*, a commit of the default branch."""
-    from fr.placement.merged import record_text
-
     files, old_of = _renamed(_files(root, commit, keep=lambda p: not foreign(p)))
     tip = _when(root, commit)
     epics, epic_sources, closed = _epics(root, commit, files, old_of)
@@ -411,25 +486,23 @@ def read(
         if not _epic_path(rel):
             owned.setdefault(said.owner(rel), []).append(rel)
     amended = _amendment_heads(root, commit)
+
+    def dated(part: Part) -> None:
+        real = sorted(set(part.sources.values()))
+        mine = [amended[r] for r in real if r in amended]
+        part.head = (max(mine)[1] if mine else _content_head(root, commit, real)) or None
+        part.base = _sha(root, f"{part.head}^1") if part.head else None
+        part.when = _when(root, part.head) if part.head else tip
+        part.record = _record(part, move_paths.closed_out(_today(s) for s in real))
+
     parts: list[Part] = []
     for owner, fid in _ids(root, owned).items():
         rels = owned[owner]
         body, sources = _remapped(files, rels, old_of)
-        done = move_paths.closed_out(rels)
-        real = [old_of.get(r, r) for r in rels]
-        dated = [amended[r] for r in real if r in amended]
-        head = (max(dated)[1] if dated else _content_head(root, commit, real)) or None
-        base = _sha(root, f"{head}^1") if head else None
-        text = None
-        if head and base:
-            text = record_text(
-                head, (head,), closeout=done, moved=not done,
-                archived=() if done else move_paths.archived_plans(rels),
-            )  # fmt: skip
-        when = _when(root, head) if head else tip
-        parts.append(Part(fid, owner[0], body, sources, when, head, base, text))
+        parts.append(Part(fid, owner[0], body, sources, tip))
+        dated(parts[-1])
     _one_place([*((p.files, p.sources) for p in parts), (epics, epic_sources)])
-    made = Source(parts, epics, epic_sources, closed, tip, default_branch)
+    made = Source(parts, epics, epic_sources, closed, tip, default_branch, dated=dated)
     _migrate(made, emit)
     return made
 

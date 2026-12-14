@@ -26,7 +26,6 @@ from tests.unit.placement_product import (
     REPO,
     ROW,
     FakeForge,
-    Product,
     _amend,
     _fold,
     _fr_run,
@@ -899,25 +898,26 @@ def _refs(root: Path) -> str:
     return git(root, "for-each-ref", "--format=%(refname) %(objectname)")
 
 
-def test_p4_r7_a_move_to_repo_refuses_while_a_feature_has_a_ledger(old_quiet: Product) -> None:
+def test_p4_r7_a_move_to_repo_refuses_while_a_feature_has_a_ledger(quiet: CleanProduct) -> None:
     """Operator, 2026-12-08: a move back to the repo placement is not supported once a
     ledger exists; it refuses, names the feature, and changes nothing."""
     from fr.placement import move
 
-    old_quiet.feature("a", rows=[_row(ROW)])
-    old_quiet.merge("a")
-    _ledger_write(old_quiet, "a", [_set(ROW, 0, "manual")])
-    remote = Path(git(old_quiet.root, "config", "--get", "remote.origin.url").strip())
-    before = (_refs(old_quiet.root), _refs(remote), git(old_quiet.root, "status", "--porcelain"))
-    with pytest.raises(move.MoveError, match="feat__a has a ledger") as info:
-        move.move(old_quiet.root, "repo", emit=lambda _line: None)
-    assert "not supported once a ledger exists" in str(info.value)
+    quiet.feature("a", rows=[_row(ROW)])
+    quiet.merge("a")
+    _ledger_write(quiet, "a", [_amend(ROW, 0, "manual")])
+    remote = Path(git(quiet.root, "config", "--get", "remote.origin.url").strip())
+    before = (_refs(quiet.root), _refs(remote), git(quiet.root, "status", "--porcelain"))
+    with pytest.raises(move.MoveError, match="records made after its merge") as info:
+        move.move(quiet.root, "repo", emit=lambda _line: None)
+    assert quiet.feature_id("a") in str(info.value)
+    assert "not supported once there are any" in str(info.value)
     assert (
-        _refs(old_quiet.root),
+        _refs(quiet.root),
         _refs(remote),
-        git(old_quiet.root, "status", "--porcelain"),
+        git(quiet.root, "status", "--porcelain"),
     ) == before
-    assert not move.state_path(old_quiet.root).exists()
+    assert not move.state_path(quiet.root).exists()
 
 
 def test_a_ledger_whose_pushed_ref_cannot_be_read_fails_the_fold(quiet: CleanProduct) -> None:

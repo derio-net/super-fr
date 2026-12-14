@@ -140,8 +140,15 @@ class Index:
 
     def old(self, group: str, old_id: str) -> list[tuple[str, str]]:
         """(feature id, folder) of each feature that held *old_id* in *group*; the folder is
-        empty for a feature's own, a spec's."""
-        return list(self._old[group].get(old_id, []))
+        empty for a feature's own, a spec's. A plan is the folder with the `_meta.yaml`: a branch
+        that changed one file of another feature's plan holds that file, and does not take the
+        plan's name."""
+        held = self._old[group].get(old_id, [])
+        if group == "plans" and len(held) > 1:
+            whole = [(fid, at) for fid, at in held
+                     if f"plans/{at}/_meta.yaml" in self.files_of(self.entries[fid])]  # fmt: skip
+            held = whole or held
+        return list(held)
 
     @cached_property
     def old_ids(self) -> frozenset[str]:

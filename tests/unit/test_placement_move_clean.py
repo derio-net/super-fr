@@ -315,6 +315,78 @@ def test_a_branch_that_goes_to_quiet_and_back_has_the_files_it_had(
     assert _bound(ws, "HEAD") == before
 
 
+def test_a_repository_that_renamed_its_old_root_moves_as_it_merged(tmp_path: Path) -> None:
+    """What merged before the rename merged under the old names: the check reads both."""
+    root = make_repo(tmp_path)
+    old = {p.replace(paths.ARTIFACT_ROOT, paths.OLD_ARTIFACT_ROOT, 1): text
+           for p, text in _work("2026-01-05-one", "feat/one").items()
+           if not p.startswith(FRAG)}  # fmt: skip
+    base._merge(root, "feat/one", old)
+    git(root, "fetch", "-q", "origin")
+    merge = git(root, "rev-parse", "origin/main").strip()
+    git(root, "mv", paths.OLD_ARTIFACT_ROOT, paths.ARTIFACT_ROOT)
+    git(root, "commit", "-qm", "refactor: rename the artifact root")
+    git(root, "push", "-q", "origin", "HEAD:main")
+    git(root, "fetch", "-q", "origin")
+    base._run(root, "quiet")
+    view = merged_features(layout_for(root, read_only=True), root)
+    assert [(f.feature, f.sha) for f in view.features] == [("2026-01-one", merge)]
+
+
+def _merge_of(root: Path, branch: str) -> str:
+    return git(root, "log", "-1", "--format=%H", f"--grep=^Merge {branch}$", "origin/main").strip()
+
+
+def test_two_specs_of_one_branch_freeze_each_at_its_own_merge(tmp_path: Path) -> None:
+    """A branch name used again later: the first feature keeps the merge that brought it."""
+    root = make_repo(tmp_path)
+    base._merge(root, "feat/again", _work("2026-01-05-one", "feat/again"))
+    git(root, "fetch", "-q", "origin")
+    first = _merge_of(root, "feat/again")
+    base._merge(root, "feat/again", _work("2026-02-07-later", "feat/again"))
+    git(root, "fetch", "-q", "origin")
+    second = _merge_of(root, "feat/again")
+    base._run(root, "quiet")
+    view = merged_features(layout_for(root, read_only=True), root)
+    assert {f.feature: f.sha for f in view.features} == {
+        "2026-01-again": first, "2026-02-again": second,
+    }  # fmt: skip
+
+
+def test_each_debugging_note_freezes_at_its_own_merge(tmp_path: Path) -> None:
+    """Notes of `debugging/` are no artifact kind under `repo`; each becomes a feature's debug
+    journal, whose older stamp a reader migrates in memory."""
+    root = make_repo(tmp_path)
+    merges = {}
+    for name in ("slow", "stuck"):
+        note = {f"{paths.ARTIFACT_ROOT}/debugging/2026-01-05-{name}.md": f"# {name}\n"}
+        base._merge(root, f"fix/{name}", note)
+        git(root, "fetch", "-q", "origin")
+        merges[f"2026-01-{name}"] = _merge_of(root, f"fix/{name}")
+    base._run(root, "quiet")
+    view = merged_features(layout_for(root, read_only=True), root)
+    assert {f.feature: f.sha for f in view.features} == merges
+
+
+@pytest.mark.parametrize("live", [False, True])
+def test_a_feature_of_two_pieces_owes_a_close_out_when_a_file_of_it_is_live(
+    tmp_path: Path, live: bool
+) -> None:
+    """The rows and the debug journal of one fix merged apart: whether it was closed out is
+    said of both together, never of the piece that happens to be read last."""
+    root = make_repo(tmp_path)
+    slug = "2026-01-05-target"
+    journal = KIND_DIRS["journal-debug" if live else "journal-archived-debug"]
+    debug = {f"{journal}/{slug}.md": "# target\n"}
+    rows = {f"{FRAG}/{slug}.yaml": base._fragment(slug, [base._row("target-row")], [])}
+    for branch, files in (("fix/target", debug), ("docs/rows", rows)):
+        base._merge(root, branch, files)
+    git(root, "fetch", "-q", "origin")
+    base._run(root, "quiet")
+    view = merged_features(layout_for(root, read_only=True), root)
+    assert [(f.feature, f.cached) for f in view.features] == [("2026-01-target", not live)]
+
+
 @pytest.mark.parametrize("merged", ["2026-01-05-one", "2026-03-01-waits"])
 def test_a_branch_that_changed_another_features_plan_writes_nothing_in_that_feature(
     tmp_path: Path, merged: str
@@ -354,6 +426,13 @@ def test_a_branch_that_changed_another_features_plan_writes_nothing_in_that_feat
     }  # fmt: skip
     text = git(origin, "show", f"fr:{at.pop()}/inflight/plans/{name}/01.yaml")
     assert text.endswith("# in flight\n")
+    # the plan's name still means the plan, not the part of it that the branch changed
+    quiet.fast_forward(root)
+    layout = layout_for(root, read_only=True)
+    for kind in ("plan", "journal-plans"):
+        assert f"/{name}/plans/{name}" in layout.rel(kind, merged)
+    where = layout.emitted(f"{PLANS}/{merged}/01.yaml")
+    assert f"/{name}/plans/{name}/01.yaml" in where.as_posix()
 
 
 def test_a_stealth_run_goes_to_quiet_as_it_is(
@@ -453,15 +532,20 @@ def test_verify_names_what_is_wrong_with_a_copy_and_nothing_is_published(
 # --- a tracking repository that more people can read ---------------------------------------
 
 
+@pytest.mark.parametrize("source", ["repo", "quiet"])
 @pytest.mark.parametrize("answer", ["public", None], ids=["more visible", "unreadable"])
 def test_the_copy_is_not_pushed_to_a_tracking_repository_more_people_can_read(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: str | None
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, answer: str | None, source: str
 ) -> None:
-    """Asked at the push itself: what was asked before the copy is not what is true now."""
+    """Asked at the push itself: what was asked before the copy is not what is true now. From
+    quiet the copy holds every version, so it is what keeps that history where it may be read."""
     from tests.unit.test_placement_move_push_gate import FakePrompt
 
     monkeypatch.setattr(move, "_prompt", FakePrompt)
     root, bare = _repo(tmp_path), make_tracking(tmp_path)
+    if source == "quiet":
+        base._run(root, "quiet")
+        base._land(root, "chore/fr-placement-move-to-quiet")
     real = move._push_stealth
 
     def later(*args: Any) -> None:

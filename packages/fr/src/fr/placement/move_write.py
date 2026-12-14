@@ -181,6 +181,9 @@ def of_repo(place: Place, source: Source, commit: str, say: Callable[[str], str]
         raise MoveError("fr placement move: nothing to copy (no fr artifact found)")
     try:
         joined = join(tree, _pins(place))
+        if source.regroup(joined):
+            tree, modes = source.tree(lambda data: store.add("blob", data))
+            joined = join(tree, _pins(place))
     except JoinError as e:
         reasons = "; ".join(forms.plain(source.said(r)) for r in e.reasons)
         raise MoveError(
