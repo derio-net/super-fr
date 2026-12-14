@@ -5,8 +5,8 @@ The root holds `README.md`, `epics/`, `features/` and `repo/`. A feature is
 `features/<YYYY-MM>/<name>/`, two directories deep: its id is `<YYYY-MM>-<name>`, NOT its
 branch's slug, and a file inside it is named by its role (`spec.md`, `plans/<name>/`,
 `runs/<name>/run.yaml`, `after-merge/`...). `CleanLayout` implements `fr.artifacts.layout.Layout`
-over it: for a reader (`layout_for(root, read_only=True)`), over a conversion made locally while
-the branch is in the old layout (`fr.placement.unconverted`). The writers still write the old one.
+over it, for writers and readers alike. While the branch is in the old layout a reader's is over
+a conversion made locally (`fr.placement.unconverted`), and a writer is refused (R19).
 
 An id of any kind resolves from the text alone when it is a new one (`<feature id>` for the
 spec, the first run and the rest of the feature's files, `<feature id>--<plan>` for a plan,
@@ -44,7 +44,8 @@ from fr.artifacts.clean_index import (
     REPO_DIR,
     Entry,
     Index,
-    read_disk,
+    forget,
+    index_of,
     read_git,
     read_text_checked,
 )
@@ -762,12 +763,13 @@ class CleanLayout:
         """Every feature below the root, read at the first question that needs them."""
         if self.pushed is not None:
             return read_git(*self.pushed, self.pushed_base)
-        return read_disk(self.top)
+        return index_of(self.top)
 
     def _forget(self) -> None:
         """What was read is stale after one of this layout's own writes: read again."""
         for cached in ("index", "_features"):
             self.__dict__.pop(cached, None)
+        forget(self.top)
 
     def _u(self, path: Path) -> Path:
         return unlinked(self.top, path)

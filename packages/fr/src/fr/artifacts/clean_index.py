@@ -22,7 +22,9 @@ from __future__ import annotations
 import functools
 import os
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
@@ -302,6 +304,67 @@ def _entry_at(directory: Path, rel: str, month: str, name: str) -> Entry | None:
     if settled and text is not None and not (merged and records is None):
         _READ[str(directory)] = (signature, entry)
     return entry
+
+
+_SHARED: ContextVar[dict[Path, Index] | None] = ContextVar("fr_one_reading", default=None)
+
+
+@contextmanager
+def one_reading() -> Iterator[None]:
+    """Every layout over one root answers from one reading of its features inside: for a command
+    that only reads, which asks for a layout at each place it looks up (R20)."""
+    token = _SHARED.set({})
+    try:
+        yield
+    finally:
+        _SHARED.reset(token)
+
+
+def index_of(root: Path) -> Index:
+    """The features below *root*, read now, or once in `one_reading`."""
+    shared = _SHARED.get()
+    if shared is None:
+        return read_disk(root)
+    if root not in shared:
+        shared[root] = read_disk(root)
+    return shared[root]
+
+
+def forget(root: Path) -> None:
+    """The features below *root* changed: `one_reading` reads them again."""
+    shared = _SHARED.get()
+    if shared is not None:
+        shared.pop(root, None)
+
+
+def stamp_of(root: Path, fid: str) -> object:
+    """What tells one state of the feature *fid*'s bookkeeping from another, of its files alone."""
+    month, name = split_id(fid) or ("", "")
+    return _signature(str(Path(root) / paths.FEATURES_DIR / month / name))[0]
+
+
+def stamp_of_all(root: Path, checkout: Path) -> object | None:
+    """What tells one state of the branch in *checkout* from another, with no feature read: a new
+    one is an entry of its month's directory, and a commit (another process's claim of one that
+    was there) moves git's index. None where that cannot be trusted later: something moved within
+    the last two seconds, or there is no index."""
+    try:
+        index = git_dir(checkout) / "index"
+        months = _scan(Path(root) / paths.FEATURES_DIR)
+        seen = [os.lstat(p) for p in (Path(root) / paths.FEATURES_DIR, index, *months)]
+    except OSError, ValueError:
+        return None
+    if any(max(s.st_mtime_ns, s.st_ctime_ns) >= time.time_ns() - _SETTLED_NS for s in seen):
+        return None
+    return tuple((s.st_ino, s.st_mtime_ns, s.st_ctime_ns) for s in seen)
+
+
+def git_dir(checkout: Path) -> Path:
+    """The git directory of *checkout*, a clone or a linked worktree."""
+    dot = Path(checkout) / ".git"
+    if dot.is_dir():
+        return dot
+    return Path(checkout) / dot.read_text().removeprefix("gitdir:").strip()
 
 
 def read_disk(root: Path) -> Index:

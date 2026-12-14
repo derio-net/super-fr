@@ -25,7 +25,8 @@ from typing import Any, Final
 
 from fr.artifacts import paths
 from fr.artifacts.bookkeeping import is_full_sha
-from fr.artifacts.clean_layout import CleanLayout, clean_over
+from fr.artifacts.clean_index import stamp_of, stamp_of_all
+from fr.artifacts.clean_layout import CleanLayout, clean_over, month_of_today
 from fr.settings import SettingsError
 
 TRIES: Final = 5
@@ -108,29 +109,39 @@ def clean_space(
     return paths.ArtifactSpace(placement, root, _own_id(placement, root, product, branch))
 
 
-_OWN: dict[tuple[Path, str], tuple[str, object]] = {}
-"""(a placement root, a branch) -> (its feature, the stamp of that one's bookkeeping): a
-command asks for its space at every place it looks up, and there may be hundreds of features."""
+_OWN: dict[tuple[Path, str], tuple[str, object, bool]] = {}
+"""(a placement root, a branch) -> (its feature, a stamp, whether that is of this feature alone):
+a command asks for its space at every place it looks up, and there may be hundreds of features.
+Only a feature that has not merged answers as long as its own files stay: any other answer ends
+when the branch gets one, so that stamp is of all of it."""
 
 
 def _own_id(placement: str, root: Path, product: Path, branch: str) -> str:
     """*branch*'s feature: the one that has not merged, else the newest, else the name that a
     first write would take."""
     key = (root, branch)
+    checkout, _ = _checkout(placement, root)
     known = _OWN.get(key)
-    if known is not None and known[1] == _stamp(root, known[0]):
-        return known[0]
+    if known is not None:
+        fid, stamp, alone = known
+        if stamp == (stamp_of(root, fid) if alone else _stamp_of_all(root, checkout)):
+            return fid
+    before = _stamp_of_all(root, checkout)
     layout = layout_at_root(placement, root, product)
     found = layout.feature_of_branch(branch)
-    if found is None:
-        return layout.feature_for_branch(branch)
-    if not layout.index.entries[found].merged:
-        _OWN[key] = (found, _stamp(root, found))
-    return found
+    if found is not None and layout.pushed is None and not layout.index.entries[found].merged:
+        _OWN[key] = (found, stamp_of(root, found), True)
+        return found
+    answer = found if found is not None else layout.feature_for_branch(branch)
+    if before is not None:
+        _OWN[key] = (answer, before, False)
+    return answer
 
 
-def _stamp(root: Path, fid: str) -> object:
-    return clean_over(root, paths.QUIET).bookkeeping(fid).stamp
+def _stamp_of_all(root: Path, checkout: Path) -> object | None:
+    """`stamp_of_all`, and the month, which a new feature's id begins with."""
+    stamp = stamp_of_all(root, checkout)
+    return None if stamp is None else (stamp, month_of_today())
 
 
 def writer_layout(space: paths.ArtifactSpace, product: Path) -> CleanLayout:

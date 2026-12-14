@@ -110,7 +110,12 @@ def running(command: str, checkout: Callable[[], Path | None]) -> Iterator[None]
     gone, which the command refuses in its own words."""
     if command == PATHS:
         yield
-    elif command in READS or command.partition(" ")[0] in DRIVERS:
+    elif command in READS:
+        from fr.artifacts.clean_index import one_reading
+
+        with reading(), one_reading():
+            yield
+    elif command.partition(" ")[0] in DRIVERS:  # one may run for days: it reads again
         with reading():
             yield
     else:
