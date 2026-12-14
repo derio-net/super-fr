@@ -4,7 +4,10 @@ takes a merged row, an owed state or a gate away (spec 2026-12-12-fr-branch-layo
 One property over every single later edit: each file that says something of a merged row is
 deleted, made unreadable, and changed at each of its values; after each, every row that
 had merged is there, as it was or owed, and every row in debt or held by a gate still is. A
-read that is refused by name passes too: it removes nothing silently."""
+read that is refused by name passes too: it removes nothing silently.
+
+Every row a gate holds here has a walk recorded that would free it, so one that a change took
+the gate from would read as walked: that it is still owed says that the gate still holds it."""
 
 from __future__ import annotations
 
@@ -19,6 +22,7 @@ import yaml
 from fr.acceptance.fold import clear_fold_cache, effective
 from fr.acceptance.model import DEBT_STATUSES, AcceptanceError
 from fr.placement import convert, unconverted
+from fr.placement.merged import MergedPr
 
 from tests.unit import old_branch as old
 from tests.unit.old_branch import DAY, T0, git
@@ -39,9 +43,9 @@ from tests.unit.test_unconverted_read import publish
 __all__ = ["_home"]
 
 REF = "refs/remotes/origin/fr"
-OWN, SQUASHED, APART, BY, JOINED, TORN, LOST = (
+OWN, SQUASHED, APART, BY, JOINED, TORN, LOST, LIVE, AGAIN = (
     "2026-12-own", "2026-12-squashed", "2026-12-apart", "2026-12-by", "2026-12-joined",
-    "2026-12-torn", "2026-12-lost",
+    "2026-12-torn", "2026-12-lost", "2026-12-live", "2026-12-again",
 )  # fmt: skip
 LEGACY, FORMERLY = "repo/legacy-acceptance.yaml", "repo/formerly.yaml"
 
@@ -100,9 +104,21 @@ def made(branch: Branch) -> None:
         at(LOST, "feature.yaml"): feature((f["feat/a"][0], "b" * 40, ""), "feat/lost",
                                           formerly={"acceptance_merged": "a" * 40}),
         at(LOST, "acceptance.yaml"): rows(LOST, lost="manual"),
+        # no head was recorded: the product's own branch, still there, says that it merged
+        at(LIVE, "feature.yaml"): feature(None, "feat/live", base=f["feat/live"][0]),
+        # its branch was used again, and merged a second time
+        at(AGAIN, "feature.yaml"): feature(f["feat/again"], "feat/again"),
+        at(AGAIN, "acceptance.yaml"): rows(AGAIN, again="manual"),
         LEGACY: rows("legacy", legacy="manual"),
         FORMERLY: f"acceptance_merged: {f['feat/a'][2]}\n",
     })  # fmt: skip
+    for name, head in {"feat/c": "feat/c", "feat/live": "feat/live", "feat/again": "feat/last",
+                       "feat/b": "feat/b"}.items():  # fmt: skip
+        git(branch.repo, "update-ref", f"refs/remotes/origin/{name}", f[head][1])
+    # an edit of a merged row: it counts only if the merge is put later than it was
+    branch.write(T0 + 6 * DAY, {at(AGAIN, "acceptance.yaml"): rows(AGAIN, again="ci")})
+    # after `feat/c` merged, and before its own merge
+    branch.write(T0 + 9 * DAY, {at(LIVE, "acceptance.yaml"): rows(LIVE, live="manual")})
     branch.write(T0 + 20 * DAY, {
         at(OWN, "after-merge/merged.yaml"): record(f["feat/a"][2], f["feat/a"][1]),
         at(OWN, "after-merge/acceptance.yaml"): rows(OLD_SPEC, walked, move("fell", "failing")),
@@ -139,7 +155,9 @@ def branch(
         facts = {}
     else:
         facts = old.product(repo, {"feat/a": T0 + 3 * DAY, "feat/b": T0 + 5 * DAY,
-                                   "feat/c": T0 + 8 * DAY})  # fmt: skip
+                                   "feat/c": T0 + 8 * DAY, "feat/again": T0 + 4 * DAY,
+                                   "feat/live": T0 + 10 * DAY, "feat/last": T0 + 12 * DAY,
+                                   "feat/end": T0 + 13 * DAY})  # fmt: skip
         old.commits(repo, "refs/heads/fr", [(T0 - DAY, {"README.md": "read me\n"})])
     publish(repo)
     git(repo, "checkout", "-q", "--detach", "main")
@@ -151,10 +169,16 @@ def branch(
 
 
 def state(branch: Branch) -> dict[str, tuple[bool, bool, Any]]:
-    """Row -> (whether it is owed, whether it is contested, the row)."""
+    """Row -> (whether it is owed, whether it is contested, the row). The pull request of
+    `feat/c` has passed both gates, and no other has."""
+    passed = ("gate:tester-passed", "gate:devops-passed")
+    prs = {
+        name: [MergedPr(n, head, merge, labels=passed if name == "feat/c" else ())]
+        for n, (name, (_, head, merge)) in enumerate(branch.facts.items())
+    }
     clear_fold_cache()
     unconverted.clear()
-    found = effective(branch.repo, forge=FakeForge({}))  # type: ignore[arg-type]
+    found = effective(branch.repo, forge=FakeForge(prs))  # type: ignore[arg-type]
     return {
         r.id: (r.status in DEBT_STATUSES or r.id in found.contested, r.id in found.contested, r)
         for r in found.matrix.rows
@@ -201,6 +225,8 @@ def edits(text: str, shas: list[str]) -> Iterator[tuple[str, str | None]]:
     yield "no yaml", "x: [\n"
     yield "a comment first", f"# {shas[-1]}\n{text}"
     data = yaml.safe_load(text)
+    if isinstance(data, dict) and "branch" in data:
+        yield "fork = someone", edited({**data, "fork": ""}, ("fork",), "someone")
     for path in places(data):
         name = ".".join(map(str, path))
         value: Any = data
@@ -212,6 +238,7 @@ def edits(text: str, shas: list[str]) -> Iterator[tuple[str, str | None]]:
         new = (
             [s for s in shas if s != value] if len(value) == 40  # noqa: PLR2004
             else ["manual", "ci"] if path[-1] == "status"
+            else [b for b in ("feat/c", "feat/b", "zzz") if b != value] if path == ("branch",)
             else ["retire"] if path[-1] == "op" else ["zzz"]
         )  # fmt: skip
         for n in new:

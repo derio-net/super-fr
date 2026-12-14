@@ -635,6 +635,98 @@ def test_a_part_whose_record_names_its_merge_is_told(branch: Branch) -> None:
     assert ROW not in branch.fold().contested
 
 
+def live(branch: Branch, name: str, of: str) -> None:
+    """The product still has the branch *name*, at the head of *of*."""
+    git(branch.repo, "update-ref", f"refs/remotes/origin/{name}", branch.facts[of][1])
+
+
+def held_by_a(branch: Branch, file: str, text: str | None = None) -> None:
+    branch.write(T0, {
+        at(A, "feature.yaml"): file,
+        at(A, "acceptance.yaml"): (text or fragment()).replace("walk-owed", "manual"),
+    })  # fmt: skip
+
+
+def suspected(branch: Branch, row: str = ROW) -> None:
+    folded = branch.fold()
+    assert {r.id: r.status for r in folded.matrix.rows}[row] == "manual"
+    assert row in folded.contested
+    assert any(A in n and "cannot be told" in n for n in folded.notices)
+
+
+def test_a_live_head_moves_no_merge_later(branch: Branch) -> None:
+    """Merged on day 3 by its recorded head; the name was used again, and merged on day 8."""
+    f = branch.facts
+    live(branch, "feat/a", "feat/c")
+    held_by_a(branch, feature(f["feat/a"], "feat/a"))
+    assert position(branch) == f["feat/a"][2] and ROW not in branch.fold().contested
+    branch.write(T0 + 6 * DAY, {at(A, "acceptance.yaml"): fragment().replace("walk-owed", "ci")})
+    branch.write(T0 + 20 * DAY,
+                 {at(A, "feature.yaml"): feature(None, "feat/a", base=f["feat/a"][0])})  # fmt: skip
+    suspected(branch)
+    assert position(branch) == f["feat/a"][2]
+
+
+def test_a_record_says_where_a_name_used_again_first_merged(branch: Branch) -> None:
+    f = branch.facts
+    squashed = f["feat/a"][0], "c" * 40, ""
+    live(branch, "feat/a", "feat/c")
+    held_by_a(branch, feature(squashed, "feat/a"))
+    record = f"- merged: {f['feat/a'][2]}\n  head: {'c' * 40}\n  pr: 1\n"
+    branch.write(T0 + 4 * DAY, {at(A, "after-merge/merged.yaml"): record})
+    suspected(branch)
+    assert position(branch) == f["feat/a"][2]
+
+
+@pytest.mark.parametrize("more", [{"branch": "feat/c"}, {"branch": None}, {"fork": "someone"}],
+                         ids=["another", "none", "a fork's"])  # fmt: skip
+def test_no_other_branchs_label_frees_a_row(branch: Branch, more: dict[str, Any]) -> None:
+    """The label is on the pull request of `feat/c`, whose branch is still there."""
+    f = branch.facts
+    live(branch, "feat/c", "feat/c")
+    branch.labels["feat/c"] = ("gate:devops-passed",)
+    branch.write(T0, {
+        at(A, "feature.yaml"): feature(f["feat/a"], "feat/a", formerly={"spec": OLD_SPEC}),
+        at(A, "spec.md"): GATED, at(A, "acceptance.yaml"): fragment(),
+    })  # fmt: skip
+    branch.write(T0 + 20 * DAY, {at(A, "after-merge/acceptance.yaml"): walked()})
+    assert branch.status() == "walk-owed" and ROW not in branch.fold().contested
+    said = {"branch": "feat/a", "formerly": {"spec": OLD_SPEC}, **more}
+    name = said.pop("branch")
+    branch.write(T0 + 21 * DAY, {at(A, "feature.yaml"): feature(f["feat/a"], name, **said)})
+    assert branch.status() == "walk-owed" and ROW in branch.fold().contested
+
+
+def test_a_spec_nobody_started_takes_its_branch_with_no_suspicion(branch: Branch) -> None:
+    f = branch.facts
+    held_by_a(branch, feature(None, None))
+    branch.write(T0 + DAY, {at(A, "feature.yaml"): feature(f["feat/a"], "feat/a")})
+    assert position(branch) == f["feat/a"][2] and not branch.fold().contested
+
+
+def test_a_base_changed_under_a_live_head_hides_no_merge(branch: Branch) -> None:
+    f = branch.facts
+    live(branch, "feat/a", "feat/a")
+    held_by_a(branch, feature(None, "feat/a", base=f["feat/a"][0]))
+    assert position(branch) == f["feat/a"][2] and not branch.fold().contested
+    branch.write(T0 + 20 * DAY,
+                 {at(A, "feature.yaml"): feature(None, "feat/a", base=f["feat/a"][2])})  # fmt: skip
+    suspected(branch)
+
+
+@pytest.mark.parametrize("end", ["\r", "\x85", "\u2028", "\u2029"])
+def test_a_version_is_read_as_yaml_reads_it(branch: Branch, end: str) -> None:
+    """YAML ends a line at each of these: the heads are the file's, not part of `formerly`."""
+    f = branch.facts
+    odd = (f"fr_schema: 1\nbranch: feat/a\nbase: {f['feat/a'][0]}\nformerly:\n"
+           f"  spec: {OLD_SPEC}{end}heads: [{f['feat/a'][1]}]\n")  # fmt: skip
+    held_by_a(branch, odd)
+    assert position(branch) == f["feat/a"][2]
+    plain = feature(None, "feat/a", base=f["feat/a"][0], formerly={"spec": OLD_SPEC})
+    branch.write(T0 + 20 * DAY, {at(A, "feature.yaml"): plain})
+    suspected(branch)
+
+
 def test_a_head_and_a_record_added_as_fr_adds_them_raise_no_suspicion(branch: Branch) -> None:
     f = branch.facts
     base, head, merge = f["feat/a"]

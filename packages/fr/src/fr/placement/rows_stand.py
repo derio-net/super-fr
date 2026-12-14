@@ -9,9 +9,10 @@ anybody wrote there later is reported and not followed, for it would move the po
 an edited row counts as merged. The value may be later than the merge of the feature's run, and
 the run may not have merged: both are what §E asks for, and neither is a fault.
 
-The rest of what says that a feature merged is at the tip: `base`, `heads`, and the merge
-records. fr only adds to them, so every version of them must put the merge at one place;
-where two do not, or the tip no longer shows a merge an earlier one did, it cannot be told.
+The rest of what says that a feature merged is at the tip: `branch`, `fork` and `base`, which fr
+writes once, and `heads` and the merge records, which it only adds to. So every version must
+agree on the first three and put the merge at one place; where two do not, or the tip no longer
+shows a merge an earlier one did, it cannot be told (`_moved`).
 
 Where the merge cannot be told, the rows are not gone: the feature is `untold`, with the
 earliest merge that is known for it, and the fold shows its rows as owed.
@@ -22,10 +23,9 @@ or rewrites the history of the branch, is believed, as one who adds a gate's lab
 
 from __future__ import annotations
 
-import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
 from fr.artifacts.clean_index import FORMERLY_FILE, REPO_DIR
 from fr.artifacts.feature_kind import (
@@ -107,7 +107,8 @@ def stand(layout: CleanLayout, view: MergedView) -> Stand:
             continue
         was = next(v for v in versions if isinstance(v, _Said))
         entry = entries.get(fid)
-        moved = _moved(view, own, past[fid].claims, past[fid].records) if fid in past else None
+        file = entry.file if entry is not None else None
+        moved = _moved(view, own, file, past[fid]) if fid in past and fid != REPO_DIR else None
         broken = entry.problems if entry is not None and entry.file is None else ()
         if was.merge != said.merge and not broken:
             out.notices.append(
@@ -115,10 +116,13 @@ def stand(layout: CleanLayout, view: MergedView) -> Stand:
                 "was first written; only a conversion or a move writes it, so the rows stand "
                 "where the first version says"
             )
-        if moved is not None and fid != REPO_DIR:
+        if moved is not None:
             at, why = moved
-            at = min(at, view.index.get(was.merge or "", at))
-            out.untold[fid] = line[at], f"{path}: where {fid} merged cannot be told: {why}"
+            places = [n for n in (at, view.index.get(was.merge or "")) if n is not None]
+            out.untold[fid] = (
+                line[min(places)] if places else "",
+                f"{path}: where {fid} merged cannot be told: {why}",
+            )
         elif was.merge is None:
             if fid == REPO_DIR:
                 out.untold[fid] = "", f"{key} names no merge, so where they stand cannot be told"
@@ -192,50 +196,57 @@ def _unrecorded(view: MergedView, was: _Said) -> list[int]:
 
 @dataclass(frozen=True)
 class _Claim:
-    """What one version of a `feature.yaml` says its merge is judged by."""
+    """What one version of a `feature.yaml` says its merge, and its pull request, are told by."""
 
+    branch: str | None
+    fork: str | None
     base: str | None
     heads: tuple[str, ...]
 
 
 def _claim(file: FeatureFile | None) -> _Claim | None:
-    return _Claim(file.base, tuple(file.heads)) if file is not None else None
-
-
-_SHA: Final = "'?([0-9a-f]{40})'?"
-_WRITTEN: Final = re.compile(
-    rf"fr_schema: 1\n(?:branch: [\w./-]+\n)?(?:base: {_SHA}\n)?"
-    rf"(?:heads:\n((?:- {_SHA}\n)+))?(?:spec: [\w.-]+\n)?(?:formerly:\n(?:  .*\n)+)?"
-)
-"""A file as fr writes it, so that the versions of a long history are not each parsed."""
-
-
-def _claim_of(text: str) -> _Claim | None:
-    found = _WRITTEN.fullmatch(text)
-    if found is None:
-        return _claim(problems_of(text)[0])
-    return _Claim(found[1], tuple(re.findall("[0-9a-f]{40}", found[2] or "")))
+    if file is None:
+        return None
+    return _Claim(file.branch, file.fork, file.base, tuple(file.heads))
 
 
 def _moved(
-    view: MergedView, own: MergedFeature | None, claims: set[_Claim], records: Sequence[str]
-) -> tuple[int, str] | None:
-    """(the earliest merge some version knew, why) when the versions *claims* of a feature's
-    file and *records* of its merge records do not all put its merge where *own* is: fr adds a
-    head or a record and changes neither, so one of them was changed after the fact. None when
-    they agree. (A merge that the forge alone knows is in no version, and no fold asks the
-    forge for one: its rows count as merged only once a record says it.)"""
+    view: MergedView, own: MergedFeature | None, now: FeatureFile | None, past: _Past
+) -> tuple[int | None, str] | None:
+    """(the earliest merge known, None for none; why) when the versions of a feature's file and
+    of its merge records do not agree with what the tip is judged by. None when they do.
+
+    fr writes `branch`, `fork` and `base` once, then only adds heads and records. So two values
+    of one of the first three, or one that is gone, were an edit: the branch also says which live
+    refs count and whose pull request carries the labels. And every version must put the merge
+    at one place, with the feature's own (*own*) no later: a live head may show that it merged
+    earlier than what was recorded, while a later one is of a branch name used again. (A merge
+    that the forge alone knows is in no version, and no fold asks the forge for one: its rows
+    count as merged only once a record says it.)"""
     from fr.placement.merged import parse_cache
 
+    claims = past.claims
     told = {view.landed(c.base, c.heads, ()) for c in claims}
     if None in told:
-        read = [parse_cache(text)[0] for text in dict.fromkeys(records)]
+        read = [parse_cache(text)[0] for text in dict.fromkeys(past.records)]
         told |= {view.landed(c.base, c.heads, r) for c in claims for r in read}
     at = {place for place in told if place is not None}
     mine = own.position if own is not None else None
-    if len(at) > 1 or (at and (own is None or (own.how != "git" and mine not in at))):
-        why = "its versions and those of its merge records put its merge at different places"
-        return min([*at, *([mine] if mine is not None else [])]), why
+    earliest = min([*at, *([mine] if mine is not None else [])], default=None)
+    for key, values, tip in (
+        # a fork's branch is another than this repository's of the same name
+        ("branch", {(c.branch, c.fork) for c in claims if c.branch}, now and now.branch),
+        ("base", {c.base for c in claims if c.base}, now and now.base),
+    ):
+        if len(values) > 1 or (values and now is not None and tip is None):
+            return earliest, f"`{key}` was changed after it was written, and fr writes it once"
+    if len(at) > 1 or (
+        at and (mine is None or mine > min(at) or (own and own.how != "git" and mine not in at))
+    ):
+        return earliest, (
+            "its versions, its merge records and the product's branches put its merge at "
+            "different places"
+        )
     return None
 
 
@@ -247,7 +258,7 @@ class _Past:
     """Its first version, or why that cannot be read. There is more than one only where the
     history has two beginnings."""
     claims: set[_Claim] = field(default_factory=set)
-    """What its versions say, for a feature that has several, or has several of its records."""
+    """What its versions say, where they can differ from what the tip is judged by."""
     records: list[str] = field(default_factory=list)
     """Every text its merge records had."""
 
@@ -282,7 +293,9 @@ def _past(layout: CleanLayout, view: MergedView, files: Mapping[str, str]) -> di
         records = prefix + layout.name_of(layout.after_merge(fid, MERGED))
         kept = past.written(top, entry, records)
         own = view.get(fid)
-        if len(commits) > 1 or (kept and (own is None or own.how != "git")):
+        # with one version, only its records can say another place than the tip's own heads do
+        at = view.landed(file.base, file.heads, ()) if isinstance(file, FeatureFile) else None
+        if len(commits) > 1 or (kept and (own is None or own.position != at)):
             each[fid] = [(c.sha, prefix + path) for c in commits]
             noted[fid] = [(c.sha, records) for c in kept]
     wants = [w for asked in (firsts, each, noted) for some in asked.values() for w in some]
@@ -293,7 +306,11 @@ def _past(layout: CleanLayout, view: MergedView, files: Mapping[str, str]) -> di
             else f"its first version, at {w[0][:12]}, is not there" for w in some
         ]  # fmt: skip
     for fid, some in each.items():
-        read = {_claim_of(text) for text in dict.fromkeys(texts[w] for w in some if w in texts)}
+        # parsed whole: 0.5 ms for each, and a quicker reader would see other lines than YAML
+        read = {
+            _claim(problems_of(text)[0])
+            for text in dict.fromkeys(texts[w] for w in some if w in texts)
+        }
         out[fid].claims = {c for c in read if c is not None}
         out[fid].records = [texts[w] for w in noted[fid] if w in texts]
     return out
