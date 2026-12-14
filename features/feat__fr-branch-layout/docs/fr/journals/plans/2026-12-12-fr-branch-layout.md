@@ -540,3 +540,129 @@ An id that starts with a whole date is refused unless a feature has it, had it o
 ### p3-r12-resolved · finding [refuted] · resolves p3-r12: owner_of_row refuses every row while another feature.yaml is invalid (phase 3)
 
 Deliberate (p3-d5, R24): the broken file may be the one that says it delivered this spec, so the owner is not known until it is repaired. The refusal names the file.
+
+<!-- fr:journal kind=decision scope=plan id=p4-d1 created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-d1 · decision · Readers and writers have separate entry points: layout_for(read_only=True) is the clean layout, layout_for and layout_as_written stay on the old form (phase 4)
+
+The plan's "TodayLayout serves `repo` only" cannot hold while writers write the old form, so the split is an explicit argument. `layout_for(root, read_only=True)` under quiet and stealth gives a `CleanLayout` over the built commit (`fr.placement.unconverted.reader_layout`). `layout_for(root)` (writers) and `layout_as_written(root)` (a reader that must see the old form, read-only) keep today's layout; `layout_as_written` is the one name to search for. Turned over in this phase: the acceptance fold (check, status, effective, report) and the debt report, the two readers R20 names by their result. A command that writes rows (`set-status`, `amend`, `add`, the record engine, deliver's `local` stamps) judges its write by the fold in the form it writes, `fold.effective_as_written`: the names and paths it prints and edits are then those on disk. See p4-d1-hand-over for the rest.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-d1-hand-over created=2026-12-14T00:45:16+00:00 phase=5 -->
+### p4-d1-hand-over · discovery · Hand-over: what still reads the old form, and what to delete (phase 5)
+
+Still on the old form through `layout_as_written` or `ArtifactView`, because what they read is written in the same command by a writer that is still on it: closeout (plan sweep default), usage/features, gatebackfill, triage/gitseam and triage/ledger, run/adopt, run/cursors, placement/ledger, `fr spec show` (spec_locate), acceptance/check `_in_view` and its workflow-coverage warnings, acceptance_cmd's fragment lookups, logical's defaults, epic/{speclink,status} and the epic journal scope, change/read, artifacts/validate, `read_journals`' default, triage/wave_driver_archive, `fold_outside_with`, `effective_as_written` and its four callers. `grep -rn layout_as_written packages/fr/src` lists them; when writers write the clean layout, the function and these calls go, and `layout_for` needs no `read_only` split of form.
+Tests that pin the old owner machinery (`_moved_owner`, `_synthetic`, `moved_cursors`) now ask for the old layout explicitly, through `_fold_as_written` in test_placement_merged.py (used by test_ledger_gate_claims.py), `_as_written` in test_fold_git_calls.py and one monkeypatch of `fold._quiet_root`: delete them with that machinery. The clean rule for each is in test_placement_join.py and test_unconverted_read.py.
+On a detached checkout the clean layout has no own feature, so `held(kind)` without `feature=` refuses there.
+
+<!-- fr:journal kind=decision scope=plan id=p4-d2 created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-d2 · decision · A reader sees unpushed and uncommitted files; history questions use the pushed branch only (phase 4)
+
+The files read are those of the checkout as it stands: unpushed commits of the `fr` worktree, and files not committed yet, which become a commit no ref names (written through a temporary index, so neither the real index nor the checkout is touched). Where a merged feature froze, and what was recorded after, is judged from the pushed branch, as before. Cost: one build (about 2 s on this repo) for each changed state of the checkout. Tested in test_unconverted_read.py.
+
+<!-- fr:journal kind=decision scope=plan id=p4-d3 created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-d3 · decision · What the conversion refuses, by the file's name (phase 4)
+
+One bad file anywhere on an unconverted branch stops the acceptance fold and the debt report for everybody until it is fixed there, where the old reader skipped it with a notice. That is the plan's "a failed build is a refusal that names the file, never an empty tree"; after the conversion a bad file is again only its own feature's problem.
+Refused with the file named, and nothing read: a file no rule covers (all of them are named); a link, a gitlink or an odd mode (100755 is kept); a name with a backslash or a control character (the real branch holds none); an id outside ASCII or otherwise not one id segment; YAML that does not parse, is over the size cap, holds an alias or nests too deep, in a cursor, plan meta, fragment, closed.yaml or merge record. An empty or wrongly typed value names nothing. Lines of BASE and HEADS that are no full sha are dropped, as the old reader ignored them. Nothing parsed is copied into what is written: fr's own files are built as closed-world models and validated, and each written feature.yaml and formerly.yaml is read back in a test.
+
+<!-- fr:journal kind=decision scope=plan id=p4-d4 created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-d4 · decision · How old directories join into features where section D leaves room (phase 4)
+
+A run with no spec never shares a feature with one that has a spec. The directory of a real branch with no run is that branch's own feature; of several specs in it, the branch's is the one its rows or plan are for, else the first. What nothing in such a directory joins (another spec, or rows of a spec nobody has, such as a mistyped origin) is a feature of its own by rule 6, with the directory's branch, base and heads like any other part, and named for its title. `Layout.own_parts` names all the parts of the checkout's branch, so a branch that works on two specs still reads the rows of both. Rows recorded after a merge for a spec that no feature has are still an error (rule 8). A file left over in a `moved/` directory is an error, and so are two spec journals of one spec. A second copy of a spec stays with its own branch. What a file names (a cursor's `emitted`, a plan's spec) is read from its frozen version when it changed after the merge, because section D puts that version in its place. Epics' closed.yaml is split into one file per epic. The month of a journal with no date in its name comes from its first entry.
+
+<!-- fr:journal kind=decision scope=plan id=p4-d5 created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-d5 · decision · Rows first written after their feature merged are not merged; legacy rows stand at their directory's recorded merge (phase 4)
+
+An acceptance fragment first written after its feature merged keeps its own date and is not part of the merged state. Legacy rows (`repo/legacy-acceptance.yaml`) count as of the merge recorded for the old directory that held them; with no such record they are owed (p4-d9). This repo's legacy rows have a record. A legacy row is no feature's in the clean layout, so a gated walk recorded for one after the merge waits for a label that cannot be told (R24) and stays owed, with a notice. A feature whose merge commit is not in the clone yet is remembered in the cache entry (`needs`), and the conversion is built again once it arrives.
+
+<!-- fr:journal kind=decision scope=plan id=p4-d6 created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-d6 · decision · Determinism and the cache (phase 4)
+
+Author, committer, dates and zone are fixed; objects are written as one pack fr makes itself, through `git index-pack`; the default branch's name is an input and part of the cache key. An entry under `~/.cache/fr/converted/` is trusted only while the store holds every object of the commit, its first parent is the tip asked about and no merge it lacked has arrived. 64 entries are kept; a cache that cannot be written costs the next reader a build. No ref names the built commit, so `git gc` may drop it, and it is then built again. The commit messages take no commit template of the repository (`test_git_policy_templates.py` names the exemption): a setting would change the ids.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-timing created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-timing · discovery · The build on a clone of this repo's fr branch takes about 2 seconds (limit 30) (phase 4)
+
+Measured on a local clone of `fr` at 6df018c28 with the product's history at a6110eb64, on the operator's host at load 17 to 40: the build alone 1.9 to 2.2 s, 431 features, no file uncovered, no merge missing. A whole reader layout (build and copy) 2.3 to 2.9 s, again in the same process about 0.6 s. Three runs in three processes gave the same commit id.
+Old and new code over that clone give the same 1,007 acceptance rows, order, contested, retired, revisions and notices, the same `acceptance check` and `status` output but for the one line, the same 51 owed items and the same 14 archivable plans. The fold took 2.2 to 2.9 s (7.3 to 9.8 s before), the debt report 10.9 to 15.0 s (15.6 to 19.8 s before).
+
+<!-- fr:journal kind=discovery scope=plan id=p4-debt-names created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-debt-names · discovery · The debt report names a moved plan by its run's real branch (phase 4)
+
+The only difference in `fr debt --offline` on the real data: an archivable plan's command, merge date and age now come from the branch its run had (`feat/...`) and not from `moved/...`, which follows from section D. Plans and journals keep their former names in the report until the branch itself is converted.
+
+<!-- fr:journal kind=finding scope=plan id=p4-registry-tests created=2026-12-14T00:45:16+00:00 phase=4 state=fixed review_scope=in -->
+### p4-registry-tests · finding [fixed] (reviewer: in scope) · test_artifact_registry.py did not know the `feature` kind phase 3 registered (phase 4)
+
+Three tests failed since phase 3's kind was added, and not from this phase. The kind is now in the table of kinds that live only on the placement branch.
+
+<!-- fr:journal kind=decision scope=plan id=p4-d7 created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-d7 · decision · Which gate holds a row is judged from what each feature said when it merged; what cannot be read is unknown, never none (phase 4)
+
+`placement/as_merged.py` gives the names a spec had, who delivered it and the runs that emitted it, all read at each feature's own frozen commit in one batch. A gate is unknown (`RowUnknownError`) when a name or a `spec` key changed after the merge, when two features claim one name, when a feature.yaml or a run cannot be read (also one that emitted something that is no path), or when a deliverer is not merged. Every merged cursor is parsed once (200 of them on the real copy, about 1 s), so nothing is skipped by a text search first. A run in flight that emitted the spec makes the gate unknown only when no merged run of that spec is known. A spec with no run anywhere is held by no default, as in today's layout.
+Two answers differ from today's layout on made-up branches, both stricter or by section D rule 3: a run that merged after the moved feature that holds its spec owns the row, and a directory copied in later makes the owner unknown.
+
+<!-- fr:journal kind=decision scope=plan id=p4-d8 created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-d8 · decision · acceptance_merged is the value of the file's first version in the whole history (phase 4)
+
+`placement/rows_stand.py` reads `formerly.acceptance_merged`, and `acceptance_merged` of repo/formerly.yaml, from the first version of the file in the branch's history, also where a merge would hide it from `git log`. A later change is a notice and is not followed. It stays true after phase 7's move as long as the move writes the value in the commit that creates the file, and for a file made by hand (its first version has none, so one added later is not followed). The value is checked against `formerly.merge_records` when every joined directory left a record. The whole history is needed, so `refhistory.whole` refuses a shallow clone for every history read, by name and with the fix (`FoldHistoryError` in the fold). Every workflow of this repo that reads `fr` already checks out with `fetch-depth: 0`, and fr's own fetches are not shallow; nothing had to be corrected.
+Limit: whoever pushes a NEW feature file with such a value, or rewrites the branch's history, is believed, as one who adds a label by hand is.
+
+<!-- fr:journal kind=decision scope=plan id=p4-d9 created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-d9 · decision · Rows whose merge cannot be told stay in the fold as contested, and no in-place edit of them passes (phase 4)
+
+`contested` is the state that fits: it is debt whatever the status says, every debt reader knows it, and it needs no new status. The cases: two first versions that differ, a first version that is not valid, a merge the merge records contradict, a merge this clone does not hold, a joined directory whose heads merged with no record of it, a feature.yaml that is not valid when no merge is known, and legacy rows whose repo/formerly.yaml names no merge. The rows are read as they stood at the earliest merge known (the feature's own or a candidate's), else as the last version of the fragment has them; every other row that any version of it ever had is added (p4-d10), and rows of other features that it amends are contested too. A row that another feature defines as well stays the other's, so one such feature breaks no read. A notice names the feature, the reason and the rows; a contested row of this kind is never shown as waiting for a label only. `own_merged_fragments`, and so `merged_row_ids` and `outside_merged_row_edits`, raise for the branch's own feature. The lists of what a gate still owes judge a row by its status, for a contested row of this kind as for any other; `fr debt`, `fr acceptance status` and the digest are what show it.
+Today's layout leaves the legacy rows out of the fold when their directory has not merged; the reader now shows them as debt. On the real copy no feature is in this state and no row changes (163 have rows that merged apart from the run, all with a recorded merge this clone holds).
+
+<!-- fr:journal kind=decision scope=plan id=p4-d10 created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-d10 · decision · The tip says where to look or adds a suspicion; it never takes a merged row, an owed state or a gate away (phase 4)
+
+What now reads the history, each case first shown by a failing test: the legacy rows when their file is gone; the fragment of a feature whose merge cannot be told, every version of it; an amendment changed or taken out of a ledger after it was pushed, whose row is then contested (a change of its `base` alone is none, that is a rebase); and what says that a feature merged. For the last, every version of `base`, `heads` and the merge records must put the merge at one place, judged by the same rules as at the tip; two places, or a merge that an earlier version knew and the tip does not, make the feature's rows owed at the earliest of them. This found a case nobody had named: deleting or changing `after-merge/merged.yaml` of a squash-merged feature took all its rows out of the fold. fr only adds heads and records, so a normal history agrees with itself.
+Four gaps a review found in that rule, each closed with a failing test first. (1) A live head of a branch name used again may not put the merge later: rows are owed when the feature's merge is later than any place a version or a record names, also when git found it. (2) `branch` and `fork` are compared too, since they choose the live refs and the pull request whose labels count: unset then set is normal, any other difference makes the rows owed, and no label is read for such a feature. (3) The quick reader of old versions is gone, because YAML ends a line at \r, NEL, LS and PS and it did not; every distinct version is parsed whole, at 0.5 ms each (431 files in 0.21 s; only a feature with several versions is read, so a year of pushes costs about half a second). (4) `base` is compared like `branch`, so a merge known by a live head alone is not hidden by a later base.
+`formerly.merge_records` has one new optional key, `merged`: the merge the old directory's own record named. The check for a joined directory that merged with no record reads it from the first version of `feature.yaml`, and reads `after-merge/merged.yaml` no more: a record added there later would have hidden the case. The `feature` kind is at version 1 and in no release, so no migration is owed. ENGINE is 3.
+`tests/unit/test_tip_removes_nothing.py` holds the rule: over a made branch with each way a row can stand, and over the conversion of an old one, it deletes each of those files, makes it unreadable, and removes or changes each value in it that is no prose, one edit at a time, with live product branches (one that alone says its feature merged, one used again and merged later) and a forge where another feature's pull request has passed both gates. Nothing a single edit does is exempt. Not tried, and named there: an added ledger amendment, a whole directory deleted, two files changed together. Taking out any one of the mechanisms makes it fail (tried for seven).
+
+<!-- fr:journal kind=discovery scope=plan id=p4-none-or-unknown created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-none-or-unknown · discovery · Every empty answer this phase added was judged: there is none, or cannot be told (phase 4)
+
+Changed to a refusal or to visible debt: a shallow clone; a default branch whose history cannot be read (was "no feature is merged"); a merge or pushed branch that cannot be read in frozen_commits (was a notice); a file a tree names whose object is missing, in the conversion, in what was recorded after a merge and in `every` (was empty or skipped); a merge record that names a commit this clone lacks (was the run's own merge, taken silently); a joined directory that merged with no record; a run cursor that emitted a spec that is no path (was ignored); an unreadable first version of a feature.yaml; an old directory with no branch that became several features, for the checkout that owns it (was "no feature").
+Kept as "there is none", on purpose: no pushed commit of a feature at or before its known merge (its rows came later, with a notice); a commit that deleted a file; a file that names nothing; a version of a fragment, a feature.yaml or a merged.yaml that was never valid, beside others that were; a cache entry that is not whole (it is built again); an id no feature has.
+
+<!-- fr:journal kind=decision scope=plan id=p4-limit-pushers created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-limit-pushers · decision · Accepted limit: one who can push fr and rewrites both `heads` and `spec` of a feature, or deletes a whole directory, changes what is judged (phase 4)
+
+Accepted by the coordinator. Since p4-d10 a rewrite of `heads`, `base` or the merge records alone is found, when an earlier version knew the merge. Today's layout has the same limit for ordinary rows, whose merge is judged by HEADS at the tip and whose directory takes its rows with it. For MOVED rows today's layout is stricter: `moved_cursors` reads from history which runs the move made, so a run whose directory was deleted later still makes the owner ambiguous (`test_a_run_hidden_after_the_move...`), while the conversion does not see it and the remaining run's pull request owns the row. Phase 5 deletes `moved_cursors`; nothing after it restores that.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-gates-compared created=2026-12-14T00:45:16+00:00 phase=4 -->
+### p4-gates-compared · discovery · Which gate holds each row is the same under both layouts on the real copy (phase 4)
+
+All 1,043 rows of merged features, judged with today's layout and with the reader's, with the gate remap of the configuration branch: 933 have no gate, 101 have one with a known owner (98 tester, 3 devops), 9 have one with an unknown owner (7 tester, 2 devops), none has an unknown gate. No row's gate, owner state or owner branch changed. No real row reaches the default of a run's shape, so that rule is proven by the tests alone, not by this comparison.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-hand-over-writers created=2026-12-14T00:45:16+00:00 phase=5 -->
+### p4-hand-over-writers · discovery · Hand-over: what the writers must keep for the readers' judgements (phase 5)
+
+`acceptance_merged` and `formerly.spec` are believed only as the first version of the file says, or as it stood at the merge: write them in the commit that creates the file, never later. A writer that makes `repo/legacy-acceptance.yaml` must write repo/formerly.yaml's `acceptance_merged` in the same commit or before, or every legacy row is contested. `Layout.rows_merged` returns a MergedView, whose features may carry `rows_untold`. When the writers turn over, `own_merged_fragments` begins to refuse in deliver and the record engine for a feature whose merge cannot be told; that is intended.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-hand-over-take-over created=2026-12-14T00:45:16+00:00 phase=5 -->
+### p4-hand-over-take-over · discovery · Conflict to settle: `fr run adopt <spec> --take-over` (R7) changes `branch`, which the reader now takes for an edit (phase 5)
+
+Every writer there is now was checked. `claim` writes `branch`, `fork` and `base` once and refuses another; `add_head` only adds; the conversion writes the file once; `fr isolation rename` refuses under quiet and stealth. The move (phase 7) writes the first version and need not change it. One planned writer does: the take-over of P5.T2 records a new branch over an abandoned one, and needs a new `base` too. As the reader is, the rows of such a feature are contested from then on, in every view. It is not worked around here. Two ways that keep the rule: the take-over moves the spec into a new feature directory, whose file starts with the new branch, or the file keeps the branches given up as a list that only grows and the reader compares with. The second needs a rule for who may add to it, since an added entry would excuse an edit.
+
+<!-- fr:journal kind=discovery scope=plan id=p4-hand-over-move created=2026-12-14T00:45:16+00:00 phase=7 -->
+### p4-hand-over-move · discovery · Hand-over: the move writes acceptance_merged in the commit that makes the file (phase 7)
+
+See p4-d8. The same commit must give each entry of `formerly.merge_records` its `merged` (p4-d10): without it the rows of a joined feature are contested once that part's heads are on the default branch. A move that makes feature.yaml first and adds the value later leaves the rows at the run's own merge, with a notice. `spec` of a feature that has merged may not change either (p4-d7).
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t1 created=2026-12-14T00:45:16+00:00 phase=4 -->
+### no-refactor-p4-t1 · discovery · no-refactor-because P4.T1 (phase 4)
+
+join.py is new and was reshaped while its rules were written (one function per rule); nothing was left to clean after the last green run
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t2 created=2026-12-14T00:45:16+00:00 phase=4 -->
+### no-refactor-p4-t2 · discovery · no-refactor-because P4.T2 (phase 4)
+
+convert.py reuses RefHistory, merged.frozen_commits and the bookkeeping's own checks; no second history reader and no duplicate was left
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t3 created=2026-12-14T00:45:16+00:00 phase=4 -->
+### no-refactor-p4-t3 · discovery · no-refactor-because P4.T3 (phase 4)
+
+the duplicates found (two journal joins, checkout-shaped trees asked through layout_at) were folded into convert.joined_journal and layout_over while going green
