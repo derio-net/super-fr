@@ -330,8 +330,14 @@ def index_of(root: Path) -> Index:
     return shared[root]
 
 
+_WRITES: dict[Path, int] = {}
+"""A placement root -> how often this process wrote a feature's bookkeeping there."""
+
+
 def forget(root: Path) -> None:
-    """The features below *root* changed: `one_reading` reads them again."""
+    """This process wrote a feature's bookkeeping below *root*: `one_reading` reads again, and
+    `stamp_of_all` is another, before git knows of it."""
+    _WRITES[root] = _WRITES.get(root, 0) + 1
     shared = _SHARED.get()
     if shared is not None:
         shared.pop(root, None)
@@ -356,7 +362,10 @@ def stamp_of_all(root: Path, checkout: Path) -> object | None:
         return None
     if any(max(s.st_mtime_ns, s.st_ctime_ns) >= time.time_ns() - _SETTLED_NS for s in seen):
         return None
-    return tuple((s.st_ino, s.st_mtime_ns, s.st_ctime_ns) for s in seen)
+    return (
+        _WRITES.get(Path(root), 0),
+        *((s.st_ino, s.st_mtime_ns, s.st_ctime_ns) for s in seen),
+    )
 
 
 def git_dir(checkout: Path) -> Path:

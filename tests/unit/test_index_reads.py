@@ -117,6 +117,27 @@ def test_a_feature_that_another_checkout_made_is_seen(
     assert after is not None and after.endswith("-elsewhere")
 
 
+def test_what_this_process_wrote_is_seen_before_it_is_committed(
+    product: CleanProduct, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`fr run adopt` takes a spec nobody had started, and asks for its own feature next."""
+    from tests.unit.settings_repo import git
+
+    monkeypatch.setattr(clean_index, "_SETTLED_NS", 0)
+    product.feature("f1")
+    idea = product.feature_root("f1").with_name("idea")
+    idea.mkdir()
+    (idea / "feature.yaml").write_text("fr_schema: 1\n")
+    git(product.root, "checkout", "-q", "-b", "feat/later")
+    before = read_space(product.root).feature
+    assert before is not None and before.endswith("-later")
+
+    product.layout().bookkeeping(f"{before[:7]}-idea").claim("feat/later", None)
+
+    after = read_space(product.root).feature
+    assert after is not None and after.endswith("-idea")
+
+
 def test_a_claim_on_a_feature_that_was_there_is_seen(
     product: CleanProduct, monkeypatch: pytest.MonkeyPatch
 ) -> None:
