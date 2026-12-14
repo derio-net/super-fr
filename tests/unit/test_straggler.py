@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import os
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 import yaml
 from fr.cli import app
 from fr.placement import quiet as quietly
+from fr.placement import stealth
 from fr.placement.convert_run import ConvertError, convert
 from fr.placement.modes import refuse_writing
 from fr.placement.straggler import StragglerError, fold_in
@@ -383,6 +385,78 @@ def test_under_stealth_the_same_happens_below_its_directory(stealthy: Product) -
     assert (wt / base / "features/2026-12/a/debug/f.md").read_text() == "# F\n"
     assert not other.exists() and url
     refuse_writing(stealthy.root)
+
+
+def visible(monkeypatch: pytest.MonkeyPatch, tracking: str | None, target: str) -> None:
+    """What the forge says of the tracking repository and of the target, asked afresh: an
+    answer this process already has would pass without asking."""
+    stealth.reset_caches()
+    monkeypatch.setattr(
+        stealth, "visibility", lambda repo, *_: tracking if "track" in repo else target
+    )
+
+
+@pytest.fixture
+def left(stealthy: Product, tmp_path: Path) -> Product:
+    """Under stealth: the branch is converted, an older fr pushed an old directory beside the
+    clean ones, and this clone has a commit of its own that is not pushed."""
+    stealthy.feature("a", rows=[_row("alpha-spins")])
+    convert(stealthy.root, yes=True, emit=lambda _: None)
+    base, older = stealthy.space.root.name, tmp_path / "older"
+    git(tmp_path, "clone", "-q", git(stealthy.wt, "remote", "get-url", "origin"), str(older))
+    for key, value in (("user.name", "another"), ("user.email", "another@example.com")):
+        git(older, "config", key, value)
+    write(older, {f"{base}/{path}": text for path, text in NEW.items()})
+    git(older, "push", "-q", "origin", "HEAD")
+    write(stealthy.wt, {f"{base}/features/2026-12/a/debug/own.md": "# Nobody has this yet\n"})
+    git(stealthy.wt, "fetch", "-q", "origin")
+    return stealthy
+
+
+def remote_tip(product: Product) -> str:
+    return git(product.wt, "ls-remote", "origin", "refs/heads/main").split()[0]
+
+
+def test_under_stealth_a_pushed_old_directory_is_folded_and_pushed(
+    left: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    visible(monkeypatch, "private", "public")
+    before = remote_tip(left)
+    assert fold_in(left.root)
+    assert remote_tip(left) == git(left.wt, "rev-parse", "HEAD") != before
+    files = names(left.wt, remote_tip(left))
+    assert not [n for n in files if "/feat__" in n]
+    assert [n for n in files if n.endswith("a/debug/own.md")], "this clone's own goes with it"
+
+
+@pytest.mark.parametrize("by", [fold_in, refuse_writing])
+@pytest.mark.parametrize("tracking", ["public", None], ids=["more visible", "unreadable"])
+def test_under_stealth_a_fold_is_pushed_only_where_it_may_be_seen(
+    left: Product, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    by: Callable[[Path], object], tracking: str | None,
+) -> None:  # fmt: skip
+    visible(monkeypatch, tracking, "private")
+    before = remote_tip(left)
+    by(left.root)
+    assert remote_tip(left) == before
+    assert "R24 privacy" in capsys.readouterr().err
+    # the fold waits in this clone, and whatever sends it later asks first
+    head = git(left.wt, "rev-parse", "HEAD")
+    assert head != before
+    ref, _ = stealth.marker_tracking(left.root) or pytest.fail("no stealth workspace")
+    target = {"target_remote": stealth.origin_url(left.root), "target_root": left.root}
+    mine = left.space.root / "features/2026-12/a/debug/more.md"
+    mine.write_text("# More\n")
+    for send in (
+        lambda: stealth.push_pending(ref, left.wt, **target),
+        lambda: stealth.commit_and_push(
+            ref, left.wt, [mine], "chore(fr): more", stealth.plain_commit, **target),
+        lambda: convert(left.root, yes=True, emit=lambda _: None),
+    ):  # fmt: skip
+        with pytest.raises(SettingsError, match="R24 privacy"):
+            send()
+    stealth.sync(left.wt, ref)  # a replay sends nothing
+    assert remote_tip(left) == before and git(left.wt, "rev-parse", "HEAD") == head
 
 
 def test_no_test_here_writes_outside_its_directory(repo: Repo, tmp_path: Path) -> None:

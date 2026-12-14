@@ -171,8 +171,11 @@ def _remote_tip(place: Place) -> str:
 
 def _push(place: Place, sha: str, tip: str) -> bool:
     """*sha*, which goes on from *tip*, as the branch on the remote: False when the branch is
-    no longer at *tip*. One plain push; under stealth through its seam."""
+    no longer at *tip*. One plain push; under stealth through its seam, whose privacy guard is
+    held here: the compare-and-swap push itself asks nothing, and a fold may carry what this
+    clone never pushed."""
     if place.placement == paths.STEALTH:
+        _refuse_visible(place)
         from fr.triage.gitseam import GitError, PushRefusedError, push_ref_cas
 
         try:
