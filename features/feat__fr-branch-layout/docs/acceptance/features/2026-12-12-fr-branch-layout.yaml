@@ -43,10 +43,15 @@ rows:
     origin:
     - spec:2026-12-12-fr-branch-layout#R9
     - spec:2026-12-12-fr-branch-layout#R10
-    levels: {}
-    status: not-implemented
-    notes: to be walked before the merge by tests/scenarios/fr-branch-convert.sh on
-      the installed candidate
+    levels:
+      unit:
+      - super-fr:tests/unit/test_converted_references.py#test_a_rows_references
+      - super-fr:tests/unit/test_converted_references.py#test_an_old_name_as_a_commands_argument
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_convert
+    status: ci
+    notes: Every R9 reference form resolves on a converted branch; fr epic check passes
+      there.
     verify: candidate
     scenario: tests/scenarios/fr-branch-convert.sh
   - id: fr-branch-convert
