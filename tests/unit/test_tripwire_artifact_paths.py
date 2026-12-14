@@ -1092,6 +1092,7 @@ _LAYOUT_HOMES = (
     "fr/placement/join.py",
     "fr/placement/convert.py",
     "fr/placement/convert_check.py",
+    "fr/placement/straggler.py",
     "fr/placement/forms.py",
     "fr/placement/unconverted.py",
     "fr/placement/old_layout.py",

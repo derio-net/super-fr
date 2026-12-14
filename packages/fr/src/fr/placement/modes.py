@@ -167,8 +167,14 @@ def refused(repo_root: Path) -> str | None:
 
 def refuse_writing(repo_root: Path) -> None:
     """`SettingsError` when fr may not write the branch that the checkout at *repo_root* keeps
-    its artifacts on."""
+    its artifacts on. Once that branch is converted, this clone is brought up to it first, with
+    what an older fr wrote in the old layout folded in (R21)."""
     why = refused(repo_root)
+    if why is not None:
+        from fr.placement.straggler import fold_in
+
+        fold_in(repo_root)
+        why = refused(repo_root)
     if why is not None:
         raise SettingsError(why)
 

@@ -1,0 +1,395 @@
+"""What an older fr wrote in the old layout after the branch was converted (spec
+2026-12-12-fr-branch-layout R21): it is folded into the clean directories before the first
+write, in one commit, or refused by name with nothing folded."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+import yaml
+from fr.cli import app
+from fr.placement import quiet as quietly
+from fr.placement.convert_run import ConvertError, convert
+from fr.placement.modes import refuse_writing
+from fr.placement.straggler import StragglerError, fold_in
+from fr.settings import SettingsError
+from typer.testing import CliRunner
+
+from tests.unit import old_answers as world
+from tests.unit.old_branch import DAY, FR, T0, git
+from tests.unit.placement_product import Product, _home, _row, stealthy
+from tests.unit.test_placement_convert_refuses import Repo, repo
+
+__all__ = ["_home", "repo", "stealthy"]
+
+OPEN, PLAN = "features/feat__open", f"{FR}/plans/2026-12-11-open"
+CLEAN = "features/2026-12/open"
+PROSE = f"{OPEN}/{PLAN}/_prose.md"
+NEW = {
+    "features/feat__new/OWNER": "feat/new\n",
+    f"features/feat__new/{FR}/plans/2026-12-13-new/_prose.md": "# New\n",
+    f"features/feat__new/{FR}/plans/2026-12-13-new/_meta.yaml": "spec: null\n",
+}
+
+
+@pytest.fixture(autouse=True)
+def _today(_home: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Commits are dated after every merge of the fixture, as a straggler's are."""
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_DATE", f"{T0 + 12 * DAY} +0000")
+
+
+def write(checkout: Path, files: dict[str, str | None], message: str = "an older fr's") -> str:
+    """A commit of *files* in *checkout* (None: gone), as an older fr makes one."""
+    for path, text in files.items():
+        if text is None:
+            (checkout / path).unlink()
+            continue
+        (checkout / path).parent.mkdir(parents=True, exist_ok=True)
+        (checkout / path).write_text(text)
+    git(checkout, "add", "-A")
+    git(checkout, "commit", "-qm", message)
+    return git(checkout, "rev-parse", "HEAD")
+
+
+def converted_elsewhere(repo: Repo) -> str:
+    """Another clone converts the branch; the tip after it."""
+    other = repo.origin.parent / "other"
+    if not other.exists():
+        git(repo.origin.parent, "clone", "-q", str(repo.origin), str(other))
+    convert(other, yes=True, emit=lambda _: None, now=world.NOW)
+    return repo.tip()
+
+
+def pushed(repo: Repo, files: dict[str, str | None]) -> str:
+    """Another clone, whose older fr replayed onto the converted branch, pushes *files*."""
+    work = repo.origin.parent / "older"
+    if not work.exists():
+        git(repo.origin.parent, "clone", "-q", "-b", "fr", str(repo.origin), str(work))
+        for key, value in (("user.name", "another"), ("user.email", "another@example.com")):
+            git(work, "config", key, value)
+    git(work, "pull", "-q", "--ff-only")
+    write(work, files)
+    git(work, "push", "-q", "origin", "fr")
+    return repo.tip()
+
+
+def behind(repo: Repo) -> None:
+    """The shared checkout is made at the branch as it is pushed now."""
+    git(repo.product, "fetch", "-q", "origin", "fr:refs/remotes/origin/fr")
+    quietly.ensure_worktree(repo.product)
+
+
+def names(checkout: Path, rev: str = "HEAD") -> list[str]:
+    return git(checkout, "ls-tree", "-r", "--name-only", rev).splitlines()
+
+
+def old_in(checkout: Path) -> list[str]:
+    return [n for n in names(checkout) if n.startswith(("features/feat__", "ledger/"))]
+
+
+def feature(checkout: Path, at: str = CLEAN) -> dict[str, object]:
+    loaded = yaml.safe_load((checkout / at / "feature.yaml").read_text())
+    assert isinstance(loaded, dict)
+    return loaded
+
+
+# --- 1. what the older fr has not pushed ------------------------------------------------------
+
+
+def test_unpushed_commits_with_a_pushed_head_are_folded_into_one(repo: Repo) -> None:
+    """Every push of code changes `HEADS`, which is gone, so the older fr's replay stops."""
+    quietly.ensure_worktree(repo.product)
+    heads = f"{'9' * 40}\n"
+    write(repo.shared, {f"{OPEN}/HEADS": heads})
+    git(repo.shared, "push", "-q", "origin", "fr")
+    write(repo.shared, {f"{OPEN}/HEADS": f"{heads}{'a' * 40}\n", PROSE: "# Edited\n"})
+    write(repo.shared, NEW, "another session's")
+    tip = converted_elsewhere(repo)
+    said: list[str] = []
+    assert fold_in(repo.product, emit=said.append)
+    assert git(repo.shared, "show", "-s", "--format=%P").split() == [tip]  # one commit on it
+    assert git(repo.shared, "symbolic-ref", "--short", "HEAD") == "fr"
+    assert git(repo.shared, "status", "--porcelain") == "" and old_in(repo.shared) == []
+    assert feature(repo.shared)["heads"] == [*heads.split(), "a" * 40]
+    assert (repo.shared / f"{CLEAN}/plans/open/_prose.md").read_text() == "# Edited\n"
+    (made,) = [n for n in names(repo.shared) if n.endswith("new/_prose.md")]
+    assert (repo.shared / made).read_text() == "# New\n"
+    assert feature(repo.shared, "features/2026-12/new")["branch"] == "feat/new"
+    assert repo.tip() == tip, "only the next push sends it"
+    assert OPEN in "\n".join(said) and "features/feat__new" in "\n".join(said)
+    changed = git(repo.shared, "diff", "--name-only", tip, "HEAD").splitlines()
+    assert {n.split("/")[2] for n in changed} == {"open", "new"}, "nothing else is touched"
+    assert not fold_in(repo.product)
+
+
+def test_a_writer_folds_before_it_writes(repo: Repo) -> None:
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, {PROSE: "# Edited\n"})
+    with pytest.raises(SettingsError, match="old layout"):  # nothing is converted yet
+        refuse_writing(repo.product)
+    converted_elsewhere(repo)
+    refuse_writing(repo.product)
+    assert (repo.shared / f"{CLEAN}/plans/open/_prose.md").read_text() == "# Edited\n"
+
+
+def test_a_clone_that_is_only_behind_is_brought_up(repo: Repo) -> None:
+    quietly.ensure_worktree(repo.product)
+    tip = converted_elsewhere(repo)
+    refuse_writing(repo.product)
+    assert git(repo.shared, "rev-parse", "HEAD") == tip
+
+
+def test_a_head_that_both_sides_pushed_keeps_both(repo: Repo) -> None:
+    quietly.ensure_worktree(repo.product)
+    heads = f"{'9' * 40}\n"
+    write(repo.shared, {f"{OPEN}/HEADS": heads})
+    git(repo.shared, "push", "-q", "origin", "fr")
+    write(repo.shared, {f"{OPEN}/HEADS": f"{heads}{'a' * 40}\n"})
+    converted_elsewhere(repo)
+    said = yaml.safe_load(git(repo.origin, "show", f"fr:{CLEAN}/feature.yaml"))
+    pushed(repo, {f"{CLEAN}/feature.yaml": yaml.safe_dump(
+        {**said, "heads": [*said["heads"], "b" * 40]}, sort_keys=False)})  # fmt: skip
+    assert fold_in(repo.product)
+    assert feature(repo.shared)["heads"] == [*heads.split(), "b" * 40, "a" * 40]
+
+
+def test_what_came_after_a_merge_goes_where_the_conversion_puts_it(repo: Repo) -> None:
+    """feat/w has merged: what the older fr changes of its spec is late."""
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, {f"features/feat__w/{FR}/specs/2026-12-03-w-design.md": "# W, later\n"})
+    tip = converted_elsewhere(repo)
+    assert fold_in(repo.product)
+    changed = git(repo.shared, "diff", "--name-only", tip, "HEAD").splitlines()
+    assert changed == ["features/2026-12/w/after-merge/late/spec.md"]
+    assert (repo.shared / changed[0]).read_text() == "# W, later\n"
+    assert (repo.shared / "features/2026-12/w/spec.md").read_text() == "# W\n"
+
+
+# --- 2. what git carried into the clean file itself -------------------------------------------
+
+
+def test_an_edit_git_carried_into_the_clean_file_needs_nothing(repo: Repo) -> None:
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, {PROSE: "# The one plan that says this\n\nAnd more.\n"})
+    git(repo.shared, "push", "-q", "origin", "fr")
+    write(repo.shared, {PROSE: (repo.shared / PROSE).read_text() + "\nMore.\n"})
+    tip = converted_elsewhere(repo)
+    git(repo.shared, "fetch", "-q", "origin", "fr")
+    git(repo.shared, "rebase", "-q", "FETCH_HEAD")  # what the older fr does itself
+    here = git(repo.shared, "rev-parse", "HEAD")
+    assert old_in(repo.shared) == []
+    assert not fold_in(repo.product)
+    refuse_writing(repo.product)
+    assert git(repo.shared, "rev-parse", "HEAD") == here and here != tip
+    assert "More." in (repo.shared / f"{CLEAN}/plans/open/_prose.md").read_text()
+
+
+def test_the_rest_of_a_replayed_commit_is_folded_on_top_of_it(repo: Repo) -> None:
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, {PROSE: "# The one plan that says this\n\nAnd more.\n"})
+    git(repo.shared, "push", "-q", "origin", "fr")
+    write(repo.shared, {PROSE: (repo.shared / PROSE).read_text() + "\nMore.\n", **NEW})
+    converted_elsewhere(repo)
+    git(repo.shared, "fetch", "-q", "origin", "fr")
+    git(repo.shared, "rebase", "-q", "FETCH_HEAD")
+    replayed = git(repo.shared, "rev-parse", "HEAD")
+    assert old_in(repo.shared)
+    assert fold_in(repo.product)
+    assert git(repo.shared, "rev-parse", "HEAD^") == replayed and old_in(repo.shared) == []
+    assert "More." in (repo.shared / f"{CLEAN}/plans/open/_prose.md").read_text()
+    assert (repo.shared / "features/2026-12/new/plans/new/_prose.md").read_text() == "# New\n"
+
+
+# --- 3. what did get pushed -------------------------------------------------------------------
+
+
+def test_a_pushed_old_directory_is_named_and_folded(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A new file of a feature that has a clean directory, and a whole new feature."""
+    converted_elsewhere(repo)
+    behind(repo)
+    extra = f"{OPEN}/{FR}/journals/debug/2026-12-13-flaky.md"
+    tip = pushed(repo, {extra: "# Flaky\n", **NEW})
+    git(repo.product, "fetch", "-q", "origin", "fr:refs/remotes/origin/fr")
+    monkeypatch.chdir(repo.product)
+    done = CliRunner().invoke(app, ["validate", "artifacts"])
+    assert done.exit_code != 0
+    assert OPEN in done.output and "features/feat__new" in done.output, done.output
+    assert "fr placement convert" in done.output
+    refuse_writing(repo.product)
+    assert git(repo.shared, "rev-parse", "HEAD^") == tip and old_in(repo.shared) == []
+    assert (repo.shared / f"{CLEAN}/debug/flaky.md").read_text() == "# Flaky\n"
+    assert repo.tip() == git(repo.shared, "rev-parse", "HEAD"), "readers wait for it"
+    assert feature(repo.shared, "features/2026-12/new")["branch"] == "feat/new"
+
+
+def test_the_command_folds_a_pushed_old_directory_and_pushes_it(repo: Repo) -> None:
+    converted_elsewhere(repo)
+    tip = pushed(repo, NEW)
+    said = repo.convert(yes=False)
+    assert "features/feat__new" in said and "nothing was written" in said and repo.tip() == tip
+    said = repo.convert()
+    assert git(repo.origin, "rev-parse", "fr^") == tip
+    assert not [n for n in names(repo.origin, "fr") if n.startswith("features/feat__")]
+    assert "nothing to do" in repo.convert()
+
+
+def test_the_command_folds_what_this_clone_still_has_to_push(repo: Repo) -> None:
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, {PROSE: "# Edited\n"})
+    tip = converted_elsewhere(repo)
+    said = repo.convert()
+    assert "nothing to do" in said and OPEN in said
+    assert git(repo.shared, "rev-parse", "HEAD^") == tip == repo.tip()
+
+
+def test_the_older_frs_own_claim_of_its_directory_is_no_change(repo: Repo) -> None:
+    """Its branch's directory is gone, so it makes it again: the same owner, a new base, and
+    the one head it pushed."""
+    converted_elsewhere(repo)
+    behind(repo)
+    was = feature(repo.shared)
+    tip = pushed(repo, {f"{OPEN}/OWNER": "feat/open\n", f"{OPEN}/BASE": f"{'c' * 40}\n",
+                        f"{OPEN}/HEADS": f"{'a' * 40}\n"})  # fmt: skip
+    assert fold_in(repo.product)
+    now = feature(repo.shared)
+    assert now == {**was, "base": "c" * 40, "heads": ["a" * 40]}  # it had neither
+    assert git(repo.shared, "rev-parse", "HEAD^") == tip
+
+
+def test_a_base_is_written_once(repo: Repo) -> None:
+    converted_elsewhere(repo)
+    behind(repo)
+    was = feature(repo.shared, "features/2026-12/a")
+    assert was["base"]
+    tip = pushed(repo, {"features/feat__a/BASE": f"{'c' * 40}\n"})
+    assert fold_in(repo.product)
+    assert feature(repo.shared, "features/2026-12/a") == was and old_in(repo.shared) == []
+    assert git(repo.shared, "rev-parse", "HEAD^") == tip
+
+
+# --- refused, and nothing is folded -------------------------------------------------------------
+
+
+def refused(repo: Repo, match: str) -> str:
+    before = git(repo.shared, "rev-parse", "HEAD"), git(repo.shared, "status", "--porcelain")
+    with pytest.raises(StragglerError, match=match) as e:
+        fold_in(repo.product)
+    assert before == (git(repo.shared, "rev-parse", "HEAD"),
+                      git(repo.shared, "status", "--porcelain"))  # fmt: skip
+    assert "nothing was folded" in str(e.value)
+    return str(e.value)
+
+
+def test_a_file_both_sides_changed_is_refused_by_name(repo: Repo) -> None:
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, {PROSE: "# Mine\n", **NEW})
+    converted_elsewhere(repo)
+    pushed(repo, {f"{CLEAN}/plans/open/_prose.md": "# Theirs\n"})
+    said = refused(repo, "both sides changed")
+    assert PROSE in said and f"{CLEAN}/plans/open/_prose.md" in said
+    with pytest.raises(StragglerError):  # a writer is told the same, and writes nothing
+        refuse_writing(repo.product)
+
+
+def test_an_old_file_pushed_again_with_other_content_is_refused(repo: Repo) -> None:
+    """It would take away what the clean one holds."""
+    converted_elsewhere(repo)
+    behind(repo)
+    pushed(repo, {PROSE: "# From nothing\n"})
+    git(repo.product, "fetch", "-q", "origin", "fr:refs/remotes/origin/fr")
+    quietly.fast_forward(repo.product)
+    assert PROSE in refused(repo, "both sides changed")
+
+
+def test_a_file_nobody_committed_in_the_old_layout_is_refused(repo: Repo) -> None:
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, {PROSE: "# Edited\n"})
+    (repo.shared / f"{OPEN}/{PLAN}/notes.md").write_text("half done\n")
+    converted_elsewhere(repo)
+    assert "notes.md" in refused(repo, "not committed")
+
+
+def test_a_rebase_left_there_is_refused(repo: Repo) -> None:
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, {PROSE: "# Edited\n"})
+    converted_elsewhere(repo)
+    (Path(git(repo.shared, "rev-parse", "--absolute-git-dir")) / "rebase-merge").mkdir()
+    refused(repo, "a rebase in progress")
+
+
+def test_another_command_in_the_shared_checkout_is_waited_for(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, {PROSE: "# Edited\n"})
+    converted_elsewhere(repo)
+    monkeypatch.setattr(quietly, "LOCK_WAIT_SECONDS", 0.2)
+    before = git(repo.shared, "rev-parse", "HEAD")
+    with quietly.fr_worktree_lock(repo.shared), pytest.raises(SettingsError, match="holds"):
+        fold_in(repo.product)
+    assert git(repo.shared, "rev-parse", "HEAD") == before
+
+
+def test_an_unconverted_branch_is_left_alone(repo: Repo) -> None:
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, {PROSE: "# Edited\n"})
+    before = repo.state()
+    assert not fold_in(repo.product)
+    assert repo.state() == before
+
+
+def test_offline_the_last_fetched_branch_decides(repo: Repo) -> None:
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, {PROSE: "# Edited\n"})
+    converted_elsewhere(repo)
+    git(repo.product, "fetch", "-q", "origin", "fr:refs/remotes/origin/fr")
+    git(repo.product, "remote", "set-url", "origin", str(repo.origin.parent / "gone.git"))
+    assert fold_in(repo.product)
+    assert (repo.shared / f"{CLEAN}/plans/open/_prose.md").read_text() == "# Edited\n"
+
+
+def test_a_fold_that_cannot_be_pushed_now_goes_with_the_next_push(repo: Repo) -> None:
+    converted_elsewhere(repo)
+    behind(repo)
+    tip = pushed(repo, NEW)
+    git(repo.product, "fetch", "-q", "origin", "fr:refs/remotes/origin/fr")
+    git(repo.product, "remote", "set-url", "origin", str(repo.origin.parent / "gone.git"))
+    refuse_writing(repo.product)  # this clone holds the fold, so it writes on
+    assert git(repo.shared, "rev-parse", "HEAD^") == tip == repo.tip()
+    assert old_in(repo.shared) == []
+
+
+# --- stealth ------------------------------------------------------------------------------------
+
+
+def test_under_stealth_the_same_happens_below_its_directory(stealthy: Product) -> None:
+    stealthy.feature("a", rows=[_row("alpha-spins")])
+    wt, base = stealthy.wt, stealthy.space.root.name
+    other = wt.parent / "elsewhere"
+    url = git(wt, "remote", "get-url", "origin")
+    git(wt, "branch", "-q", "before")
+    convert(stealthy.root, yes=True, emit=lambda _: None)
+    tip = git(wt, "rev-parse", "HEAD")
+    git(wt, "reset", "-q", "--hard", "before")  # as a clone whose older fr went on
+    write(wt, {f"{base}/features/feat__a/{FR}/journals/debug/2026-12-13-f.md": "# F\n"})
+    assert fold_in(stealthy.root)
+    assert git(wt, "rev-parse", "HEAD^") == tip
+    assert (wt / base / "features/2026-12/a/debug/f.md").read_text() == "# F\n"
+    assert not other.exists() and url
+    refuse_writing(stealthy.root)
+
+
+def test_no_test_here_writes_outside_its_directory(repo: Repo, tmp_path: Path) -> None:
+    for where in (repo.product,):
+        url = subprocess.run(["git", "remote", "get-url", "--all", "origin"], cwd=where,
+                             capture_output=True, text=True, check=True).stdout.strip()  # fmt: skip
+        assert Path(url).is_relative_to(tmp_path) and os.path.isdir(url)
+    with pytest.raises(ConvertError):
+        git(repo.product, "remote", "set-url", "origin", str(tmp_path / "gone.git"))
+        repo.convert()

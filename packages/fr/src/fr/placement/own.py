@@ -79,13 +79,29 @@ def refusal(placement: str, root: Path, product: Path, *, move: bool = True) -> 
         return unwritable(product, base, (tip,)) if placement == paths.QUIET else None
     why = unwritable(checkout, base)
     if why is None:
-        return unwritable(checkout, base, (tip,))
+        why = unwritable(checkout, base, (tip,))
+        if why is not None and _holds(checkout, base, tip):
+            return None  # what an older fr pushed there is folded in here (R21), for the next push
+        return why
     if move and placement == paths.QUIET and unwritable(checkout, base, (tip,)) is None:
         from fr.placement.quiet import fast_forward
 
         fast_forward(product)
         why = unwritable(checkout, base)
     return why
+
+
+def _holds(checkout: Path, base: str, tip: str) -> bool:
+    """Whether HEAD goes on from *tip* and is in the clean layout."""
+    from fr.git import GitUnavailableError, git_answer
+    from fr.placement.forms import CLEAN
+    from fr.placement.unconverted import commit_of, forms_at
+
+    try:
+        inside = git_answer(checkout, "merge-base", "--is-ancestor", tip, "HEAD").returncode == 0
+    except GitUnavailableError:
+        return False
+    return inside and forms_at(checkout, commit_of(checkout, "HEAD"), base).form == CLEAN
 
 
 def clean_space(

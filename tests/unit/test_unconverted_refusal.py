@@ -145,19 +145,27 @@ def test_the_hooks_question_for_the_places_is_answered(old: Product) -> None:
     assert _state(old) == before
 
 
-def test_a_branch_in_both_layouts_is_refused_naming_both(clean_quiet: Product) -> None:
+def test_a_branch_in_both_layouts_is_refused_to_readers_and_folded_by_a_writer(
+    clean_quiet: Product,
+) -> None:
     clean_quiet.feature("a")
     left = clean_quiet.wt / "features/feat__late/OWNER"
     left.parent.mkdir()
     left.write_text("feat/late\n")
     clean_quiet.wt_commit(left.parent, "chore(fr): a commit an older fr made")
     before = _state(clean_quiet)
-    for command in ("journal add", "run start", "push", "acceptance add", "closeout feature"):
+    for command in ("status", "acceptance status", "validate artifacts", "debt"):
         result = _run(clean_quiet.root, *command.split())
         said = " ".join(result.output.split())
-        assert result.exit_code == 2, (command, result.output)
+        assert result.exit_code != 0, (command, result.output)
         assert CONVERT in said and "features/feat__late" in said, said
     assert _state(clean_quiet) == before
+    _run(clean_quiet.root, "acceptance", "add")  # it lacks its options, and is let this far
+    assert not left.exists()
+    tip = git(clean_quiet.wt, "rev-parse", "HEAD").strip()
+    assert tip in git(clean_quiet.wt, "ls-remote", "origin", "refs/heads/fr"), "pushed at once"
+    found = _run(clean_quiet.root, "acceptance", "status")
+    assert "no acceptance rows" in found.output, found.output  # it reads again: there are none
 
 
 def test_an_empty_branch_starts_clean(clean_quiet: Product) -> None:

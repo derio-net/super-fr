@@ -230,6 +230,18 @@ def _catch_up(place: Place) -> None:
     paths_cache_reset()
 
 
+def _tell_default(place: Place) -> str:
+    """The name of the product's default branch, which says what merged."""
+    default = remote_default_ref(place.product)
+    if default is None or isinstance(default, GitRefusal):
+        raise ConvertError(
+            "this clone does not say which branch of the product is its default "
+            f"({default or 'no remote names one'}), so fr cannot tell what merged: run "
+            "`git remote set-head origin --auto`"
+        )
+    return default.removeprefix("refs/remotes/").partition("/")[2]
+
+
 # --- the command --------------------------------------------------------------------------------
 
 
@@ -238,20 +250,14 @@ def _made(place: Place, tip: str, emit: Callable[[str], None], now: datetime) ->
     it says anything otherwise."""
     from fr.placement.merged import merged_features
 
-    default = remote_default_ref(place.product)
-    if default is None or isinstance(default, GitRefusal):
-        raise ConvertError(
-            "this clone does not say which branch of the product is its default "
-            f"({default or 'no remote names one'}), so fr cannot tell what merged: run "
-            "`git remote set-head origin --auto`"
-        )
+    default = _tell_default(place)
     old = OldLayout(
         unconverted._copy(place.repo, tip, place.base, tip), None, place.product, place.placement
     )
     merges = {f.feature: f.sha for f in merged_features(old, place.product).features}
     made = build(
         place.repo, tip, base=place.base, product=place.product, merges=merges,
-        default_branch=default.removeprefix("refs/remotes/").partition("/")[2],
+        default_branch=default,
     )  # fmt: skip
     emit(f"{place.name} is at {tip[:12]}, in the old layout; its conversion is {made.sha[:12]}")
     joined = made.joined
@@ -311,6 +317,28 @@ def _tell_prs(place: Place, emit: Callable[[str], None], forge: OpenHeads | None
              f"the converted branch: {', '.join(heads)}")  # fmt: skip
 
 
+def _folded(place: Place, tip: str, emit: Callable[[str], None], *, yes: bool) -> bool:
+    """R21: the old directories that an older fr pushed beside the clean ones at *tip*, folded
+    in and, with *yes*, pushed. False when the branch moved meanwhile."""
+    from fr.placement import straggler
+
+    folded = straggler.pushed(place, tip)
+    assert folded is not None  # noqa: S101 — the caller saw an old directory there
+    emit(f"{place.name}: {folded.said()}: {', '.join(folded.changed) or 'they say nothing new'}")
+    if not yes:
+        emit("nothing was written; `fr placement convert --yes` pushes it")
+        return True
+    with _alone(place):
+        landed = _push(place, folded.sha, tip)
+        if landed:
+            _catch_up(place)
+    if landed:
+        emit(f"{place.name} is in the clean layout alone: {tip[:12]}..{folded.sha[:12]}")
+    else:
+        emit(f"{place.name} moved meanwhile; starting again from its new tip")
+    return landed
+
+
 def convert(
     product: Path,
     *,
@@ -322,6 +350,8 @@ def convert(
 ) -> None:
     """R14: say what the conversion of the branch is, and with *yes* push it. *queue* names what
     is landing or being closed out; `ConvertError` for every reason not to convert."""
+    from fr.placement import straggler
+
     product = Path(product)
     place = place_of(product)
     if yes:
@@ -331,12 +361,16 @@ def convert(
         found = unconverted.forms_at(place.repo, tip, place.base)
         if found.form == forms.CLEAN:
             emit(f"{place.name} is in the clean layout: there is nothing to do")
+            if yes:
+                straggler.fold_in(product, emit=emit)  # what this clone still has to push
             return
         if found.form == forms.EMPTY:
             emit(f"{place.name} holds no feature: there is nothing to convert")
             return
         if found.form == forms.BOTH:
-            raise ConvertError(forms.mixed(found, place.name))
+            if _folded(place, tip, emit, yes=yes):
+                return
+            continue
         waits = [*(queue(product) if queue is not None else []), *unpushed(place, tip)]
         for line in waits:
             emit(f"in the way: {line}")

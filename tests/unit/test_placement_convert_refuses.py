@@ -18,7 +18,7 @@ from fr.settings import SettingsError
 from typer.testing import CliRunner
 
 from tests.unit import old_answers as world
-from tests.unit.old_branch import git
+from tests.unit.old_branch import FR, git
 from tests.unit.placement_product import Product, _home, _row, quiet, stealthy
 
 __all__ = ["_home", "quiet", "stealthy"]
@@ -83,7 +83,7 @@ def repo(tmp_path: Path) -> Repo:
 
 
 def test_without_yes_it_says_what_it_would_do_and_moves_no_ref(repo: Repo) -> None:
-    repo.elsewhere("features/feat__open/docs/fr/plans/2026-12-11-open/_prose.md", "# New\n")
+    repo.elsewhere(f"features/feat__open/{FR}/plans/2026-12-11-open/_prose.md", "# New\n")
     before = repo.state()  # this clone has not fetched what came meanwhile
     said = repo.convert(yes=False)
     assert repo.state() == before
@@ -254,7 +254,7 @@ def test_killed_after_its_push_the_same_command_has_nothing_to_do(
 def test_when_the_branch_moved_it_starts_again_from_the_new_tip(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    path = "features/feat__open/docs/fr/plans/2026-12-11-open/_prose.md"
+    path = f"features/feat__open/{FR}/plans/2026-12-11-open/_prose.md"
     push, moved = convert_run._push, []
 
     def raced(place: convert_run.Place, sha: str, tip: str) -> bool:

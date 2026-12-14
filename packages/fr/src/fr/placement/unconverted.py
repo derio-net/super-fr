@@ -190,7 +190,10 @@ def clean_commit(
     this one is given (`fr.placement.pins`)."""
     forms = _forms_at(repo, tip, base)
     if forms.form == BOTH:
-        raise SettingsError(mixed(forms, f"the placement branch at {tip[:12]}"))
+        raise SettingsError(
+            f"{mixed(forms, f'the placement branch at {tip[:12]}')}. `fr placement convert --yes` "
+            "folds the old part in"
+        )
     if forms.form != OLD:
         return tip
     _say(
