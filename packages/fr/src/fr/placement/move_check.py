@@ -329,9 +329,12 @@ def _valid(
 
 
 def of_features(
-    product: Path, source: Place, tip: str, place: Place, sha: str, tops: Iterable[str]
-) -> Report:
-    """The directories *tops* of the branch *source* at *tip*, in the copy *sha*."""
+    product: Path, source: Place, tip: str, place: Place, sha: str, tops: Iterable[str],
+    parent: str, *, once: bool = False,
+) -> Report:  # fmt: skip
+    """The directories *tops* of the branch *source* at *tip*, in the copy *sha*, which was built
+    on *parent*. *once*: the copy says what they are now and nothing of what they were, so no
+    commit of it holds a file that *tip* does not."""
     from fr.placement.merged import merged_features
 
     out = Report()
@@ -344,6 +347,8 @@ def of_features(
         for path in sorted(was.keys() | now.keys()):
             if was.get(path) != now.get(path):
                 out.problems.append(f"{path}: it is not the same in both")
+    if once:
+        _only_now(source, tip, place, sha, parent, out)
     left, right = _side(source, tip, product), _side(place, sha, product)
     with one_reading():
         views = [merged_features(side, product) for side in (left, right)]
@@ -360,7 +365,9 @@ def of_features(
                 for where, found in zip((source, place), spec, strict=True):
                     at = found[fid][0]
                     held.append({p: v for p, v in _below(where, at).items()
-                                 if p.startswith(f"{top}/")} if at else None)  # fmt: skip
+                                 if p.startswith(f"{top}/") and not (
+                                     once and p.startswith(f"{top}/{AFTER}/"))
+                                 } if at else None)  # fmt: skip
                 if held[0] != held[1]:
                     out.problems.append(f"{fid}: it did not freeze with the same files")
         if views[0].features:
@@ -369,18 +376,44 @@ def of_features(
     return out.settle()
 
 
+def _only_now(source: Place, tip: str, place: Place, sha: str, parent: str, out: Report) -> None:
+    """Every commit that would be pushed holds only what the destination had, and the files of
+    *tip* at their places."""
+    now = _below(source, tip)
+    had = _tree(place.repo, parent) if parent else {}
+    prefix = place.at("")
+    made = _git(place.repo, "rev-list", sha, *([f"^{parent}"] if parent else [])).decode().split()
+    for commit in made:
+        for path, entry in _tree(place.repo, commit).items():
+            rel = path.removeprefix(prefix)
+            if entry not in (had.get(path), now.get(rel)) and rel != paths.README_FILE:
+                out.problems.append(
+                    f"{rel}: the commit {commit[:12]} holds it as it is not now, an earlier "
+                    "version that would be published"
+                )
+
+
 # --- back into the product ------------------------------------------------------------------------
 
 
 def to_product(
-    product: Path, commit: str, carried: Iterable[str], layout: CleanLayout, repo: Path
+    product: Path, commit: str, carried: Iterable[str], layout: CleanLayout, repo: Path, onto: str
 ) -> Report:
     """The files *carried* that the commit *commit* of the product has from the placement branch
-    that *layout* reads, each as it was when its feature merged."""
+    that *layout* reads, each as it was when its feature merged; and nothing else that the
+    product's branch *onto* does not have."""
     from fr.placement.merged import merged_features
 
     out = Report()
     tree = _tree(product, commit)
+    carried = set(carried)
+    parted = _git(product, "merge-base", commit, onto, check=False).decode().strip()
+    had, now = (_tree(product, at) if at else {} for at in (parted, onto))
+    out.problems += [
+        f"{path}: no feature has it, and the copy changes it"
+        for path in sorted((tree.keys() | had.keys()) - carried)
+        if tree.get(path) not in (had.get(path), now.get(path))
+    ]
     with one_reading():
         view = merged_features(layout, product)
         at: dict[str, str] = {}

@@ -4,7 +4,8 @@ conversion (spec 2026-12-12-fr-branch-layout R22).
 `of_repo` gives `fr.placement.join` the repository's artifacts (`fr.placement.move_tree`) and
 writes its answer with the conversion's own steps, one commit for each feature, dated at its
 merge; `of_features` writes features that are in the clean layout already as they are, each
-version with the date it had. Both build on what the destination holds and make objects alone:
+version with the date it had; `of_run` writes one run of a private tracking repository as it is
+now, and nothing that it was before. All build on what the destination holds and make objects alone:
 no ref of a branch moves and nothing is pushed until `publish`, so what is verified is what is
 pushed, and a move that stops before it has left no branch changed.
 
@@ -212,6 +213,30 @@ def of_features(
     return Written(_commit(place, store, ordered, root, when, say))
 
 
+def of_run(
+    place: Place, repo: Path, tip: str, base: str, top: str, when: int, say: Callable[[str], str]
+) -> Written:
+    """The directory *top* (below *base*) as the commit *tip* of a tracking repository has it, in
+    one step dated *when*. More people may read *place* than that repository: a text that was
+    taken out there, its dates and what its commits say stay where they are."""
+    from fr.artifacts.view import _objects
+
+    prefix = f"{base}/" if base else ""
+    now = _tree(repo, tip, f"{prefix}{top}/")
+    refuse_links(now, f"{prefix}{top} at {tip[:12]}")
+    store = Store(place.repo, tip)
+    puts: dict[str, tuple[str, str] | None] = {}
+    for (name, (mode, blob)), got in zip(
+        now.items(), _objects(repo, [b for _, b in now.values()]), strict=True
+    ):
+        if got is None:
+            raise MoveError(f"fr placement move: {name} ({blob[:12]}) cannot be read in {repo}")
+        puts[name.removeprefix(prefix)] = mode, store.add("blob", got[2])
+    root, held = _held(place)
+    steps = _only_new(place, held, [Step(when, f"chore(fr): {top}", puts)])
+    return Written(_commit(place, store, steps, root, when, say))
+
+
 def _by_date[T](each: Iterable[Sequence[tuple[int, T]]]) -> list[T]:
     """The entries of several lists by their dates, each list in its own order: the dates of one
     need not go on only forward, for another machine's clock made some."""
@@ -275,4 +300,13 @@ def published(place: Place, sha: str, now: str) -> bool:
         place.repo, "merge-base", "--is-ancestor", sha, now)))  # fmt: skip
 
 
-__all__ = ["KEEP_REF", "Place", "Written", "of_features", "of_repo", "published", "refuse_old_form"]
+__all__ = [
+    "KEEP_REF",
+    "Place",
+    "Written",
+    "of_features",
+    "of_repo",
+    "of_run",
+    "published",
+    "refuse_old_form",
+]

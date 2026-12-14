@@ -20,7 +20,7 @@ from typing import Any
 import pytest
 from fr.acceptance.fold import clear_fold_cache, effective, fold
 from fr.artifacts.paths import ARTIFACT_ROOT
-from fr.placement import move, quiet
+from fr.placement import forms, move, quiet
 from fr.settings import SettingsError
 
 from tests.unit.settings_repo import git, plant_old
@@ -335,7 +335,7 @@ def test_a_git_like_component_is_refused_in_every_spelling(rel: str) -> None:
     assert move.foreign(rel)
     with pytest.raises(move.MoveError) as e:
         move.refuse_foreign([rel], "the test")
-    assert rel in str(e.value)
+    assert forms.plain(rel) in str(e.value)  # what cannot be seen is printed escaped
 
 
 @pytest.mark.parametrize(

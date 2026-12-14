@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from fr.artifacts import paths
-from fr.placement import move_back
+from fr.placement import move_back, move_check
 from fr.placement.move_branch import into as into_clean
 from fr.placement.move_git import _files, _sha, _tree, inside, refuse_foreign
 from fr.placement.move_write import Place
@@ -614,6 +614,7 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
             _run(root, "add", "--", *written)
             _run(root, "commit", "-q", "--no-verify", "-m",
                  f"{_INTO_SUBJECT.format(branch=branch)} (R28)", "--", *written)  # fmt: skip
+        move_check.run_to_product(root, layout, fid)  # before anything leaves `fr` or is pushed
         with quiet.fr_worktree_lock(frwt):
             if _tree(frwt, "HEAD", f"{prefix}/") != _tree(frwt, tip, f"{prefix}/"):
                 raise SettingsError(

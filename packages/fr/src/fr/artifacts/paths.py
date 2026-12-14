@@ -24,6 +24,7 @@ switch (quiet, `fr.placement.quiet`), then `repo`.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -805,6 +806,13 @@ def outside_repo(repo_root: Path) -> str | None:
     from fr.placement.quiet import read_switch
 
     return QUIET if read_switch(root) is not None else None
+
+
+def control_character(text: str) -> bool:
+    """Whether *text* holds a character that ends a line, a field or the display's state (a
+    newline, a tab, an escape): no name of an fr artifact does, and a name that does can read as
+    two where names are listed by lines. A letter of any script is none."""
+    return any(unicodedata.category(c) == "Cc" for c in text)
 
 
 def placement_bound(rel: str) -> bool:

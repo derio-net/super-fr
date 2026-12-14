@@ -31,7 +31,7 @@ from fr.artifacts.clean_index import (
     one_reading,
 )
 from fr.artifacts.clean_layout import CleanLayout, clean_over, file_role
-from fr.artifacts.feature_kind import Formerly, RepoFormerly
+from fr.artifacts.feature_kind import FeatureFile, Formerly, RepoFormerly
 from fr.artifacts.layout import FEATURE_FILE, repo_rel
 from fr.placement import forms, unconverted
 from fr.placement.move_git import File, MoveError, _files, refuse_foreign
@@ -119,6 +119,21 @@ def _named(fid: str, month: str, rel: str, kept: Formerly | None) -> str | None:
     return f"{path}/{inside}" if inside else path
 
 
+def _readable(layout: CleanLayout, fid: str) -> FeatureFile:
+    """The `feature.yaml` of *fid*, refused by name when it cannot be read: whether the feature
+    merged, and what its files were called, is told there."""
+    entry = layout.index.entries.get(fid)
+    if entry is None or entry.file is None:
+        why = "; ".join(entry.problems) if entry is not None else "it is not there"
+        where = f"{layout.name_of(layout.place(fid))}/{FEATURE_FILE}"
+        raise MoveError(
+            f"fr placement move: refused: {forms.plain(where)} cannot be read: "
+            f"{forms.plain(why)}. Put it right on the placement branch and retry (nothing was "
+            "written)"
+        )
+    return entry.file
+
+
 def feature_files(
     layout: CleanLayout, fid: str, files: Mapping[str, File], into: Back | None = None
 ) -> Back:
@@ -126,12 +141,9 @@ def feature_files(
     them. Only what is fr's to copy: whoever can push to the placement branch could otherwise
     plant a file here."""
     back = Back() if into is None else into
-    entry = layout.index.entries.get(fid)
-    if entry is None or entry.file is None:
-        why = "; ".join(entry.problems) if entry is not None else "it is not there"
-        raise MoveError(f"fr placement move: {forms.plain(fid)} cannot be read: {forms.plain(why)}")
+    kept = _readable(layout, fid)
     at = layout.name_of(layout.place(fid))
-    found = placed(fid, entry.file.formerly, files)
+    found = placed(fid, kept.formerly, files)
     refuse_foreign(found.values(), f"{at}/")
     for rel, path in found.items():
         back.add(path, files[rel], f"{at}/{rel}")
@@ -178,6 +190,7 @@ def whole(repo: Path, tip: str, product: Path, placement: str = paths.QUIET) -> 
         spec = layout.frozen_commits(view.features, "spec")
         rows = layout.frozen_commits(layout.rows_merged(view).features, "acceptance-fragment")
         for fid, entry in layout.index.entries.items():
+            _readable(layout, fid)
             if fid not in merged:
                 if is_live(layout, fid):
                     back.left.append(fid)

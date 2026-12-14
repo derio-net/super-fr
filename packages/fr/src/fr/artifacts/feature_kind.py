@@ -24,6 +24,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, StrictStr, Validatio
 from fr.artifacts import paths
 from fr.artifacts.bookkeeping import is_full_sha
 from fr.artifacts.layout import FEATURE_FILE
+from fr.artifacts.paths import control_character
 from fr.yamlio import StrictLoader
 
 SCHEMA: Final = 1
@@ -81,7 +82,9 @@ def _feature_id(value: str) -> str:
 def _relative(value: str) -> str:
     from fr.artifacts.view import unsafe_path
 
-    if not value or "\0" in value or "\\" in value or value.startswith("/") or unsafe_path(value):
+    if control_character(value):
+        raise ValueError(f"{value!r} holds a control character, so it is no path of fr")
+    if not value or "\\" in value or value.startswith("/") or unsafe_path(value):
         raise ValueError(f"{value!r} is not a path below a directory")
     return value
 

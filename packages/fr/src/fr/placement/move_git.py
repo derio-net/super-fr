@@ -14,6 +14,7 @@ from pathlib import Path, PurePosixPath
 from typing import Final
 
 from fr.artifacts import paths
+from fr.placement import forms
 from fr.settings import SettingsError
 
 _ZERO: Final = "0" * 40
@@ -130,7 +131,11 @@ def foreign(rel: str) -> bool:
     spelling a filesystem would honour (`git_like`): `.gitattributes`, `.GIT/hooks/`,
     `git~1/`, which configure git rather than holding fr state."""
     parts = PurePosixPath(rel).parts
-    return not paths.placement_bound(rel) or any(git_like(p) for p in parts)
+    return (
+        not paths.placement_bound(rel)
+        or paths.control_character(rel)
+        or any(git_like(p) for p in parts)
+    )
 
 
 def refuse_foreign(rels: Iterable[str], where: str) -> None:
@@ -139,7 +144,7 @@ def refuse_foreign(rels: Iterable[str], where: str) -> None:
     to plant `.github/workflows/x.yml` or `.gitattributes` in the product checkout."""
     bad = sorted({r for r in rels if foreign(r)})
     if bad:
-        listed = ", ".join(bad[:5]) + (" ..." if len(bad) > 5 else "")
+        listed = ", ".join(forms.plain(r) for r in bad[:5]) + (" ..." if len(bad) > 5 else "")
         raise MoveError(
             f"fr placement move: refused: {where} holds {listed}, which "
             f"{'is not an fr artifact' if len(bad) == 1 else 'are not fr artifacts'} (fr "
@@ -189,18 +194,21 @@ def _commit_tree(
     date: str | None,
 ) -> str:
     """A commit of *parent*'s tree with *removals* dropped and *additions* written, built
-    in a private index (no checkout is touched)."""
+    in a private index (no checkout is touched). Git is given each name up to a NUL, the one
+    byte that no name holds: a name with a newline in it is one name, never a second entry."""
+    held = [p for p in (*removals, *additions) if "\0" in p]
+    if held:
+        raise MoveError(f"fr placement move: refused: {forms.plain(held[0])} holds a NUL")
     with tempfile.TemporaryDirectory() as tmp:
         env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
         if parent:
             _git(root, "read-tree", parent, env=env)
         else:
             _git(root, "read-tree", "--empty", env=env)
-        lines = [f"0 {_ZERO}\t{p}" for p in removals]
-        lines += [f"{mode} {_hash(root, data)}\t{p}" for p, (mode, data) in additions.items()]
-        if lines:
-            _git(root, "update-index", "--index-info", data=("\n".join(lines) + "\n").encode(),
-                 env=env)  # fmt: skip
+        rows = [f"0 {_ZERO}\t{p}\0" for p in removals]
+        rows += [f"{mode} {_hash(root, data)}\t{p}\0" for p, (mode, data) in additions.items()]
+        if rows:
+            _git(root, "update-index", "-z", "--index-info", data="".join(rows).encode(), env=env)
         tree = _git(root, "write-tree", env=env).decode().strip()
     dated = {"GIT_COMMITTER_DATE": date, "GIT_AUTHOR_DATE": date} if date else {}
     argv = ["commit-tree", tree, *(["-p", parent] if parent else []), "-F", "-"]

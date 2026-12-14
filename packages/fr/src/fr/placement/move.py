@@ -44,7 +44,7 @@ from typing import TYPE_CHECKING, Any, Final
 
 from fr.artifacts import paths
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.clean_index import REPO_DIR
+from fr.artifacts.clean_index import AFTER, MERGED_FILE, REPO_DIR
 from fr.artifacts.layout import tree_of
 from fr.debt import sweep as _debt_sweep
 from fr.placement import (
@@ -53,6 +53,7 @@ from fr.placement import (
     move_check,
     move_tree,
     move_write,
+    refhistory,
     resume,
     unconverted,
 )
@@ -221,7 +222,7 @@ def _push_product(root: Path, branch: str, ctx: Ctx) -> None:
     except RemoteWriteRefused as e:
         raise MoveError(
             f"fr placement move: stopped before pushing {branch}: {e}; re-run "
-            f"{resume.command(ctx.state)} at a terminal to continue"
+            f"{resume.command({'to': ctx.to, **ctx.state})} at a terminal to continue"
         ) from e
     try:
         push_product_branch(root, "origin", branch, rev=f"refs/heads/{branch}")
@@ -628,7 +629,12 @@ def _copy_outside(ctx: Ctx) -> None:
         left = _leaving(ctx)
         place = _place(ctx)
         move_write.refuse_old_form(place)
-        made = move_write.of_features(place, left.repo, left.tip, left.base, left.tops, say)
+        if ctx.run is not None:
+            made = move_write.of_run(
+                place, left.repo, left.tip, left.base, left.tops[0], _run_date(ctx), say
+            )
+        else:
+            made = move_write.of_features(place, left.repo, left.tip, left.base, left.tops, say)
         what = f"{len([t for t in left.tops if t != REPO_DIR])} feature(s)"
     ctx.state["copy"], ctx.state["parent"] = made.sha, place.tip
     ctx.told(f"copied {what} for {place.name}: {made.sha[:12]}, not pushed yet")
@@ -691,6 +697,41 @@ def _own_run(ctx: Ctx) -> _OwnRun:
     top = layout.name_of(layout.place(fid))
     ctx.state.setdefault("run_prefix", f"{base}/{top}")
     return _OwnRun(layout, wt, tip, base, fid, top)
+
+
+def _run_date(ctx: Ctx) -> int:
+    """The date of the one step that a run leaves stealth in, which the product shows already:
+    when it merged, or of its branch's head. Refused where what merged cannot be told from the
+    run's files of now: only the tracking repository's history tells it, and that is not
+    published."""
+    from fr.placement.merged import merged_features
+
+    own = _own_run(ctx)
+    found = merged_features(own.layout, ctx.root).get(own.fid)
+    when, then = found.sha if found is not None else _sha(ctx.root, "HEAD") or "", own.tip
+    if found is not None:
+        sha, why = own.layout.frozen_commit(found, "spec")
+        if sha is None:
+            raise MoveError(
+                f"fr placement move: {forms.plain(why or own.fid)}; nothing was written"
+            )
+        then = sha
+    top = f"{own.base}/{own.top}/"
+    now, was = (_tree(own.checkout, at, top) for at in (own.tip, then))
+    record = {f"{top}{AFTER}/{MERGED_FILE}"} if found is not None else set()
+    needs = sorted(
+        p.removeprefix(f"{own.base}/")
+        for p in (now.keys() | was.keys()) - record
+        if p.startswith(f"{top}{AFTER}/") or now.get(p) != was.get(p)
+    )
+    if needs:
+        raise MoveError(
+            f"fr placement move: refused: run {ctx.run} merged, and what was true at its merge is "
+            f"told only by the history of {forms.few(needs)} in the tracking repository. fr does "
+            "not publish that history, which may hold what was taken out since; the run stays "
+            "under stealth, and nothing was written"
+        )
+    return refhistory.commit_times(ctx.root, [when])[when]
 
 
 def _publish(ctx: Ctx) -> None:
@@ -799,9 +840,16 @@ def _copy_repo(ctx: Ctx) -> None:
             new = _commit_tree(root, existing, stale, changed, message, None)
             _git(root, "update-ref", f"refs/heads/{COPY_BRANCH}", new, existing)
             existing = new
-    _push_branch(root, COPY_BRANCH, ctx)
     ctx.state["copy_sha"] = existing
-    ctx.emit(f"opened branch {COPY_BRANCH} (pushed to origin): it adds {len(flat)} fr file(s)")
+
+
+def _offer_copy(ctx: Ctx, report: move_check.Report) -> None:
+    """Push the branch for the product, which is the commit that was checked and no other."""
+    sha, root = str(ctx.state["copy_sha"]), ctx.root
+    if _sha(root, f"refs/heads/{COPY_BRANCH}") != sha:
+        raise _SourceMovedError(f"{COPY_BRANCH} moved since the copy: copying again")
+    _push_branch(root, COPY_BRANCH, ctx)
+    ctx.emit(f"opened branch {COPY_BRANCH} (pushed to origin): it adds {report.files} fr file(s)")
     _pr_command(
         ctx,
         COPY_BRANCH,
@@ -849,8 +897,9 @@ def _verify(ctx: Ctx) -> None:
         else:
             layout = move_back.reading(root, ctx.pinned(), "", root, paths.QUIET)
             report = move_check.to_product(
-                root, str(ctx.state["copy_sha"]), ctx.back().files, layout, root
-            )
+                root, str(ctx.state["copy_sha"]), ctx.back().files, layout, root,
+                ctx.default_ref(),
+            )  # fmt: skip
     else:
         place, sha = _place(ctx), str(ctx.state["copy"])
         if _sha(place.repo, sha) is None:  # git cleaned it up, or the clone is another
@@ -861,10 +910,15 @@ def _verify(ctx: Ctx) -> None:
             )
         else:
             left = _leaving(ctx)
-            report = move_check.of_features(root, left.place(), left.tip, place, sha, left.tops)
+            report = move_check.of_features(
+                root, left.place(), left.tip, place, sha, left.tops, str(ctx.state["parent"]),
+                once=ctx.run is not None,
+            )  # fmt: skip
     for line in report.told:
         ctx.told(line)
     ctx.emit(f"verified: {report.files} file(s), the fold and the validation report agree")
+    if ctx.to == paths.REPO and ctx.run is None:
+        _offer_copy(ctx, report)
 
 
 # --- switch -------------------------------------------------------------------------------
