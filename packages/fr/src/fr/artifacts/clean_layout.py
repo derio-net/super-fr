@@ -370,13 +370,24 @@ def _debug_folder(name: str, fid: str, formerly: Formerly | None) -> str:
     _refuse(f"{name!r} is not a debug journal of {fid}")
 
 
+def _names_before(kind: str, formerly: Formerly | None) -> set[str]:
+    """The names a feature's spec, rows or spec journal had: its spec's, and that of one whose
+    old path is kept because it had another."""
+    if formerly is None:
+        return set()
+    held = [i for old in formerly.paths if (i := id_of_rel(old)) is not None]
+    return {n for k, n in held if k.replace("-archived", "") == kind} | (
+        {formerly.spec} if formerly.spec is not None else set()
+    )
+
+
 def _own_name(kind: str, name: str, fid: str, formerly: Formerly | None) -> None:
     """A feature's own file is named for the feature, or by an id it had before."""
     ok = {fid}
     if formerly is not None:
         ok |= set(formerly.features)
-        if formerly.spec is not None and kind in _SPECS:
-            ok.add(formerly.spec)
+        if kind in _SPECS:
+            ok |= _names_before(kind, formerly)
     bare = name.removesuffix("-design") if kind in _SPECS else name
     if name not in ok and bare not in ok:
         _refuse(f"{name!r} is not {fid}'s {kind} (the id of its {kind} is {fid})")
@@ -789,7 +800,10 @@ class CleanLayout:
     def _holders_of(self, kind: str, name: str) -> list[tuple[str, str]]:
         n = clean_names.normalise_id(name)
         if kind in _SPECS:
-            return self.index.old("spec", n.removesuffix("-design"))
+            # one whose name was not its spec's has its old path kept instead
+            return self.index.old("spec", n.removesuffix("-design")) or [
+                (fid, "") for fid in self.index.apart(kind, n)
+            ]
         group = "plans" if kind in _PER_PLAN else "runs" if kind in _PER_RUN else "debug"
         return self.index.old(group, n)
 
@@ -1533,7 +1547,7 @@ class CleanLayout:
             return frozenset({name})
         own = below(kind, clean_names.normalise_id(name), fid, fid[:MONTH_DIGITS], formerly)
         if kind in _SPECS:
-            return frozenset({name, fid, *([formerly.spec] if formerly.spec else [])})
+            return frozenset({name, fid, *_names_before(kind, formerly)})
         if kind in _SINGLE:
             return frozenset({name, fid, *formerly.features})
         table = formerly.plans if kind in _PER_PLAN else (

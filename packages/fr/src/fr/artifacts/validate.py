@@ -97,8 +97,10 @@ class Migratable:
     reader of every feature does (`fr.artifacts.runner.migrate_text`): most are merged
     features', which nothing migrates on disk."""
 
-    def __init__(self, repo_root: Path) -> None:
+    def __init__(self, repo_root: Path, *, alone: bool = False) -> None:
         self.repo_root = repo_root
+        self._alone = alone
+        """Each file is tried alone, whatever the placement: what is judged is a copy of one."""
         self._refused: dict[Path, str] | None = None
         self._broken: str | None = None
         self._root: Path | None = None
@@ -112,7 +114,7 @@ class Migratable:
         except MigrationChainError as e:
             return (f"stale and no registered migration reaches version {kind.current_version} "
                     f"from version {version}: {e}")  # fmt: skip
-        if not layout_for(self.repo_root, read_only=True).archives:
+        if self._alone or not layout_for(self.repo_root, read_only=True).archives:
             return self._in_memory(kind, path)
         refused = self._run()
         if self._broken is not None or self._root is None:

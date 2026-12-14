@@ -222,6 +222,26 @@ def test_an_old_path_a_feature_and_the_repo_both_held_is_refused(root: Path) -> 
         layout(root).emitted(OLD)
 
 
+def test_a_spec_journal_is_found_by_the_name_it_had_apart_from_its_spec(root: Path) -> None:
+    """It had no date in its name, and its spec had (R9: every old id still resolves)."""
+    top = f"{paths.ARTIFACT_ROOT}/implemented/journals/specs"
+    kept = Formerly(
+        spec="2026-12-02-x",
+        paths={f"{paths.KIND_DIRS['journal-specs']}/x-talk.md": "spec-journal.md",
+               f"{top}/x-older.md": "spec-journal.md"},
+    )  # fmt: skip
+    here = make(root, "2026-12", "x", branch="feat/x", formerly=kept)
+    lay = layout(root)
+    for name in ("x-talk", "x-older", "2026-12-02-x"):
+        assert lay.path("journal-specs", name) == here / "spec-journal.md"
+    assert lay.known_as("journal-specs", F) == {F, "2026-12-02-x", "x-talk", "x-older"}
+    with pytest.raises(SettingsError, match="no feature holds"):
+        lay.path("spec", "x-talk")
+    make(root, "2026-12", "y", branch="feat/y", formerly=kept)
+    with pytest.raises(AmbiguousIdError, match=r"2026-12-x, 2026-12-y"):
+        layout(root).path("journal-specs", "x-talk")
+
+
 def test_a_file_of_the_own_feature_is_still_named_from_its_directory(root: Path) -> None:
     here = make(root, "2026-12", "x", branch="feat/x")
     lay = layout(root, F)

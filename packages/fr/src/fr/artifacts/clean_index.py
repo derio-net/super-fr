@@ -42,7 +42,7 @@ from fr.artifacts.feature_kind import (
     parse_repo_formerly,
     problems_of,
 )
-from fr.artifacts.layout import FEATURE_FILE
+from fr.artifacts.layout import FEATURE_FILE, id_of_rel
 
 AFTER: Final = "after-merge"
 """What is recorded for a feature after its merge goes below this, inside its directory."""
@@ -166,6 +166,21 @@ class Index:
     def old_path(self, path: str) -> list[tuple[str, str]]:
         """(feature id, path below its directory) of each feature that held the old *path*."""
         return list(self._old_paths.get(path, []))
+
+    @cached_property
+    def _apart(self) -> dict[tuple[str, str], list[str]]:
+        out: dict[tuple[str, str], list[str]] = {}
+        for old, held in self._old_paths.items():
+            if (found := id_of_rel(old)) is not None:
+                out.setdefault((found[0].replace("-archived", ""), found[1]), []).extend(
+                    fid for fid, _ in held
+                )
+        return out
+
+    def apart(self, kind: str, name: str) -> list[str]:
+        """The features that kept the old path of the artifact *name* of *kind*, for its name
+        was not the one its feature goes by: an old spec journal, with no date in its name."""
+        return list(self._apart.get((kind, name), []))
 
     @cached_property
     def _runs(self) -> dict[str, list[str]]:

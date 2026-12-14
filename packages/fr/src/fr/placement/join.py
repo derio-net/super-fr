@@ -69,6 +69,7 @@ _BEGUN: Final = re.compile(
     r"^<!-- fr:journal .*?\bcreated=(\d{4}-(?:0[1-9]|1[0-2]))-", re.M | re.ASCII
 )
 """The date of a journal's first entry."""
+_PHASE: Final = re.compile(r"\d+\.yaml", re.ASCII)
 _UNREADABLE: Final = re.compile(r"[\x00-\x1f\x7f\\]")
 """What no path of the clean layout holds (`feature_kind`'s rule for an old one)."""
 _ISO: Final = re.compile(r"\d{4}-\d{2}-\d{2}([T ][0-9:.]+(Z|[+-][0-9:]+)?)?", re.ASCII)
@@ -215,6 +216,12 @@ class Joined:
     closed: tuple[tuple[int, str, str], ...]
     """`epics/<name>/closed.yaml`: (date, path, text)."""
     formerly: RepoFormerly
+    never_started: tuple[str, ...] = ()
+    """The features nobody ever worked on: only the move had said that they merged, so they
+    come out as a spec that nobody has started (`_Started`)."""
+    unjudged: tuple[tuple[str, str], ...] = ()
+    """(feature, why) for each spec of which nothing says whether work on it began: its record
+    is kept as it was."""
 
     def late(self) -> list[str]:
         """The old paths whose later version is under `after-merge/late/`, for the command."""
@@ -232,6 +239,27 @@ def names_others(rel: str) -> bool:
     if kind.startswith("journal-"):  # one whose name has no date says when it was begun
         return not _DATED.match(name)
     return kind in ("run", "acceptance-fragment") or (kind == "plan" and inside == "_meta.yaml")
+
+
+def only_moved(records: str) -> bool:
+    """Whether the merge records *records* are the move's alone: it gave every directory it made
+    a record, whether or not its work had begun, and nothing was closed or archived since."""
+    try:
+        rows = _merge_list(records)
+    except ValueError:
+        return False
+    return bool(rows) and all(
+        isinstance(r, dict) and r.get("moved") is True and not r.get("closeout")
+        and not r.get("archived") for r in rows
+    )  # fmt: skip
+
+
+def says_progress(rel: str) -> bool:
+    """Whether the old file *rel* (below the placement's root) is a phase of a plan: what says
+    whether work began."""
+    parts = rel.split("/", 2)
+    found = classify(parts[2]) if parts[0] == paths.FEATURES_DIR and len(parts) > 2 else None  # noqa: PLR2004
+    return found is not None and found[0] == "plan" and _PHASE.fullmatch(found[2]) is not None
 
 
 def classify(rel: str) -> tuple[str, str, str] | None:
@@ -337,6 +365,11 @@ def _is_date(text: str) -> bool:
     except ValueError:
         return False
     return True
+
+
+_NAMED_AS_SPEC: Final = ("spec", "acceptance-fragment", "journal-specs")
+"""The kinds a feature has one of, named for its spec: the first there gives `formerly.spec`, and
+one of another name keeps its old path beside it."""
 
 
 def _spec_slug(name: str) -> str:
@@ -644,6 +677,7 @@ class _Join:
         self._evidence()
         self._shared_kinds()
         self._gone()
+        self.began = _Started(self)
 
     def of(self, *kinds: str) -> list[_Item]:
         return [i for i in self.items if i.kind in kinds and i.file.gone is None]
@@ -989,6 +1023,100 @@ class _Join:
         return datetime.fromtimestamp(first, UTC).strftime("%Y-%m")
 
 
+class _Started:
+    """Which features nobody ever worked on (spec 2026-12-12-fr-branch-layout R7).
+
+    The first move gave every directory it made a merge record, so a spec that waits for its
+    work counts as merged in the old tree, and no branch could ever start it. A feature never
+    started when the move alone says it merged, no run is in it, every step of its plans is
+    unticked, and none of its rows is past `not-implemented`. Each is asked of what the tip
+    holds. What shows that work began settles it the other way. For a spec of which neither can
+    be told, the record stays and the command names it: it is not guessed."""
+
+    def __init__(self, joined: _Join) -> None:
+        self.joined = joined
+        self.never: set[int] = set()
+        self.unjudged: dict[int, str] = {}
+        for feature in joined.features:
+            if feature.runs or any(i.kind in RUN_KINDS for i in feature.items):
+                continue
+            parts = {i.directory for i in feature.items if i.kind != "evidence"} | {feature.anchor}
+            said = [d.records[-1][1] for p in parts if (d := joined.dirs[p]).records]
+            if not said or not all(map(only_moved, said)):
+                continue
+            try:
+                answer = self._began(feature)
+            except ValueError as e:
+                answer = str(e)
+            if answer is False:
+                self.never.add(feature.number)
+            elif isinstance(answer, str) and feature.has("spec"):
+                self.unjudged[feature.number] = answer
+
+    def _began(self, feature: _Feature) -> bool | str:
+        """Whether work on *feature* began, or why that cannot be told (`ValueError` too)."""
+        plans = [i for i in feature.items if i.kind == "plan" and _PHASE.fullmatch(i.inside)]
+        fragments = [i for i in feature.items if i.kind == "acceptance-fragment"]
+        if any("implemented/" in i.rel for i in (*plans, *fragments)):
+            return True  # it was archived, which comes after the work
+        steps: list[bool] = []
+        for item in plans:
+            steps += self._ticks(item)
+        rows = [r for i in fragments for r in _listed(self._read(i.file).get("rows"))]
+        if any(steps) or any(r.get("status") != _UNBUILT for r in rows) or self._amended(rows):
+            return True
+        if not steps:
+            return f"it has no plan whose steps could say, and {len(rows)} acceptance rows"
+        changed = [i.file.path for i in (*plans, *fragments) if self._changed(i)]
+        if changed:
+            return f"{changed[0]} changed after the move"
+        return False
+
+    @staticmethod
+    def _read(file: OldFile) -> Mapping[str, Any]:
+        try:
+            data = read_old(file.text or "")
+        except ValueError as e:
+            raise ValueError(f"{file.path} cannot be read: {e}") from e
+        if not isinstance(data, dict):
+            raise ValueError(f"{file.path} cannot be read: it is not a mapping")
+        return data
+
+    def _ticks(self, item: _Item) -> list[bool]:
+        """For each step of the phase *item*, whether anything was done; a phase that was
+        completed counts as one that was."""
+        data = self._read(item.file)
+        state = data.get("state")
+        state = state if isinstance(state, dict) else {}
+        steps, done = state.get("steps"), state.get("completion")
+        ticks = [
+            not isinstance(s, dict) or s.get("state") != " " or s.get("ticked_at") is not None
+            for s in (steps.values() if isinstance(steps, dict) else ())
+        ]
+        ended = isinstance(done, dict) and any(done.get(k) for k in ("at", "observed_prs"))
+        return [*ticks, True] if ended else ticks
+
+    def _changed(self, item: _Item) -> bool:
+        was = self.joined.dirs[item.directory].frozen.get(item.rel)
+        return was is not None and was != item.file.versions[-1].blob
+
+    def _amended(self, rows: Sequence[Mapping[str, Any]]) -> bool:
+        """Whether an amendment, whoever's, says more of one of *rows* than a wording."""
+        ids = {r["id"] for r in rows if isinstance(r.get("id"), str)}
+        every = [i.file for i in (*self.joined.items, *self.joined.ledger)
+                 if i.kind == "acceptance-fragment" and i.file.gone is None]  # fmt: skip
+        for file in every if ids else ():
+            if not any(r in (file.text or "") for r in ids):
+                continue
+            for change in _listed(self._read(file).get("amendments")):
+                if change.get("row") not in ids or change.get("op") == "reword":
+                    continue
+                if change.get("op") != "set-status" or change.get("status") != _UNBUILT:
+                    return True
+        return False
+
+
+_UNBUILT: Final = "not-implemented"
 _REPO: Final = "repo"
 _REPO_LEGACY: Final = f"{_REPO}/legacy-acceptance.yaml"
 _FOLLOWED: Final = {
@@ -1119,7 +1247,7 @@ def _lay(joined: _Join, feature: _Feature, runs: dict[str, str]) -> _Laid:
     pin = joined.pinned.get(feature.number) or Pin("", (), frozenset())
     plans = _folders(feature, ("plan", "journal-plans"), pin.plans)
     debug = _folders(feature, ("journal-debug", "note"), pin.debug)
-    slugs = [_spec_slug(i.name) for kind in ("spec", "acceptance-fragment", "journal-specs")
+    slugs = [_spec_slug(i.name) for kind in _NAMED_AS_SPEC
              for i in feature.items if i.kind == kind]  # fmt: skip
     asked = {r for i in feature.items if i.kind in RUN_KINDS for r in (i.name,)}
     known = dict(runs)
@@ -1142,7 +1270,7 @@ def _lay(joined: _Join, feature: _Feature, runs: dict[str, str]) -> _Laid:
         runs={folder: old for old, folder in known.items()},
         debug={debug[i.name]: i.name for i in feature.items if i.kind == "journal-debug"},
         acceptance_merged=(elsewhere.merged or elsewhere.absent)
-        if elsewhere is not anchor
+        if elsewhere is not anchor or feature.number in joined.began.never
         else None,
         merge_records=kept,
     )
@@ -1193,7 +1321,8 @@ class _Placer:
     def feature(self, laid: _Laid) -> JoinedFeature:
         f = laid.feature
         anchor = self.joined.dirs[f.anchor]
-        merged = anchor.frozen_at
+        never = f.number in self.joined.began.never
+        merged = anchor.frozen_at if not never else None
         files: list[Placed] = []
         late: list[Late] = []
         taken: dict[str, str] = {}
@@ -1205,7 +1334,10 @@ class _Placer:
                 if item.kind == "evidence"
                 else laid.where(item.kind, item.name, item.inside)
             )
-            if item.kind in ("evidence", "note"):
+            own_name = item.kind not in _NAMED_AS_SPEC or (
+                _spec_slug(item.name) == laid.formerly.spec
+            )
+            if item.kind in ("evidence", "note") or not own_name:
                 old_paths[item.rel] = path
             if path.casefold() in taken:
                 if item.file.gone is not None:
@@ -1217,7 +1349,7 @@ class _Placer:
             own = self.joined.dirs[item.directory]
             if item.kind == "acceptance-fragment":  # its own commit, with its own date (§E)
                 at = own.frozen_at if item.rel in own.frozen else None
-                if at is None and merged is not None:
+                if at is None and anchor.frozen_at is not None:
                     at = item.file.versions[0].when
             versions = item.file.versions
             if at is not None and item.file.gone is None:
@@ -1241,9 +1373,10 @@ class _Placer:
                 raise SettingsError(f"the feature.yaml of {anchor.id!r} {'; '.join(wrong)[:400]}")
             return data
 
-        file = said(f.branch, anchor.base, anchor.heads)
+        # of a spec nobody started, only where its rows stand is kept (`acceptance_merged`)
+        file = said(f.branch, anchor.base, anchor.heads) if not never else said(None, None, ())
         earlier: list[tuple[int, FeatureFile]] = []
-        for was in anchor.earlier:
+        for was in anchor.earlier if not never else ():
             # a run names its branch itself; any other feature has its directory's
             branch = f.branch if f.runs else self.joined._judged(was.branch)
             then = said(branch, was.base, was.heads)
@@ -1253,7 +1386,7 @@ class _Placer:
             earlier.pop()
         return JoinedFeature(
             f.id, f"{paths.FEATURES_DIR}/{f.month}/{f.name}", file, born, tuple(files),
-            tuple(late), self._records(laid, anchor), tuple(earlier),
+            tuple(late), self._records(laid, anchor) if not never else (), tuple(earlier),
         )  # fmt: skip
 
     @staticmethod
@@ -1363,8 +1496,12 @@ def join(tree: OldTree, pins: Sequence[Pin] = ()) -> Joined:
         formerly = RepoFormerly()
     if work.problems:
         raise JoinError(sorted(set(work.problems)))
+    ids = {f.number: f.id for f in work.features}
     return Joined(tuple(sorted(out, key=lambda f: f.id)), shared, shared_late,
-                  tuple(work.closed), formerly)  # fmt: skip
+                  tuple(work.closed), formerly,
+                  tuple(sorted(ids[n] for n in work.began.never)),
+                  tuple(sorted((ids[n], why) for n, why in work.began.unjudged.items())),
+                  )  # fmt: skip
 
 
 def _first(e: Exception) -> str:
@@ -1501,5 +1638,7 @@ __all__ = [
     "join",
     "lost",
     "names_others",
+    "only_moved",
     "read_old",
+    "says_progress",
 ]

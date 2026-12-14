@@ -1,0 +1,852 @@
+"""Whether a conversion says what the old branch said (spec 2026-12-12-fr-branch-layout R15,
+R17, section E): asked before anything is pushed, and answered by other code than made it.
+
+`check` reads two commits: the old tip, through the frozen reader of the old layout
+(`fr.placement.old_layout`), and the conversion of it, through the layout every reader asks
+(`fr.artifacts.clean_layout`). It takes nothing from the engine but the commit it made and the
+names of the specs it found nobody had started, which it judges again for itself. It compares
+
+1. the files: each old one is at the place its old path resolves to, with the same content; a
+   journal that grew after its merge is in two parts that hold its entries in order, what was
+   recorded after a merge is below `after-merge/`, and nothing is there that nothing explains;
+2. what each merged feature froze at its merge;
+3. the acceptance rows: what each says, its revision, which are contested, retired, or wait for a
+   label, and what they will say then;
+4. the debt report, line by line;
+5. what holds each post-merge gate of each merged run;
+6. what `fr validate artifacts` fails.
+
+Any difference is one line of `Checked.problems`, and one is enough to push nothing. What the
+conversion changes on purpose is in `Checked.expected`, with the reason.
+
+No question is asked of the forge, so both sides answer from what the branches say alone: a walk
+that waits for a label is compared as one that waits, for the same label of the same branch.
+
+Pure of the CLI: no `typer`, no console, no `fr.commands`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator, Mapping, Sequence
+from contextlib import suppress
+from dataclasses import dataclass, field
+from datetime import datetime
+from fnmatch import fnmatchcase
+from functools import cached_property
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Final
+
+from fr import git_cache
+from fr.artifacts.clean_index import (
+    AFTER,
+    FORMERLY_FILE,
+    LATE,
+    LEGACY_FILE,
+    MERGED_FILE,
+    REPO_DIR,
+    one_reading,
+)
+from fr.artifacts.clean_layout import AmbiguousIdError, CleanLayout, clean_over
+from fr.artifacts.layout import FEATURE_FILE, Layout
+from fr.artifacts.view import ViewUnreachable, _git
+from fr.placement import unconverted
+from fr.placement.old_layout import (
+    EPICS,
+    FEATURES,
+    LEDGER_DIR,
+    MERGE_RECORDS,
+    MOVED,
+    OldLayout,
+    old_id_of,
+)
+from fr.settings import SettingsError
+from fr.yamlio import safe_load
+
+if TYPE_CHECKING:
+    from fr.acceptance.fold import Effective
+    from fr.debt.model import DebtReport
+    from fr.placement.convert import Built
+    from fr.placement.merged import MergedView
+
+_ENTRY: Final = "<!-- fr:journal "
+_KEPT: Final = "README.md"
+
+
+@dataclass(frozen=True)
+class Checked:
+    problems: tuple[str, ...]
+    """What the conversion does not say as the old branch did; empty: it may be pushed."""
+    expected: tuple[str, ...]
+    """What it says otherwise on purpose, each with the reason."""
+    counts: Mapping[str, int]
+    """How many of each thing were compared, for the command's report."""
+
+
+@dataclass
+class _Side:
+    """One of the two commits, as its own layout reads it."""
+
+    layout: Layout
+    root: Path
+    tree: Mapping[str, tuple[str, str]]
+    """Path below the placement's root -> (mode, blob)."""
+    product: Path
+
+    @cached_property
+    def view(self) -> MergedView:
+        from fr.placement.merged import merged_features
+
+        return merged_features(self.layout, self.product)
+
+    @cached_property
+    def fold(self) -> Effective:
+        from fr.acceptance.fold import effective
+
+        return effective(self.product, layout=self.layout)
+
+    def debt(self, now: datetime) -> DebtReport:
+        from fr.debt.engine import compute
+
+        return compute(self.product, forge=None, now=now, layout=self.layout)
+
+    def text(self, path: str) -> str:
+        return (self.root / path).read_bytes().decode("utf-8", "surrogateescape")
+
+
+def _tree(repo: Path, commit: str, base: str) -> dict[str, tuple[str, str]]:
+    prefix = f"{base}/" if base else ""
+    where = [prefix] if base else []
+    out: dict[str, tuple[str, str]] = {}
+    for raw in _git(repo, ["ls-tree", "-r", "-z", commit, "--", *where]).split(b"\0"):
+        if raw:
+            meta, _, name = raw.partition(b"\t")
+            mode, _, blob = meta.decode().split()
+            out[name.decode("utf-8", "surrogateescape").removeprefix(prefix)] = mode, blob
+    return out
+
+
+def check(
+    repo: Path,
+    tip: str,
+    made: Built,
+    *,
+    base: str = "",
+    product: Path,
+    placement: str,
+    now: datetime,
+) -> Checked:
+    """The conversion *made* of the commit *tip* of *repo*, whose placement root is *base*,
+    against that commit. *product* is the checkout whose default branch says what merged."""
+    was = unconverted._copy(repo, tip, base, tip)
+    top = unconverted._copy(repo, made.sha, base, made.sha)
+    old = OldLayout(was, None, product, placement)
+    work = _Check(
+        repo,
+        tip,
+        base,
+        _Side(old, was, _tree(repo, tip, base), product),
+        _Side(
+            clean_over(top, placement, product=product), top, _tree(repo, made.sha, base), product
+        ),
+        tuple(made.joined.never_started),
+        now,
+    )
+    with git_cache.scope(), one_reading():  # thousands of questions, of what nothing changes
+        return work.run()
+
+
+@dataclass
+class _Check:
+    repo: Path
+    tip: str
+    base: str
+    old: _Side
+    new: _Side
+    never: tuple[str, ...]
+    """The features the engine says nobody started."""
+    now: datetime
+    problems: list[str] = field(default_factory=list)
+    expected: list[str] = field(default_factory=list)
+    counts: dict[str, int] = field(default_factory=dict)
+    home: dict[str, str] = field(default_factory=dict)
+    """Old path -> the new path that has its place."""
+    by: dict[str, str] = field(default_factory=dict)
+    """New path -> the old one it is explained by."""
+    parts: dict[str, list[tuple[str, list[str]]]] = field(default_factory=dict)
+    """New path of what was recorded after a merge -> (old path, the entries it added)."""
+    _gone: set[str] | None = None
+
+    @property
+    def was(self) -> OldLayout:
+        assert isinstance(self.old.layout, OldLayout)  # noqa: S101
+        return self.old.layout
+
+    @property
+    def clean(self) -> CleanLayout:
+        assert isinstance(self.new.layout, CleanLayout)  # noqa: S101
+        return self.new.layout
+
+    def run(self) -> Checked:
+        self.problems += [str(p) for each in self.clean.problems().values() for p in each]
+        for what, asked in (
+            ("the files", self._files),
+            ("what merged", self._merged),
+            ("what froze", self._frozen),
+            ("the acceptance rows", self._rows),
+            ("the debt", self._debts),
+            ("the gates", self._gates),
+            ("what is valid", self._valid),
+        ):
+            try:
+                asked()
+            except Exception as e:  # what cannot be compared is never the same
+                self.wrong(f"{what} cannot be compared: {type(e).__name__}: {str(e)[:400]}")
+        return Checked(tuple(self.problems), tuple(self.expected), self.counts)
+
+    def wrong(self, what: str) -> None:
+        self.problems.append(what)
+
+    def count(self, what: str, n: int) -> None:
+        self.counts[what] = self.counts.get(what, 0) + n
+
+    # --- 1. the files ---------------------------------------------------------------------------
+
+    def _files(self) -> None:
+        """Every old file at its place. What differs there from the tip is settled after, all
+        together, for its versions are read from the history once."""
+        moved: list[tuple[str, str]] = []
+        added: dict[str, list[str]] = {}
+        for path in sorted(self.old.tree):
+            head, _, rest = path.partition("/")
+            fid, _, rel = rest.partition("/")
+            if path.rpartition("/")[2] == ".gitkeep" or (head == FEATURES and _kept_by_fr(rel)):
+                continue
+            if head == LEDGER_DIR:
+                where = self._recorded_place(path, fid, rel)
+                for one in where:
+                    added.setdefault(one, []).append(path)
+                continue
+            if path == f"{EPICS}/closed.yaml":
+                self._closed(path)
+                continue
+            place = self._place(path, head, fid, rel)
+            if place is None:
+                continue
+            self.home[path] = place
+            if place == f"{REPO_DIR}/{LEGACY_FILE}":  # what was recorded later is added to it
+                added.setdefault(place, []).insert(0, path)
+                continue
+            if self.old.tree[path][1] != self.new.tree[place][1]:
+                moved.append((path, place))
+            elif self.old.tree[path] != self.new.tree[place]:
+                self.wrong(f"{path}: its mode is another at {place}")
+            self.by.setdefault(place, path)
+        self.count("files", len(self.home))
+        self._changed_since(moved)
+        self._added(added)
+        self._bookkeeping()
+        self._unexplained()
+
+    def _place(self, path: str, head: str, fid: str, rel: str) -> str | None:
+        """Where the old path resolves to, as a command or a text that names it finds it."""
+        if path == _KEPT:
+            return self._there(path, path)
+        if head == EPICS:
+            found = old_id_of(f"{fid}/{rel}")
+            asked = (found[0].replace("-archived", ""), found[1]) if found else ("", "")
+            return self._resolved(path, lambda _: self.clean.path(*asked))
+        if head != FEATURES:
+            return self._resolved(path, lambda _: self.clean.top / REPO_DIR / path)
+        return self._resolved(path, lambda feature: self.clean.emitted(rel, feature=feature), fid)
+
+    def _resolved(self, path: str, ask: Any, fid: str | None = None) -> str | None:
+        """The file *ask* finds, asked with the old path alone, and, when that is of several
+        features, with the old feature beside it."""
+        said = ""
+        for feature in dict.fromkeys((None, fid)):
+            try:
+                found = self.clean.name_of(ask(feature))
+            except AmbiguousIdError as e:
+                if not said:
+                    self.count("old names that several features had", 1)
+                said = said or str(e)
+                continue
+            except SettingsError as e:
+                self.wrong(f"{path}: its old path finds nothing: {e}")
+                return None
+            return self._there(path, found)
+        held = self._of_several(path, fid or "")
+        if held is None:
+            self.wrong(f"{path}: its old path finds nothing: {said}")
+        return held
+
+    def _of_several(self, path: str, fid: str) -> str | None:
+        """The place of a file of an old directory that came apart, where the directory's name
+        and the file's own both stand for more than one feature: the one that holds it."""
+        blob = self.old.tree[path][1]
+        kind = old_id_of(path.split("/", 2)[2])
+        for entry in self.clean.index.entries.values():
+            kept = entry.file.formerly if entry.file is not None else None
+            if kept is None or fid not in kept.features or kind is None:
+                continue
+            for name, (_, held) in self.new.tree.items():
+                if held == blob and name.startswith(f"{entry.rel}/") and name not in self.by:
+                    ident = self.clean.id_of(name)
+                    if ident is not None and ident[0] == kind[0].replace("-archived", ""):
+                        return name
+        return None
+
+    def _there(self, path: str, place: str) -> str | None:
+        if place in self.new.tree:
+            return place
+        self.wrong(f"{path}: the conversion lost it: there is no {place}")
+        return None
+
+    def _recorded_place(self, path: str, fid: str, rel: str) -> list[str]:
+        """Where what was recorded after a merge goes: below `after-merge/` of each feature
+        that has what it names."""
+        kind, name = old_id_of(rel) or (rel.removesuffix(".yaml"), "")
+        if (kind, name) == ("acceptance-fragment", "legacy"):
+            return [f"{REPO_DIR}/{LEGACY_FILE}"]
+        homes: list[str] = []
+        if name:
+            with suppress(SettingsError):
+                homes = [self.clean._owner(kind, name)]
+        if not homes:
+            homes = [e.id for e in self.clean.index.entries.values()
+                     if e.file is not None and e.file.formerly is not None
+                     and fid in e.file.formerly.features]  # fmt: skip
+            if name:
+                homes = homes[:1] if len(homes) == 1 else []
+        out = []
+        for home in homes:
+            with suppress(SettingsError):
+                at = self.clean.name_of(self.clean.after_merge(home, kind, name))
+                if at in self.new.tree:
+                    out.append(at)
+        if not out:
+            self.wrong(f"{path}: the conversion lost it: no feature has it below {AFTER}/")
+        return out
+
+    def _changed_since(self, moved: Sequence[tuple[str, str]]) -> None:
+        """The files whose place holds another version than the tip: it must be one the branch
+        had, and what came later must be below `after-merge/` of the same feature."""
+        had = self._versions([path for path, _ in moved])
+        for path, place in moved:
+            kind = (old_id_of(path.split("/", 2)[2]) or ("", ""))[0].replace("-archived", "")
+            rel = path.split("/", 2)[2]
+            if self.new.tree[place][1] not in had.get(rel, set()):
+                self.wrong(f"{path}: {place} holds what the old branch never did")
+                continue
+            entry = next(e for e in self.clean.index.entries.values()
+                         if place.startswith(f"{e.rel}/"))  # fmt: skip
+            tip = self.old.tree[path][1]
+            inside = place.removeprefix(f"{entry.rel}/")
+            late = [f"{entry.rel}/{AFTER}/{LATE}/{inside}"]
+            if kind == "usage":
+                late.append(f"{entry.rel}/{AFTER}/{inside.replace('runs/', 'usage/', 1)}")
+            late += [n for n in self.new.tree if n.startswith(f"{entry.rel}/{AFTER}/usage/")]
+            at = next((p for p in late if self.new.tree.get(p, ("", ""))[1] == tip), None)
+            if at is not None:
+                self.by.setdefault(at, path)
+                continue
+            if kind.startswith("journal-"):
+                then, now = _entries(self.new.text(place)), _entries(self.old.text(path))
+                if now[: len(then)] == then:
+                    name = (old_id_of(rel) or ("", ""))[1]
+                    after = self.clean.name_of(self.clean.after_merge(entry.id, kind, name))
+                    self.parts.setdefault(after, []).append((path, now[len(then) :]))
+                    self.by.setdefault(after, path)
+                    continue
+            self.wrong(f"{path}: {place} holds an earlier version, and the later one is nowhere")
+
+    def _versions(self, asked: Sequence[str]) -> dict[str, set[str]]:
+        """For each of *asked*, every blob that the files of its name, in whatever old
+        directory, ever were."""
+        if not asked:
+            return {}
+        rels = sorted({path.split("/", 2)[2] for path in asked})
+        prefix = f"{self.base}/" if self.base else ""
+        said = _git(
+            self.repo,
+            [
+                "-c",
+                "core.quotePath=false",
+                "log",
+                "-m",
+                "--raw",
+                "--no-abbrev",
+                "--no-renames",
+                "-z",
+                "--format=",
+                self.tip,
+                "--",
+                *(f":(glob){prefix}{FEATURES}/*/{_literal(rel)}" for rel in rels),
+            ],
+        )
+        out: dict[str, set[str]] = {}
+        words = said.decode("utf-8", "surrogateescape").replace("\n", "").split("\0")
+        for meta, name in zip(words[::2], words[1::2]):
+            out.setdefault(name.removeprefix(prefix).split("/", 2)[2], set()).add(meta.split()[3])
+        return out
+
+    def _added(self, added: Mapping[str, Sequence[str]]) -> None:
+        """What was recorded after a merge: each old file's entries, in their order, are in the
+        one file that holds them all, and nothing else is."""
+        for place, sources in sorted(added.items()):
+            self.by.setdefault(place, sources[0])
+            if all(self.old.tree[s][1] == self.new.tree[place][1] for s in sources):
+                if not self.parts.get(place):
+                    continue
+            elif not (place.endswith(".md") or place.rpartition("/")[2] in _ROWS):
+                self.wrong(f"{sources[0]}: {place} holds something else")
+                continue
+            rows = place.rpartition("/")[2] in _ROWS
+            for source in sources:
+                text = self.old.text(source)
+                held = _amendments(text) if rows else _entries(text)
+                self.parts.setdefault(place, []).append((source, held))
+            held = [repr(r) for s in sources if rows for r in _rows(self.old.text(s))]
+            if rows and held != [repr(r) for r in _rows(self.new.text(place))]:
+                self.wrong(f"{sources[0]}: the rows at {place} are others")
+        for place, parts in sorted(self.parts.items()):
+            if place not in self.new.tree:
+                self.wrong(
+                    f"{parts[0][0]}: the conversion lost what was added: there is no {place}"
+                )
+                continue
+            text = self.new.text(place)
+            found = _amendments(text) if place.rpartition("/")[2] in _ROWS else _entries(text)
+            for source, held in parts:
+                if not _in_order(held, found):
+                    self.wrong(f"{source}: {place} does not hold its entries in their order")
+            if len(found) != sum(len(held) for _, held in parts):
+                self.wrong(
+                    f"{place} holds {len(found)} entries, and {', '.join(s for s, _ in parts)} "
+                    f"held {sum(len(held) for _, held in parts)}"
+                )
+        self.count("added", sum(len(held) for parts in self.parts.values() for _, held in parts))
+
+    def _closed(self, path: str) -> None:
+        """The one list of the closed epics is a file beside each."""
+        from fr.epic.root import parse_closed
+
+        for slug, when in parse_closed(self.old.text(path), path).items():
+            at = f"{EPICS}/{slug}/closed.yaml"
+            self.by[at] = path
+            if at not in self.new.tree:
+                self.wrong(f"{path}: the conversion lost when {slug!r} closed: there is no {at}")
+            elif parse_closed(self.new.text(at), at) != {slug: when}:
+                self.wrong(f"{path}: {at} does not say that {slug!r} closed at {when}")
+
+    def _bookkeeping(self) -> None:
+        """What each old directory said of its branch is in the `feature.yaml` of the feature it
+        went to: as its own, or kept apart; and its merge records are in that feature's list."""
+        kept: dict[str, list[tuple[Any, Any, str | None]]] = {}
+        repo = self.clean.index.repo_formerly
+        for old in repo.features if repo is not None else ():
+            kept.setdefault(old, []).append((None, repo, None))
+        for e in self.clean.index.entries.values():
+            formerly = e.file.formerly if e.file is not None else None
+            for old in formerly.features if formerly is not None else ():
+                kept.setdefault(old, []).append((e.file, formerly, e.records))
+        for feature in self.was.features():
+            at = f"{FEATURES}/{feature.id}"
+            if feature.id not in kept:
+                self.wrong(f"{at}: nothing says what became of it")
+                continue
+            said = [
+                p
+                for file, formerly, _ in kept[feature.id]
+                for p in (*([file] if file is not None else []), *formerly.merge_records)
+            ]
+            if any(self._is_never(e) for e, _, _ in kept[feature.id]):
+                continue  # judged in `_merged`
+            branch = feature.branch
+            fake = branch is None or branch.startswith(f"{MOVED}/")
+            if not any(p.base == feature.base and [*p.heads] == [*feature.heads] for p in said):
+                self.wrong(f"{at}: its base and heads are in no `{FEATURE_FILE}`")
+            if not fake and not any(branch == p.branch for p in said):
+                self.expected.append(f"{at}: its branch {branch!r} is the product's default one or "
+                                     "fr's own, which no feature has")  # fmt: skip
+            for row in _listed(feature.records):
+                held = [r for _, _, text in kept[feature.id] for r in _listed(text)]
+                if row not in held and not any(p.merged == row.get("merged") for p in said
+                                               if hasattr(p, "merged")):  # fmt: skip
+                    self.wrong(f"{at}/{MERGE_RECORDS}: its record of {row} is nowhere")
+
+    def _is_never(self, file: Any) -> bool:
+        return any(e.file is file and e.id in self.never for e in self.clean.index.entries.values())
+
+    def _unexplained(self) -> None:
+        """Every file of the conversion comes from one of the old branch."""
+        back = [p for p in self.new.tree if p not in self.by and not _made(p)]
+        for place in back:
+            blob = self.new.tree[place][1]
+            ident = self.clean.id_of(place)
+            if ident is not None and blob in self._taken_away():
+                self.expected.append(
+                    f"{place}: a merged feature held it, and it was taken away since: the "
+                    "version that merged is there again"
+                )
+            else:
+                self.wrong(f"{place}: no file of the old branch explains it")
+
+    def _taken_away(self) -> set[str]:
+        """Every blob of a file that was there and was taken away."""
+        if self._gone is None:
+            prefix = f"{self.base}/" if self.base else ""
+            said = _git(self.repo, ["log", "-m", "--raw", "--no-abbrev", "--no-renames", "-z",
+                                    "--diff-filter=D", "--format=", self.tip, "--",
+                                    f"{prefix}{FEATURES}"])  # fmt: skip
+            words = said.decode("utf-8", "surrogateescape").replace("\n", "").split("\0")
+            self._gone = {meta.split()[2] for meta in words[::2] if meta}
+        return self._gone
+
+    # --- 2. what merged, and what it froze ------------------------------------------------------
+
+    def _homes(self) -> dict[str, list[str]]:
+        """Old feature id -> the features made of it; first those it gave their branch, their
+        base and their place in the merge order."""
+        out: dict[str, list[str]] = {}
+        entries = self.clean.index.entries.values()
+        for lead in (True, False):
+            for e in entries:
+                kept = e.file.formerly if e.file is not None else None
+                for n, old in enumerate(kept.features if kept is not None else ()):
+                    if (n == 0) is lead:
+                        out.setdefault(old, []).append(e.id)
+        return out
+
+    def _merged(self) -> None:
+        was = {f.feature: f.sha for f in self.old.view.features}
+        now = {f.feature: f.sha for f in self.new.view.features}
+        for e in self.clean.index.entries.values():
+            kept = e.file.formerly if e.file is not None else None
+            if kept is None or not kept.features:
+                self.wrong(f"{e.rel}/{FEATURE_FILE}: it names no old directory it was made of")
+                continue
+            first = kept.features[0]
+            if was.get(first) == now.get(e.id):
+                continue
+            if e.id in self.never and e.id not in now and self._nobody_started(first, e.id):
+                self.expected.append(
+                    f"{e.id}: nobody ever worked on it, so it has merged no more and the first "
+                    "branch that takes it starts it; its acceptance rows stay merged"
+                )
+                continue
+            self.wrong(f"{e.id}: it merged at {_short(now.get(e.id))}, and {FEATURES}/{first} at "
+                       f"{_short(was.get(first))}")  # fmt: skip
+        self.count("features", len(self.clean.index.entries))
+        self.count("merged", len(now))
+
+    def _nobody_started(self, old: str, new: str) -> bool:
+        """The engine's claim, judged by the old branch alone: the move's record is the only
+        thing that says it merged, no run names its spec or its plan, no step of a plan was
+        done, and none of its rows, as the old branch folds them, is past `not-implemented`."""
+        from fr.placement.merged import parse_cache
+
+        there = [f for f in self.was.features() if new in self._homes().get(f.id, ())]
+        records = [r for f in there for r in parse_cache(f.records or "")[0]]
+        if not records or any(not r.moved or r.closeout or r.archived for r in records):
+            return False
+        names = {n for f in there for kind in ("spec", "plan")
+                 for n in self.was.held(kind, feature=f.id)}  # fmt: skip
+        slugs = {n.removesuffix("-design") for n in names}
+        for kind in ("run", "run-archived"):
+            for files in self.was.every(kind).values():
+                for text in files.values():
+                    if any(f"/{n}" in text for n in names):
+                        return False
+        steps = [s for f in there for p in self.was.held("plan", feature=f.id).values()
+                 for phase in p.glob("[0-9]*.yaml")
+                 for s in (_mapping(phase.read_text()).get("state") or {})
+                 .get("steps", {}).values()]  # fmt: skip
+        if not steps or any(s.get("state") != " " for s in steps):
+            return False
+        fold = self.old.fold
+        rows = [r for r in (*fold.matrix.rows, *fold.retired) if fold.owners.get(r.id) in slugs]
+        return all(r.status == "not-implemented" for r in rows)
+
+    def _frozen(self) -> None:
+        """A file that froze with its old directory froze with the same content in the feature
+        it is in now."""
+        merged = {f.feature for f in self.new.view.features}
+        before = self._as_frozen(self.old, self.old.view)
+        after = self._as_frozen(self.new, self.clean.rows_merged(self.new.view))
+        n = 0
+        for path, text in sorted(before.items()):
+            place = self.home.get(path)
+            home = self.clean.home_of(place) if place is not None else None
+            if place is None or home is None:
+                continue  # it was taken away since, or is no feature's: `_files` looked at it
+            rows = place.endswith("/acceptance.yaml")
+            if home.feature not in merged and not (rows and place in after):
+                continue
+            n += 1
+            if place not in after:
+                self.wrong(f"{path}: it was part of what merged, and {place} is not")
+            elif after[place] != text:
+                self.wrong(f"{path}: {place} is frozen at another version")
+        self.count("frozen files", n)
+
+    def _as_frozen(self, side: _Side, view: MergedView) -> dict[str, str]:
+        """Name -> text of every file that froze, each at the commit of its own kind."""
+        wants: list[tuple[str, str, str]] = []
+        features = [f for f in view.features if f.feature != REPO_DIR]
+        named = {i[0] for path in side.tree if (i := side.layout.id_of(path)) is not None}
+        for kind in sorted(named - {"feature", "merged"}):  # fr's own, which no old file is
+            at = side.layout.frozen_commits(features, kind)
+            wants += [(fid, commit, kind) for fid, (commit, _) in at.items() if commit is not None]
+        out: dict[str, str] = {}
+        for (fid, _, kind), found in side.layout.files(wants).items():
+            if isinstance(found, ViewUnreachable):
+                self.wrong(f"{fid}: what it froze of {kind} cannot be read: {found}")
+                continue
+            out |= found
+        return out
+
+    # --- 3. the rows ----------------------------------------------------------------------------
+
+    def _rows(self) -> None:
+        old, new = self.old.fold, self.new.fold
+        was, now = ({r.id: r for r in f.matrix.rows} for f in (old, new))
+        self.count("rows", len(was))
+        self._same("row", was, now, _row_says)
+        self._same("retired row", {r.id: r for r in old.retired}, {r.id: r for r in new.retired},
+                   _row_says)  # fmt: skip
+        self._same("revision of row", old.revisions, new.revisions)
+        self._same("owner of row", old.owners, new.owners)
+        for rid in sorted(old.contested ^ new.contested):
+            self.wrong(f"row {rid}: it {'is' if rid in new.contested else 'is no more'} contested")
+        waits = [{rid: sorted((a.needs, _row_says(a.row)) for a in each)
+                  for rid, each in f.awaiting.items()} for f in (old, new)]  # fmt: skip
+        self.count("rows that wait for a label", len(waits[0]))
+        self._same("what would change row", *waits)
+
+    def _same(self, what: str, old: Mapping[str, Any], new: Mapping[str, Any],
+              says: Any = lambda v: v) -> None:  # fmt: skip
+        for key in sorted(old.keys() | new.keys()):
+            if key not in new:
+                self.wrong(f"{what} {key}: the conversion lost it")
+            elif key not in old:
+                self.wrong(f"{what} {key}: the old branch has none")
+            elif old[key] != new[key]:
+                self.wrong(f"{what} {key}: {_difference(says(old[key]), says(new[key]))}")
+
+    # --- 4. the debt ----------------------------------------------------------------------------
+
+    def _debts(self) -> None:
+        old, new = self.old.debt(self.now), self.new.debt(self.now)
+        self.count("debt lines", len(old.owed) + len(old.plans.archivable) + len(old.plans.stale))
+        never = self._old_plans_of(self.never)
+        if old.acceptance != new.acceptance:
+            self.wrong("debt: the acceptance part is not what it was")
+        if old.sources != new.sources:
+            self.wrong(f"debt: what could be read: {_difference(old.sources, new.sources)}")
+        self._same(
+            "debt", *({o.key: (o.source, o.title, o.ref) for o in d.owed} for d in (old, new))
+        )
+        for part in ("archivable", "manual_open", "stale"):
+            was, now = ({p.name: p for p in getattr(d.plans, part)} for d in (old, new))
+            for name in sorted(was.keys() ^ now.keys()):
+                if name in never and part == "archivable" and name in was:
+                    self.expected.append(f"debt: the plan {name} is no longer one to archive, "
+                                         "for nobody started it")  # fmt: skip
+                else:
+                    self.wrong(f"debt: the plan {name} {'is' if name in now else 'is no more'} "
+                               f"under {part}")  # fmt: skip
+
+    def _old_plans_of(self, features: Iterable[str]) -> set[str]:
+        entries = self.clean.index.entries
+        return {old for fid in features if (file := entries[fid].file) is not None
+                and file.formerly is not None for old in file.formerly.plans.values()}  # fmt: skip
+
+    # --- 5. the gates ---------------------------------------------------------------------------
+
+    def _gates(self) -> None:
+        branches = {f.branch for f in self.old.view.features}
+        was, now = (self._held(side, branches) for side in (self.old, self.new))
+        self.count("runs whose gates were compared", len(was))
+        self._same("gates of run", was, now)
+
+    def _held(self, side: _Side, branches: set[str | None]) -> dict[str, Any]:
+        """Run -> gate -> each thing it holds, for every run of a merged branch."""
+        from fr.ops.holds import gate_items
+        from fr.run.model import parse_run_state
+        from fr.verification.exit import run_exit
+
+        out: dict[str, list[Any]] = {}
+        for text in _cursors(side):
+            try:
+                state = parse_run_state(text)
+            except Exception as e:  # one nobody can read is the same on both sides
+                out.setdefault(f"(unreadable) {hash(text)}", []).append(type(e).__name__)
+                continue
+            if state.branch not in branches:
+                continue
+            at = side.layout.of_run(state.branch) if isinstance(side.layout, OldLayout) else (
+                side.layout)  # fmt: skip
+            said: Any
+            try:
+                exit_ = run_exit(self.new.product, state, rows=side.fold, layout=at)
+                said = {
+                    gate: sorted(
+                        (i.what, i.discharged, i.why, i.step or 0)
+                        for i in gate_items(self.new.product, state, gate, exit_=exit_, layout=at)
+                    )
+                    for gate in sorted(exit_.gates)
+                    if gate.partition("@")[0] in _POST_MERGE
+                }
+            except Exception as e:
+                said = f"{type(e).__name__}"
+            # one branch may have had two runs with one name, for two specs
+            out.setdefault(f"{state.run} ({state.branch})", []).append(said)
+        return {run: sorted(each, key=repr) for run, each in out.items()}
+
+    # --- 6. what is valid -----------------------------------------------------------------------
+
+    def _valid(self) -> None:
+        """What fails in the conversion must have failed in the file it was: no content changed,
+        so nothing but its place can be what is wrong with it."""
+        from fr.artifacts.validate import STALE_MIGRATABLE, Migratable
+        from fr.placement.frozen import changed
+
+        tries = Migratable(self.new.product, alone=True)
+        stale: list[str] = []
+        n = 0
+        for place in sorted(self.new.tree):
+            found = _judged(self.clean, self.new.root, place, tries)
+            n += found is not None
+            for message in found or ():
+                if message.startswith(STALE_MIGRATABLE):
+                    stale.append(place)
+                    continue
+                source = self.by.get(place)
+                if source is None or message not in (
+                    _judged(self.was, self.old.root, source, tries) or ()
+                ):
+                    self.wrong(f"{place}: {message}")
+        for rel in self.clean.stray_files():
+            self.wrong(f"{rel}: it is no file of a feature")
+        for fid, (files, _) in changed(self.clean, self.new.product).items():
+            self.wrong(f"{fid}: {', '.join(files)}: not as at its merge")
+        self.count("artifacts checked", n)
+        self.count("stale artifacts a migration moves", len(stale))
+
+
+_ROWS: Final = ("acceptance.yaml", LEGACY_FILE)
+_POST_MERGE: Final = frozenset({"tester", "devops"})
+
+
+def _kept_by_fr(rel: str) -> bool:
+    """Whether *rel* is one of the four files fr keeps of a feature itself."""
+    return rel in ("OWNER", "BASE", "HEADS", MERGE_RECORDS)
+
+
+def _made(place: str) -> bool:
+    """Whether the conversion writes *place* itself, from what fr kept."""
+    name = place.rpartition("/")[2]
+    return (name == FEATURE_FILE and place.startswith(f"{FEATURES}/")) or (
+        place.endswith(f"/{AFTER}/{MERGED_FILE}") or place == f"{REPO_DIR}/{FORMERLY_FILE}"
+    )
+
+
+def _literal(rel: str) -> str:
+    """*rel* for a `:(glob)` pathspec, where it stands for itself."""
+    return "".join(f"\\{c}" if c in "*?[]\\" else c for c in rel)
+
+
+def _entries(journal: str) -> list[str]:
+    """The entries of a journal, each from its heading line to the next one's."""
+    out: list[list[str]] = []
+    for line in journal.splitlines():
+        if line.startswith(_ENTRY):
+            out.append([])
+        if out:
+            out[-1].append(line.rstrip())
+    return ["\n".join(lines).rstrip() for lines in out]
+
+
+def _mapping(text: str) -> dict[str, Any]:
+    data = safe_load(text)
+    return data if isinstance(data, dict) else {}
+
+
+def _listed(text: str | None) -> list[Any]:
+    data = safe_load(text) if text else None
+    return data if isinstance(data, list) else []
+
+
+def _amendments(fragment: str) -> list[str]:
+    data = _mapping(fragment)
+    return [repr(a) for a in data.get("amendments") or ()]
+
+
+def _rows(fragment: str) -> list[Any]:
+    return list(_mapping(fragment).get("rows") or ())
+
+
+def _in_order(some: Sequence[str], every: Sequence[str]) -> bool:
+    """Whether *every* holds each of *some*, in the order *some* has them."""
+    left = iter(every)
+    return all(one in left for one in some)
+
+
+def _short(sha: str | None) -> str:
+    return sha[:12] if sha else "no commit"
+
+
+def _row_says(row: Any) -> str:
+    return repr(row)
+
+
+def _difference(old: Any, new: Any) -> str:
+    """The first thing that differs, short enough to read in a line."""
+    if isinstance(old, dict) and isinstance(new, dict):
+        key = next(k for k in (*old, *new) if old.get(k) != new.get(k))
+        return f"{key}: {_difference(old.get(key), new.get(key))}"
+    if isinstance(old, list) and isinstance(new, list):
+        only = [[v for v in a if v not in b] for a, b in ((old, new), (new, old))]
+        if len(only[0]) == len(only[1]) == 1:
+            return _difference(only[0][0], only[1][0])
+        old, new = (o or "nothing" for o in only) if any(only) else (old, new)
+    old, new = str(old), str(new)
+    at = next((n for n, (a, b) in enumerate(zip(old, new)) if a != b), 0)
+    begin = max(0, at - 100)
+    return f"it was {old[begin:][:_SHOWN]!r} and is {new[begin:][:_SHOWN]!r}"
+
+
+_SHOWN: Final = 200
+
+
+def _cursors(side: _Side) -> Iterator[str]:
+    """The text of every run's cursor, once for each that says the same."""
+    seen: set[str] = set()
+    for kind in ("run", "run-archived") if isinstance(side.layout, OldLayout) else ("run",):
+        for files in side.layout.every(kind).values():
+            for name, text in sorted(files.items()):
+                if name.endswith(".yaml") and ".records/" not in name and text not in seen:
+                    seen.add(text)
+                    yield text
+
+
+def _judged(layout: Layout, root: Path, path: str, tries: Any) -> list[str] | None:
+    """What `fr validate artifacts` says of the file *path*; None when it looks at no such."""
+    from fr.artifacts.registry import ARTIFACT_KINDS
+    from fr.artifacts.validate import validate_artifact
+
+    ident = layout.id_of(path)
+    if ident is None:
+        return None
+    kind = ident[0].replace("-legacy-archived", "").replace("-archived", "")
+    for artifact in ARTIFACT_KINDS.values():
+        for named in artifact.clean:
+            view_kind, _, inside = named.partition(":")
+            if view_kind == kind and (not inside or fnmatchcase(path.rpartition("/")[2], inside)):
+                found = validate_artifact(artifact, root / path, migratable=tries)
+                return [i.message.replace(f"{root}/", "") for i in found]
+    return None
+
+
+__all__ = ["Checked", "check"]

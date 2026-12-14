@@ -58,12 +58,14 @@ from fr.placement.join import (
     join,
     lost,
     names_others,
+    only_moved,
     read_old,
+    says_progress,
 )
 from fr.placement.pins import Pin
 from fr.settings import SettingsError
 
-ENGINE: Final = 4
+ENGINE: Final = 6
 """Moves whenever the same tip would give other commits: a cached answer names it."""
 IDENTITY: Final = "fr <fr@fr.invalid>"
 """The author and committer of every commit: no person's, and no address there could be."""
@@ -99,6 +101,8 @@ class _Source:
     base: str
     product: Path
     default_branch: str | None
+    merges: Mapping[str, str] = field(default_factory=dict)
+    """Old directory -> its merge, where git alone knows it and no record was written yet."""
     modes: dict[str, str] = field(default_factory=dict)
     """Path below the root -> its mode."""
     blobs: dict[str, str] = field(default_factory=dict)
@@ -127,11 +131,20 @@ class _Source:
         was = self._was(history, {f: [kept[f, item] for item in items[:3]] for f in ids})
         recorded = self._recorded(history, {f: kept[f, "merged"] for f in ids})
         gone = self._gone(history)
+        records_of = {vs[-1].blob for vs in recorded.values() if vs}
+        waits = {blob for blob, t in self._texts(records_of).items() if only_moved(t)}
+        waits = {fid for fid, vs in recorded.items() if vs and vs[-1].blob in waits}
+        read = {
+            rel
+            for rel in self.blobs
+            if names_others(rel)
+            or (rel.split("/")[1:2] and rel.split("/")[1] in waits and says_progress(rel))
+        }
         texts = self._texts(
             [v.blob for vs in recorded.values() for v in vs]
             + [b for states in was.values() for _, held in states for b in held.values()]
             + [self.blobs[rel] for rel in kept.values() if rel in self.blobs]
-            + [b for rel, b in self.blobs.items() if names_others(rel)]
+            + [self.blobs[rel] for rel in sorted(read)]
             + [f.versions[-1].blob for f in gone if names_others(f.path)]
         )
 
@@ -144,7 +157,10 @@ class _Source:
             )  # fmt: skip
             return State(when, owner, next(iter(_lines(base)), None), tuple(_lines(heads)))
 
-        merged = {fid: _last_merged([texts[v.blob] for v in recorded[fid]]) for fid in ids}
+        merged = {
+            fid: _last_merged([texts[v.blob] for v in recorded[fid]]) or self.merges.get(fid)
+            for fid in ids
+        }
         named = [sha for sha in merged.values() if sha is not None]
         times = refhistory.commit_times(self.product, named) if named else {}
         self.needs = sorted({sha for sha in named if sha not in times})
@@ -185,7 +201,7 @@ class _Source:
         texts |= self._texts(stood.values())
         files = [
             OldFile(rel, versions[rel], texts.get(stood.get(rel, self.blobs[rel]))
-                    if names_others(rel) else None)
+                    if rel in read else None)
             for rel in sorted(self.blobs)
         ]  # fmt: skip
         back: dict[str, Version] = {}
@@ -894,17 +910,21 @@ def build(
     product: Path | None = None,
     default_branch: str | None = None,
     pins: Sequence[Pin] = (),
+    merges: Mapping[str, str] | None = None,
 ) -> Built:
     """The conversion of the placement root at *base* in the commit *tip* (a full id) of
     *repo*, written as objects there. *product* is the repository whose commits the merge
     records name (default: *repo*), *default_branch* its default branch's name. *pins* are the
     names that the conversion of nearly the same tree gave (`fr.placement.pins`): a reader gives
-    them for its checkout, and the conversion itself has none."""
+    them for its checkout, and the conversion itself has none. *merges* says where an old
+    directory merged that has no merge record yet: what it froze then keeps its place, and what
+    came later goes below `after-merge/`. Only the conversion itself gives it, for it is what one
+    clone's git knows; it records no merge, so the feature stays one to close out."""
     if not is_full_sha(tip):
         raise SettingsError(f"{tip!r} is not a full commit id")
     if "/" in base:
         raise SettingsError(f"{base!r} is not a directory at the top of the placement branch")
-    source = _Source(Path(repo), tip, base, Path(product or repo), default_branch)
+    source = _Source(Path(repo), tip, base, Path(product or repo), default_branch, merges or {})
     joined = join(source.read(), pins)
     store = _Store(Path(repo), tip)
     root = _Dir()

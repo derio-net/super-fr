@@ -1214,3 +1214,15 @@ def test_rows_of_a_spec_nobody_has_beside_the_branchs_own_are_a_feature_of_their
     again = tree.directory("moved__a", "moved/a", {f"{at}/2026-12-01-a.yaml": rows("t")})
     with pytest.raises(JoinError, match="moved__a/.*acceptance rows of its own"):
         again.join()
+
+
+def test_a_spec_journal_whose_name_is_not_its_specs_keeps_its_old_path() -> None:
+    """The journal of an earlier fr has no date in its name, and its spec has."""
+    slug, journal = "2026-11-02-reports", f"{FR}/journals/specs/reports.md"
+    tree = Tree().directory(f"moved__{slug}", f"moved/{slug}", {spec(slug): "# R\n"})
+    tree.directory("moved__reports", "moved/reports", {journal: "one"})
+    feature = by_id(tree.join())["2026-11-reports"]
+    assert placed(feature)[journal] == "spec-journal.md"
+    assert feature.file.formerly is not None
+    assert feature.file.formerly.spec == slug
+    assert feature.file.formerly.paths == {journal: "spec-journal.md"}

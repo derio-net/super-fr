@@ -1091,6 +1091,7 @@ _LAYOUT_HOMES = (
     "fr/artifacts/clean_index.py",
     "fr/placement/join.py",
     "fr/placement/convert.py",
+    "fr/placement/convert_check.py",
     "fr/placement/forms.py",
     "fr/placement/unconverted.py",
     "fr/placement/old_layout.py",

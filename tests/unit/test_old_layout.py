@@ -72,6 +72,7 @@ def test_its_source_is_pinned() -> None:
 
 
 USERS = {
+    "placement/convert_check.py",
     "ops/placement_writes.py",
     # until phase 7 of plan 2026-12-12-fr-branch-layout these still make the old form
     "placement/move.py",
@@ -113,9 +114,9 @@ def test_the_names_of_the_old_form() -> None:
     assert names.owner_file("feat__x") == "base/features/feat__x/OWNER"
     assert names.ledger("feat__x") == "base/ledger/feat__x"
     for rel, found in {
-        "docs/superpowers/specs/s-design.md": ("spec", "s-design"),
-        "docs/fr/implemented/runs/r.records/x.yaml": ("records-archived", "r"),
-        "docs/fr/plans/p/01.yaml": ("plan", "p"),
+        "docs/superpowers/specs/s-design.md": ("spec", "s-design"),  # fr-captured-root
+        "docs/fr/implemented/runs/r.records/x.yaml": ("records-archived", "r"),  # fr-captured-root
+        "docs/fr/plans/p/01.yaml": ("plan", "p"),  # fr-captured-root
         "docs/acceptance/features/a.yaml": ("acceptance-fragment", "a"),
         "README.md": None,
     }.items():

@@ -38,6 +38,10 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # The registry itself, and nothing else, may hold the list.
 CANONICAL = REPO_ROOT / "packages" / "fr" / "src" / "fr" / "artifacts" / "registry.py"
 
+# The frozen reader of the old layout: its names do not follow the live ones, so it takes none
+# from the registry (`tests/unit/test_old_layout.py` pins the file).
+FROZEN = CANONICAL.parents[1] / "placement" / "old_layout.py"
+
 KIND_NAMES = frozenset(ARTIFACT_KINDS)
 THRESHOLD = 3
 
@@ -100,7 +104,7 @@ def test_detector_ignores_a_literal_type_vocabulary() -> None:
 def test_the_registry_is_the_only_enumeration() -> None:
     offenders: list[str] = []
     for path in sorted((REPO_ROOT / "packages").glob("*/src/**/*.py")):
-        if path.resolve() == CANONICAL.resolve():
+        if path.resolve() in (CANONICAL.resolve(), FROZEN.resolve()):
             continue
         for line, kinds in kind_enumerations(path.read_text(encoding="utf-8")):
             offenders.append(f"{path.relative_to(REPO_ROOT)}:{line} enumerates {kinds}")
