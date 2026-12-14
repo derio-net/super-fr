@@ -123,6 +123,17 @@ def test_rows_added_after_a_merge_nobody_recorded_are_kept_beside_what_merged(re
     assert said == "2026-12-a: acceptance.yaml: not as at its merge"
 
 
+def test_a_gate_pass_recorded_after_a_merge_never_froze(repo: Path) -> None:
+    ref = "refs/remotes/origin/fr"
+    passed = ("schema_version: 1\npasses:\n- gate: devops\n  walks: ran\n"
+              "  at: '2026-12-12T18:39:34Z'\n  pr: 7\n")  # fmt: skip
+    old.commits(repo, ref, [(T0 + 9 * DAY + 60, {"ledger/feat__w/gate-passes.yaml": passed})],
+                parent=tip(repo))  # fmt: skip
+    built = made(repo)
+    assert show(repo, built, f"{W}/after-merge/gate-passes.yaml") == passed
+    assert asked(repo, built).problems == ()
+
+
 Break = Callable[[Path, Built], Mapping[str, str | None]]
 
 

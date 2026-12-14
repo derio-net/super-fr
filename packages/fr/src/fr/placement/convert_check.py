@@ -595,7 +595,7 @@ class _Check:
         wants: list[tuple[str, str, str]] = []
         features = [f for f in view.features if f.feature != REPO_DIR]
         named = {i[0] for path in side.tree if (i := side.layout.id_of(path)) is not None}
-        for kind in sorted(named - {"feature", "merged"}):  # fr's own, which no old file is
+        for kind in sorted(named - _NEVER_FROZEN):
             at = side.layout.frozen_commits(features, kind)
             wants += [(fid, commit, kind) for fid, (commit, _) in at.items() if commit is not None]
         out: dict[str, str] = {}
@@ -736,6 +736,9 @@ class _Check:
 
 
 _ROWS: Final = ("acceptance.yaml", LEGACY_FILE)
+_NEVER_FROZEN: Final = frozenset({"feature", "merged", "gate-passes"})
+"""The kinds no old directory froze a file of: what fr keeps of a feature itself, and what is
+only ever recorded after a merge."""
 _POST_MERGE: Final = frozenset({"tester", "devops"})
 
 

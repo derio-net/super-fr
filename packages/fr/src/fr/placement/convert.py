@@ -26,6 +26,8 @@ naming the file; there is never a partial answer.
 from __future__ import annotations
 
 import hashlib
+import json
+import re
 import struct
 import zlib
 from collections import Counter
@@ -65,7 +67,7 @@ from fr.placement.join import (
 from fr.placement.pins import Pin
 from fr.settings import SettingsError
 
-ENGINE: Final = 6
+ENGINE: Final = 7
 """Moves whenever the same tip would give other commits: a cached answer names it."""
 IDENTITY: Final = "fr <fr@fr.invalid>"
 """The author and committer of every commit: no person's, and no address there could be."""
@@ -140,8 +142,10 @@ class _Source:
             if names_others(rel)
             or (rel.split("/")[1:2] and rel.split("/")[1] in waits and says_progress(rel))
         }
+        runs = {rel: rel.split("/")[1] for rel in sorted(self.blobs) if _STEALTH_HEAD.match(rel)}
         texts = self._texts(
             [v.blob for vs in recorded.values() for v in vs]
+            + [self.blobs[rel] for rel in runs]
             + [b for states in was.values() for _, held in states for b in held.values()]
             + [self.blobs[rel] for rel in kept.values() if rel in self.blobs]
             + [self.blobs[rel] for rel in sorted(read)]
@@ -150,6 +154,10 @@ class _Source:
 
         def text(rel: str) -> str | None:
             return texts.get(self.blobs.get(rel, ""))
+
+        pushed: dict[str, list[str]] = {}
+        for rel, fid in runs.items():
+            pushed.setdefault(fid, []).extend(_product_head(text(rel)))
 
         def state(fid: str, when: int, held: Mapping[str, str]) -> State:
             owner, base, heads = (
@@ -179,7 +187,9 @@ class _Source:
                     id=fid,
                     branch=text(kept[fid, "owner"]),
                     base=next(iter(_lines(text(kept[fid, "base"]))), None),
-                    heads=tuple(_lines(text(kept[fid, "heads"]))),
+                    heads=tuple(
+                        dict.fromkeys([*_lines(text(kept[fid, "heads"])), *pushed.get(fid, ())])
+                    ),
                     records=tuple((v.when, texts[v.blob]) for v in recorded[fid]),
                     merged=sha if sha in times else None,
                     absent=sha if sha not in times else None,
@@ -431,6 +441,22 @@ def _unusable(rel: str, mode: str) -> str | None:
 
 def _lines(text: str | None) -> list[str]:
     return [line.strip() for line in (text or "").splitlines() if line.strip()]
+
+
+_STEALTH_HEAD: Final = re.compile(
+    rf"{paths.FEATURES_DIR}/[^/]+/{re.escape(paths.KIND_DIRS['run'])}/[^/]+\.stealth\.json$"
+)
+"""Where stealth recorded the head it pushed: beside the run's cursor, in no `HEADS`."""
+
+
+def _product_head(text: str | None) -> list[str]:
+    """The pushed head a run's stealth file names, as the reader of the old layout takes it:
+    one it cannot read names none, and the file itself is kept either way."""
+    try:
+        head = json.loads(text or "").get("product_head")
+    except ValueError, AttributeError:
+        return []
+    return [head] if isinstance(head, str) and is_full_sha(head) else []
 
 
 def _last_merged(texts: Sequence[str]) -> str | None:

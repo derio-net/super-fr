@@ -818,7 +818,26 @@ def test_the_engines_number_names_what_it_makes(built: tuple[Path, str, Built]) 
     """A cached conversion is found by its tip and `ENGINE`, so a change to what is built needs
     another number, or readers keep the old answer."""
     _, _, made = built
-    assert (ENGINE, made.sha) == (6, "f68989e3866e63d2778e303f17f10384b26b98a9"), (
+    assert (ENGINE, made.sha) == (7, "f68989e3866e63d2778e303f17f10384b26b98a9"), (
         "the conversion of the same branch is another commit now: raise ENGINE in "
         "fr/placement/convert.py, then put both values here"
     )
+
+
+def test_the_heads_stealth_recorded_beside_a_run_are_the_features(tmp_path: Path) -> None:
+    """Stealth keeps no `HEADS`: what it pushed is named beside the run's cursor. One that is
+    no commit names no head, and the file is kept either way."""
+    repo = tmp_path / "work"
+    facts = product(repo, {"feat/s": T0 + DAY})["feat/s"]
+    runs = f"mine/features/feat__s/{FR}/runs"
+    files: dict[str, str | None] = {
+        "mine/features/feat__s/OWNER": "feat/s\n", "mine/features/feat__s/BASE": f"{facts[0]}\n",
+        f"{runs}/2026-12-01-feat-s.yaml": "schema_version: 11\n",
+        f"{runs}/2026-12-01-feat-s.stealth.json": f'{{"product_head": "{facts[1]}"}}\n',
+        f"{runs}/2026-12-02-feat-s.stealth.json": "no json\n",
+    }  # fmt: skip
+    tip = commits(repo, "refs/heads/track", [(T0, files)])
+    built = build(repo, tip, base="mine", product=repo, default_branch="main")
+    (feature,) = built.joined.features
+    said = yaml.safe_load(git(repo, "show", f"{built.sha}:mine/{feature.rel}/feature.yaml"))
+    assert said["base"] == facts[0] and said["heads"] == [facts[1]]

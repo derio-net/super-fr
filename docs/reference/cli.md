@@ -240,8 +240,9 @@ one artifact kind.
   - `fr settings paths`: Print the artifact path resolver's answers, for hooks and plugins.
   - `fr settings sync`: Bring the old settings copy in step after a reviewed change (retired in fr 9.2).
   - `fr settings check`: Validate the settings: schema, servable placement, coherence.
-- `fr placement`: Move fr's artifacts between placements: move, migrate-branch.
+- `fr placement`: Move fr's artifacts between placements, and convert the placement branch.
   - `fr placement move`: Copy, verify, switch, then remove: every step idempotent and resumable.
+  - `fr placement convert`: Convert the placement branch from the old layout to the clean one.
   - `fr placement migrate-branch`: Move this workspace branch's artifacts to the repo's current placement.
 - `fr docs`: Docs currency: pages must keep up with the code they cover (read-only).
   - `fr docs check`: Fail when a covered path changed and its page did not (exit 1).
