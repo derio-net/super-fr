@@ -102,10 +102,17 @@ rows:
     - spec:2026-12-12-fr-branch-layout#R19
     - spec:2026-12-12-fr-branch-layout#R20
     - spec:2026-12-12-fr-branch-layout#R21
-    levels: {}
-    status: not-implemented
-    notes: to be walked before the merge by tests/scenarios/fr-branch-unconverted.sh
-      on the installed candidate
+    levels:
+      unit:
+      - super-fr:tests/unit/test_unconverted_refusal.py#test_every_writing_command_refuses_and_changes_nothing
+      - super-fr:tests/unit/test_straggler.py#test_a_pushed_old_directory_is_named_and_folded
+      - super-fr:tests/unit/test_straggler.py#test_under_stealth_a_fold_is_pushed_only_where_it_may_be_seen
+      - super-fr:tests/unit/test_straggler.py#test_a_commit_made_there_while_the_fold_is_made_is_folded_too
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_unconverted
+    status: ci
+    notes: '9.2.8 beside the candidate: same answers; writes refused; its late push
+      named and folded in.'
     verify: candidate
     scenario: tests/scenarios/fr-branch-unconverted.sh
   - id: placement-move-clean-layout
