@@ -496,11 +496,8 @@ def _swap(at: Path) -> None:
     two.write_text(held)
 
 
-def _no_branch(at: Path) -> None:
-    _edit("features/2026-01/one/feature.yaml", "branch: feat/one", "branch: feat/other")(at)
-
-
 ONE = "features/2026-01/one"
+TWO = "features/2026-01/two"
 
 
 @pytest.mark.parametrize(
@@ -514,8 +511,32 @@ ONE = "features/2026-01/one"
         (_put(f"{ONE}/plans/one/09.yaml", "x: 1\n"), r"plans/one/09\.yaml: no file of the source"),
         (_put("repo/stray.md", "x\n"), r"repo/stray\.md"),
         (_put(f"{ONE}/runs/one/extra.txt", "x\n"), r"extra\.txt: no file of the source"),
+        (
+            _edit(f"{ONE}/feature.yaml", "branch: feat/one", "branch: feat/other"),
+            "2026-01-one: its branch is feat/other, and its run names feat/one",
+        ),
+        (
+            _edit(f"{ONE}/feature.yaml", "branch: feat/one\n", ""),
+            "2026-01-one: it has no branch, and its run names feat/one",
+        ),
+        (
+            _edit(f"{TWO}/feature.yaml", "fr_schema: 1\n", "fr_schema: 1\nbranch: feat/two\n"),
+            "2026-01-two: its branch is feat/two, and no run of the source names it",
+        ),
     ],
-    ids=["lost", "edited", "swapped", "unnamed", "unmerged", "added", "stray", "unexplained"],
+    ids=[
+        "lost",
+        "edited",
+        "swapped",
+        "unnamed",
+        "unmerged",
+        "added",
+        "stray",
+        "unexplained",
+        "another-branch",
+        "no-branch",
+        "a-branch-nobody-names",
+    ],
 )
 def test_verify_names_what_is_wrong_with_a_copy_and_nothing_is_published(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, edit: Callable[[Path], None], says: str
@@ -526,6 +547,35 @@ def test_verify_names_what_is_wrong_with_a_copy_and_nothing_is_published(
         base._run(root, "quiet")
     assert not git(base._origin(root), "branch", "--list", "fr", "fr-config").strip()
     assert quiet.read_switch(root) is None
+
+
+def test_what_a_row_waits_for_is_compared_too() -> None:
+    """A row that one more gate takes out of debt reads the same in both, and what it waits for
+    is in no other part of the fold (review p7-r7)."""
+    from fr.acceptance.fold import Awaiting, Effective
+    from fr.acceptance.model import Matrix, Row
+    from fr.placement import move_check
+
+    row = Row.model_validate(base._row("a-row"))
+    done = row.model_copy(update={"status": "walked"})
+    matrix = Matrix.model_construct(rows=[row])
+    one = Effective(matrix, {}, frozenset(), {}, (), (), (),
+                    awaiting={"a-row": (Awaiting(done, ("tester", "feat/one")),)})  # fmt: skip
+    for other in ({}, {"a-row": (Awaiting(done, ("devops", "feat/one")),)},
+                  {"a-row": (Awaiting(row, ("tester", "feat/one")),)}):  # fmt: skip
+        two = Effective(matrix, {}, frozenset(), {}, (), (), (), awaiting=other)
+        for was, now in ((one, two), (two, one)):
+            out = move_check.Report()
+            move_check._same_rows(was, now, out, whole=True)
+            assert len(out.problems) == 1 and "a-row" in out.problems[0], out.problems
+
+
+def test_a_file_that_only_keeps_a_directory_is_named_and_not_carried(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    base._merge(root, "chore/keep", {f"{FRAG}/.gitkeep": ""})
+    git(root, "fetch", "-q", "origin")
+    out = base._run(root, "quiet")
+    assert [line for line in out if f"{FRAG}/.gitkeep" in line and "not carried" in line], out
 
 
 # --- a tracking repository that more people can read ---------------------------------------

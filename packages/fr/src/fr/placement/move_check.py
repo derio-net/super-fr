@@ -5,7 +5,7 @@ by other code than made the copy.
 - `of_repo`: a copy of the product's artifacts. Every file of the copied commit, as git lists it,
   is at the place where its old path is found, with its content; nothing else is there but what
   fr keeps itself; each feature merged at a commit of the default branch that touched its files,
-  and froze there; the acceptance rows, what they wait for and what `fr validate artifacts` says
+  and froze there, and has the branch its runs name; the acceptance rows, what they wait for and what `fr validate artifacts` says
   are the same.
 - `of_features`: features carried from one placement branch to another. Each directory, what
   merged, what froze at each merge and the rows are the same.
@@ -32,6 +32,7 @@ from fr.artifacts.clean_layout import CleanLayout, clean_over
 from fr.artifacts.layout import FEATURE_FILE, repo_rel
 from fr.placement import forms, move_paths, unconverted
 from fr.placement.convert_check import _difference, _judged
+from fr.placement.join import read_old
 from fr.placement.move_git import MoveError, _blobs, _git, _tree, foreign, inside
 from fr.settings import SettingsError
 
@@ -88,6 +89,7 @@ def of_repo(
     out.problems += [str(p) for each in layout.problems().values() for p in each]
     with one_reading():
         live = _live(product, commit)
+        _kept_empty(product, commit, out)
         came = _files_of(product, live, migrated, place, layout, now, out)
         for path in sorted(new - came.keys()):
             if not _KEPT_BY_FR.fullmatch(path):
@@ -96,6 +98,7 @@ def of_repo(
         mine = {fid for fid in layout.index.entries
                 if f"{layout.name_of(layout.place(fid))}/{FEATURE_FILE}" in new}  # fmt: skip
         _merged(product, commit, layout, mine, came, live, out)
+        _branches(product, layout, mine, came, migrated, out)
         _same_rows(_product_rows(product, commit), _rows(product, layout), out, whole=not before)
         laid = {rel: migrated[rel] for rel in live if rel in migrated}
         _valid(layout, {p: r for p, r in came.items() if p in new}, _issues(laid), out, product)
@@ -109,6 +112,16 @@ def _live(product: Path, commit: str) -> dict[str, tuple[str, str, str]]:
         if not foreign(path) and path.rpartition("/")[2] != ".gitkeep":
             out[move_paths.live_path(paths.from_old_root(path) or path)] = path, mode, blob
     return out
+
+
+def _kept_empty(product: Path, commit: str, out: Report) -> None:
+    rels = sorted(p for p in _tree(product, commit)
+                  if not foreign(p) and p.rpartition("/")[2] == ".gitkeep")  # fmt: skip
+    if rels:
+        out.told.append(
+            f"not carried: {forms.few(rels)}, which only keeps a directory in git; a move back to "
+            "the repo placement does not bring it back"
+        )
 
 
 def _files_of(
@@ -216,6 +229,55 @@ def _merged(
             out.problems.append(f"{fid}: {', '.join(other)}: not as at its merge")
 
 
+def _branches(
+    product: Path,
+    layout: CleanLayout,
+    mine: set[str],
+    came: Mapping[str, str],
+    files: Mapping[str, bytes],
+    out: Report,
+) -> None:
+    """Each feature's `branch` is the one that the cursors of its runs name in the source: whose
+    pull request carries its rows, and which checkout has it, is told by that alone. A cursor
+    that names the default branch or `fr` names none (#1994), nor does one whose name gives no
+    feature a name. A feature with no run of its own may have a branch that a run of another
+    names: what that branch built for another spec is a feature apart (a name used again)."""
+    from fr.artifacts import clean_names
+    from fr.placement.join import DEFAULT_BRANCHES
+    from fr.placement.merged import default_ref
+
+    ref, _ = default_ref(product)
+    nobody = DEFAULT_BRANCHES | {(ref or "").removeprefix("refs/remotes/origin/")}
+    named: dict[str, set[str]] = {}
+    for there, rel in came.items():
+        home, kind = layout.home_of(there), layout.id_of(there)
+        if home is None or kind is None or kind[0] != "run" or not there.endswith("/run.yaml"):
+            continue
+        cursor = read_old(files[rel].decode("utf-8", "replace"))
+        branch = cursor.get("branch") if isinstance(cursor, dict) else None
+        branch = branch.strip() if isinstance(branch, str) else ""
+        if not branch or branch in nobody or paths.unsafe_branch(branch) is not None:
+            continue
+        try:
+            clean_names.name_of_branch(branch)
+        except clean_names.NamingError:
+            continue
+        named.setdefault(home.feature, set()).add(branch)
+    every = {branch for each in named.values() for branch in each}
+    for fid in sorted(mine):
+        file = layout.index.entries[fid].file
+        if file is None:
+            continue  # a problem of its own
+        runs = named.get(fid, set())
+        if runs and runs != {file.branch}:
+            has = f"its branch is {file.branch}" if file.branch else "it has no branch"
+            out.problems.append(f"{fid}: {has}, and its run names {', '.join(sorted(runs))}")
+        elif not runs and file.branch and file.branch not in every:
+            out.problems.append(
+                f"{fid}: its branch is {file.branch}, and no run of the source names it"
+            )
+
+
 _WORKED: Final = re.compile(r"state: *['\"]?[xX~/-]|^state: *['\"]?(?:done|complete)", re.M)
 
 
@@ -262,7 +324,17 @@ def _rows(product: Path, layout: CleanLayout) -> Effective:
 
 
 def _same_rows(old: Effective, new: Effective, out: Report, *, whole: bool) -> None:
-    """The rows of *old* are in *new* as they were; with *whole*, and no other is."""
+    """The rows of *old* are in *new* as they were; with *whole*, and no other is. Compared of
+    each row, live or retired: all that it says, its revision, the feature that owns it,
+    whether it is contested, and what one more gate would make of it (`Effective.awaiting`).
+
+    Not compared here, for nothing else feeds them: the notices; the branch's own pending
+    amendments, for neither side has any; and what `fr debt` and a gate say. Those are read out
+    of these rows, of the owed entries of the journals, of the specs, the plans and the cursors,
+    all of which `_files_of` finds by their old names with the bytes they had, and of where each
+    feature merged and whose branch it is, which `_merged` and `_branches` judge. One line of the
+    debt differs by design: a plan to archive, for a feature on a placement branch is closed out
+    and archives nothing."""
 
     def said(eff: Effective) -> dict[str, dict[str, Any]]:
         return {
@@ -271,6 +343,10 @@ def _same_rows(old: Effective, new: Effective, out: Report, *, whole: bool) -> N
             "revision of row": dict(eff.revisions),
             "owner of row": dict(eff.owners),
             "contested row": dict.fromkeys(eff.contested, True),
+            "what would change row": {
+                rid: sorted(((a.needs, a.row.model_dump()) for a in each), key=str)
+                for rid, each in eff.awaiting.items()
+            },
         }
 
     was, now = said(old), said(new)
