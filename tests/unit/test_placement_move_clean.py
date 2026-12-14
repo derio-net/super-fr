@@ -315,6 +315,47 @@ def test_a_branch_that_goes_to_quiet_and_back_has_the_files_it_had(
     assert _bound(ws, "HEAD") == before
 
 
+@pytest.mark.parametrize("merged", ["2026-01-05-one", "2026-03-01-waits"])
+def test_a_branch_that_changed_another_features_plan_writes_nothing_in_that_feature(
+    tmp_path: Path, merged: str
+) -> None:
+    """A branch in flight during the move, with a change of a plan of a feature that merged, or
+    of one nobody started: what it did is its own, beside it, and that feature stays as it was."""
+    from fr.isolation.hostworktree import HostWorktreeTarget
+    from fr.placement import drift
+
+    root = _three_specs(tmp_path)
+    base._merge(root, "chore/wrapper", {"scripts/validate-plans.sh": "#!/bin/sh\n"})
+    (root / "scripts/validate-plans.sh").chmod(0o755)
+    git(root, "add", "scripts/validate-plans.sh")
+    git(root, "commit", "-qm", "chore: executable")
+    git(root, "push", "-q", "origin", "HEAD:main")
+    git(root, "fetch", "-q", "origin")
+    ws = HostWorktreeTarget(root).up(profile=None, branch="feat/inflight").worktree
+    plan = ws / PLANS / merged / "01.yaml"
+    plan.write_text(plan.read_text() + "# in flight\n")
+    (ws / ".changes").mkdir(exist_ok=True)
+    (ws / ".changes" / "feat-inflight.yaml").write_text("bump: patch\nsummary: in flight\n")
+    git(ws, "add", "-A")
+    git(ws, "commit", "-qm", "feat(x): in flight")
+    git(ws, "push", "-q", "origin", "feat/inflight")
+    base._run(root, "quiet")
+    origin = base._origin(root)
+    before = git(origin, "ls-tree", "-r", "fr", "--", "features")
+    drift.migrate_branch(ws, emit=lambda _: None)
+    after = git(origin, "ls-tree", "-r", "fr", "--", "features").splitlines()
+    assert set(before.splitlines()) <= set(after)
+    new = {line.split("\t")[1] for line in set(after) - set(before.splitlines())}
+    at = {p.split("/inflight/")[0] for p in new}
+    assert len(at) == 1 and all("/inflight/" in p for p in new), new
+    name = merged[11:]
+    assert {p.split("/inflight/")[1] for p in new} == {
+        "feature.yaml", "change.yaml", f"plans/{name}/01.yaml",
+    }  # fmt: skip
+    text = git(origin, "show", f"fr:{at.pop()}/inflight/plans/{name}/01.yaml")
+    assert text.endswith("# in flight\n")
+
+
 def test_a_stealth_run_goes_to_quiet_as_it_is(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

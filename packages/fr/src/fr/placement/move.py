@@ -386,7 +386,7 @@ def dirty_workspaces(root: Path) -> list[str]:
         if real in seen:
             continue
         seen.add(real)
-        status = _git(where, "status", "--porcelain", check=False).decode().strip()
+        status = _git(where, "status", "--porcelain", check=False).decode().rstrip()
         if status:
             first = status.splitlines()[0][3:]
             out.append(f"{where}{f' ({branch})' if branch else ''}: {first}")

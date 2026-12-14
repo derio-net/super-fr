@@ -28,6 +28,7 @@ from fr.placement.convert import Chain, Step, Store, commit_steps
 from fr.placement.join import JoinError, OldDirectory, OldFile, OldTree, Version, join
 from fr.placement.move_git import File, MoveError, _git
 from fr.placement.move_write import Place, _held, _pins, refuse_old_form
+from fr.placement.pins import Pin
 from fr.settings import SettingsError
 
 _FILE: Final = "100644"
@@ -52,11 +53,12 @@ def into(
         copy = unconverted._copy(place.repo, place.tip, place.base, place.tip)
         layout = clean_over(copy, place.placement, product=product)
     fid = layout.feature_of_branch(branch) if layout is not None else None
+    root, held = _held(place)
     if layout is not None and fid is not None and not layout.index.entries[fid].merged:
         puts = _own(layout, fid, files, change, store)
     else:
         puts = _new(place, branch, base, files, change, store)
-    root, held = _held(place)
+        _refuse_taken(place, sorted(puts.keys() & held.keys()))
     puts = {path: entry for path, entry in puts.items() if held.get(path) != entry[1]}
     if not puts:
         return None
@@ -66,6 +68,15 @@ def into(
     store.write()
     _git(place.repo, "cat-file", "-e", sha)
     return sha
+
+
+def _refuse_taken(place: Place, taken: list[str]) -> None:
+    """A new feature changes no file that is there: what merged is written once."""
+    if taken:
+        raise MoveError(
+            f"fr placement migrate-branch: refused: {forms.few(taken)} is on {place.name} "
+            "already, and it belongs to another feature; nothing was written"
+        )
 
 
 def _own(
@@ -116,7 +127,10 @@ def _new(
         for rel, (_, data) in sorted(asked.items())
     ]  # fmt: skip
     try:
-        joined = join(OldTree((directory,), tuple(held), None), _pins(place))
+        # The names that are there are taken, and nothing more: a branch that changed the plan
+        # of another feature did so in its own work, never in that feature.
+        names = [Pin(pin.id, (), frozenset()) for pin in _pins(place)]
+        joined = join(OldTree((directory,), tuple(held), None), names)
     except JoinError as e:
         said = "; ".join(forms.plain(r.replace(f"{at}/", "")) for r in e.reasons)
         raise MoveError(
