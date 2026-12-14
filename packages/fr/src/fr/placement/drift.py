@@ -380,7 +380,7 @@ def _placement_branch(root: Path, placement: str) -> Place:
 
 def _carry(
     root: Path, placement: str, branch: str, files: Mapping[str, File], change: bytes | None,
-    message: str,
+    message: str, emit: Callable[[str], None],
 ) -> bool:  # fmt: skip
     """Put *files*, and the change fragment, on the placement branch as *branch*'s feature, in one
     commit; under stealth it is pushed too. Whether there was anything to put."""
@@ -399,7 +399,7 @@ def _carry(
         if placement == paths.STEALTH and found is not None:
             stealth.sync(shared, found[0])
         place = _placement_branch(root, placement)
-        sha = into_clean(place, root, branch, claim_base(root), files, change, message)
+        sha = into_clean(place, root, branch, claim_base(root), files, change, message, emit)
         if sha is None:
             return False
         if placement == paths.STEALTH:
@@ -456,7 +456,7 @@ def _into_outside(
         # R54: the fragment is the feature's `change-fragment` artifact now
         change = change_model.dump(fragments[0][1]).encode() if fragments else None
         message = f"chore(fr): migrate {branch}'s artifacts to placement {current}"
-        _carry(root, current, branch, at_head, change, message)
+        _carry(root, current, branch, at_head, change, message, emit)
     names = [*names, *(rel for rel, _ in fragments)]
     if names and base is not None:
         for rel in names:
@@ -505,7 +505,7 @@ def _into_stealth(root: Path, branch: str, emit: Callable[[str], None]) -> None:
     at_head = _files(root, "HEAD", keep=set(names).__contains__)
     if at_head and _carry(
         root, paths.STEALTH, branch, at_head, None,
-        f"chore(fr): copy {branch}'s artifacts into the tracking repo",
+        f"chore(fr): copy {branch}'s artifacts into the tracking repo", emit,
     ):  # fmt: skip
         emit(f"copied {len(at_head)} artifact(s) of {branch} into the tracking repo")
     remote = _remote(root)

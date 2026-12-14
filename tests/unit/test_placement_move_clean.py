@@ -421,10 +421,9 @@ def test_a_branch_that_changed_another_features_plan_writes_nothing_in_that_feat
     at = {p.split("/inflight/")[0] for p in new}
     assert len(at) == 1 and all("/inflight/" in p for p in new), new
     name = merged[11:]
-    assert {p.split("/inflight/")[1] for p in new} == {
-        "feature.yaml", "change.yaml", f"plans/{name}/01.yaml",
-    }  # fmt: skip
-    text = git(origin, "show", f"fr:{at.pop()}/inflight/plans/{name}/01.yaml")
+    kept = f"evidence/changed-elsewhere/{PLANS.removeprefix('docs/')}/{merged}/01.yaml"
+    assert {p.split("/inflight/")[1] for p in new} == {"feature.yaml", "change.yaml", kept}
+    text = git(origin, "show", f"fr:{at.pop()}/inflight/{kept}")
     assert text.endswith("# in flight\n")
     # the plan's name still means the plan, not the part of it that the branch changed
     quiet.fast_forward(root)

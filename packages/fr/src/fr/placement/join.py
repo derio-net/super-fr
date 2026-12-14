@@ -296,6 +296,15 @@ def classify(rel: str) -> tuple[str, str, str] | None:
     return (kind, name, "") if is_one_file(kind) and not inside and name else None
 
 
+_SHARED: Final = {"audit": "audits", "brainstorm": "brainstorms", "old-plan": "old-plans"}
+
+
+def shared_place(rel: str) -> str | None:
+    """Where the old file *rel* is when its kind is no feature's (rule 7); None for another."""
+    kind, name, _ = classify(rel) or ("", "", "")
+    return f"{_REPO}/{_SHARED[kind]}/{name}" if kind in _SHARED else None
+
+
 def _epic_file(rest: str) -> str | None:
     """The clean path of the epic's file that is at *rest* below the old `epics/`."""
     found = classify(rest)
@@ -941,9 +950,8 @@ class _Join:
 
     def _shared_kinds(self) -> None:
         """Rule 7."""
-        folders = {"audit": "audits", "brainstorm": "brainstorms", "old-plan": "old-plans"}
-        for item in self.of(*folders):
-            self._share(item.file, item.directory, f"{_REPO}/{folders[item.kind]}/{item.name}")
+        for item in self.of(*_SHARED):
+            self._share(item.file, item.directory, f"{_REPO}/{_SHARED[item.kind]}/{item.name}")
 
     # --- names
 

@@ -140,15 +140,23 @@ class Index:
 
     def old(self, group: str, old_id: str) -> list[tuple[str, str]]:
         """(feature id, folder) of each feature that held *old_id* in *group*; the folder is
-        empty for a feature's own, a spec's. A plan is the folder with the `_meta.yaml`: a branch
-        that changed one file of another feature's plan holds that file, and does not take the
-        plan's name."""
-        held = self._old[group].get(old_id, [])
-        if group == "plans" and len(held) > 1:
-            whole = [(fid, at) for fid, at in held
-                     if f"plans/{at}/_meta.yaml" in self.files_of(self.entries[fid])]  # fmt: skip
-            held = whole or held
-        return list(held)
+        empty for a feature's own, a spec's. More than one is never settled here: whoever writes
+        `formerly` gives no feature a name that another one has (`fr.placement.move_branch`)."""
+        return list(self._old[group].get(old_id, []))
+
+    def names(self) -> dict[tuple[str, str], tuple[str, ...]]:
+        """(What kind of name, the name) -> who has it: every answer this index gives for a
+        name, for whoever asks that a change left them as they were."""
+        out = {(group, old): tuple(f"{fid} {at}" for fid, at in held)
+               for group, named in self._old.items() for old, held in named.items()}  # fmt: skip
+        out |= {
+            ("path", p): tuple(" ".join(h) for h in held) for p, held in self._old_paths.items()
+        }
+        out |= {("run", run): tuple(held) for run, held in self._runs.items()}
+        out |= {("feature", fid): (fid,) for fid in self.entries}
+        out |= {("none", old): () for old in self.of_none}
+        kept = self.repo_formerly.paths if self.repo_formerly is not None else {}
+        return out | {("repo path", old): (new,) for old, new in kept.items()}
 
     @cached_property
     def old_ids(self) -> frozenset[str]:
