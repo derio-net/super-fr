@@ -321,9 +321,13 @@ class _Fold:
         return Folded(sha, self.onto, tuple(sorted(self.old)), tuple(changed))
 
     def _message(self, changed: list[str]) -> str:
-        return (
+        from fr.git_policy.templates import fr_message
+
+        return fr_message(
+            self.place.product,
             f"chore(fr): fold in what an older fr wrote ({len(changed)} files)\n\n"
-            f"Old layout: {forms.few(self.old)}"
+            f"Old layout: {forms.few(self.old)}",
+            of_run=False,
         )
 
     def _together(self, path: str, change: _Change, now: Entry | None) -> Entry | None:

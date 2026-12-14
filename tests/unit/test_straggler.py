@@ -128,6 +128,24 @@ def test_unpushed_commits_with_a_pushed_head_are_folded_into_one(repo: Repo) -> 
     assert not fold_in(repo.product)
 
 
+def test_its_commit_takes_the_repositorys_template(repo: Repo) -> None:
+    """Unlike the conversion, which is the same commit on every machine."""
+    at = repo.origin.parent / "config"
+    git(repo.origin.parent, "clone", "-q", "-b", "fr-config", str(repo.origin), str(at))
+    switch = (at / ".fr/settings.yaml").read_text()
+    template = 'git:\n  commit:\n    without_issue: "[{scope}] {summary}"\n'
+    write(at, {".fr/settings.yaml": switch + template})
+    git(at, "push", "-q", "origin", "fr-config")
+    git(repo.product, "fetch", "-q", "origin", "fr-config:refs/remotes/origin/fr-config")
+    quietly.ensure_worktree(repo.product)
+    write(repo.shared, NEW)
+    converted_elsewhere(repo)
+    assert fold_in(repo.product, emit=lambda _: None)
+    message = git(repo.shared, "log", "-1", "--format=%B")
+    assert message.startswith("[fr] fold in what an older fr wrote")
+    assert "Old layout: features/feat__new" in message and "Fr-Commit: bookkeeping" in message
+
+
 def test_a_writer_folds_before_it_writes(repo: Repo) -> None:
     quietly.ensure_worktree(repo.product)
     write(repo.shared, {PROSE: "# Edited\n"})
