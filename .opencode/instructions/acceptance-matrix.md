@@ -150,7 +150,9 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   still names is listed too, as `retired, contested`. Under quiet and stealth the rows of
   a feature are contested too while the merge they stand at cannot be told (a
   `feature.yaml` that is not valid, an `acceptance_merged` this clone does not hold or the
-  history contradicts, merge records changed or deleted later), and a row whose recorded
+  history contradicts, merge records changed or deleted later, a `branch` or `base` changed
+  after that branch merged; a feature taken over from a branch that never merged is judged by
+  its new branch alone), and a row whose recorded
   amendment was taken out of its ledger is contested as well: the fold's notice says why, and `check` refuses on that feature's
   own branch, since no in-place edit can be judged there.
 - Anchor a Python ref on the test's NAME, never its line:

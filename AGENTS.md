@@ -447,19 +447,31 @@ uv workspace monorepo, version lockstepped across every manifest (see
     and a `feature.yaml` is input, so a problem names its file and field (`problems()`). `clean_read.py`
     reads what a commit holds of a kind and what was recorded after a merge. **The conversion** of a branch
     in the old layout is `fr/placement`'s: `join.py` (pure: which old files make one feature, and where each
-    goes; a file no rule covers is a `JoinError` that names it), `convert.py` (`build(repo, tip, ...)`: the
-    converted tree as commits whose first parent is the tip, every old file under its old blob id, the same
-    commit id for the same tip on any machine, objects only, no ref; raise `ENGINE` when what it builds
-    changes) and `unconverted.py` (`reader_layout`: the conversion of the checkout as it stands, its commits
-    and files not pushed included, built once per tip and remembered under `~/.cache/fr/converted/`, said in
-    one line on stderr; merges and what was recorded after them are read from the pushed branch alone).
+    goes; a file no rule covers is a `JoinError` that names it, and `covered(path)` asks that of a name alone;
+    `lost` names what a merged directory froze and no file of the tip holds, which comes back), `convert.py`
+    (`build(repo, tip, ...)`: the converted tree as commits whose first parent is the tip, every old file under
+    its old blob id and its tip version the one that stays whatever the dates of the commits say, the same
+    commit id for the same tip on any machine, objects only, no ref) and `unconverted.py` (`reader_layout`:
+    the conversion of the checkout as it stands, its commits and files not pushed included, built once per tip
+    and remembered under `~/.cache/fr/converted/`, said in one line on stderr; merges and what was recorded
+    after them are read from the pushed branch alone). `ENGINE` is part of what a remembered conversion is
+    found by: raise it when the same tip gives another commit, which
+    `test_the_engines_number_names_what_it_makes` fails on. The pushed branch is converted first and the
+    checkout's conversion is given its names (`pins.py`: matched by the old directory and what a feature is
+    made of, never by the new id), so one more feature here renames none there. `forms.py` says which layout
+    the names of a tree are in (`forms_of`): a pushed tree that holds both is refused by name, and old-layout
+    work that only this checkout holds over a clean branch is named and not read. A file nobody added that no
+    rule covers is left out of a read of the shared worktree and named; a committed one is refused.
     `as_merged.py` answers which gate holds a row from what each feature said when it merged (its names,
     who delivered its spec, the runs that emitted it), and `rows_stand.py` at which merge the rows of a
     feature stand, read from the FIRST version of `feature.yaml`: no later edit moves either. The tip says
     where to look or adds a suspicion, and never takes a merged row, an owed state or a gate away: every
     version of the bookkeeping must name one merge, a deleted fragment is read from its history
-    (`Layout.versions`), an amendment taken out of a ledger leaves its row contested, and
-    `tests/unit/test_tip_removes_nothing.py` tries every single edit of those files. What cannot be
+    (`Layout.versions`), an amendment taken out of a ledger leaves its row contested, no side of a merge commit
+    is passed over (`RefHistory.written`; `shown` follows `git log`, which passes over one), and
+    `tests/unit/test_tip_removes_nothing.py` tries every single edit of those files, in both layouts. `branch`,
+    `fork` or `base` may change while no version that says another one has merged (`rows_stand._moved`): a
+    branch that never merged is given up and another takes its feature over (R7). What cannot be
     read there is never "none": the gate is a `RowUnknownError`, and rows whose merge cannot be told
     (`MergedFeature.rows_untold`) stay in the fold as contested, with the reason as a notice, while
     `own_merged_fragments` refuses. A shallow clone is refused by `refhistory.whole` for every history read.
