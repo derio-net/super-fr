@@ -94,6 +94,8 @@ def place_of(product: Path) -> Place:
                      f"{target}/ of {ref.text}")  # fmt: skip
     derived = quiet.worktree_path(product)
     shared = recorded_checkout(product, marker_at(product), derived) or derived
+    if (shared / ".git").exists() and paths._common_dir(shared) != paths._common_dir(product):
+        quiet._check_owner(product, shared)  # another clone's, of the same name: it says so
     return Place(placement, product, product, quiet.QUIET_BRANCH, "", shared,
                  f"{REMOTE}/{quiet.QUIET_BRANCH}")  # fmt: skip
 
@@ -233,6 +235,15 @@ def _catch_up(place: Place) -> None:
     paths_cache_reset()
 
 
+def _caught_up(place: Place, emit: Callable[[str], None]) -> None:
+    """`_catch_up`, after a push that landed: what stops it is told, and fails nothing."""
+    try:
+        _catch_up(place)
+    except SettingsError as e:
+        emit(f"this clone's own copy of the branch is still behind ({e}); the next fr command "
+             "that writes brings it up")  # fmt: skip
+
+
 def _tell_default(place: Place) -> str:
     """The name of the product's default branch, which says what merged."""
     default = remote_default_ref(place.product)
@@ -334,10 +345,9 @@ def _folded(place: Place, tip: str, emit: Callable[[str], None], *, yes: bool) -
     with _alone(place):
         landed = _push(place, folded.sha, tip)
         if landed:
-            _catch_up(place)
-    if landed:
-        emit(f"{place.name} is in the clean layout alone: {tip[:12]}..{folded.sha[:12]}")
-    else:
+            emit(f"{place.name} is in the clean layout alone: {tip[:12]}..{folded.sha[:12]}")
+            _caught_up(place, emit)
+    if not landed:
         emit(f"{place.name} moved meanwhile; starting again from its new tip")
     return landed
 
@@ -394,10 +404,9 @@ def convert(
                 raise ConvertError(f"{place.name} was not converted: {_few(late)}")
             landed = _push(place, made.sha, tip)
             if landed:
-                _catch_up(place)
-        if landed:
-            emit(f"{place.name} is converted: {tip[:12]}..{made.sha[:12]}")
-            return
+                emit(f"{place.name} is converted: {tip[:12]}..{made.sha[:12]}")
+                _caught_up(place, emit)
+                return
         emit(f"{place.name} moved meanwhile; starting again from its new tip")
     raise ConvertError(
         f"{place.name} kept moving ({ATTEMPTS} attempts): nothing was converted. Stop what pushes "

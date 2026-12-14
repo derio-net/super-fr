@@ -428,3 +428,30 @@ def test_under_stealth_a_race_is_lost_not_forced(
     convert(stealthy.root, yes=True, emit=lambda s: (print(s), said.append(s)))
     assert any("moved meanwhile" in line for line in said)
     assert git(stealthy.wt, "rev-parse", "HEAD^1") == tips[0]
+
+
+def test_a_shared_checkout_of_another_clone_is_refused_before_any_work(
+    repo: Repo, tmp_path: Path
+) -> None:
+    """Two clones whose directories have one name share its path: tried on a real copy, the
+    command pushed and then ended as a refusal."""
+    other = tmp_path / "elsewhere" / repo.product.name
+    other.parent.mkdir()
+    git(tmp_path, "clone", "-q", str(repo.origin), str(other))
+    quietly.ensure_worktree(other)
+    before = repo.tip()
+    with pytest.raises(SettingsError, match="another repository"):
+        repo.convert()
+    assert repo.tip() == before and repo.said == []
+
+
+def test_a_push_that_landed_is_never_told_as_a_failure(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(_: object) -> None:
+        raise SettingsError("the disk is full")
+
+    monkeypatch.setattr(convert_run, "_catch_up", broken)
+    said = repo.convert()
+    assert f"{repo.tip()[:12]}" in said and "is converted" in said
+    assert "the disk is full" in said and "next fr command" in said
