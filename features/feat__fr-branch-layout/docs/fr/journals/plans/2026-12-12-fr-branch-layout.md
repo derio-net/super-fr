@@ -1284,3 +1284,8 @@ ce34dbde9. Asked again beside the unpushed work, under the lock, just before the
 ### p6-r6-resolved · finding [fixed] · resolves p6-r6: The frozen reader of the old layout takes answers from live helpers that its pin does not cover (phase 6)
 
 8711533aa. The deciding helpers are inlined and the pin is updated once. Git access, today's migrations and the writer of the old form stay live, and the docstring says so. The answers still equal those of fr 9.2.8. test_no_rule_of_today_decides_what_it_says.
+
+<!-- fr:journal kind=decision scope=plan id=p7-moves-out-stay created=2026-12-14T18:55:21+00:00 phase=7 -->
+### p7-moves-out-stay · decision · A move out of a clean branch keeps working (phase 7)
+
+The orchestrator's decision, from the spec and the present behaviour; the operator may change it. Quiet to stealth is R22's --to stealth: both sides are clean, so a feature's directory goes over as it is, and the refusal while a quiet feature is unmerged stays. To repo (the whole repository, --run and migrate-branch) the spec is silent, so what works today goes on working: one inverse from the clean layout to the repo placement's paths serves all three. The original names come from formerly, else the ids of the feature and its plans are the names; a place that is taken, or a name that would be ambiguous, is refused by name. The present refusals stay (a ledger, now what is recorded in after-merge/ and repo has no place for; an epic root). Out of an unconverted branch every move refuses and names fr placement convert. The page goes on saying that a way back is not supported for the cut-over.
