@@ -19,11 +19,11 @@ old_world
 # One old name that two features had, and references in the forms that older texts use.
 elsewhere "features/feat__p/OWNER" "feat/p
 "
-elsewhere "features/feat__p/docs/fr/specs/2026-12-08-twice-design.md" "# P
+elsewhere "features/feat__p/$ART/specs/2026-12-08-twice-design.md" "# P
 "
 elsewhere "features/feat__q/OWNER" "feat/q
 "
-elsewhere "features/feat__q/docs/fr/specs/2026-12-08-twice-design.md" "# Q
+elsewhere "features/feat__q/$ART/specs/2026-12-08-twice-design.md" "# Q
 "
 git -C "$WORK" fetch -q origin
 cd "$WORK" || fail "cd $WORK"
@@ -77,7 +77,7 @@ done
 run_fr out run status r-a
 require_exit 0 "$out"
 expect_grep 'feat/a' "$out" "a run by its old id"
-run_fr out pickup docs/fr/plans/2026-12-01-a --phase 1
+run_fr out pickup "$ART/plans/2026-12-01-a" --phase 1
 require_exit 0 "$out"
 run_fr out journal render --scope plan --slug 2026-12-01-a
 require_exit 0 "$out"

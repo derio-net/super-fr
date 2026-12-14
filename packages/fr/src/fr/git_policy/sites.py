@@ -150,6 +150,11 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
     ("fr.placement.move", "_push_fr_branch"): Posture(
         "exempt", "pushes quiet's `fr` branch, fr's own bookkeeping, never a product branch"
     ),
+    ("fr.placement.convert_run", "_push"): Posture(
+        "exempt",
+        "pushes the placement branch: its conversion, which `fr placement convert --yes` asks "
+        "for, and an older fr's work folded into it; fr's own bookkeeping, never forced",
+    ),
     ("fr.placement.quiet", "_publish"): Posture(
         "exempt",
         "pushes quiet's `fr` or `fr-config` branch (alacarte R5, R6; `write_branch_file`, and "

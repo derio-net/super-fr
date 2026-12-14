@@ -28,7 +28,7 @@ refused() {  # refused <pattern> <what>: exit 2, the reason named, the branch as
   [ "$(tip)" = "$at" ] || fail "$2: the branch moved"
 }
 
-echo "half a thought" > "$shared/features/feat__open/docs/fr/plans/2026-12-11-open/notes.md"
+echo "half a thought" > "$shared/features/feat__open/$ART/plans/2026-12-11-open/notes.md"
 refused 'notes\.md' "a file nobody committed"
 git -C "$shared" add -A && git -C "$shared" commit -qm "chore(fr): a session's own" || fail "commit"
 refused "a session's own" "a commit nobody pushed"
@@ -68,7 +68,7 @@ rm -f "$hooks/pre-push"
 [ "$(tip)" = "$at" ] || fail "a command that was killed moved the branch"
 
 # The branch moves under the command: the hook pushes another session's work once, first.
-late="features/feat__open/docs/fr/plans/2026-12-11-open/late.md"
+late="features/feat__open/$ART/plans/2026-12-11-open/late.md"
 git clone -q -b fr "$ORIGIN" "$FRB_TOP/elsewhere" || fail "another clone"
 only_ours "$FRB_TOP/elsewhere"
 cat > "$hooks/pre-push" <<HOOK
