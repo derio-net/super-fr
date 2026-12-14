@@ -17,9 +17,22 @@ asks for it: a branch that still has it is read through its conversion
 `OldLayout` answers what the layout of fr 9.2.8 answered, through the interface
 `fr.artifacts.layout.Layout`, with the owner rules of gh#1996: the fold, the debt report and
 the gate checks run on it as they are. Its vocabulary is INLINED, never imported: a directory or
-a suffix that moves in the live layout does not move in a tree that is already written. What it
-does share with the readers of today is how git is asked (`fr.placement.merged`,
-`fr.placement.refhistory`), which knows no layout.
+a suffix that moves in the live layout does not move in a tree that is already written. So are the
+rules by which a branch names a directory, a name is refused, what fr kept of a feature is read,
+and a cursor names its specs.
+
+What it shares with the fr of today, and this file's pin does not hold
+(`test_no_rule_of_today_decides_what_it_says` lists it):
+
+- how git is asked (`fr.placement.merged`, `fr.placement.refhistory`, the readers of
+  `fr.artifacts.view`), which knows no layout but for the directories it is given, and judges
+  which feature has merged by what this file reads of it;
+- **reading an old file through today's migrations** (`view._as_current`). It is live on purpose:
+  the fold, the debt report and the gates are today's, and take only an artifact of today's shape;
+  and both sides of a check read the same bytes through the same migrations, so one that is wrong
+  shows on both. What a migration makes of a file is held by that kind's own tests;
+- the object that still WRITES the four files of a feature (`bookkeeping`), for the commands above
+  that make the old form. Nothing here answers from it.
 
 **It must not be edited**: `tests/unit/test_old_layout.py` pins this file by SHA-256, and holds
 its answers against those captured from the released fr.
@@ -38,15 +51,14 @@ from pathlib import Path, PurePosixPath
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Final
 
-from fr.artifacts import paths
-from fr.artifacts.bookkeeping import Bookkeeping, bookkeeping_in, is_full_sha
+import yaml
+
+from fr.artifacts.bookkeeping import Bookkeeping, bookkeeping_in
 from fr.artifacts.layout import (
     Home,
-    PlainAsMerged,
     Recorded,
     RowUnknownError,
     Version,
-    emitted_specs,
 )
 
 if TYPE_CHECKING:
@@ -60,6 +72,8 @@ FEATURES: Final = "features"
 LEDGER_DIR: Final = "ledger"
 EPICS: Final = "epics"
 OWNER: Final = "OWNER"
+BASE: Final = "BASE"
+HEADS: Final = "HEADS"
 MERGE_RECORDS: Final = "merged.yaml"
 GATE_PASSES_FILE: Final = "gate-passes.yaml"
 MOVED: Final = "moved"
@@ -166,12 +180,79 @@ def old_id_of(rel: str) -> tuple[str, str] | None:
 def _checked(fid: str) -> str:
     """*fid*, refused when it is not one path segment: it may come from the placement branch,
     which others can push."""
-    from fr.artifacts.view import unsafe_path
     from fr.settings import SettingsError
 
-    if not fid or "/" in fid or "\0" in fid or unsafe_path(fid):
+    if fid in ("", ".", "..") or "/" in fid or "\0" in fid or fid.casefold() == ".git":
         raise SettingsError(f"{fid!r} is not a feature id")
     return fid
+
+
+def _unsafe_branch(branch: str) -> str | None:
+    """Why *branch* cannot name a directory, or None."""
+    if not branch or branch == "@" or branch.startswith(("-", "/")) or branch.endswith(("/", ".")):
+        return "empty, `@`, or a leading `-`/`/`, or a trailing `/`/`.`"
+    if ".." in branch or "@{" in branch or re.search(r"[\x00-\x20\x7f~^:?*\[\\]", branch):
+        return "it holds `..`, `@{`, a space, a control character or one of ~^:?*[\\"
+    for part in branch.split("/"):
+        if not part or part.startswith(".") or part.endswith(".lock"):
+            return "a path component is empty, starts with `.` or ends with `.lock`"
+    return None
+
+
+def branch_slug(branch: str) -> str:
+    """The name of *branch*'s directory."""
+    return branch.replace("/", "__")
+
+
+def checked_id(branch: str) -> str:
+    """`branch_slug`, refused (`SettingsError`) when it is no one safe path segment: a branch is
+    what a cursor or an `OWNER` says, and others can push those."""
+    from fr.settings import SettingsError
+
+    why = _unsafe_branch(branch)
+    fid = branch_slug(branch)
+    if why is None and (not re.fullmatch(r"[A-Za-z0-9._-]+", fid) or not fid.strip(".")):
+        why = f"its feature id {fid!r} is not one safe path segment"
+    if why is not None:
+        raise SettingsError(f"branch {branch!r} cannot name a feature root: {why}")
+    return fid
+
+
+def _is_sha(text: str) -> bool:
+    return re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", text) is not None
+
+
+def _shas(path: Path) -> list[str]:
+    """The commits *path* names, one a line; what is none is left out."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError, UnicodeDecodeError:
+        return []
+    return [line.strip() for line in lines if _is_sha(line.strip())]
+
+
+def _slug(name: str) -> str:
+    """What a row and a fragment name the spec in the file *name* (or the path) by."""
+    return PurePosixPath(name).stem.removesuffix("-design")
+
+
+def _emitted_specs(text: str) -> tuple[str | None, set[str]]:
+    """(the workflow shape, the slugs of the specs its steps emitted) of a cursor of any version.
+    One that is no cursor raises `RowUnknownError`: a possible owner that went unread would leave
+    the others looking like the only one."""
+    try:
+        data = yaml.safe_load(text)
+        emitted = [record.get("emitted") for record in data["steps"].values()]
+        specs = [e.get("spec") for e in emitted if e is not None]
+        shape = data.get("workflow")
+        if odd := [s for s in specs if not isinstance(s, str | None)]:
+            raise ValueError(f"a step emitted the spec {str(odd[0])[:80]!r}, which is no path")
+    except (
+        yaml.YAMLError, ValueError, LookupError, AttributeError, TypeError, RecursionError,
+    ) as e:  # fmt: skip
+        raise RowUnknownError(f"a run cursor cannot be read ({type(e).__name__}: {e})") from e
+    slugs = {_slug(s) for s in specs if isinstance(s, str)}
+    return (shape.partition("@")[0] if isinstance(shape, str) else None), slugs
 
 
 def shown_name(feature: str, name: str = "", *, recorded: bool = False) -> str:
@@ -194,25 +275,28 @@ class OldFeature:
     def branch(self) -> str | None:
         """The branch `OWNER` names; None when that is no safe branch name."""
         _ = self.stamp
-        owner = (bookkeeping_in(self.root).branch_text or "").strip()
-        return owner if owner and paths.unsafe_branch(owner) is None else None
+        try:
+            owner = (self.root / OWNER).read_text().strip()
+        except OSError, UnicodeDecodeError:
+            return None
+        return owner if _unsafe_branch(owner) is None else None
 
     @cached_property
     def base(self) -> str | None:
         _ = self.stamp
-        return bookkeeping_in(self.root).base
+        return next(iter(_shas(self.root / BASE)), None)
 
     @cached_property
     def heads(self) -> tuple[str, ...]:
         """Every head fr recorded for the feature: `HEADS`, then stealth's."""
         _ = self.stamp
-        runs, out = self.root / old_rel("run"), [*bookkeeping_in(self.root).heads]
+        runs, out = self.root / old_rel("run"), _shas(self.root / HEADS)
         for p in sorted(runs.glob("*.stealth.json")) if runs.is_dir() else ():
             try:
                 head = json.loads(p.read_text()).get("product_head")
             except OSError, ValueError, AttributeError:
                 continue
-            if isinstance(head, str) and is_full_sha(head):
+            if isinstance(head, str) and _is_sha(head):
                 out.append(head)
         return tuple(dict.fromkeys(out))
 
@@ -223,11 +307,15 @@ class OldFeature:
 
     @cached_property
     def stamp(self) -> object:
-        try:
-            runs = (self.root / old_rel("run")).stat()
-        except OSError:
-            return bookkeeping_in(self.root).stamp, None
-        return bookkeeping_in(self.root).stamp, (runs.st_size, runs.st_mtime_ns)
+        out: list[tuple[int, int] | None] = []
+        for name in (OWNER, BASE, HEADS, MERGE_RECORDS, old_rel("run")):
+            try:
+                found = (self.root / name).stat()
+            except OSError:
+                out.append(None)
+                continue
+            out.append((found.st_size, found.st_mtime_ns))
+        return tuple(out)
 
 
 # --- the layout -------------------------------------------------------------------------------
@@ -250,7 +338,7 @@ class OldLayout:
 
     @classmethod
     def of_branch(cls, root: Path, branch: str) -> OldLayout:
-        return cls(root, paths.checked_feature_id(branch))
+        return cls(root, checked_id(branch))
 
     @property
     def archives(self) -> bool:
@@ -383,15 +471,15 @@ class OldLayout:
         from fr.settings import SettingsError
 
         try:
-            return paths.checked_feature_id(branch)
+            return checked_id(branch)
         except SettingsError:
             return None
 
     def feature_for_branch(self, branch: str, *, fork: str | None = None) -> str:
-        return paths.checked_feature_id(branch)
+        return checked_id(branch)
 
     def slug_of_branch(self, branch: str) -> str:
-        return paths.feature_id(branch)
+        return branch_slug(branch)
 
     def find(self, kind: str, name: str) -> tuple[Path, Path] | None:
         there = Path.is_dir if kind in _PLANS else Path.is_file
@@ -416,7 +504,7 @@ class OldLayout:
         owners = sorted(
             fid
             for fid, texts in self._carried().items()
-            if any(spec in emitted_specs(text)[1] for text in texts)
+            if any(spec in _emitted_specs(text)[1] for text in texts)
         )
         if len(owners) != 1:
             raise RowUnknownError(
@@ -629,11 +717,23 @@ def _content(path: Path) -> object:
 
 
 @dataclass
-class _OldAsMerged(PlainAsMerged):
+class _OldAsMerged:
     """A spec had one name. A row of a spec the move filed apart is judged by the shapes of the
     runs the move carried, wherever it filed them."""
 
     layout: OldLayout
+
+    def roots(self) -> Mapping[str, Sequence[str]]:
+        out: dict[str, list[str]] = {}
+        for name, fid in self.layout.holders("spec"):
+            out.setdefault(_slug(f"{name}.md"), []).append(fid)
+        return out
+
+    def names(self, feature: str, spec: str) -> frozenset[str]:
+        return frozenset({spec})
+
+    def deliverers(self, feature: str) -> tuple[str, ...]:
+        return ()
 
     def shapes_elsewhere(self, feature: str) -> list[str | None]:
         if self.layout._moved(feature) is None:
@@ -643,7 +743,7 @@ class _OldAsMerged(PlainAsMerged):
             for kind in ("spec", "spec-archived")
             for name in self.layout.held(kind, feature=feature)
         }
-        read = [emitted_specs(t) for texts in self.layout._carried().values() for t in texts]
+        read = [_emitted_specs(t) for texts in self.layout._carried().values() for t in texts]
         return [shape for shape, specs in read if specs & slugs]
 
 
@@ -827,7 +927,7 @@ class OldNames:
         return f"{entry}/{MERGE_RECORDS}"
 
     def by_branch(self, branch: str) -> str:
-        return self.feature(paths.checked_feature_id(branch))
+        return self.feature(checked_id(branch))
 
 
 __all__ = ["OldLayout", "OldNames", "moved_cursors", "old_id_of", "old_rel", "shown_name"]

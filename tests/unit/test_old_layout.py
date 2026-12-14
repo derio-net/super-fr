@@ -3,6 +3,7 @@ of a branch is what the released fr said, and it does not move."""
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import re
@@ -11,6 +12,7 @@ from pathlib import Path
 import fr
 import pytest
 from fr.acceptance.fold import clear_fold_cache
+from fr.artifacts.layout import RowUnknownError
 from fr.placement import old_layout, unconverted
 from fr.placement.old_layout import OldLayout
 from fr.settings import SettingsError
@@ -22,7 +24,7 @@ __all__ = ["_home"]
 
 SOURCE = Path(fr.__file__).parent
 RELEASED = Path(__file__).parents[1] / "fixtures" / "old_layout" / "answers-9.2.8.json"
-PINNED = "209b21e4f393d47119c2e030e954efae6aaa437f7f89d5d05c077642a46cb03d"
+PINNED = "0716d0bfb829b00474bd8704bff05fbf5f83ea0575a307ad86967a5c79d94371"
 
 
 def old(repo: Path) -> OldLayout:
@@ -98,6 +100,72 @@ def test_it_takes_nothing_from_the_conversion_it_checks() -> None:
     for module in ("join", "convert", "pins", "unconverted", "clean_read", "as_merged"):
         assert f"fr.placement.{module} import" not in text
     assert "clean_" not in text.replace("from fr.artifacts.clean", "clean_")
+
+
+BORROWED = {
+    # what a thing is called
+    "artifacts.layout": {"Home", "Recorded", "RowUnknownError", "Version", "AsMerged"},
+    "artifacts.view": {
+        "FileProblem",
+        "NewerStamp",
+        "ViewFileError",
+        "ViewUnreachable",
+        "_as_current",
+        "_cat_each",
+        "_ls",
+        "_ls_each",
+    },
+    "acceptance.model": {"AcceptanceError"},
+    "settings": {"SettingsError"},
+    # how git is asked
+    "placement.merged": {
+        "MergedFeature",
+        "MergedView",
+        "_Git",
+        "_rel",
+        "files_at_each",
+        "frozen_commit",
+        "frozen_commits",
+        "pushed_ref",
+        "pushed_refs",
+    },
+    "placement.refhistory": {"history"},
+    # what is written in the old form still
+    "artifacts.bookkeeping": {"Bookkeeping", "bookkeeping_in"},
+}
+
+
+def test_no_rule_of_today_decides_what_it_says() -> None:
+    """The pin holds this file alone: a helper it asks may change under it, so each is named
+    here and in the file's own words, and none of them says what an old name or file means."""
+    tree = ast.parse((SOURCE / "placement" / "old_layout.py").read_text())
+    found: dict[str, set[str]] = {}
+    for node in ast.walk(tree):
+        assert not isinstance(node, ast.Import) or not any(
+            a.name.startswith("fr.") for a in node.names
+        )
+        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "fr":
+            found.setdefault(node.module[3:], set()).update(a.name for a in node.names)
+    assert found == BORROWED
+
+
+def test_a_branch_gives_the_directory_it_gave() -> None:
+    for branch in ("feat/a-b", "moved/x", "a/b/c", "x.y"):
+        assert old_layout.checked_id(branch) == branch.replace("/", "__")
+    for branch in ("", "@", "-x", "/x", "x/", "x.", "a..b", "a@{b", "a b", "a~b", "a/.b", "a.lock",
+                   "a//b", "a\nb", "ü"):  # fmt: skip
+        with pytest.raises(SettingsError, match="cannot name a feature root"):
+            old_layout.checked_id(branch)
+
+
+def test_a_cursor_names_the_specs_it_named() -> None:
+    text = ("run: r\nworkflow: fr-goal@1\nsteps:\n"
+            "  a: {emitted: {spec: docs/fr/specs/s-design.md}}\n  b: {emitted: null}\n  c: {}\n")  # fmt: skip
+    assert old_layout._emitted_specs(text) == ("fr-goal", {"s"})
+    odd = text.replace("docs/fr/specs/s-design.md", "[1]")
+    for wrong in ("steps: 3\n", "a: [", odd):
+        with pytest.raises(RowUnknownError, match="a run cursor cannot be read"):
+            old_layout._emitted_specs(wrong)
 
 
 def test_a_directory_that_is_a_link_out_is_refused(tmp_path: Path) -> None:
