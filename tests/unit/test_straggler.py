@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -39,8 +40,11 @@ NEW = {
 
 
 @pytest.fixture(autouse=True)
-def _today(_home: None, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Commits are dated after every merge of the fixture, as a straggler's are."""
+def _today(_home: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Commits are dated after every merge of the fixture, as a straggler's are. They are the
+    same in each test, so each has a place of its own for what is named after one."""
+    (tmp_path / "t").mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "t"))
     for role in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{role}_DATE", f"{T0 + 12 * DAY} +0000")
 
