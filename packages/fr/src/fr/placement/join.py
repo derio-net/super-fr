@@ -1552,6 +1552,14 @@ class _Recorded:
                      gone=item.file.gone)
             )  # fmt: skip
             return
+        if item.kind == "evidence":
+            if item.file.gone is None:  # no fr writes one there
+                work.uncovered(
+                    item.file,
+                    "evidence recorded after a merge has no place of its own: move it to "
+                    f"features/{item.file.path.partition('/')[2]}, commit, and convert again",
+                )
+            return
         there = [f for f in work.features if f.anchor == item.directory
                  or any(r.directory == item.directory for r in f.runs)]  # fmt: skip
         if item.kind == GATE_PASSES:  # a pull request's label: every feature it carried

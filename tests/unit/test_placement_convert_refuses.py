@@ -455,3 +455,23 @@ def test_a_push_that_landed_is_never_told_as_a_failure(
     said = repo.convert()
     assert f"{repo.tip()[:12]}" in said and "is converted" in said
     assert "the disk is full" in said and "next fr command" in said
+
+
+def test_evidence_in_a_ledger_says_where_it_can_go(repo: Repo) -> None:
+    """No fr writes one, and nothing recorded after a merge has a place for one: it is never
+    guessed. Put where the message says, the branch converts."""
+    ledger, own = (f"{top}/feat__a/docs/acceptance/evidence/x.md" for top in ("ledger", "features"))
+    before = repo.elsewhere(ledger, "seen later\n")
+    with pytest.raises(SettingsError) as refused:
+        repo.convert()
+    said = str(refused.value) + "\n".join(repo.said)
+    assert ledger in said and f"move it to {own}" in said
+    assert repo.tip() == before
+    work = repo.origin.parent / "elsewhere"
+    (work / own).parent.mkdir(parents=True, exist_ok=True)
+    git(work, "mv", ledger, own)
+    git(work, "commit", "-qm", "moved")
+    git(work, "push", "-q", "origin", "fr")
+    assert "is converted" in repo.convert()
+    held = git(repo.origin, "ls-tree", "-r", "--name-only", "fr")
+    assert [p for p in held.splitlines() if p.endswith("evidence/x.md")]
