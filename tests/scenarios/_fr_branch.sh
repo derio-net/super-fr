@@ -77,7 +77,7 @@ released_fr() {
   mkdir -p "$src"
   git -C "$FRB_REPO" archive "$RELEASED_TAG" packages/fr pyproject.toml README.md LICENSE 2>/dev/null \
     | tar -x -C "$src" || fail "the source of $RELEASED_TAG"
-  uv venv -q "$venv" && uv pip install -q --python "$venv/bin/python" "$src/packages/fr" \
+  uv venv -q --python "$CANDIDATE" "$venv" && uv pip install -q --python "$venv/bin/python" "$src/packages/fr" \
     || fail "cannot install fr $RELEASED_TAG"
   RELEASED="$venv/bin/python"
 }

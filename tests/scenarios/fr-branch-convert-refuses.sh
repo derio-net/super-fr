@@ -47,7 +47,7 @@ cat > "$hooks/pre-push" <<HOOK
 #!/bin/sh
 touch "$FRB_TOP/pushing"
 while [ ! -e "$FRB_TOP/killed" ]; do sleep 0.2; done
-exit 1
+touch "$FRB_TOP/stopped"; exit 1
 HOOK
 chmod +x "$hooks/pre-push"
 at="$(tip)"
@@ -61,7 +61,10 @@ for _ in $(seq 1 600); do
 done
 [ -e "$FRB_TOP/pushing" ] || { cat "$FRB_TOP/killed.txt" >&2; kill -9 "$job" 2>/dev/null; fail "it never pushed"; }
 kill -9 "$job" && wait "$job" 2>/dev/null
-touch "$FRB_TOP/killed"
+touch "$FRB_TOP/killed"   # the git that it left behind ends too, before the hook is replaced
+for _ in $(seq 1 100); do [ -e "$FRB_TOP/stopped" ] && break; sleep 0.2; done
+[ -e "$FRB_TOP/stopped" ] || fail "the push that was left behind never ended"
+rm -f "$hooks/pre-push"
 [ "$(tip)" = "$at" ] || fail "a command that was killed moved the branch"
 
 # The branch moves under the command: the hook pushes another session's work once, first.
@@ -77,6 +80,7 @@ unset \$(git rev-parse --local-env-vars)
 echo late > "$late" && git add -A && git commit -qm "came meanwhile" && git push -q origin fr
 exit 0
 HOOK
+chmod +x "$hooks/pre-push"
 only_ours "$WORK"
 run_fr out placement convert --yes
 require_exit 0 "$out"
