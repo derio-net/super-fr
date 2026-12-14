@@ -259,6 +259,15 @@ def test_the_command_folds_a_pushed_old_directory_and_pushes_it(repo: Repo) -> N
     assert "nothing to do" in repo.convert()
 
 
+def test_the_command_folds_a_pushed_old_directory_whatever_is_landing(repo: Repo) -> None:
+    """No reader answers from a branch in both layouts, so what lands waits for the fold."""
+    converted_elsewhere(repo)
+    behind(repo)
+    pushed(repo, NEW)
+    repo.convert(queue=lambda _: ["the merge queue holds wave 4"])
+    assert not [n for n in names(repo.origin, "refs/heads/fr") if "feat__new" in n]
+
+
 def test_the_command_folds_what_this_clone_still_has_to_push(repo: Repo) -> None:
     quietly.ensure_worktree(repo.product)
     write(repo.shared, {PROSE: "# Edited\n"})

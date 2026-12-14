@@ -188,6 +188,21 @@ def test_what_lands_or_closes_out_is_in_the_way(repo: Repo) -> None:
     assert repo.state() == before
 
 
+def test_what_starts_to_land_while_the_conversion_is_made_is_in_the_way(repo: Repo) -> None:
+    """Making and comparing it takes minutes, and the queue goes on meanwhile."""
+    quietly.ensure_worktree(repo.product)
+    before, asked = repo.state(), []
+
+    def queue(_: Path) -> list[str]:
+        asked.append(any("compared with" in line for line in repo.said))
+        return ["the merge queue holds wave 4"] if asked[-1] else []
+
+    with pytest.raises(ConvertError, match="not converted.*holds wave 4"):
+        repo.convert(queue=queue)
+    assert asked == [False, True]
+    assert repo.state() == before
+
+
 HOLD = "fr-hold: {} scope s-1 wave 3 opened 2026-12-13T09:00:00Z refreshed 2026-12-13T09:30:00Z"
 
 

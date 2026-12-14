@@ -333,7 +333,12 @@ def _tell_prs(place: Place, emit: Callable[[str], None], forge: OpenHeads | None
 
 def _folded(place: Place, tip: str, emit: Callable[[str], None], *, yes: bool) -> bool:
     """R21: the old directories that an older fr pushed beside the clean ones at *tip*, folded
-    in and, with *yes*, pushed. False when the branch moved meanwhile."""
+    in and, with *yes*, pushed. False when the branch moved meanwhile.
+
+    What is landing is not asked: every reader refuses a branch in both layouts, a landing and a
+    close-out among them, so they wait for this fold and it can never wait for them. It takes
+    none of their work away either: one commit on top of the tip, whose clean files stay, and the
+    first write of any fr makes the same (`fr.placement.straggler.fold_in`)."""
     from fr.placement import straggler
 
     folded = straggler.pushed(place, tip)
@@ -399,7 +404,11 @@ def convert(
                  + (", once nothing is in the way" if waits else ""))  # fmt: skip
             return
         with _alone(place):
-            late = unpushed(place, tip)
+            # both again, for minutes went by: the forge first, then what is here, which a plain
+            # `git commit` changes without the lock
+            late = [*(queue(product) if queue is not None else []), *unpushed(place, tip)]
+            for line in late:
+                emit(f"in the way: {line}")
             if late:
                 raise ConvertError(f"{place.name} was not converted: {_few(late)}")
             landed = _push(place, made.sha, tip)
