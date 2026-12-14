@@ -558,6 +558,8 @@ def test_a_worktree_not_yet_moved_onto_the_converted_branch_reads_it(
     (quiet.feature_root("a") / "HEADS").write_text("e" * 40 + "\n")
     assert rows_now(quiet.root) == before
     said = capsys.readouterr().err
+    heads = [f.entry.file.heads for f in read(quiet.root).features() if f.entry.file]
+    assert heads and all("e" * 40 not in each for each in heads)
     assert "features/feat__a/HEADS" in said and "OWNER" not in said
 
 

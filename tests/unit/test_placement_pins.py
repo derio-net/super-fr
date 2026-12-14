@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from fr.artifacts.paths import ARTIFACT_ROOT as FR
 from fr.placement.join import Joined, OldTree, join
-from fr.placement.pins import pins_of
+from fr.placement.pins import Pin, match, pins_of
 
 from tests.unit.test_placement_join import SHA, T0, Tree, cursor, meta, placed, plan, rows, spec
 
@@ -117,3 +117,16 @@ def test_a_conversion_with_no_names_given_is_as_ever() -> None:
     tree = merged_b(Tree())
     assert join(OldTree(tuple(tree.dirs.values()), tuple(tree.files), "main"), ()) == tree.join()
     assert T0 == tree.dirs["feat__b"].frozen_at
+
+
+def test_the_same_directory_counts_before_what_is_shared_and_then_the_most_does() -> None:
+    spec_, run, plan_ = ("spec", "s"), ("run", "r"), ("plan", "p")
+    here = Pin("2026-12-here", ("feat__a",), frozenset({spec_}))
+    there = Pin("2026-12-there", ("feat__b",), frozenset({spec_, run, plan_}))
+    less = Pin("2026-12-a-less", ("feat__b",), frozenset({run}))
+    every = frozenset({spec_, run, plan_})
+    assert match([(0, "feat__a", every)], [there, here]) == {0: here}
+    assert match([(0, "feat__b", every)], [less, there]) == {0: there}
+    assert match([(0, "feat__b", every), (1, "feat__b", frozenset({run}))], [less, there]) == {
+        0: there, 1: less}  # fmt: skip
+    assert match([(0, "feat__a", frozenset({("path", "x")}))], [here, there]) == {}
