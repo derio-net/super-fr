@@ -25,6 +25,7 @@ from fr.artifacts.layout import (
 )
 from fr.artifacts.paths import ARTIFACT_ROOT as FR
 from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.view import ViewUnreachable
 from fr.debt.engine import DEFAULT_STALE_DAYS, compute, read_journals
 from fr.placement import convert, forms, merged, refhistory, stealth, unconverted
 from fr.placement.merged import merged_features
@@ -173,6 +174,22 @@ def test_a_conversion_whose_objects_are_gone_is_built_again(repo: Path) -> None:
     assert subprocess.run(["git", "-C", str(repo), "cat-file", "-e", sha]).returncode != 0
     unconverted.clear()
     assert read(repo).every("plan")
+
+
+def test_a_conversion_that_lost_one_file_is_built_again(repo: Path) -> None:
+    """Its commits and its folders are all here."""
+    read(repo)
+    sha = json.loads(cached(Path(os.environ["HOME"])).read_text())["sha"]
+    name = "features/2026-12/x/after-merge/plan-journal-p.md"
+    blob = git(repo, "rev-parse", f"{sha}:{name}")
+    for pack in list((repo / ".git/objects/pack").glob("*.pack")):
+        data = pack.read_bytes()
+        for part in pack.parent.glob(f"{pack.stem}.*"):
+            part.unlink()
+        git(repo, "unpack-objects", "-q", stdin=data)
+    (repo / ".git/objects" / blob[:2] / blob[2:]).unlink()
+    unconverted.clear()
+    assert (read(repo).root / name).read_text()
 
 
 def test_a_merge_the_clone_lacked_makes_the_conversion_again_once_it_is_there(
@@ -335,6 +352,21 @@ def test_one_more_feature_here_takes_no_name_from_a_merged_one(quiet: Product) -
     assert {i for i, b in now.items() if b == "feat/b"} == was and now["2026-12-b-2"] == "fix/b"
 
 
+def test_names_that_a_push_moved_are_moved_here_too(quiet: Product) -> None:
+    """Another clone pushes a feature that comes before `feat/b` and takes its name. This
+    checkout's files are the same, and their conversion of before is remembered."""
+    before = merged_row(quiet, "b")
+    ref = "refs/remotes/origin/fr"
+    old.commits(quiet.root, ref, [(T0 + 50 * DAY, {
+        "features/fix__b/OWNER": "fix/b\n",
+        f"features/fix__b/{FR}/runs/2026-12-01-fix-b.yaml": old.cursor("fix/b")})],
+        parent=git(quiet.root, "rev-parse", ref))  # fmt: skip
+    assert rows_now(quiet.root) == before
+    names = {f.branch: f.id for f in layout_for(quiet.root, read_only=True).features()
+             if f.id.startswith("2026-12-b")}  # fmt: skip
+    assert names == {"feat/b": "2026-12-b-2"}
+
+
 STRAYS = (".DS_Store", ".spec.md.swp", f"features/feat__a/{FR}/plans/.tmpabc", "a/b/c.txt",
           "features/feat__z/note.txt", "odd\nname")  # fmt: skip
 
@@ -420,6 +452,39 @@ def test_files_that_go_while_they_are_read_stop_nothing(
     assert rows_now(quiet.root) == before and gone
 
 
+@pytest.mark.parametrize("times", [1, 99])
+def test_a_file_that_goes_while_git_reads_it_is_read_again_and_not_for_ever(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch, times: int
+) -> None:
+    before = merged_row(quiet)
+    (quiet.wt / "README.md").write_text("new\n")
+    real, failed = unconverted._git, []
+
+    def failing(where: Path, args: list[str], *a: Any, **k: Any) -> bytes:
+        if args[0] == "update-index" and len(failed) < times:
+            failed.append(args)
+            raise ViewUnreachable("error: unable to index file")
+        return real(where, args, *a, **k)
+
+    monkeypatch.setattr(unconverted, "_git", failing)
+    if times == 1:
+        assert rows_now(quiet.root) == before
+    else:
+        with pytest.raises(AcceptanceError, match="unable to index file"):
+            rows_now(quiet.root)
+    assert len(failed) < 10
+
+
+def test_the_first_feature_of_an_empty_branch_is_read_before_anybody_adds_it(
+    quiet: Product, capsys: pytest.CaptureFixture[str]
+) -> None:
+    new = quiet.wt / "features/2026-12/zz/feature.yaml"
+    new.parent.mkdir(parents=True)
+    new.write_text("fr_schema: 1\nbranch: feat/zz\n")
+    assert [f.id for f in layout_for(quiet.root, read_only=True).features()] == ["2026-12-zz"]
+    assert "left out" not in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("own", [True, False], ids=["a branch", "main"])
 def test_a_checkout_behind_what_was_pushed_reads_what_it_did(quiet: Product, own: bool) -> None:
     before = merged_row(quiet)
@@ -494,6 +559,18 @@ def test_a_worktree_not_yet_moved_onto_the_converted_branch_reads_it(
     assert rows_now(quiet.root) == before
     said = capsys.readouterr().err
     assert "features/feat__a/HEADS" in said and "OWNER" not in said
+
+
+def test_a_clean_worktree_is_read_where_it_is_whatever_lies_beside(
+    quiet: Product, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Its readers pass over what is no artifact, and nobody is told on each command."""
+    before = merged_row(quiet)
+    git(quiet.wt, "reset", "-q", "--hard", convert_pushed(quiet))
+    assert layout_for(quiet.root, read_only=True).root == quiet.wt
+    (quiet.wt / ".DS_Store").write_bytes(b"\x00")
+    capsys.readouterr()
+    assert rows_now(quiet.root) == before and "left out" not in capsys.readouterr().err
 
 
 def test_a_clean_feature_that_only_this_checkout_holds_is_left_out(
