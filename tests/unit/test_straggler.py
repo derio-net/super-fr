@@ -437,6 +437,25 @@ def test_a_git_command_at_work_there_is_waited_for_by_hand(repo: Repo) -> None:
     assert fold_in(repo.product, emit=lambda _: None) and not lock.exists()
 
 
+def test_the_lock_of_the_git_command_that_comes_next_is_left_alone(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Once fr's own lock has become the index, the next `index.lock` is another command's."""
+    unpushed(repo)
+    replace, taken = Path.replace, []
+
+    def then_another(self: Path, target: Path) -> Path:
+        done = replace(self, target)
+        if self.name == "index.lock":
+            self.touch(exist_ok=False)
+            taken.append(self)
+        return done
+
+    monkeypatch.setattr(Path, "replace", then_another)
+    assert fold_in(repo.product, emit=lambda _: None)
+    assert len(taken) == 1 and taken[0].exists()
+
+
 # --- refused, and nothing is folded -------------------------------------------------------------
 
 

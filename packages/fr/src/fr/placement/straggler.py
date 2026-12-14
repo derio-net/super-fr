@@ -711,9 +711,10 @@ def _move(place: Place, sha: str, onto: str) -> None:
                     )
                 raise _MovedOnError
             shutil.copyfile(other, lock)
-            lock.replace(index)
-    finally:
+    except BaseException:
         lock.unlink(missing_ok=True)
+        raise
+    lock.replace(index)  # from here on a lock there is another command's
 
 
 class _MovedOnError(Exception):
