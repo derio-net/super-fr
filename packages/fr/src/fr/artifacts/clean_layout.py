@@ -699,6 +699,11 @@ class CleanLayout:
             self._ambiguous(n, holders)
         if holders:
             return holders[0]
+        if n in self.index.of_none:
+            _refuse(
+                f"{feature!r} belongs to no feature: that old directory held only what is in "
+                f"{REPO_DIR}/ now"
+            )
         _refuse(f"{feature!r} is not a feature id")
 
     def _owner(self, kind: str, name: str) -> str:

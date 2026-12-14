@@ -5,7 +5,7 @@ what froze at it are facts of the fixture."""
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from fr.artifacts.paths import ARTIFACT_ROOT as FR
@@ -139,16 +139,21 @@ MOVED = f"features/moved__{SPEC}"
 MERGES = {"feat/x": T0 + 5 * DAY, f"moved/{SPEC}": T0 + 9 * DAY, "moved/legacy": T0 + 3 * DAY}
 
 
-def old_branch(repo: Path) -> tuple[str, dict[str, tuple[str, str, str]]]:
+def old_branch(
+    repo: Path,
+    without: Mapping[str, str | None] | None = None,
+    copies: Callable[[Mapping[str, str | None]], Mapping[str, str | None]] = dict,
+) -> tuple[str, dict[str, tuple[str, str, str]]]:
     """A branch with one of each hard thing: a run apart from its spec and its rows, a journal
     and a usage file that grew after the merge, what was recorded after it, an open feature with
-    three versions of a plan, an epic, evidence, and legacy rows amended later. (tip, facts)."""
+    three versions of a plan, an epic, evidence, and legacy rows amended later. Each file of
+    *without* was never as it is here: it always held the text given, or never was (None). *copies*
+    makes more features of the files of one commit.
+    (tip, facts)."""
+    without = without or {}
     facts = product(repo, MERGES)
     plan = f"{FR}/plans/{PLAN}"
-    tip = commits(
-        repo,
-        "refs/heads/fr",
-        [
+    changes: list[Change] = [
             (T0, {"README.md": "read me\n", **bookkeeping(X, "feat/x", facts["feat/x"]),
                   f"{X}/{FR}/runs/{RUN}.yaml": cursor("feat/x", spec=f"{FR}/specs/{SPEC}-design.md",
                                                       plan=plan),
@@ -190,6 +195,9 @@ def old_branch(repo: Path) -> tuple[str, dict[str, tuple[str, str, str]]]:
                 f"features/feat__open/{FR}/plans/2026-12-11-open/_meta.yaml":
                     f"spec: null\nn: {n}\n"})
               for n in range(3)),
-        ],
-    )  # fmt: skip
-    return tip, facts
+    ]  # fmt: skip
+    out: list[Change] = []
+    for when, files in changes:
+        given = {p: without.get(p, text) for p, text in files.items()}
+        out.append((when, copies({p: text for p, text in given.items() if text is not None})))
+    return commits(repo, "refs/heads/fr", out), facts

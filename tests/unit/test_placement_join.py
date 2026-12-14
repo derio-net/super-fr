@@ -26,7 +26,9 @@ from fr.placement.join import (
     OldFile,
     OldTree,
     Version,
+    covered,
     join,
+    lost,
 )
 
 SHA = {c: c * 40 for c in "abcdef0123456789"}
@@ -747,6 +749,175 @@ def test_the_files_of_an_unmerged_feature_keep_every_version_in_place() -> None:
     )
     (feature,) = tree.join().features
     assert [len(p.versions) for p in feature.files] == [2] and feature.late == ()
+
+
+# --- what is gone, what is there twice ----------------------------------------------------------
+
+
+def test_a_merged_file_that_is_gone_is_lost_only_when_no_copy_arrived_anywhere() -> None:
+    slug, name = "2026-12-01-s", "2026-12-01-p"
+    journal, step = f"{FR}/journals/plans/{name}.md", f"{FR}/runs/r.records/s.yaml"
+    gone = {spec(slug): "s", f"{plan(name)}/01.yaml": "p", journal: "j", step: "r",
+            f"{FR}/runs/r.yaml": "c", "docs/acceptance/features/a.yaml": "rows"}  # fmt: skip
+    archived = f"{FR}/implemented/specs/{slug}-design.md"
+    tree = (
+        Tree()
+        .directory("feat__x", "feat/x", {}, merged=SHA["a"], gone=gone)
+        .directory("feat__y", "feat/y", {}, merged=SHA["a"], at=T0 + DAY, gone={journal: "later"})
+        .directory("feat__z", "feat/z", {f"{plan(name)}/01.yaml": "moved", archived: "s"})
+    )
+    assert lost(tree.dirs.values(), {f.path for f in tree.files}) == [
+        ("feat__x", "docs/acceptance/features/a.yaml"), ("feat__x", f"{FR}/runs/r.yaml"),
+        ("feat__y", journal),
+    ]  # fmt: skip
+    (open_,) = Tree().directory("feat__x", "feat/x", {}, gone=gone).dirs.values()
+    assert lost([replace(open_, frozen_at=None)], set()) == []
+
+
+def test_every_old_path_of_equal_copies_is_kept() -> None:
+    """The same audit, live in one directory and archived in another."""
+    live, filed = f"{FR}/audits/z.md", f"{FR}/implemented/audits/z.md"
+    tree = (
+        Tree()
+        .directory("feat__x", "feat/x", {live: "same"})
+        .directory("feat__y", "feat/y", {filed: "same"})
+    )
+    joined = tree.join()
+    assert [p.path for p in joined.shared] == ["repo/audits/z.md"]
+    assert joined.formerly.paths == {live: "audits/z.md", filed: "audits/z.md"}
+    tree.directory("feat__w", "feat/w", {live: "another"})
+    with pytest.raises(JoinError, match="feat__x/.*has the same place, repo/audits/z.md"):
+        tree.join()
+
+
+def test_the_old_switch_leaves_the_root_and_keeps_its_path() -> None:
+    joined = Tree().file("settings.yaml", "schema: 1\n").file("README.md", "r").join()
+    assert [(p.old, p.path) for p in joined.shared] == [
+        ("README.md", "README.md"), ("settings.yaml", "repo/settings.yaml")]  # fmt: skip
+    assert joined.formerly.paths == {"settings.yaml": "settings.yaml"}
+
+
+def test_a_directory_that_held_only_what_is_no_features_is_kept_with_what_it_recorded() -> None:
+    legacy = {"docs/acceptance/features/legacy.yaml": rows("r")}
+    tree = (
+        Tree()
+        .directory("moved__legacy", "moved/legacy", legacy, merged=SHA["a"])
+        .directory("moved__empty", None, {}, base=None, heads=())
+        .directory("feat__x", "feat/x", {f"{FR}/audits/z.md": "z"})
+    )
+    kept = tree.join().formerly
+    assert kept.features == ["moved__empty", "moved__legacy"] and kept.acceptance_merged == SHA["a"]
+    (part,) = kept.merge_records
+    assert (part.branch, part.base, part.heads, part.merged) == (
+        "moved/legacy", SHA["b"], [SHA["c"]], SHA["a"])  # fmt: skip
+    assert parse_repo_formerly(render_repo_formerly(kept)) == kept
+
+
+def test_one_ledger_file_of_two_is_kept_only_when_they_are_equal() -> None:
+    run, usage = "2026-12-01-feat-x", f"{FR}/usage/2026-12-01-feat-x.yaml"
+    tree = (
+        Tree()
+        .directory("feat__x", "feat/x", {f"{FR}/runs/{run}.yaml": cursor("feat/x")},
+                   merged=SHA["a"])
+        .directory("moved__x", None, {}, base=None, heads=())
+        .directory("feat__x", None, {usage: "usd"}, top="ledger", at=T0 + DAY)
+        .directory("moved__x", None, {usage: "usd"}, top="ledger", at=T0 + 2 * DAY)
+    )  # fmt: skip
+    (late,) = next(f for f in tree.join().features if f.file.branch).late
+    assert (late.old, late.path) == (f"ledger/feat__x/{usage}", "after-merge/usage/x.yaml")
+    tree.files.pop()
+    tree.directory("moved__x", None, {usage: "other"}, top="ledger")
+    with pytest.raises(JoinError, match="ledger/feat__x/.*ledger/moved__x/.*has the same place"):
+        tree.join()
+
+
+def test_a_usage_file_recorded_later_keeps_the_place_of_the_one_the_directory_grew() -> None:
+    run, usage = "2026-12-01-feat-x", f"{FR}/usage/2026-12-01-feat-x.yaml"
+    tree = (
+        Tree()
+        .directory("feat__x", "feat/x", {f"{FR}/runs/{run}.yaml": cursor("feat/x"),
+                                         usage: [(T0, "1"), (T0 + DAY, "2")]}, merged=SHA["a"])
+        .directory("feat__x", None, {usage: "3"}, top="ledger", at=T0 + 2 * DAY)
+    )  # fmt: skip
+    (feature,) = tree.join().features
+    assert {x.path: [v.blob for v in x.versions] for x in feature.late} == {
+        "after-merge/late/runs/x/usage.yaml": [blob("2")],
+        "after-merge/usage/x.yaml": [blob("3")],
+    }
+
+
+def test_of_two_directories_that_froze_a_file_the_one_that_merged_last_gives_its_version() -> None:
+    slug = "2026-12-01-s"
+    tree = Tree().directory("feat__x", "feat/x", {
+        f"{FR}/runs/2026-12-01-feat-x.yaml": cursor("feat/x", spec=spec(slug)),
+        spec(slug): [(T0 + 9 * DAY, "newest")]}, merged=SHA["a"])  # fmt: skip
+    for n, text in ((3, "last"), (1, "first")):
+        tree.directory(f"moved__{n}", f"moved/{n}", {}, merged=SHA["d"], at=T0 + n * DAY,
+                       gone={spec(slug): text})  # fmt: skip
+    (feature,) = [f for f in tree.join().features if f.file.branch]
+    assert {p.path: p.versions[0].blob for p in feature.files}["spec.md"] == blob("last")
+
+
+def test_only_what_follows_the_last_time_a_file_was_as_it_froze_came_later() -> None:
+    usage = f"{FR}/usage/2026-12-01-feat-x.yaml"
+    tree = Tree().directory("feat__x", "feat/x", {
+        f"{FR}/runs/2026-12-01-feat-x.yaml": cursor("feat/x"),
+        usage: [(T0 - DAY, "1"), (T0 - 60, "0"), (T0, "1"), (T0 + DAY, "2")]},
+        merged=SHA["a"])  # fmt: skip
+    (feature,) = tree.join().features
+    (late,) = feature.late
+    assert [v.blob for v in late.versions] == [blob("2")]
+
+
+def test_a_copy_of_a_spec_met_first_does_not_take_the_place_of_the_builders_own() -> None:
+    slug = "2026-09-05-s"
+    tree = (
+        Tree()
+        .directory("adir", None, {spec(slug): "older"}, base=None, heads=())
+        .directory("feat__b", "feat/b", {
+            f"{FR}/runs/2026-09-05-feat-b.yaml": cursor("feat/b", spec=spec(slug)),
+            spec(slug): "mine"})
+    )  # fmt: skip
+    found = {f.file.branch: f for f in tree.join().features}
+    assert {p.old for p in found["feat/b"].files if p.path == "spec.md"} == {
+        f"features/feat__b/{spec(slug)}"}  # fmt: skip
+    assert {p.old for p in found[None].files} == {f"features/adir/{spec(slug)}"}
+
+
+def test_evidence_that_two_features_cite_is_the_first_ones() -> None:
+    at, tree = "docs/acceptance", Tree()
+    for name in ("b", "a"):
+        tree.directory(f"feat__{name}", f"feat/{name}", {
+            f"{FR}/runs/2026-12-01-feat-{name}.yaml": cursor(f"feat/{name}"),
+            f"{at}/features/{name}.yaml": rows(name, cites=f"{at}/evidence/e.md")})  # fmt: skip
+    tree.directory("moved__e", "moved/e", {f"{at}/evidence/e.md": "e"})
+    found = by_id(tree.join())
+    assert f"{at}/evidence/e.md" in placed(found["2026-12-a"])
+    assert f"{at}/evidence/e.md" not in placed(found["2026-12-b"])
+
+
+@pytest.mark.parametrize(
+    ("path", "has"),
+    [
+        ("README.md", True), ("settings.yaml", True), ("notes.md", False), (".DS_Store", False),
+        ("epics/closed.yaml", True), (f"epics/{FR}/epics/big.md", True), ("epics/x.md", False),
+        ("features/feat__x/OWNER", True), ("ledger/feat__x/OWNER", False),
+        ("ledger/feat__x/gate-passes.yaml", True), ("features/feat__x/gate-passes.yaml", False),
+        (f"features/feat__x/{FR}/specs/s.md", True), (f"features/feat__x/{FR}/epics/e.md", False),
+        (f"features/feat__x/{FR}/plans/.gitkeep", True), ("features/feat__x/a\nb", False),
+        ("features/feat__x", False), ("features/../x", False),
+    ],
+)  # fmt: skip
+def test_a_name_tells_whether_a_rule_covers_the_file_and_join_agrees(path: str, has: bool) -> None:
+    assert covered(path) is has
+    tree = Tree().directory("feat__x", "feat/x", {f"{FR}/runs/r.yaml": cursor("feat/x")})
+    tree.file(path, "[]\n" if path.endswith("closed.yaml") else "")
+    said = ""
+    try:
+        tree.join()
+    except JoinError as e:
+        said = str(e)
+    assert bool(said) is not has, said
 
 
 # --- names ---------------------------------------------------------------------------------------

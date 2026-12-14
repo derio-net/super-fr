@@ -5,8 +5,10 @@ sides, never of the code under test."""
 from __future__ import annotations
 
 import os
+import random
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -16,7 +18,16 @@ from fr.artifacts.paths import ARTIFACT_ROOT as FR
 from fr.artifacts.view import ArtifactView
 from fr.journal.model import parse_journal
 from fr.placement import refhistory
-from fr.placement.convert import IDENTITY, Built, _with_amendments, build, split_journal
+from fr.placement.convert import (
+    ENGINE,
+    IDENTITY,
+    Built,
+    _with_amendments,
+    build,
+    split_journal,
+)
+from fr.placement.join import JoinError
+from fr.placement.pins import pins_of
 from fr.settings import SettingsError
 
 from tests.unit.old_branch import (
@@ -29,12 +40,15 @@ from tests.unit.old_branch import (
     SPEC,
     T0,
     X,
+    amendment,
     commits,
     cursor,
     entry,
     git,
     journal,
     old_branch,
+    product,
+    rows,
 )
 
 NEW_X = "features/2026-12/x"
@@ -225,6 +239,16 @@ def test_a_journal_is_split_only_where_it_grew(later: str, expected: list[str] |
     assert ids == expected
 
 
+def test_a_journal_that_was_rewritten_after_the_merge_is_kept_whole_beside_it(repo: Path) -> None:
+    was = f"{X}/{FR}/journals/plans/{PLAN}.md"
+    rewritten = journal(PLAN, "a", "b", "c").replace("Why a", "Why not a")
+    tip = later(repo, {was: rewritten})
+    made = build(repo, tip, default_branch="main").sha
+    assert text(repo, made, f"{NEW_X}/after-merge/late/plans/p/journal.md") == rewritten
+    found = parse_journal(text(repo, made, f"{NEW_X}/after-merge/plan-journal-p.md"))
+    assert [e.id for e in found] == ["c", "d"]
+
+
 AMENDED = "schema_version: 2\nrows: []\namendments:\n"
 
 
@@ -254,6 +278,17 @@ def test_amendments_that_cannot_be_read_are_refused_by_name(repo: Path, bad: str
     name = f"ledger/moved__legacy/{ACC}/features/legacy.yaml"
     tip = commits(repo, "refs/heads/fr", [(T0 + 20 * DAY, {name: bad})], parent=tip)
     with pytest.raises(SettingsError, match="ledger/moved__legacy.*legacy.yaml"):
+        build(repo, tip, default_branch="main")
+
+
+def test_legacy_rows_that_cannot_be_read_are_the_ones_named(repo: Path) -> None:
+    own, added = (
+        f"{top}/moved__legacy/{ACC}/features/legacy.yaml" for top in ("features", "ledger")
+    )
+    tip = later(repo, {added: "x: ["}, {added: rows(feature="legacy")})
+    build(repo, tip, default_branch="main")  # written again since
+    tip = commits(repo, "refs/heads/fr", [(T0 + 30 * DAY, {own: "x: ["})], parent=tip)
+    with pytest.raises(JoinError, match=f"'{own}'"):
         build(repo, tip, default_branch="main")
 
 
@@ -356,7 +391,7 @@ def test_one_target_of_a_tracking_branch_is_converted_and_the_rest_is_as_it_was(
     found = blobs(tracking, made.sha)
     assert sorted(p for p in found if p.startswith("mine/")) == [
         "mine/features/2026-12/a/feature.yaml", "mine/features/2026-12/a/runs/a/run.yaml",
-        "mine/settings.yaml",
+        "mine/repo/formerly.yaml", "mine/repo/settings.yaml",
     ]  # fmt: skip
     assert {p: b for p, b in found.items() if p.startswith("other/")} == blobs(
         tracking, top, "other"
@@ -424,9 +459,7 @@ def test_a_refused_build_makes_no_object(repo: Path) -> None:
 
 
 def test_merge_records_that_are_none_leave_the_feature_open(repo: Path) -> None:
-    tip, _ = old_branch(repo)
-    bad = {f"{X}/merged.yaml": "- merged: --all\n"}
-    tip = commits(repo, "refs/heads/fr", [(T0 + 20 * DAY, bad)], parent=tip)
+    tip, _ = old_branch(repo, {f"{X}/merged.yaml": "- merged: --all\n"})
     made = build(repo, tip, default_branch="main")
     found = blobs(repo, made.sha, NEW_X)
     assert f"{NEW_X}/after-merge/usage/x.yaml" not in found  # every version is in place
@@ -438,11 +471,8 @@ def test_merge_records_that_are_none_leave_the_feature_open(repo: Path) -> None:
 
 
 def test_a_merge_this_clone_does_not_hold_is_told(repo: Path) -> None:
-    tip, _ = old_branch(repo)
     gone = "d" * 40
-    tip = commits(repo, "refs/heads/fr",
-                  [(T0 + 20 * DAY, {f"{X}/merged.yaml": f"- merged: {gone}\n"})],
-                  parent=tip)  # fmt: skip
+    tip, _ = old_branch(repo, {f"{X}/merged.yaml": f"- merged: {gone}\n"})
     assert build(repo, tip, default_branch="main").needs == (gone,)
 
 
@@ -492,3 +522,261 @@ def test_a_cursor_rewritten_after_the_merge_joins_no_other_spec(repo: Path) -> N
     made = build(repo, tip, default_branch="main")
     assert text(repo, made.sha, f"{NEW_X}/spec.md") == "# the spec\n"
     assert text(repo, made.sha, "features/2026-12/other/spec.md") == "# other\n"
+
+
+# --- the clock of whoever commits ---------------------------------------------------------------
+
+OPEN = "features/feat__o"
+O_PLAN = f"{OPEN}/{FR}/plans/2026-12-11-o"
+
+
+def opened(**files: str) -> dict[str, str | None]:
+    return {f"{OPEN}/OWNER": "feat/o\n",
+            f"{OPEN}/{FR}/runs/2026-12-11-feat-o.yaml": cursor("feat/o"),
+            f"{O_PLAN}/_meta.yaml": "spec: null\n",
+            **{f"{O_PLAN}/{name}.yaml": text for name, text in files.items()}}  # fmt: skip
+
+
+def test_a_second_version_dated_before_the_first_is_the_one_that_stays(repo: Path) -> None:
+    product(repo, {})
+    tip = commits(repo, "refs/heads/fr", [
+        (T0 + 20, opened(one="draft\n")),
+        (T0 + 10, {f"{O_PLAN}/one.yaml": "done\n", f"{O_PLAN}/two.yaml": "two\n"})])  # fmt: skip
+    made = build(repo, tip, default_branch="main")
+    assert text(repo, made.sha, "features/2026-12/o/plans/o/one.yaml") == "done\n"
+    when = git(repo, "log", "--format=%ct", made.sha, "--", "features/2026-12/o/plans/o/one.yaml")
+    assert when.split() == [str(T0 + 10), str(T0 + 20)]  # each with the date it had
+
+
+LEDGER = f"ledger/feat__x/{ACC}/features"
+
+
+def grown(ids: Sequence[str], feature: str) -> str:
+    return rows(feature=feature, changes="".join(amendment(i, "retire", notes="n") for i in ids))
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_whatever_the_dates_say_the_tip_holds_what_the_tip_held(repo: Path, seed: int) -> None:
+    facts = product(repo, MERGES)
+    base, head, merge = facts["feat/x"]
+    pick = random.Random(seed)
+    steps: list[dict[str, str | None]] = [
+        {**opened(one="0\n"), f"{OPEN}/HEADS": f"{base}\n",
+         f"features/moved__legacy/{ACC}/features/legacy.yaml": rows("z", feature="legacy")},
+        {f"{O_PLAN}/one.yaml": "1\n", f"{OPEN}/HEADS": f"{base}\n{head}\n",
+         f"{LEDGER}/legacy.yaml": grown("a", "legacy")},
+        {f"{O_PLAN}/one.yaml": "2\n", f"{O_PLAN}/two.yaml": "0\n",
+         f"{OPEN}/merged.yaml": f"- merged: {merge}\n",
+         f"ledger/feat__o/{FR}/journals/plans/2026-12-11-o.md": journal("o", "e1")},
+        {f"{O_PLAN}/two.yaml": "1\n", f"{LEDGER}/legacy.yaml": grown("ab", "legacy"),
+         f"{OPEN}/merged.yaml": f"- merged: {merge}\n- merged: {merge}\n  pr: 7\n",
+         f"ledger/feat__o/{FR}/journals/plans/2026-12-11-o.md": journal("o", "e1", "e2")},
+    ]  # fmt: skip
+    dates = [T0 + pick.randrange(8) * DAY for _ in steps]
+    tip = commits(repo, "refs/heads/fr", list(zip(dates, steps, strict=True)))
+    made = build(repo, tip, default_branch="main").sha
+    new = "features/2026-12/o"
+    places = sorted(blobs(repo, made, new), key=lambda p: "/late/" in p)
+    kept = {p.rsplit("/", 1)[1]: text(repo, made, p) for p in places if "/plans/" in p}
+    for name in ("one.yaml", "two.yaml"):  # below `late/` when it is later than the merge
+        assert kept[name] == text(repo, tip, f"{O_PLAN}/{name}"), dates
+    assert text(repo, made, f"{new}/after-merge/merged.yaml") == text(
+        repo, tip, f"{OPEN}/merged.yaml")  # fmt: skip
+    assert yaml.safe_load(text(repo, made, f"{new}/feature.yaml"))["heads"] == [base, head]
+    assert [e.id for e in parse_journal(text(repo, made, f"{new}/after-merge/plan-journal-o.md"))
+            ] == ["e1", "e2"]  # fmt: skip
+    legacy = yaml.safe_load(text(repo, made, "repo/legacy-acceptance.yaml"))
+    assert [a["row"] for a in legacy["amendments"]] == ["a", "b"]
+
+
+# --- what several ledgers recorded for one place -------------------------------------------------
+
+
+def later(repo: Path, *files: dict[str, str | None]) -> str:
+    """The old branch with one commit for each of *files*, a day apart."""
+    tip, _ = old_branch(repo)
+    return commits(repo, "refs/heads/fr",
+                   [(T0 + (20 + n) * DAY, f) for n, f in enumerate(files)], parent=tip)  # fmt: skip
+
+
+def words(*pairs: tuple[str, str]) -> str:
+    return "".join(amendment(row, "reword", acceptance=said) for row, said in pairs)
+
+
+def test_the_legacy_rows_have_what_every_ledger_recorded_in_the_order_it_came(repo: Path) -> None:
+    other = f"{LEDGER}/legacy.yaml"
+    tip = later(
+        repo,
+        {other: rows(feature="legacy", changes=words(("old-row", "one")))},
+        {f"ledger/moved__legacy/{ACC}/features/legacy.yaml": rows(
+            feature="legacy", changes=amendment("old-row", "retire", notes="gone")
+            + words(("old-row", "two")))},
+        {other: rows(feature="legacy", changes=words(("old-row", "one"), ("old-row", "three")))},
+    )  # fmt: skip
+    made = build(repo, tip, default_branch="main")
+    each = [yaml.safe_load(text(repo, sha, "repo/legacy-acceptance.yaml")) for sha in git(
+        repo, "log", "--reverse", "--format=%H", made.sha, "--", "repo/legacy-acceptance.yaml"
+    ).split()]  # fmt: skip
+    said = [[a.get("acceptance", a["op"]) for a in e["amendments"]] for e in each]
+    assert said == [[], ["retire"], ["retire", "one"], ["retire", "one", "two"],
+                    ["retire", "one", "two", "three"]]  # fmt: skip
+    assert all([r["id"] for r in e["rows"]] == ["old-row"] for e in each)
+
+
+def test_the_rows_of_a_feature_have_what_every_ledger_recorded(repo: Path) -> None:
+    name = f"{ACC}/features/{SPEC}.yaml"
+    mine, moved = f"ledger/feat__x/{name}", f"ledger/moved__{SPEC}/{name}"
+    both = words(("r2", "one"), ("r1", "two"))
+    tip = later(repo, {mine: rows(feature=SPEC, changes=words(("r2", "one")))},
+                {moved: None}, {mine: "x: ["},
+                {mine: rows(feature=SPEC, changes=both)})  # fmt: skip
+    made = build(repo, tip, default_branch="main").sha
+    place = f"{NEW_X}/after-merge/acceptance.yaml"
+    assert [(a["row"], a["op"]) for a in yaml.safe_load(text(repo, made, place))["amendments"]] == [
+        ("r2", "reword"), ("r1", "reword")]  # fmt: skip
+    before = at(repo, made, place, T0 + 20 * DAY)
+    assert [a["op"] for a in yaml.safe_load(text(repo, before, place))["amendments"]] == [
+        "set-status", "reword"]  # fmt: skip
+    tip = later(repo, {mine: rows(feature="another", changes=words(("r2", "one")))})
+    with pytest.raises(JoinError, match="ledger/.*ledger/.*differ in more than"):
+        build(repo, tip, default_branch="main")
+
+
+def test_the_parts_of_a_journal_are_in_the_order_they_were_begun(repo: Path) -> None:
+    def part(*ids: str) -> str:
+        return journal(SPEC, *ids, scope="spec")
+
+    name = f"{FR}/journals/specs/{SPEC}.md"
+    late, early = f"ledger/feat__x/{name}", f"ledger/moved__{SPEC}/{name}"
+    tip = later(repo, {early: part("m1")}, {late: part("x1")}, {early: part("m1", "m2")})
+    made = build(repo, tip, default_branch="main")
+    found = parse_journal(text(repo, made.sha, f"{NEW_X}/after-merge/spec-journal.md"))
+    assert [e.id for e in found] == ["m1", "m2", "x1"]
+
+
+# --- what went -----------------------------------------------------------------------------------
+
+
+def test_what_a_merged_feature_froze_and_the_tip_lacks_is_brought_back(repo: Path) -> None:
+    gone = {
+        f"{MOVED}/{ACC}/features/{SPEC}.yaml": f"{NEW_X}/acceptance.yaml",
+        f"{MOVED}/{FR}/specs/{SPEC}-design.md": f"{NEW_X}/spec.md",
+        f"{MOVED}/{FR}/journals/specs/{SPEC}.md": f"{NEW_X}/spec-journal.md",
+        f"{X}/{FR}/runs/{RUN}.yaml": f"{NEW_X}/runs/x/run.yaml",
+        f"{X}/{FR}/plans/{PLAN}/01.yaml": f"{NEW_X}/plans/p/01.yaml",
+    }
+    tip = later(repo, dict.fromkeys(gone))
+    made = build(repo, tip, default_branch="main").sha
+    for path, new in gone.items():
+        assert text(repo, made, new) == text(repo, f"{tip}~1", path)
+    assert build(repo, tip, default_branch="main").joined.late() == []
+
+
+def test_a_file_a_merged_feature_moved_elsewhere_is_not_there_twice(repo: Path) -> None:
+    one = f"{FR}/plans/{PLAN}/01.yaml"
+    tip = later(repo, {f"{X}/{one}": None, f"{MOVED}/{one}": "moved\n"})
+    made = build(repo, tip, default_branch="main").sha
+    held = [p for p in blobs(repo, made) if p.endswith("/01.yaml")]
+    assert len(held) == 2 and {text(repo, made, p) for p in held} == {"done\n", "moved\n"}
+
+
+def test_the_legacy_rows_stay_when_their_file_goes(repo: Path) -> None:
+    tip = later(repo, {f"features/moved__legacy/{ACC}/features/legacy.yaml": None})
+    made = build(repo, tip, default_branch="main").sha
+    data = yaml.safe_load(text(repo, made, "repo/legacy-acceptance.yaml"))
+    assert [r["id"] for r in data["rows"]] == ["old-row"] and len(data["amendments"]) == 1
+
+
+def test_rows_taken_away_before_any_merge_went_then(repo: Path) -> None:
+    """The branch dropped them itself; but who reads its history finds when."""
+    path, when = f"{OPEN}/{ACC}/features/2026-12-11-o.yaml", T0 + DAY
+    product(repo, {})
+    tip = commits(repo, "refs/heads/fr", [
+        (T0, {**opened(), path: rows("r", feature="2026-12-11-o")}),
+        (when, {path: None})])  # fmt: skip
+    made = build(repo, tip, default_branch="main").sha
+    new = "features/2026-12/o/acceptance.yaml"
+    assert new not in blobs(repo, made)
+    assert new in blobs(repo, at(repo, made, "features", when - 1))
+
+
+def test_what_a_directory_said_of_its_merge_is_known_after_it_went(repo: Path) -> None:
+    tip = later(repo, {f"{X}/HEADS": None, f"{X}/merged.yaml": None})
+    was = build(repo, git(repo, "rev-parse", f"{tip}~1"), default_branch="main")
+    made = build(repo, tip, default_branch="main")
+    place = f"{NEW_X}/after-merge/merged.yaml"
+    assert text(repo, made.sha, place) == text(repo, was.sha, place)
+    assert blobs(repo, made.sha, f"{NEW_X}/runs") == blobs(repo, was.sha, f"{NEW_X}/runs")
+    said = [yaml.safe_load(text(repo, sha, f"{NEW_X}/feature.yaml")).get("heads") for sha in git(
+        repo, "log", "--format=%H", made.sha, "--", f"{NEW_X}/feature.yaml").split()]  # fmt: skip
+    assert not said[0] and len(said[1]) == 1
+
+
+def test_each_thing_a_directory_ever_said_of_its_branch_is_a_version(repo: Path) -> None:
+    base, head, _ = product(repo, MERGES)["feat/x"]
+    tip = commits(repo, "refs/heads/fr", [
+        (T0, {f"{OPEN}/OWNER": "feat/o\n", f"{OPEN}/BASE": f"{base}\n"}),
+        (T0 + DAY, {f"{OPEN}/HEADS": f"{head}\n"}),
+        (T0 + 2 * DAY, {f"{OPEN}/OWNER": "feat/other\n"}),
+        (T0 + 3 * DAY, {f"{O_PLAN}/_meta.yaml": "spec: null\n"})])  # fmt: skip
+    built = build(repo, tip, default_branch="main")
+    made, path = built.sha, f"{built.joined.features[0].rel}/feature.yaml"
+    each = [yaml.safe_load(text(repo, sha, path)) for sha in git(
+        repo, "log", "--reverse", "--format=%H", made, "--", path).split()]  # fmt: skip
+    assert [(e["branch"], e.get("heads", [])) for e in each] == [
+        ("feat/o", []), ("feat/o", [head]), ("feat/other", [head])]  # fmt: skip
+
+
+@pytest.mark.parametrize("name", [f"{O_PLAN}/one.yaml", f"{OPEN}/merged.yaml"])
+def test_a_file_taken_out_and_put_back_as_it_was_is_one_version(repo: Path, name: str) -> None:
+    merge = product(repo, MERGES)["feat/x"][2]
+    said = {name: f"- merged: {merge}\n"}
+    steps = [{**opened(), **said}, dict.fromkeys(said), said]
+    tip = commits(repo, "refs/heads/fr", [(T0 + n * DAY, files) for n, files in enumerate(steps)])
+    made = build(repo, tip, default_branch="main")
+    changed = git(repo, "log", "--format=", "--name-only", made.chain).split()
+    assert sorted(changed) == sorted(p for p in blobs(repo, made.sha) if p.startswith("features/"))
+    trees = git(repo, "log", "--format=%T", made.chain).split()
+    assert len(trees) == len(set(trees)), "a commit that changes nothing"
+
+
+# --- what git says of a name ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", ["a blob", "blob 12 missing", "a blob 3", "x missing"])
+def test_a_name_that_reads_like_an_answer_of_git_is_a_name(repo: Path, name: str) -> None:
+    product(repo, {})
+    path = f"{O_PLAN}/{name}"
+    tip = commits(repo, "refs/heads/fr", [
+        (T0, {**opened(), path: "draft\n"}), (T0 + 10, {path: None}), (T0 + 20, {path: "done\n"}),
+    ])  # fmt: skip
+    made = build(repo, tip, default_branch="main")
+    assert text(repo, made.sha, f"features/2026-12/o/plans/o/{name}") == "done\n"
+
+
+# --- names that were given before ----------------------------------------------------------------
+
+
+def test_a_build_takes_the_names_of_an_earlier_one(repo: Path) -> None:
+    tip = later(repo, {"features/fix__open/OWNER": "fix/open\n",
+                       f"features/fix__open/{FR}/runs/2026-12-01-fix-open.yaml":
+                           cursor("fix/open")})  # fmt: skip
+    was = build(repo, git(repo, "rev-parse", f"{tip}~1"), default_branch="main")
+    pins = pins_of({f.id: f.file for f in was.joined.features})
+    alone, after = (build(repo, tip, default_branch="main", pins=p) for p in ((), pins))
+    names = {f.file.branch: f.id for f in after.joined.features}
+    assert (names["feat/open"], names["fix/open"]) == ("2026-12-open", "2026-12-open-2")
+    assert {f.file.branch: f.id for f in alone.joined.features}["feat/open"] == "2026-12-open-2"
+
+
+# --- one engine, one answer ----------------------------------------------------------------------
+
+
+def test_the_engines_number_names_what_it_makes(built: tuple[Path, str, Built]) -> None:
+    """A cached conversion is found by its tip and `ENGINE`, so a change to what is built needs
+    another number, or readers keep the old answer."""
+    _, _, made = built
+    assert (ENGINE, made.sha) == (4, "f68989e3866e63d2778e303f17f10384b26b98a9"), (
+        "the conversion of the same branch is another commit now: raise ENGINE in "
+        "fr/placement/convert.py, then put both values here"
+    )

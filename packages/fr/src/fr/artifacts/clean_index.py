@@ -136,8 +136,14 @@ class Index:
 
     @cached_property
     def old_ids(self) -> frozenset[str]:
-        """Every id any feature held before: no new id may equal one (R9)."""
-        return frozenset(i for named in self._old.values() for i in named)
+        """Every id any feature held before, or a directory that was none: no new id may equal
+        one (R9)."""
+        return frozenset([*(i for named in self._old.values() for i in named), *self.of_none])
+
+    @property
+    def of_none(self) -> tuple[str, ...]:
+        """The old ids of directories that held only what belongs to no feature."""
+        return tuple(self.repo_formerly.features) if self.repo_formerly is not None else ()
 
     @cached_property
     def _old_paths(self) -> dict[str, list[tuple[str, str]]]:

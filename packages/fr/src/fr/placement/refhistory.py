@@ -133,6 +133,12 @@ class RefHistory:
         changes = self._changes[top].get(entry, {}).values()
         return {path for change in changes for paths in change.values() for path in paths}
 
+    def entries(self, top: str) -> set[str]:
+        """Every entry of the directory *top* that any commit here changed something in."""
+        if top not in self._changes:
+            self._changes[top] = self._diffs(top)
+        return set(self._changes[top])
+
     def earliest(self, commits: Iterable[Commit]) -> list[Commit]:
         """Those of *commits* with none of the others among what they reach."""
         asked = {c.sha for c in commits}

@@ -136,12 +136,17 @@ class FeatureFile(_Closed):
 
 
 class RepoFormerly(_Closed):
-    """`repo/formerly.yaml`: the old paths of what belongs to no feature, and the merge its
-    legacy acceptance rows stood at (§E). Written by a conversion or a move only."""
+    """`repo/formerly.yaml`: the old paths of what belongs to no feature, the old directories
+    that held nothing else, and the merge its legacy acceptance rows stood at (§E). Written by a
+    conversion or a move only."""
 
+    features: list[OldId] = []
+    """The old ids that are no feature's now."""
     paths: dict[Relative, Relative] = {}
     """Old path -> where the file is now, below `repo/`."""
     acceptance_merged: Sha | None = None
+    merge_records: list[MergeRecordPart] = []
+    """What those directories recorded: kept, never judged by."""
 
 
 def _loc(parts: tuple[Any, ...]) -> str:
@@ -242,7 +247,7 @@ def render_feature(feature: FeatureFile) -> str:
 
 def render_repo_formerly(formerly: RepoFormerly) -> str:
     """The text of `repo/formerly.yaml`, what is absent left out."""
-    data = formerly.model_dump(exclude_none=True)
+    data = {k: v for k, v in formerly.model_dump(exclude_none=True).items() if v not in ([], {})}
     return yaml.safe_dump(data, sort_keys=False, default_flow_style=False, allow_unicode=True)
 
 
