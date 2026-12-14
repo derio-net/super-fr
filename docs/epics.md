@@ -208,12 +208,12 @@ the command refuses and names the file.
 placement. Only `fr epic close` changes the state of an epic.
 
 **The move.** Run `fr placement move --to quiet` or `--to stealth` from `repo`. The move
-copies every epic and epic journal of the repo into the epic root, at their live paths. This
+copies every epic and epic journal of the repo into `epics/<name>/`. This
 includes the archived ones. For each archived epic it adds a closed record, dated by the last commit on the
-default branch that changed it. One commit, `chore(fr): move epics`, writes the epic root
-after the commits of the features. The same commit writes `README.md` at the top of the
+default branch that changed it. No commit that writes an epic writes a feature. The last
+commit writes `README.md` at the top of the
 placement branch. The README tells you what the branch holds and which `fr` commands show
-the state. The move also puts the archived files of each feature at their live paths. It
+the state. The move also puts the archived files of each feature where its live files are. It
 closes out each feature whose files all came from the archive. So a `closeout: true` record
 is the only sign that a feature is done. The files of a closed-out feature are history: fr
 does not validate or migrate them.

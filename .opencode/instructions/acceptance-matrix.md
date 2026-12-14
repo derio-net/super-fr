@@ -129,8 +129,9 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   that gate's own check (`fr gate pass`, `fr ops gate`, `fr tester gate`, the wave driver's
   gate reading) counts a walk that
   waits for nothing but its label, reading the row as it will stand once the label is on the
-  PR. A row `fr placement move` filed under `moved/<slug>` is owned by the PR of the one run
-  the move carried that emitted its spec; with none, or several, its walk does not count.
+  PR. A row is owned by the PR of its feature's branch (`branch:` in `feature.yaml`). In a
+  feature that names no branch, or whose spec another feature delivered, fr cannot tell whose
+  label counts, so its walk does not count.
   (The limit: the placement branch has no review, so whoever can push it can write a history
   that reads otherwise, just as they can add the label by hand.)
   An `after-merge/acceptance.yaml` that defines rows, does not parse, names another repo, or names a

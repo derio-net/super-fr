@@ -190,10 +190,11 @@ without `--status` says nothing about the status, so the walk stands, and every 
 the link at once. fr refuses the link for a feature whose own label does not
 decide that walk, and tells you the `--feature` to use. To take a walk back, give a `--status`.
 
-`fr placement move` files an older spec's rows in a feature of their own, which never had a
-pull request. The pull request that owns such a row is that of the one run that wrote the
-spec, among the runs the move carried over. If no run did, or several did, fr cannot tell
-whose label counts, so a walk of that row does not count and the fold says so.
+The pull request that owns a row is that of its feature's branch. `feature.yaml` names the
+branch. Some features name none, for example a spec that nobody started when `fr placement
+move` carried it over. A spec can also have been delivered through another feature. In both
+cases fr cannot tell whose label counts, so a walk of that row does not count and the fold
+says so.
 
 These rules catch mistakes. They do not stop a person who means to cheat: the `fr` branch has
 no review, so anyone who can push to the repo can rewrite it, or add the passed label by hand.

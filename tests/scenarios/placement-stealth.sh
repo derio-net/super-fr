@@ -4,7 +4,7 @@
 # and a separate local bare tracking repo: `fr settings init --stealth` pushes the target's
 # settings file to the tracking branch; `fr isolation up --stealth` (host worktree)
 # records stealth; a plan, a journal entry and a run cursor land in the tracking repo
-# under local--origin/features/feat__s/, the cursor resolves brainstorm with a spec below
+# under local--origin/features/<month>/s/, the cursor resolves brainstorm with a spec below
 # FR_SPECS_DIR (its brief naming a record template there), a code commit goes to the target
 # with `fr push`.
 # Then: the target's remote holds only the code commit (no fr path, no chore(fr)
@@ -61,39 +61,41 @@ git -C "$policy" switch -q main-config \
 run_fr out isolation up --branch feat/s --stealth "$track@main"
 require_exit 0 "$out"
 wt="$HOME/.cache/fr/worktrees/$repo/feat__s"
+F="local--origin/features/$(date -u +%Y-%m)/s"   # the feature's directory on the tracking branch
 [ -d "$wt" ] || fail "no feature worktree: $out"
 grep -q '"placement": "stealth"' "$wt/.fr-isolation" || fail "the marker does not record stealth"
 grep -q "\"ref\": \"$track@main\"" "$wt/.fr-isolation" || fail "the marker lacks the tracking ref"
 cd "$wt" || fail "cd $wt"
 
-run_fr out plan create --slug 2026-11-12-s --target-repo derio-net/s
+run_fr out plan create --slug s --target-repo derio-net/s
 require_exit 0 "$out"
-run_fr out journal add --scope plan --slug 2026-11-12-s --kind discovery --title t --body b --global
+run_fr out journal add --scope plan --slug s --kind discovery --title t --body b --global
 require_exit 0 "$out"
-run_fr out run start fr-goal --branch feat/s --run-id r-s
+run_fr out run start fr-goal --branch feat/s
 require_exit 0 "$out"
 # The cursor through brainstorm (7.0.0rc3 live walk): the brief carries a record template in
-# the tracking clone, and a spec written below FR_SPECS_DIR resolves by its absolute path and
-# is recorded relative to the feature root.
-sid=r-s
-run_fr out run advance "$sid"
-require_exit 0 "$out"
-refuse_grep '"record": null' "$out" "the brainstorm brief carries a record template"
-expect_grep "\"path\": \"/[^\"]*/\.cache/fr/worktrees/$repo/stealth--[^\"]*/local--origin/features/feat__s/${ART}/runs/$sid.records/brainstorm.yaml\"" \
-  "$out" "the brief names the record in the tracking clone"
+# the tracking clone, and the spec written at FR_SPEC_FILE resolves by its absolute path and
+# is recorded by its place in the feature.
 run_fr paths settings paths --shell
 require_exit 0 "$paths"
 eval "$paths"
-case "$FR_SPECS_DIR" in
-  */local--origin/features/feat__s/${ART}/specs) ;;
-  *) fail "FR_SPECS_DIR is not the stealth feature's: $FR_SPECS_DIR" ;;
-esac
-mkdir -p "$FR_SPECS_DIR" && printf '# S\n\n## Design shape\n\nnone — a scenario fixture\n' > "$FR_SPECS_DIR/2026-11-12-s-design.md"
-run_fr out run resolve "$sid" --step brainstorm --state done --answered-by agent \
-  --emitted "spec=$FR_SPECS_DIR/2026-11-12-s-design.md"
+sid="$FR_FEATURE" cursor="$FR_FEATURE_DIR/runs/s/run.yaml"
+expect_grep "started run $sid " "$out" "the first run of a feature has the feature's id"
+run_fr out run advance "$sid"
 require_exit 0 "$out"
-grep -q 'spec: '"${ART}"'/specs/2026-11-12-s-design.md' "$FR_RUNS_DIR/$sid.yaml" \
-  || fail "the cursor does not record the spec below the feature root: $(cat "$FR_RUNS_DIR/$sid.yaml")"
+refuse_grep '"record": null' "$out" "the brainstorm brief carries a record template"
+expect_grep "\"path\": \"/[^\"]*/\.cache/fr/worktrees/$repo/stealth--[^\"]*/$F/runs/s/records/brainstorm.yaml\"" \
+  "$out" "the brief names the record in the tracking clone"
+case "$FR_SPEC_FILE" in
+  */$F/spec.md) ;;
+  *) fail "FR_SPEC_FILE is not the stealth feature's: $FR_SPEC_FILE" ;;
+esac
+printf '# S\n\n## Design shape\n\nnone — a scenario fixture\n' > "$FR_SPEC_FILE"
+run_fr out run resolve "$sid" --step brainstorm --state done --answered-by agent \
+  --emitted "spec=$FR_SPEC_FILE"
+require_exit 0 "$out"
+grep -q 'spec: spec.md$' "$cursor" \
+  || fail "the cursor does not record the spec by its place in the feature: $(cat "$cursor")"
 # Repository configuration fr would scaffold is refused before it is written (R24, p4-r3).
 for cmd in "init agents" "init validator-wrapper" "settings init"; do
   run_fr out $cmd
@@ -109,9 +111,9 @@ require_exit 2 "$out"
 expect_grep 'git\.push: ask' "$(printf '%s' "$out" | tr '\n' ' ')" "the code push asks first"
 fr_approved out push
 require_exit 0 "$out"
-run_id="$(git --git-dir="$track" ls-tree -r --name-only main \
-  | sed -n 's|^local--origin/features/feat__s/'"${ART}"'/runs/\([^/]*\)\.yaml$|\1|p' | head -1)"
-[ -n "$run_id" ] || fail "no run cursor in the tracking repo"
+expect_grep "^$F/runs/s/run.yaml$" "$(git --git-dir="$track" ls-tree -r --name-only main)" \
+  "the run's cursor is in the tracking repo"
+run_id="$sid"
 run_fr out run advance "$run_id"   # a state write after the code push: it records that head
 
 # The target's remote, after `git add -A` and `fr push`: only the code commit, no fr path,
@@ -130,9 +132,9 @@ done
 expect_grep 'fix\(s\): a follow-up' "$(git --git-dir="$origin" log --format=%B main..feat/s)" \
   "the squashed commit folds the follow-up's subject"
 tracked="$(git --git-dir="$track" ls-tree -r --name-only main)"
-expect_grep '^local--origin/features/feat__s/'"${ART}"'/plans/2026-11-12-s/_meta.yaml$' \
+expect_grep "^$F/plans/s/_meta.yaml$" \
   "$tracked" "the tracking repo holds the plan"
-expect_grep "^local--origin/features/feat__s/${ART}/runs/$run_id.stealth.json$" \
+expect_grep "^$F/runs/s/heads.json$" \
   "$tracked" "the tracking repo holds the product head beside the cursor"
 
 # Whole runs under stealth (debug journal 2026-11-13-placement-plan-paths): a
@@ -148,11 +150,11 @@ for b in feat/sl feat/sf; do
   if [ "$b" = feat/sl ]; then
     run_fr out acceptance init   # this repo keeps acceptance rows from here on
     require_exit 0 "$out"
-    walk_run fr-goal-light "$b" 2026-11-13-sl rsl 1
-    walk_closeout "$target" "$origin" "$b" rsl
+    walk_run fr-goal-light "$b" sl 1
+    walk_closeout "$target" "$origin" "$b"
   else
-    walk_run fr-goal "$b" 2026-11-13-sf rsf 2
-    walk_closeout "$target" "$origin" "$b" rsf
+    walk_run fr-goal "$b" sf 2
+    walk_closeout "$target" "$origin" "$b"
   fi
 done
 for ref in main feat/sl feat/sf; do

@@ -22,9 +22,9 @@ amendments after the feature's frozen ones:
   branch, which has no review, cannot pass a gate by itself. Otherwise the row keeps its
   status and the fold says which row and which label; the amendment still takes its revision
   number, so no `base` depends on a label, and an issue it links is linked.
-  A row the move to quiet filed under
-  `moved/<slug>`, a branch that never existed, is owned by the PR of the one run the move
-  carried whose cursor emitted that spec; with none, or several, it never counts.
+  A row is owned by the PR of its
+  feature's branch; in a feature that names none, or whose spec another feature delivered, it
+  never counts (`Layout.owner_of_row`).
 - **Awaiting.** The label is what passing the gate adds, so a check that wanted it first
   could never pass. A row whose changes wait for one label alone is folded a second time as
   if the PR carried it, and that reading is kept beside the fold (`Effective.awaiting`),

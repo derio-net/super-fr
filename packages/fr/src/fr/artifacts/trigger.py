@@ -522,6 +522,14 @@ def ensure_artifacts_current(
     if refused(root) is not None:
         return
 
+    # Same spec, R23: a move that stopped may leave what every reader refuses, and its own
+    # command is what ends that. It copies and migrates on its own.
+    if invoked_subcommand == PLACEMENT_COMMAND:
+        from fr.placement.resume import finishes_the_move
+
+        if finishes_the_move(root, sys.argv[1:] if argv is None else argv):
+            return
+
     dry_run = asks_for_dry_run(argv=argv, invoked_subcommand=invoked_subcommand)
     if dry_run:
         # Review p3-r5: reading a quiet or stealth placement's artifacts would create or

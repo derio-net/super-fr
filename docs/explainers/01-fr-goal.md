@@ -1860,23 +1860,30 @@ of fr's files, archived features included, in four steps: **copy**, **verify**,
 **switch**, **remove**.
 
 Out of `repo`, the copy reads the default branch and gives each feature its own
-path. Each path gets an `OWNER`, a `BASE` and a `merged:` record worked out
-from the default branch's history. So a feature merged long ago still reads as
-merged, in the same order. A repository that still keeps its files below the
-old root, `docs/superpowers/`, moves too: every file lands below `docs/fr/`,
-with the same bytes. After the copy, the move lists each branch on origin that
+directory, `features/<YYYY-MM>/<name>/`. What belongs together lands together: a
+run goes beside the spec and the plan that its cursor names, also when that cursor
+names the default branch. The same rules decide this when `fr placement convert`
+converts an older branch. Each feature gets a `feature.yaml` and a `merged:` record
+worked out from the default branch's history. So a feature merged long ago still
+reads as merged, in the same order, and it is frozen at its own merge. A spec with
+an unstarted plan gets no merge record: it stays open for the branch that takes
+it. When fr cannot tell whether anyone started a spec, it keeps the record and
+names the spec. A repository that still keeps its files below the
+old root, `docs/superpowers/`, moves too. After the copy, the move lists each branch on origin that
 changes fr's files, with the command that carries it,
 `fr placement migrate-branch`.
 
-Verify then re-reads the destination. It refuses
-unless its files and its acceptance fold are the same as the source's. It also
+The copy is not published yet: no branch names it. Verify re-reads it. It refuses
+unless its files and its acceptance fold are the same as the source's, and it names
+each difference. It also
 refuses unless `fr validate artifacts` passes on the destination as it is laid
-out, every feature path with the `OWNER`, `BASE`, `HEADS` and `merged:` record
+out, every feature with the `feature.yaml` and `merged:` record
 fr wrote for it. The source may have moved since the copy (a feature merged in
 the meantime). Verify and the switch both notice, and the move copies again
 first, so it never switches on a copy that is missing a feature.
 
-Only then does the switch happen. It is the quiet switch written on
+Only then does the switch happen. It first pushes the copy in one push, which is
+never forced. Then it changes what says where fr's files are: the quiet switch written on
 `fr-config` (and, before fr 9.2, in step on `fr`), or, moving back, a new
 commit there that writes `placement: repo`, never a force push. A move from
 `repo` to quiet creates `fr-config` itself at this step: one commit that holds
@@ -1898,8 +1905,8 @@ its pull request. It pushes nothing to the default branch itself, and it
 reminds you that git history still holds the files.
 
 A move back into `repo` lands through a pull request
-too. So that move pauses after its copy and finishes when you run it again
-after the merge. CI recognises that pull request by what it holds: it accepts
+too. So that move checks its copy, pushes the branch, and pauses. It finishes when
+you run it again after the merge. A copy that fails the check is not pushed. CI recognises that pull request by what it holds: it accepts
 it under quiet because its files are exactly the merged features `fr` holds,
 byte for byte, and nothing more.
 
@@ -1907,12 +1914,16 @@ A move copies only fr's own files, the ones below `docs/fr/` and
 `docs/acceptance/`. It may find anything else where it copies from, such as a
 `.github/workflows/` file or a `.gitattributes` planted on `fr`. The move then
 refuses, naming the path, before it writes anything;
-`fr placement migrate-branch` refuses the same way.
+`fr placement migrate-branch` refuses the same way. A name that holds a control
+character, such as a newline, is not one of fr's either.
 
 You can run every step again. A state file under the git directory records the
 steps done. A move interrupted anywhere (a refused push, a closed terminal,
 even between a step's commit and its push) completes when you re-run the same
-command, and a different move refuses until it does.
+command, with the same options. A different move refuses until it does. A move to quiet that
+stopped between the push of `fr` and its switch leaves a repository that no reader
+can judge, so every other fr command refuses there. The command that you started
+goes on.
 
 A move refuses while any
 workspace of the repository has uncommitted work. It also refuses while other
@@ -1933,7 +1944,12 @@ before it writes, and it puts nothing of fr's on the target. A move from quiet
 to stealth refuses while any quiet feature has not merged yet, and lists them,
 because a live branch cannot follow the repository into stealth.
 `fr placement move --run <id>`, run in a stealth workspace, moves that one run
-out of its tracking repository.
+out of its tracking repository. More people may read the repository than the tracking
+one, so a move to quiet takes the run's files as they are now, in one commit. It
+leaves behind every earlier version, every deleted file and the old commit messages.
+A run that has merged stays under stealth when its files changed after the merge, or
+when something was recorded after it. Only that private history tells what was true at
+the merge, so the move refuses and names the files.
 
 A move leaves a branch that was live during it as it was: its workspace
 recorded the old placement. From then on every fr command there, `fr push`,
@@ -1943,21 +1959,22 @@ artifacts` (which is how CI notices) refuse, naming
 `fr placement migrate-branch`, run in that workspace, moves the branch's own
 files to where the placement keeps them, as one commit on each side, and
 pushes both. Run again after an interrupted push, it pushes what it already
-committed.
+committed. The branch gets a feature of its own there. When it had changed a plan
+file of a feature that merged, its changed file goes into its own feature, and the
+merged feature stays as it was.
 
-A plan that no run had started when the repository moved sits in the path the
-move gave its spec, `moved/<spec slug>`. In a new workspace, `fr run adopt
-<plan slug>` finds it there, moves the plan and its journal into the
-workspace's own path in one commit on `fr`, and adopts it. The spec, its
-journal and its acceptance rows stay where they are, and the run names the
-spec by its slug. Adoption refuses, and moves nothing, when two paths hold a
-plan of that name, when a run already took the plan, or when the plan is
-archived.
+A plan that no run had started when the repository moved sits in the feature of
+its spec. In a new workspace, `fr run adopt
+<plan slug>` finds it there and gives that feature to the workspace's branch in one
+commit on `fr`: its `feature.yaml` names the branch from then on. The plan, the
+spec and the acceptance rows stay in the one directory, and the run goes beside
+them. Adoption refuses, and writes nothing, when two features hold a plan of that
+name, when a run already took the plan, or when the feature has merged.
 
 The cut-over is one way, by the operator's decision. `fr placement move --to repo`
 can still write the switch back, but fr does not support that as a way out of the
 cut-over, and the scenario below does not test it. The command refuses while
-a merged feature has a ledger on `fr`, or while `fr` holds an epic root, because
+a merged feature has records made after its merge, or while `fr` holds an epic root, because
 the repo placement has no place for either and the move would drop them. So the
 real cut-over follows a fixed order, and a scenario walks the same order on a
 small repository first.

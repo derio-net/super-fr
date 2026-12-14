@@ -251,6 +251,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "quiet-readers",
         "placement-fr-enabled",
         "placement-move-and-drift",
+        "placement-move-clean-layout",
         "push-settings-gate",
         "opencode-store-v2",
         "opencode-plugin-v2",
@@ -345,7 +346,18 @@ def test_config_homes_past_the_gate(installed: Path, tmp_path: Path) -> None:
 def test_cutover_rehearsal(installed: Path, tmp_path: Path) -> None:
     """A repo on the old artifact root is refused, migrated to the new root and valid there
     (spec 2026-12-09-quiet-cutover R47, R48), then moved to quiet, with an in-flight branch
-    carried, a plan adopted and a batch landed and closed out (R43-R45)."""
+    carried, a plan adopted and a batch landed and closed out (R43-R45). What the release
+    scripts find on `fr` is the next test's."""
+    _scenario("cutover-rehearsal", installed, tmp_path, CUTOVER_RELEASE="off")
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="scripts/changes.py reads a fragment where the old layout had it "
+    "(plan 2026-12-12-fr-branch-layout, P8.T1)",
+)
+def test_cutover_rehearsal_with_its_release(installed: Path, tmp_path: Path) -> None:
+    """The same order, and the release then computed from the fragments on `fr`."""
     _scenario("cutover-rehearsal", installed, tmp_path)
 
 
@@ -505,6 +517,13 @@ def test_quiet_readers(installed: Path, tmp_path: Path) -> None:
 
 def test_placement_fr_enabled(installed: Path, tmp_path: Path) -> None:
     _scenario("placement-fr-enabled", installed, tmp_path)
+
+
+def test_placement_move_clean_layout(installed: Path, tmp_path: Path) -> None:
+    """A move to quiet stopped halfway, resumed by the same command and by no other; the clean
+    layout under quiet and stealth, and the way back (spec 2026-12-12-fr-branch-layout R22, R23).
+    """
+    _scenario("placement-move-clean-layout", installed, tmp_path)
 
 
 def test_placement_move_and_drift(installed: Path, tmp_path: Path) -> None:

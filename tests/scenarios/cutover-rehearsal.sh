@@ -14,7 +14,7 @@
 # `fr`, creates `fr-config` as one orphan commit holding the switch and the configuration, and
 # pushes a removal branch that deletes the two artifact trees and the carried `.fr/` files and
 # nothing else. With the removal landed, `fr run adopt <plan slug>` in a new workspace re-homes
-# the unstarted plan and its journal from `moved/<spec slug>` into its own feature root in one
+# the unstarted plan and its journal from the feature of its spec into its own feature in one
 # commit on `fr`, every blob id kept.
 #
 # The fixture has the shape of this repo: live and archived plans, specs, journals, run cursors
@@ -147,6 +147,13 @@ state:
     note: null
     observed_prs: []
 YAML
+# A second spec, whose plan no run starts and no row speaks of: adopted after the move.
+later=2026-11-03-later
+mkdir -p "${ART}/plans/$later"
+printf -- '---\nfr_schema: 3\n---\n# Later\n' > "${ART}/specs/$later-design.md"
+printf '<!-- fr:journal-schema=5 -->\n# Journal: %s\n' "$later" > "${ART}/journals/plans/$later.md"
+sed "s/$slug/$later/" "${ART}/plans/$slug/_meta.yaml" > "${ART}/plans/$later/_meta.yaml"
+cp "${ART}/plans/$slug/01.yaml" "${ART}/plans/$later/01.yaml"
 printf 'evidence\n' > docs/acceptance/evidence/e.txt
 printf 'x = 1\n' > src/x.py
 printf '# triage\n' > docs/triage/README.md
@@ -274,14 +281,16 @@ main_tree="$(git ls-tree -r --full-tree main)"
 run_fr out placement move --to quiet
 require_exit 0 "$out"
 on_fr="$(git --git-dir="$origin" ls-tree -r --full-tree fr)"
-src="features/moved__$slug"
-for rel in "${ART}/plans/$slug/_meta.yaml" "${ART}/specs/$slug-design.md" \
-  "${ART}/journals/plans/$slug.md"; do
+src="features/2026-11/gadget" oldie="features/2026-10/oldie"
+for pair in "${ART}/plans/$slug/_meta.yaml:plans/gadget/_meta.yaml" \
+  "${ART}/specs/$slug-design.md:spec.md" "${ART}/journals/plans/$slug.md:plans/gadget/journal.md"; do
+  rel="${pair%%:*}"
   want="$(printf '%s\n' "$main_tree" | awk -v p="$rel" '$4 == p {print $3}')"
-  got="$(printf '%s\n' "$on_fr" | awk -v p="$src/$rel" '$4 == p {print $3}')"
-  [ -n "$want" ] && [ "$want" = "$got" ] || fail "$rel is not on fr below $src with its blob id"
+  got="$(printf '%s\n' "$on_fr" | awk -v p="$src/${pair#*:}" '$4 == p {print $3}')"
+  [ -n "$want" ] && [ "$want" = "$got" ] || fail "$rel is not on fr at $src/${pair#*:} with its blob id"
 done
-expect_grep "docs/acceptance/evidence/e\.txt" "$on_fr" "the evidence below docs/acceptance moved"
+refuse_grep '(moved|feat)__|	docs/' "$on_fr" "the move writes nothing of the old layout"
+expect_grep "	$src/evidence/e\.txt" "$on_fr" "the evidence below docs/acceptance moved"
 [ "$(git --git-dir="$origin" rev-list --count fr-config)" = 1 ] || fail "fr-config is not one commit"
 [ "$(git --git-dir="$origin" rev-list --parents -1 fr-config | wc -w)" -eq 1 ] ||
   fail "fr-config is not an orphan"
@@ -309,17 +318,20 @@ git --git-dir="$origin" cat-file -e "$removal:.fr/isolation-allow" ||
 
 # The live and the archived run carry their cursor and usage file, byte for byte, to the root
 # of the branch each cursor names; the archived run's root is closed out.
-for pair in "runs/r-live.yaml:feat__live-run" "usage/r-live.yaml:feat__live-run" \
-  "implemented/runs/r-old.yaml:feat__old-run" "implemented/usage/r-old.yaml:feat__old-run"; do
-  rel="${ART}/${pair%%:*}"
-  dst_rel="features/${pair#*:}/${ART}/$(printf '%s' "${pair%%:*}" | sed 's|^implemented/||')"
+# neither cursor names a spec or a plan: each run is a feature of the month it was merged in
+now="$(date -u +%Y-%m)" live_run="features/$now/live-run" old_run="features/$now/old-run"
+for pair in "runs/r-live.yaml:$live_run/runs/r-live/run.yaml" \
+  "usage/r-live.yaml:$live_run/runs/r-live/usage.yaml" \
+  "implemented/runs/r-old.yaml:$old_run/runs/r-old/run.yaml" \
+  "implemented/usage/r-old.yaml:$old_run/runs/r-old/usage.yaml"; do
+  rel="${ART}/${pair%%:*}" dst_rel="${pair#*:}"
   want="$(printf '%s\n' "$main_tree" | awk -v p="$rel" '$4 == p {print $3}')"
   got="$(printf '%s\n' "$on_fr" | awk -v p="$dst_rel" '$4 == p {print $3}')"
-  [ -n "$want" ] && [ "$want" = "$got" ] || fail "$rel is not on fr at $dst_rel with its blob id"
+  [ -n "$want" ] && [ "$want" = "$got" ] || fail "$rel is not on fr at $dst_rel with its blob id: $on_fr"
 done
-git --git-dir="$origin" show "fr:features/feat__old-run/merged.yaml" | grep -q 'closeout: true' ||
+git --git-dir="$origin" show "fr:$old_run/after-merge/merged.yaml" | grep -q 'closeout: true' ||
   fail "the archived run's root is not closed out"
-git --git-dir="$origin" show "fr:features/feat__live-run/merged.yaml" | grep -q 'closeout: true' &&
+git --git-dir="$origin" show "fr:$live_run/after-merge/merged.yaml" | grep -q 'closeout: true' &&
   fail "the live run's root is closed out"
 
 # (5) the in-flight branch, while origin's main still holds the artifact tree (section H: each
@@ -334,10 +346,12 @@ git --git-dir="$origin" cat-file -e "main:${ART}/plans/$slug/01.yaml" ||
 run_fr out placement migrate-branch
 require_exit 0 "$out"
 frfiles="$(git --git-dir="$origin" ls-tree -r --name-only fr)"
-expect_grep "^features/feat__inflight/${ART}/plans/$slug/01\\.yaml\$" "$frfiles" "the plan file is in the branch's root"
-git --git-dir="$origin" show "fr:features/feat__inflight/${ART}/plans/$slug/01.yaml" |
+flight="$(printf '%s\n' "$frfiles" | sed -n 's#^\(features/[0-9-]*/inflight\)/feature\.yaml$#\1#p')"
+[ -n "$flight" ] || fail "the in-flight branch has no feature of its own"
+expect_grep "^$flight/plans/gadget/01\\.yaml\$" "$frfiles" "the plan file is in the branch's feature"
+git --git-dir="$origin" show "fr:$flight/plans/gadget/01.yaml" |
   grep -qx '# changed on the in-flight branch' || fail "the carried plan file lost the branch's change"
-expect_grep "^features/feat__inflight/.*/changes/feat__inflight\\.yaml\$" "$frfiles" "the fragment is in the branch's root"
+expect_grep "^$flight/change\\.yaml\$" "$frfiles" "the fragment is in the branch's feature"
 [ ! -e .changes/feat-inflight.yaml ] || fail "the fragment stayed on the branch"
 run_fr out push
 require_exit 0 "$out"
@@ -388,18 +402,18 @@ left="$(git ls-tree -r --name-only main | grep -E "^(${ART}|docs/acceptance)/|^\
 # at the top, and `fr validate artifacts` skipping the closed-out features.
 frfiles="$(git --git-dir="$origin" ls-tree -r --name-only fr)"
 for e in big-idea old-idea; do
-  expect_grep "^$EPIC_ROOT/${ART}/epics/$e\\.md\$" "$frfiles" "epic $e is in the epic root"
-  expect_grep "^$EPIC_ROOT/${ART}/journals/epics/$e\\.md\$" "$frfiles" "epic $e's journal came with it"
+  expect_grep "^$EPIC_ROOT/$e/epic\\.md\$" "$frfiles" "epic $e is in the epic root"
+  expect_grep "^$EPIC_ROOT/$e/journal\\.md\$" "$frfiles" "epic $e's journal came with it"
 done
 refuse_grep '/implemented/' "$frfiles" "an implemented/ path reached fr"
 expect_grep "^$README\$" "$frfiles" "the README is at the top of fr"
-git --git-dir="$origin" show "fr:features/moved__$old/merged.yaml" | grep -q 'closeout: true' ||
+git --git-dir="$origin" show "fr:$oldie/after-merge/merged.yaml" | grep -q 'closeout: true' ||
   fail "the archived feature is not closed out"
-git --git-dir="$origin" ls-tree -r --name-only fr | grep -q "^features/moved__$old/merged\.yaml$" ||
+git --git-dir="$origin" ls-tree -r --name-only fr | grep -q "^$oldie/after-merge/merged\.yaml$" ||
   fail "the archived feature has no merged.yaml"
-git --git-dir="$origin" ls-tree -r --name-only fr | grep -q "^features/moved__$old/${ART}/specs/$old-design\.md$" ||
-  fail "the archived spec is not at its live path"
-broken="features/moved__$old/${ART}/plans/$old/01.yaml"
+git --git-dir="$origin" ls-tree -r --name-only fr | grep -q "^$oldie/spec\.md$" ||
+  fail "the archived spec is not where a live one is"
+broken="$oldie/plans/oldie/01.yaml"
 expect_grep "^$broken\$" "$frfiles" "the archived plan's broken phase file moved with it"
 run_fr out validate artifacts
 require_exit 0 "$out"
@@ -408,36 +422,41 @@ refuse_grep 'no product checkout' "$out" "validate reads structure only and owes
 # The skip is what passes it: with the root's close-out taken away (in the clone's `fr` worktree
 # only), the same validation reads the root and fails on the broken phase file.
 fresh_fr="$HOME/.cache/fr/worktrees/fresh/fr"
-merged_old="features/moved__$old/merged.yaml"
+merged_old="$oldie/after-merge/merged.yaml"
 [ -f "$fresh_fr/$merged_old" ] || fail "the fresh clone reads fr from no worktree at $fresh_fr"
 grep -v 'closeout: true' "$fresh_fr/$merged_old" > "$mv_top/merged.yaml" &&
   cp "$mv_top/merged.yaml" "$fresh_fr/$merged_old" || fail "open the closed-out root"
 run_fr out validate artifacts
 require_exit 1 "$out"
-expect_grep "moved__$old/${ART}/plans/$old/.*01\.yaml: not valid YAML" "$out" "an open root's broken phase file fails validation"
+expect_grep "$oldie/plans/oldie/.*01\.yaml: not valid YAML" "$out" "an open root's broken phase file fails validation"
 git -C "$fresh_fr" checkout -q -- "$merged_old" || fail "restore the close-out"
 run_fr out validate artifacts
 require_exit 0 "$out"
-before_meta="$(git --git-dir="$origin" rev-parse "fr:$src/${ART}/plans/$slug/_meta.yaml")"
+open="features/2026-11/later"
+git --git-dir="$origin" show "fr:$open/feature.yaml" | grep -q '^branch:' &&
+  fail "the feature of a spec nobody started names a branch"
+before_meta="$(git --git-dir="$origin" rev-parse "fr:$open/plans/later/_meta.yaml")"
 cd "$base" || fail "cd $base"
 run_fr out isolation up --branch feat/adopt
 require_exit 0 "$out"
 wt="$HOME/.cache/fr/worktrees/widgets/feat__adopt"
 [ -d "$wt" ] || fail "no workspace: $out"
 cd "$wt" || fail "cd $wt"
-run_fr out run adopt "$slug"
+run_fr out run adopt "$later"
 require_exit 0 "$out"
-dst="features/feat__adopt"
+dst="$open"   # one spec is one feature: the branch takes it, with its plan and its spec
 on_fr="$(git --git-dir="$origin" ls-tree -r --name-only --full-tree fr)"
-expect_grep "^$dst/${ART}/plans/$slug/_meta\.yaml$" "$on_fr" "the plan is in the caller's root"
-expect_grep "^$dst/${ART}/journals/plans/$slug\.md$" "$on_fr" "its journal came with it"
-refuse_grep "^$src/${ART}/plans/" "$on_fr" "the plan left moved/<spec slug>"
-expect_grep "^$src/${ART}/specs/$slug-design\.md$" "$on_fr" "the spec stayed"
-[ "$(git --git-dir="$origin" rev-parse "fr:$dst/${ART}/plans/$slug/_meta.yaml")" = "$before_meta" ] ||
+expect_grep "^$dst/plans/later/_meta\.yaml$" "$on_fr" "the plan is in the caller's feature"
+expect_grep "^$dst/plans/later/journal\.md$" "$on_fr" "its journal came with it"
+expect_grep "^$dst/spec\.md$" "$on_fr" "the spec is beside it"
+[ "$(grep -c '/plans/later/_meta\.yaml$' <<< "$on_fr")" = 1 ] || fail "the plan is there twice: $on_fr"
+git --git-dir="$origin" show "fr:$dst/feature.yaml" | grep -qx 'branch: feat/adopt' ||
+  fail "the feature is not the adopting branch's"
+[ "$(git --git-dir="$origin" rev-parse "fr:$dst/plans/later/_meta.yaml")" = "$before_meta" ] ||
   fail "the re-home changed the plan's blob"
 # (6) the cursor adoption leaves stands at `implement` (R45: the later plans of this spec are
 # adopted this way after the real cut-over)
-cursor="$HOME/.cache/fr/worktrees/widgets/fr/$dst/${ART}/runs/$slug.yaml"
+cursor="$HOME/.cache/fr/worktrees/widgets/fr/$dst/runs/later/run.yaml"
 [ -f "$cursor" ] || fail "adopt left no cursor in the caller's root: $(ls "$(dirname "$cursor")" 2>&1)"
 expect_grep '^cursor: implement$' "$(cat "$cursor")" "the cursor stands at implement"
 
@@ -467,14 +486,20 @@ require_exit 1 "$out"
 expect_grep 'fr change add' "$out" "the gate names the fix"
 run_fr out change add --bump minor --summary "adds the widget"
 require_exit 0 "$out"
-frag="$(git --git-dir="$origin" ls-tree -r --name-only fr | grep -E '^features/feat__adopt/.*/changes/feat__adopt\.yaml$')"
+frag="$(git --git-dir="$origin" ls-tree -r --name-only fr | grep -E "^$dst/change\.yaml$")"
 [ -n "$frag" ] || fail "the fragment is not on fr: $out"
 git --git-dir="$origin" show "fr:$frag" | grep -qx 'bump: minor' || fail "the fragment holds no bump"
 [ ! -e .changes/feat-adopt.yaml ] || fail "a fragment was written below .changes/"
+# The release scripts read a fragment on `fr` where the old layout had it until phase 8 of the
+# plan 2026-12-12-fr-branch-layout (P8.T1) teaches them the clean one. CUTOVER_RELEASE=off leaves
+# out what they must find there, and nothing else.
+release_reads() { [ "${CUTOVER_RELEASE:-on}" != off ]; }
 git fetch -q origin
-out="$(gate)"; RC=$?
-require_exit 0 "$out"
-expect_grep 'gate passed' "$out" "the gate passes for the head branch"
+if release_reads; then
+  out="$(gate)"; RC=$?
+  require_exit 0 "$out"
+  expect_grep 'gate passed' "$out" "the gate passes for the head branch"
+fi
 
 # A fork's PR with the same head name does not pass on that fragment (p5-r1); a maintainer files
 # the fork's own under `<owner>:<branch>`.
@@ -489,9 +514,10 @@ expect_grep 'branch alice:feat/adopt' "$out" "the gate names the fork's own key"
 run_fr out change add --bump patch --summary "from a fork" --branch alice:feat/adopt
 require_exit 0 "$out"
 git --git-dir="$origin" ls-tree -r --name-only fr |
-  grep -qE '^features/alice\.\.feat__adopt/.*/changes/alice\.\.feat__adopt\.yaml$' ||
+  grep -qE '^features/[0-9-]+/alice-adopt/change\.yaml$' ||
   fail "the fork's fragment is not filed under its owner: $out"
 git fetch -q origin
+if release_reads; then
 out="$(gate "$event")"; RC=$?
 require_exit 0 "$out"
 
@@ -534,14 +560,15 @@ fr_tip="$(git --git-dir="$origin" rev-parse fr)"
 expect_grep "^fr-commit: $fr_tip$" "$(git -C "$rel" log -1 --format=%B HEAD)" "the release records the fr commit it read"
 expect_grep 'adds the widget' "$(git -C "$rel" log -1 --format=%B HEAD)" "the notes are the fragment's"
 expect_grep 'from a fork' "$(git -C "$rel" log -1 --format=%B HEAD)" "the fork's PR counts through its own key"
+fi
 # (7) one run goes out, lands by merge and is closed out, the forge stubbed (the fake `gh` serves
 # the PR body back and refuses every other call), and the remote shows no housekeeping branch.
 cd "$base" || fail "cd $base"
 walk_fake_forge
 WALK_STATE="$origin fr "
 enter feat/batch
-WALK_HOOK=: walk_run fr-goal-light feat/batch 2026-12-01-batch rbatch 1
-walk_closeout "$base" "$origin" feat/batch rbatch
+WALK_HOOK=: walk_run fr-goal-light feat/batch batch 1
+walk_closeout "$base" "$origin" feat/batch
 refuse_grep 'refs/heads/chore/(archive|closeout|triage-state)-' "$(git ls-remote "$origin")" \
   "the run's close-out opened a housekeeping branch"
 echo "ok: cutover-rehearsal"

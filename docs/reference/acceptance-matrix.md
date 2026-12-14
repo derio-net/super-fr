@@ -53,9 +53,9 @@ passed label for each gate instance on it. The label is `gate:<gate>-passed`, or
 `gate:<gate>@<env>-passed` for each environment. An amendment from after the merge cannot
 change the strategy of such a row. If fr cannot find the gate, the amendment does not count. Until then,
 the row does not change and the fold tells you why. Only the check of that gate (a gate
-command or the wave driver) counts a walk that has no other problem than the missing label. `fr placement move` can put a row in a
-feature that has no pull request. The run that made the spec, and that the move carried, then
-gives the pull request. If there is no such run, or more than one, the amendment does not
+command or the wave driver) counts a walk that has no other problem than the missing label. The pull request of a
+row is the one of the branch in the `feature.yaml` of its feature. If that file names no branch,
+or if a different feature delivered the spec, the amendment does not
 count. If no merged feature holds a spec that the row cites, the amendment does not count. A
 different spec of the row can give the gate. The pull request that owns the row must then
 also have the label. A later feature can open a row again after its gate passed. If the spec

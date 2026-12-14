@@ -261,7 +261,8 @@ def unfetched_configuration(root: Path) -> SettingsError | None:
         f"{_SOURCE}, is not here: origin/{CONFIG_BRANCH} was not fetched. Fetch it "
         f"(`git fetch origin {CONFIG_BRANCH}`) and run the command again; fr will not read "
         "this repository as if its artifacts were in the product branches (R24). (If a "
-        "`fr placement` move to quiet stopped before it switched, finish or undo that move.)"
+        "`fr placement move --to quiet` stopped here before it switched, run that command "
+        "again: it goes on.)"
     )
 
 
