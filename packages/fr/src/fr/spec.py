@@ -438,9 +438,10 @@ _STATE_ICON = {
 }
 
 
-def render_status_md(status: SpecStatus) -> str:
-    """Format SpecStatus as the markdown body for the GHA comment."""
-    spec_rel = status.spec.path
+def render_status_md(status: SpecStatus, name: str | None = None) -> str:
+    """Format SpecStatus as the markdown body for the GHA comment, headed by *name* (default:
+    the spec's path)."""
+    spec_rel = name if name is not None else status.spec.path
     lines: list[str] = []
     lines.append(f"**Spec progress** — `{spec_rel}`")
     lines.append("")
