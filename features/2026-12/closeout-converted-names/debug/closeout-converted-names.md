@@ -10,3 +10,8 @@ Reproduced against a scratch bare copy of origin (main, fr, fr-config and every 
 ### h-ledger-key · hypothesis · the after-merge journal is looked up by the converted cursor's old name, served by the feature id
 
 closeout._after_merge_journal asks view.ledger(kind, feature=fid).get(f'{slug}.md') with slug from the cursor's emitted spec path (2026-12-12-fr-branch-layout); PlacementView keys after-merge/spec-journal.md as <fid>.md and after-merge/plan-journal-<folder>.md as <fid>--<folder>.md. view.show resolves an old name through formerly (_artifact); ledger does not.
+
+<!-- fr:journal kind=root-cause scope=debug id=root-cause created=2026-12-15T21:44:18+00:00 -->
+### root-cause · root-cause · closeout reads the after-merge part of a converted feature's journals by a name the clean layout never serves
+
+A converted feature keeps its old names in its cursor (emitted spec and plan paths). The close-out reads the feature's own journal part through view.show, which resolves an old name via formerly, but the part recorded after the merge through view.ledger(...).get(old name), whose keys are served ids. So every outcome and every deferral recorded after the merge of a converted feature is invisible: the Test Plan holds for ever (stage 8's hold) and a finding already deferred is filed as a new issue. Pinned by tests/unit/test_closeout_converted.py, built from an old-layout branch put through fr.placement.convert.build; both behaviours red before the fix.
