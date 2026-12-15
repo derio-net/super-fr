@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-12-15-fix-ops-gap-quiet-cross-feature-rows
+workflow: fr-debugging@1
+branch: fix/ops-gap-quiet-cross-feature-rows
+started: '2026-12-15T12:43:24+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.2.9
