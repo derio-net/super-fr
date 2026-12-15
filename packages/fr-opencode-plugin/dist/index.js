@@ -1,7 +1,7 @@
-// fr-opencode-plugin sha256:23fc51399db275631f553e104c900b65911f42ac1706a7ff1f25dbfd3f99c5b9
+// fr-opencode-plugin sha256:7041603fadd39016dd209723ce2283133750e875ff9509754da8b63173bec92f
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
-import { dirname as dirname5, isAbsolute as isAbsolute8, join as join9 } from "path";
+import { dirname as dirname5, isAbsolute as isAbsolute8, join as join10 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 
 // packages/fr-harness-core/src/git.ts
@@ -1147,9 +1147,18 @@ function decide(command, cwd, sessionID, options) {
 
 // packages/fr-harness-core/src/edit.ts
 import { lstatSync, readlinkSync } from "fs";
-import { dirname as dirname2, resolve as resolve3 } from "path";
+import { homedir as homedir3 } from "os";
+import { dirname as dirname2, join as join6, resolve as resolve3 } from "path";
+function expandHome(target) {
+  const home = process.env.HOME || homedir3();
+  if (target === "~")
+    return home;
+  if (target.startsWith("~/"))
+    return join6(home, target.slice(2));
+  return target;
+}
 function normalizeTarget(directory, target) {
-  let resolved = resolve3(directory, target);
+  let resolved = resolve3(directory, expandHome(target));
   for (let hops = 0;hops < 40; hops += 1) {
     let stat;
     try {
@@ -1563,28 +1572,28 @@ async function runIdleLoop(events, handle, signal) {
 
 // packages/fr-harness-core/src/nag.ts
 import { existsSync as existsSync4, readdirSync as readdirSync4 } from "fs";
-import { dirname as dirname3, isAbsolute as isAbsolute7, join as join6, resolve as resolve6 } from "path";
+import { dirname as dirname3, isAbsolute as isAbsolute7, join as join7, resolve as resolve6 } from "path";
 var DEFAULT_NAG_TIMEOUT_MS = 1e4;
 function nagRunner(timeoutMs = DEFAULT_NAG_TIMEOUT_MS) {
   return (cwd, args) => runFr(args, { cwd, timeoutMs });
 }
 function acceptanceDirOf(root) {
-  const candidate = existsSync4(join6(root, ".fr-isolation")) || switchRefMaybe(root);
+  const candidate = existsSync4(join7(root, ".fr-isolation")) || switchRefMaybe(root);
   if (candidate && placementEnabled(root)) {
     const named = frPaths(root)?.acceptanceDir;
     if (named !== undefined && isAbsolute7(named))
       return named;
   }
-  return join6(root, "docs", "acceptance");
+  return join7(root, "docs", "acceptance");
 }
 function hasAcceptance(root) {
   try {
     const dir = acceptanceDirOf(root);
-    const features = join6(dir, "features");
+    const features = join7(dir, "features");
     if (existsSync4(features) && readdirSync4(features).some((name) => name.endsWith(".yaml"))) {
       return true;
     }
-    return existsSync4(join6(dir, "matrix.yaml"));
+    return existsSync4(join7(dir, "matrix.yaml"));
   } catch {
     return false;
   }
@@ -1592,7 +1601,7 @@ function hasAcceptance(root) {
 function repoRootOf(directory) {
   let dir = resolve6(directory);
   for (;; ) {
-    if (existsSync4(join6(dir, ".git")))
+    if (existsSync4(join7(dir, ".git")))
       return dir;
     const parent = dirname3(dir);
     if (parent === dir)
@@ -1691,18 +1700,18 @@ function createPinHandler(options = {}) {
 
 // packages/fr-opencode-plugin/src/release.ts
 import { readFileSync as readFileSync4 } from "fs";
-import { dirname as dirname4, join as join7 } from "path";
+import { dirname as dirname4, join as join8 } from "path";
 import { fileURLToPath } from "url";
 var PACKAGE_NAME = "@derio-net/fr-opencode-plugin";
 var MODULE_DIR = dirname4(fileURLToPath(import.meta.url));
 function readRelease(dir) {
   try {
-    const version = readFileSync4(join7(dir, "VERSION"), "utf-8");
+    const version = readFileSync4(join8(dir, "VERSION"), "utf-8");
     if (majorMinor(version))
       return version;
   } catch {}
   try {
-    const pkg = JSON.parse(readFileSync4(join7(dir, "..", "package.json"), "utf-8"));
+    const pkg = JSON.parse(readFileSync4(join8(dir, "..", "package.json"), "utf-8"));
     return pkg?.name === PACKAGE_NAME && typeof pkg.version === "string" ? pkg.version : undefined;
   } catch {
     return;
@@ -1718,7 +1727,7 @@ setVersionDir(undefined);
 import { readdirSync as readdirSync5, readFileSync as readFileSync5 } from "fs";
 
 // packages/fr-harness-core/src/rules.ts
-import { join as join8 } from "path";
+import { join as join9 } from "path";
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -1744,7 +1753,7 @@ function loadRules(dir, readdir, readFile, warn) {
   const rules = [];
   let complete = true;
   for (const name of names) {
-    const path = join8(dir, name);
+    const path = join9(dir, name);
     try {
       const text = readFile(path);
       const header = new RegExp(`Instructions from: \\S*[/\\\\]${escapeRe(name)}(?:\\s|$)`);
@@ -2016,7 +2025,7 @@ var plugin = {
     const idle = createIdleHandler({ session: ctx.session, directory, actedOn: sharedActedOn() });
     const bind = createBindHandler({ session: ctx.session, directory });
     const unbind = createUnbindHandler({ directory });
-    const rules = createRulesHandler({ rulesDir: join9(dirname5(fileURLToPath2(import.meta.url)), "rules") });
+    const rules = createRulesHandler({ rulesDir: join10(dirname5(fileURLToPath2(import.meta.url)), "rules") });
     const nag = createNagHandler({ session: ctx.session, directory, served: sharedServed() });
     const sessionDir = createSessionDirectoryResolver({
       session: ctx.session,

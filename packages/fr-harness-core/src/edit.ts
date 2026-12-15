@@ -7,14 +7,25 @@
 //
 // (Its parity marker is on the adapter lines that run it.)
 import { lstatSync, readlinkSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 
 import { matchesAllowlist, resolveMarker, switchDifferNote } from "./marker";
 
-/** `target` resolved against `directory`, every symlink followed. Throws (with fr's
- * message) when a link cannot be inspected or the chain exceeds 40 hops. */
+/** `target` with a leading `~` or `~/` expanded to the home directory, as a shell and the
+ * harness tools expand it (marker.ts expands it the same way); any other form unchanged. */
+export function expandHome(target: string): string {
+  const home = process.env.HOME || homedir();
+  if (target === "~") return home;
+  if (target.startsWith("~/")) return join(home, target.slice(2));
+  return target;
+}
+
+/** `target` resolved against `directory` (a leading `~` is the home directory, never a
+ * directory named `~`), every symlink followed. Throws (with fr's message) when a link
+ * cannot be inspected or the chain exceeds 40 hops. */
 export function normalizeTarget(directory: string, target: string): string {
-  let resolved = resolve(directory, target);
+  let resolved = resolve(directory, expandHome(target));
   for (let hops = 0; hops < 40; hops += 1) {
     let stat: ReturnType<typeof lstatSync>;
     try {

@@ -96,3 +96,51 @@ describe("a write input the gate cannot read fails closed", () => {
     expect(answer?.block).toBe(true);
   });
 });
+
+// Review finding sec-1: a second section header written so that a lenient parser would act on
+// it but the strict extractor would skip it must make the whole input unreadable, never let a
+// gated path ride along with an allowed one. One case per edit mode.
+describe("a smuggled second header fails closed (sec-1)", () => {
+  const smuggled: Array<[string, Record<string, unknown>]> = [
+    ["sloppy, indented @@:open", { input: "@@:open hello.txt\n@@:find\nhello\n@@:rep\nbye\n  @@:open other.txt\n@@:rep\nx" }],
+    ["sloppy, @@:OPEN", { input: "@@:open hello.txt\n@@:find\nhello\n@@:rep\nbye\n@@:OPEN other.txt" }],
+    ["hashline, indented section", { input: "[hello.txt#3030]\nPUT 1:\n+bye\n [other.txt#1111]\nPUT 1:\n+x", path: "hello.txt", paths: ["hello.txt"] }],
+    ["apply_patch, indented header", { input: "*** Begin Patch\n*** Update File: hello.txt\n@@\n-hello\n+bye\n *** Add File: other.txt\n+x\n*** End Patch\n" }],
+    ["apply_patch, lower-case header", { input: "*** Begin Patch\n*** Update File: hello.txt\n@@\n-hello\n+bye\n*** add file: other.txt\n+x\n*** End Patch\n" }],
+    ["patch, a header inside a diff", { path: "hello.txt", edits: [{ op: "update", diff: "@@\n-hello\n+bye\n*** Update File:  \n" }] }],
+    ["patch, an indented header inside a diff", { path: "hello.txt", edits: [{ op: "update", diff: " *** Add File: other.txt\n+x\n" }] }],
+  ];
+  for (const [name, input] of smuggled) {
+    test(`${name}: unreadable, so blocked even in a workspace`, async () => {
+      const answer = (await answerIn(repos.workspace, { toolName: "edit", toolCallId: "t", input })) as {
+        block?: boolean;
+        reason?: string;
+      };
+      expect(answer?.block).toBe(true);
+      expect(answer?.reason).toMatch(/^fr-isolation: edit with an unresolvable patch target blocked/);
+    });
+  }
+
+  test("replace: an extra path-named key is judged too", async () => {
+    const input = { path: "hello.txt", old_string: "hello", new_string: "bye", new_path: `${repos.base}/README.md` };
+    const answer = (await answerIn(repos.workspace, { toolName: "edit", toolCallId: "t", input })) as { block?: boolean };
+    expect(answer?.block).toBe(true);
+  });
+});
+
+describe("a ~/ path is the home directory (sec-2)", () => {
+  test("a write to ~/<file> is judged where ~ points, not under the cwd", async () => {
+    process.env.HOME = repos.base;
+    const event = { toolName: "write", toolCallId: "t", input: { path: "~/x.txt", content: "x" } };
+    const answer = (await answerIn(repos.workspace, event)) as { block?: boolean; reason?: string };
+    expect(answer?.block).toBe(true);
+    expect(answer?.reason).toMatch(/^fr-isolation: edit to `~\/x.txt` blocked/);
+  });
+
+  test("an unknown tool's ~/ string is found as a path", async () => {
+    process.env.HOME = repos.base;
+    const event = { toolName: "frobnicate", toolCallId: "t", input: { note: "~/x.txt" } };
+    const answer = (await answerIn(repos.workspace, event)) as { block?: boolean };
+    expect(answer?.block).toBe(true);
+  });
+});

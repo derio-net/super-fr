@@ -44,3 +44,17 @@ test("an unreadable target is refused in an fr-enabled repo and allowed outside 
   expect(decideUnresolvableTarget(base)).toMatch(/^fr-isolation: edit with an unresolvable patch target blocked/);
   expect(decideUnresolvableTarget(root)).toBeUndefined();
 });
+
+test("a leading ~/ is the home directory, not a directory named ~ under the cwd (sec-2)", () => {
+  const saved = process.env.HOME;
+  process.env.HOME = base;
+  try {
+    // From outside any repo, `~/x.txt` is a file in the fr-enabled base clone: refused.
+    expect(decideEditPath(root, "~/x.txt")).toMatch(/^fr-isolation: edit to `~\/x.txt` blocked/);
+    // And from inside the base clone, a home outside any repo is allowed.
+    process.env.HOME = root;
+    expect(decideEditPath(base, "~/x.txt")).toBeUndefined();
+  } finally {
+    process.env.HOME = saved;
+  }
+});
