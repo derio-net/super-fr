@@ -45,3 +45,8 @@ run/cursors.py _run_id returns the raw field after names_run with no validate_ru
 ### d-r4 · finding [open] (reviewer: in scope) · placement move _own_run accepts any alias of the run and never validates ctx.run
 
 placement/move.py _own_run accepts e.g. 2026-12/s; ctx.run flows into commit messages and move state.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-15T19:18:36+00:00 state=open review_scope=out -->
+### d-r5 · finding [open] (reviewer: out of scope) · origin/fr claude-vigilant-hopper-sfd7vk-2's cursor names the sibling feature's run; it holds correctly and needs a data fix
+
+features/2026-11/claude-vigilant-hopper-sfd7vk-2/runs/claude-vigilant-hopper-sfd7vk-second-pass/run.yaml carries run: 2026-11-12-claude-vigilant-hopper-sfd7vk (its sibling's); the mismatch predates the conversion.
