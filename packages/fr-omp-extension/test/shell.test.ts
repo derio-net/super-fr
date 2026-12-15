@@ -261,7 +261,9 @@ describe("an unreadable session id fails closed on the gated surfaces (sec-3)", 
     });
   }
 
-  test("PI_SESSION_ID stands in when the ctx has none", async () => {
+  // Review finding p3-r3: omp-h2 measured that the extension process does not see its own
+  // PI_SESSION_ID, so a value there is another session's and never stands in.
+  test("PI_SESSION_ID in the extension's environment never stands in for the ctx's id", async () => {
     arm(repos, "sid-env");
     process.env.PI_SESSION_ID = "sid-env";
     const answer = (await load().answer("tool_call", bash("touch x"), { ...ctxFor(repos.base), sessionManager: {} })) as {
@@ -269,6 +271,99 @@ describe("an unreadable session id fails closed on the gated surfaces (sec-3)", 
       reason?: string;
     };
     expect(answer?.block).toBe(true);
-    expect(answer?.reason).toMatch(/^fr pipeline active/);
+    expect(answer?.reason).toMatch(/no readable session id/);
   });
+});
+
+// p3-r3: a pipeline skill loaded with no readable session id cannot be armed. The operator is
+// told, loudly, and the gated surfaces refuse for the rest of the session rather than run as if
+// no pipeline applied.
+describe("a pipeline that cannot be armed refuses the gated surfaces (p3-r3)", () => {
+  const noSid = (statuses?: Array<[string, string | undefined]>): OmpContext => ({
+    ...ctxFor(repos.base, "x", undefined, statuses),
+    sessionManager: {},
+  });
+  let saved: typeof console.error;
+  let lines: string[];
+  beforeEach(() => {
+    saved = console.error;
+    lines = [];
+    console.error = (...args: unknown[]) => {
+      lines.push(args.map(String).join(" "));
+    };
+  });
+  afterEach(() => {
+    console.error = saved;
+  });
+
+  const arms: Array<[string, (host: ReturnType<typeof load>, ctx: OmpContext) => Promise<unknown>]> = [
+    [
+      "a read of skill://fr-goal",
+      (host, ctx) => host.dispatch("tool_call", { toolName: "read", toolCallId: "r", input: { path: "skill://fr-goal" } }, ctx),
+    ],
+    [
+      "a slash-command prompt for fr-goal",
+      (host, ctx) => {
+        const { event } = captured("before_agent_start-skill-slash-command.json");
+        return host.dispatch("before_agent_start", { ...event, prompt: String(event.prompt).replace('"fr-progress"', '"fr-goal"') }, ctx);
+      },
+    ],
+  ];
+  for (const [name, armIt] of arms) {
+    test(`${name}: warned on stderr and the status line, then every gated surface refuses`, async () => {
+      const host = load();
+      const statuses: Array<[string, string | undefined]> = [];
+      await armIt(host, noSid(statuses));
+      expect(lines.some((l) => /pipeline not armed: session id unreadable/.test(l))).toBe(true);
+      expect(statuses.some(([, text]) => /pipeline not armed: session id unreadable/.test(text ?? ""))).toBe(true);
+      // Nothing is armed anywhere, yet the session's gated calls refuse, even with an id.
+      for (const ctx of [noSid(), ctxFor(repos.workspace)]) {
+        const shell = (await host.answer("tool_call", bash("ls"), ctx)) as { block?: boolean; reason?: string };
+        expect(shell?.block).toBe(true);
+        expect(shell?.reason).toMatch(/pipeline not armed: session id unreadable/);
+        const code = (await host.answer("tool_call", toolCall("eval-writes-a-file.json"), ctx)) as { block?: boolean };
+        expect(code?.block).toBe(true);
+        const user = (await host.answer("user_bash", { type: "user_bash", command: "ls" }, ctx)) as { result?: { exitCode?: number } };
+        expect(user?.result?.exitCode).toBe(1);
+        const py = (await host.answer("user_python", { type: "user_python", code: "1" }, ctx)) as { result?: { exitCode?: number } };
+        expect(py?.result?.exitCode).toBe(1);
+      }
+    });
+  }
+
+  test("a skill that is no pipeline skill warns nothing and refuses nothing", async () => {
+    const host = load();
+    await host.dispatch("tool_call", { toolName: "read", toolCallId: "r", input: { path: "skill://fr-progress" } }, noSid());
+    expect(lines).toEqual([]);
+    const answer = (await host.answer("tool_call", bash("ls"), ctxFor(repos.workspace))) as { block?: boolean };
+    expect(answer?.block).toBeUndefined();
+  });
+});
+
+// p3-r3: a ctx with no readable cwd is refused by the write, shell and code gates; process.cwd()
+// is the extension's directory, not the session's, and never stands in.
+describe("an unreadable cwd refuses the write, shell and code gates (p3-r3)", () => {
+  const cwdless = (cwd: unknown): OmpContext => ({ ...ctxFor(repos.workspace), cwd });
+  for (const [name, cwd] of [
+    ["absent", undefined],
+    ["empty", ""],
+    ["a non-string", 7],
+  ] as Array<[string, unknown]>) {
+    test(`cwd ${name}: write, bash, eval, user_bash and user_python are refused`, async () => {
+      const host = load();
+      for (const event of [toolCall("write.json"), bash("ls"), toolCall("eval-writes-a-file.json")]) {
+        const answer = (await host.answer("tool_call", event, cwdless(cwd))) as { block?: boolean; reason?: string };
+        expect(answer?.block).toBe(true);
+        expect(answer?.reason).toMatch(/no readable working directory/);
+      }
+      for (const [event, payload] of [
+        ["user_bash", { type: "user_bash", command: "ls" }],
+        ["user_python", { type: "user_python", code: "1" }],
+      ] as Array<[string, unknown]>) {
+        const answer = (await host.answer(event, payload, cwdless(cwd))) as { result?: { exitCode?: number; output?: string } };
+        expect(answer?.result?.exitCode).toBe(1);
+        expect(answer?.result?.output).toMatch(/no readable working directory/);
+      }
+    });
+  }
 });

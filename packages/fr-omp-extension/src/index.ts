@@ -29,7 +29,7 @@ import { decidePush, type PrStateReader } from "@derio-net/fr-harness-core/src/p
 import { loadRules, missingRules, type Rule } from "@derio-net/fr-harness-core/src/rules";
 import { resolveMarker } from "@derio-net/fr-harness-core/src/marker";
 import { readSegment } from "@derio-net/fr-harness-core/src/segment";
-import { announceWalkStop, anySentinel, gatingSession, writePipelineSentinel } from "@derio-net/fr-harness-core/src/sentinel";
+import { announceWalkStop, anySentinel, gatingSession, isPipelineSkill, writePipelineSentinel } from "@derio-net/fr-harness-core/src/sentinel";
 import type { Ancestry } from "@derio-net/fr-harness-core/src/session-dir";
 import { spawn } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
@@ -88,23 +88,47 @@ function frDetached(args: string[], cwd: string): void {
  * a `{block}` answer is ignored there, measured, plan journal omp-h21). */
 type UserRunAnswer = { result: { output: string; exitCode: number; cancelled: boolean; truncated: boolean } } | undefined;
 
-function cwdOf(ctx: OmpContext): string {
+/** The session's working directory, or undefined when omp gives none. The write, shell and code
+ * gates refuse then (review finding p3-r3): process.cwd() is the extension's directory, not the
+ * session's. */
+function cwdOf(ctx: OmpContext): string | undefined {
   const cwd = ctx.cwd;
-  return typeof cwd === "string" && cwd !== "" ? cwd : process.cwd();
+  return typeof cwd === "string" && cwd !== "" ? cwd : undefined;
 }
 
-/** The session id omp gives this call: `ctx.sessionManager.getSessionId()`, else
- * `PI_SESSION_ID` from the environment; undefined when neither is a non-empty string. */
+/** The session's working directory where no gate depends on it (status, bind, the nag). */
+function cwdOr(ctx: OmpContext): string {
+  return cwdOf(ctx) ?? process.cwd();
+}
+
+/** Why the write, shell and code gates refuse a call with no readable cwd (p3-r3). */
+const NO_CWD =
+  "fr-isolation: omp gave this call no readable working directory, so the gate cannot tell " +
+  "where it runs; the call is refused (fail closed). See plugins/super-fr/rules/fr-isolation-required.md.";
+
+/** The session id omp gives this call, `ctx.sessionManager.getSessionId()`; undefined when it is
+ * not a non-empty string. Never `PI_SESSION_ID` from the environment: the extension process
+ * does not see its own (plan journal omp-h2), so a value there is another session's (p3-r3). */
 function sessionOf(ctx: OmpContext): string | undefined {
   try {
     const id = ctx.sessionManager?.getSessionId?.();
     if (typeof id === "string" && id !== "") return id;
   } catch {
-    // fall through to the environment
+    // unreadable
   }
-  const env = process.env.PI_SESSION_ID;
-  return typeof env === "string" && env !== "" ? env : undefined;
+  return undefined;
 }
+
+/** The status line and stderr text when a pipeline skill loads with no readable session id. */
+export const NOT_ARMED_STATUS = "pipeline not armed: session id unreadable";
+
+/** Why the gated surfaces refuse for the rest of a session whose pipeline could not be armed
+ * (p3-r3): its sentinel is keyed by a session id omp did not give, so no gate could find it. */
+const NOT_ARMED =
+  `fr-isolation: ${NOT_ARMED_STATUS} — a pipeline skill was loaded in this omp session, but omp ` +
+  "gave no readable session id, so fr could not arm its pipeline sentinel. Shell and code calls " +
+  "are refused for the rest of this session (fail closed). Restart omp and load the skill again. " +
+  "See plugins/super-fr/rules/fr-isolation-required.md.";
 
 /** Why a gated call is refused when it has no readable session id while some pipeline is armed
  * (review finding sec-3): the gates key the sentinel by session, so an unreadable id would
@@ -244,6 +268,7 @@ export function createExtension(options: ExtensionOptions = {}) {
     const actedOn = new Map<string, string>(); // the idle guard, once per run position
     let rules: Rule[] | undefined; // loaded once complete; a failed load is retried
     const shells = new Shells(); // each bash call's directory, until its tool_result (p3-r2)
+    let unarmed = false; // a pipeline skill loaded with no readable session id (p3-r3)
 
     // agent id -> its session id, and session id -> its parent agent id (omp-h4).
     const agentSessions = new Map<string, string>();
@@ -277,12 +302,21 @@ export function createExtension(options: ExtensionOptions = {}) {
      * refusal when it has no readable id and some pipeline is armed (sec-3); "" (nothing armed
      * anywhere, so no pipeline applies) when it has none and none is. */
     const gateFor = async (sid: string | undefined): Promise<{ id: string } | { refusal: string }> => {
+      if (unarmed) return { refusal: NOT_ARMED };
       if (sid) return { id: await gatingSession(sid, ancestry, HARNESS) };
       return anySentinel() ? { refusal: NO_SESSION } : { id: "" };
     };
-    /** Arm the pipeline for `skill` loaded by `sid` in `cwd`: a subagent arms its root. */
-    const armFor = async (sid: string | undefined, skill: string, cwd: string): Promise<void> => {
-      if (!sid) return;
+    /** Arm the pipeline for `skill` loaded by `sid` in `cwd`: a subagent arms its root. With no
+     * readable id it cannot: the operator is told on stderr and the status line, and the gated
+     * surfaces refuse for the rest of the session (p3-r3). */
+    const armFor = async (ctx: OmpContext, sid: string | undefined, skill: string, cwd: string): Promise<void> => {
+      if (!isPipelineSkill(skill)) return;
+      if (!sid) {
+        unarmed = true;
+        console.error(`super-fr: ${NOT_ARMED_STATUS} — ${skill} was loaded, but omp gave no session id; shell and code calls are refused for the rest of this session.`);
+        setStatus(ctx, `fr: ${NOT_ARMED_STATUS}`);
+        return;
+      }
       const walked = await ancestry(sid);
       const root = walked.complete && walked.ancestors.length > 0 ? walked.ancestors[walked.ancestors.length - 1] : undefined;
       if (!walked.complete && sessionParents.get(sid) !== undefined) {
@@ -305,7 +339,7 @@ export function createExtension(options: ExtensionOptions = {}) {
       try {
         const sid = note(ctx);
         if (isSub(ctx) || !sid) return undefined; // a subagent never rebinds its parent
-        const cwd = cwdOf(ctx);
+        const cwd = cwdOr(ctx);
         refreshStatus(ctx, cwd);
         // A session that starts in an fr workspace is bound to it at once.
         if (markerValid(cwd)) void bind(["isolation", "attach", "--session", sid, "--repo", cwd, "--harness", HARNESS], cwd).catch(() => {});
@@ -320,7 +354,7 @@ export function createExtension(options: ExtensionOptions = {}) {
       try {
         const sid = note(ctx);
         // omp fires this for every subagent too (omp-h4): only the main session detaches.
-        if (sid && !isSub(ctx)) detached(unbindArgs(sid), cwdOf(ctx));
+        if (sid && !isSub(ctx)) detached(unbindArgs(sid), cwdOr(ctx));
       } catch {
         // unbind never blocks
       }
@@ -334,12 +368,12 @@ export function createExtension(options: ExtensionOptions = {}) {
         if (event?.toolName !== "bash" || isSub(ctx) || !sid) return undefined;
         const input = (event.input && typeof event.input === "object" ? event.input : {}) as Record<string, unknown>;
         const command = typeof input.command === "string" ? input.command : "";
-        const cwd = shellCwd(cwdOf(ctx), input.cwd);
+        const cwd = shellCwd(cwdOr(ctx), input.cwd);
         // omp stores and reports the pinned command (omp-h4): judged without its prefix.
         const args = bindArgs(command, cwd, sid, HARNESS, process.env.HOME ?? "", { pinPrefixed: true });
         if (args) {
           void bind(args, cwd).catch(() => {});
-          refreshStatus(ctx, cwdOf(ctx));
+          refreshStatus(ctx, cwdOr(ctx));
         }
       } catch {
         // bind never blocks
@@ -360,7 +394,7 @@ export function createExtension(options: ExtensionOptions = {}) {
         if (toolName === "read") {
           // super-fr-parity: fr-pipeline-sentinel.sh
           const skill = typeof input.path === "string" ? SKILL_URL.exec(input.path)?.[1] : undefined;
-          if (skill) await armFor(sid, skill, cwd);
+          if (skill) await armFor(ctx, sid, skill, cwdOr(ctx));
           return undefined;
         }
 
@@ -368,6 +402,12 @@ export function createExtension(options: ExtensionOptions = {}) {
           // super-fr-parity: fr-phase-executor-guard.sh
           const agent = isolatedTask(input);
           return agent ? block(isolatedTaskRefusal(agent)) : undefined;
+        }
+
+        // The write, shell and code gates need the session's directory (p3-r3).
+        if (cwd === undefined) {
+          const gated = toolName === "eval" || toolName === "bash" || writeTargets(toolName, input).kind !== "skip";
+          return gated ? block(NO_CWD) : undefined;
         }
 
         if (toolName === "eval") {
@@ -408,7 +448,9 @@ export function createExtension(options: ExtensionOptions = {}) {
       try {
         const gate = await gateFor(note(ctx));
         if ("refusal" in gate) return refusedRun(gate.refusal);
-        const here = shellCwd(cwdOf(ctx), event?.cwd);
+        const cwd = cwdOf(ctx);
+        if (cwd === undefined) return refusedRun(NO_CWD);
+        const here = shellCwd(cwd, event?.cwd);
         const command = typeof event?.command === "string" ? event.command : "";
         const refusal = decideShell(command, here, gate.id, { pinPrefixed: true });
         return refusal ? refusedRun(refusal) : undefined;
@@ -421,7 +463,9 @@ export function createExtension(options: ExtensionOptions = {}) {
       try {
         const gate = await gateFor(note(ctx));
         if ("refusal" in gate) return refusedRun(gate.refusal);
-        const here = shellCwd(cwdOf(ctx), event?.cwd);
+        const cwd = cwdOf(ctx);
+        if (cwd === undefined) return refusedRun(NO_CWD);
+        const here = shellCwd(cwd, event?.cwd);
         const refusal = codeRefusal("user_python", here, gate.id);
         return refusal ? refusedRun(refusal) : undefined;
       } catch (error) {
@@ -435,10 +479,10 @@ export function createExtension(options: ExtensionOptions = {}) {
       let system: unknown[] | undefined;
       try {
         const sid = note(ctx);
-        const cwd = cwdOf(ctx);
+        const cwd = cwdOr(ctx);
         // A slash-command invocation of a pipeline skill reaches omp only as this prompt (omp-h6).
         const skill = typeof event?.prompt === "string" ? SLASH_SKILL.exec(event.prompt)?.[1] : undefined;
-        if (skill) await armFor(sid, skill, cwd);
+        if (skill) await armFor(ctx, sid, skill, cwd);
         if (!Array.isArray(event?.systemPrompt)) return undefined;
         system = event.systemPrompt as unknown[];
         // The five rules reach no omp session any other way (omp-h3): every agent kind gets
@@ -461,7 +505,7 @@ export function createExtension(options: ExtensionOptions = {}) {
       try {
         const sid = note(ctx);
         if (event?.stop_hook_active === true || isSub(ctx) || !sid) return undefined;
-        const nudge = await bounded(idleNudgeFor(checkIdle, cwdOf(ctx), actedOn, sid), budgetMs, undefined);
+        const nudge = await bounded(idleNudgeFor(checkIdle, cwdOr(ctx), actedOn, sid), budgetMs, undefined);
         return nudge ? { decision: "block", reason: nudge } : undefined;
       } catch {
         return undefined; // a failed check lets the session stop
@@ -471,7 +515,7 @@ export function createExtension(options: ExtensionOptions = {}) {
     pi.on("before_subagent_spawn", async (event: { agent?: unknown }, ctx: OmpContext) => {
       try {
         note(ctx);
-        const model = await bounded(spawnModelFor(event?.agent, cwdOf(ctx), askModel), budgetMs, undefined);
+        const model = await bounded(spawnModelFor(event?.agent, cwdOr(ctx), askModel), budgetMs, undefined);
         return model ? { model } : undefined;
       } catch {
         return undefined; // omp keeps its own choice
