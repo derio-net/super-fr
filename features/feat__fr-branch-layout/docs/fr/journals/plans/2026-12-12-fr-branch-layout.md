@@ -1807,3 +1807,9 @@ pre-merge ops closed on chore/ops-2026-12-12-fr-branch-layout
 ### post-deliver-ops-gap-fold-port · discovery · After delivery: merged main (#2036, v9.2.10) and ported its quiet ops-gap fold to the clean layout
 
 Merge 863a8951f: seven docs conflicts, each one reviewed stamp line; main's 2026-12-15 entry kept ahead of ours. #2036's _pinned_matrix used co.features_rel, paths.pushed_space and Path(co.feature_rel).name, which this branch had removed or which name only the slug; fold_feature_tree called _outside_fold(space=) and _working_fragments(<Path>). Fix 141f31beb: the pin is read through PlacementView.on_disk (through the in-memory conversion for an old-layout pin), the run's feature comes from feature_at (<yyyy-mm>-<name>), fold_feature_tree takes that layout and reads the tree's fragments through a repo layout over it. Found on the way: a converted cursor keeps its spec's old name, so stage 1 refused 'spec is not on the artifact branch'; _head_paths now names the run's spec itself. test_ops_gap_quiet_fold: fixtures moved to placement_product plus to_clean, each case on a clean pin and an old pin, quiet and stealth; assertions unchanged; a new case names the month-and-name feature.
+
+<!-- fr:journal kind=decision scope=plan id=gate-stage-1-2 created=2026-12-15T15:28:23+00:00 -->
+### gate-stage-1-2 · decision · DevOps stage 1 done: pre-merge ops
+
+head: 141f31beb89682835864a2ab5c4edb60a43d2f8b
+pre-merge ops closed on chore/ops-2026-12-12-fr-branch-layout
