@@ -226,3 +226,68 @@ def test_fr_usage_report_shows_the_captured_sessions_dollars(
     total = _dollars("main.jsonl") + _dollars("subagent.jsonl")
     assert f"{total:.2f}" in report.output or f"{total:.3f}" in report.output
     assert os.path.exists(tmp_path / "cache" / "omp" / f"{MAIN_ID}.json")
+
+
+# --- review round p4-r3: exact only when every call and every subagent is priced ----------
+
+
+def _unprice_one(records: list[dict]) -> None:
+    for record in records:
+        usage = (record.get("message") or {}).get("usage")
+        if isinstance(usage, dict) and "cost" in usage:
+            del usage["cost"]
+            return
+
+
+def test_p4_r3_an_unpriced_main_call_leaves_the_dollars_unknown_not_exact(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path, edit_main=_unprice_one)
+
+    record = omp.read(layout.main, MAIN_ID)
+
+    assert record.cost.source == "none" and record.cost.usd is None
+    assert record.messages  # the tokens are still real
+
+
+def test_p4_r3_an_unpriced_subagent_call_leaves_the_dollars_unknown_not_exact(
+    tmp_path: Path,
+) -> None:
+    layout = lay_out(tmp_path, edit_sub=_unprice_one)
+
+    record = omp.read(layout.main, MAIN_ID)
+
+    assert record.cost.source == "none" and record.cost.usd is None
+
+
+def test_p4_r3_a_transcript_below_the_subagents_is_walked_and_priced(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+    nested = layout.sub.with_suffix("") / "Grandchild.jsonl"
+    nested.parent.mkdir()
+    lines = (FIXTURES / "subagent.jsonl").read_text().splitlines()
+    nested.write_text("\n".join(lines) + "\n")
+
+    record = omp.read(layout.main, MAIN_ID)
+
+    assert record.cost.source == "exact"
+    assert any(m.agent_id == "Grandchild" for m in record.messages)
+
+
+def test_p4_r3_a_transcript_the_walk_cannot_reach_makes_the_total_non_exact(
+    tmp_path: Path,
+) -> None:
+    layout = lay_out(tmp_path)
+    stray = layout.sub.with_suffix("") / "deeper" / "x" / "y.jsonl"
+    stray.parent.mkdir(parents=True)
+    stray.write_text((FIXTURES / "subagent.jsonl").read_text())
+
+    record = omp.read(layout.main, MAIN_ID)
+
+    assert record.cost.source == "none" and record.cost.usd is None
+
+
+def test_p4_r3_a_dispatched_child_with_no_file_makes_the_total_non_exact(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+    layout.sub.unlink()
+
+    record = omp.read(layout.main, MAIN_ID)
+
+    assert record.cost.source == "none" and record.cost.usd is None
