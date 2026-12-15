@@ -119,10 +119,16 @@ rows:
     - spec:2026-12-15-omp-harness#R9
     - spec:2026-12-15-omp-harness#R10
     - spec:2026-12-15-omp-harness#R11
-    levels: {}
-    status: not-implemented
-    notes: candidate walk scenario named at planning; written by the phase that builds
-      the row's surface
+    levels:
+      unit:
+      - super-fr:packages/fr-omp-extension/test/session.test.ts
+      - super-fr:packages/fr-harness-core/test/bind.test.ts
+      - super-fr:packages/fr-harness-core/test/nag.test.ts
+      - super-fr:packages/fr-harness-core/test/rules.test.ts
+      - super-fr:packages/fr-harness-core/test/idle.test.ts
+    status: ci
+    notes: Bun session tests (bind, nag, rules, idle stop) run in CI opencode-plugin-test;
+      omp-extension scenario skips without omp but is not the only proof
     verify: candidate
     scenario: tests/scenarios/omp-extension.sh
   - id: omp-subagent-dispatch
