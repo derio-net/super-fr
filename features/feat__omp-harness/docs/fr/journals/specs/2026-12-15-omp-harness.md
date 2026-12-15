@@ -298,3 +298,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-15-omp-harness-p4 created=2026-12-15T06:34:30+00:00 -->
 ### phase-split-2026-12-15-omp-harness-p4 · decision · ask: R12's verb and R14-R16, fr's Python readers of omp
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-15-omp-harness-p5 created=2026-12-15T06:34:35+00:00 -->
+### phase-split-2026-12-15-omp-harness-p5 · decision · ask: R17-R18, herdr running omp batches
