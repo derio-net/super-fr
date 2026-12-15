@@ -302,14 +302,14 @@ def test_external_mode_end_to_end(world: World) -> None:
 
 # --- the OpenCode 2 writer (spec 2026-10-20-opencode-2-support R10) ----------
 #
-# packages/fr-opencode-plugin/src/sentinel.ts writes the same file from
+# packages/fr-harness-core/src/sentinel.ts (the OpenCode plugin runs it) writes the same file from
 # `execute.after`. Its readers are this repo's Python (`stamp_sentinel_workspace`,
 # `clear_workspace_sentinels`) and the bash guard, so its shape is asserted
 # HERE, against them, rather than only in the TypeScript suite: a key the port
 # renames goes red in the language that reads it.
 
 PLUGIN_SENTINEL = (
-    Path(__file__).resolve().parents[2] / "packages" / "fr-opencode-plugin" / "src" / "sentinel.ts"
+    Path(__file__).resolve().parents[2] / "packages" / "fr-harness-core" / "src" / "sentinel.ts"
 )
 needs_bun = pytest.mark.skipif(shutil.which("bun") is None, reason="the TS writer runs under bun")
 

@@ -1,7 +1,7 @@
 // The merged-PR push guard — the OpenCode 2 port of
 // plugins/super-fr/hooks/fr-merged-pr-push-guard.sh (spec 2026-10-20-opencode-2-support R4).
 //
-// super-fr-parity: fr-merged-pr-push-guard.sh
+// (Its parity marker is on the adapter that runs it: the OpenCode plugin's index.ts.)
 //
 // While a pipeline sentinel exists for this session (a child session: its nearest
 // armed ancestor's, spec 2026-12-01-opencode-child-guard; the caller passes that id), a `git push` from a branch

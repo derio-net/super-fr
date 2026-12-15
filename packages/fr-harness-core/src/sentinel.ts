@@ -4,7 +4,7 @@
 // shares (lib/fr-isolation-decision.sh `fr_sentinel_lock`; in Python
 // `fr.isolation.types._sentinel_lock`).
 //
-// super-fr-parity: fr-pipeline-sentinel.sh
+// (Its parity marker is on the adapter that runs it: the OpenCode plugin's index.ts.)
 //
 // The FILE is a contract with three other readers — the bash guard, `fr
 // isolation attach` (stamp_sentinel_workspace) and `fr isolation down`

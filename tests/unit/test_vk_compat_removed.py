@@ -80,7 +80,14 @@ EMITTING_HOOKS = [
     "plugins/super-fr/hooks/fr-isolation-required.sh",
     "plugins/super-fr/hooks/fr-isolation-guard.sh",
     "plugins/super-fr/hooks/fr-phase-executor-guard.sh",
-    "packages/fr-opencode-plugin/src/guard.ts",
+    "packages/fr-harness-core/src/guard.ts",
+    # Every other TypeScript module that may emit a remedy (spec 2026-12-15-omp-harness §B).
+    *sorted(
+        path.relative_to(REPO).as_posix()
+        for package in ("fr-opencode-plugin", "fr-harness-core", "fr-omp-extension")
+        for path in (REPO / "packages" / package / "src").rglob("*.ts")
+        if path.name != "guard.ts" or package != "fr-harness-core"
+    ),
 ]
 _UP = re.compile(r"fr isolation up(?!( --repo \S+)? --branch)")
 

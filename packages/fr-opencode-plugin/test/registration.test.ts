@@ -10,7 +10,7 @@ import { join } from "node:path";
 import globalPlugin from "../src/index";
 import projectPlugin from "../../../.opencode/plugins/fr-isolation-required";
 import { fakeCtx } from "./fake";
-import { ARTIFACT_ROOT } from "./artifact-root";
+import { ARTIFACT_ROOT } from "../../fr-harness-core/test/artifact-root";
 import { buildServer } from "./build";
 
 type Definition = typeof globalPlugin;

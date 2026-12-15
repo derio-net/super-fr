@@ -42,13 +42,13 @@
 //
 // Phase 2 of the OpenCode 2 port (spec 2026-10-20-opencode-2-support R3, R4,
 // R9, R10, R11) adds the bash enforcement around a live pipeline:
-//   - ./sentinel — `execute.after` on a completed `skill` call arms the session's
+//   - sentinel — `execute.after` on a completed `skill` call arms the session's
 //     pipeline sentinel (fr-pipeline-sentinel.sh);
-//   - ./guard — `execute.before` on `shell` refuses base-repo commands while it
+//   - guard — `execute.before` on `shell` refuses base-repo commands while it
 //     is armed, judging the WHOLE command line (fr-isolation-guard.sh); its
 //     contract with the bash script is the captured verdict table
 //     tests/fixtures/hooks/guard-verdicts.yaml;
-//   - ./push — the merged-PR push guard on the same hook (fr-merged-pr-push-guard.sh);
+//   - push — the merged-PR push guard on the same hook (fr-merged-pr-push-guard.sh);
 //   - ./nag — the acceptance nag, one system part at a top-level session's
 //     first model request (fr-acceptance-nag.sh);
 //   - ./bind — attach on `fr isolation up|exec` / `fr run start`
@@ -56,8 +56,14 @@
 //   - ./rules — the shipped rules delivered into `<plugin dir>/rules/`, appended
 //     as system parts on the `context` hook unless already present (no marker:
 //     parity does not model rule delivery).
-// Each of those modules carries its own `super-fr-parity:` marker, on the
-// handler it credits; parity.yaml declares their OpenCode cells.
+// The sentinel, guard and push decisions are whole modules of the harness-neutral core
+// (packages/fr-harness-core, spec 2026-12-15-omp-harness R4); the OpenCode hooks that
+// run them are in this file, so their markers are here:
+// super-fr-parity: fr-pipeline-sentinel.sh
+// super-fr-parity: fr-isolation-guard.sh
+// super-fr-parity: fr-merged-pr-push-guard.sh
+// ./nag and ./bind carry their own marker, on the handler it credits; parity.yaml
+// declares every OpenCode cell.
 //
 // The shell gate, the push guard, the edit gate and the sentinel judge in the
 // SESSION's directory — the `location.directory` of the session the event names,
@@ -74,8 +80,8 @@
 // subagent shares the root's session id (spec 2026-12-01-opencode-child-guard).
 //
 // EXPORT DISCIPLINE: this module's only export is the default definition.
-// Helpers live in ./marker, ./idle, ./claim, ./pin, ./sentinel, ./guard,
-// ./push, ./nag, ./bind, ./rules and ./spawn.
+// Helpers live in ./idle, ./claim, ./pin, ./nag, ./bind, ./rules, ./release and
+// ./session, and in the core's marker, sentinel, guard, push, git, fr and spawn.
 import type { Plugin } from "@opencode/plugin";
 import { lstatSync, readlinkSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";

@@ -1,4 +1,5 @@
-// The artifact root, as these tests spell it. A TypeScript test cannot import
+// The artifact root, as the TypeScript tests spell it (the core's and the OpenCode plugin's
+// both import this file). A TypeScript test cannot import
 // `fr.artifacts.paths`, so this is the ONE copy here, and
 // tests/unit/test_tripwire_artifact_root.py pins it to that constant (spec
 // 2026-12-09-quiet-cutover R47).

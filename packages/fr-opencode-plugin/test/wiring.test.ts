@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { fakeCtx, load } from "./fake";
-import { ARTIFACT_ROOT } from "./artifact-root";
+import { ARTIFACT_ROOT } from "../../fr-harness-core/test/artifact-root";
 import { buildServer } from "./build";
 
 let root: string;

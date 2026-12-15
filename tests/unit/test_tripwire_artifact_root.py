@@ -66,7 +66,7 @@ EXEMPT_UNTIL_PHASE_3: dict[str, str] = {}
 OLD_ROOT_FILES: dict[str, str] = {
     "packages/fr/src/fr/artifacts/paths.py": "owns OLD_ARTIFACT_ROOT",
     "packages/fr/src/fr/artifacts/root_rename.py": "the rename itself",
-    "packages/fr-opencode-plugin/test/artifact-root.ts": "the TypeScript tests' one copy of "
+    "packages/fr-harness-core/test/artifact-root.ts": "the TypeScript tests' one copy of "
     "OLD_ARTIFACT_ROOT",
 }
 _PROSE_ROOTS = ("packages", "plugins", "scripts", ".github")
@@ -77,7 +77,7 @@ PINNED_COPIES: dict[str, str] = {
     "scripts/ci_lane.py": r'^ARTIFACT_ROOT = "([^"]+)"$',
     "scripts/release.py": r'^ARTIFACT_ROOT = "([^"]+)"$',
     "scripts/changes.py": r'^ARTIFACT_ROOT = "([^"]+)"$',
-    "packages/fr-opencode-plugin/test/artifact-root.ts": (
+    "packages/fr-harness-core/test/artifact-root.ts": (
         r'^export const ARTIFACT_ROOT = "([^"]+)";$'
     ),
 }
@@ -172,7 +172,16 @@ def _scan() -> dict[str, list[int]]:
         if lines:
             found[rel] = lines
     for path in _files(
-        ".sh", ".ts", roots=("tests", "scripts", "plugins", "packages/fr-opencode-plugin")
+        ".sh",
+        ".ts",
+        roots=(
+            "tests",
+            "scripts",
+            "plugins",
+            "packages/fr-opencode-plugin",
+            "packages/fr-harness-core",
+            "packages/fr-omp-extension",
+        ),
     ):
         rel = _rel(path)
         if _exempt(rel):
