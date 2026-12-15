@@ -35,10 +35,12 @@ At dispatch, fr chooses a session id (a lowercase UUID), starts
 `omp --session-id <uuid> --model <provider/model>` and records the id in the pane's local
 managed state. A restart, a replacement and a recovery all reopen that session with
 `omp --restore <uuid> --model <model>`, so the run's turn and its subagents continue. They
-send no brief. fr stops omp with one `C-c C-c` (one `C-c` only clears its prompt).
-A replacement keeps omp as the harness: only the model can change. A session that fr did
-not start, such as an adopted one, has no recorded id. fr refuses to restart, replace or
-recover it and names the pane, before it sends anything to herdr about it.
+send no brief.
+
+To stop omp, fr sends one `C-c C-c`. One `C-c` only clears the omp prompt. A replacement
+keeps omp as the harness and changes only the model. A session that fr did not start, such
+as an adopted one, has no recorded id. So fr does not restart, replace or recover it. The
+message names the pane, and fr sends nothing to herdr about that pane.
 
 fr has no capture of omp's screen, so it cannot see a draft in omp's input box. A restart
 uses herdr's idle state only, and `C-c C-c` discards a draft. Do not type into an omp
