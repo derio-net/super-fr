@@ -6,7 +6,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/acceptance/**
   - packages/fr/src/fr/commands/acceptance_cmd.py
-reviewed: 2026-12-15 still true; the quiet ops-gap check folds the pinned feature root over every merged feature's rows, so an amendment of another feature's row no longer refuses stage 1 (fix ops-gap-quiet-cross-feature-rows); 2026-12-13 still true; the fold reads git once for all the merged features instead of once for each, and gives the same rows (#2024); 2026-12-12 how fr numbers an amendment that waits for a label, and what a link keeps (walks-after-merge); 2026-12-12 still true; the scaffold reads its GitHub action pins from a file that Dependabot updates (quiet-tests-ci); 2026-12-12 the gate of a ledger row comes from its spec as merged, the gate's own check counts a walk that waits only for its label, and the pull request of a moved row (gate-after-move-to-quiet); 2026-12-11 still true; the fold's order is unchanged, fr placement move now dates a moved feature by the commit that introduced its newest amendment (move-verify-fold-order); quiet-cutover phase 2, the artifact root is docs/fr and a level ref below the old root docs/superpowers resolves below the new one (R48); the root's spelling in prose follows in phase 3; still true; 2026-12-09 epics-off-repo, an `epic:` ref resolves in the shared epic root under quiet and stealth, and the fold still reads a closed-out feature's fragments; still true; 2026-12-08 metadata-off-product-branch, a merged feature's later status change goes to its ledger root, and a gated walk there needs the passed label (R6); 2026-12-03 epics, `epic:` is a logical kind with checked anchors (read again after merging main with consumer-ci-pin); 2026-12-02 the consumer-pipeline kind (version from content), its migration, the check error, `fr acceptance repin`, the run-start repin and the push hint (consumer-ci-pin); 2026-11-29 a branch behind the default ref is checked only on the refs its own fragments hold, with one warning counting the rest (batch ci-evidence-truth R5-R7); batch gitea-ci, the Gitea matrix job keeps no report artifact and the summary carries it, CI names the default branch, still true; 2026-11-28 a walked row needs a passing latest walk; `fr closeout outcome` walks the rows a step names; the close commands come from one place (ops-gate-truth R9, R10); 2026-11-25 still true; the `local` status refusals now name `.fr/profiles.yaml` (S1 R9); 2026-11-25 the scaffolded GitLab debt job logs glab in before its fr commands (gh#1691); 2026-11-19 the scaffolded Gitea matrix job keeps no checkout token (batch consumer-followups, gh#1553); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 scaffolded CI pins every action and fr by commit, the stale-pin warning, per-forge debt credentials (consumer-delivery); 2026-11-17 an origin-only reword keeps the row's statement, and the -design fragment repair (gh#1439, gh#1461); 2026-11-15 deliver refuses a stale fresh log and stamps a merged local row by amendment (gh#1454, gh#1462)
+reviewed: 2026-12-15 still true; the quiet ops-gap check folds the pinned feature root over every merged feature's rows, so an amendment of another feature's row no longer refuses stage 1 (fix ops-gap-quiet-cross-feature-rows); 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 still true; one module now says where each of fr's files is, and no file moved (fr-branch-layout); 2026-12-13 still true; the fold reads git once for all the merged features instead of once for each, and gives the same rows (#2024); 2026-12-12 how fr numbers an amendment that waits for a label, and what a link keeps (walks-after-merge); 2026-12-12 still true; the scaffold reads its GitHub action pins from a file that Dependabot updates (quiet-tests-ci); 2026-12-12 the gate of a ledger row comes from its spec as merged, the gate's own check counts a walk that waits only for its label, and the pull request of a moved row (gate-after-move-to-quiet); 2026-12-11 still true; the fold's order is unchanged, fr placement move now dates a moved feature by the commit that introduced its newest amendment (move-verify-fold-order); quiet-cutover phase 2, the artifact root is docs/fr and a level ref below the old root docs/superpowers resolves below the new one (R48); the root's spelling in prose follows in phase 3; still true; 2026-12-09 epics-off-repo, an `epic:` ref resolves in the shared epic root under quiet and stealth, and the fold still reads a closed-out feature's fragments; still true; 2026-12-08 metadata-off-product-branch, a merged feature's later status change goes to its ledger root, and a gated walk there needs the passed label (R6); 2026-12-03 epics, `epic:` is a logical kind with checked anchors (read again after merging main with consumer-ci-pin); 2026-12-02 the consumer-pipeline kind (version from content), its migration, the check error, `fr acceptance repin`, the run-start repin and the push hint (consumer-ci-pin); 2026-11-29 a branch behind the default ref is checked only on the refs its own fragments hold, with one warning counting the rest (batch ci-evidence-truth R5-R7); batch gitea-ci, the Gitea matrix job keeps no report artifact and the summary carries it, CI names the default branch, still true; 2026-11-28 a walked row needs a passing latest walk; `fr closeout outcome` walks the rows a step names; the close commands come from one place (ops-gate-truth R9, R10); 2026-11-25 still true; the `local` status refusals now name `.fr/profiles.yaml` (S1 R9); 2026-11-25 the scaffolded GitLab debt job logs glab in before its fr commands (gh#1691); 2026-11-19 the scaffolded Gitea matrix job keeps no checkout token (batch consumer-followups, gh#1553); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-18 scaffolded CI pins every action and fr by commit, the stale-pin warning, per-forge debt credentials (consumer-delivery); 2026-11-17 an origin-only reword keeps the row's statement, and the -design fragment repair (gh#1439, gh#1461); 2026-11-15 deliver refuses a stale fresh log and stamps a merged local row by amendment (gh#1454, gh#1462)
 ---
 
 # The acceptance matrix
@@ -29,9 +29,9 @@ self-review, the PR body, close-out) reads that fold. Two features that edit the
 fragments no longer touch the same file.
 
 Under the quiet and stealth placements, the default branch holds no fragment. Each
-feature's fragments sit in its own feature path. A feature counts as merged when its code
-branch merged. The proof is a head of its own on the default branch, past the `BASE` that
-it claimed its path from. For a squash or rebase merge, the proof is the forge's merged pull
+feature has one fragment, the `acceptance.yaml` in its own directory. A feature counts as
+merged when its code branch merged. The proof is a head of its own on the default branch, past
+the `base` that its `feature.yaml` records. For a squash or rebase merge, the proof is the forge's merged pull
 request.
 
 The amendments of a merged feature apply in the order of the default branch's first-parent
@@ -39,29 +39,29 @@ commit that merged it. They are read as they were pushed at that merge. A featur
 not merged yet adds its own amendments only to its own branch's view. `fr acceptance
 check` does not accept an in-place edit of its merged row.
 
-After a feature merges, its feature path is frozen. A later status change for that feature
-goes to its ledger root, `ledger/<feature-id>/docs/acceptance/features/<slug>.yaml`.
+After a feature merges, its files are frozen. A later status change for that feature
+goes to `after-merge/acceptance.yaml` in its directory.
 `fr acceptance set-status --feature <slug>` writes it there and pushes it, from any branch.
-For a feature that is not merged, the command refuses and names the feature's branch. A
-ledger fragment holds amendments only. Every view applies them after the feature's frozen
+For a feature that is not merged, the command refuses and names the feature's branch. That
+file holds amendments only. Every view applies them after the feature's frozen
 amendments, in the order that they were recorded. A post-merge gate holds some rows. The
 spec of the row gives the gate in `## Verification`, and fr reads the spec as it was at the
 merge. If the spec gives no post-merge gate, the gate of the row's strategy applies. On such
 a row, some amendments remove the debt status or retire the
 row. Such an amendment counts only when the merged pull request that owns the row has a
 passed label for each gate instance on it. The label is `gate:<gate>-passed`, or
-`gate:<gate>@<env>-passed` for each environment. A ledger amendment cannot change the
-strategy of such a row. If fr cannot find the gate, the amendment does not count. Until then,
+`gate:<gate>@<env>-passed` for each environment. An amendment from after the merge cannot
+change the strategy of such a row. If fr cannot find the gate, the amendment does not count. Until then,
 the row does not change and the fold tells you why. Only the check of that gate (a gate
-command or the wave driver) counts a walk that has no other problem than the missing label. `fr placement move` can put a row in a
-feature that has no pull request. The run that made the spec, and that the move carried, then
-gives the pull request. If there is no such run, or more than one, the amendment does not
+command or the wave driver) counts a walk that has no other problem than the missing label. The pull request of a
+row is the one of the branch in the `feature.yaml` of its feature. If that file names no branch,
+or if a different feature delivered the spec, the amendment does not
 count. If no merged feature holds a spec that the row cites, the amendment does not count. A
 different spec of the row can give the gate. The pull request that owns the row must then
 also have the label. A later feature can open a row again after its gate passed. If the spec
 of that feature does not gate the row, no second gate does a check of it. The label from
-before then counts for the new walk. The fold does not read a ledger fragment that has rows,
-that does not parse, or that names a different repo. It also does not read one that names a
+before then counts for the new walk. The fold does not read an
+`after-merge/acceptance.yaml` that has rows, that does not parse, or that names a different repo. It also does not read one that names a
 feature when the merged feature has no fragment and no spec of that name.
 
 An amendment that does not count yet still increases the revision of the row. Thus a second

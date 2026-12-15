@@ -6,77 +6,68 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT, ArtifactSpace
+from fr.ops.trust import grant_trust, load_trust, store_path
 from fr.refs import RefResolution
+
+from tests.unit.clean_product import CleanProduct
+from tests.unit.clean_product import clean_quiet as quiet
+from tests.unit.placement_product import _home
+from tests.unit.settings_repo import feature_id_of, git
+
+__all__ = ["_home", "quiet"]
+
+PLAN = f"{feature_id_of('a')}--p"
 
 
 @pytest.fixture
-def quiet_plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
-    ws = tmp_path / "ws"
-    ws.mkdir()
-    art = tmp_path / "fr"
-    froot = art / "features" / "feat__x"
-    plan = froot / ARTIFACT_ROOT / "plans" / "p"
-    plan.mkdir(parents=True)
-    space = ArtifactSpace(placement="quiet", root=art, feature="feat__x")
-    monkeypatch.setattr("fr.ops.trust.space_for", lambda root, **_: space)
-    journals = froot / ARTIFACT_ROOT / "journals" / "plans"
-    monkeypatch.setattr(
-        "fr.ops.trust.journal_path", lambda root, scope, slug: journals / f"{slug}.md"
-    )
-    monkeypatch.setattr(
-        "fr.ops.trust.archived_journal_path",
-        lambda root, scope, slug: froot / ARTIFACT_ROOT / "implemented" / "journals" / f"{slug}.md",
-    )
+def plan(quiet: CleanProduct, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("FR_OPS_TRUST_DIR", str(tmp_path / "store"))
-    return ws, froot, plan
+    quiet.feature("a")
+    quiet.write("a", {"plans/p/_meta.yaml": "slug: p\n"})
+    git(quiet.root, "checkout", "-q", "feat/a")
+    return quiet.at("a", "plan", "p")
 
 
-def _resolves_to(monkeypatch: pytest.MonkeyPatch, plan: Path) -> None:
-    monkeypatch.setattr(
-        "fr.refs.resolve_plan_ref", lambda ref, root: RefResolution(ref, plan, (plan,), (plan,))
-    )
-
-
-def test_a_plan_in_the_feature_root_is_trusted_from_the_workspace(
-    quiet_plan: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+def test_a_plan_in_the_feature_is_trusted_from_the_workspace(
+    quiet: CleanProduct, plan: Path
 ) -> None:
-    from fr.ops.trust import grant_trust, load_trust
-
-    ws, froot, plan = quiet_plan
-    _resolves_to(monkeypatch, plan)
-    entry = grant_trust(ws, "p", {"op:a": "x"})
+    entry = grant_trust(quiet.root, PLAN, {"op:a": "x"})
     assert entry.id == "op-trust-1"
-    assert "op-trust-1" in (froot / ARTIFACT_ROOT / "journals/plans/p.md").read_text()
-    assert load_trust(ws, "p") is not None
+    assert "op-trust-1" in (plan / "journal.md").read_text()
+    assert load_trust(quiet.root, PLAN) is not None
 
 
-def test_a_plan_reached_through_a_link_in_the_feature_root_is_refused(
-    quiet_plan: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_a_grant_made_before_the_plan_got_its_id_is_its_still(
+    quiet: CleanProduct, plan: Path
 ) -> None:
-    from fr.ops.trust import grant_trust
+    grant_trust(quiet.root, PLAN, {"op:a": "x"})
+    claim = quiet.feature_root("a") / "feature.yaml"
+    claim.write_text(claim.read_text() + "formerly:\n  plans: {p: 2026-12-02-p}\n")
+    quiet.wt_commit(claim, "chore(fr): its old name")
+    store_path(quiet.root, PLAN).rename(store_path(quiet.root, "2026-12-02-p"))
+    assert load_trust(quiet.root, PLAN) is not None
 
-    ws, froot, plan = quiet_plan
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
+
+def test_a_plan_reached_through_a_link_in_the_feature_is_refused(
+    quiet: CleanProduct, plan: Path, tmp_path: Path
+) -> None:
+    (elsewhere := tmp_path / "elsewhere").mkdir()
+    (plan / "_meta.yaml").rename(elsewhere / "_meta.yaml")
     plan.rmdir()
     plan.symlink_to(elsewhere, target_is_directory=True)
-    _resolves_to(monkeypatch, plan)
-    with pytest.raises(ValueError, match="unsafe path"):
-        grant_trust(ws, "p", {"op:a": "x"})
+    with pytest.raises(ValueError, match="unsafe path|no plan"):
+        grant_trust(quiet.root, PLAN, {"op:a": "x"})
 
 
-def test_a_plan_outside_the_feature_root_is_refused_not_crashed(
-    quiet_plan: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_a_plan_outside_the_placement_is_refused_not_crashed(
+    quiet: CleanProduct, plan: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    from fr.ops.trust import grant_trust
-
-    ws, _, _ = quiet_plan
-    stray = tmp_path / "stray" / "p"
-    stray.mkdir(parents=True)
-    _resolves_to(monkeypatch, stray)
+    (stray := tmp_path / "stray" / "p").mkdir(parents=True)
+    monkeypatch.setattr(
+        "fr.refs.resolve_plan_ref", lambda ref, root: RefResolution(ref, stray, (stray,), (stray,))
+    )
     with pytest.raises(ValueError, match="unsafe path"):
-        grant_trust(ws, "p", {"op:a": "x"})
+        grant_trust(quiet.root, PLAN, {"op:a": "x"})
 
 
 def test_the_untrusted_refusal_names_a_plan_outside_the_checkout_by_its_path(
@@ -88,7 +79,7 @@ def test_the_untrusted_refusal_names_a_plan_outside_the_checkout_by_its_path(
     from fr.commands.ops_cmd import _require_trust
 
     monkeypatch.setenv("FR_OPS_TRUST_DIR", str(tmp_path / "store"))
-    plan = tmp_path / "fr" / "features" / "feat__x" / ARTIFACT_ROOT / "plans" / "p"
+    plan = tmp_path / "fr/features/2026-12/x/plans/p"
     sel = SimpleNamespace(root=tmp_path / "ws", plan_dir=plan, fingerprint={"op:a": "x"}, tree={})
     with pytest.raises(typer.Exit):
         _require_trust("status", sel, runbook=False)  # type: ignore[arg-type]

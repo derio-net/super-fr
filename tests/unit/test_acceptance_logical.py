@@ -17,6 +17,11 @@ from fr.acceptance.logical import (
 from fr.acceptance.model import AcceptanceError, Row
 from fr.artifacts.paths import ARTIFACT_ROOT
 
+from tests.unit.clean_product import CleanProduct, clean_quiet
+from tests.unit.placement_product import _home
+
+__all__ = ["_home", "clean_quiet"]
+
 SLUG = "2026-07-04-acceptance-matrix"
 
 
@@ -157,50 +162,46 @@ def test_candidates_follow_the_resolver_table(
     assert resolve_logical("plan:2026-01-01-p", tmp_path) == Path("elsewhere/plans/2026-01-01-p")
 
 
-def test_a_spec_in_another_quiet_feature_root_resolves_there(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.fixture
+def elsewhere(clean_quiet: CleanProduct) -> CleanProduct:
+    """A spec and a plan of another feature than the checkout's, which a conversion renamed."""
+    clean_quiet.feature("other")
+    claim = (clean_quiet.feature_root("other") / "feature.yaml").read_text()
+    clean_quiet.write("other", {
+        "spec.md": "# x\n",
+        "plans/p/_meta.yaml": "x\n",
+        "feature.yaml": f"{claim}formerly:\n  spec: {SLUG}\n",
+    })  # fmt: skip
+    return clean_quiet
+
+
+def test_a_spec_in_another_quiet_feature_resolves_there_by_either_name(
+    elsewhere: CleanProduct,
 ) -> None:
-    from fr.artifacts import paths
-
-    fr_root = tmp_path / "fr-worktree"
-    other = fr_root / "features" / "feat__other"
-    _touch(other, f"{ARTIFACT_ROOT}/specs/{SLUG}-design.md")
-    (fr_root / "features" / "feat__mine").mkdir(parents=True)
-    space = paths.ArtifactSpace("quiet", fr_root, "feat__mine")
-    monkeypatch.setattr(paths, "space_for", lambda _root: space)
-    found = resolve_logical(f"spec:{SLUG}#R1", tmp_path / "product")
-    assert found == other / f"{ARTIFACT_ROOT}/specs/{SLUG}-design.md"
-    assert resolution_problem(f"spec:{SLUG}#R1", tmp_path / "product") is None
-    assert resolve_logical("spec:2026-01-01-nope", tmp_path / "product") is None
+    other, product = elsewhere.feature_root("other"), elsewhere.root
+    for ref in (f"spec:{SLUG}#R1", f"spec:{elsewhere.feature_id('other')}#R1"):
+        assert resolve_logical(ref, product) == other / "spec.md"
+        assert resolution_problem(ref, product) is None
+    assert resolve_logical("spec:2026-01-01-nope", product) is None
 
 
-def test_path_shaped_outputs_stay_relative_for_an_out_of_repo_feature_root(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_path_shaped_outputs_stay_relative_for_an_out_of_repo_feature(
+    elsewhere: CleanProduct,
 ) -> None:
     from fr.acceptance.logical import as_path_ref, origin_spec_path, resolve_logical_at
-    from fr.artifacts import paths
 
-    outside = tmp_path / "elsewhere" / "features" / "feat__other"
-    _touch(outside, f"{ARTIFACT_ROOT}/specs/{SLUG}-design.md")
-    _touch(outside, f"{ARTIFACT_ROOT}/plans/2026-01-01-p/_meta.yaml")
-    monkeypatch.setattr(paths, "feature_roots", lambda _space: iter([outside]))
-    product = tmp_path / "product"
-    product.mkdir()
-
+    other, product = elsewhere.feature_root("other"), elsewhere.root
+    tmp_path, fid = product.parent, elsewhere.feature_id("other")
     spec_ref = as_path_ref(f"spec:{SLUG}#R1", product, "o/r")
-    plan_ref = as_path_ref("plan:2026-01-01-p", product, "o/r")
+    plan_ref = as_path_ref(f"plan:{fid}--p", product, "o/r")
     origin = origin_spec_path(f"spec:{SLUG}#R1", product)
-    assert spec_ref == f"o/r:{ARTIFACT_ROOT}/specs/{SLUG}-design.md#R1"
-    assert plan_ref == f"o/r:{ARTIFACT_ROOT}/plans/2026-01-01-p"
-    assert origin == f"{ARTIFACT_ROOT}/specs/{SLUG}-design.md"
     for out in (spec_ref, plan_ref, origin):
-        assert str(tmp_path) not in out and ":/" not in out
-
+        assert out is not None and str(tmp_path) not in out and ":/" not in out
+    assert spec_ref == f"o/r:{ARTIFACT_ROOT}/specs/{fid}.md#R1"
+    assert plan_ref == f"o/r:{ARTIFACT_ROOT}/plans/{fid}--p"
+    assert origin == f"{ARTIFACT_ROOT}/specs/{fid}.md"
     found = resolve_logical_at(f"spec:{SLUG}", product)
-    assert found is not None
-    assert found.feature_root == outside
-    assert found.rel.as_posix() == f"{ARTIFACT_ROOT}/specs/{SLUG}-design.md"
-    assert found.path == outside / found.rel
+    assert found is not None and found.path == other / "spec.md"
 
 
 def test_path_shaped_outputs_are_unchanged_under_repo(tmp_path: Path) -> None:
@@ -212,5 +213,17 @@ def test_path_shaped_outputs_are_unchanged_under_repo(tmp_path: Path) -> None:
     )
     assert origin_spec_path(f"spec:{SLUG}", tmp_path) == f"{ARTIFACT_ROOT}/specs/{SLUG}-design.md"
     found = resolve_logical_at(f"spec:{SLUG}", tmp_path)
-    assert found is not None and found.feature_root == tmp_path
+    assert found is not None and found.path == tmp_path / found.rel
     assert resolve_logical(f"spec:{SLUG}", tmp_path) == found.rel
+
+
+def test_a_row_is_judged_by_the_spec_of_another_feature(elsewhere: CleanProduct) -> None:
+    """Its strategy is in the spec its origin names, wherever that is: without it the row would
+    hold no issue open, and a close printed before its walk is the worse error."""
+    from fr.acceptance.walks import holds_open
+
+    row = _row(f"spec:{elsewhere.feature_id('other')}#R1")
+    assert not holds_open(row, elsewhere.root)
+    section = "# x\n\n## Verification\n\nstrategy: none\n- r: live — only live\n"
+    elsewhere.write("other", {"spec.md": section})
+    assert holds_open(row, elsewhere.root)

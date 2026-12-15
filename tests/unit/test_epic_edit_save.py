@@ -14,6 +14,9 @@ from typer.testing import CliRunner
 
 from tests.unit.epic_helpers import EPIC
 from tests.unit.epic_root_repos import (
+    EPIC_REL,
+    FEATURE,
+    FEATURE_YAML,
     Placed,
     commit_placement,
     placed,
@@ -27,7 +30,6 @@ from tests.unit.stealth_repo import stealth_home
 __all__ = ["stealth_home"]
 
 KINDS = [paths.QUIET, paths.STEALTH]
-EPIC_REL = f"{paths.KIND_DIRS['epic']}/demo.md"
 
 
 def _fr(fixture: Placed, monkeypatch: pytest.MonkeyPatch, *argv: str):
@@ -84,9 +86,9 @@ def test_save_lands_a_valid_edit_and_deletes_the_copy(
     copy = _edit(fixture, monkeypatch)
     copy.write_text(EPIC)
     # An unrelated spec with a malformed key does not block a save (check_epic only).
-    froot = paths.space_for(fixture.root).root / paths.FEATURES_DIR / "feat__y"
-    bad = froot / paths.KIND_DIRS["spec"] / "2026-01-01-y-design.md"
-    commit_placement(fixture, {bad: "---\nfr_schema: 2\nepic: nonsense\n---\n# y\n"})
+    froot = paths.space_for(fixture.root).root / FEATURE
+    bad = "---\nfr_schema: 2\nepic: nonsense\n---\n# y\n"
+    commit_placement(fixture, {froot / "spec.md": bad, froot / "feature.yaml": FEATURE_YAML})
     result = _fr(fixture, monkeypatch, "epic", "save", "demo")
     assert result.exit_code == 0, result.output
     assert fixture.show(fixture.rel(EPIC_REL)) == EPIC

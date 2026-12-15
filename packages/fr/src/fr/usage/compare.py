@@ -30,15 +30,16 @@ from typing import Any
 
 import yaml
 
-from fr.artifacts.paths import artifact_root, below
+from fr.artifacts.emitted import named
+from fr.artifacts.layout import layout_for
 from fr.journal.model import (
     JournalEntry,
     finding_states_and_reopens,
     parse_journal,
-    resolve_journal_read_path,
+    read_journal,
 )
 from fr.run.cost import effective_entries, load_run_usage, plus_figure, summarize
-from fr.run.model import archived_run_path, run_path
+from fr.run.model import run_paths
 from fr.usage import features
 from fr.usage.file import Figure, UsageFile, UsageFileError, parse_usage
 from fr.usage.split import MAIN, SUBAGENT
@@ -105,10 +106,10 @@ class SetSummary:
 
 def _read_cursor(repo: Path, run: str) -> dict[str, Any] | None:
     if features.outside(repo):  # R5: whichever feature owns the run
-        found = features.find(repo, ("run", "run-archived"), f"{run}.yaml")
-        data = yaml.safe_load(found[1]) if found else None
+        text = features.run_text(repo, "run", run)
+        data = yaml.safe_load(text) if text is not None else None
         return data if isinstance(data, dict) else None
-    for path in (run_path(repo, run), archived_run_path(repo, run)):
+    for path in run_paths(repo, run):
         if path.is_file():
             data = yaml.safe_load(path.read_text())
             if isinstance(data, dict):
@@ -116,58 +117,49 @@ def _read_cursor(repo: Path, run: str) -> dict[str, Any] | None:
     return None
 
 
-def _plan_slug(cursor: Mapping[str, Any]) -> str | None:
-    steps = cursor.get("steps")
-    plan = steps.get("plan") if isinstance(steps, Mapping) else None
-    emitted = plan.get("emitted") if isinstance(plan, Mapping) else None
-    path = emitted.get("plan") if isinstance(emitted, Mapping) else None
-    return Path(str(path)).name if path else None
-
-
-def _plan_phase_count(repo: Path, cursor: Mapping[str, Any]) -> int | None:
+def _plan_rel(cursor: Mapping[str, Any]) -> str | None:
+    """The run's plan, as every reader of a cursor is given it (`fr.artifacts.emitted`)."""
     steps = cursor.get("steps")
     plan = steps.get("plan") if isinstance(steps, Mapping) else None
     emitted = plan.get("emitted") if isinstance(plan, Mapping) else None
     rel = emitted.get("plan") if isinstance(emitted, Mapping) else None
-    slug = _plan_slug(cursor)
-    if not rel or not slug:
+    return named("plan", str(rel), str(cursor.get("run") or "")) if rel else None
+
+
+def _plan_phase_count(repo: Path, rel: str | None) -> int | None:
+    if rel is None:
         return None
-    if features.outside(repo):  # the plan folder of the feature that owns the run
-        owner = features.find(repo, ("run", "run-archived"), f"{cursor.get('run')}.yaml")
-        for kind in ("plan", "plan-archived"):
-            texts = features.every(repo, kind).get(owner[0] if owner else "", {})
-            inside = [n.removeprefix(f"{slug}/") for n in texts if n.startswith(f"{slug}/")]
-            if inside:
-                return sum(1 for n in inside if _PHASE_FILE.match(n))
-        return None
-    candidates = [repo / str(rel), *(below(artifact_root(repo), k) / slug for k in _PLAN_KINDS)]
+    slug = Path(rel).name
+    if features.outside(repo):  # the plan folder of whichever feature holds it
+        found = features.find(repo, "plan", slug)
+        texts = features.every(repo, "plan").get(found[0], {}) if found else {}
+        top = f"{found[1]}/" if found else "/"
+        inside = [n.removeprefix(top) for n in texts if n.startswith(top)]
+        return sum(1 for n in inside if _PHASE_FILE.match(n)) if inside else None
+    layout = layout_for(repo)
+    candidates = [repo / rel, *(layout.path(k, slug) for k in _PLAN_KINDS)]
     for folder in candidates:
         if folder.is_dir():
             return sum(1 for f in folder.iterdir() if _PHASE_FILE.match(f.name))
     return None
 
 
-def _read_journal(repo: Path, slug: str, owner: str | None = None) -> list[JournalEntry] | None:
-    if features.outside(repo):  # the plan journal of the feature that owns the run
-        for kind in ("journal", "journal-archived"):
-            text = features.every(repo, kind).get(owner or "", {}).get(f"plans/{slug}.md")
-            if text is not None:
-                return parse_journal(text)
-        return None
-    path = resolve_journal_read_path(repo, "plan", slug)
-    return parse_journal(path.read_text()) if path.is_file() else None
+def _read_journal(repo: Path, slug: str) -> list[JournalEntry] | None:
+    if features.outside(repo):  # the plan journal, and what was recorded after the merge
+        found = features.find(repo, "plan", slug)
+        texts = features.every(repo, "journal-plans").get(found[0], {}) if found else {}
+        text = texts.get(f"{found[1]}.md") if found else None
+        return parse_journal(text) if text is not None else None
+    entries, path = read_journal(repo, "plan", slug)
+    return entries if path is not None else None
 
 
 def _usage_of(repo: Path, run: str) -> UsageFile | None:
     """The run's usage file, live then archived: outside `repo`, the owning feature's."""
     if not features.outside(repo):
         return load_run_usage(repo, run)
-    owner = features.find(repo, ("run", "run-archived"), f"{run}.yaml")
-    for kind in ("usage", "usage-archived"):
-        text = features.every(repo, kind).get(owner[0] if owner else "", {}).get(f"{run}.yaml")
-        if text is not None:
-            return parse_usage(text)
-    return None
+    text = features.run_text(repo, "usage", run)
+    return parse_usage(text) if text is not None else None
 
 
 def load_run_inputs(repo: Path, run: str) -> RunInputs:
@@ -176,20 +168,15 @@ def load_run_inputs(repo: Path, run: str) -> RunInputs:
         usage = _usage_of(repo, run)
     except UsageFileError:
         usage = None
-    slug = _plan_slug(cursor) if cursor else None
+    plan = _plan_rel(cursor) if cursor else None
     started = cursor.get("started") if cursor else None
-    owner = (
-        features.find(repo, ("run", "run-archived"), f"{run}.yaml")
-        if features.outside(repo)
-        else None
-    )
     return RunInputs(
         run=run,
         started=str(started) if started else None,
         cursor=cursor,
         usage=usage,
-        journal=_read_journal(repo, slug, owner[0] if owner else None) if slug else None,
-        plan_phases=_plan_phase_count(repo, cursor) if cursor else None,
+        journal=_read_journal(repo, Path(plan).name) if plan else None,
+        plan_phases=_plan_phase_count(repo, plan),
     )
 
 
@@ -197,18 +184,14 @@ def _all_runs(repo: Path) -> dict[str, str | None]:
     """Every run with a cursor, live or archived -> its `started` stamp."""
     found: dict[str, str | None] = {}
     if features.outside(repo):  # R5: the runs of every feature
-        for kind in ("run", "run-archived"):
-            for texts in features.every(repo, kind).values():
-                for name, text in texts.items():
-                    run = name.removesuffix(".yaml")
-                    if not name.endswith(".yaml") or "/" in name or run in found:
-                        continue
-                    data = yaml.safe_load(text)
-                    started = data.get("started") if isinstance(data, dict) else None
-                    found[run] = str(started) if started else None
+        for texts in features.every(repo, "run").values():
+            for name, text in texts.items():
+                data = yaml.safe_load(text)
+                started = data.get("started") if isinstance(data, dict) else None
+                found[name.removesuffix(".yaml")] = str(started) if started else None
         return found
     for kind in _RUN_KINDS:
-        for path in sorted(below(artifact_root(repo), kind).glob("*.yaml")):
+        for path in sorted(layout_for(repo).path(kind).glob("*.yaml")):
             if path.stem in found:
                 continue
             data = yaml.safe_load(path.read_text())
@@ -232,6 +215,8 @@ def select_runs(repo: Path, selector: str, *, before: bool) -> list[str]:
         return sorted(picked)
     if selector in runs:
         return [selector]
+    if features.outside(repo) and (known := features.find(repo, "run", selector)) is not None:
+        return [known[1]]  # an id from before the conversion
     raise ValueError(f"no run {selector!r} (a run id, or an ISO date YYYY-MM-DD)")
 
 

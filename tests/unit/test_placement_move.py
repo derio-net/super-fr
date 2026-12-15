@@ -9,11 +9,14 @@ forge.
 
 from __future__ import annotations
 
+import copy
 import itertools
 import json
 import os
 import subprocess
+import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -21,13 +24,16 @@ import pytest
 import yaml
 from fr.acceptance.fold import clear_fold_cache, effective, fold
 from fr.artifacts import paths
+from fr.artifacts.bookkeeping import append
+from fr.artifacts.layout import MERGED, Layout, layout_for
 from fr.artifacts.paths import ARTIFACT_ROOT, KIND_DIRS
 from fr.cli import app
 from fr.placement import move, quiet, stealth
+from fr.placement.move_tree import Source
 from fr.settings import SettingsError
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git, make_repo
+from tests.unit.settings_repo import git, make_repo, write_own
 from tests.unit.stealth_repo import make_tracking
 
 REPO = "derio-net/widgets"
@@ -35,6 +41,8 @@ EPOCH = int(time.time()) - 20 * 86400
 _CLOCK = itertools.count(1)
 SPEC_A = "2026-01-01-alpha"
 SPEC_B = "2026-01-02-beta"
+ALPHA, BETA = "features/2026-01/alpha", "features/2026-01/beta"
+"""Where the features of the two specs are in a placement branch."""
 
 
 @pytest.fixture(autouse=True)
@@ -252,14 +260,16 @@ def test_move_to_quiet_copies_verifies_switches_and_removes(tmp_path: Path) -> N
     origin = _origin(root)
     listed = git(origin, "ls-tree", "-r", "--name-only", "fr").splitlines()
     assert "settings.yaml" in listed
-    assert f"features/moved__{SPEC_A}/{FRAG}/{SPEC_A}.yaml" in listed
-    # archived artifacts land at their live paths (spec 2026-12-09-epics-off-repo R12)
-    assert f"features/moved__{SPEC_A}/{SPECS}/{SPEC_A}-design.md" in listed
-    assert f"features/moved__{SPEC_A}/{KIND_DIRS['plan']}/{SPEC_A}/_meta.yaml" in listed
-    assert f"features/feat__alpha/{KIND_DIRS['run']}/r-alpha.yaml" in listed
-    assert f"features/moved__{SPEC_B}/{FRAG}/{SPEC_B}.yaml" in listed
+    assert f"{ALPHA}/acceptance.yaml" in listed
+    # an archived artifact is where a live one is (spec 2026-12-09-epics-off-repo R12)
+    assert f"{ALPHA}/spec.md" in listed
+    assert f"{ALPHA}/plans/alpha/_meta.yaml" in listed
+    # a run whose cursor names no spec is a feature of its own: nobody can tell whose it is
+    assert [p for p in listed if p.endswith("/run.yaml")]
+    assert f"{BETA}/acceptance.yaml" in listed
+    assert not [p for p in listed if "moved" in p]
     # merged: records synthesised from the default ref's history
-    record = git(origin, "show", f"fr:features/moved__{SPEC_B}/merged.yaml")
+    record = git(origin, "show", f"fr:{BETA}/after-merge/merged.yaml")
     beta_merge = git(
         root, "log", "--first-parent", "-1", "--format=%H", "origin/main", "--",
         f"{FRAG}/{SPEC_B}.yaml",
@@ -324,24 +334,27 @@ def test_a_move_killed_after_any_step_completes_on_rerun_without_duplication(
     assert not move.state_path(root).exists()
 
 
-def test_a_push_that_fails_mid_copy_leaves_state_a_rerun_completes(
+def test_a_push_of_the_copy_that_fails_leaves_state_a_rerun_completes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = repo_with_artifacts(tmp_path)
-    real = move._push_branch
+    real = move._push_copy
     calls = {"n": 0}
 
-    def flaky(root_: Path, ref: str, *ctx: Any) -> None:
+    def flaky(root_: Path, sha: str) -> None:
         calls["n"] += 1
         if calls["n"] == 1:
             raise SettingsError("origin refused the push")
-        real(root_, ref, *ctx)
+        real(root_, sha)
 
-    monkeypatch.setattr(move, "_push_branch", flaky)
+    monkeypatch.setattr(move, "_push_copy", flaky)
     with pytest.raises(SettingsError):
         _run(root, "quiet")
     state = json.loads(move.state_path(root).read_text())
-    assert state["to"] == "quiet" and state["done"] == []
+    # the copy is made and was verified, and nobody can see it: the switch is what publishes it
+    assert state["to"] == "quiet" and state["done"] == ["copy", "verify"]
+    assert not git(_origin(root), "branch", "--list", "fr").strip()
+    assert quiet.read_switch(root) is None
     _run(root, "quiet")
     assert quiet.read_switch(root) is not None
 
@@ -404,12 +417,64 @@ def test_a_different_move_refuses_while_one_is_in_progress(
         _run(root, "stealth", tracking=f"{bare}@main")
 
 
+def break_copy(
+    monkeypatch: pytest.MonkeyPatch, edit: Callable[[Path], None], made: str = "of_repo"
+) -> None:
+    """Every copy the move builds is changed by *edit*, given a checkout of it: what the move
+    itself asks of its copy is then all that stands between the fault and the switch."""
+    from fr.placement import move_write
+
+    real = getattr(move_write, made)
+
+    def broken(place: move_write.Place, *args: Any) -> move_write.Written:
+        out = real(place, *args)
+        with tempfile.TemporaryDirectory() as tmp:
+            at = Path(tmp) / "copy"
+            git(place.repo, "worktree", "add", "-q", "--detach", str(at), out.sha)
+            edit(at / place.base if place.base else at)
+            git(at, "add", "-A")
+            git(at, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                "commit", "-q", "--amend", "--no-edit")  # fmt: skip
+            sha = git(at, "rev-parse", "HEAD").strip()
+            git(place.repo, "worktree", "remove", "--force", str(at))
+        return move_write.Written(sha, out.joined)
+
+    monkeypatch.setattr(move_write, made, broken)
+
+
+def misread(monkeypatch: pytest.MonkeyPatch, edit: Callable[[Source], None]) -> None:
+    """The move makes its copy from a source that *edit* changed, as if it had read it so."""
+    from fr.placement import move_write
+
+    real = move_write.of_repo
+
+    def broken(place: move_write.Place, source: Source, *args: Any) -> move_write.Written:
+        wrong = copy.deepcopy(source)
+        edit(wrong)
+        return real(place, wrong, *args)
+
+    monkeypatch.setattr(move_write, "of_repo", broken)
+
+
+def _rows_misread(source: Source) -> None:
+    for part in source.parts:
+        for rel, (mode, data) in part.files.items():
+            if rel == f"{FRAG}/{SPEC_A}.yaml":
+                text = data.decode().replace("capability: widgets", "capability: other")
+                part.files[rel] = mode, text.encode()
+
+
+def _other_status(at: Path) -> None:
+    rows = at / ALPHA / "acceptance.yaml"
+    rows.write_text(rows.read_text().replace("status: not-implemented", "status: unwired"))
+
+
 def test_verify_refuses_a_destination_whose_fold_differs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = repo_with_artifacts(tmp_path)
-    monkeypatch.setattr(move, "_fold_key", lambda eff: os.urandom(4))
-    with pytest.raises(move.MoveError, match="fold"):
+    misread(monkeypatch, _rows_misread)
+    with pytest.raises(move.MoveError, match="row alpha-spins: capability"):
         _run(root, "quiet")
     assert quiet.read_switch(root) is None  # never switched
 
@@ -486,8 +551,9 @@ def test_move_to_stealth_puts_every_feature_in_the_tracking_repo_and_nothing_fr_
 
     listed = git(bare, "ls-tree", "-r", "--name-only", "main").splitlines()
     target = stealth.target_dir(root)
-    assert f"{target}/features/moved__{SPEC_A}/{FRAG}/{SPEC_A}.yaml" in listed
-    assert f"{target}/features/moved__{SPEC_B}/merged.yaml" in listed
+    assert f"{target}/{ALPHA}/acceptance.yaml" in listed
+    assert f"{target}/{BETA}/after-merge/merged.yaml" in listed
+    assert not [p for p in listed if "moved" in p]
     origin = _origin(root)
     assert git(origin, "rev-parse", "main").strip() == main_before
     assert not git(origin, "branch", "--list", "fr").strip()  # no fr branch on the target
@@ -520,8 +586,7 @@ def test_stealth_needs_a_tracking_ref(tmp_path: Path) -> None:
 
 
 def test_run_moves_one_stealth_run_into_the_repo_placement(tmp_path: Path) -> None:
-    from fr.artifacts.commit import commit_paths
-    from fr.artifacts.paths import artifact_root, space_for
+    from fr.artifacts.paths import space_for
     from fr.isolation.hostworktree import HostWorktreeTarget
     from fr.isolation.marker import marker_at
 
@@ -531,24 +596,25 @@ def test_run_moves_one_stealth_run_into_the_repo_placement(tmp_path: Path) -> No
         profile=None, branch="feat/s", stealth=stealth.parse_ref(f"{bare}@main")
     )
     ws = state.worktree
-    cursor = artifact_root(ws) / KIND_DIRS["run"] / "r-s.yaml"
-    cursor.parent.mkdir(parents=True, exist_ok=True)
-    cursor.write_text("run: r-s\nbranch: feat/s\n")
-    assert commit_paths(ws, [cursor], "chore(fr): run r-s").committed
     target = stealth.target_dir(ws)
-    assert f"{target}/features/feat__s/{KIND_DIRS['run']}/r-s.yaml" in git(
-        bare, "ls-tree", "-r", "--name-only", "main"
-    )
+    tracking = stealth.tracking_root(space_for(ws))
+    here = write_own(ws, {"runs/s/run.yaml": "run: r-s\nbranch: feat/s\n"})
+    git(tracking, "push", "-q", "origin", "HEAD:main")
+    feature = here.relative_to(tracking).as_posix()
+    assert feature.startswith(f"{target}/features/")
+    assert f"{feature}/runs/s/run.yaml" in git(bare, "ls-tree", "-r", "--name-only", "main")
 
-    _run(ws, "repo", run="r-s")
+    (run,) = layout_for(ws).held("run")  # the id fr gives it, which is how it is asked for
 
-    assert (ws / KIND_DIRS["run"] / "r-s.yaml").read_text() == "run: r-s\nbranch: feat/s\n"
+    _run(ws, "repo", run=run)
+
+    assert (ws / KIND_DIRS["run"] / f"{run}.yaml").read_text() == "run: r-s\nbranch: feat/s\n"
     assert git(ws, "status", "--porcelain").strip() == ""
-    assert f"{KIND_DIRS['run']}/r-s.yaml" in git(ws, "show", "--name-only", "--format=", "HEAD")
+    assert f"{KIND_DIRS['run']}/{run}.yaml" in git(ws, "show", "--name-only", "--format=", "HEAD")
     assert (marker_at(ws) or {}).get("placement") == "repo"
     assert space_for(ws).placement == "repo"
     listed = git(bare, "ls-tree", "-r", "--name-only", "main")
-    assert f"{target}/features/feat__s/{KIND_DIRS['run']}/r-s.yaml" not in listed
+    assert f"{feature}/" not in listed
     assert not move.state_path(ws).exists()
 
 
@@ -717,7 +783,7 @@ def test_a_move_whose_verify_refuses_creates_no_fr_config(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = repo_with_artifacts(tmp_path)
-    monkeypatch.setattr(move, "_fold_key", lambda eff: os.urandom(4))
+    break_copy(monkeypatch, _other_status)
     with pytest.raises(move.MoveError, match="verify refused"):
         _run(root, "quiet")
     assert not git(_origin(root), "branch", "--list", "fr-config").strip()
@@ -915,16 +981,17 @@ def test_artifacts_arrive_below_docs_fr_and_the_removal_deletes_only_what_the_mo
 
     origin = _origin(root)
     on_fr = _tree(origin, "fr")
+    layout = layout_for(root, read_only=True)
+    places = set()
     for rel, (_, blob) in main.items():
         if not paths.placement_bound(rel):
             continue
-        want = _carried(root, rel, blob)
-        found = [
-            p for p, (_, b) in on_fr.items()
-            if p.startswith("features/") and p.split("/", 2)[2] == live_path(rel) and b == want
-        ]  # fmt: skip
-        assert found, rel
-    assert any(p.endswith(f"/{EVIDENCE}") for p in on_fr)
+        # where the file's own path, with its old names, is found now
+        there = layout.name_of(layout.emitted(live_path(rel)))
+        assert on_fr[there][1] == _carried(root, rel, blob), rel
+        assert there not in places, rel
+        places.add(there)
+    assert "features/2026-01/gamma/evidence/e.txt" in places  # beside the rows that cite it
 
     removal = _tree(origin, "chore/fr-placement-move-to-quiet")
     removed = set(main) - set(removal)
@@ -963,9 +1030,8 @@ def test_a_repo_still_on_the_old_root_moves_below_docs_fr(tmp_path: Path) -> Non
     _run(root, "quiet")
 
     on_fr = _tree(_origin(root), "fr")
-    root_dir = f"features/moved__{SPEC_A}"
-    assert on_fr[f"{root_dir}/{SPECS}/{SPEC_A}-design.md"][1] == _carried(root, spec, main[spec][1])
-    moved_meta = on_fr[f"{root_dir}/{KIND_DIRS['plan']}/{SPEC_A}/_meta.yaml"][1]
+    assert on_fr[f"{ALPHA}/spec.md"][1] == _carried(root, spec, main[spec][1])
+    moved_meta = on_fr[f"{ALPHA}/plans/alpha/_meta.yaml"][1]
     assert moved_meta == _carried(root, meta, main[meta][1])
     assert not [p for p in on_fr if f"/{paths.OLD_ARTIFACT_ROOT}/" in p]
     removal = _tree(_origin(root), "chore/fr-placement-move-to-quiet")
@@ -1019,6 +1085,13 @@ def test_a_product_settings_the_quiet_switch_refuses_stops_the_move() -> None:
         move._carried_switch("forge:\n  report_comment: on\n")
 
 
+def _holder(layout: Layout, spec: str) -> str:
+    """The feature that holds *spec*."""
+    home = layout.home_of(layout.path("spec", spec))
+    assert home is not None
+    return home.feature
+
+
 def test_a_moved_feature_that_was_not_closed_out_is_merged_but_not_archived(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1027,20 +1100,21 @@ def test_a_moved_feature_that_was_not_closed_out_is_merged_but_not_archived(
     branch (merged, never archived) keeps owing its archive after the move, so its record
     says it was written by the move (rehearse-cutover: 15 archivable plans vanished from
     fr debt)."""
-    from fr.placement.merged import merged_features, parse_cache
+    from fr.placement.merged import merged_features, read_records
 
     _no_pr(monkeypatch)
     root = repo_with_artifacts(tmp_path)
     _run(root, "quiet")
-    space = paths.space_for(root)
-    view = merged_features(space, root)
-    alpha, beta = view.get(f"moved__{SPEC_A}"), view.get(f"moved__{SPEC_B}")
+    layout = layout_for(root, read_only=True)
+    view = merged_features(layout, root)
+    a, b = _holder(layout, SPEC_A), _holder(layout, SPEC_B)
+    alpha, beta = view.get(a), view.get(b)
     assert alpha is not None and beta is not None
     assert alpha.cached  # every artifact came from implemented/: closed out
     assert not beta.cached  # a live spec: merged, its archive still owed
-    records, _ = parse_cache((beta.root / move.MERGED_FILE).read_text())
+    records, _ = read_records(layout.bookkeeping(b).merge_records)
     assert [r.moved for r in records] == [True]
-    assert not [n for n in view.notices if f"moved__{SPEC_B}" in n]  # no "ignored" notice
+    assert not [n for n in view.notices if b in n]  # no "ignored" notice
 
 
 def test_moved_features_are_judged_from_the_first_parent_line_without_git_ancestry(
@@ -1055,7 +1129,7 @@ def test_moved_features_are_judged_from_the_first_parent_line_without_git_ancest
     _no_pr(monkeypatch)
     root = repo_with_artifacts(tmp_path)
     _run(root, "quiet")
-    space = paths.space_for(root)
+    space = layout_for(root, read_only=True)
 
     def view_key(v: merged.MergedView) -> list[tuple[str, str, int, bool]]:
         return [(f.feature, f.sha, f.position, f.cached) for f in v.features]
@@ -1098,27 +1172,30 @@ def test_one_command_judges_the_moved_features_once(
     _no_pr(monkeypatch)
     root = repo_with_artifacts(tmp_path)
     _run(root, "quiet")
-    space = paths.space_for(root)
+    space = layout_for(root, read_only=True)
+    beta_id = _holder(space, SPEC_B)
     merged._VIEWS.clear()
     first = merged.merged_features(space, root)
 
     judged: list[str] = []
     real = merged._Judge.__call__
 
-    def counted(self: merged._Judge, froot: Path, branch: str | None) -> Any:
-        judged.append(froot.name)
-        return real(self, froot, branch)
+    def counted(self: merged._Judge, feature: Any, records: Path) -> Any:
+        judged.append(feature.id)
+        return real(self, feature, records)
 
     monkeypatch.setattr(merged._Judge, "__call__", counted)
     assert merged.merged_features(space, root) is first
     assert not judged
 
-    beta = first.get(f"moved__{SPEC_B}")
+    beta = first.get(beta_id)
     assert beta is not None and not beta.cached
-    merged.append_record(beta.root, beta.sha, beta.heads)  # fr archive --branch's record
-    again = merged.merged_features(space, root)
+    records = space.after_merge(beta.feature, MERGED)  # as `fr archive --branch` wrote it
+    append(records, merged.record_text(beta.sha, beta.heads, None))
+    # a layout is one reading
+    again = merged.merged_features(layout_for(root, read_only=True), root)
     assert judged and again is not first
-    after = again.get(f"moved__{SPEC_B}")
+    after = again.get(beta_id)
     assert after is not None and after.cached
 
 
@@ -1149,9 +1226,8 @@ def test_a_moved_features_archived_and_unbuilt_plans_owe_no_archive(
     same feature still is (rehearse-cutover: hermes-agent-compat, run-state-ci-cost and two
     unbuilt epic plans appeared in fr debt after the move)."""
     from fr.archive import MergeEvidence
-    from fr.artifacts.paths import read_space
     from fr.closeout import plan_sweep
-    from fr.placement.merged import merged_features, parse_cache
+    from fr.placement.merged import merged_features, read_records
 
     _no_pr(monkeypatch)
     root = repo_with_artifacts(tmp_path)
@@ -1172,11 +1248,11 @@ def test_a_moved_features_archived_and_unbuilt_plans_owe_no_archive(
     git(root, "fetch", "-q", "origin")
     _run(root, "quiet")
 
-    space = read_space(root)
-    feature = merged_features(space, root).get(f"moved__{spec}")
+    layout = layout_for(root, read_only=True)
+    feature = merged_features(layout, root).get(_holder(layout, spec))
     assert feature is not None and not feature.cached
     assert feature.moved_archived == (f"{spec}-old",)
-    records, _ = parse_cache((feature.root / move.MERGED_FILE).read_text())
+    records, _ = read_records(layout.bookkeeping(feature.feature).merge_records)
     assert records[-1].archived == (f"{spec}-old",)
 
     sweep = plan_sweep(

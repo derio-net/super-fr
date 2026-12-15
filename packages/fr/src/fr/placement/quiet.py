@@ -7,16 +7,13 @@ up` and `fr run start` (`fetch_switch`), refusing both when `origin` is unreacha
 repo with no `origin` is `repo`, whatever local branches it has.
 
 **The worktree.** Under quiet every artifact lives in a second worktree of `fr`, at
-`~/.cache/fr/worktrees/<repo>/fr`, below `features/<feature-id>/` (the layout rule of
-`fr.artifacts.paths`). It is created on demand from `origin/fr` (`ensure_worktree`),
+`~/.cache/fr/worktrees/<repo>/fr`, below `features/<YYYY-MM>/<name>/`
+(`fr.artifacts.clean_layout`). It is created on demand from `origin/fr` (`ensure_worktree`),
 never with a force flag, and only ever moves by fast-forward or by appending fr's own
 commits.
 
-**The feature id** is the branch slug, which is not injective (`feat/a__b` and
-`feat__a/b` share `feat__a__b`, gh#1419). Since the slug is a feature's PATH here, a
-branch whose id another branch already holds is refused, naming both: otherwise two
-features would write one path, and R23's "each commit touches one feature's path" would
-be false without anything noticing.
+**The feature** of a checkout is the one whose `feature.yaml` names its branch
+(`fr.placement.own`): a branch that has none gets a directory at its first write.
 """
 
 from __future__ import annotations
@@ -34,10 +31,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final
 
 from fr.artifacts import paths
+from fr.artifacts.layout import FEATURE_FILE, tree_of
 from fr.config import transition
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:
+    from fr.artifacts.clean_layout import CleanLayout
     from fr.config.change import Opened
 
 QUIET_BRANCH: Final = "fr"
@@ -255,14 +254,15 @@ def unfetched_configuration(root: Path) -> SettingsError | None:
             "if its artifacts were in the product branches (R3, R24)"
         )
     names = {n for n in listed.stdout.split("\0") if n}
-    if not names & {paths.FEATURES_DIR, paths.LEDGER_DIR}:
+    if not names & set(tree_of(paths.QUIET).tops()):
         return None
     return SettingsError(
         f"placement quiet: origin/fr holds fr's artifacts but the switch that says so, "
         f"{_SOURCE}, is not here: origin/{CONFIG_BRANCH} was not fetched. Fetch it "
         f"(`git fetch origin {CONFIG_BRANCH}`) and run the command again; fr will not read "
         "this repository as if its artifacts were in the product branches (R24). (If a "
-        "`fr placement` move to quiet stopped before it switched, finish or undo that move.)"
+        "`fr placement move --to quiet` stopped here before it switched, run that command "
+        "again: it goes on.)"
     )
 
 
@@ -584,9 +584,8 @@ def fr_branch_problem(root: Path) -> str | None:
     if listed.returncode != 0:
         return f"its tree cannot be read ({listed.stderr.strip()})"
     allowed = {
-        paths.FEATURES_DIR,
-        paths.LEDGER_DIR,
-        paths.EPIC_ROOT_DIR,  # the shared epic root (spec 2026-12-09-epics-off-repo R2)
+        *tree_of(paths.QUIET).tops(epics=True),  # with the shared epic root (2026-12-09 R2)
+        paths.LEDGER_DIR,  # of a branch not converted yet
         paths.README_FILE,  # the placement branch's README (R15)
         paths.LEGACY_SWITCH_SETTINGS,
     }
@@ -712,27 +711,14 @@ def _where(placement: str) -> tuple[str, str]:
     return "placement quiet", f"the `{QUIET_BRANCH}` branch"
 
 
-def check_feature_id(root: Path, branch: str, placement: str = "quiet") -> str:
-    """*branch*'s feature id, refusing one another branch already holds (gh#1419)."""
+def check_branch(branch: str) -> None:
+    """Refuse a feature branch named like one of fr's own."""
     if branch in (QUIET_BRANCH, CONFIG_BRANCH):
         raise SettingsError(
             f"placement quiet: a feature branch cannot be named `{branch}`, the branch "
             "that holds the " + ("artifacts" if branch == QUIET_BRANCH else "configuration")
         )
-    fid = paths.checked_feature_id(branch)
-    common = paths._common_dir(Path(root))
-    others = (
-        sorted(n for n in _branch_names(common) if n != branch and paths.feature_id(n) == fid)
-        if common is not None
-        else []
-    )
-    if others:
-        raise SettingsError(
-            f"{_where(placement)[0]}: branch {branch!r} and {', '.join(map(repr, others))} "
-            f"share the feature id {fid!r} (the branch name with `/` as `__`), which is one "
-            f"path in {_where(placement)[1]}. Rename one of them"
-        )
-    return fid
+    paths.checked_feature_id(branch)
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -1063,6 +1049,8 @@ def _ensure_linked(root: Path, path: Path, branch: str, tracking: str) -> Path:
     if local.returncode != 0:
         _git(root, "config", f"branch.{branch}.remote", "origin")
         _git(root, "config", f"branch.{branch}.merge", f"refs/heads/{branch}")
+    else:  # the local branch may be behind what was fetched before there was a worktree
+        _fast_forward_linked(root, path, branch, tracking)
     return path
 
 
@@ -1105,42 +1093,39 @@ def _fast_forward_linked(root: Path, path: Path, branch: str, tracking: str) -> 
             )
 
 
-def owner_of(fr_root: Path, fid: str) -> str | None:
-    """The branch the feature root *fid* records as its owner, or None when unrecorded.
+def behind(fr_root: Path) -> bool:
+    """Whether `origin/fr`, as last fetched, has commits that the fr worktree does not."""
+    if _git(fr_root, "rev-parse", "--verify", "--quiet", paths.MEMORY_REF).returncode != 0:
+        return False
+    return _git(fr_root, "merge-base", "--is-ancestor", paths.MEMORY_REF, "HEAD").returncode != 0
 
-    OWNER is input from whoever can push to the `fr` branch, and it is printed into
+
+def owner_of(fr_root: Path, fid: str) -> str | None:
+    """The branch that the feature *fid* names as its own, or None when it names none.
+
+    It is input from whoever can push to the `fr` branch, and it is printed into
     suggested commands (`fr archive --branch <owner>`): text that is no safe branch name
     (`paths.unsafe_branch`: a space, a newline or another control character, a leading
     `-`...) is ignored, with a notice that names the file but never echoes the text
     (lens l-security-r2)."""
+    from fr.artifacts.clean_layout import clean_over
+
     try:
-        text = (fr_root / paths.FEATURES_DIR / fid / paths.FEATURE_OWNER).read_text()
-    except OSError, UnicodeDecodeError:
+        text = clean_over(fr_root, paths.QUIET).bookkeeping(fid).branch_text
+    except SettingsError:
         return None
-    owner = text.strip()
+    owner = (text or "").strip()
     if not owner:
         return None
     why = paths.unsafe_branch(owner)
     if why is not None:
         print(
-            f"fr: ignoring {paths.FEATURES_DIR}/{fid}/{paths.FEATURE_OWNER}: it does not "
-            f"hold a safe branch name ({why})",
+            f"fr: ignoring the branch in {fid}'s `{FEATURE_FILE}`: it is no safe branch name "
+            f"({why})",
             file=sys.stderr,
         )
         return None
     return owner
-
-
-def check_owner(fr_root: Path, fid: str, branch: str, placement: str = "quiet") -> None:
-    """Refuse when *fid*'s feature root is owned by a branch other than *branch*: the id
-    is not injective, and the other branch may live only in another clone (p3-r6)."""
-    owner = owner_of(fr_root, fid)
-    if owner is not None and owner != branch:
-        raise SettingsError(
-            f"{_where(placement)[0]}: branch {branch!r} has the feature id {fid!r}, whose path "
-            f"in {_where(placement)[1]} is owned by {owner!r} "
-            f"({paths.FEATURES_DIR}/{fid}/{paths.FEATURE_OWNER}). Rename the branch"
-        )
 
 
 def branch_of(root: Path) -> str | None:
@@ -1160,44 +1145,49 @@ ACTS_FOR_BRANCH: Final = re.compile(r"chore/(?:ops|archive)-([A-Za-z0-9._-]+)")
 workspace `chore/ops-<slug>` and the tester walker's `chore/archive-<slug>`."""
 
 
-def run_plan_slugs(feature_root: Path, branch: str) -> set[str]:
-    """The plan slugs of the runs of *branch* that the feature root holds, live or archived
-    (R13). A cursor that cannot be read lends no slug: the check fails closed."""
-    return read_run_plan_slugs(feature_root, branch)[0]
-
-
-def read_run_plan_slugs(feature_root: Path, branch: str) -> tuple[set[str], list[str]]:
-    """`run_plan_slugs`, and each cursor that could not be read, with why (lens
-    l-errors-r3: named in the refusal, never read as "no slug")."""
+def run_plan_slugs(layout: CleanLayout, feature: str, branch: str) -> tuple[set[str], list[str]]:
+    """Every name of the plans that the runs of *branch* in *feature* emitted (R13): a plan's id,
+    its own name in the feature, and the one it had in the old layout. With them, each cursor
+    that could not be read and why (lens l-errors-r3: named in the refusal, never read as "no
+    plan")."""
     from fr.run.model import RunStateError, parse_run_state
 
     slugs: set[str] = set()
     unreadable: list[str] = []
-    for kind in ("run", "run-archived"):
-        directory = paths.below(feature_root, kind)  # a feature root by construction
-        for path in sorted(directory.glob("*.yaml")) if directory.is_dir() else ():
+    for path in layout.held("run", feature=feature).values():
+        try:
+            state = parse_run_state(path.read_text())
+        except (RunStateError, OSError, ValueError) as exc:
+            first = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
+            unreadable.append(f"{path} ({first})")
+            continue
+        if state.branch != branch:
+            continue
+        for record in state.steps.values():
+            plan = (record.emitted or {}).get("plan")
+            if not isinstance(plan, str) or not plan.strip("/"):
+                continue
             try:
-                state = parse_run_state(path.read_text())
-            except (RunStateError, OSError, ValueError) as exc:
-                first = str(exc).strip().splitlines()[0] if str(exc).strip() else type(exc).__name__
-                unreadable.append(f"{path} ({first})")
+                there = layout.emitted(plan, feature=feature)
+            except SettingsError as exc:
+                unreadable.append(f"{path} ({exc})")
                 continue
-            if state.branch != branch:
-                continue
-            for record in state.steps.values():
-                plan = (record.emitted or {}).get("plan")
-                if isinstance(plan, str) and plan.strip("/"):
-                    slugs.add(Path(plan).name)
+            found = layout.id_of(there)
+            if found is not None and found[0] == "plan":
+                slugs |= {there.name, *layout.known_as(*found)}
     return slugs, unreadable
 
 
 def acts_for_problem(
-    placement: str | None, workspace_branch: str | None, acted: str, space_root: Path
+    placement: str | None,
+    workspace_branch: str | None,
+    acted: str,
+    layout: Callable[[], CleanLayout],
 ) -> str | None:
     """Why a workspace on *workspace_branch* may not act for *acted* (R13), or None when all
     three conditions hold: placement quiet or stealth, a `chore/ops-<slug>` or
-    `chore/archive-<slug>` workspace whose `<slug>` is the plan slug of a run of *acted* that
-    the feature holds, and the feature's OWNER (below *space_root*) naming *acted*."""
+    `chore/archive-<slug>` workspace whose `<slug>` names the plan of a run of *acted* that
+    the feature holds, and a feature in *layout* that is *acted*'s."""
     if placement not in (paths.QUIET, paths.STEALTH):
         return f"the placement is {placement or 'repo'}, not quiet or stealth"
     match = ACTS_FOR_BRANCH.fullmatch(workspace_branch or "")
@@ -1207,20 +1197,19 @@ def acts_for_problem(
             "chore/archive-<slug>"
         )
     try:
-        fid = paths.checked_feature_id(acted)
+        held = layout()
+        fid = held.feature_of_branch(acted)
     except SettingsError as e:
         return str(e)
-    owner = owner_of(space_root, fid)
-    if owner != acted:
-        where = f"{paths.FEATURES_DIR}/{fid}/{paths.FEATURE_OWNER}"
-        return f"{where} names {owner!r}, not {acted!r}" if owner else f"{where} is missing"
-    slugs, unreadable = read_run_plan_slugs(space_root / paths.FEATURES_DIR / fid, acted)
+    if fid is None:
+        return f"no feature's `{FEATURE_FILE}` names the branch {acted!r}"
+    slugs, unreadable = run_plan_slugs(held, fid, acted)
     if match.group(1) not in slugs:
-        held = ", ".join(sorted(slugs)) or "none"
+        named = ", ".join(sorted(slugs)) or "none"
         bad = f"; these cursors cannot be read: {'; '.join(unreadable)}" if unreadable else ""
         return (
             f"{match.group(1)!r} is not the plan slug of a run of {acted!r} in "
-            f"{paths.FEATURES_DIR}/{fid} (its runs' plan slugs: {held}{bad})"
+            f"{fid} (its runs' plan slugs: {named}{bad})"
         )
     return None
 
@@ -1239,7 +1228,11 @@ def acts_for_holds(
             f"{Path(root) / '.fr-isolation'}: `acts_for` is not a branch name ({acted!r}); "
             "fr will not fall back to this workspace's own feature"
         )
-    problem = acts_for_problem(placement, branch_of(root), acted, space_root)
+    from fr.placement.own import layout_at_root
+
+    problem = acts_for_problem(
+        placement, branch_of(root), acted, lambda: layout_at_root(placement, space_root, root)
+    )
     if problem is not None:
         raise SettingsError(
             f"placement {placement}: the workspace {root} acts for {acted!r}, but {problem}; "
@@ -1271,15 +1264,12 @@ def quiet_space(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
     if recorded is not None:
         check_quiet(root, recorded)
         path = recorded
-    if marker and marker.get("acts_for") is not None:  # R13: the gate stage's workspace
-        if create and recorded is None:
-            ensure_worktree(root)
-        branch = acts_for_holds(root, marker, paths.QUIET, path) or branch
-    fid = check_feature_id(root, branch)
+    check_branch(branch)
     if create and recorded is None:  # never a worktree created at a recorded path
         ensure_worktree(root)
-    check_owner(path, fid, branch)
-    return paths.ArtifactSpace(paths.QUIET, path, fid)
+    from fr.placement.own import clean_space
+
+    return clean_space(paths.QUIET, path, root, branch, marker, create=create)
 
 
 LOCK_NAME: Final = "fr-worktree.lock"
@@ -1852,80 +1842,3 @@ def _orphan_commit(
             run("update-index", "--add", "--cacheinfo", f"{mode},{blob},{rel}")
         tree = run("write-tree")
         return run("commit-tree", tree, "-F", "-", stdin=message)
-
-
-def rehome(root: Path, source: str, dest: str, rels: Collection[str], message: str) -> list[str]:
-    """Move the files below *rels* (repo-layout paths, a file or a directory each) from
-    feature *source*'s root on `fr` to feature *dest*'s, in ONE commit built in a private
-    index (every blob id and mode kept; a path below the old artifact root lands at the live
-    root's name, spec 2026-12-09-quiet-cutover R48), fast-forward the `fr` worktree to it
-    and push `fr` plainly (spec 2026-12-09-quiet-cutover R45: `fr run adopt` re-homing an
-    unstarted plan of a moved repo). Returns the destination paths. Refuses, writing
-    nothing, when *rels* name no file of *source*, a destination path exists already, or
-    origin refuses the push (the local commit is then taken back)."""
-    import tempfile
-
-    fr_root = ensure_worktree(root)
-    with fr_worktree_lock(fr_root):
-        problem = fr_worktree_problem(fr_root, dirty=False)
-        if problem is not None:
-            raise SettingsError(f"placement quiet: {problem}")
-        parent = _git(fr_root, "rev-parse", "--verify", "HEAD^{commit}").stdout.strip()
-        src_top = f"{paths.FEATURES_DIR}/{paths.checked_feature_id(source)}/"
-        dst_top = f"{paths.FEATURES_DIR}/{paths.checked_feature_id(dest)}/"
-        listed = _git(fr_root, "ls-tree", "-r", "-z", "--full-tree", parent, "--",
-                      *(f"{src_top}{r}" for r in rels)).stdout  # fmt: skip
-        entries: list[tuple[str, str, str, str]] = []
-        for entry in filter(None, listed.split("\0")):
-            meta, _, name = entry.partition("\t")
-            mode, kind, blob = meta.split()
-            if kind != "blob" or mode not in ("100644", "100755"):
-                raise SettingsError(f"placement quiet: {name} is not a regular file")
-            below = name.removeprefix(src_top)
-            entries.append((mode, blob, name, f"{dst_top}{paths.from_old_root(below) or below}"))
-        if not entries:
-            raise SettingsError(
-                f"placement quiet: {', '.join(sorted(rels))} name no file of {source} on "
-                f"`{QUIET_BRANCH}`"
-            )
-        taken = _git(fr_root, "ls-tree", "-r", "--name-only", "--full-tree", parent, "--",
-                     *(dst for *_, dst in entries)).stdout.split()  # fmt: skip
-        if taken:
-            raise SettingsError(
-                f"placement quiet: {taken[0]} exists already on `{QUIET_BRANCH}`; nothing moved"
-            )
-        lines = [f"0 {'0' * 40}\t{src}" for _, _, src, _ in entries]
-        lines += [f"{mode} {blob}\t{dst}" for mode, blob, _, dst in entries]
-        with tempfile.TemporaryDirectory() as tmp:
-            env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
-
-            def run(*args: str, stdin: str | None = None) -> str:
-                from fr.git import git_argv
-
-                done = subprocess.run(git_argv(fr_root, *args), cwd=fr_root, env=env,
-                                      input=stdin, capture_output=True, text=True,
-                                      check=False)  # fmt: skip
-                if done.returncode != 0:
-                    raise SettingsError(f"placement quiet: `git {args[0]}` failed: "
-                                        f"{done.stderr.strip()}")  # fmt: skip
-                return done.stdout.strip()
-
-            run("read-tree", parent)
-            run("update-index", "--index-info", stdin="\n".join(lines) + "\n")
-            tree = run("write-tree")
-            commit = run("commit-tree", tree, "-p", parent, "-F", "-", stdin=message)
-        merged = _git(fr_root, "merge", "--ff-only", "--quiet", commit)
-        if merged.returncode != 0:
-            raise SettingsError(f"placement quiet: the `{QUIET_BRANCH}` worktree could not take "
-                                f"the move: {merged.stderr.strip()}")  # fmt: skip
-        net = _default_network(root)
-        pushed = net(["git", "push", "--quiet", "origin", f"{QUIET_REF}:{QUIET_REF}"])
-        if pushed.returncode != 0:
-            _git(fr_root, "reset", "--quiet", "--keep", parent)
-            raise SettingsError(
-                f"placement quiet: origin refused the push of `{QUIET_BRANCH}` "
-                f"({(pushed.stderr or pushed.stdout).strip()}); nothing moved. Fetch and retry"
-            )
-        net(["git", "fetch", "--quiet", "--no-tags", "origin", FETCH_REFSPEC])
-        _CACHE.clear()
-    return [dst for *_, dst in entries]

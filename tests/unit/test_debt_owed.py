@@ -7,7 +7,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT
+from fr.artifacts.paths import ARTIFACT_ROOT, REPO, space_for
 from fr.cli import app
 from fr.debt.engine import compute, journal_owed
 from fr.journal.model import (
@@ -25,6 +25,7 @@ from typer.testing import CliRunner
 from tests.unit.acceptance_helpers import write_matrix_fragments
 from tests.unit.config_paths import profiles_file
 from tests.unit.fakes import FakeGhClient, FakeGhError
+from tests.unit.settings_repo import feature_id_of, feature_path
 from tests.unit.test_debt_engine import NOW, FakeForge
 from tests.unit.test_merge_evidence import _add_remote, _init
 
@@ -58,10 +59,20 @@ def _filed(owed: JournalEntry, ref: str) -> JournalEntry:
     )
 
 
+def _slug(root: Path) -> str:
+    """The spec of these tests: the dated slug under `repo`, else the feature's own id."""
+    return SLUG if space_for(root).placement == REPO else feature_id_of("x")
+
+
 def _journal(root: Path, entries: list[JournalEntry], *, archived: bool = False) -> Path:
-    path = (archived_journal_path if archived else journal_path)(root, "spec", SLUG)
+    if (slug := _slug(root)) != SLUG:
+        directory = space_for(root).root / feature_path("x")
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "feature.yaml").write_text("fr_schema: 1\nbranch: feat/x\n")
+        (directory / "spec.md").write_text("# X\n")
+    path = (archived_journal_path if archived else journal_path)(root, "spec", slug)
     for e in entries:
-        append_journal_entry(path, SLUG, e)
+        append_journal_entry(path, slug, e)
     return path
 
 
@@ -130,7 +141,7 @@ def _resolve(monkeypatch: pytest.MonkeyPatch, root: Path, gh: FakeGhClient, *ext
             "--scope",
             "spec",
             "--slug",
-            SLUG,
+            _slug(root),
             "--id",
             "test-plan-step-4",
             "--state",
@@ -594,7 +605,7 @@ def quiet_branch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def test_under_quiet_resolve_off_the_default_branch_closes_the_issue_at_once(
     quiet_branch: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from fr.artifacts.paths import artifact_root, space_for
+    from fr.artifacts.paths import artifact_root
     from fr.owed_refs import discharge_travels
 
     root = quiet_branch
@@ -713,7 +724,7 @@ def test_under_stealth_resolve_takes_the_close_at_once_path_and_prints_the_close
     `forge.issues: off` itself (`fr.settings.load._stealth`, R5/R24 of
     2026-11-04-repo-feature-settings), so that path's own forge-settings check prints the
     close command for the operator and writes nothing (R15: "same forge settings")."""
-    from fr.artifacts.paths import artifact_root, space_for
+    from fr.artifacts.paths import artifact_root
     from fr.owed_refs import discharge_travels
     from fr.placement.forge_guard import guard
 

@@ -107,26 +107,26 @@ def test_the_cli_flag_exits_zero_and_names_stale_migratable(
 
 
 def _stale_in(fr_root: Path, text: str, name: str = "p") -> Path:
-    path = fr_root / f"{ARTIFACT_ROOT}/journals/plans" / f"{name}.md"
+    path = fr_root / "plans" / name / "journal.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     return path
 
 
 def _check_placement(ws: Path, before_untouched: bool = True) -> None:
-    from fr.artifacts.paths import artifact_root
+    from fr.artifacts.layout import layout_for
 
-    root = artifact_root(ws)
-    assert root != ws, "the placement keeps its artifacts outside the checkout"
+    root = layout_for(ws).emitted("")
+    assert not root.is_relative_to(ws), "the placement keeps its artifacts outside the checkout"
     good = _stale_in(root, "<!-- fr:journal-schema=3 -->\n" + BODY, "good")
     bad = _stale_in(root, "<!-- fr:journal-schema=3 -->\n# Journal: p\n\n" + LENS_ENTRY, "bad")
     snap = {p: p.read_bytes() for p in (good, bad)}
     report = validate_repo(ws, kind_name="journal", allow_migratable=True)
     # the refused one FAILS (the old lookup never matched and let it through) ...
-    assert [i.path.name for i in report.issues] == ["bad.md"]
+    assert [i.path.parent.name for i in report.issues] == ["bad"]
     assert "refuses" in report.issues[0].message
     # ... and the migratable one passes, with nothing written to the real tree
-    assert [i.path.name for i in report.migratable] == ["good.md"]
+    assert [i.path.parent.name for i in report.migratable] == ["good"]
     assert {p: p.read_bytes() for p in (good, bad)} == snap
 
 

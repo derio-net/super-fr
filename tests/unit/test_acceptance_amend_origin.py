@@ -10,14 +10,14 @@ from pathlib import Path
 
 import pytest
 from fr.acceptance.fold import clear_fold_cache
-from fr.artifacts.paths import KIND_DIRS
 from fr.cli import app
 from typer.testing import CliRunner
 
 from tests.unit.acceptance_helpers import FRAGMENTS_REL
+from tests.unit.clean_product import to_clean
+from tests.unit.placement_product import ROW, Product, _row
+from tests.unit.placement_product import quiet as quiet  # noqa: F401  (fixture)
 from tests.unit.test_acceptance_amend import SLUG_A, committed, fragment, git, invoke, merged_repo
-from tests.unit.test_placement_merged import ROW, Product, _row
-from tests.unit.test_placement_merged import quiet as quiet  # noqa: F401  (fixture)
 
 
 def _add_pending(root: Path, monkeypatch: pytest.MonkeyPatch, *extra: str) -> None:
@@ -129,8 +129,9 @@ def _own_merged(q: Product) -> Path:
     q.feature("a", rows=[_row(ROW)])
     q.merge("a")
     g(q.root, "checkout", "-q", "feat/a")
+    to_clean(q)
     clear_fold_cache()
-    return q.feature_root("a") / KIND_DIRS["acceptance-fragment"] / "a.yaml"
+    return q.at("a", "acceptance-fragment")
 
 
 def _quiet_fr(q: Product, *args: str):
@@ -155,7 +156,8 @@ def test_quiet_set_status_on_an_own_merged_row_writes_an_amendment(quiet: Produc
     """The same hole in `set-status` (pre-existing): a merged row changes only by
     amendment (R16), so the row's definition is left as merged and `check` is clean. Once
     the feature has merged its own root is frozen even for its own branch (R6, R8a, review
-    p8-r3): the amendment goes to its ledger root, and the merged fragment is untouched."""
+    p8-r3): the amendment goes to its `after-merge/` directory, and the merged fragment is
+    untouched."""
     import yaml
     from fr.acceptance.amend import branch_refusals
 
@@ -167,7 +169,7 @@ def test_quiet_set_status_on_an_own_merged_row_writes_an_amendment(quiet: Produc
     )  # fmt: skip
     assert res.exit_code == 0, res.output
     assert frag.read_text() == before
-    ledger = quiet.space.root / "ledger/feat__a" / KIND_DIRS["acceptance-fragment"] / "a.yaml"
+    ledger = quiet.after("a", "acceptance-fragment")
     data = yaml.safe_load(ledger.read_text())
     assert not data.get("rows")
     assert [(a["row"], a["op"]) for a in data["amendments"]] == [(ROW, "set-status")]

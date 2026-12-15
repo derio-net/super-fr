@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.artifacts.paths import KIND_DIRS, ArtifactSpace, kind_dir, read_space, space_for
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import KIND_DIRS, outside_repo
 
 if TYPE_CHECKING:
     from fr.diff import Diff
@@ -73,20 +74,33 @@ def resolve_repo_root(cwd: Path | None = None) -> Path:
         return (cwd or Path.cwd()).resolve()
 
 
-def _layout_space(root: Path, create: bool) -> ArtifactSpace:
-    """The space whose legacy folders the guard looks for: the placement's own (`space_for`,
-    which a writer's guard may create), except on a detached quiet checkout with no
-    workspace marker, a forge's CI (R24, review p7-r7), which has none and is read from
-    `origin/fr`."""
-    from fr.artifacts.paths import QUIET, outside_repo
-    from fr.placement.quiet import branch_of
+def plan_folder(value: Path | None) -> Path | None:
+    """A plan argument as a path: as given when it is one, else, under quiet and stealth, the
+    folder of the plan it names, by its id (new, old or with a slash) or by the path a `repo`
+    checkout would have it at. A typer callback: what names no plan is left to the command."""
+    if value is None or value.exists():
+        return value
+    from fr.artifacts.layout import layout_for
+    from fr.artifacts.paths import AmbiguousArtifactError, outside_repo
+    from fr.settings import SettingsError
 
-    if create and outside_repo(root) == QUIET and branch_of(root) is None:
-        return read_space(root)
-    return space_for(root, create=create)
+    root = resolve_repo_root()
+    if outside_repo(root) is None:
+        return value
+    layout = layout_for(root, read_only=True)
+    for locate in (lambda t: layout.path("plan", t), layout.emitted):
+        try:
+            found = locate(value.as_posix())
+        except AmbiguousArtifactError:
+            raise
+        except SettingsError:
+            continue
+        if found.is_dir():
+            return found
+    return value
 
 
-def require_migrated_layout(repo_root: Path | None = None, *, create: bool = True) -> None:
+def require_migrated_layout(repo_root: Path | None = None) -> None:
     """Hard-stop (exit 2) when the legacy archived-plans/ layout exists.
 
     2026-06-05 dispatch-guards spec: the canonical archive location is
@@ -99,12 +113,13 @@ def require_migrated_layout(repo_root: Path | None = None, *, create: bool = Tru
     --version).
 
     No-op when there is no superpowers tree at all (e.g. running --help
-    in an unrelated directory) — the guard targets repos that have plans.
-    `create=False` (a dry run) resolves the placement's space without creating or
-    syncing it.
+    in an unrelated directory) — the guard targets repos that have plans — nor
+    under quiet and stealth, whose branch has no archive to move.
     """
     root = repo_root if repo_root is not None else resolve_repo_root()
-    sp = kind_dir("superpowers", _layout_space(root, create))
+    if outside_repo(root) is not None:
+        return
+    sp = layout_for(root).path("superpowers")
     legacy_dirs = [d for d in (sp / "archived-plans", sp / "archived-specs") if d.is_dir()]
     if legacy_dirs:
         import typer

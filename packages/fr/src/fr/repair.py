@@ -33,7 +33,7 @@ from pathlib import Path
 
 from fr import refs
 from fr._urls import is_cross_repo_spec
-from fr.artifacts.paths import kind_dir, space_for
+from fr.artifacts.layout import layout_for
 from fr.plan_config import strip_dead_keys
 from fr.refs import RefResolution
 
@@ -110,7 +110,9 @@ def plans_referencing_specs(repo_root: Path, spec_paths: list[Path]) -> frozense
     slugs: set[str] = set()
     for p in spec_paths:
         slugs.update(s for ref in parse_spec(p).plans if (s := refs.plan_slug(ref.file)))
-    sp = kind_dir("superpowers", space_for(repo_root))
+    if not (layout := layout_for(repo_root, read_only=True)).archives:
+        return frozenset()
+    sp = layout.path("superpowers")
     for d in (sp / "plans", sp / "implemented" / "plans"):
         for meta_path in sorted(d.glob("*/_meta.yaml")) if d.is_dir() else ():
             try:
@@ -294,8 +296,10 @@ def repair_repo(
     and `plan-config.yaml` repair are repo-level and skipped. `None` is the
     repo-wide behaviour (#686).
     """
-    sp = kind_dir("superpowers", space_for(repo_root))
     out = RepairResult()
+    if not (layout := layout_for(repo_root, read_only=not write)).archives:
+        return out  # nothing moves on a placement branch, so no ref of it goes stale
+    sp = layout.path("superpowers")
     spec_dirs = (sp / "specs", sp / "implemented" / "specs")
     plan_dirs = (sp / "plans", sp / "implemented" / "plans")
     for d in spec_dirs:

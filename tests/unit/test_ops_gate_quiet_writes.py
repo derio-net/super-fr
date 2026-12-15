@@ -31,7 +31,12 @@ from tests.unit.test_ops_gate import (
 )
 from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
 
-FEATURE = "features/feat__x"
+FEATURE, OTHER = "features/2026-12/x", "features/2026-12/y"
+CLAIM = (
+    "fr_schema: 1\nbranch: feat/x\nformerly:\n  spec: 2026-10-22-s\n  plans: {p: p}\n"
+    "  runs: {x: run-1}\n"
+)
+"""Feature x, whose spec, plan and run still go by the names the stage's fakes give them."""
 
 
 @pytest.fixture(autouse=True)
@@ -69,7 +74,7 @@ def placed(ops_root: Path, monkeypatch: pytest.MonkeyPatch) -> Placed:  # noqa: 
         from fr.closeout import CloseOut
 
         out.closes.append((Path(root), feature, out.pushes))
-        return CloseOut(state="closed", feature="feat__x", merged="a" * 40, commit="b" * 40)
+        return CloseOut(state="closed", feature="2026-12-x", merged="a" * 40, commit="b" * 40)
 
     monkeypatch.setattr(placement_writes, "commit_evidence", commit)
     monkeypatch.setattr(placement_writes, "push_placement", push)
@@ -81,7 +86,7 @@ def _feature_root(ops_root: Path) -> Path:  # noqa: F811
     """The run's feature root beside the product workspace: the plan lives there only."""
     import shutil
 
-    feature = ops_root.parent / "feature"
+    feature = ops_root.parent / "features/feat__x"
     if not (feature / PLAN).is_dir():
         shutil.copytree(ops_root / PLAN, feature / PLAN)
     return feature
@@ -321,10 +326,9 @@ def test_the_ops_engine_no_longer_refuses_a_stage_outside_repo(
 def _artifact_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "fr-wt"
     git(tmp_path, "init", "-q", "-b", "fr", str(repo))
-    (repo / FEATURE).mkdir(parents=True)
-    (repo / FEATURE / "OWNER").write_text("feat/x\n")
-    (repo / "features/feat__y").mkdir(parents=True)
-    (repo / "features/feat__y/OWNER").write_text("feat/y\n")
+    for where, claim in {FEATURE: CLAIM, OTHER: "fr_schema: 1\nbranch: feat/y\n"}.items():
+        (repo / where).mkdir(parents=True)
+        (repo / where / "feature.yaml").write_text(claim)
     git(repo, "add", "-A")
     git(repo, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "seed")
     return repo
@@ -338,9 +342,9 @@ def _stage_gate() -> Any:
     return SimpleNamespace(target=SimpleNamespace(slug="p", run=_state()))
 
 
-SPEC_JOURNAL = f"{FEATURE}/{ARTIFACT_ROOT}/journals/specs/2026-10-22-s.md"
-PLAN_JOURNAL = f"{FEATURE}/{ARTIFACT_ROOT}/journals/plans/p.md"
-FRAGMENT = f"{FEATURE}/docs/acceptance/features/2026-10-22-s.yaml"
+SPEC_JOURNAL = f"{FEATURE}/spec-journal.md"
+PLAN_JOURNAL = f"{FEATURE}/plans/p/journal.md"
+FRAGMENT = f"{FEATURE}/acceptance.yaml"
 
 
 def _write(repo: Path, rel: str, text: str = "x\n") -> None:
@@ -353,11 +357,13 @@ def _record_commits(monkeypatch: pytest.MonkeyPatch) -> list[tuple[Path, list[Pa
 
     asked: list[tuple[Path, list[Path], str]] = []
 
-    def commit_paths(root: Path, paths: list[Path], message: str) -> CommitOutcome:
+    def commit_records(
+        root: Path, paths: list[Path], message: str, *, quiet: bool
+    ) -> CommitOutcome:
         asked.append((root, list(paths), message))
         return CommitOutcome(committed=True, reason="")
 
-    monkeypatch.setattr("fr.artifacts.commit.commit_paths", commit_paths)
+    monkeypatch.setattr("fr.records_commit.commit_records", commit_records)
     return asked
 
 
@@ -367,7 +373,7 @@ def test_commit_evidence_commits_only_the_stages_own_paths(
     repo = _artifact_repo(tmp_path)
     for rel in (PLAN_JOURNAL, SPEC_JOURNAL, FRAGMENT):
         _write(repo, rel)
-    _write(repo, "features/feat__y/OWNER", "another feature's edit\n")  # not this feature
+    _write(repo, f"{OTHER}/feature.yaml", "another feature's edit\n")  # not this feature
     asked = _record_commits(monkeypatch)
     co = ops_placement.ArtifactCheckout(repo, FEATURE)
     placement_writes.commit_evidence(_stage_gate(), FakeTree(tmp_path / "ws"), co, "chore(ops): x")
@@ -381,14 +387,14 @@ def test_commit_evidence_commits_only_the_stages_own_paths(
 
 @pytest.mark.parametrize(
     "stray",
-    [f"{FEATURE}/OWNER", f"{FEATURE}/notes.md", f"{FEATURE}/{ARTIFACT_ROOT}/plans/p/ops.yaml"],
+    [f"{FEATURE}/feature.yaml", f"{FEATURE}/notes.md", f"{FEATURE}/plans/p/ops.yaml"],
 )
 def test_a_stray_uncommitted_file_under_the_feature_root_refuses_and_commits_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, stray: str
 ) -> None:
     repo = _artifact_repo(tmp_path)
     _write(repo, PLAN_JOURNAL)
-    _write(repo, stray, "laundered\n")
+    _write(repo, stray, (CLAIM if stray.endswith("feature.yaml") else "") + "# laundered\n")
     asked = _record_commits(monkeypatch)
     co = ops_placement.ArtifactCheckout(repo, FEATURE)
     with pytest.raises(StageFailed) as caught:
@@ -405,7 +411,7 @@ def test_commit_evidence_with_nothing_written_commits_nothing(
     def never(*_a: object, **_k: object) -> None:
         raise AssertionError("committed with nothing to commit")
 
-    monkeypatch.setattr("fr.artifacts.commit.commit_paths", never)
+    monkeypatch.setattr("fr.records_commit.commit_records", never)
     co = ops_placement.ArtifactCheckout(repo, FEATURE)
     placement_writes.commit_evidence(_stage_gate(), FakeTree(tmp_path), co, "m")
 
@@ -418,7 +424,7 @@ def test_a_refused_placement_commit_refuses(
     repo = _artifact_repo(tmp_path)
     _write(repo, PLAN_JOURNAL)
     monkeypatch.setattr(
-        "fr.artifacts.commit.commit_paths",
+        "fr.records_commit.commit_records",
         lambda *a, **k: CommitOutcome(committed=False, reason="refusing to commit: dirty"),
     )
     co = ops_placement.ArtifactCheckout(repo, FEATURE)
@@ -493,6 +499,29 @@ def test_every_ops_call_under_quiet_names_the_absolute_plan_dir(
         assert argv[argv.index("--plan") + 1] == plan, argv
 
 
+def test_the_records_are_pushed_before_each_op_runs_under_quiet(
+    ops_root: Path,  # noqa: F811
+    placed: Placed,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Spec 2026-12-12-fr-branch-layout R19: an op may convert the branch, which refuses over
+    commits that its remote lacks."""
+    gate, host, *_ = _gate(ops_root, up=True)
+    _quiet(gate, ops_root, move_plan=False)
+    monkeypatch.setattr(gate_mod, "_excluded", lambda gate, tree: lambda op: frozenset())
+    seen: list[tuple[int, int]] = []
+    real = host.fr
+
+    def fr(args: Any, *, terminal: bool = False) -> Any:
+        if "apply" in args:
+            seen.append((len(placed.commits), placed.pushes))
+        return real(args, terminal=terminal)
+
+    monkeypatch.setattr(host, "fr", fr)
+    gate_mod.apply_phase(gate, "pre-merge")
+    assert seen == [(n, n) for n in range(1, len(seen) + 1)] and seen
+
+
 def test_the_ops_calls_under_repo_still_name_the_relative_plan(
     ops_root: Path,  # noqa: F811
 ) -> None:
@@ -558,7 +587,7 @@ def test_an_uncommitted_walk_in_another_features_fragment_refuses_the_stage_star
     """l-security-r1: the pin's walks are read from every feature's fragments, so the
     clean-start check covers them all, not only the run's feature root."""
     repo = _artifact_repo(tmp_path)
-    other = "features/feat__y/docs/acceptance/features/2026-10-22-s.yaml"
+    other = f"{OTHER}/acceptance.yaml"
     _write(repo, other, "rows: []\n")
     co = ops_placement.ArtifactCheckout(repo, FEATURE)
     with pytest.raises(StageFailed) as caught:
@@ -570,7 +599,7 @@ def test_another_features_uncommitted_non_fragment_file_is_not_the_stages_concer
     tmp_path: Path,
 ) -> None:
     repo = _artifact_repo(tmp_path)
-    _write(repo, "features/feat__y/OWNER", "feat/y\nedited\n")
+    _write(repo, f"{OTHER}/feature.yaml", "fr_schema: 1\nbranch: feat/z\n")
     placement_writes.require_clean(ops_placement.ArtifactCheckout(repo, FEATURE))
 
 

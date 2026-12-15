@@ -9,6 +9,7 @@ from pathlib import Path
 
 from fr.artifacts import paths
 from fr.artifacts.atomic import write_text_atomic
+from fr.artifacts.layout import layout_for
 from fr.epic.check import epic_files
 from fr.epic.model import (
     DECISION_HEADERS,
@@ -75,7 +76,7 @@ def create_epic(root: Path, slug: str, title: str | None) -> tuple[Path, Path]:
                 f"a journal for epic {slug!r} already exists at {taken}: "
                 "restore its epic file, or choose another slug"
             )
-    epic = paths.kind_dir("epic", paths.space_for(root)) / f"{slug}.md"
+    epic = layout_for(root).path("epic", slug)
     epic.parent.mkdir(parents=True, exist_ok=True)
     journal.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomic(epic, new_epic_text(title, artifact_kind("epic").current_version))

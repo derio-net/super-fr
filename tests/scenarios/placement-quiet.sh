@@ -3,7 +3,7 @@
 # 2026-11-04-repo-feature-settings R2, R3, R23). In a fresh repo with a local bare
 # origin: `fr settings init --quiet` pushes the orphan `fr-config` and `fr` branches; `fr isolation up`
 # (host worktree) records quiet; a plan, a journal entry and a run cursor land on `fr` under
-# features/feat__q/, the cursor resolves brainstorm with a spec below FR_SPECS_DIR (its brief
+# features/<month>/q/, the cursor resolves brainstorm with the spec at FR_SPEC_FILE (its brief
 # naming a record template there), a code commit stays on feat/q, and `fr push` pushes both. Then:
 # feat/q carries no fr path and no chore(fr) subject, every `fr` commit after the root
 # touches one feature path; acceptance rows land on `fr`, `fr archive --all` refuses (R25: --branch), and a
@@ -40,42 +40,44 @@ git --git-dir="$origin" rev-parse --verify -q refs/heads/fr >/dev/null \
 run_fr out isolation up --branch feat/q
 require_exit 0 "$out"
 wt="$HOME/.cache/fr/worktrees/$repo/feat__q"
+F="features/$(date -u +%Y-%m)/q"   # the feature's directory on `fr`
 frwt="$HOME/.cache/fr/worktrees/$repo/fr"
 [ -d "$wt" ] && [ -d "$frwt" ] || fail "no feature or fr worktree: $out"
 grep -q '"placement": "quiet"' "$wt/.fr-isolation" || fail "the marker does not record quiet"
 cd "$wt" || fail "cd $wt"
 
-run_fr out plan create --slug 2026-11-12-q --target-repo derio-net/q
+run_fr out plan create --slug q --target-repo derio-net/q
 require_exit 0 "$out"
-run_fr out journal add --scope plan --slug 2026-11-12-q --kind discovery --title t --body b --global
+run_fr out journal add --scope plan --slug q --kind discovery --title t --body b --global
 require_exit 0 "$out"
 run_fr out run start fr-goal --branch feat/q
 require_exit 0 "$out"
-cursor="$(ls "$frwt"/features/feat__q/${ART}/runs/*.yaml 2>/dev/null | head -1)"
+cursor="$(ls "$frwt/$F"/runs/*/run.yaml 2>/dev/null | head -1)"
 [ -n "$cursor" ] || fail "no run cursor below the feature path: $out"
-run_id="$(basename "$cursor" .yaml)"
-
-# The cursor through brainstorm (7.0.0rc3 live walk): the brief carries a record template
-# whose path is in the fr worktree, and a spec written below FR_SPECS_DIR resolves with
-# its logical spelling and is recorded as that spelling.
-run_fr out run advance "$run_id"
-require_exit 0 "$out"
-refuse_grep '"record": null' "$out" "the brainstorm brief carries a record template"
-expect_grep "\"path\": \"/[^\"]*/\.cache/fr/worktrees/$repo/fr/features/feat__q/${ART}/runs/$run_id.records/brainstorm.yaml\"" \
-  "$out" "the brief names the record below the feature path"
 run_fr paths settings paths --shell
 require_exit 0 "$paths"
 eval "$paths"
-case "$FR_SPECS_DIR" in
-  */.cache/fr/worktrees/$repo/fr/features/feat__q/${ART}/specs) ;;
-  *) fail "FR_SPECS_DIR is not the quiet feature's: $FR_SPECS_DIR" ;;
-esac
-mkdir -p "$FR_SPECS_DIR" && printf '# Q\n\n## Design shape\n\nnone — a scenario fixture\n' > "$FR_SPECS_DIR/2026-11-12-q-design.md"
-run_fr out run resolve "$run_id" --step brainstorm --state done --answered-by agent \
-  --emitted spec=${ART}/specs/2026-11-12-q-design.md
+run_id="$FR_FEATURE"
+expect_grep "started run $run_id " "$out" "the first run of a feature has the feature's id"
+
+# The cursor through brainstorm (7.0.0rc3 live walk): the brief carries a record template
+# whose path is in the fr worktree, and the spec written at FR_SPEC_FILE resolves by that path
+# and is recorded by its place in the feature.
+run_fr out run advance "$run_id"
 require_exit 0 "$out"
-grep -q 'spec: '"${ART}"'/specs/2026-11-12-q-design.md' "$cursor" \
-  || fail "the cursor does not record the logical spec path: $(cat "$cursor")"
+refuse_grep '"record": null' "$out" "the brainstorm brief carries a record template"
+expect_grep "\"path\": \"/[^\"]*/\.cache/fr/worktrees/$repo/fr/$F/runs/q/records/brainstorm.yaml\"" \
+  "$out" "the brief names the record below the feature path"
+case "$FR_SPEC_FILE" in
+  */.cache/fr/worktrees/$repo/fr/$F/spec.md) ;;
+  *) fail "FR_SPEC_FILE is not the quiet feature's: $FR_SPEC_FILE" ;;
+esac
+printf '# Q\n\n## Design shape\n\nnone — a scenario fixture\n' > "$FR_SPEC_FILE"
+run_fr out run resolve "$run_id" --step brainstorm --state done --answered-by agent \
+  --emitted "spec=$FR_SPEC_FILE"
+require_exit 0 "$out"
+grep -q 'spec: spec.md$' "$cursor" \
+  || fail "the cursor does not record the spec by its place in the feature: $(cat "$cursor")"
 echo code > code.txt
 git add code.txt && git commit -qm "feat(q): a code change" || fail "code commit"
 refuse_grep '.' "$(git status --porcelain)" "the product checkout is clean"
@@ -89,13 +91,13 @@ git --git-dir="$origin" log --format=%s feat/q | grep -q '^feat(q): a code chang
   || fail "origin feat/q lacks the code commit"
 refuse_grep '^chore\(fr\)' "$(git --git-dir="$origin" log --format=%s main..feat/q)" \
   "no chore(fr) commit on feat/q"
-expect_grep '^features/feat__q/'"${ART}"'/plans/2026-11-12-q/_meta.yaml$' \
+expect_grep "^$F/plans/q/_meta.yaml$" \
   "$(git --git-dir="$origin" ls-tree -r --name-only fr)" "origin fr holds the plan"
 root="$(git --git-dir="$origin" rev-list --max-parents=0 fr)"
 for c in $(git --git-dir="$origin" rev-list fr ^"$root"); do
   names="$(git --git-dir="$origin" show --name-only --format= "$c")"
   [ -n "$names" ] || fail "fr commit $c touches nothing"
-  stray="$(printf '%s\n' "$names" | grep -v '^features/feat__q/' || true)"
+  stray="$(printf '%s\n' "$names" | grep -v "^$F/" || true)"
   [ -z "$stray" ] || fail "fr commit $c touches more than one feature path: $stray"
 done
 
@@ -106,7 +108,7 @@ require_exit 0 "$out"
 run_fr out acceptance add --id q-row --capability c --acceptance "a thing" \
   --feature legacy --status not-implemented --notes n --repo derio-net/q
 require_exit 0 "$out"
-run_fr out acceptance set-status --id q-row --status unwired --notes m --feature legacy
+run_fr out acceptance set-status --id q-row --status unwired --notes m
 require_exit 0 "$out"
 run_fr out archive --all
 [ "$RC" -eq 2 ] || fail "fr archive --all did not refuse under quiet: $out"
@@ -121,7 +123,7 @@ for ref in main feat/q; do
   refuse_grep '^chore\(fr\)' "$(git --git-dir="$origin" log --format=%s "$ref")" \
     "no chore(fr) commit on origin $ref"
 done
-expect_grep "^features/feat__q/docs/acceptance/features/legacy.yaml$" \
+expect_grep "^$F/acceptance.yaml$" \
   "$(git --git-dir="$origin" ls-tree -r --name-only fr)" "origin fr holds the acceptance row"
 
 # Whole runs under quiet (debug journal 2026-11-13-placement-plan-paths): a fr-goal-light
@@ -135,17 +137,17 @@ for b in feat/ql feat/qf; do
   require_exit 0 "$out"
   cd "$HOME/.cache/fr/worktrees/$repo/${b//\//__}" || fail "no workspace for $b"
   if [ "$b" = feat/ql ]; then
-    WALK_HOOK=: walk_run fr-goal-light "$b" 2026-11-13-ql rql 1
-    walk_closeout "$base" "$origin" "$b" rql
+    WALK_HOOK=: walk_run fr-goal-light "$b" ql 1
+    walk_closeout "$base" "$origin" "$b"
   else
     amend_light() {
-      run_fr out acceptance amend --id 2026-11-13-ql-r1 --op add-level \
-        --level "unit=$repo_id:tests/test_2026_11_13_qf_2.py#test_2" --why "requirement 2 also proves it" \
-        --feature 2026-11-13-qf
+      run_fr out acceptance amend --id ql-r1 --op add-level \
+        --level "unit=$repo_id:tests/test_qf_2.py#test_2" --why "requirement 2 also proves it" \
+        --feature "$FR_FEATURE"
       require_exit 0 "$out"
     }
-    WALK_HOOK=amend_light walk_run fr-goal "$b" 2026-11-13-qf rqf 2
-    walk_closeout "$base" "$origin" "$b" rqf
+    WALK_HOOK=amend_light walk_run fr-goal "$b" qf 2
+    walk_closeout "$base" "$origin" "$b"
   fi
 done
 cd "$wt" || fail "cd $wt"

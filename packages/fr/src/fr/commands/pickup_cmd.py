@@ -10,7 +10,9 @@ from rich.console import Console
 from rich.markup import escape
 
 from fr import parse
-from fr.commands.common import require_migrated_layout, resolve_repo_root
+from fr.artifacts.layout import held_here, repo_rel
+from fr.artifacts.paths import plan_id
+from fr.commands.common import plan_folder, require_migrated_layout, resolve_repo_root
 from fr.git import ref_exists, remote_name
 from fr.parser import PlanSchemaError
 from fr.run.closeout import (
@@ -31,7 +33,7 @@ err_console = Console(stderr=True)
 
 
 def pickup_command(
-    plan_dir: Path | None = typer.Argument(None, help="Path to plan folder."),
+    plan_dir: Path | None = typer.Argument(None, callback=plan_folder, help="Path to plan folder."),
     phase: int | None = typer.Option(None, "--phase", help="Phase number to pick up."),
     run: str | None = typer.Option(
         None,
@@ -295,9 +297,9 @@ def _run_unit_record(plan: object, phase: int) -> RecordBrief | None:
     # The read-only resolver (spec 2026-10-05-run-upgrade-midflight §B): pickup
     # only reads the cursor, so a step drift is one warning naming `fr run
     # reshape`, not a refusal `_record_section` would swallow (gh#988).
-    from fr.artifacts.paths import artifact_root, feature_root, space_for
+    from fr.artifacts.layout import layout_for
     from fr.record.template import record_brief
-    from fr.run.model import RUNS_REL, parse_run_state
+    from fr.run.model import parse_run_state
     from fr.run.steps import resolve_manifest_for_read
 
     repo_root = getattr(plan, "repo_root", None)
@@ -313,7 +315,7 @@ def _run_unit_record(plan: object, phase: int) -> RecordBrief | None:
     # fr command there does (a stealth sync included) is what follows.
     try:
         here = resolve_repo_root()
-        if feature_root(space_for(here, create=False)).resolve() == Path(plan_root).resolve():
+        if layout_for(here, create=False).emitted("").resolve() == Path(plan_root).resolve():
             repo_root = here
     except Exception:  # noqa: BLE001, S110 — no checkout here: read beside the plan
         pass
@@ -321,7 +323,9 @@ def _run_unit_record(plan: object, phase: int) -> RecordBrief | None:
         rel = Path(plan_dir).resolve().relative_to(Path(plan_root).resolve()).as_posix()
     except ValueError:
         return None
-    for path in sorted((artifact_root(repo_root) / RUNS_REL).glob("*.yaml")):
+    if (pid := plan_id(Path(plan_dir))) != Path(plan_dir).name:
+        rel = repo_rel("plan", pid)  # the clean layout: a run names its plan by its id
+    for path in held_here(layout_for(repo_root, read_only=True), "run").values():
         try:
             state = parse_run_state(path.read_text())
         except Exception:  # noqa: BLE001, S112 — an unreadable cursor is not this plan's

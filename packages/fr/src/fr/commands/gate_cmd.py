@@ -547,7 +547,7 @@ def pass_command(
     if walks == "owed" and not comment and not _ledger_recordable(repo, head_ref):
         _refuse(
             "--walks owed under forge.comments: off leaves no gate-pass comment, and only the "
-            "quiet placement's ledger root (gate-passes.yaml) records the pass otherwise: here "
+            "quiet placement records the pass otherwise (`after-merge/gate-passes.yaml`): here "
             "nothing would say the walks are owed, so close-out would record them as run"
         )
     if base == "devops":
@@ -638,22 +638,23 @@ def _ledger_recordable(repo: str, head_ref: str) -> bool:
 def _record_in_ledger(
     repo: str, pr: int, gate: str, walks: str, tracker: str | None, head_ref: str
 ) -> bool:
-    """Under quiet, append the pass to the merged feature's ledger root (spec 2026-12-03 R7,
-    `gate-pass` kind) and push it; elsewhere nothing. False when the record did not land:
-    the pass stands (the label is the ledger) and the record is reported as owed."""
+    """Under quiet, append the pass to the merged feature's `after-merge/` directory (spec
+    2026-12-03 R7, `gate-pass` kind) and push it; elsewhere nothing. False when the record did not
+    land: the pass stands (the label is the ledger) and the record is reported as owed."""
     from datetime import UTC, datetime
 
     from fr.artifacts import paths
+    from fr.artifacts.layout import GATE_PASSES, layout_for
     from fr.placement import ledger
     from fr.settings import SettingsError
-    from fr.verification.gate_passes import FILE_NAME, GatePassEntry, appended
+    from fr.verification.gate_passes import GatePassEntry, appended
 
     root = _evidence_root(repo)
     if root is None or paths.outside_repo(root) != paths.QUIET or not head_ref:
         return True
     try:
-        space = paths.space_for(root)
-        target = paths.ledger_root(space, paths.checked_feature_id(head_ref)) / FILE_NAME
+        layout = layout_for(root)
+        target = layout.after_merge(layout.feature_for_branch(head_ref), GATE_PASSES)
         at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         entry = GatePassEntry(gate=gate, walks=walks, tracker=tracker, at=at, pr=pr)  # type: ignore[arg-type]
         text = target.read_text(encoding="utf-8") if target.is_file() else None
@@ -664,7 +665,7 @@ def _record_in_ledger(
         typer.echo(f"fr gate pass: the pass stands, but its ledger record did not land: {exc}",
                    err=True)  # fmt: skip
         return False
-    typer.echo(f"recorded: {paths.LEDGER_DIR}/{target.parent.name}/{FILE_NAME} ({walks})")
+    typer.echo(f"recorded: {layout.name_of(target)} ({walks})")
     return True
 
 

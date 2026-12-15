@@ -20,8 +20,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from fr.artifacts.commit import commit_paths
-from fr.artifacts.paths import artifact_root
 from fr.cli import app
 from fr.git_policy import push as git_push
 from fr.isolation.hostworktree import HostWorktreeTarget
@@ -30,12 +28,14 @@ from fr.placement import drift, move, quiet
 from fr.settings import SettingsError
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git, make_repo
+from tests.unit.settings_repo import git, make_repo, write_own
 from tests.unit.test_placement_drift import (  # noqa: F401  (_home is an autouse fixture)
     FRAG,
     FRAG_TEXT,
+    LIVE,
     _home,
     _switch_to,
+    back_of,
     drifted,
 )
 from tests.unit.test_placement_quiet import QUIET
@@ -53,11 +53,10 @@ def quiet_branch(tmp_path: Path, branch: str = "feat/q") -> tuple[Path, Path]:
     root = make_repo(tmp_path)
     _switch_to(root, QUIET)
     ws = HostWorktreeTarget(root).up(profile=None, branch=branch).worktree
-    path = artifact_root(ws) / FRAG
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(FRAG_TEXT)
-    assert commit_paths(ws, [path], "chore(fr): row").committed
-    git_push.atomic_push(ws, quiet.worktree_path(ws), "origin", branch, code=True)
+    frwt = quiet.ensure_worktree(ws)
+    write_own(ws, {"acceptance.yaml": FRAG_TEXT})
+    git(ws, "push", "-q", "origin", branch)
+    git(frwt, "push", "-q", "origin", "HEAD:fr")
     _switch_to(root, REPO_SWITCH)
     return root, ws
 
@@ -87,7 +86,7 @@ def test_migrate_into_quiet_killed_before_its_push_pushes_on_rerun(
 
     origin = _origin(root)
     assert git(origin, "rev-parse", "feat/live").strip() == git(ws, "rev-parse", "HEAD").strip()
-    assert f"features/feat__live/{FRAG}" in git(origin, "ls-tree", "-r", "--name-only", "fr")
+    assert git(origin, "show", f"fr:{LIVE}/acceptance.yaml") == FRAG_TEXT
     assert git(ws, "rev-list", "--count", f"{head}..HEAD").strip() == "1"
     assert "earlier run" in "\n".join(lines)
 
@@ -100,6 +99,7 @@ def test_migrate_into_repo_killed_before_its_push_pushes_on_rerun_and_records_la
 
     module = product if killed_at == "push_product_branch" else git_push
     root, ws = quiet_branch(tmp_path)
+    (here,) = (quiet.worktree_path(ws) / "features").glob("*/q")
     real = getattr(module, killed_at)
 
     def killed(*a: object, **k: object) -> object:
@@ -114,8 +114,8 @@ def test_migrate_into_repo_killed_before_its_push_pushes_on_rerun_and_records_la
     drift.migrate_branch(ws, emit=lambda _: None)
 
     origin = _origin(root)
-    assert FRAG in git(origin, "ls-tree", "-r", "--name-only", "feat/q")
-    assert "features/feat__q/" not in git(origin, "ls-tree", "-r", "--name-only", "fr")
+    assert back_of(here) in git(origin, "ls-tree", "-r", "--name-only", "feat/q")
+    assert "features/" not in git(origin, "ls-tree", "-r", "--name-only", "fr")
     assert git(origin, "rev-parse", "feat/q").strip() == git(ws, "rev-parse", "HEAD").strip()
     assert (marker_at(ws) or {}).get("placement") == "repo"
     assert drift.detect(ws) is None
@@ -184,7 +184,8 @@ def test_the_moves_own_branches_pass_validate_in_ci(
 def test_migrate_branch_refuses_a_planted_workflow_and_writes_nothing(tmp_path: Path) -> None:
     root, ws = quiet_branch(tmp_path)
     frwt = quiet.worktree_path(ws)
-    planted = frwt / "features" / "feat__q" / ".github" / "workflows" / "x.yml"
+    (here,) = (frwt / "features").glob("*/q")
+    planted = here / ".github" / "workflows" / "x.yml"
     planted.parent.mkdir(parents=True)
     planted.write_text("on: push\n")
     git(frwt, "add", "-A")
@@ -195,9 +196,9 @@ def test_migrate_branch_refuses_a_planted_workflow_and_writes_nothing(tmp_path: 
         drift.migrate_branch(ws, emit=lambda _: None)
 
     assert not (ws / ".github").exists()
-    assert not (ws / FRAG).exists()
+    assert not (ws / back_of(here)).exists()
     assert git(ws, "rev-parse", "HEAD").strip() == head
-    assert (frwt / "features" / "feat__q" / FRAG).is_file()  # nothing moved off `fr`
+    assert (here / "acceptance.yaml").is_file()  # nothing moved off `fr`
 
 
 # --- p7-r6: never into a stealth-bound repo's branch ---------------------------------------
@@ -211,7 +212,7 @@ def test_migrate_into_repo_refuses_while_a_move_to_stealth_is_in_progress(
     head = git(ws, "rev-parse", "HEAD").strip()
     with pytest.raises(SettingsError, match="stealth"):
         drift.migrate_branch(ws, emit=lambda _: None)
-    assert not (ws / FRAG).exists()
+    assert not (ws / "docs").exists()
     assert git(ws, "rev-parse", "HEAD").strip() == head
 
 

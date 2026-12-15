@@ -45,7 +45,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.artifacts.inflight import Doubt, InFlight
-from fr.artifacts.paths import KIND_DIRS, below, feature_roots, kind_dir, read_space
+from fr.artifacts.layout import layout_for, repo_rel
 from fr.artifacts.registry import (
     ARTIFACT_KINDS,
     ArtifactKind,
@@ -101,16 +101,17 @@ class ValidationReport:
 class Migratable:
     """Whether a stale artifact is one a registered migration moves (R21): a chain reaches the
     kind's current version from its stamp, and the migration does not refuse it. The refusal is
-    found by running every migration once on a scratch copy of the ARTIFACTS' root (never the
-    checkout itself), lazily, and only when some artifact is stale. The artifacts' root is
-    where the placement keeps them (`feature_root(space_for(repo_root))`: the checkout under
-    `repo`, the fr worktree's feature root under quiet, the tracking clone's under stealth);
-    the relative layout is the same under every placement, so the copy runs as a plain tree
-    and a refusal is keyed by the path relative to that root, as the artifact's own is. Any
-    error trying them is a failure of every stale artifact, never a pass."""
+    found by trying it, lazily, and only when some artifact is stale. Under `repo` every
+    migration runs once on a scratch copy of the checkout (never the checkout itself), a
+    refusal is keyed by the path relative to it, and any error trying them is a failure of
+    every stale artifact, never a pass. Outside it a file is tried alone, in memory, as a
+    reader of every feature does (`fr.artifacts.runner.migrate_text`): most are merged
+    features', which nothing migrates on disk."""
 
-    def __init__(self, repo_root: Path) -> None:
+    def __init__(self, repo_root: Path, *, alone: bool = False) -> None:
         self.repo_root = repo_root
+        self._alone = alone
+        """Each file is tried alone, whatever the placement: what is judged is a copy of one."""
         self._refused: dict[Path, str] | None = None
         self._broken: str | None = None
         self._root: Path | None = None
@@ -124,6 +125,8 @@ class Migratable:
         except MigrationChainError as e:
             return (f"stale and no registered migration reaches version {kind.current_version} "
                     f"from version {version}: {e}")  # fmt: skip
+        if self._alone or not layout_for(self.repo_root, read_only=True).archives:
+            return self._in_memory(kind, path)
         refused = self._run()
         if self._broken is not None or self._root is None:
             return f"stale and its migration cannot be tried: {self._broken}"
@@ -134,15 +137,23 @@ class Migratable:
         why = refused.get(rel)
         return None if why is None else f"stale and its migration refuses it: {why}"
 
+    def _in_memory(self, kind: ArtifactKind, path: Path) -> str | None:
+        from fr.artifacts.runner import migrate_text
+
+        try:
+            migrate_text(kind.name, path.read_text(encoding="utf-8"), suffix=path.suffix)
+        except Exception as e:  # noqa: BLE001 — as above: what cannot be tried does not pass
+            return f"stale and its migration refuses it: {e}"
+        return None
+
     def _run(self) -> dict[Path, str]:
         if self._refused is not None:
             return self._refused
-        from fr.artifacts.paths import feature_root, read_space
         from fr.artifacts.runner import run_migrations
 
         refused: dict[Path, str] = {}
         try:
-            self._root = feature_root(read_space(self.repo_root))
+            self._root = self.repo_root
             with tempfile.TemporaryDirectory(prefix="fr-validate-migratable-") as tmp:
                 copy = Path(tmp) / "tree"
                 shutil.copytree(
@@ -234,7 +245,7 @@ def validate_artifact(
     )
 
 
-WORKFLOWS_REL = Path(KIND_DIRS["workflow"])
+WORKFLOWS_REL = Path(repo_rel("workflow"))
 WORKFLOW_LABEL = "workflow"
 """Label for a repo-authored shape's findings. NOT a registered artifact kind —
 see the module docstring."""
@@ -262,6 +273,73 @@ def _workflow_issues(repo_root: Path) -> list[ValidationIssue]:
 
 
 RECORD_KIND = "record"
+FEATURE_LABEL = "feature"
+
+
+def _linked_feature_issues(repo_root: Path) -> list[ValidationIssue]:
+    """A feature directory that is a link out of the features directory: readers leave it
+    out, and this names it (the placement branch is pushed by others)."""
+    layout = layout_for(repo_root, read_only=True)
+    return [
+        ValidationIssue(
+            kind=FEATURE_LABEL,
+            path=path,
+            message="is a link out of the features directory: fr uses nothing through it",
+        )
+        for path in layout.linked_out().values()
+    ]
+
+
+def _stray_file_issues(repo_root: Path) -> list[ValidationIssue]:
+    """A file of the pushed branch that is in a feature's directory and is no file of a feature
+    (spec 2026-12-12-fr-branch-layout R3): readers leave it out, and this names it."""
+    from fr.artifacts.clean_layout import CleanLayout
+    from fr.settings import SettingsError
+
+    layout = layout_for(repo_root, read_only=True)
+    if not isinstance(layout, CleanLayout):
+        return []
+    try:
+        strays = layout.stray_files()
+    except SettingsError as e:
+        message = f"cannot tell whether a feature holds a file that is not its own: {e}"
+        return [ValidationIssue(kind=FEATURE_LABEL, path=layout.root, message=message)]
+    return [
+        ValidationIssue(
+            kind=FEATURE_LABEL,
+            path=layout.top / rel,
+            message="is no file of a feature: fr reads nothing from it, so remove it",
+        )
+        for rel in strays
+    ]
+
+
+def _frozen_issues(repo_root: Path) -> list[ValidationIssue]:
+    """The files of a merged feature that are not as they were at its merge (spec
+    2026-12-12-fr-branch-layout R5): what comes after a merge is in `after-merge/`."""
+    from fr.artifacts.clean_layout import CleanLayout
+    from fr.placement.frozen import changed
+    from fr.settings import SettingsError
+
+    layout = layout_for(repo_root, read_only=True)
+    if not isinstance(layout, CleanLayout):
+        return []
+    try:
+        found = changed(layout, repo_root)
+    except SettingsError as e:
+        message = f"cannot tell whether a merged feature's files changed after its merge: {e}"
+        return [ValidationIssue(kind=FEATURE_LABEL, path=layout.root, message=message)]
+    return [
+        ValidationIssue(
+            kind=FEATURE_LABEL,
+            path=layout.place(fid),
+            message=f"has merged, and {', '.join(files)} {'is' if len(files) == 1 else 'are'} not "
+            "as at its merge: what is recorded after a merge goes in after-merge/",
+        )
+        if not untold
+        else ValidationIssue(kind=FEATURE_LABEL, path=layout.place(fid), message=files[0])
+        for fid, (files, untold) in found.items()
+    ]
 
 
 def _records_dir_issues(repo_root: Path) -> list[ValidationIssue]:
@@ -270,20 +348,13 @@ def _records_dir_issues(repo_root: Path) -> list[ValidationIssue]:
     render (gh#638). The locator only matches `*.yaml`, so a suite log an agent
     parked there was invisible here, got committed, and reached `main`: the
     dir is fr's, and fr empties it, but only of what it put there."""
-    from fr.record.model import RECORDS_SUFFIX
     from fr.record.pr_body import PR_BODY_NAME
 
     out: list[ValidationIssue] = []
-    space = read_space(repo_root)
+    layout = layout_for(repo_root, read_only=True)
     # a feature-less space (CI's artifact branch, no worktree) holds every feature's runs
-    roots = list(feature_roots(space)) if space.feature is None else [space.root]
-    homes = [
-        h
-        for r in roots
-        for h in (below(r, "run") if space.feature is None else kind_dir("run", space)).glob(
-            f"*{RECORDS_SUFFIX}"
-        )
-    ]
+    ids = [f.id for f in layout.features()] if layout.own is None else [layout.own]
+    homes = [h for fid in ids for h in layout.held("records", feature=fid).values()]
     for home in sorted(homes):
         if not home.is_dir():
             continue
@@ -420,6 +491,10 @@ def validate_repo(
                     (passed if found.message.startswith(STALE_MIGRATABLE) else issues).append(found)
     if kind_name in (None, RECORD_KIND):
         issues.extend(_records_dir_issues(repo_root))
+        issues.extend(_linked_feature_issues(repo_root))
+    if kind_name in (None, FEATURE_LABEL):
+        issues.extend(_stray_file_issues(repo_root))
+        issues.extend(_frozen_issues(repo_root))
     if kind_name in (None, AGENTS_KIND):
         issues.extend(_agents_set_issues(repo_root))
     if kind_name is None:

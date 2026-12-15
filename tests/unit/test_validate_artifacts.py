@@ -325,9 +325,10 @@ def _seed_agents(root: Path) -> Path:
     return next(p for p in written if p.stem == "fr-spec-reviewer")
 
 
-QUIET_ONLY_KINDS = {"quiet-config", "settings-location", "gate-pass"}
-"""Kinds that exist only under quiet or stealth (S1 R5, R11; a ledger root's gate-pass
-record, spec 2026-12-03 R7): a `repo` fixture has none."""
+QUIET_ONLY_KINDS = {"quiet-config", "settings-location", "gate-pass", "feature"}
+"""Kinds that exist only under quiet or stealth (S1 R5, R11; an `after-merge/` directory's gate-pass
+record, spec 2026-12-03 R7; a feature's own `feature.yaml`, spec 2026-12-12-fr-branch-layout
+R4): a `repo` fixture has none."""
 
 LIVE_KINDS = {name for name, kind in ARTIFACT_KINDS.items() if not kind.retired} - QUIET_ONLY_KINDS
 """Every kind a repo still writes: a retired one (the `matrix`, spec 2026-11-04 R19) has

@@ -358,9 +358,9 @@ class ReadsMixin(DriverState):
 
     def _quiet_inputs_moved(self, repo: str, batch: Batch) -> bool:
         """R9, review p8-r5: whether the inputs of a quiet batch's held close-out (its feature
-        root and ledger root on the placement ref) changed after the hold the driver recorded,
-        so a new attempt can find something different. False when there is no hold, or when
-        it cannot be read: the hold stands, and the read failure is reported once, never read
+        root and `after-merge/` directory on the placement ref) changed after the hold the driver
+        recorded, so a new attempt can find something different. False when there is no hold, or
+        when it cannot be read: the hold stands, and the read failure is reported once, never read
         as "unchanged" in silence (l-errors-r8)."""
         from fr.triage.batch_drive import closeout_hold
 

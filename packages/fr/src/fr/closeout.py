@@ -19,14 +19,23 @@ from __future__ import annotations
 
 import shlex
 import tempfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from fr.archive import PLANS_REL
-from fr.artifacts.paths import KIND_DIRS, below
+from fr.artifacts.layout import (
+    file_rel,
+    first_name,
+    layout_at,
+    layout_for,
+    layout_of,
+    layout_over,
+    repo_rel,
+)
+from fr.artifacts.paths import KIND_DIRS, REPO
 from fr.journal.model import JOURNALS_REL, SCOPE_DIRS
 from fr.run.model import RUNS_REL
 from fr.settings import SettingsError
@@ -35,6 +44,7 @@ from fr.usage.file import USAGE_REL
 if TYPE_CHECKING:
     from fr.archive import MergeEvidence
     from fr.archive_followups import Filed, OpenEnd
+    from fr.artifacts.layout import Layout
     from fr.artifacts.paths import ArtifactSpace
     from fr.artifacts.view import ArtifactView
     from fr.ghclient import GhClient
@@ -44,10 +54,10 @@ if TYPE_CHECKING:
 
 ArtifactKind = Literal["plan", "spec", "journal", "run", "usage"]
 
-SPECS_REL = Path(KIND_DIRS["spec"])
-IMPLEMENTED_PLANS_REL = Path(KIND_DIRS["plan-archived"])
-IMPLEMENTED_SPECS_REL = Path(KIND_DIRS["spec-archived"])
-EPIC_RELS = (Path(KIND_DIRS["epic"]), Path(KIND_DIRS["epic-archived"]))
+SPECS_REL = Path(repo_rel("spec"))
+IMPLEMENTED_PLANS_REL = Path(repo_rel("plan-archived"))
+IMPLEMENTED_SPECS_REL = Path(repo_rel("spec-archived"))
+EPIC_RELS = (Path(repo_rel("epic")), Path(repo_rel("epic-archived")))
 """No archive moves an epic (spec 2026-12-09-epics-off-repo R10): only `fr epic close` does."""
 
 # dir name (e.g. "specs") -> journal scope (e.g. "spec")
@@ -176,7 +186,7 @@ class PlanSweep:
     """Plan name -> the command that archives it, when it is not `fr archive <plan dir>`
     (under quiet and stealth: `fr archive --branch <b>`, R25)."""
     branches: dict[str, str] = field(default_factory=dict)
-    """Plan name -> the code branch its feature path names (`OWNER`), under quiet and
+    """Plan name -> the code branch its feature names, under quiet and
     stealth, where no run cursor of another feature is in this checkout's view."""
     merged_commits: dict[str, str] = field(default_factory=dict)
     """Plan name -> the default ref's commit that merged it, when the sweep knows it
@@ -184,6 +194,8 @@ class PlanSweep:
     plan_dirs: dict[str, Path] = field(default_factory=dict)
     """Plan name -> its directory, where the resolver put it, under quiet and stealth
     (in a feature root of the fr or tracking worktree, never the product checkout)."""
+    features: dict[str, str] = field(default_factory=dict)
+    """Plan name -> the id of its feature (`<YYYY-MM>-<name>`), under quiet and stealth."""
 
 
 def _plan_merged(name: str, plan: Plan, evidence: MergeEvidence) -> bool:
@@ -199,26 +211,22 @@ def _plan_merged(name: str, plan: Plan, evidence: MergeEvidence) -> bool:
     )
 
 
-def plan_sweep(repo_root: Path, evidence: MergeEvidence) -> PlanSweep:
-    """Bucket every plan dir under `docs/fr/plans/` by `evidence`
-    (already fetched by the caller — this never fetches)."""
-    from fr.artifacts.paths import outside_repo
-
-    if outside_repo(repo_root) is not None:
-        return _feature_sweep(repo_root, evidence)
+def plan_sweep(
+    repo_root: Path, evidence: MergeEvidence, *, layout: Layout | None = None
+) -> PlanSweep:
+    """Bucket every live plan by `evidence` (already fetched by the caller: this never
+    fetches), read where *layout* (default: the checkout's own) holds it."""
+    where = layout if layout is not None else layout_for(repo_root)
+    if where.placement != REPO:
+        read = layout if layout is not None else layout_for(repo_root, read_only=True)
+        return _feature_sweep(repo_root, evidence, read)
     from fr.parser import PlanSchemaError, parse
     from fr.render import plan_locally_complete
 
     sweep = PlanSweep(evidence, [], [], [], [])
-    plans_dir = below(repo_root, "plan")
-    names = (
-        sorted(p.name for p in plans_dir.iterdir() if (p / "_meta.yaml").exists())
-        if plans_dir.is_dir()
-        else []
-    )
-    for name in names:
+    for name, plan_dir in where.held("plan").items():
         try:
-            plan = parse(plans_dir / name)
+            plan = parse(plan_dir)
         except PlanSchemaError:
             sweep.in_progress.append(name)
             continue
@@ -236,32 +244,27 @@ def plan_sweep(repo_root: Path, evidence: MergeEvidence) -> PlanSweep:
     return sweep
 
 
-def _feature_sweep(repo_root: Path, evidence: MergeEvidence) -> PlanSweep:
-    """`plan_sweep` under quiet and stealth: every feature root's plans, merged when
+def _feature_sweep(repo_root: Path, evidence: MergeEvidence, layout: Layout) -> PlanSweep:
+    """`plan_sweep` under quiet and stealth: every feature's plans, merged when
     their feature is (`fr.placement.merged`, R17's clause), and archived once a `merged:`
     record agrees (R25: archive moves nothing, so the record is what "archived" means)."""
-    from fr.artifacts.paths import feature_roots, read_space
     from fr.parser import PlanSchemaError, parse
     from fr.placement.merged import merged_features
-    from fr.placement.quiet import owner_of
     from fr.render import plan_locally_complete
 
-    space = read_space(repo_root)
-    view = merged_features(space, repo_root)
+    view = merged_features(layout, repo_root)
     sweep = PlanSweep(evidence, [], [], [], [])
-    for froot in feature_roots(space):
-        feature = view.get(froot.name)
+    for each in layout.features():
+        feature = view.get(each.id)
         if feature is not None and feature.cached:
             continue  # archived: its `merged:` record agrees with the default ref
-        plans_dir = below(froot, "plan")
-        if not plans_dir.is_dir():
-            continue
-        branch = owner_of(space.root, froot.name)
-        for plan_dir in sorted(p for p in plans_dir.iterdir() if (p / "_meta.yaml").exists()):
-            name = plan_dir.name
+        branch = each.branch
+        for held, plan_dir in layout.held("plan", feature=each.id).items():
+            name = first_name(layout, "plan", held)
             if feature is not None and name in (feature.moved_archived or ()):
                 continue  # archived before the move: owes nothing (rehearse-cutover)
             sweep.plan_dirs[name] = plan_dir
+            sweep.features[name] = each.id
             if branch:
                 sweep.branches[name] = branch
             try:
@@ -282,8 +285,7 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence) -> PlanSweep:
                 (sweep.complete_unmerged if complete else sweep.in_progress).append(name)
                 continue
             sweep.merged_commits[name] = feature.sha
-            if branch:
-                sweep.commands[name] = archive_branch_command(branch)
+            sweep.commands[name] = archive_branch_command(branch or each.id)
             if complete:
                 sweep.archivable.append(name)
             else:
@@ -292,8 +294,9 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence) -> PlanSweep:
 
 
 def archive_branch_command(branch: str) -> str:
-    """`fr archive --branch <branch>`, with the branch shell-quoted: it comes from a
-    placement's OWNER file and is printed as a command to paste (lens l-security-r2)."""
+    """`fr archive --branch <branch>`, or with the id of a feature that has no branch: no other
+    command closes one out. Shell-quoted: it comes from a
+    placement's `feature.yaml` and is printed as a command to paste (lens l-security-r2)."""
     return f"fr archive --branch {shlex.quote(branch)}"
 
 
@@ -348,7 +351,7 @@ def _ref_tree(repo_root: Path, ref: str) -> frozenset[str] | None:
             "--name-only",
             ref,
             "--",
-            below(Path(), "superpowers").as_posix(),
+            layout_over(repo_root, "repo").rel("superpowers"),
         )
     except GitUnavailableError:
         return None
@@ -371,11 +374,8 @@ def _owed_debug_journals(repo_root: Path, ref_files: frozenset[str] | None) -> l
     same rule `fr archive --branch` uses for a branch's own debug journal."""
     if ref_files is None:
         return []
-    debug_dir = below(repo_root, "journal") / SCOPE_DIRS["debug"]
-    if not debug_dir.is_dir():
-        return []
     owed: list[Owed] = []
-    for p in sorted(debug_dir.glob("*.md")):
+    for p in layout_at(repo_root).held("journal-debug").values():
         rel = p.relative_to(repo_root)
         if str(rel) in ref_files:
             owed.append(Owed(kind="debug_journal", path=rel, clear="fr archive --all"))
@@ -387,8 +387,8 @@ def _owed_plans(repo_root: Path, evidence: MergeEvidence) -> list[Owed]:
     return [
         Owed(
             kind="plan",
-            path=sweep.plan_dirs.get(name, PLANS_REL / name),
-            clear=sweep.commands.get(name, f"fr archive {PLANS_REL / name}"),
+            path=sweep.plan_dirs.get(name, Path(repo_rel("plan", name))),
+            clear=sweep.commands.get(name, f"fr archive {repo_rel('plan', name)}"),
         )
         for name in sweep.archivable
     ]
@@ -448,10 +448,7 @@ def _owed_specs(
     held: list[HeldSpec] = []
     if ref_files is None:
         return owed, held
-    specs_dir = below(repo_root, "spec")
-    if not specs_dir.is_dir():
-        return owed, held
-    for spec_path in sorted(specs_dir.glob("*.md")):
+    for spec_path in layout_at(repo_root).held("spec").values():
         rel = spec_path.relative_to(repo_root)
         if str(rel) not in ref_files:
             continue  # only on this branch — its PR has not merged yet
@@ -474,25 +471,22 @@ def _owed_orphan_journals(repo_root: Path, ref_files: frozenset[str] | None) -> 
     owed: list[Owed] = []
     if ref_files is None:
         return owed
+    layout = layout_at(repo_root)
     for scope in ("plan", "spec"):
-        live_dir = below(repo_root, "journal") / SCOPE_DIRS[scope]
-        if not live_dir.is_dir():
-            continue
-        for p in sorted(live_dir.glob("*.md")):
+        for slug, p in layout.held(f"journal-{SCOPE_DIRS[scope]}").items():
             rel = p.relative_to(repo_root)
             if str(rel) not in ref_files:
                 continue  # the journal itself has not merged yet
-            slug = p.stem
             if scope == "plan":
-                owner_rel = IMPLEMENTED_PLANS_REL / slug
+                owner_rel = Path(repo_rel("plan-archived", slug))
                 owner_archived = (repo_root / owner_rel).is_dir() and _dir_on_ref(
                     ref_files, owner_rel
                 )
             else:
                 owner_archived = any(
-                    (below(repo_root, "spec-archived") / name).is_file()
-                    and f"{IMPLEMENTED_SPECS_REL / name}" in ref_files
-                    for name in (f"{slug}-design.md", f"{slug}.md")
+                    layout.path("spec-archived", name).is_file()
+                    and repo_rel("spec-archived", name) in ref_files
+                    for name in (f"{slug}-design", slug)
                 )
             if owner_archived:
                 owed.append(Owed(kind="orphan_journal", path=rel, clear="fr archive --all"))
@@ -509,16 +503,13 @@ def _owed_orphan_runs(repo_root: Path, ref_files: frozenset[str] | None) -> list
     owed: list[Owed] = []
     if ref_files is None:
         return owed
-    runs_dir = below(repo_root, "run")
-    if not runs_dir.is_dir():
-        return owed
-    for cursor in sorted(runs_dir.glob("*.yaml")):
+    for cursor in layout_at(repo_root).held("run").values():
         rel = cursor.relative_to(repo_root)
         if str(rel) not in ref_files:
             continue  # the cursor itself has not merged yet
         plan = emitted_plan(cursor)
         if plan:
-            owner_rel = IMPLEMENTED_PLANS_REL / Path(plan).name
+            owner_rel = Path(repo_rel("plan-archived", Path(plan).name))
             if _dir_on_ref(ref_files, owner_rel):
                 owed.append(Owed(kind="orphan_run", path=rel, clear="fr archive --all"))
             continue
@@ -527,14 +518,18 @@ def _owed_orphan_runs(repo_root: Path, ref_files: frozenset[str] | None) -> list
     return owed
 
 
-_LIVE_KINDS = ("journal", "spec")
-_PLAN_KINDS = ("plan", "plan-archived")
-_FEATURE_KINDS = (*_LIVE_KINDS, *_PLAN_KINDS, "spec-archived", "run")
+_OWED_OWNERS = ("spec", "plan")
+_FEATURE_KINDS = (*(f"journal-{d}" for d in SCOPE_DIRS.values()), *_OWED_OWNERS, "run")
 """The kinds whose files the owed predicates read: a merged feature's tree is laid out
 from them as under `repo`. Under quiet nothing is ever moved into an `implemented/`
 folder (R25: `fr archive --branch` appends a `merged:` record), so a merged feature's LIVE
 plan is what "implemented" means there: it is laid out under the archived plans' directory,
-which is where the predicates look for a plan that is done."""
+which is where the predicates look for a plan that is done, under its id and under every name
+it had before a conversion, which a spec's table or a cursor may still call it by."""
+
+
+_NAMES_PLANS = tuple(f"{KIND_DIRS[kind]}/" for kind in ("spec", "run"))
+"""What names a plan that may be another feature's: a spec's table, a run's record."""
 
 
 def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str, str]]]:
@@ -545,11 +540,11 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
     when the ref cannot be read: unread is never "owes nothing". `ViewFileError` when a
     file of one of those merged features cannot be read; another feature's is named on
     stderr and skipped."""
-    from fr.artifacts.paths import space_for
     from fr.artifacts.view import FileProblem, own_problems, view_for
     from fr.placement.merged import merged_features
 
-    merged = merged_features(space_for(repo_root), repo_root)
+    layout = layout_for(repo_root)
+    merged = merged_features(layout, repo_root)
     live = [f for f in merged.features if not f.cached]
     if not live:
         return []
@@ -558,28 +553,51 @@ def _merged_feature_trees(repo_root: Path) -> list[tuple[MergedFeature, dict[str
     per_kind = {kind: view.every(kind, problems=problems) for kind in _FEATURE_KINDS}
     # a merged feature's own bad file fails the read; another feature's is named (p7-r1)
     own_problems(problems, [f.feature for f in live])
-    return [
-        (
-            f,
-            {
-                f"{KIND_DIRS['plan-archived' if kind == 'plan' else kind]}/{name}": text
-                for kind, by_feature in per_kind.items()
-                for name, text in by_feature.get(f.feature, {}).items()
-            },
-        )
-        for f in live
-    ]
+
+    def names(kind: str, name: str, home: str = "plan-archived") -> Iterator[str]:
+        plan, _, inside = name.partition("/")
+        if kind != "plan":
+            yield file_rel(kind, name)
+            return
+        for known in sorted(layout.known_as("plan", plan) | {plan}):
+            yield file_rel(home, f"{known}/{inside}")
+
+    done = {f.feature for f in merged.features}
+
+    def elsewhere(feature: str, tree: Mapping[str, str]) -> dict[str, str]:
+        """The plans a text of *feature* names that another feature has: made on a branch of
+        its own, a plan is no less there. One that has not merged is still active."""
+        said = "\n".join(text for rel, text in tree.items() if rel.startswith(_NAMES_PLANS))
+        return {
+            rel: text
+            for fid, files in per_kind["plan"].items() if fid != feature
+            for name, text in files.items() if name.endswith("/_meta.yaml")
+            for rel in names("plan", name, "plan-archived" if fid in done else "plan")
+            if Path(rel).parent.name in said
+        }  # fmt: skip
+
+    trees = []
+    for f in live:
+        tree = {
+            rel: text
+            for kind, by_feature in per_kind.items()
+            for name, text in by_feature.get(f.feature, {}).items()
+            for rel in names(kind, name)
+        }
+        trees.append((f, elsewhere(f.feature, tree) | tree))
+    return trees
 
 
 def _owed_in_features(repo_root: Path) -> tuple[dict[OwedKind, list[Owed]], list[HeldSpec]]:
     """The owed predicates of `repo`, run over each merged feature's tree: it is laid out
     as under `repo` in a scratch directory, and every file of it counts as on the ref (a
-    merged feature is on the default ref by definition, R17). Paths come back in the
-    feature's own root and `clear` is `fr archive --branch <its branch>` (R25)."""
+    merged feature is on the default ref by definition, R17). Paths come back below the
+    placement's root and `clear` is `fr archive --branch <its branch>` (R25)."""
     found: dict[OwedKind, list[Owed]] = {
         "debug_journal": [], "spec": [], "orphan_journal": [], "orphan_run": []
     }  # fmt: skip
     held: list[HeldSpec] = []
+    layout = layout_for(repo_root)
     for feature, tree in _merged_feature_trees(repo_root):
         with tempfile.TemporaryDirectory(prefix="fr-owed-") as scratch:
             root = Path(scratch).resolve()
@@ -601,10 +619,8 @@ def _owed_in_features(repo_root: Path) -> tuple[dict[OwedKind, list[Owed]], list
                 found[owed.kind].append(
                     replace(
                         owed,
-                        path=feature.root / owed.path,
-                        clear=archive_branch_command(feature.branch)
-                        if feature.branch
-                        else owed.clear,
+                        path=Path(layout.name_of(layout.emitted(owed.path.as_posix()))),
+                        clear=archive_branch_command(feature.branch or feature.feature),
                         feature=feature.feature,
                     )
                 )
@@ -736,20 +752,22 @@ def close_out_forge(product_root: Path) -> tuple[CloseOutForge | None, str]:
     return ClientCloseOutForge(client, slug), ""
 
 
-def _close_out_id(feature: str) -> str:
-    """*feature* as a feature id: a branch (`feat/a`) through `checked_feature_id`, an id
-    (`feat__a`) held to one safe path segment. Refused otherwise."""
-    from fr.artifacts import paths
-    from fr.artifacts.view import unsafe_path
-
+def _close_out_id(layout: Layout, feature: str) -> str:
+    """The id of the feature that *feature* names in *layout*: its branch (`feat/a`), its id, or
+    one it had before. `CloseOutRefused` when none has it, or when which one cannot be told."""
     try:
-        if "/" in feature:
-            return paths.checked_feature_id(feature)
-        if not feature.strip(".") or unsafe_path(feature) or feature != feature.strip():
-            raise SettingsError(f"{feature!r} is not a feature id")
-        return paths.checked_feature_id(feature)
+        of_branch = layout.feature_of_branch(feature)
+        if of_branch is not None:
+            return of_branch
+        home = layout.home_of(layout.record_dir(feature) / "x")
+        assert home is not None  # a record's directory is in a feature
+        if any(f.id == home.feature for f in layout.features()):
+            return home.feature
     except SettingsError as e:
         raise CloseOutRefused(f"cannot close out {feature!r}: {e}; nothing was written") from e
+    raise CloseOutRefused(
+        f"{feature!r} has no feature root on the placement branch; nothing to close out"
+    )
 
 
 @dataclass
@@ -768,7 +786,7 @@ class _Reading:
 
 
 def _gate_passes(view: ArtifactView, fid: str) -> tuple[dict[str, str], frozenset[str]]:
-    """`(owed gate -> tracker, every gate with a pass)` from *fid*'s ledger root
+    """`(owed gate -> tracker, every gate with a pass)` from *fid*'s `after-merge/` directory
     `gate-passes.yaml` (spec 2026-12-03 R7), the latest pass of each gate deciding.
     `ValueError` for a record that does not parse: never read as "every walk ran"."""
     from fr.verification.gate_passes import FILE_NAME, parse
@@ -796,7 +814,7 @@ def _link_owed_rows(
     root: Path, space: ArtifactSpace, fid: str, branch: str, reading: _Reading
 ) -> Hold | None:
     """R7: link each owed gate's tracker to every row of that gate that does not cite it
-    yet, one link-only amendment in the merged feature's ledger root, committed and
+    yet, one link-only amendment in the merged feature's `after-merge/` directory, committed and
     pushed. The rows keep their status (walk-owed). A Hold when the rows cannot be read or
     the link does not land: the close-out records nothing then."""
     from fr.acceptance.fold import load_effective
@@ -847,7 +865,7 @@ def _kind_name(rel: str, kinds: tuple[str, ...]) -> tuple[str, str] | None:
     from fr.artifacts.view import unsafe_path
 
     for kind in kinds:
-        base = f"{KIND_DIRS[kind]}/"
+        base = f"{repo_rel(kind)}/"
         if rel.startswith(base):
             name = rel.removeprefix(base).rstrip("/")
             if name and "/" not in name and not unsafe_path(name):
@@ -871,13 +889,13 @@ def _journal(
     return None
 
 
-def _ledger_journal(view: ArtifactView, fid: str, slug: str) -> list[JournalEntry]:
-    """The entries of spec journal *slug* in feature *fid*'s ledger root at the view's ref:
-    the outcomes recorded after the merge (spec 2026-12-03 R6, R8a, review p8-r3), read
+def _after_merge_journal(view: ArtifactView, fid: str, kind: str, slug: str) -> list[JournalEntry]:
+    """The entries recorded after feature *fid* merged in its journal *slug* of *kind*, at the
+    view's ref: outcomes and deferrals (spec 2026-12-03 R6, R8a, review p8-r3), read
     after the feature's own. `JournalParseError` for one that does not parse."""
     from fr.journal.model import parse_journal
 
-    text = view.ledger("journal-specs", feature=fid).get(f"{slug}.md")
+    text = view.ledger(kind, feature=fid).get(f"{slug}.md")
     return parse_journal(text) if text is not None else []
 
 
@@ -896,10 +914,13 @@ def _run_spec(
     except yaml.YAMLError as e:
         return None, f"the plan {plan_name}'s _meta.yaml does not parse: {e}"
     spec = meta.get("spec") if isinstance(meta, dict) else None
-    return (spec if isinstance(spec, str) and spec.strip() else None), None
+    if not isinstance(spec, str) or not spec.strip():
+        return None, None
+    # A plan names its spec by its file's name, or by its id where every spec's file has one.
+    return (spec if "/" in spec else repo_rel("spec", spec.removesuffix(".md"))), None
 
 
-def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Path) -> _Reading:
+def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str) -> _Reading:
     """Every run of *branch*'s feature, read through the view: a hold per Test Plan step
     with no recorded outcome (and per thing that cannot be read: fail closed), and the
     out-of-scope findings of each run's spec and plan journals (R11), each naming its
@@ -925,11 +946,12 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
     from fr.spec import TestPlanHeadingError, test_plan_steps
 
     out = _Reading()
+    layout = layout_for(product_root, read_only=True)
     no_test_plan = disabled(product_root, "test_plan")
     try:  # R7: a gate whose walks are owed leaves its steps open, unheld
-        out.owed, passed = _gate_passes(view, froot.name)
+        out.owed, passed = _gate_passes(view, fid)
     except ValueError as e:
-        out.holds.append(Hold(f"the gate passes of {froot.name} cannot be read: {e}"))
+        out.holds.append(Hold(f"the gate passes of {fid} cannot be read: {e}"))
         return out
     fallback = next((g for g in ("devops", "tester") if g in passed), "tester")
     cursors = {
@@ -938,22 +960,22 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
         if name.endswith(".yaml") and "/" not in name and not unsafe_path(name)
     }
     if not cursors:
-        out.notices.append(f"{froot.name} has no run cursor: no Test Plan, no finding read")
+        out.notices.append(f"{fid} has no run cursor: no Test Plan, no finding read")
     seen_journals: set[tuple[str, str]] = set()
     for name, text in cursors.items():
         run_id = name.removesuffix(".yaml")
         try:
             validate_run_id(run_id)
         except RunStateError:
-            out.holds.append(Hold(f"run cursor {name!r} of {froot.name} is not named by a run id"))
+            out.holds.append(Hold(f"run cursor {name!r} of {fid} is not named by a run id"))
             continue
         state = _read_any_version(text)
         if state is None:
-            out.holds.append(Hold(f"run cursor {name} of {froot.name} cannot be read"))
+            out.holds.append(Hold(f"run cursor {name} of {fid} cannot be read"))
             continue
         if state.run != run_id:
             out.holds.append(Hold(
-                f"run cursor {name} of {froot.name} names run {state.run!r}, not {run_id!r}: "
+                f"run cursor {name} of {fid} names run {state.run!r}, not {run_id!r}: "
                 "it is read as no run"
             ))  # fmt: skip
             continue
@@ -973,7 +995,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
             if plan is None:
                 out.holds.append(Hold(
                     f"run {run_id} names the plan {emitted['plan']!r}, which is not a plan "
-                    f"of feature {froot.name}"
+                    f"of feature {fid}"
                 ))  # fmt: skip
                 continue
         spec_rel = emitted.get("spec")
@@ -993,7 +1015,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
             if found is None:
                 out.holds.append(Hold(
                     f"run {run_id} names the spec {spec_rel!r}, which is not a spec "
-                    f"of feature {froot.name}"
+                    f"of feature {fid}"
                 ))  # fmt: skip
                 continue
             kind, spec_name = found
@@ -1010,14 +1032,14 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
             try:
                 steps = [] if no_test_plan else test_plan_steps(spec_text, source=spec_rel)
                 read = _journal(view, branch, "spec", slug) if steps else None
-                after = _ledger_journal(view, froot.name, slug) if steps else []
+                after = _after_merge_journal(view, fid, "journal-specs", slug) if steps else []
             except TestPlanHeadingError as e:
                 out.holds.append(Hold(str(e)))
                 continue
             except JournalParseError as e:
                 out.holds.append(Hold(f"the spec journal {slug} cannot be read: {e}"))
                 continue
-            done = {  # the frozen root's outcomes, then the ledger root's (R6, R8a)
+            done = {  # the frozen root's outcomes, then the `after-merge/` directory's (R6, R8a)
                 e.id
                 for e in [*(read[0] if read else []), *after]
                 if e.resolves is None and e.id.startswith(OUTCOME_PREFIX)
@@ -1044,16 +1066,18 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, froot: Pa
             seen_journals.add((scope, slug))
             try:
                 read = _journal(view, branch, scope, slug)
+                if read is None:
+                    continue
+                entries, kind = read
+                entries = entries + _after_merge_journal(view, fid, kind, slug)
             except JournalParseError as e:
                 out.holds.append(Hold(f"the {scope} journal {slug} cannot be read: {e}"))
                 continue
-            if read is None:
-                continue
-            entries, kind = read
-            path = below(froot, kind) / f"{slug}.md"
-            out.ends += [
-                e for e in ends_of(scope, slug, entries, path) if e.state == "out-of-scope"
-            ]
+            ends = ends_of(
+                scope, slug, entries, layout.path(kind, slug, feature=fid),
+                layout.after_merge(fid, kind, slug),
+            )  # fmt: skip
+            out.ends += [e for e in ends if e.state == "out-of-scope"]
     return out
 
 
@@ -1068,7 +1092,7 @@ def _closed_already(
     agrees with the merge. *pushed*: it is on the ref, not only committed locally."""
     from fr.placement.merged import merged_features, parse_cache, read_cache
 
-    at_ref, bad = parse_cache(view.feature_file("merged.yaml", branch=branch) or "")
+    at_ref, bad = parse_cache(view.merge_records(branch=branch) or "")
     local, bad_local = read_cache(froot)
     if bad or bad_local:  # unreadable is never "not closed out" (R3, l-errors-r6)
         raise CloseOutRefused(
@@ -1094,7 +1118,7 @@ def _closed_locally(froot: Path, sha: str) -> bool:
 
 
 def _filing(
-    product_root: Path, froot: Path, ends: list[OpenEnd], forge: CloseOutForge | None,
+    product_root: Path, ends: list[OpenEnd], forge: CloseOutForge | None,
     forge_why: str = "",
 ) -> tuple[list[Filed], list[Hold], list[str]]:  # fmt: skip
     """File each out-of-scope finding as one issue, as `fr archive --issues` does under
@@ -1118,7 +1142,7 @@ def _filing(
     if forge is None:
         why = f": {forge_why}" if forge_why else ""
         return [], [Hold(f"no forge to file the out-of-scope findings with ({qids}){why}")], []
-    filed = af.file_open_ends(froot, ends, forge.issues(), forge.repo)
+    filed = af.file_open_ends(product_root, ends, forge.issues(), forge.repo)
     holds = [
         Hold(f"could not file {f.end.qid}: {f.error or 'no issue'}") for f in filed if f.url is None
     ]
@@ -1187,7 +1211,7 @@ def _under_lock(product_root: Path, froot: Path, fid: str, branch: str, plan: _P
         _ends_on_disk(froot, plan.ends, fix)
     except CloseOutRefused as e:
         raise _Abort(refusal=e) from e
-    filed, holds, notes = _filing(product_root, froot, plan.ends, plan.forge, plan.forge_why)
+    filed, holds, notes = _filing(product_root, plan.ends, plan.forge, plan.forge_why)
     plan.filed = filed
     plan.notices += notes
     if holds:
@@ -1231,7 +1255,7 @@ def _record_writes(
         added = merged_status.record_head(froot, head)
         if added is not None and added not in written:
             written.append(added)
-    report = refresh_archived(product_root, os.environ, feature=froot.name)
+    report = refresh_archived(product_root, os.environ, feature=feature.feature)
     for path in report.refreshed:
         if not path.resolve().is_relative_to(top):  # held by refresh_archived; kept here too
             raise CloseOutRefused(f"repricing wrote {path}, outside {froot}")
@@ -1384,29 +1408,41 @@ def close_out(
     a gate walker when the last gate passes (phase 8). *forge_why*: why *forge* is None,
     named in every hold or refusal the missing forge causes (l-errors-r2)."""
     from fr.artifacts import paths
-    from fr.artifacts.view import view_for
-    from fr.placement.merged import merged_features
+    from fr.placement.modes import reading, refuse_writing
 
     root = Path(root)
-    placement = paths.outside_repo(root)
-    if placement is None:
-        raise CloseOutRefused(
-            "under the repo placement a close-out moves files and lands by pull request "
-            "(`fr pickup --run`); `fr closeout feature` serves quiet and stealth only"
-        )
-    fid = _close_out_id(feature)
+    with reading(False):  # the wave driver, which only reads otherwise, calls this too
+        if paths.outside_repo(root) is None:
+            raise CloseOutRefused(
+                "under the repo placement a close-out moves files and lands by pull request "
+                "(`fr pickup --run`); `fr closeout feature` serves quiet and stealth only"
+            )
+        try:
+            refuse_writing(root)
+        except SettingsError as e:
+            raise CloseOutRefused(f"cannot close out {feature!r}: {e}") from e
+        return _close_out(root, feature, forge, forge_why)
+
+
+def _close_out(root: Path, feature: str, forge: CloseOutForge | None, forge_why: str) -> CloseOut:
+    from fr.artifacts import paths
+    from fr.placement.merged import merged_features
+    from fr.placement.view import placement_view
+
+    view = placement_view(root)
+    fid = _close_out_id(view.layout(), feature)
+    view = view.of_feature(fid)  # its branch may have had another feature
     space = paths.space_for(root)
-    features_dir = (space.root / paths.FEATURES_DIR).resolve()
-    froot = space.root / paths.FEATURES_DIR / fid
-    if not froot.resolve().is_relative_to(features_dir) or not froot.is_dir():
-        raise CloseOutRefused(f"{fid} has no feature root under {placement}; nothing to close out")
-    view = view_for(root)
-    owners = {f.id: f.branch for f in view.features()}
-    branch = owners.get(fid)
-    if fid not in owners or branch is None or paths.checked_feature_id(branch) != fid:
+    froot = layout_of(space, root).emitted("", feature=fid)
+    if not froot.is_dir():
         raise CloseOutRefused(
-            f"{fid} has no owning branch at {view.ref} (fetch the placement branch: "
-            f"`git fetch origin {'fr' if placement == paths.QUIET else '<branch>'}`)"
+            f"{fid} is at {view.ref} but not in {space.root}: bring that checkout up to date "
+            "and run it again"
+        )
+    branch = {f.id: f.branch for f in view.features()}[fid]
+    if branch is None:
+        raise CloseOutRefused(
+            f"{fid} has no owning branch at {view.ref}: its feature.yaml names none"
         )
     known, closed, pushed = _closed_already(view, space, root, fid, branch, froot)
     if closed and known is not None:
@@ -1419,7 +1455,7 @@ def close_out(
     if merged is None:
         why = f" (no forge to ask: {forge_why})" if forge is None and forge_why else ""
         raise CloseOutRefused(f"cannot close out {fid}: {mview.no_merge(branch)}{why}")
-    reading = _read_feature(root, view, branch, froot)
+    reading = _read_feature(root, view, branch, fid)
     if not reading.holds and reading.owed:
         if (hold := _link_owed_rows(root, space, fid, branch, reading)) is not None:
             reading.holds.append(hold)
@@ -1453,7 +1489,7 @@ def closed_out_at(view: ArtifactView, branch: str) -> bool:
     closed out" (l-errors-r6)."""
     from fr.placement.merged import parse_cache
 
-    at_ref, bad = parse_cache(view.feature_file("merged.yaml", branch=branch) or "")
+    at_ref, bad = parse_cache(view.merge_records(branch=branch) or "")
     if bad:
         raise CloseOutRefused(f"cannot tell whether {branch} was closed out: {bad}")
     return any(r.closeout for r in at_ref)
@@ -1461,19 +1497,18 @@ def closed_out_at(view: ArtifactView, branch: str) -> bool:
 
 def close_out_inputs_changed(root: Path, *, feature: str) -> datetime | None:
     """When the inputs of *feature*'s close-out last changed on the placement ref: the
-    newest commit that touched its feature root or its ledger root (an outcome, a walk, a
-    gate pass recorded there). The wave driver tries a held close-out again only once this
-    is later than the hold it recorded (R9, review p8-r5); a hold no read can see (a filing
-    that failed) waits for it, or for an explicit `fr closeout feature`. None when no
-    commit touched either. Refuses (`CloseOutRefused`, `ViewUnreachable`) as `close_out`
-    would."""
+    newest commit that touched its feature root or its `after-merge/` directory (an outcome, a
+    walk, a gate pass recorded there). The wave driver tries a held close-out again only once this
+    is later than the hold it recorded (R9, review p8-r5); a hold no read can see (a filing that
+    failed) waits for it, or for an explicit `fr closeout feature`. None when no commit touched
+    either. Refuses (`CloseOutRefused`, `ViewUnreachable`) as `close_out` would."""
     from fr.artifacts import paths
-    from fr.artifacts.view import view_for
+    from fr.placement.view import placement_view
 
     if paths.outside_repo(Path(root)) is None:
         raise CloseOutRefused("under the repo placement no close-out is read here")
-    fid = _close_out_id(feature)
-    view = view_for(Path(root))
+    view = placement_view(Path(root))
+    fid = _close_out_id(view.layout(), feature)
     branch = {f.id: f.branch for f in view.features()}.get(fid)
     if branch is None:
         raise CloseOutRefused(f"{fid} has no owning branch at {view.ref}")

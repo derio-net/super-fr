@@ -22,15 +22,17 @@ from fr.gatebackfill.forge import Git
 from fr.run.cursors import every_cursor
 from typer.testing import CliRunner
 
+from tests.unit.clean_product import to_clean
 from tests.unit.gatebackfill_fixtures import FakeForge
-from tests.unit.settings_repo import git
+from tests.unit.placement_product import Product, _home, quiet
+from tests.unit.settings_repo import feature_id_of, git
 from tests.unit.test_debt_quiet_features import KEY, SPEC, merged_feature
-from tests.unit.test_placement_merged import Product, _home, quiet
-from tests.unit.test_placement_merged_archive import PLAN, _complete_plan
 
 __all__ = ["_home", "quiet"]
 
 SLUG = SPEC.removesuffix(".md").removesuffix("-design")
+A, B = feature_id_of("a"), feature_id_of("b")
+PLAN = f"{B}--b"
 
 
 def _world(product: Product) -> Path:
@@ -40,14 +42,14 @@ def _world(product: Product) -> Path:
 
 
 def _with_plan(product: Product) -> None:
+    to_clean(product)
     product.feature("b")
-    _complete_plan(product.feature_root("b"))
-    run = product.feature_root("b") / KIND_DIRS["run"] / "rb.yaml"
-    run.parent.mkdir(parents=True, exist_ok=True)
+    product.complete_plan("b")
+    (run := product.at("b", "run")).parent.mkdir(parents=True)
     run.write_text(
-        "run: rb\nworkflow: fr-goal@1\nbranch: feat/b\nstarted: '2026-12-01T09:00:00Z'\n"
+        f"run: {B}\nworkflow: fr-goal@1\nbranch: feat/b\nstarted: '2026-12-01T09:00:00Z'\n"
         "cursor: plan\nsteps:\n  plan:\n    state: done\n"
-        f"    emitted: {{plan: {KIND_DIRS['plan']}/{PLAN}}}\n"
+        "    emitted: {plan: plans/b}\n"
     )
     product.fr_commit("b", "chore(fr): seed b")
     product.merge("b")
@@ -82,7 +84,7 @@ def test_the_spec_of_another_feature_is_found(quiet: Product) -> None:
 
     found = candidates.find_spec(quiet.root, SLUG)
 
-    assert found is not None and Path(found).name == SPEC
+    assert found is not None and Path(found).name == f"{A}.md"
     assert "Implementation Plans" in (quiet.root / found).read_text()
     assert candidates.find_spec(quiet.root, "no-such-slug") is None
 
@@ -93,7 +95,7 @@ def test_a_journal_key_of_another_feature_resolves(quiet: Product) -> None:
     command = trackers._journal_resolve(quiet.root, KEY)
 
     assert command is not None
-    assert "--scope spec --slug s --id s-step4 --state fixed" in command
+    assert f"--scope spec --slug {SLUG} --id s-step4 --state fixed" in command
 
 
 def test_every_cursor_reads_every_features_cursors(quiet: Product) -> None:
@@ -102,9 +104,9 @@ def test_every_cursor_reads_every_features_cursors(quiet: Product) -> None:
 
     got = every_cursor(quiet.root)
 
-    assert [(f, r) for f, r, _ in got] == [("feat__a", "r1"), ("feat__b", "rb")]
+    assert [(f, r) for f, r, _ in got] == [(A, f"{A[:7]}-r1"), (B, B)]
     assert all("workflow: fr-goal@1" in text for _, _, text in got)
-    assert trackers.runs_by_head(quiet.root) == {"feat/a": ["r1"], "feat/b": ["rb"]}
+    assert trackers.runs_by_head(quiet.root) == {"feat/a": ["r1"], "feat/b": [B]}
     index = delivery.DeliveryCache().cursors(quiet.root)
     assert (frozenset({"p1"}), frozenset(), "feat/a") in index
 
@@ -138,14 +140,33 @@ def test_the_delivering_pr_of_a_plan_comes_through_the_features_owner_branch(
     assert ("prs_by_head", "feat/b") in forge.calls
 
 
-def test_first_add_reads_the_fr_branch_below_the_feature_prefix(quiet: Product) -> None:
-    from fr.artifacts.view import view_for
+def test_the_delivering_pr_of_a_spec_comes_through_its_run_or_its_feature(quiet: Product) -> None:
+    _world(quiet)
+    _with_plan(quiet)
+    spec = candidates.row_spec(quiet.root, (f"spec:{A}#R1",))
+    forge = FakeForge()
+    forge.add_pr(8)
+    forge.by_head["feat/a"] = [8]
+    cand = Candidate(key="row:r", source="row", title="t", spec_rel=spec)
+    cache = delivery.DeliveryCache()
+    chain = delivery._Chain(quiet.root, forge, Git(quiet.root), "origin/main", cache)
+
+    by_feature = chain.by_commit(cand)
+    cache._cursors = [(frozenset(), frozenset({f"{A}.md"}), "feat/a")]
+    by_run = chain.by_run(cand)
+
+    assert by_feature is not None and by_feature.pr is not None and by_feature.pr.number == 8
+    assert by_run is not None and by_run.pr is not None and by_run.pr.number == 8
+
+
+def test_first_add_reads_every_place_the_plan_had_on_the_fr_branch(quiet: Product) -> None:
+    from fr.placement.view import placement_view
 
     _with_plan(quiet)
-    view = view_for(quiet.root)
+    view = placement_view(quiet.root)
     fr_git = Git(view.repo)
 
-    sha = fr_git.first_add(view.ref or "", f"{view.prefix}/feat__b/{KIND_DIRS['plan']}/{PLAN}")
+    sha = fr_git.first_add(view.ref or "", *view.first_places("plan", PLAN, feature=B))
     other = Git(quiet.root).first_add("origin/main", f"{KIND_DIRS['plan']}/{PLAN}")
 
     assert sha is not None
@@ -189,6 +210,7 @@ def test_p3_r3_a_journal_in_a_directory_that_is_no_scope_prints_no_command(
     from tests.unit.test_debt_quiet_features import _entry
 
     _world(quiet)
+    to_clean(quiet)
     quiet.feature("c")
     key = "spec:2026-12-01-evil#step1"
     body = owed_body(what="w", why="y", how="h", key=key)
@@ -214,9 +236,9 @@ def test_p3_r6_a_printed_command_never_names_a_scratch_path(quiet: Product) -> N
         assert "fr-features-" not in text
         assert "/tmp" not in text and "/var/" not in text
     assert "--spec '<spec>'" in spec_cmd
-    assert "feature feat__a" in spec_cmd and "feat/a" in spec_cmd
-    assert "feature feat__a" in journal_cmd  # another feature's journal: say whose it is
-    assert (plan_dir, "feat__b" in plan_note) == ("<plan-dir>", True)
+    assert f"feature {A}" in spec_cmd and "feat/a" in spec_cmd
+    assert f"feature {A}" in journal_cmd  # another feature's journal: say whose it is
+    assert (plan_dir, B in plan_note) == ("<plan-dir>", True)
 
 
 def test_p3_r7_the_run_a_backfill_command_names_resolves_for_the_gate_pass(

@@ -34,7 +34,14 @@ from fr.triage.model import (
 )
 from fr.triage.scope_config import load_durable
 from fr.triage.state_ref import REF_PREFIX
-from fr.triage.wave_queue import QueuePlan, queue_view, replay
+from fr.triage.wave_queue import (
+    CLEAR_COMMAND,
+    HOLD_REF,
+    QueuePlan,
+    parse_hold,
+    queue_view,
+    replay,
+)
 
 IN_FLIGHT = frozenset({"building", "testing", "green"})
 """The entry states of R25 that mean the queue is building or landing (R44)."""
@@ -68,6 +75,37 @@ def judged(judgements: Judgements, repo: str) -> list[str]:
         if marker.repo.lower() == want and collected_under_way(marker.repo, [marker]):
             out.append(f"collected close-out {marker.branch} of {repo} is under way")
     return out
+
+
+def held(product: Path) -> list[str]:
+    """The line of the merge queue's hold on the product's origin while it is `open`: a wave is
+    landing. However old it is: an old one is a queue that stopped half-way, and the line says
+    how it is cleared. One that cannot be read is a line too; no hold, or no origin, is none."""
+    try:
+        if not gitseam.git_ok(["remote", "get-url", "origin"], product):
+            return []
+        sha = gitseam.remote_ref(product, "origin", HOLD_REF)
+        if sha is None:
+            return []
+        if not gitseam.has_commit(product, sha):
+            # no ref is written: this may run for a command that only looks
+            gitseam.git(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "--refmap=",
+                         "origin", HOLD_REF], product)  # fmt: skip
+        hold = parse_hold(gitseam.git(["show", "-s", "--format=%B", sha], product))
+    except gitseam.GitError as e:
+        return [f"the merge queue's hold on origin could not be read ({e}); fr does not go on "
+                "while it cannot tell whether a wave is landing"]  # fmt: skip
+    if hold is None:
+        return [f"the merge queue's hold on origin ({HOLD_REF}) is no hold fr can read; when no "
+                f"queue runs, clear it with `{CLEAR_COMMAND}`"]  # fmt: skip
+    if hold.state != "open":
+        return []
+    wave = "a lone entry" if hold.wave is None else f"wave {hold.wave}"
+    return [
+        f"the merge queue is landing {wave} of scope {hold.scope} (its hold was last refreshed "
+        f"{hold.refreshed}); let it drain, or, when no driver runs any more, clear the hold with "
+        f"`{CLEAR_COMMAND}`"
+    ]
 
 
 FETCHED: str = "refs/fr/move-blockers/"

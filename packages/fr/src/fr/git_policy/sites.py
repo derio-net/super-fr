@@ -150,16 +150,25 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
     ("fr.placement.move", "_push_fr_branch"): Posture(
         "exempt", "pushes quiet's `fr` branch, fr's own bookkeeping, never a product branch"
     ),
+    ("fr.placement.move_write", "_put_aside"): Posture(
+        "exempt",
+        "runs no push: it only prints the `git push` commands that put an earlier placement "
+        "branch aside, for the person to run",
+    ),
+    ("fr.placement.move", "_push_copy"): Posture(
+        "exempt",
+        "pushes quiet's `fr` branch: the copy that `fr placement move --to quiet` made and "
+        "checked; fr's own bookkeeping, never a product branch, never forced",
+    ),
+    ("fr.placement.convert_run", "_push"): Posture(
+        "exempt",
+        "pushes the placement branch: its conversion, which `fr placement convert --yes` asks "
+        "for, and an older fr's work folded into it; fr's own bookkeeping, never forced",
+    ),
     ("fr.placement.quiet", "_publish"): Posture(
         "exempt",
         "pushes quiet's `fr` or `fr-config` branch (alacarte R5, R6; `write_branch_file`, and "
         "the empty `fr` of `ensure_memory_branch`), fr's own bookkeeping, never forced",
-    ),
-    ("fr.placement.quiet", "rehome"): Posture(
-        "exempt",
-        "pushes quiet's `fr` branch only: `fr run adopt` re-homing an unstarted plan of a moved "
-        "repo between two feature roots (spec 2026-12-09-quiet-cutover R45), fr's own "
-        "bookkeeping, never a product branch",
     ),
     ("fr.placement.quiet", "create_config_branch"): Posture(
         "exempt",

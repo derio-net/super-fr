@@ -15,20 +15,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from fr.acceptance.logical import (
-    epic_dirs,
-    epic_roots,
-    resolve_logical_at,
-)
+from fr.acceptance.logical import EPIC_KINDS, resolve_logical_at
 from fr.acceptance.model import AcceptanceError
+from fr.artifacts.layout import layout_for
 from fr.epic.model import Epic, EpicError, parse_epic
 from fr.epic.ready import IssueStates, OfflineIssues, ready
-from fr.epic.speclink import SpecLink, malformed_keys, spec_links, specs_naming
+from fr.epic.speclink import SpecLink, malformed_keys, spec_links, spec_name, specs_naming
 from fr.journal.model import (
     JournalEntry,
     JournalParseError,
-    parse_journal,
-    resolve_journal_read_path,
+    read_journal,
 )
 
 
@@ -49,14 +45,10 @@ class LoadedEpic:
 
 def epic_files(root: Path, slug: str) -> list[tuple[Path, bool]]:
     """Every file holding epic *slug*, live then archived, each with whether it is archived."""
-    live, archived = epic_dirs()
-    found: list[tuple[Path, bool]] = []
-    for feature_root in epic_roots(root):
-        for base, is_archived in ((live, False), (archived, True)):
-            path = feature_root / base / f"{slug}.md"
-            if path.is_file():
-                found.append((path, is_archived))
-    return found
+    layout = layout_for(Path(root), read_only=True)
+    kinds = EPIC_KINDS if layout.archives else EPIC_KINDS[:1]
+    places = [(layout.path(kind, slug), kind != EPIC_KINDS[0]) for kind in kinds]
+    return [(path, archived) for path, archived in places if path.is_file()]
 
 
 def locate_epic(root: Path, slug: str) -> tuple[Path, bool]:
@@ -68,8 +60,7 @@ def locate_epic(root: Path, slug: str) -> tuple[Path, bool]:
         raise EpicError(str(e)) from e
     if found is None:
         raise EpicError(f"no epic {slug!r}: neither a live nor an archived epic file")
-    archived_dir = epic_dirs()[1]
-    if found.rel.as_posix().startswith(archived_dir):
+    if any(archived and path == found.path for path, archived in epic_files(root, slug)):
         return found.path, True
     from fr.epic.root import closed
 
@@ -77,14 +68,12 @@ def locate_epic(root: Path, slug: str) -> tuple[Path, bool]:
 
 
 def live_slugs(root: Path) -> list[str]:
-    """Every live epic's slug, in the epic root and in any feature root, sorted; a closed
+    """Every live epic's slug, sorted; a closed
     one (`fr.epic.root.closed`) is not live."""
     from fr.epic.root import closed
 
-    live = epic_dirs()[0]
     shut = closed(root)
-    found = {p.stem for base in epic_roots(root) for p in (base / live).glob("*.md")}
-    return sorted(found - set(shut))
+    return sorted(set(layout_for(Path(root), read_only=True).held(EPIC_KINDS[0])) - set(shut))
 
 
 def load_epic(root: Path, slug: str) -> LoadedEpic:
@@ -128,11 +117,8 @@ def _structure(path: Path) -> list[Problem]:
 
 def _journal(root: Path, scope: str, slug: str) -> list[JournalEntry] | None:
     """The entries of a journal, `[]` for one that does not exist, `None` when unreadable."""
-    path = resolve_journal_read_path(root, scope, slug)  # type: ignore[arg-type]
-    if not path.exists():
-        return []
     try:
-        return parse_journal(path.read_text())
+        return read_journal(root, scope, slug)[0]  # type: ignore[arg-type]
     except JournalParseError:
         return None
 
@@ -213,6 +199,7 @@ def _cross_file(root: Path, slug: str, epic: Epic) -> list[Problem]:
             )
         )
     links = specs_naming(root, slug)
+    layout = layout_for(root, read_only=True)
     held = {s.id for s in epic.sub_features}
     live_by_sub: dict[str, list[SpecLink]] = {}
     for link in links:
@@ -220,7 +207,7 @@ def _cross_file(root: Path, slug: str, epic: Epic) -> list[Problem]:
             problems.append(
                 Problem(
                     "spec-link-dangling",
-                    f"{link.path.name} names {slug}#{link.sub_feature}, "
+                    f"{spec_name(layout, link.path)} names {slug}#{link.sub_feature}, "
                     "which is no sub-feature of this epic",
                 )
             )
@@ -232,7 +219,7 @@ def _cross_file(root: Path, slug: str, epic: Epic) -> list[Problem]:
                 Problem(
                     "spec-link-duplicate",
                     f"{sub} is named by {len(specs)} live specs: "
-                    + ", ".join(s.path.name for s in specs),
+                    + ", ".join(spec_name(layout, s.path) for s in specs),
                 )
             )
     return problems
@@ -244,12 +231,13 @@ def check_spec_links(root: Path) -> list[Problem]:
     archived. Read once per `fr epic check`, never once per epic. An archived spec is
     frozen, so only its grammar is read."""
     problems = [Problem("spec-link-malformed", why) for _, why in malformed_keys(root)]
+    layout = layout_for(root, read_only=True)
     for link in spec_links(root):
         if not link.archived and not epic_files(root, link.epic):
             problems.append(
                 Problem(
                     "spec-link-unresolved",
-                    f"{link.path.name} names epic {link.epic}, "
+                    f"{spec_name(layout, link.path)} names epic {link.epic}, "
                     "and there is no such epic, live or archived",
                 )
             )

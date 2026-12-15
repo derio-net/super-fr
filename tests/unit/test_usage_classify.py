@@ -10,6 +10,8 @@ import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.usage.classify import classify
 
+QUIET = "~/.cache/fr/worktrees/x/fr/features/2026-12/w"
+
 CASES = [
     # (name, target, activity, sub)
     (
@@ -38,6 +40,18 @@ CASES = [
     ("Read", f"{ARTIFACT_ROOT}/specs/x.md", "paperwork", "paper_read"),
     ("Read", f"~/.cache/fr/worktrees/x/{ARTIFACT_ROOT}/specs/x.md", "paperwork", "paper_read"),
     ("Write", f"~/wt/{ARTIFACT_ROOT}/specs/x-design.md", "paperwork", "spec_write"),
+    # under quiet and stealth: a feature's one directory on the placement branch
+    ("Write", f"{QUIET}/spec.md", "paperwork", "spec_write"),
+    ("Read", f"{QUIET}/spec.md", "paperwork", "paper_read"),
+    ("Edit", f"{QUIET}/spec-journal.md", "paperwork", "journal_write"),
+    ("Edit", f"{QUIET}/plans/w/01.yaml", "paperwork", "plan_write"),
+    ("Edit", f"{QUIET}/plans/w/journal.md", "paperwork", "journal_write"),
+    ("Write", f"{QUIET}/runs/w/records/brainstorm.yaml", "paperwork", "journal_write"),
+    ("Edit", f"{QUIET}/acceptance.yaml", "paperwork", "acceptance"),
+    ("Edit", f"{QUIET}/after-merge/acceptance.yaml", "paperwork", "acceptance"),
+    ("Edit", f"{QUIET}/feature.yaml", "paperwork", "paper_read"),
+    ("Bash", f"sed -n 1,40p {QUIET}/plans/w/01.yaml", "paperwork", "paper_read"),
+    ("Bash", f"cat > {QUIET}/spec.md <<'EOF'\n# W\nEOF", "paperwork", "spec_write"),
     ("Edit", "packages/fr/src/fr/x.py", "implementation", "code_write"),
     ("Read", "~/wt/packages/fr/src/fr/x.py", "implementation", "code_read"),
     ("Bash", "uv run pytest -q", "implementation", "verify"),

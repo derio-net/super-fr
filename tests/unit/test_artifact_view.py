@@ -15,25 +15,16 @@ from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.registry import ARTIFACT_KINDS
 from fr.placement.quiet import worktree_path
 
-from tests.unit.settings_repo import git, make_repo
-from tests.unit.test_placement_merged import (
-    Product,
-    _home,
-    _row,
-    quiet,
-    stealthy,
-)
+from tests.unit.clean_product import CleanProduct
+from tests.unit.clean_product import clean_quiet as quiet
+from tests.unit.clean_product import clean_stealthy as stealthy
+from tests.unit.placement_product import _home, _row
+from tests.unit.settings_repo import feature_id_of, git, make_repo
 
 __all__ = ["_home", "quiet", "stealthy"]
 
 RUN_TEXT = f"schema_version: {ARTIFACT_KINDS['run'].current_version}\nrun: r-a\n"
-
-
-def _write(product: Product, name: str, rel: str, text: str) -> Path:
-    path = product.feature_root(name) / rel
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
-    return path
+A, B = feature_id_of("a"), feature_id_of("b")
 
 
 def _drop_fr_worktree(root: Path) -> Path:
@@ -43,14 +34,15 @@ def _drop_fr_worktree(root: Path) -> Path:
     return wt
 
 
-def test_a_run_of_another_feature_is_read_at_origin_fr_with_no_worktree(quiet: Product) -> None:
+def test_a_run_of_another_feature_is_read_at_origin_fr_with_no_worktree(
+    quiet: CleanProduct,
+) -> None:
     quiet.feature("a")
-    _write(quiet, "a", f"{KIND_DIRS['run']}/r-a.yaml", RUN_TEXT)
-    quiet.fr_commit("a", push=True)
+    quiet.write("a", {"runs/a/run.yaml": RUN_TEXT})
     wt = _drop_fr_worktree(quiet.root)
     assert not wt.exists()
 
-    text = view_mod.view_for(quiet.root).show("run", "r-a.yaml", branch="feat/a")
+    text = view_mod.view_for(quiet.root).show("run", f"{A}.yaml", branch="feat/a")
 
     assert text == RUN_TEXT
     assert not wt.exists()
@@ -58,66 +50,72 @@ def test_a_run_of_another_feature_is_read_at_origin_fr_with_no_worktree(quiet: P
 
 # --- the three reads, under the three placements (R1) ----------------------------------
 
-JOURNAL_KINDS = tuple(k for k in KIND_DIRS if k.startswith("journal"))
-FILE_KINDS = ("run", "run-archived", "spec", "plan", "usage", "acceptance-fragment", *JOURNAL_KINDS)
+FILES = {
+    "run": ("runs/{}/run.yaml", "{}.yaml"),
+    "spec": ("spec.md", "{}.md"),
+    "plan": ("plans/p/01.yaml", "{}--p/01.yaml"),
+    "usage": ("runs/{}/usage.yaml", "{}.yaml"),
+    "acceptance-fragment": ("acceptance.yaml", "{}.yaml"),
+    "journal-specs": ("spec-journal.md", "{}.md"),
+    "journal-plans": ("plans/p/journal.md", "{}--p.md"),
+    "journal-debug": ("debug/x.md", "{}--x.md"),
+}
+"""Kind -> (a file of it in its feature's directory, the name the view gives it), both with
+the feature's name or id in place of `{}`."""
 
 
-def _push(product: Product, name: str, files: dict[str, str]) -> None:
-    for rel, text in files.items():
-        _write(product, name, rel, text)
-    product.fr_commit(name, push=True)
-
-
-@pytest.mark.parametrize("kind", FILE_KINDS)
-def test_files_gives_every_file_of_a_kind_for_one_feature_keyed_below_its_directory(
-    quiet: Product, kind: str
+@pytest.mark.parametrize("kind", sorted(FILES))
+def test_files_gives_every_file_of_a_kind_for_one_feature_by_its_artifacts_ids(
+    quiet: CleanProduct, kind: str
 ) -> None:
     quiet.feature("a")
     quiet.feature("b")
-    _push(quiet, "a", {f"{KIND_DIRS[kind]}/sub/probe-{kind}.md": f"{kind}\n"})
-    _push(quiet, "b", {f"{KIND_DIRS[kind]}/other.md": "b\n"})
+    place, name = FILES[kind]
+    quiet.write("a", {place.format("a"): f"{kind}\n"})
+    quiet.write("b", {place.format("b"): "b\n"})
 
     got = view_mod.view_for(quiet.root).files(kind, branch="feat/a")
 
-    assert got[f"sub/probe-{kind}.md"] == f"{kind}\n"
-    assert "other.md" not in got
+    assert got == {name.format(A): f"{kind}\n"}
 
 
-def test_features_lists_every_feature_root_with_the_owner_read_at_the_ref(quiet: Product) -> None:
+def test_features_lists_every_feature_root_with_the_owner_read_at_the_ref(
+    quiet: CleanProduct,
+) -> None:
     quiet.feature("a")
     quiet.feature("b")
-    # An unpushed edit of OWNER on disk is not what the ref says.
-    (quiet.feature_root("a") / "OWNER").write_text("feat/elsewhere\n")
+    # An unpushed edit on disk is not what the ref says.
+    (quiet.feature_root("a") / "feature.yaml").write_text("fr_schema: 1\nbranch: feat/x\n")
 
     got = view_mod.view_for(quiet.root).features()
 
     assert got == [
-        view_mod.FeatureRef("feat__a", "feat/a"),
-        view_mod.FeatureRef("feat__b", "feat/b"),
+        view_mod.FeatureRef(A, "feat/a"),
+        view_mod.FeatureRef(B, "feat/b"),
     ]
 
 
-def test_every_gives_the_files_of_a_kind_per_feature_id(quiet: Product) -> None:
+def test_every_gives_the_files_of_a_kind_per_feature_id(quiet: CleanProduct) -> None:
     quiet.feature("a")
     quiet.feature("b")
     quiet.feature("c")
-    _push(quiet, "a", {f"{KIND_DIRS['run']}/r-a.yaml": RUN_TEXT})
-    _push(quiet, "b", {f"{KIND_DIRS['run']}/r-b.yaml": RUN_TEXT})
+    quiet.write("a", {"runs/a/run.yaml": RUN_TEXT})
+    quiet.write("b", {"runs/b/run.yaml": RUN_TEXT})
 
     got = view_mod.view_for(quiet.root).every("run")
 
-    assert got == {"feat__a": {"r-a.yaml": RUN_TEXT}, "feat__b": {"r-b.yaml": RUN_TEXT}}
+    assert got == {A: {f"{A}.yaml": RUN_TEXT}, B: {f"{B}.yaml": RUN_TEXT}}
 
 
 def test_a_snapshot_is_laid_out_as_under_repo_so_the_run_exit_reads_it(
-    quiet: Product, tmp_path: Path
+    quiet: CleanProduct, tmp_path: Path
 ) -> None:
     from fr.run.model import RunState, StepRecord
     from fr.verification.exit import run_exit
 
-    spec = f"{KIND_DIRS['spec']}/2026-01-01-alpha.md"
+    spec = f"{KIND_DIRS['spec']}/{A}.md"
     quiet.feature("a", rows=[_row("alpha-spins")])
-    _push(quiet, "a", {spec: "# S\n\n## Verification\n\nstrategy: none\ngate: tester\n"})
+    quiet.write("a", {"spec.md": "# S\n\n## Verification\n\nstrategy: none\ngate: tester\n"})
     dest = tmp_path / "snap"
     rels = (KIND_DIRS["spec"], KIND_DIRS["acceptance-fragment"])
 
@@ -157,11 +155,11 @@ def test_under_repo_every_read_is_the_default_ref_with_no_prefix(
     assert view.every("run") == {"": {"r.yaml": RUN_TEXT}}
 
 
-def test_under_stealth_the_view_reads_the_tracking_ref(stealthy: Product) -> None:
+def test_under_stealth_the_view_reads_the_tracking_ref(stealthy: CleanProduct) -> None:
     from fr.placement import stealth
 
     stealthy.feature("a")
-    _push(stealthy, "a", {f"{KIND_DIRS['run']}/r-a.yaml": RUN_TEXT})
+    stealthy.write("a", {"runs/a/run.yaml": RUN_TEXT})
     found = stealth.marker_tracking(stealthy.root)
     assert found is not None
     ref, target = found
@@ -170,30 +168,30 @@ def test_under_stealth_the_view_reads_the_tracking_ref(stealthy: Product) -> Non
 
     assert view.placement == "stealth"
     assert view.ref == stealth._remote_ref(ref)
-    assert view.prefix == f"{target}/features"
+    assert view.prefix == target
     assert view.repo == stealth.worktree_path(stealthy.root, ref)
-    assert view.show("run", "r-a.yaml", branch="feat/a") == RUN_TEXT
-    assert view.files("run", branch="feat/a")["r-a.yaml"] == RUN_TEXT
+    assert view.show("run", f"{A}.yaml", branch="feat/a") == RUN_TEXT
+    assert view.files("run", branch="feat/a")[f"{A}.yaml"] == RUN_TEXT
 
 
-def test_commit_reads_that_commit_not_the_refs_tip(quiet: Product) -> None:
+def test_commit_reads_that_commit_not_the_refs_tip(quiet: CleanProduct) -> None:
     quiet.feature("a")
-    rel = f"{KIND_DIRS['run']}/r-a.yaml"
-    _push(quiet, "a", {rel: RUN_TEXT + "# first\n"})
+    rel = "runs/a/run.yaml"
+    quiet.write("a", {rel: RUN_TEXT + "# first\n"})
     first = git(quiet.root, "rev-parse", "refs/remotes/origin/fr").strip()
-    _push(quiet, "a", {rel: RUN_TEXT + "# second\n"})
+    quiet.write("a", {rel: RUN_TEXT + "# second\n"})
     view = view_mod.view_for(quiet.root)
 
-    assert view.show("run", "r-a.yaml", branch="feat/a") == RUN_TEXT + "# second\n"
-    assert view.show("run", "r-a.yaml", branch="feat/a", commit=first) == RUN_TEXT + "# first\n"
-    assert view.files("run", branch="feat/a", commit=first) == {"r-a.yaml": RUN_TEXT + "# first\n"}
-    assert view.every("run", commit=first) == {"feat__a": {"r-a.yaml": RUN_TEXT + "# first\n"}}
+    assert view.show("run", f"{A}.yaml", branch="feat/a") == RUN_TEXT + "# second\n"
+    assert view.show("run", f"{A}.yaml", branch="feat/a", commit=first) == RUN_TEXT + "# first\n"
+    assert view.files("run", branch="feat/a", commit=first) == {f"{A}.yaml": RUN_TEXT + "# first\n"}
+    assert view.every("run", commit=first) == {A: {f"{A}.yaml": RUN_TEXT + "# first\n"}}
 
 
 # --- a reader that cannot reach its artifacts refuses (R3) -----------------------------
 
 READS = {
-    "show": lambda v, tmp: v.show("run", "r-a.yaml", branch="feat/a"),
+    "show": lambda v, tmp: v.show("run", f"{A}.yaml", branch="feat/a"),
     "files": lambda v, tmp: v.files("run", branch="feat/a"),
     "features": lambda v, tmp: v.features(),
     "every": lambda v, tmp: v.every("run"),
@@ -203,7 +201,7 @@ READS = {
 
 @pytest.mark.parametrize("read", sorted(READS))
 def test_every_read_refuses_when_the_ref_is_not_fetched(
-    quiet: Product, tmp_path: Path, read: str
+    quiet: CleanProduct, tmp_path: Path, read: str
 ) -> None:
     quiet.feature("a")
     git(quiet.root, "update-ref", "-d", "refs/remotes/origin/fr")
@@ -217,15 +215,15 @@ def test_every_read_refuses_when_the_ref_is_not_fetched(
     assert "git fetch origin fr" in message
 
 
-def test_a_feature_the_ref_does_not_hold_is_an_answer_never_the_error(quiet: Product) -> None:
+def test_a_feature_the_ref_does_not_hold_is_an_answer_never_the_error(quiet: CleanProduct) -> None:
     quiet.feature("a")
     view = view_mod.view_for(quiet.root)
 
-    assert view.show("run", "r-a.yaml", branch="feat/nobody") is None
+    assert view.show("run", f"{A}.yaml", branch="feat/nobody") is None
     assert view.files("run", branch="feat/nobody") == {}
 
 
-def test_a_git_failure_other_than_a_missing_ref_refuses_too(quiet: Product) -> None:
+def test_a_git_failure_other_than_a_missing_ref_refuses_too(quiet: CleanProduct) -> None:
     from dataclasses import replace
 
     quiet.feature("a")
@@ -239,7 +237,7 @@ def test_a_git_failure_other_than_a_missing_ref_refuses_too(quiet: Product) -> N
 
 @pytest.mark.parametrize("where", ["gone", "not-a-repo"])
 def test_a_git_that_cannot_read_the_repo_is_named_not_read_as_an_unfetched_ref(
-    quiet: Product, where: str
+    quiet: CleanProduct, where: str
 ) -> None:
     """l-errors-r12: `_tip`/`_commit` swallowed git's own error, so a missing stealth clone
     or a git that could not run read as "the ref names no commit here, fetch it"."""
@@ -258,7 +256,7 @@ def test_a_git_that_cannot_read_the_repo_is_named_not_read_as_an_unfetched_ref(
     assert "is not a commit this repository has" not in str(caught.value)
 
 
-def test_the_refusal_is_a_settings_error(quiet: Product) -> None:
+def test_the_refusal_is_a_settings_error(quiet: CleanProduct) -> None:
     from fr.settings import SettingsError
 
     assert issubclass(view_mod.ViewUnreachable, SettingsError)
@@ -279,12 +277,12 @@ def test_the_view_imports_no_cli_console_commands_or_triage() -> None:
 UNKNOWN = "1" * 40
 
 
-def test_a_commit_git_lacks_is_refused_by_show_and_features(quiet: Product) -> None:
+def test_a_commit_git_lacks_is_refused_by_show_and_features(quiet: CleanProduct) -> None:
     quiet.feature("a")
     view = view_mod.view_for(quiet.root)
 
     with pytest.raises(view_mod.ViewUnreachable, match=UNKNOWN[:12]):
-        view.show("run", "r-a.yaml", branch="feat/a", commit=UNKNOWN)
+        view.show("run", f"{A}.yaml", branch="feat/a", commit=UNKNOWN)
     with pytest.raises(view_mod.ViewUnreachable, match=UNKNOWN[:12]):
         view.features(commit=UNKNOWN)
 
@@ -302,13 +300,11 @@ def test_under_repo_a_commit_git_lacks_is_refused_too(
         view.features(commit=UNKNOWN)
 
 
-def test_a_missing_path_with_a_space_is_absent_not_a_crash(quiet: Product) -> None:
+def test_a_missing_name_with_a_space_is_absent_not_a_crash(quiet: CleanProduct) -> None:
     quiet.feature("a")
-    _push(quiet, "a", {f"{KIND_DIRS['run']}/has space.yaml": "spaced\n"})
     view = view_mod.view_for(quiet.root)
 
     assert view.show("run", "absent one.yaml", branch="feat/a") is None
-    assert view.show("run", "has space.yaml", branch="feat/a") == "spaced\n"
 
 
 def test_the_ops_artifact_checkout_turns_a_git_failure_of_show_into_git_error(
@@ -321,27 +317,23 @@ def test_the_ops_artifact_checkout_turns_a_git_failure_of_show_into_git_error(
 
     not_a_repo = tmp_path / "plain"
     not_a_repo.mkdir()
-    co = ArtifactCheckout(not_a_repo, "features/feat__a")
+    co = ArtifactCheckout(not_a_repo, "features/2026-12/a")
 
     with pytest.raises(GitError):
-        co.show("HEAD", "features/feat__a/OWNER")
+        co.show("HEAD", "features/2026-12/a/feature.yaml")
     with pytest.raises(GitError):
         co.list_files("HEAD", "features")
 
 
-def test_files_below_reads_only_that_folder_of_the_kind(quiet: Product) -> None:
+def test_files_below_reads_only_that_folder_of_the_kind(quiet: CleanProduct) -> None:
     """p2-r9: a reader of one plan folder reads one plan, not every plan of the feature."""
     quiet.feature("a")
-    _push(
-        quiet,
-        "a",
-        {f"{KIND_DIRS['plan']}/p1/01.yaml": "1\n", f"{KIND_DIRS['plan']}/p2/01.yaml": "2\n"},
-    )
+    quiet.write("a", {"plans/p1/01.yaml": "1\n", "plans/p2/01.yaml": "2\n"})
 
     view = view_mod.view_for(quiet.root)
 
-    assert view.files("plan", branch="feat/a", below="p1") == {"p1/01.yaml": "1\n"}
-    assert set(view.files("plan", branch="feat/a")) == {"p1/01.yaml", "p2/01.yaml"}
+    assert view.files("plan", branch="feat/a", below=f"{A}--p1") == {f"{A}--p1/01.yaml": "1\n"}
+    assert set(view.files("plan", branch="feat/a")) == {f"{A}--p1/01.yaml", f"{A}--p2/01.yaml"}
     with pytest.raises(view_mod.ViewUnreachable):
         view.files("plan", branch="feat/a", below="../run")
 
@@ -367,7 +359,7 @@ def _crafted_commit(root: Path, *entries: tuple[str, str]) -> str:
 
 @pytest.mark.parametrize("name", ["..", ".git", ".GIT", "."])
 def test_p3_r1_a_tree_path_that_leaves_the_root_or_plants_dot_git_is_refused(
-    quiet: Product, name: str
+    quiet: CleanProduct, name: str
 ) -> None:
     commit = _crafted_commit(quiet.root, (name, "owned"), ("ok.txt", "fine"))
     with pytest.raises(view_mod.ViewUnreachable, match="refusing to read"):
@@ -381,41 +373,40 @@ NEW_RUN = "schema_version: 9999\nrun: r-new\n"
 
 
 def test_every_returns_an_older_features_file_migrated_and_leaves_the_ref_alone(
-    quiet: Product,
+    quiet: CleanProduct,
 ) -> None:
     quiet.feature("a")
-    rel = f"{KIND_DIRS['plan']}/demo/_meta.yaml"
-    _push(quiet, "a", {rel: OLD_PLAN})
+    quiet.write("a", {"plans/demo/_meta.yaml": OLD_PLAN})
     view = view_mod.view_for(quiet.root)
 
-    got = view.every("plan")["feat__a"]["demo/_meta.yaml"]
+    got = view.every("plan")[A][f"{A}--demo/_meta.yaml"]
 
     assert got != OLD_PLAN and "<2.0.0" not in got  # the registered repair widened the ceiling
-    assert view.show("plan", "demo/_meta.yaml", branch="feat/a") == OLD_PLAN  # byte-identical
+    assert view.show("plan", f"{A}--demo/_meta.yaml", branch="feat/a") == OLD_PLAN  # byte-identical
 
 
 def test_a_root_with_a_newer_stamp_is_named_while_the_others_are_returned(
-    quiet: Product, capsys: pytest.CaptureFixture[str]
+    quiet: CleanProduct, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """p7-r2: a newer-stamped file is a per-file problem: named (root, file, "upgrade"),
     never passed to a closed-world parser, and the other roots are still read."""
     quiet.feature("a")
     quiet.feature("b")
-    _push(quiet, "a", {f"{KIND_DIRS['run']}/r-a.yaml": RUN_TEXT})
-    _push(quiet, "b", {f"{KIND_DIRS['run']}/r-new.yaml": NEW_RUN})
+    quiet.write("a", {"runs/a/run.yaml": RUN_TEXT})
+    quiet.write("b", {"runs/b/run.yaml": NEW_RUN})
     view = view_mod.view_for(quiet.root)
 
     problems: list[view_mod.FileProblem] = []
     got = view.every("run", problems=problems)
 
-    assert got == {"feat__a": {"r-a.yaml": RUN_TEXT}}
-    assert [(p.feature, p.key) for p in problems] == [("feat__b", "r-new.yaml")]
+    assert got == {A: {f"{A}.yaml": RUN_TEXT}}
+    assert [(p.feature, p.key) for p in problems] == [(B, f"{B}.yaml")]
     assert "newer fr" in problems[0].why and "upgrade" in problems[0].why
-    with pytest.raises(view_mod.ViewFileError, match=r"feat__b.*newer fr.*upgrade"):
+    with pytest.raises(view_mod.ViewFileError, match=rf"{B}.*newer fr.*upgrade"):
         view.every("run")
-    assert view.readable("run") == {"feat__a": {"r-a.yaml": RUN_TEXT}}
+    assert view.readable("run") == {A: {f"{A}.yaml": RUN_TEXT}}
     err = capsys.readouterr().err
-    assert "r-new.yaml" in err and "feat__b" in err and "upgrade" in err
+    assert f"{B}.yaml" in err and "upgrade" in err
 
 
 # --- p7-sec-1: one feature's bad file never aborts the read for every feature --------------
@@ -423,46 +414,48 @@ def test_a_root_with_a_newer_stamp_is_named_while_the_others_are_returned(
 BAD_RUN = f"schema_version: {ARTIFACT_KINDS['run'].current_version - 1}\nrun: [unterminated\n"
 
 
-def _two_features_one_bad(quiet: Product) -> view_mod.ArtifactView:
+def _two_features_one_bad(quiet: CleanProduct) -> view_mod.ArtifactView:
     quiet.feature("a")
     quiet.feature("b")
-    _push(quiet, "a", {f"{KIND_DIRS['run']}/r-a.yaml": RUN_TEXT})
-    _push(quiet, "b", {f"{KIND_DIRS['run']}/r-bad.yaml": BAD_RUN})
+    quiet.write("a", {"runs/a/run.yaml": RUN_TEXT})
+    quiet.write("b", {"runs/b/run.yaml": BAD_RUN})
     return view_mod.view_for(quiet.root)
 
 
-def test_a_bad_file_fails_a_gating_read_naming_the_feature_and_the_file(quiet: Product) -> None:
+def test_a_bad_file_fails_a_gating_read_naming_the_feature_and_the_file(
+    quiet: CleanProduct,
+) -> None:
     view = _two_features_one_bad(quiet)
 
     with pytest.raises(view_mod.ViewFileError) as err:
         view.every("run")
 
-    assert "feat__b" in str(err.value) and "r-bad.yaml" in str(err.value)
+    assert f"runs/b/run.yaml of feature {B}" in str(err.value)
 
 
-def test_an_informational_read_skips_the_bad_file_and_reports_it(quiet: Product) -> None:
+def test_an_informational_read_skips_the_bad_file_and_reports_it(quiet: CleanProduct) -> None:
     view = _two_features_one_bad(quiet)
     problems: list[view_mod.FileProblem] = []
 
     got = view.every("run", problems=problems)
 
-    assert got == {"feat__a": {"r-a.yaml": RUN_TEXT}}  # the good feature is still read
-    assert [(p.feature, p.key) for p in problems] == [("feat__b", "r-bad.yaml")]
-    assert "feat__b" in problems[0].line() and "r-bad.yaml" in problems[0].line()
+    assert got == {A: {f"{A}.yaml": RUN_TEXT}}  # the good feature is still read
+    assert [(p.feature, p.key) for p in problems] == [(B, f"{B}.yaml")]
+    assert f"{B}.yaml of feature {B}" in problems[0].line()
 
 
 def test_own_problems_fails_only_on_the_gated_features_own_file(
-    quiet: Product, capsys: pytest.CaptureFixture[str]
+    quiet: CleanProduct, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """p7-r1: a reader gating feature A is not failed by feature B's bad file."""
     view = _two_features_one_bad(quiet)
     problems: list[view_mod.FileProblem] = []
     view.every("run", problems=problems)
 
-    view_mod.own_problems(problems, ["feat__a"])  # B's file: named, not fatal
-    assert "r-bad.yaml" in capsys.readouterr().err
-    with pytest.raises(view_mod.ViewFileError, match="feat__b"):
-        view_mod.own_problems(problems, ["feat__b"])
+    view_mod.own_problems(problems, [A])  # B's file: named, not fatal
+    assert f"{B}.yaml" in capsys.readouterr().err
+    with pytest.raises(view_mod.ViewFileError, match=B):
+        view_mod.own_problems(problems, [B])
 
 
 LENS_JOURNAL = (
@@ -473,7 +466,7 @@ LENS_JOURNAL = (
 
 
 def test_debt_names_a_bad_journal_of_one_feature_and_still_reads_the_others(
-    quiet: Product,
+    quiet: CleanProduct,
 ) -> None:
     """An informational reader (`fr debt`) skips the file and says so (p7-sec-1)."""
     from fr.debt import engine
@@ -485,13 +478,13 @@ def test_debt_names_a_bad_journal_of_one_feature_and_still_reads_the_others(
         "<!-- fr:journal kind=discovery scope=plan id=d1 created=2026-01-01T00:00:00 -->\n"
         "### d1 · discovery · t\n\nbody\n"
     )
-    _push(quiet, "a", {f"{KIND_DIRS['journal-plans']}/p.md": good})
-    _push(quiet, "b", {f"{KIND_DIRS['journal-plans']}/q.md": LENS_JOURNAL})
+    quiet.write("a", {"plans/p/journal.md": good})
+    quiet.write("b", {"plans/q/journal.md": LENS_JOURNAL})
 
     read = engine.read_journals(quiet.root)
 
-    assert any("feat__b" in line and "q.md" in line for line in read.unreadable), (
+    assert any(f"{B}--q" in line for line in read.unreadable), (
         read.unreadable,
         list(read.entries),
     )
-    assert any("p.md" in str(path) for path in read.entries)
+    assert any("plans/p/" in str(path) for path in read.entries)

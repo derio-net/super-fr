@@ -428,7 +428,9 @@ def _fragment(
     folder = tmp / "docs/acceptance/features"
     folder.mkdir(parents=True)
     (folder / "spec.yaml").write_text("rows: []\n", encoding="utf-8")
-    mp.setattr(module, "artifact_root", lambda _r: tmp)
+    from fr.artifacts.layout import layout_at
+
+    mp.setattr(module, "layout_for", lambda _r: layout_at(tmp))
     _patch(mp, "fr.settings.disabled", lambda *_a: False)
     row = SimpleNamespace(id="r-1", status="local", notes="n")
     fragment = SimpleNamespace(amendments=[], rows=[row])
@@ -599,11 +601,3 @@ def test_the_record_rows_holder_keeps_its_context_var_name() -> None:
     import fr.run.deliver as deliver
 
     assert deliver.RECORD_ROWS.name == "fr_record_rows"
-
-
-def test_repo_relative_takes_the_root_it_is_given(tmp_path: Path) -> None:
-    import fr.run.deliver as deliver
-
-    assert deliver.repo_relative(tmp_path, str(tmp_path / "a/b.md")) == "a/b.md"
-    assert deliver.repo_relative(tmp_path, "docs/x.md") == "docs/x.md"
-    assert deliver.repo_relative(tmp_path, "/elsewhere/x.md") == "/elsewhere/x.md"

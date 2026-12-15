@@ -23,7 +23,7 @@ from __future__ import annotations
 import functools
 import re
 from collections import Counter
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath
 from typing import Annotated, Literal
 
 from pydantic import (
@@ -48,9 +48,9 @@ from fr.acceptance.model import (
     check_status,
     check_verify,
 )
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.layout import repo_rel
 
-FRAGMENTS_DIR = Path(KIND_DIRS["acceptance-fragment"])
+FRAGMENTS_DIR = Path(repo_rel("acceptance-fragment"))
 """Where fragments live under `repo` (§3.D); the kind's locator is `<this>/*.yaml`."""
 
 LEGACY_FEATURE = "legacy"
@@ -182,6 +182,18 @@ def _loc(parts: tuple[object, ...]) -> str:
     return out or "<root>"
 
 
+def source_of(path: PurePath) -> str:
+    """What a message calls the fragment in the file *path*, and what `parse_fragment` judges
+    its `feature:` by: its name, or in the clean layout its place below the placement's root."""
+    from fr.artifacts.clean_layout import is_clean_name
+
+    parts = path.parts
+    for n in (5, 4, 2):  # a feature's after the merge, a feature's, and the one of no feature
+        if len(parts) >= n and is_clean_name(name := "/".join(parts[-n:])):
+            return name
+    return path.name
+
+
 def parse_fragment(text: str, *, source: str | Path) -> Fragment:
     """Parse + validate one fragment; every failure is an `AcceptanceError` naming
     *source* and the offending key.
@@ -214,8 +226,11 @@ def _parse_fragment_cached(text: str, source: str) -> Fragment:
     except ValidationError as e:
         problems = "; ".join(f"`{_loc(tuple(err['loc']))}`: {err['msg']}" for err in e.errors())
         raise AcceptanceError(f"{source}: fragment schema: {problems}") from e
+    from fr.artifacts.clean_layout import is_clean_name
+
     stem = PurePosixPath(source).stem
-    if frag.feature != stem:
+    # in the clean layout the directory names the feature, and the file its role
+    if frag.feature != stem and not is_clean_name(source_of(PurePosixPath(source))):
         raise AcceptanceError(
             f"{source}: `feature: {frag.feature}` must match the file name (`feature: {stem}`)"
         )

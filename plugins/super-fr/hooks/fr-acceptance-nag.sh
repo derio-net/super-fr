@@ -42,26 +42,26 @@ fi
 fr=$FR_FR_BIN
 
 # The cheap early exit, before any `fr` process: no acceptance fragment
-# (<acceptance dir>/features/*.yaml, spec 2026-11-04-repo-feature-settings R16),
+# (<repo>/docs/acceptance/features/*.yaml, spec 2026-11-04-repo-feature-settings R16),
 # nothing to nag about. A repo still holding the retired matrix.yaml is let
 # through, so `fr` can say its artifacts are stale (R19). Under quiet or stealth
-# (R1/R26, found without `fr`: the switch on origin/fr or the marker's placement)
-# the directory is the placement's answer, `fr settings paths --shell --no-create`
-# FR_ACCEPTANCE_DIR (read-only: a session start never creates the `fr` branch or
-# worktree, review p6-r4); everywhere else, and when `fr` gives no usable answer, it
-# is the checkout's own layout, so a missing `fr` loses nothing the old test caught.
-# A plain repo (no marker file, and no `refs/remotes/origin/fr` loose, packed or in a
-# reftable, all read from the filesystem) asks no git and no `fr` here (review p6-r8).
-acceptance_dir="$repo_root/docs/acceptance" # fr-paths-fallback
+# (found without `fr`: the switch on origin/fr or the marker's placement) the rows are
+# not in the checkout, and since the clean layout (spec 2026-12-12-fr-branch-layout) no
+# settings variable names a directory for them: `fr` is asked whether there are rows, and
+# `fr acceptance status --brief` below says so. A plain repo (no marker file, and no
+# `refs/remotes/origin/fr` loose, packed or in a reftable, all read from the filesystem)
+# asks no git and no `fr` here (review p6-r8).
+ask_fr=0
 if [ -f "$repo_root/.fr-isolation" ] || fr_switch_ref_maybe "$repo_root"; then
   if _fr_placement_enabled "$repo_root"; then
-    answered=$(fr_settings_paths "$repo_root") || answered=""
-    answered=$(fr_paths_value "$answered" FR_ACCEPTANCE_DIR)
-    case "$answered" in /*) acceptance_dir=$answered ;; esac
+    ask_fr=1
   fi
 fi
-set -- "$acceptance_dir"/features/*.yaml
-[ -f "$1" ] || [ -f "$acceptance_dir/matrix.yaml" ] || exit 0
+if [ "$ask_fr" = 0 ]; then
+  acceptance_dir="$repo_root/docs/acceptance" # fr-paths-fallback
+  set -- "$acceptance_dir"/features/*.yaml
+  [ -f "$1" ] || [ -f "$acceptance_dir/matrix.yaml" ] || exit 0
+fi
 
 # Repo setting `artifacts.acceptance: off` (spec 2026-11-04-repo-feature-settings R6): say
 # so in one line instead of the debt nag. Fail-open like every other precondition.

@@ -25,6 +25,7 @@ from fr.artifacts.commit import (
     git_context,
 )
 from fr.git import GitUnavailableError, git_answer
+from fr.placement.frozen import MergedFeatureError
 
 __all__ = ["commit_records"]
 
@@ -92,7 +93,7 @@ def commit_records(
         if not todo or isinstance(git_context(repo_root), NoRepo):
             return outcome  # not in a git repo (or nothing written): a no-op, as before
         reason = outcome.reason
-    except QuietProductWriteError, StealthPushError:
+    except QuietProductWriteError, StealthPushError, MergedFeatureError:
         # R23 / R24: a hard error (exit 2), never a stderr line over exit 0 (p3-r1); a
         # tracking push that did not land refuses the step.
         raise

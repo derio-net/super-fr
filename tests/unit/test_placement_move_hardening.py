@@ -20,9 +20,10 @@ from typing import Any
 import pytest
 from fr.acceptance.fold import clear_fold_cache, effective, fold
 from fr.artifacts.paths import ARTIFACT_ROOT
-from fr.placement import move, quiet
+from fr.placement import forms, move, quiet
+from fr.settings import SettingsError
 
-from tests.unit.settings_repo import git
+from tests.unit.settings_repo import git, plant_old
 from tests.unit.stealth_repo import make_tracking
 from tests.unit.test_placement_move import (  # noqa: F401  (_home is an autouse fixture)
     EPOCH,
@@ -81,7 +82,7 @@ def test_a_feature_merged_after_the_copy_is_copied_before_verify(
 
     assert "copying again" in out
     origin = _origin(root)
-    assert f"features/moved__{GAMMA}/{GAMMA_FRAG}" in _listed(origin, "fr")
+    assert "features/2026-01/gamma/acceptance.yaml" in _listed(origin, "fr")
     assert GAMMA_FRAG in _listed(origin, "main")
     assert GAMMA_FRAG not in _listed(origin, REMOVAL)  # the removal covers the final copy
     assert "gamma-row" in _quiet_rows(root)
@@ -105,7 +106,7 @@ def test_a_feature_merged_between_verify_and_the_switch_is_copied_first(
 
     assert "copying again before switch" in out
     origin = _origin(root)
-    assert f"features/moved__{GAMMA}/{GAMMA_FRAG}" in _listed(origin, "fr")
+    assert "features/2026-01/gamma/acceptance.yaml" in _listed(origin, "fr")
     assert GAMMA_FRAG not in _listed(origin, REMOVAL)
     assert "gamma-row" in _quiet_rows(root)
 
@@ -115,7 +116,9 @@ def test_a_source_that_keeps_moving_refuses_and_switches_nothing(
 ) -> None:
     root = repo_with_artifacts(tmp_path)
     prints = iter(range(1000))
-    monkeypatch.setattr(move.Ctx, "current_print", lambda self: f"moved-{next(prints)}")
+    tips = iter(git(root, "log", "--first-parent", "--format=%H", "main").split() * 9)
+    monkeypatch.setattr(move.Ctx, "default_tip", lambda self: next(tips))
+    monkeypatch.setattr(move.Ctx, "print_of", lambda self, sha: f"moved-{next(prints)}")
     with pytest.raises(move.MoveError, match="Re-run `fr placement move --to quiet`"):
         _run(root, "quiet")
     assert quiet.read_switch(root) is None
@@ -127,27 +130,27 @@ def test_a_source_that_keeps_moving_refuses_and_switches_nothing(
 
 @pytest.mark.s1_open  # seeds the old form: the transition window (spec 2026-11-28-s1-followups R10)
 @pytest.mark.parametrize(
-    ("branch", "nth"),
-    [("fr", 1), ("fr", 2), (REMOVAL, 1)],
+    "branch",
+    ["copy", "fr", REMOVAL],
     ids=["copy", "switch", "remove"],
 )
 def test_a_move_killed_between_a_commit_and_its_push_completes_on_rerun(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, branch: str, nth: int
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, branch: str
 ) -> None:
     root = repo_with_artifacts(tmp_path)
     real = move._push_branch
-    seen: dict[str, int] = {}
 
     def killed(r: Path, b: str, *ctx: Any) -> None:
-        seen[b] = seen.get(b, 0) + 1
-        if b == branch and seen[b] == nth:
+        if b == branch:
             raise KeyboardInterrupt(f"killed before pushing {b}")
         real(r, b, *ctx)
 
-    monkeypatch.setattr(move, "_push_branch", killed)
-    with pytest.raises(KeyboardInterrupt):
-        _run(root, "quiet")
-    monkeypatch.setattr(move, "_push_branch", real)
+    with monkeypatch.context() as patch:
+        patch.setattr(move, "_push_branch", killed)
+        if branch == "copy":
+            patch.setattr(move, "_push_copy", lambda r, sha: killed(r, "copy"))
+        with pytest.raises(KeyboardInterrupt):
+            _run(root, "quiet")
 
     _run(root, "quiet")
 
@@ -170,25 +173,10 @@ def test_verify_refuses_a_destination_whose_synthesised_bookkeeping_is_corrupt(
 
     root = repo_with_artifacts(tmp_path)
     monkeypatch.setattr(merged, "record_text", lambda *a, **k: "merged: not-a-list\n")
-    with pytest.raises(move.MoveError, match=r"verify refused.*merged\.yaml"):
+    with pytest.raises(SettingsError, match=r"merged\.yaml"):
         _run(root, "quiet")
     assert quiet.read_switch(root) is None
     assert "verify" not in json.loads(move.state_path(root).read_text())["done"]
-
-
-def test_bookkeeping_problems_reads_each_file_as_its_reader_does() -> None:
-    sha = "a" * 40
-    good = {
-        "OWNER": b"feat/x\n",
-        "BASE": f"{sha}\n".encode(),
-        "HEADS": f"{sha}\n".encode(),
-        "merged.yaml": f"- merged: {sha}\n  head: {sha}\n".encode(),
-    }
-    assert move.bookkeeping_problems("feat__x", good) == []
-    assert move.bookkeeping_problems("feat__y", good)  # OWNER names another feature
-    assert move.bookkeeping_problems("feat__x", {**good, "BASE": b"zzz\n"})
-    assert move.bookkeeping_problems("feat__x", {**good, "HEADS": b""})
-    assert move.bookkeeping_problems("feat__x", {k: v for k, v in good.items() if k != "OWNER"})
 
 
 # --- p7-r5: only fr artifacts are copied --------------------------------------------------
@@ -219,7 +207,7 @@ def test_a_planted_workflow_on_fr_refuses_the_move_to_repo_and_writes_nothing(
     root = repo_with_artifacts(tmp_path)
     _run(root, "quiet")
     _land(root, REMOVAL)
-    _plant_on_fr(root, f"features/moved__{SPEC_A}/.github/workflows/x.yml", "on: push\n")
+    _plant_on_fr(root, "features/2026-01/alpha/.github/workflows/x.yml", "on: push\n")
     main_before = git(root, "rev-parse", "main").strip()
 
     with pytest.raises(move.MoveError, match=r"\.github/workflows/x\.yml"):
@@ -248,20 +236,17 @@ def test_foreign_names_what_is_not_an_fr_artifact() -> None:
 def test_quiet_to_stealth_refuses_while_a_quiet_feature_is_unmerged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from fr.artifacts.commit import commit_paths
-    from fr.artifacts.paths import artifact_root
-    from fr.git_policy.push import atomic_push
     from fr.isolation.hostworktree import HostWorktreeTarget
 
     root = repo_with_artifacts(tmp_path)
     _run(root, "quiet")
     _land(root, REMOVAL)
     ws = HostWorktreeTarget(root).up(profile=None, branch="feat/live").worktree
-    path = artifact_root(ws) / FRAG / "2026-02-01-live.yaml"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(_fragment("2026-02-01-live", [], []))
-    assert commit_paths(ws, [path], "chore(fr): row").committed
-    atomic_push(ws, quiet.worktree_path(ws), "origin", "feat/live", code=True)
+    frwt = quiet.ensure_worktree(ws)
+    name = f"{FRAG}/2026-02-01-live.yaml"
+    plant_old(frwt, "feat/live", {name: _fragment("2026-02-01-live", [], [])})
+    git(ws, "push", "-q", "origin", "feat/live")
+    git(frwt, "push", "-q", "origin", "HEAD:fr")
     git(root, "fetch", "-q", "origin")
     bare = make_tracking(tmp_path)
     fr_before = git(_origin(root), "rev-parse", "fr").strip()
@@ -350,7 +335,7 @@ def test_a_git_like_component_is_refused_in_every_spelling(rel: str) -> None:
     assert move.foreign(rel)
     with pytest.raises(move.MoveError) as e:
         move.refuse_foreign([rel], "the test")
-    assert rel in str(e.value)
+    assert forms.plain(rel) in str(e.value)  # what cannot be seen is printed escaped
 
 
 @pytest.mark.parametrize(

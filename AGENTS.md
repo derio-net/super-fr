@@ -321,13 +321,13 @@ uv workspace monorepo, version lockstepped across every manifest (see
     started), an unreadable clone `unread clone: <why>` (gh#991's handling), never `repo`.
     Each held attempt is one `closeout_hold` event (`item` the feature id, `reason`
     `close_out`'s sorted reasons joined by `; `) and a Need; it is tried again only once the
-    feature's root or ledger root on the placement ref has a commit newer than the hold
+    feature's root (its `after-merge/` included) on the placement ref has a commit newer than the hold
     (`close_out_inputs_changed`, `ArtifactView.last_change`), or after a hand-run `fr
     closeout feature` the driver adopts (under `repo` the hold still waits for `fr triage
     batch closeout <id>`). After a feature merged, what is recorded for it (a Test Plan
-    outcome, a walk) goes to its ledger root: `fr.placement.ledger.own_merged`,
+    outcome, a walk) goes to its `after-merge/` directory: `fr.placement.ledger.own_merged`,
     `fr.journal.model.ledger_journal_path`; `journal_entries` and `close_out` read the
-    feature's journal, then the ledger root's. The gate walker that passes the last held
+    feature's journal, then the `after-merge/` one. The gate walker that passes the last held
     instance closes out in process through the `Gate.close_out` port after pushing its
     evidence to the placement branch (`ops.placement_writes.archive_record`), and a held one
     stops the walk with exit 1; neither walker pushes a product branch or opens a PR.
@@ -423,6 +423,61 @@ uv workspace monorepo, version lockstepped across every manifest (see
     (`{kind: lens, lens: <id>, title: <why>}`; `apply.py` checks the lens is
     effective, assigns the id and stamps `step`/`phase`), migration
     `fr.artifacts.record_lens`, stamp only.
+  - **`fr.artifacts.layout`** (spec `2026-12-12-fr-branch-layout` R13) — the one module that
+    says where each artifact is and what a path names. A `Layout` answers which file an id is
+    and which id a file is, which features there are, who owns a row, and what merged features
+    held, the last with a number of git calls that does not grow with the features (gh#2024). `layout_for(root)` is the
+    checkout's own, `read_only=True` for a reader, `layout_of(space)` and `layout_at(root)` the
+    other two ways in; `repo_rel(kind, name)` is the name below an artifact root. A feature's id
+    is opaque: never take an id or a path apart, and take a new layout after a write. The fold,
+    `compute`, `plan_sweep` and `run_exit` take a `layout=`, `read_ledgers` and `merged_features`
+    a space or a layout, so a test can give them one in memory (`tests/unit/test_layout_injected.py`). `TodayLayout` serves
+    `repo`, and under quiet and stealth what is still written: `layout_for(root)` for a writer, and `layout_as_written(root)` for a read that goes with a write (`fr.acceptance.fold.effective_as_written`, what `set-status`, `amend`, the record engine and `deliver`'s stamps judge by) or judges the files as they are, the one place that keeps the old quiet layout readable until phase 5 turns the writers over. A reader under quiet or stealth (`layout_for(root, read_only=True)`: the acceptance fold and check, the debt report) gets `CleanLayout`, below. `fr.artifacts.paths` keeps the placement (which root) and the folder table. Outside the layout and `paths`, no module under `packages/*/src` builds or takes apart an artifact path (spec R13): `tests/unit/test_tripwire_artifact_paths.py`'s `layout_offences` fails one, `PERMANENT_LAYOUT` names the frozen readers and old-tree movers that stay exempt whole, `PERMANENT_SITES` exempts a site per (module, function) with the reason it stays right once `repo` is all a layout serves (a tree that is `repo` by construction), and `PENDING_LAYOUT` is empty. A directory in hand is asked through `Layout.path_in` (or `layout_over(root, placement)`), a message name through `shown`/`shown_name`, a file listed in a kind's folder through `file_rel`, a tree name through `tree_of` (`Tree`: `tops`, `by_branch`, `in_entry`, `holds`, `feature_dir_of`), a feature's bookkeeping through `bookkeeping(fid, owner|base|heads)`, what is recorded after a merge through `record_dir`, `after_merge` and `record_glob`, and the README's text through `readme_layout_text`. A feature directory that links out of the features directory is no feature to `features()`: `linked_out()` names it and `fr validate artifacts` reports it. A branch gives its feature through `feature_for_branch` (checked, for a directory) or `slug_of_branch` (unchecked, for a message).
+  - **The clean layout** (spec `2026-12-12-fr-branch-layout` R1-R4, R8-R10, R14, R15, R20) — `feature_kind.py` is the `feature` artifact kind (`features/<YYYY-MM>/<name>/feature.yaml`,
+    stamp `fr_schema`, born at 1, quiet and stealth only; closed-world model, strict YAML, every
+    branch, sha and path validated, and `RepoFormerly` for `repo/formerly.yaml`), `clean_names.py` the
+    names (`name_of_branch`, `choose_name`, ids `<month>-<name>`, plan `<id>--<plan>`, run
+    `<id>--run-<n>`, a slash id read as a dash id), `clean_index.py` the index (`read_disk`; `read_git`:
+    one `rev-parse`, one `ls-tree -r` and one `cat-file --batch` for a commit however many features, kept
+    per (repository, commit); feature id, branch and every old id from `formerly` as keys) and
+    `clean_layout.py` `CleanLayout` (`clean_over(root, placement, feature, product=, pushed=)`): `path`/`id_of`
+    follow R3, R5 and R8, an id two features hold raises `AmbiguousIdError` naming both, and
+    `frozen_commits` is `fr.placement.merged`'s over `RefHistory`. Every path it makes or reads goes through
+    `unlinked(top, path)`: no component below the root may be a link (a root reached through one is fine),
+    and a `feature.yaml` is input, so a problem names its file and field (`problems()`). `clean_read.py`
+    reads what a commit holds of a kind and what was recorded after a merge. **The conversion** of a branch
+    in the old layout is `fr/placement`'s: `join.py` (pure: which old files make one feature, and where each
+    goes; a file no rule covers is a `JoinError` that names it, and `covered(path)` asks that of a name alone;
+    `lost` names what a merged directory froze and no file of the tip holds, which comes back), `convert.py`
+    (`build(repo, tip, ...)`: the converted tree as commits whose first parent is the tip, every old file under
+    its old blob id and its tip version the one that stays whatever the dates of the commits say, the same
+    commit id for the same tip on any machine, objects only, no ref) and `unconverted.py` (`reader_layout`:
+    the conversion of the checkout as it stands, its commits and files not pushed included, built once per tip
+    and remembered under `~/.cache/fr/converted/`, said in one line on stderr; merges and what was recorded
+    after them are read from the pushed branch alone). `ENGINE` is part of what a remembered conversion is
+    found by: raise it when the same tip gives another commit, which
+    `test_the_engines_number_names_what_it_makes` fails on. The pushed branch is converted first and the
+    checkout's conversion is given its names (`pins.py`: matched by the old directory and what a feature is
+    made of, never by the new id), so one more feature here renames none there. `forms.py` says which layout
+    the names of a tree are in (`forms_of`): a pushed tree that holds both is refused by name, and old-layout
+    work that only this checkout holds over a clean branch is named and not read. A file nobody added that no
+    rule covers is left out of a read of the shared worktree and named; a committed one is refused.
+    `as_merged.py` answers which gate holds a row from what each feature said when it merged (its names,
+    who delivered its spec, the runs that emitted it), and `rows_stand.py` at which merge the rows of a
+    feature stand, read from the FIRST version of `feature.yaml`: no later edit moves either. The tip says
+    where to look or adds a suspicion, and never takes a merged row, an owed state or a gate away: every
+    version of the bookkeeping must name one merge, a deleted fragment is read from its history
+    (`Layout.versions`), an amendment taken out of a ledger leaves its row contested, no side of a merge commit
+    is passed over (`RefHistory.written`; `shown` follows `git log`, which passes over one), and
+    `tests/unit/test_tip_removes_nothing.py` tries every single edit of those files, in both layouts. `branch`,
+    `fork` or `base` may change while no version that says another one has merged (`rows_stand._moved`): a
+    branch that never merged is given up and another takes its feature over (R7). What cannot be
+    read there is never "none": the gate is a `RowUnknownError`, and rows whose merge cannot be told
+    (`MergedFeature.rows_untold`) stay in the fold as contested, with the reason as a notice, while
+    `own_merged_fragments` refuses. A shallow clone is refused by `refhistory.whole` for every history read.
+    Records keep the names of before, so a reader that shows or matches one asks `first_name`. The old tree
+    is input: parse it through `join.read_old`. The modules that build paths are `_LAYOUT_HOMES` of
+    `test_tripwire_artifact_paths.py`.
   - **`fr/config`** (2026-11-19 spec, `event-driven-a-la-carte` S1) — where repo
     configuration lives. `space.py`'s `config_space` is the ONE resolver of the
     configuration space (`.fr/` in the product under `repo`, the orphan `fr-config` branch
@@ -915,7 +970,12 @@ bump: minor            # patch | minor | major
 summary: one line, as it should read in the release notes
 ```
 
-`scripts/changes.py` owns the schema; `.changes/README.md` restates it. The
+`scripts/changes.py` owns the schema; `.changes/README.md` restates it. Under quiet it also
+finds a fragment on the `fr` branch in both layouts (spec `2026-12-12-fr-branch-layout` R25): the
+old tree's `features/<id>/…` where a PR merged before the conversion left it, else the clean
+layout's `features/<YYYY-MM>/<name>/change.yaml` of the feature whose `feature.yaml` names the
+PR's `branch` and `fork`, read with the script's own small reader (pinned by
+`tests/unit/test_changes_clean_layout.py`). The
 PR must **add** a fragment — editing or deleting an existing one does not
 count.
 
@@ -1140,7 +1200,7 @@ exists and how it's checked, not a restatement:
   modules, the largest when it was added (`run_cmd.py`, `triage_batch_cmd.py`, `isolation/local.py`, `plan_ops.py`,
   `triage/batch_drive.py`) may not grow past their budget, and a budget may not sit more than 400
   lines above its module. When it fails, move the new code into the module the architecture report
-  (`docs/fr/audits/2026-11-16-architecture-review.md`) names, or change the budget in the
+  (the audit `2026-11-16-architecture-review`, in `repo/audits/` on the `fr` branch) names, or change the budget in the
   same diff and say why in the PR.
 - **third-party-privacy** (2026-09-19) — live-verification evidence is
   redacted at capture time: hostnames, orgs, repo names and usernames outside

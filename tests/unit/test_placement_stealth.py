@@ -18,7 +18,7 @@ from fr.placement import stealth
 from fr.settings import SettingsError, load_settings
 from fr.settings.load import SERVABLE_PLACEMENTS
 
-from tests.unit.settings_repo import git, land_on_main
+from tests.unit.settings_repo import feature_id_of, feature_path, git, land_on_main
 from tests.unit.stealth_repo import stealth_home, stealth_pair
 
 __all__ = ["stealth_home"]
@@ -68,8 +68,8 @@ def test_up_with_stealth_records_it_in_the_state_and_the_marker(tmp_path: Path) 
     space = space_for(state.worktree)
     assert space.placement == "stealth"
     assert space.root == wt / "local--origin"
-    assert space.feature == "feat__s"
-    assert artifact_root(state.worktree) == wt / "local--origin/features/feat__s"
+    assert space.feature == feature_id_of("s")
+    assert artifact_root(state.worktree) == wt / "local--origin" / feature_path("s")
 
 
 def test_old_markers_without_tracking_still_validate(tmp_path: Path) -> None:
@@ -97,8 +97,8 @@ def test_run_start_with_stealth_records_it(tmp_path: Path, monkeypatch: pytest.M
     assert state.tracking == f"{track}@main"
     marker = json.loads((state.worktree / ".fr-isolation").read_text())
     assert marker["tracking"]["ref"] == f"{track}@main"
-    runs = artifact_root(state.worktree) / f"{ARTIFACT_ROOT}/runs"
-    assert list(runs.glob("*.yaml")), "the cursor is in the tracking worktree"
+    runs = artifact_root(state.worktree) / "runs"
+    assert (runs / "s/run.yaml").is_file(), "the cursor is in the tracking worktree"
     assert not (state.worktree / f"{ARTIFACT_ROOT}/runs").exists()
 
 

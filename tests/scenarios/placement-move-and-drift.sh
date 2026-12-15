@@ -93,13 +93,14 @@ expect_grep 'fr pr create' "$out" "the move prints the removal PR command"
 names="$(git --git-dir="$origin" ls-tree -r --name-only fr)"
 git --git-dir="$origin" show fr-config:.fr/settings.yaml | grep -qx 'placement: quiet' \
   || fail "the switch is not on origin/fr-config"
-expect_grep '^features/moved__2026-11-13-old/docs/acceptance/features/2026-11-13-old.yaml$' "$names" \
+expect_grep '^features/2026-11/old/acceptance.yaml$' "$names" \
   "the archived feature's fragment is on fr"
-expect_grep '^features/moved__2026-11-13-old/merged.yaml$' "$names" "a merged: record was synthesised"
-expect_grep '^features/moved__2026-11-13-old/'"${ART}"'/specs/2026-11-13-old-design.md$' "$names" \
-  "the archived spec is on fr at its live path"
+expect_grep '^features/2026-11/old/after-merge/merged.yaml$' "$names" "a merged: record was synthesised"
+expect_grep '^features/2026-11/old/spec.md$' "$names" \
+  "the archived spec is on fr where a live one is"
+printf '%s\n' "$names" | grep -qE 'moved__|docs/' && fail "a path of the old layout reached fr: $names"
 printf '%s\n' "$names" | grep -q '/implemented/' && fail "an implemented/ path reached fr"
-merged_old="$(git --git-dir="$origin" show fr:features/moved__2026-11-13-old/merged.yaml)"
+merged_old="$(git --git-dir="$origin" show fr:features/2026-11/old/after-merge/merged.yaml)"
 expect_grep 'closeout: true' "$merged_old" "the archived feature is closed out"
 expect_grep '^README.md$' "$names" "the move wrote the placement README"
 subjects="$(git --git-dir="$origin" log --format=%s fr)"
@@ -128,7 +129,7 @@ run_fr out placement migrate-branch
 require_exit 0 "$out"
 expect_grep 'migrated' "$out" "migrate-branch migrates"
 git --git-dir="$origin" ls-tree -r --name-only fr \
-  | grep -qx 'features/feat__live/docs/acceptance/features/2026-11-13-live.yaml' \
+  | grep -qx 'features/2026-11/live/acceptance.yaml' \
   || fail "the live row is not on origin/fr"
 [ -e docs/acceptance/features/2026-11-13-live.yaml ] && fail "the live row stayed on the branch"
 run_fr out run status

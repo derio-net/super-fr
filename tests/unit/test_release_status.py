@@ -26,7 +26,7 @@ from fr.release_status import (
 )
 from typer.testing import CliRunner
 
-from tests.unit.test_placement_merged import Product, _home, quiet
+from tests.unit.placement_product import Product, _home, quiet
 from tests.unit.test_triage_ledger_quiet import quiet_feature
 
 REPO = "derio-net/super-fr"

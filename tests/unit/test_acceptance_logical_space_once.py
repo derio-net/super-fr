@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from fr.acceptance import logical
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_over
 
 
 def test_path_view_computes_the_space_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -22,5 +23,6 @@ def test_path_view_computes_the_space_once(tmp_path: Path, monkeypatch: pytest.M
     matrix = Matrix.model_construct(rows=(row,))
     logical.path_view(matrix, tmp_path, "o/r")
     assert len(calls) == 1
-    assert logical.resolution_problem("spec:zz", tmp_path, ()) is not None
-    assert len(calls) == 1  # explicit roots: no space read at all
+    layout = layout_over(tmp_path, "repo")
+    assert logical.resolution_problem("spec:zz", tmp_path, layout) is not None
+    assert len(calls) == 1  # a layout given: no space read at all

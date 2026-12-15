@@ -113,9 +113,7 @@ class RunWrites:
                     self.note(root, path)
         pending, self.paths = self.paths, {}
         for root in pending:
-            extra = self._stealth_head(root)
-            if extra is not None:
-                pending[root].append(extra)
+            pending[root] += self._stealth_head(root)
         outcome: CommitOutcome | None = None
         for root, paths in pending.items():
             outcome = commit_records(root, paths, self.message(), quiet=self.quiet)
@@ -125,20 +123,18 @@ class RunWrites:
             self.last_outcome = outcome
         return outcome
 
-    def _stealth_head(self, root: Path) -> Path | None:
+    def _stealth_head(self, root: Path) -> list[Path]:
         """Under stealth, every run write records the product head it describes beside
-        the cursor (`<run-id>.stealth.json`, R24 "resume"): the pushed head of the
+        the cursor (its `heads.json`, R24 "resume"): the pushed head of the
         product branch, so the state never describes code that is not pushed yet."""
         from fr.artifacts.paths import STEALTH, outside_repo
         from fr.placement import stealth
-        from fr.run.model import run_path
 
         if self.last is None or outside_repo(root) != STEALTH:
-            return None
-        runs = run_path(root, self.last.run).parent
-        path = stealth.placement_file(runs, self.last.run)
-        self.remember(path)
-        return stealth.write_placement_file(root, runs, self.last.run, self.last.branch)
+            return []
+        return stealth.write_product_head(
+            root, self.last.run, self.last.branch, before=self.remember
+        )
 
 
 RUN_WRITES: ContextVar[RunWrites | None] = ContextVar("fr_run_writes", default=None)
@@ -186,10 +182,14 @@ def commit_run_writes_now() -> CommitOutcome | None:
     return None
 
 
-def note_loaded(state: RunState) -> None:
-    """The cursor as the command found it — the step `advance` acted on."""
+def note_loaded(repo_root: Path, state: RunState) -> None:
+    """The cursor as the command found it — the step `advance` acted on. That of a merged
+    feature takes no write, and is refused before the command does anything."""
+    from fr.placement.frozen import refuse
+
     writes = RUN_WRITES.get()
     if writes is not None and writes.loaded_cursor is None:
+        refuse(repo_root, [run_path(repo_root, state.run)])
         writes.loaded_cursor = state.cursor
 
 

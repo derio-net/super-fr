@@ -29,6 +29,13 @@ from fr.triage.batch_closeout import (
     plan_lines,
     step_ranges,
 )
+from fr.triage.gitseam import Checkout
+
+from tests.unit.clean_product import CleanProduct, clean_quiet
+from tests.unit.placement_product import _home
+
+__all__ = ["_home", "clean_quiet"]
+
 
 REPO = "derio-net/super-fr"
 DAY = date(2026, 10, 14)
@@ -598,28 +605,23 @@ def test_p4_r9_owed_comes_from_the_latest_comment_or_the_ledger_record() -> None
     )
 
 
-def test_p4_r9_the_closeout_read_takes_owed_walks_from_the_ledger_root() -> None:
+def test_p4_r9_the_closeout_read_takes_owed_walks_from_what_was_recorded_after_the_merge(
+    clean_quiet: CleanProduct,
+) -> None:
     from fr.triage.ledger import _ledger_owed
 
-    class View:
-        placement = "quiet"
+    clean_quiet.feature("batch-b1")
 
-        def __init__(self, text: str | None) -> None:
-            self.text, self.asked = text, []
+    def owed(text: str) -> tuple[tuple[str, str], ...]:
+        clean_quiet.write("batch-b1", {"after-merge/gate-passes.yaml": text})
+        return _ledger_owed(Checkout(clean_quiet.root).view(), "feat/batch-b1")
 
-        def ledger_file(self, name: str, *, feature: str) -> str | None:
-            self.asked.append((name, feature))
-            return self.text
-
-    text = (
+    assert _ledger_owed(Checkout(clean_quiet.root).view(), "feat/batch-b1") == ()
+    assert owed(
         "schema_version: 1\npasses:\n"
         "  - {gate: tester, walks: owed, tracker: derio-net/example#7, at: x, pr: 5}\n"
         "  - {gate: devops, walks: owed, tracker: derio-net/example#8, at: x, pr: 5}\n"
         "  - {gate: devops, walks: ran, at: y, pr: 5}\n"
-    )
-    view = View(text)
-    assert _ledger_owed(view, "feat/batch-b1") == (("tester", "derio-net/example#7"),)  # type: ignore[arg-type]
-    assert view.asked == [("gate-passes.yaml", "feat__batch-b1")]
-    assert _ledger_owed(View(None), "feat/batch-b1") == ()  # type: ignore[arg-type]
+    ) == (("tester", "derio-net/example#7"),)
     with pytest.raises(Exception, match="cannot be read"):
-        _ledger_owed(View("passes: nope\n"), "feat/batch-b1")  # type: ignore[arg-type]
+        owed("passes: nope\n")

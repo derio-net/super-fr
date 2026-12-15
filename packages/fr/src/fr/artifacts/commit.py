@@ -564,7 +564,8 @@ def _quiet_feature_groups(
     """Under quiet, *paths* grouped by the fr worktree feature root that holds each
     (`None`: a path in the product checkout, repo configuration); None otherwise.
     A migration may reach every feature (p3-r4), and R23 allows one feature per commit."""
-    from fr.artifacts.paths import FEATURES_DIR, QUIET, STEALTH, space_for
+    from fr.artifacts.layout import layout_of
+    from fr.artifacts.paths import QUIET, STEALTH, space_for
     from fr.settings import SettingsError
 
     try:
@@ -573,13 +574,14 @@ def _quiet_feature_groups(
         return None  # commit_paths reports it, by its own refusal
     if space.placement not in (QUIET, STEALTH):
         return None
-    features = (space.root / FEATURES_DIR).resolve()
+    layout = layout_of(space, repo_root)
     groups: dict[Path | None, list[Path]] = {}
     for path in paths:
         resolved = (path if path.is_absolute() else repo_root / path).resolve()
+        home = layout.home_of(resolved)
         key: Path | None = None
-        if resolved.is_relative_to(features):
-            key = features / resolved.relative_to(features).parts[0]
+        if home is not None and not home.after_merge:
+            key = layout.emitted("", feature=home.feature).resolve()
         groups.setdefault(key, []).append(path)
     return groups
 
@@ -589,13 +591,15 @@ def _commit_groups(
 ) -> CommitOutcome:
     """One commit per group: product paths in the product checkout, each feature's in the
     fr worktree under its lock. Committed when every group was."""
-    from fr.artifacts.paths import STEALTH, feature_root, space_for
+    from fr.artifacts.layout import layout_of
+    from fr.artifacts.paths import STEALTH, space_for
     from fr.placement.quiet import fr_worktree_lock
     from fr.settings import SettingsError
 
     space = space_for(repo_root)
     fr_root = space.root
-    mine = feature_root(space).resolve() if space.feature is not None else None
+    own = layout_of(space, repo_root).emitted("")
+    mine = own.resolve() if space.feature is not None else None
     outcomes: list[CommitOutcome] = []
     for key, group in groups.items():
         if key is None:
@@ -703,19 +707,22 @@ def _quiet_commit(
     """Where a commit of paths outside *toplevel* is made: the fr worktree under quiet,
     when EVERY path is below this feature's own path there (R23: each commit touches
     one feature's path). Anything else is the existing outside-the-repo refusal."""
-    from fr.artifacts.paths import QUIET, STEALTH, feature_root, space_for
+    from fr.artifacts.layout import layout_of
+    from fr.artifacts.paths import QUIET, STEALTH, space_for
     from fr.settings import SettingsError
 
     try:
         space = space_for(repo_root)
     except SettingsError as e:
         return CommitOutcome(committed=False, reason=f"refusing to commit: {e}; {_UNCOMMITTED}")
+    if space.placement in (QUIET, STEALTH):
+        _refuse_frozen(repo_root, space, paths)
     if space.placement not in (QUIET, STEALTH) or space.feature is None:
         return CommitOutcome(
             committed=False,
             reason=(f"refusing to commit: {elsewhere[0]} is outside the git repository {toplevel}"),
         )
-    mine = feature_root(space).resolve()
+    mine = layout_of(space, repo_root).emitted("").resolve()
     stray = [p for p in paths if not p.resolve().is_relative_to(mine)]
     if stray:
         prefix = mine.relative_to(space.root.resolve()).as_posix()
@@ -733,6 +740,23 @@ def _quiet_commit(
     return space.root, _owner_file(repo_root, space)
 
 
+def _refuse_frozen(repo_root: Path, space: ArtifactSpace, paths: Sequence[Path]) -> None:
+    """Refuse a commit that changes what a merged feature merged (spec
+    2026-12-12-fr-branch-layout R5), and put the files back as the placement branch has them: a
+    hard error, like an artifact on a product branch, so no command exits 0 over it."""
+    from fr.placement.frozen import MergedFeatureError, refuse
+    from fr.placement.quiet import fr_worktree_lock
+    from fr.placement.stealth import restore_files, tracking_root
+
+    try:
+        refuse(repo_root, paths)
+    except MergedFeatureError:
+        checkout = space.root if space.placement == "quiet" else tracking_root(space)
+        with fr_worktree_lock(checkout):
+            restore_files(checkout, paths)
+        raise
+
+
 def _stealth_ref(repo_root: Path) -> Any:
     """The tracking ref of a stealth workspace (`StealthRef`), or None."""
     from fr.placement.stealth import marker_tracking
@@ -742,31 +766,24 @@ def _stealth_ref(repo_root: Path) -> Any:
 
 
 def _owner_file(repo_root: Path, space: ArtifactSpace) -> tuple[Path, ...]:
-    """The feature root's OWNER and BASE files, written with this branch and its base
-    when OWNER is not there yet, so the feature's first commit records who owns its path
-    (p3-r6) and which product commits were already there when it claimed it (review
-    p5-r1: a branch fresh from the default ref is not merged). Empty when OWNER was
-    already recorded (`space_for` has refused a different owner)."""
-    from fr.artifacts.paths import FEATURE_BASE, FEATURE_OWNER, feature_root
+    """The feature's `feature.yaml`, written with this branch and its base when it names no
+    branch yet, so the feature's first commit records who owns its path (p3-r6) and which
+    product commits were already there when it claimed it (review p5-r1: a branch fresh from
+    the default ref is not merged). Empty when the branch was already recorded."""
+    from fr.artifacts.layout import layout_of
     from fr.placement.quiet import branch_of
 
-    owner = feature_root(space) / FEATURE_OWNER
-    if owner.exists():
+    layout = layout_of(space)
+    book = layout.bookkeeping(space.feature or "")
+    if book.claimed:
         return ()
     branch = branch_of(repo_root)
     if branch is None:
         return ()
-    owner.parent.mkdir(parents=True, exist_ok=True)
-    owner.write_text(f"{branch}\n")
-    base = _claim_base(repo_root)
-    if base is None:
-        return (owner,)
-    base_file = owner.parent / FEATURE_BASE
-    base_file.write_text(f"{base}\n")
-    return (owner, base_file)
+    return book.claim(branch, claim_base(repo_root))
 
 
-def _claim_base(repo_root: Path) -> str | None:
+def claim_base(repo_root: Path) -> str | None:
     """The product commit a feature claims its root from: HEAD's merge base with the
     default ref, else HEAD itself (no default ref: every commit HEAD holds counts as the
     base, which can only under-count the feature's own commits, never over-count)."""

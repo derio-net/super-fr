@@ -173,7 +173,7 @@ class Git:
         out = self._out("diff", "--name-only", f"{sha}^1", sha)
         return None if out is None else out.split()
 
-    def last_commit(self, ref: str, path: str) -> str | None:
-        """ISO committer date of the last commit on *ref* touching *path*."""
-        out = (self._out("log", "-1", "--format=%cI", ref, "--", path) or "").strip()
+    def last_commit(self, ref: str, *paths: str) -> str | None:
+        """ISO committer date of the last commit on *ref* touching one of *paths*."""
+        out = (self._out("log", "-1", "--format=%cI", ref, "--", *paths) or "").strip()
         return out or None

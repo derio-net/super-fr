@@ -21,6 +21,8 @@ from typing import Any, Protocol
 
 import yaml
 
+from fr.artifacts.emitted import emitted_in
+from fr.artifacts.layout import repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.view import ArtifactView
 from fr.settings import SettingsError
@@ -88,13 +90,7 @@ def _names_branch(doc: object, branch: str) -> bool:
 
 def _cursor_plan(doc: object) -> str | None:
     """The first `plan` value among the steps' `emitted` mappings of cursor *doc*."""
-    steps = doc.get("steps") if isinstance(doc, Mapping) else None
-    for record in steps.values() if isinstance(steps, Mapping) else ():
-        emitted = record.get("emitted") if isinstance(record, Mapping) else None
-        plan = emitted.get("plan") if isinstance(emitted, Mapping) else None
-        if isinstance(plan, str) and plan:
-            return plan
-    return None
+    return next(iter(emitted_in(doc, "plan")), None)
 
 
 def _phase_files(doc: object) -> list[str]:
@@ -138,7 +134,7 @@ def read_plan_paths(
     for name, text in sorted(runs.items()):
         if not name.endswith(".yaml"):
             continue
-        doc = _parse(f"{RUNS_DIR}/{name}", text)
+        doc = _parse(repo_rel("run", name.removesuffix(".yaml")), text)
         if isinstance(doc, Unread):
             broken = broken or doc
             continue
@@ -155,7 +151,7 @@ def read_plan_paths(
         plans = view.files("plan", branch=branch, commit=commit, below=slug)
     except (TriageError, SettingsError) as exc:
         return Unread(f"unreadable {plan}: {' '.join(str(exc).split())}")
-    mine = {n.removeprefix(f"{slug}/"): t for n, t in plans.items() if n.startswith(f"{slug}/")}
+    mine = {n.partition("/")[2]: t for n, t in plans.items()}  # one plan's, by its own id
     if not mine:
         return Unread(f"unreadable {plan}: not found at origin/{branch}")
     paths: list[str] = []

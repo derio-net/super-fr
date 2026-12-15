@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_for
 from fr.change import model
 from fr.git import git_argv
 
@@ -54,27 +55,27 @@ def located(root: Path, branch: str) -> tuple[model.Fragment | None, str]:
     from fr.settings import SettingsError
 
     root = Path(root)
-    space = paths.read_space(root)
-    if space.placement == paths.REPO:
+    layout = layout_for(root, read_only=True)
+    if layout.placement == paths.REPO:
         name = f"{branch.replace('/', '-')}.yaml"
         text = _committed(root, f".changes/{name}")
     else:
-        fid = paths.checked_feature_id(branch)
-        name = f"{fid}.yaml"
-        path = (
-            paths.kind_dir("change", paths.ArtifactSpace(space.placement, space.root, fid)) / name
-        )
+        fid = layout.feature_of_branch(branch)
+        if fid is None:
+            return None, layout.placement
+        name = layout.shown(fid, "change.yaml")
         try:
-            inside(space.root, path)
+            path = layout.path("change", fid, feature=fid)
+            inside(layout.root, path)
         except SettingsError:
             raise FragmentProblemError(name, "a symlink or a path outside the root") from None
         try:
             text = path.read_text()
         except OSError:
-            return None, space.placement
+            return None, layout.placement
     if text is None:
-        return None, space.placement
+        return None, layout.placement
     try:
-        return model.parse(text, name), space.placement
+        return model.parse(text, name), layout.placement
     except model.ChangeError as e:
         raise FragmentProblemError(name, e.field) from None

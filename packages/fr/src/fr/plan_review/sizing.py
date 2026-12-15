@@ -13,6 +13,7 @@ from fr.plan_review.checks import (
 )
 from fr.plan_review.journal import (
     _spec_journal_entries,
+    plan_names,
     plan_spec_journal_slug,
 )
 from fr.types import PHASE_TIERS
@@ -136,7 +137,8 @@ def _phase_sizing_issues(plan: Plan) -> list[ReviewIssue]:
             )
 
     entries = _spec_journal_entries(plan)
-    decisions = split_decisions(entries, plan.meta.plan)
+    names = plan_names(plan.repo_root, plan.meta.plan)
+    decisions = split_decisions(entries, names)
     ordered = sorted(plan.phases, key=lambda p: p.phase.number)
     headers = [p.phase for p in ordered]
     asks = (
@@ -148,7 +150,7 @@ def _phase_sizing_issues(plan: Plan) -> list[ReviewIssue]:
     agentic_numbers = {h.number for h in agentic}
 
     def _hint(n: int, reasons: str) -> str:
-        return _split_record_hint(plan, next_split_id(entries, plan.meta.plan, n), reasons)
+        return _split_record_hint(plan, next_split_id(entries, names, n), reasons)
 
     for dec in sorted(decisions.values(), key=lambda d: d.number):
         if dec.number not in agentic_numbers:
@@ -318,7 +320,9 @@ def _tier_issues(plan: Plan) -> list[ReviewIssue]:
         if ph.phase.tag == "agentic" and ph.phase.tier in _TIERS_NEEDING_A_REASON
     ]
     if above:
-        reasoned = tier_reasons(_spec_journal_entries(plan), plan.meta.plan)
+        reasoned = tier_reasons(
+            _spec_journal_entries(plan), plan_names(plan.repo_root, plan.meta.plan)
+        )
         # A generated leftovers phase takes the plan's highest tier (R8): the reason
         # recorded for that phase is its reason.
         reasoned |= _generated_phases(plan)

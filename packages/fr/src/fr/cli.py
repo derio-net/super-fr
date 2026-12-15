@@ -8,7 +8,8 @@ Exit code conventions (uniform across every subcommand):
   4 = gh / network failure during `fr apply`
   5 = plan parse error (`PlanSchemaError`)
 
-A `SettingsError` from any command is caught once, here, at the root group:
+A `SettingsError` from any command (and an id that more than one feature holds) is
+caught once, here, at the root group:
 `fr: settings: <message>` on stderr and exit 2, never a traceback (spec
 2026-11-04-repo-feature-settings R2).
 
@@ -18,6 +19,7 @@ dry-run. Pass `--yes` to actually write changes.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import typer
@@ -76,15 +78,50 @@ class _FrGroup(TyperGroup):
 
     def invoke(self, ctx: Any) -> Any:  # a click Context; fr never imports click
         from fr import git_cache
+        from fr.artifacts.paths import AmbiguousArtifactError
+        from fr.placement.modes import running
         from fr.settings import SettingsError
 
+        command = self._command(ctx)
         try:
             # One git answer cache per command (spec 2026-11-19-local-suite-cost R1).
             with git_cache.scope():
-                return super().invoke(ctx)
-        except SettingsError as e:
+                if command is None:
+                    return super().invoke(ctx)
+                with running(command, self._root):
+                    return super().invoke(ctx)
+        except (SettingsError, AmbiguousArtifactError) as e:
             typer.echo(f"fr: settings: {e}", err=True)
             raise typer.Exit(2) from e
+
+    @staticmethod
+    def _root() -> Path | None:
+        """The checkout the command runs in; None in a directory that is gone, which the
+        command itself refuses in its own words."""
+        from fr.commands.common import resolve_repo_root
+
+        try:
+            return resolve_repo_root()
+        except FileNotFoundError:
+            return None
+
+    def _command(self, ctx: Any) -> str | None:
+        """The command that is run (`run start`), as `fr.placement.modes` lists them; None for
+        one that only asks for help."""
+        tokens = [*getattr(ctx, "_protected_args", ()), *ctx.args]
+        if "--help" in tokens[: tokens.index("--")] if "--" in tokens else "--help" in tokens:
+            return None
+        names: list[str] = []
+        group: Any = self
+        for token in tokens:
+            found = getattr(group, "commands", {}).get(token)
+            if found is None:
+                if token.startswith("-"):
+                    continue
+                break
+            names.append(token)
+            group = found
+        return " ".join(names) or None
 
 
 app = typer.Typer(

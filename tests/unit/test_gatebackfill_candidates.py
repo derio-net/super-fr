@@ -9,6 +9,8 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.gatebackfill.candidates import collect_candidates, gate_for, split_key
 from fr.gatebackfill.model import BackfillError, PlanEntry, PlanFile, parse_manifest
 
+from tests.unit.clean_product import CleanProduct
+from tests.unit.clean_product import clean_quiet as clean_quiet  # noqa: F401 - the fixture
 from tests.unit.gatebackfill_fixtures import (
     NOW,
     REPO,
@@ -23,6 +25,7 @@ from tests.unit.gatebackfill_fixtures import (
     write_matrix,
 )
 from tests.unit.hermetic_git import hermetic_git  # noqa: F401
+from tests.unit.placement_product import _home as _home  # noqa: F401 - the fixture
 from tests.unit.test_merge_evidence import _write_plan
 
 pytestmark = pytest.mark.usefixtures("hermetic_git")
@@ -423,20 +426,25 @@ def test_r7_a_manifest_named_issue_still_matches_when_it_carries_a_marker(tmp_pa
     assert cands["row:gap"].tracker_candidates == (f"{REPO}#73",)
 
 
-def test_row_spec_finds_a_spec_in_a_feature_root_outside_the_repo(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("origin", ["spec:{}#R1", "spec:2026-01-01-thing", "widgets:{path}"])
+def test_row_spec_finds_the_spec_of_a_feature_outside_the_repo(
+    clean_quiet: CleanProduct,  # noqa: F811
+    origin: str,
 ) -> None:
-    """Phase 1's review: `row_spec` must follow the resolver, not `root / rel` alone."""
-    from fr.artifacts import paths
+    """Phase 1's review: `row_spec` must follow the layout, not `root / rel` alone."""
     from fr.gatebackfill.candidates import row_spec
 
-    outside = tmp_path / "elsewhere" / "features" / "feat__x"
-    spec = outside / f"{ARTIFACT_ROOT}/specs/2026-01-01-thing-design.md"
-    spec.parent.mkdir(parents=True)
-    spec.write_text("# spec\n")
-    repo = tmp_path / "product"
-    repo.mkdir()
-    monkeypatch.setattr(paths, "feature_roots", lambda _space: iter([outside]))
+    quiet = clean_quiet
+    quiet.feature("x")
+    claim = (quiet.feature_root("x") / "feature.yaml").read_text()
+    quiet.write("x", {
+        "spec.md": "# spec\n",
+        "feature.yaml": f"{claim}formerly:\n  spec: 2026-01-01-thing\n",
+    })  # fmt: skip
+    fid = quiet.feature_id("x")
+    ref = origin.format(fid, path=f"{ARTIFACT_ROOT}/specs/{fid}.md")
 
-    assert row_spec(repo, ("spec:2026-01-01-thing#R1",)) == str(spec)
-    assert row_spec(repo, ("spec:2026-01-01-absent",)) is None
+    found = row_spec(quiet.root, (ref,))
+    assert found is not None and Path(found).name == f"{fid}.md"
+    assert Path(found).read_text() == "# spec\n"
+    assert row_spec(quiet.root, ("spec:2026-01-01-absent",)) is None

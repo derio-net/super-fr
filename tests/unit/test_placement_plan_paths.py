@@ -16,12 +16,11 @@ from fr.cli import app
 from fr.isolation.hostworktree import HostWorktreeTarget
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git, make_repo
+from tests.unit.settings_repo import feature_id_of, feature_path, git, make_repo, plant
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
-FEATURE = "feat__q"
-SLUG = "2026-11-13-q"
-SPEC = f"{SLUG}-design.md"
+SPEC = feature_id_of("q")
+PLAN = f"{SPEC}--q"
 SPEC_TEXT = """# Q
 
 ## Requirements
@@ -54,7 +53,13 @@ PHASES = [
 def _fr(cwd: Path, *argv: str) -> tuple[int, str]:
     env = {**os.environ, "FR_REPO_ROOT": str(cwd), "FR_ISOLATION_TARGET": "worktree"}
     result = CliRunner().invoke(app, list(argv), env=env)
+    if result.exception is not None and not isinstance(result.exception, SystemExit):
+        raise result.exception
     return result.exit_code, result.output
+
+
+def _fr_top() -> Path:
+    return Path(os.environ["HOME"]) / ".cache/fr/worktrees/work/fr"
 
 
 @pytest.fixture
@@ -65,15 +70,10 @@ def quiet(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
     push_quiet_switch(repo, QUIET)
     state = HostWorktreeTarget(repo).up(profile=None, branch="feat/q")
     monkeypatch.chdir(state.worktree)
-    feature = Path(os.environ["HOME"]) / ".cache/fr/worktrees/work/fr/features" / FEATURE
-    spec = feature / KIND_DIRS["spec"] / SPEC
-    spec.parent.mkdir(parents=True, exist_ok=True)
-    spec.write_text(SPEC_TEXT)
-    code, out = _fr(state.worktree, "acceptance", "init")
-    assert code == 0, out
+    feature = plant(_fr_top(), "q", "feat/q", {"spec.md": SPEC_TEXT})
     code, out = _fr(
         state.worktree, "acceptance", "add", "--id", "q-hello", "--capability", "hello",
-        "--acceptance", "the tool says hello", "--origin", f"spec:{SLUG}#R1",
+        "--acceptance", "the tool says hello", "--origin", f"spec:{SPEC}#R1",
         "--status", "not-implemented", "--notes", "n", "--repo", "derio-net/q",
     )  # fmt: skip
     assert code == 0, out
@@ -84,31 +84,26 @@ def _create(worktree: Path, tmp_path: Path, spec_arg: str) -> Path:
     phases = tmp_path / "phases.yaml"
     phases.write_text(yaml.safe_dump(PHASES))
     code, out = _fr(
-        worktree, "plan", "create", "--slug", SLUG, "--target-repo", "derio-net/q",
+        worktree, "plan", "create", "--slug", "q", "--target-repo", "derio-net/q",
         "--spec", spec_arg, "--phases-file", str(phases),
     )  # fmt: skip
     assert code == 0, out
-    return (
-        Path(os.environ["HOME"])
-        / ".cache/fr/worktrees/work/fr/features"
-        / FEATURE
-        / (f"{KIND_DIRS['plan']}/{SLUG}")
-    )
+    return _fr_top() / feature_path("q") / "plans/q"
 
 
 @pytest.mark.parametrize("spelling", ["absolute", "logical", "bare"])
-def test_plan_create_stores_the_bare_spec_filename_under_quiet(
+def test_plan_create_stores_the_bare_spec_id_under_quiet(
     quiet: tuple[Path, Path], tmp_path: Path, spelling: str
 ) -> None:
     worktree, feature = quiet
     value = {
-        "absolute": str(feature / KIND_DIRS["spec"] / SPEC),
-        "logical": f"{KIND_DIRS['spec']}/{SPEC}",
+        "absolute": str(feature / "spec.md"),
+        "logical": f"{KIND_DIRS['spec']}/{SPEC}.md",
         "bare": SPEC,
     }[spelling]
     plan_dir = _create(worktree, tmp_path, value)
     meta = yaml.safe_load((plan_dir / "_meta.yaml").read_text())
-    assert meta["spec"] == SPEC, meta
+    assert (meta["plan"], meta["spec"]) == (PLAN, SPEC), meta
 
 
 def test_a_quiet_plan_belongs_to_the_product_checkout(
@@ -123,12 +118,10 @@ def test_a_quiet_plan_belongs_to_the_product_checkout(
         monkeypatch.delenv("FR_REPO_ROOT", raising=False)
         plan = parse(plan_dir)
         assert plan.repo_root == worktree.resolve(), cwd
-        assert plan.artifact_root == feature
-        assert plan.spec_path == f"{KIND_DIRS['spec']}/{SPEC}"
-        assert plan.spec_file == feature / KIND_DIRS["spec"] / SPEC
+        assert plan.spec_file == feature / "spec.md"
         # Review F1: the Issue body's `📋 Plan:` line names the plan by this path; it is
-        # relative to the artifact root, never the operator's absolute one.
-        assert plan.repo_relative_dir == Path(KIND_DIRS["plan"]) / SLUG
+        # the one on the placement branch, never the operator's absolute one.
+        assert plan.repo_relative_dir == Path(feature_path("q")) / "plans/q"
 
 
 def test_plan_self_review_passes_a_quiet_plan_whose_rows_cite_the_spec_logically(
@@ -148,18 +141,18 @@ def _delivered(worktree: Path) -> str:
     """A run on feat/q whose deliver is done and whose spec is the quiet feature's."""
     from fr.run.model import load_run_state, save_run_state
 
-    code, out = _fr(worktree, "run", "start", "fr-goal", "--branch", "feat/q", "--run-id", "rq")
+    code, out = _fr(worktree, "run", "start", "fr-goal", "--branch", "feat/q")
     assert code == 0, out
-    state = load_run_state(worktree, "rq")
+    state = load_run_state(worktree, SPEC)
     steps = dict(state.steps)
     steps["brainstorm"] = steps["brainstorm"].model_copy(
-        update={"state": "done", "emitted": {"spec": f"{KIND_DIRS['spec']}/{SPEC}"}}
+        update={"state": "done", "emitted": {"spec": f"{KIND_DIRS['spec']}/{SPEC}.md"}}
     )
     steps["deliver"] = steps["deliver"].model_copy(
         update={"state": "done", "emitted": {"pr": "https://github.com/derio-net/q/pull/1"}}
     )
     save_run_state(worktree, state.model_copy(update={"steps": steps}))
-    return "rq"
+    return SPEC
 
 
 def test_pickup_run_from_the_base_clone_finds_a_quiet_features_run(
@@ -173,7 +166,7 @@ def test_pickup_run_from_the_base_clone_finds_a_quiet_features_run(
     monkeypatch.chdir(base)
     code, out = _fr(base, "pickup", "--run", run_id)
     assert code == 0, out
-    assert f"spec: {KIND_DIRS['spec']}/{SPEC}" in out
+    assert f"spec: {feature_path('q')}/spec.md" in " ".join(out.split()), out
     assert "run the spec's Test Plan" in out, out  # the spec was read where it lives
     assert "fr archive --branch feat/q" in out
     # Under quiet the archive records the merge on `fr` and pushes it: no housekeeping
@@ -184,33 +177,32 @@ def test_pickup_run_from_the_base_clone_finds_a_quiet_features_run(
     assert "fr isolation down --branch feat/q" in out
 
 
-def test_a_pending_rows_origin_is_corrected_in_place_and_moves_to_its_spec(
+def test_a_pending_rows_origin_is_corrected_in_place(
     quiet: tuple[Path, Path],
 ) -> None:
     """A row this feature just created with a wrong origin (the live walk's typo) had no
     supported correction: `add` creates only, `set-status` moves status and evidence, and
     no amendment op carries an origin. `amend --op reword --origin` rewrites a pending
-    row in place and files it under the spec its corrected origin names."""
+    row where it is: a feature has one fragment."""
     worktree, feature = quiet
-    frags = feature / KIND_DIRS["acceptance-fragment"]
     code, out = _fr(
         worktree, "acceptance", "add", "--id", "q-typo", "--capability", "hello",
-        "--acceptance", "a typo'd origin", "--origin", "spec:2026-11-13-qq#R1",
+        "--acceptance", "a typo'd origin", "--origin", "spec:2026-11-qq#R1",
         "--status", "not-implemented", "--notes", "n",
     )  # fmt: skip
     assert code == 0, out
-    assert (frags / "2026-11-13-qq.yaml").is_file()
     code, out = _fr(
         worktree, "acceptance", "amend", "--id", "q-typo", "--op", "reword",
-        "--origin", f"spec:{SLUG}#R1", "--why", "the origin was mistyped",
+        "--origin", f"spec:{SPEC}#R1", "--why", "the origin was mistyped",
     )  # fmt: skip
     assert code == 0, out
-    assert not (frags / "2026-11-13-qq.yaml").exists(), out
-    rows = yaml.safe_load((frags / f"{SLUG}.yaml").read_text())["rows"]
+    fragment = yaml.safe_load((feature / "acceptance.yaml").read_text())
+    rows = fragment["rows"]
+    assert [r["id"] for r in rows] == ["q-hello", "q-typo"]
     fixed = next(r for r in rows if r["id"] == "q-typo")
-    assert fixed["origin"] == [f"spec:{SLUG}#R1"]
+    assert fixed["origin"] == [f"spec:{SPEC}#R1"]
     assert fixed["acceptance"] == "a typo'd origin"
-    assert "amendments" not in yaml.safe_load((frags / f"{SLUG}.yaml").read_text())
+    assert not fragment.get("amendments")
     code, out = _fr(worktree, "acceptance", "check", "--no-fetch")
     assert code == 0, out
 
@@ -219,7 +211,7 @@ def test_origin_correction_is_refused_for_any_op_but_reword(quiet: tuple[Path, P
     worktree, _ = quiet
     code, out = _fr(
         worktree, "acceptance", "amend", "--id", "q-hello", "--op", "set-status",
-        "--status", "unwired", "--notes", "n", "--origin", f"spec:{SLUG}#R1", "--why", "w",
+        "--status", "unwired", "--notes", "n", "--origin", f"spec:{SPEC}#R1", "--why", "w",
     )  # fmt: skip
     assert code == 2, out
     assert "only with `--op reword`" in out
@@ -234,39 +226,11 @@ def test_the_staleness_guard_sees_a_quiet_features_uncited_spec(
     worktree, feature = quiet
     code, out = _fr(worktree, "acceptance", "check", "--no-fetch")
     assert code == 0, out  # the fixture's spec is cited by q-hello
-    stray = feature / KIND_DIRS["spec"] / "2026-11-13-uncited-design.md"
-    stray.write_text("# U\n\n## Test Plan\n\n- unit: nothing cites this.\n")
+    rows = feature / "acceptance.yaml"
+    rows.write_text(rows.read_text().replace(f"spec:{SPEC}#R1", "spec:2026-11-qq#R1"))
     code, out = _fr(worktree, "acceptance", "check", "--no-fetch")
     assert code != 0, out
-    assert f"staleness: {KIND_DIRS['spec']}/2026-11-13-uncited-design.md" in out, out
-
-
-def test_moving_a_rows_origin_keeps_the_fragments_amendments(quiet: tuple[Path, Path]) -> None:
-    """Review: a fragment emptied of rows by an origin correction still holds the
-    feature's amendments, so it is kept (only its row moves), never deleted."""
-    worktree, feature = quiet
-    frags = feature / KIND_DIRS["acceptance-fragment"]
-    code, out = _fr(
-        worktree, "acceptance", "add", "--id", "q-typo", "--capability", "hello",
-        "--acceptance", "a typo'd origin", "--origin", "spec:2026-11-13-qq#R1",
-        "--status", "not-implemented", "--notes", "n",
-    )  # fmt: skip
-    assert code == 0, out
-    code, out = _fr(
-        worktree, "acceptance", "amend", "--id", "q-hello", "--op", "reword",
-        "--acceptance", "the tool says hello, loudly", "--why", "w", "--feature", "2026-11-13-qq",
-    )  # fmt: skip
-    assert code == 0, out
-    code, out = _fr(
-        worktree, "acceptance", "amend", "--id", "q-typo", "--op", "reword",
-        "--origin", f"spec:{SLUG}#R1", "--why", "the origin was mistyped",
-    )  # fmt: skip
-    assert code == 0, out
-    kept = yaml.safe_load((frags / "2026-11-13-qq.yaml").read_text())
-    assert not kept.get("rows"), kept
-    assert [a["row"] for a in kept["amendments"]] == ["q-hello"], kept
-    rows = yaml.safe_load((frags / f"{SLUG}.yaml").read_text())["rows"]
-    assert "q-typo" in {r["id"] for r in rows}
+    assert f"staleness: {feature_path('q')}/spec.md" in out, out
 
 
 def test_a_quiet_issue_body_names_no_local_path(quiet: tuple[Path, Path], tmp_path: Path) -> None:
@@ -280,7 +244,7 @@ def test_a_quiet_issue_body_names_no_local_path(quiet: tuple[Path, Path], tmp_pa
     body = render.render_body(plan.phases[0], plan)
     plan_line = next(line for line in body.splitlines() if "Plan:" in line)
     assert str(Path.home()) not in plan_line and str(tmp_path) not in plan_line, plan_line
-    assert f"{KIND_DIRS['plan']}/{SLUG}" in plan_line, plan_line
+    assert f"{feature_path('q')}/plans/q" in plan_line, plan_line
 
 
 def test_pickup_names_a_quiet_plans_prose_by_a_readable_path(
@@ -302,21 +266,22 @@ def test_pickup_run_refuses_a_run_id_two_features_hold(
     import shutil
 
     worktree, feature = quiet
-    run_id = _delivered(worktree)
-    cursor = feature / KIND_DIRS["run"] / f"{run_id}.yaml"
-    other = feature.parent / "feat__other" / KIND_DIRS["run"]
-    other.mkdir(parents=True)
-    shutil.copy(cursor, other / cursor.name)
+    _delivered(worktree)
+    for name, old in (("other", "rq"), ("third", "rq")):
+        here = plant(feature.parents[2], name, f"feat/{name}")
+        claim = here / "feature.yaml"
+        claim.write_text(f"{claim.read_text()}formerly:\n  runs: {{{name}: {old}}}\n")
+        shutil.copytree(feature / "runs/q", here / "runs" / name)
     base = tmp_path / "work"
     monkeypatch.chdir(base)
     for argv in (
-        ("pickup", "--run", run_id),
-        ("closeout", "outcome", "--run", run_id, "--step", "1", "--na", "--reason", "r"),
+        ("pickup", "--run", "rq"),
+        ("closeout", "outcome", "--run", "rq", "--step", "1", "--na", "--reason", "r"),
     ):
         code, out = _fr(base, *argv)
         flat = " ".join(out.split())
         assert code == 2, out
-        assert "feat__q" in flat and "feat__other" in flat, out
+        assert feature_id_of("third") in flat and feature_id_of("other") in flat, out
 
 
 def test_parsing_a_quiet_plan_from_a_deleted_cwd_does_not_raise(
@@ -362,12 +327,12 @@ def test_a_quiet_plan_with_no_nameable_checkout_is_marked_and_warned(
     monkeypatch.chdir(tmp_path)
     shutil.rmtree(worktree)
     plan = parse(plan_dir)
-    fr_top = (Path(os.environ["HOME"]) / ".cache/fr/worktrees/work/fr").resolve()
+    fr_top = _fr_top().resolve()
     assert plan.repo_root == fr_top
     assert plan.checkout_unnamed is True
-    assert plan.spec_file == feature / KIND_DIRS["spec"] / SPEC
+    assert plan.spec_file == feature / "spec.md"
     err = " ".join(capsys.readouterr().err.split())
-    assert "no product checkout" in err and SLUG in err, err
+    assert "no product checkout" in err and PLAN in err, err
     parse(plan_dir)
     assert "no product checkout" not in capsys.readouterr().err  # said once per process
 
@@ -397,7 +362,7 @@ def test_structural_validation_of_an_unnamed_plan_says_nothing_other_readers_sti
     assert "no product checkout" not in capsys.readouterr().err
     assert parse(plan_dir).checkout_unnamed is True
     err = " ".join(capsys.readouterr().err.split())
-    assert "no product checkout" in err and SLUG in err, err
+    assert "no product checkout" in err and PLAN in err, err
 
 
 def test_the_product_checkout_lookup_is_cached_per_process(
@@ -417,7 +382,7 @@ def test_the_product_checkout_lookup_is_cached_per_process(
     monkeypatch.delenv("FR_REPO_ROOT", raising=False)
     layout = paths.plan_layout_root(plan_dir)
     assert layout is not None
-    fr_top = Path(os.environ["HOME"]) / ".cache/fr/worktrees/work/fr"
+    fr_top = _fr_top()
     calls: list[Path] = []
     real = paths.space_for
 

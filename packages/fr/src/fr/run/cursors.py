@@ -11,13 +11,11 @@ if TYPE_CHECKING:
 
 def all_cursors(root: Path) -> list[Path]:
     """Every run cursor this checkout holds, live then archived (archived runs count)."""
-    from fr.artifacts.paths import artifact_root
-    from fr.record.model import RUNS_REL
-    from fr.run.model import IMPLEMENTED_RUNS_REL
+    from fr.artifacts.layout import held_here, layout_for
 
-    base = artifact_root(root)
-    dirs = (base / RUNS_REL, base / IMPLEMENTED_RUNS_REL)
-    return [p for d in dirs if d.is_dir() for p in sorted(d.glob("*.yaml"))]
+    layout = layout_for(root, read_only=True)
+    live = list(held_here(layout, "run").values())
+    return live + (list(layout.held("run-archived").values()) if layout.archives else [])
 
 
 def every_cursor(root: Path) -> list[tuple[str, str, str | None]]:
@@ -42,7 +40,7 @@ def every_cursor(root: Path) -> list[tuple[str, str, str | None]]:
 
     view = view_for(root)
     out: list[tuple[str, str, str | None]] = []
-    for kind in ("run", "run-archived"):
+    for kind in ("run",):
         problems: list[FileProblem] = []
         for fid, texts in view.every(kind, problems=problems).items():
             out += [
@@ -68,14 +66,32 @@ class RunNotFoundError(RunLookupError):
     placement (`--stealth`) may answer."""
 
 
+def _named(root: Path, run: str) -> list[Path]:
+    """Where a cursor of the run *run* may be."""
+    from fr.artifacts.layout import layout_for
+    from fr.artifacts.paths import AmbiguousArtifactError
+    from fr.settings import SettingsError
+
+    layout = layout_for(root, read_only=True)
+    if layout.archives:
+        return [p for p in all_cursors(root) if p.stem == run]
+    try:
+        return [layout.path("run", run)]
+    except AmbiguousArtifactError as exc:
+        raise RunLookupError(str(exc)) from exc
+    except SettingsError:  # no feature has a run of that name
+        return []
+
+
 def find_run(root: Path, run: str) -> RunState:
-    """Run *run*'s cursor, live or archived (archived runs count); `RunNotFoundError` when it is
+    """Run *run*'s cursor, live or archived (archived runs count), under quiet and stealth
+    whichever feature holds it and whatever it was called before; `RunNotFoundError` when it is
     absent, `RunLookupError` naming why when it cannot be read. `fr gate pass`, `fr ops
     gate` and `fr tester gate` read it."""
     from fr.run.model import RunStateError, parse_run_state
 
-    for path in all_cursors(root):
-        if path.stem == run:
+    for path in _named(root, run):
+        if path.is_file():
             try:
                 return parse_run_state(path.read_text())
             except (RunStateError, OSError) as exc:

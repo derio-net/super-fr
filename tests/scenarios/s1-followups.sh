@@ -251,27 +251,26 @@ export FAKE_RULES=approved
 run_fr out isolation up --branch feat/w
 require_exit 0 "$out"
 cd "$HOME/.cache/fr/worktrees/demo/feat__w" || fail "no workspace: $out"
-run_fr out run start fr-goal --branch feat/w --run-id w
-require_exit 0 "$out"
-run_fr out run advance w
+run_fr out run start fr-goal --branch feat/w
 require_exit 0 "$out"
 load_paths() { local p; p="$(fr settings paths --shell 2>/dev/null)" || fail "fr settings paths --shell failed"; eval "$p"; }
 load_paths
-mkdir -p "$FR_SPECS_DIR"
+run_fr out run advance "$FR_FEATURE"
+require_exit 0 "$out"
 printf '# W\n\n## Design shape\n\nnone — a scenario fixture\n\n## Verification\n\nstrategy: mine\n' \
-  > "$FR_SPECS_DIR/2026-11-28-w-design.md"
-run_fr out run resolve w --step brainstorm --state done --answered-by agent \
-  --emitted spec=${ART}/specs/2026-11-28-w-design.md
+  > "$FR_SPEC_FILE"
+run_fr out run resolve "$FR_FEATURE" --step brainstorm --state done --answered-by agent \
+  --emitted spec="$FR_SPEC_FILE"
 require_exit 0 "$out"
 mkdir -p tests/scenarios && printf '#!/bin/sh\n' > tests/scenarios/w.sh && chmod +x tests/scenarios/w.sh
 run_fr out acceptance init
 require_exit 0 "$out"
 run_fr out acceptance add --id w-row --capability w --acceptance "w works" \
-  --origin spec:2026-11-28-w-design#R1 --status walk-owed --verify mine --scenario tests/scenarios/w.sh \
+  --origin "spec:$FR_FEATURE#R1" --status walk-owed --verify mine --scenario tests/scenarios/w.sh \
   --notes "scenario fixture" --repo example-org/demo
 require_exit 0 "$out"
 git add -A && git commit -qm "the row and its scenario" || fail "commit the row"
-out="$(fr verification walk --run w --model scenario 2>&1)"; RC=$?
+out="$(fr verification walk --run "$FR_FEATURE" --model scenario 2>&1)"; RC=$?
 require_exit 0 "$out"
 expect_grep '^row:w-row: ok' "$out" "the row's scenario ran"
 expect_grep 'running \.fr/ as origin/fr-config has it at [0-9a-f]+' "$out" "the walk runs the fetched tip"
@@ -285,9 +284,9 @@ cd "$q" || fail "cd $q"
 run_fr out isolation up --branch feat/c
 require_exit 0 "$out"
 cd "$HOME/.cache/fr/worktrees/demo/feat__c" || fail "no workspace: $out"
-run_fr out run start cli-fr --branch feat/c --run-id c
+run_fr out run start cli-fr --branch feat/c
 require_exit 0 "$out"
-run_fr out run advance c
+run_fr out run advance "$(date -u +%Y-%m)-c"
 require_exit 2 "$out"
 expect_grep 'touch: the command holds `\.fr/x\.sh` \(a `\.fr/` path\)' "$out" "the refusal names the step and the .fr/ segment as written"
 expect_grep 'cannot be pointed at the reviewed tip of the configuration branch' "$out" \

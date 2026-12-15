@@ -15,13 +15,15 @@ import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.run.model import load_run_state
 
+from tests.unit.clean_product import clean_quiet, clean_stealthy
+from tests.unit.placement_product import _home
+from tests.unit.settings_repo import feature_id_of, plant
 from tests.unit.test_deliver_pr_body import RUN, _at_deliver, _body, _deliver, live
-from tests.unit.test_placement_merged import _home, quiet, stealthy
 
 pytestmark = pytest.mark.own_artifacts
 
 # the fixtures, re-exported so pytest finds them here
-__all__ = ["_home", "live", "quiet", "stealthy"]
+__all__ = ["_home", "live", "clean_quiet", "clean_stealthy"]
 
 PLAIN = "## Summary\n\nShips the widget. Refs #3\n"
 
@@ -132,7 +134,7 @@ def test_full_is_unchanged_a_plain_body_is_refused_and_no_durable_render_is_kept
 # --- lens-pr-body-quiet: the durable render lives outside the checkout ---------------
 
 
-@pytest.mark.parametrize("placement", ["quiet", "stealthy"])
+@pytest.mark.parametrize("placement", ["clean_quiet", "clean_stealthy"])
 def test_minimal_under_an_outside_placement_keeps_the_render_beside_the_cursor(
     placement: str,
     request: pytest.FixtureRequest,
@@ -153,7 +155,8 @@ def test_minimal_under_an_outside_placement_keeps_the_render_beside_the_cursor(
     from fr.run import deliver
 
     product = request.getfixturevalue(placement)
-    root = product.root
+    root, run = product.root, feature_id_of("view")
+    plant(product.space.root, "view", "feat/view")
     minimal_settings = SimpleNamespace(
         settings=SimpleNamespace(forge=SimpleNamespace(pr_body="minimal"))
     )
@@ -165,7 +168,7 @@ def test_minimal_under_an_outside_placement_keeps_the_render_beside_the_cursor(
     monkeypatch.setattr(deliver, "refuse_premature_closes", lambda *_a: None)
     forge = SimpleNamespace(pr_body=lambda ref, cwd=None: PLAIN)
     monkeypatch.setattr(fr.hostclient, "client_for", lambda _root: forge)
-    state = SimpleNamespace(run=RUN, pr=None, branch="feat/view")
+    state = SimpleNamespace(run=run, pr=None, branch="feat/view")
 
     with run_cmd._refusals():
         deliver.deliver_pr_gate(
@@ -175,7 +178,7 @@ def test_minimal_under_an_outside_placement_keeps_the_render_beside_the_cursor(
             run_cmd._say,
         )
 
-    durable = durable_pr_body_path(root, RUN)
+    durable = durable_pr_body_path(root, run)
     assert not durable.resolve().is_relative_to(root.resolve())  # the case under test
     assert durable.read_text() == "## Findings\n"
     assert str(durable) in " ".join(capsys.readouterr().err.split())

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from fr.acceptance.logical import resolve_logical_at
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_for
 from fr.epic.check import load_epic
 from fr.epic.model import EpicError
 from fr.epic.ready import IssueStates, refusal_text, undelivered
@@ -60,7 +61,12 @@ def close_plan(root: Path, slug: str, issues: IssueStates) -> ClosePlan:
 
     found = resolve_logical_at(f"epic:{slug}", root)
     assert found is not None  # load_epic found it
-    moves = [Move(found.path, paths.below(found.feature_root, "epic-archived") / f"{slug}.md")]
+    moves = [
+        Move(
+            found.path,
+            layout_for(root, read_only=True).path("epic-archived", slug),
+        )
+    ]
     journal = journal_path(root, "epic", slug)
     if journal.is_file():
         moves.append(Move(journal, archived_journal_path(root, "epic", slug)))

@@ -33,6 +33,8 @@ from rich.console import Console
 from rich.markup import escape
 
 import fr.bindings
+from fr.artifacts.emitted import place_of
+from fr.artifacts.paths import outside_repo
 from fr.bindings.apply import apply_binding, materialize_from
 from fr.bindings.choose import Choice, is_autonomous
 from fr.bindings.health import propose_for
@@ -57,7 +59,7 @@ from fr.journal.model import (
     JournalScope,
     append_journal_entry,
     journal_now,
-    journal_path,
+    journal_write_path,
     parse_journal,
     spec_journal_slug,
 )
@@ -110,7 +112,6 @@ from fr.run.liveness import gate_pending as _gate_pending
 from fr.run.liveness import hold_on as _hold_on
 from fr.run.liveness import next_step_id as _next_step_id
 from fr.run.model import (
-    RUNS_REL,
     AnsweredBy,
     RunState,
     RunStateConflictError,
@@ -139,7 +140,8 @@ from fr.shape import shown_path
 
 if TYPE_CHECKING:
     from fr.record.model import QuestionRounds, VisualEvidence
-from fr.artifacts.paths import KIND_DIRS, artifact_root, emitted_path
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import KIND_DIRS, emitted_path
 from fr.run import leftovers as _leftovers
 from fr.run.evidence.ci import ci_tests_witness as _ci_tests_witness
 from fr.run.evidence.derived import docs_witness as _docs_witness
@@ -185,7 +187,7 @@ from fr.run.provenance import refuse_gate_flags as _refuse_gate_flags
 from fr.run.provenance import refuse_missing_emits as _refuse_missing_emits
 from fr.run.reshape import ReshapeError, diff_ids, reshape
 from fr.run.steps import complete_step as _complete_step
-from fr.run.steps import derive_run_id
+from fr.run.steps import derive_run_id, new_run_id
 from fr.run.steps import emitted_plan as _emitted_plan
 from fr.run.steps import expected_group_items as _expected_group_items
 from fr.run.steps import find_step as _find_step
@@ -829,7 +831,7 @@ def _guard_dispatch_binding(
     )
     # 1. The record first, noted so the cursor commit carries it.
     scope, slug = target
-    journal = journal_path(repo_root, scope, slug)
+    journal = journal_write_path(repo_root, scope, slug)
     journal_before = journal.read_bytes() if journal.is_file() else None
     try:
         prior = parse_journal(journal_before.decode()) if journal_before is not None else []
@@ -1117,10 +1119,7 @@ def _existing_run_for_workflow(repo_root: Path, workflow: str, branch: str) -> s
     what CI structurally could not, since every unit fixture creates its runs in
     the workspace and so satisfies the false assumption by construction.
     """
-    runs_dir = artifact_root(repo_root) / RUNS_REL
-    if not runs_dir.is_dir():
-        return None
-    for candidate in sorted(runs_dir.glob("*.yaml")):
+    for _, candidate in sorted(layout_for(repo_root).held("run").items()):
         try:
             state = read_run_state(candidate)
         except RunStateError, OSError:
@@ -1188,12 +1187,13 @@ def _refuse_spec_policy(
     except SettingsError as e:
         err_console.print(f"[red]{escape(str(e))}[/red]", soft_wrap=True)
         raise typer.Exit(2) from e
+    shown = place_of(repo_root, spec_rel)
     if problems:
-        err_console.print(f"[red]{step_id}: {escape(spec_rel)} breaks the repo's settings:[/red]")
+        err_console.print(f"[red]{step_id}: {escape(shown)} breaks the repo's settings:[/red]")
         for problem in problems:
             err_console.print(f"  {escape(problem)}", soft_wrap=True)
         raise typer.Exit(2)
-    _refuse_spec_shape(step_id, spec_rel, emitted_path(repo_root, spec_rel))
+    _refuse_spec_shape(step_id, shown, emitted_path(repo_root, spec_rel))
 
 
 def _refuse_spec_shape(step_id: str, spec_rel: str, spec: Path) -> None:
@@ -1431,7 +1431,10 @@ def start_cmd(
         # `--run-id ../../../escaped` exited 0 and wrote outside `runs/`
         # (review r5-b1). `derive_run_id` already flattens `/`, so this only
         # ever fires on an explicit override.
-        rid = validate_run_id(run_id) if run_id else derive_run_id(branch)
+        if outside_repo(workspace) is not None:
+            rid = new_run_id(workspace, run_id)
+        else:
+            rid = validate_run_id(run_id) if run_id else derive_run_id(branch)
     except RunStateError as e:
         err_console.print(f"[red]{escape(str(e))}[/red]")
         raise typer.Exit(2) from e
@@ -1620,7 +1623,9 @@ def _is_tracked(repo_root: Path, path: Path) -> bool:
 @_commits_run_writes("adopt")
 def adopt_cmd(
     target: Path = typer.Argument(
-        ..., help="Plan folder to adopt (or the spec, when no plan exists yet)."
+        ...,
+        help="Plan folder to adopt (or the spec, when no plan exists yet). Under quiet and "
+        "stealth its id serves too, the feature's for its spec.",
     ),
     branch: str | None = typer.Option(
         None, "--branch", help="Branch this run operates on (default: the checked-out one)."
@@ -1646,6 +1651,12 @@ def adopt_cmd(
             "Replace the plan's existing run with a freshly adopted one, carrying its gate "
             "answers, units and evidence forward (preview unless --yes)."
         ),
+    ),
+    take_over: bool = typer.Option(
+        False,
+        "--take-over",
+        help="Quiet and stealth: take over a feature that another branch started and nobody "
+        "works on now. The run it left stays and a new one starts; --supersede replaces it.",
     ),
     yes: bool = typer.Option(
         False, "--yes", help="With --supersede over an existing run: write it (default: preview)."
@@ -1675,6 +1686,13 @@ def adopt_cmd(
     artifacts, units, attempts and evidence are carried into the fresh one, any
     open attempt closed `abandoned`, its usage file moved to the new id. Dry-run
     by default; `--yes` writes one commit.
+
+    Under quiet and stealth a feature has one branch. Adopting a spec or plan that
+    no branch worked on yet gives its feature to this branch; another branch's is
+    refused, unless `--take-over` says that nobody works on it there. The run that
+    branch left then stays as it is, and the adopted one is the feature's next
+    (`<feature>--run-2`); with `--supersede` it replaces that run, carrying its answers
+    forward, and like any replacement it is a preview without `--yes`.
     """
     repo_root = resolve_repo_root()
     notes: list[str] = []
@@ -1689,6 +1707,7 @@ def adopt_cmd(
             pr_url=pr,
             notes=notes,
             supersede=supersede,
+            take_over=take_over,
             dry_run=not yes,
             superseded=effects,
             warn=lambda line: typer.echo(line, err=True),
@@ -1779,7 +1798,7 @@ def _load_or_exit(repo_root: Path, run_id: str) -> RunState:
             soft_wrap=True,
         )
         raise typer.Exit(2) from e
-    _note_loaded(state)
+    _note_loaded(repo_root, state)
     return state
 
 
@@ -1944,17 +1963,14 @@ def _cost_cursor(repo_root: Path, run_id: str) -> RunState | None:
     same fallback `load_run_usage` makes for the usage file (review p2-r1), so
     a closed-out run keeps its per-phase table. `None` when neither reads: an
     archived cursor older than the live model prints the step table only."""
-    from fr.run.model import archived_run_path
+    from fr.run.model import run_paths
 
-    try:
-        return load_run_state(repo_root, run_id)
-    except RunStateError:
-        pass
-    archived = archived_run_path(repo_root, run_id)
-    try:
-        return parse_run_state(archived.read_text()) if archived.is_file() else None
-    except OSError, RunStateError:
-        return None
+    for path in run_paths(repo_root, run_id):
+        try:
+            return parse_run_state(path.read_text())
+        except OSError, RunStateError:
+            continue
+    return None
 
 
 @run_app.command("cost")
@@ -2770,20 +2786,20 @@ def resolve_cmd(
         model=model,
     )
     if state_value == "done":
-        for pair in emitted:
-            name, _, value = pair.partition("=")
-            if name == "spec" and value:
-                root = resolve_repo_root()
-                _print_unrunnable_warnings(root, deliver.repo_relative(root, value), run_id)
+        if any(pair.startswith("spec=") for pair in emitted):
+            _print_unrunnable_warnings(resolve_repo_root(), run_id)
 
 
-def _print_unrunnable_warnings(repo_root: Path, spec_rel: str, run_id: str | None = None) -> None:
-    state = None
-    if run_id is not None:
-        try:
-            state = load_run_state(repo_root, run_id)
-        except Exception:  # noqa: BLE001
-            state = None  # advisory: no state means no shape default
+def _print_unrunnable_warnings(repo_root: Path, run_id: str) -> None:
+    """For the spec that the run's cursor now records."""
+    from fr.requirements import run_spec
+
+    try:
+        state = load_run_state(repo_root, run_id)
+    except Exception:  # noqa: BLE001 - advisory
+        return
+    if (spec_rel := run_spec(state)) is None:
+        return
     for message in _unrunnable_spec_warnings(repo_root, spec_rel, state):
         err_console.print(f"warning: {message}", markup=False, soft_wrap=True)
 
@@ -3367,7 +3383,7 @@ def _resolve_with_record(
     for notice in outcome.notices:
         err_console.print(notice, markup=False, soft_wrap=True)
     if record.outcome == "done" and record.emitted.get("spec"):
-        _print_unrunnable_warnings(repo_root, record.emitted["spec"], run_id)
+        _print_unrunnable_warnings(repo_root, run_id)
     typer.echo(outcome.line)
     # deliver's closeout handoff is NOT printed here: the body prints it into
     # the held stdout, and `resolve_in_process` replays it among the notices

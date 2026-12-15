@@ -281,6 +281,10 @@ _NOT_A_PRODUCER = {
     "git_policy/push.py": "recognises today's migration subject; writes no subject of its own",
     "commands/gate_cmd.py": "its ledger record's subject reaches git through "
     "fr.placement.ledger.commit, which commits with commit_paths",
+    "placement/convert.py": "the same tip gives the same commits on every machine (spec "
+    "2026-12-12-fr-branch-layout, section E), so no setting may change their messages",
+    "placement/move_write.py": "its subjects reach git through `say`, which `move` passes: "
+    "`fr_message` with the repository's own settings",
 }
 
 

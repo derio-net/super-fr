@@ -24,8 +24,8 @@ from pydantic import (
     model_validator,
 )
 
-from fr.artifacts.paths import KIND_DIRS
-from fr.journal.model import IMPLEMENTED_JOURNALS_REL, JOURNALS_REL, SCOPE_DIRS
+from fr.artifacts.layout import repo_rel
+from fr.journal.model import SCOPE_DIRS
 
 LEVELS: tuple[str, ...] = ("unit", "api", "int", "ui")
 
@@ -107,7 +107,7 @@ def same_repo(a: str, b: str) -> bool:
 # the pipeline must run, not what the product does (gh#775 — take 10's
 # `basket-single-phase` cited the plan's `01.yaml` as its unit test). A spec is
 # a row's ORIGIN, never its evidence.
-PIPELINE_ARTIFACTS_REL = f"{KIND_DIRS['superpowers']}/"
+PIPELINE_ARTIFACTS_REL = f"{repo_rel('superpowers')}/"
 
 
 def pipeline_ref_error(ref: str) -> str | None:
@@ -130,13 +130,13 @@ def pipeline_ref_error(ref: str) -> str | None:
 # implemented/journals/<scope> the same way (2026-09-28-closeout-always §F).
 # Refs written against either location resolve to wherever the file actually
 # is, so an archive never breaks links or the staleness guard. The journal
-# pairs are DERIVED from `fr.journal.model` (`SCOPE_DIRS` / `JOURNALS_REL` /
-# `IMPLEMENTED_JOURNALS_REL`) rather than re-declared here, so a new journal
-# scope needs no edit on this side.
+# pairs are DERIVED from `fr.journal.model.SCOPE_DIRS` and the layout's journal
+# kinds rather than re-declared here, so a new journal scope needs no edit on
+# this side.
 ARCHIVE_TWIN_DIRS: tuple[tuple[str, str], ...] = (
-    (f"{KIND_DIRS['spec']}/", f"{KIND_DIRS['spec-archived']}/"),
+    (f"{repo_rel('spec')}/", f"{repo_rel('spec-archived')}/"),
     *(
-        (f"{JOURNALS_REL}/{scope_dir}/", f"{IMPLEMENTED_JOURNALS_REL}/{scope_dir}/")
+        (f"{repo_rel(f'journal-{scope_dir}')}/", f"{repo_rel(f'journal-archived-{scope_dir}')}/")
         for scope_dir in SCOPE_DIRS.values()
     ),
 )

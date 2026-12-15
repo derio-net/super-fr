@@ -24,6 +24,7 @@ from fr.closeout import HeldSpec, Owed, OwedArtifacts, PlanSweep, owed_artifacts
 from fr.commands.common import (
     PlanReport,
     build_plan_report,
+    plan_folder,
     require_migrated_layout,
     resolve_repo_root,
 )
@@ -209,6 +210,19 @@ def _sweep_json(sweep: PlanSweep, owed: OwedArtifacts, behind: int | None) -> di
     }
 
 
+def _by_feature(names: list[str], sweep: PlanSweep) -> list[str]:
+    """*names* ordered by their feature's month and name, then by plan name (spec
+    2026-12-12-fr-branch-layout R25). A plan with no feature of the clean layout (the `repo`
+    placement) goes by its own name, which starts with its date."""
+    from fr.artifacts.clean_names import split_id
+
+    def key(name: str) -> tuple[tuple[str, str], str]:
+        fid = sweep.features.get(name)
+        return (split_id(fid) or ("", name)) if fid else ("", name), name
+
+    return sorted(names, key=key)
+
+
 _Block = list[str]
 """One blank-line-delimited section of the sweep's text output."""
 
@@ -220,7 +234,7 @@ def _block(heading: str, rows: list[str]) -> _Block:
 def _archivable_block(names: list[str], on: str, commands: dict[str, str] | None = None) -> _Block:
     """The only bucket that prints a command: one `fr archive` per plan, the sweep's own
     where it names one (`fr archive --branch <b>` outside `repo`, R25)."""
-    from fr.archive import PLANS_REL
+    from fr.artifacts.layout import repo_rel
 
     if not names:
         return [f"no merged plans waiting to be archived ({on})."]
@@ -228,7 +242,7 @@ def _archivable_block(names: list[str], on: str, commands: dict[str, str] | None
     for name in names:
         block += [
             f"  {name}",
-            f"    {(commands or {}).get(name) or f'fr archive {PLANS_REL}/{name}'}",
+            f"    {(commands or {}).get(name) or f'fr archive {repo_rel("plan", name)}'}",
         ]
     return block
 
@@ -242,7 +256,7 @@ def _unknown_ref_blocks(sweep: PlanSweep) -> list[_Block]:
     """No resolvable default ref: nothing is merged, so every locally
     complete plan is listed as unknown rather than archivable."""
     hint = f"{sweep.evidence.ref_error}; try git fetch / git remote set-head origin -a"
-    return [_block(f"merge state unknown ({hint})", sweep.complete_unmerged)]
+    return [_block(f"merge state unknown ({hint})", _by_feature(sweep.complete_unmerged, sweep))]
 
 
 def _known_ref_blocks(sweep: PlanSweep, ref: DefaultRef) -> list[_Block]:
@@ -250,13 +264,13 @@ def _known_ref_blocks(sweep: PlanSweep, ref: DefaultRef) -> list[_Block]:
     blocks: list[_Block] = []
     if ev.fetch_error:
         blocks.append([f"(fetch failed: {ev.fetch_error}; using the local {ref.ref} ref)"])
+    if sweep.complete_unmerged:  # an open feature: it comes before what is done
+        heading = f"complete locally, not yet on {ref.ref} (waiting for merge)"
+        blocks.append(_block(heading, _by_feature(sweep.complete_unmerged, sweep)))
     blocks.append(_archivable_block(sweep.archivable, f"{ref.ref} @ {ref.sha}", sweep.commands))
     if sweep.merged_manual_open:
         rows = [_manual_open_row(n, p) for n, p in sweep.merged_manual_open]
         blocks.append(_block("merged, manual phases still open", rows))
-    if sweep.complete_unmerged:
-        heading = f"complete locally, not yet on {ref.ref} (waiting for merge)"
-        blocks.append(_block(heading, sweep.complete_unmerged))
     if ev.unparsed_on_ref:
         heading = f"could not parse on {ref.ref} with this fr; merge state unknown"
         blocks.append(_block(heading, list(ev.unparsed_on_ref)))
@@ -285,6 +299,8 @@ def _held_block(held: tuple[HeldSpec, ...]) -> _Block:
 def _sweep_text(sweep: PlanSweep, owed: OwedArtifacts, behind: int | None) -> str:
     ref = sweep.evidence.ref
     blocks = [b for b in [_behind_block(behind, sweep)] if b]
+    if sweep.in_progress:  # open features first; a plan's id starts with its month, then its name
+        blocks.append(_block("in progress", _by_feature(sweep.in_progress, sweep)))
     blocks += _unknown_ref_blocks(sweep) if ref is None else _known_ref_blocks(sweep, ref)
     owed_block = _owed_block(owed.owed)
     if owed_block:
@@ -292,14 +308,13 @@ def _sweep_text(sweep: PlanSweep, owed: OwedArtifacts, behind: int | None) -> st
     held_block = _held_block(owed.held)
     if held_block:
         blocks.append(held_block)
-    if sweep.in_progress:
-        blocks.append(_block("in progress", sweep.in_progress))
     return "\n\n".join("\n".join(b) for b in blocks)
 
 
 def status_command(
     plan_dir: Path | None = typer.Argument(
         None,
+        callback=plan_folder,
         help=(
             "Path to plan folder. Omit for a repo-wide sweep that buckets every plan by "
             "whether its agentic phases are on the default branch (fetched first): merged "

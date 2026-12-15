@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Row gate-stages-quiet-stealth: `fr ops gate --run <id>` previews a quiet run (spec
 # 2026-12-01-gate-blockers-shared R11, R14, R17). A repo set to quiet, a feature whose run
-# and plan (one op) live on the `fr` branch under features/feat__x/, and the base clone on
-# main, which holds no run at all: the preview finds the run in the feature root, prints
+# and plan (one op) live in the feature's directory on the `fr` branch, and the base clone on
+# main, which holds no run at all: the preview finds the run there, prints
 # the stage list naming it, and changes nothing (no workspace, no branch, no `fr` commit).
 #
 # Credential free and forge free: the forge is a fake inside a small driver that runs the
@@ -38,24 +38,25 @@ frwt="$HOME/.cache/fr/worktrees/$repo/fr"
 cd "$wt" || fail "cd $wt"
 run_fr out plan create --slug p --target-repo derio-net/fixture
 require_exit 0 "$out"
-feature="$frwt/features/feat__x"
-[ -f "$feature/OWNER" ] || fail "the feature root records no owner"
-cat > "$feature/${ART}/plans/p/ops.yaml" <<'YAML'
+month="$(date -u +%Y-%m)" run="$(date -u +%Y-%m)-x"
+feature="$frwt/features/$month/x"
+grep -qx 'branch: feat/x' "$feature/feature.yaml" || fail "the feature records no branch"
+cat > "$feature/plans/p/ops.yaml" <<'YAML'
 schema_version: 1
 ops:
   - {id: post, summary: after merge, phase: post-merge, check: 'true', apply: 'true'}
 YAML
-"$py" - "$feature" <<PY || fail "could not write the run cursor"
+"$py" - "$feature" "$run" <<PY || fail "could not write the run cursor"
 import sys
 from pathlib import Path
-from fr.run.model import RUNS_REL, RunState, StepRecord, dump_run_state
-cursor = Path(sys.argv[1]) / RUNS_REL / "run-1.yaml"
+from fr.run.model import RunState, StepRecord, dump_run_state
+cursor = Path(sys.argv[1]) / "runs" / "x" / "run.yaml"
 cursor.parent.mkdir(parents=True, exist_ok=True)
 cursor.write_text(dump_run_state(RunState(
-    run="run-1", workflow="fr-goal@1", branch="feat/x",
+    run=sys.argv[2], workflow="fr-goal@1", branch="feat/x",
     started="2026-12-01T00:00:00+00:00", cursor="deliver",
     steps={
-        "plan": StepRecord(state="done", emitted={"plan": "${ART}/plans/p"}),
+        "plan": StepRecord(state="done", emitted={"plan": "plans/p"}),
         "deliver": StepRecord(state="done", emitted={"pr": "https://github.com/derio-net/fixture/pull/5"}),
     })))
 PY
@@ -92,11 +93,11 @@ PY
 fr_before="$(git -C "$frwt" rev-parse HEAD)"
 branches_before="$(git for-each-ref --format='%(refname)' | sort)"
 
-out="$(unset CI; "$py" "$work/drive.py" --run run-1 2>&1)"; RC=$?
+out="$(unset CI; "$py" "$work/drive.py" --run "$run" 2>&1)"; RC=$?
 require_exit 0 "$out"
 refuse_grep 'not available under placement quiet|does not yet publish' "$out" \
   "the preview runs under quiet"
-expect_grep 'run-1' "$out" "the preview names the run"
+expect_grep "$run" "$out" "the preview names the run"
 expect_grep 'PR #5' "$out" "the preview names the run's PR"
 expect_grep '8\. archive' "$out" "the preview lists the stages"
 expect_grep 'under placement quiet: evidence is committed on the artifact branch' "$out" \

@@ -12,14 +12,13 @@ import shutil
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.isolation.types import IsolationError, IsolationState
 from fr.placement import stealth
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git
+from tests.unit.settings_repo import feature_id_of, feature_path, git
 from tests.unit.shipped_env import defaults_root
 from tests.unit.stealth_repo import stealth_home, stealth_pair, tracked_files
 
@@ -38,7 +37,9 @@ steps:
   - id: after
     kind: agent
 """
-FEATURE = "local--origin/features/feat__s"
+FEATURE = f"local--origin/{feature_path('s')}"
+RUN = feature_id_of("s")
+CURSOR = f"{FEATURE}/runs/s/run.yaml"
 
 
 def _snapshot(*roots: Path) -> dict[str, bytes]:
@@ -110,11 +111,11 @@ def test_run_start_commits_and_pushes_the_cursor_to_the_tracking_repo(
 ) -> None:
     state, track, _ = ws
     head = git(state.worktree, "rev-parse", "HEAD")
-    result = _fr(ws, "run", "start", "tiny", "--branch", "feat/s", "--run-id", "r1")
+    result = _fr(ws, "run", "start", "tiny", "--branch", "feat/s")
     assert result.exit_code == 0, result.output
     files = tracked_files(track)
-    assert f"{FEATURE}/{ARTIFACT_ROOT}/runs/r1.yaml" in files
-    assert f"{FEATURE}/OWNER" in files
+    assert CURSOR in files
+    assert f"{FEATURE}/feature.yaml" in files
     assert git(state.worktree, "rev-parse", "HEAD") == head  # nothing on the product branch
     assert git(state.worktree, "status", "--porcelain").strip() == ""
 
@@ -125,7 +126,7 @@ def test_run_start_refuses_a_tracking_repo_gone_mid_run(
     state, track, _ = ws
     shutil.rmtree(track)
     stealth.reset_caches()
-    result = _fr(ws, "run", "start", "tiny", "--branch", "feat/s", "--run-id", "r1")
+    result = _fr(ws, "run", "start", "tiny", "--branch", "feat/s")
     assert result.exit_code == 2, result.output
     assert "unreachable" in " ".join(result.output.split())
     assert not (_tracking_wt(state) / FEATURE).exists()
@@ -154,20 +155,18 @@ def test_a_refused_push_fails_the_resolve_and_moves_nothing(
     ws: tuple[IsolationState, Path, Path],
 ) -> None:
     state, track, _ = ws
-    assert _fr(ws, "run", "start", "tiny", "--branch", "feat/s", "--run-id", "r1").exit_code == 0
-    assert _fr(ws, "run", "advance", "r1").exit_code == 0
+    assert _fr(ws, "run", "start", "tiny", "--branch", "feat/s").exit_code == 0
+    assert _fr(ws, "run", "advance", RUN).exit_code == 0
     wt = _tracking_wt(state)
     remote_before = git(track, "rev-parse", "main")
     local_before = git(wt, "rev-parse", "HEAD")
-    from fr.artifacts.paths import artifact_root
-
-    record = artifact_root(state.worktree) / f"{ARTIFACT_ROOT}/runs/r1.records/work.yaml"
+    record = wt / FEATURE / "runs/s/records/work.yaml"
     record.parent.mkdir(parents=True, exist_ok=True)
-    record.write_text("schema_version: 13\nrun: r1\nstep: work\noutcome: done\n")
+    record.write_text(f"schema_version: 13\nrun: {RUN}\nstep: work\noutcome: done\n")
     bytes_before = _snapshot(wt)
     _decline_pushes(track)
 
-    result = _fr(ws, "run", "resolve", "r1", "--step", "work", "--record", str(record))
+    result = _fr(ws, "run", "resolve", RUN, "--step", "work", "--record", str(record))
 
     assert result.exit_code == 2, result.output
     assert "refused the state push" in " ".join(result.output.split())
@@ -205,12 +204,12 @@ def test_a_lost_race_is_replayed_on_the_new_tip(
     git(other, "commit", "-qm", "another target")
     git(other, "push", "-q", "origin", "main")
 
-    result = _fr(ws, "run", "start", "tiny", "--branch", "feat/s", "--run-id", "r1")
+    result = _fr(ws, "run", "start", "tiny", "--branch", "feat/s")
 
     assert result.exit_code == 0, result.output
     files = tracked_files(track)
     assert "local--elsewhere/x.txt" in files
-    assert f"{FEATURE}/{ARTIFACT_ROOT}/runs/r1.yaml" in files
+    assert CURSOR in files
 
 
 # --- review p4-r2: a commit the tracking clone refuses is fatal, and touches nothing else
@@ -219,7 +218,7 @@ def test_a_lost_race_is_replayed_on_the_new_tip(
 def _commit_other_feature(state: IsolationState, track: Path) -> Path:
     """A file another workspace's feature committed, pushed to the tracking repo."""
     wt = _tracking_wt(state)
-    other = wt / "local--origin/features/feat__other/notes.md"
+    other = wt / "local--origin/features/2026-11/other/notes.md"
     other.parent.mkdir(parents=True)
     other.write_text("committed\n")
     git(wt, "add", "-A")
@@ -242,7 +241,7 @@ def test_a_stray_edit_in_the_tracking_clone_fails_the_write_with_exit_2(
     assert result.exit_code == 2, result.output
     assert "README.md" in " ".join(result.output.split())
     assert git(track, "rev-parse", "main") == remote_before
-    assert not (wt / FEATURE / f"{ARTIFACT_ROOT}/plans/2026-11-12-s").exists()  # restored
+    assert not (wt / FEATURE / "plans").exists()  # restored
     assert (wt / "README.md").read_text() == "someone's hand edit\n"  # never touched
 
 
@@ -253,9 +252,9 @@ def test_a_concurrent_workspaces_pending_file_does_not_block_and_survives_a_roll
     other = _commit_other_feature(state, track)
     other.write_text("another workspace, written, not yet committed\n")
 
-    ok = _fr(ws, "run", "start", "tiny", "--branch", "feat/s", "--run-id", "r1")
+    ok = _fr(ws, "run", "start", "tiny", "--branch", "feat/s")
     assert ok.exit_code == 0, ok.output  # another feature's pending write is not a stray
-    assert f"{FEATURE}/{ARTIFACT_ROOT}/runs/r1.yaml" in tracked_files(track)
+    assert CURSOR in tracked_files(track)
 
     _decline_pushes(track)
     failed = _fr(ws, "plan", "create", "--slug", "2026-11-12-s", "--target-repo", "derio-net/s")
@@ -287,7 +286,7 @@ def test_the_migration_veto_sees_the_tracking_clone(
     from fr.artifacts.commit import uncommitted_veto
 
     state, _, _ = ws
-    assert _fr(ws, "run", "start", "tiny", "--branch", "feat/s", "--run-id", "r1").exit_code == 0
-    cursor = _tracking_wt(state) / FEATURE / f"{ARTIFACT_ROOT}/runs/r1.yaml"
+    assert _fr(ws, "run", "start", "tiny", "--branch", "feat/s").exit_code == 0
+    cursor = _tracking_wt(state) / CURSOR
     cursor.write_text(cursor.read_text() + "# an edit in progress\n")
     assert uncommitted_veto(state.worktree)(cursor) is not None

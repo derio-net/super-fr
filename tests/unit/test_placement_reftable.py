@@ -66,9 +66,6 @@ def test_head_and_branch_names_are_read_through_git_under_reftable(tmp_path: Pat
     assert quiet.head_branch(clone) == "feat/x"
     common = clone / ".git"
     assert {"main", "feat/x"} <= quiet._branch_names(common)
-    git(clone, "branch", "-q", "feat__x")
-    with pytest.raises(Exception, match="share the feature id"):
-        quiet.check_feature_id(clone, "feat/x")
 
 
 def test_a_files_repo_keeps_the_filesystem_fast_path(

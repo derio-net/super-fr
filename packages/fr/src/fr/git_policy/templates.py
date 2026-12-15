@@ -227,16 +227,16 @@ def run_issue(repo_root: Path) -> int | None:
     Every readable cursor whose `branch` is this one; None when none records an
     issue, or when they disagree (fr does not guess which one a commit is for).
     """
-    from fr.artifacts.paths import artifact_root
+    from fr.artifacts.layout import held_here, layout_for
     from fr.run.adopt import current_branch
-    from fr.run.model import RUNS_REL, RunStateError, parse_run_state
+    from fr.run.model import RunStateError, parse_run_state
 
     branch = current_branch(repo_root)
-    runs = artifact_root(repo_root) / RUNS_REL
-    if branch is None or not runs.is_dir():
+    if branch is None:
         return None
+    runs = held_here(layout_for(repo_root, read_only=True), "run").values()
     issues: set[int] = set()
-    for path in sorted(runs.glob("*.yaml")):
+    for path in runs:
         try:
             text = path.read_text()
             if "issue:" not in text:  # most cursors record none: skip the full parse

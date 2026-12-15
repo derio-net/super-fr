@@ -164,10 +164,9 @@ def operator_covered(entries: Iterable[JournalEntry]) -> set[str]:
 
 
 def spec_entries(repo_root: Path, spec_rel: str) -> list[JournalEntry]:
-    from fr.journal.model import journal_path, parse_journal, spec_journal_slug
+    from fr.journal.model import read_journal, spec_journal_slug
 
-    path = journal_path(repo_root, "spec", spec_journal_slug(Path(spec_rel).stem))
-    return parse_journal(path.read_text()) if path.is_file() else []
+    return read_journal(repo_root, "spec", spec_journal_slug(Path(spec_rel).stem))[0]
 
 
 def spec_review_steps(repo_root: Path, state: RunState) -> tuple[str, ...]:

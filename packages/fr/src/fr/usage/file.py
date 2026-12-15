@@ -29,7 +29,8 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
 
-from fr.artifacts.paths import KIND_DIRS, artifact_root
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import KIND_DIRS
 from fr.run.telemetry import parse_timestamp
 from fr.usage.model import UsageRecord
 from fr.usage.readers.hermes import ACP_ZERO_TOKENS
@@ -205,11 +206,24 @@ def upsert_capture(file: UsageFile, capture: Capture) -> UsageFile:
 
 
 def usage_path(repo_root: Path, run_id: str) -> Path:
-    return artifact_root(repo_root) / USAGE_REL / f"{run_id}.yaml"
+    return layout_for(repo_root).path("usage", run_id)
 
 
 def archived_usage_path(repo_root: Path, run_id: str) -> Path:
-    return artifact_root(repo_root) / IMPLEMENTED_USAGE_REL / f"{run_id}.yaml"
+    return layout_for(repo_root).path("usage-archived", run_id)
+
+
+def usage_paths(repo_root: Path, run_id: str) -> tuple[Path, ...]:
+    """Where the usage file of the run *run_id* may be, the one to read first: the active place
+    and then the archived one under `repo`; the one written after its feature merged and then
+    the run's own under quiet and stealth."""
+    layout = layout_for(repo_root, read_only=True)
+    path = layout.path("usage", run_id)
+    if layout.archives:
+        return path, layout.path("usage-archived", run_id)
+    home, found = layout.home_of(path), layout.id_of(path)
+    assert home is not None and found is not None  # `path` names a file of a feature
+    return layout.after_merge(home.feature, "usage", found[1]), path
 
 
 # --- the allowlist projection ---------------------------------------------

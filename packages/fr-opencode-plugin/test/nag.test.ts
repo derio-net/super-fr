@@ -198,8 +198,8 @@ describe("acceptance nag", () => {
   });
 });
 
-describe("the nag's acceptance directory (R1, R26)", () => {
-  test("under the quiet placement the fragments live where fr settings paths says", async () => {
+describe("the nag asks fr under a quiet or stealth placement (R1, R26; spec 2026-12-12-fr-branch-layout)", () => {
+  test("under the quiet placement the rows are not in the checkout, so fr is asked, not a directory", async () => {
     // A repo with no fragment in its checkout, but the quiet switch on origin/fr and an
     // `fr` that names the acceptance directory elsewhere.
     const { hasAcceptance } = await import("../src/nag");
@@ -232,10 +232,10 @@ describe("the nag's acceptance directory (R1, R26)", () => {
       process.env.PATH = `${bin}:${savedPath}`;
       resetFrPaths();
       expect(hasAcceptance(quiet)).toBe(true);
-      // and the same repo with no fr falls back to the checkout's layout: nothing there
+      // no settings variable names a directory any more: with an fr that names none, it asks fr
       writeFileSync(join(bin, "fr"), "#!/bin/sh\nexit 3\n", { mode: 0o755 });
       resetFrPaths();
-      expect(hasAcceptance(quiet)).toBe(false);
+      expect(hasAcceptance(quiet)).toBe(true);
     } finally {
       process.env.PATH = savedPath;
       resetFrPaths();
@@ -264,11 +264,11 @@ describe("a plain repo's nag spawns nothing for the placement (review p6-r8)", (
       writeFileSync(join(repo, ".fr-isolation"), "{}");
       hasAcceptance(repo);
       expect(existsSync(log)).toBe(false);
-      // and a stealth marker makes it look: fr is asked for the acceptance dir
+      // and a stealth marker makes it ask fr whether there are rows (no directory is asked for)
       writeFileSync(join(repo, ".fr-isolation"), '{"placement": "stealth"}');
       resetFrPaths();
-      hasAcceptance(repo);
-      expect(readFileSync(log, "utf-8")).toContain("fr settings paths");
+      expect(hasAcceptance(repo)).toBe(true);
+      expect(existsSync(log) ? readFileSync(log, "utf-8") : "").not.toContain("fr settings paths");
     } finally {
       process.env.PATH = saved.PATH;
       if (saved.FR_GIT_CANDIDATES === undefined) delete process.env.FR_GIT_CANDIDATES;

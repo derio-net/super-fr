@@ -129,9 +129,7 @@ def outcome(
     from fr.archive import OUTCOME_PREFIX, display_path, outcome_id, spec_slug_of
     from fr.journal.model import (
         journal_entries,
-        ledger_journal_path,
         owed_body,
-        resolve_journal_read_path,
     )
     from fr.ops.holds import fold_step_outcomes
     from fr.record import apply as engine
@@ -173,11 +171,9 @@ def outcome(
         raise _refuse(f"{spec_path.name} has no `## Test Plan` section — nothing to record")
     numbers = _parse_range(step, len(steps))
     slug = spec_slug_of(spec_path)
-    journal = resolve_journal_read_path(root, "spec", slug)
-    ledger = _merged_ledger(root)  # R8a: after the merge the outcome is the ledger root's
-    if ledger is not None:
-        journal = ledger_journal_path(root, "spec", slug) or journal
-    folded = journal_entries(root, "spec", slug)  # the frozen root, then the ledger root
+    ledger = _merged_ledger(root)  # R8a: after the merge the outcome is recorded apart
+    journal = _outcome_journal(root, slug, after=ledger is not None)
+    folded = journal_entries(root, "spec", slug)  # the one before the merge, then the one after
     done = {e.id for e in folded if e.resolves is None and e.id.startswith(OUTCOME_PREFIX)}
     effective = fold_step_outcomes(folded)
     already = [outcome_id(n) for n in numbers if effective.get(n) is not None and not supersede]
@@ -204,8 +200,8 @@ def outcome(
             typer.echo(
                 f"note: step(s) {', '.join(map(str, owed_steps))} were owed at the merge; "
                 "that owed "
-                "entry stays in the merged feature's frozen root, and the outcome recorded "
-                "now in its ledger root supersedes it; close any issue it was filed as by hand"
+                "entry stays as it was at the merge, and the outcome recorded now in its "
+                "`after-merge/` supersedes it; close any issue it was filed as by hand"
             )
     items = []
     for n in numbers:
@@ -309,7 +305,7 @@ def outcome(
 @closeout_app.command("feature")
 def feature(
     feature: str = typer.Option(
-        ..., "--feature", help="The feature to close out: its id (feat__x) or its branch."
+        ..., "--feature", help="The feature to close out: its id (2026-12-widget) or its branch."
     ),
 ) -> None:
     """Close a merged feature out under quiet or stealth: one write to the placement branch.
@@ -377,7 +373,7 @@ def _print_filed(filed: tuple[tuple[str, str], ...], *, err: bool) -> None:
 
 
 def _merged_ledger(root: Path) -> Any:
-    """The merged feature's ledger root this checkout's outcomes go to (spec 2026-12-03
+    """The merged feature's `after-merge/` directory this checkout's outcomes go to (spec 2026-12-03
     R6, R8a, review p8-r3), or None: under `repo`, and while the feature has not merged."""
     from fr.placement import ledger
     from fr.settings import SettingsError
@@ -510,7 +506,7 @@ def _spec_rows(
     that is `None` after one warning line (l-errors-r3)."""
     from fr.acceptance.model import AcceptanceError
     from fr.archive import display_path
-    from fr.artifacts.paths import artifact_root
+    from fr.artifacts.layout import layout_for, repo_rel
     from fr.requirements import load_spec_matrix, rows_citing
     from fr.settings import SettingsError, disabled
     from fr.verification.rows import spec_verification
@@ -528,9 +524,10 @@ def _spec_rows(
         )
 
     try:
-        # Rows cite a spec by its place in the artifact layout, which hangs from the feature
-        # root under quiet and stealth, never from the product checkout.
-        spec_rel = display_path(artifact_root(root), spec_path)
+        # Rows cite a spec by its id, which its path under `repo` says by itself.
+        layout = layout_for(root, read_only=True)
+        found = None if layout.archives else layout.id_of(spec_path)
+        spec_rel = spec_rel if found is None else repo_rel(*found)
         if disabled(root, "acceptance"):
             return None
     except SettingsError as e:
@@ -600,10 +597,9 @@ def _head_walks(root: Path, sha: str) -> dict[str, set[Any]]:
     an unreadable head or fragment refuses, never an empty exclusion."""
     import subprocess
 
-    from fr.acceptance.fragment import FRAGMENTS_DIR
     from fr.acceptance.model import AcceptanceError
     from fr.acceptance.walks import fragment_walks
-    from fr.artifacts.paths import artifact_root
+    from fr.artifacts.layout import layout_for
 
     if not re.fullmatch(r"[0-9a-f]{7,64}", sha):
         raise _refuse(f"--pr-head {sha!r} is not a commit sha")
@@ -618,9 +614,10 @@ def _head_walks(root: Path, sha: str) -> dict[str, set[Any]]:
     if top.returncode != 0:
         raise _refuse(f"cannot read the PR head {sha}: {top.stderr.decode(errors='replace')}")
     toplevel = Path(top.stdout.decode().strip()).resolve()
-    folder = (artifact_root(root) / FRAGMENTS_DIR).resolve()
-    if not folder.is_relative_to(toplevel):  # not in the product: the head cannot carry it
+    layout = layout_for(root, read_only=True)
+    if not layout.archives:  # not in the product: the head cannot carry it
         return {}
+    folder = layout.path("acceptance-fragment").resolve()
     rel = folder.relative_to(toplevel).as_posix()
     # the fragments the HEAD's tree holds, not the working tree's (l-security-r4)
     listed = git("-C", str(toplevel), "ls-tree", "-z", "--name-only", sha, "--", f"{rel}/")
@@ -675,14 +672,11 @@ def _owed_to_discharge(journal: Path, numbers: list[int]) -> tuple[dict[int, Any
     return {n: latest[n] for n in numbers if kinds.get(n) == "owed"}, entries
 
 
-def _effective_outcomes(journal: Path) -> dict[int, str]:
-    """Step number -> its effective outcome kind (`fr.ops.holds.fold_step_outcomes`)."""
-    from fr.journal.model import JournalParseError, parse_journal
-    from fr.ops.holds import fold_step_outcomes
+def _outcome_journal(root: Path, slug: str, *, after: bool) -> Path:
+    """The spec journal an outcome goes in: the feature's own, or with *after* (it merged)
+    the part recorded after the merge."""
+    from fr.artifacts.layout import layout_for
+    from fr.journal.model import journal_kinds
 
-    if not journal.is_file():
-        return {}
-    try:
-        return fold_step_outcomes(parse_journal(journal.read_text()))
-    except JournalParseError, OSError:
-        return {}
+    parts = layout_for(root).journal_parts(journal_kinds("spec")[0], slug)
+    return parts[-1] if after else parts[0]

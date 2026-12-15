@@ -18,8 +18,9 @@ from fr.usage.backfill import backfill
 from fr.usage.compare import load_run_inputs, select_runs
 from fr.usage.file import SessionEntry, load_usage
 
+from tests.unit.clean_product import to_clean
+from tests.unit.placement_product import Product, _home, quiet
 from tests.unit.settings_repo import git
-from tests.unit.test_placement_merged import Product, _home, quiet
 from tests.unit.test_usage_compare import (
     NO_USAGE_CURSOR,
     V4_CURSOR,
@@ -35,6 +36,9 @@ __all__ = ["_home", "quiet"]
 OLD, NEW, BARE = "2026-09-01-feat-old", "2026-10-01-feat-new", "2026-10-02-feat-bare"
 LIVE = "2026-10-03-feat-live"
 OPEN = "2026-10-04-feat-open"
+"""The runs as they were named before the branch was converted; below, what they are now."""
+A, B, C, D = "2026-09-old", "2026-10-new", "2026-10-bare", "2026-10-open"
+C_LIVE = "2026-10-live"
 
 
 def _put(product: Product, name: str, kind: str, rel: str, text: str) -> None:
@@ -77,10 +81,13 @@ def world(quiet: Product, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Pr
     _put(quiet, "c", "run", f"{LIVE}.yaml", NO_USAGE_CURSOR.replace(BARE, LIVE))
     _put(quiet, "c", "usage", f"{LIVE}.yaml", _usage(LIVE, [new]))
     quiet.feature("d")
-    _put(quiet, "d", "run", f"{OPEN}.yaml", NO_USAGE_CURSOR.replace(BARE, OPEN))
+    live = NO_USAGE_CURSOR.replace(BARE, OPEN).replace("feat/bare", "feat/open")
+    _put(quiet, "d", "run", f"{OPEN}.yaml", live)
     for name in "abcd":
         quiet.fr_commit(name, f"chore(fr): seed {name}")
+    quiet.merge("a")
     quiet.merge("c")
+    to_clean(quiet)
     git(quiet.root, "fetch", "-q", "origin")
     return quiet
 
@@ -94,11 +101,10 @@ def _tree(root: Path) -> dict[str, str]:
 
 
 def test_the_runs_of_every_feature_are_selected(world: Product) -> None:
-    assert select_runs(world.root, "2026-12-01", before=True) == sorted(
-        [OLD, NEW, BARE, LIVE, OPEN]
-    )
-    assert select_runs(world.root, "2026-10-01T00:00:00Z", before=True) == [OLD]
-    assert select_runs(world.root, NEW, before=False) == [NEW]
+    assert select_runs(world.root, "2026-12-01", before=True) == [A, C, C_LIVE, B, D]
+    assert select_runs(world.root, "2026-10-01T00:00:00Z", before=True) == [A]
+    assert select_runs(world.root, NEW, before=False) == select_runs(world.root, B, before=False)
+    assert select_runs(world.root, B, before=False) == [B]
 
 
 def test_each_runs_cursor_usage_journal_and_phase_count_are_loaded(world: Product) -> None:
@@ -107,7 +113,7 @@ def test_each_runs_cursor_usage_journal_and_phase_count_are_loaded(world: Produc
     bare = load_run_inputs(world.root, BARE)
 
     assert old.cursor is not None and old.cursor["branch"] == "feat/old"
-    assert old.usage is not None and old.usage.run == OLD
+    assert old.usage is not None and old.usage.run in (OLD, A)
     assert [e.id for e in old.journal or []] == ["o1"]
     assert old.plan_phases == 3  # the archived plan's NN.yaml files, not the live plan's
     assert new.usage is not None and [e.id for e in new.journal or []] == ["a", "b"]
@@ -118,29 +124,27 @@ def test_each_runs_cursor_usage_journal_and_phase_count_are_loaded(world: Produc
 def test_backfill_writes_the_missing_usage_file_below_its_owning_feature_only(
     world: Product,
 ) -> None:
-    before = {n: _tree(world.feature_root(n)) for n in "ab"}
-    froot_c = world.feature_root("c")
-    target = froot_c / KIND_DIRS["usage"] / f"{BARE}.yaml"
-    assert not target.exists()
-    cursor_before = (froot_c / KIND_DIRS["run"] / f"{BARE}.yaml").read_bytes()
+    before = _tree(world.wt / "features")
 
     report = backfill(world.root, {"FR_HOSTNAME": "laptop.example.invalid"})
 
-    assert report.written == [target]
+    # a merged feature's own files stay as they were: what is priced later goes in after-merge/
+    (target,) = report.written
+    assert target == world.wt / "features/2026-10/bare/after-merge/usage/bare.yaml"
     assert load_usage(target) is not None
-    assert {n: _tree(world.feature_root(n)) for n in "ab"} == before
-    assert (froot_c / KIND_DIRS["run"] / f"{BARE}.yaml").read_bytes() == cursor_before
-    assert not (world.feature_root("d") / KIND_DIRS["usage"] / f"{OPEN}.yaml").exists()
+    after = _tree(world.wt / "features")
+    del after[target.relative_to(world.wt / "features").as_posix()]
+    assert after == before
     assert git(world.root, "status", "--porcelain", "--untracked-files=all").strip() == ""
-    # the other two runs already had a usage file (archived, live): left alone
-    assert sorted(report.skipped) == [OLD, LIVE]
+    # the other runs that merged already had a usage file, and the two live ones are no backfill's
+    assert sorted(report.skipped) == [A, C_LIVE]
 
 
 def test_backfill_twice_writes_once(world: Product) -> None:
     env = {"FR_HOSTNAME": "laptop.example.invalid"}
     assert len(backfill(world.root, env).written) == 1
     again = backfill(world.root, env)
-    assert again.written == [] and BARE in again.skipped
+    assert again.written == [] and C in again.skipped
 
 
 def test_an_unreadable_fr_branch_refuses_every_read(world: Product) -> None:
@@ -163,6 +167,4 @@ def test_p3_r5_the_run_of_a_feature_merged_after_the_move_is_backfilled_not_sile
 
     runs = {(a.feature, a.run): a.usage_kind for a in _archived_runs(world.root)}
 
-    assert runs[("feat__c", BARE)] == "usage"
-    assert ("feat__d", OPEN) not in runs and ("feat__b", NEW) not in runs
-    assert runs[("feat__a", OLD)] == "usage-archived"
+    assert runs == {(A, A): "usage", (C, C): "usage", (C, C_LIVE): "usage"}

@@ -9,7 +9,7 @@ standalone_style: broadsheet
 covers:
   - packages/fr/src/fr/epic/**
   - packages/fr/src/fr/commands/epic_cmd.py
-reviewed: 2026-12-09 epics under quiet and stealth, the epic root, edit and save, the closed record, the move
+reviewed: 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-09 epics under quiet and stealth, the epic root, edit and save, the closed record, the move
 ---
 
 # Epics: chart a big design before you build it
@@ -164,11 +164,12 @@ Under `repo`, `edit` and `save` refuse with exit 2. Edit the epic on a branch an
 ## Epics under quiet and stealth
 
 Under the quiet and stealth placements, fr keeps its artifacts on a placement branch, not
-on the product's branches. A feature's files are in `features/<feature>/` on that branch,
+on the product's branches. A feature's files are in `features/<month>/<name>/` on that branch,
 and they freeze when the feature merges. An epic cannot live there: many branches change
 one epic over its life. So every epic and its journal are in one shared directory, the
 **epic root**: `epics/` at the top of the placement branch (`<target-dir>/epics/` under
-stealth). Below `epics/` the layout is the same as in a feature directory. The epic root
+stealth). The epic `demo` is the directory `epics/demo/`. It holds `epic.md`, `journal.md` and,
+after the epic is closed, `closed.yaml`. The epic root
 belongs to no feature and never freezes.
 
 All six verbs work under quiet and stealth. Each verb that writes to the epic root does
@@ -193,7 +194,7 @@ copy stays. When the commit is on the remote, `save` deletes the copy. `save` do
 again.
 
 **Closed.** Under quiet and stealth, `close` moves no file. With `--yes` it adds the record
-`{epic: <slug>, closed: <time>}` to `epics/closed.yaml`. That file is a list, and fr only adds
+`{epic: <slug>, closed: <time>}` to `epics/<slug>/closed.yaml`. That file is a list, and fr only adds
 to it. A closed epic stays where it is. `check` with no slug skips it, `status` says it is
 closed, `create` refuses its slug, and `close` refuses it again. If `closed.yaml` does not
 parse, every verb that reads it refuses and names the file.
@@ -207,12 +208,12 @@ the command refuses and names the file.
 placement. Only `fr epic close` changes the state of an epic.
 
 **The move.** Run `fr placement move --to quiet` or `--to stealth` from `repo`. The move
-copies every epic and epic journal of the repo into the epic root, at their live paths. This
+copies every epic and epic journal of the repo into `epics/<name>/`. This
 includes the archived ones. For each archived epic it adds a closed record, dated by the last commit on the
-default branch that changed it. One commit, `chore(fr): move epics`, writes the epic root
-after the commits of the features. The same commit writes `README.md` at the top of the
+default branch that changed it. No commit that writes an epic writes a feature. The last
+commit writes `README.md` at the top of the
 placement branch. The README tells you what the branch holds and which `fr` commands show
-the state. The move also puts the archived files of each feature at their live paths. It
+the state. The move also puts the archived files of each feature where its live files are. It
 closes out each feature whose files all came from the archive. So a `closeout: true` record
 is the only sign that a feature is done. The files of a closed-out feature are history: fr
 does not validate or migrate them.

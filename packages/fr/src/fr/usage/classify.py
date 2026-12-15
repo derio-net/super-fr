@@ -28,6 +28,16 @@ _SP = re.escape(KIND_DIRS["superpowers"])
 _SPECS = re.escape(KIND_DIRS["spec"])
 _PLANS = re.escape(KIND_DIRS["plan"])
 _ACC = re.escape(KIND_DIRS["acceptance"])
+_FEATURE = r"\bfeatures/\d{4}-\d{2}/[^/\s]+/"
+"""A feature's directory on the placement branch (quiet and stealth), where its files have
+names of their own (`fr.artifacts.clean_layout`)."""
+_FEATURE_FILES: tuple[tuple[str, str], ...] = (
+    (r"spec\.md$", "spec_write"),
+    (r"(after-merge/)?acceptance\.yaml$", "acceptance"),
+    (r"plans/[^/]+/(?!journal\.md$)", "plan_write"),
+    (r"(plans/|runs/|debug/|after-merge/|spec-journal\.md$)", "journal_write"),
+)
+"""What a write to each is: the first that matches."""
 
 Activity = Literal["paperwork", "implementation", "other"]
 
@@ -139,7 +149,7 @@ _BASH_RULES: tuple[tuple[str, str], ...] = (
     # a shell write (heredoc / redirect / tee) is classified by the path it writes
     (r"__WRITE__", "__write__"),
     # any other touch of the paper trail by path
-    (rf"{_SP}/|{_ACC}", "paper_read"),
+    (rf"{_SP}/|{_ACC}|{_FEATURE}", "paper_read"),
     # version control
     (r"^(git|gh)\b|&& (git|gh) |; (git|gh) ", "vcs"),
     # isolation lifecycle
@@ -188,6 +198,9 @@ def _path(path: str, write: bool) -> Classification:
         # deliver's `tests=<log>` evidence: the suite's own output, so touching
         # it is verification — the same answer the shell rule gives
         return _of("verify")
+    if feature := re.search(rf"{_FEATURE}(.*)", p):
+        subs = (sub for pattern, sub in _FEATURE_FILES if re.match(pattern, feature.group(1)))
+        return _of(next(subs, "paper_read") if write else "paper_read")
     if re.search(rf"(^|/){_SPECS}/", p):
         return _of("spec_write" if write else "paper_read")
     if re.search(rf"(^|/){_PLANS}/", p):

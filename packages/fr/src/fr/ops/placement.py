@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.artifacts import paths
+from fr.artifacts.clean_layout import feature_at
+from fr.artifacts.layout import FEATURE_FILE, Layout, id_of_rel, is_one_file, repo_rel
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -22,6 +24,7 @@ if TYPE_CHECKING:
     from fr.journal.model import JournalEntry
     from fr.ops.gate import Gate, GateTarget, OpsTree
     from fr.placement.stealth import StealthRef
+    from fr.placement.view import PlacementView
     from fr.run.model import RunState
 
 _STEALTH_HINT = (
@@ -38,9 +41,9 @@ class Located:
     state: RunState
     placement: str  # repo | quiet | stealth
     feature_id: str | None  # None under repo
-    feature_branch: str  # the branch the feature's OWNER names (the run's branch under repo)
+    feature_branch: str  # the branch the feature names (the run's branch under repo)
     stealth_ref: StealthRef | None = None
-    feature_root: Path | None = None  # `<space>/features/<id>`; None under repo
+    feature_root: Path | None = None  # the feature's own directory; None under repo
 
 
 def _parse(path: Path) -> RunState:
@@ -53,52 +56,48 @@ def _parse(path: Path) -> RunState:
         raise RunLookupError(f"cannot read run {path.stem!r} ({path}): {exc}") from exc
 
 
-def _owner(space_root: Path, fid: str) -> str:
+def _held(
+    product: Path, root: Path, placement: str, run_id: str, ref: StealthRef | None, where: str
+) -> Located:
+    """Run *run_id*, by its id or the one it had before a conversion, in the placement whose
+    root is *root*. The branch may still be in the old layout: then the cursor is read from its
+    conversion, and the feature's directory is the one the branch has."""
+    from fr.ops.placement_writes import old_feature_root
     from fr.placement.quiet import owner_of
-    from fr.run.cursors import RunLookupError
+    from fr.placement.unconverted import reader_layout
+    from fr.run.cursors import RunLookupError, RunNotFoundError
+    from fr.settings import SettingsError
 
-    owner = owner_of(space_root, fid)
-    if owner is None:
+    try:
+        layout = reader_layout(product, placement, root)
+        found = layout.find("run", run_id)
+    except paths.AmbiguousArtifactError as exc:
+        raise RunLookupError(f"{exc}; fr will not pick one") from exc
+    except SettingsError as exc:
+        raise RunLookupError(f"run {run_id!r} cannot be looked for in {where}: {exc}") from exc
+    if found is None:
+        hint = "" if ref is not None else _STEALTH_HINT
+        raise RunNotFoundError(f"no run {run_id!r} in any feature of {where}{hint}")
+    _, path = found
+    home = layout.home_of(path)
+    assert home is not None  # `find` gives a file of a feature
+    branch = owner_of(layout.root, home.feature)
+    if branch is None:
         raise RunLookupError(
-            f"the feature {fid!r} records no owner branch "
-            f"({space_root / paths.FEATURES_DIR / fid / paths.FEATURE_OWNER} is missing or "
-            "unsafe), so fr cannot tell which branch the stage acts for"
+            f"the feature {home.feature!r} records no branch (its `{FEATURE_FILE}` names none, "
+            "or an unsafe one), so fr cannot tell which branch the stage acts for"
         )
-    return owner
+    directory = old_feature_root(root, branch) or root / layout.name_of(
+        layout.emitted("", feature=home.feature)
+    )
+    return Located(path, _parse(path), placement, home.feature, branch, ref, feature_root=directory)
 
 
 def _quiet(root: Path, run_id: str) -> Located:
     from fr.placement.quiet import worktree_path
-    from fr.run.cursors import RunLookupError, RunNotFoundError
-    from fr.run.model import IMPLEMENTED_RUNS_REL, RUNS_REL
 
     fr_root = worktree_path(root)
-    space = paths.ArtifactSpace(paths.QUIET, fr_root, None)
-    hits = [
-        (feature, feature / rel / f"{run_id}.yaml")
-        for feature in paths.feature_roots(space)
-        for rel in (RUNS_REL, IMPLEMENTED_RUNS_REL)
-        if (feature / rel / f"{run_id}.yaml").is_file()
-    ]
-    if not hits:
-        raise RunNotFoundError(
-            f"no run {run_id!r} in any feature of the `fr` worktree {fr_root} (live or "
-            f"archived){_STEALTH_HINT}"
-        )
-    if len(hits) > 1:
-        raise RunLookupError(
-            f"run {run_id!r} is held by more than one feature of the `fr` worktree "
-            f"({', '.join(sorted(f.name for f, _ in hits))}); fr will not pick one"
-        )
-    feature, path = hits[0]
-    return Located(
-        path,
-        _parse(path),
-        paths.QUIET,
-        feature.name,
-        _owner(fr_root, feature.name),
-        feature_root=feature,
-    )
+    return _held(root, fr_root, paths.QUIET, run_id, None, f"the `fr` worktree {fr_root}")
 
 
 def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
@@ -107,40 +106,30 @@ def _stealth(root: Path, run_id: str, ref: StealthRef) -> Located:
     from fr.settings import SettingsError
 
     try:
-        placement_file = stealth.find_run(root, ref, run_id)
+        top = stealth.worktree_path(root, ref) / stealth.target_dir(root)
     except SettingsError as exc:
         raise RunLookupError(str(exc)) from exc
-    path = placement_file.with_name(f"{run_id}.yaml")
-    # <space root>/features/<fid>: the first segment below `features/`, whether the run is
-    # live or archived (the two sit at different depths).
-    features = next(p for p in path.parents if p.name == paths.FEATURES_DIR)
-    feature = features / path.relative_to(features).parts[0]
-    return Located(
-        path,
-        _parse(path),
-        paths.STEALTH,
-        feature.name,
-        _owner(feature.parent.parent, feature.name),
-        ref,
-        feature,
-    )
+    return _held(root, top, paths.STEALTH, run_id, ref, f"the stealth ref {ref.text}")
 
 
 def _repo(root: Path, run_id: str) -> Located:
-    from fr.run.cursors import RunNotFoundError, all_cursors, find_run
+    from fr.artifacts.layout import layout_for
+    from fr.run.cursors import RunNotFoundError, find_run
 
     try:
         state = find_run(root, run_id)
     except RunNotFoundError as exc:
         raise RunNotFoundError(f"{exc}{_STEALTH_HINT}") from exc
-    path = next(p for p in all_cursors(root) if p.stem == run_id)
+    found = layout_for(root, read_only=True).find("run", run_id)
+    assert found is not None  # `find_run` read it
+    path = found[1]
     return Located(path, state, paths.REPO, None, state.branch)
 
 
 def locate_run(root: Path, run_id: str, stealth_ref: StealthRef | None) -> Located:
     """Run *run_id*'s cursor for the gate stages (R11, R12): under stealth (*stealth_ref*,
     else the stealth marker of the checkout at *root*) in the tracking clone; under quiet in
-    exactly one feature root of the `fr` worktree, live or archived; under repo in this
+    the one feature of the `fr` worktree that holds it; under repo in this
     checkout (`fr.run.cursors.find_run`). A `RunNotFoundError` names `--stealth`; any other
     `RunLookupError` says why the run could not be read."""
     from fr.placement.stealth import marker_tracking
@@ -169,7 +158,7 @@ def plan_dir(target: GateTarget, workspace: Path) -> Path:
     if target.feature_root is None:
         raise _refusal(f"run {target.run.run}'s feature root under placement "
                        f"{target.placement} is unknown")  # fmt: skip
-    mine = Path(target.feature_root) / target.plan_rel
+    mine = _plan_there(target)
     copy = Path(workspace) / target.plan_rel
     if copy.exists() and (why := _differs(copy, mine)) is not None:
         raise _refusal(
@@ -179,6 +168,51 @@ def plan_dir(target: GateTarget, workspace: Path) -> Path:
             "trusted. Nothing was done"
         )
     return mine
+
+
+def feature_directory(target: GateTarget) -> Path:
+    """The run's feature directory as it is now: an op of the stage may have converted the
+    branch since the run was looked up, which moves it."""
+    root = Path(target.feature_root or "")
+    if root.is_dir() or target.feature_root is None:
+        return root
+    from fr.placement.unconverted import reader_layout
+    from fr.settings import SettingsError
+
+    top = placement_root(root)
+    try:
+        layout = reader_layout(target.primary, target.placement, top)
+        found = layout.feature_of_branch(target.feature_branch)
+    except SettingsError as exc:
+        raise _refusal(f"the feature root {root} is gone, and {top} cannot be read: {exc}") from exc
+    if found is None:
+        raise _refusal(f"the feature root {root} is gone, and no feature of {top} is "
+                       f"{target.feature_branch!r}'s")  # fmt: skip
+    return top / layout.name_of(layout.emitted("", feature=found))
+
+
+def placement_root(feature_root: Path) -> Path:
+    """The placement's root, above the feature's directory *feature_root*, in either layout."""
+    found = feature_at(feature_root)
+    return found[0] if found is not None else feature_root.parent.parent
+
+
+def _plan_there(target: GateTarget) -> Path:
+    """The plan directory in the checkout of the placement branch."""
+    from fr.ops.placement_writes import old_plan_dir
+
+    root = feature_directory(target)
+    if (old := old_plan_dir(root, target.run, target.plan_rel)) is not None:
+        return old
+    top = placement_root(root)
+    return _clean(target, top).emitted(target.plan_rel)
+
+
+def _clean(target: GateTarget, top: Path) -> Layout:
+    from fr.placement.own import layout_at_root
+
+    found = feature_at(feature_directory(target))
+    return layout_at_root(target.placement, top, target.primary, found[1] if found else None)
 
 
 def _differs(copy: Path, mine: Path) -> str | None:
@@ -256,7 +290,7 @@ def isolation_up_args(
     placement: str, owner_branch: str, stealth_ref: StealthRef | None
 ) -> list[str]:
     """The `fr isolation up` arguments a stage adds for its workspace (R13): under quiet and
-    stealth it acts for the feature's OWNER branch, and under stealth it names the ref."""
+    stealth it acts for the feature's branch, and under stealth it names the ref."""
     if placement == paths.REPO:
         return []
     args = ["--acts-for", owner_branch]
@@ -298,10 +332,12 @@ def reuse_problem(target: GateTarget, branch: str) -> str | None:
         space = paths.space_for(state.worktree, create=False)
     except SettingsError as exc:
         return f"{exc}; {fix}"
-    if space.feature != paths.feature_id(wanted):
+    if space.refused is not None:  # not converted yet: only `fr ops` records there (R19)
+        return None
+    mine = _clean(target, space.root).feature_of_branch(wanted)
+    if space.feature != mine:
         return (
-            f"the workspace {branch} resolves to the feature {space.feature!r}, not "
-            f"{paths.feature_id(wanted)!r}; {fix}"
+            f"the workspace {branch} resolves to the feature {space.feature!r}, not {mine!r}; {fix}"
         )
     return None
 
@@ -322,11 +358,58 @@ class ArtifactCheckout:
 
     toplevel: Path
     feature_rel: str
+    placement: str = paths.QUIET
+    product: Path | None = None
+    branch: str = ""
+    """The branch whose feature it is."""
 
     @property
-    def features_rel(self) -> str:
-        """The directory every feature root of the space sits in, relative to *toplevel*."""
-        return Path(self.feature_rel).parent.as_posix()
+    def base(self) -> str:
+        """The directory of the tree that the placement's root is (empty under quiet)."""
+        top = placement_root(Path(self.feature_rel)).as_posix()
+        return "" if top == "." else top
+
+    @property
+    def root(self) -> Path:
+        return self.toplevel / self.base if self.base else self.toplevel
+
+    @property
+    def layout(self) -> Layout:
+        """The placement as it is checked out, which is in the clean layout."""
+        from fr.placement.own import layout_at_root
+
+        found = feature_at(self.toplevel / self.feature_rel)
+        return layout_at_root(self.placement, self.root, self.product, found[1] if found else None)
+
+    def view(self, ref: str) -> PlacementView:
+        """What commit *ref* of the branch holds, read through its conversion when it was in
+        the old layout then."""
+        from fr.placement.view import PlacementView
+
+        return PlacementView(
+            self.placement, self.toplevel, ref, self.base, self.product or self.toplevel
+        )
+
+    def old_at(self, ref: str) -> bool:
+        """Whether the branch was in the old layout at commit *ref*."""
+        from fr.placement.forms import OLD
+        from fr.placement.unconverted import forms_at
+
+        return forms_at(self.toplevel, ref, self.base).form == OLD
+
+    def names_of(self, kind: str, name: str) -> list[str]:
+        """Every name the run's artifact *name* has or had, itself first."""
+        from fr.placement.unconverted import reader_layout
+        from fr.settings import SettingsError
+
+        try:
+            layout = reader_layout(self.product or self.toplevel, self.placement, self.root)
+            known = layout.known_as(kind, name)
+        except paths.AmbiguousArtifactError:
+            raise
+        except SettingsError:  # nothing holds it yet
+            return [name]
+        return [name, *sorted(known - {name})]
 
     def _git(self, args: list[str]) -> str:
         from fr.triage.gitseam import git
@@ -368,8 +451,9 @@ class ArtifactCheckout:
         return out
 
     def log(self, tip: str, rels: list[str]) -> list[str]:
-        """The commits of *tip*'s history that touch *rels*, oldest first."""
-        out = self._git(["log", "--reverse", "--topo-order", "--format=%H",
+        """The commits of *tip*'s history that touch *rels*, oldest first, those of a path that
+        is gone by *tip* (a conversion moved it) included."""
+        out = self._git(["log", "--full-history", "--reverse", "--topo-order", "--format=%H",
                          "--end-of-options", tip, "--", *rels])  # fmt: skip
         return [line for line in out.splitlines() if line]
 
@@ -401,6 +485,17 @@ class ArtifactCheckout:
         except SettingsError as e:
             raise GitError(str(e)) from e
 
+    def names(self, ref: str, folder: str) -> list[str]:
+        """Every file below *folder* at *ref*, at any depth, sorted."""
+        from fr.artifacts.view import _ls
+        from fr.settings import SettingsError
+        from fr.triage.gitseam import GitError
+
+        try:
+            return sorted(_ls(self.toplevel, ref, folder))
+        except SettingsError as e:
+            raise GitError(str(e)) from e
+
     def uncommitted(self, folder: str) -> list[str]:
         """The files below *folder* (relative to *toplevel*) with uncommitted changes:
         modified, staged, deleted or untracked (not ignored), sorted."""
@@ -413,38 +508,37 @@ class ArtifactCheckout:
         return sorted({e[3:] for e in entries if len(e) > 3})
 
     def materialise(self, ref: str, rels: list[str]) -> Path:
-        """*rels* (relative to the feature root) as commit *ref* carries them, in a fresh
-        temporary directory laid out from the feature root: what the refresh compares (R15).
-        A path absent at *ref* is skipped; every file is checked to land inside the
-        directory. Any failure removes it and re-raises."""
+        """The artifacts *rels* names (as a `repo` checkout would name them) as commit *ref*
+        carries them, in a fresh temporary directory laid out as such a checkout: what the
+        refresh compares (R15). One absent at *ref* is skipped. Any failure removes the
+        directory and re-raises."""
         import shutil
         import tempfile
 
-        from fr.artifacts.view import _cat, _ls
+        from fr.artifacts.view import write_below
         from fr.settings import SettingsError
         from fr.triage.gitseam import GitError
 
         out = Path(tempfile.mkdtemp(prefix="fr-ops-artifact-"))
-        prefix = f"{self.feature_rel}/"
         try:
-            root = out.resolve()
-            names: list[str] = []
+            wanted: dict[str, str] = {}
             try:
+                view = self.view(ref)
                 for rel in rels:
-                    base = f"{prefix}{rel.strip('/')}"
-                    names += _ls(self.toplevel, ref, base)
-                    names.append(base)  # *rel* may be a file, which `_ls` does not list
-                texts = _cat(self.toplevel, ref, names)
+                    found = id_of_rel(rel)
+                    if found is not None:
+                        kind, name = found
+                        asked = self.names_of(kind, name)
+                        for inside, text in view.artifact(kind, *asked).items():
+                            wanted[f"{rel}/{inside}" if not is_one_file(kind) else rel] = text
+                        continue
+                    kind = next((k for k in paths.KIND_DIRS if repo_rel(k) == rel), "")
+                    if kind and kind not in paths.CONFIG_KINDS:
+                        for key, text in view.files(kind, branch=self.branch).items():
+                            wanted[f"{rel}/{key}"] = text
+                write_below(out, wanted)
             except SettingsError as e:
                 raise GitError(str(e)) from e
-            for path, text in texts.items():
-                if not path.startswith(prefix):
-                    continue
-                dest = (root / path[len(prefix) :]).resolve()
-                if not dest.is_relative_to(root):
-                    raise GitError(f"{ref}: {path!r} would land outside the tree")
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                dest.write_bytes(text.encode("utf-8", "surrogateescape"))
         except BaseException:
             shutil.rmtree(out, ignore_errors=True)
             raise
@@ -558,13 +652,13 @@ def artifact_checkout(gate: Gate) -> ArtifactCheckout | None:
         return None
     if t.feature_root is None:
         raise _refusal(f"run {t.run.run}'s feature root under placement {t.placement} is unknown")
-    root = Path(t.feature_root)
+    root = feature_directory(t)
     try:
         top = Path(_toplevel(root))
         rel = root.resolve().relative_to(top.resolve())
     except (GitError, OSError, ValueError) as exc:
         raise _refusal(f"the feature root {root} is not in a git checkout: {exc}") from exc
-    return ArtifactCheckout(top, rel.as_posix())
+    return ArtifactCheckout(top, rel.as_posix(), t.placement, t.primary, t.feature_branch)
 
 
 def _toplevel(path: Path) -> str:
@@ -654,14 +748,26 @@ class Exclusions:
 
 @dataclass(frozen=True)
 class _PinTree:
-    """The ops workspace's own files, with `show` reading the feature root at a commit of
-    the artifact checkout: what `head_manual_ticks` compares."""
+    """The ops workspace's own files, with `show` reading an artifact of the run at a commit of
+    the artifact checkout: what `head_manual_ticks` compares. A path names the artifact as a
+    `repo` checkout would."""
 
     path: Path
     checkout: ArtifactCheckout
 
     def show(self, ref: str, rel: str) -> str | None:
-        return self.checkout.show(ref, f"{self.checkout.feature_rel}/{rel}")
+        from fr.settings import SettingsError
+        from fr.triage.gitseam import GitError
+
+        folder, _, name = rel.rpartition("/")
+        found = id_of_rel(folder)
+        if found is None:
+            return None
+        try:
+            names = self.checkout.names_of(*found)
+            return self.checkout.view(ref).artifact(found[0], *names).get(name)
+        except SettingsError as exc:
+            raise GitError(str(exc)) from exc
 
 
 def exclusions(gate: Gate, tree: OpsTree) -> Exclusions:
@@ -801,16 +907,23 @@ def _checked_pin(gate: Gate, co: ArtifactCheckout) -> str:
 
 
 def journal_rels(co: ArtifactCheckout, scope: str, slug: str) -> list[str]:
-    """The run's *scope* journal, live and archived, relative to *co*'s toplevel."""
-    from fr.journal.model import journal_read_rels
+    """Every place of the run's *scope* journal, relative to *co*'s toplevel: where it is, and
+    where it was before its plan was renamed or the branch converted."""
+    from fr.journal.model import journal_kinds
+    from fr.ops.placement_writes import old_journal_rels
 
-    rels = journal_read_rels(scope, slug)  # type: ignore[arg-type]
-    return [f"{co.feature_rel}/{rel.as_posix()}" for rel in rels]
+    names = co.names_of(journal_kinds(scope)[0], slug)
+    rels = old_journal_rels(co, scope, names)
+    if feature_at(co.toplevel / co.feature_rel) is not None:
+        layout, kind = co.layout, journal_kinds(scope)[0]
+        parts = [*layout.journal_parts(kind, slug), *layout.renamed_from(kind, slug)]
+        rels = [*(p.relative_to(co.toplevel).as_posix() for p in parts), *rels]
+    return rels
 
 
 def _pin_journal(co: ArtifactCheckout, ref: str, scope: str, slug: str) -> list[JournalEntry]:
-    """The run's *scope* journal entries at *ref*, live and archived; one that does not
-    parse refuses (exit 2)."""
+    """The run's *scope* journal entries at *ref*, what was recorded after the merge among
+    them; one that does not parse refuses (exit 2)."""
     from fr.journal.model import JournalParseError, parse_journal
 
     entries: list[JournalEntry] = []
@@ -858,27 +971,22 @@ def working_entry_ids(co: ArtifactCheckout, scope: str, slug: str) -> set[str]:
 
 def _pin_walks(co: ArtifactCheckout, pin: str) -> dict[str, set[Walk]]:
     """Row id -> the walks every feature's acceptance fragments carry at *pin*, in its own
-    root and in its ledger root: a row citing the spec may live in another feature's
+    root and in its `after-merge/` directory: a row citing the spec may live in another feature's
     fragment, and a walk recorded after a merge lives in a ledger (spec 2026-12-03 R6), where
     `gate_items` counts it. A ledger fragment that does not parse is left out, as the fold
     leaves it out (`fr.acceptance.ledger_fold.read_ledgers`): no walk in it counts."""
-    from fr.acceptance.fragment import FRAGMENTS_DIR, parse_fragment
+    from fr.acceptance.fragment import parse_fragment
     from fr.acceptance.model import AcceptanceError
     from fr.acceptance.walks import fragment_walks
-    from fr.artifacts.paths import LEDGER_DIR
 
     texts: list[tuple[str, str]] = []
-    ledgers = (Path(co.features_rel).parent / LEDGER_DIR).as_posix()
-    roots = [f for d in (co.features_rel, ledgers) for f in co.list_files(pin, d)]
-    for feature in roots:
-        for path in co.list_files(pin, f"{feature}/{FRAGMENTS_DIR.as_posix()}"):
-            if path.endswith(".yaml") and (text := co.show(pin, path)):
-                if path.startswith(f"{ledgers}/"):
-                    try:
-                        parse_fragment(text, source=path)
-                    except AcceptanceError:
-                        continue
-                texts.append((path, text))
+    for path, text, after in co.view(pin).fragments():
+        if after:
+            try:
+                parse_fragment(text, source=path)
+            except AcceptanceError:
+                continue
+        texts.append((path, text))
     try:
         return fragment_walks(texts)
     except AcceptanceError as exc:
@@ -1023,8 +1131,9 @@ def pin_walks(root: Path, sha: str) -> dict[str, set[Walk]]:
         if space.placement == paths.REPO:
             raise _refusal("--artifact-pin applies under placement quiet or stealth only")
         feature = paths.feature_root(space)
-        top = Path(_toplevel(feature))
-        co = ArtifactCheckout(top, feature.resolve().relative_to(top.resolve()).as_posix())
+        top = Path(_toplevel(feature if feature.is_dir() else space.root))
+        rel = feature.resolve().relative_to(top.resolve()).as_posix()
+        co = ArtifactCheckout(top, rel, space.placement, Path(root))
         if not co.is_commit(sha) or not any(co.is_ancestor(sha, t) for t in co.tips()):
             raise _refusal(
                 f"the artifact pin {sha[:12]} is not a commit of {top} on its tip's history"

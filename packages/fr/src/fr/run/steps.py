@@ -16,7 +16,7 @@ import datetime as _dt
 import re
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from rich.markup import escape
 
@@ -36,6 +36,9 @@ from fr.run.writes import now
 from fr.workflow.check import check_workflow
 from fr.workflow.model import Step, WorkflowError, WorkflowManifest
 from fr.workflow.resolve import resolve_workflow
+
+if TYPE_CHECKING:
+    from fr.artifacts.layout import Layout
 
 
 def emitted_plan(state: RunState) -> str | None:
@@ -72,6 +75,38 @@ def derive_run_id(branch: str, *, today: _dt.date | None = None) -> str:
     sanitized = _UNSAFE_IN_RUN_ID.sub("-", branch.strip("/")).strip("-.")
     derived = f"{day.isoformat()}-{sanitized}" if sanitized else day.isoformat()
     return derived[:RUN_ID_MAX_LENGTH].rstrip("-.") or day.isoformat()
+
+
+def new_run_id(repo_root: Path, asked: str | None) -> str:
+    """The id of a run that starts in a checkout under quiet or stealth: its feature's, or
+    `<feature>--run-<n>` for a later one (spec 2026-12-12-fr-branch-layout R10). The first one
+    makes the feature's directory. *asked*, an id the caller chose, can be nothing else there."""
+    from fr.artifacts.layout import layout_for
+    from fr.placement import frozen
+    from fr.placement.claim import refuse_anothers
+
+    if asked is not None:
+        refuse_anothers(repo_root, asked, "run", "spec", what=f"run {asked}")
+    layout = layout_for(repo_root)
+    made = next_run_id(layout, layout.new_name("run", ""), asked)
+    frozen.refuse(repo_root, [layout.path("run", made)])
+    return made
+
+
+def next_run_id(layout: Layout, own: str, asked: str | None) -> str:
+    """The id of the next run of the feature *own*, which *asked* must be; nothing is written."""
+    from fr.artifacts.clean_names import normalise_id, run_id
+
+    number = 1
+    while layout.path("run", run_id(own, number)).exists():
+        number += 1
+    made = run_id(own, number)
+    if asked is not None and normalise_id(asked) != made:
+        raise RunStateError(
+            f"--run-id {asked}: under the {layout.placement} placement a run is named for its "
+            f"feature, and the next one of this branch is {made}"
+        )
+    return made
 
 
 def step_by_id(manifest: WorkflowManifest, step_id: str) -> Step:

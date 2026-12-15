@@ -22,8 +22,9 @@ from fr.triage.gitseam import Checkout
 from fr.triage.model import PullRequest
 
 from tests.unit.acceptance_helpers import write_fragments
+from tests.unit.placement_product import Product, _home, quiet
 from tests.unit.requirements_support import row
-from tests.unit.test_placement_merged import Product, _home, quiet
+from tests.unit.settings_repo import feature_id_of
 from tests.unit.test_triage_exit_gates_drive import ISSUE
 
 __all__ = ["_home", "quiet"]
@@ -184,11 +185,14 @@ def test_a_quiet_prs_anchor_is_its_spec_when_the_diff_names_none(quiet: Product)
 
     checkout = quiet_feature(quiet)
 
-    got = _anchor_pr(object(), _pr(checkout), {"files": [{"path": "a.txt"}]},  # type: ignore[arg-type]
-                     lambda repo: checkout.view())  # fmt: skip
+    files = {"files": [{"path": "a.txt"}]}
+    got = _anchor_pr(object(), _pr(checkout), files, lambda repo: checkout.view())  # type: ignore[arg-type]
     none = _anchor_pr(object(), _pr(checkout), {"files": []}, lambda repo: None)  # type: ignore[arg-type]
 
-    assert (got.anchor, got.anchor_path) == ("spec", SPEC)
+    assert (got.anchor, got.anchor_path) == (
+        "spec",
+        f"{ARTIFACT_ROOT}/specs/{feature_id_of('a')}.md",
+    )
     assert "## Verification" in (got.anchor_body or "")
     assert none.anchor_reason == "no clone of t/t: intent not read"  # asked, no clone: unread
 

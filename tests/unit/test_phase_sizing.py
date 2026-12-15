@@ -13,6 +13,7 @@ from fr.phase_sizing import (
     next_split_id,
     phase_asks,
     split_decisions,
+    tier_reasons,
 )
 from fr.types import PhaseHeader
 
@@ -257,3 +258,19 @@ def test_the_s2_pair_still_passes_without_an_ask_decision() -> None:
     decisions = {2: SplitDecision(number=2, reason="tier", title="tier: t", malformed=False)}
     got = _by_number(phase_asks([_phase(1, "a"), _phase(2, "b")], m, SPEC_REF, decisions))
     assert got[1].own == {"R1"}
+
+
+def test_a_decision_may_name_the_plan_by_any_of_its_names() -> None:
+    names = ("2026-12-w--first", "first", "2026-12-01-w")
+    entries = [
+        _entry("phase-split-first-p2", "ask: its own"),
+        _entry("phase-split-2026-12-01-w-p3", "tier: hard"),
+        _entry("tier-first-p4", "a gate every caller relies on"),
+    ]
+    assert {n: d.reason for n, d in split_decisions(entries, names).items()} == {
+        2: "ask",
+        3: "tier",
+    }
+    assert tier_reasons(entries, names) == {3, 4}
+    assert next_split_id(entries, names, 2) == "phase-split-2026-12-w--first-p2-1"
+    assert next_split_id(entries, names, 5) == "phase-split-2026-12-w--first-p5"

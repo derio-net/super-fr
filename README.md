@@ -113,7 +113,7 @@ The skills drive `fr`, and every step they take is a command you can run yoursel
 | `fr usage` | What harness sessions and runs cost, split by activity and step (read-only). |
 | `fr debt` | What this repo owes: acceptance, plans and owed actions (read-only). |
 | `fr settings` | Per-repo feature settings: init, show, paths, check. |
-| `fr placement` | Move fr's artifacts between placements: move, migrate-branch. |
+| `fr placement` | Move fr's artifacts between placements, and convert the placement branch. |
 | `fr docs` | Docs currency: pages must keep up with the code they cover (read-only). |
 | `fr lenses` | Review lenses: the angles a feature is reviewed from (read-only). |
 | `fr change` | Change fragments: the bump and release note of a feature. |

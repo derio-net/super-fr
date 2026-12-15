@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from fr.acceptance.amend import feature_flag
-from fr.artifacts.paths import artifact_root, below
+from fr.artifacts.layout import layout_for
 
 _GATE = r"[a-z][a-z0-9-]*(?:@[a-z][a-z0-9-]*)?"
 """A gate instance in a marker (`tester`, `devops@prod`; spec 2026-11-29-tester-gate-walker
@@ -198,6 +198,7 @@ def _journal_resolve(root: Path, key: str) -> str | None:
     from fr.journal.model import (
         SCOPE_DIRS,
         JournalParseError,
+        journal_kinds,
         open_owed_ids,
         owed_key,
         parse_journal,
@@ -219,20 +220,21 @@ def _journal_resolve(root: Path, key: str) -> str | None:
     if features.outside(root):  # R5: the journals of every feature, read through the view
         from fr.debt.engine import read_journals
 
-        by_dir = {sub: scope for scope, sub in SCOPE_DIRS.items()}
-        for path, entries in read_journals(root).entries.items():
-            scope = by_dir.get(path.parent.name)
-            if scope is None:  # a directory that is no journal scope is never a `--scope`
-                continue
-            mine = (below(artifact_root(root), "journal") / path.parent.name / path.name).is_file()
-            note = "" if mine else features.owner_note(root, path.parts[0])
-            hit = found(scope, path.stem, entries, note)
+        scopes = {kind: scope for scope in SCOPE_DIRS for kind in journal_kinds(scope)}
+        own = layout_for(root, read_only=True).own_parts
+        read = read_journals(root)
+        for path, entries in read.entries.items():
+            kind, slug = read.ids[path]
+            fid = read.features[path]
+            note = "" if fid in own else features.owner_note(root, fid)
+            hit = found(scopes[kind], slug, entries, note)
             if hit is not None:
                 return hit
         return None
-    for kind in ("journal", "journal-archived"):
-        for scope, sub in SCOPE_DIRS.items():
-            d = below(artifact_root(root), kind) / sub
+    layout = layout_for(root)
+    for archived in (False, True):
+        for scope in SCOPE_DIRS:
+            d = layout.path(journal_kinds(scope)[archived])
             if not d.is_dir():
                 continue
             for path in sorted(d.glob("*.md")):

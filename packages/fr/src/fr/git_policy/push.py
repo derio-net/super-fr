@@ -412,10 +412,11 @@ def fr_pending(root: Path, remote: str) -> bool:
     return _git(root, "rev-list", "--count", f"{tracking}..{local}").strip() != "0"
 
 
-def _replay(fr_root: Path, remote: str) -> None:
-    """Fetch `<remote>/fr` and replay this checkout's own unpushed fr commits onto it.
-    Features write disjoint paths, so the replay is clean; a conflict means the same
-    path, which is refused naming it, with the worktree put back as it was."""
+def replay(fr_root: Path, remote: str) -> None:
+    """Fetch `<remote>/fr` and replay this checkout's own unpushed fr commits onto it, the caller
+    holding the worktree's lock. Features write disjoint paths, so the replay is clean; a
+    conflict means the same path, which is refused naming it, with the worktree put back as it
+    was."""
     from fr.placement.quiet import fr_worktree_problem
 
     problem = fr_worktree_problem(fr_root)
@@ -511,9 +512,14 @@ def _atomic_push(root: Path, fr_root: Path, remote: str, branch: str, *, code: b
         words = listed.stdout.split()
         remote_fr = words[0] if words else None
         tracking = _sha(root, f"refs/remotes/{remote}/{QUIET_BRANCH}")
-        if QUIET_BRANCH not in refs or listed.returncode != 0 or remote_fr == tracking:
+        # What the last fetch brought may stand beside this clone's own commits already.
+        beside = tracking is not None and run_git(
+            fr_root, ["merge-base", "--is-ancestor", tracking, "HEAD"]
+        ).returncode == 1  # fmt: skip
+        moved = remote_fr != tracking or beside
+        if QUIET_BRANCH not in refs or listed.returncode != 0 or not moved:
             raise PushRefusedError(f"`git {' '.join(argv)}` failed: {detail}")
-        _replay(fr_root, remote)
+        replay(fr_root, remote)
     raise PushRefusedError(
         f"{remote} rejected refs/heads/{QUIET_BRANCH} {MAX_PUSH_ATTEMPTS} times: it kept "
         "moving under other features' pushes. Nothing was forced; run `fr push` again"

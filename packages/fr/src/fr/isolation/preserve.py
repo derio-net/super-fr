@@ -45,7 +45,7 @@ import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -54,7 +54,8 @@ from typing import Any, TypeGuard
 import yaml
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.paths import KIND_DIRS, below
+from fr.artifacts.layout import Layout, layout_for, layout_over, repo_rel
+from fr.artifacts.paths import KIND_DIRS
 from fr.isolation.types import (
     IsolationError,
     IsolationState,
@@ -66,7 +67,13 @@ from fr.isolation.types import (
 Runner = Callable[..., "subprocess.CompletedProcess[str]"]
 
 RECORDS_PREFIX = f"{KIND_DIRS['superpowers']}/"
-RUNS_DIR = Path(KIND_DIRS["run"])
+
+
+def _in(root: Path, kind: str, name: str = "") -> Path:
+    """*kind*'s artifact in *root*, a workspace's own checkout, laid out as `repo` has it."""
+    return layout_over(Path(root), "repo").path(kind, name)
+
+
 TOMBSTONE = "teardown.json"
 STAGE_JSON = "stage.json"
 VERSION = 1
@@ -194,10 +201,8 @@ class RestoreResult:
 # ------------------------------------------------------------ run discovery
 
 
-def _unreadable(path: Path, worktree: Path) -> BranchRun:
-    return BranchRun(
-        id=path.stem, cursor="?", active=True, file=_rel(path, worktree), unreadable=True
-    )
+def _unreadable(run: str, path: Path, root: Path) -> BranchRun:
+    return BranchRun(id=run, cursor="?", active=True, file=_rel(path, root), unreadable=True)
 
 
 def _rel(path: Path, worktree: Path) -> str:
@@ -233,7 +238,7 @@ def _listing_failure(root: Path) -> str | None:
     """Why the runs dir below *root* exists and cannot be listed, else None. An absent dir
     is no cursor; `Path.glob`, which `branch_runs` lists with, reads an unlistable one as
     empty, i.e. "nothing running" (l-security-r2)."""
-    runs = below(root, "run")
+    runs = _in(root, "run")
     try:
         os.listdir(runs)
     except FileNotFoundError:
@@ -247,32 +252,54 @@ def gc_run_hold(worktree: Path, branch: str) -> str | None:
     """Why gc must keep the workspace at *worktree* (R9), under every placement, or None.
 
     The run cursors live at the placement's own artifact root (l-security-r1): the
-    worktree itself under `repo`, the feature's root in the repo's `fr` worktree under
+    worktree itself under `repo`, the branch's feature in the repo's `fr` worktree under
     quiet, or in the stealth tracking clone (`fr.artifacts.paths.space_for`, computed with
-    `create=False`, so gc never creates a quiet worktree). Both that root and the worktree
+    `create=False`, so gc never creates a quiet worktree). Both that and the worktree
     are read, and either one running, unreadable or unlistable keeps it. Fail closed: a
     placement that cannot be resolved (the error, e.g. a lost marker whose state records
-    quiet), or a non-`repo` root that is absent, is `run cursor location unknown`."""
-    from fr.artifacts.paths import REPO, feature_root, space_for
+    quiet), a non-`repo` root that is absent, and a feature that cannot be told or listed are
+    `run cursor location unknown`."""
+    from fr.artifacts.paths import REPO, space_for
 
     wt = Path(worktree)
     try:
         space = space_for(wt, create=False)
+        if space.placement != REPO:
+            if not space.root.is_dir():
+                return (
+                    f"run cursor location unknown (the {space.placement} root {space.root} is "
+                    "absent)"
+                )
+            layout = layout_for(wt, read_only=True)
+            _own_files(layout)
+            if (hold := running_hold(_own_runs(layout, branch))) is not None:
+                return hold
     except Exception as exc:  # any failure is unknown, and unknown keeps it (fail closed)
         return f"run cursor location unknown ({exc})"
-    roots = [wt]
-    if space.placement != REPO:
-        if not space.root.is_dir():
-            return (
-                f"run cursor location unknown (the {space.placement} root {space.root} is absent)"
-            )
-        roots.insert(0, feature_root(space))
-    for root in dict.fromkeys(roots):
-        if (failed := _listing_failure(root)) is not None:
-            return f"run cursor location unknown ({failed})"
-        if (hold := running_hold(branch_runs(root, branch))) is not None:
-            return hold
-    return None
+    if (failed := _listing_failure(wt)) is not None:
+        return f"run cursor location unknown ({failed})"
+    return running_hold(branch_runs(wt, branch))
+
+
+def _own_files(layout: Layout) -> list[Path]:
+    """Every file of the features that the checkout of *layout* writes. A directory that
+    cannot be listed raises."""
+    return [
+        Path(at) / name
+        for fid in layout.own_parts
+        if (top := layout.emitted("", feature=fid)).exists()
+        for at, _, names in os.walk(top, onerror=_raise)
+        for name in names
+    ]
+
+
+def _own_runs(layout: Layout, branch: str) -> list[BranchRun]:
+    """*branch*'s runs in those features."""
+    cursors = {
+        run: path for fid in layout.own_parts
+        for run, path in layout.held("run", feature=fid).items()
+    }  # fmt: skip
+    return _runs_in(cursors, layout.root, branch)
 
 
 def _raise(exc: OSError) -> None:
@@ -285,32 +312,39 @@ def gc_root_hold(worktree: Path, branch: str) -> str | None:
 
     Under quiet and stealth the feature's spec, journals and plan live on the placement
     branch, where the product branch's diff cannot show them: a design session's product
-    branch has nothing at all. A root that holds files keeps the workspace until a run of the
-    branch is there with every step done, and the branch's runs name every spec and spec
-    journal in it: one they do not name is a later design. A space that cannot be resolved
-    keeps it too."""
-    from fr.artifacts.paths import REPO, feature_root, space_for
+    branch has nothing at all. A feature that holds files keeps the workspace until a run of the
+    branch is there with every step done, and one of them names the spec, when it has a spec or
+    a spec journal: one that no run names is a later design. What cannot be resolved keeps it
+    too."""
+    from fr.artifacts.layout import FEATURE_FILE
+    from fr.artifacts.paths import REPO, space_for
 
     try:
-        space = space_for(Path(worktree), create=False)
-        if space.placement == REPO:
+        if space_for(Path(worktree), create=False).placement == REPO:
             return None
-        root = feature_root(space)
-        held = root.exists() and any(files for _, _, files in os.walk(root, onerror=_raise))
-        runs = branch_runs(root, branch)
-        named = "".join((root / r.file).read_text() for r in runs)
+        layout = layout_for(Path(worktree), read_only=True)
+        if all(p.name == FEATURE_FILE for p in _own_files(layout)):
+            return None  # a branch that has its name on the placement branch, and nothing yet
+        runs = _own_runs(layout, branch)
+        at = layout.emitted("", feature=layout.own_parts[0])
+        named = any(_names_spec(layout.root / r.file) for r in runs)
         designs = [
-            *below(root, "spec").glob("*.md"),
-            *(below(root, "journal") / "specs").glob("*.md"),
-        ]
+            path for fid in layout.own_parts for kind in ("spec", "journal-specs")
+            for path in layout.held(kind, feature=fid).values()
+        ]  # fmt: skip
     except Exception as exc:  # unknown keeps it, as in `gc_run_hold`
         return f"feature root unknown ({exc})"
-    if not held:
-        return None
     if not runs or any(r.active for r in runs):
-        return f"{root} holds the feature's artifacts, and no finished run covers them"
-    later = sorted(p.name for p in designs if p.stem not in named)
-    return f"{root} holds {', '.join(later)}, which no finished run names" if later else None
+        return f"{at} holds the feature's artifacts, and no finished run covers them"
+    if designs and not named:
+        return f"{at} holds {', '.join(p.name for p in designs)}, which no finished run names"
+    return None
+
+
+def _names_spec(cursor: Path) -> bool:
+    """Whether a step of the run at *cursor* recorded the spec it wrote."""
+    steps = yaml.safe_load(cursor.read_text())["steps"]
+    return any("spec" in (step.get("emitted") or {}) for step in steps.values())
 
 
 def branch_runs(worktree: Path, branch: str) -> list[BranchRun]:
@@ -324,33 +358,38 @@ def branch_runs(worktree: Path, branch: str) -> list[BranchRun]:
     a mapping), is kept as active and `unreadable`: unknown is not "finished".
     """
     try:
-        paths = sorted(below(Path(worktree), "run").glob("*.yaml"))
+        paths = sorted(_in(Path(worktree), "run").glob("*.yaml"))
     except OSError:
         return []
+    return _runs_in({p.stem: p for p in paths}, Path(worktree), branch)
+
+
+def _runs_in(cursors: Mapping[str, Path], root: Path, branch: str) -> list[BranchRun]:
+    """`branch_runs` of *cursors* (run id -> file), which are below *root*."""
     runs: list[BranchRun] = []
-    for path in paths:
+    for name, path in cursors.items():
         try:
             data = yaml.safe_load(path.read_text())
         except Exception:
-            runs.append(_unreadable(path, worktree))
+            runs.append(_unreadable(name, path, root))
             continue
         if not isinstance(data, dict) or "branch" not in data:
-            runs.append(_unreadable(path, worktree))
+            runs.append(_unreadable(name, path, root))
             continue
         if data.get("branch") != branch:
             continue
         steps = data.get("steps")
         if not isinstance(steps, dict) or not all(isinstance(s, dict) for s in steps.values()):
-            runs.append(_unreadable(path, worktree))
+            runs.append(_unreadable(name, path, root))
             continue
         run_id = data.get("run")
         cursor = data.get("cursor")
         runs.append(
             BranchRun(
-                id=run_id if isinstance(run_id, str) and run_id else path.stem,
+                id=run_id if isinstance(run_id, str) and run_id else name,
                 cursor=cursor if isinstance(cursor, str) and cursor else "?",
                 active=any(s.get("state") != "done" for s in steps.values()),
-                file=_rel(path, worktree),
+                file=_rel(path, root),
                 running_step=_running_step(steps),
             )
         )
@@ -547,7 +586,7 @@ def _collect(run: Runner, worktree: Path, runs: list[BranchRun]) -> _Collector:
         # git cannot read the tree (p4-f10): copy docs/fr/ wholesale,
         # base_blob null, so a restore only fills absent paths or reports a
         # conflict — never overwrites on a guess.
-        if below(worktree, "superpowers").is_dir():
+        if _in(worktree, "superpowers").is_dir():
             c.walk(RECORDS_PREFIX, lambda _p: None, ignored=True)
         return c
     for xy, path, source in entries:
@@ -1074,7 +1113,7 @@ def _blob_id(path: Path, like: str) -> str | None:
 def _names_run(record: dict[str, Any], run_id: str) -> dict[str, Any] | None:
     """The record's run entry for `run_id` — by id, or by the run file's
     conventional path. None when it does not list the run."""
-    file = (RUNS_DIR / f"{run_id}.yaml").as_posix()
+    file = repo_rel("run", run_id)
     for r in record.get("runs", []):
         if isinstance(r, dict) and (r.get("id") == run_id or r.get("file") == file):
             return r
@@ -1083,7 +1122,7 @@ def _names_run(record: dict[str, Any], run_id: str) -> dict[str, Any] | None:
 
 def _run_file(entry: dict[str, Any], run_id: str) -> str:
     file = entry.get("file")
-    return file if _safe(file) else (RUNS_DIR / f"{run_id}.yaml").as_posix()
+    return file if _safe(file) else repo_rel("run", run_id)
 
 
 def _files_entry(tomb: dict[str, Any], file: str) -> dict[str, Any] | None:
@@ -1153,7 +1192,7 @@ def _live_holder(repo_root: Path, run_id: str) -> tuple[Path, str] | None:
             wt = Path(st.worktree)
             if wt.resolve() == here:
                 continue
-            f = below(wt, "run") / f"{run_id}.yaml"
+            f = _in(wt, "run", run_id)
             if not f.is_file():
                 continue
             try:
@@ -1324,13 +1363,13 @@ def _on_default_ref(repo_root: Path, run_id: str) -> str | None:
     ref = remote_default_ref(repo_root)
     if not isinstance(ref, str):
         return None
-    spec = f"{ref}:{(RUNS_DIR / f'{run_id}.yaml').as_posix()}"
+    spec = f"{ref}:{repo_rel('run', run_id)}"
     return ref if git_answer(repo_root, "cat-file", "-e", spec).returncode == 0 else None
 
 
 def _never_existed(repo_root: Path, run_id: str, path: Path) -> str:
     try:
-        ids = sorted(p.stem for p in below(Path(repo_root), "run").glob("*.yaml"))
+        ids = sorted(p.stem for p in _in(Path(repo_root), "run").glob("*.yaml"))
     except OSError:
         ids = []
     return (

@@ -32,6 +32,7 @@ from fr.isolation.reap import ReapRefused, _hazard_detail
 from fr.isolation.types import IsolationError, IsolationState, load_state
 from typer.testing import CliRunner
 
+from tests.unit.settings_repo import feature_id_of, plant
 from tests.unit.test_isolation import make_repo, make_repo_with_origin
 
 BRANCH = "feat/x"
@@ -1276,9 +1277,21 @@ def test_p4_n9_the_decline_hint_names_the_real_worktree(
 
 def _quiet(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
     from fr.artifacts import paths
+    from fr.artifacts.clean_layout import clean_over
 
-    space = paths.ArtifactSpace(paths.QUIET, root, "feat__x")
+    space = paths.ArtifactSpace(paths.QUIET, root, feature_id_of("x"))
     monkeypatch.setattr(paths, "space_for", lambda wt, create=True: space)
+    monkeypatch.setattr(
+        preserve,
+        "layout_for",
+        lambda wt, read_only: clean_over(root, space.placement, space.feature),
+    )
+
+
+def _write_quiet_run(fr_root: Path, states: dict[str, str]) -> Path:
+    """This month's feature `x` of `feat/x` with its run, as the placement branch holds it."""
+    made = _write_run(fr_root.parent / "made", feature_id_of("x"), states=states, cursor="deliver")
+    return plant(fr_root, "x", BRANCH, {"runs/x/run.yaml": made.read_text()})
 
 
 def test_gc_hold_reads_a_quiet_features_runs_in_the_fr_worktree(
@@ -1287,9 +1300,10 @@ def test_gc_hold_reads_a_quiet_features_runs_in_the_fr_worktree(
     """Under quiet the product worktree holds no cursor: the run is the fr worktree's."""
     wt, fr_root = tmp_path / "wt", tmp_path / "fr"
     wt.mkdir()
-    _write_run(fr_root / "features" / "feat__x", states={"deliver": "running"}, cursor="deliver")
+    _write_quiet_run(fr_root, {"deliver": "running"})
     _quiet(monkeypatch, fr_root)
-    assert preserve.gc_run_hold(wt, BRANCH) == "run r1 step deliver is running"
+    run = feature_id_of("x")
+    assert preserve.gc_run_hold(wt, BRANCH) == f"run {run} step deliver is running"
 
 
 def test_gc_hold_still_reads_the_worktree_under_quiet(

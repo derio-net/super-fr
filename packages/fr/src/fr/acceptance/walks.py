@@ -14,7 +14,7 @@ from collections.abc import Collection, Iterable, Sequence
 from pathlib import Path
 
 from fr.acceptance.model import Matrix, Row, Walk
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.layout import repo_rel
 from fr.labels import FR_AWAITING_LIVE
 
 __all__ = [
@@ -33,7 +33,7 @@ AWAITING_LIVE_LABEL = FR_AWAITING_LIVE.name
 """The label an issue carries while a post-merge row citing it waits for its
 walk (R17)."""
 
-_SPECS = (f"{KIND_DIRS['spec']}/", f"{KIND_DIRS['spec-archived']}/")
+_SPECS = (f"{repo_rel('spec')}/", f"{repo_rel('spec-archived')}/")
 
 
 def walk_verified(row: Row) -> bool:

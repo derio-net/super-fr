@@ -18,10 +18,10 @@ from fr.closeout import owed_artifacts
 from fr.debt import engine
 from fr.debt.engine import compute, journal_owed, read_journals
 from fr.journal.model import JournalEntry, append_journal_entry, owed_body
-from fr.placement.merged import merged_features
 
+from tests.unit.clean_product import to_clean
+from tests.unit.placement_product import Product, _home, quiet
 from tests.unit.settings_repo import git
-from tests.unit.test_placement_merged import Product, _home, quiet
 
 __all__ = ["_home", "quiet"]
 
@@ -72,8 +72,9 @@ def merged_feature(product: Product, name: str = "a") -> Path:
     )
     product.fr_commit(name, "chore(fr): seed")
     product.merge(name)
+    to_clean(product)
     git(product.root, "fetch", "-q", "origin")
-    return froot
+    return product.feature_root(name)
 
 
 def test_the_journals_of_a_merged_feature_are_read_from_the_fr_branch(quiet: Product) -> None:
@@ -81,7 +82,10 @@ def test_the_journals_of_a_merged_feature_are_read_from_the_fr_branch(quiet: Pro
     read = read_journals(quiet.root)
 
     assert read.unreadable == ()
-    assert sorted(p.name for p in read.entries) == ["d.md", "p1.md", "s.md"]
+    here = quiet.feature_root("a").relative_to(quiet.wt)
+    assert sorted(p.relative_to(here).as_posix() for p in read.entries) == [
+        "debug/d.md", "plans/p1/journal.md", "spec-journal.md"
+    ]  # fmt: skip
     items, discharged, unreadable = journal_owed(quiet.root, journals=read)
     assert [i.key for i in items] == [KEY]
     assert (discharged, unreadable) == (set(), [])
@@ -93,23 +97,22 @@ def test_the_owed_list_names_the_artifacts_of_a_merged_feature(quiet: Product) -
 
     owed = owed_artifacts(quiet.root, evidence).owed
 
-    got = {(o.kind, o.path.relative_to(froot).as_posix()): o.clear for o in owed}
-    sp = KIND_DIRS["journal"]
+    here = froot.relative_to(quiet.wt)
+    got = {(o.kind, o.path.relative_to(here).as_posix()): o.clear for o in owed}
     assert got == {
-        ("debug_journal", f"{sp}/debug/d.md"): "fr archive --branch feat/a",
-        ("spec", f"{KIND_DIRS['spec']}/{SPEC}"): "fr archive --branch feat/a",
-        ("orphan_journal", f"{sp}/plans/p1.md"): "fr archive --branch feat/a",
-        ("orphan_run", f"{KIND_DIRS['run']}/r1.yaml"): "fr archive --branch feat/a",
+        ("debug_journal", "debug/d.md"): "fr archive --branch feat/a",
+        ("spec", "spec.md"): "fr archive --branch feat/a",
+        ("orphan_journal", "plans/p1/journal.md"): "fr archive --branch feat/a",
+        ("orphan_run", "runs/r1/run.yaml"): "fr archive --branch feat/a",
     }
-    assert {o.feature for o in owed} == {froot.name}
+    assert {o.feature for o in owed} == {quiet.feature_id("a")}
 
 
 def test_p3_r4_a_merged_quiet_feature_with_a_live_plan_is_owed_not_held(quiet: Product) -> None:
     """Quiet never moves a plan into `implemented/` (R25): a merged feature's live plan
     is what done means, so its spec is owed (cleared by its `merged:` record) and no row
     reads as "unresolved locally"."""
-    froot = merged_feature(quiet)
-    assert not (froot / KIND_DIRS["plan-archived"]).exists()
+    merged_feature(quiet)
 
     result = owed_artifacts(quiet.root, merge_evidence(quiet.root, fetch=False))
 
@@ -134,15 +137,15 @@ def test_p3_r1_a_tree_path_leaving_the_scratch_root_is_refused_by_the_consumer(
 
 
 def test_an_unmerged_feature_owes_nothing(quiet: Product) -> None:
-    froot = merged_feature(quiet)
+    merged_feature(quiet)
     quiet.feature("b")
-    _put(quiet.feature_root("b") / KIND_DIRS["journal"] / "debug" / "x.md", "# x\n")
+    _put(quiet.feature_root("b") / "debug" / "x.md", "# x\n")
     quiet.fr_commit("b", "chore(fr): seed b")
     git(quiet.root, "fetch", "-q", "origin")
 
     owed = owed_artifacts(quiet.root, merge_evidence(quiet.root, fetch=False)).owed
 
-    assert {o.feature for o in owed} == {froot.name}
+    assert {o.feature for o in owed} == {quiet.feature_id("a")}
 
 
 def test_the_run_branches_of_every_feature_are_seen(quiet: Product) -> None:
@@ -153,13 +156,13 @@ def test_the_run_branches_of_every_feature_are_seen(quiet: Product) -> None:
 
 def test_a_spec_heading_near_miss_of_another_feature_is_reported(quiet: Product) -> None:
     froot = merged_feature(quiet)
-    _put(froot / KIND_DIRS["spec"] / "bad.md", "# Bad\n\n## Test plan\n\n- x\n")
+    _put(froot / "spec.md", "# Bad\n\n## Test plan\n\n- x\n")
     quiet.fr_commit("a", "chore(fr): near miss")
     git(quiet.root, "fetch", "-q", "origin")
 
     problems = engine.spec_heading_problems(quiet.root)
 
-    assert len(problems) == 1 and "bad.md" in problems[0]
+    assert len(problems) == 1 and "/a/spec.md:3:" in problems[0]
 
 
 def test_compute_lists_the_owed_entry_of_another_feature(quiet: Product) -> None:
@@ -196,10 +199,11 @@ def test_the_merge_age_of_a_plan_is_its_features_merge_commit(quiet: Product) ->
     merge_sha = quiet.merge("a")
     when = datetime.fromisoformat(git(quiet.root, "log", "-1", "--format=%cI", merge_sha).strip())
     # a later commit on the plan's own path must not move the age
-    (quiet.feature_root("a") / KIND_DIRS["plan"] / PLAN / "touch.txt").write_text("later\n")
-    quiet.fr_commit("a", "chore(fr): touch the plan later")
+    to_clean(quiet)
+    fid = quiet.feature_id("a")
+    quiet.write("a", {f"plans/{PLAN.partition('-a')[0]}/touch.txt": "later\n"})
     git(quiet.root, "fetch", "-q", "origin")
-    assert merged_features(quiet.space, quiet.root).get("feat__a") is not None
+    assert quiet.view().get(fid) is not None
 
     report = compute(quiet.root, forge=None, now=NOW)
 

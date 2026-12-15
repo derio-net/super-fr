@@ -16,12 +16,12 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.cli import app
 from typer.testing import CliRunner
 
+from tests.unit.clean_product import to_clean
+from tests.unit.placement_product import ROW, Product, _home, _row, quiet
 from tests.unit.settings_repo import git
-from tests.unit.test_placement_merged import ROW, Product, _home, _row, quiet
 
 __all__ = ["_home", "quiet"]
 
@@ -32,6 +32,7 @@ def ci(quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple
     commit, an empty HOME, `CI=true`."""
     quiet.feature("a", rows=[_row(ROW)])
     quiet.merge("a")
+    to_clean(quiet)
     git(quiet.root, "checkout", "-q", "feat/a")  # the workspace of the merged feature
     workspace = quiet.root
     origin = git(workspace, "remote", "get-url", "origin").strip()
@@ -161,26 +162,27 @@ def test_the_archive_sweep_is_a_no_op_on_a_quiet_ci_checkout(
 def test_the_layout_guard_copies_nothing_in_a_workspace_and_reads_a_detached_checkout(
     ci: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """`require_migrated_layout` runs before `fr status`, `plan`, `pickup` and `apply`: in a
-    workspace it asks `space_for` and copies nothing; only a detached checkout with no
-    `fr` worktree (CI) is served a snapshot (review p7-r7)."""
+    """`require_migrated_layout` runs before `fr status`, `plan`, `pickup` and `apply`: the
+    placement branch has no archive to move, so it copies nothing anywhere. The commands behind
+    it are served a copy only on a detached checkout with no `fr` worktree (CI; review p7-r7)."""
     from fr.artifacts import paths
     from fr.commands.common import require_migrated_layout
+    from fr.placement import unconverted
 
     workspace, clone, home = ci
     copies: list[Path] = []
-    real = paths._snapshot
-    monkeypatch.setattr(paths, "_snapshot", lambda root: copies.append(root) or real(root))
-    # the workspace's own `fr` worktree is not on this host yet: the guard makes it (its
-    # writer path), it does not copy the branch to a temporary folder
-    fr_worktree = paths.space_for(workspace, create=False).root
-    if fr_worktree.is_dir():
-        git(workspace, "worktree", "remove", "--force", str(fr_worktree))
+    real = unconverted._copy
+    monkeypatch.setattr(
+        unconverted, "_copy", lambda repo, *a: copies.append(Path(repo)) or real(repo, *a)
+    )
     require_migrated_layout(workspace)
-    assert copies == [], "a workspace's layout guard copied origin/fr"
+    assert paths.read_space(workspace).root == paths.space_for(workspace, create=False).root
+    assert copies == [], "a workspace's read copied origin/fr"
     monkeypatch.setenv("HOME", str(home))
     require_migrated_layout(clone)
-    assert copies == [clone]
+    assert copies == []
+    assert paths.is_snapshot(paths.read_space(clone))
+    assert [p.resolve() for p in copies] == [clone.resolve()]
     assert len(git(clone, "worktree", "list").splitlines()) == 1
 
 
@@ -191,16 +193,15 @@ def test_an_in_flight_feature_with_a_test_plan_does_not_fail_every_other_pr(
     branch's own; an unmerged feature on `origin/fr` has rows nobody folded yet (review
     p7-r2)."""
     _, clone, home = ci
-    spec = quiet.feature_root("b") / f"{ARTIFACT_ROOT}/specs/2026-01-02-b-design.md"
-    spec.parent.mkdir(parents=True)
-    spec.write_text("# b\n\n## Test Plan\n\n1. [unit] b works\n")
     quiet.feature("b")
+    spec = quiet.feature_root("b") / "spec.md"
+    spec.write_text("# b\n\n## Test Plan\n\n1. [unit] b works\n")
     git(quiet.root, "checkout", "-q", "feat/a")
     quiet.fr_commit("b", "chore(fr): b's spec")
     git(clone, "fetch", "-q", "origin")
     code, out = _run(clone, home, ["acceptance", "check"])
     assert "staleness" not in out, out
-    assert "2026-01-02-b" not in out, out
+    assert "-b" not in out.replace("<root>", ""), out
 
 
 def _post_9_2_shape(clone: Path, *, config_fetched: bool) -> None:
@@ -256,8 +257,9 @@ def test_a_refusal_where_the_worktree_is_here_is_raised_not_read_as_a_snapshot(
     from fr.settings import SettingsError
 
     quiet.feature("a", rows=[_row(ROW)])
+    to_clean(quiet)
     git(quiet.root, "checkout", "-q", "feat/a")
-    assert paths.read_space(quiet.root).feature == "feat__a"  # the live space, as before
+    assert paths.read_space(quiet.root).feature == quiet.feature_id("a")  # type: ignore[attr-defined]  # the live space, as before
 
     def sticky(root: Path, *, create: bool = True) -> paths.ArtifactSpace:
         raise paths.sticky_refusal("repo", "quiet", str(root / ".fr-isolation"))

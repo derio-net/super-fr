@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from fr.artifacts.paths import emitted_path
+from fr.artifacts.layout import Layout, layout_for
 from fr.verification.effective import effective_strategy, install_problem, is_post_merge
 from fr.verification.model import RESERVED, StrategyError
 from fr.verification.resolve import resolve_strategy
@@ -56,8 +56,8 @@ def spec_text_at(repo_root: Path, spec_rel: str | None) -> str | None:
     if not spec_rel:
         return None
     for rel in (spec_rel, archive_twin(spec_rel)):
-        if rel and emitted_path(repo_root, rel).is_file():
-            return emitted_path(repo_root, rel).read_text()
+        if rel and (found := layout_for(repo_root).emitted(rel)).is_file():
+            return found.read_text()
     return None
 
 
@@ -225,14 +225,16 @@ def shape_default(repo_root: Path, state: RunState) -> str | None:
     return effective_shape_default(raw_shape_default(repo_root, state), repo_root)
 
 
-def run_verification(repo_root: Path, state: RunState) -> tuple[str | None, SpecVerification]:
+def run_verification(
+    repo_root: Path, state: RunState, *, layout: Layout | None = None
+) -> tuple[str | None, SpecVerification]:
     """`(spec_rel, SpecVerification)` for a run: the spec it emitted and that
     spec's section bound to the shape's default (`SectionError` when the
     section is malformed). `spec_rel` is `None` when the run emitted no spec. The spec is
     read where `run_spec_file` finds it, in another feature's root too."""
     from fr.requirements import run_spec, run_spec_file
 
-    spec = run_spec_file(repo_root, state)
+    spec = run_spec_file(repo_root, state, layout=layout)
     section = parse_section(spec.read_text()) if spec is not None else None
     remap, problem = load_remap(repo_root)
     default = shape_default(repo_root, state)

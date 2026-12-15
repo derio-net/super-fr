@@ -519,7 +519,7 @@ def quiet_fr_worktree(tmp_path: Path, home: Path, settings: str = "placement: qu
 
 
 def spec_in(root: Path) -> Path:
-    return root / "features" / "feat__x" / ARTIFACT_ROOT / "specs" / "x-design.md"
+    return root / "features" / "2026-12" / "x" / "spec.md"
 
 
 @pytest.mark.parametrize("env", [None, NO_FR], ids=["fr-resolves", "fr-absent"])
@@ -529,6 +529,24 @@ def test_the_repos_own_quiet_fr_worktree_is_editable(
     home = tmp_path / "home"
     wt = quiet_fr_worktree(tmp_path, home)
     assert decide(spec_in(wt), env={**(env or {}), "HOME": str(home)}) == 0
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "features/2026-12/x/plans/x/01.yaml",
+        "features/2026-12/fix-y/after-merge/acceptance.yaml",
+        "epics/e/epic.md",
+        f"features/feat__x/{ARTIFACT_ROOT}/specs/x-design.md",
+    ],
+)
+def test_the_quiet_fr_worktree_is_known_by_its_path_and_branch_never_by_a_feature(
+    tmp_path: Path, path: str
+) -> None:
+    """Spec 2026-12-12-fr-branch-layout R1: no feature's name, nor the layout, decides."""
+    home = tmp_path / "home"
+    wt = quiet_fr_worktree(tmp_path, home)
+    assert decide(wt / path, env={**NO_FR, "HOME": str(home)}) == 0
 
 
 def test_the_quiet_fr_worktree_is_editable_only_while_the_repo_is_quiet(tmp_path: Path) -> None:

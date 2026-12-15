@@ -177,6 +177,6 @@ def test_held_refs_is_none_under_quiet_placement(
     repo = _world(tmp_path)
     _main_gains(repo, "2026-01-03-a", rows=[_with_unit(_row("a-row"), "docs/a.md")])
     assert fold.held_refs(repo.root) is not None  # behind, repo placement: held
-    monkeypatch.setattr(fold, "_quiet_root", lambda root: root)
+    monkeypatch.setattr(fold, "outside_repo", lambda root: root)
 
     assert fold.held_refs(repo.root) is None
