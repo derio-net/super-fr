@@ -24,3 +24,19 @@ result: proof
 reason: mirror rehearsal: the same; validate passed; log ~/rehearse-conversion-2026-12-15.log
 phase: post-merge
 attested_by: operator
+
+<!-- fr:journal kind=op scope=plan id=op-convert-fr-branch-1 created=2026-12-15T16:19:16+00:00 -->
+### op-convert-fr-branch-1 · op · op convert-fr-branch: done
+
+op: convert-fr-branch
+result: done
+reason: applied by fr ops apply; check passed after
+phase: post-merge
+
+<!-- fr:journal kind=op scope=plan id=op-convert-fr-branch-2 created=2026-12-15T16:20:11+00:00 -->
+### op-convert-fr-branch-2 · op · op convert-fr-branch: done
+
+op: convert-fr-branch
+result: done
+reason: found done by its check; apply not run
+phase: post-merge
