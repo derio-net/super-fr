@@ -15,7 +15,8 @@
 // errors and the run sits there. Both names are accepted; that is a two-string
 // set, not an abstraction, because those are the two shapes that exist.
 //
-// Transport only. WHETHER a run is idle is `fr run check --idle`'s verdict
+// Transport only: the verdict, its reading, the once-per-position memory and the
+// nudge's words are the core's (packages/fr-harness-core/src/idle.ts). WHETHER a run is idle is `fr run check --idle`'s verdict
 // (`fr.run.liveness.is_idle`, Python) and nobody else's. This file knows a
 // session id, a directory and an opaque position token; it holds no opinion
 // about a run, and a test greps it to keep it that way.
@@ -69,10 +70,13 @@
 // The server hands one terminal event to every subscribed listener (three, in
 // that walk), so the once-per-position memory is also what keeps the nudge
 // single when the same turn end arrives several times.
+import {
+  DEFAULT_IDLE_TIMEOUT_MS,
+  idleCheck,
+  idleNudgeFor,
+  type IdleCheck,
+} from "@derio-net/fr-harness-core/src/idle";
 import { sessionDirectory, type SessionInfo } from "@derio-net/fr-harness-core/src/session-dir";
-import { runFr } from "@derio-net/fr-harness-core/src/fr";
-
-export type FrAnswer = { code: number | null; stdout: string };
 
 /** The events that mean "this session's turn ended": 2.0.32's name, then
  * 2.1.x's. See the header for why both are kept. */
@@ -88,7 +92,7 @@ export type IdleHandlerOptions = {
    * `location.directory` is unknown. */
   directory: string;
   /** Test seam. Default: `fr run check --idle --format json` in `cwd`. */
-  runFr?: (cwd: string) => Promise<FrAnswer>;
+  runFr?: IdleCheck;
   timeoutMs?: number;
   /** Once-per-position memory. Default: this handler's own. The plugin passes
    * `sharedActedOn()` so every loaded copy shares one (gh#563). */
@@ -102,39 +106,6 @@ export type IdleHandlerOptions = {
 export function sharedActedOn(): Map<string, string> {
   const slot = globalThis as Record<symbol, Map<string, string> | undefined>;
   return (slot[SHARED_ACTED_ON] ??= new Map<string, string>());
-}
-
-const DEFAULT_TIMEOUT_MS = 20_000;
-
-function defaultRunFr(timeoutMs: number): (cwd: string) => Promise<FrAnswer> {
-  return async (cwd) => {
-    const { code, stdout } = await runFr(["run", "check", "--idle", "--format", "json"], { cwd, timeoutMs });
-    return { code, stdout };
-  };
-}
-
-type Verdict = { position: string; nextCommand: string; run: string; detail: string };
-
-function parseVerdict(answer: FrAnswer): Verdict | undefined {
-  if (answer.code !== 3) return undefined;
-  let body: unknown;
-  try {
-    body = JSON.parse(answer.stdout);
-  } catch {
-    return undefined;
-  }
-  if (typeof body !== "object" || body === null || Array.isArray(body)) return undefined;
-  const fields = body as Record<string, unknown>;
-  if (fields.idle !== true) return undefined;
-  const { position, next_command: nextCommand } = fields;
-  if (typeof position !== "string" || position === "") return undefined;
-  if (typeof nextCommand !== "string" || nextCommand === "") return undefined;
-  return {
-    position,
-    nextCommand,
-    run: typeof fields.run === "string" ? fields.run : "this run",
-    detail: typeof fields.detail === "string" ? fields.detail : "",
-  };
 }
 
 type SessionApi = {
@@ -157,7 +128,7 @@ async function topLevelInfo(api: SessionApi, id: string): Promise<SessionInfo | 
 }
 
 export function createIdleHandler(options: IdleHandlerOptions) {
-  const runFr = options.runFr ?? defaultRunFr(options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const check = options.runFr ?? idleCheck(options.timeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS);
   const actedOn = options.actedOn ?? new Map<string, string>();
 
   return async (event: { type?: unknown; data?: unknown } | null | undefined): Promise<void> => {
@@ -171,21 +142,9 @@ export function createIdleHandler(options: IdleHandlerOptions) {
       const info = await topLevelInfo(api, sessionID);
       if (!info) return;
 
-      const verdict = parseVerdict(await runFr(sessionDirectory(info, options.directory)));
-      if (!verdict) return;
-
-      if (actedOn.get(sessionID) === verdict.position) return;
-      actedOn.set(sessionID, verdict.position);
-
-      await api.prompt({
-        sessionID,
-        text:
-          `fr run ${verdict.run} is idle — ${verdict.detail} (gh#518). Nothing is ` +
-          `blocking it: run \`${verdict.nextCommand}\` now and act on what it prints — ` +
-          "a dispatch brief means dispatch that unit, then report. If you stopped on " +
-          "purpose (the operator asked, or you are waiting on something fr cannot " +
-          "see), say so and stop: this nudge is sent once per run position.",
-      });
+      const text = await idleNudgeFor(check, sessionDirectory(info, options.directory), actedOn, sessionID);
+      if (text === undefined) return;
+      await api.prompt({ sessionID, text });
     } catch {
       // Fail open, always. See the header.
     }

@@ -42,6 +42,7 @@ import {
 } from "./sentinel";
 import { git } from "./git";
 import { frEnabled } from "./marker";
+import { stripPinPrefix } from "./pin";
 
 /** POSIX [[:space:]] — not JS `\s`, which also matches Unicode spaces. */
 const S = "[ \\t\\n\\v\\f\\r]";
@@ -114,9 +115,12 @@ export function markerValid(dir: string): boolean {
 }
 
 /** bash `fr_strip_command_prefix`: env assignments (optionally after `env`),
- * then a leading `uv run`. */
+ * then a leading `uv run`. First, the fixed pin prefix an adapter writes onto a
+ * command (pin.ts `pinPrefix`, spec 2026-12-15-omp-harness R8), exactly that and
+ * nothing looser: the gates judge the command as it was written. Claude Code never
+ * writes it, so the bash library has no counterpart. */
 export function stripCommandPrefix(line: string): string {
-  return line.replace(ENV_PREFIX, "").replace(UV_RUN, "");
+  return stripPinPrefix(line).replace(ENV_PREFIX, "").replace(UV_RUN, "");
 }
 
 /** The heal (#472/#529): true when THIS sentinel is orphaned and was retired. */

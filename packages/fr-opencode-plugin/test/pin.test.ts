@@ -7,7 +7,8 @@
 // `bash` call; the handler is driven directly, so the parity cell is `partial`.
 import { describe, expect, test } from "bun:test";
 
-import { createPinHandler, PIN_ENV_KEY } from "../src/pin";
+import { PIN_ENV_KEY } from "@derio-net/fr-harness-core/src/pin";
+import { createPinHandler } from "../src/pin";
 import { load } from "./fake";
 
 const ID = "5.5.0 /opt/fr/site-packages/fr";

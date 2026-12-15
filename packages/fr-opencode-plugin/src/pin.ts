@@ -11,10 +11,17 @@
 // — and `fr` refuses at CLI entry when a PATH-reached `fr` disagrees
 // (fr/binary_identity.py).
 //
-// Transport only, and NEVER THROWS. `fr` is asked ONCE per plugin load, lazily
+// The identity and the once-only ask are the core's (packages/fr-harness-core/src/pin.ts);
+// this is the transport. NEVER THROWS. `fr` is asked ONCE per plugin load, lazily
 // on the first `bash` call; a missing `fr`, one too old to know `--identity`,
 // or a hang pins nothing, which is exactly the behaviour before the pin.
-import { runFr } from "@derio-net/fr-harness-core/src/fr";
+import {
+  createIdentityOnce,
+  DEFAULT_IDENTIFY_TIMEOUT_MS,
+  frIdentify,
+  PIN_ENV_KEY,
+  type Identify,
+} from "@derio-net/fr-harness-core/src/pin";
 
 /** The `shell` hook's `create.before` event (OpenCode 2) — `env` is merged
  * into the spawned command. */
@@ -24,39 +31,24 @@ export type ShellCreateEvent = {
   env?: Record<string, string | undefined>;
 };
 
-export const PIN_ENV_KEY = "FR_HARNESS_FR";
-
 export type PinHandlerOptions = {
   /** Test seam. Default: `fr --identity` from OpenCode's own PATH. */
-  identify?: () => Promise<string | undefined>;
+  identify?: Identify;
   timeoutMs?: number;
 };
 
-const DEFAULT_TIMEOUT_MS = 10_000;
-
-function defaultIdentify(timeoutMs: number): () => Promise<string | undefined> {
-  return async () => {
-    const answer = await runFr(["--identity"], { timeoutMs });
-    return answer.code === 0 ? answer.stdout : undefined;
-  };
-}
-
+/** The OpenCode half: the identity (the core's, asked once) into the event's `env`. */
 export function createPinHandler(
   options: PinHandlerOptions = {}
 ): (event: ShellCreateEvent) => Promise<void> {
-  const identify = options.identify ?? defaultIdentify(options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-  let pinned: Promise<string | undefined> | undefined;
+  const identity = createIdentityOnce(options.identify ?? frIdentify(options.timeoutMs ?? DEFAULT_IDENTIFY_TIMEOUT_MS));
 
   return async (event) => {
     try {
-      pinned ??= identify().then(
-        (raw) => (raw ?? "").split("\n")[0]?.trim() || undefined,
-        () => undefined
-      );
-      const identity = await pinned;
-      if (!identity) return;
+      const pinned = await identity();
+      if (!pinned) return;
       event.env ??= {};
-      event.env[PIN_ENV_KEY] = identity;
+      event.env[PIN_ENV_KEY] = pinned;
     } catch {
       // Attribution, not a gate: a failure here must never fail the command.
     }
