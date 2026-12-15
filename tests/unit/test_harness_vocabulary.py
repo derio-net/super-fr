@@ -253,6 +253,7 @@ def test_argument_vocabulary_is_exactly_the_spec_table() -> None:
             "notify_on_complete": r"\bnotify_on_complete\b",
         },
         "opencode": {},
+        "omp": {"isolated": r"\bisolated\b(?=\s*[:=]\s*[`\"']?true\b)"},
         "codex": {},
         "copilot-cli": {},
     }

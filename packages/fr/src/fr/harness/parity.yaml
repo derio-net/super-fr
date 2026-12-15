@@ -6,6 +6,7 @@
 #   - claude-code: plugins/super-fr/hooks/hooks.json
 #   - hermes:      .hermes/config.snippet.yaml
 #   - opencode:    packages/fr-opencode-plugin/src/*.ts (`// super-fr-parity:` markers)
+#   - omp:         packages/fr-omp-extension/src/*.ts (`// super-fr-parity:` markers)
 #
 # Every codex/copilot-cli cell is `unsupported` (spec non-goals — neither
 # harness is supported yet). Every `partial`/`advisory` cell carries a
@@ -40,6 +41,10 @@ surfaces:
           --json --no-create` (nag.ts `hasAcceptance`), the checkout's layout
           when `fr` is absent.
       hermes: {state: enforced}
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -73,6 +78,10 @@ surfaces:
         scope_note: >-
           no hook ships an env into Hermes' `terminal` tool, so nothing pins
           the fr there.
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -105,6 +114,10 @@ surfaces:
           Claude hook denies every base-repo-cwd command. Also marker-based
           rather than pipeline-sentinel-based (Hermes has no Skill PostToolUse
           to write a sentinel).
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -153,6 +166,10 @@ surfaces:
           alone — a shell redirect into the base clone is not gated (#561).
           The hook shares the decision library, so a quiet repo or a stealth
           workspace is fr-enabled there too (R26)
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -172,6 +189,10 @@ surfaces:
           (subagent) is judged through its nearest ancestor's sentinel (spec
           2026-12-01-opencode-child-guard); not observed live on 2.x at merge.
       hermes: {state: enforced}
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -183,6 +204,10 @@ surfaces:
       claude-code: {state: enforced}
       opencode: {state: absent}
       hermes: {state: absent}
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -203,6 +228,10 @@ surfaces:
           child's pipeline skill arms its root session (spec
           2026-12-01-opencode-child-guard); not observed live on 2.x at merge.
       hermes: {state: absent}
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -234,6 +263,10 @@ surfaces:
           Hermes' stop events are reportedly observe-only (non-blocking). NOT
           verified — Hermes is not installed on the authoring machine. With no
           adapter, fr-goal's prose is all there is on Hermes.
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
       codex:
         state: unsupported
         scope_note: >-
@@ -262,6 +295,10 @@ surfaces:
           start` (test/bind.test.ts); best-effort, and not yet observed in a
           live OpenCode 2 session.
       hermes: {state: absent}
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -278,6 +315,10 @@ surfaces:
           the subscription (test/bind.test.ts); the event's shape was read from
           the 2.0.32 client typings, not observed live.
       hermes: {state: absent}
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -292,6 +333,10 @@ surfaces:
       claude-code: {state: enforced}
       opencode: {state: absent}
       hermes: {state: absent}
+      omp:
+        state: absent
+        scope_note: >-
+          omp has no worktree event (spec 2026-12-15-omp-harness §A): there is nothing to hook, and the isolation omp offers a task is refused by the phase-executor guard
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -303,6 +348,10 @@ surfaces:
       claude-code: {state: enforced}
       opencode: {state: absent}
       hermes: {state: absent}
+      omp:
+        state: absent
+        scope_note: >-
+          omp has no worktree event (spec 2026-12-15-omp-harness §A): there is nothing to hook, and the isolation omp offers a task is refused by the phase-executor guard
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -335,6 +384,10 @@ surfaces:
       hermes:
         state: advisory
         scope_note: delegate_task has no operator-question primitive — the gate is prose only
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -366,6 +419,10 @@ surfaces:
       hermes:
         state: advisory
         scope_note: delegate_task has no operator-question primitive — `--answered-by operator` is recorded as stated; the fold still refuses a fix that does not carry it
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -394,6 +451,10 @@ surfaces:
       hermes:
         state: advisory
         scope_note: no dispatch reader for delegate_task — `reviewer=<agent-id>` is recorded as claimed, with a warning; the spec-journal review and findings checks still hold
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -449,6 +510,10 @@ surfaces:
           Hermes' session store is built or planned; a tests= log is recorded
           unverified with a warning naming this row. The .records/ refusal is
           harness-neutral and still applies
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -484,6 +549,10 @@ surfaces:
         scope_note: >-
           no session-store reader, so the image-read and script checks record
           as unobserved; the file checks apply
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -494,6 +563,10 @@ surfaces:
       claude-code: {state: enforced}
       opencode: {state: enforced}
       hermes: {state: enforced}
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -504,6 +577,10 @@ surfaces:
       claude-code: {state: enforced}
       opencode: {state: enforced}
       hermes: {state: enforced}
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -546,6 +623,10 @@ surfaces:
           the record and the refusal are the same harness-neutral CLI, but when
           `delegate_task` yields its handle has not been observed live, so
           nothing here claims the holder is nameable in flight
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -566,6 +647,10 @@ surfaces:
       hermes:
         state: absent
         scope_note: no session reader exists for Hermes, so no gate observes a session there
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -580,6 +665,10 @@ surfaces:
       hermes:
         state: partial
         scope_note: same segment script callable; no renderer/registration ships for Hermes
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -639,6 +728,10 @@ surfaces:
             scope_note: >-
               the usual Hermes shape (a prepared pod); state.db is lost at
               teardown, so capture-before-teardown is what keeps its figures
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -665,5 +758,9 @@ surfaces:
         scope_note: >-
           not probed: Hermes has no probe surface on the operator's hosts, so
           bindings report `unprobed` and are never substituted
+      omp:
+        state: absent
+        scope_note: >-
+          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}

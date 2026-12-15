@@ -35,6 +35,7 @@ Observation = Literal["present", "absent"]
 HOOKS_RELPATH = Path("plugins/super-fr/hooks")
 HOOKS_JSON_RELPATH = HOOKS_RELPATH / "hooks.json"
 OPENCODE_SRC_RELPATH = Path("packages/fr-opencode-plugin/src")
+OMP_SRC_RELPATH = Path("packages/fr-omp-extension/src")
 
 MARKER_PREFIX = "// super-fr-parity:"
 """OpenCode's declaration. See `_observe_opencode`."""
@@ -106,8 +107,8 @@ def _read_hermes(repo_root: Path, shipped: frozenset[str]) -> set[str]:
         raise HarnessError(f"cannot read {SNIPPET_RELPATH}: {exc!r}") from exc
 
 
-def _read_opencode(repo_root: Path, shipped: frozenset[str]) -> set[str]:
-    """`packages/fr-opencode-plugin/src/*.ts`, by marker comment.
+def _read_markers(repo_root: Path, shipped: frozenset[str], src_relpath: Path) -> set[str]:
+    """`<src_relpath>/*.ts`, by marker comment — the one reader both TypeScript harnesses use.
 
     Deliberately shallow (spec §3.B): a script is observed present iff the
     plugin source names it in a `// super-fr-parity: <script>` comment. The
@@ -118,7 +119,7 @@ def _read_opencode(repo_root: Path, shipped: frozenset[str]) -> set[str]:
     The one thing this does verify is that a marker names a script that
     exists: a typo must not read as `absent`, because a false `absent` in
     an agreeing matrix is a clean bill of health nobody earned."""
-    src = repo_root / OPENCODE_SRC_RELPATH
+    src = repo_root / src_relpath
     if not src.is_dir():
         return set()
     found: set[str] = set()
@@ -135,6 +136,16 @@ def _read_opencode(repo_root: Path, shipped: frozenset[str]) -> set[str]:
                 )
             found.add(script)
     return found
+
+
+def _read_opencode(repo_root: Path, shipped: frozenset[str]) -> set[str]:
+    """`packages/fr-opencode-plugin/src/*.ts`."""
+    return _read_markers(repo_root, shipped, OPENCODE_SRC_RELPATH)
+
+
+def _read_omp(repo_root: Path, shipped: frozenset[str]) -> set[str]:
+    """`packages/fr-omp-extension/src/*.ts` (spec 2026-12-15-omp-harness R3)."""
+    return _read_markers(repo_root, shipped, OMP_SRC_RELPATH)
 
 
 @dataclass(frozen=True)
@@ -161,6 +172,7 @@ _OBSERVERS: tuple[_Observer, ...] = (
     _Observer("claude-code", str(HOOKS_JSON_RELPATH), _read_claude_code),
     _Observer("opencode", str(OPENCODE_SRC_RELPATH / "index.ts"), _read_opencode),
     _Observer("hermes", str(SNIPPET_RELPATH), _read_hermes),
+    _Observer("omp", str(OMP_SRC_RELPATH / "index.ts"), _read_omp),
 )
 
 for _observer in _OBSERVERS:

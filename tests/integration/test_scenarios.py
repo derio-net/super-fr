@@ -218,6 +218,8 @@ def test_the_install_refuses_a_source_without_the_package(
 def test_every_scenario_script_has_a_test_here() -> None:
     on_disk = {p.stem for p in SCENARIOS.glob("*.sh") if not p.name.startswith("_")}
     here = {
+        "omp-parity",
+        "omp-stamps",
         "triage-closed-recovery",
         "run-leftovers",
         "s1-followups",
@@ -709,6 +711,16 @@ def test_acceptance_local_status(installed: Path, tmp_path: Path) -> None:
 
 def test_acceptance_reports_derived_published(installed: Path, tmp_path: Path) -> None:
     _scenario("acceptance-reports-derived-published", installed, tmp_path)
+
+
+def test_omp_parity(installed: Path, tmp_path: Path) -> None:
+    """Row omp-harness-vocabulary (spec 2026-12-15-omp-harness R1-R3)."""
+    _scenario("omp-parity", installed, tmp_path)
+
+
+def test_omp_stamps(installed: Path, tmp_path: Path) -> None:
+    """Row omp-harness-stamps (spec 2026-12-15-omp-harness R22)."""
+    _scenario("omp-stamps", installed, tmp_path)
 
 
 def test_consumer_ci_pin(installed: Path, tmp_path: Path) -> None:

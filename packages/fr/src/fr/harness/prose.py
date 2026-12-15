@@ -57,6 +57,7 @@ _HARNESS_LABELS: dict[str, str] = {
     "claude-code": "Claude Code",
     "opencode": "OpenCode",
     "hermes": "Hermes",
+    "omp": "omp",
     "codex": "Codex",
     "copilot-cli": "Copilot CLI",
 }

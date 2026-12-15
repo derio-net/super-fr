@@ -95,9 +95,16 @@ OPENCODE_SESSION_ID_ENV = "FR_OPENCODE_SESSION_ID"
 plugin exported it (spec 2026-10-02-opencode-observe-2 §B); 2.x does not, and
 does not need to."""
 
+OMP_SESSION_ID_ENV = "PI_SESSION_ID"
+"""omp sets it on every command its `bash` tool runs, to the id of the session that issued
+the command (a `task` subagent's own id inside the subagent), measured on omp 19.6.1
+(plan journal omp-h4). Pi sets the same variable, so it never identifies omp by itself:
+only `FR_HARNESS=omp` selects this entry."""
+
 SESSION_ID_ENVS: Mapping[str, tuple[str, ...]] = {
     "claude-code": (SESSION_ID_ENV,),
     "opencode": (OPENCODE_SESSION_ID_ENV, OPENCODE_NATIVE_SESSION_ID_ENV),
+    "omp": (OMP_SESSION_ID_ENV,),
 }
 """The keys each harness's session id arrives under, by `detect_harness` key,
 in the order they are read. A harness absent here has no session fr can

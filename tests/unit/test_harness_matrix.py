@@ -26,7 +26,7 @@ runner_cli = CliRunner()
 
 
 def test_harnesses_is_the_exact_ordered_tuple() -> None:
-    assert HARNESSES == ("claude-code", "opencode", "hermes", "codex", "copilot-cli")
+    assert HARNESSES == ("claude-code", "opencode", "hermes", "omp", "codex", "copilot-cli")
 
 
 def test_states_is_the_exact_closed_set() -> None:
@@ -94,6 +94,7 @@ _BASE_HARNESSES = {
     "claude-code": {"state": "enforced"},
     "opencode": {"state": "absent"},
     "hermes": {"state": "absent"},
+    "omp": {"state": "absent"},
     "codex": {"state": "unsupported"},
     "copilot-cli": {"state": "unsupported"},
 }
@@ -332,6 +333,7 @@ surfaces:
       claude-code: {state: absent}
       opencode: {state: absent}
       hermes: {state: absent}
+      omp: {state: absent}
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 """
@@ -351,6 +353,7 @@ def test_two_rows_claiming_one_surface_id_are_refused() -> None:
       claude-code: {state: enforced}
       opencode: {state: absent}
       hermes: {state: absent}
+      omp: {state: absent}
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}"""
     with pytest.raises(HarnessError, match="duplicate surface id 'same-id'"):
