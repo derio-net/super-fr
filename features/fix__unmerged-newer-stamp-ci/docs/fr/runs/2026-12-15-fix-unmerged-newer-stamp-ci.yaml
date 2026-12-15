@@ -36,5 +36,13 @@ steps:
           reviewer: a0ac6b73ef6e28fd0
           findings: fix-inflight-newer,d-r1,d-r2,d-r3,d-r4,d-r5
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-15T08:37:12+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-15T08:37:12+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: 05788c77-9862-4b9d-b063-859fcdbf65db
 fr_version: 9.2.8
