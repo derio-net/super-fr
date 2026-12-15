@@ -1,0 +1,325 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-12-fr-branch-layout
+repo: derio-net/super-fr
+rows:
+  - id: fr-branch-clean-layout
+    capability: artifact placement
+    acceptance: Every file fr writes for a new feature under quiet and stealth lands
+      in features/<month>/<name>/ named by its role, its after-merge records included,
+      and the branch's top level holds only README.md, epics, features and repo.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R1
+    - spec:2026-12-12-fr-branch-layout#R2
+    - spec:2026-12-12-fr-branch-layout#R3
+    - spec:2026-12-12-fr-branch-layout#R4
+    - spec:2026-12-12-fr-branch-layout#R5
+    - spec:2026-12-12-fr-branch-layout#R6
+    - spec:2026-12-12-fr-branch-layout#R7
+    - spec:2026-12-12-fr-branch-layout#R8
+    - spec:2026-12-12-fr-branch-layout#R10
+    - spec:2026-12-12-fr-branch-layout#R13
+    - spec:2026-12-12-fr-branch-layout#R24
+    - spec:2026-12-12-fr-branch-layout#R25
+    - spec:2026-12-12-fr-branch-layout#R26
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_clean_tree.py#test_a_whole_feature_is_where_the_clean_layout_has_it
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_clean_layout
+    status: ci
+    notes: every writer uses the clean tree; an unconverted branch is refused
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-clean-layout.sh
+  - id: fr-branch-old-ids-resolve
+    capability: artifact placement
+    acceptance: After the conversion every old feature, spec, plan, journal and run
+      id, and every old path written in a file, still finds its file; an id two features
+      hold is refused by name.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R9
+    - spec:2026-12-12-fr-branch-layout#R10
+    levels:
+      unit:
+      - super-fr:tests/unit/test_converted_references.py#test_a_rows_references
+      - super-fr:tests/unit/test_converted_references.py#test_an_old_name_as_a_commands_argument
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_convert
+    status: ci
+    notes: Every R9 reference form resolves on a converted branch; fr epic check passes
+      there.
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-convert.sh
+  - id: fr-branch-convert
+    capability: artifact placement
+    acceptance: 'One command converts a quiet or stealth branch in one plain push: every
+      file arrives unchanged, and the acceptance rows, the debt and the gates each merged
+      run holds read the same as before; without --yes it writes nothing.'
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R14
+    - spec:2026-12-12-fr-branch-layout#R15
+    - spec:2026-12-12-fr-branch-layout#R16
+    - spec:2026-12-12-fr-branch-layout#R17
+    - spec:2026-12-12-fr-branch-layout#R18
+    - spec:2026-12-12-fr-branch-layout#R23
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_convert_refuses.py#test_both_placements_are_converted_by_the_same_command
+      - super-fr:tests/unit/test_placement_convert_check.py#test_each_thing_that_differs_is_refused_by_name
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_convert
+    status: ci
+    notes: The scenario is quiet; the unit tests run quiet and stealth, and break the
+      conversion one way at a time.
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-convert.sh
+  - id: fr-branch-convert-real-copy
+    capability: artifact placement
+    acceptance: A copy of super-fr's own fr branch converts with the same files, rows,
+      debt and gates as before.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R15
+    - spec:2026-12-12-fr-branch-layout#R16
+    - spec:2026-12-12-fr-branch-layout#R17
+    levels:
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_convert_real_copy
+    status: ci
+    notes: Rows, debt and gates are what fr 9.2.8 said; two never-started specs are
+      the one difference. Passed locally; CI has not run on this branch yet.
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-convert-real-copy.sh
+  - id: fr-branch-unconverted-safe
+    capability: artifact placement
+    acceptance: The new fr reads an unconverted branch with the same rows and debt,
+      refuses to write to it and names the conversion command, and work that an older
+      fr pushes after the conversion is named and folded in, never lost.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R19
+    - spec:2026-12-12-fr-branch-layout#R20
+    - spec:2026-12-12-fr-branch-layout#R21
+    levels:
+      unit:
+      - super-fr:tests/unit/test_unconverted_refusal.py#test_every_writing_command_refuses_and_changes_nothing
+      - super-fr:tests/unit/test_straggler.py#test_a_pushed_old_directory_is_named_and_folded
+      - super-fr:tests/unit/test_straggler.py#test_under_stealth_a_fold_is_pushed_only_where_it_may_be_seen
+      - super-fr:tests/unit/test_straggler.py#test_a_commit_made_there_while_the_fold_is_made_is_folded_too
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_unconverted
+    status: ci
+    notes: '9.2.8 beside the candidate: same answers; writes refused; its late push
+      named and folded in.'
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-unconverted.sh
+  - id: placement-move-clean-layout
+    capability: artifact placement
+    acceptance: Moving a repo to quiet or stealth writes the clean layout at once, with
+      no moved__ name and each run beside its spec and plan, and a move that stopped
+      resumes with the same command.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R22
+    - spec:2026-12-12-fr-branch-layout#R23
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_move_clean.py#test_a_move_to_quiet_puts_each_run_beside_its_spec_and_plan
+      - super-fr:tests/unit/test_placement_resume.py#test_the_stopped_move_goes_on_with_the_same_command
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_placement_move_clean_layout
+    status: ci
+    notes: The move to quiet and stealth, a run's move and migrate-branch write the
+      clean layout; each merged feature freezes at its own merge; a stopped move goes
+      on with the same command and no other. A copy of this repository's history moved
+      and verified.
+    verify: candidate
+    scenario: tests/scenarios/placement-move-clean-layout.sh
+  - id: run-found-anywhere
+    capability: artifact placement
+    acceptance: A run, plan, spec or journal is found by its id from any checkout of
+      the repo, and moving or renaming it reopens no finished op, walk or gate.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R11
+    - spec:2026-12-12-fr-branch-layout#R12
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_found_anywhere.py#test_a_run_a_spec_and_a_plan_are_found_by_either_id_from_any_checkout
+      - super-fr:tests/unit/test_run_found_anywhere.py#test_what_was_recorded_for_a_plan_counts_after_its_directory_is_renamed
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_run_found_anywhere
+    status: ci
+    notes: found by new or old id from any checkout (under stealth, from a workspace)
+    verify: candidate
+    scenario: tests/scenarios/run-found-anywhere.sh
+  - id: fr-branch-converted-live
+    capability: artifact placement
+    acceptance: 'super-fr''s own fr branch is converted: no name on it starts with moved__,
+      its rows and debt read the same as before, and the operator finds a feature''s
+      spec on the forge by month and name.'
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R27
+    levels: {}
+    status: not-implemented
+    notes: walked after the conversion op, which holds the devops gate
+    verify: live
+  - id: fr-branch-one-feature-one-branch
+    capability: artifact placement
+    acceptance: A second branch that starts work on a started spec is refused, naming
+      the first branch and epics; an abandoned one can be taken over until it merges;
+      and fr validate artifacts fails, naming the feature, when anything outside after-merge/
+      changed after the merge.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R5
+    - spec:2026-12-12-fr-branch-layout#R6
+    - spec:2026-12-12-fr-branch-layout#R7
+    levels:
+      unit:
+      - super-fr:tests/unit/test_feature_ownership.py#test_a_second_branch_may_not_build_the_spec
+      - super-fr:tests/unit/test_feature_ownership.py#test_a_merged_feature_whose_files_changed_after_its_merge_is_named
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_one_feature_one_branch
+    status: ci
+    notes: a second branch is refused or takes over; a merged feature is frozen
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-one-feature-one-branch.sh
+  - id: fr-branch-convert-refuses
+    capability: artifact placement
+    acceptance: The conversion changes nothing and names each blocker while work is
+      uncommitted or unpushed or a landing or close-out is under way, starts again when
+      the branch moved, and can be run again after a stop.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R18
+    - spec:2026-12-12-fr-branch-layout#R23
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_convert_refuses.py#test_what_lands_or_closes_out_is_in_the_way
+      - super-fr:tests/unit/test_placement_convert_refuses.py#test_what_starts_to_land_while_the_conversion_is_made_is_in_the_way
+      - super-fr:tests/unit/test_placement_convert_refuses.py#test_killed_before_its_push_it_leaves_the_branch_as_it_was
+      - super-fr:tests/unit/test_placement_convert_refuses.py#test_when_the_branch_moved_it_starts_again_from_the_new_tip
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_convert_refuses
+    status: ci
+    notes: Each blocker named and nothing moved; starts again on a moved branch; a killed
+      run can be repeated.
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-convert-refuses.sh
+  - id: fr-branch-release-fragments
+    capability: artifact placement
+    acceptance: A release finds the change fragment of a PR merged before the conversion
+      and of one merged after it, and never takes a fork's fragment for a branch of
+      the same name.
+    origin:
+    - spec:2026-12-12-fr-branch-layout#R26
+    levels:
+      unit:
+      - super-fr:tests/unit/test_changes_clean_layout.py#test_a_clean_tree_fragment_is_found_by_branch_and_fork
+      - super-fr:tests/unit/test_changes_clean_layout.py#test_a_fork_never_gets_this_repositorys_fragment
+      - super-fr:tests/unit/test_changes_clean_layout.py#test_load_released_reads_both_layouts_at_the_merge
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_release_fragments
+    status: ci
+    notes: The release scripts find a PR's change fragment in the old tree and at features/<month>/<name>/change.yaml
+      by branch and fork; a fork never gets this repository's fragment; the cutover
+      rehearsal releases after the conversion.
+    verify: candidate
+    scenario: tests/scenarios/fr-branch-release-fragments.sh
+amendments:
+  - row: fr-branch-old-ids-resolve
+    op: reword
+    base: 0
+    acceptance: After the conversion every old feature, spec, plan, journal and run
+      id, and every old path written in a file, still finds its file, both parts of
+      a split journal included; fr epic check passes on an epic whose decisions come
+      from other features' journals; an id two features hold is refused by name.
+    why: 'spec review s14, s15: the row must fail when its requirements are not delivered'
+  - row: fr-branch-unconverted-safe
+    op: reword
+    base: 0
+    acceptance: The new fr reads an unconverted branch with the same rows and debt,
+      and refuses to write to it, naming the conversion command. After the conversion,
+      what a released older fr did for a feature, pushed or not, is named and folded
+      in, never lost.
+    why: 'spec review s14, s15: the row must fail when its requirements are not delivered'
+  - row: placement-defects-fixed
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_placement_stealth_resume.py#test_a_run_is_found_whichever_branch_is_checked_out
+    why: 'the clean layout (spec 2026-12-12-fr-branch-layout) has no archive: a run
+      is found by id from any checkout, merged or not, so the archived-run tests were
+      replaced in 49d6911cc'
+  - row: placement-defects-fixed
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_placement_stealth_resume.py#test_find_run_finds_an_archived_run
+    why: 'the clean layout (spec 2026-12-12-fr-branch-layout) has no archive: a run
+      is found by id from any checkout, merged or not, so the archived-run tests were
+      replaced in 49d6911cc'
+  - row: placement-defects-fixed
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_placement_stealth_resume.py#test_locate_run_names_the_feature_of_an_archived_run
+    why: 'the clean layout (spec 2026-12-12-fr-branch-layout) has no archive: a run
+      is found by id from any checkout, merged or not, so the archived-run tests were
+      replaced in 49d6911cc'
+  - row: placement-move-rehearsed
+    op: drop-level
+    base: 10
+    level: unit
+    ref: super-fr:tests/unit/test_run_adopt.py#test_a_bare_plan_slug_of_a_moved_repo_is_rehomed_into_the_callers_feature_root
+    why: 'the re-home of a moved plan into the caller''s feature root was a stopgap
+      that spec 2026-12-12-fr-branch-layout removes (49d6911cc): a moved plan is found
+      by id in its own feature (row run-found-anywhere); the rehearsal scenario still
+      walks the move'
+  - row: closeout-no-pr
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_closeout_quiet.py#test_a_walkers_outcome_after_the_merge_lands_after_the_merge
+    why: 'the test was renamed for the clean layout (spec 2026-12-12-fr-branch-layout,
+      49d6911cc): after-merge/ replaces the ledger root and a run is found in its feature
+      by id; same claim'
+  - row: closeout-no-pr
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_closeout_quiet.py#test_a_walkers_outcome_after_the_merge_lands_in_the_ledger_root
+    why: 'the test was renamed for the clean layout (spec 2026-12-12-fr-branch-layout,
+      49d6911cc): after-merge/ replaces the ledger root and a run is found in its feature
+      by id; same claim'
+  - row: gate-stages-quiet-stealth
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_ops_gate_quiet.py#test_quiet_finds_the_run_in_its_feature
+    why: 'the test was renamed for the clean layout (spec 2026-12-12-fr-branch-layout,
+      49d6911cc): after-merge/ replaces the ledger root and a run is found in its feature
+      by id; same claim'
+  - row: gate-stages-quiet-stealth
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_ops_gate_quiet.py#test_quiet_finds_the_run_in_its_feature_root
+    why: 'the test was renamed for the clean layout (spec 2026-12-12-fr-branch-layout,
+      49d6911cc): after-merge/ replaces the ledger root and a run is found in its feature
+      by id; same claim'
+  - row: placement-resolver
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_artifact_paths.py#test_quiet_and_stealth_keep_the_artifacts_of_a_feature_in_its_directory
+    why: 'the test was renamed for the clean layout (spec 2026-12-12-fr-branch-layout,
+      49d6911cc): after-merge/ replaces the ledger root and a run is found in its feature
+      by id; same claim'
+  - row: placement-resolver
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_artifact_paths.py#test_quiet_and_stealth_keep_the_layout_below_a_feature_root
+    why: 'the test was renamed for the clean layout (spec 2026-12-12-fr-branch-layout,
+      49d6911cc): after-merge/ replaces the ledger root and a run is found in its feature
+      by id; same claim'

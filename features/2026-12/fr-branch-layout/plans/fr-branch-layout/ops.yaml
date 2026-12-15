@@ -1,0 +1,64 @@
+schema_version: 3
+ops:
+- id: rehearse-conversion
+  summary: Convert the `fr` branch of a throwaway mirror with the released fr, and compare what it then says with what fr 9.2.8, the last fr that writes the old layout, says of the branch before. Compared are the row ids with their statuses, the debt keys and the gates of each run, not printed text, which each fr words in its own way. They must be the same, and the script prints `the same`. One difference is expected and is in the conversion's own report, `nobody started it`, for `2026-12-gates-and-queue` and `2026-12-quiet-cleanup-and-default` and no other (one that a branch took up meanwhile is not named). `fr status` lists other owed items than before, because a run and its plan are one feature now. Nothing is pushed outside the temporary directory, and the mirror has no remote. Keep the whole output as evidence. About 10 minutes. Ready once the installed fr has the command.
+  phase: post-merge
+  ready: fr placement convert --help >/dev/null 2>&1
+  check: proof
+  commands: |
+    (
+    set -eu
+    SCRATCH="$(cd "$(mktemp -d)" && pwd -P)"
+    export FR_SKIP_IDENTITY=1
+    git clone -q --mirror https://github.com/derio-net/super-fr "$SCRATCH/origin.git"
+    git -C "$SCRATCH/origin.git" config --remove-section remote.origin
+    mkdir "$SCRATCH/before" "$SCRATCH/home-before" "$SCRATCH/home-after"
+    git clone -q "$SCRATCH/origin.git" "$SCRATCH/before/copy"
+    git clone -q "$SCRATCH/origin.git" "$SCRATCH/copy"
+    SAYS="${SAYS:-$SCRATCH/copy/tests/scenarios/_fr_branch_says.py}"
+    FR="$(command -v fr)"
+    NEW="$(dirname "$(readlink -f "$FR")")/python"
+    OLD="$SCRATCH/fr-9.2.8/bin/python"
+    uv venv -q --python "$NEW" "$SCRATCH/fr-9.2.8"
+    uv pip install -q --python "$OLD" 'git+https://github.com/derio-net/super-fr@v9.2.8#subdirectory=packages/fr'
+    HOME="$SCRATCH/home-before" "$OLD" -P "$SAYS" of "$SCRATCH/before/copy" > "$SCRATCH/before.json"
+    export HOME="$SCRATCH/home-after"
+    cd "$SCRATCH/copy"
+    git remote -v
+    "$FR" placement convert --yes
+    "$NEW" -P "$SAYS" of "$SCRATCH/copy" > "$SCRATCH/after.json"
+    "$NEW" -P "$SAYS" compare "$SCRATCH/before.json" "$SCRATCH/after.json"
+    "$FR" validate artifacts --allow-migratable
+    git ls-tree --name-only origin/fr
+    )
+- id: convert-fr-branch
+  summary: Convert this repo's own `fr` branch. Every other session on this host and elsewhere has pushed its `fr` commits first, and no landing or close-out is under way; the command refuses otherwise and names what blocks it. Open PRs must merge `main` before their CI can read the converted branch.
+  phase: post-merge
+  needs:
+  - rehearse-conversion
+  mutating: true
+  interactive: true
+  check: |
+    git fetch -q origin fr
+    test "$(git ls-tree --name-only origin/fr | LC_ALL=C sort | tr '\n' ' ')" = "README.md epics features repo "
+    test -z "$(git ls-tree -r --name-only origin/fr | sed -n '/moved__/p')"
+    test -z "$(git ls-tree --name-only origin/fr features/ | sed -n '/^features\/[0-9][0-9][0-9][0-9]-[0-9][0-9]$/!p')"
+  apply: fr placement convert --yes
+  undo:
+    none: the old tree stays whole as the first parent of the conversion commit, but no fr from this release on writes to it; a wrong conversion is repaired forward
+- id: epic-s6
+  summary: 'Add S6 to the epic (operator decision d-epic-s6-after): `| S6 | fr-branch-layout | #2000 | S3 | The clean layout of the placement branch. |` after S5, and `S3, S6` in the Needs cell of S4.'
+  phase: post-merge
+  needs:
+  - convert-fr-branch
+  mutating: true
+  check: |
+    git fetch -q origin fr
+    test -n "$(git show origin/fr:epics/metadata-off-product-branch/epic.md | sed -n '/^| S6 | fr-branch-layout |/p')"
+    test -n "$(git show origin/fr:epics/metadata-off-product-branch/epic.md | sed -n '/^| S4 |.*S3, S6/p')"
+  commands:
+  - fr epic edit metadata-off-product-branch
+  - edit the two lines in the copy it names
+  - fr epic save metadata-off-product-branch
+  undo:
+    none: an epic's table is corrected by another edit and save

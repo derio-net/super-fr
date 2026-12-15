@@ -1,0 +1,111 @@
+schema_version: 2
+phase:
+  number: 6
+  title: fr placement convert, its checks, and an older fr's late work (R9, R14-R21)
+  tag: agentic
+  depends_on:
+  - 5
+  tracking_issue: null
+  acceptance:
+  - fr-branch-convert
+  - fr-branch-convert-real-copy
+  - fr-branch-convert-refuses
+  - fr-branch-unconverted-safe
+  - fr-branch-old-ids-resolve
+  tier: hard
+  files:
+  - packages/fr/src/fr/placement/**
+  - packages/fr/src/fr/commands/placement*.py
+  - packages/fr/src/fr/epic/**
+  - packages/fr/src/fr/acceptance/**
+  - tests/**
+  estimate_lines: 2800
+tasks:
+- number: 1
+  title: The old side is read by other code
+  steps:
+  - id: P6.T1.S1
+    text: |-
+      RED: tests/unit/test_old_layout.py: on a fixture in today's form `OldLayout` gives the answers fr 9.2.5 gives; the expected rows, debt lines and gates are captured from the released fr 9.2.5 and committed as a fixture, with the command that made them. A tripwire lets only placement/convert.py and ops/placement_writes.py import it. FAIL.
+  - id: P6.T1.S2
+    text: |-
+      GREEN: placement/old_layout.py, copied from the pre-phase-5 `TodayLayout` and the #1996 owner rules, its constants inlined, its source pinned by sha like `fr.run.legacy`. Commit.
+- number: 2
+  title: The check can fail, and the command uses it
+  steps:
+  - id: P6.T2.S1
+    text: |-
+      RED: tests/unit/test_placement_convert_check.py: build a conversion, then break it one way at a time, and expect a refusal that names the difference: a lost file, a changed byte, an old id that finds another file, a row whose status differs, a row withheld by a gate that now counts, two amendments in another order, a debt line, a gate, a new validation failure. FAIL.
+  - id: P6.T2.S2
+    text: |-
+      GREEN: `check(old, new)` in placement/convert.py, and `fr placement convert [--yes]`. Without `--yes` it builds, checks and prints, and writes no ref. With it, one plain push. It never uses `git_policy.push._replay`; when the branch moved it fetches and builds again.
+  - id: P6.T2.S3
+    text: |-
+      RED then GREEN: tests/unit/test_placement_convert_refuses.py (R18, R23): uncommitted work in the shared `fr` worktree, unpushed commits of any session, an open queue hold and a close-out under way each refuse, named, with no ref moved; killed before the push it leaves the branch as it was; run again after the push it says there is nothing to do. It lists the open PRs.
+- number: 3
+  title: What an older fr did is folded in
+  steps:
+  - id: P6.T3.S1
+    text: |-
+      RED: tests/unit/test_straggler.py, with the three cases tried on 2026-12-13: unpushed old-form commits with a `HEADS` change; an edit git already carried into the clean file; a pushed new file or new feature in the old form. Each ends in the clean directory before the first write for that branch, in one commit; a file both sides changed is refused by name and nothing is folded; `fr validate artifacts` names a pushed old-form directory. FAIL.
+  - id: P6.T3.S2
+    text: |-
+      GREEN: `fold_in(branch)` in placement/convert.py, through join.py. Commit.
+- number: 4
+  title: Old references, and the real branch
+  steps:
+  - id: P6.T4.S1
+    text: |-
+      RED then GREEN: every reference form of R9 resolves on the converted fixture: `spec:` and `plan:` in a row, `imported=` in an epic's journal, an epic's key, a command argument, a path inside a cursor, an evidence path. `fr epic check` passes on an epic whose decisions import from other features' journals (today all 35 dangle on the real epic).
+  - id: P6.T4.S2
+    text: |-
+      Scenarios: fr-branch-convert.sh (a made-up repo with the cases of phase 4), fr-branch-convert-refuses.sh, fr-branch-unconverted.sh (with the released 9.2.5 beside the candidate), and fr-branch-convert-real-copy.sh: a bare mirror of origin in a temporary directory, started from the newest unconverted commit of `fr`, converted there and compared with what the released 9.2.5 says of the rows and the debt. None may push anywhere but the temporary mirror: the script fails when a remote URL is not below its own temporary directory.
+  - id: P6.T4.S3
+    text: |-
+      Close: format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src packages/fr-herdr/src`), update the pages `uv run fr docs check` names, then run `fast_tier` from the configuration's `.fr/ci.yaml`. Move the rows. Commit.
+state:
+  steps:
+    P6.T1.S1:
+      state: x
+      ticked_at: '2026-12-14T17:10:15+00:00'
+      note: null
+    P6.T1.S2:
+      state: x
+      ticked_at: '2026-12-14T17:10:15+00:00'
+      note: null
+    P6.T2.S1:
+      state: x
+      ticked_at: '2026-12-14T17:10:15+00:00'
+      note: null
+    P6.T2.S2:
+      state: x
+      ticked_at: '2026-12-14T17:10:15+00:00'
+      note: null
+    P6.T2.S3:
+      state: x
+      ticked_at: '2026-12-14T17:10:15+00:00'
+      note: null
+    P6.T3.S1:
+      state: x
+      ticked_at: '2026-12-14T17:10:15+00:00'
+      note: null
+    P6.T3.S2:
+      state: x
+      ticked_at: '2026-12-14T17:10:15+00:00'
+      note: null
+    P6.T4.S1:
+      state: x
+      ticked_at: '2026-12-14T17:10:15+00:00'
+      note: null
+    P6.T4.S2:
+      state: x
+      ticked_at: '2026-12-14T17:10:15+00:00'
+      note: null
+    P6.T4.S3:
+      state: x
+      ticked_at: '2026-12-14T17:10:15+00:00'
+      note: null
+  completion:
+    at: '2026-12-14T17:10:15+00:00'
+    note: null
+    observed_prs: []

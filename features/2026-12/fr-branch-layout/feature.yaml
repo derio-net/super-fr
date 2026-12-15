@@ -1,0 +1,11 @@
+fr_schema: 1
+branch: feat/fr-branch-layout
+base: 8ff879329a3d0b9267ff01c971d4d53f56c9b33a
+formerly:
+  features:
+  - feat__fr-branch-layout
+  spec: 2026-12-12-fr-branch-layout
+  plans:
+    fr-branch-layout: 2026-12-12-fr-branch-layout
+  runs:
+    fr-branch-layout: 2026-12-12-feat-fr-branch-layout

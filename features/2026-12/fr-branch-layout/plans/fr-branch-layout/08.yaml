@@ -1,0 +1,93 @@
+schema_version: 2
+phase:
+  number: 8
+  title: Releases, the branch's README, status, skills and pages (R25, R26)
+  tag: agentic
+  depends_on:
+  - 7
+  tracking_issue: null
+  acceptance:
+  - fr-branch-release-fragments
+  - fr-branch-clean-layout
+  tier: standard
+  files:
+  - scripts/**
+  - packages/fr/src/fr/placement/readme.py
+  - packages/fr/src/fr/commands/**
+  - packages/fr/src/fr/change/**
+  - packages/fr/src/fr/run/verdict.py
+  - plugins/**
+  - .opencode/**
+  - .hermes/**
+  - docs/**
+  - packages/fr-opencode-plugin/**
+  - README.md
+  - AGENTS.md
+  - .claude/rules/**
+  - tests/**
+  estimate_lines: 1800
+tasks:
+- number: 1
+  title: The release scripts know both layouts
+  steps:
+  - id: P8.T1.S1
+    text: |-
+      RED: tests/unit/test_changes_clean_layout.py: scripts/changes.py finds the fragment of a PR merged before the conversion in the old tree, and of one merged after it at `features/<month>/<name>/change.yaml` by `branch` and `fork`; a fork's PR never gets the fragment of this repo's branch of the same name; `_commit_before` follows first parents. scripts/check-change-fragment.py and scripts/release.py agree. FAIL.
+  - id: P8.T1.S2
+    text: |-
+      GREEN in scripts/changes.py, with its own small reader of `feature.yaml` (these scripts import nothing of fr), pinned against `fr.artifacts.layout` by one test. Scenario fr-branch-release-fragments.sh.
+- number: 2
+  title: A person can read the branch
+  steps:
+  - id: P8.T2.S1
+    text: |-
+      RED then GREEN: placement/readme.py explains the layout to someone who does not use fr, in plain words, and names `fr status`, `fr debt` and `fr spec show`; a test pins that each directory of the tree is explained. `fr status` lists open features first, by month and name.
+  - id: P8.T2.S2
+    text: |-
+      The acceptance nag (plugins/super-fr/hooks/fr-acceptance-nag.sh and packages/fr-opencode-plugin/src/nag.ts) asks `fr` whether there are rows. Run `bun test` in packages/fr-opencode-plugin.
+- number: 3
+  title: Skills, rules and pages
+  steps:
+  - id: P8.T3.S1
+    text: |-
+      Bring the skills, rules and pages to the new paths and variables: the skills write the spec to `$FR_SPEC_FILE` when it is set. Edit the sources only, then run scripts/sync-opencode.py, scripts/sync-hermes.py and scripts/sync-readme.py, and check each with `--check`. Update .claude/rules/acceptance-matrix.md (the ledger root is now `after-merge/`), artifact-versioning.md and AGENTS.md, and the three citations of the architecture audit (AGENTS.md, run/verdict.py, one test).
+  - id: P8.T3.S2
+    text: |-
+      Add `epic: metadata-off-product-branch#S6` to this plan's spec, while the feature has not merged: the op `epic-s6` adds S6 to the epic itself afterwards.
+  - id: P8.T3.S3
+    text: |-
+      Close: format, lint and type-check (`uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src packages/fr-herdr/src`), update the pages `uv run fr docs check` names, then run `fast_tier` from the configuration's `.fr/ci.yaml`. Move the rows. Commit.
+state:
+  steps:
+    P8.T1.S1:
+      state: x
+      ticked_at: '2026-12-15T01:36:56+00:00'
+      note: null
+    P8.T1.S2:
+      state: x
+      ticked_at: '2026-12-15T01:36:56+00:00'
+      note: null
+    P8.T2.S1:
+      state: x
+      ticked_at: '2026-12-15T01:36:56+00:00'
+      note: null
+    P8.T2.S2:
+      state: x
+      ticked_at: '2026-12-15T01:36:56+00:00'
+      note: null
+    P8.T3.S1:
+      state: x
+      ticked_at: '2026-12-15T01:36:56+00:00'
+      note: null
+    P8.T3.S2:
+      state: x
+      ticked_at: '2026-12-15T01:36:56+00:00'
+      note: null
+    P8.T3.S3:
+      state: x
+      ticked_at: '2026-12-15T01:36:56+00:00'
+      note: null
+  completion:
+    at: '2026-12-15T01:36:56+00:00'
+    note: null
+    observed_prs: []
