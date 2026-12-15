@@ -1,0 +1,127 @@
+schema_version: 13
+run: 2026-12-12-feat-fr-branch-layout
+step: review-phase
+item: phase/8
+outcome: done
+journal:
+- kind: finding
+  id: p8-r1
+  title: A sed backup of a scenario is committed
+  body: tests/scenarios/cutover-rehearsal.sh-e, the pre-edit copy of the scenario, was added in 7a92dd778.
+  phase: 8
+  review_scope: in
+- kind: finding
+  id: p8-r2
+  title: The fr-acceptance skill names a variable fr does not print under quiet and stealth
+  body: $FR_ACCEPTANCE_FRAGMENTS_DIR is empty there, so the skill's init step read as always due.
+  phase: 8
+  review_scope: in
+- kind: finding
+  id: p8-r3
+  title: marker.ts reads FR_ACCEPTANCE_DIR into an unused field
+  body: Dead code reading a key fr no longer prints under quiet.
+  phase: 8
+  review_scope: in
+- kind: finding
+  id: p8-r4
+  title: fr status orders open features by plan name, not by the feature's month and name as the README
+    says; R25's state command is not named
+  body: in_progress held plan names, so the order was the plan's date prefix.
+  phase: 8
+  review_scope: in
+- kind: finding
+  id: p8-r5
+  title: changes.py reads every feature.yaml again for each released PR
+  body: ls-tree, cat-file over all features and a git log per match, once per PR.
+  phase: 8
+  review_scope: in
+- kind: finding
+  id: p8-r6
+  title: feature_claim takes the last of a duplicated key where fr refuses the file
+  body: A feature.yaml fr rejects would still be claimed by the release script.
+  phase: 8
+  review_scope: in
+- kind: finding
+  id: p8-r7
+  title: fr status is about twice as slow on a still-unconverted branch
+  body: The in-memory conversion at each read of an unconverted branch (R20) comes from phase 5 and 6,
+    not from this phase; it ends when the branch is converted. Measured in p8-cost-measured.
+  phase: 8
+  review_scope: out
+- kind: finding
+  id: p8-r8
+  title: .test_durations is not refreshed
+  body: The new scenarios have no figure; a refresh runs every test and takes hours on this host. Not
+    caused by this phase's change; refresh from a green CI run's durations-shard files (p8-test-durations-left).
+  phase: 8
+  review_scope: out
+- kind: review
+  id: review-phase-8
+  phase: 8
+  title: 'Review of phase 8: 8 findings, 6 in scope and fixed, 2 out of scope'
+  body: Raised p8-r1 to p8-r8 over 467f48695..59ecd403f and the spec commit 39fc84dd1. The fixes are 09c51d2ba..2c3bdea28.
+    The reviewer suggested the docs-accuracy lens, which the repo already requires for page changes. The
+    fixes were not reviewed again by the reviewer; the orchestrator ran the touched tests, the release
+    scenarios, ruff, mypy, the sync checks and fr docs check.
+- kind: discovery
+  id: p8-writing-cost-measured
+  phase: 8
+  title: A writing command on an unconverted branch refuses in about a second
+  body: 'Scratch clone, local-path origin: fr journal add on an unconverted branch refused in 1.2 s and
+    0.9 s with this branch (the placement branch is in the old layout; fr placement convert), against
+    6.7 s and 2.0 s for 9.2.8 refusing for another reason. Not like for like, and a network fetch is not
+    measured. Closes what p6-not-measured asked.'
+- kind: discovery
+  id: p8-agent-variable-gap
+  phase: 8
+  title: fr-spec-reviewer names $FR_SPEC_JOURNALS_DIR, which fr does not print under quiet
+  body: plugins/super-fr/agents/fr-spec-reviewer.md line 33. Editing an agent moves the agents kind (version,
+    pin, migration, wheel copy, mirror), so it is left for its own change; the tripwire's KNOWN list holds
+    it and fails once it is fixed.
+- kind: discovery
+  id: p8-record-text-stale
+  phase: 8
+  title: The implement record of phase 8 predates the review fixes
+  body: Its refactor and journal text say the nag left acceptanceDir in marker.ts, which e765e87a8 removed.
+resolves:
+- id: p8-r1
+  state: fixed
+  body: '09c51d2ba and a6ebf5bcd (own_artifacts mark). Deleted; tests/unit/test_tripwire_scenario_files.py
+    fails on any file under tests/scenarios/ that is not a script or a known helper and on any tracked
+    -e, .orig, .bak or .rej file: test_every_top_level_file_of_the_scenarios_is_a_script_or_a_known_helper,
+    test_no_backup_suffix_is_tracked_anywhere.'
+- id: p8-r2
+  state: fixed
+  body: 0fb32eb65 and a6ebf5bcd (no literal path, 120 lines). The skill names docs/acceptance/features/
+    under repo and acceptance.yaml in $FR_FEATURE_DIR under quiet and stealth, and asks fr acceptance
+    status whether there are fragments. Two more stale variables fixed (fr-brainstorming, fr-progress);
+    mirrors regenerated. Tripwire test_skills_name_printed_variables.py#test_no_skill_agent_or_rule_names_a_variable_that_only_repo_prints,
+    whose KNOWN list holds one agent entry (see p8-agent-variable-gap).
+- id: p8-r3
+  state: fixed
+  body: e765e87a8. Removed; bun test 501 pass.
+- id: p8-r4
+  state: fixed
+  body: 191efa72b. PlanSweep.features maps a plan to its feature; status sorts by the feature's month
+    and name, then the plan name. The README names fr spec status for one feature's state. test_status_sweep.py#test_open_features_come_first_by_the_features_month_and_name,
+    test_placement_readme.py#test_each_directory_of_the_tree_is_explained_in_plain_words.
+- id: p8-r5
+  state: fixed
+  body: 2c3bdea28. One ls-tree per PR; claims cached by blob id, so each feature.yaml is read once per
+    release in one cat-file batch; git log only when several features match. test_changes_clean_layout.py#test_the_git_work_per_pr_does_not_grow_with_the_features.
+- id: p8-r6
+  state: fixed
+  body: 2c3bdea28. A repeated top-level key makes the file no claim. test_a_key_written_twice_makes_the_file_no_claim,
+    test_a_feature_written_twice_is_not_found.
+- id: p8-r7
+  state: out-of-scope
+  body: The in-memory conversion at each read of an unconverted branch (R20) comes from phase 5 and 6,
+    not from this phase; it ends when the branch is converted. Measured in p8-cost-measured.
+- id: p8-r8
+  state: out-of-scope
+  body: The new scenarios have no figure; a refresh runs every test and takes hours on this host. Not
+    caused by this phase's change; refresh from a green CI run's durations-shard files (p8-test-durations-left).
+evidence:
+  review: review-phase-8
+  reviewer: ac1d35ba1ac774747
+  model: claude-opus-5-5
