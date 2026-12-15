@@ -3,6 +3,7 @@ branch: feat/fr-branch-layout
 base: 8ff879329a3d0b9267ff01c971d4d53f56c9b33a
 heads:
 - 1b798f7f855ca2f666dba0e3b891972d988001ce
+- 215b62b29d81beec629313e22feff34c66c3e84c
 formerly:
   features:
   - feat__fr-branch-layout
