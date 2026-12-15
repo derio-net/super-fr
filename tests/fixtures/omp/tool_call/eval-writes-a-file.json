@@ -1,0 +1,9 @@
+{
+  "type": "tool_call",
+  "toolName": "eval",
+  "toolCallId": "toolu_014R8WkG62vXCPK1njEzdiU8",
+  "input": {
+    "language": "py",
+    "code": "\nwith open('evalout.txt', 'w') as f:\n    f.write('hi')\n"
+  }
+}
