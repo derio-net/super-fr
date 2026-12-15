@@ -59,8 +59,10 @@ rows:
     - spec:2026-12-15-omp-harness#R5
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: candidate walk scenario named at planning; written by the phase that builds
+      the row's surface
     verify: candidate
+    scenario: tests/scenarios/omp-extension.sh
   - id: omp-write-shell-gates
     capability: omp edits and shell commands are gated like OpenCode's
     acceptance: Over omp's own tool shapes, a write or edit in any edit mode and a shell
