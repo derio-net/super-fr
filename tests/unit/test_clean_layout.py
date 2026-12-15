@@ -8,6 +8,7 @@ ids, the old ids that go on resolving, and what it refuses.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -922,3 +923,39 @@ def test_a_path_outside_the_root_is_refused(root: Path) -> None:
         unlinked(root, root.parent / "else")
     with pytest.raises(SettingsError):
         unlinked(root, root / "a" / ".." / "b")
+
+
+# --- a directory that cannot be read is no empty one (lens l-errors-r1) ----------------------
+
+
+@pytest.fixture
+def unreadable(root: Path) -> Iterator[Path]:
+    make(root, "2026-12", "x", branch="feat/x")
+    month = root / "features" / "2026-12"
+    month.chmod(0o300)  # it may be entered, not listed
+    try:
+        yield month
+    finally:
+        month.chmod(0o755)
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        lambda lay: lay.new_feature("feat/x"),
+        lambda lay: lay.feature_for_branch("feat/x"),
+        lambda lay: [f.id for f in lay.features()],
+    ],
+    ids=["new feature", "feature for branch", "features"],
+)
+def test_a_month_that_cannot_be_listed_is_refused_by_name(
+    root: Path, unreadable: Path, ask: Callable[[CleanLayout], object]
+) -> None:
+    with pytest.raises(SettingsError, match="cannot be read") as refused:
+        ask(layout(root))
+    assert str(unreadable) in str(refused.value)
+
+
+def test_a_month_that_is_not_there_holds_nothing(root: Path) -> None:
+    make(root, "2026-11", "x", branch="feat/x")
+    assert layout(root).new_feature("feat/x") == "2026-12-x"

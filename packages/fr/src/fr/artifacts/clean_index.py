@@ -43,6 +43,7 @@ from fr.artifacts.feature_kind import (
     problems_of,
 )
 from fr.artifacts.layout import FEATURE_FILE, id_of_rel
+from fr.settings import SettingsError
 
 AFTER: Final = "after-merge"
 """What is recorded for a feature after its merge goes below this, inside its directory."""
@@ -388,7 +389,7 @@ def stamp_of_all(root: Path, checkout: Path) -> object | None:
         index = git_dir(checkout) / "index"
         months = _scan(Path(root) / paths.FEATURES_DIR)
         seen = [os.lstat(p) for p in (Path(root) / paths.FEATURES_DIR, index, *months)]
-    except OSError, ValueError:
+    except OSError, ValueError, SettingsError:
         return None
     if any(max(s.st_mtime_ns, s.st_ctime_ns) >= time.time_ns() - _SETTLED_NS for s in seen):
         return None
@@ -641,11 +642,23 @@ def read_git(repo: Path, ref: str, base: str = "") -> Index:
 
 
 def _scan(directory: Path) -> list[os.DirEntry[str]]:
+    """What *directory* holds, sorted; nothing when there is no such directory. One that cannot
+    be listed is refused: read as empty, its features would be free names."""
     try:
         with os.scandir(directory) as found:
             return sorted(found, key=lambda e: e.name)
-    except OSError:
+    except FileNotFoundError, NotADirectoryError:
         return []
+    except OSError as e:
+        raise unreadable(directory, e) from e
+
+
+def unreadable(directory: Path, e: OSError) -> SettingsError:
+    """The refusal for a directory of the placement branch that cannot be listed."""
+    return SettingsError(
+        f"{directory} cannot be read ({e.strerror or e}): fr does not take it for empty. Make it "
+        "readable, then run the command again"
+    )
 
 
 def _has_a_file(directory: Path) -> bool:

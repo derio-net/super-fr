@@ -48,6 +48,7 @@ from fr.artifacts.clean_index import (
     index_of,
     read_git,
     read_text_checked,
+    unreadable,
 )
 from fr.artifacts.clean_names import RUN_SEPARATOR, split_id
 from fr.artifacts.feature_kind import (
@@ -688,11 +689,14 @@ def _may_hold(entry: Entry, branch: str, fork: str | None) -> bool:
 
 
 def _names_in(directory: Path) -> list[str]:
-    """What *directory* holds, sorted; nothing when there is no such directory."""
+    """What *directory* holds, sorted; nothing when there is no such directory. One that cannot
+    be listed is refused (`clean_index.unreadable`)."""
     try:
         return sorted(p.name for p in directory.iterdir())
-    except OSError:
+    except FileNotFoundError, NotADirectoryError:
         return []
+    except OSError as e:
+        raise unreadable(directory, e) from e
 
 
 @dataclass
