@@ -10,10 +10,16 @@
 # loads `<dir>/server` or else `<dir>/index`, the TUI loads `<dir>/tui`. So the
 # delivered shape is ONE directory and nothing at the top level:
 #
-#   <plugins>/fr-opencode-plugin/index.ts      the server plugin (+ its modules)
-#   <plugins>/fr-opencode-plugin/tui/index.tsx the status line (TUI only)
-#   <plugins>/fr-opencode-plugin/rules/*.md    the shipped rules (injected by rules.ts)
-#   <plugins>/fr-opencode-plugin/VERSION       package.json's version (read by marker.ts)
+#   <plugins>/fr-opencode-plugin/index.js       the server plugin, one bundle with the core
+#   <plugins>/fr-opencode-plugin/tui/index.tsx  the status line (TUI only)
+#   <plugins>/fr-opencode-plugin/tui/segment.js its one module, bundled with the core
+#   <plugins>/fr-opencode-plugin/rules/*.md     the shipped rules (injected by rules.ts)
+#   <plugins>/fr-opencode-plugin/VERSION        package.json's version (the release the
+#                                               S1 transition gate reads, src/release.ts)
+#
+# The code is BUILT, not copied (spec 2026-12-15-omp-harness §C): the plugin imports
+# packages/fr-harness-core, which a copy of src/ would leave behind. scripts/build-ts.sh
+# makes it on the bun .bun-version pins, and refuses any other.
 #
 # The 1.x shape also wrote a top-level loader, `<plugins>/fr-opencode-plugin.ts`,
 # beside the directory. On 2.x that loads the plugin TWICE (plan finding
@@ -48,6 +54,7 @@ plugins="${2:?$usage}"
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 src="$root/packages/fr-opencode-plugin/src"
+build="$root/scripts/build-ts.sh"
 segment="$root/plugins/super-fr/scripts/fr-statusline-segment.sh"
 name="fr-opencode-plugin"
 instructions="$root/.opencode/instructions"
@@ -133,13 +140,16 @@ case "$action" in
       [[ "$rule" =~ ^[A-Za-z0-9._-]+\.md$ && "$rule" != .* ]] || { echo "deliver-opencode-plugin: refusing rule name '$rule' (want <name>.md); nothing was written" >&2; exit 1; }
       [ -f "$instructions/$rule" ] || { echo "deliver-opencode-plugin: no rule file $instructions/$rule (run scripts/sync-opencode.py); nothing was written" >&2; exit 1; }
     done
+    # Build before a byte moves: a refused or failed build leaves the installed plugin as it was.
+    staged="$(mktemp -d "${TMPDIR:-/tmp}/fr-opencode-plugin.XXXXXX")"
+    trap 'rm -rf "$staged"' EXIT
+    bash "$build" opencode --out "$staged/code" || { echo "deliver-opencode-plugin: the build failed (above); nothing was written" >&2; exit 1; }
     mkdir -p "$plugins"
     rm -rf "${plugins:?}/$name" "${plugins:?}/$name.ts"
-    mkdir -p "$plugins/$name/tui"
-    cp "$src"/*.ts "$plugins/$name/"
-    cp "$src"/tui/*.ts "$src"/tui/*.tsx "$plugins/$name/tui/"
+    mkdir -p "$plugins/$name"
+    cp -R "$staged/code/." "$plugins/$name/"
     cp "$segment" "$plugins/$name/tui/"
-    # marker.ts reads its release from VERSION beside itself, to know whether S1's
+    # The plugin reads its release from VERSION beside its bundle, to know whether S1's
     # transition has ended (spec 2026-11-28-s1-followups R7).
     jq -r .version "$root/packages/fr-opencode-plugin/package.json" >"$plugins/$name/VERSION"
     if [ "${#rules[@]}" -gt 0 ]; then

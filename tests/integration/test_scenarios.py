@@ -220,6 +220,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
     here = {
         "omp-parity",
         "omp-stamps",
+        "opencode-core-delivery",
         "triage-closed-recovery",
         "run-leftovers",
         "s1-followups",
@@ -721,6 +722,11 @@ def test_omp_parity(installed: Path, tmp_path: Path) -> None:
 def test_omp_stamps(installed: Path, tmp_path: Path) -> None:
     """Row omp-harness-stamps (spec 2026-12-15-omp-harness R22)."""
     _scenario("omp-stamps", installed, tmp_path)
+
+
+def test_opencode_core_delivery(installed: Path, tmp_path: Path) -> None:
+    """Row shared-ts-core (spec 2026-12-15-omp-harness R4): delivery builds over the core."""
+    _scenario("opencode-core-delivery", installed, tmp_path)
 
 
 def test_consumer_ci_pin(installed: Path, tmp_path: Path) -> None:

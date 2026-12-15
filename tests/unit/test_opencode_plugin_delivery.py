@@ -33,28 +33,45 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "deliver-opencode-plugin.sh"
 PLUGIN_SRC = REPO_ROOT / "packages" / "fr-opencode-plugin" / "src"
 SEGMENT = REPO_ROOT / "plugins" / "super-fr" / "scripts" / "fr-statusline-segment.sh"
+BUILD = REPO_ROOT / "scripts" / "build-ts.sh"
 
 
 def _run(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["bash", str(SCRIPT), *args], capture_output=True, text=True, check=False)
 
 
-def test_install_writes_one_plugin_directory_with_every_source(tmp_path: Path) -> None:
+def _fresh_build(tmp_path: Path) -> Path:
+    """What `scripts/build-ts.sh opencode` writes, built from this checkout now."""
+    out = tmp_path / "fresh-build"
+    result = subprocess.run(
+        ["bash", str(BUILD), "opencode", "--out", str(out)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return out
+
+
+def _files(root: Path) -> list[str]:
+    return sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file())
+
+
+def test_install_writes_one_plugin_directory_of_built_entries(tmp_path: Path) -> None:
+    """The delivered code is the build, not a copy of src/ (spec 2026-12-15-omp-harness §C):
+    the server bundle, the TUI entry and its bundled module, each byte-equal to a fresh
+    `scripts/build-ts.sh opencode`, plus VERSION and the status-line script."""
     plugins = tmp_path / "plugins"
     result = _run("install", str(plugins))
     assert result.returncode == 0, result.stderr
 
     plugin = plugins / "fr-opencode-plugin"
-    sources = sorted(p.name for p in PLUGIN_SRC.glob("*.ts"))
-    assert "index.ts" in sources, (
-        "no plugin sources found — did packages/fr-opencode-plugin/src move?"
-    )
-    assert sorted(p.name for p in plugin.glob("*.ts")) == sources
-    for name in sources:
-        assert (plugin / name).read_bytes() == (PLUGIN_SRC / name).read_bytes()
-
-    tui = sorted(p.name for p in (plugin / "tui").iterdir())
-    assert tui == ["fr-statusline-segment.sh", "index.tsx", "segment.ts"]
+    fresh = _fresh_build(tmp_path)
+    built = _files(fresh)
+    assert built == ["index.js", "tui/index.tsx", "tui/segment.js"]
+    assert _files(plugin) == sorted([*built, "VERSION", "tui/fr-statusline-segment.sh"])
+    for name in built:
+        assert (plugin / name).read_bytes() == (fresh / name).read_bytes(), name
     assert (plugin / "tui" / "fr-statusline-segment.sh").read_bytes() == SEGMENT.read_bytes()
 
 
@@ -84,7 +101,7 @@ def test_reinstall_replaces_the_source_dir_wholesale(tmp_path: Path) -> None:
     """A source file removed upstream must not linger on the consumer."""
     plugins = tmp_path / "plugins"
     assert _run("install", str(plugins)).returncode == 0
-    stale = plugins / "fr-opencode-plugin" / "tui" / "removed-upstream.ts"
+    stale = plugins / "fr-opencode-plugin" / "tui" / "removed-upstream.js"
     stale.write_text("export const x = 1;\n")
     assert _run("install", str(plugins)).returncode == 0
     assert not stale.exists()
@@ -280,4 +297,4 @@ def test_install_writes_the_package_version_beside_the_modules(tmp_path: Path) -
     package = json.loads((PLUGIN_SRC.parent / "package.json").read_text())
     version = plugins / "fr-opencode-plugin" / "VERSION"
     assert version.read_text().strip() == package["version"]
-    assert (plugins / "fr-opencode-plugin" / "marker.ts").is_file()
+    assert (plugins / "fr-opencode-plugin" / "index.js").is_file()

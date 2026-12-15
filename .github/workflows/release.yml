@@ -313,6 +313,10 @@ jobs:
           uv run --no-project python scripts/release.py materialise
           --plan "${RELEASE_OUT}/release-plan.json"
           --bundle "${RELEASE_OUT}/staged.bundle" --pin-base
+      # scripts/deliver-opencode-plugin.sh builds with the bun the staged commit pins.
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
       - name: Test this shard at the new version
         env:
           RELEASE_OUT: ${{ runner.temp }}/release-out
