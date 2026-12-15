@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { ARTIFACT_ROOT } from "../../fr-harness-core/test/artifact-root";
 import { createExtension } from "../src/index";
 import { ctxFor, fakeHost, toolCall } from "./host";
 import { makeRepos, type Repos } from "./repos";
@@ -400,7 +401,7 @@ describe("an ast_edit directory or glob, more (sec-5, sec-6)", () => {
 
   test("a workspace subtree that holds a nested fr-enabled clone: blocked", async () => {
     const nested = join(repos.workspace, "vendor", "clone");
-    mkdirSync(join(nested, "docs", "fr", "plans"), { recursive: true });
+    mkdirSync(join(nested, ARTIFACT_ROOT, "plans"), { recursive: true });
     execFileSync("git", ["init", "-q"], { cwd: nested });
     for (const paths of [["."], ["vendor"], ["**/*.md"]]) {
       const answer = (await answerIn(repos.workspace, astEdit(paths))) as { block?: boolean; reason?: string };
