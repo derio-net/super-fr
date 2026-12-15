@@ -70,3 +70,8 @@ SettingsError joins the caught tuple, so under quiet/stealth it is the clean cod
 ### ind-4-resolved · finding [fixed] · resolves ind-4: tests did not prove a real gap, an already-merged own feature, or stealth
 
 added test_another_features_devops_row_citing_the_spec_is_a_gap (a real gap refuses; an empty fold would pass), test_a_merged_own_feature_is_folded_once (revision 1, red before on the new seam), and every case runs over quiet and stealth (cbd129d81)
+
+<!-- fr:journal kind=finding scope=debug id=ind-5-resolved created=2026-12-15T13:13:47+00:00 state=fixed resolves=ind-5 -->
+### ind-5-resolved · finding [fixed] · resolves ind-5: the space root came from froot.parent.parent
+
+the space root is pushed_space's at the pin and the feature id the checkout's feature_rel name; no parent.parent arithmetic (cbd129d81)
