@@ -35,3 +35,8 @@ Reviewer: git ls-tree HEAD .changes/ is empty.
 ### d-r2 · finding [open] (reviewer: in scope) · PlacementView.shown_name catches only SettingsError but its comment claims ambiguous names; AmbiguousArtifactError/AmbiguousIdError are not SettingsError and would escape
 
 Reviewer: unreachable from close_out today, since view.show raises first; the new method's contract is wrong.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-15T22:01:31+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · no test that ledger_of refuses or ignores another feature's old name (cursor/formerly naming B's spec or plan)
+
+Reviewer: confinement rests only on the _texts f.feature filter; a refactor could let A close on B's outcome with every test green.
