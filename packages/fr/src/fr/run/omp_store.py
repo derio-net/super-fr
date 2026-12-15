@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import glob
+import json
 import os
 import re
 from collections.abc import Mapping
@@ -59,7 +60,13 @@ _PIN_PREFIX: Final = re.compile(
 """What the omp extension's `pinPrefix` writes (`fr-harness-core/src/pin.ts`), anchored."""
 
 _SPAWNED: Final = re.compile(r"Spawned agent `([^`]+)`")
-_UNFINISHED: Final = frozenset({"running", "pending", "queued", "started", "spawned"})
+_COMPLETED: Final = "completed"
+"""The one `job_result` status that counts as a child finished and returned (an
+allowlist: failed, cancelled, aborted, running and every unknown word do not)."""
+
+_HEADER_LINES: Final = 8
+_HEADER_BYTES: Final = 65536
+"""A header lookup reads at most this many lines of at most this many bytes each."""
 
 
 def strip_pin(command: str) -> str:
@@ -102,11 +109,22 @@ def _header(records: list[dict[str, Any]]) -> Mapping[str, Any]:
 
 def header_of(path: Path) -> Mapping[str, Any] | None:
     """The `session` header record of `path`, `None` when the file cannot be read or holds none."""
-    records = read_records(path)
-    if records is None:
+    head: list[dict[str, Any]] = []
+    try:
+        with path.open("rb") as handle:
+            for _ in range(_HEADER_LINES):
+                line = handle.readline(_HEADER_BYTES)
+                if not line:
+                    break
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(record, dict):
+                    head.append(record)
+    except OSError:
         return None
-    header = _header(records)
-    return header or None
+    return _header(head) or None
 
 
 # --- finding a session -----------------------------------------------------------
@@ -373,7 +391,7 @@ class OmpFile:
                         agent=agent if isinstance(agent, str) else None,
                         prompt=prompt if isinstance(prompt, str) else "",
                         started=item.began,
-                        finished=status is not None and status not in _UNFINISHED,
+                        finished=status == _COMPLETED,
                     )
                 )
         return found
@@ -389,15 +407,32 @@ class OmpFile:
             progress = details.get("progress") if isinstance(details, Mapping) else None
             for entry in progress if isinstance(progress, list) else ():
                 if isinstance(entry, Mapping) and isinstance(entry.get("id"), str):
-                    out[entry["id"]] = str(entry.get("status") or "completed")
+                    out[entry["id"]] = str(entry.get("status") or "")
         return out
 
     def child_file(self, agent_id: str) -> Path | None:
-        """`<this file's stem>/<agent_id>.jsonl`, when it exists."""
+        """`<this file's stem>/<agent_id>.jsonl`, when it exists and is this session's own
+        child: its header names an `id` other than this session's and a `parentSession`
+        that is this file. (omp's header `id` is the child's own uuid, never the AgentId
+        its file is named by, so the name is not compared with it.)"""
         if not agent_id or "/" in agent_id or agent_id.startswith("."):
             return None
         candidate = self.path.with_suffix("") / f"{agent_id}.jsonl"
-        return candidate if candidate.is_file() else None
+        if not candidate.is_file():
+            return None
+        header = header_of(candidate)
+        if not header:
+            return None
+        ident, parent = header.get("id"), header.get("parentSession")
+        if not isinstance(ident, str) or not ident or ident == self.session_id:
+            return None
+        if not isinstance(parent, str) or not parent:
+            return None
+        try:
+            same = Path(parent).resolve() == self.path.resolve()
+        except OSError:
+            return None
+        return candidate if same else None
 
     def subagent_files(self) -> list[Path]:
         folder = self.path.with_suffix("")

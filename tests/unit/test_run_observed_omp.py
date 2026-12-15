@@ -407,3 +407,108 @@ def test_sec_14_a_near_match_that_sorts_first_is_not_returned(tmp_path: Path) ->
 
     assert twin.name < layout.main.name
     assert omp.find_session_file(layout.env(), MAIN_ID) == layout.main
+
+
+# --- review round p4: finished only on an explicit `completed`; child identity; bounded header ---
+
+
+def _set_status(records: list[dict], status: object) -> None:
+    for record in records:
+        if record.get("customType") != "job_result":
+            continue
+        for entry in record["data"]["result"]["details"]["progress"]:
+            if status is None:
+                entry.pop("status", None)
+            else:
+                entry["status"] = status
+
+
+def test_p4_r1_only_an_explicit_completed_child_has_returned(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path / "ok", edit_main=lambda r: _set_status(r, "completed"))
+    found = _view(layout).dispatches(_t(BEFORE))
+    assert found is not None and found[0].returned is not None
+
+
+def test_p4_r1_a_failed_cancelled_aborted_unknown_or_unstated_child_has_not_returned(
+    tmp_path: Path,
+) -> None:
+    for n, status in enumerate(["failed", "cancelled", "aborted", "whatever", "", None]):
+        layout = lay_out(tmp_path / str(n), edit_main=lambda r, s=status: _set_status(r, s))
+
+        found = _view(layout).dispatches(_t(BEFORE))
+
+        assert found is not None and found[0].returned is None, status
+
+
+def _child_header(layout, **changes: object) -> None:
+    import json
+
+    records = omp.read_records(layout.sub)
+    assert records is not None
+    session = next(r for r in records if r.get("type") == "session")
+    for key, value in changes.items():
+        if value is None:
+            session.pop(key, None)
+        else:
+            session[key] = value
+    layout.sub.write_text("".join(json.dumps(r) + "\n" for r in records))
+
+
+def test_p4_r2_a_child_file_naming_its_parent_is_this_sessions_child(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+    file = omp.load(layout.main)
+    assert file is not None
+    assert file.child_file(AGENT) == layout.sub
+    assert isinstance(_view(layout).child(AGENT), observed.OmpSession)
+
+
+def test_p4_r2_a_child_file_with_no_header_id_is_refused(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+    _child_header(layout, id=None)
+    file = omp.load(layout.main)
+    assert file is not None and file.child_file(AGENT) is None
+    assert _view(layout).child(AGENT) is None
+
+
+def test_p4_r2_a_child_file_with_no_parent_session_is_refused(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+    _child_header(layout, parentSession=None)
+    file = omp.load(layout.main)
+    assert file is not None and file.child_file(AGENT) is None
+    assert _view(layout).child(AGENT) is None
+
+
+def test_p4_r2_a_child_file_whose_parent_session_is_another_file_is_refused(
+    tmp_path: Path,
+) -> None:
+    layout = lay_out(tmp_path)
+    _child_header(layout, parentSession=str(layout.root / "elsewhere.jsonl"))
+    file = omp.load(layout.main)
+    assert file is not None and file.child_file(AGENT) is None
+    assert _view(layout).child(AGENT) is None
+
+
+def test_p4_r2_a_child_file_whose_id_is_its_parents_is_refused(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+    _child_header(layout, id=MAIN_ID)
+    file = omp.load(layout.main)
+    assert file is not None and file.child_file(AGENT) is None
+
+
+def test_p4_r4_a_header_lookup_does_not_parse_past_the_header(
+    tmp_path: Path, monkeypatch
+) -> None:
+    layout = lay_out(tmp_path)
+
+    def whole_file(path: Path):
+        raise AssertionError("a header lookup parsed the whole file")
+
+    monkeypatch.setattr(omp, "read_records", whole_file)
+    with layout.main.open("a") as handle:
+        handle.write("{not json\n" * 3 + "x" * 2_000_000 + "\n")
+
+    header = omp.header_of(layout.main)
+
+    assert header is not None and header["id"] == MAIN_ID
+    assert omp.find_session_file(layout.env(), MAIN_ID) == layout.main
+    assert omp.root_file(layout.sub, layout.root) == layout.main
