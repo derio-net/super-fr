@@ -39,7 +39,16 @@ def said(root: Path) -> dict[str, Any]:
                           for p in debt["plans"][kind]},
         "gates of run": {_before(root, n.removesuffix(".yaml")): held
                          for n, held in every["gates"].items()},
+        "files not read": {_unread(root, key): why for key, why in every["unread"].items()},
     }  # fmt: skip
+
+
+def _unread(root: Path, key: str) -> str:
+    """`<kind> <file>` by the run's old name, so both sides name the same file alike."""
+    kind, _, name = key.partition(" ")
+    if "/" in name or not name.endswith(".yaml"):
+        return key
+    return f"{kind} {_before(root, name.removesuffix('.yaml'))}"
 
 
 def _before(root: Path, run: str) -> str:

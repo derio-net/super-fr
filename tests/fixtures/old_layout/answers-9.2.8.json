@@ -323,5 +323,6 @@
   "rt": 1,
   "rw": 0
  },
- "stale_pending": []
+ "stale_pending": [],
+ "unread": {}
 }

@@ -193,3 +193,27 @@ def test_the_names_of_the_old_form() -> None:
         "README.md": None,
     }.items():
         assert old_layout.old_id_of(rel) == found, rel
+
+
+def test_a_cursor_a_newer_fr_wrote_is_named_and_the_rest_is_read(tmp_path: Path) -> None:
+    """Per file, as the released readers read (`every(..., problems=)`): the run a newer fr
+    stamped is named among the files not read, and every other answer stays as it was."""
+    from fr.artifacts.registry import artifact_kind
+
+    from tests.unit.old_branch import DAY, T0, commits, git
+
+    repo = tmp_path / "work"
+    old_answers.world(repo)
+    before = json.loads(json.dumps(old_answers.answers(repo, old(repo))))
+    clear_fold_cache()
+    newer = artifact_kind("run").current_version + 1
+    tip = git(repo, "rev-parse", "refs/remotes/origin/fr").strip()
+    commits(repo, "refs/heads/fr", [(T0 + 11 * DAY, {
+        f"features/feat__a/{old_answers.FR}/runs/r-new.yaml":
+            f"schema_version: {newer}\nrun: r-new\nbranch: feat/a\n",
+    })], parent=tip)  # fmt: skip
+    git(repo, "update-ref", "refs/remotes/origin/fr", "refs/heads/fr")
+    git(repo, "update-ref", "-d", "refs/heads/fr")
+    said = json.loads(json.dumps(old_answers.answers(repo, old(repo))))
+    assert said["unread"] == {"run r-new.yaml": "newer"}
+    assert said["gates"] == before["gates"] and said["matrix"] == before["matrix"]

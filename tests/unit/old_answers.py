@@ -242,8 +242,16 @@ def answers(root: Path, layout: Any = None) -> dict[str, Any]:
     out["debt"] = _plain(compute(root, forge=None, now=NOW, **at).model_dump(mode="json"))
     out["gate_passes"] = {fid: _passes(root, layout, fid) for fid in LEDGERS}
     out["gates"] = {}
+    out["unread"] = {}
     for kind in ("run", "run-archived"):
-        read = view_for(root).every(kind) if layout is None else layout.every(kind)
+        # per file, as the released readers read: a file this fr cannot read (one a newer fr
+        # wrote) is that file's problem, named here and compared, and the rest is read
+        problems: list[Any] = []
+        reader = view_for(root) if layout is None else layout
+        read = reader.every(kind, problems=problems)
+        for p in problems:
+            why = "newer" if "upgrade" in p.why or "newer" in p.why else "unreadable"
+            out["unread"][f"{kind} {p.key}"] = why
         texts = {n: t for files in read.values() for n, t in files.items()}
         for name in sorted(n for n in texts if n.endswith(".yaml") and "/" not in n):
             state = parse_run_state(texts[name])
