@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'fr validate artifacts no longer fails every branch over a file of an unmerged, live feature stamped newer than this fr (quiet and stealth): it lists it as newer, unmerged instead, while a merged feature''s newer file, and any doubt, still fail.'
