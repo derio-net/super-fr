@@ -170,8 +170,10 @@ rows:
     - spec:2026-12-15-omp-harness#R17
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: candidate walk scenario named at planning; written by the phase that builds
+      the row's surface
     verify: candidate
+    scenario: tests/scenarios/herdr-omp.sh
   - id: herdr-omp-lifecycle
     capability: herdr restarts, replaces and recovers omp sessions
     acceptance: An idle omp herdr session is restarted, replaced on a new model and
