@@ -28,38 +28,76 @@ tasks:
   title: The core package exists and CI tests it
   steps:
   - id: P2.T1.S1
-    text: |-
-      RED: create packages/fr-harness-core/{package.json (name @derio-net/fr-harness-core, version equal to fr-opencode-plugin's, type module, scripts test/typecheck), tsconfig.json, bunfig.toml, test/smoke.test.ts}. The smoke test imports `./src/tools` and expects `executable` and `onPath` to be functions. Run `cd packages/fr-harness-core && bun test`: FAIL, no src/tools.ts.
+    text: 'RED: create packages/fr-harness-core/{package.json (name @derio-net/fr-harness-core,
+      version equal to fr-opencode-plugin''s, type module, scripts test/typecheck), tsconfig.json,
+      bunfig.toml, test/smoke.test.ts}. The smoke test imports `./src/tools` and expects `executable`
+      and `onPath` to be functions. Run `cd packages/fr-harness-core && bun test`: FAIL, no
+      src/tools.ts.'
   - id: P2.T1.S2
-    text: |-
-      GREEN: `git mv packages/fr-opencode-plugin/src/tools.ts packages/fr-harness-core/src/tools.ts` (and its test), and point the OpenCode plugin's imports at `@derio-net/fr-harness-core/src/tools` through a `file:../fr-harness-core` dependency in its package.json. Add both TS packages' exclusion to pyproject.toml's [tool.uv.workspace].exclude, the core's package.json to scripts/version_surfaces.py, and the core to CI's opencode-plugin-test job (install, tsc, bun test in both directories). `bun test` in both packages: green. Commit.
+    text: 'GREEN: `git mv packages/fr-opencode-plugin/src/tools.ts packages/fr-harness-core/src/tools.ts`
+      (and its test), and point the OpenCode plugin''s imports at `@derio-net/fr-harness-core/src/tools`
+      through a `file:../fr-harness-core` dependency in its package.json. Add both TS packages''
+      exclusion to pyproject.toml''s [tool.uv.workspace].exclude, the core''s package.json
+      to scripts/version_surfaces.py, and the core to CI''s opencode-plugin-test job (install,
+      tsc, bun test in both directories). `bun test` in both packages: green. Commit.'
 - number: 2
   title: The pinned build and the bundled OpenCode delivery
   steps:
   - id: P2.T2.S1
-    text: |-
-      RED: tests/unit/test_build_ts.py: scripts/build-ts.sh refuses when `bun --version` differs from .bun-version (stub bun on PATH); CI's setup-bun step reads `bun-version-file: .bun-version` and no workflow names a bun version itself. Change tests/integration/test_opencode_plugin_delivery.py to expect the delivered directory to hold the bundled server entry, the bundled TUI entry and VERSION, equal to a fresh `scripts/build-ts.sh opencode` output. FAIL.
+    text: 'RED: tests/unit/test_build_ts.py: scripts/build-ts.sh refuses when `bun --version`
+      differs from .bun-version (stub bun on PATH); CI''s setup-bun step reads `bun-version-file:
+      .bun-version` and no workflow names a bun version itself. Change tests/integration/test_opencode_plugin_delivery.py
+      to expect the delivered directory to hold the bundled server entry, the bundled TUI
+      entry and VERSION, equal to a fresh `scripts/build-ts.sh opencode` output. FAIL.'
   - id: P2.T2.S2
-    text: |-
-      GREEN: add .bun-version (the version CI runs today); scripts/build-ts.sh <opencode|omp> [--check] [--out <dir>] running `bun build --target=bun --format=esm` per entry, refusing another bun; switch .github/workflows/ci.yml's setup-bun to `bun-version-file`; make scripts/deliver-opencode-plugin.sh build instead of copying src/*.ts and src/tui/*, writing VERSION beside the bundles, rules unchanged. Re-run, then run tests/integration/test_opencode_plugin_live.py with `-m ""`: it must pass as it did in phase 1's baseline. Commit.
+    text: 'GREEN: add .bun-version (the version CI runs today); scripts/build-ts.sh <opencode|omp>
+      [--check] [--out <dir>] running `bun build --target=bun --format=esm` per entry, refusing
+      another bun; switch .github/workflows/ci.yml''s setup-bun to `bun-version-file`; make
+      scripts/deliver-opencode-plugin.sh build instead of copying src/*.ts and src/tui/*,
+      writing VERSION beside the bundles, rules unchanged. Re-run, then run tests/integration/test_opencode_plugin_live.py
+      with `-m ""`: it must pass as it did in phase 1''s baseline. Commit. Write tests/scenarios/opencode-core-delivery.sh:
+      run scripts/deliver-opencode-plugin.sh into a throwaway OpenCode config dir and check
+      the delivered bundles, VERSION and rules are there and equal a fresh build; register
+      it.'
 - number: 3
   title: Move the neutral modules and split the OpenCode handler factories
   steps:
   - id: P2.T3.S1
-    text: |-
-      Move whole, with their tests, by `git mv`: marker, git, fr, spawn, guard, push, sentinel, and the session-directory helpers and types (sessionDirectory, SessionInfo, Ancestry, WalkStop) out of session.ts into packages/fr-harness-core/src/session-dir.ts. marker.ts's release lookup (marker.ts:217-245) takes the version as an argument from its caller; OpenCode passes the VERSION beside its bundle. Fix imports in the OpenCode plugin. Run both packages' `bun test` and `bunx tsc --noEmit`: green, no assertion changed. Commit.
+    text: 'Move whole, with their tests, by `git mv`: marker, git, fr, spawn, guard, push,
+      sentinel, and the session-directory helpers and types (sessionDirectory, SessionInfo,
+      Ancestry, WalkStop) out of session.ts into packages/fr-harness-core/src/session-dir.ts.
+      marker.ts''s release lookup (marker.ts:217-245) takes the version as an argument from
+      its caller; OpenCode passes the VERSION beside its bundle. Fix imports in the OpenCode
+      plugin. Run both packages'' `bun test` and `bunx tsc --noEmit`: green, no assertion
+      changed. Commit.'
   - id: P2.T3.S2
-    text: |-
-      Split idle, nag, pin, rules and bind: each decision half (the `fr run check --idle` call and the once-per-position rule; the nag text and once-per-session rule; the identity and the quoted command prefix `export FR_HARNESS_FR='<identity>' FR_HARNESS=<harness>; ` with `'` written `'\''`; the rule texts and the duplicate test; the bind/unbind commands) goes to the core, taking plain values; the OpenCode event half stays in the plugin and calls it. Split each test file along the same line with its assertions unchanged; add core tests for the quoted prefix with an identity holding a space and one holding `'`, and for guard.ts's stripCommandPrefix removing exactly that prefix. `bun test` both: green. Commit.
+    text: 'Split idle, nag, pin, rules and bind: each decision half (the `fr run check --idle`
+      call and the once-per-position rule; the nag text and once-per-session rule; the identity
+      and the quoted command prefix `export FR_HARNESS_FR=''<identity>'' FR_HARNESS=<harness>;
+      ` with `''` written `''\''''`; the rule texts and the duplicate test; the bind/unbind
+      commands) goes to the core, taking plain values; the OpenCode event half stays in the
+      plugin and calls it. Split each test file along the same line with its assertions unchanged;
+      add core tests for the quoted prefix with an identity holding a space and one holding
+      `''`, and for guard.ts''s stripCommandPrefix removing exactly that prefix. `bun test`
+      both: green. Commit.'
   - id: P2.T3.S3
-    text: |-
-      Repoint the Python tests and tripwires that pin paths under fr-opencode-plugin/src (test_transition_gate.py MARKER_TS, test_tripwire_artifact_paths.py, test_sentinel_lifecycle.py, test_isolation_decision_core.py, test_vk_compat_removed.py, observe.py OPENCODE_SRC_RELPATH) at each module's new home, and extend each path-scanning tripwire to packages/fr-harness-core/src and packages/fr-omp-extension/src. The `// super-fr-parity:` markers stay on the OpenCode adapter lines; `uv run fr harness parity --check` passes. Run `uv run pytest tests/unit -k "opencode or transition or artifact_paths or sentinel or isolation_decision or vk_compat or parity" -q --no-cov -n 2`: green. Commit.
+    text: 'Repoint the Python tests and tripwires that pin paths under fr-opencode-plugin/src
+      (test_transition_gate.py MARKER_TS, test_tripwire_artifact_paths.py, test_sentinel_lifecycle.py,
+      test_isolation_decision_core.py, test_vk_compat_removed.py, observe.py OPENCODE_SRC_RELPATH)
+      at each module''s new home, and extend each path-scanning tripwire to packages/fr-harness-core/src
+      and packages/fr-omp-extension/src. The `// super-fr-parity:` markers stay on the OpenCode
+      adapter lines; `uv run fr harness parity --check` passes. Run `uv run pytest tests/unit
+      -k "opencode or transition or artifact_paths or sentinel or isolation_decision or vk_compat
+      or parity" -q --no-cov -n 2`: green. Commit.'
 - number: 4
   title: REFACTOR + quality gate
   steps:
   - id: P2.T4.S1
-    text: |-
-      Remove any re-export shim left in the OpenCode plugin that only forwards to the core; no module in the core imports an OpenCode type (`grep -rn "@opencode" packages/fr-harness-core/src` is empty). Run tests/integration/test_opencode_plugin_live.py and test_opencode_plugin_delivery.py with `-m ""`, both bun suites, ruff and mypy as in P1.T4.S3, update the pages `uv run fr docs check` names, then `fast_tier` from `.fr/ci.yaml`. Commit.
+    text: Remove any re-export shim left in the OpenCode plugin that only forwards to the
+      core; no module in the core imports an OpenCode type (`grep -rn "@opencode" packages/fr-harness-core/src`
+      is empty). Run tests/integration/test_opencode_plugin_live.py and test_opencode_plugin_delivery.py
+      with `-m ""`, both bun suites, ruff and mypy as in P1.T4.S3, update the pages `uv run
+      fr docs check` names, then `fast_tier` from `.fr/ci.yaml`. Commit.
 state:
   steps:
     P2.T1.S1:
