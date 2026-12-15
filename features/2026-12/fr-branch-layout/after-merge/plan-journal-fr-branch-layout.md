@@ -58,3 +58,8 @@ post-merge ops of devops closed
 ### gate-stage-5 · decision · DevOps stage 5 done: devops steps
 
 devops Test Plan steps recorded
+
+<!-- fr:journal kind=decision scope=plan id=gate-stage-6 created=2026-12-15T18:36:18+00:00 -->
+### gate-stage-6 · decision · DevOps stage 6 done: gate pass
+
+gate:devops passed
