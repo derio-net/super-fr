@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:a9c255317c636d5c60795dd1c483149a4c36fe22a57e3455df87b8b41f8e62a2
+// fr-omp-extension sha256:6afac89a77d8e135294641375ed0987f8565c35152bf0645bcfb98f4c65b8927
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1723,17 +1723,31 @@ function writeTargets(toolName, input) {
 import { lstatSync as lstatSync2, readdirSync as readdirSync5, realpathSync as realpathSync5, statSync as statSync8 } from "fs";
 import { join as join11, relative as relative2, isAbsolute as isAbsolute9 } from "path";
 var MAX_SHELLS = 256;
-var PLAIN_WORD = /^[A-Za-z0-9_./=:@%+,-]+$/;
+var PLAIN_WORD = /^[A-Za-z0-9_./=:@%+,*?-]+$/;
+var PLACED_PROGRAMS = new Set([
+  "ast_edit",
+  "debug",
+  "lsp",
+  "echo",
+  "printf",
+  "true",
+  "false",
+  "test",
+  "ls",
+  "cat",
+  "pwd",
+  "head",
+  "tail",
+  "wc"
+]);
 var MOVING_WORDS = new Set(["cd", "pushd", "popd", "chdir", "eval", "exec", "source", ".", "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh"]);
 function changesDir(command) {
   for (const piece of command.split(/&&|;/)) {
     const words = piece.split(/[ \t]+/).filter(Boolean);
-    if (words.length === 0)
+    if (words.length === 0 || !PLACED_PROGRAMS.has(words[0]))
       return true;
     for (const word of words) {
-      if (!PLAIN_WORD.test(word))
-        return true;
-      if (MOVING_WORDS.has(word) || /^(-C|--chdir|--directory|--cwd)/.test(word))
+      if (!PLAIN_WORD.test(word) || MOVING_WORDS.has(word))
         return true;
     }
   }
