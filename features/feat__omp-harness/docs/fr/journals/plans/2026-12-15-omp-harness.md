@@ -169,3 +169,53 @@ the build script is one bundle() helper called three times and the delivery scri
 ### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
 
 the move itself is the refactor: decision halves into the core, event halves kept in the plugin; afterwards no re-export shim and no duplicate helper was left (the one duplicated test file, artifact-root.ts, was merged into the core's copy in S3)
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1 created=2026-12-15T08:38:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r1 · finding [open] (reviewer: in scope) · consumer install.sh needed exactly the pinned bun to deliver the OpenCode plugin and exited 1 otherwise (phase 2)
+
+scripts/build-ts.sh refused any other bun, deliver-opencode-plugin.sh built at install time, install.sh exited 1 on failure. Duplicates omp-h20.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2 created=2026-12-15T08:38:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r2 · finding [open] (reviewer: in scope) · guard.ts stripped the pin prefix only after the anchored cd detection, so a pinned cd <worktree> && … lost every cd allowance (phase 2)
+
+packages/fr-harness-core/src/guard.ts; the strip also made OpenCode diverge from the bash guard.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3 created=2026-12-15T08:38:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r3 · finding [open] (reviewer: in scope) · core sentinel.ts took OpenCode's execute.after skill-call shape and printed 'OpenCode session'; not harness-neutral per R4 (phase 2)
+
+packages/fr-harness-core/src/sentinel.ts
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4 created=2026-12-15T08:38:18+00:00 phase=2 state=open review_scope=in -->
+### p2-r4 · finding [open] (reviewer: in scope) · install.md covered only fr-opencode-plugin/src while the gates moved to fr-harness-core; build and delivery scripts uncovered; 'one module' wording wrong (phase 2)
+
+docs/reference/install.md
+
+<!-- fr:journal kind=review scope=plan id=p2-review created=2026-12-15T08:38:18+00:00 phase=2 -->
+### p2-review · review · Phase 2 reviewed; four in-scope findings (p2-r1..p2-r4), all fixed (phase 2)
+
+Independent reviewer confirmed behaviour preservation (decision logic moved verbatim, tests moved not weakened, parity markers and tripwires repointed, CI pinned bun). Four findings fixed in a review fix round: committed OpenCode bundles with a digest tripwire and CI byte-diff (spec §C amended, decision d-opencode-committed-bundle), pin strip before cd detection behind ShellOptions.pinPrefixed, plain-value sentinel core with the OpenCode mapping in the adapter, install.md covers and wording. The dev plugin resolves the core without bun install (checked by import from a node_modules-free copy).
+
+<!-- fr:journal kind=finding scope=plan id=p2-r1-resolved created=2026-12-15T08:38:18+00:00 phase=2 state=fixed resolves=p2-r1 -->
+### p2-r1-resolved · finding [fixed] · resolves p2-r1: consumer install.sh needed exactly the pinned bun to deliver the OpenCode plugin and exited 1 otherwise (phase 2)
+
+build-ts.sh opencode writes committed dist/index.js and dist/tui/segment.js under a digest header (scripts/ts_bundle_digest.py, shared with omp); deliver-opencode-plugin.sh copies them and never runs bun; tests/unit/test_tripwire_opencode_bundle.py, test_opencode_plugin_delivery.py::test_install_needs_no_bun, test_build_ts.py CI pins; setup-bun removed from Python test jobs.
+
+<!-- fr:journal kind=finding scope=plan id=omp-h20-resolved created=2026-12-15T08:38:18+00:00 phase=2 state=fixed resolves=omp-h20 -->
+### omp-h20-resolved · finding [fixed] · resolves omp-h20: Consumer install now needs exactly the pinned bun to deliver the OpenCode plugin (phase 2)
+
+Duplicate of p2-r1, fixed with it: consumer installs copy committed bundles and need no bun.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r2-resolved created=2026-12-15T08:38:18+00:00 phase=2 state=fixed resolves=p2-r2 -->
+### p2-r2-resolved · finding [fixed] · resolves p2-r2: guard.ts stripped the pin prefix only after the anchored cd detection, so a pinned cd <worktree> && … lost every cd allowance (phase 2)
+
+ShellOptions.pinPrefixed strips the pin from the first line before the cd match, only for adapters that write it; guard-verdicts.test.ts runs every captured row pinned with the option and checks the unpinned-option denials; bind.test.ts pair.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r3-resolved created=2026-12-15T08:38:18+00:00 phase=2 state=fixed resolves=p2-r3 -->
+### p2-r3-resolved · finding [fixed] · resolves p2-r3: core sentinel.ts took OpenCode's execute.after skill-call shape and printed 'OpenCode session'; not harness-neutral per R4 (phase 2)
+
+Core sentinel takes plain values (isPipelineSkill, writePipelineSentinel(sessionID, skill, cwd), announceWalkStop(harness, …)); OpenCode's event mapping moved to packages/fr-opencode-plugin/src/sentinel.ts; core test announces with label omp; plugin test covers the mapping.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r4-resolved created=2026-12-15T08:38:18+00:00 phase=2 state=fixed resolves=p2-r4 -->
+### p2-r4-resolved · finding [fixed] · resolves p2-r4: install.md covered only fr-opencode-plugin/src while the gates moved to fr-harness-core; build and delivery scripts uncovered; 'one module' wording wrong (phase 2)
+
+install.md covers the core, build and delivery scripts, .bun-version and dist; names the three delivered files and says installs need no bun; reviewed stamp bumped; fr docs check current.
