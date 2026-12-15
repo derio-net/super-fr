@@ -2,7 +2,9 @@
 
 omp is replaced on its own harness only: the target reopens the source's recorded session
 with `--restore` on the new model (`fr_herdr.omp`) and submits no brief, so the run's turn
-carries on (spec 2026-12-15-omp-harness R18).
+carries on, except a recovery HOLD, which it submits through the same checkpoints. fr cannot
+see a draft in omp's input box, so the request must acknowledge discarding one
+(`discard_omp_draft`; spec 2026-12-15-omp-harness R18).
 
 The caller owns the scope before entering ownership(); this pane lock remains held
 through the caller's batch commit and activation. No tab/branch/transcript deletion.
@@ -320,6 +322,8 @@ class Operation:
         d = managed.load(self.target.pane)
         if self.source.harness == "omp":
             # Refused by name before any herdr call; then herdr must see omp truthfully.
+            if not self.request.discard_omp_draft:
+                raise managed.ManagedError(omp.DRAFT_REFUSAL)
             session = omp.require_session(d, self.target.pane)
             omp.require_integration(_run_herdr, managed.ManagedError)
             self.target = self.target.model_copy(update={"session": session})
@@ -367,8 +371,12 @@ class Operation:
                     "source_pane": previous.source_pane,
                 }
             )
-        # A restored omp session carries on its own turn: no brief is ever submitted to it.
-        self.brief = "" if self.target.harness == "omp" else managed.reconstruct(self.target)
+        # A restored omp session carries on its own turn: only a recovery HOLD is submitted.
+        self.brief = (
+            omp.brief(self.target)
+            if self.target.harness == "omp"
+            else managed.reconstruct(self.target)
+        )
         managed.save(self.target)
 
     def _checkpoint(self, checkpoint: str) -> None:
@@ -417,27 +425,24 @@ class Operation:
         launched = launch_target(self.target)
         if launched is not None:
             self.target = launched
+        restored = self.target.harness == "omp"
         if self.request.recover:
-            observe(self.target)  # Independently confirm rendered safe input before submission.
+            # Independently confirm rendered safe input before submission; a restored omp
+            # session may be running the turn it resumed, which input waits out below.
+            observe(self.target, safe=not restored)
         self._target_identity()
         self._checkpoint("target-ready")
-        if self.target.harness == "omp":
-            # The restore is the uptake: herdr reports the recorded session, idle and ready.
-            self._checkpoint("uptake-confirmed")
-            return ReplacementResult(
-                True,
-                "uptake-confirmed",
-                "target",
-                pane=self.target.pane if self.request.recover else None,
-                session=self.target.session,
-            )
-        self._checkpoint("submission-started")
-        try:
-            submit(self.target, self.brief)
-        except Exception:
-            self._checkpoint("submission-uncertain")
-            raise
-        self._target_identity()
+        # A plain omp restore is its own uptake: herdr reports the recorded session.
+        if not restored or self.brief:
+            self._checkpoint("submission-started")
+            try:
+                if restored:
+                    omp.wait_input(self.target, run=_run_herdr)
+                submit(self.target, self.brief)
+            except Exception:
+                self._checkpoint("submission-uncertain")
+                raise
+            self._target_identity()
         self._checkpoint("uptake-confirmed")
         return ReplacementResult(
             True,

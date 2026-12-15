@@ -31,3 +31,12 @@ def test_an_unqualified_omp_model_is_refused(env):
     result = invoke(env, "--harness", "omp", "--model", "haiku", "--reason", "omp", "--yes")
     assert result.exit_code == 2, result.output
     assert "execute" not in env[3].calls
+
+
+@pytest.mark.parametrize("ack", [False, True])
+def test_the_draft_acknowledgement_reaches_the_runner(env, ack):
+    """R18: the runner refuses an omp source unless `--discard-omp-draft` is given."""
+    flag = ["--discard-omp-draft"] if ack else []
+    result = invoke(env, "--harness", "omp", "--model", "anthropic/x", "--reason", "omp", *flag)
+    assert result.exit_code == 0, result.output
+    assert env[2].request.discard_omp_draft is ack

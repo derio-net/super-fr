@@ -52,6 +52,12 @@ def _parser() -> argparse.ArgumentParser:
         metavar="SECONDS",
         help="skip a claude process younger than this (default 600; 0 turns the check off)",
     )
+    idle.add_argument(
+        "--omp-discard-drafts",
+        action="store_true",
+        help="restart idle omp panes too, discarding any draft in their input box "
+        "(fr cannot see one); without it every omp pane is skipped",
+    )
     return parser
 
 
@@ -63,7 +69,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"fr-herdr: {refusal}", file=sys.stderr)
         return 2
     try:
-        report = restart.restart_idle(yes=args.yes, exclude=tuple(args.exclude), grace=args.grace)
+        report = restart.restart_idle(
+            yes=args.yes,
+            exclude=tuple(args.exclude),
+            grace=args.grace,
+            omp_discard_drafts=args.omp_discard_drafts,
+        )
     except HerdrError as exc:
         print(f"fr-herdr: {exc}", file=sys.stderr)
         return 2

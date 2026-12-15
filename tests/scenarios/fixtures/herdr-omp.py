@@ -5,8 +5,9 @@ file and answers `integration status`, `agent list`, `pane process-info` and `ag
 send-keys ... C-c C-c` from the captures (agent entry, process info, integration text),
 with only the pane, names and session uuid put in. The scenario then drives the INSTALLED
 fr: the herdr runner dispatches an omp batch, `fr triage batch replace` relaunches it on
-`--restore` with a new model, `--recover` does the same in a new pane, and a batch whose
-pane has no recorded session id is refused. A synthetic forge and the recovery cursor read
+`--restore` with a new model once the operator acknowledges that a draft would be discarded,
+`--recover` does the same in a new pane and sends the recovery HOLD, and a batch whose pane
+has no recorded session id is refused. A synthetic forge and the recovery cursor read
 are stubbed; no real herdr, omp or forge runs.
 """
 
@@ -157,7 +158,10 @@ def scenario() -> None:
     runs.mkdir(parents=True)
     (runs / "scenario.yaml").write_text("run: scenario\nbranch: feat/scenario\n")
     # SYNTHETIC: recovery's cursor read is the run kind's own parser; not under test here.
-    managed.recovery_cursor = lambda d: (Path(cwd), {"run": "scenario"})
+    managed.recovery_cursor = lambda d: (
+        Path(cwd),
+        {"run": "scenario", "cursor": "implement", "steps": {"implement": "running"}},
+    )
 
     state = Path("state")
     state.mkdir()
@@ -223,8 +227,9 @@ def scenario() -> None:
 
     # 1. A batch whose pane has no recorded session id is refused by name, before any input.
     batch("w9:p9")
-    refused = invoke("--model", "anthropic/new", code=2) + invoke(
-        "--model", "anthropic/new", "--yes", code=2
+    ack = "--discard-omp-draft"
+    refused = invoke("--model", "anthropic/new", ack, code=2) + invoke(
+        "--model", "anthropic/new", ack, "--yes", code=2
     )
     assert "no recorded session id" in refused and "w9:p9" in refused, refused
     assert not Path(os.environ["HERDR_OMP_LOG"]).exists()  # not one herdr call
@@ -249,13 +254,18 @@ def scenario() -> None:
     assert start[start.index("--") + 1 :] == ["--session-id", session, "--model", "anthropic/old"]
     assert managed.load(pane).session == session
 
-    # 3. Replacement relaunches the same session on --restore with the new model.
+    # 3. Replacement is refused until the operator acknowledges discarding an unseen draft,
+    #    then relaunches the same session on --restore with the new model.
     batch(pane)
-    invoke("--model", "anthropic/new", "--yes")
+    starts = len(_starts())
+    refused = invoke("--model", "anthropic/new", "--yes", code=2)
+    assert "--discard-omp-draft" in refused, refused
+    assert len(_starts()) == starts
+    invoke("--model", "anthropic/new", "--discard-omp-draft", "--yes")
     assert _starts()[-1] == ["agent", "start", start[2], "--kind", "omp", "--pane", pane,
                              "--", "--restore", session, "--model", "anthropic/new"]  # fmt: skip
 
-    # 4. The pane is lost: --recover restores the same session in a new pane.
+    # 4. The pane is lost: --recover restores the same session in a new pane, then HOLDs it.
     data = _state()
     data["panes"] = []
     _save(data)
@@ -263,8 +273,9 @@ def scenario() -> None:
     last = _starts()[-1]
     assert last[last.index("--pane") + 1] != pane
     assert last[last.index("--") + 1 :] == ["--restore", session, "--model", "anthropic/newer"]
-    log = Path(os.environ["HERDR_OMP_LOG"]).read_text()
-    assert '"prompt"' in log and log.count('"prompt"') == 1  # the dispatch's brief only
+    lines = Path(os.environ["HERDR_OMP_LOG"]).read_text().splitlines()
+    prompts = [a for a in map(json.loads, lines) if a[:2] == ["agent", "prompt"]]
+    assert [p[3].split(None, 1)[0] for p in prompts] == ["/fr-goal", "HOLD"], prompts
 
 
 if __name__ == "__main__":

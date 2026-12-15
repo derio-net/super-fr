@@ -2,7 +2,8 @@
 
 Global captured pane/tab joins include shells. Unknown reads never mean absence.
 An omp source is recovered by reopening its recorded session with `--restore` in the new
-pane (the target's session is the source's, never a fresh one); OpenCode's is fresh.
+pane (the target's session is the source's, never a fresh one), then sent the HOLD brief once
+it takes input; OpenCode's is fresh. Recovery needs no draft acknowledgement: the pane is gone.
 """
 
 from __future__ import annotations
@@ -217,8 +218,12 @@ class Operation(replacement.Operation):
     def prepare(self) -> None:
         self._owner()
         self.inspect()  # Fresh absent-source and cursor recheck under both scope/source ownership.
-        # A restored omp session carries on its own turn: no brief is ever submitted to it.
-        self.brief = "" if self.target.harness == "omp" else managed.reconstruct(self.target)
+        # A restored omp session carries on its own turn; the recovery HOLD still overrides it.
+        self.brief = (
+            omp.brief(self.target)
+            if self.target.harness == "omp"
+            else managed.reconstruct(self.target)
+        )
         previous = load_intent(self.request.item, self.request.pane)
         if previous:
             path = intent_path(self.request.item, self.request.pane)

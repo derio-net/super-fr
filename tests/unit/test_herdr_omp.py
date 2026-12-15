@@ -354,7 +354,7 @@ def test_restart_idle_exits_omp_and_restores_the_recorded_session(herdr: FakeHer
     d = _descriptor(TARGET_PANE, model="anthropic/current")
     _running(herdr, d)
 
-    report = restart.restart_idle(yes=True)
+    report = restart.restart_idle(yes=True, omp_discard_drafts=True)
 
     assert [line.verdict for line in report.lines] == ["ok"], report.lines
     assert ["integration", "status"] in herdr.calls
@@ -371,7 +371,7 @@ def test_restart_idle_exits_omp_and_restores_the_recorded_session(herdr: FakeHer
 
 def test_restart_idle_dry_run_sends_nothing(herdr: FakeHerdr) -> None:
     _running(herdr, _descriptor(TARGET_PANE))
-    report = restart.restart_idle(yes=False)
+    report = restart.restart_idle(yes=False, omp_discard_drafts=True)
     assert [line.verdict for line in report.lines] == ["ok"]
     assert not any(c[:2] in (["agent", "send-keys"], ["agent", "start"]) for c in herdr.calls)
 
@@ -385,7 +385,7 @@ def test_restart_refuses_an_omp_session_with_no_recorded_uuid_before_any_pane_ca
     herdr.shell, herdr.name = False, NAME
     herdr.argv = ["omp", "--session-id", RECORDED, "--model", "anthropic/old"]
 
-    report = restart.restart_idle(yes=True)
+    report = restart.restart_idle(yes=True, omp_discard_drafts=True)
 
     (line,) = report.lines
     assert line.verdict == "skip"
@@ -397,7 +397,7 @@ def test_restart_refuses_an_omp_session_with_no_recorded_uuid_before_any_pane_ca
 def test_restart_refuses_without_herdrs_omp_integration(herdr: FakeHerdr) -> None:
     _running(herdr, _descriptor(TARGET_PANE))
     herdr.integration = "not-installed"
-    (line,) = restart.restart_idle(yes=True).lines
+    (line,) = restart.restart_idle(yes=True, omp_discard_drafts=True).lines
     assert line.verdict == "skip" and "herdr integration install omp" in line.detail
     assert not any(c[:2] in (["agent", "send-keys"], ["agent", "start"]) for c in herdr.calls)
 
@@ -405,9 +405,57 @@ def test_restart_refuses_without_herdrs_omp_integration(herdr: FakeHerdr) -> Non
 def test_restart_skips_a_working_omp_session(herdr: FakeHerdr) -> None:
     _running(herdr, _descriptor(TARGET_PANE))
     herdr.status = "working"
-    (line,) = restart.restart_idle(yes=True).lines
+    (line,) = restart.restart_idle(yes=True, omp_discard_drafts=True).lines
     assert line.verdict == "skip"
     assert not any(c[:2] == ["agent", "send-keys"] for c in herdr.calls)
+
+
+@pytest.mark.parametrize("yes", [True, False])
+def test_restart_idle_skips_every_omp_pane_without_the_opt_in(herdr: FakeHerdr, yes: bool) -> None:
+    """R18: fr cannot see a draft in omp's input box, and C-c C-c clears it."""
+    _running(herdr, _descriptor(TARGET_PANE))
+    (line,) = restart.restart_idle(yes=yes).lines
+    assert (line.verdict, line.pane_id) == ("skip", TARGET_PANE)
+    assert line.detail.startswith("omp draft not observable")
+    assert herdr.heads() == [["agent", "list"], ["tab", "list"]]
+
+
+def test_the_drivers_restart_leaves_omp_panes_untouched(
+    herdr: FakeHerdr, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The wave driver's post_merge restart (`HerdrRunner.restart_idle`) never opts in."""
+    _running(herdr, _descriptor(TARGET_PANE))
+
+    def never(*a: Any, **k: Any) -> Any:
+        raise AssertionError("the driver path restarted an omp pane")
+
+    monkeypatch.setattr(omp, "restart_pane", never)
+    summary = HerdrRunner.from_env().restart_idle()
+    assert (summary.ok, summary.skipped, summary.failed) == (0, 1, ())
+    assert herdr.heads() == [["agent", "list"], ["tab", "list"]]
+    d = managed.load(TARGET_PANE)
+    assert d is not None and d.checkpoint == "active"
+
+
+def test_a_restored_session_that_resumes_its_turn_is_not_a_failed_restart(
+    herdr: FakeHerdr, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    d = _descriptor(TARGET_PANE, model="anthropic/current")
+    _running(herdr, d)
+    real = FakeHerdr.__call__
+
+    def resumes(self: FakeHerdr, args: list[str], **kw: Any) -> dict[str, Any]:
+        out = real(self, args, **kw)
+        if args[:2] == ["agent", "start"]:
+            self.status = "working"
+        return out
+
+    monkeypatch.setattr(FakeHerdr, "__call__", resumes)
+    (line,) = restart.restart_idle(yes=True, omp_discard_drafts=True).lines
+    assert line.verdict == "ok", line
+    assert not any(c[:2] == ["agent", "prompt"] for c in herdr.calls)
+    after = managed.load(TARGET_PANE)
+    assert after is not None and after.checkpoint == "active"
 
 
 # ----------------------------------------------------------------- replacement
@@ -418,6 +466,7 @@ def _request(**kw: Any) -> ReplacementRequest:
         ITEM, TARGET_PANE, NAME, "feat/batch-lifecycle", CWD,
         "omp", "anthropic/old", "omp", "anthropic/new", "a1",
     )  # fmt: skip
+    kw.setdefault("discard_omp_draft", True)
     return replace(base, **kw)
 
 
@@ -447,6 +496,33 @@ def test_replacement_restores_the_session_on_the_new_model(herdr: FakeHerdr) -> 
         RECORDED,
         "active",
     )
+
+
+def test_replacement_refuses_an_omp_source_without_the_draft_acknowledgement(
+    herdr: FakeHerdr,
+) -> None:
+    _running(herdr, _descriptor(TARGET_PANE))
+    op = replacement.Operation(_request(discard_omp_draft=False))
+    with pytest.raises(managed.ManagedError, match="--discard-omp-draft"):
+        op.inspect()
+    assert herdr.calls == []
+
+
+def test_a_replacement_of_a_hold_session_sends_the_hold_brief_through_the_checkpoints(
+    herdr: FakeHerdr, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _running(herdr, _descriptor(TARGET_PANE, recovery_hold=True))
+    monkeypatch.setattr(managed, "recovery_cursor", lambda d: (Path(CWD), _CURSOR))
+    seen = _checkpoint_at_prompt(herdr, monkeypatch, TARGET_PANE)
+    op = replacement.Operation(_request())
+    with op.ownership():
+        op.inspect()
+        op.prepare()
+        result = op.execute()
+        assert result.ok, result
+    (prompt,) = [c for c in herdr.calls if c[:2] == ["agent", "prompt"]]
+    assert prompt[3].startswith("HOLD")
+    assert seen == ["submission-started"]
 
 
 def test_replacement_refuses_an_omp_session_with_no_uuid_before_any_herdr_call(
@@ -490,12 +566,30 @@ def test_replacement_into_or_out_of_omp_is_refused(
 # -------------------------------------------------------------------- recovery
 
 
+_CURSOR = {"run": "r", "cursor": "implement", "steps": {"implement": "running"}}
+
+
+def _checkpoint_at_prompt(fake: FakeHerdr, monkeypatch: pytest.MonkeyPatch, pane: str) -> list[str]:
+    """The descriptor's checkpoint at the moment each `agent prompt` reaches herdr."""
+    seen: list[str] = []
+    real = FakeHerdr.__call__
+
+    def spy(self: FakeHerdr, args: list[str], **kw: Any) -> dict[str, Any]:
+        if args[:2] == ["agent", "prompt"]:
+            d = managed.load(pane)
+            seen.append(d.checkpoint if d else "none")
+        return real(self, args, **kw)
+
+    monkeypatch.setattr(FakeHerdr, "__call__", spy)
+    return seen
+
+
 @pytest.fixture
 def lost(herdr: FakeHerdr, monkeypatch: pytest.MonkeyPatch) -> FakeHerdr:
     """The source pane is gone; its descriptor (with the uuid) is still on disk."""
     _descriptor(SOURCE_PANE)
     herdr.panes_exist = False
-    monkeypatch.setattr(managed, "recovery_cursor", lambda d: (Path(CWD), {"run": "r"}))
+    monkeypatch.setattr(managed, "recovery_cursor", lambda d: (Path(CWD), _CURSOR))
 
     class Done:
         returncode = 0
@@ -506,10 +600,14 @@ def lost(herdr: FakeHerdr, monkeypatch: pytest.MonkeyPatch) -> FakeHerdr:
 
 
 def _recover(**kw: Any) -> ReplacementRequest:
+    kw.setdefault("discard_omp_draft", False)  # the source pane is gone: no draft to lose
     return _request(pane=SOURCE_PANE, recover=True, model="anthropic/new", **kw)
 
 
-def test_recovery_restores_the_session_in_a_new_pane(lost: FakeHerdr) -> None:
+def test_recovery_restores_the_session_in_a_new_pane_and_sends_the_hold(
+    lost: FakeHerdr, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = _checkpoint_at_prompt(lost, monkeypatch, TARGET_PANE)
     op = recovery.Operation(_recover())
 
     with op.ownership():
@@ -526,7 +624,10 @@ def test_recovery_restores_the_session_in_a_new_pane(lost: FakeHerdr) -> None:
         "agent", "start", NAME, "--kind", "omp", "--pane", TARGET_PANE,
         "--", "--restore", RECORDED, "--model", "anthropic/new",
     ]  # fmt: skip
-    assert not any(c[:2] == ["agent", "prompt"] for c in lost.calls)
+    (prompt,) = [c for c in lost.calls if c[:2] == ["agent", "prompt"]]
+    assert prompt[2] == NAME and prompt[3].startswith("HOLD")
+    assert "Make NO mutations" in prompt[3]
+    assert seen == ["submission-started"]
     assert result.pane == TARGET_PANE and result.session == RECORDED
     d = managed.load(TARGET_PANE)
     assert d is not None and (d.session, d.checkpoint, d.harness) == (RECORDED, "active", "omp")
@@ -547,3 +648,90 @@ def test_recovery_refuses_without_herdrs_omp_integration(lost: FakeHerdr) -> Non
     with pytest.raises(managed.ManagedError, match="herdr integration install omp"):
         recovery.Operation(_recover()).inspect()
     assert lost.calls == [["integration", "status"]]
+
+
+def test_a_recovered_session_that_resumes_its_turn_gets_the_hold_once_it_takes_input(
+    lost: FakeHerdr, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = FakeHerdr.__call__
+    polls = {"n": 0}
+
+    def resumes(self: FakeHerdr, args: list[str], **kw: Any) -> dict[str, Any]:
+        out = real(self, args, **kw)
+        if args[:2] == ["agent", "start"]:
+            self.status = "working"
+        elif args[:2] == ["agent", "list"] and self.status == "working" and not self.shell:
+            polls["n"] += 1
+            if polls["n"] > 3:  # the resumed turn ends; the prompt is not yet sent
+                self.status = "idle"
+        return out
+
+    monkeypatch.setattr(FakeHerdr, "__call__", resumes)
+    op = recovery.Operation(_recover())
+    with op.ownership():
+        op.inspect()
+        op.prepare()
+        result = op.execute()
+    assert result.ok, result
+    (prompt,) = [c for c in lost.calls if c[:2] == ["agent", "prompt"]]
+    assert prompt[3].startswith("HOLD")
+
+
+def test_a_hold_that_cannot_be_delivered_is_submission_uncertain(
+    lost: FakeHerdr, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = FakeHerdr.__call__
+
+    def busy(self: FakeHerdr, args: list[str], **kw: Any) -> dict[str, Any]:
+        out = real(self, args, **kw)
+        if args[:2] == ["agent", "start"]:
+            self.status = "working"
+        return out
+
+    monkeypatch.setattr(FakeHerdr, "__call__", busy)
+    ticks = iter(range(0, 100000, 10))
+    monkeypatch.setattr(omp, "_clock", lambda: float(next(ticks)))
+    op = recovery.Operation(_recover())
+    with op.ownership():
+        op.inspect()
+        op.prepare()
+        result = op.execute()
+    assert not result.ok
+    assert result.phase == "submission-uncertain"
+    assert not any(c[:2] == ["agent", "prompt"] for c in lost.calls)
+    d = managed.load(TARGET_PANE)
+    assert d is not None and d.checkpoint == "submission-uncertain"
+
+
+# ------------------------------------------------------------- dispatch, adopt
+
+
+def test_dispatch_saves_submission_started_before_the_brief_is_sent(
+    herdr: FakeHerdr, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[str] = []
+
+    def submit(name: str, brief: str, *, harness: str) -> None:
+        d = managed.load(TARGET_PANE)
+        seen.append(d.checkpoint if d else "none")
+
+    monkeypatch.setattr(herdr_runner, "_submit", submit)
+    HerdrRunner.from_env().dispatch(_item(brief="/fr-goal omp batch"))
+    assert seen == ["submission-started"]
+
+
+@pytest.mark.parametrize(("state", "refused"), [("current", False), ("not-installed", True)])
+def test_adopt_of_an_omp_session_reads_herdrs_integration(
+    herdr: FakeHerdr, state: str, refused: bool
+) -> None:
+    herdr.shell, herdr.name, herdr.label = False, "fr-omp-probe", "1 · omp"
+    herdr.argv = ["omp", "--session-id", RECORDED, "--model", "anthropic/x"]
+    herdr.integration = state
+    runner = HerdrRunner.from_env()
+    if refused:
+        with pytest.raises(HerdrError, match="herdr integration install omp"):
+            runner.adopt(_item(), herdr.tab)
+        assert not any(c[1] == "rename" for c in herdr.calls if len(c) > 1)
+    else:
+        assert runner.adopt(_item(), herdr.tab) == herdr.tab
+        assert ["integration", "status"] in herdr.calls

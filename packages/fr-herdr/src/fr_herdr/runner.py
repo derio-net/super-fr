@@ -416,6 +416,8 @@ class HerdrRunner:
             raise HerdrError(f"herdr has no tab {tab}")
         if target.agent is None:
             raise HerdrError(f"tab {tab} does not hold exactly one agent")
+        if target.harness == "omp":
+            omp.require_integration(_run_herdr)
         if target.label != item.id:
             _run_herdr(["tab", "rename", tab, item.id])
         name = agent_name(item.id)
@@ -496,6 +498,7 @@ class HerdrRunner:
                 omp.wait_ready(descriptor, run=_run_herdr)
             elif descriptor:
                 opencode.wait_ready(descriptor, run=_run_herdr)
+            if descriptor:
                 descriptor = descriptor.model_copy(update={"checkpoint": "submission-started"})
                 managed.save(descriptor)
             _submit(name, str(payload["brief"]), harness=harness.kind)

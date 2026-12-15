@@ -39,6 +39,14 @@ from fr_herdr._herdr import HerdrError, _run_herdr, poll, start_agent
 INSTALL = "herdr integration install omp"
 EXIT_KEYS = ("C-c", "C-c")
 TIMEOUT = 30.0
+# A restored session that resumed its turn takes input only when the turn ends: how long a
+# recovery HOLD waits for that before its submission is recorded uncertain.
+INPUT_TIMEOUT = 300.0
+DRAFT_SKIP = "omp draft not observable"
+DRAFT_REFUSAL = (
+    "fr cannot see a draft in omp's input box, and exiting omp clears it; pass "
+    "--discard-omp-draft to acknowledge that a draft there would be discarded"
+)
 IDLE = frozenset({"idle", "done"})
 
 _clock = time.monotonic
@@ -148,9 +156,17 @@ def identity_problem(agent: dict[str, Any] | None, d: managed.Descriptor) -> str
 
 
 def eligible(
-    d: managed.Descriptor, exclude: set[str], *, run: Run, restart: bool = True
+    d: managed.Descriptor,
+    exclude: set[str],
+    *,
+    run: Run,
+    restart: bool = True,
+    working_ok: bool = False,
 ) -> dict[str, Any]:
-    """An active, idle, ready omp under *d*'s identity, running *d*'s session in its checkout."""
+    """An active, idle, ready omp under *d*'s identity, running *d*'s session in its checkout.
+
+    *working_ok* also accepts a session that is `working`: a restored session that resumed
+    its turn is a restore that worked, not a failed one."""
     if d.checkpoint != "active":
         raise managed.ManagedError(f"unresolved managed checkpoint {d.checkpoint}; repair owed")
     if restart:
@@ -162,7 +178,9 @@ def eligible(
     if problem:
         raise managed.ManagedError(problem)
     assert agent is not None
-    if agent.get("agent_status") not in IDLE or agent.get("interactive_ready") is not True:
+    status = agent.get("agent_status")
+    ready = status in IDLE and agent.get("interactive_ready") is True
+    if not ready and not (working_ok and status == "working"):
         raise managed.ManagedError(f"omp is {agent.get('agent_status')}, not idle and ready")
     proc = process(run(["pane", "process-info", "--pane", d.pane]))
     if (
@@ -175,25 +193,44 @@ def eligible(
     return proc
 
 
-def _poll[T](check: Callable[[], T | None]) -> T | None:
-    return poll(check, timeout=TIMEOUT, clock=_clock, sleep=_sleep)
+def _poll[T](check: Callable[[], T | None], timeout: float = TIMEOUT) -> T | None:
+    return poll(check, timeout=timeout, clock=_clock, sleep=_sleep)
 
 
-def wait_ready(d: managed.Descriptor, *, run: Run) -> dict[str, Any]:
-    """Bounded wait until herdr reports *d*'s omp session idle and ready in its pane."""
+def wait_ready(
+    d: managed.Descriptor, *, run: Run, working_ok: bool = False, timeout: float = TIMEOUT
+) -> dict[str, Any]:
+    """Bounded wait until herdr reports *d*'s omp session idle and ready in its pane (or,
+    with *working_ok*, running a turn it resumed)."""
 
     def ready() -> dict[str, Any] | None:
         try:
             return eligible(
-                d.model_copy(update={"checkpoint": "active"}), set(), run=run, restart=False
+                d.model_copy(update={"checkpoint": "active"}),
+                set(),
+                run=run,
+                restart=False,
+                working_ok=working_ok,
             )
         except managed.ManagedError:
             return None
 
-    proc = _poll(ready)
+    proc = _poll(ready, timeout)
     if proc is None:
-        raise HerdrError(f"omp session {d.session} not idle and ready in {d.pane}; no prompt sent")
+        state = "running" if working_ok else "idle and ready"
+        raise HerdrError(f"omp session {d.session} not {state} in {d.pane}; no prompt sent")
     return proc
+
+
+def wait_input(d: managed.Descriptor, *, run: Run) -> dict[str, Any]:
+    """Bounded wait until a restored session takes input: its resumed turn, if any, ended."""
+    return wait_ready(d, run=run, timeout=INPUT_TIMEOUT)
+
+
+def brief(d: managed.Descriptor) -> str:
+    """What a restore submits: nothing (the session carries on its own turn), except the
+    recovery HOLD, which overrides carrying on as it does for Claude and OpenCode."""
+    return managed.reconstruct(d) if d.recovery_hold else ""
 
 
 def exit_to_shell(d: managed.Descriptor, *, run: Run) -> None:
@@ -226,7 +263,7 @@ def relaunch(d: managed.Descriptor, *, run: Run, sleep: Callable[[float], None])
         run=run,
         sleep=sleep,
     )  # fmt: skip
-    wait_ready(d, run=run)
+    wait_ready(d, run=run, working_ok=True)
 
 
 def hand_command(d: managed.Descriptor) -> str:
