@@ -323,3 +323,8 @@ Phase 1 measured (plan journal omp-h1, finding omp-f1) that omp's eval writes fi
 ### d-omp-measured · decision · Spec amended from phase 1's measurements: rules via before_agent_start only, two sentinel shapes, main-only unbind, herdr's omp integration required
 
 omp-h3: no rule file reaches omp (they lack alwaysApply) and RULES.md does not expand a reference, while before_agent_start reaches main and subagents, so the RULES.md fallback is dropped. omp-h6: a skill arrives as a read of skill://<name> or a slash-command prompt prefix, so the sentinel arms on both. omp-h4: session_shutdown fires for subagents, so unbind acts on the main session only. omp-h7: herdr reports omp's state and session file only with herdr integration install omp, so install.sh installs it when herdr is present and the runner refuses omp without it (R9, R17-R19, §D, §G amended).
+
+<!-- fr:journal kind=decision scope=spec id=d-opencode-committed-bundle created=2026-12-15T08:22:43+00:00 -->
+### d-opencode-committed-bundle · decision · OpenCode bundles are committed with a digest tripwire, so consumer installs need no bun (p2-r1)
+
+Phase 2 built OpenCode's bundle at install time with an exact bun pin, so any consumer without that bun failed install.sh. Spec §C now commits the OpenCode bundles under a digest header, checked by a Python tripwire and a CI byte-diff, exactly as R5 does for omp; delivery copies files and never runs bun.
