@@ -2,8 +2,9 @@
 # Row fr-branch-convert-real-copy (spec 2026-12-12-fr-branch-layout R15, R16, R17): a copy of this
 # repository's own `fr` branch, as it was at its newest commit in the old layout, converted by the
 # candidate. The copy is made of the refs this checkout has (origin/fr, origin/fr-config and
-# origin/main as of that commit's date) in a bare repository that has no remote at all, so the
-# real branch is out of reach and the scenario works after the real conversion too. The released
+# origin/main as of that commit's date, and the feature branches as they are) in a bare
+# repository that has no remote at all, so the real branch is out of reach and the scenario works
+# after the real conversion too. The released
 # fr says the rows, the debt and the gates of the copy before, the candidate after, and they are
 # the same; every file arrives with its bytes; the epic whose decisions were imported from other
 # features' journals passes its check; and the one difference that is on purpose is the one the
@@ -37,6 +38,16 @@ git init -q --bare -b main "$ORIGIN" || fail "the bare copy"
 git -C "$ORIGIN" fetch -q --no-tags "$FRB_REPO" refs/remotes/origin/fr:refs/heads/all-of-fr \
   refs/remotes/origin/main:refs/heads/all-of-main refs/remotes/origin/fr-config:refs/heads/fr-config \
   || fail "copy the refs"
+# The feature branches this checkout sees on its remote, as they are: whether a feature is still
+# in flight is read from its branch on the remote (`fr.artifacts.inflight`), and without them
+# `fr validate artifacts` takes a newer cursor of an open feature for one of a merged feature.
+branches=()
+while read -r ref; do
+  case "${ref#refs/remotes/origin/}" in HEAD|fr|fr-config|main) continue ;; esac
+  branches+=("$ref:refs/heads/${ref#refs/remotes/origin/}")
+done < <(git -C "$FRB_REPO" for-each-ref --format='%(refname)' refs/remotes/origin/)
+[ "${#branches[@]}" -eq 0 ] || git -C "$ORIGIN" fetch -q --no-tags "$FRB_REPO" "${branches[@]}" \
+  || fail "copy the feature branches"
 git -C "$ORIGIN" update-ref refs/heads/fr "$found"
 git -C "$ORIGIN" update-ref refs/heads/main "$main"
 git -C "$ORIGIN" update-ref -d refs/heads/all-of-fr
