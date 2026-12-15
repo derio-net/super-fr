@@ -94,8 +94,10 @@ def test_the_observer_table_is_the_only_place_a_harness_is_declared_observable()
 def test_every_registration_file_named_in_a_finding_exists_in_this_repo() -> None:
     """A finding that points at a path nobody can open is a dead end."""
     for harness, rel in REGISTRATION_FILES.items():
-        if harness == "omp" and not (REPO_ROOT / rel).parent.is_dir():
-            continue  # the omp extension package is built in a later phase of the same feature
+        if harness == "omp" and not (REPO_ROOT / "packages/fr-omp-extension").exists():
+            # Self-expiring: the omp extension package lands in phase 3 of the omp-harness
+            # plan, whose step removes this skip; once the package exists the file must too.
+            continue
         assert (REPO_ROOT / rel).is_file(), f"{harness}: {rel}"
 
 

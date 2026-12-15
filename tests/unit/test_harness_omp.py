@@ -61,11 +61,14 @@ def test_the_session_id_comes_from_pi_session_id_under_omp() -> None:
     assert current_session(env) == "01a2787a-7b4f"
 
 
-def test_the_omp_observer_reads_markers_under_the_extension_and_finds_none_yet(
+def test_the_omp_observer_reads_markers_under_the_extension(
     tmp_path: Path,
 ) -> None:
     assert "omp" in OBSERVABLE_HARNESSES
-    assert all(cells["omp"] == "absent" for cells in observe(_REPO).values())
+    empty = tmp_path / "empty"
+    (empty / "plugins/super-fr/hooks").mkdir(parents=True)
+    (empty / "plugins/super-fr/hooks/fr-isolation-guard.sh").write_text("#!/bin/sh\n")
+    assert observe(empty)["fr-isolation-guard.sh"]["omp"] == "absent"
     ext = tmp_path / "packages/fr-omp-extension/src"
     ext.mkdir(parents=True)
     (tmp_path / "plugins/super-fr/hooks").mkdir(parents=True)
