@@ -213,16 +213,25 @@ def fr_fragment_path(key: str) -> str:
 
 def feature_claim(text: str) -> tuple[str | None, str | None]:
     """`(branch, fork)` that a `feature.yaml` names: its own small reader (these scripts import
-    nothing of fr), for the flat top-level `branch:` and `fork:` lines `fr` writes. Anything
-    it cannot read as a plain or quoted scalar is None, so the feature is nobody's."""
+    nothing of fr), for the flat top-level `branch:` and `fork:` lines `fr` writes. Anything it
+    cannot read as a plain or quoted scalar is None, and a top-level key written twice makes the
+    file no claim at all (`(None, None)`), as fr's strict loader refuses such a file: the
+    feature is nobody's."""
     found: dict[str, str | None] = {}
+    seen: set[str] = set()
     for line in text.splitlines():
         match = _LINE_RE.match(line)
-        if match and match.group(1) in ("branch", "fork"):
+        if not match:
+            continue
+        key = match.group(1)
+        if key in seen:
+            return None, None
+        seen.add(key)
+        if key in ("branch", "fork"):
             try:
-                found[match.group(1)] = _scalar(match.group(2)) or None
+                found[key] = _scalar(match.group(2)) or None
             except ValueError:
-                found[match.group(1)] = None
+                found[key] = None
     return found.get("branch"), found.get("fork")
 
 
@@ -235,31 +244,41 @@ def _git_out(repo: Path, *args: str, stdin: str | None = None) -> str | None:
     return done.stdout if done.returncode == 0 else None
 
 
-def _batch_show(repo: Path, sha: str, rels: list[str]) -> dict[str, str]:
-    """The text of each of *rels* at *sha*, in one `git cat-file --batch`; a missing or
-    oversized file is left out (a `feature.yaml` is somebody else's input)."""
+_CLAIMS: dict[tuple[str, str], tuple[str | None, str | None]] = {}
+"""`(repo, blob id)` -> what that `feature.yaml` claims: a blob never changes, so the many
+commits of a release's PRs read each feature file once."""
+_MAX_FEATURE_FILE = 256 * 1024
+
+
+def _claims_of(repo: Path, blobs: set[str]) -> dict[str, tuple[str | None, str | None]]:
+    """The claim of each blob, one `git cat-file --batch` for those not read before."""
     import subprocess
 
-    done = subprocess.run(
-        ["git", "cat-file", "--batch"],
-        cwd=repo,
-        input="".join(f"{sha}:{r}\n" for r in rels).encode(),
-        capture_output=True,
-        check=False,
-    )
-    data, pos, out = done.stdout, 0, {}
-    for rel in rels:
-        end = data.find(b"\n", pos)
-        if end < 0:
-            break
-        head = data[pos:end].split()
-        pos = end + 1
-        if len(head) == 3 and head[1] == b"blob":
-            size = int(head[2])
-            if size <= 256 * 1024:
-                out[rel] = data[pos : pos + size].decode("utf-8", "replace")
-            pos += size + 1
-    return out
+    key = str(repo)
+    todo = sorted(b for b in blobs if (key, b) not in _CLAIMS)
+    if todo:
+        done = subprocess.run(
+            ["git", "cat-file", "--batch"],
+            cwd=repo,
+            input="".join(f"{b}\n" for b in todo).encode(),
+            capture_output=True,
+            check=False,
+        )
+        data, pos = done.stdout, 0
+        for blob in todo:
+            end = data.find(b"\n", pos)
+            if end < 0:
+                break
+            head = data[pos:end].split()
+            pos = end + 1
+            claim: tuple[str | None, str | None] = (None, None)
+            if len(head) == 3 and head[1] == b"blob":
+                size = int(head[2])
+                if size <= _MAX_FEATURE_FILE:
+                    claim = feature_claim(data[pos : pos + size].decode("utf-8", "replace"))
+                pos += size + 1
+            _CLAIMS[(key, blob)] = claim
+    return {b: _CLAIMS.get((key, b), (None, None)) for b in blobs}
 
 
 def clean_fragment_path(repo: Path, sha: str, key: str) -> str | None:
@@ -267,34 +286,37 @@ def clean_fragment_path(repo: Path, sha: str, key: str) -> str | None:
     fork) names at *sha*, in the clean layout; None when no feature does. A branch name used
     again makes several features: the one whose fragment changed last is taken, and
     `is_fresh` then tells whether that change is this PR's. A fork's fragment is never the
-    branch of this repository (and the reverse): `fork` must equal the owner."""
+    branch of this repository (and the reverse): `fork` must equal the owner.
+
+    One `git ls-tree` of `features/` and, for the `feature.yaml` blobs not read before by an
+    earlier call, one `git cat-file --batch`: the work does not grow with the features once
+    they are read, and a release asks for every one of its PRs."""
     fork, sep, branch = key.rpartition(":")
     if not sep:
         fork = ""
-    listing = _git_out(repo, "ls-tree", "-r", "--name-only", "-z", sha, "--", f"{FEATURES_DIR}/")
+    listing = _git_out(repo, "ls-tree", "-r", "-z", sha, "--", f"{FEATURES_DIR}/")
     if listing is None:
         return None
-    wanted = [
-        p
-        for p in listing.split("\0")
-        if p.count("/") == 3 and p.startswith(f"{FEATURES_DIR}/") and p.endswith(f"/{FEATURE_FILE}")
+    files: dict[str, str] = {}
+    for entry in listing.split("\0"):
+        meta, _, path = entry.partition("\t")
+        parts = meta.split()
+        if len(parts) == 3 and path.count("/") == 3 and path.startswith(f"{FEATURES_DIR}/"):  # noqa: PLR2004
+            files[path] = parts[2]
+    feature_files = {p: o for p, o in files.items() if p.endswith(f"/{FEATURE_FILE}")}
+    claims = _claims_of(repo, set(feature_files.values()))
+    found = [
+        p.removesuffix(FEATURE_FILE) + CHANGE_FILE
+        for p, blob in feature_files.items()
+        if claims[blob] == (branch, fork or None)
+        and p.removesuffix(FEATURE_FILE) + CHANGE_FILE in files
     ]
-    if not wanted:
+    if not found:
         return None
-    claims = _batch_show(repo, sha, wanted)
-    held = set(listing.split("\0"))
-    out: list[tuple[datetime | None, str]] = []
-    for path in wanted:
-        text = claims.get(path)
-        if text is None or feature_claim(text) != (branch, fork or None):
-            continue
-        rel = path.removesuffix(FEATURE_FILE) + CHANGE_FILE
-        if rel in held:
-            out.append((last_change(repo, sha, rel), rel))
-    if not out:
-        return None
+    if len(found) == 1:
+        return found[0]
     epoch = datetime.min.replace(tzinfo=datetime.now().astimezone().tzinfo)
-    return max(out, key=lambda item: (item[0] or epoch, item[1]))[1]
+    return max(found, key=lambda rel: (last_change(repo, sha, rel) or epoch, rel))
 
 
 def fragment_path_at(repo: Path, sha: str, key: str) -> str | None:

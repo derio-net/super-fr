@@ -170,3 +170,70 @@ def test_load_released_reads_both_layouts_at_the_merge(repo: Path) -> None:
     found, missing = changes.load_released(repo, prs, tip)
     assert missing == []
     assert sorted(f.bump for f in found) == ["minor", "patch"]
+
+
+def test_a_key_written_twice_makes_the_file_no_claim() -> None:
+    """fr's strict loader refuses a repeated key, so the feature is nobody's, never the last
+    line's."""
+    twice = "fr_schema: 1\nbranch: feat/a\nbranch: feat/b\n"
+    assert changes.feature_claim(twice) == (None, None)
+    assert changes.feature_claim("fr_schema: 1\nbranch: feat/a\nfork: x\nfork: y\n") == (None, None)
+    assert changes.feature_claim("fr_schema: 1\nbranch: feat/a\n") == ("feat/a", None)
+
+
+def test_a_feature_written_twice_is_not_found(repo: Path) -> None:
+    sha = _commit(
+        repo,
+        {
+            "features/2026-12/a/feature.yaml": "fr_schema: 1\nbranch: feat/a\nbranch: feat/b\n",
+            "features/2026-12/a/change.yaml": FRAG,
+        },
+        "2026-12-01T00:00:00Z",
+    )
+    assert changes.fragment_path_at(repo, sha, "feat/a") is None
+    assert changes.fragment_path_at(repo, sha, "feat/b") is None
+
+
+def _git_calls(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    real = subprocess.run
+    calls: list[list[str]] = []
+
+    def counting(argv, *a, **kw):  # type: ignore[no-untyped-def]
+        if argv and argv[0] == "git":
+            calls.append([x for x in argv if x != "-c" and x != "commit.gpgsign=false"])
+        return real(argv, *a, **kw)
+
+    monkeypatch.setattr(subprocess, "run", counting)
+    return calls
+
+
+def _released(repo: Path, features: int, prs: int) -> list[str]:
+    files = {}
+    for i in range(features):
+        files[f"features/2026-12/f{i}/feature.yaml"] = _feature(f"feat/f{i}")
+        files[f"features/2026-12/f{i}/change.yaml"] = FRAG
+    _commit(repo, files, "2026-12-01T00:00:00Z")
+    tip = ""
+    for n in range(prs):  # each PR's merge is a later commit of `fr`, as a release reads them
+        tip = _commit(repo, {f"other{n}": "x"}, f"2026-12-0{n + 2}T00:00:00Z")
+    return [tip]
+
+
+@pytest.mark.parametrize("features", [5, 40])
+def test_the_git_work_per_pr_does_not_grow_with_the_features(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, features: int
+) -> None:
+    changes._CLAIMS.clear()
+    (tip,) = _released(repo, features, 4)
+    calls = _git_calls(monkeypatch)
+    prs = [
+        {"number": n, "headRefName": f"feat/f{n}", "isCrossRepository": False,
+         "mergedAt": f"2026-12-0{n + 2}T12:00:00Z"}
+        for n in range(4)
+    ]  # fmt: skip
+    found, missing = changes.load_released(repo, prs, tip)
+    assert len(found) == 4 and not missing
+    reads = [c for c in calls if "cat-file" in c]
+    assert len(reads) == 1, "every feature.yaml is read once, not once for each PR"
+    # a fixed number of git processes for each PR, whatever the number of features
+    assert len(calls) <= 4 * 6 + 1, [c[:3] for c in calls]
