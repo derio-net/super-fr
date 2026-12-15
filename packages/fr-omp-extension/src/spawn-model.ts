@@ -1,0 +1,49 @@
+// The subagent's model on omp (spec 2026-12-15-omp-harness R12, §E). omp drops the `model` of
+// an agent a Claude plugin ships, so fr-goal's tier binding reaches a `task` subagent only
+// through `before_subagent_spawn`, which may return `{model}`. fr answers which model:
+// `fr run dispatch-model --agent <name> --json` prints `{"model": "<provider/id>"}` for the
+// run's one open attempt dispatching that agent, and `{"model": null}` for none or several.
+// Anything else (no fr, a refusal, a timeout, other JSON) sets nothing: omp keeps its own
+// choice. NEVER THROWS.
+import { runFr } from "@derio-net/fr-harness-core/src/fr";
+import type { RunAnswer } from "@derio-net/fr-harness-core/src/spawn";
+
+/** The agents fr-goal dispatches whose model fr binds. */
+export const BOUND_AGENTS = new Set(["fr-phase-executor", "fr-spec-reviewer"]);
+
+export const DEFAULT_DISPATCH_MODEL_TIMEOUT_MS = 20_000;
+
+/** `fr run dispatch-model --agent <agent> --json` in `cwd`. */
+export type DispatchModel = (agent: string, cwd: string) => Promise<RunAnswer>;
+
+export function dispatchModelRunner(timeoutMs: number = DEFAULT_DISPATCH_MODEL_TIMEOUT_MS): DispatchModel {
+  return (agent, cwd) => runFr(["run", "dispatch-model", "--agent", agent, "--json"], { cwd, timeoutMs });
+}
+
+/** An agent name without a `<plugin>:` namespace. */
+export function bareAgent(name: unknown): string {
+  if (typeof name !== "string") return "";
+  return name.includes(":") ? name.slice(name.lastIndexOf(":") + 1) : name;
+}
+
+/** The model fr's answer names, or undefined. */
+export function parseDispatchModel(answer: RunAnswer): string | undefined {
+  if (answer.code !== 0) return undefined;
+  try {
+    const model = (JSON.parse(answer.stdout) as { model?: unknown } | null)?.model;
+    return typeof model === "string" && model.trim() !== "" ? model.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The model to spawn `agent` on, asked only for a bound agent. */
+export async function spawnModelFor(agent: unknown, cwd: string, ask: DispatchModel): Promise<string | undefined> {
+  const name = bareAgent(agent);
+  if (!BOUND_AGENTS.has(name)) return undefined;
+  try {
+    return parseDispatchModel(await ask(name, cwd));
+  } catch {
+    return undefined;
+  }
+}

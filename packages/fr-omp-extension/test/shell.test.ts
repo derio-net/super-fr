@@ -6,6 +6,7 @@ import { join } from "node:path";
 
 import { pinPrefix } from "@derio-net/fr-harness-core/src/pin";
 import { createExtension, type ExtensionOptions } from "../src/index";
+import type { OmpContext } from "../src/omp";
 import { captured, ctxFor, fakeHost, toolCall, type Agent } from "./host";
 import { arm, makeRepos, type Repos } from "./repos";
 
@@ -205,5 +206,69 @@ describe("the pipeline sentinel", () => {
     );
     expect(sentinel("sid-main")?.skill).toBe("fr-execute");
     expect(sentinel("sid-sub")).toBeUndefined();
+  });
+});
+
+// Review finding sec-3: the gates key the sentinel by session, so a call whose session id
+// cannot be read must not be judged as "no pipeline" (fail open).
+describe("an unreadable session id fails closed on the gated surfaces (sec-3)", () => {
+  const broken: Array<[string, () => OmpContext]> = [
+    ["getSessionId absent", () => ({ ...ctxFor(repos.base), sessionManager: {} })],
+    ["getSessionId returns a non-string", () => ({ ...ctxFor(repos.base), sessionManager: { getSessionId: () => 42 } })],
+    [
+      "getSessionId throws",
+      () => ({
+        ...ctxFor(repos.base),
+        sessionManager: {
+          getSessionId: () => {
+            throw new Error("no session");
+          },
+        },
+      }),
+    ],
+  ];
+  let savedPi: string | undefined;
+  beforeEach(() => {
+    savedPi = process.env.PI_SESSION_ID;
+    delete process.env.PI_SESSION_ID;
+  });
+  afterEach(() => {
+    if (savedPi === undefined) delete process.env.PI_SESSION_ID;
+    else process.env.PI_SESSION_ID = savedPi;
+  });
+
+  for (const [name, ctx] of broken) {
+    test(`${name}: bash, eval, user_bash and user_python are refused while a pipeline is armed`, async () => {
+      arm(repos, "someone-else");
+      const host = load();
+      const shell = (await host.answer("tool_call", bash("ls"), ctx())) as { block?: boolean; reason?: string };
+      expect(shell?.block).toBe(true);
+      expect(shell?.reason).toMatch(/no readable session id/);
+      const code = (await host.answer("tool_call", toolCall("eval-writes-a-file.json"), ctx())) as { block?: boolean };
+      expect(code?.block).toBe(true);
+      const user = (await host.answer("user_bash", { type: "user_bash", command: "ls", cwd: repos.base }, ctx())) as {
+        result?: { exitCode?: number; output?: string };
+      };
+      expect(user?.result?.exitCode).toBe(1);
+      expect(user?.result?.output).toMatch(/no readable session id/);
+      const py = (await host.answer("user_python", { type: "user_python", code: "1" }, ctx())) as { result?: { exitCode?: number } };
+      expect(py?.result?.exitCode).toBe(1);
+    });
+
+    test(`${name}: with no pipeline armed anywhere, the call runs`, async () => {
+      const answer = (await load().answer("tool_call", bash("ls"), ctx())) as { input?: { command?: string } };
+      expect(answer?.input?.command?.endsWith("ls")).toBe(true);
+    });
+  }
+
+  test("PI_SESSION_ID stands in when the ctx has none", async () => {
+    arm(repos, "sid-env");
+    process.env.PI_SESSION_ID = "sid-env";
+    const answer = (await load().answer("tool_call", bash("touch x"), { ...ctxFor(repos.base), sessionManager: {} })) as {
+      block?: boolean;
+      reason?: string;
+    };
+    expect(answer?.block).toBe(true);
+    expect(answer?.reason).toMatch(/^fr pipeline active/);
   });
 });

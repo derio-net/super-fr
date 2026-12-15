@@ -8,57 +8,18 @@
 // Rules: nothing outside a git repo (a cheap filesystem walk, no spawn), an
 // em-dash for any part the script could not answer, and refreshes that are
 // event-driven and coalesced — never one spawn per keystroke or per render.
-import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-
-import { run, type RunAnswer } from "@derio-net/fr-harness-core/src/spawn";
-import { resolveTool } from "@derio-net/fr-harness-core/src/tools";
-
-export const MISSING = "\u2014";
-export const SEGMENT_TIMEOUT_MS = 2000;
-
-/** True when `cwd` or an ancestor carries `.git` (a dir, or a worktree's file). */
-export function inGitRepo(cwd: string, exists: (p: string) => boolean = existsSync): boolean {
-  if (!cwd) return false;
-  let dir = resolve(cwd);
-  for (;;) {
-    if (exists(join(dir, ".git"))) return true;
-    const parent = dirname(dir);
-    if (parent === dir) return false;
-    dir = parent;
-  }
-}
-
-/** The script's `--format plain` output (three lines) -> the segment text. */
-export function formatSegment(plain: string): string {
-  const [state, branchRow, worktreeRow] = plain.replace(/\r/g, "").split("\n");
-  const branch = branchRow?.startsWith("branch: ") ? branchRow.slice(8).trim() || MISSING : MISSING;
-  if (state === "fr" && worktreeRow?.startsWith("worktree: ")) return `fr \u2387 ${branch}`;
-  if (state === "none") return `${branch} \u00b7 no fr-isolation`;
-  return `${MISSING} \u00b7 ${MISSING}`;
-}
-
-export type Runner = (cmd: string, args: string[], options: { cwd?: string; timeoutMs: number }) => Promise<RunAnswer>;
-
-export type SegmentDeps = {
-  run?: Runner;
-  exists?: (p: string) => boolean;
-  /** The bash to run the script with (default: `resolveTool("bash")`, super-fr#1481). */
-  resolve?: () => string | null;
-};
-
-/** The segment for `cwd`: "" outside a repo, the formatted script output inside one. */
-export async function readSegment(cwd: string, script: string, deps: SegmentDeps = {}): Promise<string> {
-  if (!inGitRepo(cwd, deps.exists)) return "";
-  const bash = (deps.resolve ?? (() => resolveTool("bash")))();
-  if (bash === null) return `${MISSING} · ${MISSING}`;
-  const answer = await (deps.run ?? run)(bash, [script, "--format", "plain", "--cwd", cwd], {
-    cwd,
-    timeoutMs: SEGMENT_TIMEOUT_MS,
-  });
-  if (answer.code !== 0) return `${MISSING} \u00b7 ${MISSING}`;
-  return formatSegment(answer.stdout);
-}
+//
+// The segment text itself is the core's (packages/fr-harness-core/src/segment.ts); this module
+// keeps the TUI's refresh, cache and session-directory halves.
+export {
+  formatSegment,
+  inGitRepo,
+  MISSING,
+  readSegment,
+  SEGMENT_TIMEOUT_MS,
+  type Runner,
+  type SegmentDeps,
+} from "@derio-net/fr-harness-core/src/segment";
 
 /** Coalesce refresh requests: at most one read in flight, at most one queued. */
 export function createRefresher(read: () => Promise<void>, delayMs: number) {

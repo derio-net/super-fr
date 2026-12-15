@@ -2,7 +2,7 @@
 // fr linked worktree of it carrying a valid `.fr-isolation` marker, under one temp root that
 // also serves as HOME and the sentinel directory. Never the repo under test.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -32,6 +32,10 @@ export function makeRepos(): Repos {
   git(base, "worktree", "add", "-q", "-b", "feat", workspace);
   writeFileSync(join(workspace, ".fr-isolation"), JSON.stringify({ toplevel: workspace, mode: "worktree", branch: "feat" }));
   mkdirSync(join(root, "bin"));
+  // A stand-in `fr` that answers nothing, first on PATH: the core never reaches the real one
+  // (a hermetic test, and no `fr settings paths` timeout per call).
+  writeFileSync(join(root, "bin", "fr"), "#!/bin/sh\nexit 1\n");
+  chmodSync(join(root, "bin", "fr"), 0o755);
 
   const saved: Record<string, string | undefined> = {};
   for (const k of ENV_KEYS) saved[k] = process.env[k];

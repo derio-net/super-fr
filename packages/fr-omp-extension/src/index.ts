@@ -18,21 +18,37 @@
 // instance learns each agent's session id from the events it sees and walks a subagent up to
 // its root: a subagent is gated with its root's sentinel, and a pipeline skill it loads arms
 // its root, as on Claude Code and OpenCode.
+import { bindArgs, bindRunner, unbindArgs, type FrRunner } from "@derio-net/fr-harness-core/src/bind";
 import { decideEditPath, decideUnresolvableTarget } from "@derio-net/fr-harness-core/src/edit";
-import { decideShell } from "@derio-net/fr-harness-core/src/guard";
+import { resolveFr } from "@derio-net/fr-harness-core/src/fr";
+import { decideShell, markerValid } from "@derio-net/fr-harness-core/src/guard";
+import { idleCheck as defaultIdleCheck, idleNudgeFor, type IdleCheck } from "@derio-net/fr-harness-core/src/idle";
+import { firstServe, nagFor, nagRunner, type NagRunner } from "@derio-net/fr-harness-core/src/nag";
 import { createIdentityOnce, frIdentify, pinPrefix, stripPinPrefix, type Identify } from "@derio-net/fr-harness-core/src/pin";
 import { decidePush, type PrStateReader } from "@derio-net/fr-harness-core/src/push";
-import { announceWalkStop, gatingSession, writePipelineSentinel } from "@derio-net/fr-harness-core/src/sentinel";
+import { loadRules, missingRules, type Rule } from "@derio-net/fr-harness-core/src/rules";
+import { readSegment } from "@derio-net/fr-harness-core/src/segment";
+import { announceWalkStop, anySentinel, gatingSession, writePipelineSentinel } from "@derio-net/fr-harness-core/src/sentinel";
 import type { Ancestry } from "@derio-net/fr-harness-core/src/session-dir";
-import { isAbsolute, resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Side effect: names this extension's release to the core's S1 transition gate.
 import "./release";
 import type { ExtensionAPI, OmpContext, ToolCallAnswer } from "./omp";
 import { writeTargets } from "./paths";
+import { bareAgent, dispatchModelRunner, spawnModelFor, type DispatchModel } from "./spawn-model";
 
 export const HARNESS = "omp";
 export const DEFAULT_BUDGET_MS = 20_000;
+export const STATUS_KEY = "super-fr";
+
+// The bundle sits at `<plugin>/hooks/pre/fr-omp.js`: the plugin's rules and status script are
+// two directories up.
+const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
+const PLUGIN_ROOT = join(MODULE_DIR, "..", "..");
 
 export type ExtensionOptions = {
   /** `fr --identity` (test seam). */
@@ -41,7 +57,30 @@ export type ExtensionOptions = {
   prState?: PrStateReader;
   /** The budget the spawned calls of one handler share (test seam). */
   budgetMs?: number;
+  /** `fr run check --idle` (test seam). */
+  idleCheck?: IdleCheck;
+  /** `fr acceptance status --brief` (test seam). */
+  nagRunner?: NagRunner;
+  /** `fr isolation attach …` (test seam). */
+  bindRunner?: FrRunner;
+  /** `fr isolation detach …`, started and never awaited (test seam). */
+  spawnDetached?: (args: string[], cwd: string) => void;
+  /** The shipped rules' directory (default: the installed plugin's `rules/`). */
+  rulesDir?: string;
+  /** The status text for a directory (test seam; default: fr-statusline-segment.sh). */
+  readStatus?: (cwd: string) => Promise<string>;
+  /** `fr run dispatch-model --agent <name> --json` (test seam). */
+  dispatchModel?: DispatchModel;
 };
+
+/** `fr <args>` started detached, its output dropped: it outlives omp's 2 s shutdown budget. */
+function frDetached(args: string[], cwd: string): void {
+  const fr = resolveFr();
+  if (fr === null) return;
+  const child = spawn(fr, args, { cwd, detached: true, stdio: "ignore" });
+  child.on("error", () => {});
+  child.unref();
+}
 
 /** A user-run command omp is told failed instead of running it (`user_bash`, `user_python`:
  * a `{block}` answer is ignored there, measured, plan journal omp-h21). */
@@ -52,12 +91,37 @@ function cwdOf(ctx: OmpContext): string {
   return typeof cwd === "string" && cwd !== "" ? cwd : process.cwd();
 }
 
-function sessionOf(ctx: OmpContext): string {
+/** The session id omp gives this call: `ctx.sessionManager.getSessionId()`, else
+ * `PI_SESSION_ID` from the environment; undefined when neither is a non-empty string. */
+function sessionOf(ctx: OmpContext): string | undefined {
   try {
     const id = ctx.sessionManager?.getSessionId?.();
-    return typeof id === "string" ? id : "";
+    if (typeof id === "string" && id !== "") return id;
   } catch {
-    return "";
+    // fall through to the environment
+  }
+  const env = process.env.PI_SESSION_ID;
+  return typeof env === "string" && env !== "" ? env : undefined;
+}
+
+/** Why a gated call is refused when it has no readable session id while some pipeline is armed
+ * (review finding sec-3): the gates key the sentinel by session, so an unreadable id would
+ * read as "no pipeline", which is fail-open. */
+const NO_SESSION =
+  "fr-isolation: omp gave this call no readable session id while an fr pipeline sentinel is " +
+  "armed on this host, so the gate cannot tell whether this session's pipeline applies; the " +
+  "call is refused (fail closed). Run it from the isolation worktree, or end the pipeline " +
+  "(`fr isolation down`). See plugins/super-fr/rules/fr-isolation-required.md.";
+
+function isSub(ctx: OmpContext): boolean {
+  return ctx.agent?.kind === "sub";
+}
+
+function setStatus(ctx: OmpContext, text: string): void {
+  try {
+    ctx.ui?.setStatus?.(STATUS_KEY, text || undefined);
+  } catch {
+    // a status line never breaks the session
   }
 }
 
@@ -117,17 +181,59 @@ function shellCwd(cwd: string, input: unknown): string {
 }
 
 const SKILL_URL = /^skill:\/\/([^/?#]+)/;
+
+/** The subagent guard's reasons (the bash hook fr-phase-executor-guard.sh's, on omp's terms). */
+function isolatedTaskRefusal(agent: string): string {
+  if (agent === "fr-spec-reviewer") {
+    return (
+      "fr-spec-reviewer must be dispatched WITHOUT `isolated: true` — it reviews the spec in fr's " +
+      "isolation worktree, where the feature branch's spec and spec journal live. Isolated, it wakes " +
+      "in a separate worktree where that spec is invisible: there is nothing for it to review. " +
+      "Re-dispatch the same task with no `isolated` field. (See super-fr#420.)"
+    );
+  }
+  return (
+    "fr-phase-executor must be dispatched WITHOUT `isolated: true` — fr's isolation worktree already " +
+    "IS this agent's working copy, so the two mechanisms are mutually exclusive, not composable. " +
+    "Isolated, the agent wakes in a separate worktree where the spec and plan of the feature branch " +
+    "are invisible and every write is denied by the isolation gates. Re-dispatch the same task " +
+    "with no `isolated` field. (See super-fr#420.)"
+  );
+}
+
+/** The first `task` item that asks an isolated workspace for one of fr's two agents. */
+function isolatedTask(input: Record<string, unknown>): string | undefined {
+  const tasks = Array.isArray(input.tasks) ? input.tasks : [];
+  for (const item of tasks) {
+    const fields = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+    const agent = bareAgent(fields.agent);
+    if (fields.isolated === true && (agent === "fr-phase-executor" || agent === "fr-spec-reviewer")) return agent;
+  }
+  return undefined;
+}
 const SLASH_SKILL = /^\[IMPORTANT: User invoked the "([^"]+)" skill/;
 
 export function createExtension(options: ExtensionOptions = {}) {
   const budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS;
+  const rulesDir = options.rulesDir ?? join(PLUGIN_ROOT, "rules");
+  const statusScript = join(PLUGIN_ROOT, "scripts", "fr-statusline-segment.sh");
+  const readStatus = options.readStatus ?? ((cwd: string) => readSegment(cwd, statusScript));
+  const bind = options.bindRunner ?? bindRunner();
+  const detached = options.spawnDetached ?? frDetached;
+  const checkIdle = options.idleCheck ?? defaultIdleCheck();
+  const askNag = options.nagRunner ?? nagRunner();
+  const askModel = options.dispatchModel ?? dispatchModelRunner();
+
   return function frOmp(pi: ExtensionAPI): void {
     const identity = createIdentityOnce(options.identify ?? frIdentify());
+    const served = new Set<string>(); // the nag, once per session
+    const actedOn = new Map<string, string>(); // the idle guard, once per run position
+    let rules: Rule[] | undefined; // loaded once complete; a failed load is retried
 
     // agent id -> its session id, and session id -> its parent agent id (omp-h4).
     const agentSessions = new Map<string, string>();
     const sessionParents = new Map<string, string | undefined>();
-    const note = (ctx: OmpContext): string => {
+    const note = (ctx: OmpContext): string | undefined => {
       const sid = sessionOf(ctx);
       const agent = ctx.agent;
       if (sid && agent && typeof agent.id === "string") {
@@ -152,8 +258,16 @@ export function createExtension(options: ExtensionOptions = {}) {
       }
       return { ancestors, complete: false, stopped: "cap" };
     };
+    /** The session a gated call is judged as: its own (or its nearest armed ancestor's); a
+     * refusal when it has no readable id and some pipeline is armed (sec-3); "" (nothing armed
+     * anywhere, so no pipeline applies) when it has none and none is. */
+    const gateFor = async (sid: string | undefined): Promise<{ id: string } | { refusal: string }> => {
+      if (sid) return { id: await gatingSession(sid, ancestry, HARNESS) };
+      return anySentinel() ? { refusal: NO_SESSION } : { id: "" };
+    };
     /** Arm the pipeline for `skill` loaded by `sid` in `cwd`: a subagent arms its root. */
-    const armFor = async (sid: string, skill: string, cwd: string): Promise<void> => {
+    const armFor = async (sid: string | undefined, skill: string, cwd: string): Promise<void> => {
+      if (!sid) return;
       const walked = await ancestry(sid);
       const root = walked.complete && walked.ancestors.length > 0 ? walked.ancestors[walked.ancestors.length - 1] : undefined;
       if (!walked.complete && sessionParents.get(sid) !== undefined) {
@@ -161,9 +275,60 @@ export function createExtension(options: ExtensionOptions = {}) {
       }
       writePipelineSentinel(sid, skill, cwd, root);
     };
+    const refreshStatus = (ctx: OmpContext, cwd: string): void => {
+      void bounded(readStatus(cwd), budgetMs, "").then((text) => setStatus(ctx, text));
+    };
+    const loadedRules = (): Rule[] => {
+      if (rules) return rules;
+      const loaded = loadRules(rulesDir, (d) => readdirSync(d), (p) => readFileSync(p, "utf8"), (line) => console.error(line));
+      if (loaded.complete) rules = loaded.rules;
+      return loaded.rules;
+    };
 
+    // super-fr-parity: fr-session-bind.sh
     pi.on("session_start", async (_event: unknown, ctx: OmpContext) => {
-      note(ctx);
+      try {
+        const sid = note(ctx);
+        if (isSub(ctx) || !sid) return undefined; // a subagent never rebinds its parent
+        const cwd = cwdOf(ctx);
+        refreshStatus(ctx, cwd);
+        // A session that starts in an fr workspace is bound to it at once.
+        if (markerValid(cwd)) void bind(["isolation", "attach", "--session", sid, "--repo", cwd, "--harness", HARNESS], cwd).catch(() => {});
+      } catch {
+        // bind and status never block
+      }
+      return undefined;
+    });
+
+    // super-fr-parity: fr-session-unbind.sh
+    pi.on("session_shutdown", async (_event: unknown, ctx: OmpContext) => {
+      try {
+        const sid = note(ctx);
+        // omp fires this for every subagent too (omp-h4): only the main session detaches.
+        if (sid && !isSub(ctx)) detached(unbindArgs(sid), cwdOf(ctx));
+      } catch {
+        // unbind never blocks
+      }
+      return undefined;
+    });
+
+    pi.on("tool_result", async (event: { toolName?: unknown; input?: unknown }, ctx: OmpContext) => {
+      try {
+        const sid = note(ctx);
+        if (event?.toolName !== "bash" || isSub(ctx) || !sid) return undefined;
+        const input = (event.input && typeof event.input === "object" ? event.input : {}) as Record<string, unknown>;
+        const command = typeof input.command === "string" ? input.command : "";
+        const cwd = shellCwd(cwdOf(ctx), input.cwd);
+        // omp stores and reports the pinned command (omp-h4): judged without its prefix.
+        const args = bindArgs(command, cwd, sid, HARNESS, process.env.HOME ?? "", { pinPrefixed: true });
+        if (args) {
+          void bind(args, cwd).catch(() => {});
+          refreshStatus(ctx, cwdOf(ctx));
+        }
+      } catch {
+        // bind never blocks
+      }
+      return undefined;
     });
 
     // super-fr-parity: fr-isolation-required.sh
@@ -182,9 +347,16 @@ export function createExtension(options: ExtensionOptions = {}) {
           return undefined;
         }
 
+        if (toolName === "task") {
+          // super-fr-parity: fr-phase-executor-guard.sh
+          const agent = isolatedTask(input);
+          return agent ? block(isolatedTaskRefusal(agent)) : undefined;
+        }
+
         if (toolName === "eval") {
-          const gateID = await gatingSession(sid, ancestry, HARNESS);
-          const refusal = codeRefusal("eval", cwd, gateID);
+          const gate = await gateFor(sid);
+          if ("refusal" in gate) return block(gate.refusal);
+          const refusal = codeRefusal("eval", cwd, gate.id);
           return refusal ? block(refusal) : undefined;
         }
 
@@ -192,11 +364,12 @@ export function createExtension(options: ExtensionOptions = {}) {
           // super-fr-parity: fr-isolation-guard.sh
           const command = typeof input.command === "string" ? input.command : "";
           const here = shellCwd(cwd, input.cwd);
-          const gateID = await gatingSession(sid, ancestry, HARNESS);
-          const refusal = decideShell(command, here, gateID, { pinPrefixed: true });
+          const gate = await gateFor(sid);
+          if ("refusal" in gate) return block(gate.refusal);
+          const refusal = decideShell(command, here, gate.id, { pinPrefixed: true });
           if (refusal) return block(refusal);
           // super-fr-parity: fr-merged-pr-push-guard.sh
-          const pushRefusal = await bounded(decidePush(command, here, gateID, options.prState), left(), undefined);
+          const pushRefusal = await bounded(decidePush(command, here, gate.id, options.prState), left(), undefined);
           if (pushRefusal) return block(pushRefusal);
           // super-fr-parity: fr-binary-pin.sh
           const pinned = await bounded(identity(), left(), undefined);
@@ -212,10 +385,11 @@ export function createExtension(options: ExtensionOptions = {}) {
 
     pi.on("user_bash", async (event: { command?: unknown; cwd?: unknown }, ctx: OmpContext): Promise<UserRunAnswer> => {
       try {
-        const sid = note(ctx);
+        const gate = await gateFor(note(ctx));
+        if ("refusal" in gate) return refusedRun(gate.refusal);
         const here = shellCwd(cwdOf(ctx), event?.cwd);
         const command = typeof event?.command === "string" ? event.command : "";
-        const refusal = decideShell(command, here, await gatingSession(sid, ancestry, HARNESS), { pinPrefixed: true });
+        const refusal = decideShell(command, here, gate.id, { pinPrefixed: true });
         return refusal ? refusedRun(refusal) : undefined;
       } catch (error) {
         return refusedRun(`fr-isolation: the shell gate failed, so the command is refused: ${String(error)}`);
@@ -224,24 +398,63 @@ export function createExtension(options: ExtensionOptions = {}) {
 
     pi.on("user_python", async (event: { cwd?: unknown }, ctx: OmpContext): Promise<UserRunAnswer> => {
       try {
-        const sid = note(ctx);
+        const gate = await gateFor(note(ctx));
+        if ("refusal" in gate) return refusedRun(gate.refusal);
         const here = shellCwd(cwdOf(ctx), event?.cwd);
-        const refusal = codeRefusal("user_python", here, await gatingSession(sid, ancestry, HARNESS));
+        const refusal = codeRefusal("user_python", here, gate.id);
         return refusal ? refusedRun(refusal) : undefined;
       } catch (error) {
         return refusedRun(`fr-isolation: the code gate failed, so the cell is refused: ${String(error)}`);
       }
     });
 
-    pi.on("before_agent_start", async (event: { prompt?: unknown }, ctx: OmpContext) => {
+    // super-fr-parity: fr-acceptance-nag.sh
+    pi.on("before_agent_start", async (event: { prompt?: unknown; systemPrompt?: unknown }, ctx: OmpContext) => {
+      const added: string[] = [];
+      let system: unknown[] | undefined;
       try {
         const sid = note(ctx);
+        const cwd = cwdOf(ctx);
+        // A slash-command invocation of a pipeline skill reaches omp only as this prompt (omp-h6).
         const skill = typeof event?.prompt === "string" ? SLASH_SKILL.exec(event.prompt)?.[1] : undefined;
-        if (skill) await armFor(sid, skill, cwdOf(ctx));
+        if (skill) await armFor(sid, skill, cwd);
+        if (!Array.isArray(event?.systemPrompt)) return undefined;
+        system = event.systemPrompt as unknown[];
+        // The five rules reach no omp session any other way (omp-h3): every agent kind gets
+        // each rule its prompt does not already hold, once.
+        for (const rule of loadedRules()) {
+          if (missingRules([rule], [...system, ...added]).length > 0) added.push(rule.text);
+        }
+        if (!isSub(ctx) && firstServe(served, sid)) {
+          const nag = await bounded(nagFor(cwd, askNag), budgetMs, undefined);
+          if (nag) added.push(nag);
+        }
       } catch {
-        // arming never blocks
+        // the rules and the nag never block
       }
-      return undefined;
+      return system && added.length > 0 ? { systemPrompt: [...system, ...added] } : undefined;
+    });
+
+    // super-fr-parity: fr-run-idle-guard.sh
+    pi.on("session_stop", async (event: { stop_hook_active?: unknown }, ctx: OmpContext) => {
+      try {
+        const sid = note(ctx);
+        if (event?.stop_hook_active === true || isSub(ctx) || !sid) return undefined;
+        const nudge = await bounded(idleNudgeFor(checkIdle, cwdOf(ctx), actedOn, sid), budgetMs, undefined);
+        return nudge ? { decision: "block", reason: nudge } : undefined;
+      } catch {
+        return undefined; // a failed check lets the session stop
+      }
+    });
+
+    pi.on("before_subagent_spawn", async (event: { agent?: unknown }, ctx: OmpContext) => {
+      try {
+        note(ctx);
+        const model = await bounded(spawnModelFor(event?.agent, cwdOf(ctx), askModel), budgetMs, undefined);
+        return model ? { model } : undefined;
+      } catch {
+        return undefined; // omp keeps its own choice
+      }
     });
   };
 }

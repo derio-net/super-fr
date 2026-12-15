@@ -1,6 +1,6 @@
-// fr-opencode-plugin sha256:7041603fadd39016dd209723ce2283133750e875ff9509754da8b63173bec92f
+// fr-opencode-plugin sha256:3d3a04928c41386b357e9b350fc54492a895c3cb92c60691e1dde6ecfae4fc49
 // @bun
-// packages/fr-opencode-plugin/src/tui/segment.ts
+// packages/fr-harness-core/src/segment.ts
 import { existsSync } from "fs";
 import { dirname, join as join2, resolve } from "path";
 
@@ -65,7 +65,7 @@ function resolveTool(name, env = process.env, fallbacks = DEFAULT_TOOL_DIRS) {
   return null;
 }
 
-// packages/fr-opencode-plugin/src/tui/segment.ts
+// packages/fr-harness-core/src/segment.ts
 var MISSING = "\u2014";
 var SEGMENT_TIMEOUT_MS = 2000;
 function inGitRepo(cwd, exists = existsSync) {
@@ -105,6 +105,8 @@ async function readSegment(cwd, script, deps = {}) {
     return `${MISSING} \xB7 ${MISSING}`;
   return formatSegment(answer.stdout);
 }
+
+// packages/fr-opencode-plugin/src/tui/segment.ts
 function createRefresher(read, delayMs) {
   let timer;
   let running = false;
