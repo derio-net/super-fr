@@ -19,7 +19,7 @@
 // its root: a subagent is gated with its root's sentinel, and a pipeline skill it loads arms
 // its root, as on Claude Code and OpenCode.
 import { bindArgs, bindRunner, unbindArgs, type FrRunner } from "@derio-net/fr-harness-core/src/bind";
-import { decideEditPath, decideUnresolvableTarget } from "@derio-net/fr-harness-core/src/edit";
+import { decideEditPath } from "@derio-net/fr-harness-core/src/edit";
 import { resolveFr } from "@derio-net/fr-harness-core/src/fr";
 import { decideShell, markerValid } from "@derio-net/fr-harness-core/src/guard";
 import { idleCheck as defaultIdleCheck, idleNudgeFor, type IdleCheck } from "@derio-net/fr-harness-core/src/idle";
@@ -148,15 +148,20 @@ function deadline(ms: number): () => number {
   return () => end - Date.now();
 }
 
+/** Why a known writer whose targets cannot all be read is blocked (spec R6, review finding
+ * p3-r1): wherever it runs, because the cwd says nothing about where the unread targets are. */
+export const UNREADABLE_WRITE =
+  "fr-isolation: edit with an unresolvable patch target blocked — fr cannot read every path this " +
+  "omp write names, so it is refused wherever it runs (fail closed). Name each target plainly " +
+  "(one strict header or path field per file), or set FR_BASE_OK=1 for a deliberate write. " +
+  "See plugins/super-fr/rules/fr-isolation-required.md.";
+
 /** The write gate: undefined to allow, else the block. Throws nothing it can help. */
 function writeGate(toolName: unknown, input: unknown, cwd: string): ToolCallAnswer {
   if (process.env.FR_BASE_OK === "1") return undefined; // the documented escape hatch
   const targets = writeTargets(toolName, input);
   if (targets.kind === "skip") return undefined;
-  if (targets.kind === "unreadable") {
-    const refusal = decideUnresolvableTarget(cwd);
-    return refusal ? block(refusal) : undefined;
-  }
+  if (targets.kind === "unreadable") return block(UNREADABLE_WRITE);
   for (const target of targets.paths) {
     const refusal = decideEditPath(cwd, target);
     if (refusal) return block(refusal);

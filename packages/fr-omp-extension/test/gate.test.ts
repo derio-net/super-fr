@@ -79,7 +79,25 @@ describe("a write input the gate cannot read fails closed", () => {
     });
   }
 
-  test("outside an fr-enabled repo an unreadable write is allowed", async () => {
+  // Review finding p3-r1: spec R6 blocks an unreadable write input with no cwd condition; the
+  // cwd says nothing about where the unread targets are.
+  test("outside any repo an unreadable write is blocked too, naming the escape", async () => {
+    for (const event of unreadable) {
+      const answer = (await answerIn(repos.root, event)) as { block?: boolean; reason?: string };
+      expect(answer?.block).toBe(true);
+      expect(answer?.reason).toMatch(/^fr-isolation: edit with an unresolvable patch target blocked/);
+      expect(answer?.reason).toMatch(/FR_BASE_OK=1/);
+    }
+  });
+
+  test("a strict header naming a base-clone path plus a loose one, from a cwd outside any repo: blocked", async () => {
+    const input = { input: `@@:open ${repos.base}/README.md\n@@:rep\nx\n  @@:open other.txt\n@@:rep\ny` };
+    const answer = (await answerIn(repos.root, { toolName: "edit", toolCallId: "t", input })) as { block?: boolean };
+    expect(answer?.block).toBe(true);
+  });
+
+  test("FR_BASE_OK=1 lets an unreadable write through", async () => {
+    process.env.FR_BASE_OK = "1";
     expect(await answerIn(repos.root, unreadable[0])).toBeUndefined();
   });
 
