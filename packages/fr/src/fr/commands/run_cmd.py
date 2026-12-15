@@ -3928,6 +3928,18 @@ def _check_idle(repo_root: Path, run_id: str | None, stalled_after: int, fmt: st
         raise typer.Exit(IDLE_EXIT_CODE)
 
 
+@run_app.command("dispatch-model")
+def dispatch_model_cmd(
+    agent: str = typer.Option(..., "--agent", help="The agent about to be spawned."),
+    as_json: bool = typer.Option(False, "--json", help='Print {"model": <provider/id>|null}.'),
+) -> None:
+    """Print the model this branch's run bound for the agent about to be spawned (read-only)."""
+    from fr.run.dispatch_model import dispatch_model
+
+    model = dispatch_model(_runs_on_this_branch(resolve_repo_root()), agent)
+    typer.echo(json.dumps({"model": model}) if as_json else (model or ""))
+
+
 @run_app.command("check")
 def check_cmd(
     run_id: str | None = typer.Argument(
