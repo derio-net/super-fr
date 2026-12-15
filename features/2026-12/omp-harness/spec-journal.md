@@ -333,3 +333,8 @@ Phase 2 built OpenCode's bundle at install time with an exact bun pin, so any co
 ### d-omp-draft-and-hold · decision · omp restart/replace need an explicit discard-draft flag and the driver skips omp; recovery HOLD is sent to a restored omp session (p5-r1, p5-r2)
 
 fr cannot observe an omp draft and its restart keys erase one, so R18 is amended: restart_idle skips omp unless an explicit opt-in is passed (the driver never passes it), batch replace on omp refuses without an acknowledgement flag, and recovery sends the existing HOLD brief after the restore through the submission checkpoints. When the herdr-omp-live walk captures omp's draft state, a real input check replaces the flag.
+
+<!-- fr:journal kind=finding scope=spec id=s20-resolved-2 created=2026-12-15T13:08:32+00:00 state=open resolves=s20 tracked_by=https://github.com/derio-net/super-fr/issues/2037 -->
+### s20-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2037] · resolves s20: OpenCode's TOOL_VOCABULARY still names the 1.x 'task tool'; 2.x uses subagent
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2037.
