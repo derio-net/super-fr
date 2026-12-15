@@ -59,8 +59,8 @@ chmod +x "$world/bin/fr"
 export PATH="$world/bin:$PATH"
 
 base="$world/base"
-mkdir -p "$base/docs/fr/plans"
-: >"$base/docs/fr/plans/.keep"
+mkdir -p "$base/$ART/plans"
+: >"$base/$ART/plans/.keep"
 printf 'hello\n' >"$base/hello.txt"
 git -C "$base" init -q -b main
 git -C "$base" add .

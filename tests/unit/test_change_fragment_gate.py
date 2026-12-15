@@ -64,6 +64,10 @@ def _seed(repo: Path) -> None:
             {"name": "fr-harness-core", "version": BASE}, indent=2
         )
         + "\n",
+        "packages/fr-omp-extension/package.json": json.dumps(
+            {"name": "fr-omp-extension", "version": BASE}, indent=2
+        )
+        + "\n",
         "plugins/super-fr/.claude-plugin/plugin.json": json.dumps(
             {"name": "super-fr", "version": BASE}, indent=4
         )

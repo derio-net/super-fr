@@ -84,6 +84,10 @@ def _seed(repo: Path, version: str = BASE) -> None:
             {"name": "fr-harness-core", "version": version}, indent=2
         )
         + "\n",
+        "packages/fr-omp-extension/package.json": json.dumps(
+            {"name": "fr-omp-extension", "version": version}, indent=2
+        )
+        + "\n",
         "plugins/super-fr/.claude-plugin/plugin.json": json.dumps(
             {"name": "super-fr", "version": version}, indent=4
         )
@@ -2853,6 +2857,7 @@ def test_quiet_the_release_reads_the_fragments_of_the_merged_prs_and_deletes_non
         "packages/demo/pyproject.toml",
         "packages/fr-opencode-plugin/package.json",
         "packages/fr-harness-core/package.json",
+        "packages/fr-omp-extension/package.json",
         "plugins/super-fr/.claude-plugin/plugin.json",
         ".claude-plugin/marketplace.json",
         "uv.lock",
