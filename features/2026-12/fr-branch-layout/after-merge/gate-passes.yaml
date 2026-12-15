@@ -1,0 +1,6 @@
+schema_version: 1
+passes:
+- gate: devops
+  walks: ran
+  at: '2026-12-15T18:36:09Z'
+  pr: 2028
