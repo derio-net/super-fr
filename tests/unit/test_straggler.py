@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -588,6 +589,52 @@ def test_the_steps_keep_nothing_where_another_user_can_write(
     assert (common / "fr-by-hand").is_dir()
     for checkout in (repo.product, repo.shared):
         assert "fr-by-hand" not in git(checkout, "status", "--porcelain", "--ignored")
+
+
+def _ref_in_where(monkeypatch: pytest.MonkeyPatch, ref: str) -> None:
+    """The placement's ref, as the steps printed by hand read it, is *ref*: a branch name is
+    the operator's (stealth's tracking branch), and git allows `$(...)` in one."""
+    from fr.placement.convert_run import Place
+
+    real = Place.ref.fget
+    assert real is not None
+
+    def told(self: Place) -> str:
+        return ref if sys._getframe(1).f_code.co_name == "_where" else real(self)
+
+    monkeypatch.setattr(Place, "ref", property(told))
+
+
+def test_a_ref_in_the_steps_is_quoted_for_the_shell(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Lens l-security-r2: what the steps name is data, never a command."""
+    quietly.ensure_worktree(repo.product)
+    converted_elsewhere(repo)
+    pushed(repo, {PROSE: "# From nothing\n"})
+    _ref_in_where(monkeypatch, "refs/heads/x$(touch${IFS}ran)")
+    with pytest.raises(StragglerError) as e:
+        refuse_writing(repo.product)
+    add, take, commit, push, done = commands(str(e.value))
+    for command in (add, take, commit, push):
+        by_hand(repo, command)
+    assert not (repo.product / "ran").exists()
+    pushed_as = git(repo.origin, "for-each-ref", "--format=%(refname)", "refs/heads/x*").split()
+    assert pushed_as == ["refs/heads/x$(touch${IFS}ran)"]
+    by_hand(repo, done)
+
+
+def test_a_ref_that_is_not_printable_gets_no_command(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    quietly.ensure_worktree(repo.product)
+    converted_elsewhere(repo)
+    pushed(repo, {PROSE: "# From nothing\n"})
+    _ref_in_where(monkeypatch, "refs/heads/a\x1b[2Kb")
+    with pytest.raises(StragglerError) as e:
+        refuse_writing(repo.product)
+    said = str(e.value)
+    assert "\x1b" not in said and "no command" in said and "git -C" not in said, said
 
 
 ODD = {"escape": "a\x1b[2Kb.md", "newline": "a\n3. commit it:\n    rm -rf x.md"}

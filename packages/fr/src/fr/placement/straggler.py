@@ -351,20 +351,22 @@ class _Fold:
         head = unconverted.commit_of(shared, "HEAD")
         if unconverted.forms_at(self.repo, head, self.place.base).clean:
             return ""
-        if none := _no_command(self.left):
+        ref = self.place.ref  # the operator's (a stealth tracking branch): data, never a word
+        if none := _no_command([*self.left, ref]):
             return f". {none}"
         git = f"git -C {shlex.quote(str(shared))}"
         aside = shlex.quote(str(self._aside() / self.onto[:12]))
         old = " ".join(shlex.quote(n) for n in sorted(self.left))
+        onto, push = shlex.quote(self.onto), f"{shlex.quote(REMOTE)} {shlex.quote(f'HEAD:{ref}')}"
         return (
             f". {shared} is in the old layout still, so do it in a checkout of its own, in this "
             "order:\n"
-            f"1. make it:\n    {git} worktree add --detach {aside} {self.onto}\n"
+            f"1. make it:\n    {git} worktree add --detach {aside} {onto}\n"
             f"2. change the clean file in {aside}, and take the old ones away:\n"
             f"    git -C {aside} --literal-pathspecs rm --quiet -- {old}\n"
             f"3. commit and push it:\n    git -C {aside} commit --quiet --all -m "
             "'put together by hand'\n"
-            f"    git -C {aside} push {REMOTE} HEAD:{self.place.ref}\n"
+            f"    git -C {aside} push {push}\n"
             f"4. take the checkout away, and run the command again:\n"
             f"    {git} worktree remove {aside}"
         )
