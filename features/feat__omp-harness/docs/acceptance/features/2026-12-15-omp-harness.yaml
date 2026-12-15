@@ -396,3 +396,9 @@ amendments:
     level: unit
     ref: super-fr:packages/fr-opencode-plugin/test/git.test.ts
     why: feat/omp-harness moved git.test.ts into packages/fr-harness-core/test
+  - row: hooks-trust-absolute-path-only
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:packages/fr-harness-core/test/git.test.ts
+    why: feat/omp-harness moved git.test.ts into packages/fr-harness-core/test
