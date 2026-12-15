@@ -79,22 +79,21 @@ def branch_debug_journals(repo_root: Path) -> list[str] | str:
     """The slugs of the debug journals this branch added since it left the default
     branch (every one at the feature root under quiet or stealth), or why fr cannot
     read them."""
-    from fr.artifacts.paths import artifact_root, outside_repo
+    from fr.artifacts.layout import held_here, layout_for
+    from fr.artifacts.paths import outside_repo
     from fr.git import GitRefusal, remote_default_ref
     from fr.git_policy.push import run_git
-    from fr.journal.model import JOURNALS_REL, SCOPE_DIRS
 
     if outside_repo(repo_root) is not None:
         # Review pr1431-r9: under quiet or stealth the journal lives at this feature's
         # root, never on the product branch, and every journal there is this branch's.
-        debug = artifact_root(repo_root) / JOURNALS_REL / SCOPE_DIRS["debug"]
-        return sorted(p.stem for p in debug.glob("*.md")) if debug.is_dir() else []
+        return list(held_here(layout_for(repo_root, read_only=True), "journal-debug"))
     default = remote_default_ref(repo_root)
     if default is None or isinstance(default, GitRefusal):
         why = default.reason if isinstance(default, GitRefusal) else "no default ref"
         return f"this branch has no spec-driven run, and fr cannot find its base ({why})"
     base = run_git(repo_root, ["merge-base", "HEAD", default])
-    debug_dir = (JOURNALS_REL / SCOPE_DIRS["debug"]).as_posix()
+    debug_dir = layout_for(repo_root).rel("journal-debug")
     added = run_git(
         repo_root,
         ["diff", "--name-only", "--no-renames", "--diff-filter=A", base.stdout.strip(), "HEAD",

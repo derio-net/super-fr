@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 
 import pytest
+from fr.artifacts.feature_kind import FeatureFile, parse_feature, render_feature
 from fr.artifacts.paths import space_for
 from fr.cli import app
 from fr.isolation.hostworktree import HostWorktreeTarget
@@ -21,7 +22,7 @@ from fr.placement.quiet import ensure_worktree
 from fr.settings import SettingsError
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git, make_repo
+from tests.unit.settings_repo import feature_id_of, feature_path, git, make_repo
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
 
@@ -137,6 +138,10 @@ def test_apply_to_is_refused_by_the_switch_alone_without_a_worktree(tmp_path: Pa
 # --- p3-r6: a feature root records the branch that owns it -------------------------------
 
 
+def _feature_file(fr_root: Path) -> FeatureFile:
+    return parse_feature(git(fr_root, "show", f"HEAD:{feature_path('q')}/feature.yaml"))
+
+
 def test_the_first_fr_commit_records_the_owning_branch(tmp_path: Path) -> None:
     repo = make_repo(tmp_path)
     push_quiet_switch(repo, QUIET)
@@ -146,11 +151,11 @@ def test_the_first_fr_commit_records_the_owning_branch(tmp_path: Path) -> None:
     )
     assert code == 0, out
     fr_root = Path(os.environ["HOME"]) / ".cache" / "fr" / "worktrees" / "work" / "fr"
-    assert git(fr_root, "show", "HEAD:features/feat__q/OWNER") == "feat/q\n"
+    assert _feature_file(fr_root).branch == "feat/q"
 
 
 def test_the_first_fr_commit_records_the_base_the_branch_claimed_from(tmp_path: Path) -> None:
-    """Review p5-r1: BASE, beside OWNER in the same commit, is the branch's merge base
+    """Review p5-r1: the base, beside the branch in the same file, is the branch's merge base
     with the default ref, so commits already there never count as the feature's."""
     repo = make_repo(tmp_path)
     push_quiet_switch(repo, QUIET)
@@ -161,21 +166,21 @@ def test_the_first_fr_commit_records_the_base_the_branch_claimed_from(tmp_path: 
     )
     assert code == 0, out
     fr_root = Path(os.environ["HOME"]) / ".cache" / "fr" / "worktrees" / "work" / "fr"
-    assert git(fr_root, "show", "HEAD:features/feat__q/BASE") == f"{main}\n"
-    names = git(fr_root, "show", "--name-only", "--format=", "HEAD").split()
-    assert "features/feat__q/OWNER" in names and "features/feat__q/BASE" in names
+    assert _feature_file(fr_root).base == main
+    first = git(fr_root, "log", "--format=%H", "--reverse", "origin/fr~1..fr").split()[0]
+    names = git(fr_root, "show", "--name-only", "--format=", first).split()
+    assert names == [f"{feature_path('q')}/feature.yaml"]
 
 
-def test_a_feature_root_owned_by_another_branch_is_refused(tmp_path: Path) -> None:
-    """gh#1419 across clones: the other branch need not exist here, its OWNER file does."""
+def test_a_directory_another_branch_has_is_never_taken(tmp_path: Path) -> None:
+    """gh#1419 across clones: the other branch need not exist here, its `feature.yaml` does."""
     repo = make_repo(tmp_path)
     push_quiet_switch(repo, QUIET)
     state = HostWorktreeTarget(repo).up(profile=None, branch="feat/q")
     fr_root = ensure_worktree(state.worktree)
-    owner = fr_root / "features" / "feat__q" / "OWNER"
-    owner.parent.mkdir(parents=True)
-    owner.write_text("feat__q\n")
+    theirs = fr_root / feature_path("q") / "feature.yaml"
+    theirs.parent.mkdir(parents=True)
+    theirs.write_text(render_feature(FeatureFile(fr_schema=1, branch="feat__q")))
     git(fr_root, "add", "-A")
     git(fr_root, "commit", "-qm", "another clone's feature")
-    with pytest.raises(SettingsError, match="'feat/q'.*'feat__q'"):
-        space_for(state.worktree)
+    assert space_for(state.worktree).feature == feature_id_of("q-2")

@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 from fr.acceptance.logical import (
     LOGICAL_KINDS,
-    epic_dirs,
     is_logical,
     parse_logical,
     resolution_problem,
@@ -29,7 +28,6 @@ def test_epic_is_a_logical_kind() -> None:
     assert "epic" in LOGICAL_KINDS
     assert is_logical("epic:demo") and is_logical("epic:demo#D1")
     assert parse_logical("epic:demo#S1").kind == "epic"
-    assert epic_dirs() == (f"{ARTIFACT_ROOT}/epics/", f"{ARTIFACT_ROOT}/implemented/epics/")
 
 
 def test_a_slug_resolves_live_then_archived(repo: Path) -> None:

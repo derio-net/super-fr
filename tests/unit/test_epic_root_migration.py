@@ -19,7 +19,13 @@ from fr.cli import app
 from typer.testing import CliRunner
 
 from tests.unit.epic_helpers import EPIC
-from tests.unit.epic_root_repos import Placed, commit_placement, placed, placement_worktree
+from tests.unit.epic_root_repos import (
+    EPIC_REL,
+    Placed,
+    commit_placement,
+    placed,
+    placement_worktree,
+)
 from tests.unit.settings_repo import git
 from tests.unit.stealth_repo import stealth_home
 
@@ -40,7 +46,7 @@ def _registry() -> MigrationRegistry:
 
 
 def _stale_epic(fixture: Placed) -> Path:
-    epic = paths.epic_write_root(fixture.root) / paths.KIND_DIRS["epic"] / "demo.md"
+    epic = paths.epic_write_root(fixture.root) / EPIC_REL
     commit_placement(fixture, {epic: EPIC}, "a stale epic")
     return epic
 
@@ -68,11 +74,11 @@ def test_migrate_artifacts_lands_the_epic_root_in_one_pushed_commit(
     env = {**os.environ, "FR_REPO_ROOT": str(fixture.root)}
     preview = CliRunner().invoke(app, ["migrate", "artifacts"], env=env)
     assert preview.exit_code == 0, preview.output
-    assert "epic root" in preview.output and "demo.md" in preview.output
+    assert "epic root" in preview.output and EPIC_REL in preview.output
     assert MARK not in epic.read_text()
     result = CliRunner().invoke(app, ["migrate", "artifacts", "--yes"], env=env)
     assert result.exit_code == 0, result.output
-    rel = fixture.rel(f"{paths.KIND_DIRS['epic']}/demo.md")
+    rel = fixture.rel(EPIC_REL)
     text = fixture.show(rel)
     assert text.endswith(MARK) and "fr_schema: 2" in text
     changed = git(fixture.remote, "show", "--name-only", "--format=", fixture.branch).split()
@@ -100,38 +106,3 @@ def test_migrate_yes_refuses_the_epic_root_from_a_detached_quiet_checkout(
     assert result.exit_code == 2, result.output
     assert "detached" in result.output
     assert fixture.tip() == before
-
-
-@pytest.mark.parametrize("kind", [paths.QUIET, paths.STEALTH])
-def test_migrate_artifacts_renames_the_epic_roots_old_artifact_root(
-    kind: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Review p2-r7: an epic written before the root moved sits at
-    `epics/<old root>/epics/<slug>.md`. `fr migrate artifacts --yes` renames it through the
-    epic root's own writer, as path moves that change no byte, in one pushed commit."""
-    fixture = placed(kind, tmp_path)
-    top = paths.epic_write_root(fixture.root)
-    epic_rel, journal_rel = paths.KIND_DIRS["epic"], paths.KIND_DIRS["journal-epics"]
-    old_epic, old_journal = paths.to_old_root(epic_rel), paths.to_old_root(journal_rel)
-    assert old_epic is not None and old_journal is not None
-    journal = "# demo\n"
-    commit_placement(
-        fixture,
-        {top / old_epic / "demo.md": EPIC, top / old_journal / "demo.md": journal},
-        "epics written before the root moved",
-    )
-    monkeypatch.chdir(fixture.root)
-    env = {**os.environ, "FR_REPO_ROOT": str(fixture.root)}
-    preview = CliRunner().invoke(app, ["migrate", "artifacts"], env=env)
-    assert preview.exit_code == 0, preview.output
-    assert "epic root" in preview.output and "2 file(s)" in preview.output
-    assert (top / old_epic / "demo.md").is_file()
-    result = CliRunner().invoke(app, ["migrate", "artifacts", "--yes"], env=env)
-    assert result.exit_code == 0, result.output
-    files = fixture.files()
-    assert fixture.rel(f"{epic_rel}/demo.md") in files, files
-    assert fixture.rel(f"{old_epic}/demo.md") not in files, files
-    assert fixture.show(fixture.rel(f"{epic_rel}/demo.md")) == EPIC
-    assert fixture.rel(f"{journal_rel}/demo.md") in files, files
-    assert fixture.rel(f"{old_journal}/demo.md") not in files, files
-    assert git(placement_worktree(fixture), "status", "--porcelain").strip() == ""

@@ -309,12 +309,10 @@ def test_branch_dry_run_previews_the_moves_and_exits_as_the_real_run(
 # --- quiet and stealth: the record is previewed, never written -----------------------
 
 
-from tests.unit.test_placement_merged import (  # noqa: E402
-    Product,
-    _home,
-    quiet,
-    stealthy,
-)
+from tests.unit.clean_product import CleanProduct  # noqa: E402
+from tests.unit.clean_product import clean_quiet as quiet  # noqa: E402
+from tests.unit.clean_product import clean_stealthy as stealthy  # noqa: E402
+from tests.unit.placement_product import _home  # noqa: E402
 from tests.unit.test_placement_merged_archive import _seed, git  # noqa: E402
 
 __all__ = ["_home", "quiet", "stealthy"]
@@ -344,7 +342,7 @@ def _sentinels(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     return hits
 
 
-def _quiet_dry(product: Product, monkeypatch: pytest.MonkeyPatch) -> None:
+def _quiet_dry(product: CleanProduct, monkeypatch: pytest.MonkeyPatch) -> None:
     from tests.unit.test_placement_merged_archive import _fr
 
     product.feature("a")
@@ -369,17 +367,17 @@ def _quiet_dry(product: Product, monkeypatch: pytest.MonkeyPatch) -> None:
         _git(product.root, "diff", "--cached"),
     )
     assert after == before
-    assert not (product.feature_root("a") / "merged.yaml").exists()
+    assert not product.after("a", "merged").exists()
 
 
 def test_quiet_branch_dry_run_previews_the_record_and_writes_nothing(
-    quiet: Product, monkeypatch: pytest.MonkeyPatch
+    quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _quiet_dry(quiet, monkeypatch)
 
 
 def test_stealth_branch_dry_run_previews_the_record_and_writes_nothing(
-    stealthy: Product, monkeypatch: pytest.MonkeyPatch
+    stealthy: CleanProduct, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from fr.placement import stealth
 
@@ -644,17 +642,17 @@ def _tree_bytes(root: Path) -> dict[str, bytes]:
 
 
 def test_quiet_issues_dry_run_previews_the_filing_and_writes_nothing(
-    quiet: Product, monkeypatch: pytest.MonkeyPatch
+    quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from fr.journal.model import JournalEntry, append_journal_entry, journal_path
+    from fr.journal.model import JournalEntry, append_journal_entry
 
     from tests.unit.test_placement_merged_archive import _fr
 
     quiet.feature("a")
     _seed(quiet, "a", quiet.space.root, push="origin fr")
     quiet.merge("a")
-    slug = "2026-11-15-thing"
-    jpath = journal_path(quiet.root, "plan", slug)
+    slug = f"{quiet.feature_id('a')}--a"
+    jpath = quiet.complete_plan("a") / "journal.md"
     append_journal_entry(
         jpath,
         slug,
@@ -701,7 +699,7 @@ def test_quiet_issues_dry_run_previews_the_filing_and_writes_nothing(
 
 
 def test_quiet_dry_run_with_no_fr_worktree_yet_refuses_by_name(
-    quiet: Product, monkeypatch: pytest.MonkeyPatch
+    quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tests.unit.test_placement_merged_archive import _fr
 
@@ -720,7 +718,7 @@ def test_quiet_dry_run_with_no_fr_worktree_yet_refuses_by_name(
     assert _state(quiet.root) == before
 
 
-def _stealth_merged(stealthy: Product) -> Path:
+def _stealth_merged(stealthy: CleanProduct) -> Path:
     """A merged stealth feature, the process's caches reset as a new `fr` would start."""
     from fr.placement import stealth
 
@@ -733,7 +731,7 @@ def _stealth_merged(stealthy: Product) -> Path:
 
 
 def test_stealth_dry_run_with_the_tracking_clone_gone_refuses_by_name(
-    stealthy: Product, monkeypatch: pytest.MonkeyPatch
+    stealthy: CleanProduct, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import shutil
 
@@ -749,7 +747,7 @@ def test_stealth_dry_run_with_the_tracking_clone_gone_refuses_by_name(
 
 
 def test_stealth_dry_run_with_an_unreachable_tracking_repo_refuses_by_name(
-    stealthy: Product, monkeypatch: pytest.MonkeyPatch
+    stealthy: CleanProduct, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from fr.placement import stealth
     from fr.settings import SettingsError
@@ -768,7 +766,7 @@ def test_stealth_dry_run_with_an_unreachable_tracking_repo_refuses_by_name(
 
 
 def test_stealth_dry_run_with_a_clone_behind_its_tip_refuses_by_name(
-    stealthy: Product, monkeypatch: pytest.MonkeyPatch
+    stealthy: CleanProduct, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from tests.unit.test_placement_merged_archive import _fr
 
@@ -782,7 +780,7 @@ def test_stealth_dry_run_with_a_clone_behind_its_tip_refuses_by_name(
 
 
 def test_the_gate_refuses_a_quiet_dry_run_before_it_creates_the_fr_worktree(
-    quiet: Product,
+    quiet: CleanProduct,
 ) -> None:
     import typer
     from fr.artifacts import trigger

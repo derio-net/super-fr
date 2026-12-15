@@ -18,24 +18,35 @@ from typing import TYPE_CHECKING
 
 from fr.acceptance.model import AcceptanceError, Row, Walk
 from fr.acceptance.walks import head_free_walks, owed_harnesses, row_walked
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import plan_id
 from fr.gates import GateInstance
-from fr.journal.model import JournalEntry, JournalScope, entries_at, journal_file_problem
+from fr.journal.model import (
+    JournalEntry,
+    JournalScope,
+    entries_at,
+    journal_file_problem,
+    journal_files,
+)
 from fr.ops.testplan import steps_gated
 from fr.spec import Step
 
 if TYPE_CHECKING:
+    from fr.artifacts.layout import Layout
     from fr.run.model import RunState
     from fr.verification.exit import Exit
 
 
-def _spec_file(repo_root: Path, state: RunState) -> Path | None:
+def _spec_file(repo_root: Path, state: RunState, layout: Layout | None = None) -> Path | None:
     from fr.archive import resolve_local_spec
     from fr.requirements import run_spec, run_spec_file
 
-    if (found := run_spec_file(repo_root, state)) is not None:
+    if (found := run_spec_file(repo_root, state, layout=layout)) is not None:
         return found
     spec_rel = run_spec(state)
-    return resolve_local_spec(repo_root, spec_rel) if spec_rel else None
+    if layout is not None or not spec_rel:
+        return None
+    return resolve_local_spec(repo_root, spec_rel)
 
 
 _OUTCOME_ID = re.compile(r"^test-plan-step-(\d+)(?:-\d+)?$")
@@ -85,24 +96,20 @@ def effective_step_entries(
 
 
 def run_journals(
-    repo_root: Path, state: RunState, scope: JournalScope, beside: Path, *, in_stage: bool
+    repo_root: Path, scope: JournalScope, beside: Path, *, layout: Layout | None = None
 ) -> list[Path]:
-    """`journals_of_run` for the run's spec or plan at *beside*. Only a Test Plan outcome is
-    ever recorded in the ledger; an op's evidence there is nothing fr wrote."""
+    """The journal files of the run's spec or plan, which is at *beside* (`journal_files`): its
+    feature's own, then what was recorded after the merge. By the artifact's id, so a folder
+    that was renamed since keeps its record."""
     from fr.archive import spec_slug_of
-    from fr.journal.model import journal_read_rels
-    from fr.run.held import journals_of_run
 
-    slug = spec_slug_of(beside) if scope == "spec" else beside.name
-    rels = journal_read_rels(scope, slug)
-    return journals_of_run(
-        repo_root,
-        state.branch,
-        rels,
-        beside,
-        carried_known=in_stage,
-        in_ledger=scope == "spec",
-    )
+    layout = layout if layout is not None else layout_for(repo_root, read_only=True)
+    found = None if layout.archives else layout.id_of(beside)
+    if found is not None:
+        slug = found[1]
+    else:
+        slug = spec_slug_of(beside) if scope == "spec" else plan_id(beside)
+    return [p for p in journal_files(repo_root, scope, slug, layout=layout) if p.is_file()]
 
 
 def _journal_problem(repo_root: Path, journals: Iterable[Path]) -> str | None:
@@ -117,15 +124,15 @@ def _step_outcomes(journals: Iterable[Path], exclude: Set[str] | None) -> dict[i
     return fold_step_outcomes(entries, exclude=exclude or frozenset())
 
 
-def _spec_journal_problem(repo_root: Path, state: RunState, *, in_stage: bool) -> str | None:
+def _spec_journal_problem(
+    repo_root: Path, state: RunState, layout: Layout | None = None
+) -> str | None:
     """Why the journal holding the run's step outcomes cannot be read; None when it can, or
     the run's spec is not found."""
-    spec = _spec_file(repo_root, state)
+    spec = _spec_file(repo_root, state, layout)
     if spec is None:
         return None
-    return _journal_problem(
-        repo_root, run_journals(repo_root, state, "spec", spec, in_stage=in_stage)
-    )
+    return _journal_problem(repo_root, run_journals(repo_root, "spec", spec, layout=layout))
 
 
 def _unreadable(problem: str) -> str:
@@ -175,6 +182,7 @@ def gate_items(
     exclude_outcomes: Set[str] | None = None,
     exclude_op_entries: Callable[[str], Set[str]] | None = None,
     exit_: Exit | None = None,
+    layout: Layout | None = None,
 ) -> list[GateItem]:
     """Every thing `state`'s *gate* owns, discharged or not (R10). *gate* is an instance
     (spec 2026-11-29-tester-gate-walker R6): each plan op (devops only) whose `env` is the
@@ -187,7 +195,8 @@ def gate_items(
     refresh, R6); given *exclude_walks*,
     every row is judged head-free (`row_walked`: its status never counts). *exit_*: the
     run's exit when the caller already holds it, instead of a second `run_exit` (spec
-    2026-12-01-gate-blockers-shared R1). Raises
+    2026-12-01-gate-blockers-shared R1). *layout*: where the run's artifacts are (default: the
+    checkout's own). Raises
     `fr.ops.load.OpsLoadError` when the plan's ops cannot be read."""
     from fr.ops.evidence import JournalEvidence, recorded_close, recorded_state
     from fr.ops.load import load_ops
@@ -195,17 +204,15 @@ def gate_items(
 
     out: list[GateItem] = []
     instance = GateInstance.parse(gate)
-    plan_dir = run_plan_dir(repo_root, state) if instance.gate == "devops" else None
+    plan_dir = run_plan_dir(repo_root, state, layout=layout) if instance.gate == "devops" else None
     if instance.gate == "devops" and plan_dir is None and run_plan(state) is not None:
         raise AcceptanceError(
             f"run {state.run}'s plan {run_plan(state)} is not here, live or archived, so which "
             "ops its gate holds cannot be told"
         )
     if plan_dir is not None:
-        journals = run_journals(
-            repo_root, state, "plan", plan_dir, in_stage=exclude_op_entries is not None
-        )
-        journal = JournalEvidence(repo_root, plan_dir.name, journals)
+        journals = run_journals(repo_root, "plan", plan_dir, layout=layout)
+        journal = JournalEvidence(repo_root, plan_id(plan_dir), journals)
         plan_problem = _journal_problem(repo_root, journals)
         for lo in load_ops(plan_dir, repo_root).ops:
             if lo.runbook or lo.op.env != instance.env:  # R2: never in the R14 set; R6: its env
@@ -224,10 +231,10 @@ def gate_items(
             if not closed and plan_problem:  # #1886: unreadable, never "never checked"
                 state_why = _unreadable(plan_problem)
             out.append(GateItem(f"op {lo.op.id} [{lo.op.phase}]", closed, state_why))
-    exit_ = exit_ if exit_ is not None else run_exit(repo_root, state)
-    spec_problem = _spec_journal_problem(repo_root, state, in_stage=exclude_outcomes is not None)
+    exit_ = exit_ if exit_ is not None else run_exit(repo_root, state, layout=layout)
+    spec_problem = _spec_journal_problem(repo_root, state, layout)
     for step, kind in _gated_steps(
-        repo_root, state, gate, exit_.gates, exclude_outcomes, exit_.envs
+        repo_root, state, gate, exit_.gates, exclude_outcomes, exit_.envs, layout
     ):
         if kind == "discovery":  # `ran` or `n/a` (fr-ops R14); `owed` does not close it
             why = "recorded ran or n/a"
@@ -319,6 +326,7 @@ def _gated_steps(
     gates: Set[str],
     exclude: Set[str] | None,
     envs: tuple[str, ...] = (),
+    layout: Layout | None = None,
 ) -> list[tuple[Step, str | None]]:
     """Raises `fr.ops.testplan.TestPlanInstanceError` when a step breaks the instance
     rule (spec 2026-11-29-tester-gate-walker R2), and `AcceptanceError` when the run names a
@@ -330,13 +338,13 @@ def _gated_steps(
     spec_rel = run_spec(state)
     if spec_rel is None:
         return []
-    spec = _spec_file(repo_root, state)
+    spec = _spec_file(repo_root, state, layout)
     if spec is None:
         raise AcceptanceError(
             f"run {state.run}'s spec {spec_rel} is not here, live or archived, so which Test "
             "Plan steps its gate holds cannot be told"
         )
-    journals = run_journals(repo_root, state, "spec", spec, in_stage=exclude is not None)
+    journals = run_journals(repo_root, "spec", spec, layout=layout)
     outcomes = _step_outcomes(journals, exclude)
     steps = test_plan_steps(spec.read_text(), source=spec_rel)
     check_step_instances(steps, envs)

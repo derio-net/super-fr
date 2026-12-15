@@ -118,7 +118,7 @@ pipeline skill ran this session.
    that branch stops a direct push, so under quiet and stealth fr runs the
    branch's executable configuration only while the forge enforces a
    pull-request rule on it. Ask `fr settings paths --shell` for the directories
-   (`FR_SPECS_DIR`, `FR_PLANS_DIR`, …).
+   (`FR_FEATURE_DIR`, `FR_SPEC_FILE`, `FR_PLANS_DIR`, …).
 5. Path matches a glob in `.fr/isolation-allow` (before fr 9.2, `.fr-isolation-allow`
    while it is absent; below) → allow. Neither allowlist file nor the `.fr-isolation` marker is
    ever exempted by one, whatever name (case, link, non-ASCII spelling) reaches it.

@@ -290,7 +290,8 @@ def ran_steps(m: Member) -> list[int]:
 def link_steps(m: Member) -> list[Step]:
     """One link-only `fr acceptance set-status --issue <tracker>` per row of a gate whose
     walks are owed (R7), unless the row already cites it: the row stays walk-owed, tracked.
-    Under quiet and stealth the amendment lands in the merged feature's ledger root (R6)."""
+    Under quiet and stealth the amendment lands in the merged feature's `after-merge/` directory
+    (R6)."""
     if not m.feature:
         return []
     out: list[Step] = []
@@ -307,8 +308,8 @@ def owed_gates(
     passes: Iterable[GatePass], ledger: Iterable[tuple[str, str]] = ()
 ) -> tuple[tuple[str, str], ...]:
     """(gate, tracker) for each gate whose walks are owed (R7): the latest of fr's
-    gate-pass comments for that gate says so, or the ledger root's record does (*ledger*,
-    the record a pass leaves under `forge.comments: off`, review p4-r9). Owed wins."""
+    gate-pass comments for that gate says so, or the `after-merge/` directory's record does
+    (*ledger*, the record a pass leaves under `forge.comments: off`, review p4-r9). Owed wins."""
     latest = {p.gate: p for p in passes}
     out = {g: p.tracker for g, p in latest.items() if p.walks == "owed" and p.tracker}
     for gate, tracker in ledger:
@@ -657,7 +658,8 @@ def quiet_closeout(batch: Batch, snap: Snapshot, due: bool) -> tuple[list[Action
     if hold is not None and batch.id not in snap.closeout_retry:
         detail = (f"close-out of {feature} held: {hold.reason}; record what it names (an "
                   "outcome with `fr closeout outcome`): the driver tries again once the "
-                  "feature's files or its ledger root on the placement branch change, or "
-                  f"run `fr closeout feature --feature {feature}` to retry now")  # fmt: skip
+                  "feature's files or its `after-merge/` directory change on the "
+                  "placement branch, or run "
+                  f"`fr closeout feature --feature {feature}` to retry now")  # fmt: skip
         return [Action("closeout-held", batch.id, detail, key=hold.item)], 1
     return [Action("closeout-fr", batch.id, detail, key=feature)], 0

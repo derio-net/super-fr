@@ -52,15 +52,10 @@ class RootRename:
 
 
 def bases(repo_root: Path) -> list[Path]:
-    """The directories whose old root this checkout renames: the toplevel under `repo`,
-    the caller's own feature root (when it is not closed out) under quiet and stealth."""
-    space = paths.read_space(Path(repo_root))
-    if space.placement == paths.REPO:
-        return [space.root]
-    if space.feature is None or paths.is_snapshot(space):
-        return []
-    froot = paths.feature_root(space)
-    return [] if paths.closed_out(froot) else [froot]
+    """The directories whose old root this checkout renames: the toplevel under `repo`. None
+    elsewhere: the placement branch's own layout has neither root, and `fr placement convert`
+    reads an old one under both names."""
+    return [Path(repo_root)] if paths.outside_repo(Path(repo_root)) is None else []
 
 
 def _files(top: Path) -> Iterator[Path]:

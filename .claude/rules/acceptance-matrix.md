@@ -102,39 +102,40 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   this branch's run; with neither, `set-status` and `amend` both refuse (a
   post-merge walk or issue link names the `--feature` it closes; fr's printed
   commands carry it). Each amendment names its row's revision (`base`, the count of
-  amendments applied, plus the ledger amendments withheld from it; default the current one).
-- **Under quiet and stealth, a merged feature's root is frozen** (spec
-  `2026-12-03-metadata-off-product-branch` R6). `set-status --feature <slug>` for a
-  feature that has merged writes its amendment to that feature's **ledger root**,
-  `ledger/<feature-id>/docs/acceptance/features/<slug>.yaml` on the placement branch
-  (amendments only, no rows), and pushes it; for a feature that has not merged it
-  refuses and names the feature's own branch. Every view folds the ledger root after the
+  amendments applied, plus the ones made after its merge and withheld from it; default the current one).
+- **Under quiet and stealth, what a feature merged is frozen** (specs
+  `2026-12-03-metadata-off-product-branch` R6, `2026-12-12-fr-branch-layout` R5). `set-status
+  --feature <slug>` for a feature that has merged writes its amendment to that feature's
+  **`after-merge/acceptance.yaml`**, `features/<YYYY-MM>/<name>/after-merge/acceptance.yaml`
+  on the placement branch (amendments only, no rows), and pushes it; for a feature that has not merged it
+  refuses and names the feature's own branch. Every view folds that file after the
   feature's frozen amendments, ordered by when each was recorded. On a row that a
   post-merge gate holds, an amendment that leaves a debt status or retires the row counts only
   once the merged PR that owns the row has passed every instance of that gate it holds
-  (`gate:<gate>-passed`, or `gate:<gate>@<env>-passed` for each environment); a ledger
-  amendment never changes such a row's `verify`. Until then the fold keeps the row and
+  (`gate:<gate>-passed`, or `gate:<gate>@<env>-passed` for each environment); an
+  amendment made after the merge never changes such a row's `verify`. Until then the fold keeps the row and
   prints why; the withheld amendment still takes its revision, so no `base` depends on a
   label, and an issue it links shows at once. A link-only `set-status --issue` states no
   status, so it keeps a walk that waits for its label; an explicit `--status` takes it back.
-  It is refused, naming the `--feature` to use, where that ledger does not speak for the PR
+  It is refused, naming the `--feature` to use, where that feature does not speak for the PR
   whose label the walk waits for. An
   amendment to `walked` that leaves such a row with no passing walk never counts.
   Which gate holds a row is what its spec's `## Verification` declared, read as
   it was at the merge, else its strategy's own gate, judged before the amendment; a spec
   never frees a row its strategy gates, and a gate that cannot be told (a cited spec no merged
-  root holds included) counts as held. An amendment written into a merged feature's own root
-  instead of its ledger never passes a gate. When another spec the row cites declares the
+  feature holds included) counts as held. An amendment written into a merged feature's own
+  `acceptance.yaml` instead of `after-merge/` never passes a gate. When another spec the row cites declares the
   gate, the row's own PR still carries the label (`fr gate pass` there, by hand). Only
   that gate's own check (`fr gate pass`, `fr ops gate`, `fr tester gate`, the wave driver's
   gate reading) counts a walk that
   waits for nothing but its label, reading the row as it will stand once the label is on the
-  PR. A row `fr placement move` filed under `moved/<slug>` is owned by the PR of the one run
-  the move carried that emitted its spec; with none, or several, its walk does not count.
+  PR. A row is owned by the PR of its feature's branch (`branch:` in `feature.yaml`). In a
+  feature that names no branch, or whose spec another feature delivered, fr cannot tell whose
+  label counts, so its walk does not count.
   (The limit: the placement branch has no review, so whoever can push it can write a history
   that reads otherwise, just as they can add the label by hand.)
-  A ledger fragment that defines rows, does not parse, names another repo, or names a
-  feature whose fragment and spec the merged root both lack, is not read. (A row in
+  An `after-merge/acceptance.yaml` that defines rows, does not parse, names another repo, or names a
+  feature that has neither a fragment nor a spec among the merged ones, is not read. (A row in
   `legacy.yaml` is walked under its spec's slug.) `fr gate pass
   --walks owed --tracker <owner/repo#n>` passes a gate whose walks are still owed: the
   close-out then records none of that gate's Test Plan steps as run and links the
@@ -147,7 +148,14 @@ Under `ci none`, `deliver`'s leftover refusal offers `set-status --status local`
   stale amendment that merged anyway marks its row **contested**, which is debt
   (`fr acceptance status`, `fr debt`, the digest) whatever its status, until the
   next amendment based on its current revision; a retired row a merged amendment
-  still names is listed too, as `retired, contested`.
+  still names is listed too, as `retired, contested`. Under quiet and stealth the rows of
+  a feature are contested too while the merge they stand at cannot be told (a
+  `feature.yaml` that is not valid, an `acceptance_merged` this clone does not hold or the
+  history contradicts, merge records changed or deleted later, a `branch` or `base` changed
+  after that branch merged; a feature taken over from a branch that never merged is judged by
+  its new branch alone), and a row whose recorded
+  amendment was taken out of `after-merge/` is contested as well: the fold's notice says why, and `check` refuses on that feature's
+  own branch, since no in-place edit can be judged there.
 - Anchor a Python ref on the test's NAME, never its line:
   `<repo>:tests/x.py#test_y` or `#TestX::test_y` (pytest's node spelling). A
   `#L<n>` slides onto whatever test lands there next, silently — 27 of this

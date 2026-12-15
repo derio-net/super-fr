@@ -10,10 +10,14 @@ Engine code: no `typer`, no `rich` but `rich.markup`, no `fr.commands`
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fr.run.model import RunStateError
 from fr.workflow.artifacts import REPO_TRACKED_ARTIFACTS
 from fr.workflow.model import Step
+
+if TYPE_CHECKING:
+    from fr.artifacts.layout import Layout
 
 
 def parse_emitted(pairs: list[str], repo_root: Path, step: Step | None = None) -> dict[str, str]:
@@ -79,24 +83,16 @@ def parse_emitted(pairs: list[str], repo_root: Path, step: Step | None = None) -
 def repo_relative_artifact(name: str, value: str, repo_root: Path) -> str:
     if name not in REPO_TRACKED_ARTIFACTS:
         return value
-    from fr.artifacts.paths import REPO, feature_root, space_for
+    from fr.artifacts.layout import layout_for
+    from fr.artifacts.paths import REPO
 
-    # The artifact root, not the product checkout: under quiet or stealth the spec and
-    # plan live in the `fr` worktree or the tracking clone (R1), and a run records them
-    # relative to that root, the same layout as under `repo`. Readers resolve them back
-    # through `fr.artifacts.paths.emitted_path`.
-    space = space_for(repo_root)
-    base = feature_root(space)
+    layout = layout_for(repo_root)
+    if layout.placement != REPO:
+        return _by_id(name, value, layout)
+    # The artifact root, which a reader resolves it against (`fr.artifacts.paths.emitted_path`).
+    base = layout.emitted("")
     raw = Path(value)
-    if raw.is_absolute():
-        candidates = [raw]
-    else:
-        # The logical spelling (`<kind dir>/<file>` below the feature root) first; off
-        # `repo`, also the same path spelled from the `fr` worktree or tracking root
-        # (`features/<id>/...`).
-        candidates = [base / raw]
-        if space.placement != REPO:
-            candidates.append(space.root / raw)
+    candidates = [raw if raw.is_absolute() else base / raw]
     # `resolve()` on BOTH sides (review r5-e2): an fr worktree lives under
     # `~/.cache`, which on macOS is reached through `/private/var/...` — so a
     # resolved artifact path and an unresolved repo root have no common
@@ -112,13 +108,9 @@ def repo_relative_artifact(name: str, value: str, repo_root: Path) -> str:
     if not real_inside and any(t.exists() for t in candidates):
         inside = []  # it exists, but only outside the root: say that, not "missing"
     if not inside:
-        if space.placement == REPO:
-            where, hint = "the repo", "a run records repo-relative artifact paths"
-        else:
-            where = f"this feature's {space.placement} artifact root"
-            hint = "a run records paths below it; `fr settings paths` names its directories"
         raise RunStateError(
-            f"--emitted {name}={value!r} is outside {where} ({resolved_root}) — {hint}"
+            f"--emitted {name}={value!r} is outside the repo ({resolved_root}) — a run records "
+            "repo-relative artifact paths"
         )
     rel = real_inside[0] if real_inside else inside[0]
     if not (resolved_root / rel).exists():
@@ -129,3 +121,30 @@ def repo_relative_artifact(name: str, value: str, repo_root: Path) -> str:
             "prevent."
         )
     return rel.as_posix()
+
+
+def _by_id(name: str, value: str, layout: Layout) -> str:
+    """The artifact *value* of this checkout's feature under quiet or stealth, as
+    `fr.artifacts.emitted` gives it to a reader. *value* is its path, in full or from the
+    feature's directory or the placement's root, or an id."""
+    from fr.artifacts.layout import repo_rel
+    from fr.settings import SettingsError
+
+    raw = Path(value)
+    missing = f"--emitted {name}={value!r}"
+    try:
+        target = raw if raw.is_absolute() else layout.emitted(value)
+        home, found = layout.home_of(target), layout.id_of(target)
+    except SettingsError as e:
+        raise RunStateError(f"{missing}: {e}") from e
+    if home is None or found is None or home.feature != layout.own:
+        raise RunStateError(
+            f"{missing} is no artifact of this checkout's feature {layout.own} — a run records "
+            "what was written for it; `fr settings paths` names where that is"
+        )
+    if not target.exists():
+        raise RunStateError(
+            f"{missing} does not exist ({target}). A run records artifacts that were actually "
+            "written"
+        )
+    return repo_rel(*found)

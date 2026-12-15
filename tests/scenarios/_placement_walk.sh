@@ -4,7 +4,7 @@
 # real CLI (debug journal 2026-11-13-placement-plan-paths: a live walk kept finding a
 # path that assumed the repo layout one pipeline step at a time). Each step is resolved
 # with the step record the shape's brief names, as fr-goal does: brainstorm writes the
-# spec below FR_SPECS_DIR and its rows; `fr plan create --spec $FR_SPECS_DIR/<file>`;
+# spec at FR_SPEC_FILE and its rows; `fr plan create --spec $FR_SPEC_FILE`;
 # plan-review runs the real `fr plan self-review`; each phase ticks its plan and moves its
 # row; journal-check and lens-review run; deliver renders its PR body, proportionality
 # included, and resolves against a fake forge that serves that body back (nothing reaches
@@ -60,39 +60,39 @@ walk_resolve() {
   run_fr out run resolve "$1" --step "$2" "${item[@]}" --record "$RECORD"
   require_exit 0 "$out"
   BRIEF="$out"
-  refuse_grep 'features/[^ ]*/'"${ART}"'/specs' "$out" "$2 names a spec by its fr-worktree path"
 }
 
-# walk_run <shape> <branch> <slug> <run> <phases>: from the feature workspace (cwd), a
-# whole <shape> run with a <phases>-phase plan, through deliver.
+# walk_run <shape> <branch> <slug> <phases>: from the feature workspace (cwd), a whole <shape>
+# run with a <phases>-phase plan, through deliver. <slug> names its rows and its code. Sets
+# RUN to the run's id, which is the feature's, and CURSOR to its file.
 walk_run() {
-  local shape="$1" branch="$2" slug="$3" run="$4" phases="$5" n spec ident repo_id rows splits
+  local shape="$1" branch="$2" slug="$3" phases="$4" n run ident repo_id rows splits plan
   WALK_TMP="$(mktemp -d)"   # scratch outside every checkout
   local tag="${slug//-/_}_"   # this run's own file names: a later branch holds the earlier's
-  run_fr out run start "$shape" --branch "$branch" --run-id "$run"
+  run_fr out run start "$shape" --branch "$branch"
   require_exit 0 "$out"
   run_fr paths settings paths --shell
   require_exit 0 "$paths"
   eval "$paths"
-  spec="$slug-design.md"
-  mkdir -p "$FR_SPECS_DIR"
+  run="$FR_FEATURE" RUN="$FR_FEATURE"
+  expect_grep "started run $run " "$out" "the first run of a feature has the feature's id"
   {
-    printf '# %s\n\n## Design shape\n\nnone — a scenario fixture\n\n## Requirements\n\n' "$slug"
-    for n in $(seq 1 "$phases"); do printf 'R%s. Requirement %s holds.\n' "$n" "$n"; done
+    printf -- '---\nfr_schema: 3\n---\n# %s\n\n## Design shape\n\nnone — a scenario fixture\n\n## Requirements\n\n| ID | Requirement |\n|---|---|\n' "$slug"
+    for n in $(seq 1 "$phases"); do printf '| R%s | Requirement %s holds. |\n' "$n" "$n"; done
     printf '\n## Test Plan\n\n- unit: every requirement has a test.\n\n## Verification\n\nstrategy: none\n'
     for n in $(seq 1 "$phases"); do printf -- '- %s-r%s: none — proven by its unit test\n' "$slug" "$n"; done
-  } > "$FR_SPECS_DIR/$spec"
+  } > "$FR_SPEC_FILE"
 
   # brainstorm: the spec, a decision, one row per requirement (logical origins, R18).
   walk_brief "$run"
   walk_expect brainstorm
+  CURSOR="$(dirname "$(dirname "$RECORD")")/run.yaml"
   rows="" splits=""
   local cite
   for n in $(seq 1 "$phases"); do
-    # Row 1 cites the spec by its file's whole stem, as the 7.0.0rc5 stealth walk's agent
-    # did (debug journal 2026-11-14-placement-repair-and-design-slug); it is stored in the
-    # one spelling, `spec:<stem minus -design>`, in the run's own fragment.
-    cite="$slug"; [ "$n" = 1 ] && cite="$slug-design"
+    # A row cites the spec by the feature's id; row 1 by its other spelling, with a slash,
+    # which is stored as the id.
+    cite="$run"; [ "$n" = 1 ] && cite="$(printf '%s' "$run" | sed 's/^\(....-..\)-/\1\//')"
     rows="$rows  - {id: $slug-r$n, capability: c$n, acceptance: requirement $n holds, origin: ['spec:$cite#R$n'], status: not-implemented}
 "
     [ "$n" -gt 1 ] && splits="$splits  - {kind: decision, id: phase-split-$slug-p$n, title: 'ask: phase $n serves R$n'}
@@ -109,17 +109,14 @@ $splits
 acceptance:
 $rows
 emitted:
-  spec: $FR_SPECS_DIR/$spec
+  spec: $FR_SPEC_FILE
 evidence:
   answered_by: agent
 EOF
-  grep -q "spec: ${ART}/specs/$spec" "$FR_RUNS_DIR/$run.yaml" \
-    || fail "the cursor does not record the spec below the feature root: $(cat "$FR_RUNS_DIR/$run.yaml")"
-  [ ! -e "$FR_ACCEPTANCE_FRAGMENTS_DIR/$slug-design.yaml" ] \
-    || fail "a -design spelled origin filed its row in a fragment of its own"
-  expect_grep "spec:$slug#R1" "$(cat "$FR_ACCEPTANCE_FRAGMENTS_DIR/$slug.yaml")" \
-    "a -design spelled origin is stored in its one spelling"
-  ident="$(sed -n 's/^repo: //p' "$FR_ACCEPTANCE_FRAGMENTS_DIR/$slug.yaml")"
+  grep -q 'spec: spec.md$' "$CURSOR" \
+    || fail "the cursor does not name the spec by its place in the feature: $(cat "$CURSOR")"
+  expect_grep "spec:$run#R1" "$(cat "$FR_FEATURE_DIR/acceptance.yaml")" "row 1's origin is stored as the id"
+  ident="$(sed -n 's/^repo: //p' "$FR_FEATURE_DIR/acceptance.yaml")"
   repo_id="${ident#*/}"
   [ -n "$repo_id" ] || fail "the brainstorm fragment names no repo"
 
@@ -138,8 +135,8 @@ evidence:
 EOF
   fi
 
-  # plan: `fr plan create --spec $FR_SPECS_DIR/<file>` stores the bare file name, and the
-  # real self-review passes a plan whose rows cite the spec logically.
+  # plan: `fr plan create --spec $FR_SPEC_FILE`, and the real self-review passes a plan whose
+  # rows cite the spec logically.
   walk_expect plan
   {
     for n in $(seq 1 "$phases"); do
@@ -162,36 +159,15 @@ EOF
     done
   } > "$WALK_TMP/$run-phases.yaml"
   run_fr out plan create --slug "$slug" --target-repo "derio-net/$repo_id" \
-    --spec "$FR_SPECS_DIR/$spec" --workflow "$shape" --phases-file "$WALK_TMP/$run-phases.yaml"
+    --spec "$FR_SPEC_FILE" --workflow "$shape" --phases-file "$WALK_TMP/$run-phases.yaml"
   require_exit 0 "$out"
-  grep -qx "spec: $spec" "$FR_PLANS_DIR/$slug/_meta.yaml" \
-    || fail "_meta.yaml does not name the bare spec file: $(cat "$FR_PLANS_DIR/$slug/_meta.yaml")"
-  run_fr out plan self-review "$FR_PLANS_DIR/$slug"
+  plan="$(ls -d "$FR_PLANS_DIR"/*/)" && plan="${plan%/}"
+  [ -f "$plan/_meta.yaml" ] || fail "fr plan create left no one plan below $FR_PLANS_DIR: $out"
+  refuse_grep 'features/|/' "$(sed -n 's/^spec: //p' "$plan/_meta.yaml")" "_meta.yaml names the spec by no path"
+  run_fr out plan self-review "$plan"
   require_exit 0 "$out"
-  refuse_grep 'serves no ask|no matrix row citing|unknown acceptance row|features/' "$out" \
+  refuse_grep 'serves no ask|no matrix row citing|unknown acceptance row' "$out" \
     "self-review reads the plan where it lives"
-  # A plan 7.0.0rc4's `plan create` left: an absolute spec path in _meta.yaml, committed
-  # where the plan lives. Self-review passes it, and `fr repair --yes` (whose dirty guard
-  # asked the product checkout's git, exit 128) rewrites it to the bare file name.
-  local meta="$FR_PLANS_DIR/$slug/_meta.yaml" holder
-  holder="$(git -C "$FR_PLANS_DIR" rev-parse --show-toplevel)"
-  sed "s|^spec: .*|spec: $FR_SPECS_DIR/$spec|" "$meta" > "$WALK_TMP/meta" && cp "$WALK_TMP/meta" "$meta"
-  git -C "$holder" add -A -- "$meta" && git -C "$holder" commit -qm "a stale absolute spec ref" \
-    || fail "commit the stale spec ref"
-  run_fr out plan self-review "$FR_PLANS_DIR/$slug"
-  require_exit 0 "$out"
-  run_fr out repair
-  require_exit 0 "$out"
-  expect_grep "would repair: _meta.yaml.* spec: .*$spec" "$(printf '%s' "$out" | tr -d '\n')" \
-    "repair plans the rewrite"
-  run_fr out repair --yes
-  require_exit 0 "$out"
-  refuse_grep 'Traceback|CalledProcessError' "$out" "repair --yes runs its guard where the plan lives"
-  grep -qx "spec: $spec" "$meta" || fail "repair did not restore the bare spec file: $(cat "$meta")"
-  git -C "$holder" add -A -- "$meta" && git -C "$holder" commit -qm "fr repair" \
-    || fail "commit the repair"
-  run_fr out plan self-review "$FR_PLANS_DIR/$slug"
-  require_exit 0 "$out"
   walk_resolve "$run" plan <<EOF
 schema_version: 13
 run: $run
@@ -200,10 +176,10 @@ outcome: done
 journal:
   - {kind: decision, id: d-plan, title: one phase per requirement, global: true}
 emitted:
-  plan: $FR_PLANS_DIR/$slug
+  plan: $plan
 EOF
-  grep -q "plan: ${ART}/plans/$slug" "$FR_RUNS_DIR/$run.yaml" \
-    || fail "the cursor does not record the plan below the feature root"
+  grep -q "plan: plans/${plan##*/}\$" "$CURSOR" \
+    || fail "the cursor does not name the plan by its place in the feature"
 
   if [ "$shape" = fr-goal-light ]; then
     walk_expect spec-plan-review
@@ -225,7 +201,7 @@ EOF
     walk_expect implement-phase
     expect_grep "\"item\": \"phase/$n\"" "$BRIEF" "the brief is phase $n's"
     if [ "$n" = 1 ]; then expect_grep 'plan-review: done' "$BRIEF" "plan-review ran the self-review"; fi
-    run_fr out pickup "$FR_PLANS_DIR/$slug" --phase "$n"
+    run_fr out pickup "$plan" --phase "$n"
     require_exit 0 "$out"
     expect_grep "P$n.T1.S1" "$out" "fr pickup names phase $n's step"
     echo "r$n" > "$slug-$n.txt" && mkdir -p tests && printf 'def test_%s():\n    assert True\n' "$n" > "tests/test_$tag$n.py"
@@ -240,7 +216,7 @@ ticks: [P$n.T1.S1]
 journal:
   - {kind: discovery, id: disc-p$n, title: requirement $n was direct, phase: $n}
 EOF
-    grep -q 'state: x' "$FR_PLANS_DIR/$slug/0$n.yaml" || fail "phase $n's step is not ticked"
+    grep -q 'state: x' "$plan/0$n.yaml" || fail "phase $n's step is not ticked"
     run_fr out acceptance set-status --id "$slug-r$n" --status unwired --notes "its unit test landed" \
       --level "unit=$repo_id:tests/test_$tag$n.py#test_$n"
     require_exit 0 "$out"
@@ -277,7 +253,10 @@ EOF
   # resolve renders the PR body and stops at the forge, the fake forge serves it back.
   walk_expect deliver
   # the run's shape file, beside its cursor wherever the placement keeps it (show-me R9, R11)
-  printf '%s\n' 'none — a scenario fixture' > "$FR_RUNS_DIR/$run.shape.md"
+  printf '%s\n' 'none — a scenario fixture' > "$(dirname "$CURSOR")/shape.md"
+  git -C "$(dirname "$CURSOR")" add -- shape.md \
+    && git -C "$(dirname "$CURSOR")" commit -qm "chore(fr): the run's shape" -- shape.md \
+    || fail "commit the shape file"
   for n in $(seq 1 "$phases"); do
     run_fr out verification set --run "$run" --row "$slug-r$n" --gate tester --reason "a live walk"
     require_exit 0 "$out"
@@ -345,15 +324,15 @@ PY
     # R24: the live PR is plain (forge.pr_body: minimal), so there is nothing to check
     # it against; the full render is kept beside the cursor, in the tracking clone.
     require_exit 0 "$out"
-    body="$FR_RUNS_DIR/$run.pr-body.md"
+    body="$(dirname "$CURSOR")/pr-body.md"
   else
     [ "$RC" -eq 2 ] || fail "deliver did not stop at the forge (exit $RC): $out"
-    body="$FR_RUNS_DIR/$run.records/pr-body.md"
+    body="$(dirname "$RECORD")/pr-body.md"
   fi
   [ -f "$body" ] || fail "deliver rendered no PR body below the feature root: $out"
   expect_grep "serves? $phases of $phases requirements" "$(cat "$body")" \
     "proportionality reads the plan and spec at their own HEAD"
-  refuse_grep 'features/|is not in the subpath' "$(cat "$body")" "the PR body names no fr-worktree path"
+  refuse_grep 'is not in the subpath' "$(cat "$body")" "the PR body names no fr-worktree path"
   if [ "$FR_PLACEMENT" != stealth ]; then
     cp "$body" "$FAKE_PR_BODY"
     printf '%s\n' "$deliver_record" > "$RECORD"
@@ -377,10 +356,10 @@ PY
   require_exit 0 "$out"
 }
 
-# walk_closeout <base clone> <origin> <branch> <run>: merge the branch on origin's default
+# walk_closeout <base clone> <origin> <branch>: merge the branch of run $RUN on origin's default
 # branch with a merge commit, then the close-out the brief names, from the base clone.
 walk_closeout() {
-  local base="$1" origin_dir="$2" branch="$3" run="$4" here
+  local base="$1" origin_dir="$2" branch="$3" run="$RUN" here
   here="$(pwd -P)"
   ( cd "$base" && git fetch -q origin && git merge -q --no-ff -m "Merge $branch" "origin/$branch" \
       && git push -q origin HEAD ) || fail "merge $branch on origin"
@@ -391,7 +370,7 @@ walk_closeout() {
   require_exit 0 "$out"
   expect_grep "Run this from $( [ "$FR_PLACEMENT" = stealth ] && echo "$here" || echo "$(cd "$base" && pwd -P)" )" \
     "$(printf '%s' "$out" | tr '\n' ' ')" "the brief names where to run the close-out"
-  expect_grep "run the spec's Test Plan: ${ART}/specs/" "$out" "the brief reads the spec where it lives"
+  expect_grep "run the spec's Test Plan: .*spec\.md" "$out" "the brief reads the spec where it lives"
   expect_grep "fr archive --branch $branch" "$out" "the brief archives the branch"
   refuse_grep 'housekeeping|git add -A|isolation up --branch chore/' "$out" \
     "the brief brings up no housekeeping workspace or PR under this placement"
@@ -406,7 +385,7 @@ walk_closeout() {
   local state_git state_ref state_prefix
   read -r state_git state_ref state_prefix <<<"$WALK_STATE"
   git --git-dir="$state_git" cat-file -e \
-    "$state_ref:${state_prefix}features/${branch//\//__}/merged.yaml" \
+    "$state_ref:${state_prefix}features/${run:0:7}/${run:8}/after-merge/merged.yaml" \
     || fail "the remote $state_ref has no merged record for $branch"
   cd "$base" || fail "cd $base"
   run_fr out isolation down --branch "$branch"

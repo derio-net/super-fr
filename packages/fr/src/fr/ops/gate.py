@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol
 
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.layout import repo_rel
 from fr.config.space import LEGACY_PROFILES, PROFILES, SPACE_DIR, rel
 from fr.ghclient import UnsupportedForgeOperation
 from fr.git_policy.writer import RemoteWrite, RemoteWriteGate, RemoteWriteRefused
@@ -44,7 +44,6 @@ from fr.journal.model import (
     JournalEntry,
     append_journal_entry,
     journal_now,
-    resolve_journal_read_path,
 )
 from fr.labels import QUEUE_POSTMERGE_DONE, QUEUE_RELEASE, LabelDef
 from fr.ops import placement as ops_placement
@@ -52,6 +51,7 @@ from fr.ops import placement_writes
 from fr.ops.answers import TooManyMisses, ask_answer
 
 if TYPE_CHECKING:
+    from fr.acceptance.fold import Effective
     from fr.acceptance.model import Row, Walk
     from fr.ops.holds import GateItem
     from fr.ops.load import LoadedOp
@@ -64,7 +64,7 @@ STAGE_PREFIX = "gate-stage-"
 PROFILES_FILES = (LEGACY_PROFILES, rel(PROFILES))
 """The profile declarations at both their paths (S1 R9, R13): a PR rewriting either never
 brings a privileged profile up."""
-ARCHIVED_JOURNALS = KIND_DIRS["journal-archived"]
+ARCHIVED_JOURNALS = repo_rel("journal-archived")
 INSTANCE_STAGES = frozenset({4, 5, 6, 7})  # recorded per gate instance (R7)
 FIRST_PUSHED_STAGE = 3  # the ops branch holds only default-branch code from the rebase on
 GATE_DIR_ENV = "FR_OPS_GATE_DIR"
@@ -285,7 +285,7 @@ class JournalLedger:
         self.slug = slug
 
     def record(self, n: int, title: str, body: str) -> None:
-        path = resolve_journal_read_path(self.root, "plan", self.slug)
+        path = placement_writes.ops_journal(self.root, self.slug)
         text = path.read_text() if path.is_file() else ""
         sid, k = f"{STAGE_PREFIX}{n}", 1
         while f"id={sid} " in text:  # a retried stage writes a second audit line
@@ -610,17 +610,17 @@ class GateTarget:
     profile: str
     primary: Path  # the base checkout `fr isolation …` is told about (`--repo`)
     # Under quiet and stealth (spec 2026-12-01-gate-blockers-shared R11-R13): where the run
-    # was found, the branch its feature's OWNER names (the stage's workspace acts for it),
+    # was found, the branch its feature names (the stage's workspace acts for it),
     # and the stealth tracking ref (`fr.placement.stealth.StealthRef`).
     placement: str = "repo"
     owner_branch: str | None = None
     stealth_ref: Any = None
-    # the feature's root in the artifact space (`<space>/features/<id>`); None under repo
+    # the feature's directory in the artifact space; None under repo
     feature_root: Path | None = None
 
     @property
     def feature_branch(self) -> str:
-        """The branch the stage acts for: the feature's OWNER, else the run's branch."""
+        """The branch the stage acts for: the feature's own, else the run's branch."""
         return self.owner_branch or self.run.branch
 
     @property
@@ -1053,8 +1053,10 @@ def apply_phase(gate: Gate, phase: str, instance: str | None = None) -> None:
 
     def fr_apply(lo: LoadedOp, flags: list[str]) -> int:
         # an op may refuse a dirty workspace (a placement move does, gh#1990), and the
-        # gate's own records must not be what makes it dirty
-        placement_writes.keep_partial(gate, f"chore(ops): {t.slug} records before op {lo.op.id}")
+        # gate's own records must not be what makes it dirty; nor does it, or a conversion of
+        # the branch, run over commits that the remote lacks, and those would be the gate's
+        message = f"chore(ops): {t.slug} records before op {lo.op.id}"
+        placement_writes.keep_partial(gate, message, push=True)
         argv = gate.exec_args("ops", "apply", lo.op.id, "--plan", gate.plan_arg(tree), *flags)
         code, out = gate.host.fr(argv, terminal=lo.op.interactive)
         if out.strip():
@@ -1163,9 +1165,37 @@ def _closes(
 
 def _head_paths(t: GateTarget, spec_rel: str) -> list[str]:
     """What the ops-gap check reads at the PR head (spec 2026-11-01-ops-gate-probes §A),
-    plus the run's own spec when it lives elsewhere."""
-    paths = [KIND_DIRS["spec"], t.plan_rel, KIND_DIRS["acceptance-fragment"], SPACE_DIR]
-    return paths if spec_rel.startswith(f"{KIND_DIRS['spec']}/") else [*paths, spec_rel]
+    plus the run's own spec by the name its cursor records. Under quiet and stealth a branch
+    converted to the clean layout keeps that name in the cursor while the spec's directory
+    lists it under its new one (spec 2026-12-12-fr-branch-layout), so the spec is asked for by
+    name, and the copy holds it where the check reads it."""
+    paths = [repo_rel("spec"), t.plan_rel, repo_rel("acceptance-fragment"), SPACE_DIR]
+    return paths if spec_rel.rstrip("/") == repo_rel("spec") else [*paths, spec_rel]
+
+
+def _pinned_matrix(
+    t: GateTarget, co: ops_placement.ArtifactCheckout, scratch: Path, pin: str
+) -> Effective:
+    """Under quiet and stealth, the fold the ops-gap check reads, all of it at artifact pin
+    *pin*: the run's own fragments as *scratch* (its artifacts at the pin) holds them, over
+    every merged feature's, with the feature roots, the commits each merged feature is frozen
+    at and every after-merge amendment read from the pin too (the clean-layout copy of the
+    pin, through the conversion when the pin is in the old layout), so what the artifact
+    branch gains later changes nothing (a recorded pin never moves). The scratch tree alone
+    holds one feature's rows, so a pending amendment of a row another feature defines would
+    name an unknown row there. The run's feature is the one its checkout's directory is
+    (`features/<yyyy-mm>/<name>` is feature `<yyyy-mm>-<name>`), else its branch's."""
+    from fr.acceptance.fold import fold_feature_tree
+    from fr.artifacts.clean_layout import feature_at
+    from fr.settings import SettingsError
+
+    found = feature_at(co.toplevel / co.feature_rel)
+    layout = co.view(pin).on_disk(co.branch or None, feature=found[1] if found else None)
+    if layout.own is None:
+        raise SettingsError(
+            f"the artifact branch at {pin[:12]} holds no feature of {co.branch or co.feature_rel}"
+        )
+    return fold_feature_tree(t.primary, layout, scratch)
 
 
 def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
@@ -1181,6 +1211,7 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
     from fr.ops.gap import gap_message, ops_gap
     from fr.ops.load import OpsLoadError
     from fr.requirements import run_spec
+    from fr.settings import SettingsError
     from fr.spec import TestPlanHeadingError
     from fr.triage.gitseam import GitError
     from fr.verification.exit import exit_for_spec
@@ -1193,6 +1224,7 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
     co = ops_placement.artifact_checkout(gate)
     scratch: Path | None = None
     try:
+        matrix = None
         if co is not None:  # review p5-r2: the run's spec and plan are on the artifact branch
             pin = gate.state.artifact_pin()
             if pin is None:
@@ -1205,14 +1237,19 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
                     "checked; nothing was brought up",
                     code=2,
                 )
+            folded = _pinned_matrix(t, co, scratch, pin)
+            for notice in folded.notices:  # ind-2: a feature the fold skipped is said
+                gate.say(f"the ops-gap check at the artifact pin: {notice}")
+            matrix = folded.matrix
         else:
             scratch = gate.host.materialise(ref, _head_paths(t, spec_rel))
-        gates = exit_for_spec(scratch, spec_rel, repo=t.repo.rsplit("/", 1)[-1]).gates
+        repo = t.repo.rsplit("/", 1)[-1]
+        gates = exit_for_spec(scratch, spec_rel, repo=repo, matrix=matrix).gates
         gap = ops_gap(scratch, spec_rel, scratch / t.plan_rel, gates)
     except TestPlanHeadingError as e:
         # A near-miss heading hides every devops step: refuse, never "not checked" (#1315).
         raise StageFailed(f"{where}: {e}", code=2) from e
-    except (ValueError, OSError, AcceptanceError, OpsLoadError, GitError) as e:
+    except (ValueError, OSError, AcceptanceError, OpsLoadError, GitError, SettingsError) as e:
         if co is not None:  # l-errors-r5: the pin's own read never fails open
             raise StageFailed(
                 f"the ops-gap check could not read {where} ({e}); nothing was brought up",
@@ -1855,14 +1892,13 @@ def head_walks(tree: OpsTree, head: str) -> dict[str, set[Walk]]:
     are read where the product keeps them; under quiet and stealth the artifact branch's
     own are the pin's (`fr.ops.placement.exclusions`, spec 2026-12-01-gate-blockers-shared
     R7)."""
-    from fr.acceptance.fragment import FRAGMENTS_DIR
     from fr.acceptance.model import AcceptanceError
     from fr.acceptance.walks import fragment_walks
 
     texts: list[tuple[str, str]] = []
     # the fragments the HEAD's tree holds, never the workspace's listing (l-security-r4): a
     # fragment only the head carries still names walks the head wrote
-    for path in tree.list_files(head, FRAGMENTS_DIR.as_posix()):
+    for path in tree.list_files(head, repo_rel("acceptance-fragment")):
         if not path.endswith(".yaml"):
             continue
         text = tree.show(head, path)
@@ -2070,12 +2106,12 @@ def head_manual_ticks(
     changes the state and counts."""
     import yaml
 
-    from fr.verification.exit import IMPLEMENTED_PLANS_REL, run_plan_dir
+    from fr.verification.exit import run_plan_dir
 
     plan_dir = run_plan_dir(tree.path, run)  # live, or archived by stage 8
     if plan_dir is None:
         return set()
-    homes = (plan_rel, (IMPLEMENTED_PLANS_REL / Path(plan_rel).name).as_posix())
+    homes = (plan_rel, repo_rel("plan-archived", Path(plan_rel).name))
     out: set[int] = set()
     for local in sorted(plan_dir.glob("[0-9][0-9].yaml")):
         try:

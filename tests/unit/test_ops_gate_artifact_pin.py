@@ -15,14 +15,20 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.ops import gate as gate_mod
 from fr.ops import placement as ops_placement
 from fr.ops.gate import HostGateState, StageFailed
+from fr.placement.old_layout import OldLayout
 
-from tests.unit.settings_repo import git
+from tests.unit.settings_repo import feature_path, git
 from tests.unit.test_ops_gate import HEAD, _gate
 from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
 from tests.unit.test_ops_gate_quiet import _home as _home  # noqa: F401 — HOME per test
 from tests.unit.test_ops_gate_quiet import quiet_gate as quiet_gate  # noqa: F401 — the fixture
 
-FEATURE = "features/feat__x"
+FEATURE, OTHER = "features/2026-12/x", "features/2026-12/y"
+CLAIM = (
+    "fr_schema: 1\nbranch: feat/x\nformerly:\n  spec: 2026-10-22-s\n  plans: {p: p}\n"
+    "  runs: {x: run-1}\n"
+)
+"""Feature x, whose spec, plan and run still go by the names the stage's fakes give them."""
 
 
 def _commit(repo: Path, rel: str, text: str, message: str = "c") -> str:
@@ -42,7 +48,7 @@ def artifact(tmp_path: Path) -> tuple[Path, Path]:
     seed = tmp_path / "seed"
     git(tmp_path, "clone", "-q", str(origin), str(seed))
     git(seed, "checkout", "-q", "-b", "fr")
-    _commit(seed, f"{FEATURE}/OWNER", "feat/x\n", "owner")
+    _commit(seed, f"{FEATURE}/feature.yaml", CLAIM, "the feature")
     git(seed, "push", "-q", "origin", "fr")
     checkout = tmp_path / "fr-wt"
     git(tmp_path, "clone", "-q", "-b", "fr", str(origin), str(checkout))
@@ -273,8 +279,8 @@ def _entry_text(tmp: Path, scope: str, slug: str, eid: str, kind: str = "discove
     return path.read_text()
 
 
-SPEC_JOURNAL = f"{FEATURE}/{ARTIFACT_ROOT}/journals/specs/2026-10-22-s.md"
-PLAN_JOURNAL = f"{FEATURE}/{ARTIFACT_ROOT}/journals/plans/p.md"
+SPEC_JOURNAL = f"{FEATURE}/spec-journal.md"
+PLAN_JOURNAL = f"{FEATURE}/plans/p/journal.md"
 
 
 @pytest.fixture
@@ -286,8 +292,8 @@ def pinned(
     `op-pre-1`; its tree is the fake ops workspace."""
     _, checkout = artifact
     name, text = _walked_fragment(ops_root, "at the pin")
-    _commit(checkout, f"{FEATURE}/docs/acceptance/features/{name}", text)
-    _commit(checkout, f"features/feat__y/docs/acceptance/features/{name}", text)
+    _commit(checkout, f"{FEATURE}/acceptance.yaml", text)
+    _commit(checkout, f"{OTHER}/acceptance.yaml", text)
     _commit(
         checkout, SPEC_JOURNAL, _entry_text(tmp_path, "spec", "2026-10-22-s", "test-plan-step-1")
     )
@@ -317,7 +323,7 @@ def test_evidence_committed_after_the_pin_counts(
 ) -> None:
     gate, tree, checkout = pinned
     name, text = _walked_fragment(ops_root, "after the pin")
-    _commit(checkout, f"{FEATURE}/docs/acceptance/features/{name}", text)
+    _commit(checkout, f"{FEATURE}/acceptance.yaml", text)
     _commit(
         checkout, SPEC_JOURNAL, _entry_text(tmp_path, "spec", "2026-10-22-s", "test-plan-step-2")
     )
@@ -398,7 +404,7 @@ def test_a_manual_tick_the_pin_carries_is_excluded(
 
     _, checkout = artifact
     (ops_root / PLAN / "02.yaml").write_text(MANUAL_PHASE)
-    _commit(checkout, f"{FEATURE}/{PLAN}/02.yaml", MANUAL_PHASE)
+    _commit(checkout, f"{FEATURE}/plans/p/02.yaml", MANUAL_PHASE)
     gate, _, tree, *_ = _gate(ops_root, up=True)
     _quiet(gate, checkout)
     gate.state.set_artifact_pin(_head(checkout))
@@ -444,9 +450,9 @@ def test_a_fragment_at_the_pin_that_does_not_parse_refuses(
     pinned: tuple[gate_mod.Gate, object, Path],
 ) -> None:
     gate, tree, checkout = pinned
-    _commit(checkout, "features/feat__y/docs/acceptance/features/bad.yaml", "rows: [unclosed\n")
+    _commit(checkout, f"{OTHER}/acceptance.yaml", "rows: [unclosed\n")
     gate.state.set_artifact_pin(_head(checkout))
-    assert "bad.yaml" in _refused(gate, tree).why
+    assert f"{OTHER}/acceptance.yaml" in _refused(gate, tree).why
 
 
 def test_a_journal_at_the_pin_that_does_not_parse_refuses(
@@ -455,7 +461,7 @@ def test_a_journal_at_the_pin_that_does_not_parse_refuses(
     gate, tree, checkout = pinned
     _commit(checkout, PLAN_JOURNAL, "<!-- fr:journal scope=plan id=x -->\n")
     gate.state.set_artifact_pin(_head(checkout))
-    assert "p.md" in _refused(gate, tree).why
+    assert "plans/p/journal.md" in _refused(gate, tree).why
 
 
 def test_the_tester_walkers_head_readers_refuse_without_a_pin(
@@ -480,8 +486,8 @@ def test_the_tester_walkers_head_readers_refuse_without_a_pin(
 
 # --------------------------------------------- recording a pin after the merge (R8)
 
-ARCHIVED_PLAN_JOURNAL = f"{FEATURE}/{ARTIFACT_ROOT}/implemented/journals/plans/p.md"
-ARCHIVED_SPEC_JOURNAL = f"{FEATURE}/{ARTIFACT_ROOT}/implemented/journals/specs/2026-10-22-s.md"
+LATER_PLAN_JOURNAL = f"{FEATURE}/after-merge/plan-journal-p.md"
+LATER_SPEC_JOURNAL = f"{FEATURE}/after-merge/spec-journal.md"
 
 
 def _stage_entry(repo: Path, rel: str, scope: str, slug: str, eid: str) -> str:
@@ -531,14 +537,14 @@ def _record_refused(gate: gate_mod.Gate, sha: str) -> str:
     ("rel", "scope", "slug", "eid", "ledger"),
     [
         (PLAN_JOURNAL, "plan", "p", "gate-stage-1", True),
-        (ARCHIVED_PLAN_JOURNAL, "plan", "p", "gate-stage-1", True),
-        (ARCHIVED_SPEC_JOURNAL, "spec", "2026-10-22-s", "gate-stage-1", True),
+        (LATER_PLAN_JOURNAL, "plan", "p", "gate-stage-1", True),
+        (LATER_SPEC_JOURNAL, "spec", "2026-10-22-s", "gate-stage-1", True),
         (PLAN_JOURNAL, "plan", "p", "op-trust-1", False),
         (PLAN_JOURNAL, "plan", "p", "op-pre-1", False),
         (SPEC_JOURNAL, "spec", "2026-10-22-s", "test-plan-step-1", False),
-        (ARCHIVED_SPEC_JOURNAL, "spec", "2026-10-22-s", "test-plan-step-2-2", False),
+        (LATER_SPEC_JOURNAL, "spec", "2026-10-22-s", "test-plan-step-2-2", False),
     ],
-    ids=["ledger", "archived-plan", "archived-spec", "trust", "op", "outcome", "archived-outcome"],
+    ids=["ledger", "later-plan", "later-spec", "trust", "op", "outcome", "later-outcome"],
 )
 def test_record_pin_accepts_only_the_commit_before_the_first_ledger_entry(
     ops_root: Path,
@@ -641,7 +647,7 @@ def pin_cli(quiet_gate: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     git(fr_wt, "add", "-A")
     git(fr_wt, "commit", "-qm", "the run")
     pin = _head(fr_wt)
-    _stage_entry(fr_wt, f"features/feat__x/{ARTIFACT_ROOT}/journals/plans/p.md", "plan", "p",
+    _stage_entry(fr_wt, f"{feature_path('x')}/plans/p/journal.md", "plan", "p",
                  "gate-stage-1")  # fmt: skip
     git(fr_wt, "push", "-q", "origin", "HEAD:refs/heads/fr")
     return quiet_gate, pin
@@ -775,17 +781,17 @@ def test_the_tester_walk_on_the_ops_branch_without_a_pin_names_devops_stage_1(
     assert "fr ops gate --run run-1 --yes" in caught.value.why
 
 
-# ------------------------------------------- review p4-r6: archived and stealth reads
+# ------------------------------------- review p4-r6: after the merge, and stealth reads
 
 
-def test_an_archived_journal_entry_at_the_pin_is_excluded(
+def test_an_entry_recorded_after_the_merge_and_at_the_pin_is_excluded(
     ops_root: Path, artifact: tuple[Path, Path], tmp_path: Path
 ) -> None:
     _, checkout = artifact
-    _commit(checkout, ARCHIVED_PLAN_JOURNAL, _entry_text(tmp_path, "plan", "p", "op-pre-7"))
+    _commit(checkout, LATER_PLAN_JOURNAL, _entry_text(tmp_path, "plan", "p", "op-pre-7"))
     _commit(
         checkout,
-        ARCHIVED_SPEC_JOURNAL,
+        LATER_SPEC_JOURNAL,
         _entry_text(tmp_path, "spec", "2026-10-22-s", "test-plan-step-9"),
     )
     gate, _, tree, *_ = _gate(ops_root, up=True)
@@ -800,12 +806,13 @@ def test_a_stealth_feature_root_below_a_target_dir_is_read_at_its_prefix(
     ops_root: Path, artifact: tuple[Path, Path], tmp_path: Path
 ) -> None:
     _, checkout = artifact
-    root = "tdir/features/feat__x"
+    root = f"tdir/{FEATURE}"
     name, text = _walked_fragment(ops_root, "at the pin")
-    _commit(checkout, f"tdir/features/feat__y/docs/acceptance/features/{name}", text)
+    _commit(checkout, f"{root}/feature.yaml", CLAIM)
+    _commit(checkout, f"tdir/{OTHER}/acceptance.yaml", text)
     _commit(
         checkout,
-        f"{root}/{ARTIFACT_ROOT}/journals/specs/2026-10-22-s.md",
+        f"{root}/spec-journal.md",
         _entry_text(tmp_path, "spec", "2026-10-22-s", "test-plan-step-1"),
     )
     gate, _, tree, *_ = _gate(ops_root, up=True)
@@ -814,7 +821,7 @@ def test_a_stealth_feature_root_below_a_target_dir_is_read_at_its_prefix(
     )
     gate.state.set_artifact_pin(_head(checkout))
     co = ops_placement.artifact_checkout(gate)
-    assert co is not None and (co.feature_rel, co.features_rel) == (root, "tdir/features")
+    assert co is not None and (co.feature_rel, co.base) == (root, "tdir")
     ex = ops_placement.exclusions(gate, tree)
     assert _walk_evidence(ex.walks) == {"at the pin"}
     assert "test-plan-step-1" in ex.entries_spec
@@ -834,8 +841,9 @@ def test_pin_walks_reads_every_features_fragments_under_quiet(
     root, fr_wt = quiet_base(tmp_path / "q")
     git(root, "checkout", "-q", "-b", "feat/x")
     name, text = _walked_fragment(ops_root, "at the pin")
-    _commit(fr_wt, f"features/feat__x/docs/acceptance/features/{name}", text)
-    _commit(fr_wt, f"features/feat__y/docs/acceptance/features/{name}", text)
+    _commit(fr_wt, f"{FEATURE}/feature.yaml", CLAIM)
+    _commit(fr_wt, f"{FEATURE}/acceptance.yaml", text)
+    _commit(fr_wt, f"{OTHER}/after-merge/acceptance.yaml", text)
     pin = _head(fr_wt)
     assert quiet.worktree_path(root) == fr_wt
     assert _walk_evidence(ops_placement.pin_walks(root, pin)) == {"at the pin"}
@@ -931,3 +939,50 @@ def test_the_missing_pin_refusal_with_no_stage_write_names_stage_1(
     _quiet(gate, checkout)
     why = str(ops_placement.missing_pin(gate))
     assert "<sha>" not in why and "stage 1 records it" in why
+
+
+# ------------------------------------- a stage begun before the branch was converted (R19)
+
+OLD = "features/feat__x"
+
+
+def _convert(checkout: Path) -> None:
+    from fr.placement.convert import build
+
+    made = build(checkout, _head(checkout), base="", product=checkout, default_branch="main")
+    git(checkout, "reset", "-q", "--hard", made.sha)
+
+
+@pytest.mark.parametrize("converted", [False, True], ids=["not yet", "between pin and read"])
+def test_a_pin_in_the_old_layout_still_excludes_what_it_carries(
+    ops_root: Path, tmp_path: Path, converted: bool
+) -> None:
+    """The stage may run the conversion itself, as one of its ops: what the pin carried then is
+    the same evidence, and only what was recorded since counts."""
+    git(tmp_path, "init", "-q", "-b", "fr", str(checkout := tmp_path / "old-wt"))
+    old = OldLayout(checkout, "feat__x")
+    fragment, text = _walked_fragment(ops_root, "at the pin")
+    journals = f"{OLD}/{ARTIFACT_ROOT}/journals"
+    files = {
+        f"{OLD}/OWNER": "feat/x\n",
+        f"{OLD}/{ARTIFACT_ROOT}/specs/2026-10-22-s-design.md": "# S\n",
+        f"{OLD}/{ARTIFACT_ROOT}/plans/p/_meta.yaml": "slug: p\nspec: 2026-10-22-s\n",
+        f"{OLD}/docs/acceptance/features/{fragment}": text,
+        f"{journals}/specs/2026-10-22-s.md": _entry_text(
+            tmp_path, "spec", "2026-10-22-s", "test-plan-step-1"
+        ),
+        f"{journals}/plans/p.md": _entry_text(tmp_path, "plan", "p", "op-pre-1"),
+    }
+    assert old.path("plan", "p") == checkout / OLD / ARTIFACT_ROOT / "plans/p"
+    for rel, body in files.items():
+        pin = _commit(checkout, rel, body)
+    gate, _, tree, *_ = _gate(ops_root, up=True)
+    gate.target = dataclasses.replace(
+        gate.target, placement="quiet", owner_branch="feat/x", feature_root=checkout / OLD
+    )
+    gate.state.set_artifact_pin(pin)
+    if converted:
+        _convert(checkout)
+    ex = ops_placement.exclusions(gate, tree)
+    assert _walk_evidence(ex.walks) == {"at the pin"}
+    assert "test-plan-step-1" in ex.entries_spec and "op-pre-1" in ex.entries_plan

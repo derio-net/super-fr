@@ -14,7 +14,7 @@ import datetime as _dt
 from dataclasses import dataclass
 from pathlib import Path
 
-from fr.artifacts.paths import emitted_path
+from fr.artifacts.layout import layout_for
 from fr.verification.baseline import (
     Lowering,
     change_block,
@@ -81,6 +81,7 @@ def exit_change(
     from fr.artifacts.atomic import write_text_atomic
     from fr.journal.model import spec_journal_slug
     from fr.journal.operator import OperatorClaimRefusedError, verify_operator_answer
+    from fr.placement.frozen import refuse
     from fr.record import apply as engine
     from fr.record.model import JournalItem, StepRecord
     from fr.records_commit import commit_records
@@ -105,9 +106,10 @@ def exit_change(
     spec_rel = run_spec(state)
     if spec_rel is None:
         raise SetRefusedError(f"run {run_id!r} has not emitted a spec yet")
-    spec = emitted_path(repo_root, spec_rel)
+    spec = layout_for(repo_root).emitted(spec_rel)
     if not spec.is_file():
         raise SetRefusedError(f"{spec_rel} is not in the working tree (archived?)")
+    refuse(repo_root, [spec])
     original = spec.read_text()
     try:
         new_text = rewrite_section(

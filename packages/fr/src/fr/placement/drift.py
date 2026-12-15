@@ -25,17 +25,23 @@ rewrite, and migrate-branch only copies the files into the tracking repo.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from fr.artifacts import paths
+from fr.placement import move_back, move_check
+from fr.placement.move_branch import into as into_clean
+from fr.placement.move_git import _files, _sha, _tree, inside, refuse_foreign
+from fr.placement.move_write import Place
 from fr.settings import SettingsError
 
 if TYPE_CHECKING:
     from fr.change import model as change_model
     from fr.git_policy.writer import Prompt, RemoteWriteGate
+    from fr.placement.move_git import File
+    from fr.placement.stealth import StealthRef
 
 COMMAND: Final = "fr placement migrate-branch"
 
@@ -159,16 +165,16 @@ def return_copy(root: Path, names: list[str]) -> bool:
     holds EXACTLY what `fr` holds for the merged features, path for path and byte for byte
     (the same reading the move copies from), and the fr files it adds are among them. So it
     carries nothing `fr` does not already hold as merged history."""
-    from fr.placement.move import Ctx, _files
-
     try:
-        flat = Ctx(root, paths.REPO, paths.QUIET, {}, lambda _line: None).flat()
-        if not flat or not set(names) <= set(flat):
+        tip = _sha(root, paths.MEMORY_REF)
+        if tip is None:
             return False
-        at_head = {p: d for p, (_, d) in _files(root, "HEAD", keep=flat.__contains__).items()}
+        copy = move_back.whole(root, tip, root).files
+        if not copy or not set(names) <= set(copy):
+            return False
+        return _files(root, "HEAD", keep=copy.__contains__) == copy
     except SettingsError:
         return False
-    return at_head == flat
 
 
 def branch_drift(root: Path) -> Drift | None:
@@ -328,7 +334,7 @@ def _branch_fragments(
     `.changes/` since it left the default ref: `(path, fragment)`. A foreign file there
     (another tool's) is not fr's and stays. More than one is refused: a feature has one."""
     from fr.change import model as change_model
-    from fr.placement.move import CHANGES_DIR, _files, _is_fragment
+    from fr.placement.move import CHANGES_DIR, _is_fragment
 
     out = _git(
         root, "diff", "--name-only", "--no-renames", "--diff-filter=A", base, "HEAD", "--",
@@ -354,6 +360,76 @@ def _branch_fragments(
     return found
 
 
+def _placement_branch(root: Path, placement: str) -> Place:
+    """The placement branch as the checkout that fr writes it in has it now, for one more commit
+    on top: under quiet with what other sessions committed there and did not push yet."""
+    from fr.placement import quiet, stealth
+
+    if placement == paths.QUIET:
+        top, base = quiet.ensure_worktree(root), ""
+        quiet.fast_forward(root)
+        branch, name = quiet.QUIET_BRANCH, "the `fr` branch"
+    else:
+        space = stealth.stealth_space(root)
+        top, base = space.root.parent, space.root.name
+        found = stealth.marker_tracking(root)
+        assert found is not None  # noqa: S101 — its marker is what says stealth
+        branch, name = found[0].branch, f"{base}/ of {found[0].text}"
+    return Place(placement, top, branch, base, _sha(top, "HEAD") or "", name)
+
+
+def _carry(
+    root: Path, placement: str, branch: str, files: Mapping[str, File], change: bytes | None,
+    message: str, emit: Callable[[str], None],
+) -> bool:  # fmt: skip
+    """Put *files*, and the change fragment, on the placement branch as *branch*'s feature, in one
+    commit; under stealth it is pushed too. Whether there was anything to put."""
+    from fr.artifacts.commit import claim_base
+    from fr.git_policy.templates import fr_message
+    from fr.placement import quiet, stealth, unconverted
+    from fr.placement.quiet import fr_worktree_lock
+
+    message = fr_message(root, message, of_run=False)  # a half-written tree has no run to read
+    if placement == paths.QUIET:
+        shared = quiet.ensure_worktree(root)
+    else:
+        shared = stealth.stealth_space(root).root.parent
+    with fr_worktree_lock(shared):
+        found = stealth.marker_tracking(root)
+        if placement == paths.STEALTH and found is not None:
+            stealth.sync(shared, found[0])
+        place = _placement_branch(root, placement)
+        sha = into_clean(place, root, branch, claim_base(root), files, change, message, emit)
+        if sha is None:
+            return False
+        if placement == paths.STEALTH:
+            assert found is not None  # noqa: S101
+            _push_stealth(root, found[0], place, sha)
+            stealth.sync(shared, found[0])
+        else:
+            # only forward, and only from the commit it was made on: the lock is held, and git
+            # refuses where somebody's uncommitted work is in the way
+            _run(shared, "merge", "--ff-only", "--quiet", sha)
+    unconverted.clear()
+    return True
+
+
+def _push_stealth(root: Path, ref: StealthRef, place: Place, sha: str) -> None:
+    """*sha* on the tracking branch, compare-and-swap. The privacy guard is held here, at the
+    push: the push itself asks nothing."""
+    from fr.placement import stealth
+    from fr.triage.gitseam import GitError, PushRefusedError, push_ref_cas
+
+    stealth.check_privacy(ref, stealth.origin_url(root), target_root=root)
+    expected = _sha(place.repo, stealth._remote_ref(ref))
+    try:
+        landed = push_ref_cas(place.repo, "origin", sha, place.ref, expected_old=expected)
+    except (PushRefusedError, GitError) as e:
+        raise SettingsError(f"{COMMAND}: {place.name} refused the copy: {str(e).strip()}") from e
+    if not landed:
+        raise SettingsError(f"{COMMAND}: {place.name} moved meanwhile; run `{COMMAND}` again")
+
+
 def _into_outside(
     root: Path, branch: str, current: str, emit: Callable[[str], None], gate: RemoteWriteGate
 ) -> None:
@@ -361,8 +437,6 @@ def _into_outside(
     commit on each side, then both pushed (stealth is `_into_stealth`'s). Idempotent
     mid-step: a re-run with nothing left to move still pushes what an earlier run
     committed."""
-    from fr.artifacts.commit import commit_paths
-    from fr.artifacts.paths import artifact_root
     from fr.git_policy.product import push_product_branch
     from fr.git_policy.push import PushRefusedError, fr_pending
 
@@ -372,51 +446,19 @@ def _into_outside(
     base, names = branch_files(root)
     remote = _remote(root)
     fragments = _branch_fragments(root, base, branch) if base is not None else []
-    if fragments:  # R54: the fragment is the feature's `change-fragment` artifact now
-        from fr.artifacts.atomic import write_text_atomic
-        from fr.artifacts.paths import artifact_root as _froot
+    if base is not None and (names or fragments):
         from fr.change import model as change_model
-        from fr.change.write import inside as contained
-
-        froot = _froot(root)
-        target = paths.below(froot, "change") / f"{paths.checked_feature_id(branch)}.yaml"
-        # From the trusted placement root (the fr worktree), never the feature root: a
-        # symlinked `features/` or `features/<id>` would otherwise redirect the base itself.
-        contained(paths.space_for(root).root, target)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        write_text_atomic(target, change_model.dump(fragments[0][1]))
-        outcome = commit_paths(
-            root, [target], f"chore(fr): migrate {branch}'s change fragment to placement {current}"
-        )
-        if not (outcome.committed or outcome.unchanged):
-            raise SettingsError(f"{COMMAND}: {outcome.reason}")
-    if names and base is not None:
-        from fr.placement.move import _files, inside, refuse_foreign
 
         refuse_foreign(names, f"branch {branch}")
         # Read from git, never the working tree: a symlinked artifact refuses (its target
         # could be any file on the host) instead of being copied into the other placement.
         at_head = _files(root, "HEAD", keep=set(names).__contains__)
-        froot = artifact_root(root)
-        written: list[Path] = []
-        for rel in names:
-            if rel not in at_head:
-                continue
-            data = at_head[rel][1]
-            path = inside(froot, rel)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(data)
-            written.append(path)
-        if written:
-            outcome = commit_paths(
-                root, written, f"chore(fr): migrate {branch}'s artifacts to placement {current}"
-            )
-            if not (outcome.committed or outcome.unchanged):
-                raise SettingsError(f"{COMMAND}: {outcome.reason}")
+        # R54: the fragment is the feature's `change-fragment` artifact now
+        change = change_model.dump(fragments[0][1]).encode() if fragments else None
+        message = f"chore(fr): migrate {branch}'s artifacts to placement {current}"
+        _carry(root, current, branch, at_head, change, message, emit)
     names = [*names, *(rel for rel, _ in fragments)]
     if names and base is not None:
-        from fr.placement.move import inside
-
         for rel in names:
             if _show(root, base, rel) is not None:
                 _run(root, "checkout", base, "--", rel)
@@ -451,10 +493,7 @@ def _into_stealth(root: Path, branch: str, emit: Callable[[str], None]) -> None:
     is itself a commit naming fr. So when the branch carries fr files this refuses after
     the copy, naming the unpushed commits that carry them and a command that rewrites
     them, or saying plainly that pushed ones have already reached the target."""
-    from fr.artifacts.commit import commit_paths
-    from fr.artifacts.paths import artifact_root
     from fr.git_policy.push import PushRefusedError, commits_the_push_adds
-    from fr.placement.move import _files, inside, refuse_foreign
     from fr.placement.stealth import fr_paths_in
 
     base, names = branch_files(root)
@@ -464,22 +503,11 @@ def _into_stealth(root: Path, branch: str, emit: Callable[[str], None]) -> None:
     refuse_foreign(names, f"branch {branch}")
     # From git, never the working tree: a symlinked artifact refuses (p7 hardening).
     at_head = _files(root, "HEAD", keep=set(names).__contains__)
-    froot = artifact_root(root)
-    written: list[Path] = []
-    for rel in names:
-        if rel not in at_head:
-            continue
-        path = inside(froot, rel)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(at_head[rel][1])
-        written.append(path)
-    if written:
-        outcome = commit_paths(
-            root, written, f"chore(fr): copy {branch}'s artifacts into the tracking repo"
-        )
-        if not (outcome.committed or outcome.unchanged):
-            raise SettingsError(f"{COMMAND}: {outcome.reason}")
-        emit(f"copied {len(written)} artifact(s) of {branch} into the tracking repo")
+    if at_head and _carry(
+        root, paths.STEALTH, branch, at_head, None,
+        f"chore(fr): copy {branch}'s artifacts into the tracking repo", emit,
+    ):  # fmt: skip
+        emit(f"copied {len(at_head)} artifact(s) of {branch} into the tracking repo")
     remote = _remote(root)
     try:
         unpushed = commits_the_push_adds(root, remote, branch)
@@ -551,43 +579,52 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
     from fr.git_policy.product import push_product_branch
     from fr.git_policy.push import PushRefusedError, atomic_push, fr_pending
     from fr.placement import quiet
-    from fr.placement.move import META, _files, inside, record_placement, refuse_foreign
+    from fr.placement.move import record_placement
 
     _refuse_stealth_bound(root)
     frwt = quiet.worktree_path(root)
-    fid = paths.checked_feature_id(branch)
-    prefix = f"{paths.FEATURES_DIR}/{fid}"
-    froot = frwt / prefix
     remote = _remote(root)
     moved = 0
-    if (frwt / ".git").exists() and froot.is_dir():
+    fid: str | None = None
+    if (frwt / ".git").exists():
         quiet.fast_forward(root)
-        # From git (the fr worktree's HEAD), never the working tree: a symlink refuses.
-        got = _files(frwt, "HEAD", f"{prefix}/")
-        files = {
-            p.removeprefix(f"{prefix}/"): data
-            for p, (_, data) in got.items()
-            if p.removeprefix(f"{prefix}/").split("/", 1)[0] not in META
-        }
-        # Only fr artifacts reach the product branch (review p7-r5): anyone who can push
-        # to `fr` could otherwise plant `.github/workflows/x.yml` here.
-        refuse_foreign(files, f"{prefix}/ on `fr`")
+        tip = _sha(frwt, "HEAD") or ""
+        layout = move_back.reading(frwt, tip, "", root, paths.QUIET)
+        fid = layout.feature_of_branch(branch)
+        if fid is not None and layout.index.entries[fid].merged:
+            fid = None  # a merged feature is history: `fr placement move` carries it
+    if fid is not None:
+        prefix = layout.name_of(layout.place(fid))
+        # From git (the fr worktree's HEAD), never the working tree: a symlink refuses. Only fr
+        # artifacts reach the product branch (review p7-r5): anyone who can push to `fr` could
+        # otherwise plant `.github/workflows/x.yml` here.
+        held = move_back.files_at(frwt, tip, prefix)
+        files = move_back.feature_files(layout, fid, held).files
         written: list[str] = []
-        for rel, data in sorted(files.items()):
+        for rel, (mode, data) in sorted(files.items()):
             target = inside(root, rel)
             if target.is_file() and target.read_bytes() == data:
                 continue
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
+            if mode == "100755":
+                target.chmod(0o755)
             written.append(rel)
         if written:
             _run(root, "add", "--", *written)
             _run(root, "commit", "-q", "--no-verify", "-m",
                  f"{_INTO_SUBJECT.format(branch=branch)} (R28)", "--", *written)  # fmt: skip
+        move_check.run_to_product(root, layout, fid)  # before anything leaves `fr` or is pushed
         with quiet.fr_worktree_lock(frwt):
+            if _tree(frwt, "HEAD", f"{prefix}/") != _tree(frwt, tip, f"{prefix}/"):
+                raise SettingsError(
+                    f"{COMMAND}: {prefix} changed on `fr` while it was copied; nothing was taken "
+                    f"off `fr`: run `{COMMAND}` again"
+                )
             _run(frwt, "rm", "-r", "-q", "--", prefix)
             _run(frwt, "commit", "-q", "--no-verify", "-m",
-                 f"chore(fr): {fid} migrated to placement repo (R28)", "--", prefix)  # fmt: skip
+                 f"chore(fr): {fid} migrated to placement repo (R28)",
+                 "--", prefix)  # fmt: skip
         moved = len(files)
     code = moved > 0 or _migration_pending(root, branch, remote)
     fr_side = (frwt / ".git").exists() and fr_pending(root, remote)
@@ -606,7 +643,7 @@ def _into_repo(root: Path, branch: str, emit: Callable[[str], None], gate: Remot
         )  # fmt: skip
         emit(f"{what} back to placement repo; pushed")
     else:
-        emit(f"nothing to move: {branch} has no feature root on `fr`")
+        emit(f"nothing to move: {branch} has no feature on `fr`")
     record_placement(root, paths.REPO)
 
 

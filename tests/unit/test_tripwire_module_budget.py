@@ -10,7 +10,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT
 
 pytestmark = pytest.mark.own_artifacts
 
@@ -113,6 +112,6 @@ def test_module_is_within_its_budget(path: str) -> None:
     problem = budget_problem(lines, BUDGETS[path])
     assert problem is None, (
         f"{path}: {problem}. Move the new code into the module the report "
-        f"{ARTIFACT_ROOT}/audits/2026-11-16-architecture-review.md names, or change the "
+        "2026-11-16-architecture-review (in repo/audits/ on the fr branch) names, or change the "
         "budget in this diff and say why in the PR."
     )

@@ -112,9 +112,9 @@ def fetch_placement(
     """The placement `up` records for *branch* (every target's one call): with *stealth*
     (a `fr.placement.stealth.StealthRef`, chosen per run, R24) the tracking repo's
     reachability, privacy and worktree, before anything is written; otherwise fetch the
-    quiet switch through *network* and, under quiet, check the branch's feature id. A
+    quiet switch through *network* and, under quiet, check that the branch can name a feature. A
     refusal is an `IsolationError` (exit 2)."""
-    from fr.placement.quiet import check_feature_id, ensure_worktree, fetch_switch
+    from fr.placement.quiet import check_branch, ensure_worktree, fetch_switch
     from fr.settings import SettingsError
 
     if stealth is not None:
@@ -128,7 +128,7 @@ def fetch_placement(
     try:
         placement = fetch_switch(repo_root, no_fetch=no_fetch, network=network)
         if placement == "quiet":
-            check_feature_id(repo_root, branch)
+            check_branch(branch)
             ensure_worktree(repo_root)
     except SettingsError as e:
         raise IsolationError(str(e)) from e

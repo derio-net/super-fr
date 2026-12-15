@@ -1,5 +1,5 @@
-"""Review p4-r10: the pages that describe the ledger root's gate condition name the passed
-label of every held instance, as `fr.acceptance.ledger_fold._missing` requires, never the
+"""Review p4-r10: the pages that describe the `after-merge/` directory's gate condition name the
+passed label of every held instance, as `fr.acceptance.ledger_fold._missing` requires, never the
 unscoped `gate:<gate>-passed` alone."""
 
 from __future__ import annotations
@@ -23,4 +23,4 @@ PAGES = (
 def test_each_page_names_the_instance_labels_of_the_ledger_gate(page: str) -> None:
     text = " ".join((REPO / page).read_text().split())
     assert "gate:<gate>@<env>-passed" in text, page
-    assert "ledger" in text, page
+    assert "after-merge/" in text, page

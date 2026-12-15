@@ -11,9 +11,10 @@ from pathlib import Path
 import pytest
 from fr.artifacts import paths
 from fr.artifacts.view import view_for
+from fr.settings import SettingsError
 
-from tests.unit.settings_repo import git
-from tests.unit.test_placement_merged import Product, quiet  # noqa: F401  (fixture)
+from tests.unit.placement_product import Product, quiet  # noqa: F401  (fixture)
+from tests.unit.settings_repo import feature_id_of, git
 
 # --- task 1: the constant, and a quiet feature root below it --------------------------
 
@@ -69,20 +70,23 @@ def test_a_quiet_feature_root_below_the_old_root_is_read_by_the_view(
     git(quiet.root, "fetch", "-q", "origin")
     view = view_for(quiet.root)
     assert view.show("run", "r.yaml", branch="feat/a") == "run: old\n"
-    assert view.files("plan", branch="feat/a") == {"p/_meta.yaml": "plan: p\n"}
-    assert view.every("run") == {"feat__a": {"r.yaml": "run: old\n"}}
+    (plan,) = view.files("plan", branch="feat/a").items()
+    assert plan == (f"{feature_id_of('a')}--p/_meta.yaml", "plan: p\n")
+    assert list(view.every("run")) == [feature_id_of("a")]
 
 
-def test_the_new_root_wins_over_the_old_one_in_the_view(quiet: Product) -> None:  # noqa: F811
+def test_a_feature_that_holds_one_file_below_both_roots_is_refused_by_the_view(
+    quiet: Product,  # noqa: F811
+) -> None:
+    """Which of the two is meant cannot be told, and nothing is chosen for the operator."""
     quiet.feature("a")
     froot = quiet.feature_root("a")
     _write(froot, f"{paths.OLD_ARTIFACT_ROOT}/runs/r.yaml", "run: old\n")
     _write(froot, "docs/fr/runs/r.yaml", "run: new\n")
     quiet.fr_commit("a")
     git(quiet.root, "fetch", "-q", "origin")
-    view = view_for(quiet.root)
-    assert view.show("run", "r.yaml", branch="feat/a") == "run: new\n"
-    assert view.files("run", branch="feat/a") == {"r.yaml": "run: new\n"}
+    with pytest.raises(SettingsError, match="docs/superpowers/runs/r.yaml.*docs/fr/runs/r.yaml"):
+        view_for(quiet.root).show("run", "r.yaml", branch="feat/a")
 
 
 # --- the stealth leak refusal covers both roots ----------------------------------------
@@ -281,20 +285,18 @@ def test_one_uncommitted_file_holds_the_whole_rename(tmp_path: Path) -> None:
     ]
 
 
-def test_under_quiet_only_the_callers_own_feature_root_is_renamed(
+def test_the_rename_finds_nothing_on_a_placement_branch(
     quiet: Product,  # noqa: F811
 ) -> None:
+    """Its old roots are the conversion's to move (`fr placement convert`)."""
     from fr.artifacts.root_rename import bases, plan
 
-    quiet.feature("a")  # another branch's root
+    quiet.feature("a")
     _write(quiet.feature_root("a"), f"{paths.OLD_ARTIFACT_ROOT}/runs/a.yaml", "run: a\n")
     quiet.fr_commit("a")
-    own = paths.feature_root(quiet.space)
-    _write(own, f"{paths.OLD_ARTIFACT_ROOT}/runs/v.yaml", "run: v\n")
-    assert bases(quiet.root) == [own]
-    moves = plan(quiet.root).moves
-    assert [m.source for m in moves] == [own / paths.OLD_ARTIFACT_ROOT / "runs" / "v.yaml"]
-    assert moves[0].dest == own / paths.ARTIFACT_ROOT / "runs" / "v.yaml"
+    git(quiet.root, "checkout", "-q", "feat/a")
+    assert bases(quiet.root) == []
+    assert list(plan(quiet.root).moves) == []
 
 
 # --- the rename never moves a file through a symlink ------------------------------------

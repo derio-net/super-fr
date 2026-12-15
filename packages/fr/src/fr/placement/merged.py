@@ -5,17 +5,17 @@ Under `repo` a feature is merged when its fragments are on the default ref. Unde
 and stealth the default ref holds no fr file (R23, R24), so a feature's merged status
 and its ORDER come from its code branch's merge into the product's default ref.
 
-- **Its own commits.** A feature root names its branch in `OWNER` and, written by the
-  same first fr commit, the product commit the branch stood on when it claimed the root
-  in `BASE` (its merge base with the default ref). Only commits `BASE` does not contain
-  are the feature's: a branch fresh from the default ref, or behind it, has none, and is
-  never merged (review p5-r1). A root with no `BASE` (claimed before fr wrote one) is
-  merged only through the forge, and says so.
+- **Its own commits.** A feature's `feature.yaml` names its `branch` and, written by the
+  same first fr commit, the product commit that branch stood on then, its `base` (the merge
+  base with the default ref). Only commits the `base` does not contain are the feature's: a
+  branch fresh from the default ref, or behind it, has none, and is never merged (review
+  p5-r1). A feature with no `base` (claimed before fr wrote one) is merged only through the
+  forge, and says so.
 - **Its heads.** The branch's live refs in the product repository (`refs/heads/<b>`,
   `refs/remotes/<remote>/<b>`, the remote the default ref names) plus the heads fr
-  recorded for it: `HEADS` (one sha a line, appended by `fr push`) and the product heads
-  stealth recorded per run (`<run-id>.stealth.json`). The recorded ones are owned
-  evidence that outlives the branch's refs (review p5-r3).
+  recorded for it: the `heads` of `feature.yaml` (appended by `fr push`; after the merge, a
+  `head` in its merge records) and the product heads stealth recorded in a run's `heads.json`. The
+  recorded ones are owned evidence that outlives the branch's refs (review p5-r3).
 - **Merged (git)** iff at least one head holds a commit of the feature's own and is
   reachable from the default ref: a true merge or a fast-forward. **Order**: the
   first-parent commit of the default ref that introduced the earliest such head, ties
@@ -24,10 +24,10 @@ and its ORDER come from its code branch's merge into the product's default ref.
 - **Merged (forge).** A squash or a rebase merge leaves no head on the default ref; the
   forge's merged PR for the head branch does (review p5-r2, a READ: the stealth forge
   guard blocks writes only). Its merge commit must be on the default ref's first-parent
-  line, after `BASE`, which gives the order. Only the callers that may reach a forge pass
+  line, after the `base`, which gives the order. Only the callers that may reach a forge pass
   one (`fr archive --branch`, `fr acceptance status`); without it such a feature is
   unmerged, and those commands say why.
-- **The cache.** `features/<feature-id>/merged.yaml` is a list of `{merged: <sha>,
+- **The cache.** A feature's `after-merge/merged.yaml` is a list of `{merged: <sha>,
   head: <sha>[, pr: <n>]}` records, appended by `fr archive --branch` (R25) and never
   rewritten. A record `fr closeout feature` writes also carries `closeout: true`: only such
   a record says the feature is closed out (Test Plan outcomes checked, findings filed),
@@ -36,15 +36,13 @@ and its ORDER come from its code branch's merge into the product's default ref.
   cache hit; one disagreeing is ignored with a notice. It never makes a feature merged on
   its own (review p5-r4): a git merge is re-derived from the heads, and a forge merge's
   record (`pr:`) counts only when its head is one fr recorded for the feature and neither
-  it nor its merge commit is in `BASE`.
+  it nor its merge commit is in the `base`.
 """
 
 from __future__ import annotations
 
-import json
 import os
-import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -53,16 +51,16 @@ from typing import TYPE_CHECKING, Final, Protocol
 import yaml
 
 from fr.artifacts import paths
+from fr.artifacts.bookkeeping import Bookkeeping, append, bookkeeping_in, shown_item
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
+    from fr.artifacts.layout import Feature, Layout
     from fr.artifacts.view import ViewUnreachable
     from fr.ghclient import GhClient
+    from fr.placement.old_layout import OldLayout
     from fr.placement.refhistory import Ancestry
 
-MERGED_FILE: Final = "merged.yaml"
-"""`<root>/features/<feature-id>/merged.yaml`: the feature's merged-status cache (R25)."""
+"""`<feature>/after-merge/merged.yaml`: the feature's merged-status cache (R25)."""
 
 
 @dataclass(frozen=True)
@@ -103,6 +101,14 @@ class MergedFeature:
     moved_archived: tuple[str, ...] | None = None
     """Set when the feature's last record is the move's (`moved: true`) and agrees: the
     plans it carried from the archive. None for every other feature."""
+    rows_at: str | None = None
+    """The merge its acceptance rows stand at, when that is not its own (`Layout.rows_merged`)."""
+    rows_untold: str = ""
+    """Why the merge its rows stand at cannot be told; "" when it can. Then `rows_at` is the
+    earliest merge known for them, "" for none, and every one of them is owed."""
+
+
+Landed = Callable[[str | None, Sequence[str], Sequence["CacheRecord"]], int | None]
 
 
 @dataclass(frozen=True)
@@ -116,6 +122,16 @@ class MergedView:
     forge: str = "not read"
     """What the forge said: `read`, `not read` (no forge was given or asked), or why it
     could not be read."""
+    index: Mapping[str, int] = field(default_factory=dict, repr=False, compare=False)
+    """Each commit of the default ref's first-parent history -> its place, oldest first."""
+    entered: Mapping[str, int] = field(default_factory=dict, repr=False, compare=False)
+    """Each commit the default ref holds -> the place in `index` of the first that holds it."""
+    landed: Landed = field(default=lambda _base, _heads, _records: None, repr=False, compare=False)
+    """Where what some version of a feature's bookkeeping says puts its merge (`_Line.landed`)."""
+    live: Callable[[str | None], Sequence[str]] = field(
+        default=lambda _branch: (), repr=False, compare=False
+    )
+    """The commits that a branch of the product names now, here and on the remote."""
 
     def get(self, feature: str) -> MergedFeature | None:
         return next((f for f in self.features if f.feature == feature), None)
@@ -158,14 +174,31 @@ def _names(value: object) -> tuple[str, ...]:
     return tuple(v for v in value if isinstance(v, str) and v and not paths.unsafe_branch(v))
 
 
+def _book(feature_root: Path) -> Bookkeeping:
+    """What fr keeps about the feature in the directory *feature_root*: in the clean layout its
+    path says which feature it is; `fr placement move` still makes the old one."""
+    from fr.artifacts.clean_layout import CleanBookkeeping
+    from fr.artifacts.clean_names import split_id
+
+    root = Path(feature_root)
+    if split_id(f"{root.parent.name}-{root.name}") is None:
+        return bookkeeping_in(root)
+    top = root.parents[2]
+    return CleanBookkeeping(root, root.relative_to(top).as_posix(), top)
+
+
 def merged_file(feature_root: Path) -> Path:
-    return Path(feature_root) / MERGED_FILE
+    return _book(feature_root).merge_records
 
 
 def read_cache(feature_root: Path) -> tuple[list[CacheRecord], str | None]:
     """The feature's `merged:` records (oldest first) and a notice when the file is not a
     readable list (a cache that cannot be read is no cache, never a failure)."""
-    path = merged_file(feature_root)
+    return read_records(merged_file(feature_root))
+
+
+def read_records(path: Path) -> tuple[list[CacheRecord], str | None]:
+    """`read_cache` of the file at *path*."""
     if not path.is_file():
         return [], None
     try:
@@ -175,7 +208,9 @@ def read_cache(feature_root: Path) -> tuple[list[CacheRecord], str | None]:
     return parse_cache(text, str(path))
 
 
-def parse_cache(text: str, where: str = MERGED_FILE) -> tuple[list[CacheRecord], str | None]:
+def parse_cache(
+    text: str, where: str = shown_item("merged")
+) -> tuple[list[CacheRecord], str | None]:
     """`read_cache` over the file's *text* (read from a checkout, or at a ref through the
     view): the records, oldest first, and a notice when it is not a readable list."""
     try:
@@ -229,15 +264,6 @@ def record_text(
     return "\n".join(lines) + "\n"
 
 
-def _append(path: Path, text: str) -> Path:
-    before = path.read_text(encoding="utf-8") if path.is_file() else ""
-    if before and not before.endswith("\n"):
-        before += "\n"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(before + text, encoding="utf-8")
-    return path
-
-
 def append_record(
     feature_root: Path,
     sha: str,
@@ -248,66 +274,23 @@ def append_record(
 ) -> Path:
     """Append one `merged:` record to the feature's cache (R25: append-only); *closeout*
     marks the close-out's own record."""
-    return _append(merged_file(feature_root), record_text(sha, heads, pr, closeout=closeout))
-
-
-_FULL_SHA: Final = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
-"""A full SHA-1 or SHA-256 commit id: the only thing BASE, HEADS and a stealth
-placement file's `product_head` may hold. They are input from whoever can push to the
-placement's repo and reach git argv, so anything else is dropped (lens l-security-r2)."""
-
-
-def is_full_sha(text: str) -> bool:
-    return bool(_FULL_SHA.fullmatch(text))
-
-
-def _sha_lines(path: Path) -> list[str]:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError, UnicodeDecodeError:
-        return []
-    return [line.strip() for line in text.splitlines() if is_full_sha(line.strip())]
+    return append(merged_file(feature_root), record_text(sha, heads, pr, closeout=closeout))
 
 
 def base_of(feature_root: Path) -> str | None:
-    """The product commit the feature claimed its root from (`BASE`), or None."""
-    found = _sha_lines(Path(feature_root) / paths.FEATURE_BASE)
-    return found[0] if found else None
+    """The product commit the feature stood on when its directory was made (`base`), or None."""
+    return _book(feature_root).base
 
 
 def recorded_heads(feature_root: Path) -> list[str]:
-    """The product heads `fr push` recorded for the feature (`HEADS`), oldest first."""
-    return list(dict.fromkeys(_sha_lines(Path(feature_root) / paths.FEATURE_HEADS)))
+    """The product heads `fr push` recorded for the feature (`heads`), oldest first."""
+    return list(_book(feature_root).heads)
 
 
 def record_head(feature_root: Path, sha: str) -> Path | None:
-    """Append *sha* to the feature's `HEADS` (append-only); the file when it changed,
+    """Append *sha* to the feature's `heads` (append-only); the file when it changed,
     None when it already held *sha*."""
-    if sha in recorded_heads(feature_root):
-        return None
-    return _append(Path(feature_root) / paths.FEATURE_HEADS, f"{sha}\n")
-
-
-def _stealth_heads(feature_root: Path) -> list[str]:
-    from fr.placement.stealth import PLACEMENT_SUFFIX
-
-    runs = paths.below(feature_root, "run")
-    out: list[str] = []
-    if not runs.is_dir():
-        return out
-    for p in sorted(runs.glob(f"*{PLACEMENT_SUFFIX}")):
-        try:
-            head = json.loads(p.read_text()).get("product_head")
-        except OSError, ValueError, AttributeError:
-            continue
-        if isinstance(head, str) and is_full_sha(head):
-            out.append(head)
-    return out
-
-
-def owned_heads(feature_root: Path) -> list[str]:
-    """Every head fr itself recorded for the feature: `HEADS`, then stealth's."""
-    return list(dict.fromkeys([*recorded_heads(feature_root), *_stealth_heads(feature_root)]))
+    return _book(feature_root).add_head(sha)
 
 
 class _Git:
@@ -423,6 +406,20 @@ class _Line:
         """*sha* is on the default ref and holds a commit *base* does not."""
         return sha in self.graph.entered and not self.holds(sha, base)
 
+    def landed(
+        self, base: str | None, heads: Sequence[str], records: Sequence[CacheRecord]
+    ) -> int | None:
+        """Where on the line a feature merged by *base*, *heads* and its merge *records* alone,
+        judged as `_Judge` does: the first of its heads, else the last record they bear out."""
+        if base is None or self.commit(base) is None:
+            return None
+        found = [self.graph.entered[h] for h in heads if self.own(h, base)]
+        if found:
+            return min(found)
+        owned = list(heads)
+        said = next((r for r in reversed(records) if _corroborated(self, r, base, owned)), None)
+        return self.index[said.merged] if said is not None else None
+
     def commit(self, rev: str) -> str | None:
         """`_Git.commit`, answered from what was read when it was."""
         if rev in self.graph.entered:
@@ -485,26 +482,27 @@ class _Judge:
         ]
         return min(hits, key=lambda t: t[0]) if hits else None
 
-    def __call__(self, root: Path, branch: str | None) -> MergedFeature | None:
-        fid = root.name
+    def __call__(self, feature: Feature, records: str) -> MergedFeature | None:
+        """*feature* when it merged; *records* names its file of merge records."""
+        fid, root, branch = feature.id, feature.root, feature.branch
         line = self.line
-        cache, problem = read_cache(root)
+        cache, problem = parse_cache(feature.records or "", records)
         if problem:
             self.notices.append(problem)
-        base = base_of(root)
+        base = feature.base
         if base is not None and line.commit(base) is None:
             self.notices.append(
-                f"{root / paths.FEATURE_BASE}: {base} is not a commit this clone holds; "
+                f"the base of {fid}: {base} is not a commit this clone holds; "
                 f"{fid}'s own commits cannot be told apart"
             )
             base = None
-        owned = owned_heads(root)
+        owned = list(feature.heads)
         live = _live_heads(line.refs, branch, remote_of(line.ref))
         found: list[tuple[int, str]] = []
         if base is None:
             if live or owned or cache:
                 self.notices.append(
-                    f"{fid} records no {paths.FEATURE_BASE} (its root was claimed before fr "
+                    f"{fid} records no base (its root was claimed before fr "
                     "wrote one), so git cannot tell its commits from the default ref's: it "
                     "is merged only through the forge's merged PR"
                 )
@@ -531,7 +529,7 @@ class _Judge:
         if pos is None:
             if last is not None:
                 self.notices.append(
-                    f"{merged_file(root)}: `merged: {last.merged}` ignored: {fid}'s branch "
+                    f"{records}: `merged: {last.merged}` ignored: {fid}'s branch "
                     f"{branch or '(unknown)'} is not merged into {line.ref} by anything fr "
                     "can verify (a cache, never the truth)"
                 )
@@ -541,7 +539,7 @@ class _Judge:
         cached = agrees and last is not None and not last.moved  # a move's record: unarchived
         if last is not None and not agrees:
             self.notices.append(
-                f"{merged_file(root)}: `merged: {last.merged}` ignored: {fid} entered "
+                f"{records}: `merged: {last.merged}` ignored: {fid} entered "
                 f"{line.ref} at {sha} (a cache, never the truth)"
             )
         moved = last.archived if agrees and last is not None and last.moved else None
@@ -549,43 +547,49 @@ class _Judge:
 
 
 def merged_features(
-    space: paths.ArtifactSpace, product_root: Path, *, forge: MergedPrs | None = None
+    where: paths.ArtifactSpace | Layout | OldLayout,
+    product_root: Path,
+    *,
+    forge: MergedPrs | None = None,
 ) -> MergedView:
-    """Every feature root of *space*, merged (ordered by R17) or not, judged against the
-    default ref of the product repository at *product_root*; *forge* finds squash and
-    rebase merges. Under `repo` there are no feature roots to judge: an empty view."""
-    if space.placement == paths.REPO:
+    """Every feature of *where* (a layout, or the space one is made of), merged (ordered by
+    R17) or not, judged against the default ref of the product repository at *product_root*;
+    *forge* finds squash and rebase merges. Under `repo` there is no feature to judge: an
+    empty view."""
+    from fr.artifacts.layout import MERGED, layout_of
+
+    layout = layout_of(where, product_root) if isinstance(where, paths.ArtifactSpace) else where
+    if layout.placement == paths.REPO:
         return MergedView(None, (), (), ())
-    roots = list(paths.feature_roots(space))
+    features = layout.features()
+    ids = tuple(f.id for f in features)
     ref, why = default_ref(product_root)
     if ref is None:
-        return MergedView(None, (), tuple(r.name for r in roots), (why,) if why and roots else ())
+        return MergedView(None, (), ids, (why,) if why and features else ())
     git = _Git(product_root)
     tip = git.commit(ref)
     refs = _branch_refs(git)
-    key = _view_key(space, product_root, forge, ref, tip, refs, roots)
+    key = _view_key(layout, product_root, forge, ref, tip, refs, features)
     if key in _VIEWS:
         return _VIEWS[key]
     from fr.artifacts.view import ViewUnreachable
-    from fr.placement.quiet import owner_of
     from fr.placement.refhistory import Ancestry
 
     if tip is None:
-        return MergedView(ref, (), tuple(r.name for r in roots), ())
+        return MergedView(ref, (), ids, ())
     try:
         graph = Ancestry.read(Path(product_root), tip)
     except ViewUnreachable as e:
         why = f"cannot read the history of {ref}: no feature is merged ({e})"
-        return MergedView(ref, (), tuple(r.name for r in roots), (why,))
-    owners = {root: owner_of(space.root, root.name) for root in roots}
+        return MergedView(ref, (), ids, (why,))
     revs = [
         rev
-        for root, branch in owners.items()
-        for rev in (base_of(root), *owned_heads(root), *_live_heads(refs, branch, remote_of(ref)))
+        for f in features
+        for rev in (f.base, *f.heads, *_live_heads(refs, f.branch, remote_of(ref)))
         if rev is not None and rev not in graph.entered
     ]
     known = _commits(git, revs)
-    bases = {b for root in roots if (b := base_of(root)) is not None and known.get(b) == b}
+    bases = {f.base for f in features if f.base is not None and known.get(f.base) == f.base}
     with suppress(ViewUnreachable):  # then git is asked about each
         graph = replace(graph, beside=Ancestry.beyond(Path(product_root), tip, bases))
     line = _Line(git, ref, graph, refs, known)
@@ -594,14 +598,18 @@ def merged_features(
     judge = _Judge(line, forge, [])
     merged: list[MergedFeature] = []
     unmerged: list[str] = []
-    for root, branch in owners.items():
-        feature = None if branch == default_branch else judge(root, branch)
+    for f in features:
+        own = f.branch != default_branch
+        feature = judge(f, layout.name_of(layout.after_merge(f.id, MERGED))) if own else None
         if feature is None:
-            unmerged.append(root.name)
+            unmerged.append(f.id)
         else:
             merged.append(feature)
     merged.sort(key=lambda f: (f.position, f.feature))
-    view = MergedView(ref, tuple(merged), tuple(unmerged), tuple(judge.notices), judge.forge_state)
+    view = MergedView(
+        ref, tuple(merged), tuple(unmerged), tuple(judge.notices), judge.forge_state, line.index,
+        graph.entered, line.landed, lambda branch: _live_heads(refs, branch, remote_of(ref)),
+    )  # fmt: skip
     if len(_VIEWS) >= _VIEWS_KEPT:
         _VIEWS.pop(next(iter(_VIEWS)))
     _VIEWS[key] = view
@@ -618,33 +626,22 @@ _VIEWS_KEPT: Final = 8
 
 
 def _view_key(
-    space: paths.ArtifactSpace,
+    layout: Layout | OldLayout,
     product_root: Path,
     forge: MergedPrs | None,
     ref: str,
     tip: str | None,
     refs: Mapping[str, str],
-    roots: list[Path],
+    features: Sequence[Feature],
 ) -> tuple[object, ...]:
     """What `merged_features` reads: the default ref's tip, every branch ref, the forge it
-    may ask (by repository), and each root's bookkeeping files by size and change time
-    (`stat` only, no git: the cost this cache saves)."""
-
-    def stamp(p: Path) -> tuple[int, int] | None:
-        try:
-            st = p.stat()
-        except OSError:
-            return None
-        return (st.st_size, st.st_mtime_ns)
-
-    files = (MERGED_FILE, paths.FEATURE_HEADS, paths.FEATURE_BASE, paths.FEATURE_OWNER)
-    bookkeeping = tuple(
-        (r.name, tuple(stamp(r / f) for f in files), stamp(paths.below(r, "run"))) for r in roots
-    )
+    may ask (by repository), and each feature's bookkeeping by its stamp (no git: the cost
+    this cache saves)."""
+    bookkeeping = tuple((f.id, f.stamp) for f in features)
     asks = None if forge is None else (type(forge).__qualname__, getattr(forge, "_repo", id(forge)))
     return (
-        str(space.root),
-        space.placement,
+        str(layout.root),
+        layout.placement,
         str(Path(product_root).resolve()),
         asks,
         ref,
@@ -725,6 +722,7 @@ def frozen_commits(
     branch's history (gh#2024): git's own answer for `git log -1 --before=<the merge's
     committer time> <ref> -- <root>`. A history that cannot be read raises `ViewUnreachable`:
     one failed read must not say of every feature that none of it counts."""
+    from fr.artifacts.view import ViewUnreachable
     from fr.placement import refhistory
 
     asked = list(features)
@@ -735,9 +733,8 @@ def frozen_commits(
     for f in asked:
         when, found = times.get(f.sha), pushed[f.root]
         if when is None or found is None:
-            why = f"{f.feature}: cannot read the fr history its merge is frozen at"
-            out[f.feature] = None, why
-            continue
+            what = f"its merge {f.sha[:12]}" if when is None else "the pushed placement branch"
+            raise ViewUnreachable(f"{f.feature}: {what} cannot be read here")
         tip, rel = tips[found], _rel(f.root, found[0])
         top, _, entry = rel.rpartition("/")
         sha = refhistory.history(found[0], tip).last(top, entry, when) if tip else None
@@ -769,10 +766,14 @@ At = tuple[Path, str, str]
 
 
 def files_at_each(
-    wants: Iterable[At], placement: str
+    wants: Iterable[At],
+    placement: str,
+    *,
+    keep: Callable[[At, str], bool] = lambda _want, _name: True,
 ) -> dict[At, dict[str, str] | ViewUnreachable]:
     """`files_at` of each of *wants*, or the refusal it raises, so a caller refuses for the one
-    it needs. The processes it takes do not depend on how many it is asked for (gh#2024)."""
+    it needs. The processes it takes do not depend on how many it is asked for (gh#2024).
+    *keep*: which of a want's files are read, by their name below its directory."""
     from fr.artifacts.view import ViewUnreachable, _cat_each, _ls_each
 
     out: dict[At, dict[str, str] | ViewUnreachable] = {}
@@ -800,7 +801,9 @@ def files_at_each(
         try:
             listed = _ls_each(top, [(commit, rel, sub) for (_, commit, sub), rel in here])
             names = {
-                want: [] if isinstance(ls := listed[want[1], rel, want[2]], Exception) else ls
+                want: []
+                if isinstance(ls := listed[want[1], rel, want[2]], Exception)
+                else [n for n in ls if keep(want, n.removeprefix(f"{rel}/"))]
                 for want, rel in here
             }
             texts = _cat_each(top, [(want[1], n) for want, _ in here for n in names[want]])
@@ -817,75 +820,6 @@ def files_at_each(
                 for n in ls
                 if (want[1], n) in texts
             }
-    return out
-
-
-def moved_cursors(feature_root: Path, placement: str) -> dict[str, dict[str, str]]:
-    """Feature id -> {path: text} of the run cursors it held when `fr placement move` made
-    its root, for every root the move made, beside *feature_root*.
-
-    The move is one unbroken run of commits, each making one root that already holds
-    `merged.yaml` (any other root gains that record after its merge). The first commit that
-    does not, or whose parent is not the one before it, ends the move. Read from the commit
-    that made each root, so nothing written on the (unreviewed) placement branch afterwards
-    adds, hides or changes one, or keeps the rest from being read. A move that was cut short
-    and run again later counts only as far as its first run. Raises `ViewUnreachable` when
-    the history cannot be read whole: never a shorter list.
-
-    The limit: whoever can push the placement branch can also write a history that looks
-    like this one. They can add the passed label by hand too, so it opens nothing new."""
-    from fr.artifacts.view import ViewUnreachable, _cat_each, _prefixes
-
-    found = pushed_ref(feature_root, placement)
-    if found is None:
-        raise ViewUnreachable(f"{feature_root} is in no git repository")
-    top, ref = found
-    git = _Git(top)
-    base = Path(_rel(feature_root, top)).parent.as_posix()
-    log = git.out(
-        "-c", "core.quotePath=false", "log", "--reverse", "--first-parent", "-m",
-        "--no-renames", "--diff-filter=A", "--format=commit %H %P", "--name-only", ref, "--",
-        base,
-    )  # fmt: skip
-    if log is None or git.out("rev-parse", "--is-shallow-repository") != "false":
-        raise ViewUnreachable(f"the whole history of {ref} in {top} cannot be read")
-    commits: list[tuple[str, str, list[str]]] = []  # (commit, its parents, what it adds)
-    for line in log.splitlines():
-        if line.startswith("commit "):
-            sha, _, parents = line.removeprefix("commit ").partition(" ")
-            commits.append((sha, parents, []))
-        elif line:
-            commits[-1][2].append(line)
-    born: dict[str, str] = {}  # each root the move made -> the commit that made it
-    files: dict[str, list[str]] = {}
-    known: set[str] = set()
-    last = ""
-    for sha, parents, added in commits:
-        split = [p.removeprefix(f"{base}/").split("/", 1) for p in added if p[0] != '"']
-        new = {p[0] for p in split if len(p) == 2} - known
-        known |= new
-        fid = next(iter(new), "")
-        if len(new) != 1 or [fid, MERGED_FILE] not in split or (last and parents != last):
-            if last:
-                break  # the move is over
-            continue
-        if len(split) != len(added):
-            raise ViewUnreachable(f"{sha[:12]} of {ref} adds a name git can only print quoted")
-        last, born[fid] = sha, sha
-        files[fid] = [p[1] for p in split if p[0] == fid]
-    dirs = tuple(f"{d}/" for kind in ("run", "run-archived") for d in _prefixes(kind))
-    out: dict[str, dict[str, str]] = {}
-    wants: list[tuple[str, str]] = []
-    for fid, rels in files.items():
-        out[fid] = {}
-        wants += [
-            (born[fid], f"{base}/{fid}/{r}")
-            for r in rels
-            if r.startswith(dirs) and r.endswith(".yaml") and ".records/" not in r
-        ]
-    for (_, path), text in _cat_each(top, wants).items():
-        fid, _, rel = path.removeprefix(f"{base}/").partition("/")
-        out[fid][rel] = text
     return out
 
 
@@ -946,7 +880,6 @@ def forge_for(product_root: Path) -> tuple[MergedPrs | None, str]:
 
 
 __all__ = [
-    "MERGED_FILE",
     "NO_FORGE",
     "CacheRecord",
     "ClientMergedPrs",
@@ -964,11 +897,11 @@ __all__ = [
     "frozen_commits",
     "merged_features",
     "merged_file",
-    "owned_heads",
     "parse_cache",
     "pushed_ref",
     "pushed_refs",
     "read_cache",
+    "read_records",
     "record_head",
     "recorded_heads",
     "remote_of",

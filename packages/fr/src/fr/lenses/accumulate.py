@@ -99,19 +99,16 @@ def lens_set(root: Path, run: RunState) -> LensSet:
 
 
 def _added(root: Path, spec_slug: str | None, plan_slug: str | None) -> dict[str, list[Reason]]:
-    from fr.journal.model import JournalParseError, parse_journal, resolve_journal_read_path
+    from fr.journal.model import JournalParseError, read_journal
 
     added: dict[str, list[Reason]] = {}
     for scope, slug in (("spec", spec_slug), ("plan", plan_slug)):
         if slug is None:
             continue
-        path = resolve_journal_read_path(root, scope, slug)  # type: ignore[arg-type]
-        if not path.is_file():
-            continue
         try:
-            entries = parse_journal(path.read_text())
+            entries, _ = read_journal(root, scope, slug)  # type: ignore[arg-type]
         except JournalParseError as e:
-            raise LensError(f"{path.name}: the {scope} journal does not parse: {e}") from e
+            raise LensError(f"the {scope} journal does not parse: {e}") from e
         for entry in entries:
             if entry.kind == "lens" and entry.lens is not None:
                 reason = Reason(entry.title, entry.step, entry.id, scope)

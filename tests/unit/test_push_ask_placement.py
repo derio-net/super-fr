@@ -20,7 +20,7 @@ from fr.isolation.hostworktree import HostWorktreeTarget
 from fr.placement import quiet, stealth
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import make_repo
+from tests.unit.settings_repo import feature_id_of, make_repo
 from tests.unit.stealth_repo import make_tracking, stealth_home
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
@@ -51,7 +51,7 @@ def test_quiet_finds_the_debug_journal_on_fr(tmp_path: Path) -> None:
     push_quiet_switch(repo, QUIET)
     ws = HostWorktreeTarget(repo).up(profile=None, branch="fix/q").worktree
     _journal(ws)
-    assert approval_journal(ws) == ApprovalJournal("debug", SLUG)
+    assert approval_journal(ws) == ApprovalJournal("debug", f"{feature_id_of('q')}--flaky-thing")
 
 
 def test_stealth_finds_the_debug_journal_in_the_tracking_repo(tmp_path: Path) -> None:
@@ -63,7 +63,7 @@ def test_stealth_finds_the_debug_journal_in_the_tracking_repo(tmp_path: Path) ->
         .worktree
     )
     _journal(ws)
-    assert approval_journal(ws) == ApprovalJournal("debug", SLUG)
+    assert approval_journal(ws) == ApprovalJournal("debug", f"{feature_id_of('s')}--flaky-thing")
 
 
 def test_quiet_with_no_debug_journal_says_so(tmp_path: Path) -> None:

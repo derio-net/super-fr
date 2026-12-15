@@ -70,7 +70,7 @@ fr apply <plan-dir> --format json   # machine-readable; empty diff = in sync
 
 ```bash
 fr spec status <spec-path>      # one spec
-fr spec status --all            # every spec in $FR_SPECS_DIR
+fr spec status --all            # every spec of this repository
 ```
 
 Output is markdown: per-plan state (Not Started / In Progress / Complete /
@@ -106,7 +106,7 @@ When a plan is finished **and merged** (`fr status` lists it as merged but not
 archived), archive it with the verb it printed, never a hand-rolled mv:
 
 ```bash
-fr archive <plan-dir>     # gate-checked git mv to the archive ($FR_ARCHIVED_PLANS_DIR)
+fr archive <plan-dir>     # gate-checked git mv to the archive
 ```
 
 The gate requires every phase complete: a dispatched phase by gh evidence, an

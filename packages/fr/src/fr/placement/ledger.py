@@ -1,11 +1,10 @@
-"""The ledger root: what is recorded for a feature after it merged (spec
-2026-12-03-metadata-off-product-branch R6, §B).
+"""The ledger: what is recorded for a feature after it merged (spec
+2026-12-03-metadata-off-product-branch R6, §B; 2026-12-12-fr-branch-layout R5).
 
-A merged feature's own root (`features/<feature-id>/`) stays frozen at its merge. A status
-change recorded later (a walk, a gate pass, an issue link) is written to
-`ledger/<feature-id>/` on the placement branch (`fr` under quiet, the tracking branch under
-stealth), committed and pushed at once. The fold reads it after the feature's frozen
-fragments (`fr.acceptance.fold`).
+A merged feature's own files stay frozen at its merge. A status change recorded later (a
+walk, a gate pass, an issue link) is written to its `after-merge/` directory on the
+placement branch (`fr` under quiet, the tracking branch under stealth), committed and pushed at
+once. The fold reads it after the feature's frozen fragments (`fr.acceptance.fold`).
 
 - `target` decides whether a `--feature <spec-slug>` write goes there: the slug names a
   merged feature that is not the caller's own unmerged one. A slug that names another
@@ -22,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from fr.artifacts import paths
+from fr.artifacts.layout import layout_for, layout_of
 from fr.settings import SettingsError
 
 
@@ -41,51 +41,61 @@ class LedgerPushPending(LedgerRefused):  # noqa: N818 - reads as the state it na
 
 @dataclass(frozen=True)
 class LedgerTarget:
-    """A merged feature whose ledger root a write goes to."""
+    """A merged feature whose `after-merge/` directory a write goes to."""
 
     space: paths.ArtifactSpace
     feature: str
-    """The feature id (`feat__a`)."""
+    """The feature id (`2026-12-widget`)."""
     branch: str | None
 
     @property
     def root(self) -> Path:
-        return paths.ledger_root(self.space, self.feature)
+        return layout_of(self.space).record_dir(self.feature)
 
 
 def _features_of_slug(repo_root: Path, slug: str) -> dict[str, str | None]:
     """Feature id -> its branch, for every feature at the placement ref whose fragments or
     specs carry *slug*: the fragment `<slug>.yaml` or a spec `<slug>[-design].md`."""
-    from fr.artifacts.view import FileProblem, say_skipped, view_for
+    from fr.artifacts.view import view_for
+    from fr.placement.view import PlacementView
 
     view = view_for(repo_root)
-    problems: list[FileProblem] = []
+    assert isinstance(view, PlacementView)  # noqa: S101 — the only view outside `repo`
     try:
-        frags = view.every("acceptance-fragment", problems=problems)
-        specs = view.every("spec", problems=problems)
+        found = view.find("spec", slug) or view.find("acceptance-fragment", slug)
         owners = {f.id: f.branch for f in view.features()}
+    except paths.AmbiguousArtifactError as e:
+        raise LedgerRefused(f"{e}: nothing was written") from e
     except SettingsError as e:  # ViewUnreachable among them: never "no feature" (p4-r8)
         raise LedgerRefused(
             f"cannot tell which feature {slug} is: the {view.placement} placement's ref "
             f"{view.ref or '(none)'} cannot be read ({e}), so nothing was written"
         ) from e
-    names = {f"{slug}.md", f"{slug}-design.md"}
-    found = {fid for fid, files in frags.items() if f"{slug}.yaml" in files}
-    found |= {fid for fid, files in specs.items() if names & set(files)}
-    # a file it cannot read still names its feature by where it is; the rest are named (p7-r1)
-    found |= {p.feature for p in problems if p.key in names | {f"{slug}.yaml"}}
-    say_skipped(problems)
-    return {fid: owners.get(fid) for fid in sorted(found)}
+    return {found[0]: owners.get(found[0])} if found is not None else {}
+
+
+def known_merged(repo_root: Path, feature: str | None = None) -> bool:
+    """Whether *feature* (the checkout's own, unless one is named) is known to have merged,
+    without asking the forge: its merge is recorded, or git finds it on the default ref."""
+    layout = layout_for(repo_root, read_only=True)
+    own = feature or layout.own
+    if layout.placement == paths.REPO or own is None:
+        return False
+    if any(f.id == own and f.records is not None for f in layout.features()):
+        return True
+    from fr.placement.merged import merged_features
+
+    return merged_features(paths.read_space(repo_root), repo_root).get(own) is not None
 
 
 def own_merged(repo_root: Path) -> LedgerTarget | None:
-    """The ledger root of the feature the checkout at *repo_root* writes, once that feature
-    has merged (spec 2026-12-03 R6, R8a, review p8-r3): its own root is frozen at the merge,
-    so what a walker or the operator records for it afterwards (a Test Plan outcome, a walk)
-    goes there. None under `repo`, for a checkout that writes no feature, and while the
-    feature has not merged. `LedgerRefused` naming the cause when that cannot be told: git
-    finds no merge and the forge, which alone finds a squash merge, could not be read
-    (R3, l-errors-r3). Unknown is never "not merged"."""
+    """The `after-merge/` directory of the feature the checkout at *repo_root* writes, once that
+    feature has merged (spec 2026-12-03 R6, R8a, review p8-r3): its own root is frozen at the
+    merge, so what a walker or the operator records for it afterwards (a Test Plan outcome, a walk)
+    goes there. None under `repo`, for a checkout that writes no feature, and while the feature has
+    not merged. `LedgerRefused` naming the cause when that cannot be told: git finds no merge and
+    the forge, which alone finds a squash merge, could not be read (R3, l-errors-r3). Unknown is
+    never "not merged"."""
     if paths.outside_repo(repo_root) is None:
         return None
     space = paths.space_for(repo_root)
@@ -95,14 +105,14 @@ def own_merged(repo_root: Path) -> LedgerTarget | None:
 
     branch = owner_of(space.root, space.feature)
     shown = branch or space.feature
-    if _merged_or_unknown(repo_root, space, [space.feature], shown, branch=branch) == []:
+    if merged_or_unknown(repo_root, space, [space.feature], shown, branch=branch) == []:
         return None
     return LedgerTarget(space, space.feature, branch)
 
 
 def target(repo_root: Path, slug: str | None) -> LedgerTarget | None:
-    """The ledger root a status change for feature *slug* goes to, or None (it goes to the
-    caller's own feature root, as before R6). Under `repo` always None. The caller's own
+    """The `after-merge/` directory a status change for feature *slug* goes to, or None (it goes to
+    the caller's own feature root, as before R6). Under `repo` always None. The caller's own
     feature goes there too once it has merged (`own_merged`, review p8-r3)."""
     if slug is None or paths.outside_repo(repo_root) is None:
         return None
@@ -116,7 +126,7 @@ def target(repo_root: Path, slug: str | None) -> LedgerTarget | None:
         f"run `fr acceptance set-status ... --feature {slug}` on its own branch "
         f"{branch or '(unknown)'}, where it is a pending amendment of that feature (R6)"
     )
-    merged = _merged_or_unknown(
+    merged = merged_or_unknown(
         repo_root, space, list(others), f"feature {slug} (branch {branch or '(unknown)'})",
         branch=branch, unmerged=f"If it has not merged, {own}",
     )  # fmt: skip
@@ -129,7 +139,7 @@ def target(repo_root: Path, slug: str | None) -> LedgerTarget | None:
     )
 
 
-def _merged_or_unknown(
+def merged_or_unknown(
     repo_root: Path,
     space: paths.ArtifactSpace,
     fids: list[str],
@@ -173,8 +183,8 @@ def _merged_or_unknown(
 
 
 def commit(repo_root: Path, files: Sequence[Path], message: str) -> str | None:
-    """Commit *files* (all below one ledger root) on the placement branch and push it; the
-    commit's sha. Raises `LedgerRefused` when it did not land; the files are put back."""
+    """Commit *files* (all below one `after-merge/` directory) on the placement branch and push it;
+    the commit's sha. Raises `LedgerRefused` when it did not land; the files are put back."""
     space = paths.space_for(repo_root)
     written = list(files)
     if space.placement == paths.STEALTH:
@@ -259,6 +269,8 @@ __all__ = [
     "LedgerTarget",
     "commit",
     "commit_stealth",
+    "known_merged",
+    "merged_or_unknown",
     "own_merged",
     "target",
 ]

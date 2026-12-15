@@ -11,7 +11,7 @@ import json
 import os
 import shlex
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import typer
 from pydantic import BaseModel
@@ -20,6 +20,9 @@ from fr.commands.common import resolve_repo_root
 from fr.settings import SettingsError, load_settings
 from fr.settings.check import check_settings
 from fr.settings.load import SETTINGS_PATH
+
+if TYPE_CHECKING:
+    from fr.artifacts.paths import ArtifactSpace
 
 settings_app = typer.Typer(
     help="Per-repo feature settings: init, show, paths, check.",
@@ -388,14 +391,8 @@ def paths_answers(toplevel: Path | None, *, create: bool = True) -> dict[str, st
     whether S1's transition has ended, then one per `fr.artifacts.paths.KIND_DIRS` entry.
     `FR_PLACEMENT=none` alone outside a git repo. Raises `SettingsError` for a placement
     this fr cannot serve."""
-    from fr.artifacts.paths import (
-        CONFIG_KINDS,
-        KIND_DIRS,
-        config_kind_path,
-        kind_dir,
-        shell_name,
-        space_for,
-    )
+    from fr.artifacts.layout import layout_of
+    from fr.artifacts.paths import KIND_DIRS, REPO, shell_name, space_for
     from fr.config import transition
 
     if toplevel is None:
@@ -410,15 +407,46 @@ def paths_answers(toplevel: Path | None, *, create: bool = True) -> dict[str, st
         "FR_OLD_PATHS_ENDED": "1" if transition.refusing() else "0",
     }
     # The configuration kinds name the configuration space under every placement (S1 R9).
-    out.update(
-        {
-            shell_name(kind): str(
-                config_kind_path(toplevel, kind) if kind in CONFIG_KINDS else kind_dir(kind, space)
-            )
-            for kind in KIND_DIRS
-        }
-    )
-    return out
+    if space.placement == REPO:
+        layout = layout_of(space, toplevel)
+        return out | {shell_name(kind): str(layout.path(kind)) for kind in KIND_DIRS}
+    return out | _clean_answers(toplevel, space, create=create)
+
+
+_CLEAN_DIRS = ("plan", "run", "journal-debug")
+"""The kinds that have a directory of their own in a feature of the clean layout. The others
+(`FR_SPECS_DIR`, the archive ones) name a directory that is not there, so they are omitted."""
+
+
+def _clean_answers(toplevel: Path, space: ArtifactSpace, *, create: bool) -> dict[str, str]:
+    """What `paths_answers` adds under quiet and stealth (spec 2026-12-12-fr-branch-layout B).
+    With *create* the feature's directory is there when this returns, so that what is written to
+    `FR_SPEC_FILE` is in the directory of this branch. The default branch and a detached
+    checkout write no feature, and on a branch in the old layout there is none to name:
+    nothing but the configuration is answered then."""
+    from fr.artifacts.layout import layout_of
+    from fr.artifacts.paths import CONFIG_KINDS, config_kind_path, shell_name
+    from fr.placement.own import writes_none
+
+    out = {shell_name(kind): str(config_kind_path(toplevel, kind)) for kind in CONFIG_KINDS}
+    if create and space.refused is not None:
+        space.usable()
+    if space.refused is not None:
+        return out | {"FR_FEATURE": ""}
+    layout = layout_of(space, toplevel)
+    out[shell_name("epic")] = str(layout.epic_root)
+    if space.feature is None or writes_none(toplevel):
+        return out | {"FR_FEATURE": ""}
+    fid = space.feature
+    if create:
+        from fr.artifacts.layout import layout_for
+
+        layout = layout_for(toplevel)
+        fid = layout.start()
+    out["FR_FEATURE"] = fid
+    out["FR_FEATURE_DIR"] = str(layout.emitted("", feature=fid))
+    out["FR_SPEC_FILE"] = str(layout.path("spec", fid))
+    return out | {shell_name(k): str(layout.path(k, feature=fid)) for k in _CLEAN_DIRS}
 
 
 PATHS_REFUSAL_PREFIX = "fr settings paths: refused: "

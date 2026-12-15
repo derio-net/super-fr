@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts import paths
-from fr.placement import move
+from fr.placement import move_tree
 
 pytestmark = pytest.mark.s1_open  # writes the old root on purpose (it IS the transition)
 
@@ -60,9 +60,11 @@ def _rename_root(root: Path, *, edit: bool = False) -> str:
 
 def _head_of(root: Path) -> str:
     _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
-    groups = [g for g in move._repo_groups(root, "origin/main") if "alpha" in g.owner]
-    assert len(groups) == 1, [g.owner for g in move._repo_groups(root, "origin/main")]
-    return groups[0].files[paths.FEATURE_HEADS][1].decode().strip()
+    source = move_tree.read(root, _git(root, "rev-parse", "origin/main"), "main")
+    parts = [part for part in source.parts if "alpha" in part.id]
+    assert len(parts) == 1, [part.id for part in source.parts]
+    assert parts[0].head is not None
+    return parts[0].head
 
 
 def test_a_pure_root_rename_is_not_a_features_head(tmp_path: Path) -> None:

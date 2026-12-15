@@ -75,7 +75,7 @@ from fr.artifacts.commit import (
     lock_path,
     uncommitted_veto,
 )
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.layout import repo_rel
 from fr.artifacts.runner import (
     FailedAction,
     MigrationRegistry,
@@ -513,6 +513,22 @@ def ensure_artifacts_current(
         return
 
     root = gate_root()
+
+    # Spec 2026-12-12-fr-branch-layout R19: a placement branch in the old layout is written by
+    # no command but its conversion, so there is nothing to migrate in it: what is read there
+    # is read through a conversion that migrates it in memory.
+    from fr.placement.modes import refused
+
+    if refused(root) is not None:
+        return
+
+    # Same spec, R23: a move that stopped may leave what every reader refuses, and its own
+    # command is what ends that. It copies and migrates on its own.
+    if invoked_subcommand == PLACEMENT_COMMAND:
+        from fr.placement.resume import finishes_the_move
+
+        if finishes_the_move(root, sys.argv[1:] if argv is None else argv):
+            return
 
     dry_run = asks_for_dry_run(argv=argv, invoked_subcommand=invoked_subcommand)
     if dry_run:
@@ -1002,7 +1018,7 @@ def _cannot_read(root: Path, failures: Sequence[FailedAction]) -> tuple[str, ...
     ]
     if any(f.path.parent.name.endswith(RECORDS_DIR_SUFFIX) for f in failures):
         lines.append(
-            f"  Every file under {KIND_DIRS['run']}/<run>{RECORDS_DIR_SUFFIX}/ is read "
+            f"  Every file under {repo_rel('records', '<run>')}/ is read "
             "as one step's record. Scratch inputs (for `fr plan create`, say) belong "
             "outside the repository — in $TMPDIR."
         )

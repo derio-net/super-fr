@@ -20,8 +20,8 @@ from fr.journal.model import (
     JournalParseError,
     effective_finding_states,
     journal_stamp_as_utc,
-    parse_journal,
     phase_finding_states,
+    read_journal,
     resolve_journal_read_path,
     reviews_phase,
     spec_journal_slug,
@@ -88,7 +88,7 @@ def review_journal_entries(
 def journal_entries(
     repo_root: Path, scope: Literal["plan", "spec", "debug"], slug: str, phase_flag: str
 ) -> tuple[str, list[JournalEntry]]:
-    path = resolve_journal_read_path(repo_root, scope, slug)
+    path = resolve_journal_read_path(repo_root, scope, slug)  # what a message names
     if not path.exists():
         raise RunStateError(
             f"cannot verify evidence — the {scope} journal {path} does not exist. "
@@ -96,8 +96,12 @@ def journal_entries(
             f"--kind review {phase_flag}..."
         )
     try:
-        return slug, parse_journal(path.read_text())
-    except (JournalParseError, OSError) as e:
+        return slug, read_journal(repo_root, scope, slug)[0]
+    except JournalParseError as e:
+        raise RunStateError(
+            f"cannot verify evidence — {scope} journal {e.file} is unreadable: {e.__cause__}"
+        ) from e
+    except OSError as e:
         raise RunStateError(
             f"cannot verify evidence — {scope} journal {path} is unreadable: {e}"
         ) from e

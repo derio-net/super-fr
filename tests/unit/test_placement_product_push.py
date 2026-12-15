@@ -103,7 +103,9 @@ def test_the_reviewers_reproduction_leaks_nothing_to_the_target(tmp_path: Path) 
 
     assert git(ws, "rev-parse", "HEAD").strip() == head  # nothing committed on the branch
     assert git(origin, "for-each-ref", "refs/heads/feat").strip() == ""  # nothing pushed
-    assert any(p.endswith(f"features/feat__y/{SPEC}") for p in tracked_files(track))
+    held = tracked_files(track)
+    assert any(p.endswith("/features/2026-01/y/spec.md") for p in held), held
+    assert not [p for p in held if "feat__y" in p or ARTIFACT_ROOT in p]
     _target_is_clean(origin)
 
 

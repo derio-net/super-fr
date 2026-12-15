@@ -8,6 +8,10 @@ validator therefore reports such a file, apart, and does not fail on it, but onl
 git says positively that the feature is unmerged AND its branch still exists on the remote
 (and the forge, when given, has no merged PR for it). A merged feature's file, an
 unreadable stamp, and a feature git cannot place stay failures, and say why.
+
+The placement branch is in the clean layout (spec 2026-12-12-fr-branch-layout): a feature is
+`features/<yyyy-mm>/<name>/`, its branch and base in its `feature.yaml`, its merge records in
+`after-merge/`.
 """
 
 from __future__ import annotations
@@ -19,21 +23,31 @@ import yaml
 from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.registry import artifact_kind
 from fr.artifacts.validate import validate_repo
-from fr.placement.merged import MergedPr
+from fr.placement.merged import MergedPr, merged_file
 
+from tests.unit.clean_product import CleanProduct as Product
+from tests.unit.clean_product import clean_quiet as quiet
+from tests.unit.placement_product import FakeForge, _home
 from tests.unit.settings_repo import git
-from tests.unit.test_placement_merged import FakeForge, Product, _home, quiet
 
 __all__ = ["_home", "quiet"]
 
 
 def _cursor(product: Product, name: str, stamp: object) -> Path:
-    runs = product.feature_root(name) / KIND_DIRS["run"]
-    runs.mkdir(parents=True, exist_ok=True)
-    path = runs / f"2026-12-15-feat-{name}.yaml"
+    path = product.at(name, "run")
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(yaml.safe_dump({"schema_version": stamp, "branch": f"feat/{name}"}))
     product.fr_commit(name, "chore(fr): cursor")
     return path
+
+
+def _book(product: Product, name: str, edit) -> None:  # type: ignore[no-untyped-def]
+    """The feature's `feature.yaml` changed by *edit*."""
+    path = product.feature_root(name) / "feature.yaml"
+    data = yaml.safe_load(path.read_text())
+    edit(data)
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    product.fr_commit(name, "chore(fr): feature.yaml")
 
 
 def _newer() -> int:
@@ -72,9 +86,8 @@ def test_a_feature_whose_branch_is_gone_is_not_in_flight(quiet: Product) -> None
 def test_a_recorded_merge_is_not_in_flight_even_with_a_live_branch(quiet: Product) -> None:
     quiet.feature("a")
     _cursor(quiet, "a", _newer())
-    (quiet.feature_root("a") / "merged.yaml").write_text(
-        yaml.safe_dump([{"merged": "0" * 40, "head": "1" * 40}])
-    )
+    (records := merged_file(quiet.feature_root("a"))).parent.mkdir(parents=True, exist_ok=True)
+    records.write_text(yaml.safe_dump([{"merged": "0" * 40, "head": "1" * 40}]))
     quiet.fr_commit("a", "chore(fr): merged record")
     report = validate_repo(quiet.root, allow_migratable=True)
     assert not report.ok
@@ -99,8 +112,8 @@ def test_an_in_flight_feature_does_not_excuse_another_features_newer_file(
     _cursor(quiet, "b", _newer())
     quiet.merge("b")
     report = validate_repo(quiet.root, allow_migratable=True)
-    assert [i.path.name for i in report.issues] == ["2026-12-15-feat-b.yaml"]
-    assert [i.path.name for i in report.in_flight] == ["2026-12-15-feat-a.yaml"]
+    assert [i.path for i in report.issues] == [quiet.at("b", "run")]
+    assert [i.path for i in report.in_flight] == [quiet.at("a", "run")]
 
 
 def test_the_default_ref_unreadable_means_nothing_is_in_flight(
@@ -124,11 +137,10 @@ def test_a_root_with_no_base_is_not_judged_unmerged(quiet: Product) -> None:
     """d-r1: with no BASE git cannot tell the feature's commits from main's, so
     `merged_features` lists it unmerged even once it merged: that is doubt, not evidence."""
     quiet.feature("a")
-    (quiet.feature_root("a") / "BASE").unlink()
-    (quiet.feature_root("a") / "HEADS").unlink()
+    _book(quiet, "a", lambda data: [data.pop(k, None) for k in ("base", "heads")])
     _cursor(quiet, "a", _newer())
     quiet.merge("a")
-    _strict_because(validate_repo(quiet.root), "BASE")
+    _strict_because(validate_repo(quiet.root), "records no base")
 
 
 def test_an_unreadable_history_is_doubt(quiet: Product, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -195,8 +207,9 @@ def test_a_detached_checkout_reads_the_snapshot_and_judges_the_same(quiet: Produ
     quiet.merge("b")
     git(quiet.root, "checkout", "-q", "--detach", "origin/main")
     report = validate_repo(quiet.root)
-    assert [i.path.name for i in report.in_flight] == ["2026-12-15-feat-a.yaml"]
-    assert [i.path.name for i in report.issues] == ["2026-12-15-feat-b.yaml"]
+    tails = [quiet.at(n, "run").relative_to(quiet.space.root).as_posix() for n in "ab"]
+    assert [i.path.as_posix().endswith(tails[0]) for i in report.in_flight] == [True]
+    assert [i.path.as_posix().endswith(tails[1]) for i in report.issues] == [True]
     assert "fr-artifacts-" in str(report.in_flight[0].path)  # the snapshot, not the worktree
 
 
@@ -212,3 +225,101 @@ def test_a_judgement_that_raises_is_strict_and_says_so(
 
     monkeypatch.setattr("fr.artifacts.inflight.in_flight", boom)
     _strict_because(validate_repo(quiet.root), "the in-flight judgement failed (TypeError: boom)")
+
+
+# --- the clean layout's own questions -------------------------------------------------------
+
+
+def test_a_feature_yaml_naming_no_branch_is_doubt(quiet: Product) -> None:
+    quiet.feature("a")
+    _cursor(quiet, "a", _newer())
+    _book(quiet, "a", lambda data: data.pop("branch"))
+    _strict_because(validate_repo(quiet.root), "names no branch")
+
+
+@pytest.mark.parametrize(
+    "rel", ["features/stray.yaml", "features/2026-12/stray.yaml", "features/notamonth/x/y.yaml"]
+)
+def test_a_file_outside_a_month_and_a_name_is_doubt(quiet: Product, rel: str) -> None:
+    from fr.artifacts.inflight import Doubt, in_flight
+
+    quiet.feature("a")
+    assert isinstance(in_flight(quiet.root, quiet.space.root / rel), Doubt)
+
+
+def test_it_names_the_clean_feature_id(quiet: Product) -> None:
+    from fr.artifacts.inflight import InFlight, in_flight
+
+    quiet.feature("a")
+    path = _cursor(quiet, "a", _newer())
+    assert in_flight(quiet.root, path) == InFlight(quiet.feature_id("a"), "feat/a")
+
+
+def test_an_unconverted_origin_fr_is_read_through_its_conversion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """CI today: origin/fr is in the old layout, and `read_space` converts it in memory on a
+    detached checkout; the judgement places the converted files in their features."""
+    from tests.unit.placement_product import quiet as old_quiet
+
+    product = old_quiet.__wrapped__(tmp_path, monkeypatch)
+    product.feature("a")
+    product.feature("b")
+    for name in "ab":
+        runs = product.feature_root(name) / KIND_DIRS["run"]
+        runs.mkdir(parents=True, exist_ok=True)
+        (runs / f"r-{name}.yaml").write_text(
+            yaml.safe_dump({"schema_version": _newer(), "branch": f"feat/{name}"})
+        )
+        product.fr_commit(name, "chore(fr): cursor")
+    product.merge("b")
+    git(product.root, "checkout", "-q", "--detach", "origin/main")
+    report = validate_repo(product.root)
+    assert [i.path.name for i in report.in_flight] == ["run.yaml"], report.issues
+    assert "feat/a" in report.in_flight[0].message
+    assert [i.path.name for i in report.issues] == ["run.yaml"]
+    assert "is merged into" in report.issues[0].message
+
+
+def test_a_feature_git_judged_neither_way_is_doubt_not_merged(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A view that lists the feature neither merged nor unmerged is no evidence of a merge."""
+    from fr.placement import merged
+
+    quiet.feature("a")
+    _cursor(quiet, "a", _newer())
+    real = merged.merged_features
+
+    def blind(*args, **kw):  # type: ignore[no-untyped-def]
+        from dataclasses import replace
+
+        return replace(real(*args, **kw), unmerged=())
+
+    monkeypatch.setattr(merged, "merged_features", blind)
+    _strict_because(validate_repo(quiet.root), "git did not judge feature")
+
+
+def test_a_file_of_a_copy_this_process_read_is_judged_in_that_copy(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A whole-tree reader lists the files of one copy of the branch (`read_space` on a
+    detached checkout) and asks about each later: when another copy of the same branch is the
+    space by then, the file is still judged in the copy it came from, by its product."""
+    from fr.artifacts import iter_artifact_paths, paths
+    from fr.artifacts.inflight import InFlight, in_flight
+
+    quiet.feature("a")
+    _cursor(quiet, "a", _newer())
+    git(quiet.root, "checkout", "-q", "--detach", "origin/main")
+    (path,) = (p for p in iter_artifact_paths(quiet.root, "run") if "fr-artifacts-" in str(p))
+    real = paths.read_space
+
+    def another(root: Path) -> paths.ArtifactSpace:
+        space = real(root)
+        elsewhere = quiet.root.parent / "another-copy"
+        elsewhere.mkdir(exist_ok=True)
+        return paths.ArtifactSpace(space.placement, elsewhere, space.feature)
+
+    monkeypatch.setattr(paths, "read_space", another)
+    assert in_flight(quiet.root, path) == InFlight(quiet.feature_id("a"), "feat/a")

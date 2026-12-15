@@ -81,103 +81,64 @@ def own_config_root(root: Path, dest: Path) -> Path:
     return dest
 
 
-def _archived_dirs() -> list[tuple[str, str]]:
-    """(live directory, archived directory) for every kind with an `implemented/` form
-    (`plan-archived` archives `plan`, `journal-archived-plans` archives `journal-plans`),
-    the longest live directory first. The legacy `archived-*` forms are not the archive
-    under `repo`, so they are left out."""
-    from fr.artifacts.paths import KIND_DIRS
-
-    pairs = {
-        KIND_DIRS[live]: KIND_DIRS[kind]
-        for kind in KIND_DIRS
-        if "-archived" in kind
-        and "-legacy-" not in kind
-        and (live := kind.replace("-archived", "")) in KIND_DIRS
-    }
-    return sorted(pairs.items(), key=lambda p: len(p[0]), reverse=True)
-
-
-def _as_archived(rel: str) -> str | None:
-    """*rel*'s path in the `repo` archive, or None when its kind has no archived form."""
-    for live, archived in _archived_dirs():
-        if rel.startswith(f"{live}/"):
-            return f"{archived}/{rel[len(live) + 1 :]}"
-    return None
-
-
-def _repo_layout(feature: Path, rel: Path) -> Path:
-    """Where `repo` keeps *rel* of *feature* (a feature root of `origin/fr`): under quiet an
-    archived artifact sits at its live path and the root's `merged.yaml` says it is archived
-    (`closeout: true` for the whole root; a moved root's `archived:` plans, with their plan
-    journals), so it goes back below `implemented/`; anything else stays where it is."""
-    from fr.artifacts.paths import KIND_DIRS
-    from fr.placement.merged import read_cache
-
-    records, _ = read_cache(feature)
-    text = rel.as_posix()
-    if any(r.closeout for r in records):
-        moved = _as_archived(text)
-        return Path(moved) if moved is not None else rel
-    plans = {name for r in records if r.moved for name in r.archived}
-    for name in plans:
-        if text.startswith(f"{KIND_DIRS['plan']}/{name}/") or text == (
-            f"{KIND_DIRS['journal-plans']}/{name}.md"
-        ):
-            moved = _as_archived(text)
-            return Path(moved) if moved is not None else rel
-    return rel
-
-
 def own_artifact_root(root: Path, dest: Path) -> Path:
     """A directory laid out as the repo keeps artifacts under `repo` (`docs/fr/`,
-    `docs/acceptance/`, archived artifacts below `implemented/`): *root* itself under
-    `repo`, else *dest*, holding every feature root of `origin/fr`, read through the view
-    (`fr.artifacts.paths.read_space`). Raises
+    `docs/acceptance/`, a closed-out feature's below `implemented/`): *root* itself under
+    `repo`, else *dest*, holding every feature of `origin/fr` under the name it had under
+    `repo`, when it was there. What was recorded after a merge is left out. Raises
     `OwnRootError` when the tree cannot be read or holds no artifact (a test never passes
-    over an empty tree, R26), and when two feature roots hold the same path, naming both:
-    one would shadow the other, and which one a test read would depend on a sort order."""
+    over an empty tree, R26), and when two features hold the same path, naming both: one
+    would shadow the other, and which one a test read would depend on a sort order."""
     if not is_quiet(root):
         return root
-    from fr.artifacts.paths import FEATURE_OWNER, read_space
-    from fr.placement.merged import MERGED_FILE
+    from fr.artifacts.clean_layout import FEATURE_KINDS, CleanFeature
+    from fr.artifacts.layout import layout_for, layout_over
+    from fr.artifacts.paths import KIND_DIRS
+    from fr.artifacts.registry import closed_out
     from fr.settings import SettingsError
 
     try:
-        space = read_space(root)
+        layout = layout_for(root, read_only=True)
+        features = layout.features()
     except SettingsError as exc:
         raise OwnRootError(f"{exc} (run `git fetch origin fr fr-config`)") from exc
-    features = space.root / "features"
-    try:  # no `features/` at all is an empty tree, refused below
-        roots = sorted(p for p in features.iterdir() if p.is_dir()) if features.exists() else []
-    except OSError as exc:
-        raise OwnRootError(
-            f"{ARTIFACT_REF}'s feature roots cannot be read ({exc}): run "
-            "`git fetch origin fr fr-config` (checkout with fetch-depth: 0)"
-        ) from exc
+    repo = layout_over(dest, "repo")
     held: dict[Path, str] = {}
-    for feature in roots:
-        for source in sorted(p for p in feature.rglob("*") if p.is_file()):
-            rel = source.relative_to(feature)
-            # the root's own records (owner, base, heads, merge record): every merged root
-            # holds them, so they are no artifact of the flattened tree
-            if len(rel.parts) == 1 and rel.parts[0] in {
-                FEATURE_OWNER,
-                "BASE",
-                "HEADS",
-                MERGED_FILE,
-            }:
-                continue
-            rel = _repo_layout(feature, rel)
-            if rel in held:
-                raise OwnRootError(
-                    f"{rel} is in two feature roots of {ARTIFACT_REF}, {held[rel]} and "
-                    f"{feature.name}: one would shadow the other; leave it in one"
-                )
-            held[rel] = feature.name
-            target = dest / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
+    for feature in features:
+        assert isinstance(feature, CleanFeature)
+        file = feature.entry.file
+        was = file.formerly if file is not None else None
+        olds = {
+            "spec": {feature.id: was.spec} if was is not None and was.spec else {},
+            "plan": was.plans if was is not None else {},
+            "run": was.runs if was is not None else {},
+            "debug": was.debug if was is not None else {},
+        }
+        for kind in sorted(FEATURE_KINDS & set(KIND_DIRS)):
+            per = {"plan": "plan", "journal-plans": "plan", "journal-debug": "debug"}.get(kind)
+            for name, source in layout.held(kind, feature=feature.id).items():
+                bare = name.partition("--")[2] if per else name[len("2026-01-") :]
+                if per is not None:
+                    old = olds[per].get(bare)
+                elif kind in ("spec", "acceptance-fragment", "journal-specs", "change"):
+                    old = olds["spec"].get(name)
+                else:
+                    old = olds["run"].get(bare)
+                there = kind.replace("journal-", "journal-archived-", 1)
+                there = there if there != kind else f"{kind}-archived"
+                done = closed_out(feature.records) and there in KIND_DIRS
+                target = repo.path(there if done else kind, str(old or name))
+                if target in held:
+                    raise OwnRootError(
+                        f"{target.relative_to(dest)} is in two features of {ARTIFACT_REF}, "
+                        f"{held[target]} and {feature.id}: one would shadow the other"
+                    )
+                held[target] = feature.id
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if source.is_dir():
+                    shutil.copytree(source, target)
+                else:
+                    shutil.copyfile(source, target)
     if not held:
         raise OwnRootError(
             f"{ARTIFACT_REF} holds no artifact in any feature root: a test of this repo's own "

@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from fr.artifacts.paths import plan_id
 from fr.journal.leftovers import (
     DIGEST_PREFIX,
     LEFTOVERS_MARKERS,
@@ -44,9 +45,9 @@ from fr.journal.model import (
     append_journal_entry,
     effective_finding_states,
     journal_now,
-    journal_path,
+    journal_write_path,
     leftover_ids,
-    parse_journal,
+    read_journal,
     resolution_entry,
 )
 from fr.run.model import RunState
@@ -353,13 +354,10 @@ def _recorded_choice(
     from fr.git_policy import ask
     from fr.journal.model import journal_stamp_as_utc
 
-    path = journal_path(repo_root, request.scope, request.slug)
     try:
-        entries = parse_journal(path.read_text())
-    except FileNotFoundError:
-        return None
+        entries, _ = read_journal(repo_root, request.scope, request.slug)
     except JournalParseError as e:
-        raise _refused(f"refused: the journal {path} does not parse ({e})") from e
+        raise _refused(f"refused: the journal {request.slug} does not parse ({e})") from e
     since = journal_stamp_as_utc(request.at)
     recorded = [  # the request's own id, or a superseding `<id>-<k>` after a change of mind
         (journal_stamp_as_utc(e.created), e.title.strip())
@@ -415,12 +413,15 @@ _Write = tuple[Path, str, JournalEntry]
 """`(journal path, slug, entry)`: one append, built before any is made."""
 
 
-def _read_journal(path: Path, qid: str) -> list[JournalEntry]:
+def _read_journal(repo_root: Path, scope: JournalScope, slug: str, qid: str) -> list[JournalEntry]:
     try:
-        return parse_journal(path.read_text())
+        entries, path = read_journal(repo_root, scope, slug)
+        if path is None:
+            raise FileNotFoundError("there is none")
+        return entries
     except (OSError, JournalParseError) as e:
         raise _refused(
-            f"refused: the journal of the carried finding {qid} ({path}) cannot be read "
+            f"refused: the journal of the carried finding {qid} cannot be read "
             f"({type(e).__name__}: {e}); nothing was written"
         ) from e
 
@@ -442,8 +443,10 @@ def _resolutions(
     writes: list[_Write] = []
     reopen = state == "open"
     for c in carried:
-        path = journal_path(repo_root, c.scope, c.slug)
-        entries = loaded.setdefault((c.scope, c.slug), _read_journal(path, c.qid))
+        path = journal_write_path(repo_root, c.scope, c.slug)
+        entries = loaded.setdefault(
+            (c.scope, c.slug), _read_journal(repo_root, c.scope, c.slug, c.qid)
+        )
         target = next(
             (e for e in entries if e.id == c.id and e.kind == "finding" and e.resolves is None),
             None,
@@ -541,7 +544,7 @@ def generate(
         body=f"Reopened: carried to the leftovers phase {number}, which fixes it.",
         phase=number,
     )
-    plan_slug = plan_dir.name
+    plan_slug = plan_id(plan_dir)
     marker = JournalEntry(
         kind="decision",
         scope="plan",
@@ -558,7 +561,9 @@ def generate(
     remember(path)
     path.write_text(text)
     note_record_write(repo_root, path)
-    _write(repo_root, [(journal_path(repo_root, "plan", plan_slug), plan_slug, marker), *reopens])
+    _write(
+        repo_root, [(journal_write_path(repo_root, "plan", plan_slug), plan_slug, marker), *reopens]
+    )
     return number
 
 
@@ -667,16 +672,11 @@ def carried_states(repo_root: Path, plan_rel: str, phase: int) -> list[Carried]:
     own journal: what the phase's review gate and `adopt` count. Fails closed (review
     l-errors-r2): a qid fr cannot read, a journal that does not parse, or a finding its
     journal does not hold refuses, naming it."""
-    from fr.journal.model import resolve_journal_read_path
-
     plan_slug = Path(plan_rel).name
-    plan_path = resolve_journal_read_path(repo_root, "plan", plan_slug)
     try:
-        entries = parse_journal(plan_path.read_text())
-    except FileNotFoundError:
-        return []
+        entries, _ = read_journal(repo_root, "plan", plan_slug)
     except JournalParseError as e:
-        raise _refused(f"refused: the plan journal {plan_path} does not parse ({e})") from e
+        raise _refused(f"refused: the plan journal {plan_slug} does not parse ({e})") from e
     qids = [q for e in entries if is_marker(e) and e.phase == phase for q in marker_qids(e)]
     loaded: dict[tuple[str, str], list[JournalEntry]] = {}
     out: list[Carried] = []
@@ -689,9 +689,7 @@ def carried_states(repo_root: Path, plan_rel: str, phase: int) -> list[Carried]:
             )
         scope, slug, fid = parsed
         if (scope, slug) not in loaded:
-            loaded[(scope, slug)] = _read_journal(
-                resolve_journal_read_path(repo_root, scope, slug), qid
-            )
+            loaded[(scope, slug)] = _read_journal(repo_root, scope, slug, qid)
         journal = loaded[(scope, slug)]
         found = next(
             (e for e in journal if e.id == fid and e.kind == "finding" and e.resolves is None),

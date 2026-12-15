@@ -981,6 +981,8 @@ def quiet_fragments(
         )
     except changes.FragmentError as exc:
         raise ReleaseError(f"invalid fragment, refusing to release over it — {exc}") from None
+    except changes.GitReadError as exc:
+        raise ReleaseError(f"the change fragments on origin/fr could not be read: {exc}") from None
     for label in missing:
         print(f"no change fragment: {label} contributes nothing to the release")
     return found, sha, facts

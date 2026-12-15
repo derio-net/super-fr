@@ -45,12 +45,13 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.paths import LEDGER_DIR, RECORDS_SUFFIX, repo_glob, search_roots
+from fr.artifacts.paths import FEATURES_DIR, RECORDS_SUFFIX, closed_out, placement_bound, repo_glob
 from fr.artifacts.structure import (
     validate_agents,
     validate_change,
     validate_consumer_pipeline,
     validate_epic,
+    validate_feature,
     validate_fragment,
     validate_gate_pass,
     validate_isolation_allow,
@@ -142,8 +143,14 @@ class ArtifactKind:
     view kinds whose files map otherwise (`run`, `plan`, the journals) say so there."""
     roots: Callable[[Path, int], list[Path]] | None = None
     """Where `locators[i]` (or `locator`, as index 0, for a kind with no `locators`) is
-    globbed for the checkout at the given repo root; None reads `search_roots`. A moved
+    globbed for the checkout at the given repo root; None is the repo root. A moved
     kind's newest locator is rooted at the configuration space (`fr.config.space`)."""
+    clean: tuple[str, ...] = ()
+    """Where the placement branch keeps it under quiet and stealth (spec
+    2026-12-12-fr-branch-layout R3): the kinds `fr.artifacts.layout` calls it, each with the
+    file of it that is this artifact (`plan:ops.yaml`), or its own file when none is named.
+    Nothing globs a placement-bound `locator` there, and a kind with none is on no placement
+    branch."""
 
     def read_version(self, path: Path) -> int:
         """The version `path` is on — `PRE_FRAMEWORK_VERSION` when unstamped."""
@@ -534,25 +541,20 @@ def _verify_consumer_pipeline_stamp(path: Path, version: int) -> None:
         raise ArtifactStampError(f"{path}: reads as consumer-pipeline {got}, not {version}")
 
 
+def _read_feature_stamp(path: Path) -> int | None:
+    return _yaml_read_key(path, "fr_schema")
+
+
+def _write_feature_stamp(path: Path, version: int) -> None:
+    _yaml_write_key(path, "fr_schema", version)
+
+
 # --- the registry --------------------------------------------------------
 
 
-def _fragment_roots(repo_root: Path, index: int) -> list[Path]:
-    """The acceptance-fragment kind's roots: a ledger root's (index 0) at the placement
-    root, the feature fragments' (index 1) wherever `search_roots` finds them."""
-    if index == 0:
-        return _ledger_roots(repo_root, index)
-    return search_roots(repo_root, repo_glob("acceptance-fragment", "*.yaml"))
-
-
-def _ledger_roots(repo_root: Path, _index: int) -> list[Path]:
-    """Where a ledger-root locator is globbed: the placement root under quiet and stealth
-    (`ledger/` sits beside `features/`), nowhere under `repo`, which has no ledger (R6)."""
-    from fr.artifacts.paths import outside_repo, read_space
-
-    if outside_repo(repo_root) is None:
-        return []
-    return [read_space(repo_root).root]
+def _nowhere(_repo_root: Path, _index: int) -> list[Path]:
+    """The roots of a kind that only the placement branch holds: none under `repo`."""
+    return []
 
 
 ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
@@ -567,6 +569,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # new key would make every stamped plan unparseable.
             current_version=2,
             locator=repo_glob("plan", "*/_meta.yaml"),
+            clean=("plan:_meta.yaml",),
             stamp="`schema_version` in `_meta.yaml`",
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
@@ -585,6 +588,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # `fr.artifacts.journal_epic_scope` — stamp-only.
             current_version=5,
             locator=repo_glob("journal", "**/*.md"),
+            clean=("journal-specs", "journal-plans", "journal-debug", "journal-epics"),
             stamp="`<!-- fr:journal-schema=N -->` header comment",
             read_stamp=_read_journal_stamp,
             write_version=_write_journal_stamp,
@@ -643,6 +647,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # older fr reads as a validation error; the stamp makes it say "newer fr; upgrade".
             current_version=13,
             locator=repo_glob("run", "*.yaml"),
+            clean=("run",),
             stamp="`schema_version` in the run yaml",
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
@@ -685,17 +690,11 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # `local` status and its stamp (spec
             # `2026-11-14-acceptance-local-status-design` R7), migration
             # `fr.artifacts.fragment_local`, stamp only.
-            # Its second home (spec `2026-12-03-metadata-off-product-branch` R6): under
-            # quiet and stealth a merged feature's later amendments sit in its ledger root,
-            # `ledger/<fid>/docs/acceptance/features/<slug>.yaml`. No file changed shape,
-            # so the version stays: an older fr never lists that directory.
+            # Its second home (spec `2026-12-12-fr-branch-layout` R5): under quiet and
+            # stealth a merged feature's later amendments sit in `after-merge/acceptance.yaml`.
             current_version=2,
             locator=repo_glob("acceptance-fragment", "*.yaml"),
-            locators=(
-                f"{LEDGER_DIR}/*/{repo_glob('acceptance-fragment', '*.yaml')}",
-                repo_glob("acceptance-fragment", "*.yaml"),
-            ),
-            roots=_fragment_roots,
+            clean=("acceptance-fragment",),
             stamp="`schema_version` in the fragment yaml",
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
@@ -711,6 +710,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # an artifact), so nothing is registered there.
             current_version=1,
             locator=repo_glob("change", "*.yaml"),
+            clean=("change",),
             stamp="`schema_version` in the fragment yaml",
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
@@ -727,6 +727,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # `fr.artifacts.spec_instances`, stamp only.
             current_version=3,
             locator=repo_glob("spec", "*.md"),
+            clean=("spec",),
             stamp="`fr_schema:` in the front matter",
             read_stamp=_read_spec_stamp,
             write_version=_write_spec_stamp,
@@ -740,6 +741,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # migration; a later shape change follows artifact-versioning.md.
             current_version=1,
             locator=repo_glob("epic", "*.md"),
+            clean=("epic",),
             stamp="`fr_schema:` in the front matter",
             read_stamp=_read_epic_stamp,
             write_version=_write_epic_stamp,
@@ -754,6 +756,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # `2026-10-06-cost-evidence-design` §C), stamp only.
             current_version=2,
             locator=repo_glob("usage", "*.yaml"),
+            clean=("usage",),
             stamp="`schema_version` in the usage yaml",
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
@@ -804,6 +807,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # `fr.artifacts.record_reopened`, stamp only.
             current_version=13,
             locator=repo_glob("run", f"*{RECORDS_SUFFIX}/*.yaml"),
+            clean=("records:*.yaml",),
             stamp="`schema_version` in the record yaml",
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
@@ -891,6 +895,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # migration `fr.artifacts.ops_env`, stamp only.
             current_version=3,
             locator=repo_glob("plan", "*/ops.yaml"),
+            clean=("plan:ops.yaml",),
             stamp="`schema_version` in `ops.yaml`",
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
@@ -902,6 +907,7 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # Born at 1, so it needs no migration.
             current_version=1,
             locator=repo_glob("plan", "*/probes.yaml"),
+            clean=("plan:probes.yaml",),
             stamp="`schema_version` in `probes.yaml`",
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
@@ -940,17 +946,33 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
         ),
         ArtifactKind(
             name="gate-pass",
-            # A merged feature's gate passes, in its ledger root on the placement branch
+            # A merged feature's gate passes, in its `after-merge/` on the placement branch
             # (spec `2026-12-03-metadata-off-product-branch-design` R7): each `fr gate
             # pass` under quiet appends `{gate, walks, tracker, at, pr}`. Evidence only:
             # the forge label stays the gate ledger. Born at 1, so it owes no migration.
             current_version=1,
-            locator=f"{LEDGER_DIR}/*/gate-passes.yaml",
-            roots=_ledger_roots,
+            locator=f"{FEATURES_DIR}/*/*/after-merge/gate-passes.yaml",
+            roots=_nowhere,
+            clean=("gate-passes",),
             stamp="`schema_version` in the gate-passes yaml",
             read_stamp=_read_yaml_stamp,
             write_version=_write_yaml_stamp,
             validate=validate_gate_pass,
+        ),
+        ArtifactKind(
+            name="feature",
+            # A feature's own record in the clean layout of the placement branch
+            # (spec `2026-12-12-fr-branch-layout` R4): `feature.yaml` holds its branch, the
+            # product commit it stood on and the heads fr pushed, in place of `OWNER`, `BASE`
+            # and `HEADS`. Born at 1, so it owes no migration.
+            current_version=1,
+            locator=f"{FEATURES_DIR}/*/*/feature.yaml",
+            roots=_nowhere,
+            clean=("feature",),
+            stamp="`fr_schema` in `feature.yaml`",
+            read_stamp=_read_feature_stamp,
+            write_version=_write_feature_stamp,
+            validate=validate_feature,
         ),
         ArtifactKind(
             name="consumer-pipeline",
@@ -998,20 +1020,17 @@ def iter_paths_of(repo_root: Path, kind: ArtifactKind) -> Iterator[Path]:
     registry is injectable in tests); `iter_artifact_paths` is the by-name
     front door and the archive check lives here, once, for both.
     """
-    # Under quiet a placement-bound kind lives below every feature root of the fr
-    # worktree, the same relative layout (review p3-r4); repo output is unchanged.
     # A locator below the artifact root also globs the same pattern below the OLD root
     # (spec 2026-12-09-quiet-cutover R48): a tree not yet renamed is planned, and its stale
     # stamps are reported, before `fr migrate artifacts --yes` moves it.
-    from fr.artifacts.paths import to_old_root
+    from fr.artifacts.paths import outside_repo, to_old_root
 
+    if (kind.clean or placement_bound(kind.locator)) and outside_repo(repo_root) is not None:
+        yield from _on_the_placement(repo_root, kind)
+        return
     seen: set[Path] = set()
     for index, locator in enumerate(kind.all_locators):
-        roots = (
-            kind.roots(repo_root, index)
-            if kind.roots is not None
-            else search_roots(repo_root, locator)
-        )
+        roots = kind.roots(repo_root, index) if kind.roots is not None else [Path(repo_root)]
         old = to_old_root(locator)
         patterns = (locator,) if old is None else (locator, old)
         for root, pattern in ((r, p) for r in roots for p in patterns):
@@ -1023,6 +1042,28 @@ def iter_paths_of(repo_root: Path, kind: ArtifactKind) -> Iterator[Path]:
                 if path.is_file():
                     seen.add(path)
                     yield path
+
+
+def _on_the_placement(repo_root: Path, kind: ArtifactKind) -> Iterator[Path]:
+    """Every artifact of *kind* on the placement branch, as a reader of it sees it. A feature
+    that is closed out is history, as the archive is under `repo`: only what says whose it is
+    and what was recorded after its merge are still read (spec 2026-12-09-epics-off-repo R13)."""
+    from fr.artifacts.clean_layout import globs_of  # lazy: it needs fr.settings, which needs this
+    from fr.artifacts.layout import layout_for
+
+    layout = layout_for(repo_root, read_only=True)
+    done = {f.id for f in layout.features() if closed_out(f.records)}
+    seen: set[Path] = set()
+    for named in kind.clean:
+        view_kind, _, inside = named.partition(":")
+        for pattern in globs_of(view_kind):
+            for path in sorted(layout.root.glob(f"{pattern}/{inside}".rstrip("/"))):
+                home = layout.home_of(path)
+                frozen = home is not None and home.feature in done and not home.after_merge
+                if path in seen or (frozen and view_kind != "feature") or not path.is_file():
+                    continue
+                seen.add(path)
+                yield path
 
 
 def _merged(space: ArtifactSpace, repo_root: Path) -> bool:
@@ -1038,7 +1079,7 @@ def _merged(space: ArtifactSpace, repo_root: Path) -> bool:
 
 def own_feature(repo_root: Path) -> Callable[[Path], bool]:
     """Whether an artifact path is this checkout's to MIGRATE. Under quiet only its own
-    feature root (the one `space_for` checked the OWNER of) is: another feature's root
+    feature (the one whose `feature.yaml` names its branch) is: another feature's root
     belongs to another branch's workspace, which may be editing it, and R23 ties each
     commit's one feature path to the branch making it. Its stale artifacts are reported
     and migrated when that workspace next runs fr. Validation still reads every root.
@@ -1051,23 +1092,28 @@ def own_feature(repo_root: Path) -> Callable[[Path], bool]:
     neither refuses nor makes a worktree. The epic root is no checkout's own (spec
     2026-12-09-epics-off-repo R14): every writer shares it, so only `fr migrate artifacts`
     migrates it, committing through `fr.epic.root.commit_epic`."""
-    from fr.artifacts.paths import EPIC_ROOT_DIR, FEATURES_DIR, REPO, feature_root, read_space
+    from fr.artifacts.layout import layout_of
+    from fr.artifacts.paths import LEGACY_SWITCH_SETTINGS, REPO, read_space
 
     space = read_space(repo_root)
     if space.placement == REPO:
         return lambda _path: True
-    features = (space.root / FEATURES_DIR).resolve()
-    epics = (space.root / EPIC_ROOT_DIR).resolve()
-    mine = feature_root(space).resolve() if space.feature is not None else None
+    top = space.root.resolve()
+    # The old settings copy is the repository's configuration, which its migration carries to
+    # the configuration branch: whatever the placement branch's layout, and changing nothing
+    # on that branch (spec 2026-11-28-s1-followups R4).
+    switch = top / LEGACY_SWITCH_SETTINGS
+    if space.refused is not None:  # a branch in the old layout: only its conversion writes it
+        return lambda path: path.resolve() == switch or not path.resolve().is_relative_to(top)
+    layout = layout_of(space, repo_root)
+    mine = layout.emitted("").resolve() if space.feature is not None else None
     if mine is not None and _merged(space, repo_root):
         mine = None  # a merged root is frozen, the caller's own too (spec 2026-12-09 R27)
 
     def owned(path: Path) -> bool:
         resolved = path.resolve()
-        if resolved.is_relative_to(epics):
-            return False  # the shared epic root: `fr migrate artifacts` commits it (R14)
-        if not resolved.is_relative_to(features):
-            return True  # repo configuration in the product checkout
+        if resolved == switch or not resolved.is_relative_to(top):
+            return True  # the repository's configuration
         return mine is not None and resolved.is_relative_to(mine)
 
     return owned

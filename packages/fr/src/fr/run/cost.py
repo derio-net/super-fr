@@ -37,9 +37,8 @@ from fr.usage.file import (
     Figure,
     SessionEntry,
     UsageFile,
-    archived_usage_path,
     load_usage,
-    usage_path,
+    usage_paths,
 )
 
 if TYPE_CHECKING:
@@ -107,7 +106,7 @@ class Summary:
 
 def load_run_usage(repo_root: Path, run_id: str) -> UsageFile | None:
     """The run's usage file — active first, then archived. Raises on a bad one."""
-    for path in (usage_path(repo_root, run_id), archived_usage_path(repo_root, run_id)):
+    for path in usage_paths(repo_root, run_id):
         found = load_usage(path)
         if found is not None:
             return found

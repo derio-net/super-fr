@@ -11,6 +11,8 @@ from pathlib import Path
 import pytest
 from fr.artifacts.paths import ARTIFACT_ROOT, OLD_ARTIFACT_ROOT
 
+from tests.unit.settings_repo import feature_path
+
 pytestmark = pytest.mark.own_artifacts
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "validate-plans.sh"
@@ -203,7 +205,8 @@ def test_under_quiet_the_validator_creates_no_fr_branch_or_worktree(
     said = answer.read_text().splitlines()
     assert "FR_PLACEMENT=quiet" in said, said
     plans = next(ln for ln in said if ln.startswith("FR_PLANS_DIR="))
-    assert "/features/feat__q/" in plans, plans  # quiet's directory, not the repo literal
+    # quiet's directory, not the repo literal
+    assert plans.endswith(f"/fr/{feature_path('q')}/plans"), plans
     branches = git(root, "branch", "--list", "fr").strip()
     assert branches == ""
     assert not (home / ".cache" / "fr" / "worktrees").exists()

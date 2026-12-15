@@ -12,40 +12,11 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.layout import archived_rel
 from fr.isolation.branchrefs import _main_worktree_root
 from fr.isolation.reap import MergeVerification
 from fr.isolation.runner import Runner
 from fr.isolation.types import IsolationError, load_state
-
-# `fr archive` (fr/archive.py) `git mv`s a finished run's fr artifacts from
-# docs/fr/<kind>/<rest> to docs/fr/implemented/<kind>/<rest>
-# (plans/<dir>, specs/<file>, journals/<scope-dir>/<file>, runs/<id>.yaml,
-# usage/<id>.yaml — every destination is the source path with `implemented/`
-# spliced in after `docs/fr/`). Kept as a local constant, not imported
-# from fr.archive: this module must not depend on the archive command.
-_ARCHIVED_KINDS = tuple(
-    sorted(
-        name
-        for rel in KIND_DIRS.values()
-        if rel.startswith(f"{KIND_DIRS['superpowers']}/")
-        and "/" not in (name := rel.removeprefix(f"{KIND_DIRS['superpowers']}/"))
-        and f"{KIND_DIRS['archive']}/{name}" in KIND_DIRS.values()
-    )
-)  # the live kind dirs that have an `implemented/` twin: plans, specs, journals, runs, usage
-_SUPERPOWERS = f"{KIND_DIRS['superpowers']}/"
-
-
-def _archived_path(path: str) -> str | None:
-    """Where `fr archive` moves `path` to, or None when it never moves it.
-
-    Only the five archived kinds under docs/fr/ map; anything else
-    (including a path already under `implemented/`) has no alternate.
-    """
-    for kind in _ARCHIVED_KINDS:
-        if path.startswith(f"{_SUPERPOWERS}{kind}/"):
-            return f"{KIND_DIRS['archive']}/{path[len(_SUPERPOWERS) :]}"
-    return None
 
 
 def _branch_added_lines(
@@ -334,7 +305,7 @@ def _branch_change_present_in_file(
     branch's exact file content was on the base after the merge.
 
     An fr artifact that `fr archive` later moved to `implemented/` is judged the
-    same way at its archived path (`_archived_path`): the branch's added lines
+    same way at its archived path (`archived_rel`): the branch's added lines
     contained in `<base_ref>:<implemented path>`, or the branch's blob on that
     path in the base's history. Same soundness as the same-path check, and no
     looser than it: a missing archived file, or unrelated content, stays missing.
@@ -349,7 +320,7 @@ def _branch_change_present_in_file(
     """
     if _landed_at(run, repo_root, merge_base, branch, base_ref, path, path):
         return True
-    archived = _archived_path(path)
+    archived = archived_rel(path)
     return archived is not None and _landed_at(
         run, repo_root, merge_base, branch, base_ref, path, archived
     )

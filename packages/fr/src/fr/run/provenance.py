@@ -461,10 +461,10 @@ def queue_gate_decision(
     (exit 2) here, at decision time (review p2-r6): keeping the first body
     silently would leave the journal — and the PR body read from it —
     describing a trigger or reason this resolve no longer declares."""
-    from fr.journal.model import journal_path
+    from fr.journal.model import journal_write_path
 
     slug = spec_journal_slug(Path(spec).name[: -len(".md")])
-    target = journal_path(repo_root, "spec", slug)
+    target = journal_write_path(repo_root, "spec", slug)
     try:
         existing = (
             next((e for e in parse_journal(target.read_text()) if e.id == entry_id), None)

@@ -30,6 +30,7 @@ from typing import Any, Literal
 import yaml
 from packaging.version import InvalidVersion, Version
 
+from fr.artifacts.layout import repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.view import ArtifactView
 from fr.triage.errors import TriageError
@@ -86,7 +87,7 @@ def branch_cursors(
     the view's run files when the caller already read them."""
     files = files if files is not None else view.files("run", branch=branch, commit=commit)
     return {
-        f"{RUNS_DIR}/{name}": text
+        repo_rel("run", name.removesuffix(".yaml")): text
         for name, text in files.items()
         if "/" not in name and name.endswith(".yaml") and cursor_branch(text) == branch
     }

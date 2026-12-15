@@ -21,7 +21,7 @@ from fr.isolation.types import IsolationError, load_state
 from fr.placement import quiet, stealth
 from fr.settings import SettingsError
 
-from tests.unit.settings_repo import git, make_repo
+from tests.unit.settings_repo import feature_id_of, feature_path, git, make_repo
 from tests.unit.stealth_repo import make_tracking, stealth_home
 from tests.unit.test_isolation_acts_for import _owner, _quiet, _up
 from tests.unit.test_isolation_acts_for import _worktree_target as _worktree_target  # noqa: F401
@@ -164,7 +164,7 @@ def test_in_a_container_quiet_resolves_under_the_recorded_checkout(
     _rewrite(ws, target="devcontainer", artifact_checkout=str(fr_wt))
     _in_container(monkeypatch, tmp_path)
     assert not quiet.worktree_path(ws).exists()  # $HOME-derived: not there in the container
-    assert space_for(ws) == ArtifactSpace("quiet", fr_wt, "feat__x")
+    assert space_for(ws) == ArtifactSpace("quiet", fr_wt, feature_id_of("x"))
     assert not quiet.worktree_path(ws).exists()  # and nothing was created there
 
 
@@ -201,7 +201,7 @@ def test_a_recorded_path_with_acts_for_failing_r13_refuses(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
-    _owner(fr_wt, "feat__x", "feat/other")  # the feature's OWNER no longer names feat/x
+    _owner(fr_wt, "x", "feat/other")  # the feature's `branch` is no longer feat/x
     _rewrite(ws, target="devcontainer", artifact_checkout=str(fr_wt))
     _in_container(monkeypatch, tmp_path)
     with pytest.raises(SettingsError, match="R13"):
@@ -224,7 +224,7 @@ def test_on_the_host_a_devcontainer_with_no_recorded_path_resolves_as_before(
     """Review p5b-r5: the refusal is the container's; the host (and its hooks) derive."""
     repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
     _rewrite(ws, target="devcontainer", artifact_checkout=None)
-    assert space_for(ws) == ArtifactSpace("quiet", fr_wt, "feat__x")
+    assert space_for(ws) == ArtifactSpace("quiet", fr_wt, feature_id_of("x"))
 
 
 def test_a_missing_recorded_path_is_never_created(
@@ -242,7 +242,7 @@ def test_a_missing_recorded_path_is_never_created(
 def test_a_host_worktree_acting_for_a_feature_is_unchanged(tmp_path: Path) -> None:
     repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
     assert "artifact_checkout" not in _marker(ws)
-    assert space_for(ws) == ArtifactSpace("quiet", fr_wt, "feat__x")
+    assert space_for(ws) == ArtifactSpace("quiet", fr_wt, feature_id_of("x"))
 
 
 # ------------------------------------------ 3: in-container resolution, stealth
@@ -257,7 +257,7 @@ def test_stealth_never_reads_a_recorded_path(
     track = make_tracking(tmp_path)
     ref = stealth.parse_ref(f"{track}@main")
     wt = stealth.ensure_worktree(repo, ref)
-    _owner(wt / "local--origin", "feat__s", "feat/s", slug="s")
+    _owner(wt / "local--origin", "s", "feat/s")
     git(wt, "add", "-A")
     git(wt, "commit", "-qm", "owner")
     git(wt, "push", "-q", "origin", "main")
@@ -269,7 +269,7 @@ def test_stealth_never_reads_a_recorded_path(
     second = tmp_path / "second-clone"
     git(tmp_path, "clone", "-q", "-b", "main", str(track), str(second))
     _rewrite(ws, target="devcontainer", artifact_checkout=str(second))
-    assert space_for(ws) == ArtifactSpace("stealth", wt / "local--origin", "feat__s")
+    assert space_for(ws) == ArtifactSpace("stealth", wt / "local--origin", feature_id_of("s"))
     _in_container(monkeypatch, tmp_path)
     with pytest.raises(SettingsError, match="tracking worktree"):
         space_for(ws)  # the derived clone, which is not there: never the recorded one
@@ -308,7 +308,7 @@ def test_on_the_host_a_marker_naming_another_directory_is_ignored(
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     _rewrite(ws, target="devcontainer", artifact_checkout=str(elsewhere))
-    assert space_for(ws) == ArtifactSpace("quiet", fr_wt, "feat__x")
+    assert space_for(ws) == ArtifactSpace("quiet", fr_wt, feature_id_of("x"))
 
 
 def test_on_the_host_a_missing_fr_worktree_is_derived_again_never_the_recorded_path(
@@ -325,7 +325,7 @@ def test_on_the_host_a_missing_fr_worktree_is_derived_again_never_the_recorded_p
     _rewrite(ws, target="devcontainer", artifact_checkout=str(elsewhere))
     git(repo, "worktree", "remove", "--force", str(fr_wt))
     assert not fr_wt.exists()
-    assert space_for(ws) == ArtifactSpace("quiet", quiet.worktree_path(ws), "feat__x")
+    assert space_for(ws) == ArtifactSpace("quiet", quiet.worktree_path(ws), feature_id_of("x"))
     assert quiet.worktree_path(ws).is_dir()  # ensure_worktree, as before R13a
     assert list(elsewhere.iterdir()) == []
 
@@ -335,7 +335,7 @@ def test_on_the_host_a_marker_naming_the_derived_checkout_resolves_there(
 ) -> None:
     repo, fr_wt, ws = _quiet_gate_ws(tmp_path)
     _rewrite(ws, target="devcontainer", artifact_checkout=str(fr_wt))
-    assert space_for(ws) == ArtifactSpace("quiet", quiet.worktree_path(ws), "feat__x")
+    assert space_for(ws) == ArtifactSpace("quiet", quiet.worktree_path(ws), feature_id_of("x"))
 
 
 def test_in_a_container_a_marker_the_state_disagrees_with_refuses(
@@ -430,15 +430,17 @@ def test_an_unreadable_isolation_state_is_named_never_read_as_none(
 
 def test_an_unreadable_cursor_is_named_in_the_acts_for_problem(tmp_path: Path) -> None:
     """l-errors-r3: a cursor that cannot be read is named, not read as "plan slugs: none"."""
-    from fr.artifacts.paths import FEATURES_DIR
-    from fr.run.model import RUNS_REL
+    from fr.artifacts.clean_layout import clean_over
 
     space = tmp_path / "space"
-    _owner(space, "feat__x", "feat/x", slug="other")
-    bad = space / FEATURES_DIR / "feat__x" / RUNS_REL / "run-2.yaml"
+    _owner(space, "x", "feat/x", slug="other")
+    bad = space / feature_path("x") / "runs" / "run-2" / "run.yaml"
+    bad.parent.mkdir()
     bad.write_text("run: [unclosed\n")
-    why = quiet.acts_for_problem("quiet", "chore/ops-x", "feat/x", space)
-    assert why is not None and "run-2.yaml" in why and "cannot be read" in why
+    why = quiet.acts_for_problem(
+        "quiet", "chore/ops-x", "feat/x", lambda: clean_over(space, "quiet", product=tmp_path)
+    )
+    assert why is not None and "run-2/run.yaml" in why and "cannot be read" in why
 
 
 # ------------------------------------------- gh#2001: the configuration worktree too

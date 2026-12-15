@@ -42,9 +42,11 @@ from fr import refs
 from fr._plan_io import _stage, _yaml_dump
 from fr._plan_io import worktree_of as worktree_of
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.paths import kind_dir, space_for
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import space_for
 from fr.journal.model import journal_header, journal_path
 from fr.parser import Plan, PlanSchemaError, parse
+from fr.placement.claim import refuse_anothers
 from fr.plan_errors import PlanEditError as PlanEditError
 from fr.plan_review import OPS_FR_FLOOR as OPS_FR_FLOOR
 from fr.plan_review import ReviewIssue as ReviewIssue
@@ -250,10 +252,6 @@ def create(
 
     Returns the parsed Plan. Raises PlanEditError on collisions.
     """
-    if plans_dir is None:
-        plans_dir = kind_dir("plan", space_for(repo_root))
-    folder = plans_dir / slug
-
     spec_str = str(spec) if spec is not None else None
 
     # Pre-flight: validate every external precondition BEFORE mutating the
@@ -272,20 +270,35 @@ def create(
     error = _preflight_fr_version_error(fr_version)
     if error is not None:
         raise PlanEditError(error)
+    if spec_str:
+        refuse_anothers(repo_root, spec_str, "spec", what=f"plan {slug}")
     spec_path: Path | None = None
     if spec_str:
         candidate = (repo_root / spec_str).resolve()
         if not candidate.exists():
             # Under quiet or stealth the spec sits below the artifact root, so a
             # logical `<specs dir>/<file>` resolves there, as a cursor's does.
-            from fr.artifacts.paths import emitted_path
+            from fr.artifacts.paths import emitted_path, outside_repo
 
-            candidate = emitted_path(repo_root, spec_str).resolve()
+            named = refs.resolve_spec_ref(spec_str, repo_root).path if outside_repo(
+                repo_root
+            ) else None  # fmt: skip
+            candidate = (named or emitted_path(repo_root, spec_str)).resolve()
         if candidate.exists():
             validate_spec_section(candidate)
             spec_path = candidate
         # If the spec file doesn't exist yet, we skip the row — the operator
         # can add it by hand when they create the spec file.
+
+    if plans_dir is None:  # nothing is refused after this: a new feature starts here
+        layout = layout_for(repo_root)
+        slug = layout.new_name("plan", slug)
+        folder = layout.path("plan", slug)
+        home = layout.home_of(folder)
+        if home is not None and not layout.archives and home.feature not in layout.own_parts:
+            raise PlanEditError(f"plan {slug} would be in {home.feature}, another feature")
+    else:
+        folder = plans_dir / slug
 
     # Build the expected folder contents in memory (no side effects yet).
     meta: dict[str, Any] = {
@@ -337,7 +350,7 @@ def create(
             )
             written.append(meta_p)
     else:
-        plans_dir.mkdir(parents=True, exist_ok=True)
+        folder.parent.mkdir(parents=True, exist_ok=True)
         folder.mkdir()
         write_text_atomic(folder / "_meta.yaml", meta_text)
         write_text_atomic(folder / "_prose.md", prose_text)

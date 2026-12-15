@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import typer
 from rich.console import Console
 
-from fr.artifacts.paths import kind_dir, space_for
+from fr.artifacts.layout import layout_for
 from fr.commands.common import require_migrated_layout
 from fr.spec import compute_status, parse_spec, render_status_md
 
@@ -56,12 +56,13 @@ def status_cmd(
 
     repo_root = Path.cwd()
 
+    layout = layout_for(repo_root, read_only=True)
     if all_specs:
-        specs_dir = kind_dir("spec", space_for(repo_root))
-        if not specs_dir.is_dir():
-            err_console.print(f"specs dir not found: {specs_dir}")
+        if layout.archives and not layout.path("spec").is_dir():
+            err_console.print(f"specs dir not found: {layout.path('spec')}")
             raise typer.Exit(2)
-        targets = sorted(specs_dir.glob("*.md"))
+        of = [None] if layout.archives else [f.id for f in layout.features()]
+        targets = [sp for fid in of for sp in layout.held("spec", feature=fid).values()]
     else:
         assert spec_path is not None
         targets = [spec_path]
@@ -72,18 +73,26 @@ def status_cmd(
     for sp in targets:
         meta = parse_spec(sp)
         st = compute_status(meta, repo_root, gh=gh)
-        blocks.append(render_status_md(st))
+        # outside `repo` each is a `spec.md`: its id says which
+        found = None if layout.archives else layout.id_of(sp.absolute())
+        blocks.append(render_status_md(st, found[1] if found is not None else None))
     typer.echo("\n\n---\n\n".join(blocks))
 
 
 @spec_app.command("show")
 def show_cmd(
-    slug: str = typer.Argument(..., help="The spec's slug: its file name without `-design.md`."),
+    slug: str = typer.Argument(
+        ...,
+        help="The spec's slug: under repo, its file name without `-design.md`; under quiet and "
+        "stealth, its feature's id (`2026-12-name` or `2026-12/name`), or its slug from before "
+        "the move.",
+    ),
     path_only: bool = typer.Option(False, "--path", help="Print the absolute path alone."),
 ) -> None:
     """Print where a spec is: its absolute path and its forge link.
 
-    Finds a live or an archived spec by slug under any placement. Under quiet and stealth it
+    Finds a live or an archived spec by slug under any placement; under quiet and stealth the
+    slug is the feature's id, or the spec's slug from before the move. Under quiet and stealth it
     reads this workspace's checkout of the artifact branch, then the fetched branch, and
     makes no worktree. An unknown slug, or one two features hold, exits 2.
     """

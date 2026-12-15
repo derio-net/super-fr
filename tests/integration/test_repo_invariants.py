@@ -70,11 +70,10 @@ def test_v2_bridge_rebuild_spec_has_architectural_ownership_section(own_artifact
     (Regression guard so the pattern isn't dropped from future specs that
     copy this one as a template.)
     """
-    spec = (
-        own_artifact_root
-        / ARTIFACT_ROOT
-        / "implemented/specs/2026-05-17-v2-bridge-rebuild-design.md"
-    ).read_text()
+    specs = own_artifact_root / ARTIFACT_ROOT / "implemented/specs"
+    # the clean layout keeps the spec's id, and not the `-design` its file's name ended in
+    (file,) = specs.glob("2026-05-17-v2-bridge-rebuild*.md")
+    spec = file.read_text()
     # Heading present (case-insensitive on "ownership" because the section
     # header in the spec is "## Architectural ownership ...").
     assert re.search(r"^##\s+Architectural ownership", spec, re.MULTILINE), (

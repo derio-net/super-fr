@@ -3120,3 +3120,24 @@ def test_repo_asks_nothing_of_the_forge_about_protection(world: World) -> None:
     world.protection_reason = "would refuse if asked"
     world.fragment("fix-a", "patch", "fix the thing")
     assert world.run() == 0
+
+
+def test_a_fragment_listing_git_cannot_give_refuses_the_release(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Under quiet, git failing to list `fr` is no PR without a fragment (lens l-errors-r3)."""
+    subprocess.run(["git", "init", "-q", "-b", "main", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c",
+                    "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "x"],
+                   check=True)  # fmt: skip
+    subprocess.run(["git", "-C", str(tmp_path), "update-ref", "refs/remotes/origin/fr", "HEAD"],
+                   check=True)  # fmt: skip
+    monkeypatch.setattr(release, "merged_facts", lambda *_: (None, None, []))
+    monkeypatch.setattr(release, "recorded_fr_commit", lambda *_: None)
+
+    def broken(*_: object, **__: object) -> object:
+        raise release.changes.GitReadError("`git ls-tree -r` failed: fatal: broken")
+
+    monkeypatch.setattr(release.changes, "load_released", broken)
+    with pytest.raises(release.ReleaseError, match="could not be read.*fatal: broken"):
+        release.quiet_fragments(tmp_path, None)

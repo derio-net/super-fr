@@ -20,6 +20,7 @@ Exit code conventions (consistent across all v2 commands):
 from __future__ import annotations
 
 import json as _json
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -28,10 +29,12 @@ from rich.console import Console
 
 from fr import plan_ops
 from fr.apply import apply
-from fr.artifacts.paths import KIND_DIRS, feature_roots, kind_dir, space_for
+from fr.artifacts.layout import held_here, layout_for
+from fr.artifacts.paths import KIND_DIRS, closed_out
 from fr.commands.common import (
     PlanReport,
     build_plan_report,
+    plan_folder,
     require_migrated_layout,
     resolve_repo_root,
 )
@@ -492,7 +495,7 @@ def _refuse_dispatch_outside_repo() -> None:
 
 
 def apply_command(
-    plan_dir: Path | None = typer.Argument(None, help="Path to plan folder."),
+    plan_dir: Path | None = typer.Argument(None, callback=plan_folder, help="Path to plan folder."),
     all_plans: bool = typer.Option(False, "--all", help="Walk all plans in current repo."),
     yes: bool = typer.Option(
         False,
@@ -594,11 +597,15 @@ def apply_command(
             raise typer.Exit(2)
 
     if all_plans:
-        plans_dir = kind_dir("plan", space_for(Path.cwd()))
-        if not plans_dir.is_dir():
-            err_console.print(f"plans dir not found: {plans_dir}")
-            raise typer.Exit(2)
-        targets = sorted(p for p in plans_dir.iterdir() if p.is_dir())
+        held = layout_for(Path.cwd())
+        if held.archives:
+            plans_dir = held.path("plan")
+            if not plans_dir.is_dir():
+                err_console.print(f"plans dir not found: {plans_dir}")
+                raise typer.Exit(2)
+            targets = sorted(p for p in plans_dir.iterdir() if p.is_dir())
+        else:
+            targets = list(held_here(held, "plan").values())
         if not targets:
             console.print("no plan folders found.")
             return
@@ -613,11 +620,17 @@ def apply_command(
         # that merely happens to be named "archived-plans" isn't refused.
         resolved_dir = plan_dir.resolve()
         plan_repo = _find_repo_root(resolved_dir) or Path.cwd()
+        layout = layout_for(plan_repo)
+        # As the path was given, and where it leads: a feature directory that is a link is no
+        # feature, and an archived plan named through one is archived all the same.
         under_archived = any(
-            (froot / KIND_DIRS[kind]).resolve() in resolved_dir.parents
-            for froot in feature_roots(space_for(plan_repo))
-            for kind in ("plan-archived", "plan-legacy-archived")
+            (layout.id_of(path) or ("",))[0] in ("plan-archived", "plan-legacy-archived")
+            for path in (resolved_dir, Path(os.path.abspath(plan_dir)))
         )
+        home = layout.home_of(resolved_dir)
+        if home is not None:  # outside `repo` a plan stays where it is once its feature is done
+            done = next((f for f in layout.features() if f.id == home.feature), None)
+            under_archived = done is not None and closed_out(done.records)
         if under_archived:
             err_console.print(
                 f"refusing to apply archived/implemented plan: {plan_dir}\n"

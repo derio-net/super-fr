@@ -15,7 +15,7 @@ import subprocess
 from pathlib import Path
 
 from fr.artifacts import paths
-from fr.placement import move
+from fr.placement import move_tree
 
 REPO = "derio-net/super-fr"
 
@@ -77,11 +77,9 @@ def _amend(base: int, note: str) -> str:
 
 def _heads(root: Path) -> dict[str, str]:
     _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
-    out: dict[str, str] = {}
-    for g in move._repo_groups(root, "origin/main", emit=lambda _line: None):
-        if paths.FEATURE_HEADS in g.files:
-            out[g.owner] = g.files[paths.FEATURE_HEADS][1].decode().strip()
-    return out
+    commit = _git(root, "rev-parse", "origin/main")
+    source = move_tree.read(root, commit, "main", emit=lambda _line: None)
+    return {part.id: part.head for part in source.parts if part.head}
 
 
 def _owner(heads: dict[str, str], slug: str) -> str:

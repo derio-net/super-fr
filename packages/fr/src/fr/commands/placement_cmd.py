@@ -1,7 +1,8 @@
 """`fr placement` — move a repo's fr artifacts between placements (spec
-2026-11-04-repo-feature-settings R27, R28; §3.E).
+2026-11-04-repo-feature-settings R27, R28; §3.E), and convert a placement branch to the clean
+layout (spec 2026-12-12-fr-branch-layout R14-R18).
 
-Not read-only for the artifact-migration gate: both commands write artifacts, so the
+Not read-only for the artifact-migration gate: all three commands write artifacts, so the
 gate applies to them (`placement` is not in `READ_ONLY_COMMANDS`). The gate's placement
 DRIFT check alone stays out of their way: `migrate-branch` is that check's remedy.
 """
@@ -16,7 +17,7 @@ from fr.commands.common import resolve_repo_root
 from fr.settings import SettingsError
 
 placement_app = typer.Typer(
-    help="Move fr's artifacts between placements: move (R27), migrate-branch (R28).",
+    help="Move fr's artifacts between placements, and convert the placement branch.",
     no_args_is_help=True,
 )
 
@@ -66,6 +67,37 @@ def _triage_busy(root: Path) -> list[str]:
 
     slug = _origin_slug(root)
     return busy(slug, product=root, state_remote=state_remote) if slug is not None else []
+
+
+@placement_app.command("convert")
+def convert_cmd(
+    yes: bool = typer.Option(
+        False, "--yes", help="Push the conversion. Without it nothing is written."
+    ),
+) -> None:
+    """Convert the placement branch from the old layout to the clean one.
+
+    Without `--yes` it builds the conversion, compares it with the branch and says what it
+    found; no ref moves. With `--yes` it then adds one merge commit to the branch, in a plain
+    push. Refused while this clone has unpushed work on the branch, or a queue is landing or a
+    close-out is under way, and on any difference. Stopped, it is run again the same way.
+    """
+    from fr.placement.convert_run import convert
+    from fr.placement.forms import plain_lines
+
+    try:
+        convert(resolve_repo_root(), yes=yes, emit=typer.echo, queue=_landing)
+    except SettingsError as e:
+        typer.echo(plain_lines(str(e)), err=True)
+        raise typer.Exit(2) from e
+
+
+def _landing(root: Path) -> list[str]:
+    """The conversion's queue port (spec 2026-12-12-fr-branch-layout R18): the move's, and the
+    merge queue's hold on the product's origin."""
+    from fr.triage.move_blockers import held
+
+    return [*_triage_busy(root), *held(root)]
 
 
 @placement_app.command("migrate-branch")

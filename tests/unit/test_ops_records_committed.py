@@ -15,7 +15,7 @@ from fr.cli import app
 from fr.ops import record_commit
 
 from tests.unit.hermetic_git import apply_hermetic_git
-from tests.unit.settings_repo import git
+from tests.unit.settings_repo import feature_id_of, feature_path, git
 from tests.unit.test_ops_prove import PLAN_REL, Prompt, runner
 from tests.unit.test_ops_prove import prompt as prompt  # noqa: F401
 from tests.unit.test_ops_prove import repo as repo  # noqa: F401
@@ -155,6 +155,8 @@ def test_a_container_with_no_git_identity_still_commits(
 
 # ------------------------------------------------------------------------ quiet
 
+PLAN = f"{feature_id_of('x')}--x"
+
 
 def _quiet_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Path]:
     from tests.unit.test_isolation_acts_for import _quiet, _up
@@ -164,7 +166,7 @@ def _quiet_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[P
     monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")
     monkeypatch.setattr("fr.commands.isolation_cmd._gc_spawner", lambda _root: None)
     repo_, fr_wt = _quiet(tmp_path)
-    plan = fr_wt / "features/feat__x" / ARTIFACT_ROOT / "plans/x"
+    plan = fr_wt / feature_path("x") / "plans/x"
     plan.mkdir(parents=True)
     (plan / "ops.yaml").write_text("schema_version: 1\nops: []\n")
     git(fr_wt, "add", "-A")
@@ -187,8 +189,8 @@ def test_quiet_evidence_is_committed_on_fr_and_pushed_once_the_pr_merged(
     from fr.ops.evidence import record_op
 
     repo_, fr_wt, ws = _quiet_workspace(tmp_path, monkeypatch)
-    with record_commit.recording(ws, "x") as rec:
-        rec.write(lambda: record_op(ws, "x", op="cut", result="proof", phase=phase), phase=phase)
+    with record_commit.recording(ws, PLAN) as rec:
+        rec.write(lambda: record_op(ws, PLAN, op="cut", result="proof", phase=phase), phase=phase)
     assert git(fr_wt, "status", "--porcelain") == ""
     assert git(ws, "log", "--format=%s", "origin/main..HEAD") == ""  # never the product branch
     origin = git(repo_, "ls-remote", "origin", "refs/heads/fr").split()[0]
@@ -202,8 +204,8 @@ def test_a_refused_push_keeps_the_record_and_says_so(
 
     repo_, fr_wt, ws = _quiet_workspace(tmp_path, monkeypatch)
     git(repo_, "remote", "set-url", "--push", "origin", str(tmp_path / "nowhere.git"))
-    with record_commit.recording(ws, "x") as rec:
-        rec.write(lambda: record_op(ws, "x", op="cut", result="proof"), phase="post-merge")
+    with record_commit.recording(ws, PLAN) as rec:
+        rec.write(lambda: record_op(ws, PLAN, op="cut", result="proof"), phase="post-merge")
     assert git(fr_wt, "status", "--porcelain") == ""
     assert "not pushed" in capsys.readouterr().err
 
@@ -224,8 +226,8 @@ def test_a_push_that_times_out_never_replaces_the_result(
 
     _, fr_wt, ws = _quiet_workspace(tmp_path, monkeypatch)
     monkeypatch.setattr("fr.git_policy.push.atomic_push", slow)
-    with record_commit.recording(ws, "x") as rec:
-        rec.write(lambda: record_op(ws, "x", op="cut", result="proof"), phase="post-merge")
+    with record_commit.recording(ws, PLAN) as rec:
+        rec.write(lambda: record_op(ws, PLAN, op="cut", result="proof"), phase="post-merge")
     assert "not pushed" in capsys.readouterr().err
     assert git(fr_wt, "status", "--porcelain") == ""
 

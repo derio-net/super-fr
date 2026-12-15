@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+from contextlib import chdir
 from pathlib import Path
 
 import pytest
@@ -96,7 +97,8 @@ def _hashes(repo: Path) -> dict[str, str]:
 
 
 def _backfill(repo: Path):
-    return CliRunner().invoke(app, ["usage", "backfill", "--repo", str(repo)])
+    with chdir(repo):
+        return CliRunner().invoke(app, ["usage", "backfill", "--repo", str(repo)])
 
 
 def test_backfill_writes_one_new_file_per_archived_run_and_touches_no_run(repo: Path) -> None:

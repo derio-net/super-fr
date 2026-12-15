@@ -55,6 +55,7 @@ from fr.acceptance.model import (
 
 if TYPE_CHECKING:
     from fr.acceptance.fold import Effective
+    from fr.artifacts.layout import Layout
     from fr.run.model import RunState, StepRecord
 
 
@@ -512,6 +513,35 @@ def parse_requirements(spec_text: str) -> Requirements:
 # --- which matrix origins name a spec ------------------------------------------
 
 
+class SpecRef(str):
+    """`<repo>:<spec-path>`, with every slug the spec is or was called by: a row written before
+    a conversion cites it by the id it had then (R9 of spec 2026-12-12-fr-branch-layout)."""
+
+    slugs: frozenset[str] = frozenset()
+
+
+def spec_ref_of(
+    repo_root: Path, repo: str, spec_rel: str, *, layout: Layout | None = None
+) -> SpecRef:
+    """The ref of the spec at *spec_rel* of *repo*, which the checkout at *repo_root* reads."""
+    from fr.acceptance.fragment import fragment_slug_for_spec
+    from fr.acceptance.model import AcceptanceError
+    from fr.artifacts.layout import layout_for
+    from fr.artifacts.paths import AmbiguousArtifactError
+    from fr.settings import SettingsError
+
+    ref = SpecRef(f"{repo}:{spec_rel}")
+    at = layout if layout is not None else layout_for(repo_root, read_only=True)
+    if not at.archives:
+        slug = fragment_slug_for_spec(spec_rel)
+        try:
+            known = at.known_as("spec", slug)
+        except (AmbiguousArtifactError, SettingsError) as e:
+            raise AcceptanceError(f"the spec {spec_rel}: {e}") from e
+        ref.slugs = frozenset(fragment_slug_for_spec(n) for n in known)
+    return ref
+
+
 def origin_fragment(origin: str, spec_ref: str) -> str | None:
     """The fragment (`""` for none) of `origin` when it names the spec
     `spec_ref` (`<repo>:<spec-path>`), else `None`. Twin-aware, so a citation
@@ -533,7 +563,8 @@ def origin_fragment(origin: str, spec_ref: str) -> str | None:
         if (
             logical.kind == "spec"
             and in_specs
-            and fragment_slug_for_spec(ref_path) == spec_slug(logical.slug)
+            and spec_slug(logical.slug)
+            in {fragment_slug_for_spec(ref_path), *getattr(spec_ref, "slugs", ())}
         ):
             return logical.anchor
         return None
@@ -582,30 +613,37 @@ def run_spec(state: RunState) -> str | None:
     return found[1].emitted["spec"] if found is not None and found[1].emitted else None
 
 
-def run_spec_file(repo_root: Path, state: RunState) -> Path | None:
+def run_spec_file(repo_root: Path, state: RunState, *, layout: Layout | None = None) -> Path | None:
     """The file of *state*'s spec, live or archived, in whichever feature root holds it
-    (`fr.run.held.held_by_run`); None when the run names none or no root does."""
+    (`fr.artifacts.emitted.file_of_run`); None when the run names none or no root does."""
     from fr.acceptance.model import archive_twin
-    from fr.run.held import held_by_run
+    from fr.artifacts.emitted import file_of_run
+    from fr.artifacts.layout import layout_for
 
     spec_rel = run_spec(state)
     if spec_rel is None:
         return None
     rels = [r for r in (spec_rel, archive_twin(spec_rel)) if r]
-    return held_by_run(repo_root, state.branch, rels, f"run {state.run}'s spec {spec_rel}")
+    what = f"run {state.run}'s spec {spec_rel}"
+    at = layout if layout is not None else layout_for(repo_root, read_only=True)
+    return file_of_run(at, rels, what)
 
 
 def load_spec_effective(
-    repo_root: Path, spec_rel: str, found: Effective | None = None
+    repo_root: Path,
+    spec_rel: str,
+    found: Effective | None = None,
+    *,
+    layout: Layout | None = None,
 ) -> tuple[Effective, str]:
     """`load_spec_matrix`, with everything else the fold learned. *found*: the fold, when
     the caller read it elsewhere than at *repo_root*."""
     from fr.acceptance.check import resolve_identity
     from fr.acceptance.fold import effective
 
-    found = found if found is not None else effective(repo_root)
+    found = found if found is not None else effective(repo_root, layout=layout)
     _, repo = resolve_identity(found.matrix, repo_root)
-    return found, f"{repo}:{spec_rel}"
+    return found, spec_ref_of(repo_root, repo, spec_rel, layout=layout)
 
 
 def load_spec_matrix(repo_root: Path, spec_rel: str) -> tuple[Matrix, str]:
@@ -616,4 +654,4 @@ def load_spec_matrix(repo_root: Path, spec_rel: str) -> tuple[Matrix, str]:
 
     matrix = load_effective(repo_root)
     _, repo = resolve_identity(matrix, repo_root)
-    return matrix, f"{repo}:{spec_rel}"
+    return matrix, spec_ref_of(repo_root, repo, spec_rel)

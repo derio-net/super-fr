@@ -1,22 +1,21 @@
-"""A run's live plan and plan journal move into the run's own feature root (cut-over,
-2026-12-11).
+"""Whose a run's live plan and plan journal are, when `fr placement move` reads the default
+branch (cut-over, 2026-12-11).
 
-`fr placement move` gave a run's cursor to the run's branch (`features/<branch id>`) and
-its plan, plan journal and spec to `moved/<spec slug>`. Every reader that finds a run's
-plan beside its cursor then found none: the DevOps gate of the run doing the cut-over
-read `features/feat__quiet-cutover/docs/fr/plans/<slug>`, which did not exist, while the
-plan sat in `features/moved__<spec slug>`. A live plan a run names now joins that run's
-feature root, with its plan journal; the spec, spec journal and fragment stay in
-`moved/<spec slug>`, as `fr run adopt` leaves them when it re-homes a plan. A plan no run
-names, an archived plan, and a plan two branches' runs name keep the old rule."""
+A run's cursor names its branch, and a live plan that the run names is that branch's, with its
+plan journal: every reader that finds a run's plan beside its cursor found none while the plan
+went with its spec alone. What no branch owns is grouped by its spec. A plan no run names, an
+archived plan, and a plan two branches' runs name are their spec's. Which of these parts are one
+feature is for `fr.placement.join` to say (`test_placement_move_clean.py`)."""
 
 from __future__ import annotations
 
 import subprocess
 from pathlib import Path
 
+import pytest
 from fr.artifacts import paths
-from fr.placement import move
+from fr.placement import move_tree
+from fr.placement.move_git import MoveError
 
 ROOT = paths.ARTIFACT_ROOT
 
@@ -47,13 +46,10 @@ def _repo(tmp_path: Path, files: dict[str, str]) -> Path:
 
 
 def _owners(root: Path) -> dict[str, str]:
-    """repo-layout path -> the owner branch of the feature root it was put in."""
-    out: dict[str, str] = {}
-    for group in move._repo_groups(root, "origin/main", emit=lambda _line: None):
-        for rel in group.files:
-            if rel not in move.META:
-                out[rel] = group.owner
-    return out
+    """repo-layout path -> the branch of the part it was read into, or the part's own name."""
+    commit = _git(root, "rev-parse", "origin/main")
+    source = move_tree.read(root, commit, "main", emit=lambda _line: None)
+    return {rel: part.branch or part.id for part in source.parts for rel in part.files}
 
 
 def _cursor(run: str, branch: str, plan: str | None) -> str:
@@ -94,9 +90,9 @@ def test_a_live_plan_a_run_names_joins_the_runs_feature_root(tmp_path: Path) -> 
     assert owners[f"{ROOT}/plans/2026-01-02-alpha-plan/_meta.yaml"] == "feat/alpha"
     assert owners[f"{ROOT}/plans/2026-01-02-alpha-plan/01.yaml"] == "feat/alpha"
     assert owners[f"{ROOT}/journals/plans/2026-01-02-alpha-plan.md"] == "feat/alpha"
-    # the spec, its journal stay where `fr run adopt` leaves them
-    assert owners[f"{ROOT}/specs/2026-01-01-alpha-design.md"] == "moved/2026-01-01-alpha"
-    assert owners[f"{ROOT}/journals/specs/2026-01-01-alpha.md"] == "moved/2026-01-01-alpha"
+    # the spec and its journal are no branch's: `join` puts them beside the run
+    assert owners[f"{ROOT}/specs/2026-01-01-alpha-design.md"] == "2026-01-01-alpha"
+    assert owners[f"{ROOT}/journals/specs/2026-01-01-alpha.md"] == "2026-01-01-alpha"
 
 
 def test_a_plan_named_with_a_trailing_slash_or_the_old_root_still_joins(tmp_path: Path) -> None:
@@ -123,8 +119,8 @@ def test_a_plan_no_run_names_keeps_its_spec_root(tmp_path: Path) -> None:
         },
     )
     owners = _owners(root)
-    assert owners[f"{ROOT}/plans/2026-01-02-alpha-plan/_meta.yaml"] == "moved/2026-01-01-alpha"
-    assert owners[f"{ROOT}/journals/plans/2026-01-02-alpha-plan.md"] == "moved/2026-01-01-alpha"
+    assert owners[f"{ROOT}/plans/2026-01-02-alpha-plan/_meta.yaml"] == "2026-01-01-alpha"
+    assert owners[f"{ROOT}/journals/plans/2026-01-02-alpha-plan.md"] == "2026-01-01-alpha"
 
 
 def test_a_plan_two_branches_name_keeps_its_spec_root(tmp_path: Path) -> None:
@@ -138,7 +134,7 @@ def test_a_plan_two_branches_name_keeps_its_spec_root(tmp_path: Path) -> None:
             f"{ROOT}/runs/r-b.yaml": _cursor("r-b", "feat/b", plan),
         },
     )
-    assert _owners(root)[f"{plan}/_meta.yaml"] == "moved/2026-01-01-alpha"
+    assert _owners(root)[f"{plan}/_meta.yaml"] == "2026-01-01-alpha"
 
 
 def test_an_archived_plan_keeps_its_spec_root(tmp_path: Path) -> None:
@@ -157,4 +153,29 @@ def test_an_archived_plan_keeps_its_spec_root(tmp_path: Path) -> None:
         for rel, owner in _owners(root).items()
         if rel.endswith("2026-01-02-alpha-plan/_meta.yaml")
     }
-    assert held == {"moved/2026-01-01-alpha"}
+    assert held == {"2026-01-01-alpha"}
+
+
+@pytest.mark.parametrize(
+    ("rel", "text"),
+    [
+        (f"{ROOT}/plans/2026-01-02-alpha-plan/_meta.yaml", "spec: [\n"),
+        (f"{ROOT}/runs/r-1.yaml", "run: r-1\nbranch: [\n"),
+        (f"{ROOT}/runs/r-1.yaml", b"branch: feat/x\n\xff\n"),
+    ],
+    ids=["plan", "cursor", "not utf-8"],
+)
+def test_a_plan_or_cursor_that_cannot_be_read_is_refused_by_path(
+    tmp_path: Path, rel: str, text: str | bytes
+) -> None:
+    """Read as naming nothing, its files would go to another feature (lens l-errors-r2)."""
+    root = _repo(tmp_path, {**_spec("2026-01-01-alpha"),
+                            **_plan("2026-01-02-alpha-plan", "2026-01-01-alpha")})  # fmt: skip
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / rel).write_bytes(text if isinstance(text, bytes) else text.encode())
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "broken")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    with pytest.raises(MoveError, match="cannot be read") as refused:
+        _owners(root)
+    assert rel in str(refused.value)

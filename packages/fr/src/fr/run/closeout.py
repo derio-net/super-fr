@@ -18,12 +18,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from fr.acceptance.amend import feature_flag
+from fr.artifacts.emitted import place_of
 from fr.git import GitUnavailableError, git_answer
 from fr.journal.model import (
-    JournalParseError,
     effective_finding_states,
-    parse_journal,
-    resolve_journal_read_path,
+    journal_entries,
     spec_journal_slug,
 )
 from fr.run.model import RunState
@@ -113,12 +112,12 @@ def run_checkout(repo_root: Path, run_id: str) -> Path:
     read as it did when the run was delivered. *repo_root* otherwise, unchanged.
     `RunElsewhereError` (naming how to bring the workspace back) when the feature's
     workspace is gone: its run is still on the placement branch."""
-    from fr.artifacts.paths import KIND_DIRS, AmbiguousArtifactError, feature_of_artifact
-    from fr.placement.quiet import owner_of
+    from fr.artifacts.layout import feature_holding
+    from fr.artifacts.paths import AmbiguousArtifactError, product_checkout_for
     from fr.settings import SettingsError
 
     try:
-        found = feature_of_artifact(repo_root, f"{KIND_DIRS['run']}/{run_id}.yaml")
+        found = feature_holding(repo_root, "run", run_id)
     except SettingsError:
         return repo_root
     except AmbiguousArtifactError as e:
@@ -128,11 +127,11 @@ def run_checkout(repo_root: Path, run_id: str) -> Path:
         ) from e
     if found is None:
         return repo_root
-    froot, checkout = found
+    feature, checkout = found, product_checkout_for(found.root, found.top)
     if checkout is None:
-        owner = owner_of(froot.parent.parent, froot.name) or "<branch>"
+        owner = feature.branch or "<branch>"
         raise RunElsewhereError(
-            f"run {run_id} belongs to feature {froot.name} ({froot}), whose workspace is "
+            f"run {run_id} belongs to feature {feature.id} ({feature.root}), whose workspace is "
             f"gone. Bring it back with `fr isolation up --branch {owner}` from this base "
             "clone, then run the command again."
         )
@@ -170,13 +169,7 @@ def _out_of_scope_findings(repo_root: Path, scope: str, slug: str) -> list[tuple
     `out-of-scope` — the same rule `journal render` groups its own
     "Out-of-scope findings" section by. The qualified id `<scope>/<slug>/<id>`
     is what `fr archive --issues` takes (spec 2026-10-06 §C, R13)."""
-    path = resolve_journal_read_path(repo_root, scope, slug)  # type: ignore[arg-type]
-    if not path.exists():
-        return []
-    try:
-        entries = parse_journal(path.read_text())
-    except JournalParseError:
-        return []
+    entries = journal_entries(repo_root, scope, slug)  # type: ignore[arg-type]
     states = effective_finding_states(entries)
     titles = {e.id: e.title for e in entries if e.kind == "finding" and e.resolves is None}
     return [
@@ -266,11 +259,10 @@ def run_housekeeping_branch(root: Path, run_id: str) -> str:
     run's cursor, live or archived, so `fr closeout outcome --run` refuses with the
     same name `fr pickup --run` prints."""
     from fr.archive import _read_any_version, emitted_plan
-    from fr.run.model import archived_run_path, run_path
+    from fr.run.model import run_paths
 
-    cursor = run_path(root, run_id)
-    if not cursor.exists():
-        cursor = archived_run_path(root, run_id)
+    places = run_paths(root, run_id)
+    cursor = next((p for p in places if p.exists()), places[-1])
     state = _read_any_version(cursor.read_text())
     if state is None:
         raise ValueError(f"run {run_id}: the cursor cannot be read")
@@ -299,9 +291,9 @@ def branch_closeout_brief(
     if run_extras is not None:
         lines.append(f"PR: {run_extras.pr}" if run_extras.pr else "PR: (none recorded)")
         if run_extras.spec_path:
-            lines.append(f"spec: {run_extras.spec_path}")
+            lines.append(f"spec: {place_of(repo_root, run_extras.spec_path)}")
         if run_extras.plan_path:
-            lines.append(f"plan: {run_extras.plan_path}")
+            lines.append(f"plan: {place_of(repo_root, run_extras.plan_path)}")
     lines.append("")
     from fr.artifacts.paths import outside_repo
 
@@ -355,7 +347,7 @@ def branch_closeout_brief(
 
     if run_extras is not None and run_extras.spec_path and run_extras.has_test_plan:
         lines.append(
-            f"  run the spec's Test Plan: {run_extras.spec_path}"
+            f"  run the spec's Test Plan: {place_of(repo_root, run_extras.spec_path)}"
             + (f"   # {in_workspace}" if placement is None else "")
         )
         if run_extras.test_plan_problem:

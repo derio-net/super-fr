@@ -10,11 +10,10 @@ from typing import Any
 
 import yaml
 
-from fr.acceptance.logical import feature_roots_of
-from fr.artifacts import paths
+from fr.artifacts.layout import Layout, layout_for
 from fr.epic.check import load_epic
 from fr.epic.ready import IssueStates, OfflineIssues
-from fr.epic.speclink import SpecLink, specs_naming
+from fr.epic.speclink import spec_name, specs_naming
 
 NO_STATE = "—"
 """Printed where the issue's state was not read (`--offline`)."""
@@ -48,15 +47,12 @@ def _plans(spec: Path) -> str | None:
     return ", ".join(names) or None
 
 
-def _run_specs(root: Path) -> list[tuple[str, str]]:
-    """`(run id, spec file name)` for every run cursor, live and archived, that recorded one."""
+def _run_specs(layout: Layout) -> list[tuple[str, str]]:
+    """`(run id, spec name)` for every run cursor, live and archived, that recorded one."""
     found: list[tuple[str, str]] = []
-    for feature_root in feature_roots_of(root):
+    for feature in layout.features():
         for kind in ("run", "run-archived"):
-            directory = feature_root / paths.KIND_DIRS[kind]
-            if not directory.is_dir():
-                continue
-            for cursor in sorted(directory.glob("*.yaml")):
+            for run, cursor in layout.held(kind, feature=feature.id).items():
                 try:
                     data: Any = yaml.safe_load(cursor.read_text())
                 except yaml.YAMLError, OSError:
@@ -68,14 +64,15 @@ def _run_specs(root: Path) -> list[tuple[str, str]]:
                     emitted = step.get("emitted") if isinstance(step, dict) else None
                     spec = emitted.get("spec") if isinstance(emitted, dict) else None
                     if isinstance(spec, str):
-                        found.append((cursor.stem, Path(spec).name))
+                        at = Path(spec) if layout.archives else layout.emitted(
+                            spec, feature=feature.id
+                        )  # fmt: skip
+                        found.append((run, spec_name(layout, at)))
     return found
 
 
-def _run_of(spec: SpecLink | None, runs: list[tuple[str, str]]) -> str | None:
-    if spec is None:
-        return None
-    ids = sorted({run for run, name in runs if name == spec.path.name})
+def _run_of(spec: str | None, runs: list[tuple[str, str]]) -> str | None:
+    ids = sorted({run for run, name in runs if name == spec})
     return ", ".join(ids) or None
 
 
@@ -83,20 +80,22 @@ def status(root: Path, slug: str, issues: IssueStates) -> list[SubStatus]:
     """One `SubStatus` per sub-feature of epic *slug*, in table order. Writes nothing."""
     epic = load_epic(root, slug).epic
     links = specs_naming(root, slug)
-    runs = _run_specs(root)
+    layout = layout_for(root, read_only=True)
+    runs = _run_specs(layout)
     rows: list[SubStatus] = []
     for sub in epic.sub_features:
         named = [link for link in links if link.sub_feature == sub.id]
         spec = next((link for link in named if not link.archived), named[0] if named else None)
+        name = spec_name(layout, spec.path) if spec else None
         rows.append(
             SubStatus(
                 id=sub.id,
                 slug=sub.slug,
                 issue=_issue_text(sub.issue, issues),
-                spec=spec.path.name if spec else None,
+                spec=name,
                 archived=spec.archived if spec else False,
                 plan=_plans(spec.path) if spec else None,
-                run=_run_of(spec, runs),
+                run=_run_of(name, runs),
             )
         )
     return rows

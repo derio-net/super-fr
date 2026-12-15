@@ -208,7 +208,7 @@ def _resolve_remote_plan_phases(
     """Resolve a cross-repo plan's phases via the gh contents API, or None.
 
     Probes the active / implemented / legacy path variants (active first, per
-    `refs.PLAN_ROOTS`) and returns the parsed phases of the first folder that
+    `refs.PLAN_KINDS`) and returns the parsed phases of the first folder that
     looks like a v2 plan (contains `_meta.yaml`). A merged-but-not-yet-archived
     plan is read from `plans/` (current progress); an archived one from
     `implemented/plans/` (its final, complete state).
@@ -438,9 +438,10 @@ _STATE_ICON = {
 }
 
 
-def render_status_md(status: SpecStatus) -> str:
-    """Format SpecStatus as the markdown body for the GHA comment."""
-    spec_rel = status.spec.path
+def render_status_md(status: SpecStatus, name: str | None = None) -> str:
+    """Format SpecStatus as the markdown body for the GHA comment, headed by *name* (default:
+    the spec's path)."""
+    spec_rel = name if name is not None else status.spec.path
     lines: list[str] = []
     lines.append(f"**Spec progress** — `{spec_rel}`")
     lines.append("")

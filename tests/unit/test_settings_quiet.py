@@ -9,13 +9,13 @@ import os
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import KIND_DIRS, space_for
+from fr.artifacts.paths import space_for
 from fr.cli import app
 from fr.settings import load_settings
 from fr.settings.check import check_settings
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git, make_repo
+from tests.unit.settings_repo import git, make_repo, plant
 from tests.unit.test_placement_quiet import push_fr_branch
 
 # S1's transition behaviour, before fr 9.2 (spec 2026-11-28-s1-followups R10).
@@ -116,8 +116,9 @@ def test_check_applies_r5_across_every_quiet_feature(repo: Path) -> None:
     push_fr_branch(repo, "schema: 1\nplacement: quiet\nartifacts:\n  gates: off\n")
     git(repo, "checkout", "-q", "-b", "feat/q")
     fr_root = space_for(repo).root
-    plan = fr_root / "features" / "feat__other" / KIND_DIRS["plan"] / "deploy"
+    plan = plant(fr_root, "other", "feat/other") / "plans" / "deploy"
     plan.mkdir(parents=True)
+    (plan / "_meta.yaml").write_text("spec: none\n")
     (plan / "ops.yaml").write_text(
         "schema_version: 1\nops:\n  - id: k\n    summary: s\n    phase: pre-merge\n"
         "    check: test -e key\n"

@@ -23,6 +23,7 @@ from typing import Any
 import yaml
 
 from fr.artifacts import paths
+from fr.artifacts.layout import repo_rel
 from fr.artifacts.paths import KIND_DIRS
 from fr.artifacts.view import ArtifactView
 from fr.settings import SettingsError
@@ -120,7 +121,7 @@ def read_cursor(
         for name, text in sorted(runs.items()):
             if not name.endswith(".yaml"):
                 continue
-            path = f"{RUNS_DIR}/{name}"
+            path = repo_rel("run", name.removesuffix(".yaml"))
             try:
                 position = cursor_position(yaml.safe_load(text), pr.head_ref)
             except yaml.YAMLError as exc:

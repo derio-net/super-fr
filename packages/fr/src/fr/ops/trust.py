@@ -28,7 +28,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from fr.artifacts.paths import KIND_DIRS, feature_root, kind_dir, space_for
+from fr.artifacts.layout import layout_for, repo_rel
 from fr.journal.model import (
     OP_TRUST_ID_RE,
     JournalEntry,
@@ -47,16 +47,16 @@ names — `make check`, `python -m pkg`, a sourced script, even a script under
 `docs/fr/` — so any committed change outside fr's evidence files
 invalidates trust. Deliberately NOT `fr.run.code_tree.code_tree`, which drops all of
 `docs/fr/` and `docs/acceptance/`."""
-_ACC = KIND_DIRS["acceptance"]
+_ACC = repo_rel("acceptance")
 TRUST_EXCLUDED: tuple[str, ...] = (
-    f"{KIND_DIRS['journal']}/<scope>/<slug>.md",
-    f"{KIND_DIRS['journal-archived']}/<scope>/<slug>.md",
-    f"{KIND_DIRS['run']}/<run-id>.yaml",
-    f"{KIND_DIRS['run']}/<run-id>.records/*.yaml",
-    f"{KIND_DIRS['run']}/<run-id>.records/pr-body.md",
-    f"{KIND_DIRS['run']}/<run-id>.pr-body.md",
-    f"{KIND_DIRS['run']}/<run-id>.shape.md",
-    f"{KIND_DIRS['acceptance-fragment']}/<feature>.yaml",
+    f"{repo_rel('journal')}/<scope>/<slug>.md",
+    f"{repo_rel('journal-archived')}/<scope>/<slug>.md",
+    repo_rel("run", "<run-id>"),
+    f"{repo_rel('records', '<run-id>')}/*.yaml",
+    f"{repo_rel('records', '<run-id>')}/pr-body.md",
+    repo_rel("pr-body", "<run-id>"),
+    repo_rel("shape", "<run-id>"),
+    repo_rel("acceptance-fragment", "<feature>"),
     f"{_ACC}/matrix.yaml",
     f"{_ACC}/report_local.html",
     f"{_ACC}/report_linked.html",
@@ -176,9 +176,9 @@ _ACCEPTANCE = frozenset(
         f"{_ACC}/report_linked.md",
     }
 )
-_FRAGMENT_PARTS = KIND_DIRS["acceptance-fragment"].split("/")
-_ARCHIVE_PARTS = KIND_DIRS["archive"].split("/")
-_SUPERPOWERS_PARTS = KIND_DIRS["superpowers"].split("/")
+_FRAGMENT_PARTS = repo_rel("acceptance-fragment").split("/")
+_ARCHIVE_PARTS = repo_rel("archive").split("/")
+_SUPERPOWERS_PARTS = repo_rel("superpowers").split("/")
 # Not `epics` (spec 2026-11-29-epics-architect R5): an epic journal holds operator decisions,
 # not evidence fr writes as a run goes, so it stays in the trusted tree and an edit to it
 # re-opens the grant.
@@ -233,6 +233,8 @@ def head_tree(repo_root: Path) -> dict[str, str]:
     return dict(sorted(tree.items()))
 
 
+PLAN_JOURNAL = "journal.md"
+"""A plan's journal, which the clean layout keeps in the plan's own directory."""
 ARTIFACT_PREFIX = "artifact:"
 """The key prefix of the artifact-branch files a quiet or stealth trust tree adds (spec
 2026-12-01-gate-blockers-shared R16)."""
@@ -244,21 +246,18 @@ def _blob(data: bytes) -> str:
     return hashlib.sha1(header + data, usedforsecurity=False).hexdigest()
 
 
-def artifact_entries(
-    checkout: Path, plan_rel: str, ops_config: tuple[str, bytes] | None
-) -> dict[str, str]:
-    """`artifact:<path> -> blob id` for every file of the plan directory *plan_rel* below
-    the artifact *checkout*, as on disk (the stage reads its working tree), and for the
-    configuration space's `.fr/ops.yaml` as read (*ops_config*: its tree path and bytes).
-    A changed op definition or ops config then changes the trust tree, so trust is asked
-    for again (R16)."""
+def artifact_entries(plan: Path, ops_config: tuple[str, bytes] | None) -> dict[str, str]:
+    """`artifact:plan/<file> -> blob id` for every file of the plan directory *plan*, as on
+    disk (the stage reads its working tree), and for the configuration space's `.fr/ops.yaml`
+    as read (*ops_config*: its tree path and bytes). A changed op definition or ops config
+    then changes the trust tree, so trust is asked for again (R16). The plan's journal, which
+    every recorded op grows, defines no op; nor does where the directory is."""
     out: dict[str, str] = {}
-    plan = checkout / plan_rel
     if plan.is_dir():
         for path in sorted(plan.rglob("*")):
-            if path.is_file():
-                rel = path.relative_to(checkout).as_posix()
-                out[f"{ARTIFACT_PREFIX}{rel}"] = _blob(path.read_bytes())
+            rel = path.relative_to(plan).as_posix()
+            if path.is_file() and rel != PLAN_JOURNAL:
+                out[f"{ARTIFACT_PREFIX}plan/{rel}"] = _blob(path.read_bytes())
     if ops_config is not None:
         out[f"{ARTIFACT_PREFIX}{ops_config[0]}"] = _blob(ops_config[1])
     return dict(sorted(out.items()))
@@ -288,16 +287,9 @@ def artifact_tree(root: Path, plan_dir: Path) -> dict[str, str]:
     *plan_dir* in its artifact checkout and the configuration space's `.fr/ops.yaml`.
     Raises `SettingsError`, `OpsLoadError` or `GitUnavailableError` when either cannot be
     read: never an empty addition."""
-    from fr.git import GitUnavailableError, git_answer
-
     if _placement(root) is None:
         return {}
-    done = git_answer(plan_dir, "rev-parse", "--show-toplevel")
-    if done.returncode != 0:
-        raise GitUnavailableError(f"{plan_dir} is not in a git checkout: {done.stderr.strip()}")
-    top = Path(done.stdout.strip())
-    rel = plan_dir.resolve().relative_to(top.resolve()).as_posix()
-    return artifact_entries(top, rel, _ops_config(root))
+    return artifact_entries(plan_dir, _ops_config(root))
 
 
 def tree_digest(tree: Mapping[str, str]) -> str:
@@ -388,18 +380,33 @@ def store_path(repo_root: Path, plan_slug: str) -> Path:
 
 
 def load_trust(repo_root: Path, plan_slug: str) -> Trusted | None:
-    """The operator's grant for this plan, from the store; never from the repo."""
-    path = store_path(repo_root, plan_slug)
+    """The operator's grant for this plan, from the store; never from the repo. One made before
+    a conversion gave the plan its id is the plan's still."""
+    for name in _names_of_plan(repo_root, plan_slug):
+        try:
+            data = json.loads(store_path(repo_root, name).read_text())
+            return Trusted(
+                sha256=str(data["sha256"]),
+                ops=dict(data["ops"]),
+                granted=str(data["granted"]),
+                tree=dict(data.get("tree") or {}),
+            )
+        except OSError, ValueError, KeyError, TypeError:
+            continue
+    return None
+
+
+def _names_of_plan(repo_root: Path, plan_slug: str) -> list[str]:
+    from fr.artifacts.paths import AmbiguousArtifactError
+    from fr.settings import SettingsError
+
     try:
-        data = json.loads(path.read_text())
-        return Trusted(
-            sha256=str(data["sha256"]),
-            ops=dict(data["ops"]),
-            granted=str(data["granted"]),
-            tree=dict(data.get("tree") or {}),
-        )
-    except OSError, ValueError, KeyError, TypeError:
-        return None
+        known = layout_for(repo_root, read_only=True).known_as("plan", plan_slug)
+    except AmbiguousArtifactError:
+        raise
+    except SettingsError:
+        known = frozenset()
+    return [plan_slug, *sorted(known - {plan_slug})]
 
 
 def _write_private(path: Path, text: str) -> None:
@@ -440,7 +447,8 @@ def grant_trust(
     resolution = resolve_plan_ref(plan_slug, root)
     # The plan's own tree: the checkout under `repo`, the feature root under quiet and
     # stealth, which lies outside the workspace (a gate workspace acting for a feature).
-    base = feature_root(space_for(root))
+    layout = layout_for(root, read_only=True)
+    base = layout.root
     base_resolved = base.resolve()
     # Check every match, not just the preferred one: ambiguity and symlink
     # aliases must never silently select a trust target.
@@ -463,20 +471,18 @@ def grant_trust(
         raise ValueError(f"no plan {plan_slug!r} to record trust against")
 
     plan_dir = resolution.path
-    plan_root = plan_dir.parent.relative_to(kind_dir("superpowers", space_for(root))).as_posix()
-    archived = plan_root != "plans"
-    path = (
-        archived_journal_path(root, "plan", plan_slug)
-        if archived
-        else journal_path(root, "plan", plan_slug)
-    )
-    other_path = (
-        journal_path(root, "plan", plan_slug)
-        if archived
-        else archived_journal_path(root, "plan", plan_slug)
-    )
-    if other_path.exists():
-        raise ValueError(f"multiple active or archived plan journals named {plan_slug!r}")
+    if layout.archives:
+        other = archived_journal_path(root, "plan", plan_slug)
+        live = journal_path(root, "plan", plan_slug)
+        if layout.id_of(plan_dir) != ("plan", plan_dir.name):
+            live, other = other, live
+        if other.exists():
+            raise ValueError(f"multiple active or archived plan journals named {plan_slug!r}")
+        path = live
+    else:
+        from fr.ops.placement_writes import ops_journal
+
+        path = ops_journal(root, plan_slug)
     prior_text = path.read_text() if path.is_file() else None
     prior = parse_journal(prior_text) if prior_text is not None else []
     now = journal_now()

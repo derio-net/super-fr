@@ -1,8 +1,8 @@
-"""The `gate-pass` artifact kind: a feature's gate passes, in its ledger root (spec
-2026-12-03-metadata-off-product-branch R7, §B).
+"""The `gate-pass` artifact kind: a feature's gate passes, beside its other after-merge records
+(spec 2026-12-03-metadata-off-product-branch R7, §B).
 
-`ledger/<feature-id>/gate-passes.yaml` under quiet and stealth: `schema_version: 1`, then
-`passes:`, one entry per `fr gate pass` of the feature's merged PR, appended, never
+`after-merge/gate-passes.yaml` in the feature's directory under quiet and stealth: `schema_version:
+1`, then `passes:`, one entry per `fr gate pass` of the feature's merged PR, appended, never
 rewritten:
 
 ```yaml

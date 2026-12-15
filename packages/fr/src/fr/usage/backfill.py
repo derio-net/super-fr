@@ -32,8 +32,8 @@ from typing import Any
 
 import yaml
 
-from fr.artifacts import paths
-from fr.artifacts.paths import KIND_DIRS, artifact_root, below
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import KIND_DIRS
 from fr.usage import features
 from fr.usage.file import (
     NO_SESSION_FOUND,
@@ -87,38 +87,28 @@ class _Archived:
 
 
 def _archived_runs(repo_root: Path) -> list[_Archived]:
-    """Every archived run cursor. Outside `repo` (R5) that is, for every feature, a cursor of
-    `run-archived` and every run of a feature `merged_features` reports merged (quiet never
-    moves a merged feature's run into an archive folder, so a merge is what archived means
-    there), read through the view, each with its target in the owning feature's root of the
-    placement worktree."""
+    """Every archived run cursor. Outside `repo` (R5) that is every run of every feature that
+    `merged_features` reports merged (nothing moves there, so a merge is what archived means),
+    read through the view, each with its target in the owning feature's `after-merge/` of the
+    placement worktree: nothing else of it changes any more."""
     if features.outside(repo_root):
-        from fr.artifacts.paths import space_for
         from fr.placement.merged import merged_features
 
-        merged = {f.feature for f in merged_features(space_for(repo_root), repo_root).features}
-        out: list[_Archived] = []
-        for kind, usage_kind in (("run-archived", "usage-archived"), ("run", "usage")):
-            for fid, texts in features.every(repo_root, kind).items():
-                if kind == "run" and fid not in merged:
-                    continue
-                out += [
-                    _Archived(
-                        fid,
-                        name.removesuffix(".yaml"),
-                        text,
-                        below(features.feature_root(repo_root, fid), usage_kind) / name,
-                        usage_kind,
-                    )
-                    for name, text in texts.items()
-                    if name.endswith(".yaml")
-                    and "/" not in name
-                    and not any(
-                        o.feature == fid and o.run == name.removesuffix(".yaml") for o in out
-                    )
-                ]
-        return out
-    runs = artifact_root(repo_root) / ARCHIVED_RUNS_REL
+        layout = layout_for(repo_root)
+        merged = {f.feature for f in merged_features(layout, repo_root).features}
+        return [
+            _Archived(
+                fid,
+                name.removesuffix(".yaml"),
+                text,
+                layout.after_merge(fid, "usage", name.removesuffix(".yaml")),
+                "usage",
+            )
+            for fid, texts in features.every(repo_root, "run").items()
+            if fid in merged
+            for name, text in texts.items()
+        ]
+    runs = layout_for(repo_root).path("run-archived")
     return [
         _Archived("", p.stem, p.read_text(), archived_usage_path(repo_root, p.stem))
         for p in (sorted(runs.glob("*.yaml")) if runs.is_dir() else ())
@@ -130,11 +120,16 @@ def _held_usage(repo_root: Path, run: _Archived, kind: str) -> bool:
     tree (written, not yet committed)."""
     if not features.outside(repo_root):
         return False
+    from fr.settings import SettingsError
+
     name = f"{run.run}.yaml"
-    return (
-        name in features.every(repo_root, kind).get(run.feature, {})
-        or (below(features.feature_root(repo_root, run.feature), kind) / name).exists()
-    )
+    if name in features.every(repo_root, kind).get(run.feature, {}):
+        return True
+    try:  # a feature that is a link out of the features directory holds nothing
+        there = layout_for(repo_root).path(kind, run.run, feature=run.feature).exists()
+    except SettingsError:
+        there = False
+    return there or run.target.exists()
 
 
 def _cursor_figures(raw: dict[str, Any]) -> list[SessionEntry]:
@@ -287,6 +282,7 @@ def refresh_archived(
                 report.dirty.append(run_id)
                 continue
             if fresh is not None:
+                target.parent.mkdir(parents=True, exist_ok=True)
                 write_text_atomic(target, dump_usage(fresh))
         except Exception as e:  # noqa: BLE001 — one unreadable run is that run's failure
             report.failed.append((run_id, f"{type(e).__name__}: {e}"))
@@ -302,8 +298,8 @@ def _below_owner(repo_root: Path, run: _Archived) -> bool:
     """*run*'s usage target lies below the root of the feature that owns the run (R12): a
     run name or feature id read from the unreviewed placement branch never writes anywhere
     else."""
-    root = features.feature_root(repo_root, run.feature).resolve()
-    return run.target.resolve().is_relative_to(root) and root.parent.name == paths.FEATURES_DIR
+    home = layout_for(repo_root).home_of(run.target.resolve())
+    return home is not None and home.feature == run.feature
 
 
 def backfill(repo_root: Path, env: Mapping[str, str]) -> BackfillReport:

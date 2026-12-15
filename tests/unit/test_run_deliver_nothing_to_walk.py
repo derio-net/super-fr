@@ -106,29 +106,29 @@ def test_under_quiet_the_n_a_outcome_lands_in_the_feature_root_on_fr(
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    from fr.artifacts.paths import KIND_DIRS, artifact_root
+    from fr.artifacts.paths import space_for
     from fr.run import deliver
     from fr.run.model import parse_run_state
     from fr.run.writes import RUN_WRITES, RunWrites
 
+    from tests.unit.settings_repo import feature_id_of
     from tests.unit.test_placement_quiet import quiet_repo_both as quiet_repo
 
     root = quiet_repo(tmp_path)
-    froot = artifact_root(root)
-    assert froot.resolve() != root.resolve()
-    spec_rel = f"{KIND_DIRS['spec']}/2026-12-01-q-design.md"
-    spec = froot / spec_rel
-    spec.parent.mkdir(parents=True, exist_ok=True)
-    spec.write_text(
+    wt, fid = space_for(root).root, feature_id_of("q")
+    froot = wt / f"features/{fid[:7]}/q"
+    assert wt.resolve() != root.resolve()
+    (froot / "runs/q").mkdir(parents=True)
+    (froot / "feature.yaml").write_text("fr_schema: 1\nbranch: feat/q\n")
+    (froot / "spec.md").write_text(
         "# Q\n\n## Test Plan\n\n1. Run the widget.\n2. Nothing to walk: internal.\n"
         "3. [tester] Nothing to walk, says the author.\n"
     )
-    cursor = froot / KIND_DIRS["run"] / "rq.yaml"
-    cursor.parent.mkdir(parents=True, exist_ok=True)
+    cursor = froot / "runs/q/run.yaml"
     cursor.write_text(
-        "run: rq\nworkflow: fr-goal@1\nbranch: feat/q\nstarted: '2026-12-01T09:00:00Z'\n"
+        f"run: {fid}\nworkflow: fr-goal@1\nbranch: feat/q\nstarted: '2026-12-01T09:00:00Z'\n"
         f"cursor: deliver\nsteps:\n  brainstorm:\n    state: done\n"
-        f"    emitted: {{spec: {spec_rel}}}\n"
+        "    emitted: {spec: spec.md}\n"
     )
     git(froot, "add", "-A", "--", ".")
     git(froot, "commit", "-qm", "chore(fr): the run and its spec")
@@ -143,11 +143,11 @@ def test_under_quiet_the_n_a_outcome_lands_in_the_feature_root_on_fr(
         RUN_WRITES.reset(token)
 
     assert outcome is not None and outcome.committed, outcome
-    journal = froot / KIND_DIRS["journal-specs"] / "2026-12-01-q.md"
+    journal = froot / "spec-journal.md"
     entries = {e.id: e for e in parse_journal(journal.read_text())}
     assert entries["test-plan-step-2"].title == "Test Plan step 2: n/a"
     assert "test-plan-step-1" not in entries and "test-plan-step-3" not in entries
     assert journal.name in git(froot, "show", "--name-only", "--format=", "HEAD")
     assert git(froot, "status", "--porcelain", "--", ".").strip() == ""
-    assert not (root / KIND_DIRS["journal-specs"]).exists()
+    assert not (root / ARTIFACT_ROOT).exists()
     assert git(root, "status", "--porcelain").strip() == "", "the product is untouched"

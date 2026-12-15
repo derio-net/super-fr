@@ -17,7 +17,8 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from fr._hosts import detect_backend
-from fr.artifacts.paths import KIND_DIRS, below
+from fr.artifacts.layout import layout_over
+from fr.artifacts.paths import KIND_DIRS
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.isolation import preserve as _preserve
 from fr.isolation.acts_for import artifact_checkout_path, mount_args, mount_source
@@ -1242,7 +1243,7 @@ class LocalWorktreeDevcontainerTarget:
         # The wrapper is owed by a product branch that holds plans. Under quiet or stealth
         # the plans live on `fr` or in the tracking repo (review p4-r4), so only plans in
         # the product tree itself count, as in `_ensure_validator_wrapper_in_ref`.
-        plans = below(worktree, "plan")  # the product checkout's own tree
+        plans = layout_over(worktree, "repo").path("plan")  # the product tree
         if not plans.is_dir():
             return
         wrapper = worktree / "scripts" / "validate-plans.sh"

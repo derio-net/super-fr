@@ -108,7 +108,7 @@ def leftover_task(number: int, n: int, qid: str, title: str, body: str) -> TaskS
 def _rendered_tasks(repo_root: Path, marker: JournalEntry) -> list[TaskSpec] | None:
     """The tasks `generate` renders for the findings *marker* lists, each read from its
     own journal; None when one cannot be read (then nothing is waived)."""
-    from fr.journal.model import JournalParseError, parse_journal, resolve_journal_read_path
+    from fr.journal.model import JournalParseError, read_journal
 
     assert marker.phase is not None
     tasks: list[TaskSpec] = []
@@ -118,7 +118,7 @@ def _rendered_tasks(repo_root: Path, marker: JournalEntry) -> list[TaskSpec] | N
             return None
         scope, slug, fid = parsed
         try:
-            entries = parse_journal(resolve_journal_read_path(repo_root, scope, slug).read_text())
+            entries, _ = read_journal(repo_root, scope, slug)
         except OSError, JournalParseError:
             return None
         found = next(

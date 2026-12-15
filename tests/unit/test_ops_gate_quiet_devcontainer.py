@@ -107,6 +107,7 @@ def test_the_tester_walk_under_stealth_refuses_a_devcontainer(
 
 def test_the_tester_walk_in_devcontainer_mode_is_not_refused_for_the_mode(
     ops_root: Path,  # noqa: F811
+    tmp_path: Path,
 ) -> None:
     from fr.tester import gate as tg
 
@@ -114,7 +115,7 @@ def test_the_tester_walk_in_devcontainer_mode_is_not_refused_for_the_mode(
 
     gate, *_ = _setup(ops_root, devops=False)
     gate.target = dataclasses.replace(
-        gate.target, placement="quiet", owner_branch="feat/x", feature_root=Path("/nowhere")
+        gate.target, placement="quiet", owner_branch="feat/x", feature_root=tmp_path / "nowhere"
     )
     result = tg.run(gate)
     assert "FR_ISOLATION_TARGET" not in result.why  # it reaches the artifact checkout's read

@@ -21,6 +21,7 @@ from typer.testing import CliRunner
 
 from tests.unit.config_paths import profiles_file
 from tests.unit.fakes import FakeGhClient
+from tests.unit.settings_repo import feature_id_of
 
 REPO = "derio-net/super-fr"
 
@@ -1158,19 +1159,24 @@ def test_under_quiet_the_pass_appends_a_record_to_the_ledger_root(
     assert result.exit_code == 0, result.output
     assert [c[0] for c in fake.calls if c[0] == "comment_pr"]
     git(repo, "fetch", "-q", "origin")
-    data = yaml.safe_load(git(repo, "show", "origin/fr:ledger/feat__x/gate-passes.yaml"))
+    data = yaml.safe_load(git(repo, "show", f"origin/fr:{_passes()}"))
     assert data["schema_version"] == 1
     (entry,) = data["passes"]
     assert (entry["gate"], entry["walks"], entry["tracker"], entry["pr"]) == (
         "tester", "owed", "derio-net/example#7", 5,
     )  # fmt: skip
     assert entry["at"]
-    # the ledger root's record is a registered kind that validation reaches under quiet
+    # the `after-merge/` directory's record is a registered kind that validation reaches under quiet
     from fr.artifacts.validate import validate_repo
 
     report = validate_repo(repo)
     assert report.issues == (), [str(i) for i in report.issues]
     assert any(p.name == "gate-passes.yaml" for p in _gate_pass_paths(repo))
+
+
+def _passes() -> str:
+    """Where the passes of `feat/x`, recorded after its merge, are."""
+    return f"features/{feature_id_of('x')[:7]}/x/after-merge/gate-passes.yaml"
 
 
 def _gate_pass_paths(repo: Path) -> list[Path]:
@@ -1243,5 +1249,5 @@ def test_p4_r9_under_quiet_with_comments_off_the_ledger_records_owed_before_the_
     assert result.exit_code == 0, result.output
     assert order == ["ledger"], "recorded once, before the label swap"
     git(repo, "fetch", "-q", "origin")
-    data = yaml.safe_load(git(repo, "show", "origin/fr:ledger/feat__x/gate-passes.yaml"))
+    data = yaml.safe_load(git(repo, "show", f"origin/fr:{_passes()}"))
     assert data["passes"][0]["walks"] == "owed"

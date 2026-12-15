@@ -17,14 +17,13 @@ from pathlib import Path
 from types import MappingProxyType
 
 from fr._hosts import HostBackend
-from fr.acceptance.fragment import FRAGMENTS_DIR
 from fr.acceptance.pin import FrPin
-from fr.artifacts.paths import KIND_DIRS
+from fr.artifacts.layout import repo_rel
 from fr.isolation.scaffold import HostCliPin
 
 # Reports are derived, never committed (spec 2026-11-04 R20): `fr acceptance report`
 # writes these two, and init keeps git from ever tracking them.
-GITIGNORE_LINES = (f"{KIND_DIRS['acceptance']}/report.html", f"{KIND_DIRS['acceptance']}/report.md")
+GITIGNORE_LINES = (f"{repo_rel('acceptance')}/report.html", f"{repo_rel('acceptance')}/report.md")
 
 # The retired matrix's header (spec 2026-11-04 R19): no longer written by init, kept
 # because the matrix 4 -> 5 hop rewrites an old header's status comment to it.
@@ -598,8 +597,8 @@ _USES_PLACEHOLDER = re.compile(r"@@USES:([^@]+)@@")
 def _render_paths(template: str) -> str:
     """Fill the artifact directories a template names from the path resolver, so the
     rendered file is the `repo` layout's text and moves with the table (spec R1)."""
-    return template.replace("@@ACC_FRAGMENTS@@", KIND_DIRS["acceptance-fragment"]).replace(
-        "@@ACC_REPORT@@", f"{KIND_DIRS['acceptance']}/report.html"
+    return template.replace("@@ACC_FRAGMENTS@@", repo_rel("acceptance-fragment")).replace(
+        "@@ACC_REPORT@@", f"{repo_rel('acceptance')}/report.html"
     )
 
 
@@ -1060,7 +1059,7 @@ def init(
     # no fragment — `fr acceptance add` writes the first. The `.gitkeep` keeps the
     # directory in a clone, where it tells fr this repo keeps acceptance rows.
     del org, repo  # the identity lives in each fragment's `repo:` (`fr acceptance add`)
-    write_if_missing(f"{FRAGMENTS_DIR.as_posix()}/.gitkeep", "")
+    write_if_missing(f"{repo_rel('acceptance-fragment')}/.gitkeep", "")
     write_if_missing(
         ".claude/rules/acceptance-matrix.md", RULE_TEMPLATE.replace("{ci_bullet}", ci_bullet)
     )

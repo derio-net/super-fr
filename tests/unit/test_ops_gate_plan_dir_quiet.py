@@ -17,7 +17,10 @@ from fr.ops import placement as ops_placement
 from fr.ops.gate import GateTarget, StageFailed
 from fr.run.model import RunState, StepRecord
 
-PLAN = f"{ARTIFACT_ROOT}/plans/2026-01-01-p"
+from tests.unit.settings_repo import git
+
+PLAN = f"{ARTIFACT_ROOT}/plans/2026-12-x--p"
+"""The plan as a run cursor names it, in either layout of the placement branch."""
 
 
 def _target(feature_root: Path) -> GateTarget:
@@ -35,16 +38,16 @@ def _target(feature_root: Path) -> GateTarget:
         pr=1,
         plan_rel=PLAN,
         profile="ops",
-        primary=feature_root.parent,
+        primary=feature_root.parents[1 if feature_root.name == "feat__x" else 2],
         placement="quiet",
         owner_branch="feat/x",
         feature_root=feature_root,
     )
 
 
-def _plan(root: Path, files: dict[str, str]) -> None:
+def _plan(plan: Path, files: dict[str, str]) -> None:
     for name, text in files.items():
-        path = root / PLAN / name
+        path = plan / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
@@ -52,23 +55,40 @@ def _plan(root: Path, files: dict[str, str]) -> None:
 FILES = {"_meta.yaml": "spec: s\n", "ops.yaml": "- id: a\n", "01.yaml": "phase: 1\n"}
 
 
-@pytest.fixture
-def roots(tmp_path: Path) -> tuple[Path, Path]:
-    feature, workspace = tmp_path / "feature", tmp_path / "ws"
-    _plan(feature, FILES)
+@pytest.fixture(params=["clean", "old"])
+def roots(request: pytest.FixtureRequest, tmp_path: Path) -> tuple[Path, Path, Path]:
+    """The run's feature directory, its plan there and the ops workspace."""
+    if request.param == "old":
+        feature = tmp_path / "features/feat__x"
+        plan = feature / PLAN
+    else:
+        feature = tmp_path / "features/2026-12/x"
+        plan = feature / "plans/p"
+        feature.mkdir(parents=True)
+        (feature / "feature.yaml").write_text("fr_schema: 1\nbranch: feat/x\n")
+    _plan(plan, FILES)
+    git(tmp_path, "init", "-q", "-b", "fr")
+    git(tmp_path, "add", "-A")
+    git(tmp_path, "commit", "-qm", "x")
+    git(tmp_path, "update-ref", "refs/remotes/origin/fr", "fr")
+    workspace = tmp_path / "ws"
     workspace.mkdir()
-    return feature, workspace
+    return feature, plan, workspace
 
 
-def test_a_workspace_without_the_plan_reads_the_feature_roots(roots: tuple[Path, Path]) -> None:
-    feature, workspace = roots
-    assert ops_placement.plan_dir(_target(feature), workspace) == feature / PLAN
+def test_a_workspace_without_the_plan_reads_the_feature_roots(
+    roots: tuple[Path, Path, Path],
+) -> None:
+    feature, plan, workspace = roots
+    assert ops_placement.plan_dir(_target(feature), workspace) == plan
 
 
-def test_a_byte_equal_copy_in_the_workspace_is_the_same_plan(roots: tuple[Path, Path]) -> None:
-    feature, workspace = roots
-    _plan(workspace, FILES)
-    assert ops_placement.plan_dir(_target(feature), workspace) == feature / PLAN
+def test_a_byte_equal_copy_in_the_workspace_is_the_same_plan(
+    roots: tuple[Path, Path, Path],
+) -> None:
+    feature, plan, workspace = roots
+    _plan(workspace / PLAN, FILES)
+    assert ops_placement.plan_dir(_target(feature), workspace) == plan
 
 
 @pytest.mark.parametrize(
@@ -81,10 +101,10 @@ def test_a_byte_equal_copy_in_the_workspace_is_the_same_plan(roots: tuple[Path, 
     ids=["changed", "extra", "missing"],
 )
 def test_a_differing_copy_in_the_workspace_still_refuses(
-    roots: tuple[Path, Path], copy: dict[str, str]
+    roots: tuple[Path, Path, Path], copy: dict[str, str]
 ) -> None:
-    feature, workspace = roots
-    _plan(workspace, copy)
+    feature, _, workspace = roots
+    _plan(workspace / PLAN, copy)
     with pytest.raises(StageFailed) as caught:
         ops_placement.plan_dir(_target(feature), workspace)
     assert "differs" in str(caught.value)

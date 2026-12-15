@@ -27,10 +27,12 @@ from fr.placement import drift, quiet, stealth
 from fr.settings import SettingsError
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git, make_repo
+from tests.unit.settings_repo import git, make_repo, write_own
 from tests.unit.test_placement_quiet import QUIET
 
 FRAG = f"{KIND_DIRS['acceptance-fragment']}/2026-02-01-live.yaml"
+LIVE = "features/2026-02/live"
+"""Where the feature of `feat/live` is on `fr`: its fragment names the month."""
 FRAG_TEXT = (
     f"schema_version: {ARTIFACT_KINDS['acceptance-fragment'].current_version}\n"
     "feature: 2026-02-01-live\nrepo: derio-net/widgets\nrows: []\n"
@@ -227,19 +229,25 @@ def test_migrate_branch_moves_a_repo_branch_into_quiet_and_pushes_both_sides(
     drift.migrate_branch(ws, emit=lines.append)
 
     frwt = quiet.worktree_path(ws)
-    assert (frwt / "features" / "feat__live" / FRAG).read_text() == FRAG_TEXT
+    assert (frwt / LIVE / "acceptance.yaml").read_text() == FRAG_TEXT
+    claim = yaml.safe_load((frwt / LIVE / "feature.yaml").read_text())
+    assert claim["branch"] == "feat/live"
+    assert claim["base"] == git(ws, "merge-base", "origin/main", head).strip()
     assert not (ws / FRAG).exists()
     # one commit on each side
     assert git(ws, "rev-list", "--count", f"{head}..HEAD").strip() == "1"
     subject = git(ws, "log", "-1", "--format=%s").strip()
     assert not subject.startswith("chore(fr)")
-    assert FRAG in git(frwt, "log", "-2", "--name-only", "--format=")  # then the HEADS record
+    # then the record of the pushed commit
+    assert f"{LIVE}/acceptance.yaml" in git(frwt, "log", "-2", "--name-only", "--format=")
     # pushed where they belong
     origin = git(root, "remote", "get-url", "origin").strip()
     assert (
         git(Path(origin), "rev-parse", "feat/live").strip() == git(ws, "rev-parse", "HEAD").strip()
     )
-    assert f"features/feat__live/{FRAG}" in git(Path(origin), "ls-tree", "-r", "--name-only", "fr")
+    listed = git(Path(origin), "ls-tree", "-r", "--name-only", "fr")
+    assert f"{LIVE}/acceptance.yaml" in listed
+    assert "moved__" not in listed and "feat__live" not in listed
     assert (marker_at(ws) or {}).get("placement") == "quiet"
     assert drift.detect(ws) is None
     assert _gate(ws, "run") == []
@@ -268,7 +276,8 @@ def test_migrate_branch_turns_a_changes_fragment_into_the_feature_roots_fragment
     root, ws = _drifted_with_changes_fragment(tmp_path, "bump: minor\nsummary: 'one: line'\n")
     drift.migrate_branch(ws, emit=lambda _: None)
     frwt = quiet.worktree_path(ws)
-    rel = f"features/feat__live/{KIND_DIRS['change']}/feat__live.yaml"
+    (here,) = (frwt / "features").glob("*/live")  # a fragment has no month: it is this one's
+    rel = (here / "change.yaml").relative_to(frwt).as_posix()
     assert yaml.safe_load((frwt / rel).read_text()) == {
         "schema_version": 1, "bump": "minor", "summary": "one: line",
     }  # fmt: skip
@@ -293,20 +302,27 @@ def test_migrate_branch_refuses_outside_a_valid_workspace(tmp_path: Path) -> Non
         drift.migrate_branch(root, emit=lambda _: None)
 
 
-def test_migrate_branch_moves_a_quiet_branch_back_into_repo(tmp_path: Path) -> None:
-    from fr.artifacts.commit import commit_paths
-    from fr.artifacts.paths import artifact_root
+def back_of(here: Path) -> str:
+    """The path in the product of the acceptance rows of the feature at *here*: it never had an
+    older name, so the file is called as the feature is."""
+    return f"{KIND_DIRS['acceptance-fragment']}/{here.parent.name}-{here.name}.yaml"
 
+
+def _pushed(ws: Path) -> Path:
+    """feat/q's fragment on `fr`, pushed, as fr wrote it there. Its feature's directory."""
+    frwt = quiet.ensure_worktree(ws)
+    here = write_own(ws, {"acceptance.yaml": FRAG_TEXT})
+    git(ws, "push", "-q", "origin", "feat/q")
+    git(frwt, "push", "-q", "origin", "HEAD:fr")
+    return here
+
+
+def test_migrate_branch_moves_a_quiet_branch_back_into_repo(tmp_path: Path) -> None:
     root = make_repo(tmp_path)
     _switch_to(root, QUIET)
     ws = HostWorktreeTarget(root).up(profile=None, branch="feat/q").worktree
-    path = artifact_root(ws) / FRAG
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(FRAG_TEXT)
-    assert commit_paths(ws, [path], "chore(fr): row").committed
-    from fr.git_policy.push import atomic_push
-
-    atomic_push(ws, quiet.worktree_path(ws), "origin", "feat/q", code=True)  # its fr push
+    here = _pushed(ws)
+    assert (here / "acceptance.yaml").read_text() == FRAG_TEXT
     _switch_to(root, QUIET.replace("placement: quiet", "placement: repo"))
     lines: list[str] = []
     with pytest.raises(typer.Exit):
@@ -317,14 +333,13 @@ def test_migrate_branch_moves_a_quiet_branch_back_into_repo(tmp_path: Path) -> N
 
     drift.migrate_branch(ws, emit=lines.append)
 
-    assert (ws / FRAG).read_text() == FRAG_TEXT
+    assert (ws / back_of(here)).read_text() == FRAG_TEXT
     assert git(ws, "status", "--porcelain").strip() == ""
-    frwt = quiet.worktree_path(ws)
-    assert not (frwt / "features" / "feat__q" / FRAG).exists()
+    assert not here.exists()
     assert (marker_at(ws) or {}).get("placement") == "repo"
     assert drift.detect(ws) is None
     origin = Path(git(root, "remote", "get-url", "origin").strip())
-    assert FRAG in git(origin, "ls-tree", "-r", "--name-only", "feat/q")
+    assert back_of(here) in git(origin, "ls-tree", "-r", "--name-only", "feat/q")
 
 
 # --- security: migrate-branch never follows a link ---------------------------------------
@@ -348,18 +363,10 @@ def test_migrate_branch_refuses_a_symlinked_artifact_and_copies_nothing(tmp_path
 
 
 def test_migrate_branch_refuses_to_write_through_a_symlinked_directory(tmp_path: Path) -> None:
-    from fr.artifacts.commit import commit_paths
-    from fr.artifacts.paths import artifact_root
-    from fr.git_policy.push import atomic_push
-
     root = make_repo(tmp_path)
     _switch_to(root, QUIET)
     ws = HostWorktreeTarget(root).up(profile=None, branch="feat/q").worktree
-    path = artifact_root(ws) / FRAG
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(FRAG_TEXT)
-    assert commit_paths(ws, [path], "chore(fr): row").committed
-    atomic_push(ws, quiet.worktree_path(ws), "origin", "feat/q", code=True)
+    _pushed(ws)
     _switch_to(root, QUIET.replace("placement: quiet", "placement: repo"))
     outside = tmp_path / "outside"
     outside.mkdir()

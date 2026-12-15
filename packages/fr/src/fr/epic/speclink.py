@@ -15,8 +15,7 @@ from typing import Any
 
 import yaml
 
-from fr.acceptance.logical import feature_roots_of
-from fr.artifacts import paths
+from fr.artifacts.layout import Layout, layout_for
 from fr.epic.model import EpicError
 
 KEY = "epic"
@@ -56,52 +55,58 @@ def spec_epic(path: Path) -> tuple[str, str] | None:
 
 def _specs(root: Path) -> list[tuple[Path, bool]]:
     """Every live and archived spec, with whether it is archived. Under quiet and stealth
-    a live spec whose feature root is closed out is archived too (R9)."""
-    found: list[tuple[Path, bool]] = []
-    closed_out = _ClosedOut(root) if paths.outside_repo(root) is not None else None
-    for feature_root in feature_roots_of(root):
-        for kind, archived in (("spec", False), ("spec-archived", True)):
-            directory = feature_root / paths.KIND_DIRS[kind]
-            if not directory.is_dir():
-                continue
-            specs = sorted(directory.glob("*.md"))
-            if specs and not archived and closed_out is not None:
-                archived = closed_out(feature_root)
-            found.extend((p, archived) for p in specs)
-    return found
+    a spec whose feature is closed out is archived too (R9)."""
+    layout = layout_for(root, read_only=True)
+    if layout.archives:
+        return [
+            (path, kind != "spec")
+            for kind in ("spec", "spec-archived")
+            for _, path in sorted(layout.held(kind).items())
+        ]
+    at_ref = _records_at_ref(root)
+    return [
+        (path, _closed_out(feature.id, (*at_ref.get(feature.id, ()), feature.records)))
+        for feature in layout.features()
+        for path in layout.held("spec", feature=feature.id).values()
+    ]
 
 
-class _ClosedOut:
-    """Whether a feature root under quiet or stealth is closed out (spec
-    2026-12-09-epics-off-repo R9): its `merged.yaml` holds a record with `closeout: true`,
-    read at the placement branch's fetched ref and in the placement worktree. A copy that
-    does not parse, or a ref that cannot be read, raises `EpicError` naming it: unreadable
-    is never "not closed out"."""
+def _records_at_ref(root: Path) -> dict[str, tuple[str | None]]:
+    """Feature id -> its merge records at the placement branch's fetched ref. `EpicError`
+    when that cannot be read: unreadable is never "not closed out"."""
+    from fr.placement.view import placement_view
+    from fr.settings import SettingsError
 
-    def __init__(self, root: Path) -> None:
-        from fr.artifacts.view import view_for
+    try:
+        return {f.id: (f.records,) for f in placement_view(root).layout().features()}
+    except SettingsError as e:
+        raise EpicError(f"cannot tell which features are closed out: {e}") from e
 
-        self._view = view_for(root)
 
-    def __call__(self, feature_root: Path) -> bool:
-        from fr.placement.merged import MERGED_FILE, parse_cache, read_cache
-        from fr.settings import SettingsError
+def _closed_out(fid: str, copies: tuple[str | None, ...]) -> bool:
+    """Whether the feature *fid* is closed out (spec 2026-12-09-epics-off-repo R9): one of the
+    *copies* of its merge records, the pushed one and the checked-out one, holds a record with
+    `closeout: true`. A copy that does not parse raises `EpicError` naming it."""
+    from fr.artifacts.bookkeeping import shown_item
+    from fr.placement.merged import parse_cache
 
-        if feature_root.parent.name != paths.FEATURES_DIR:
-            return False
-        fid = feature_root.name
-        try:
-            text = self._view.feature_file(MERGED_FILE, branch=fid)
-        except SettingsError as e:
-            raise EpicError(f"cannot tell whether {fid} is closed out: {e}") from e
-        at_ref, bad = parse_cache(text or "", f"{fid}/{MERGED_FILE} at {self._view.ref}")
-        local, bad_local = read_cache(feature_root)
-        if bad or bad_local:
+    done = False
+    for text in copies:
+        records, bad = parse_cache(text or "", f"{fid}/{shown_item('merged')}")
+        if bad:
             raise EpicError(
-                f"cannot tell whether {fid} is closed out: {bad or bad_local}; fix its "
-                f"{MERGED_FILE} on the placement branch"
+                f"cannot tell whether {fid} is closed out: {bad}; fix its "
+                f"{shown_item('merged')} on the placement branch"
             )
-        return any(r.closeout for r in (*at_ref, *local))
+        done = done or any(r.closeout for r in records)
+    return done
+
+
+def spec_name(layout: Layout, path: Path) -> str:
+    """What the spec at *path* is called: its file's name, or its id where every spec's file
+    has the same one."""
+    found = None if layout.archives else layout.id_of(path)
+    return path.name if found is None else found[1]
 
 
 def spec_links(root: Path) -> list[SpecLink]:

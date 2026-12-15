@@ -23,8 +23,9 @@ import typer
 from rich.console import Console
 from rich.markup import escape
 
-from fr.artifacts.paths import KIND_DIRS, kind_dir, outside_repo, space_for
-from fr.commands.common import resolve_repo_root
+from fr.artifacts.layout import layout_for, repo_rel
+from fr.artifacts.paths import KIND_DIRS, outside_repo, plan_id
+from fr.commands.common import plan_folder, resolve_repo_root
 from fr.gates import Gate
 from fr.git import head_on_default_branch
 from fr.journal.model import (
@@ -34,13 +35,16 @@ from fr.journal.model import (
     JournalParseError,
     JournalScope,
     effective_finding_states,
+    journal_kinds,
     journal_now,
     journal_path,
+    journal_write_path,
     open_finding_ids,
     open_owed_ids,
     owed_filed_as,
     owed_key,
     parse_journal,
+    read_journal,
     resolution_record_id,
     resolve_journal_read_path,
     serialize_entry,
@@ -73,6 +77,18 @@ def _load(path: Path) -> list[JournalEntry]:
     if not path.exists():
         return []
     return parse_journal(path.read_text())
+
+
+def _read(root: Path, scope: str, slug: str) -> list[JournalEntry]:
+    """Every entry of a journal, what was recorded after its feature merged among them."""
+    return read_journal(root, scope, slug)[0]  # type: ignore[arg-type]  # validated
+
+
+def _plan_at(root: Path, plan_dir: str) -> Path:
+    """The plan folder that *plan_dir* names: a path, or a plan of the placement."""
+    found = plan_folder(Path(plan_dir))
+    assert found is not None  # noqa: S101 — None in, None out
+    return root / found
 
 
 def _validate_scope(scope: str) -> None:
@@ -108,7 +124,7 @@ def _resolve_slug_and_plan_dir(slug: str | None, plan_dir: str | None) -> tuple[
     guard that mypy can check is one a later edit cannot silently loosen.
     """
     if plan_dir is not None:
-        resolved_slug = slug if slug is not None else Path(plan_dir).name
+        resolved_slug = slug if slug is not None else plan_id(Path(plan_dir))
         # `.` and `..` are path-navigation tokens, not names: `Path("a/b/..").name`
         # is `".."`, which is non-empty and so survives an emptiness check while
         # resolving the journal `plans/...md` — the same fail-open by a
@@ -121,7 +137,7 @@ def _resolve_slug_and_plan_dir(slug: str | None, plan_dir: str | None) -> tuple[
             raise typer.Exit(2)
         return resolved_slug, plan_dir
     if slug is not None:
-        return slug, f"{KIND_DIRS['plan']}/{slug}"
+        return slug, repo_rel("plan", slug)
     err_console.print("[red]give --slug or --plan-dir (at least one is required)[/red]")
     raise typer.Exit(2)
 
@@ -158,24 +174,48 @@ def _orphan_refusal(root: Path, scope: str, slug: str, path: Path, *, is_input: 
     # 2026-11-29-epics-architect R22); every other epic entry needs the epic.
     if scope == "debug" or path.exists() or (scope in ("spec", "epic") and is_input):
         return None
+    if scope != "epic" and outside_repo(root) is not None:
+        return None  # `_slug_to_write` judged it, before the feature's directory was made
     if scope == "epic":
-        epics = kind_dir("epic", space_for(root))
-        known = sorted(p.stem for p in epics.glob("*.md"))
-        where = f"{KIND_DIRS['epic']}/{slug}.md"
+        known = sorted(layout_for(root).held("epic"))
+        where = repo_rel("epic", slug)
     elif scope == "spec":
-        specs = kind_dir("spec", space_for(root))
+        specs = layout_for(root).path("spec")
         known = sorted({spec_journal_slug(p.stem) for p in specs.glob("*.md")})
-        where = f"{KIND_DIRS['spec']}/{slug}-design.md"
+        where = repo_rel("spec", f"{slug}-design")
     else:
-        plans = kind_dir("plan", space_for(root))
+        plans = layout_for(root).path("plan")
         known = sorted(p.name for p in plans.iterdir() if p.is_dir()) if plans.is_dir() else []
-        where = f"{KIND_DIRS['plan']}/{slug}/"
+        where = f"{repo_rel('plan', slug)}/"
     if slug in known:
         return None
     return (
         f"no {scope} named {slug!r} (looked for {where}): a {scope} journal under it would "
         "be orphaned. Known: " + (", ".join(known) or "none")
     )
+
+
+def _slug_to_write(root: Path, scope: str, slug: str, *, is_input: bool) -> str:
+    """The id that the journal *slug* goes by: *slug* itself under `repo` and for an epic. In the
+    clean layout a spec's is its feature's and a plan's is below that (spec
+    2026-12-12-fr-branch-layout R10), so a first entry may have to make the feature's directory
+    (§A); an entry that would be an orphan is refused before that (`_orphan_refusal`)."""
+    if scope == "epic" or outside_repo(root) is None:
+        return slug
+    kind = journal_kinds(scope)[0]
+    layout = layout_for(root, read_only=True)
+    if scope == "plan" or (scope == "spec" and not is_input):
+        fid = layout.new_name(kind, slug, begin=False)
+        if not layout.path(scope, fid).exists():
+            known = list(layout.held(scope, feature=layout.own) if layout.own else ())
+            err_console.print(
+                f"no {scope} named {slug!r} (looked for {fid}): a {scope} journal under it "
+                f"would be orphaned. Known here: {', '.join(known) or 'none'}",
+                soft_wrap=True,
+                markup=False,
+            )
+            raise typer.Exit(2)
+    return layout_for(root).new_name(kind, slug)
 
 
 @journal_app.command("add")
@@ -316,7 +356,8 @@ def add(
         raise typer.Exit(2)
     _validate_answered_by(answered_by)
     root = resolve_repo_root()
-    path = journal_path(root, scope, slug)  # type: ignore[arg-type]
+    slug = _slug_to_write(root, scope, slug, is_input=is_input)
+    path = journal_write_path(root, scope, slug)  # type: ignore[arg-type]
 
     stamp = _timestamp()
     eid = (
@@ -422,7 +463,7 @@ def _add_problem(
     if orphan is not None:
         return orphan
     try:
-        existing = _load(path)
+        existing = _existing(root, scope, slug, path)
     except JournalParseError as e:
         return f"journal parse error: {e}"
     if kind != "lens" and any(e.id == eid for e in existing):
@@ -439,6 +480,15 @@ def _add_problem(
             "`--resolves` must name a finding that exists"
         )
     return None
+
+
+def _existing(root: Path, scope: str, slug: str, path: Path) -> list[JournalEntry]:
+    """What the journal that *path* is written for holds. An epic's is *path* alone: the tip a
+    write builds on, which no other reader sees yet. Under `repo` it is too: an entry starts a
+    live journal anew beside an archived one."""
+    if scope == "epic" or outside_repo(root) is None:
+        return _load(path)
+    return _read(root, scope, slug)
 
 
 def _running_review_grammars(root: Path) -> tuple[re.Pattern[str], ...] | None:
@@ -580,8 +630,9 @@ def resolve(
     # exception is deliberate and narrow — the rule freezes archived artifacts
     # against MIGRATION, i.e. against a tool rewriting history nobody asked it
     # to touch. This is an operator resolving a finding they can still see, and
-    # the alternative writes a phantom journal the gate never reads.
-    path = resolve_journal_read_path(root, scope, slug)  # type: ignore[arg-type]
+    # the alternative writes a phantom journal the gate never reads. Under quiet and stealth
+    # there is no archive: once the feature merged, the record goes beside it.
+    path = _path_to_close(root, scope, slug)
     if state not in RESOLUTION_STATES:
         err_console.print(
             f"[red]--state must be one of {' | '.join(RESOLUTION_STATES)} (got {state!r})[/red] "
@@ -617,7 +668,7 @@ def resolve(
         # Off repo this runs on each attempt's fetched tip (R5): the entries it read are the
         # ones the resolution lands on, so what is printed and discharged is read from them,
         # never from the worktree as it stood before the fetch (review p1-r1).
-        problem = _resolve_problem(path, entry_id, state)
+        problem = _resolve_problem(root, scope, slug, path, entry_id, state)
         if problem is None and epic_root:
             try:
                 tip_entries[:] = _load(path)
@@ -630,7 +681,7 @@ def resolve(
         err_console.print(problem, soft_wrap=True, markup=False)
         raise typer.Exit(2)
     try:
-        entries = _load(path)
+        entries = _existing(root, scope, slug, path)
     except JournalParseError:
         entries = []
     target = next((e for e in entries if e.id == entry_id), None)
@@ -672,10 +723,19 @@ def resolve(
         discharge_filed(root, entries, target, note)
 
 
-def _resolve_problem(path: Path, entry_id: str, state: str) -> str | None:
+def _path_to_close(root: Path, scope: str, slug: str) -> Path:
+    """The file that a record closing an entry goes in."""
+    if scope == "epic" or outside_repo(root) is None:
+        return resolve_journal_read_path(root, scope, slug)  # type: ignore[arg-type]
+    return journal_write_path(root, scope, slug)  # type: ignore[arg-type]
+
+
+def _resolve_problem(
+    root: Path, scope: str, slug: str, path: Path, entry_id: str, state: str
+) -> str | None:
     """Why `resolve` refuses to close *entry_id* as the journal at *path* stands, or None."""
     try:
-        entries = _load(path)
+        entries = _existing(root, scope, slug, path)
     except JournalParseError as e:
         return f"journal parse error: {e}"
     target = next((e for e in entries if e.id == entry_id), None)
@@ -748,9 +808,9 @@ def file_cmd(
         err_console.print("[red]give --slug (or --plan-dir with --scope plan)[/red]")
         raise typer.Exit(2)
     root = resolve_repo_root()
-    path = resolve_journal_read_path(root, scope, slug)  # type: ignore[arg-type]
+    path = _path_to_close(root, scope, slug)
     try:
-        entries = _load(path)
+        entries = _existing(root, scope, slug, path)
     except JournalParseError as e:
         err_console.print(f"[red]journal parse error:[/red] {escape(str(e))}")
         raise typer.Exit(2) from e
@@ -983,10 +1043,8 @@ def render(
     """Emit journal entries as Markdown (fail-open: missing/bad file → nothing)."""
     _validate_scope(scope)
     root = resolve_repo_root()
-    # Read-resolve so a render still works after the spec/plan was archived.
-    path = resolve_journal_read_path(root, scope, slug)  # type: ignore[arg-type]
-    try:
-        entries = _load(path)
+    try:  # every part of it: a render still works after the spec or plan was archived
+        entries = _read(root, scope, slug)
     except JournalParseError:
         return  # fail-open: never block a render on a malformed file
     states = effective_finding_states(entries)
@@ -1063,10 +1121,8 @@ def check(
         raise typer.Exit(2)
     resolved_slug, resolved_plan_dir = _resolve_slug_and_plan_dir(slug, plan_dir)
     root = resolve_repo_root()
-    # Read-resolve so a check still gates on an archived journal's findings.
-    path = resolve_journal_read_path(root, scope, resolved_slug)  # type: ignore[arg-type]
-    try:
-        entries = _load(path)
+    try:  # every part of it: a check still gates on an archived journal's findings
+        entries = _read(root, scope, resolved_slug)
     except JournalParseError as e:
         err_console.print(f"[red]journal parse error:[/red] {escape(str(e))}")
         raise typer.Exit(2) from e
@@ -1125,7 +1181,7 @@ def check(
         from fr.parser import PlanSchemaError, parse
         from fr.render import plan_locally_complete
 
-        plan_path = root / resolved_plan_dir
+        plan_path = _plan_at(root, resolved_plan_dir)
         try:
             plan = parse(plan_path)
         except (PlanSchemaError, OSError) as e:
@@ -1206,9 +1262,8 @@ def _leftovers_fail(root: Path, plan: Any, slug: str, entries: list[JournalEntry
     lines = leftover_lines("plan", slug, entries)
     spec_slug = plan_spec_journal_slug(plan) if plan.repo_root is not None else None
     if spec_slug is not None:
-        spec_path = resolve_journal_read_path(root, "spec", spec_slug)
         try:
-            spec_entries = _load(spec_path)
+            spec_entries = _read(root, "spec", spec_slug)
         except JournalParseError as e:
             err_console.print(
                 f"cannot check the spec journal {spec_slug} for leftovers: {e}",
@@ -1257,17 +1312,14 @@ def handoff(
         )
         raise typer.Exit(2)
     root = resolve_repo_root()
-    # Read-resolve so a handoff still composes after the journal was archived
-    # alongside its spec/plan.
-    path = resolve_journal_read_path(root, scope, slug)  # type: ignore[arg-type]
-    if not path.exists():
-        return  # fail-open: nothing written yet, nothing to curate
-    try:
-        entries = _load(path)
+    try:  # every part of it, wherever the journal is now
+        entries, path = read_journal(root, "plan", slug)
     except JournalParseError as e:
         err_console.print(f"[red]journal parse error:[/red] {escape(str(e))}")
         raise typer.Exit(2) from e
-    plan_path = root / plan_dir if plan_dir else kind_dir("plan", space_for(root)) / slug
+    if path is None:
+        return  # fail-open: nothing written yet, nothing to curate
+    plan_path = _plan_at(root, plan_dir or repo_rel("plan", slug))
     try:
         plan = parse(plan_path)
     except (PlanSchemaError, OSError) as e:

@@ -20,23 +20,26 @@ from fr.cli import app
 from typer.testing import CliRunner
 
 from tests.fixture_loader import unit_fixture
-from tests.unit.settings_repo import git
-from tests.unit.stealth_repo import tracked_files
-from tests.unit.test_placement_merged import (
+from tests.unit.clean_product import CleanProduct
+from tests.unit.clean_product import clean_quiet as quiet
+from tests.unit.clean_product import clean_stealthy as stealthy
+from tests.unit.placement_product import (
     ROW,
     FakeForge,
     Product,
     _home,
     _row,
-    quiet,
-    stealthy,
     tick,
 )
+from tests.unit.settings_repo import feature_id_of, feature_path, git
+from tests.unit.stealth_repo import tracked_files
 
 __all__ = ["_home", "quiet", "stealthy"]
 
 FIXTURE_PLAN = unit_fixture("v2_plan_minimal")
 PLAN = "2026-11-13-a"
+OWN_PLAN = f"{feature_id_of('a')}--a"
+A_ROOT = feature_path("a")
 
 
 def _fr(root: Path, *argv: str):
@@ -44,11 +47,12 @@ def _fr(root: Path, *argv: str):
     return CliRunner().invoke(app, list(argv), env={**os.environ, "FR_REPO_ROOT": str(root)})
 
 
-def _complete_plan(froot: Path) -> Path:
-    plan = froot / KIND_DIRS["plan"] / PLAN
+def _complete_plan(root: Path, plan_id: str = PLAN, below: str = KIND_DIRS["plan"]) -> Path:
+    """A plan whose phases are all complete, written into *root*."""
+    plan = root / below / plan_id.rpartition("--")[2]
     shutil.copytree(FIXTURE_PLAN, plan)
     meta = yaml.safe_load((plan / "_meta.yaml").read_text())
-    meta["plan"] = PLAN
+    meta["plan"] = plan_id
     (plan / "_meta.yaml").write_text(yaml.safe_dump(meta, sort_keys=False))
     phase = yaml.safe_load((plan / "01.yaml").read_text())
     phase["state"]["completion"]["at"] = "2026-11-13T00:00:00+00:00"
@@ -74,33 +78,33 @@ def _files(wt: Path, rev: str) -> list[str]:
 # --- quiet -------------------------------------------------------------------------
 
 
-def test_archive_branch_records_merged_and_moves_nothing(quiet: Product) -> None:
+def test_archive_branch_records_merged_and_moves_nothing(quiet: CleanProduct) -> None:
     fr_root = quiet.space.root
     quiet.feature("a", rows=[_row(ROW)])
-    _complete_plan(quiet.feature_root("a"))
+    quiet.complete_plan("a")
     _seed(quiet, "a", fr_root)
     sha = quiet.merge("a")
     product_head = git(quiet.root, "rev-parse", "HEAD").strip()
     result = _fr(quiet.root, "archive", "--branch", "feat/a")
     assert result.exit_code == 0, result.output
     assert sha[:12] in result.output
-    cache = quiet.feature_root("a") / "merged.yaml"
+    cache = quiet.after("a", "merged")
     assert yaml.safe_load(cache.read_text()) == [
         {"merged": sha, "head": git(quiet.root, "rev-parse", "feat/a").strip()}
     ]
     # one commit on fr, touching only the cache, and pushed
-    assert _files(fr_root, "HEAD") == ["features/feat__a/merged.yaml"]
+    assert _files(fr_root, "HEAD") == [f"{A_ROOT}/after-merge/merged.yaml"]
     assert git(fr_root, "rev-parse", "HEAD") == git(quiet.root, "rev-parse", "origin/fr")
     assert git(fr_root, "status", "--porcelain").strip() == ""
     # nothing moved: no implemented/ anywhere below the feature root, the plan in place
     assert not list(quiet.feature_root("a").rglob("implemented"))
-    assert (quiet.feature_root("a") / KIND_DIRS["plan"] / PLAN / "_meta.yaml").is_file()
+    assert (quiet.at("a", "plan", "a") / "_meta.yaml").is_file()
     # nothing on the product branch
     assert git(quiet.root, "rev-parse", "HEAD").strip() == product_head
     assert git(quiet.root, "status", "--porcelain", "--untracked-files=all").strip() == ""
 
 
-def test_archive_branch_twice_writes_once(quiet: Product) -> None:
+def test_archive_branch_twice_writes_once(quiet: CleanProduct) -> None:
     quiet.feature("a")
     _seed(quiet, "a", quiet.space.root)
     quiet.merge("a")
@@ -112,18 +116,18 @@ def test_archive_branch_twice_writes_once(quiet: Product) -> None:
     assert git(quiet.space.root, "rev-parse", "HEAD") == head
 
 
-def test_archive_branch_refuses_an_unmerged_branch(quiet: Product) -> None:
+def test_archive_branch_refuses_an_unmerged_branch(quiet: CleanProduct) -> None:
     quiet.feature("a")
     _seed(quiet, "a", quiet.space.root)
     head = git(quiet.space.root, "rev-parse", "HEAD")
     result = _fr(quiet.root, "archive", "--branch", "feat/a")
     assert result.exit_code == 2, result.output
     assert "not merged" in " ".join(result.output.split())
-    assert not (quiet.feature_root("a") / "merged.yaml").exists()
+    assert not (quiet.after("a", "merged")).exists()
     assert git(quiet.space.root, "rev-parse", "HEAD") == head
 
 
-def test_archive_branch_with_no_feature_root_has_nothing_to_record(quiet: Product) -> None:
+def test_archive_branch_with_no_feature_root_has_nothing_to_record(quiet: CleanProduct) -> None:
     quiet.feature("a")
     shutil.rmtree(quiet.feature_root("a"))
     quiet.merge("a")
@@ -132,7 +136,7 @@ def test_archive_branch_with_no_feature_root_has_nothing_to_record(quiet: Produc
     assert "nothing to archive" in result.output
 
 
-def test_archive_without_branch_is_refused_naming_branch(quiet: Product) -> None:
+def test_archive_without_branch_is_refused_naming_branch(quiet: CleanProduct) -> None:
     result = _fr(quiet.root, "archive", "--all")
     assert result.exit_code == 2, result.output
     flat = " ".join(result.output.split())
@@ -142,43 +146,43 @@ def test_archive_without_branch_is_refused_naming_branch(quiet: Product) -> None
 # --- close-out and debt read merged status through merged_features ----------------
 
 
-def test_plan_sweep_reads_merged_status_through_merged_features(quiet: Product) -> None:
+def test_plan_sweep_reads_merged_status_through_merged_features(quiet: CleanProduct) -> None:
     from fr.archive import merge_evidence
     from fr.closeout import owed_artifacts, plan_sweep
 
     quiet.feature("a")
-    _complete_plan(quiet.feature_root("a"))
+    quiet.complete_plan("a")
     _seed(quiet, "a", quiet.space.root)
     unmerged = plan_sweep(quiet.root, merge_evidence(quiet.root, fetch=False))
-    assert unmerged.archivable == [] and unmerged.complete_unmerged == [PLAN]
+    assert unmerged.archivable == [] and unmerged.complete_unmerged == [OWN_PLAN]
     quiet.merge("a")
     sweep = plan_sweep(quiet.root, merge_evidence(quiet.root, fetch=False))
-    assert sweep.archivable == [PLAN]
-    assert sweep.commands[PLAN] == "fr archive --branch feat/a"
+    assert sweep.archivable == [OWN_PLAN]
+    assert sweep.commands[OWN_PLAN] == "fr archive --branch feat/a"
     owed = owed_artifacts(quiet.root, sweep.evidence).owed
     assert [o.clear for o in owed] == ["fr archive --branch feat/a"]
     assert _fr(quiet.root, "archive", "--branch", "feat/a").exit_code == 0
     done = plan_sweep(quiet.root, merge_evidence(quiet.root, fetch=False))
-    assert done.archivable == [] and PLAN not in done.complete_unmerged  # archived
+    assert done.archivable == [] and OWN_PLAN not in done.complete_unmerged  # archived
 
 
-def test_debt_lists_a_merged_feature_plan_with_its_archive_command(quiet: Product) -> None:
+def test_debt_lists_a_merged_feature_plan_with_its_archive_command(quiet: CleanProduct) -> None:
     from fr.debt.engine import compute
 
     quiet.feature("a")
-    _complete_plan(quiet.feature_root("a"))
+    quiet.complete_plan("a")
     _seed(quiet, "a", quiet.space.root)
     quiet.merge("a")
     report = compute(quiet.root, forge=None, now=datetime.now(UTC))
     (plan,) = report.plans.archivable
-    assert plan.name == PLAN and plan.command == "fr archive --branch feat/a"
+    assert plan.name == OWN_PLAN and plan.command == "fr archive --branch feat/a"
     assert plan.merged_at is not None
 
 
 # --- stealth -----------------------------------------------------------------------
 
 
-def test_stealth_archive_records_in_the_tracking_repo_only(stealthy: Product) -> None:
+def test_stealth_archive_records_in_the_tracking_repo_only(stealthy: CleanProduct) -> None:
     from fr.placement import stealth
 
     wt = stealth.tracking_root(stealthy.space)
@@ -191,20 +195,20 @@ def test_stealth_archive_records_in_the_tracking_repo_only(stealthy: Product) ->
     assert result.exit_code == 0, result.output
     track = Path(git(wt, "remote", "get-url", "origin").strip())
     rel = stealthy.feature_root("a").relative_to(wt).as_posix()
-    assert f"{rel}/merged.yaml" in tracked_files(track)
-    assert sha in git(track, "show", f"main:{rel}/merged.yaml")
+    assert f"{rel}/after-merge/merged.yaml" in tracked_files(track)
+    assert sha in git(track, "show", f"main:{rel}/after-merge/merged.yaml")
     # nothing reached the target: its refs are exactly as before
     assert git(target_origin, "for-each-ref", "--format=%(refname) %(objectname)") == refs_before
     assert not list(stealthy.feature_root("a").rglob("implemented"))
 
 
-def test_debt_dates_an_unmerged_feature_plan_by_its_branch(quiet: Product) -> None:
-    """An unmerged feature's plan is dated by its code branch (named in OWNER), never
+def test_debt_dates_an_unmerged_feature_plan_by_its_branch(quiet: CleanProduct) -> None:
+    """An unmerged feature's plan is dated by its code branch (named in `feature.yaml`), never
     listed with an unknown age because the product's history holds no fr file."""
     from fr.debt.engine import compute
 
     quiet.feature("a")
-    plan = _complete_plan(quiet.feature_root("a"))
+    plan = quiet.complete_plan("a")
     phase = yaml.safe_load((plan / "01.yaml").read_text())
     phase["state"]["completion"]["at"] = None
     (plan / "01.yaml").write_text(yaml.safe_dump(phase, sort_keys=False))
@@ -215,8 +219,8 @@ def test_debt_dates_an_unmerged_feature_plan_by_its_branch(quiet: Product) -> No
 # --- review p5 findings ------------------------------------------------------------
 
 
-def test_archive_records_a_deleted_branch_by_its_recorded_heads(quiet: Product) -> None:
-    """p5-r3: the branch is gone everywhere; HEADS (what `fr push` recorded) is enough."""
+def test_archive_records_a_deleted_branch_by_its_recorded_heads(quiet: CleanProduct) -> None:
+    """p5-r3: the branch is gone everywhere; `heads` (what `fr push` recorded) is enough."""
     quiet.feature("a")
     sha = quiet.merge("a")
     quiet.delete_branch("a")
@@ -226,7 +230,7 @@ def test_archive_records_a_deleted_branch_by_its_recorded_heads(quiet: Product) 
 
 
 def test_archive_records_a_squash_merge_the_forge_reports(
-    quiet: Product, monkeypatch: pytest.MonkeyPatch
+    quiet: CleanProduct, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """p5-r2: no head is on the default ref; the forge's merged PR is, and the record it
     leaves is a cache the next (forge-less) read can trust on its recorded head."""
@@ -246,14 +250,14 @@ def test_archive_records_a_squash_merge_the_forge_reports(
     result = _fr(quiet.root, "archive", "--branch", "feat/a")
     assert result.exit_code == 0, result.output
     assert f"merged at {squashed[:12]} (PR #7, by the forge)" in result.output
-    record = yaml.safe_load((quiet.feature_root("a") / "merged.yaml").read_text())
+    record = yaml.safe_load((quiet.after("a", "merged")).read_text())
     assert record == [{"merged": squashed, "head": head, "pr": 7}]
     monkeypatch.setattr(merged, "forge_for", lambda root: (None, "not read (offline)"))
     (a,) = quiet.view().features
     assert a.how == "record" and a.cached
 
 
-def test_archive_pushes_a_record_whose_push_was_refused(quiet: Product) -> None:
+def test_archive_pushes_a_record_whose_push_was_refused(quiet: CleanProduct) -> None:
     """p5-r7: a rerun after a refused push pushes the record, never "nothing to write"."""
     fr_root = quiet.space.root
     quiet.feature("a")
@@ -276,7 +280,7 @@ def test_archive_pushes_a_record_whose_push_was_refused(quiet: Product) -> None:
     assert git(fr_root, "rev-parse", "HEAD") == git(fr_root, "rev-parse", "origin/fr")
 
 
-def test_debt_dates_a_quiet_plan_by_its_fr_history(quiet: Product) -> None:
+def test_debt_dates_a_quiet_plan_by_its_fr_history(quiet: CleanProduct) -> None:
     """p5-r8: the plan lives in the fr worktree; its activity is that path's history
     there, and close-out reports where the resolver put it."""
     from fr.archive import merge_evidence
@@ -284,7 +288,7 @@ def test_debt_dates_a_quiet_plan_by_its_fr_history(quiet: Product) -> None:
     from fr.debt.engine import compute
 
     quiet.feature("a", push=False, code=False)
-    plan = _complete_plan(quiet.feature_root("a"))
+    plan = quiet.complete_plan("a")
     phase = yaml.safe_load((plan / "01.yaml").read_text())
     phase["state"]["completion"]["at"] = None
     (plan / "01.yaml").write_text(yaml.safe_dump(phase, sort_keys=False))
@@ -296,9 +300,9 @@ def test_debt_dates_a_quiet_plan_by_its_fr_history(quiet: Product) -> None:
     (stale,) = later.plans.stale
     assert stale.last_activity is not None  # dated, never "unknown age"
     quiet.feature("b")
-    _complete_plan(quiet.feature_root("b"))
+    quiet.complete_plan("b")
     _seed(quiet, "b", quiet.space.root)
     quiet.merge("b")
     owed = owed_artifacts(quiet.root, merge_evidence(quiet.root, fetch=False)).owed
     (o,) = [o for o in owed if o.kind == "plan"]
-    assert o.path == quiet.feature_root("b") / KIND_DIRS["plan"] / PLAN
+    assert o.path == quiet.at("b", "plan", "b")

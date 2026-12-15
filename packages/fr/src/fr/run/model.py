@@ -24,7 +24,7 @@ from __future__ import annotations
 import contextlib
 import os
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, Final, Literal
 
@@ -32,7 +32,9 @@ import yaml
 from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
 
 from fr.artifacts.atomic import write_text_atomic
-from fr.artifacts.paths import KIND_DIRS, artifact_root
+from fr.artifacts.emitted import kept, named
+from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import KIND_DIRS
 
 StepState = Literal["pending", "running", "done", "failed", "blocked"]
 """A step's lifecycle in run state — distinct from `fr.item_state.ItemState`
@@ -491,24 +493,30 @@ def existing_run_id_colliding_with(repo_root: Path, run_id: str) -> str | None:
     everywhere, and the same as the operator's intuition: two runs whose ids
     differ only by case are one run with a typo.
     """
-    runs_dir = artifact_root(repo_root) / RUNS_REL
-    if not runs_dir.is_dir():
-        return None
     wanted = run_id.casefold()
-    for path in sorted(runs_dir.glob("*.yaml")):
-        if path.stem != run_id and path.stem.casefold() == wanted:
-            return path.stem
+    for held in sorted(layout_for(repo_root).held("run")):
+        if held != run_id and held.casefold() == wanted:
+            return held
     return None
 
 
 def run_path(repo_root: Path, run_id: str) -> Path:
     """Active run-state path: ``docs/fr/runs/<run-id>.yaml``."""
-    return artifact_root(repo_root) / RUNS_REL / f"{run_id}.yaml"
+    return layout_for(repo_root).path("run", run_id)
 
 
 def archived_run_path(repo_root: Path, run_id: str) -> Path:
-    """Archived run-state path (mirrors ``implemented/plans`` / ``implemented/journals``)."""
-    return artifact_root(repo_root) / IMPLEMENTED_RUNS_REL / f"{run_id}.yaml"
+    """Archived run-state path (mirrors ``implemented/plans`` / ``implemented/journals``), in
+    the one placement that archives: `repo`."""
+    return layout_for(repo_root).path("run-archived", run_id)
+
+
+def run_paths(repo_root: Path, run_id: str) -> tuple[Path, ...]:
+    """Where the cursor of the run *run_id* may be: the active place, then the archived one
+    under `repo`."""
+    layout = layout_for(repo_root, read_only=True)
+    kinds = ("run", "run-archived") if layout.archives else ("run",)
+    return tuple(layout.path(kind, run_id) for kind in kinds)
 
 
 class _CursorDumper(yaml.SafeDumper):
@@ -568,6 +576,7 @@ def dump_run_state(state: RunState) -> str:
         for unit in (record.get("units") or {}).values():
             if not unit.get("attempts"):
                 unit.pop("attempts", None)
+    _each_emitted(data, lambda key, value: kept(key, value, state.run))
     return dump_cursor_yaml(data)
 
 
@@ -588,6 +597,9 @@ def parse_run_state(text: str) -> RunState:
         raise RunStateError("run state must be a YAML mapping at the top level")
     _refuse_a_newer_cursor(raw)
     _emitted_below_the_new_root(raw)
+    run = raw.get("run")
+    if isinstance(run, str):
+        _each_emitted(raw, lambda key, value: named(key, value, run))
 
     try:
         return RunState.model_validate(raw)
@@ -605,6 +617,11 @@ def _emitted_below_the_new_root(raw: dict[str, Any]) -> None:
     reader of a cursor passes; the file keeps its bytes until its next write."""
     from fr.artifacts.paths import from_old_root
 
+    _each_emitted(raw, lambda key, value: from_old_root(value) or value)
+
+
+def _each_emitted(raw: dict[str, Any], change: Callable[[str, str], str]) -> None:
+    """Give each step's `emitted` path to *change*, with its key, and keep what it returns."""
     steps = raw.get("steps")
     if not isinstance(steps, dict):
         return
@@ -615,7 +632,7 @@ def _emitted_below_the_new_root(raw: dict[str, Any]) -> None:
         for key in _EMITTED_PATHS:
             value = emitted.get(key)
             if isinstance(value, str):
-                emitted[key] = from_old_root(value) or value
+                emitted[key] = change(key, value)
 
 
 def _refuse_a_newer_cursor(raw: dict[str, Any]) -> None:

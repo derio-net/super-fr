@@ -7,7 +7,7 @@ covers:
   - packages/fr/src/fr/types.py
   - packages/fr/src/fr/plan/**
   - packages/fr/src/fr/commands/plan_cmd.py
-reviewed: 2026-11-27 still true, import-only change (plan_ops split); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-12 placement-resolver phase 3, plan create writes and commits on the fr branch under quiet
+reviewed: 2026-12-14 a feature's files are in one directory, features/<month>/<name>/ (fr-branch-layout); 2026-11-27 still true, import-only change (plan_ops split); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-12 placement-resolver phase 3, plan create writes and commits on the fr branch under quiet
 ---
 
 # The plan model
@@ -55,7 +55,7 @@ through the commands, not by hand, so that the ticks, the spec's plan table and 
 cursor stay in agreement.
 
 A repository can use the quiet placement. There, `create` writes the plan folder below this
-feature's path in the `fr` worktree (`features/<feature-id>/docs/fr/plans/<slug>/`).
+feature's directory in the `fr` worktree (`features/<month>/<name>/plans/<plan>/`).
 It commits the folder on the `fr` branch, not the feature branch. See the quiet section of
 [the fr-goal explainer](../explainers/01-fr-goal.md).
 

@@ -11,7 +11,8 @@ from rich.table import Table
 
 from fr import parse, refs
 from fr._urls import is_cross_repo_spec
-from fr.commands.common import require_migrated_layout
+from fr.artifacts.paths import plan_id
+from fr.commands.common import plan_folder, require_migrated_layout
 from fr.journal.model import journal_path
 from fr.parser import Plan, PlanSchemaError
 from fr.plan_errors import PlanEditError
@@ -250,17 +251,17 @@ def create_cmd(
         raise typer.Exit(2) from e
     candidates = [
         plan.dir,
-        journal_path(repo_root, "plan", slug),
+        journal_path(repo_root, "plan", plan.meta.plan),
         validator_wrapper_path(repo_root),
     ]
     if spec is not None:
-        candidates.append((repo_root / spec).resolve())
-    _commit_plan_writes(repo_root, candidates, slug, "create")
+        candidates.append(_same_repo_spec_path(plan) or (repo_root / spec).resolve())
+    _commit_plan_writes(repo_root, candidates, plan.meta.plan, "create")
 
 
 @plan_app.command("edit")
 def edit(
-    plan_dir: Path = typer.Argument(..., help="Path to plan folder."),
+    plan_dir: Path = typer.Argument(..., callback=plan_folder, help="Path to plan folder."),
     tick_step: str | None = typer.Option(None, "--tick", help="Step ID to tick (P<n>.T<n>.S<n>)."),
     state: str = typer.Option("x", "--state", help="State for --tick: x | -"),
     note: str | None = typer.Option(None, "--note", help="Note (required for --state -)"),
@@ -309,7 +310,7 @@ def edit(
             None,
             record,
             target=engine.RecordTarget(
-                plan_dir=resolved, message=f"chore(fr): plan {resolved.name} — {verb}"
+                plan_dir=resolved, message=f"chore(fr): plan {plan_id(resolved)} — {verb}"
             ),
         )
     except engine.RecordRefusedError as e:
@@ -358,13 +359,14 @@ def _acceptance_flip_nudge(plan_dir: Path, phase_n: int) -> None:
 def rework(
     parent_plan_dir: Path = typer.Argument(
         ...,
+        callback=plan_folder,
         help="Path to the parent plan folder: live under plans/, or archived under "
         "implemented/plans/ or archived-plans/. It may be complete or not.",
     ),
 ) -> None:
     """Scaffold a sibling rework plan + append spec row."""
     try:
-        plan = rework_create(parent_plan_dir)
+        plan = rework_create(parent_plan_dir, checkout=Path.cwd())
         console.print(f"created rework plan: {plan.dir}")
     except PlanEditError as e:
         err_console.print(f"[red]error:[/red] {escape(str(e))}")
@@ -373,7 +375,7 @@ def rework(
     spec_path = _same_repo_spec_path(plan)
     if spec_path is not None:
         candidates.append(spec_path)
-    _commit_plan_writes(plan.repo_root, candidates, plan.dir.name, "rework")
+    _commit_plan_writes(plan.repo_root, candidates, plan.meta.plan, "rework")
 
 
 def _same_repo_spec_path(plan: Plan) -> Path | None:
@@ -388,7 +390,7 @@ def _same_repo_spec_path(plan: Plan) -> Path | None:
 
 @plan_app.command("rework-add")
 def rework_add(
-    rework_dir: Path = typer.Argument(..., help="Rework plan folder."),
+    rework_dir: Path = typer.Argument(..., callback=plan_folder, help="Rework plan folder."),
     item: str = typer.Option(..., "--item", help="Origin item description."),
     source: str = typer.Option(..., "--source", help="Where the item came from."),
     track: str = typer.Option(
@@ -409,7 +411,7 @@ def rework_add(
         raise typer.Exit(2) from e
     resolved = rework_dir.resolve()
     _commit_plan_writes(
-        _plan_repo_root(resolved), [resolved / "_meta.yaml"], resolved.name, "rework-add"
+        _plan_repo_root(resolved), [resolved / "_meta.yaml"], plan_id(resolved), "rework-add"
     )
 
 
@@ -449,7 +451,7 @@ def rework_list_cmd(
 
 @plan_app.command("self-review")
 def self_review_cmd(
-    plan_dir: Path = typer.Argument(..., help="Path to plan folder."),
+    plan_dir: Path = typer.Argument(..., callback=plan_folder, help="Path to plan folder."),
 ) -> None:
     """Soft lints beyond schema validation."""
     try:
@@ -475,7 +477,7 @@ def self_review_cmd(
 
 @plan_app.command("proportionality")
 def proportionality_cmd(
-    plan_dir: Path = typer.Argument(..., help="Path to plan folder."),
+    plan_dir: Path = typer.Argument(..., callback=plan_folder, help="Path to plan folder."),
     base: str | None = typer.Option(
         None,
         "--base",

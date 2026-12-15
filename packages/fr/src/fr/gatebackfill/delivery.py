@@ -15,13 +15,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from fr.gatebackfill.candidates import (
-    IMPLEMENTED_PLANS_REL,
-    IMPLEMENTED_SPECS_REL,
-    PLANS_REL,
-    SPECS_REL,
-    Candidate,
-)
+from fr.artifacts.layout import layout_for
+from fr.gatebackfill.candidates import Candidate
 from fr.gatebackfill.forge import BackfillForge, Git, pr_number_of
 from fr.gatebackfill.model import PlanEntry, PrHit
 from fr.ghclient import UnsupportedForgeOperation
@@ -136,6 +131,10 @@ class _Chain:
 
     def by_run(self, c: Candidate) -> Delivery | None:
         plans = set(c.plans)
+        from fr.gatebackfill import features
+
+        if features.outside(self.root):  # a cursor says the plan's id, a key may say an old one
+            plans |= {n for p in c.plans for n in features.known_as(self.root, "plan", p)}
         spec = Path(c.spec_rel).name if c.spec_rel else None
         numbers: list[int] = []
         branches: set[str] = set()
@@ -158,19 +157,19 @@ class _Chain:
         one thing, which has ONE origin commit — the oldest add among them (the archive PR's
         `git mv` reads as an add of the archived path)."""
         if c.plans:
-            return [
-                [(PLANS_REL / n).as_posix(), (IMPLEMENTED_PLANS_REL / n).as_posix()]
-                for n in c.plans
-            ]
+            layout = layout_for(self.root)
+            return [[layout.rel("plan", n), layout.rel("plan-archived", n)] for n in c.plans]
         if c.spec_rel:
             name = Path(c.spec_rel).name
-            return [[(SPECS_REL / name).as_posix(), (IMPLEMENTED_SPECS_REL / name).as_posix()]]
+            layout = layout_for(self.root)
+            stem = name.removesuffix(".md")
+            return [[layout.rel("spec", stem), layout.rel("spec-archived", stem)]]
         return []
 
     def _by_owner_branch(self, c: Candidate) -> Delivery | None:
         """`by_commit` outside `repo` (R5): the plan or spec was added on the placement's ref,
         which holds no merge commit, so the PR is found through the branch the feature that
-        holds it belongs to (its `OWNER`)."""
+        holds it belongs to."""
         from fr.artifacts.view import view_for
         from fr.gatebackfill import features
 
@@ -178,21 +177,20 @@ class _Chain:
         for name in c.plans:
             found = features.find_plan(self.root, name)
             if found is not None:
-                holders.append((found[0], "plan-archived" if found[1] else "plan", name))
+                holders.append((found[0], "plan", found[2].name))
         if not holders and c.spec_rel:
             spec = Path(c.spec_rel).name
-            for kind in ("spec", "spec-archived"):
-                holders += [
-                    (e.feature, kind, spec)
-                    for e in features.held(self.root, (kind,))
-                    if e.name == spec
-                ]
+            holders += [
+                (e.feature, "spec", spec.removesuffix(".md"))
+                for e in features.held(self.root, ("spec",))
+                if e.name == spec
+            ]
         owners = {f.id: f.branch for f in view_for(self.root).features()}
         numbers: list[int] = []
         seen: set[str] = set()
         for fid, kind, name in holders:
-            repo, view_ref, rel = features.history_path(self.root, fid, kind, name)
-            if Git(repo).first_add(view_ref, rel) is None:
+            repo, view_ref, rels = features.history_paths(self.root, fid, kind, name)
+            if Git(repo).first_add(view_ref, *rels) is None:
                 continue  # the placement's history does not show it added: no evidence
             branch = owners.get(fid)
             if not branch or branch in seen:

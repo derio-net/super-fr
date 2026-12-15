@@ -3,8 +3,8 @@ the feature it serves (spec 2026-12-01-gate-blockers-shared R13).
 
 The three conditions: placement quiet or stealth, a workspace branch `chore/ops-<slug>` or
 `chore/archive-<slug>` (the branches the DevOps stage and the tester walker bring up), and
-the feature's OWNER naming the acted-for branch. A marker whose `acts_for` fails them refuses;
-it never falls back to the workspace's own feature.
+the feature's `feature.yaml` naming the acted-for branch. A marker whose `acts_for` fails
+them refuses; it never falls back to the workspace's own feature.
 
 Every repo is a clone of a LOCAL bare origin: nothing touches the network or a forge.
 """
@@ -16,7 +16,7 @@ import os
 from pathlib import Path
 
 import pytest
-from fr.artifacts.paths import ARTIFACT_ROOT, FEATURE_OWNER, FEATURES_DIR, ArtifactSpace, space_for
+from fr.artifacts.paths import ArtifactSpace, space_for
 from fr.cli import app
 from fr.commands import isolation_cmd
 from fr.isolation.marker import valid_workspace
@@ -25,7 +25,7 @@ from fr.placement import quiet, stealth
 from fr.settings import SettingsError
 from typer.testing import CliRunner
 
-from tests.unit.settings_repo import git, make_repo
+from tests.unit.settings_repo import feature_id_of, feature_path, git, make_repo, plant
 from tests.unit.stealth_repo import make_tracking, stealth_home
 from tests.unit.test_placement_quiet import QUIET, push_quiet_switch
 
@@ -42,24 +42,27 @@ def _wt_dir(name: str) -> Path:
     return Path(os.environ["HOME"]) / ".cache/fr/worktrees/work" / name
 
 
-def _owner(space_root: Path, fid: str, branch: str, slug: str | None = None) -> None:
-    """The feature root *fid*: its OWNER names *branch*, and it holds one run of *branch*
-    whose plan slug is *slug* (default: the branch's last segment, `feat/x` -> `x`)."""
-    from fr.run.model import RUNS_REL, RunState, StepRecord, dump_run_state
+def _owner(space_root: Path, name: str, branch: str, slug: str | None = None) -> None:
+    """The feature *name*: its `feature.yaml` names *branch*, and it holds one run of *branch*
+    whose plan is *slug* (default: the branch's last segment, `feat/x` -> `x`)."""
+    plan = slug or branch.rsplit("/", 1)[-1]
+    plant(
+        space_root, name, branch, {f"runs/{name}/run.yaml": _run(branch, feature_id_of(name), plan)}
+    )
 
-    feature = space_root / FEATURES_DIR / fid
-    (feature / RUNS_REL).mkdir(parents=True, exist_ok=True)
-    (feature / FEATURE_OWNER).write_text(branch + "\n")
-    plan = f"{ARTIFACT_ROOT}/plans/{slug or branch.rsplit('/', 1)[-1]}"
+
+def _run(branch: str, run: str, plan: str) -> str:
+    from fr.run.model import RunState, StepRecord, dump_run_state
+
     state = RunState(
-        run="run-1",
+        run=run,
         workflow="fr-goal@1",
         branch=branch,
         started="2026-12-01T00:00:00+00:00",
         cursor="plan",
-        steps={"plan": StepRecord(state="done", emitted={"plan": plan})},
+        steps={"plan": StepRecord(state="done", emitted={"plan": f"plans/{plan}"})},
     )
-    (feature / RUNS_REL / "run-1.yaml").write_text(dump_run_state(state))
+    return dump_run_state(state)
 
 
 def _quiet(tmp_path: Path, owner: str | None = "feat/x") -> tuple[Path, Path]:
@@ -67,7 +70,7 @@ def _quiet(tmp_path: Path, owner: str | None = "feat/x") -> tuple[Path, Path]:
     push_quiet_switch(repo, QUIET)
     fr_wt = quiet.ensure_worktree(repo)
     if owner is not None:
-        _owner(fr_wt, "feat__x", owner)
+        _owner(fr_wt, "x", owner)
     return repo, fr_wt
 
 
@@ -89,7 +92,7 @@ def test_up_records_acts_for_and_the_space_is_the_features(tmp_path: Path, branc
     state = load_state(repo, branch)
     assert state is not None and state.acts_for == "feat/x"
     assert _marker(state.worktree)["acts_for"] == "feat/x"
-    assert space_for(state.worktree) == ArtifactSpace("quiet", fr_wt, "feat__x")
+    assert space_for(state.worktree) == ArtifactSpace("quiet", fr_wt, feature_id_of("x"))
     assert valid_workspace(state.worktree, branch).ok
 
 
@@ -101,7 +104,7 @@ def test_a_resume_without_the_flag_keeps_acting_for(tmp_path: Path) -> None:
     state = load_state(repo, "chore/ops-x")
     assert state is not None and state.acts_for == "feat/x"
     assert _marker(state.worktree)["acts_for"] == "feat/x"
-    assert space_for(state.worktree).feature == "feat__x"
+    assert space_for(state.worktree).feature == feature_id_of("x")
 
 
 def test_up_refuses_acts_for_under_repo(tmp_path: Path) -> None:
@@ -128,7 +131,7 @@ def test_up_refuses_a_feature_whose_owner_is_not_the_branch(
     repo, _ = _quiet(tmp_path, owner=owner)
     res = _up(repo, "chore/ops-x", "--acts-for", "feat/x")
     assert res.exit_code == 2
-    assert FEATURE_OWNER in res.output
+    assert "feature.yaml" in res.output
     assert load_state(repo, "chore/ops-x") is None
 
 
@@ -136,7 +139,7 @@ def test_a_failing_acts_for_in_the_marker_never_falls_back(tmp_path: Path) -> No
     repo, fr_wt = _quiet(tmp_path)
     assert _up(repo, "chore/ops-x", "--acts-for", "feat/x").exit_code == 0
     worktree = _wt_dir("chore__ops-x")
-    (fr_wt / FEATURES_DIR / "feat__x" / FEATURE_OWNER).write_text("feat/other\n")
+    plant(fr_wt, "x", "feat/other")
     with pytest.raises(SettingsError, match="acts for 'feat/x'"):
         space_for(worktree)
     marker = _marker(worktree)
@@ -162,7 +165,7 @@ def test_stealth_acts_for_reaches_the_tracking_feature(tmp_path: Path) -> None:
     track = make_tracking(tmp_path)
     ref = stealth.parse_ref(f"{track}@main")
     wt = stealth.ensure_worktree(repo, ref)
-    _owner(wt / "local--origin", "feat__s", "feat/s")
+    _owner(wt / "local--origin", "s", "feat/s")
     git(wt, "add", "-A")
     git(wt, "commit", "-qm", "owner")
     git(wt, "push", "-q", "origin", "HEAD:main")
@@ -171,10 +174,12 @@ def test_stealth_acts_for_reaches_the_tracking_feature(tmp_path: Path) -> None:
     assert res.exit_code == 0, res.output
     state = load_state(repo, "chore/ops-s")
     assert state is not None and state.acts_for == "feat/s"
-    assert space_for(state.worktree) == ArtifactSpace("stealth", wt / "local--origin", "feat__s")
+    assert space_for(state.worktree) == ArtifactSpace(
+        "stealth", wt / "local--origin", feature_id_of("s")
+    )
 
     res = _up(repo, "chore/ops-t", "--stealth", ref.text, "--acts-for", "feat/t")
-    assert res.exit_code == 2 and FEATURE_OWNER in res.output
+    assert res.exit_code == 2 and "feature.yaml" in res.output
 
 
 # ------------------------------------------------- the slug names a run's plan (R13, p3-r5)
@@ -182,7 +187,7 @@ def test_stealth_acts_for_reaches_the_tracking_feature(tmp_path: Path) -> None:
 
 def test_up_refuses_a_slug_no_run_of_the_feature_plans(tmp_path: Path) -> None:
     repo, fr_wt = _quiet(tmp_path)
-    _owner(fr_wt, "feat__x", "feat/x", slug="2026-12-01-x")
+    _owner(fr_wt, "x", "feat/x", slug="2026-12-01-x")
     res = _up(repo, "chore/ops-other", "--acts-for", "feat/x")
     assert res.exit_code == 2
     assert "plan slug" in res.output and "2026-12-01-x" in res.output
@@ -192,19 +197,11 @@ def test_up_refuses_a_slug_no_run_of_the_feature_plans(tmp_path: Path) -> None:
 
 def test_a_run_of_another_branch_does_not_lend_its_slug(tmp_path: Path) -> None:
     repo, fr_wt = _quiet(tmp_path)
-    _owner(fr_wt, "feat__x", "feat/x", slug="mine")
-    from fr.run.model import RUNS_REL, RunState, StepRecord, dump_run_state
-
-    other = RunState(
-        run="run-2",
-        workflow="fr-goal@1",
-        branch="feat/other",
-        started="2026-12-01T00:00:00+00:00",
-        cursor="plan",
-        steps={"plan": StepRecord(state="done", emitted={"plan": f"{ARTIFACT_ROOT}/plans/theirs"})},
-    )
-    runs = fr_wt / FEATURES_DIR / "feat__x" / RUNS_REL
-    (runs / "run-2.yaml").write_text(dump_run_state(other))
+    _owner(fr_wt, "x", "feat/x", slug="mine")
+    later = f"{feature_id_of('x')}--run-2"
+    runs = fr_wt / feature_path("x") / "runs"
+    (runs / "x--run-2").mkdir()
+    (runs / "x--run-2/run.yaml").write_text(_run("feat/other", later, "theirs"))
     res = _up(repo, "chore/ops-theirs", "--acts-for", "feat/x")
     assert res.exit_code == 2 and "plan slug" in res.output
 
@@ -212,7 +209,7 @@ def test_a_run_of_another_branch_does_not_lend_its_slug(tmp_path: Path) -> None:
 def test_a_space_read_rechecks_the_slug(tmp_path: Path) -> None:
     repo, fr_wt = _quiet(tmp_path)
     assert _up(repo, "chore/ops-x", "--acts-for", "feat/x").exit_code == 0
-    _owner(fr_wt, "feat__x", "feat/x", slug="renamed")
+    _owner(fr_wt, "x", "feat/x", slug="renamed")
     with pytest.raises(SettingsError, match="plan slug"):
         space_for(_wt_dir("chore__ops-x"))
 

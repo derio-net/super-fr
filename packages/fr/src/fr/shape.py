@@ -20,8 +20,6 @@ from fr.spec import FENCE_RE
 if TYPE_CHECKING:
     from fr.run.model import RunState
 
-SHAPE_FILE_SUFFIX = ".shape.md"
-"""``docs/fr/runs/<run-id>.shape.md``: the run's shape file (R9)."""
 
 DESIGN_SHAPE_HEADING = "## Design shape"
 
@@ -115,9 +113,9 @@ def design_shape_section(spec_text: str) -> str | None:
 
 def shape_path(repo_root: Path, run_id: str) -> Path:
     """The run's shape file, beside its cursor and its durable PR body (R9)."""
-    from fr.run.model import run_path
+    from fr.artifacts.layout import layout_for
 
-    return run_path(repo_root, run_id).with_name(f"{run_id}{SHAPE_FILE_SUFFIX}")
+    return layout_for(repo_root).path("shape", run_id)
 
 
 def spec_shape_problem(spec_path: Path) -> str | None:

@@ -162,14 +162,20 @@ def native_herdr_cache(monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
 
 @pytest.fixture(autouse=True)
 def _fresh_checkout_caches() -> None:
-    """`product_checkout_for` keeps the checkouts it named and `parse` the plans it said
-    had none, per process (gh#1438); a test must never meet a previous test's answer."""
-    from fr.artifacts.paths import clear_checkout_cache, clear_closed_out_cache
+    """What fr keeps per process (the checkouts `product_checkout_for` named, the plans `parse`
+    said had none, gh#1438, what it read of a placement branch): a test must never meet a
+    previous test's answer."""
+    from fr.artifacts import clean_index
+    from fr.artifacts.paths import clear_checkout_cache
     from fr.parser import clear_checkout_notices
+    from fr.placement import own, refhistory, unconverted
 
     clear_checkout_cache()
-    clear_closed_out_cache()
     clear_checkout_notices()
+    clean_index.clear()
+    refhistory.clear()
+    unconverted.clear()
+    own._OWN.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -486,11 +492,10 @@ def _never_make_this_checkouts_fr_worktree(monkeypatch: pytest.MonkeyPatch) -> N
     or read this repo's own artifacts through `own_artifact_root`.
 
     A pull request's CI checks out a detached HEAD, where a command reads a copy of
-    `origin/fr` instead (`_layout_space`), so such a test passed there and failed on `main`
-    (gh#1993). Asking for the space with `create` fails too, whatever HEAD is."""
+    `origin/fr` instead, so such a test passed there and failed on `main` (gh#1993). A command
+    that writes fails too, whatever HEAD is."""
     from fr.artifacts import paths
-    from fr.commands import common
-    from fr.placement import quiet
+    from fr.placement import modes, quiet
 
     own = paths._common_dir(REPO_ROOT)
     real = quiet._ensure_linked
@@ -503,19 +508,19 @@ def _never_make_this_checkouts_fr_worktree(monkeypatch: pytest.MonkeyPatch) -> N
             )
         return real(root, path, branch, tracking)
 
-    layout = common._layout_space
+    refuse = modes.refuse_writing
 
-    def guarded_layout(root: Path, create: bool) -> paths.ArtifactSpace:
+    def guarded_command(root: Path) -> None:
         ours = own is not None and paths._common_dir(Path(root)) == own
-        if create and ours and paths.outside_repo(Path(root)) == paths.QUIET:
+        if ours and paths.outside_repo(Path(root)) == paths.QUIET:
             raise AssertionError(
-                "this test runs an fr command in the checkout under test, which makes its `fr` "
-                "worktree: run it in a tmp directory (`monkeypatch.chdir(tmp_path)`)"
+                "this test runs an fr command that writes in the checkout under test, which makes "
+                "its `fr` worktree: run it in a tmp directory (`monkeypatch.chdir(tmp_path)`)"
             )
-        return layout(root, create)
+        refuse(root)
 
     monkeypatch.setattr(quiet, "_ensure_linked", guarded)
-    monkeypatch.setattr(common, "_layout_space", guarded_layout)
+    monkeypatch.setattr(modes, "refuse_writing", guarded_command)
 
 
 @pytest.fixture(autouse=True)

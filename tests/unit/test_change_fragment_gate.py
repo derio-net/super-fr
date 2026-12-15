@@ -604,3 +604,19 @@ def test_an_earlier_fork_merge_does_not_stale_a_branch_here(
                             "headRepositoryOwner": {"login": "bob"},
                             "mergedAt": "2999-01-01T00:00:00Z"})  # fmt: skip
     assert gate.check(repo, "main") == []
+
+
+def test_quiet_exits_two_when_git_cannot_list_origin_fr(
+    repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A listing git cannot give is no missing fragment (lens l-errors-r3)."""
+    _commit(repo, SRC)
+    _quiet(repo, tmp_path, {"feat/demo": FR_FRAGMENT.format(bump="patch", summary="x")})
+    _detached(repo, monkeypatch)
+
+    def broken(*_: object) -> None:
+        raise gate.changes.GitReadError("`git ls-tree -r` failed: fatal: broken")
+
+    monkeypatch.setattr(gate.changes, "fragment_path_at", broken)
+    assert gate.main(["main"], repo=repo) == 2
+    assert "could not be read" in capsys.readouterr().err

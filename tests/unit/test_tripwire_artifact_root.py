@@ -29,6 +29,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 EXEMPT_FOR_GOOD: dict[str, str] = {
     "tests/unit/test_tripwire_artifact_paths.py": "plants the literal to test its detector",
     "tests/unit/test_tripwire_artifact_root.py": "plants the literal to test this detector",
+    "tests/unit/test_layout.py": "pins every path of the layout, written out",
     "tests/unit/test_artifact_root_constant.py": "pins today's value of the constant",
     "tests/unit/test_artifact_root_rename.py": "pins the value and the old root's map",
     "tests/unit/test_run_cursor_fixtures.py": "sha-pinned captured cursors",
@@ -36,9 +37,12 @@ EXEMPT_FOR_GOOD: dict[str, str] = {
     "carry a marker, and it must name both roots to run with no fr to ask",
     "packages/fr/src/fr/artifacts/matrix_fragments.py": "frozen reader of the retired v5 "
     "matrix: it inlines the root that shape was written under",
+    "packages/fr/src/fr/placement/old_layout.py": "frozen reader of the old placement layout: "
+    "it inlines both roots a branch was written under",
 }
 EXEMPT_PREFIXES_FOR_GOOD: dict[str, str] = {
     "tests/fixtures/run_cursors/": "cursors captured and pinned by sha",
+    "tests/fixtures/old_layout/": "what a released fr answered, captured",
     "tests/fixtures/github_rest/": "captures of the forge's REST answers",
     "tests/fixtures/transcripts/": "captures of harness transcripts",
     "tests/fixtures/usage/": "captures of harness session records",

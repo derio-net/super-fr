@@ -301,3 +301,35 @@ def test_single_plan_path_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     result = _invoke(monkeypatch, repo, ["status", f"{PLANS_REL}/{MERGED}"])
     assert result.exit_code == 0, result.output
     assert "phase 1" in result.output
+
+
+def test_open_features_come_first_by_the_features_month_and_name() -> None:
+    """The order is the feature's `<YYYY-MM>/<name>`, not the plan's own name: a plan keeps the
+    old date it was named with (the first two), or is `<feature id>--<plan name>`."""
+    from types import SimpleNamespace
+
+    from fr.closeout import PlanSweep
+
+    sweep = PlanSweep(
+        evidence=SimpleNamespace(ref=None, ref_error="no ref"),  # type: ignore[arg-type]
+        archivable=[],
+        merged_manual_open=[],
+        complete_unmerged=["2026-12-d--plan", "2026-01-05-late-named"],
+        in_progress=["2026-12-b--plan", "2026-02-01-old-named", "2026-12-a--plan"],
+        features={
+            "2026-12-d--plan": "2026-12-d",
+            "2026-01-05-late-named": "2026-11-c",
+            "2026-12-b--plan": "2026-12-b",
+            "2026-02-01-old-named": "2026-11-z",
+            "2026-12-a--plan": "2026-12-a",
+        },
+    )
+    text = status_cmd._sweep_text(sweep, SimpleNamespace(owed=(), held=()), None)  # type: ignore[arg-type]
+    names = [line.strip() for line in text.splitlines() if line.startswith("  ")]
+    assert names == [
+        "2026-02-01-old-named",  # 2026-11-z
+        "2026-12-a--plan",
+        "2026-12-b--plan",
+        "2026-01-05-late-named",  # 2026-11-c
+        "2026-12-d--plan",
+    ]

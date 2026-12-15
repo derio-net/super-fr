@@ -1,6 +1,6 @@
 """The deliver gates: what `fr run resolve --step deliver` checks (spec 2026-11-27-run-verdict R5).
 
-The cluster `fr/commands/run_cmd.py` used to hold between `_repo_relative` and
+The cluster `fr/commands/run_cmd.py` used to hold before
 `_answered_by_or_exit`. A gate that stops `deliver` raises `RunRefusal` and a warning that does
 not goes to the caller's `warn`; `run_cmd._resolve_body` runs them in its fixed order, each inside
 `with _refusals():`, which prints the lines and exits as the gate did before it moved. A gate that
@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 from rich.markup import escape
 
-from fr.artifacts.paths import artifact_root
+from fr.artifacts.layout import layout_for
 from fr.run.historical import HISTORICAL_HEADING, historical_review_lines, historical_reviews
 from fr.run.model import AnsweredBy, RunState
 from fr.run.verdict import RunRefusal, Say, Warn
@@ -40,15 +40,6 @@ sets wins over any fragment edit, and a refusal over that row has to say so."""
 LocalWitness = Callable[[Path, str | None], "tuple[str, str] | str"]
 """`fr.run.evidence.suite.local_stamp_witness`: `(log, tree)` a `local` stamp records, or
 why there is none."""
-
-
-def repo_relative(repo_root: Path, value: str) -> str:
-    """A `--emitted` path as repo-relative text (best effort, advisory use)."""
-    try:
-        root = repo_root.resolve()
-        return str(Path(value).resolve().relative_to(root)) if Path(value).is_absolute() else value
-    except OSError, ValueError:
-        return value
 
 
 def questions_from_flags(
@@ -784,7 +775,7 @@ def local_stamp_plan(
     keeps it (the artifact root); the blobs come from the product checkout's HEAD."""
     from fr.acceptance.edit import append_amendment, local_stamp_target, stamp_local
     from fr.acceptance.fold import effective, merged_row_ids
-    from fr.acceptance.fragment import FRAGMENTS_DIR, SetStatus, parse_fragment
+    from fr.acceptance.fragment import SetStatus, parse_fragment, source_of
     from fr.acceptance.local import head_blobs, level_ref_paths
     from fr.acceptance.model import AcceptanceError, LocalStamp, Row
     from fr.settings import SettingsError, disabled
@@ -812,16 +803,18 @@ def local_stamp_plan(
     # gh#1456: a fragment created before #1451 gave a spec slug one spelling may still be
     # named `<slug>-design.yaml`. The fold reads it either way, so deliver reads it either
     # way: a lookup that missed it passed deliver with its `local` rows unstamped.
-    folder = artifact_root(repo_root) / FRAGMENTS_DIR
+    layout = layout_for(repo_root)
     texts: dict[Path, str] = {}
     wanted: dict[Path, list[str]] = {}
     own_rows: set[str] = set()
-    for path in (folder / f"{feature}.yaml", folder / f"{feature}-design.yaml"):
-        if not path.is_file():
+    for name in (feature, f"{feature}-design"):
+        found = layout.find("acceptance-fragment", name)
+        if found is None:
             continue
+        path = found[1]
         texts[path] = path.read_text(encoding="utf-8")
         try:
-            fragment = parse_fragment(texts[path], source=path.name)
+            fragment = parse_fragment(texts[path], source=source_of(path))
         except AcceptanceError as e:
             refuse([f"{path.name}: {e}"])
         own_rows |= {r.id for r in fragment.rows}
@@ -846,7 +839,9 @@ def local_stamp_plan(
             return target not in current.pending
         if merged is None:
             try:
-                merged = merged_row_ids(repo_root, frozenset(own_rows), current=current)
+                merged = merged_row_ids(
+                    repo_root, frozenset(own_rows), current=current, layout=layout
+                )
             except AcceptanceError as e:
                 refuse([f"the merged acceptance rows: {e}"])
         return target.id in merged
@@ -929,13 +924,14 @@ def deliver_na_outcomes_write(repo_root: Path, state: RunState) -> None:
     `deliver_local_stamp_write`, after the last refusal, so it rides the resolve's own
     commit. A spec or Test Plan it cannot read records nothing: the close-out holds on it,
     naming why."""
-    from fr.archive import outcome_id, recorded_outcomes, spec_slug_of
+    from fr.archive import outcome_id, outcomes_in, spec_slug_of
     from fr.artifacts.paths import emitted_path
     from fr.journal.model import (
         JournalEntry,
         append_journal_entry,
+        journal_entries,
         journal_now,
-        resolve_journal_read_path,
+        journal_write_path,
     )
     from fr.requirements import run_spec
     from fr.settings import disabled
@@ -950,8 +946,8 @@ def deliver_na_outcomes_write(repo_root: Path, state: RunState) -> None:
     except OSError, TestPlanHeadingError:
         return
     slug = spec_slug_of(spec)
-    journal = resolve_journal_read_path(repo_root, "spec", slug)
-    done = recorded_outcomes(journal)
+    journal = journal_write_path(repo_root, "spec", slug)
+    done = outcomes_in(journal_entries(repo_root, "spec", slug))
     todo = [s for s in steps if declares_nothing_to_walk(s) and outcome_id(s.n) not in done]
     if not todo:
         return
