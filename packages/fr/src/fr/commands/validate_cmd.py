@@ -40,6 +40,12 @@ def artifacts_cmd(
     2026-12-09-quiet-cutover R27) passes it explicitly in its CI on every event, the default
     branch included: a pull request merged past a version bump leaves stale files there.
 
+    A file stamped newer than this fr passes only when its feature is positively in flight
+    under quiet or stealth (`fr.artifacts.inflight`: git says unmerged, the branch exists on the
+    remote, no merge is recorded, and the forge, when it can be read, has no merged PR for
+    it): its branch moves the kind and nothing has merged yet. It is listed as
+    `newer, unmerged`. A merged feature's file, and any doubt, still fail.
+
     Exit 0 when everything is valid, 1 when any artifact is not, 2 for an
     unknown `--kind`. Read-only: nothing here writes.
     """
@@ -55,21 +61,36 @@ def artifacts_cmd(
         typer.echo(str(e), err=True)
         raise typer.Exit(2) from e
     require_migrated_layout(repo_root)
+    from fr.placement.merged import forge_for
+
+    # A squash or rebase merge leaves no head on the default ref: the forge's merged PR is
+    # what keeps such a feature's newer file failing. Without one, git alone judges.
+    forge, _ = forge_for(repo_root)
     try:
-        report = validate_repo(repo_root, kind_name=kind, allow_migratable=allow_migratable)
+        report = validate_repo(
+            repo_root, kind_name=kind, allow_migratable=allow_migratable, forge=forge
+        )
     except UnknownArtifactKindError as e:
         typer.echo(f"validation error: {e}", err=True)
         raise typer.Exit(2) from e
 
     scope = f" of kind `{kind}`" if kind else ""
-    for note in report.migratable:
+    for note in (*report.migratable, *report.in_flight):
         typer.echo(f"  {note.rendered(repo_root)}")
     if report.ok:
         # Plain echo, not rich: rich soft-wraps and splits long paths.
-        if report.migratable:
+        if report.migratable or report.in_flight:
+            parts = [
+                f"{len(found)} {what}"
+                for found, what in (
+                    (report.migratable, "stale, migratable"),
+                    (report.in_flight, "newer, in flight (not judged)"),
+                )
+                if found
+            ]
             typer.echo(
                 f"{report.checked} artifact(s){scope} checked — all structurally valid except "
-                f"{len(report.migratable)} stale, migratable."
+                f"{' and '.join(parts)}."
             )
             return
         typer.echo(f"{report.checked} artifact(s){scope} checked — all structurally valid.")

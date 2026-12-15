@@ -160,9 +160,12 @@ def test_this_repos_own_run_cursors_are_current(repo_root: Path) -> None:
     `test_migrating_is_idempotent`,
     `test_a_run_file_that_is_not_run_state_is_reported_never_stamped`), which
     build their own cursors and cannot go vacuous. This test's job is narrower:
-    whatever live cursors exist, none of them is stale."""
-    kind = artifact_kind("run")
-    from fr.artifacts import iter_artifact_paths
+    whatever live cursors exist, none of them is stale.
 
-    for path in iter_artifact_paths(repo_root, "run"):
-        assert kind.read_version(path) == kind.current_version, f"{path} is stale"
+    Under quiet the cursors of every feature, merged or not, sit on the shared `origin/fr`
+    branch: a branch that moves the run kind pushes a cursor stamped past this fr, and it is
+    no failure of anyone else's tree while it is in flight (`fr.artifacts.inflight`, the
+    rule `fr validate artifacts` applies). A merged feature's newer cursor still fails."""
+    from tests.own_current import assert_own_current
+
+    assert_own_current(repo_root, "run")
