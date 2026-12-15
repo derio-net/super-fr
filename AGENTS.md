@@ -591,6 +591,14 @@ uv workspace monorepo, version lockstepped across every manifest (see
   in the scope's state (`requests.yaml`, `sessions.yaml`) that the cloud driver's
   agent executes with its session tools and records back (`fr triage drive record`);
   re-homing is its restart. Like `fr-herdr`, it never imports `fr.triage`.
+- `fr-harness-core` and `fr-omp-extension` — the TypeScript/Bun packages behind the
+  OpenCode and omp ports (spec `2026-12-15-omp-harness`). `fr-harness-core` holds the
+  harness-neutral decisions (shell, edit, push, pin, sentinel, status text) that both
+  adapters call; `fr-omp-extension` is the omp extension, an `export default` factory
+  registering `tool_call`, `user_bash`, `session_*`, `before_agent_start` and
+  `before_subagent_spawn` handlers, built by `scripts/build-ts.sh omp` into the one committed
+  bundle `plugins/super-fr/hooks/pre/fr-omp.js` that `install.sh` hands to omp as part of the
+  plugin. Operator page: `docs/omp.md`. Like the next package, neither is in the uv workspace.
 - `fr-opencode-plugin` — **the one non-Python package**: TypeScript/Bun, an
   OpenCode **2.x** plugin definition (`export default { id, setup }`; 1.x is not
   supported) porting the Claude Code hooks: the edit gate and the whole-line

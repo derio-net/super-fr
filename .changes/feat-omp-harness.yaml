@@ -1,0 +1,2 @@
+bump: minor
+summary: super-fr runs on omp - an omp extension, omp readers for sessions and usage, herdr support for omp batches, and an installer that delivers the plugin to omp

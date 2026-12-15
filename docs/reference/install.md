@@ -12,7 +12,7 @@ covers:
   - scripts/build-ts.sh
   - scripts/deliver-opencode-plugin.sh
   - .bun-version
-reviewed: 2026-12-15 the OpenCode plugin is delivered as the committed bun build in packages/fr-opencode-plugin/dist (index.js, tui/segment.js, tui/index.tsx), so a consumer install needs no bun (omp-harness phase 2, review finding p2-r1); 2026-12-13 still true; the OpenCode plugin no longer unbinds the session after an fr isolation down, and no install step changed (gc-fast-forwarded-branch); 2026-12-09 quiet-cutover phase 2, the installer's plan hook matches docs/fr as well as docs/superpowers and replaces fr's own older hook, and either root makes a repo fr-enabled for the hooks and the OpenCode plugin (R48); no install step changed; 2026-12-01 opencode-child-guard, child sessions gated via ancestors, page updated; 2026-11-28 still true; the OpenCode plugin ships a `VERSION` file and reads the old allowlist and switch only before fr 9.2 (S1 follow-ups R7), with no install step changed; 2026-11-28 the installer repeats its warnings and names the fr version at the end, warns when fr models apply refuses, and bootstrap stops on an unreadable tag (batch silent-failures); 2026-11-25 still true; the installer's rsync carries the one `plugins/super-fr/defaults/` tree, and the OpenCode plugin reads the switch on `fr-config` and `.fr/isolation-allow` first (S1 R5, R8, R15), with no install step changed; 2026-11-24 every install path installs the newest release by default; install.sh takes --version, and a clone on main installs the newest release unless --version main (fix/install-stable-by-default). 2026-11-19 the OpenCode gates and the sentinel judge in the session directory (batch consumer-followups, gh#1552); 2026-11-19 install constrained to uv.lock, devcontainer CLI pinned, plugin spawns resolved bash and gh (batch hook-hardening). 2026-11-18 OpenCode gets the shipped rules; plugin handlers follow the session directory (batch consumer-delivery)
+reviewed: 2026-12-15 the installer delivers the plugin to omp and runs the herdr omp integration (omp-harness phase 6); 2026-12-15 the OpenCode plugin is delivered as the committed bun build in packages/fr-opencode-plugin/dist (index.js, tui/segment.js, tui/index.tsx), so a consumer install needs no bun (omp-harness phase 2, review finding p2-r1); 2026-12-13 still true; the OpenCode plugin no longer unbinds the session after an fr isolation down, and no install step changed (gc-fast-forwarded-branch); 2026-12-09 quiet-cutover phase 2, the installer's plan hook matches docs/fr as well as docs/superpowers and replaces fr's own older hook, and either root makes a repo fr-enabled for the hooks and the OpenCode plugin (R48); no install step changed; 2026-12-01 opencode-child-guard, child sessions gated via ancestors, page updated; 2026-11-28 still true; the OpenCode plugin ships a `VERSION` file and reads the old allowlist and switch only before fr 9.2 (S1 follow-ups R7), with no install step changed; 2026-11-28 the installer repeats its warnings and names the fr version at the end, warns when fr models apply refuses, and bootstrap stops on an unreadable tag (batch silent-failures); 2026-11-25 still true; the installer's rsync carries the one `plugins/super-fr/defaults/` tree, and the OpenCode plugin reads the switch on `fr-config` and `.fr/isolation-allow` first (S1 R5, R8, R15), with no install step changed; 2026-11-24 every install path installs the newest release by default; install.sh takes --version, and a clone on main installs the newest release unless --version main (fix/install-stable-by-default). 2026-11-19 the OpenCode gates and the sentinel judge in the session directory (batch consumer-followups, gh#1552); 2026-11-19 install constrained to uv.lock, devcontainer CLI pinned, plugin spawns resolved bash and gh (batch hook-hardening). 2026-11-18 OpenCode gets the shipped rules; plugin handlers follow the session directory (batch consumer-delivery)
 ---
 
 # Install super-fr
@@ -25,7 +25,7 @@ curl -fsSL https://raw.githubusercontent.com/derio-net/super-fr/main/scripts/boo
 
 This installs the `fr` CLI, registers and enables the Claude Code plugins, and installs the
 rules. When OpenCode or Hermes Agent is present, it also installs their skills and slash
-commands. It keeps a managed clone of this repo under `~/.cache/fr/src/super-fr`
+commands. When omp is present, it installs the plugin there too. It keeps a managed clone of this repo under `~/.cache/fr/src/super-fr`
 (`FR_SRC_DIR` moves it). When you run it again, it updates that clone. To read the script
 first, download it with `-o bootstrap.sh` and run `bash bootstrap.sh`.
 
@@ -101,6 +101,15 @@ pushed after the fetch, it skips that tag and shows a note: run it again to incl
 
 A channel switch also removes untracked files from the managed checkout, so the
 installer's preflight does not stop on them. Ignored files, such as a virtual environment, stay.
+
+## omp
+
+When `omp` is on your `PATH`, the installer registers its marketplace copy of this plugin with
+omp. It then installs `super-fr@derio-net--super-fr`, or upgrades it when it is already
+installed. When `herdr` is also on your `PATH`, it runs `herdr integration install omp`.
+`--uninstall` removes only those. The plugin carries the omp extension, a committed build at
+`plugins/super-fr/hooks/pre/fr-omp.js`, so an install does not need bun. The page
+[Run super-fr under omp](../omp.md) covers the rest.
 
 ## OpenCode (2.x only)
 

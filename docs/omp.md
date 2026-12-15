@@ -1,0 +1,157 @@
+---
+title: "Run super-fr under omp"
+tldr: |
+  What the installer puts in an omp home, what the omp extension enforces and what it only partly covers, how phases reach a subagent, and what herdr needs.
+standalone_style: broadsheet
+covers:
+  - packages/fr-omp-extension/**
+  - packages/fr-harness-core/**
+  - packages/fr/src/fr/harness/parity.yaml
+  - packages/fr/src/fr/harness/long_commands.py
+  - packages/fr/src/fr/run/omp_store.py
+  - packages/fr/src/fr/usage/readers/omp.py
+  - packages/fr-herdr/src/fr_herdr/omp.py
+  - plugins/super-fr/hooks/pre/**
+  - scripts/install.sh
+reviewed: 2026-12-15 first page for omp (omp-harness phase 6); written from the parity matrix notes and the plan journal, not yet checked against a live omp session
+---
+
+# Run super-fr under omp
+
+super-fr runs on four agent harnesses: Claude Code, OpenCode, Hermes Agent and omp. The skills
+are the same everywhere. This page covers what is different on omp: how it is installed, which
+guards work, and where a guard is only partial.
+
+## Install
+
+The installer does this by itself when `omp` is on your `PATH`. Run it from a checkout of this
+repo:
+
+```bash
+scripts/install.sh
+```
+
+The installer first copies the plugin into its own marketplace directory. It then registers that
+directory with omp and installs `super-fr` from it. Run it again to upgrade. The plugin name
+is `super-fr@derio-net--super-fr`.
+
+`scripts/install.sh --uninstall` removes that plugin and that marketplace from omp. It does
+nothing else to omp.
+
+When `herdr` is also on your `PATH`, the installer runs `herdr integration install omp`. That
+command needs the directory `~/.omp/agent/extensions`, so start omp once first. Without it,
+herdr shows an omp pane as idle all the time. The uninstall removes the herdr integration only
+when the installer added it. An integration that you installed yourself stays.
+
+The installer writes no `RULES.md` into omp. omp reads a rule file only when it has
+a description or `alwaysApply`. The super-fr rules have neither. So the extension adds
+the five rules to the system prompt of each session itself.
+
+## What omp loads
+
+omp reads four things from the installed plugin:
+
+- the skills, so `/skill:fr-goal` and the other skills work as they do elsewhere;
+- the agents, `fr-phase-executor` and `fr-spec-reviewer`;
+- the rules, through the extension (see above);
+- the extension, one bundle at `hooks/pre/fr-omp.js`.
+
+The extension is the omp counterpart of the Claude Code hooks. Its source is
+`packages/fr-omp-extension`. It shares its decisions with the OpenCode plugin through
+`packages/fr-harness-core`, so both gates give the same answer to the same command.
+
+## What the extension enforces
+
+`fr harness parity` lists every surface and its state on each harness. The states for omp are
+below. A surface that is `partial` works, but one part of it is not proven or not reachable.
+
+| Surface | State on omp |
+| --- | --- |
+| Edit gate (`write`, `edit`, `ast_edit`) | enforced |
+| Shell gate (`bash`, the operator's own shell command) | enforced |
+| Merged-PR push guard | enforced |
+| Phase-executor isolation guard | enforced |
+| Idle guard (blocks a stop on an idle run) | enforced |
+| Pipeline sentinel | partial |
+| `fr` binary pin | partial |
+| Session bind and unbind | partial |
+| Operator question gate | partial |
+| Reviewer independence, test and visual evidence | partial |
+| Status line, acceptance nag, usage capture | partial |
+| Model-binding probe | partial |
+| Worktree create and remove | absent: omp has no worktree event |
+
+Each row has a scope note in `packages/fr/src/fr/harness/parity.yaml`. The notes that matter
+most are these.
+
+- **Edit gate.** The extension blocks a write to a base clone while a pipeline is live. It
+  checks every target path. It fails closed on an input whose targets it cannot read. `eval`
+  names no path, so the extension refuses it in a base clone while the pipeline is armed.
+- **Shell gate.** omp ignores a `block` answer for the operator's own shell command. So the
+  extension answers with a failed result, which omp runs in place of the command.
+- **Pin.** The extension adds a prefix to each model-issued `bash` command. The prefix makes the
+  command run the same `fr` as the harness. omp gives the extension no way to change your own shell command.
+  The same is true of the child processes of an MCP server. So those two are not pinned.
+- **Pipeline sentinel.** The extension arms it when a skill load starts, not when it ends. No
+  live omp pipeline has shown it yet.
+- **Operator gate.** omp's `ask` tool works only in an interactive session. Its record was
+  never captured. So fr reads no question text on omp. A message that omp attributes to you,
+  sent after the gate opened, counts as the answer. For that reason the questions that need a
+  request id in their text, such as the git ask policy, always refuse on omp. Follow the
+  Hermes rule there: label the question in the reply and end the turn.
+
+### A nested `ast_edit`
+
+An `ast_edit` call can sit inside a `bash` command. The extension then needs to know the
+directory that the command runs in. It trusts that directory in one case only. Every simple command
+in the parent `bash` call must be on a short allowlist of programs. Its words must be plain,
+with no options. Anything else is blocked.
+
+The cost is real. A nested `ast_edit` is blocked when its parent command quotes a pattern or
+passes an option. It is also blocked when its relative paths sit under a parent that the
+extension cannot place. Absolute paths are judged directly. A scope of more than 20,000 entries is refused.
+Set `FR_BASE_OK=1` to run one such command on purpose. The plan journal gives the reason, in decision
+`omp-nested-allowlist`: seven attempts at a denylist each failed open.
+
+## Phases and subagents
+
+fr-goal hands each phase to the `fr-phase-executor` agent. On omp it does so through the `task`
+tool: one item, with the brief as the task. The extension sets the subagent's model from
+`fr run dispatch-model`, so the call names none. It sets none when fr names none.
+
+omp offers an `isolated` flag on `task`. Do not pass it for `fr-phase-executor` or
+`fr-spec-reviewer`. It cuts a second worktree where the spec and the plan do not exist. The
+extension blocks the call and names super-fr#420.
+
+fr reads who ran a phase from omp's own session files. A child is open until the parent session
+records it as finished. `task` returns at once, so the holder is named while the executor still
+works.
+
+An executor on omp runs a long command with the bash tool's `timeout`, which is in seconds
+(300 by default). For a longer run, it detaches the command and polls a log. The brief carries
+this rule.
+
+## herdr
+
+An omp batch under herdr needs the herdr integration for omp. Before fr dispatches, restarts,
+replaces or recovers an omp session, it reads `herdr integration status`. It stops unless
+the omp line reads `current`. The page [Herdr control sessions](herdr-control-sessions.md) covers the rest:
+session ids, `--restore`, and the draft rules.
+
+fr cannot see a draft in omp's input box, and a restart discards it. So a restart of idle
+omp panes needs `--omp-discard-drafts`, and `fr triage batch replace` on an omp batch needs
+`--discard-omp-draft`.
+
+## What is not proven yet
+
+Three gaps wait for a live walk on omp. The spec names the walks `omp-live-gates` and `omp-live-subagents`.
+
+- **`user_python`.** omp's RPC mode has no Python command, so nobody could trigger this event.
+  The extension registers the same refusal as for `user_bash`, but that is untested.
+- **`ask`.** The question tool's record was never captured, so no question text is read.
+- **A retired model.** omp refuses an unknown model locally. The probe's rule for a model that a
+  provider retired rests on wording from providers, not on a capture. So fr never swaps a bound
+  model on omp by itself, and `omp models` gives it no catalogue to choose from.
+
+The model-issued tool calls, the stop guard and the subagent surfaces were driven through a
+fake host over captured events. No live omp session has run them yet.
