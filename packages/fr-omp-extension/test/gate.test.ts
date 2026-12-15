@@ -144,3 +144,30 @@ describe("a ~/ path is the home directory (sec-2)", () => {
     expect(answer?.block).toBe(true);
   });
 });
+
+// Review finding sec-4: a known writer whose path-named field holds a value that is not a usable
+// path is refused whole, never judged on its usable siblings alone.
+describe("an unusable value under a path-named key fails closed (sec-4)", () => {
+  const bad: Array<[string, unknown]> = [
+    ["a non-string", 42],
+    ["an empty string", ""],
+    ["a multi-line string", "hello.txt\nREADME.md"],
+    ["an over-long string", "x".repeat(5000)],
+    ["a mixed array with one bad entry", ["hello.txt", 7]],
+  ];
+  const writers: Array<[string, (value: unknown) => Record<string, unknown>]> = [
+    ["write", (value) => ({ path: "hello.txt", paths: value, content: "x" })],
+    ["edit", (value) => ({ input: "@@:open hello.txt\n@@:rep\nx", path: value, paths: ["hello.txt"] })],
+    ["ast_edit", (value) => ({ ops: [{ pat: "a", out: "b" }], paths: ["src/app.js"], target: value })],
+  ];
+  for (const [tool, shape] of writers) {
+    for (const [what, value] of bad) {
+      test(`${tool} with ${what}: unreadable, so blocked even in a workspace`, async () => {
+        const event = { toolName: tool, toolCallId: "t", input: shape(value) };
+        const answer = (await answerIn(repos.workspace, event)) as { block?: boolean; reason?: string };
+        expect(answer?.block).toBe(true);
+        expect(answer?.reason).toMatch(/^fr-isolation: edit with an unresolvable patch target blocked/);
+      });
+    }
+  }
+});

@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:f31f5827eb8fa429e95307c9ad06f8f6cf99ec03d26297b1634e045f42846079
+// fr-omp-extension sha256:49dc2750d4e490e29dae3d0b795c9b16faef16bebf2003140f535a5907cabe16
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1609,16 +1609,32 @@ function isPath(value) {
   return typeof value === "string" && value !== "" && !value.includes(`
 `) && value.length <= MAX_PATH_BYTES;
 }
-function namedPaths(input) {
+var CONTENT_KEYS = new Set(["input", "content", "old_string", "new_string"]);
+function keyedPaths(input) {
   const out = [];
-  if (isPath(input.path))
-    out.push(input.path);
-  if (Array.isArray(input.paths)) {
-    for (const p of input.paths)
-      if (isPath(p))
-        out.push(p);
-  }
-  return out;
+  const visit = (value, key) => {
+    if (key !== undefined && PATH_KEYS.has(key)) {
+      const values = Array.isArray(value) ? value : [value];
+      for (const item of values) {
+        if (!isPath(item))
+          return false;
+        out.push(item);
+      }
+      return true;
+    }
+    if (typeof value === "string") {
+      if (isPath(value) && (isAbsolute8(value) || value === "~" || value.startsWith("~/")))
+        out.push(value);
+      return true;
+    }
+    if (Array.isArray(value))
+      return value.every((item) => visit(item, key));
+    if (value && typeof value === "object") {
+      return Object.entries(value).every(([k, v]) => key === undefined && CONTENT_KEYS.has(k) || visit(v, k));
+    }
+    return true;
+  };
+  return visit(input, undefined) ? out : undefined;
 }
 var PATCH_PREFIXES = ["*** Add File:", "*** Update File:", "*** Delete File:", "*** Move to:"];
 var PATCH_FRAMES = new Set(["*** Begin Patch", "*** End Patch", "*** End of File"]);
@@ -1657,10 +1673,12 @@ function textPaths(text) {
   return out;
 }
 function writePaths(input) {
-  return isPath(input.path) ? [input.path] : [];
+  return keyedPaths(input);
 }
 function editPaths(input) {
-  const out = namedPaths(input);
+  const out = keyedPaths(input);
+  if (out === undefined)
+    return;
   const texts = [input.input];
   if (Array.isArray(input.edits))
     for (const item of input.edits)
@@ -1673,13 +1691,10 @@ function editPaths(input) {
       return;
     out.push(...found);
   }
-  const rest = new Set;
-  const { input: _text, old_string: _old, new_string: _new, ...others } = input;
-  scanned(others, undefined, rest);
-  return [...out, ...rest];
+  return out;
 }
 function astEditPaths(input) {
-  return namedPaths(input);
+  return keyedPaths(input);
 }
 var WRITERS = {
   write: writePaths,

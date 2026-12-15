@@ -64,12 +64,36 @@ function isPath(value: unknown): value is string {
   return typeof value === "string" && value !== "" && !value.includes("\n") && value.length <= MAX_PATH_BYTES;
 }
 
-/** `path` and `paths`, as the event names them (write, replace, patch, hashline, ast_edit). */
-function namedPaths(input: Record<string, unknown>): string[] {
+/** Content keys of the known writers: file text, never a target, so never read for paths. */
+const CONTENT_KEYS = new Set(["input", "content", "old_string", "new_string"]);
+
+/** Every path a known writer's input names under a path-named key (any depth), plus any
+ * absolute or `~/` one-line string elsewhere. Undefined when ANY value under a path-named key
+ * is not a usable path — not a string, empty, multi-line, longer than a path can be, or an
+ * array holding one such value — so the gate judges the whole call or refuses it, never just
+ * its usable siblings (review finding sec-4). */
+function keyedPaths(input: Record<string, unknown>): string[] | undefined {
   const out: string[] = [];
-  if (isPath(input.path)) out.push(input.path);
-  if (Array.isArray(input.paths)) for (const p of input.paths) if (isPath(p)) out.push(p);
-  return out;
+  const visit = (value: unknown, key: string | undefined): boolean => {
+    if (key !== undefined && PATH_KEYS.has(key)) {
+      const values = Array.isArray(value) ? value : [value];
+      for (const item of values) {
+        if (!isPath(item)) return false;
+        out.push(item);
+      }
+      return true;
+    }
+    if (typeof value === "string") {
+      if (isPath(value) && (isAbsolute(value) || value === "~" || value.startsWith("~/"))) out.push(value);
+      return true;
+    }
+    if (Array.isArray(value)) return value.every((item) => visit(item, key));
+    if (value && typeof value === "object") {
+      return Object.entries(value).every(([k, v]) => (key === undefined && CONTENT_KEYS.has(k)) || visit(v, k));
+    }
+    return true;
+  };
+  return visit(input, undefined) ? out : undefined;
 }
 
 /** One `edit` text shape's section header: `path` reads a strict header line (its path, or
@@ -123,13 +147,14 @@ function textPaths(text: string): string[] | undefined {
 }
 
 function writePaths(input: Record<string, unknown>): string[] | undefined {
-  return isPath(input.path) ? [input.path] : [];
+  return keyedPaths(input);
 }
 
-/** Every mode: the named path/paths, the paths its `input` text names, each patch item's
- * `diff` headers, and any other path-named key (a rename target) the input carries. */
+/** Every mode: the path-named keys (path, paths, a rename target), the paths its `input` text
+ * names, and each patch item's `diff` headers. */
 function editPaths(input: Record<string, unknown>): string[] | undefined {
-  const out = namedPaths(input);
+  const out = keyedPaths(input);
+  if (out === undefined) return undefined;
   const texts: unknown[] = [input.input];
   if (Array.isArray(input.edits)) for (const item of input.edits) texts.push((item as { diff?: unknown } | null)?.diff);
   for (const text of texts) {
@@ -138,14 +163,11 @@ function editPaths(input: Record<string, unknown>): string[] | undefined {
     if (found === undefined) return undefined;
     out.push(...found);
   }
-  const rest = new Set<string>();
-  const { input: _text, old_string: _old, new_string: _new, ...others } = input;
-  scanned(others, undefined, rest);
-  return [...out, ...rest];
+  return out;
 }
 
 function astEditPaths(input: Record<string, unknown>): string[] | undefined {
-  return namedPaths(input);
+  return keyedPaths(input);
 }
 
 const WRITERS: Record<string, (input: Record<string, unknown>) => string[] | undefined> = {
