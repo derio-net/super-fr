@@ -86,3 +86,31 @@ Task 2 captured fixtures and recorded discoveries only; no production code was w
 ### no-refactor-p1-t4 · discovery · no-refactor-because P1.T4 (phase 1)
 
 The 12 -> 13 hop is one stamp-only SchemaMigration that copies run_target's shape in a 30-line module; the only shared piece (the live-model readability test) was extended in place as _already_v12, so there was nothing left to fold.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1 created=2026-12-15T07:33:35+00:00 phase=1 state=open review_scope=in -->
+### p1-r1 · finding [open] (reviewer: in scope) · observe test skips omp registration-file existence check with no removal tied to phase 3, weakening an existing guard (phase 1)
+
+tests/unit/test_harness_observe.py skipped omp whenever packages/fr-omp-extension/src was absent, with nothing removing the skip later.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2 created=2026-12-15T07:33:35+00:00 phase=1 state=open review_scope=in -->
+### p1-r2 · finding [open] (reviewer: in scope) · test_harness_omp asserts every real omp cell is absent, which breaks as soon as phase 3 raises a cell (phase 1)
+
+tests/unit/test_harness_omp.py asserted all omp cells absent over the real repo.
+
+<!-- fr:journal kind=review scope=plan id=p1-review created=2026-12-15T07:33:35+00:00 phase=1 -->
+### p1-review · review · Phase 1 reviewed; two in-scope findings (p1-r1, p1-r2), both fixed (phase 1)
+
+Independent reviewer checked parity cells, observer, vocabulary, detection, the run 12->13 stamp-only migration and chain test, fixture capture and redaction, scenarios and the change fragment. Two low findings, both fixed in the workspace; omp-f1 stays on phase 3.
+
+<!-- fr:journal kind=lens scope=plan id=lens-security-1 created=2026-12-15T07:33:35+00:00 phase=1 lens=security step=review-phase -->
+### lens-security-1 · lens · harness-parity: omp gates must reach enforced, eval included (omp-f1) (phase 1)
+
+<!-- fr:journal kind=finding scope=plan id=p1-r1-resolved created=2026-12-15T07:33:35+00:00 phase=1 state=fixed resolves=p1-r1 -->
+### p1-r1-resolved · finding [fixed] · resolves p1-r1: observe test skips omp registration-file existence check with no removal tied to phase 3, weakening an existing guard (phase 1)
+
+The skip now fires only while packages/fr-omp-extension does not exist at all, and plan step P3.T4.S2 removes it when phase 3 lands the package.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r2-resolved created=2026-12-15T07:33:35+00:00 phase=1 state=fixed resolves=p1-r2 -->
+### p1-r2-resolved · finding [fixed] · resolves p1-r2: test_harness_omp asserts every real omp cell is absent, which breaks as soon as phase 3 raises a cell (phase 1)
+
+The real-repo all-absent assertion is gone; the test now proves absent on an empty tmp tree and present with a marker, so raising cells in phase 3 cannot break it.
