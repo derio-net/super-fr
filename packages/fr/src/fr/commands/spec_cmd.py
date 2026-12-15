@@ -81,12 +81,18 @@ def status_cmd(
 
 @spec_app.command("show")
 def show_cmd(
-    slug: str = typer.Argument(..., help="The spec's slug: its file name without `-design.md`."),
+    slug: str = typer.Argument(
+        ...,
+        help="The spec's slug: under repo, its file name without `-design.md`; under quiet and "
+        "stealth, its feature's id (`2026-12-name` or `2026-12/name`), or its slug from before "
+        "the move.",
+    ),
     path_only: bool = typer.Option(False, "--path", help="Print the absolute path alone."),
 ) -> None:
     """Print where a spec is: its absolute path and its forge link.
 
-    Finds a live or an archived spec by slug under any placement. Under quiet and stealth it
+    Finds a live or an archived spec by slug under any placement; under quiet and stealth the
+    slug is the feature's id, or the spec's slug from before the move. Under quiet and stealth it
     reads this workspace's checkout of the artifact branch, then the fetched branch, and
     makes no worktree. An unknown slug, or one two features hold, exits 2.
     """
