@@ -15,3 +15,12 @@ sha256: 0d1a6cef9ce5b40db1df4d364c3a0dbda34a5cbc8d875e43562d0ae04468f7fc
 ### gate-stage-3 · decision · DevOps stage 3 done: verify-merge, rebase, ready
 
 merge verified; chore/ops-2026-12-12-fr-branch-layout reset to main; ready
+
+<!-- fr:journal kind=op scope=plan id=op-rehearse-conversion-1 created=2026-12-15T16:11:55+00:00 -->
+### op-rehearse-conversion-1 · op · op rehearse-conversion: proof
+
+op: rehearse-conversion
+result: proof
+reason: mirror rehearsal: the same; validate passed; log ~/rehearse-conversion-2026-12-15.log
+phase: post-merge
+attested_by: operator
