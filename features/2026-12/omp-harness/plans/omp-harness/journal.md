@@ -712,3 +712,48 @@ prose edits to existing clauses plus a mechanical re-render; the long-command te
 ### no-refactor-p6-t3 · discovery · no-refactor-because P6.T3 (phase 6)
 
 a new page and one-line edits; nothing to restructure
+
+<!-- fr:journal kind=finding scope=plan id=p6-r1 created=2026-12-15T11:40:22+00:00 phase=6 state=open review_scope=in -->
+### p6-r1 · finding [open] (reviewer: in scope) · version_surfaces() hard-required the new fr-harness-core and fr-omp-extension package.json at the merge-base, so check-change-fragment.py exited before its added-surface rule (phase 6)
+
+version_surfaces() hard-required the new fr-harness-core and fr-omp-extension package.json at the merge-base, so check-change-fragment.py exited before its added-surface rule
+
+<!-- fr:journal kind=finding scope=plan id=p6-r2 created=2026-12-15T11:40:22+00:00 phase=6 state=open review_scope=in -->
+### p6-r2 · finding [open] (reviewer: in scope) · a stray product-tree .changes/feat-omp-harness.yaml under the quiet placement, inert for the gate and release and never consumed (phase 6)
+
+a stray product-tree .changes/feat-omp-harness.yaml under the quiet placement, inert for the gate and release and never consumed
+
+<!-- fr:journal kind=finding scope=plan id=p6-r3 created=2026-12-15T11:40:22+00:00 phase=6 state=open review_scope=in -->
+### p6-r3 · finding [open] (reviewer: in scope) · install.sh ran a bare omp plugin upgrade, which could upgrade every installed omp plugin (phase 6)
+
+install.sh ran a bare omp plugin upgrade, which could upgrade every installed omp plugin
+
+<!-- fr:journal kind=finding scope=plan id=p6-r4 created=2026-12-15T11:40:22+00:00 phase=6 state=open review_scope=in -->
+### p6-r4 · finding [open] (reviewer: in scope) · install.sh warned only on non-zero exit while omp exits 0 on a refused add or install, and matched by substring (phase 6)
+
+install.sh warned only on non-zero exit while omp exits 0 on a refused add or install, and matched by substring
+
+<!-- fr:journal kind=review scope=plan id=p6-review created=2026-12-15T11:40:22+00:00 phase=6 -->
+### p6-review · review · Phase 6 reviewed; four in-scope findings fixed (phase 6)
+
+Independent reviewer confirmed sync --check modes, parity, docs check, version-sync, a 372-test targeted run, the agents kind 10->11 checklist, harness-neutral omp clauses, docs/omp.md against parity.yaml, and the owned-only uninstall. Four findings fixed: tolerant base read in the change-fragment gate, stray fragment removed, targeted omp plugin upgrade, post-install re-list with anchored matches.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r1-resolved created=2026-12-15T11:40:22+00:00 phase=6 state=fixed resolves=p6-r1 -->
+### p6-r1-resolved · finding [fixed] · resolves p6-r1: version_surfaces() hard-required the new fr-harness-core and fr-omp-extension package.json at the merge-base, so check-change-fragment.py exited before its added-surface rule (phase 6)
+
+version_surfaces/surfaces_at take tolerate_missing, passed for the merge-base read only; HEAD strict; test_surfaces_this_pr_adds_at_the_base_version_pass_though_absent_at_base and ..._at_another_version_are_refused; the gate passes locally.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r2-resolved created=2026-12-15T11:40:22+00:00 phase=6 state=fixed resolves=p6-r2 -->
+### p6-r2-resolved · finding [fixed] · resolves p6-r2: a stray product-tree .changes/feat-omp-harness.yaml under the quiet placement, inert for the gate and release and never consumed (phase 6)
+
+Deleted .changes/feat-omp-harness.yaml; the feature-root fragment docs/fr/changes/feat__omp-harness.yaml is the one fragment.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r3-resolved created=2026-12-15T11:40:22+00:00 phase=6 state=fixed resolves=p6-r3 -->
+### p6-r3-resolved · finding [fixed] · resolves p6-r3: install.sh ran a bare omp plugin upgrade, which could upgrade every installed omp plugin (phase 6)
+
+omp plugin upgrade --help takes targets, so install.sh runs omp plugin upgrade "$OMP_PLUGIN_ID"; test_the_upgrade_names_only_this_plugin.
+
+<!-- fr:journal kind=finding scope=plan id=p6-r4-resolved created=2026-12-15T11:40:22+00:00 phase=6 state=fixed resolves=p6-r4 -->
+### p6-r4-resolved · finding [fixed] · resolves p6-r4: install.sh warned only on non-zero exit while omp exits 0 on a refused add or install, and matched by substring (phase 6)
+
+install.sh re-lists after add/update and install/upgrade and warns by name; exact marketplace name and quoted JSON id matches; three new tests in test_install_omp.py.
