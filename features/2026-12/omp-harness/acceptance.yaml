@@ -348,3 +348,9 @@ amendments:
     level: unit
     ref: super-fr:packages/fr-opencode-plugin/test/guard-verdicts.test.ts
     why: feat/omp-harness moved guard-verdicts.test.ts into packages/fr-harness-core/test
+  - row: opencode-2-bash-gate
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:packages/fr-harness-core/test/guard-verdicts.test.ts
+    why: feat/omp-harness moved guard-verdicts.test.ts into packages/fr-harness-core/test
