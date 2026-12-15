@@ -36,8 +36,10 @@ steps:
           reviewer: a27d758802db64dd0
           findings: fix-1
   deliver:
-    state: running
-    at: '2026-12-15T12:53:38+00:00'
+    state: done
+    at: '2026-12-15T13:03:27+00:00'
+    emitted:
+      pr: https://github.com/derio-net/super-fr/pull/2036
     units:
       step/deliver:
         attempts:
@@ -45,5 +47,11 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: 52182093-93c5-496c-8432-49d7bf68bd3c
+          returned: '2026-12-15T13:02:58+00:00'
+          outcome: done
+        evidence:
+          tests: ci:cde0257b9db571c77b8453fef671a52bd5730b87+e528ede7aead6a1c32150eea8b87b8210c42df07;tree=79e20009612a0174f6a478c2eef9e166f4b75996ed30eaa70ea82fa80f904319
+          docs: e528ede7aead6a1c32150eea8b87b8210c42df07:1c21a6ddb54ff57c1ec4281a3e7940aa3fba84e90a42bc93dd7ec442f52cc946
+          settle: fix/fix:clean/green@cde0257b9db571c77b8453fef671a52bd5730b87
 fr_version: 9.2.9
 pr: https://github.com/derio-net/super-fr/pull/2036
