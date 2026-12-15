@@ -10,3 +10,8 @@ Materialising feat__fr-branch-layout at artifact pin 524a0a6f3ebb with ArtifactC
 ### root-cause-1 · root-cause · under quiet the ops-gap fold sees only the run's own fragments
 
 gate._refuse_an_ops_gap materialises only the run's feature root at the pin, then exit_for_spec folds that scratch tree alone (fold_texts: no git work tree, no other feature). Under repo the whole docs/acceptance/features dir was materialised, so every row was visible; under quiet/stealth each feature's rows live in its own root, so a pending amendment of another feature's row names an unknown row and the fail-closed quiet branch refuses. Confirmed: fr.acceptance.fold._outside_fold(primary, <scratch's fragments>, space=<the run's feature>) at pin 524a0a6f3ebb folds 1018 rows incl. placement-defects-fixed and finds the 11 rows citing the spec.
+
+<!-- fr:journal kind=finding scope=debug id=fix-1 created=2026-12-15T12:49:59+00:00 state=fixed -->
+### fix-1 · finding [fixed] · the quiet ops-gap check folds the pinned feature root over every merged feature
+
+gate._refuse_an_ops_gap now computes the matrix under quiet/stealth with _pinned_matrix -> fr.acceptance.fold.fold_feature_tree(primary, <the run's feature space>, scratch), i.e. _outside_fold with the run's own fragments read from the pinned scratch tree; exit_for_spec takes it as matrix=. A row no feature defines still refuses (FoldError, fail-closed). Failing test first: tests/unit/test_ops_gap_quiet_fold.py::test_the_ops_gap_check_knows_a_row_another_merged_feature_defines (red with the operator's message, green after); twin test_an_amendment_of_a_row_no_feature_defines_still_refuses. Live read-only check at pin 524a0a6f3ebb: gates {devops}, no ops gap.
