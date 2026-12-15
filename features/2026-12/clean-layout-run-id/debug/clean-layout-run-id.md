@@ -99,3 +99,13 @@ A data defect on origin/fr that predates the conversion: the cursor of claude-vi
 ### d-r6-resolved · finding [out-of-scope] · resolves d-r6: find_run and isolation/preserve._runs_in take a cursor's run: without checking it against the name it was found by
 
 find_run and isolation/preserve._runs_in took a cursor's `run:` unchecked before this branch; neither turns a file name into a run id, which is this fix's scope.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved-2 created=2026-12-15T19:27:52+00:00 state=open resolves=d-r5 tracked_by=https://github.com/derio-net/super-fr/issues/2045 -->
+### d-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2045] · resolves d-r5: origin/fr claude-vigilant-hopper-sfd7vk-2's cursor names the sibling feature's run; it holds correctly and needs a data fix
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2045.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved-2 created=2026-12-15T19:27:52+00:00 state=open resolves=d-r6 tracked_by=https://github.com/derio-net/super-fr/issues/2046 -->
+### d-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2046] · resolves d-r6: find_run and isolation/preserve._runs_in take a cursor's run: without checking it against the name it was found by
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2046.
