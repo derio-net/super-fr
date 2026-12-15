@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: '`fr ops gate` stage 1 no longer refuses under quiet or stealth when the run''s acceptance fragment amends a row another merged feature defines: the ops-gap check folds the pinned feature root over every merged feature''s rows'

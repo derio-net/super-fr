@@ -1,0 +1,10 @@
+fr_schema: 1
+branch: fix/ops-gap-quiet-cross-feature-rows
+base: e528ede7aead6a1c32150eea8b87b8210c42df07
+formerly:
+  features:
+  - fix__ops-gap-quiet-cross-feature-rows
+  runs:
+    ops-gap-quiet-cross-feature-rows: 2026-12-15-fix-ops-gap-quiet-cross-feature-rows
+  debug:
+    ops-gap-quiet-cross-feature-rows: 2026-12-15-ops-gap-quiet-cross-feature-rows
