@@ -1217,7 +1217,8 @@ if [ "${OPENCODE_SKILLS_INSTALL:-}" = "1" ] || [ -d "$HOME/.config/opencode" ]; 
   echo "Installing fr-opencode-plugin ($OPENCODE_PLUGINS_DIR)..."
   if ! FR_OPENCODE_RULES="${CLAUDE_RULES[*]}" bash "$PLUGIN_ROOT/scripts/deliver-opencode-plugin.sh" install "$OPENCODE_PLUGINS_DIR"; then
     echo "ERROR: fr-opencode-plugin was NOT installed (nothing was written); see the message above," >&2
-    echo "       fix what that message names (cli.json, or a missing rule file) and re-run install.sh." >&2
+    echo "       fix what that message names (cli.json, a missing rule file, or the bun version" >&2
+    echo "       .bun-version pins, which builds the plugin) and re-run install.sh." >&2
     exit 1
   fi
   echo "  Installed $OPENCODE_PLUGINS_DIR/fr-opencode-plugin/ (server plugin + tui/ status line)"
