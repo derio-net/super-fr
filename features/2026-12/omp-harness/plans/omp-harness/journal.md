@@ -887,3 +887,8 @@ dispatch-model runs with FR_NON_INTERACTIVE=1; refusal leaves omp on its own mod
 ### omp-ci-acceptance-fold · finding [open] (reviewer: out of scope) · CI's acceptance check under quiet does not fold the PR's own feature root, so an in-flight amendment re-pointing moved test refs stays red until merge
 
 acceptance-report on PR #2034 reports 'ref does not resolve' for 9 merged rows whose refs this branch re-pointed by amendment under features/feat__omp-harness (packages/fr-opencode-plugin/test -> packages/fr-harness-core/test); a local fr acceptance check folds them and reports 0 errors. On a detached CI checkout fr materialises origin/fr as a feature-less snapshot (read_space), so the PR's own fragment and its amendments are not folded. Not caused by this change: any quiet PR that moves a cited test file hits it. acceptance-report is not a gate check (gate_checks: [ci-ok]).
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7-resolved-2 created=2026-12-15T13:08:44+00:00 phase=4 state=open resolves=p4-r7 tracked_by=https://github.com/derio-net/super-fr/issues/2038 -->
+### p4-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2038] · resolves p4-r7: test_set_names_the_file_it_changed fails under -n on a long temp path (rich path wrap); the branch only changed a help string and message wording (phase 4)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2038.
