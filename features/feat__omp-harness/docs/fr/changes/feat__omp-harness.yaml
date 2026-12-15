@@ -1,0 +1,3 @@
+schema_version: 1
+bump: minor
+summary: 'fr knows omp (oh-my-pi) as a harness and fully supports it: gates, subagents, evidence readers, usage, model bindings and herdr batches'
