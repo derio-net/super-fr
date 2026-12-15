@@ -882,3 +882,8 @@ Measured from omp's binary: cd does not carry over (explicit cwd per call); reco
 ### l-security-r7-resolved · finding [fixed] · resolves l-security-r7: before_subagent_spawn ran fr run dispatch-model, which can migrate and commit mid-run
 
 dispatch-model runs with FR_NON_INTERACTIVE=1; refusal leaves omp on its own model; two session tests.
+
+<!-- fr:journal kind=finding scope=plan id=omp-ci-acceptance-fold created=2026-12-15T12:43:37+00:00 state=open review_scope=out -->
+### omp-ci-acceptance-fold · finding [open] (reviewer: out of scope) · CI's acceptance check under quiet does not fold the PR's own feature root, so an in-flight amendment re-pointing moved test refs stays red until merge
+
+acceptance-report on PR #2034 reports 'ref does not resolve' for 9 merged rows whose refs this branch re-pointed by amendment under features/feat__omp-harness (packages/fr-opencode-plugin/test -> packages/fr-harness-core/test); a local fr acceptance check folds them and reports 0 errors. On a detached CI checkout fr materialises origin/fr as a feature-less snapshot (read_space), so the PR's own fragment and its amendments are not folded. Not caused by this change: any quiet PR that moves a cited test file hits it. acceptance-report is not a gate check (gate_checks: [ci-ok]).
