@@ -1791,3 +1791,8 @@ acceptance-report.yml runs fr acceptance check on a detached checkout, so read_s
 ### post-deliver-inflight-port · discovery · After delivery: merged #2033 and v9.2.9; the in-flight excuse and the per-file readers now read the clean layout
 
 Requested by the driving session after deliver. Merged origin/main (#2033, then release v9.2.9) by merge commit. Ported fr.artifacts.inflight to features/<yyyy-mm>/<name>: the id is <month>-<name>, the branch comes from feature.yaml, an unconverted origin/fr is read through its in-memory conversion, and anything it cannot judge (no feature root, no branch, git judging neither way) stays a strict Doubt (cd5a53ea8, 9229befc2). tests/unit/old_answers.py and fr.placement.convert_check now read each file on its own and name the ones they cannot read, so the real-copy convert scenario passes beside omp-harness's version-13 cursor (dfb5dba23, e7d1edf4f, a2660977e, 77b1fe8ab). Not covered: inflight under stealth.
+
+<!-- fr:journal kind=decision scope=plan id=op-trust-1 created=2026-12-15T14:21:05+00:00 decided_by=operator -->
+### op-trust-1 · decision · op-trust: the operator trusted this op set (audit only; never read back)
+
+sha256: 1ef748829741376f456ad722df65c10fc024df3ccba876258db5f25f7eb98330
