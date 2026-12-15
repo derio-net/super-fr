@@ -126,7 +126,7 @@ steps:
           visual: none
           findings: omp-h20,p2-r1,p2-r2,p2-r3,p2-r4
       phase/3/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-15T08:38:26+00:00'
           agent: ad9bd96ebb0e138f4
@@ -136,6 +136,10 @@ steps:
           tier: hard
           bound: claude-opus-5-5
           session: a1ee9be7-de42-4b45-bd8a-bf6aa93149b7
+          returned: '2026-12-15T09:17:23+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:

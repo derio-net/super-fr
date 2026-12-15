@@ -219,3 +219,96 @@ Core sentinel takes plain values (isPipelineSkill, writePipelineSentinel(session
 ### p2-r4-resolved · finding [fixed] · resolves p2-r4: install.md covered only fr-opencode-plugin/src while the gates moved to fr-harness-core; build and delivery scripts uncovered; 'one module' wording wrong (phase 2)
 
 install.md covers the core, build and delivery scripts, .bun-version and dist; names the three delivered files and says installs need no bun; reviewed stamp bumped; fr docs check current.
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h21 created=2026-12-15T09:17:13+00:00 phase=3 -->
+### omp-h21 · discovery · omp's ctx carries cwd, agent, sessionManager and ui.setStatus; user_bash ignores {block} and is refused by returning {result} (phase 3)
+
+Measured 2026-12-15 on omp 19.6.1 in a throwaway HOME (scratch extension, apple/on-device model, nothing installed into the operator's ~/.omp).
+- The handler context exposes `cwd` (a getter, the session's directory), `agent`, `sessionManager.getSessionId()`, `ui.setStatus` (and many others: getSystemPrompt, skills, isIdle, ...). The extension judges in `ctx.cwd`.
+- `user_bash` (rpc `{type: bash}`): a handler returning `{block: true, reason}` is IGNORED (the command ran and wrote its file). Returning `{result: {output, exitCode, cancelled, truncated}}` replaces the run: the command did not run and the rpc response carried our output and exit code. The extension refuses a user command that way.
+- `user_python`: omp's rpc has no python command (`Unknown command: python`), so the event could not be triggered here; the extension registers the same `{result}` refusal for it, unmeasured. The measured code route is the `eval` tool_call, which `{block}` stops.
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h22 created=2026-12-15T09:17:13+00:00 phase=3 -->
+### omp-h22 · discovery · Live: the installed fr-omp.js loads, a /skill:fr-goal prompt arms the sentinel, and a base-clone user command is refused (phase 3)
+
+Throwaway HOME, `omp plugin marketplace add <this checkout>` + `omp plugin install super-fr@derio-net--super-fr` (installs hooks/pre/fr-omp.js), an fr-enabled scratch base clone, `omp --mode rpc --model apple/on-device`: a `/skill:fr-goal` prompt wrote `<HOME>/.cache/fr/sentinels/<session id>.json` (before_agent_start, omp-h6's shape), and a following rpc `{type: bash, command: "touch live-ran.txt"}` came back with the shell gate's `fr pipeline active ...` text as its output and the file was not created. Model-issued tool calls (write/edit/bash/eval/task), session_stop and the subagent surfaces were driven only through the fake host and the scenario's bundle drive; their live walk stays owed (omp-live-gates, omp-live-subagents).
+
+<!-- fr:journal kind=decision scope=plan id=omp-h23 created=2026-12-15T09:17:13+00:00 phase=3 -->
+### omp-h23 · decision · `fr run dispatch-model --agent <name> --json` is expected to print {"model": "<provider/id>"} or {"model": null} (phase 3)
+
+before_subagent_spawn (src/spawn-model.ts) asks fr for fr-phase-executor and fr-spec-reviewer only (namespace prefix stripped), and returns `{model}` when exit 0 and the JSON's `model` is a non-empty string; any other answer, a timeout or no fr sets nothing. The verb itself is §E's `fr/run/dispatch_model.py`, built in a later phase: it must print that shape.
+
+<!-- fr:journal kind=decision scope=plan id=omp-h24 created=2026-12-15T09:17:13+00:00 phase=3 -->
+### omp-h24 · decision · The edit decision and the status text moved into the core; the OpenCode adapter reads both from there (phase 3)
+
+`packages/fr-harness-core/src/edit.ts` (normalizeTarget with ~ expansion, decideEditPath, decideUnresolvableTarget) is the per-path edit decision both adapters call; OpenCode's index.ts keeps only its target extraction. `src/segment.ts` (readSegment, formatSegment, inGitRepo) moved out of the OpenCode TUI module, which re-exports it, so omp's `ctx.ui.setStatus` and the OpenCode TUI show one text. OpenCode's 282 bun tests pass unchanged and its committed bundles were rebuilt (`build-ts.sh opencode --check` clean).
+
+<!-- fr:journal kind=decision scope=plan id=omp-h25 created=2026-12-15T09:17:13+00:00 phase=3 -->
+### omp-h25 · decision · Session binding on omp: session_start in a valid workspace, and tool_result of a binding bash command; the main session only (phase 3)
+
+omp has no PostToolUse hook, so bind runs on `tool_result` for `bash` (pin prefix stripped, core bindArgs), plus `session_start` of a main session whose cwd carries a valid marker. Subagents never bind or unbind (omp fires session_start and session_shutdown for them, omp-h4). Unbind is started detached on the main session_shutdown, inside omp's 2 s budget.
+
+<!-- fr:journal kind=decision scope=plan id=omp-h26 created=2026-12-15T09:17:13+00:00 phase=3 -->
+### omp-h26 · decision · The omp-extension scenario exits 3 (a pytest skip) without omp or bun; CI's Python jobs have neither (phase 3)
+
+tests/scenarios/omp-extension.sh installs the candidate with the real omp into a throwaway HOME and drives the INSTALLED bundle with bun; it passed on this host. CI's scenario tier has no omp and no bun (test_python_test_jobs_need_no_bun), so there it reports `not run`; CI's bun job still byte-checks the bundle (`build-ts.sh omp --check`) and runs the extension's 84 bun tests over captured events.
+
+<!-- fr:journal kind=finding scope=plan id=sec-1 created=2026-12-15T09:17:13+00:00 phase=3 state=open review_scope=in -->
+### sec-1 · finding [open] (reviewer: in scope) · paths.ts skipped a loosely written second section header, so a gated path could ride along with an allowed one (phase 3)
+
+Automated security review: the edit extractor kept only lines with a strict header and returned paths as soon as it found any, so a header a lenient parser would act on (leading whitespace, another case) was silently skipped.
+
+<!-- fr:journal kind=finding scope=plan id=sec-2 created=2026-12-15T09:17:13+00:00 phase=3 state=open review_scope=in -->
+### sec-2 · finding [open] (reviewer: in scope) · normalizeTarget resolved a leading ~/ under the cwd, judging the wrong file (phase 3)
+
+Automated security review: `resolve(directory, "~/x")` names `<cwd>/~/x`, while the tools write `$HOME/x`. Both adapters reach this through the core's edit decision.
+
+<!-- fr:journal kind=finding scope=plan id=sec-3 created=2026-12-15T09:17:13+00:00 phase=3 state=open review_scope=in -->
+### sec-3 · finding [open] (reviewer: in scope) · An unreadable omp session id read as 'no pipeline', so the shell and code gates failed open (phase 3)
+
+Automated security review: sessionOf returned "" when getSessionId was absent, not a string, or threw; the sentinel lookup then found nothing armed and bash/eval/user_bash/user_python were allowed.
+
+<!-- fr:journal kind=finding scope=plan id=sec-4 created=2026-12-15T09:17:13+00:00 phase=3 state=open review_scope=in -->
+### sec-4 · finding [open] (reviewer: in scope) · A known writer's unusable path-named value was dropped, and the call judged on its usable siblings (phase 3)
+
+Automated security review of the built bundle: namedPaths/astEditPaths filtered out a `path`/`paths`/path-key value that was not a string, empty, multi-line or over-long (or one bad entry of an array) and still returned the other paths, so the gate judged only what it could read.
+
+<!-- fr:journal kind=finding scope=plan id=omp-f1-resolved created=2026-12-15T09:17:13+00:00 phase=3 state=fixed resolves=omp-f1 -->
+### omp-f1-resolved · finding [fixed] · resolves omp-f1: eval cells write files with no path in the tool_call input, outside both the write gate and the shell gate (phase 3)
+
+`eval` (tool_call) and `user_python` are judged by the shell gate's rule as one command that is no fr allowance (index.ts `codeRefusal` over the core's decideShell): in an fr-enabled base clone with the session's (or its root's) pipeline sentinel armed they are refused, `eval` with `{block}` and `user_python` with a failed `{result}`; outside a pipeline or in a workspace they run. Tests: packages/fr-omp-extension/test/shell.test.ts "eval and user_python: code the gate cannot read for writes (omp-f1)" over the captured tool_call/eval-writes-a-file.json. fr-isolation-required is `enforced` on omp on that basis.
+
+<!-- fr:journal kind=finding scope=plan id=sec-1-resolved created=2026-12-15T09:17:13+00:00 phase=3 state=fixed resolves=sec-1 -->
+### sec-1-resolved · finding [fixed] · resolves sec-1: paths.ts skipped a loosely written second section header, so a gated path could ride along with an allowed one (phase 3)
+
+paths.ts reads each edit text shape (sloppy, hashline, apply_patch) through one strict header reader plus a loose pattern; a line that matches a loose pattern but no strict header makes the whole input unreadable, which the gate blocks in any fr-enabled repo. Patch items' `diff` texts are read the same way and any other path-named key is judged too. Tests: test/gate.test.ts "a smuggled second header fails closed (sec-1)", one case per mode plus a replace with an extra path key.
+
+<!-- fr:journal kind=finding scope=plan id=sec-2-resolved created=2026-12-15T09:17:13+00:00 phase=3 state=fixed resolves=sec-2 -->
+### sec-2-resolved · finding [fixed] · resolves sec-2: normalizeTarget resolved a leading ~/ under the cwd, judging the wrong file (phase 3)
+
+core edit.ts `expandHome` turns a leading `~` / `~/` into `$HOME` (else os.homedir()) before resolving; paths.ts treats `~/` strings as paths for unknown tools. Tests: fr-harness-core test/edit.test.ts (both directions) and fr-omp-extension test/gate.test.ts "a ~/ path is the home directory (sec-2)". OpenCode goes through the same function: its 282 bun tests pass and its bundles were rebuilt and committed.
+
+<!-- fr:journal kind=finding scope=plan id=sec-3-resolved created=2026-12-15T09:17:13+00:00 phase=3 state=fixed resolves=sec-3 -->
+### sec-3-resolved · finding [fixed] · resolves sec-3: An unreadable omp session id read as 'no pipeline', so the shell and code gates failed open (phase 3)
+
+sessionOf falls back to PI_SESSION_ID and returns undefined when neither is a non-empty string; bash, eval, user_bash and user_python then refuse with a named reason whenever any pipeline sentinel is armed on the host, and run only when none is (no pipeline can apply). Tests: test/shell.test.ts "an unreadable session id fails closed on the gated surfaces (sec-3)" for getSessionId absent, non-string and throwing, plus the PI_SESSION_ID fallback.
+
+<!-- fr:journal kind=finding scope=plan id=sec-4-resolved created=2026-12-15T09:17:13+00:00 phase=3 state=fixed resolves=sec-4 -->
+### sec-4-resolved · finding [fixed] · resolves sec-4: A known writer's unusable path-named value was dropped, and the call judged on its usable siblings (phase 3)
+
+paths.ts `keyedPaths` reads every value under a path-named key of a known writer (write, edit, ast_edit; content keys excepted) and returns undefined when any one is not a usable path, so the call is unreadable and blocked; the length cap is a refusal, never a filter. Tests: test/gate.test.ts "an unusable value under a path-named key fails closed (sec-4)", a non-string, an empty, a multi-line, an over-long value and a mixed array, for each of write, edit and ast_edit. The bundle was rebuilt and `build-ts.sh omp --check` is clean.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t1 created=2026-12-15T09:17:13+00:00 phase=3 -->
+### no-refactor-p3-t1 · discovery · no-refactor-because P3.T1 (phase 3)
+
+the write gate is one function over paths.ts and the core's new edit.ts, which was itself the cleanup (OpenCode's inline per-path decision moved there whole, so neither adapter keeps a copy); paths.ts was refactored per shape under P3.T4.S3
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t2 created=2026-12-15T09:17:13+00:00 phase=3 -->
+### no-refactor-p3-t2 · discovery · no-refactor-because P3.T2 (phase 3)
+
+each surface is one branch of the tool_call handler over a core decision (decideShell, decidePush, pinPrefix, writePipelineSentinel); the one shared helper (gateFor, the session lookup) was extracted in the same task when sec-3 needed it on four surfaces
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p3-t3 created=2026-12-15T09:17:13+00:00 phase=3 -->
+### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
+
+each surface is one handler over a core decision; the status text moved from the OpenCode TUI module into the core (segment.ts) in this task so both adapters read one copy, and the subagent model is its own module (spawn-model.ts)
