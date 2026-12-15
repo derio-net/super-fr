@@ -14,6 +14,7 @@ heads:
 - e75b4394ee9e453e1f8ea1e79f64954f989202df
 - 3eb8f366fe04a009f822cb7152d98848621c2681
 - f26c99dd93b660d9d9b2f154bd697a0cb530bbe5
+- 1f24e4caff8141e4c9cfcd2730d4a4b8322e51a2
 formerly:
   features:
   - feat__fr-branch-layout
