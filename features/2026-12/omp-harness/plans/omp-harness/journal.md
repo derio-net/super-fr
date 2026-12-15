@@ -577,3 +577,48 @@ omp scope notes of operator-gate and out-of-scope-operator-guard state the three
 ### p4-r7-resolved · finding [out-of-scope] · resolves p4-r7: test_set_names_the_file_it_changed fails under -n on a long temp path (rich path wrap); the branch only changed a help string and message wording (phase 4)
 
 Not caused by this change: the branch's diff to models_cmd.py and its test touches only a help string, the omp model-id shape and the not-probed wording; the failure is rich wrapping a long xdist temp path in pre-existing output.
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h31 created=2026-12-15T10:47:47+00:00 phase=5 -->
+### omp-h31 · discovery · `herdr integration status` is plain text, one `<agent>: <state> (<path>)` line each; omp reads current, outdated or not installed (phase 5)
+
+Captured 2026-12-15 with herdr 0.9.5 under a throwaway HOME (no herdr session read or started; fixtures `tests/fixtures/herdr/omp/integration-status-{not-installed,current,outdated}.txt`, paths redacted to /home/user). The command prints no JSON, so `_run_herdr` returns it as `{"raw": ...}`. `herdr integration install omp` refuses until `~/.omp/agent/extensions` exists ("install omp first"); after it the line reads `omp: current (v10)`; with the installed file's `HERDR_INTEGRATION_VERSION` lowered it reads `omp: outdated (v9 < v10)`, and `--outdated-only` then prints `run herdr integration install omp`. fr reads this before every omp dispatch, restart, replacement and recovery (spec §G, omp-h7).
+
+<!-- fr:journal kind=decision scope=plan id=omp-h32 created=2026-12-15T10:47:47+00:00 phase=5 -->
+### omp-h32 · decision · The omp integration gate admits only `current`; outdated, not installed, an unreadable status and a status with no omp line all refuse, naming `herdr integration install omp` (phase 5)
+
+Fail-closed: the spec requires refusing when the integration is not installed; an outdated integration is installed but herdr itself says to rerun the same command, and nothing captured shows an older integration reports omp's working state and session path. One message names the fix for every refusal (`fr_herdr.omp.integration_refusal`).
+
+<!-- fr:journal kind=decision scope=plan id=omp-h33 created=2026-12-15T10:47:47+00:00 phase=5 -->
+### omp-h33 · decision · omp restart, replacement and recovery reopen the recorded session with --restore and submit no brief; the restore is the uptake (phase 5)
+
+R18 says each path reopens the session "so the run's turn and its subagents carry on"; omp-h7 measured that `--restore` reopens the same session file. So no reconstruction brief (and no HOLD brief on recovery) is typed into a restored omp: replacement and recovery checkpoint `uptake-confirmed` once herdr reports the recorded uuid idle and ready in the pane (`fr_herdr.omp.wait_ready`), and restart goes `prepared -> source-exited -> launch-started -> target-ready -> active`. `managed.reconstruct` is not called for an omp target. Recovery keeps `recovery_hold` and its intent bookkeeping unchanged. The one relaunch argv is `omp.restore_args`, reached by all three through `omp.relaunch`.
+
+<!-- fr:journal kind=decision scope=plan id=omp-h34 created=2026-12-15T10:47:47+00:00 phase=5 -->
+### omp-h34 · decision · An omp session is replaced on omp only; claude/opencode to or from omp is refused (phase 5)
+
+R18 defines replacement as reopening the recorded session on a new model, which only an omp source has. A cross-harness replacement into omp would need a fresh omp session plus a brief, and out of omp a fresh session of the other harness; neither is in the spec, so `replacement.Operation` refuses both by name before any herdr call. `fr triage batch replace --harness omp` and `--recover --harness omp` are accepted by the command (triage_batch_cmd.py), which keeps its line count (2968, budget 2972).
+
+<!-- fr:journal kind=decision scope=plan id=omp-h35 created=2026-12-15T10:47:47+00:00 phase=5 -->
+### omp-h35 · decision · A stalled omp brief is never retried with Enter, and no omp screen is read (phase 5)
+
+No omp screen was captured (phase 1 captured herdr's lists and process info only), so nothing proves a stalled brief sits in omp's input box: `_submit` refuses an Enter retry for omp as it does for OpenCode. Readiness and idleness come from herdr's `agent_status`/`interactive_ready` (truthful only with the integration) plus the agent session uuid, the foreground argv and cwd; the replacement observer skips its screen check for omp.
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h36 created=2026-12-15T10:47:47+00:00 phase=5 -->
+### omp-h36 · discovery · No persisted artifact shape moved in phase 5; the managed descriptor is a host-local cache file, not a registered kind (phase 5)
+
+`managed.Descriptor.harness`/`old_harness` widened to include "omp"; the descriptor is JSON under `FR_HERDR_CACHE_DIR` (~/.cache/fr/herdr), not in `fr.artifacts.registry`. Judgements' `Launch.harness` and the replacement events' harness fields are free strings, so no stamp bump, migration or validator was owed. An older fr-herdr reading an omp descriptor would refuse it as unreadable, which its fail-closed load already treats as "do not touch".
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h37 created=2026-12-15T10:47:47+00:00 phase=5 -->
+### omp-h37 · discovery · Acceptance rows herdr-omp-dispatch and herdr-omp-lifecycle now have evidence that this step record cannot write (phase 5)
+
+Both rows stay `not-implemented` with empty levels, like every row of this feature so far. Evidence for them: unit `tests/unit/test_herdr_omp.py` (dispatch, status/focus/message/close/adopt, restart, replacement, recovery, refusals) and `tests/unit/test_triage_replace_omp.py`, and the candidate scenario `tests/scenarios/herdr-omp.sh` (`tests/integration/test_scenarios.py::test_herdr_omp`). The implement-phase record has no `acceptance:` section, so the move to `ci` is the orchestrator's.
+
+<!-- fr:journal kind=finding scope=plan id=omp-f2 created=2026-12-15T10:47:47+00:00 phase=5 state=open review_scope=out -->
+### omp-f2 · finding [open] (reviewer: out of scope) · An omp restart cannot see a draft in omp's input box, and C-c C-c discards it (phase 5)
+
+Claude's restart refuses a pane with a draft (`restart.has_draft`) and OpenCode's reads its captured textarea; omp has no screen capture, so `fr_herdr.omp.eligible` judges only herdr's idle/ready state, the session uuid, argv and cwd. The first C-c clears omp's prompt (omp-h7), so an operator's half-typed text in an omp batch pane is lost on a driver restart. docs/herdr-control-sessions.md says so. Closing it needs a capture of omp's idle screen with and without a draft (the herdr-omp-live walk, or a scratch-herdr capture), which this phase could not take inside its confinement. Out of this phase's scope: owed to the live walk or a follow-up.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p5-t1 created=2026-12-15T10:47:47+00:00 phase=5 -->
+### no-refactor-p5-t1 · discovery · no-refactor-because P5.T1 (phase 5)
+
+Task 1 built fr_herdr/omp.py as the one home of omp's argv, identity and integration gate from the start; runner.py gained only the dispatch branch and table rows that call into it, so there was nothing duplicated to fold.
