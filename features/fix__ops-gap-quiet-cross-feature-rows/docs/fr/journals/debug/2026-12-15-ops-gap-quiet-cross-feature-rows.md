@@ -15,3 +15,8 @@ gate._refuse_an_ops_gap materialises only the run's feature root at the pin, the
 ### fix-1 · finding [fixed] · the quiet ops-gap check folds the pinned feature root over every merged feature
 
 gate._refuse_an_ops_gap now computes the matrix under quiet/stealth with _pinned_matrix -> fr.acceptance.fold.fold_feature_tree(primary, <the run's feature space>, scratch), i.e. _outside_fold with the run's own fragments read from the pinned scratch tree; exit_for_spec takes it as matrix=. A row no feature defines still refuses (FoldError, fail-closed). Failing test first: tests/unit/test_ops_gap_quiet_fold.py::test_the_ops_gap_check_knows_a_row_another_merged_feature_defines (red with the operator's message, green after); twin test_an_amendment_of_a_row_no_feature_defines_still_refuses. Live read-only check at pin 524a0a6f3ebb: gates {devops}, no ops gap.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-15T12:53:29+00:00 -->
+### review-1 · review · one reviewer over the quiet ops-gap fold fix: no findings
+
+Reviewer (standard tier) checked the ArtifactSpace built in _pinned_matrix for quiet and stealth (matches quiet_space / stealth_space), t.primary as the fold's root, fail-closed behaviour (FoldError and wrapped git/ViewUnreachable failures all land in the existing except), the frozen-commit vs pin semantics (benign: merged rows only add knowledge), exit_for_spec's new matrix argument, the tests and the docs. Returned `none`. It could not run the revert check; the orchestrator ran the new test before the fix, red with the operator's message.
