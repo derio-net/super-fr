@@ -1,0 +1,84 @@
+schema_version: 2
+run: 2026-12-15-fix-unmerged-newer-stamp-ci
+captures:
+- host: h-671b7e4f
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-15T08:21:17+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 05788c77-9862-4b9d-b063-859fcdbf65db
+    role: main
+    models:
+      claude-sonnet-5-5:
+        input: 42
+        cache_write: 162450
+        cache_read: 2984765
+        output: 15693
+        usd: 1.1052905000000004
+        usd_source: exact
+      claude-opus-5-5:
+        input: 86
+        cache_write: 210824
+        cache_read: 8710986
+        output: 18627
+        usd: 0.0
+        usd_source: exact
+      claude-haiku-5-5:
+        input: 0
+        cache_write: 0
+        cache_read: 0
+        output: 0
+        usd: 0.00047940000000000005
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 0.6582069110341675
+        turns: 24
+      other:
+        usd: 0.05067500407767102
+        turns: 23
+      paperwork:
+        usd: 0.3968879848881617
+        turns: 17
+    steps:
+      (outside run):
+        usd: 0.31972988580783
+        turns: 1
+        input: 2
+        cache_write: 99773
+        cache_read: 19280
+        output: 251
+      debug:
+        usd: 0.7860400141921703
+        turns: 62
+        input: 126
+        cache_write: 273501
+        cache_read: 11676471
+        output: 34069
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 0.31925048580783
+          turns: 1
+          input: 2
+          cache_write: 99773
+          cache_read: 19280
+          output: 251
+        debug:
+          usd: 0.7860400141921702
+          turns: 62
+          input: 126
+          cache_write: 273501
+          cache_read: 11676471
+          output: 34069
+    units:
+      step/debug:
+        orchestrator:
+          usd: 0.0
+          turns: 2
+          input: 4
+          cache_write: 1687
+          cache_read: 458018
+          output: 1964

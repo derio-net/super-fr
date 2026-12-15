@@ -15,3 +15,18 @@ In a branch cut from origin/main (fr 9.2.8, run kind current_version 12), with o
 ### 55bfa40bf67f · hypothesis · Excuse a newer stamp only for a feature git says is unmerged, whose branch is live and which has no merge record
 
 New `fr.artifacts.inflight.in_flight(repo_root, path)`: the path lies in a feature root of `read_space`, the root names its OWNER branch, `merged_features` (git only, no forge) has a readable default ref and lists the feature as unmerged, the branch is not the default one, `merged.yaml` holds no record and reads cleanly, and the branch still has a local or remote ref (`merged.has_live_branch`). Every doubt returns None, which keeps the strict failure. `validate_artifact` lists such a file as `newer, unmerged` in `ValidationReport.in_flight` (it passes; `ok` ignores it); the cursor test skips it.
+
+<!-- fr:journal kind=finding scope=debug id=fix-inflight-newer created=2026-12-15T08:21:16+00:00 state=fixed -->
+### fix-inflight-newer · finding [fixed] · fr validate artifacts and the own-cursor test excuse a newer stamp only for a feature positively in flight
+
+`fr.artifacts.inflight.in_flight(repo_root, path)` (new) judges the feature root holding a file in flight only on positive git evidence: `merged_features` (git, no forge) has a readable default ref and lists it unmerged, its `OWNER` branch is not the default one and still has a local or remote ref (`merged.has_live_branch`, new), and its `merged.yaml` holds no record and reads cleanly. Every doubt, and any error while judging, keeps the strict failure.
+
+`validate_artifact` takes an `in_flight` judge; a file stamped past this fr in such a feature is listed in `ValidationReport.in_flight` as `newer, unmerged` and does not fail the report. `fr validate artifacts` prints it beside the migratable ones. `test_this_repos_own_run_cursors_are_current` skips the same files.
+
+Failing test first: `tests/unit/test_validate_in_flight_newer.py` (8 cases: in flight passes; merged, deleted branch, merge record, unreadable stamp, another feature's merged file, unreadable default ref all still fail). Each guard was mutation-checked: removing it turns its case red. Verified on this repo's own tree, both through the live `fr` worktree and through a detached clone that reads the origin/fr snapshot as CI does (exit 0, the omp-harness cursor listed as in flight).
+
+<!-- fr:journal kind=discovery scope=debug id=pr-2028-same-gap created=2026-12-15T08:21:16+00:00 -->
+### pr-2028-same-gap · discovery · PR #2028 (feat/fr-branch-layout) has two gaps of its own; reported, its branch not touched
+
+1. `test_fr_branch_convert_real_copy` fails in a test helper, not in fr: `tests/unit/old_answers.py:246` (on that branch only) calls `view_for(root).every(kind)` with no `problems=`, the strict form, so the released fr raises `ViewFileError` on the omp-harness v13 cursor. The released readers (`features.every`, `ArtifactView.readable`) already skip a newer file per file. The scenario's copy holds no `feat/omp-harness` branch, so this fix would not place it as in flight either: the helper should read with `problems=` and compare the files both frs read.
+2. That branch reads the new layout (`features/<yyyy-mm>/<slug>/`, the branch in `feature.yaml`), while `fr.artifacts.inflight.feature_of` and `owner_of` read the old `features/<feature-id>/OWNER`. When #2028 merges after this fix, `feature_of`/`in_flight` must be ported to its layout, or the in-flight rule silently stops applying (it fails strict, so CI goes red again rather than hiding anything).
