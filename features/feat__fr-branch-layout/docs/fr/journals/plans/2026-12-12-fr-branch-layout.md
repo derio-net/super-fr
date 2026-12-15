@@ -1781,3 +1781,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2031.
 ### l-tests-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2032] · resolves l-tests-r4: The convert-check unit tests stub the stages
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2032.
+
+<!-- fr:journal kind=discovery scope=plan id=deliver-ci-misses-own-amendments created=2026-12-15T07:21:09+00:00 -->
+### deliver-ci-misses-own-amendments · discovery · Under quiet, a PR's own acceptance amendments are invisible to its CI check
+
+acceptance-report.yml runs fr acceptance check on a detached checkout, so read_space builds a feature-less snapshot of origin/fr and the fold reads only merged features (fold.py _working_fragments reads the caller's own parts; a snapshot has none). The same holds at a6110eb64 (main). This branch renamed or removed six test anchors cited by merged rows (phase 5, 49d6911cc) and amended the rows in its own fragment; fr acceptance check passes in the workspace, but the PR's matrix job keeps reporting the six anchors until the feature merges. matrix is not a gate check (gate_checks: [ci-ok]). Fixing it means telling a snapshot which feature the PR is (its head branch), which is outside this layout change.
