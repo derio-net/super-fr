@@ -310,3 +310,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-15-omp-harness-p3 created=2026-12-15T06:34:49+00:00 -->
 ### tier-2026-12-15-omp-harness-p3 · decision · hard: the omp gates themselves, with fail-closed path parsing and per-surface error verdicts in a host that blocks on handler errors
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-15-omp-harness-p5 created=2026-12-15T06:34:53+00:00 -->
+### tier-2026-12-15-omp-harness-p5 · decision · hard: herdr restart, replacement and recovery paths where a wrong relaunch loses a run
