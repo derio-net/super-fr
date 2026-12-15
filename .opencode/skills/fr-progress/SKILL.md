@@ -106,7 +106,7 @@ When a plan is finished **and merged** (`fr status` lists it as merged but not
 archived), archive it with the verb it printed, never a hand-rolled mv:
 
 ```bash
-fr archive <plan-dir>     # gate-checked git mv to the archive ($FR_ARCHIVED_PLANS_DIR)
+fr archive <plan-dir>     # gate-checked git mv to the archive
 ```
 
 The gate requires every phase complete: a dispatched phase by gh evidence, an
