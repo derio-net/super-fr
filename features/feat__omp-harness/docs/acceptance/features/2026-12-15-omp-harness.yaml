@@ -160,8 +160,10 @@ rows:
     - spec:2026-12-15-omp-harness#R10
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: 'pre-merge client-live walk owed, tracked in #2041'
     verify: client-live
+    issues:
+    - derio-net/super-fr#2041
   - id: omp-live-subagents
     capability: A real omp dispatch runs on its tier's model with fr's rules
     acceptance: In a real omp fr-goal run, a phase executor dispatched through the task
