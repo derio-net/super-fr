@@ -301,3 +301,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-15-omp-harness-p5 created=2026-12-15T06:34:35+00:00 -->
 ### phase-split-2026-12-15-omp-harness-p5 · decision · ask: R17-R18, herdr running omp batches
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-15-omp-harness-p6 created=2026-12-15T06:34:40+00:00 -->
+### phase-split-2026-12-15-omp-harness-p6 · decision · ask: R19-R21 and R1's SUPPORTED_HARNESSES, install, prose and docs
