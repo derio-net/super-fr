@@ -63,6 +63,11 @@ def differences(old: dict[str, Any], new: dict[str, Any]) -> Iterator[str]:
     for what in sorted({*old, *new}):
         was, now = old.get(what, {}), new.get(what, {})
         for key in sorted({*was, *now}):
+            if what == "files not read" and was.get(key) == "newer" and key not in now:
+                # A file stamped past the released fr (an in-flight feature that moved a kind,
+                # e.g. omp-harness's run 13) is one the candidate reads: the candidate is newer,
+                # which is no difference the conversion made.
+                continue
             if was.get(key) != now.get(key):
                 yield f"{what} {key}: {was.get(key)!r} -> {now.get(key)!r}"
 
