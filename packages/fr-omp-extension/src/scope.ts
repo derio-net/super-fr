@@ -7,14 +7,13 @@
 // moved it. So the extension remembers each bash call's directory until its `tool_result`, and a
 // nested call whose parent is unknown, or whose parent's command changes directory, cannot be
 // placed: its input is unreadable, and the write gate blocks it. "Changes directory" is read
-// broadly (review finding sec-7): any word or form that can move a shell or start another one.
+// through an allowlist (sec-7, sec-8, below).
 //
 // An `ast_edit` path that is a directory or a glob rewrites every matching file under it, so the
 // edit decision for one path (which judges the path's parent directory) does not cover it. It is
 // acceptable only when (1) the directory it names lies inside a valid isolation workspace or
-// inside a git repo that is not fr-enabled, (2) a glob's part after its literal prefix cannot
-// spell `..` (sec-5: no `..` anywhere, and no brace or class that holds a `.` or negates), and
-// (3) a bounded walk of that directory finds no nested git repository that is fr-enabled outside
+// inside a git repo that is not fr-enabled, (2) the glob is one the allowlist in `mayClimb`
+// names (sec-5, sec-9), and (3) a bounded walk of that directory finds no nested git repository that is fr-enabled outside
 // a workspace (or has no readable toplevel) and no link leaving the directory (sec-6). A walk
 // that cannot finish within its entry cap or the call's budget refuses. Anything else (no
 // toplevel at all, e.g. `/`, or an ancestor of a base clone) is blocked.
@@ -29,29 +28,30 @@ export type ShellPlace = { cwd: string; changesDir: boolean };
 /** At most this many bash calls are remembered at once; the oldest is dropped first. */
 export const MAX_SHELLS = 256;
 
-// What can move a shell's directory, or run a command whose directory fr cannot read (sec-7).
-// Deliberately broad: a false match only blocks a nested call, never allows one.
-//   - checked on the raw command: a backslash (`c\d`); and, outside single quotes (where the
-//     shell expands nothing), a command substitution (`$(…)`, a backtick) and a variable at a
-//     command position (`$GO /x`);
-//   - checked with every quote removed (so `"cd"` and `c'd'` read as `cd`): the words cd, pushd,
-//     popd, chdir, eval, exec, source, a `.` command, a shell (sh, bash, zsh, dash, ksh, fish),
-//     each also after a `.` (`os.chdir`, and, harmlessly, `run.sh`),
-//     a short option holding `C` (`git -C`, `env -C`, `make -C`), and --chdir, --directory, --cwd.
-const EXPANDS = [/\$\(/, /`/, /(^|[;&|(){}!\n]\s*)\$/];
-const WORD_MOVES = [
-  /(^|[^\w-])(cd|pushd|popd|chdir|eval|exec|source|sh|bash|zsh|dash|ksh|fish)(?![\w-])/,
-  /(^|[;&|(){}!\n]\s*)\.(\s|$)/,
-  /(^|\s)-[A-Za-z]*C/,
-  /--(chdir|directory|cwd)\b/,
-];
+// When a bash call's directory is known (review findings sec-7, sec-8). This is an ALLOWLIST,
+// not a list of the ways a shell can move: the parent's directory (its own `cwd` input, else the
+// session's) counts only when its whole command is one simple command, or simple commands joined
+// by `&&` or `;`, whose every word is made only of [A-Za-z0-9_./=:@%+,-]. So no quote, `$`,
+// backtick, backslash, glob, brace, redirection, pipe, parenthesis or newline; and no word may be
+// cd, pushd, popd, chdir, eval, exec, source, `.` or a shell, or begin with `-C`, `--chdir`,
+// `--directory` or `--cwd`.
+// Any other command leaves a nested call's input unreadable, so blocked: a refused shape stays
+// blocked until the live walk shows a legitimate omp use for it.
+const PLAIN_WORD = /^[A-Za-z0-9_./=:@%+,-]+$/;
+const MOVING_WORDS = new Set(["cd", "pushd", "popd", "chdir", "eval", "exec", "source", ".", "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh"]);
 
+/** Whether `command` may run anywhere but its own directory: true unless the allowlist above
+ * names its shape. */
 export function changesDir(command: string): boolean {
-  if (command.includes("\\")) return true;
-  const expandable = command.replace(/'[^']*'/g, "''");
-  if (EXPANDS.some((pattern) => pattern.test(expandable))) return true;
-  const unquoted = command.replace(/["']/g, "");
-  return WORD_MOVES.some((pattern) => pattern.test(unquoted));
+  for (const piece of command.split(/&&|;/)) {
+    const words = piece.split(/[ \t]+/).filter(Boolean);
+    if (words.length === 0) return true;
+    for (const word of words) {
+      if (!PLAIN_WORD.test(word)) return true;
+      if (MOVING_WORDS.has(word) || /^(-C|--chdir|--directory|--cwd)/.test(word)) return true;
+    }
+  }
+  return false;
 }
 
 /** The bash calls in flight, by toolCallId. */
@@ -92,14 +92,13 @@ export type Resolve = (file: string) => MarkerResolution;
 
 export type Scope = { verdict: "path" } | { verdict: "allow" } | { verdict: "block"; reason: string };
 
-/** Whether a glob's part after its literal prefix may spell `..` (sec-5): a `..` anywhere, an
- * unclosed brace or class, or a brace or class that holds a `.` or a negation. */
+/** Whether a glob's part after its literal prefix may reach past what it names (sec-5, sec-9).
+ * An ALLOWLIST: each segment may hold only [A-Za-z0-9_-], `*`, `?` and a `.` that is neither
+ * the segment's first character nor next to another `.`. So any brace, bracket, backslash, `!`
+ * or leading-dot segment is refused, and a refused shape stays blocked until the live walk shows
+ * a legitimate omp use for it. */
 function mayClimb(rest: string): boolean {
-  if (rest.includes("..")) return true;
-  const stripped = rest.replace(/\{[^{}]*\}|\[[^\]]*\]/g, (group) => (/[.!^]/.test(group.slice(1, -1)) ? "\u0000" : ""));
-  if (stripped.includes("\u0000")) return true;
-  // a brace nested in a brace, or one left open, is not proved free of `..`
-  return /[{}[\]]/.test(stripped);
+  return !rest.split("/").every((segment) => /^[A-Za-z0-9_*?-]*(\.[A-Za-z0-9_*?-]+)*\.?$/.test(segment) && !segment.startsWith("."));
 }
 
 function inside(root: string, path: string): boolean {
@@ -171,6 +170,9 @@ export function astEditScope(base: string, target: string, resolve: Resolve, lef
   let directory = target;
   const glob = GLOB.test(target);
   if (glob) {
+    // a negation, an extglob group or an escape changes what the whole pattern means, prefix
+    // included
+    if (/[!()\\]/.test(target)) return refusal("its glob negates, groups or escapes");
     const segments = target.split("/");
     const first = segments.findIndex((segment) => GLOB.test(segment));
     if (mayClimb(segments.slice(first).join("/"))) return refusal("its glob may spell `..`");

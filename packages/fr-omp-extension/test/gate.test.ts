@@ -278,6 +278,17 @@ describe("a nested call is judged where its parent bash runs (p3-r2)", () => {
     "source ./env.sh && ast_edit",
     ". ./env.sh && ast_edit",
     "$GO /x && ast_edit",
+    // sec-8: the allowlist refuses every shape it does not name
+    "ls $x && ast_edit",
+    "ast_edit $(pwd)",
+    "git --chdir=x status",
+    "true\nast_edit",
+    "ls | cat",
+    "echo x > y.txt",
+    "ast_edit 'console.log($A)' src",
+    "ls *.ts",
+    "a & b",
+    "ast_edit -Cx",
   ];
   for (const command of moves) {
     test(`a parent that changes directory (${command}): unreadable, so blocked`, async () => {
@@ -293,12 +304,15 @@ describe("a nested call is judged where its parent bash runs (p3-r2)", () => {
     });
   }
 
-  test("a parent whose command quotes an ast_edit pattern is still placed", async () => {
-    const host = fakeHost();
-    createExtension({ identify: async () => undefined })(host.api);
-    await host.answer("tool_call", bashIn(repos.workspace, "ast_edit 'console.log($A)' 'logger.info($A)' src"), ctxFor(repos.workspace));
-    expect(await host.answer("tool_call", nested(["hello.txt"]), ctxFor(repos.workspace))).toBeUndefined();
-  });
+  // sec-8: the shapes the allowlist names are placed at the parent's directory.
+  for (const command of ["ast_edit", "npm run build && ast_edit src/app.js", "A=1 ast_edit; ls -la src", "git status --short && ast_edit x@1:y%2+z,w"]) {
+    test(`an allowlisted parent (${command}) is placed`, async () => {
+      const host = fakeHost();
+      createExtension({ identify: async () => undefined })(host.api);
+      await host.answer("tool_call", bashIn(repos.workspace, command), ctxFor(repos.workspace));
+      expect(await host.answer("tool_call", nested(["hello.txt"]), ctxFor(repos.workspace))).toBeUndefined();
+    });
+  }
 
   test("a parent is forgotten once its tool_result arrives", async () => {
     const answer = await run(
@@ -321,7 +335,7 @@ describe("an ast_edit directory or glob must lie inside a workspace or a plain r
   const allowed: Array<[string, () => string[], () => string]> = [
     ["the workspace itself (.)", () => ["."], () => repos.workspace],
     ["a glob inside the workspace", () => ["**/*.js"], () => repos.workspace],
-    ["an absolute glob inside the workspace", () => [`${repos.workspace}/src/*.{js,ts}`], () => repos.root],
+    ["an absolute glob inside the workspace", () => [`${repos.workspace}/src/*.js`], () => repos.root],
   ];
   for (const [name, paths, cwd] of allowed) {
     test(`${name}: allowed`, async () => {
@@ -335,7 +349,24 @@ describe("an ast_edit directory or glob, more (sec-5, sec-6)", () => {
   const astEdit = (paths: string[]) => ({ toolName: "ast_edit", toolCallId: "t", input: { ops: [{ pat: "a", out: "b" }], paths } });
 
   // sec-5: a brace or class can spell `..` where no whole segment is `..`.
-  for (const glob of ["src/{..,x}/f", "a/[.][.]/b", "**/{a,..}/**", "src/{.,x}{.,y}/**", "src/[!x][!x]/**", "src/*..*/f", "src/{a,b"]) {
+  // sec-9: the glob part is an allowlist too.
+  for (const glob of [
+    "src/{..,x}/f",
+    "a/[.][.]/b",
+    "**/{a,..}/**",
+    "src/{.,x}{.,y}/**",
+    "src/[!x][!x]/**",
+    "src/*..*/f",
+    "src/{a,b",
+    "src/[.-/]/**",
+    "{a,..}/*",
+    ".*/x",
+    "src/.*/x",
+    "a/\\.\\./b/*",
+    "a/*\\*",
+    "!src/*.ts",
+    "src/!(x)/*",
+  ]) {
     test(`a glob that may climb (${glob}): blocked`, async () => {
       const answer = (await answerIn(repos.workspace, astEdit([glob]))) as { block?: boolean };
       expect(answer?.block).toBe(true);
@@ -343,6 +374,12 @@ describe("an ast_edit directory or glob, more (sec-5, sec-6)", () => {
   }
 
   // sec-6: a directory or glob reaches every repo nested under it.
+  for (const glob of ["src/**/*.ts", "**/*.js", "src/a?.test.ts", "lib/**/x-y_z.d.ts"]) {
+    test(`an allowlisted glob (${glob}) in the workspace: allowed`, async () => {
+      expect(await answerIn(repos.workspace, astEdit([glob]))).toBeUndefined();
+    });
+  }
+
   test("a workspace subtree that holds a nested fr-enabled clone: blocked", async () => {
     const nested = join(repos.workspace, "vendor", "clone");
     mkdirSync(join(nested, "docs", "fr", "plans"), { recursive: true });
