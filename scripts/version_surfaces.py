@@ -109,8 +109,13 @@ def _required(path: Path) -> Path:
     return path
 
 
-def version_surfaces(repo: Path) -> list[Surface]:
-    """Every (file, locator, value) the workspace version is written to."""
+def version_surfaces(repo: Path, *, tolerate_missing: bool = False) -> list[Surface]:
+    """Every (file, locator, value) the workspace version is written to.
+
+    `tolerate_missing` skips a TypeScript package manifest that is absent: the change-fragment
+    gate reads the merge-base tree with it, where a package this PR adds does not exist yet.
+    Everything else, and every read of HEAD, stays strict.
+    """
     repo = Path(repo)
     out: list[Surface] = []
     for toml in [repo / ROOT_PYPROJECT, *member_pyprojects(repo)]:
@@ -118,6 +123,8 @@ def version_surfaces(repo: Path) -> list[Surface]:
     for pj in plugin_jsons(repo):
         out.append(Surface(_rel(repo, pj), "version", json.loads(pj.read_text())["version"]))
     for rel in TS_PACKAGE_JSONS:
+        if tolerate_missing and not (repo / rel).exists():
+            continue
         package = _required(repo / rel)
         out.append(Surface(rel, "version", json.loads(package.read_text())["version"]))
     market = _required(repo / MARKETPLACE_JSON)

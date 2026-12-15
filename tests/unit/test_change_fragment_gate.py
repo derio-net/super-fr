@@ -266,6 +266,36 @@ def test_version_is_compared_at_the_merge_base_not_the_base_tip(repo: Path) -> N
     assert gate.check(repo, "main") == []
 
 
+def _base_without_the_new_packages(repo: Path) -> None:
+    """The merge base predates fr-harness-core and fr-omp-extension: main lacks both."""
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "rm", "-q", "-r", "packages/fr-harness-core", "packages/fr-omp-extension")
+    _git(repo, "commit", "-q", "-m", "base without the new packages")
+    _git(repo, "checkout", "-q", "-b", "feat/two", "main")
+
+
+def _add_the_packages(version: str) -> Callable[[Path], None]:
+    return _all(
+        *(
+            _write(f"packages/{name}/package.json", json.dumps({"name": name, "version": version}))
+            for name in ("fr-harness-core", "fr-omp-extension")
+        )
+    )
+
+
+def test_surfaces_this_pr_adds_at_the_base_version_pass_though_absent_at_base(repo: Path) -> None:
+    _base_without_the_new_packages(repo)
+    _commit(repo, _all(_add_the_packages(BASE), FRAG_PATCH))
+    assert gate.check(repo, "main") == []
+
+
+def test_surfaces_this_pr_adds_at_another_version_are_refused(repo: Path) -> None:
+    _base_without_the_new_packages(repo)
+    _commit(repo, _all(_add_the_packages("9.9.9"), FRAG_PATCH))
+    blob = "\n".join(gate.check(repo, "main"))
+    assert "added at 9.9.9" in blob
+
+
 def test_missing_fragment_failure_prints_the_fix(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
