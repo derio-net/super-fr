@@ -1761,3 +1761,8 @@ c5cc4e5cd. Unreadable _meta.yaml or cursors are collected and the move refuses b
 ### l-tests-r4-resolved · finding [out-of-scope] · resolves l-tests-r4: The convert-check unit tests stub the stages
 
 The stages are proven by the scenarios fr-branch-convert, fr-branch-convert-refuses and fr-branch-convert-real-copy, which run them end to end; stubbing them in the unit tests is the design of those tests, not a gap this change opened.
+
+<!-- fr:journal kind=finding scope=plan id=p5-r9-resolved-2 created=2026-12-15T06:44:42+00:00 phase=5 state=open resolves=p5-r9 tracked_by=https://github.com/derio-net/super-fr/issues/2029 -->
+### p5-r9-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2029] · resolves p5-r9: A refused `fr plan rework` leaves the folder it made (phase 5)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2029.
