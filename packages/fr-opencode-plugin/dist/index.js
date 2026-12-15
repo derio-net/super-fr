@@ -1,8 +1,7 @@
-// fr-opencode-plugin sha256:9a311c0dacb450d0efa4585bbb2fc5abb09b82852845525825973c5f520ecbd2
+// fr-opencode-plugin sha256:23fc51399db275631f553e104c900b65911f42ac1706a7ff1f25dbfd3f99c5b9
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
-import { lstatSync, readlinkSync } from "fs";
-import { dirname as dirname4, isAbsolute as isAbsolute8, join as join9, resolve as resolve6 } from "path";
+import { dirname as dirname5, isAbsolute as isAbsolute8, join as join9 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 
 // packages/fr-harness-core/src/git.ts
@@ -1146,14 +1145,71 @@ function decide(command, cwd, sessionID, options) {
   return STANDARD;
 }
 
+// packages/fr-harness-core/src/edit.ts
+import { lstatSync, readlinkSync } from "fs";
+import { dirname as dirname2, resolve as resolve3 } from "path";
+function normalizeTarget(directory, target) {
+  let resolved = resolve3(directory, target);
+  for (let hops = 0;hops < 40; hops += 1) {
+    let stat;
+    try {
+      stat = lstatSync(resolved);
+    } catch (error) {
+      if (error.code === "ENOENT")
+        return resolved;
+      throw new Error(`fr-isolation: cannot inspect target symlink: ${resolved}`);
+    }
+    if (!stat.isSymbolicLink())
+      return resolved;
+    resolved = resolve3(dirname2(resolved), readlinkSync(resolved));
+  }
+  throw new Error("fr-isolation: target symlink chain exceeds 40 hops");
+}
+function decideEditPath(directory, target) {
+  let file;
+  try {
+    file = normalizeTarget(directory, target);
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  const resolution = resolveMarker(file);
+  if (!resolution.toplevel || !resolution.frEnabled)
+    return;
+  if (resolution.hasValidMarker)
+    return;
+  if (resolution.placementTarget)
+    return;
+  if (matchesAllowlist(resolution.toplevel, file))
+    return;
+  if (resolution.drift) {
+    const { marker, head } = resolution.drift;
+    return `fr-isolation: edit to \`${target}\` blocked \u2014 this workspace was registered for ` + `${marker} but has ${head} checked out, so fr's state no longer describes it. ` + `Switch back with \`git switch ${marker}\`; to keep working on ${head}, then give ` + `it its own workspace with \`fr isolation up --branch ${head}\` (#553).`;
+  }
+  return `fr-isolation: edit to \`${target}\` blocked \u2014 not inside an fr-isolation ` + "workspace." + switchDifferNote(resolution.toplevel) + " Enter isolation (`fr isolation up --branch <branch>` / fr-goal) and edit in the " + "worktree; or add the path to `.fr/isolation-allow`; or set FR_BASE_OK=1 for " + "a deliberate base-clone edit. See ~/.claude/rules/fr-isolation-required.md (#328).";
+}
+function decideUnresolvableTarget(directory) {
+  let resolution;
+  try {
+    resolution = resolveMarker(normalizeTarget(directory, ".fr-unresolvable-patch-target"));
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  if (!resolution.toplevel || !resolution.frEnabled)
+    return;
+  if (!resolution.hasValidMarker) {
+    return "fr-isolation: edit with an unresolvable patch target blocked \u2014 not inside an fr-isolation " + "workspace. Enter isolation (`fr isolation up --branch <branch>` / fr-goal) and edit in the worktree; " + "or add the path to `.fr/isolation-allow`; or set FR_BASE_OK=1 for a deliberate " + "base-clone edit. See ~/.claude/rules/fr-isolation-required.md (#328).";
+  }
+  return "fr-isolation: edit with an unresolvable patch target blocked";
+}
+
 // packages/fr-harness-core/src/push.ts
 import { statSync as statSync6 } from "fs";
 var SP = "[ \\t\\n\\v\\f\\r]";
 var NSP = "[^ \\t\\n\\v\\f\\r]";
 var GIT_PUSH = new RegExp(`(^|[^A-Za-z0-9_])git(${SP}+-${NSP}+(${SP}+[^ \\t\\n\\v\\f\\r-]${NSP}*)?)*${SP}+push($|[^A-Za-z0-9_-])`);
 var GH_TIMEOUT_MS = 20000;
-function readPrState(cwd, resolve3 = () => resolveTool("gh"), runner = run) {
-  const gh = resolve3();
+function readPrState(cwd, resolve4 = () => resolveTool("gh"), runner = run) {
+  const gh = resolve4();
   if (gh === null)
     return Promise.resolve({ code: null, stdout: "" });
   return runner(gh, ["pr", "view", "--json", "state"], { cwd, timeoutMs: GH_TIMEOUT_MS });
@@ -1216,11 +1272,11 @@ function writeSkillSentinel(event, cwd, key) {
 }
 
 // packages/fr-opencode-plugin/src/bind.ts
-import { resolve as resolve4 } from "path";
+import { resolve as resolve5 } from "path";
 
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync7 } from "fs";
-import { isAbsolute as isAbsolute6, resolve as resolve3 } from "path";
+import { isAbsolute as isAbsolute6, resolve as resolve4 } from "path";
 var DEFAULT_BIND_TIMEOUT_MS = 20000;
 var S2 = "[ \\t\\n\\v\\f\\r]";
 var CD = new RegExp(`^${S2}*cd${S2}+("([^"]+)"|'([^']+)'|([^ \\t\\n\\v\\f\\r;&|]+))${S2}*(&&|;)${S2}*(.*)$`);
@@ -1253,7 +1309,7 @@ function bindArgs(command, cwd, sessionID, harness, home = process.env.HOME ?? "
     let target = (cd[2] ?? "") + (cd[3] ?? "") + (cd[4] ?? "");
     if (target.startsWith("~"))
       target = home + target.slice(1);
-    const landed = realDir2(isAbsolute6(target) ? target : resolve3(cwd, target));
+    const landed = realDir2(isAbsolute6(target) ? target : resolve4(cwd, target));
     if (!landed || realDir2(cwd) === undefined)
       return;
     repo = landed;
@@ -1349,7 +1405,7 @@ function createUnbindHandler(options) {
   };
 }
 function shellCwd(directory, workdir) {
-  return typeof workdir === "string" && workdir !== "" ? resolve4(directory, workdir) : directory;
+  return typeof workdir === "string" && workdir !== "" ? resolve5(directory, workdir) : directory;
 }
 
 // packages/fr-opencode-plugin/src/claim.ts
@@ -1507,7 +1563,7 @@ async function runIdleLoop(events, handle, signal) {
 
 // packages/fr-harness-core/src/nag.ts
 import { existsSync as existsSync4, readdirSync as readdirSync4 } from "fs";
-import { dirname as dirname2, isAbsolute as isAbsolute7, join as join6, resolve as resolve5 } from "path";
+import { dirname as dirname3, isAbsolute as isAbsolute7, join as join6, resolve as resolve6 } from "path";
 var DEFAULT_NAG_TIMEOUT_MS = 1e4;
 function nagRunner(timeoutMs = DEFAULT_NAG_TIMEOUT_MS) {
   return (cwd, args) => runFr(args, { cwd, timeoutMs });
@@ -1534,11 +1590,11 @@ function hasAcceptance(root) {
   }
 }
 function repoRootOf(directory) {
-  let dir = resolve5(directory);
+  let dir = resolve6(directory);
   for (;; ) {
     if (existsSync4(join6(dir, ".git")))
       return dir;
-    const parent = dirname2(dir);
+    const parent = dirname3(dir);
     if (parent === dir)
       return;
     dir = parent;
@@ -1635,10 +1691,10 @@ function createPinHandler(options = {}) {
 
 // packages/fr-opencode-plugin/src/release.ts
 import { readFileSync as readFileSync4 } from "fs";
-import { dirname as dirname3, join as join7 } from "path";
+import { dirname as dirname4, join as join7 } from "path";
 import { fileURLToPath } from "url";
 var PACKAGE_NAME = "@derio-net/fr-opencode-plugin";
-var MODULE_DIR = dirname3(fileURLToPath(import.meta.url));
+var MODULE_DIR = dirname4(fileURLToPath(import.meta.url));
 function readRelease(dir) {
   try {
     const version = readFileSync4(join7(dir, "VERSION"), "utf-8");
@@ -1758,8 +1814,8 @@ async function boundedLookup(session, sessionID, timeoutMs) {
     const get = session?.get;
     if (typeof get !== "function")
       return;
-    const timeout = new Promise((resolve6) => {
-      timer = setTimeout(() => resolve6(undefined), timeoutMs);
+    const timeout = new Promise((resolve7) => {
+      timer = setTimeout(() => resolve7(undefined), timeoutMs);
     });
     const lookup = Promise.resolve().then(() => get.call(session, { sessionID }));
     lookup.catch(() => {
@@ -1918,23 +1974,6 @@ function extractTargets(input) {
   }
   return { paths: [...targets].filter(Boolean), unresolvablePatch };
 }
-function normalizeTarget(directory, target) {
-  let resolved = resolve6(directory, target);
-  for (let hops = 0;hops < 40; hops += 1) {
-    let stat;
-    try {
-      stat = lstatSync(resolved);
-    } catch (error) {
-      if (error.code === "ENOENT")
-        return resolved;
-      throw new Error(`fr-isolation: cannot inspect target symlink: ${resolved}`);
-    }
-    if (!stat.isSymbolicLink())
-      return resolved;
-    resolved = resolve6(dirname4(resolved), readlinkSync(resolved));
-  }
-  throw new Error("fr-isolation: target symlink chain exceeds 40 hops");
-}
 function gateSkips(event) {
   if (typeof event.tool === "string" && NON_WRITING_TOOLS.has(event.tool))
     return true;
@@ -1945,32 +1984,14 @@ async function gate(directory, event) {
     return;
   const targets = extractTargets(event.input);
   if (targets.unresolvablePatch) {
-    const resolution = resolveMarker(normalizeTarget(directory, ".fr-unresolvable-patch-target"));
-    if (resolution.toplevel && resolution.frEnabled && !resolution.hasValidMarker) {
-      throw new Error("fr-isolation: edit with an unresolvable patch target blocked \u2014 not inside an fr-isolation " + "workspace. Enter isolation (`fr isolation up --branch <branch>` / fr-goal) and edit in the worktree; " + "or add the path to `.fr/isolation-allow`; or set FR_BASE_OK=1 for a deliberate " + "base-clone edit. See ~/.claude/rules/fr-isolation-required.md (#328).");
-    }
-    if (resolution.toplevel && resolution.frEnabled) {
-      throw new Error("fr-isolation: edit with an unresolvable patch target blocked");
-    }
+    const refusal = decideUnresolvableTarget(directory);
+    if (refusal)
+      throw new Error(refusal);
   }
-  if (targets.paths.length === 0)
-    return;
   for (const target of targets.paths) {
-    const file = normalizeTarget(directory, target);
-    const resolution = resolveMarker(file);
-    if (!resolution.toplevel || !resolution.frEnabled)
-      continue;
-    if (resolution.hasValidMarker)
-      continue;
-    if (resolution.placementTarget)
-      continue;
-    if (matchesAllowlist(resolution.toplevel, file))
-      continue;
-    if (resolution.drift) {
-      const { marker, head } = resolution.drift;
-      throw new Error(`fr-isolation: edit to \`${target}\` blocked \u2014 this workspace was registered for ` + `${marker} but has ${head} checked out, so fr's state no longer describes it. ` + `Switch back with \`git switch ${marker}\`; to keep working on ${head}, then give ` + `it its own workspace with \`fr isolation up --branch ${head}\` (#553).`);
-    }
-    throw new Error(`fr-isolation: edit to \`${target}\` blocked \u2014 not inside an fr-isolation ` + "workspace." + switchDifferNote(resolution.toplevel) + " Enter isolation (`fr isolation up --branch <branch>` / fr-goal) and edit in the " + "worktree; or add the path to `.fr/isolation-allow`; or set FR_BASE_OK=1 for " + "a deliberate base-clone edit. See ~/.claude/rules/fr-isolation-required.md (#328).");
+    const refusal = decideEditPath(directory, target);
+    if (refusal)
+      throw new Error(refusal);
   }
 }
 var announcedMissingGit = false;
@@ -1995,7 +2016,7 @@ var plugin = {
     const idle = createIdleHandler({ session: ctx.session, directory, actedOn: sharedActedOn() });
     const bind = createBindHandler({ session: ctx.session, directory });
     const unbind = createUnbindHandler({ directory });
-    const rules = createRulesHandler({ rulesDir: join9(dirname4(fileURLToPath2(import.meta.url)), "rules") });
+    const rules = createRulesHandler({ rulesDir: join9(dirname5(fileURLToPath2(import.meta.url)), "rules") });
     const nag = createNagHandler({ session: ctx.session, directory, served: sharedServed() });
     const sessionDir = createSessionDirectoryResolver({
       session: ctx.session,

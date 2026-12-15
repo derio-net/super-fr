@@ -60,6 +60,7 @@ def test_surfaces_cover_every_known_manifest_in_this_repo() -> None:
         "packages/fr-herdr/pyproject.toml",
         "packages/fr-opencode-plugin/package.json",
         "packages/fr-harness-core/package.json",
+        "packages/fr-omp-extension/package.json",
         "plugins/super-fr/.claude-plugin/plugin.json",
         "plugins/super-fr-dispatch/.claude-plugin/plugin.json",
         ".claude-plugin/marketplace.json",
@@ -128,6 +129,10 @@ def _write_tmp_repo(root: Path) -> None:
     (root / "packages" / "fr-harness-core" / "package.json").write_text(
         '{"name": "demo-core", "version": "1.2.3"}\n'
     )
+    (root / "packages" / "fr-omp-extension").mkdir()
+    (root / "packages" / "fr-omp-extension" / "package.json").write_text(
+        '{"name": "demo-omp", "version": "1.2.3"}\n'
+    )
 
 
 @pytest.mark.parametrize(
@@ -136,6 +141,7 @@ def _write_tmp_repo(root: Path) -> None:
         ".claude-plugin/marketplace.json",
         "packages/fr-opencode-plugin/package.json",
         "packages/fr-harness-core/package.json",
+        "packages/fr-omp-extension/package.json",
         "uv.lock",
     ],
 )

@@ -10,7 +10,7 @@ dependencies = ["fr", "fr-dispatch", "fr-cncd", "fr-herdr", "fr-claude-cloud"]
 
 [tool.uv.workspace]
 members = ["packages/*"]
-exclude = ["packages/fr-opencode-plugin", "packages/fr-harness-core"]
+exclude = ["packages/fr-opencode-plugin", "packages/fr-harness-core", "packages/fr-omp-extension"]
 
 [tool.uv.sources]
 fr = { workspace = true }

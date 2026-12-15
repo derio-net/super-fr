@@ -83,12 +83,12 @@
 // Helpers live in ./idle, ./claim, ./pin, ./nag, ./bind, ./rules, ./release and
 // ./session, and in the core's marker, sentinel, guard, push, git, fr and spawn.
 import type { Plugin } from "@opencode/plugin";
-import { lstatSync, readlinkSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveGit } from "@derio-net/fr-harness-core/src/git";
 import { decideShell } from "@derio-net/fr-harness-core/src/guard";
-import { matchesAllowlist, resolveMarker, switchDifferNote, warnIfFrUnresolved } from "@derio-net/fr-harness-core/src/marker";
+import { decideEditPath, decideUnresolvableTarget } from "@derio-net/fr-harness-core/src/edit";
+import { warnIfFrUnresolved } from "@derio-net/fr-harness-core/src/marker";
 import { decidePush } from "@derio-net/fr-harness-core/src/push";
 import { announceWalkStop, gatingSession } from "@derio-net/fr-harness-core/src/sentinel";
 import { HARNESS_LABEL, isPipelineSkillCall, writeSkillSentinel } from "./sentinel";
@@ -190,22 +190,6 @@ function extractTargets(input: unknown): Targets {
   return { paths: [...targets].filter(Boolean), unresolvablePatch };
 }
 
-function normalizeTarget(directory: string, target: string): string {
-  let resolved = resolve(directory, target);
-  for (let hops = 0; hops < 40; hops += 1) {
-    let stat: ReturnType<typeof lstatSync>;
-    try {
-      stat = lstatSync(resolved);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return resolved;
-      throw new Error(`fr-isolation: cannot inspect target symlink: ${resolved}`);
-    }
-    if (!stat.isSymbolicLink()) return resolved;
-    resolved = resolve(dirname(resolved), readlinkSync(resolved));
-  }
-  throw new Error("fr-isolation: target symlink chain exceeds 40 hops");
-}
-
 // The event is NOT annotated here with a hand-copied OpenCode type: the call
 // site passes the real `execute.before` event, so a renamed field is a compile
 // error there (the gate's one assumption is that the tool name is `tool`).
@@ -228,47 +212,13 @@ async function gate(directory: string, event: GateEvent): Promise<void> {
 
   const targets = extractTargets(event.input);
   if (targets.unresolvablePatch) {
-    const resolution = resolveMarker(normalizeTarget(directory, ".fr-unresolvable-patch-target"));
-    if (resolution.toplevel && resolution.frEnabled && !resolution.hasValidMarker) {
-      throw new Error(
-        "fr-isolation: edit with an unresolvable patch target blocked — not inside an fr-isolation " +
-          "workspace. Enter isolation (`fr isolation up --branch <branch>` / fr-goal) and edit in the worktree; " +
-          "or add the path to `.fr/isolation-allow`; or set FR_BASE_OK=1 for a deliberate " +
-          "base-clone edit. See ~/.claude/rules/fr-isolation-required.md (#328)."
-      );
-    }
-    // A malformed patch is ambiguous even in an isolated worktree.
-    if (resolution.toplevel && resolution.frEnabled) {
-      throw new Error("fr-isolation: edit with an unresolvable patch target blocked");
-    }
+    const refusal = decideUnresolvableTarget(directory);
+    if (refusal) throw new Error(refusal);
   }
-  if (targets.paths.length === 0) return;
-
+  // Each target through the core's edit decision (packages/fr-harness-core/src/edit.ts).
   for (const target of targets.paths) {
-    const file = normalizeTarget(directory, target);
-    const resolution = resolveMarker(file);
-    if (!resolution.toplevel || !resolution.frEnabled) continue; // not fr-enabled — allow
-    if (resolution.hasValidMarker) continue; // valid isolation workspace — allow
-    if (resolution.placementTarget) continue; // the quiet fr worktree / stealth clone (pr1431-r6)
-    if (matchesAllowlist(resolution.toplevel, file)) continue;
-
-    if (resolution.drift) {
-      const { marker, head } = resolution.drift;
-      throw new Error(
-        `fr-isolation: edit to \`${target}\` blocked — this workspace was registered for ` +
-          `${marker} but has ${head} checked out, so fr's state no longer describes it. ` +
-          `Switch back with \`git switch ${marker}\`; to keep working on ${head}, then give ` +
-          `it its own workspace with \`fr isolation up --branch ${head}\` (#553).`
-      );
-    }
-    throw new Error(
-      `fr-isolation: edit to \`${target}\` blocked — not inside an fr-isolation ` +
-        "workspace." +
-        switchDifferNote(resolution.toplevel) +
-        " Enter isolation (`fr isolation up --branch <branch>` / fr-goal) and edit in the " +
-        "worktree; or add the path to `.fr/isolation-allow`; or set FR_BASE_OK=1 for " +
-        "a deliberate base-clone edit. See ~/.claude/rules/fr-isolation-required.md (#328)."
-    );
+    const refusal = decideEditPath(directory, target);
+    if (refusal) throw new Error(refusal);
   }
 }
 

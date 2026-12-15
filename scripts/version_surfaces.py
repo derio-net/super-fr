@@ -10,8 +10,9 @@ exactly one list. A surface is a (file, locator, value) triple:
 - every Claude Code `plugin.json`         -> locator `version`
 - each `.claude-plugin/marketplace.json` plugin entry
                                           -> locator `plugins[<i>].version`
-- `packages/fr-opencode-plugin/package.json` and
-  `packages/fr-harness-core/package.json` -> locator `version`
+- `packages/fr-opencode-plugin/package.json`,
+  `packages/fr-harness-core/package.json` and
+  `packages/fr-omp-extension/package.json` -> locator `version`
 - each `uv.lock` `[[package]]` that is a workspace member (its `source` is
   `editable` or `virtual`; registry packages are not ours)
                                           -> locator `package[<name>].version`
@@ -37,8 +38,9 @@ ROOT_PYPROJECT = "pyproject.toml"
 MARKETPLACE_JSON = ".claude-plugin/marketplace.json"
 OPENCODE_PACKAGE_JSON = "packages/fr-opencode-plugin/package.json"
 HARNESS_CORE_PACKAGE_JSON = "packages/fr-harness-core/package.json"
+OMP_EXTENSION_PACKAGE_JSON = "packages/fr-omp-extension/package.json"
 # The TypeScript packages, each a single-instance surface (spec 2026-12-15-omp-harness §B).
-TS_PACKAGE_JSONS = (OPENCODE_PACKAGE_JSON, HARNESS_CORE_PACKAGE_JSON)
+TS_PACKAGE_JSONS = (OPENCODE_PACKAGE_JSON, HARNESS_CORE_PACKAGE_JSON, OMP_EXTENSION_PACKAGE_JSON)
 UV_LOCK = "uv.lock"
 
 # JSON indent each manifest is written with (preserves the committed layout).
