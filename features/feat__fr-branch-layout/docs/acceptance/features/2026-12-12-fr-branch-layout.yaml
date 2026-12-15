@@ -123,10 +123,17 @@ rows:
     origin:
     - spec:2026-12-12-fr-branch-layout#R22
     - spec:2026-12-12-fr-branch-layout#R23
-    levels: {}
-    status: not-implemented
-    notes: to be walked before the merge by tests/scenarios/placement-move-clean-layout.sh
-      on the installed candidate
+    levels:
+      unit:
+      - super-fr:tests/unit/test_placement_move_clean.py#test_a_move_to_quiet_puts_each_run_beside_its_spec_and_plan
+      - super-fr:tests/unit/test_placement_resume.py#test_the_stopped_move_goes_on_with_the_same_command
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_placement_move_clean_layout
+    status: ci
+    notes: The move to quiet and stealth, a run's move and migrate-branch write the
+      clean layout; each merged feature freezes at its own merge; a stopped move goes
+      on with the same command and no other. A copy of this repository's history moved
+      and verified.
     verify: candidate
     scenario: tests/scenarios/placement-move-clean-layout.sh
   - id: run-found-anywhere
