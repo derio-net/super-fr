@@ -10,7 +10,7 @@ import { lstatSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-import { matchesAllowlist, resolveMarker, switchDifferNote } from "./marker";
+import { matchesAllowlist, resolveMarker, switchDifferNote, type MarkerResolution } from "./marker";
 
 /** `target` with a leading `~` or `~/` expanded to the home directory, as a shell and the
  * harness tools expand it (marker.ts expands it the same way); any other form unchanged. */
@@ -41,15 +41,21 @@ export function normalizeTarget(directory: string, target: string): string {
 }
 
 /** The refusal for writing `target` (relative to `directory`), or undefined to allow.
- * Fail closed: a target that cannot be inspected is refused with the reason. */
-export function decideEditPath(directory: string, target: string): string | undefined {
+ * Fail closed: a target that cannot be inspected is refused with the reason. `resolve` is the
+ * marker resolution to use (default `resolveMarker`); an adapter judging many paths in one call
+ * passes a cached one (omp, spec §D's shared budget). */
+export function decideEditPath(
+  directory: string,
+  target: string,
+  resolve: (file: string) => MarkerResolution = resolveMarker
+): string | undefined {
   let file: string;
   try {
     file = normalizeTarget(directory, target);
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
-  const resolution = resolveMarker(file);
+  const resolution = resolve(file);
   if (!resolution.toplevel || !resolution.frEnabled) return undefined; // not fr-enabled — allow
   if (resolution.hasValidMarker) return undefined; // valid isolation workspace — allow
   if (resolution.placementTarget) return undefined; // the quiet fr worktree / stealth clone (pr1431-r6)

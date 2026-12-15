@@ -6,9 +6,10 @@
 // omp turns an uncaught error or a timeout in a handler into a BLOCK of the tool (its default
 // handler budget is 30 s), so every handler here catches its own errors and returns its
 // surface's own verdict: block for the write gate, the shell gate and the code gate (fail
-// closed), allow everywhere else. The spawned `fr`/`gh` calls inside one `tool_call` share one
-// 20 s budget (`budgetMs`), below omp's 30 s; the core's git calls are synchronous and each
-// bounded by its own timeout.
+// closed), allow everywhere else. The spawned `fr`/`gh` calls and the git calls inside one
+// `tool_call` share one 20 s budget (`budgetMs`), below omp's 30 s. The core's git calls are
+// synchronous (each bounded by its own timeout), so the write gate resolves the marker once per
+// directory and checks the budget between calls, blocking once it is spent.
 //
 // The `super-fr-parity:` markers sit on the lines that register each ported hook;
 // `fr harness parity --check` reads them (fr.harness.observe, spec R3).
@@ -27,7 +28,7 @@ import { firstServe, nagFor, nagRunner, type NagRunner } from "@derio-net/fr-har
 import { createIdentityOnce, frIdentify, pinPrefix, stripPinPrefix, type Identify } from "@derio-net/fr-harness-core/src/pin";
 import { decidePush, type PrStateReader } from "@derio-net/fr-harness-core/src/push";
 import { loadRules, missingRules, type Rule } from "@derio-net/fr-harness-core/src/rules";
-import { resolveMarker } from "@derio-net/fr-harness-core/src/marker";
+import { resolveMarker, type MarkerResolution } from "@derio-net/fr-harness-core/src/marker";
 import { readSegment } from "@derio-net/fr-harness-core/src/segment";
 import { announceWalkStop, anySentinel, gatingSession, isPipelineSkill, writePipelineSentinel } from "@derio-net/fr-harness-core/src/sentinel";
 import type { Ancestry } from "@derio-net/fr-harness-core/src/session-dir";
@@ -182,21 +183,51 @@ export const UNREADABLE_WRITE =
   "(one strict header or path field per file), or set FR_BASE_OK=1 for a deliberate write. " +
   "See plugins/super-fr/rules/fr-isolation-required.md.";
 
+/** Why a write is blocked once its call's budget is spent (spec §D, review finding p3-r4): the
+ * core's git calls are synchronous, so the gate checks the budget between them and fails closed
+ * rather than let omp's own 30 s handler timeout decide. */
+const BUDGET_SPENT =
+  "fr-isolation: the write gate spent its budget for this call before every target was judged " +
+  "(git is slow or the call names many directories), so the call is blocked (fail closed). " +
+  "Retry it, or split it into fewer targets.";
+
+/** `resolveMarker`, cached per directory for one call: its answer depends only on the target's
+ * directory (marker.ts: the nearest existing ancestor of `dirname(file)`), so a call naming many
+ * paths costs git calls per distinct directory, not per path. */
+function cachedResolve(): (file: string) => MarkerResolution {
+  const cache = new Map<string, MarkerResolution>();
+  return (file: string) => {
+    const key = dirname(file);
+    let hit = cache.get(key);
+    if (!hit) {
+      hit = resolveMarker(file);
+      cache.set(key, hit);
+    }
+    return hit;
+  };
+}
+
 /** The write gate: undefined to allow, else the block. Throws nothing it can help. `base` is the
  * directory the call's relative paths mean (the session's, or a nested call's parent shell's);
- * undefined when it cannot be told, which makes any write input unreadable (p3-r2). */
-function writeGate(toolName: unknown, input: unknown, base: string | undefined): ToolCallAnswer {
+ * undefined when it cannot be told, which makes any write input unreadable (p3-r2). `left` is
+ * what is left of the call's budget. */
+function writeGate(toolName: unknown, input: unknown, base: string | undefined, left: () => number): ToolCallAnswer {
   if (process.env.FR_BASE_OK === "1") return undefined; // the documented escape hatch
   const targets = writeTargets(toolName, input);
   if (targets.kind === "skip") return undefined;
   if (targets.kind === "unreadable" || base === undefined) return block(UNREADABLE_WRITE);
+  const resolve = cachedResolve();
   for (const target of targets.paths) {
+    if (left() <= 0) return block(BUDGET_SPENT);
+    let refusal: string | undefined;
+    let judged = false;
     if (toolName === "ast_edit") {
-      const scope = astEditScope(base, target, resolveMarker);
-      if (scope.verdict === "block") return block(scope.reason);
-      if (scope.verdict === "allow") continue;
+      const scope = astEditScope(base, target, resolve, left);
+      if (scope.verdict === "block") refusal = scope.reason;
+      judged = scope.verdict !== "path";
     }
-    const refusal = decideEditPath(base, target);
+    if (!judged) refusal = decideEditPath(base, target, resolve);
+    if (left() <= 0) return block(BUDGET_SPENT);
     if (refusal) return block(refusal);
   }
   return undefined;
@@ -437,7 +468,7 @@ export function createExtension(options: ExtensionOptions = {}) {
         // A call nested in bash means its parent shell's directory (p3-r2).
         const parent = event?.parentToolCallId;
         const base = typeof parent === "string" && parent !== "" ? shells.directoryFor(parent) : cwd;
-        return writeGate(toolName, input, base);
+        return writeGate(toolName, input, base, left);
       } catch (error) {
         if (toolName === "read") return undefined; // arming never blocks
         return block(`fr-isolation: the ${String(toolName)} gate failed, so the call is blocked: ${String(error)}`);

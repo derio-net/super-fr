@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, symlinkSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { createExtension } from "../src/index";
@@ -401,4 +401,63 @@ describe("an ast_edit directory in a plain repo (p3-r2)", () => {
       expect(answer?.reason).toMatch(/^fr-isolation: /);
     });
   }
+});
+
+// Review finding p3-r4: the gate's git calls in one tool_call share the 20 s budget (spec §D).
+// A stub git in front of the real one counts its calls and, when asked, is slow.
+describe("the write gate's budget (p3-r4)", () => {
+  const realGit = Bun.which("git") as string;
+  let saved: string | undefined;
+  let log: string;
+  beforeEach(() => {
+    saved = process.env.FR_GIT_CANDIDATES;
+    log = join(repos.root, "git-calls.log");
+    writeFileSync(log, "");
+  });
+  afterEach(() => {
+    if (saved === undefined) delete process.env.FR_GIT_CANDIDATES;
+    else process.env.FR_GIT_CANDIDATES = saved;
+  });
+  function stubGit(sleep: string): void {
+    const stub = join(repos.root, "bin", `git-stub-${sleep}`);
+    writeFileSync(stub, `#!/bin/sh\necho x >> '${log}'\nsleep ${sleep}\nexec '${realGit}' "$@"\n`);
+    chmodSync(stub, 0o755);
+    process.env.FR_GIT_CANDIDATES = stub;
+  }
+  const calls = () => readFileSync(log, "utf-8").split("\n").filter(Boolean).length;
+  const writeOf = (paths: string[]) => ({ toolName: "write", toolCallId: "t", input: { path: paths[0], paths, content: "x" } });
+
+  test("many paths in one directory resolve the marker once", async () => {
+    stubGit("0");
+    const host = fakeHost();
+    createExtension({ identify: async () => undefined })(host.api);
+    const ctx = ctxFor(repos.workspace);
+    await host.answer("tool_call", writeOf(["a.txt"]), ctx); // warm the core's own caches
+    writeFileSync(log, "");
+    expect(await host.answer("tool_call", writeOf(["b.txt"]), ctx)).toBeUndefined();
+    const one = calls();
+    writeFileSync(log, "");
+    const many = Array.from({ length: 30 }, (_, i) => `f${i}.txt`);
+    expect(await host.answer("tool_call", writeOf(many), ctx)).toBeUndefined();
+    expect(calls()).toBe(one);
+  });
+
+  test("a slow git that spends the budget blocks the call", async () => {
+    stubGit("0.3");
+    const host = fakeHost();
+    createExtension({ identify: async () => undefined, budgetMs: 500 })(host.api);
+    const paths = Array.from({ length: 10 }, (_, i) => `d${i}/x.txt`);
+    const answer = (await host.answer("tool_call", writeOf(paths), ctxFor(repos.workspace))) as { block?: boolean; reason?: string };
+    expect(answer?.block).toBe(true);
+    expect(answer?.reason).toMatch(/budget/);
+  });
+
+  test("an ast_edit directory walk that outlasts the budget blocks the call", async () => {
+    const host = fakeHost();
+    createExtension({ identify: async () => undefined, budgetMs: 0 })(host.api);
+    const event = { toolName: "ast_edit", toolCallId: "t", input: { ops: [{ pat: "a", out: "b" }], paths: ["."] } };
+    const answer = (await host.answer("tool_call", event, ctxFor(repos.workspace))) as { block?: boolean; reason?: string };
+    expect(answer?.block).toBe(true);
+    expect(answer?.reason).toMatch(/budget/);
+  });
 });
