@@ -50,3 +50,8 @@ placement/move.py _own_run accepts e.g. 2026-12/s; ctx.run flows into commit mes
 ### d-r5 · finding [open] (reviewer: out of scope) · origin/fr claude-vigilant-hopper-sfd7vk-2's cursor names the sibling feature's run; it holds correctly and needs a data fix
 
 features/2026-11/claude-vigilant-hopper-sfd7vk-2/runs/claude-vigilant-hopper-sfd7vk-second-pass/run.yaml carries run: 2026-11-12-claude-vigilant-hopper-sfd7vk (its sibling's); the mismatch predates the conversion.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6 created=2026-12-15T19:18:46+00:00 state=open review_scope=out -->
+### d-r6 · finding [open] (reviewer: out of scope) · find_run and isolation/preserve._runs_in take a cursor's run: without checking it against the name it was found by
+
+Predates this branch: run/cursors.find_run and isolation/preserve._runs_in (line 389).
