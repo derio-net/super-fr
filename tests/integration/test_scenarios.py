@@ -348,7 +348,8 @@ def test_cutover_rehearsal(installed: Path, tmp_path: Path) -> None:
     """A repo on the old artifact root is refused, migrated to the new root and valid there
     (spec 2026-12-09-quiet-cutover R47, R48), then moved to quiet, with an in-flight branch
     carried, a plan adopted and a batch landed and closed out (R43-R45), and the release then
-    computed from the fragments on `fr` (the clean layout's, spec 2026-12-12-fr-branch-layout R25)."""
+    computed from the fragments on `fr` (the clean layout's, spec
+    2026-12-12-fr-branch-layout R25)."""
     _scenario("cutover-rehearsal", installed, tmp_path)
 
 
