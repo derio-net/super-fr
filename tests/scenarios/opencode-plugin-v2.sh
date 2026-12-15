@@ -40,10 +40,10 @@ run_bash() { local __var="$1"; shift; local __out; __out="$(bash "$@" 2>&1)"; RC
 
 run_bash out "$deliver" install "$plugins"
 require_exit 0 "$out"
-[ -f "$plugins/fr-opencode-plugin/index.ts" ] || fail "no server entrypoint delivered"
+[ -f "$plugins/fr-opencode-plugin/index.js" ] || fail "no server entrypoint delivered"
 [ -f "$plugins/fr-opencode-plugin/tui/index.tsx" ] || fail "no tui entrypoint delivered"
-if compgen -G "$plugins/*.ts" >/dev/null; then
-  fail "a top-level .ts was delivered: $(printf '%s ' "$plugins"/*.ts)"
+if compgen -G "$plugins/*.ts" >/dev/null || compgen -G "$plugins/*.js" >/dev/null; then
+  fail "a top-level module was delivered: $(printf '%s ' "$plugins"/*.ts "$plugins"/*.js)"
 fi
 [ -f "$cli" ] || fail "install did not create cli.json"
 entry="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); p=d.get("plugins") or []; print("\n".join(x for x in p if isinstance(x,str)))' "$cli")" \
