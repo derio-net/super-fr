@@ -1,4 +1,4 @@
-schema_version: 12
+schema_version: 13
 run: 2026-12-15-feat-omp-harness
 workflow: fr-goal@1
 branch: feat/omp-harness
@@ -59,16 +59,20 @@ steps:
     - review-phase
     units:
       phase/1/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-15T06:45:09+00:00'
           agent: a2cecaa99a62033fb
           agent_type: super-fr:fr-phase-executor
           harness: claude-code
-          model: claude-sonnet-5
+          model: claude-sonnet-5-5
           tier: standard
           bound: claude-sonnet-5
           session: a1ee9be7-de42-4b45-bd8a-bf6aa93149b7
+          returned: '2026-12-15T07:27:54+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
