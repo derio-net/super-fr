@@ -30,3 +30,8 @@ fr.artifacts.view.ArtifactView.ledger_of / fr.placement.view.PlacementView.ledge
 ### d-r1 · finding [open] (reviewer: in scope) · no .changes/fix-closeout-converted-names.yaml although packages/fr/src changed: change-fragment CI fails, the fix gets no release
 
 Reviewer: git ls-tree HEAD .changes/ is empty.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-15T22:01:18+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · PlacementView.shown_name catches only SettingsError but its comment claims ambiguous names; AmbiguousArtifactError/AmbiguousIdError are not SettingsError and would escape
+
+Reviewer: unreachable from close_out today, since view.show raises first; the new method's contract is wrong.
