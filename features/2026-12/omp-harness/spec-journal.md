@@ -295,3 +295,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-15-omp-harness-p3 created=2026-12-15T06:34:26+00:00 -->
 ### phase-split-2026-12-15-omp-harness-p3 · decision · ask: R5-R12's extension side, the omp gates and their bundle
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-15-omp-harness-p4 created=2026-12-15T06:34:30+00:00 -->
+### phase-split-2026-12-15-omp-harness-p4 · decision · ask: R12's verb and R14-R16, fr's Python readers of omp
