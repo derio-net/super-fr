@@ -25,3 +25,8 @@ Reviewer (standard tier) checked the ArtifactSpace built in _pinned_matrix for q
 ### ind-1 · finding [open] (reviewer: in scope) · the pinned ops-gap fold read other features and ledgers from the live origin/fr, not the pin
 
 Independent adversarial review of #2036 (session t8). _pinned_matrix took only the run's own fragments from the pin; _outside_fold / read_ledgers read every other feature root and ledger amendment at the pushed origin/fr, so the gap verdict was not a function of the recorded pin (a ledger retire or a feature added after the pin could change which rows cite the spec).
+
+<!-- fr:journal kind=finding scope=debug id=ind-2 created=2026-12-15T13:09:15+00:00 state=open review_scope=in -->
+### ind-2 · finding [open] (reviewer: in scope) · the fold's notices were dropped
+
+Independent adversarial review of #2036 (session t8). _pinned_matrix returned .matrix only, so a merged feature the fold skipped (e.g. no frozen commit) vanished silently, with any devops-gated row it defines.
