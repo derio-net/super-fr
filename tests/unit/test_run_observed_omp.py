@@ -38,7 +38,7 @@ def _t(text: str) -> _dt.datetime:
 def test_the_store_finds_a_session_by_its_file_name_in_the_environment(tmp_path: Path) -> None:
     layout = lay_out(tmp_path)
 
-    found = omp.find_session_file({"PI_SESSION_FILE": str(layout.sub)}, "ignored")
+    found = omp.find_session_file(layout.env(SUB_ID, PI_SESSION_FILE=str(layout.sub)), SUB_ID)
 
     assert found == layout.sub
 
@@ -58,7 +58,7 @@ def test_the_store_finds_a_subagent_by_the_id_in_its_header(tmp_path: Path) -> N
 def test_a_subagent_walks_to_the_root_session_by_its_parent_session_header(tmp_path: Path) -> None:
     layout = lay_out(tmp_path)
 
-    assert omp.root_file(layout.sub) == layout.main
+    assert omp.root_file(layout.sub, layout.root) == layout.main
     assert omp.root_session_id(layout.env(), SUB_ID) == MAIN_ID
 
 
@@ -71,7 +71,7 @@ def test_a_subagent_walks_to_the_root_beside_its_directory_when_the_header_path_
     records[1]["parentSession"] = "/home/user/.omp/agent/sessions/moved-away.jsonl"
     layout.sub.write_text("".join(__import__("json").dumps(r) + "\n" for r in records))
 
-    assert omp.root_file(layout.sub) == layout.main
+    assert omp.root_file(layout.sub, layout.root) == layout.main
 
 
 def test_the_view_of_a_subagents_command_is_the_root_sessions(tmp_path: Path) -> None:
@@ -312,3 +312,98 @@ def test_a_missing_store_says_why(tmp_path: Path) -> None:
     assert "exported no session id" in observed.why_unobservable(
         "omp", {"FR_HARNESS": "omp"}, "questions"
     )
+
+
+# --- security review: nothing is inferred, nothing outside the store is followed ---------
+
+
+def _edit_header(path: Path, **changes: object) -> None:
+    import json
+
+    records = omp.read_records(path)
+    assert records is not None
+    records[1].update(changes)
+    path.write_text("".join(json.dumps(r) + "\n" for r in records))
+
+
+def test_sec_12_a_bash_result_with_no_integer_status_is_not_a_passing_window(
+    tmp_path: Path,
+) -> None:
+    for label, status in (("absent", ...), ("a string", "0"), ("a bool", False)):
+
+        def edit(records: list[dict], status: object = status) -> None:
+            for record in records:
+                message = record.get("message") or {}
+                if message.get("role") == "toolResult" and message.get("toolName") == "bash":
+                    if status is ...:
+                        del message["details"]["trace"]["status"]
+                    else:
+                        message["details"]["trace"]["status"] = status
+
+        layout = lay_out(tmp_path / label.replace(" ", "-"), edit_main=edit)
+        item = next(i for i in omp.load(layout.main).tool_items() if i.tool == "bash")  # type: ignore[union-attr]
+
+        assert item.exit_code is None, label
+        assert orchestrator_ran_since(layout.env(), lambda c: "MAIN_SID" in c, BEFORE) == [], label
+
+
+def test_sec_12_an_explicit_zero_still_passes(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    item = next(i for i in omp.load(layout.main).tool_items() if i.tool == "bash")  # type: ignore[union-attr]
+
+    assert item.exit_code == 0
+
+
+def test_sec_13_pi_session_file_naming_another_sessions_file_is_not_trusted(
+    tmp_path: Path,
+) -> None:
+    layout = lay_out(tmp_path)
+    env = layout.env(MAIN_ID, PI_SESSION_FILE=str(layout.sub))
+
+    assert omp.find_session_file(env, MAIN_ID) == layout.main
+    assert omp.find_session_file({"PI_SESSION_FILE": str(layout.sub)}, MAIN_ID) is None
+
+
+def test_sec_13_a_parent_session_outside_the_sessions_directory_is_not_followed(
+    tmp_path: Path,
+) -> None:
+    layout = lay_out(tmp_path)
+    outside = tmp_path / "elsewhere" / layout.main.name
+    outside.parent.mkdir()
+    outside.write_text(layout.main.read_text())
+    layout.main.rename(layout.main.with_name("moved.jsonl"))
+    _edit_header(layout.sub, parentSession=str(outside))
+    # the directory-beside fallback has no `<stem>.jsonl` any more either
+    assert omp.root_file(layout.sub, layout.root) == layout.sub
+
+
+def test_sec_13_a_parent_session_whose_header_is_not_the_expected_session_is_not_followed(
+    tmp_path: Path,
+) -> None:
+    layout = lay_out(tmp_path)
+    _edit_header(layout.main, id="00000000-0000-0000-0000-000000000000")
+
+    assert omp.root_file(layout.sub, layout.root) == layout.sub
+
+
+def test_sec_14_an_id_with_glob_syntax_matches_nothing(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    for hostile in (
+        "01a2787a-7b4f-7057-9ca5-e87b17fd9fe?",
+        "[0]1a2787a-7b4f-7057-9ca5-e87b17fd9fe3",
+        "*",
+        "[ab]",
+    ):
+        assert omp.find_session_file(layout.env(), hostile) is None, hostile
+
+
+def test_sec_14_a_near_match_that_sorts_first_is_not_returned(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+    twin = layout.main.with_name(f"2026-12-14T00-00-00-000Z_{MAIN_ID}.jsonl")
+    twin.write_text(layout.main.read_text())
+    _edit_header(twin, id="ffffffff-0000-0000-0000-000000000000")
+
+    assert twin.name < layout.main.name
+    assert omp.find_session_file(layout.env(), MAIN_ID) == layout.main

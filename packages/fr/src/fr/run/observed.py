@@ -851,7 +851,7 @@ def observed_session(env: Mapping[str, str], session: str | None = None) -> Obse
         found = omp.find_session_file(env, sid)
         if found is None:
             return None
-        top = omp.root_file(found)
+        top = omp.root_file(found, omp.sessions_dir(env))
         top_id = omp.load(top)
         return OmpSession(top, top_id.session_id if top_id and top_id.session_id else sid)
     return None
@@ -942,7 +942,7 @@ def why_unobservable(harness: str | None, env: Mapping[str, str], what: str) -> 
                 f"file fr could find (PI_SESSION_FILE, then {omp.sessions_dir(env)}), so its "
                 f"{what} cannot be read — check FR_OMP_SESSIONS_DIR"
             )
-        if omp.load(omp.root_file(file)) is None:
+        if omp.load(omp.root_file(file, omp.sessions_dir(env))) is None:
             return (
                 f"the session file of your harness's session (omp, {key} {sid}) could not be "
                 f"read, so its {what} cannot be read"

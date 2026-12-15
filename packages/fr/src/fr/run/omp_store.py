@@ -27,6 +27,7 @@ Nothing here raises: a file that cannot be read is `None`, never an empty sessio
 from __future__ import annotations
 
 import datetime as _dt
+import glob
 import os
 import re
 from collections.abc import Mapping
@@ -117,20 +118,35 @@ def _id_of(path: Path) -> str | None:
     return value if isinstance(value, str) and value else None
 
 
+_SESSION_ID: Final = re.compile(r"[0-9A-Za-z][0-9A-Za-z-]*")
+"""omp's session id as captured (`01a2787a-7b4f-7057-9ca5-e87b17fd9fe3`): never a glob."""
+
+
+def _inside(path: Path, root: Path) -> bool:
+    try:
+        return path.resolve().is_relative_to(root.resolve())
+    except OSError:
+        return False
+
+
 def find_session_file(env: Mapping[str, str], session: str) -> Path | None:
-    """The file of session `session`: `PI_SESSION_FILE` when it names that session's file
-    (or any existing file — the process's own), else the one found by id under the
-    sessions directory (a main file by its name, a subagent's by its header)."""
+    """The file of session `session`, or `None`. `PI_SESSION_FILE` counts only when its
+    header `id` is `session` (a file naming another session is never this one's); else
+    the file is found by id under the sessions directory (a main file by its name, a
+    subagent's by its header) and its header `id` must equal `session` too."""
+    if not _SESSION_ID.fullmatch(session or ""):
+        return None
     named = env.get(SESSION_FILE_ENV)
-    if named and Path(named).is_file():
+    if named and Path(named).is_file() and _id_of(Path(named)) == session:
         return Path(named)
     root = sessions_dir(env)
-    if not root.is_dir() or not session or "/" in session or "*" in session:
+    if not root.is_dir():
         return None
-    for pattern in (f"*_{session}.jsonl", f"*/*_{session}.jsonl"):
-        found = sorted(root.glob(pattern))
-        if found:
-            return found[0]
+    escaped = glob.escape(session)
+    for pattern in (f"*_{escaped}.jsonl", f"*/*_{escaped}.jsonl"):
+        for candidate in sorted(root.glob(pattern)):
+            if _id_of(candidate) == session:
+                return candidate
     scanned = 0
     for candidate in sorted(root.glob("**/*.jsonl")):
         scanned += 1
@@ -141,21 +157,38 @@ def find_session_file(env: Mapping[str, str], session: str) -> Path | None:
     return None
 
 
-def root_file(path: Path) -> Path:
-    """The top-level session file above `path`: the header's `parentSession` while that
-    file exists, else the `<stem>.jsonl` beside the directory a subagent file sits in;
-    `path` itself when neither says (a main session, or a store fr cannot walk)."""
+def _expected_id(path: Path) -> str:
+    """The session id a main file's name `<timestamp>_<uuid>.jsonl` promises."""
+    return path.stem.rsplit("_", 1)[-1]
+
+
+def _parent_of(current: Path, header: Mapping[str, Any], root: Path) -> Path | None:
+    """The parent file of a subagent, only when it lies inside `root` and its header `id`
+    is the one its name promises."""
+    candidates: list[Path] = []
+    named = header.get("parentSession")
+    if isinstance(named, str) and named:
+        candidates.append(Path(named))
+    if header.get("forkTrigger"):
+        candidates.append(current.parent.with_suffix(".jsonl"))
+    for candidate in candidates:
+        if (
+            candidate.is_file()
+            and candidate != current
+            and _inside(candidate, root)
+            and _id_of(candidate) == _expected_id(candidate)
+        ):
+            return candidate
+    return None
+
+
+def root_file(path: Path, root: Path) -> Path:
+    """The top-level session file above `path`, followed only through parents inside the
+    sessions directory `root` whose header names them; `path` itself when none does."""
     current = path
     for _ in range(_ROOT_HOPS):
         header = header_of(current)
-        parent: Path | None = None
-        named = header.get("parentSession") if header else None
-        if isinstance(named, str) and named and Path(named).is_file():
-            parent = Path(named)
-        elif header and header.get("forkTrigger"):
-            beside = current.parent.with_suffix(".jsonl")
-            if beside.is_file() and beside != current:
-                parent = beside
+        parent = _parent_of(current, header, root) if header else None
         if parent is None:
             return current
         current = parent
@@ -168,7 +201,7 @@ def root_session_id(env: Mapping[str, str], session: str) -> str:
     found = find_session_file(env, session)
     if found is None:
         return session
-    return _id_of(root_file(found)) or session
+    return _id_of(root_file(found, sessions_dir(env))) or session
 
 
 # --- one session file ------------------------------------------------------------
@@ -402,16 +435,15 @@ def _item(
     details = body.get("details")
     trace = details.get("trace") if isinstance(details, Mapping) else None
     status = trace.get("status") if isinstance(trace, Mapping) else None
+    # Evidence is never inferred: only an explicit integer status is an exit code.
     exit_code = status if isinstance(status, int) and not isinstance(status, bool) else None
-    if exit_code is None:
-        exit_code = 1 if errored else 0
     return ToolItem(
         name,
         call_id,
         arguments,
         began,
         parse_stamp(result.get("timestamp")),
-        "error" if errored or exit_code != 0 else "completed",
+        "error" if errored or (exit_code is not None and exit_code != 0) else "completed",
         exit_code,
         _text(body) or None,
     )
