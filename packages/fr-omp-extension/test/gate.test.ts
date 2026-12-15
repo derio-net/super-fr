@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 
 import { createExtension } from "../src/index";
@@ -253,7 +253,33 @@ describe("a nested call is judged where its parent bash runs (p3-r2)", () => {
     expect(answer).toBeUndefined();
   });
 
-  for (const command of [`cd ${"/tmp"} && ast_edit`, "pushd x; ast_edit", "(cd x; ast_edit)", "true;cd x"]) {
+  // sec-7: the parent's directory is known only when its command holds no way to move it.
+  const moves = [
+    `cd ${"/tmp"} && ast_edit`,
+    "pushd x; ast_edit",
+    "(cd x; ast_edit)",
+    "true;cd x",
+    "popd",
+    "git -C /x ast_edit",
+    "env -C /x ast_edit",
+    "make --chdir=/x",
+    "make --directory=/x",
+    "eval \"$CMD\"",
+    "exec ast_edit",
+    "sh -c 'cd /x; ast_edit'",
+    "bash -c ast_edit",
+    "zsh -c ast_edit",
+    "c\\d /x && ast_edit",
+    '"cd" /x && ast_edit',
+    "c'd' /x && ast_edit",
+    "echo $(cd /x) && ast_edit",
+    "echo `cd /x`; ast_edit",
+    "python3 -c 'import os; os.chdir(\"/x\")'",
+    "source ./env.sh && ast_edit",
+    ". ./env.sh && ast_edit",
+    "$GO /x && ast_edit",
+  ];
+  for (const command of moves) {
     test(`a parent that changes directory (${command}): unreadable, so blocked`, async () => {
       const answer = await run(
         [
@@ -266,6 +292,13 @@ describe("a nested call is judged where its parent bash runs (p3-r2)", () => {
       expect(answer?.reason).toMatch(/^fr-isolation: edit with an unresolvable patch target blocked/);
     });
   }
+
+  test("a parent whose command quotes an ast_edit pattern is still placed", async () => {
+    const host = fakeHost();
+    createExtension({ identify: async () => undefined })(host.api);
+    await host.answer("tool_call", bashIn(repos.workspace, "ast_edit 'console.log($A)' 'logger.info($A)' src"), ctxFor(repos.workspace));
+    expect(await host.answer("tool_call", nested(["hello.txt"]), ctxFor(repos.workspace))).toBeUndefined();
+  });
 
   test("a parent is forgotten once its tool_result arrives", async () => {
     const answer = await run(
@@ -295,6 +328,55 @@ describe("an ast_edit directory or glob must lie inside a workspace or a plain r
       expect(await answerIn(cwd(), astEdit(paths()))).toBeUndefined();
     });
   }
+
+});
+
+describe("an ast_edit directory or glob, more (sec-5, sec-6)", () => {
+  const astEdit = (paths: string[]) => ({ toolName: "ast_edit", toolCallId: "t", input: { ops: [{ pat: "a", out: "b" }], paths } });
+
+  // sec-5: a brace or class can spell `..` where no whole segment is `..`.
+  for (const glob of ["src/{..,x}/f", "a/[.][.]/b", "**/{a,..}/**", "src/{.,x}{.,y}/**", "src/[!x][!x]/**", "src/*..*/f", "src/{a,b"]) {
+    test(`a glob that may climb (${glob}): blocked`, async () => {
+      const answer = (await answerIn(repos.workspace, astEdit([glob]))) as { block?: boolean };
+      expect(answer?.block).toBe(true);
+    });
+  }
+
+  // sec-6: a directory or glob reaches every repo nested under it.
+  test("a workspace subtree that holds a nested fr-enabled clone: blocked", async () => {
+    const nested = join(repos.workspace, "vendor", "clone");
+    mkdirSync(join(nested, "docs", "fr", "plans"), { recursive: true });
+    execFileSync("git", ["init", "-q"], { cwd: nested });
+    for (const paths of [["."], ["vendor"], ["**/*.md"]]) {
+      const answer = (await answerIn(repos.workspace, astEdit(paths))) as { block?: boolean; reason?: string };
+      expect(answer?.block).toBe(true);
+      expect(answer?.reason).toMatch(/nested git repository/);
+    }
+    // a sibling directory that holds no nested repo stays allowed
+    mkdirSync(join(repos.workspace, "src"), { recursive: true });
+    expect(await answerIn(repos.workspace, astEdit(["src", "src/**/*.js"]))).toBeUndefined();
+  });
+
+  test("a plain repo whose subtree holds a base clone: blocked; a clean plain repo: allowed", async () => {
+    const plain = join(repos.root, "plain");
+    mkdirSync(join(plain, "lib"), { recursive: true });
+    execFileSync("git", ["init", "-q"], { cwd: plain });
+    expect(await answerIn(repos.root, astEdit([plain, `${plain}/**/*.js`]))).toBeUndefined();
+    execFileSync("git", ["clone", "-q", repos.base, join(plain, "lib", "base")]);
+    const answer = (await answerIn(repos.root, astEdit([plain]))) as { block?: boolean };
+    expect(answer?.block).toBe(true);
+  });
+
+  test("a directory linked to one outside the scope: blocked", async () => {
+    mkdirSync(join(repos.workspace, "src"), { recursive: true });
+    symlinkSync(repos.base, join(repos.workspace, "src", "out"));
+    const answer = (await answerIn(repos.workspace, astEdit(["src"]))) as { block?: boolean };
+    expect(answer?.block).toBe(true);
+  });
+});
+
+describe("an ast_edit directory in a plain repo (p3-r2)", () => {
+  const astEdit = (paths: string[]) => ({ toolName: "ast_edit", toolCallId: "t", input: { ops: [{ pat: "a", out: "b" }], paths } });
 
   test("a directory and a glob in a git repo that is not fr-enabled: allowed", async () => {
     const plain = join(repos.root, "plain");
