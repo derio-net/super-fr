@@ -28,31 +28,54 @@ export type ShellPlace = { cwd: string; changesDir: boolean };
 /** At most this many bash calls are remembered at once; the oldest is dropped first. */
 export const MAX_SHELLS = 256;
 
-// When a bash call's directory is known (review findings sec-7, sec-8). This is an ALLOWLIST,
-// not a list of the ways a shell can move: the parent's directory (its own `cwd` input, else the
-// session's) counts only when its whole command is one simple command, or simple commands joined
-// by `&&` or `;`, whose every word is made only of [A-Za-z0-9_./=:@%+,-]. So no quote, `$`,
-// backtick, backslash, glob, brace, redirection, pipe, parenthesis or newline; and no word may be
-// cd, pushd, popd, chdir, eval, exec, source, `.` or a shell, or begin with `-C`, `--chdir`,
-// `--directory` or `--cwd`.
+// When a bash call's directory is known (review findings sec-7, sec-8, sec-10). Two ALLOWLISTS,
+// not a list of the ways a shell can move, because option checks can never be complete (bundled
+// short options such as `-xC`, abbreviated long ones such as `--chd`, and wrapper programs such
+// as env, sudo, make, xargs or chroot all get past them). The parent's directory (its own `cwd`
+// input, else the session's) counts only when its whole command is one simple command, or
+// simple commands joined by `&&` or `;`, such that:
+//   - every word is made only of [A-Za-z0-9_./=:@%+,*?-] (sec-8): no quote, `$`, backtick,
+//     backslash, brace, bracket, redirection, pipe, parenthesis or newline, so no word can
+//     spell another one;
+//   - every simple command's FIRST word is a program in `PLACED_PROGRAMS` (sec-10): omp's own
+//     in-bash tool commands as phase 1 measured them (plan journal omp-h1: ast_edit, debug,
+//     lsp), or a program that cannot start another program or change a directory. Arguments
+//     are judged only by the character allowlist: none of these programs can move anything
+//     with them, and a glob argument expands to file names, never to a program;
+//   - no word is a directory-moving builtin or a shell (cd, pushd, popd, eval, exec, source,
+//     `.`, sh, bash, …), kept as a second guard.
 // Any other command leaves a nested call's input unreadable, so blocked: a refused shape stays
-// blocked until the live walk shows a legitimate omp use for it. A word that names a script or
-// an interpreter passes, and that is sound: it runs as a child process, which cannot change the
-// parent shell's directory; only a builtin can, and the allowlist refuses those (`cd` and its
-// kin, `.`/`source`, `eval`, `exec`) along with every form that could spell one (quotes, `$`,
-// backslashes, substitutions).
-const PLAIN_WORD = /^[A-Za-z0-9_./=:@%+,-]+$/;
+// blocked until the live walk shows a legitimate omp use for it. A wrapped tool command
+// (`env -C x ast_edit …`) is refused, because its first word is `env`.
+const PLAIN_WORD = /^[A-Za-z0-9_./=:@%+,*?-]+$/;
+export const PLACED_PROGRAMS = new Set([
+  // omp's in-bash tool commands (omp-h1)
+  "ast_edit",
+  "debug",
+  "lsp",
+  // programs that cannot start another program or change a directory
+  "echo",
+  "printf",
+  "true",
+  "false",
+  "test",
+  "ls",
+  "cat",
+  "pwd",
+  "head",
+  "tail",
+  "wc",
+]);
 const MOVING_WORDS = new Set(["cd", "pushd", "popd", "chdir", "eval", "exec", "source", ".", "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh"]);
 
-/** Whether `command` may run anywhere but its own directory: true unless the allowlist above
- * names its shape. */
+/** Whether `command` may run anywhere but its own directory: true unless the allowlists above
+ * name its shape. */
 export function changesDir(command: string): boolean {
   for (const piece of command.split(/&&|;/)) {
     const words = piece.split(/[ \t]+/).filter(Boolean);
-    if (words.length === 0) return true;
+    if (words.length === 0 || !PLACED_PROGRAMS.has(words[0])) return true;
     for (const word of words) {
-      if (!PLAIN_WORD.test(word)) return true;
-      if (MOVING_WORDS.has(word) || /^(-C|--chdir|--directory|--cwd)/.test(word)) return true;
+      if (!PLAIN_WORD.test(word) || MOVING_WORDS.has(word)) return true;
     }
   }
   return false;
