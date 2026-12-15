@@ -109,3 +109,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2045.
 ### d-r6-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2046] · resolves d-r6: find_run and isolation/preserve._runs_in take a cursor's run: without checking it against the name it was found by
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2046.
+
+<!-- fr:journal kind=finding scope=debug id=t8-1 created=2026-12-15T20:30:07+00:00 state=fixed -->
+### t8-1 · finding [fixed] · names_run let a feature claim another feature's converted run by the <month>-<folder> name the layout lists it under
+
+From the S3 cutover session's independent review of #2044 at 168084f37 (a regression from main). CleanLayout._owner asked index.old('runs') and fell back to index.run_feature only when that found nothing, and the field == served shortcut skipped the global check: with b's run in runs/q (listed <month>-q) and a recording formerly.runs {a: <month>-q} and naming it, close_out(a) closed and every_cursor gave both cursors that id. _owner now takes the union of the old-id holders and the listed-name holders, so a name two features answer to is ambiguous, and names_run applies the global check on the shortcut too. Test first: test_closeout_quiet::test_a_branch_that_records_another_features_listed_run_name_as_its_own_holds (failed: closed; now held, every_cursor and runs_by_head give no cursor of a the id).
