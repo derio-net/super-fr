@@ -32,10 +32,11 @@ scripts/install.sh
 ```
 
 The installer first copies the plugin into its own marketplace directory. It then registers that
-directory with omp and installs `super-fr` from it. Run it again to upgrade: the upgrade names
-only `super-fr@derio-net--super-fr` (`omp plugin upgrade` takes plugin names as targets), so other
-omp plugins are left alone. omp exits 0 when it refuses a marketplace add or a plugin install, so
-the installer lists both again afterwards and warns by name when either is absent. The plugin name
+directory with omp and installs `super-fr` from it. Run it again to upgrade. The upgrade names
+only `super-fr@derio-net--super-fr`, because `omp plugin upgrade` takes plugin names as targets.
+So other omp plugins are left alone. When omp refuses a marketplace add or a plugin install, it
+still exits 0. So the installer lists both again afterwards and warns by name when either is
+absent. The plugin name
 is `super-fr@derio-net--super-fr`.
 
 `scripts/install.sh --uninstall` removes that plugin and that marketplace from omp. It does
@@ -92,9 +93,9 @@ most are these.
   names no path, so the extension refuses it in a base clone while the pipeline is armed.
 - **Shell gate.** omp ignores a `block` answer for the operator's own shell command. So the
   extension answers with a failed result, which omp runs in place of the command.
-- **Where a command runs.** omp's `bash` tool takes no directory argument. omp starts each call
-  in the session directory, or in the directory that a leading `cd` names. omp keeps one shell
-  for each session, but a `cd` inside a command does not carry over to the next call. So the
+- **Where a command runs.** The `bash` tool of omp takes no directory argument. The tool starts
+  each call in the session directory, or in the directory that a leading `cd` names. The tool
+  keeps one shell for each session, but a `cd` inside a command does not carry over to the next call. So the
   extension judges each call in the session directory, and ignores a `cwd` key in the input. These
   facts come from the bash tool in the omp 19.6.1 binary, not from a live session.
 - **Gate failure.** If the shell gate fails while it judges a command, the extension refuses the
