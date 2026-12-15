@@ -467,6 +467,20 @@ class ArtifactView:
         keys them. Empty under `repo`, which records nothing so."""
         return {}
 
+    def ledger_of(
+        self, kind: str, name: str, *, feature: str, commit: str | None = None
+    ) -> str | None:
+        """The text recorded for *feature* after its merge in its artifact *name* of *kind*,
+        which *name* gives as `show` takes it: its id, or one it had before (a converted
+        feature's old spec or plan name, #1934). None when there is none, and under `repo`,
+        which records nothing so."""
+        return None
+
+    def shown_name(self, kind: str, name: str, *, feature: str) -> str:
+        """The file name the artifact *name* of *kind* has at the ref, for a message: *name*
+        itself under `repo`."""
+        return name
+
     def fragment_versions(self) -> list[FragmentVersion]:
         """Every version of every acceptance fragment the ref's history holds: whatever a
         merged feature was frozen at is among them, though its tip may say otherwise. Empty
