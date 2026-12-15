@@ -246,9 +246,12 @@ refuses, one no migration reaches and one newer than this fr still fail, with on
 Under quiet and stealth the shared artifact branch also carries every unmerged feature, so a
 branch that moves a kind pushes a file newer than every other checkout's fr. Such a file passes,
 listed as `newer, unmerged`, only while its feature is positively in flight
-(`fr.artifacts.inflight`): git finds it unmerged against a readable default ref, its `OWNER`
-branch still exists, and it has no merge record. A merged feature's newer file, and any doubt
-(an unreadable default ref, a deleted branch, a merge record), still fail. A release migrates and
+(`fr.artifacts.inflight`): git finds it unmerged against a readable default ref and history,
+with a `BASE` this clone holds and no notice about it, its `OWNER` branch still exists on the
+remote (a local branch proves nothing), it has no merge record, and the forge, which `fr validate
+artifacts` reads when it can, has no merged PR for that branch. A merged feature's newer file, and
+any doubt, still fail, and the failure says why it was not excused
+(`tests/own_current.py` applies the same rule to the own-artifact tests). A release migrates and
 commits no artifact: the release job runs no `fr migrate artifacts`, its commit may carry only
 version values and consumed fragments, and a read across features (`fr.artifacts.view`)
 migrates what it read in memory (`fr.artifacts.runner.migrate_text`). A file it cannot read,

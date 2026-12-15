@@ -370,11 +370,12 @@ def _live_heads(refs: Mapping[str, str], branch: str | None, remote: str) -> lis
     return out
 
 
-def has_live_branch(product_root: Path, ref: str, branch: str) -> bool:
-    """Whether *branch* still names a commit in the product repository, locally or on the
-    remote *ref* (the default ref) names: positive evidence that a feature is in flight,
-    which a deleted branch (a squash merge the forge cleaned up) no longer gives."""
-    return bool(_live_heads(_branch_refs(_Git(product_root)), branch, remote_of(ref)))
+def has_remote_branch(product_root: Path, ref: str, branch: str) -> bool:
+    """Whether *branch* still names a commit on the remote *ref* (the default ref) names:
+    positive evidence that a feature is in flight. A local branch proves nothing (one left
+    behind after a merge), and a deleted remote branch (a squash merge the forge cleaned up)
+    no longer gives it."""
+    return f"refs/remotes/{remote_of(ref)}/{branch}" in _branch_refs(_Git(product_root))
 
 
 def _branch_refs(git: _Git) -> dict[str, str]:

@@ -166,12 +166,6 @@ def test_this_repos_own_run_cursors_are_current(repo_root: Path) -> None:
     branch: a branch that moves the run kind pushes a cursor stamped past this fr, and it is
     no failure of anyone else's tree while it is in flight (`fr.artifacts.inflight`, the
     rule `fr validate artifacts` applies). A merged feature's newer cursor still fails."""
-    kind = artifact_kind("run")
-    from fr.artifacts import iter_artifact_paths
-    from fr.artifacts.inflight import in_flight
+    from tests.own_current import assert_own_current
 
-    for path in iter_artifact_paths(repo_root, "run"):
-        version = kind.read_version(path)
-        if version > kind.current_version and in_flight(repo_root, path) is not None:
-            continue
-        assert version == kind.current_version, f"{path} is stale"
+    assert_own_current(repo_root, "run")

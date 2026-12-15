@@ -41,8 +41,9 @@ def artifacts_cmd(
     branch included: a pull request merged past a version bump leaves stale files there.
 
     A file stamped newer than this fr passes only when its feature is positively in flight
-    under quiet or stealth (`fr.artifacts.inflight`: git says unmerged, the branch is live, no
-    merge is recorded): its branch moves the kind and nothing has merged yet. It is listed as
+    under quiet or stealth (`fr.artifacts.inflight`: git says unmerged, the branch exists on the
+    remote, no merge is recorded, and the forge, when it can be read, has no merged PR for
+    it): its branch moves the kind and nothing has merged yet. It is listed as
     `newer, unmerged`. A merged feature's file, and any doubt, still fail.
 
     Exit 0 when everything is valid, 1 when any artifact is not, 2 for an
@@ -60,8 +61,15 @@ def artifacts_cmd(
         typer.echo(str(e), err=True)
         raise typer.Exit(2) from e
     require_migrated_layout(repo_root)
+    from fr.placement.merged import forge_for
+
+    # A squash or rebase merge leaves no head on the default ref: the forge's merged PR is
+    # what keeps such a feature's newer file failing. Without one, git alone judges.
+    forge, _ = forge_for(repo_root)
     try:
-        report = validate_repo(repo_root, kind_name=kind, allow_migratable=allow_migratable)
+        report = validate_repo(
+            repo_root, kind_name=kind, allow_migratable=allow_migratable, forge=forge
+        )
     except UnknownArtifactKindError as e:
         typer.echo(f"validation error: {e}", err=True)
         raise typer.Exit(2) from e
