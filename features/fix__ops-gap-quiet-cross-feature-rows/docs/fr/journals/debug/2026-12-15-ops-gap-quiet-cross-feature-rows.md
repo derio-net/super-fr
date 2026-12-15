@@ -30,3 +30,8 @@ Independent adversarial review of #2036 (session t8). _pinned_matrix took only t
 ### ind-2 · finding [open] (reviewer: in scope) · the fold's notices were dropped
 
 Independent adversarial review of #2036 (session t8). _pinned_matrix returned .matrix only, so a merged feature the fold skipped (e.g. no frozen commit) vanished silently, with any devops-gated row it defines.
+
+<!-- fr:journal kind=finding scope=debug id=ind-3 created=2026-12-15T13:09:18+00:00 state=open review_scope=in -->
+### ind-3 · finding [open] (reviewer: in scope) · a SettingsError from the fold crashed stage 1 instead of refusing
+
+Independent adversarial review of #2036 (session t8). The quiet fold can raise SettingsError (ledger_root on a bad feature id, a view refusal), which is outside _refuse_an_ops_gap's caught tuple.
