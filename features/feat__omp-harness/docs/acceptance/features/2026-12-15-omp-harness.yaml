@@ -98,10 +98,16 @@ rows:
     - spec:2026-12-15-omp-harness#R6
     - spec:2026-12-15-omp-harness#R7
     - spec:2026-12-15-omp-harness#R8
-    levels: {}
-    status: not-implemented
-    notes: candidate walk scenario named at planning; written by the phase that builds
-      the row's surface
+    levels:
+      unit:
+      - super-fr:packages/fr-omp-extension/test/gate.test.ts
+      - super-fr:packages/fr-omp-extension/test/shell.test.ts
+      - super-fr:packages/fr-omp-extension/test/bundle.test.ts
+      - super-fr:packages/fr-harness-core/test/edit.test.ts
+      - super-fr:packages/fr-harness-core/test/push.test.ts
+    status: ci
+    notes: Bun gate and shell tests over captured omp tool shapes run in CI opencode-plugin-test;
+      omp-extension scenario skips without omp but is not the only proof
     verify: candidate
     scenario: tests/scenarios/omp-extension.sh
   - id: omp-session-surfaces
