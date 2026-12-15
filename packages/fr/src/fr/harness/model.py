@@ -20,12 +20,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from fr.yamlio import StrictLoader
 
-HARNESSES: tuple[str, ...] = ("claude-code", "opencode", "hermes", "codex", "copilot-cli")
+HARNESSES: tuple[str, ...] = ("claude-code", "opencode", "hermes", "omp", "codex", "copilot-cli")
 """The closed, ordered harness set (spec §3.A). Closed for the same reason
 `fr.capabilities.CAPABILITIES` is closed — a typo in a row becomes a
 validation error rather than a silently-missing column. `codex` and
 `copilot-cli` are present from day one, every row `unsupported`, so adding
-support later is a state change on existing rows, not a schema migration."""
+support later is a state change on existing rows, not a schema migration.
+`omp` (oh-my-pi) joined in spec 2026-12-15-omp-harness; a run cursor that records it
+carries the `run` kind's version 13."""
 
 STATES: frozenset[str] = frozenset({"enforced", "partial", "advisory", "absent", "unsupported"})
 """The closed, five-state vocabulary (spec §3.A table). `partial` is the

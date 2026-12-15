@@ -33,6 +33,7 @@ _BASE = {
     "claude-code": {"state": "absent"},
     "opencode": {"state": "absent"},
     "hermes": {"state": "absent"},
+    "omp": {"state": "absent"},
     "codex": {"state": "unsupported"},
     "copilot-cli": {"state": "unsupported"},
 }
@@ -344,6 +345,7 @@ def _matrix_with(script: str, *, state: str = "absent") -> Matrix:
                         "claude-code": {"state": state},
                         "opencode": {"state": "absent"},
                         "hermes": {"state": "absent"},
+                        "omp": {"state": "absent"},
                         "codex": {"state": "unsupported"},
                         "copilot-cli": {"state": "unsupported"},
                     },

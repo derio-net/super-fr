@@ -1,0 +1,283 @@
+// Session surfaces, the idle guard, the rules, the subagent guard and the spawn model on omp
+// (spec 2026-12-15-omp-harness R9-R12, §D, §E), driven through the fake host with the captured
+// events. Every `fr` the extension would spawn is a seam here, and each surface is also driven
+// with a hung one: it answers with its own verdict inside the budget, never omp's block.
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import type { RunAnswer } from "@derio-net/fr-harness-core/src/spawn";
+import { createExtension, type ExtensionOptions } from "../src/index";
+import { dispatchModelRunner } from "../src/spawn-model";
+import { captured, ctxFor, fakeHost, toolCall, type Agent } from "./host";
+import { makeRepos, type Repos } from "./repos";
+
+let repos: Repos;
+let rulesDir: string;
+
+const RULE_NAMES = ["docs-currency.md", "fr-isolation-required.md", "fr-plan-override.md", "fr-worktree-override.md", "no-claude-p-batch.md"];
+
+beforeEach(() => {
+  repos = makeRepos();
+  rulesDir = join(repos.root, "rules");
+  mkdirSync(rulesDir);
+  for (const name of RULE_NAMES) writeFileSync(join(rulesDir, name), `# ${name}\n\nThe text of ${name}.\n`);
+  // The base clone keeps acceptance rows, so the nag has something to ask fr about.
+  mkdirSync(join(repos.base, "docs", "acceptance", "features"), { recursive: true });
+  writeFileSync(join(repos.base, "docs", "acceptance", "features", "x.yaml"), "rows: []\n");
+});
+
+afterEach(() => {
+  repos.restore();
+});
+
+const SUB: Agent = { kind: "sub", id: "Child", parentId: "Main" };
+const hang = <T>(): Promise<T> => new Promise<T>(() => {});
+const ok = (stdout: string, code = 0): Promise<RunAnswer> => Promise.resolve({ code, stdout });
+
+type Calls = { bind: string[][]; unbind: string[][]; nag: number; idle: number };
+
+function load(options: ExtensionOptions = {}) {
+  const calls: Calls = { bind: [], unbind: [], nag: 0, idle: 0 };
+  const host = fakeHost();
+  createExtension({
+    identify: async () => undefined,
+    rulesDir,
+    readStatus: async () => "fr ⎇ feat",
+    bindRunner: async (args) => {
+      calls.bind.push(args);
+      return { code: 0, stdout: "" };
+    },
+    spawnDetached: (args) => {
+      calls.unbind.push(args);
+    },
+    nagRunner: async () => {
+      calls.nag += 1;
+      return { code: 0, stdout: "2 rows owe a walk" };
+    },
+    idleCheck: async () => {
+      calls.idle += 1;
+      return { code: 3, stdout: JSON.stringify({ idle: true, position: "p1", next_command: "fr run advance r1", run: "r1", detail: "advanceable" }) };
+    },
+    ...options,
+  })(host.api);
+  return { host, calls };
+}
+
+const statusCtx = (cwd: string, sid = "sid-main", agent?: Agent) => {
+  const statuses: Array<[string, string | undefined]> = [];
+  return { ctx: ctxFor(cwd, sid, agent, statuses), statuses };
+};
+
+async function settle(): Promise<void> {
+  await new Promise((done) => setTimeout(done, 20));
+}
+
+describe("session_start: bind and status (R9)", () => {
+  test("the main session in a workspace is bound and shows fr's status", async () => {
+    const { host, calls } = load();
+    const { ctx, statuses } = statusCtx(repos.workspace);
+    await host.dispatch("session_start", captured("session_start-main.json").event, ctx);
+    await settle();
+    expect(calls.bind).toEqual([["isolation", "attach", "--session", "sid-main", "--repo", repos.workspace, "--harness", "omp"]]);
+    expect(statuses).toEqual([["super-fr", "fr ⎇ feat"]]);
+  });
+
+  test("a subagent's session_start binds nothing", async () => {
+    const { host, calls } = load();
+    await host.dispatch("session_start", captured("session_start-sub.json").event, ctxFor(repos.workspace, "sid-sub", SUB));
+    await settle();
+    expect(calls.bind).toEqual([]);
+  });
+
+  test("a completed `fr isolation up` binds through `fr isolation attach`, pin prefix and all", async () => {
+    const { host, calls } = load();
+    const command = "export FR_HARNESS=omp; fr isolation up --branch feat";
+    await host.dispatch("tool_result", { toolName: "bash", toolCallId: "t", input: { command } }, ctxFor(repos.base));
+    await settle();
+    expect(calls.bind).toEqual([["isolation", "attach", "--session", "sid-main", "--repo", repos.base, "--branch", "feat", "--harness", "omp"]]);
+  });
+
+  test("a hung status or bind does not hold session_start", async () => {
+    const { host } = load({ readStatus: () => hang(), bindRunner: () => hang() });
+    const started = Date.now();
+    await host.dispatch("session_start", { type: "session_start" }, ctxFor(repos.workspace));
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+});
+
+describe("session_shutdown: unbind the main session only (R9, omp-h4)", () => {
+  test("the main session's shutdown detaches it, spawned and not awaited", async () => {
+    const { host, calls } = load();
+    const started = Date.now();
+    await host.dispatch("session_shutdown", { type: "session_shutdown" }, ctxFor(repos.base));
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(calls.unbind).toEqual([["isolation", "detach", "--session", "sid-main"]]);
+  });
+
+  test("a subagent's shutdown detaches nothing", async () => {
+    const { host, calls } = load();
+    await host.dispatch("session_shutdown", captured("session_shutdown-sub.json").event, ctxFor(repos.base, "sid-sub", SUB));
+    expect(calls.unbind).toEqual([]);
+  });
+
+  test("a spawn that throws is swallowed", async () => {
+    const { host } = load({
+      spawnDetached: () => {
+        throw new Error("no fr");
+      },
+    });
+    expect(await host.dispatch("session_shutdown", { type: "session_shutdown" }, ctxFor(repos.base))).toEqual([]);
+  });
+});
+
+describe("before_agent_start: the nag once and each rule once (R9, R11)", () => {
+  test("the main session gets every missing rule and the nag, then on its next turn only the rules", async () => {
+    const { host, calls } = load();
+    const { event } = captured("before_agent_start-main.json");
+    const first = (await host.answer("before_agent_start", event, ctxFor(repos.base))) as { systemPrompt: string[] };
+    const prompt = event.systemPrompt as string[];
+    expect(first.systemPrompt.slice(0, prompt.length)).toEqual(prompt);
+    const added = first.systemPrompt.slice(prompt.length);
+    expect(added).toHaveLength(6);
+    for (const name of RULE_NAMES) expect(added.filter((p) => p.includes(`The text of ${name}.`))).toHaveLength(1);
+    expect(added[5]).toMatch(/^Acceptance debt in this repo/);
+    const second = (await host.answer("before_agent_start", event, ctxFor(repos.base))) as { systemPrompt: string[] };
+    expect(second.systemPrompt.slice(prompt.length)).toHaveLength(5);
+    expect(calls.nag).toBe(1);
+  });
+
+  test("nothing is appended when all five rules are already in the prompt and the nag was served", async () => {
+    const { host } = load({ nagRunner: async () => ({ code: 0, stdout: "no acceptance debt" }) });
+    const { event } = captured("before_agent_start-main.json");
+    const withRules = [...(event.systemPrompt as string[]), ...RULE_NAMES.map((n) => `# ${n}\n\nThe text of ${n}.\n`)];
+    expect(await host.answer("before_agent_start", { ...event, systemPrompt: withRules }, ctxFor(repos.base))).toBeUndefined();
+  });
+
+  test("a subagent gets the rules and no nag", async () => {
+    const { host, calls } = load();
+    const { event } = captured("before_agent_start-sub.json");
+    const answer = (await host.answer("before_agent_start", event, ctxFor(repos.base, "sid-sub", SUB))) as { systemPrompt: string[] };
+    expect(answer.systemPrompt.length - (event.systemPrompt as string[]).length).toBe(5);
+    expect(calls.nag).toBe(0);
+  });
+
+  test("a hung nag still delivers the rules inside the budget", async () => {
+    const { host } = load({ nagRunner: () => hang(), budgetMs: 100 });
+    const { event } = captured("before_agent_start-main.json");
+    const answer = (await host.answer("before_agent_start", event, ctxFor(repos.base))) as { systemPrompt: string[] };
+    expect(answer.systemPrompt.length - (event.systemPrompt as string[]).length).toBe(5);
+  });
+});
+
+describe("session_stop: the idle guard (R10)", () => {
+  test("an idle run blocks the stop once per position, naming the next command", async () => {
+    const { host } = load();
+    const { event } = captured("session_stop-main.json");
+    const first = (await host.answer("session_stop", event, ctxFor(repos.base))) as { decision?: string; reason?: string };
+    expect(first?.decision).toBe("block");
+    expect(first?.reason).toContain("fr run advance r1");
+    expect(await host.answer("session_stop", event, ctxFor(repos.base))).toBeUndefined();
+  });
+
+  test("nothing while stop_hook_active", async () => {
+    const { host, calls } = load();
+    const { event } = captured("session_stop-main.json");
+    expect(await host.answer("session_stop", { ...event, stop_hook_active: true }, ctxFor(repos.base))).toBeUndefined();
+    expect(calls.idle).toBe(0);
+  });
+
+  test("nothing for a subagent", async () => {
+    const { host } = load();
+    const { event } = captured("session_stop-main.json");
+    expect(await host.answer("session_stop", event, ctxFor(repos.base, "sid-sub", SUB))).toBeUndefined();
+  });
+
+  test("a hung `fr run check --idle` lets the session stop", async () => {
+    const { host } = load({ idleCheck: () => hang(), budgetMs: 100 });
+    const { event } = captured("session_stop-main.json");
+    expect(await host.answer("session_stop", event, ctxFor(repos.base))).toBeUndefined();
+  });
+});
+
+describe("task: the phase-executor guard (R12, super-fr#420)", () => {
+  for (const agent of ["fr-phase-executor", "fr-spec-reviewer", "super-fr:fr-phase-executor"]) {
+    test(`${agent} with isolated: true is blocked naming super-fr#420`, async () => {
+      const event = toolCall("task-isolated.json");
+      const input = { ...event.input, tasks: [{ agent, task: "x", isolated: true }] };
+      const answer = (await load().host.answer("tool_call", { ...event, input }, ctxFor(repos.workspace))) as {
+        block?: boolean;
+        reason?: string;
+      };
+      expect(answer?.block).toBe(true);
+      expect(answer?.reason).toContain("super-fr#420");
+    });
+  }
+
+  test("another agent with isolated: true, and the executor without it, pass", async () => {
+    const { host } = load();
+    expect(await host.answer("tool_call", toolCall("task-isolated.json"), ctxFor(repos.workspace))).toBeUndefined();
+    const event = toolCall("task.json");
+    const input = { ...event.input, tasks: [{ agent: "fr-phase-executor", task: "x" }] };
+    expect(await host.answer("tool_call", { ...event, input }, ctxFor(repos.workspace))).toBeUndefined();
+  });
+});
+
+describe("before_subagent_spawn: the bound model (R12)", () => {
+  const event = captured("before_subagent_spawn-plugin-agent.json").event;
+
+  test("fr-phase-executor spawns on the model fr names", async () => {
+    let asked: string[] = [];
+    const { host } = load({
+      dispatchModel: (agent, cwd) => {
+        asked = [agent, cwd];
+        return ok(JSON.stringify({ model: "anthropic/claude-sonnet-4-5" }));
+      },
+    });
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.workspace))).toEqual({ model: "anthropic/claude-sonnet-4-5" });
+    expect(asked).toEqual(["fr-phase-executor", repos.workspace]);
+  });
+
+  test("nothing when fr names none", async () => {
+    const { host } = load({ dispatchModel: () => ok(JSON.stringify({ model: null })) });
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.workspace))).toBeUndefined();
+  });
+
+  test("another agent is not asked about", async () => {
+    let asked = false;
+    const { host } = load({
+      dispatchModel: () => {
+        asked = true;
+        return ok("{}");
+      },
+    });
+    expect(await host.answer("before_subagent_spawn", captured("before_subagent_spawn.json").event, ctxFor(repos.workspace))).toBeUndefined();
+    expect(asked).toBe(false);
+  });
+
+  test("a hung fr sets nothing inside the budget", async () => {
+    const { host } = load({ dispatchModel: () => hang(), budgetMs: 100 });
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.workspace))).toBeUndefined();
+  });
+
+  // l-security-r7: `fr run` is not read-only, so fr's CLI-entry gate could migrate and commit
+  // stale artifacts mid-run; FR_NON_INTERACTIVE=1 makes it refuse instead.
+  test("fr is asked with FR_NON_INTERACTIVE=1 in its environment", async () => {
+    let seen: { args: string[]; cwd?: string; env?: Record<string, string | undefined> } | undefined;
+    const runner = dispatchModelRunner(1000, async (args, options) => {
+      seen = { args, cwd: options.cwd, env: options.env };
+      return { code: 0, stdout: JSON.stringify({ model: "anthropic/claude-sonnet-4-5" }) };
+    });
+    const { host } = load({ dispatchModel: runner });
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.workspace))).toEqual({ model: "anthropic/claude-sonnet-4-5" });
+    expect(seen?.args).toEqual(["run", "dispatch-model", "--agent", "fr-phase-executor", "--json"]);
+    expect(seen?.env?.FR_NON_INTERACTIVE).toBe("1");
+    expect(seen?.env?.PATH).toBe(process.env.PATH);
+  });
+
+  test("a refusal (the artifact gate under FR_NON_INTERACTIVE) leaves omp on its own model", async () => {
+    const runner = dispatchModelRunner(1000, async () => ({ code: 2, stdout: "", stderr: "stale artifacts" }));
+    const { host } = load({ dispatchModel: runner });
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.workspace))).toBeUndefined();
+  });
+});

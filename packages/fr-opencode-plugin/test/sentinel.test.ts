@@ -1,30 +1,29 @@
-// The pipeline sentinel writer (spec 2026-10-20-opencode-2-support R10): the
-// OpenCode 2 port of plugins/super-fr/hooks/fr-pipeline-sentinel.sh, run from
-// `execute.after` on a completed `skill` call.
+// The OpenCode half of the pipeline sentinel (review finding p2-r3): which `execute.after`
+// event is a completed skill call, and where its skill name sits. The core writer
+// (packages/fr-harness-core/test/sentinel.test.ts) takes plain values; these assert that the
+// OpenCode event reaches it exactly as before the move.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { writePipelineSentinel } from "../src/sentinel";
+import { HARNESS_LABEL, isPipelineSkillCall, skillName, writeSkillSentinel } from "../src/sentinel";
 
 let root: string;
 let base: string;
 let saved: Record<string, string | undefined>;
 
-function git(cwd: string, ...args: string[]): void {
-  execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...args], { cwd, stdio: "pipe" });
-}
-
 beforeEach(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), "fr-sentinel-")));
+  root = realpathSync(mkdtempSync(join(tmpdir(), "fr-oc-sentinel-")));
   base = join(root, "base");
   mkdirSync(base);
-  git(base, "init", "-q");
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...args], { cwd: base, stdio: "pipe" });
+  git("init", "-q");
   writeFileSync(join(base, "f"), "x\n");
-  git(base, "add", "f");
-  git(base, "commit", "-q", "-m", "init");
+  git("add", "f");
+  git("commit", "-q", "-m", "init");
   mkdirSync(join(root, "home", ".cache", "fr"), { recursive: true });
   saved = { HOME: process.env.HOME, FR_SENTINEL_DIR: process.env.FR_SENTINEL_DIR };
   process.env.HOME = join(root, "home");
@@ -45,105 +44,45 @@ function skillEvent(id: string, sessionID = "ses_1", status = "completed") {
   return { tool: "skill", sessionID, status, input: { id } };
 }
 
-describe("writePipelineSentinel", () => {
-  test("a pipeline skill in a base repo writes the bash writer's keys", () => {
-    writePipelineSentinel(skillEvent("fr-goal"), base);
+describe("the OpenCode skill-call event", () => {
+  test("the label is OpenCode's", () => {
+    expect(HARNESS_LABEL).toBe("OpenCode");
+  });
+
+  test.each(["id", "name", "skill", "skill_name"])("the skill name is read from %p", (key) => {
+    expect(skillName({ [key]: "fr-goal" })).toBe("fr-goal");
+  });
+
+  test("a completed pipeline skill call arms its session", () => {
+    expect(isPipelineSkillCall(skillEvent("fr-goal"))).toBe(true);
+    writeSkillSentinel(skillEvent("fr-goal"), base);
     const data = JSON.parse(readFileSync(sentinelOf("ses_1"), "utf-8"));
-    // fr-pipeline-sentinel.sh writes exactly these, and `workspaces` only when
-    // it carries a live entry.
-    expect(Object.keys(data).sort()).toEqual(["repo_root", "skill", "started_at"]);
-    expect(realpathSync(data.repo_root)).toBe(base);
     expect(data.skill).toBe("fr-goal");
-    expect(data.started_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    expect(realpathSync(data.repo_root)).toBe(base);
   });
 
   test("a key names the file instead of the event's session (R7)", () => {
-    writePipelineSentinel(skillEvent("fr-goal", "ses_child"), base, "ses_root");
+    writeSkillSentinel(skillEvent("fr-goal", "ses_child"), base, "ses_root");
     expect(existsSync(sentinelOf("ses_root"))).toBe(true);
     expect(existsSync(sentinelOf("ses_child"))).toBe(false);
   });
 
-  test.each(["fr-brainstorming", "fr-execute", "super-fr:fr-goal"])("%s arms the pipeline", (id) => {
-    writePipelineSentinel(skillEvent(id), base);
-    expect(existsSync(sentinelOf("ses_1"))).toBe(true);
+  test("a failed skill call, another tool, a non-pipeline skill or no session writes nothing", () => {
+    for (const event of [
+      skillEvent("fr-goal", "ses_1", "error"),
+      { ...skillEvent("fr-goal"), tool: "shell" },
+      skillEvent("fr-plan"),
+      { ...skillEvent("fr-goal"), sessionID: 7 },
+    ]) {
+      writeSkillSentinel(event, base);
+    }
+    expect(existsSync(join(root, "sentinels"))).toBe(false);
   });
 
-  test("a non-pipeline skill writes nothing", () => {
-    writePipelineSentinel(skillEvent("fr-plan"), base);
-    expect(existsSync(sentinelOf("ses_1"))).toBe(false);
-  });
-
-  test("a failed skill call, or another tool, writes nothing", () => {
-    writePipelineSentinel(skillEvent("fr-goal", "ses_1", "error"), base);
-    writePipelineSentinel({ ...skillEvent("fr-goal"), tool: "shell" }, base);
-    expect(existsSync(sentinelOf("ses_1"))).toBe(false);
-  });
-
-  test("a linked worktree (the isolation workspace) writes nothing", () => {
-    const wt = join(root, "wt");
-    git(base, "worktree", "add", "-q", "-b", "feat", wt);
-    writeFileSync(join(wt, ".fr-isolation"), JSON.stringify({ toplevel: wt, mode: "worktree", branch: "feat" }));
-    writePipelineSentinel(skillEvent("fr-goal"), wt);
-    expect(existsSync(sentinelOf("ses_1"))).toBe(false);
-  });
-
-  test("a non-git directory writes nothing", () => {
-    const plain = join(root, "plain");
-    mkdirSync(plain);
-    writePipelineSentinel(skillEvent("fr-goal"), plain);
-    expect(existsSync(sentinelOf("ses_1"))).toBe(false);
-  });
-
-  test("a sentinel older than 48h is collected, and this session's is written afresh", () => {
-    mkdirSync(join(root, "sentinels"));
-    const old = sentinelOf("ses_old");
-    const mine = sentinelOf("ses_1");
-    writeFileSync(old, JSON.stringify({ repo_root: base, workspaces: ["worktrees/gone"] }));
-    writeFileSync(mine, JSON.stringify({ repo_root: base, skill: "stale", workspaces: ["worktrees/gone"] }));
-    const past = new Date(Date.now() - 49 * 3600 * 1000);
-    utimesSync(old, past, past);
-    utimesSync(mine, past, past);
-    writePipelineSentinel(skillEvent("fr-goal"), base);
-    expect(existsSync(old)).toBe(false);
-    const data = JSON.parse(readFileSync(mine, "utf-8"));
-    expect(data.skill).toBe("fr-goal");
-    expect(data.workspaces).toBeUndefined();
-  });
-
-  test("an old sentinel whose workspace still exists is a parked pipeline, and is kept", () => {
-    mkdirSync(join(root, "sentinels"));
-    mkdirSync(join(root, "home", ".cache", "fr", "worktrees", "live"), { recursive: true });
-    const parked = sentinelOf("ses_parked");
-    writeFileSync(parked, JSON.stringify({ repo_root: base, workspaces: ["worktrees/live"] }));
-    const past = new Date(Date.now() - 49 * 3600 * 1000);
-    utimesSync(parked, past, past);
-    writePipelineSentinel(skillEvent("fr-goal"), base);
-    expect(existsSync(parked)).toBe(true);
-  });
-
-  test("a reload carries only the live workspaces of the same repo", () => {
-    mkdirSync(join(root, "sentinels"));
-    mkdirSync(join(root, "home", ".cache", "fr", "worktrees", "live"), { recursive: true });
-    const repoRoot = execFileSync("git", ["-C", base, "rev-parse", "--show-toplevel"]).toString().trim();
-    writeFileSync(
-      sentinelOf("ses_1"),
-      JSON.stringify({ repo_root: repoRoot, skill: "fr-goal", workspaces: ["worktrees/live", "worktrees/gone"] })
-    );
-    writePipelineSentinel(skillEvent("fr-brainstorming"), base);
-    const data = JSON.parse(readFileSync(sentinelOf("ses_1"), "utf-8"));
-    expect(data.workspaces).toEqual(["worktrees/live"]);
-    expect(data.skill).toBe("fr-brainstorming");
-  });
-
-  test("the write leaves no temp file and releases the lock", () => {
-    writePipelineSentinel(skillEvent("fr-goal"), base);
-    const left = execFileSync("ls", ["-a", join(root, "sentinels")]).toString().split("\n").filter(Boolean);
-    expect(left.sort()).toEqual([".", "..", "ses_1.json"]);
-  });
-
-  test("never throws, even with an unwritable sentinel dir", () => {
+  test("never throws", () => {
     process.env.FR_SENTINEL_DIR = "/dev/null/sentinels";
-    expect(() => writePipelineSentinel(skillEvent("fr-goal"), base)).not.toThrow();
-    expect(() => writePipelineSentinel(null as never, base)).not.toThrow();
+    expect(() => writeSkillSentinel(skillEvent("fr-goal"), base)).not.toThrow();
+    expect(() => writeSkillSentinel(null, base)).not.toThrow();
+    expect(isPipelineSkillCall(null)).toBe(false);
   });
 });

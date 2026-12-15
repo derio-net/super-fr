@@ -19,6 +19,7 @@ one whose name fr does not ship.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from fr.artifacts.atomic import write_text_atomic
@@ -28,15 +29,34 @@ from fr.artifacts.runner import MIGRATIONS, Repair, SchemaMigration
 KIND = "agents"
 
 
+def _declared_name(path: Path) -> str | None:
+    """The `name:` line of *path*'s leading front matter, or `None`."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError, UnicodeDecodeError:
+        return None
+    head = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    found = re.search(r"(?m)^name: *([\w-]+) *$", head.group(1)) if head else None
+    return found.group(1) if found else None
+
+
 def _shipped_name(path: Path) -> str:
+    """The shipped agent *path* holds: its file name, or, when the name says nothing about an
+    agent (not `fr-*`: the scratch copy an in-memory migration runs on, `artifact.md`), the
+    `name:` of its front matter. A repo's own `fr-*.md` is never taken for a shipped one
+    (p7-r5)."""
     from fr.agents import AGENT_NAMES
 
-    if path.stem not in AGENT_NAMES:
-        raise ValueError(
-            f"{path.name}: {path.stem!r} is not an agent fr ships "
-            f"({', '.join(AGENT_NAMES)}); left as it is"
-        )
-    return path.stem
+    if path.stem in AGENT_NAMES:
+        return path.stem
+    if not path.stem.startswith("fr-"):
+        named = _declared_name(path)
+        if named in AGENT_NAMES:
+            return named
+    raise ValueError(
+        f"{path.name}: {path.stem!r} is not an agent fr ships "
+        f"({', '.join(AGENT_NAMES)}); left as it is"
+    )
 
 
 def rerender(path: Path, version: int) -> None:
@@ -116,6 +136,10 @@ MIGRATIONS.register(rerender_migration(9, 10))
 """9 -> 10: `fr-spec-reviewer` names the spec journal and the records directory by the
 variables `fr settings paths --shell` prints, not by a repo-relative path (spec
 2026-12-03-metadata-off-product-branch R19)."""
+
+MIGRATIONS.register(rerender_migration(10, 11))
+"""10 -> 11: `fr-phase-executor` says what omp does in its dispatch-isolation, no-dispatch and
+long-command clauses (spec 2026-12-15-omp-harness R20)."""
 
 MIGRATIONS.register(
     Repair(

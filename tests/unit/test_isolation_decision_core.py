@@ -944,7 +944,7 @@ def test_the_shell_library_and_the_plugin_name_the_same_switch_locations() -> No
 
     from fr.artifacts import paths
 
-    plugin = REPO_ROOT / "packages" / "fr-opencode-plugin" / "src" / "marker.ts"
+    plugin = REPO_ROOT / "packages" / "fr-harness-core" / "src" / "marker.ts"
     quoted = re.compile(r"""["']([^"']+)["']""")
 
     def located(path: Path) -> list[str]:

@@ -1,0 +1,10 @@
+{
+  "type": "tool_call",
+  "toolName": "edit",
+  "toolCallId": "toolu_01Lp3ojm9YBYmy9c9WFA6zjK",
+  "input": {
+    "path": "hello.txt",
+    "old_string": "hello",
+    "new_string": "goodbye"
+  }
+}

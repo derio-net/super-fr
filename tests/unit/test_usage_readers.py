@@ -122,7 +122,7 @@ HERMES_DB = FIXTURES / "hermes" / "state.db"
 def test_every_harness_has_a_reader_behind_one_protocol() -> None:
     from fr.usage.readers import READERS, UsageReader
 
-    assert set(READERS) == {"claude-code", "opencode", "hermes"}
+    assert set(READERS) == {"claude-code", "opencode", "hermes", "omp"}
     assert all(isinstance(reader, UsageReader) for reader in READERS.values())
 
 

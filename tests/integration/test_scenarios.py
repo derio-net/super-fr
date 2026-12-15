@@ -121,6 +121,11 @@ def test_herdr_batch_replace(installed: Path, tmp_path: Path) -> None:
     _scenario("herdr-batch-replace", installed, tmp_path)
 
 
+def test_herdr_omp(installed: Path, tmp_path: Path) -> None:
+    """omp under herdr: dispatch on --session-id, replace and recover on --restore (R17, R18)."""
+    _scenario("herdr-omp", installed, tmp_path)
+
+
 def test_triage_closed_recovery(installed: Path, tmp_path: Path) -> None:
     _scenario("triage-closed-recovery", installed, tmp_path)
 
@@ -218,6 +223,13 @@ def test_the_install_refuses_a_source_without_the_package(
 def test_every_scenario_script_has_a_test_here() -> None:
     on_disk = {p.stem for p in SCENARIOS.glob("*.sh") if not p.name.startswith("_")}
     here = {
+        "omp-parity",
+        "herdr-omp",
+        "omp-stamps",
+        "omp-extension",
+        "omp-install",
+        "omp-readers",
+        "opencode-core-delivery",
         "triage-closed-recovery",
         "run-leftovers",
         "s1-followups",
@@ -776,6 +788,61 @@ def test_acceptance_local_status(installed: Path, tmp_path: Path) -> None:
 
 def test_acceptance_reports_derived_published(installed: Path, tmp_path: Path) -> None:
     _scenario("acceptance-reports-derived-published", installed, tmp_path)
+
+
+def test_omp_parity(installed: Path, tmp_path: Path) -> None:
+    """Row omp-harness-vocabulary (spec 2026-12-15-omp-harness R1-R3)."""
+    _scenario("omp-parity", installed, tmp_path)
+
+
+def test_omp_stamps(installed: Path, tmp_path: Path) -> None:
+    """Row omp-harness-stamps (spec 2026-12-15-omp-harness R22)."""
+    _scenario("omp-stamps", installed, tmp_path)
+
+
+def test_omp_readers(installed: Path, tmp_path: Path) -> None:
+    """Rows omp-subagent-dispatch, omp-session-store-evidence, omp-usage-and-bindings (spec
+    2026-12-15-omp-harness R12, R14-R16)."""
+    _scenario("omp-readers", installed, tmp_path)
+
+
+def test_omp_extension(installed: Path, tmp_path: Path) -> None:
+    """Row omp-extension (spec 2026-12-15-omp-harness R5-R10): omp installs the plugin and its
+    installed bundle gates. Needs `omp` and `bun`; without them the script exits 3, a skip."""
+    script = SCENARIOS / "omp-extension.sh"
+    fixture = tmp_path / "fixture"
+    fixture.mkdir()
+    env = _env(installed)
+    subprocess.run(["git", "init", "-q", str(fixture)], check=True, env=env)
+    done = subprocess.run(
+        [str(script)], cwd=fixture, env=env, capture_output=True, text=True, check=False
+    )
+    if done.returncode == 3:
+        pytest.skip(done.stdout.strip())
+    assert done.returncode == 0, f"omp-extension:\n{done.stdout[-1500:]}\n{done.stderr[-2500:]}"
+    assert "ok: omp-extension" in done.stdout
+
+
+def test_omp_install(installed: Path, tmp_path: Path) -> None:
+    """Row omp-install (spec 2026-12-15-omp-harness R19): install.sh hands the plugin to the real
+    omp, and --uninstall takes it back. Needs `omp`; without it the script exits 3, a skip."""
+    script = SCENARIOS / "omp-install.sh"
+    fixture = tmp_path / "fixture"
+    fixture.mkdir()
+    env = _env(installed)
+    subprocess.run(["git", "init", "-q", str(fixture)], check=True, env=env)
+    done = subprocess.run(
+        [str(script)], cwd=fixture, env=env, capture_output=True, text=True, check=False
+    )
+    if done.returncode == 3:
+        pytest.skip(done.stdout.strip())
+    assert done.returncode == 0, f"omp-install:\n{done.stdout[-1500:]}\n{done.stderr[-2500:]}"
+    assert "ok: omp-install" in done.stdout
+
+
+def test_opencode_core_delivery(installed: Path, tmp_path: Path) -> None:
+    """Row shared-ts-core (spec 2026-12-15-omp-harness R4): delivery builds over the core."""
+    _scenario("opencode-core-delivery", installed, tmp_path)
 
 
 def test_consumer_ci_pin(installed: Path, tmp_path: Path) -> None:

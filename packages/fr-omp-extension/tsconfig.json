@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "types": [
+      "bun-types"
+    ],
+    "paths": {
+      "@derio-net/fr-harness-core/*": [
+        "../fr-harness-core/*"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "test"
+  ]
+}

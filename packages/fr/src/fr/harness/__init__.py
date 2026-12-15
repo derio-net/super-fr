@@ -67,6 +67,12 @@ TOOL_VOCABULARY: dict[str, frozenset[str]] = {
     # instructing a reader actually reads — is.
     "opencode": frozenset({"tool.execute.before", "task tool"}),
     "hermes": frozenset({"delegate_task"}),
+    # omp's dispatch tool is literally `task`, whose prose spelling "task tool" OpenCode's
+    # entry above already claims, and no name may be claimed twice. omp therefore claims
+    # only the two names no other harness uses (spec 2026-12-15-omp-harness §A): its
+    # `before_subagent_spawn` event and its `session_stop` event. An omp clause may still
+    # write "the `task` tool" inside its own scoped clause.
+    "omp": frozenset({"before_subagent_spawn", "session_stop"}),
     "codex": frozenset(),
     "copilot-cli": frozenset(),
 }
@@ -95,6 +101,9 @@ ARGUMENT_VOCABULARY: dict[str, dict[str, re.Pattern[str]]] = {
         "background=true": re.compile(r"\bbackground\s*[:=]\s*(?:true|True)\b"),
         "notify_on_complete": re.compile(r"\bnotify_on_complete\b"),
     },
+    # omp's `task` tool takes `isolated` per item, only when `task.isolation.enabled`
+    # (spec 2026-12-15-omp-harness §A); the phase-executor guard refuses it.
+    "omp": {"isolated": re.compile(r"\bisolated\b(?=\s*[:=]\s*[`\"']?true\b)")},
     "codex": {},
     "copilot-cli": {},
 }

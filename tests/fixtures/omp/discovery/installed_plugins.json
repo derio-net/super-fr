@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "plugins": {
+    "super-fr@derio-net--super-fr": [
+      {
+        "scope": "user",
+        "installPath": "/home/user/.omp/plugins/cache/plugins/derio-net--super-fr___super-fr___9.2.8",
+        "version": "9.2.8",
+        "installedAt": "2026-12-15T06:52:24.522Z",
+        "lastUpdated": "2026-12-15T06:52:24.522Z"
+      }
+    ]
+  }
+}

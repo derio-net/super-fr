@@ -31,6 +31,7 @@ LOAD_BEARING = {
     "claude-code": "run_in_background",
     "opencode": "600000",
     "hermes": "background=true",
+    "omp": "timeout in seconds",
 }
 
 

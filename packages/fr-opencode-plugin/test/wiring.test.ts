@@ -4,12 +4,13 @@
 // while `cd <worktree> && …`, judged on the WHOLE line, is not.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { fakeCtx, load } from "./fake";
-import { ARTIFACT_ROOT } from "./artifact-root";
+import { ARTIFACT_ROOT } from "../../fr-harness-core/test/artifact-root";
+import { buildServer } from "./build";
 
 let root: string;
 let base: string;
@@ -80,13 +81,13 @@ describe("phase-2 wiring", () => {
   });
 
   test("the context hook appends the delivered rules once, from the plugin's own rules/ directory", async () => {
-    // A delivered copy: the sources plus rules/ beside them.
+    // A delivered copy: the bundle plus rules/ beside it.
     const copy = mkdtempSync(join(tmpdir(), "fr-delivered-"));
     try {
-      cpSync(join(import.meta.dir, "..", "src"), copy, { recursive: true });
+      const entry = buildServer(copy);
       mkdirSync(join(copy, "rules"));
       writeFileSync(join(copy, "rules", "r.md"), "DELIVERED RULE\n");
-      const delivered = (await import(join(copy, "index.ts"))).default;
+      const delivered = (await import(entry)).default;
       const fake = fakeCtx({ directory: base, session: { get: async () => ({ id: "ses_1" }) } });
       await delivered.setup(fake.ctx as never);
       const hook = fake.hooks.get("session:context")![0]! as (e: unknown) => Promise<void>;

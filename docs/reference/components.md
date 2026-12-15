@@ -6,8 +6,9 @@ standalone_style: broadsheet
 covers:
   - packages/*/pyproject.toml
   - packages/fr-opencode-plugin/package.json
+  - packages/fr-harness-core/package.json
   - plugins/*/.claude-plugin/plugin.json
-reviewed: 2026-11-25 the profile declarations are `.fr/profiles.yaml` (S1 R9); 2026-11-20 Python 3.14 is the floor, and uv downloads it when the host has none (ci-single-python). 2026-11-19 still true; the plugin lock overrides glob and minimatch, no component changes (batch hook-hardening). 2026-11-14 VK support removed; the fr-vk package and its MCP requirement are gone
+reviewed: 2026-12-15 the OpenCode plugin's shared gate code moves to a new package, fr-harness-core (omp-harness phase 2); 2026-11-25 the profile declarations are `.fr/profiles.yaml` (S1 R9); 2026-11-20 Python 3.14 is the floor, and uv downloads it when the host has none (ci-single-python). 2026-11-19 still true; the plugin lock overrides glob and minimatch, no component changes (batch hook-hardening). 2026-11-14 VK support removed; the fr-vk package and its MCP requirement are gone
 ---
 
 # Components and requirements
@@ -22,6 +23,7 @@ reviewed: 2026-11-25 the profile declarations are `.fr/profiles.yaml` (S1 R9); 2
 | `fr-herdr` | The herdr runner ([herdr control sessions](../herdr-control-sessions.md)): starts `fr triage batch dispatch` runs in a herdr tab |
 | `fr-claude-cloud` | The claude-cloud runner: the mailbox the cloud wave driver's agent uses to create, message and archive Claude Code cloud sessions |
 | `fr-opencode-plugin` | The OpenCode 2.x plugin: edit and shell gates, push guard, acceptance nag, idle nudge, `fr` pin and a status line |
+| `fr-harness-core` | The gate code the TypeScript harness plugins share: the decisions over plain values, with no harness types |
 
 `plugins/super-fr` and `plugins/super-fr-dispatch` are the Claude Code plugins that carry the
 skills, rules and hooks. `plugins/super-fr/hooks/hermes/` holds the Hermes ports of the

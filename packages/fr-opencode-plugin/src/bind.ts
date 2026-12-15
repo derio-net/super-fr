@@ -9,23 +9,18 @@
 // and `uv run`) binds this session through `fr isolation attach`. A `session.deleted` event detaches. Transport only — the
 // engine is `fr isolation attach/detach` — and best-effort: bounded, never
 // throws, never blocks the call it follows. A child session never rebinds its
-// parent (the bash hook's `agent_id` rule).
-import { realpathSync, statSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
-import { stripCommandPrefix } from "./guard";
-import { runFr } from "./fr";
-import { sessionDirectory, type SessionInfo } from "./session";
-import type { RunAnswer } from "./spawn";
-
-const DEFAULT_TIMEOUT_MS = 20_000;
-const S = "[ \\t\\n\\v\\f\\r]";
-const CD = new RegExp(`^${S}*cd${S}+("([^"]+)"|'([^']+)'|([^ \\t\\n\\v\\f\\r;&|]+))${S}*(&&|;)${S}*(.*)$`);
-const ISOLATION_VERB = new RegExp(`^${S}*fr${S}+isolation${S}+(up|exec)(${S}|$)`);
-const RUN_START = new RegExp(`^${S}*fr${S}+run${S}+start(${S}|$)`);
-// Greedy `.*` first, as sed's is: the LAST `--branch` on the line wins.
-const BRANCH = new RegExp(`.*--branch(=|${S}+)("([^"]+)"|'([^']+)'|([^ \\t\\n\\v\\f\\r]+))`);
-
-export type FrRunner = (args: string[], cwd: string) => Promise<RunAnswer>;
+// parent (the bash hook's `agent_id` rule). Which command binds, and the argv, are
+// the core's (packages/fr-harness-core/src/bind.ts); this half is OpenCode's events.
+import { resolve } from "node:path";
+import {
+  bindArgs,
+  bindRunner,
+  canBind,
+  DEFAULT_BIND_TIMEOUT_MS,
+  unbindArgs,
+  type FrRunner,
+} from "@derio-net/fr-harness-core/src/bind";
+import { sessionDirectory, type SessionInfo } from "@derio-net/fr-harness-core/src/session-dir";
 
 export type BindOptions = {
   /** `ctx.session` — `get({sessionID})`, to skip child sessions. */
@@ -37,57 +32,6 @@ export type BindOptions = {
 };
 
 type AfterEvent = { tool?: unknown; sessionID?: unknown; status?: unknown; input?: unknown };
-
-function realDir(path: string): string | undefined {
-  try {
-    return statSync(path).isDirectory() ? realpathSync(path) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Whether a shell command's first line could bind at all: pure command text
- * (an optional leading `cd`, then `fr isolation up|exec` / `fr run start`),
- * no filesystem and no session. The cheap check before any session lookup. */
-export function canBind(command: string): boolean {
-  let first = command.split("\n")[0] ?? "";
-  const cd = CD.exec(first);
-  if (cd) first = cd[6] ?? "";
-  first = stripCommandPrefix(first);
-  return ISOLATION_VERB.test(first) || RUN_START.test(first);
-}
-
-/** The argv `fr` gets for one completed shell command, or undefined. Pure. */
-export function bindArgs(command: string, cwd: string, sessionID: string, home = process.env.HOME ?? ""): string[] | undefined {
-  let first = command.split("\n")[0] ?? "";
-  let repo = cwd;
-  const cd = CD.exec(first);
-  if (cd) {
-    let target = (cd[2] ?? "") + (cd[3] ?? "") + (cd[4] ?? "");
-    if (target.startsWith("~")) target = home + target.slice(1);
-    const landed = realDir(isAbsolute(target) ? target : resolve(cwd, target));
-    if (!landed || realDir(cwd) === undefined) return undefined;
-    repo = landed;
-    first = cd[6] ?? "";
-  }
-  first = stripCommandPrefix(first);
-  let verb = ISOLATION_VERB.exec(first)?.[1];
-  if (!verb && RUN_START.test(first)) verb = "up";
-  if (!verb) return undefined;
-  const b = BRANCH.exec(first);
-  const branch = b ? (b[3] ?? "") + (b[4] ?? "") + (b[5] ?? "") : "";
-  return [
-    "isolation",
-    "attach",
-    "--session",
-    sessionID,
-    "--repo",
-    repo,
-    ...(branch ? ["--branch", branch] : []),
-    "--harness",
-    "opencode",
-  ];
-}
 
 /** The session's info, unless it is a child (undefined for a child). A failed
  * lookup, or an answer whose `id` is not this session's, is not a child: the bash
@@ -111,14 +55,10 @@ async function parentInfo(session: unknown, id: string): Promise<{ child: boolea
   }
 }
 
-function defaultRunner(timeoutMs: number): FrRunner {
-  return (args, cwd) => runFr(args, { cwd, timeoutMs });
-}
-
 /** `execute.after`: bind on a completed `fr isolation up|exec` / `fr run start`. A
  * `down` unbinds nothing here: the engine does, for the workspace it removed (gh#2018). */
 export function createBindHandler(options: BindOptions) {
-  const runFr = options.runFr ?? defaultRunner(options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const runFr = options.runFr ?? bindRunner(options.timeoutMs ?? DEFAULT_BIND_TIMEOUT_MS);
   return async (event: AfterEvent | null | undefined): Promise<void> => {
     try {
       if (!event || event.tool !== "shell" || event.status !== "completed") return;
@@ -132,7 +72,7 @@ export function createBindHandler(options: BindOptions) {
       if (child) return;
       const sessionDir = info ? sessionDirectory(info, options.directory) : options.directory;
       const cwd = shellCwd(sessionDir, input.workdir);
-      const args = bindArgs(input.command, cwd, sessionID);
+      const args = bindArgs(input.command, cwd, sessionID, "opencode");
       if (!args) return;
       await runFr(args, cwd);
     } catch {
@@ -143,7 +83,7 @@ export function createBindHandler(options: BindOptions) {
 
 /** `session.deleted` from the event subscription: detach, fire-and-forget. */
 export function createUnbindHandler(options: { directory: string; runFr?: FrRunner; timeoutMs?: number }) {
-  const runFr = options.runFr ?? defaultRunner(options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const runFr = options.runFr ?? bindRunner(options.timeoutMs ?? DEFAULT_BIND_TIMEOUT_MS);
   return async (event: { type?: unknown; data?: unknown } | null | undefined): Promise<void> => {
     try {
       if (!event || event.type !== "session.deleted") return;
@@ -154,7 +94,7 @@ export function createUnbindHandler(options: { directory: string; runFr?: FrRunn
       // so its cwd chooses nothing.
       // Not awaited: the subscription loop must not wait ~2s of Python start
       // per deleted session. `run` is bounded and never rejects.
-      void runFr(["isolation", "detach", "--session", sessionID], options.directory).catch(() => undefined);
+      void runFr(unbindArgs(sessionID), options.directory).catch(() => undefined);
     } catch {
       // Best-effort.
     }

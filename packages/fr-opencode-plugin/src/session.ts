@@ -1,14 +1,7 @@
-// What the handlers read off a session's info — shared, so nag, bind, claim and
-// idle all ask the same question the same way (consumer-delivery R4-R7).
-
-export type SessionInfo = { id?: unknown; parentID?: unknown; location?: { directory?: unknown } | null };
-
-/** Where fr is asked: the session's own `location.directory` (gh#1371 — a
- * session can live in another checkout than the plugin), else `fallback`. */
-export function sessionDirectory(info: SessionInfo, fallback: string): string {
-  const directory = info.location?.directory;
-  return typeof directory === "string" && directory !== "" ? directory : fallback;
-}
+// The OpenCode half of session lookups: `ctx.session.get` walks and the process-wide
+// caches. What a session's info means (its directory, an ancestry's shape) is the core's
+// (packages/fr-harness-core/src/session-dir.ts).
+import { sessionDirectory, type Ancestry, type SessionInfo } from "@derio-net/fr-harness-core/src/session-dir";
 
 // The gates follow the session (gh#1371, #1552): the shell gate, the edit gate
 // and the pipeline sentinel judge in the `location.directory` of the session an
@@ -76,13 +69,6 @@ export type SessionAncestryOptions = {
 };
 
 const MAX_HOPS = 16;
-
-/** Why a walk stopped short of a root: a lookup that failed, timed out or
- * answered wrongly; a parent link seen twice; or the hop cap. */
-export type WalkStop = "lookup" | "cycle" | "cap";
-
-/** A walk's result. `stopped` is set exactly when `complete` is false. */
-export type Ancestry = { ancestors: string[]; complete: boolean; stopped?: WalkStop };
 
 /** A session's ancestors, parent first, and whether the walk reached a root.
  * Failures end the walk with what was found (`complete: false`); only answered

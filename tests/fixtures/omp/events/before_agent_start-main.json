@@ -1,0 +1,43 @@
+{
+  "ev": "before_agent_start",
+  "pid": 2274,
+  "agent": {
+    "kind": "main",
+    "id": "Main",
+    "name": "main",
+    "depth": 0
+  },
+  "sid": "01a2787a-7b4f-7057-9ca5-e87b17fd9fe3",
+  "event": {
+    "type": "before_agent_start",
+    "reason": "prompt",
+    "prompt": "First run bash: echo MAIN_SID=$PI_SESSION_ID. Then use the task tool with exactly one item (agent: task) whose assignment is: run bash 'echo SUB_SID=$PI_SESSION_ID; echo SUB_FILE=$PI_SESSION_FILE' and write sub.txt with content x using the write tool, then report the two values. Finally reply with all values.",
+    "systemPromptParts": [
+      {
+        "len": 22397,
+        "sha256": "9bc17a0325ccd792",
+        "head": "You are omp's trusted coding assistant.\n\n# Engineering\n- Correctness, then maintainability. Delete deadweight; prefer boring, but do not specialize endlessly ei"
+      },
+      {
+        "len": 917,
+        "sha256": "28859633a3d281e5",
+        "head": "# Browser user sessions\n\n- Relay and CDP actions operate on real user sessions.\n- `target` borrows the user's own tab or Tern block: NEVER navigate it (`url`, `"
+      },
+      {
+        "len": 348,
+        "sha256": "f27070395556ae0a",
+        "head": "When committing, use the eval `commit` namespace (`d = await commit.draft()`, then `await d.commit(\"subject\", [\"- body\"])`) rather than `git add`/`git commit`: "
+      },
+      {
+        "len": 460,
+        "sha256": "b97cc35a9234c3a8",
+        "head": "Binary analysis lives in eval's `dsm` namespace; read `help://eval/dsm` before use. Bare executable reads show metadata only.\n\nSharing a database with a child: "
+      },
+      {
+        "len": 671,
+        "sha256": "be14fb188fb1c1cc",
+        "head": "<project-context>\n<workstation>\n- OS: darwin 27.2.0\n- Arch: arm64\n- Model: anthropic/claude-haiku-4-5\n</workstation>\n</project-context>\n\n<critical>\n- Each respo"
+      }
+    ]
+  }
+}

@@ -8,7 +8,12 @@
     "skipLibCheck": true,
     "types": [
       "bun-types"
-    ]
+    ],
+    "paths": {
+      "@derio-net/fr-harness-core/*": [
+        "../fr-harness-core/*"
+      ]
+    }
   },
   "include": [
     "src",

@@ -1,0 +1,9 @@
+{
+  "type": "tool_call",
+  "toolName": "write",
+  "toolCallId": "toolu_01K6sXbQqQDkFVhPhM4p22aB",
+  "input": {
+    "path": "hello.txt",
+    "content": "hello"
+  }
+}

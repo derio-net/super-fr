@@ -22,9 +22,15 @@ def _fake(monkeypatch: pytest.MonkeyPatch, report: restart.RestartReport) -> lis
     seen: list[dict] = []
 
     def fake(
-        *, yes: bool, exclude: tuple[str, ...] = (), grace: float = 600.0
+        *,
+        yes: bool,
+        exclude: tuple[str, ...] = (),
+        grace: float = 600.0,
+        omp_discard_drafts: bool = False,
     ) -> restart.RestartReport:
         seen.append({"yes": yes, "exclude": tuple(exclude), "grace": grace})
+        if omp_discard_drafts:
+            seen[-1]["omp_discard_drafts"] = True
         return report
 
     monkeypatch.setattr(restart, "restart_idle", fake)
@@ -84,6 +90,16 @@ def test_grace_reaches_the_engine_and_zero_turns_the_age_check_off(
     assert cli.main(["restart-idle", "--yes", "--grace", "0"]) == 0
     assert cli.main(["restart-idle", "--yes"]) == 0
     assert [s["grace"] for s in seen] == [0.0, 600.0]
+
+
+def test_omp_discard_drafts_is_an_explicit_opt_in(
+    inside_herdr: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R18: without the flag the engine skips every omp pane (a draft is not observable)."""
+    seen = _fake(monkeypatch, _report(dry_run=False))
+    assert cli.main(["restart-idle", "--yes"]) == 0
+    assert cli.main(["restart-idle", "--yes", "--omp-discard-drafts"]) == 0
+    assert [s.get("omp_discard_drafts", False) for s in seen] == [False, True]
 
 
 @pytest.mark.parametrize("value", ["-1", "nan", "inf", "soon"])

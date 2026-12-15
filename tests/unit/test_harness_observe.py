@@ -75,10 +75,11 @@ def _claude_hooks_json(*pairs: tuple[str, str]) -> dict:
 # --- the observable set ----------------------------------------------------
 
 
-def test_only_the_three_harnesses_with_a_registration_file_are_observable() -> None:
+def test_only_the_harnesses_with_a_registration_file_are_observable() -> None:
     """codex/copilot-cli register nothing anywhere, so there is nothing to
-    observe about them — `check` must never pretend otherwise."""
-    assert OBSERVABLE_HARNESSES == ("claude-code", "opencode", "hermes")
+    observe about them — `check` must never pretend otherwise. omp is observable
+    through the markers of `packages/fr-omp-extension/src` (spec 2026-12-15-omp-harness R3)."""
+    assert OBSERVABLE_HARNESSES == ("claude-code", "opencode", "hermes", "omp")
 
 
 def test_the_observer_table_is_the_only_place_a_harness_is_declared_observable() -> None:
@@ -161,6 +162,7 @@ def test_a_script_registered_only_on_hermes_is_present_there_and_absent_elsewher
         "claude-code": "absent",
         "opencode": "absent",
         "hermes": "present",
+        "omp": "absent",
     }
 
 

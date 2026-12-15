@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from pathlib import Path
 
+from fr.run.omp_store import find_session_file
 from fr.run.telemetry import OpenCodeReader, claude_code_session
 from fr.usage.model import UsageRecord, unavailable
 from fr.usage.readers import READERS
@@ -22,6 +23,8 @@ def source_of(harness: str, session: str, env: Mapping[str, str]) -> Path | None
         return claude_code_session(env, session)
     if harness == "opencode":
         return OpenCodeReader().database(env)
+    if harness == "omp":
+        return find_session_file(env, session)
     override = env.get(HERMES_DB_ENV)
     return Path(override) if override else Path.home() / HERMES_DB
 

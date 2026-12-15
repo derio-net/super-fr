@@ -6,6 +6,7 @@
 #   - claude-code: plugins/super-fr/hooks/hooks.json
 #   - hermes:      .hermes/config.snippet.yaml
 #   - opencode:    packages/fr-opencode-plugin/src/*.ts (`// super-fr-parity:` markers)
+#   - omp:         packages/fr-omp-extension/src/*.ts (`// super-fr-parity:` markers)
 #
 # Every codex/copilot-cli cell is `unsupported` (spec non-goals — neither
 # harness is supported yet). Every `partial`/`advisory` cell carries a
@@ -40,6 +41,13 @@ surfaces:
           --json --no-create` (nag.ts `hasAcceptance`), the checkout's layout
           when `fr` is absent.
       hermes: {state: enforced}
+      omp:
+        state: partial
+        scope_note: >-
+          fr-omp-extension appends `fr acceptance status --brief` to the main session's
+          system prompt on `before_agent_start`, once per session, bounded and silent on
+          failure (test/session.test.ts over captured events). That the part reaches a
+          live model request is owed to the omp-live-gates walk.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -73,6 +81,13 @@ surfaces:
         scope_note: >-
           no hook ships an env into Hermes' `terminal` tool, so nothing pins
           the fr there.
+      omp:
+        state: partial
+        scope_note: >-
+          fr-omp-extension rewrites every model-issued `bash` command with the fixed
+          prefix `export FR_HARNESS_FR='<fr --identity>' FR_HARNESS=omp; ` (core pin.ts,
+          R8); `user_bash` commands and MCP server children are not pinned, because omp
+          gives the extension no way to change them (spec 2026-12-15-omp-harness §A).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -105,6 +120,17 @@ surfaces:
           Claude hook denies every base-repo-cwd command. Also marker-based
           rather than pipeline-sentinel-based (Hermes has no Skill PostToolUse
           to write a sentinel).
+      omp:
+        state: enforced
+        scope_note: >-
+          fr-omp-extension judges `bash` (`tool_call`, blocked) and `user_bash` (answered
+          with a failed result, which omp runs instead of the command, measured omp-h21)
+          with the core's shell decision on the command as written, pin prefix stripped, at
+          the session's cwd (omp's model bash takes no cwd input, l-security-r1); a decision
+          that fails internally refuses (l-security-r5, where OpenCode keeps the bash hook's
+          allow); a subagent is judged with its root session's sentinel, and a call with no
+          readable session id is refused while any sentinel is armed (sec-3). Live session
+          walk owed (omp-live-gates).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -153,6 +179,15 @@ surfaces:
           alone — a shell redirect into the base clone is not gated (#561).
           The hook shares the decision library, so a quiet repo or a stealth
           workspace is fr-enabled there too (R26)
+      omp:
+        state: enforced
+        scope_note: >-
+          fr-omp-extension blocks `write`, all five `edit` wire modes and `ast_edit` (also
+          when nested in `bash`) per target path through the core's edit decision, and
+          fails closed on an input whose targets it cannot read or that holds a header it
+          does not read strictly (sec-1); `eval` and `user_python`, whose code names no
+          path, are refused in an fr-enabled base clone while the pipeline sentinel is
+          armed (finding omp-f1). Live session walk owed (omp-live-gates).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -172,6 +207,12 @@ surfaces:
           (subagent) is judged through its nearest ancestor's sentinel (spec
           2026-12-01-opencode-child-guard); not observed live on 2.x at merge.
       hermes: {state: enforced}
+      omp:
+        state: enforced
+        scope_note: >-
+          fr-omp-extension runs the core's push guard on every model-issued `bash` `git
+          push` while the pipeline is armed (`tool_call`, blocked); a PR state it cannot
+          read allows, as on every harness. Live session walk owed (omp-live-gates).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -183,6 +224,12 @@ surfaces:
       claude-code: {state: enforced}
       opencode: {state: absent}
       hermes: {state: absent}
+      omp:
+        state: enforced
+        scope_note: >-
+          fr-omp-extension blocks a `task` call any of whose items names fr-phase-executor
+          or fr-spec-reviewer with `isolated: true` (`tool_call`, synchronous, measured
+          omp-h5), naming super-fr#420.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -203,6 +250,14 @@ surfaces:
           child's pipeline skill arms its root session (spec
           2026-12-01-opencode-child-guard); not observed live on 2.x at merge.
       hermes: {state: absent}
+      omp:
+        state: partial
+        scope_note: >-
+          fr-omp-extension arms the sentinel on both measured skill-load shapes (omp-h6):
+          a `read` of `skill://<name>` (`tool_call`) and a slash-command prompt on
+          `before_agent_start`; a subagent arms its root session. It arms when the load
+          starts, not when it completes; not yet observed in a live omp pipeline
+          (omp-live-gates).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -234,6 +289,14 @@ surfaces:
           Hermes' stop events are reportedly observe-only (non-blocking). NOT
           verified — Hermes is not installed on the authoring machine. With no
           adapter, fr-goal's prose is all there is on Hermes.
+      omp:
+        state: enforced
+        scope_note: >-
+          fr-omp-extension answers the main session's `session_stop` with `{decision:
+          "block", reason}` naming the next command whenever `fr run check --idle` says
+          the run is idle, once per run position, never while `stop_hook_active` and never
+          for a subagent (omp fires none for one, omp-h4); a check that fails or times out
+          lets the session stop. Live session walk owed (omp-live-gates).
       codex:
         state: unsupported
         scope_note: >-
@@ -262,6 +325,13 @@ surfaces:
           start` (test/bind.test.ts); best-effort, and not yet observed in a
           live OpenCode 2 session.
       hermes: {state: absent}
+      omp:
+        state: partial
+        scope_note: >-
+          fr-omp-extension runs `fr isolation attach --harness omp` on the main session's
+          `session_start` in a valid workspace, and after a completed `bash` call naming
+          `fr isolation up|exec` or `fr run start` (`tool_result`, pin prefix stripped);
+          best-effort, not yet observed in a live omp session.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -278,6 +348,12 @@ surfaces:
           the subscription (test/bind.test.ts); the event's shape was read from
           the 2.0.32 client typings, not observed live.
       hermes: {state: absent}
+      omp:
+        state: partial
+        scope_note: >-
+          fr-omp-extension starts `fr isolation detach` detached on the MAIN session's
+          `session_shutdown` (omp fires it for subagents too, omp-h4), inside omp's 2 s
+          budget; best-effort, not yet observed in a live omp session.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -292,6 +368,10 @@ surfaces:
       claude-code: {state: enforced}
       opencode: {state: absent}
       hermes: {state: absent}
+      omp:
+        state: absent
+        scope_note: >-
+          omp has no worktree event (spec 2026-12-15-omp-harness §A): there is nothing to hook, and the isolation omp offers a task is refused by the phase-executor guard
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -303,6 +383,10 @@ surfaces:
       claude-code: {state: enforced}
       opencode: {state: absent}
       hermes: {state: absent}
+      omp:
+        state: absent
+        scope_note: >-
+          omp has no worktree event (spec 2026-12-15-omp-harness §A): there is nothing to hook, and the isolation omp offers a task is refused by the phase-executor guard
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -335,6 +419,21 @@ surfaces:
       hermes:
         state: advisory
         scope_note: delegate_task has no operator-question primitive — the gate is prose only
+      omp:
+        state: partial
+        scope_note: >-
+          fr.run.omp_store reads the run's top-level omp session file (a subagent's walked to its
+          root through `parentSession`, inside the sessions directory) and counts a message omp
+          attributes to the user after the gate opened as an answered round
+          (tests/unit/test_run_observed_omp.py over captured JSONL). omp's `ask` tool is
+          interactive-only and its record was not captured, so no question text or option is read,
+          and a second-round announcement is never seen. An unreadable store is recorded
+          unverified with a warning.
+          On omp a round carries no question text, so the git ask policy (`fr.git_policy` ask)
+          and the leftovers and over-budget asks, which require the request id in the question,
+          always refuse. Any user-attributed message after the gate opened counts as an answered
+          round. Whether messages sent by an extension, or skill expansions, are attributed
+          `user` was not captured.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -366,6 +465,17 @@ surfaces:
       hermes:
         state: advisory
         scope_note: delegate_task has no operator-question primitive — `--answered-by operator` is recorded as stated; the fold still refuses a fix that does not carry it
+      omp:
+        state: partial
+        scope_note: >-
+          the same omp session reader as operator-gate: an operator message after the decision
+          opened counts as the answer (test_run_observed_omp.py); the `ask` tool's record is not
+          captured, so no answer is paired with a question. An unreadable store is advisory.
+          A round carries no question text, so the git ask policy (`fr.git_policy` ask) and the
+          leftovers and over-budget asks, which require the request id in the question, always
+          refuse. Any user-attributed message after the gate opened counts as an answered round.
+          Whether extension-sent messages or skill expansions are attributed `user` was not
+          captured.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -394,6 +504,13 @@ surfaces:
       hermes:
         state: advisory
         scope_note: no dispatch reader for delegate_task — `reviewer=<agent-id>` is recorded as claimed, with a warning; the spec-journal review and findings checks still hold
+      omp:
+        state: partial
+        scope_note: >-
+          fr.run.observed.OmpSession lists the `task` children the run session spawned (agent
+          name, AgentId, completion from the parent's `job_result`) and reads each child's own
+          file (test_run_observed_omp.py over captured JSONL). Live walk owed (omp-live-
+          subagents).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -449,6 +566,12 @@ surfaces:
           Hermes' session store is built or planned; a tests= log is recorded
           unverified with a warning naming this row. The .records/ refusal is
           harness-neutral and still applies
+      omp:
+        state: partial
+        scope_note: >-
+          omp's `bash` calls are read from the run session's JSONL with the extension's pin prefix
+          stripped exactly (R8); a window counts only on an explicit integer exit status 0, never
+          one inferred from a missing status (sec-12). Live walk owed (omp-live-gates).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -484,6 +607,13 @@ surfaces:
         scope_note: >-
           no session-store reader, so the image-read and script checks record
           as unobserved; the file checks apply
+      omp:
+        state: partial
+        scope_note: >-
+          omp `read` calls of an image path are found in the session or its subagent's file
+          (test_run_observed_omp.py; the read tool_call shape is from the captured tool_call
+          fixtures, the JSONL line for a read was derived from a captured write). Live walk owed
+          (omp-live-gates).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -494,6 +624,11 @@ surfaces:
       claude-code: {state: enforced}
       opencode: {state: enforced}
       hermes: {state: enforced}
+      omp:
+        state: enforced
+        scope_note: >-
+          the check is in `fr run` itself, which every harness drives the same way, so omp
+          needs no adapter code for it
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -504,6 +639,13 @@ surfaces:
       claude-code: {state: enforced}
       opencode: {state: enforced}
       hermes: {state: enforced}
+      omp:
+        state: partial
+        scope_note: >-
+          omp hands a phase to a subagent through its `task` tool: one item, the brief as the
+          task, never `isolated: true` (fr-omp-extension blocks it, see fr-phase-executor-guard).
+          The extension sets the child's model from `fr run dispatch-model` in
+          `before_subagent_spawn`, and sets none when fr names none. Live walk owed (omp-live-subagents).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -546,6 +688,13 @@ surfaces:
           the record and the refusal are the same harness-neutral CLI, but when
           `delegate_task` yields its handle has not been observed live, so
           nothing here claims the holder is nameable in flight
+      omp:
+        state: partial
+        scope_note: >-
+          the holder is the child's AgentId named in `task`'s `Spawned agent` result; a child is
+          open until the parent's `job_result` records it finished (omp-h5), since `task` returns
+          at once. `fr run dispatch-model` gives `before_subagent_spawn` the bound model. Live
+          walk owed (omp-live-subagents).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -566,6 +715,13 @@ surfaces:
       hermes:
         state: absent
         scope_note: no session reader exists for Hermes, so no gate observes a session there
+      omp:
+        state: partial
+        scope_note: >-
+          `PI_SESSION_ID` names the calling session, a subagent's own inside one; fr walks it to
+          the top-level session through the session file, accepting `PI_SESSION_FILE` only when
+          its header id is that session and following `parentSession` only inside the sessions
+          directory (sec-13, sec-14).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -580,6 +736,13 @@ surfaces:
       hermes:
         state: partial
         scope_note: same segment script callable; no renderer/registration ships for Hermes
+      omp:
+        state: partial
+        scope_note: >-
+          fr-omp-extension shows fr-statusline-segment.sh's text through
+          `ctx.ui.setStatus` on the main session's `session_start` and after a binding
+          `bash` call; omp renders it in its own status area, not a dedicated segment, and
+          no live render has been observed yet.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -639,6 +802,13 @@ surfaces:
             scope_note: >-
               the usual Hermes shape (a prepared pod); state.db is lost at
               teardown, so capture-before-teardown is what keeps its figures
+      omp:
+        state: partial
+        scope_note: >-
+          fr.usage.readers.omp sums each model call's `usage` and `cost.total` over the session,
+          its `model_usage` side calls and its subagent files; an unreadable file is
+          `unavailable`, never zeros (tests/unit/test_usage_omp.py). omp has no cost-state record
+          to cross-check the sum against.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -665,5 +835,13 @@ surfaces:
         scope_note: >-
           not probed: Hermes has no probe surface on the operator's hosts, so
           bindings report `unprobed` and are never substituted
+      omp:
+        state: partial
+        scope_note: >-
+          OmpProber makes one `omp -p --no-session --no-tools` call: live on an answer with exit 0
+          (captured), unknown for omp's local refusal of an unknown model (captured, omp-h8).
+          `dead` rests on provider error phrasings transcribed, not captured, because omp refuses
+          a retired model locally; the capture is owed to a live walk. `omp models` output was not
+          captured, so there is no catalogue, and no autonomous substitution.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}

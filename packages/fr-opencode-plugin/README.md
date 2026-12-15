@@ -133,16 +133,23 @@ OpenCode skills and agents (`~/.config/opencode` exists, or
 plugin directory and nothing at the top level:
 
 ```
-~/.config/opencode/plugins/fr-opencode-plugin/index.ts       the server plugin
-~/.config/opencode/plugins/fr-opencode-plugin/*.ts           the sources it imports
-~/.config/opencode/plugins/fr-opencode-plugin/tui/index.tsx  the status line (TUI only)
+~/.config/opencode/plugins/fr-opencode-plugin/index.js       the server plugin, bundled with the core
+~/.config/opencode/plugins/fr-opencode-plugin/tui/index.tsx  the status line (TUI only), unbundled
+~/.config/opencode/plugins/fr-opencode-plugin/tui/segment.js its module, bundled with the core
+~/.config/opencode/plugins/fr-opencode-plugin/VERSION        package.json's version
 ```
 
 OpenCode 2 treats each **directory** in the plugins directory as one plugin and
 resolves entrypoints by name: `<dir>/server` or else `<dir>/index` for the
-server, `<dir>/tui` for the TUI. There is no build step — OpenCode runs plugins
-on Bun, which runs TypeScript (and `.tsx`, through its own Solid transform)
-directly, so nothing is installed consumer-side.
+server, `<dir>/tui` for the TUI.
+
+The code is copied from the COMMITTED build in `dist/` (spec 2026-12-15-omp-harness §C):
+the plugin imports `packages/fr-harness-core`, which a copy of `src/` would leave behind.
+`scripts/build-ts.sh opencode` makes `dist/` on the bun `.bun-version` pins; each `.js`
+starts with `// fr-opencode-plugin sha256:<digest of its inputs>`, which
+`tests/unit/test_tripwire_opencode_bundle.py` recomputes without bun, and CI's bun job runs
+`build-ts.sh opencode --check`. So a consumer install never runs bun: after any change
+under `src/` here or in the core, run the build and commit `dist/`.
 
 `install` also appends that directory to `~/.config/opencode/cli.json`'s
 `plugins` list — created when absent, refused with the file named when it is

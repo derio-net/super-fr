@@ -1,0 +1,12 @@
+# Tool Inventory
+read, bash, edit, eval, glob, grep, task, wait, todo, web_search, write
+
+# Tool Commands
+The commands documented below (not the Tool Inventory above) run inside `bash`: `<tool-name> <positional> [--flag value]`; `<tool-name> --help` prints usage derived from its schema.
+Raw JSON arguments object: `-j '<json>'`, `@file`, or `-` (stdin); bad arguments exit 2 with a usage hint.
+## More commands (help on demand)
+- `ast_edit` — Perform AST-aware code edits (SHOULD be preferred for codemods)
+- `debug` — Debug a running process with DAP (debugger adapter protocol)
+- `lsp` — Query LSP (language server) for diagnostics, hover info, and references
+
+Run `<tool-name> --help` before first use.

@@ -1,7 +1,7 @@
 """The OpenCode plugin's lock holds no version a known advisory names (super-fr#1510).
 
-`@opencode/plugin` (a dev dependency: the plugin imports only its types, and delivery
-copies `src/` alone) pulls glob and minimatch in at exact versions inside the ranges
+`@opencode/plugin` (a dev dependency: the plugin imports only its types, so the delivered
+bundle carries none of it) pulls glob and minimatch in at exact versions inside the ranges
 below, through `@opencode/util` and `rimraf`. `package.json`'s `overrides` lift them to
 the first patched releases; this pins that the lock still says so after any relock.
 Ranges are the advisories' own, read from the GitHub advisory database on 2026-11-19.

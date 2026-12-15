@@ -1,0 +1,17 @@
+{
+  "type": "tool_call",
+  "toolName": "ast_edit",
+  "toolCallId": "toolu_01TqqnTAh4dzV2wVsaeQGK37:cmd:0",
+  "parentToolCallId": "toolu_01TqqnTAh4dzV2wVsaeQGK37",
+  "input": {
+    "ops": [
+      {
+        "pat": "console.log($A)",
+        "out": "logger.info($A)"
+      }
+    ],
+    "paths": [
+      "src/app.js"
+    ]
+  }
+}

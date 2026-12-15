@@ -34,8 +34,12 @@ with the bash guard's decision: a base-repo command during a live pipeline is
 refused. Hermes
 runs it as a `pre_tool_call` hook on `write_file` / `patch`, installed by
 `fr hermes install` — not on `terminal` / `execute_code`, whose writes only the
-sibling bash guard sees (git/gh mutations alone). Outside a live pipeline, shell
-writes are the gap on every harness: make edits with the edit tools.
+sibling bash guard sees (git/gh mutations alone). omp's `fr-omp-extension` runs the
+same decision from its `tool_call` handler on `write`, every `edit` mode and `ast_edit`
+(also nested in `bash`), judges `bash` and the operator's own shell command with the bash
+guard's decision, and refuses `eval` (which names no path) in a base clone while a pipeline
+is live. Outside a live pipeline, shell writes are the gap on every harness: make edits
+with the edit tools.
 
 `fr isolation up` selects the mode (`FR_ISOLATION_TARGET=worktree` for a
 docker-less host; a preparer-written `external` marker is adopted as-is) and
@@ -96,7 +100,9 @@ tool's `isolation: "worktree"` argument: dispatch the executor without it, and
 the read-only `fr-spec-reviewer` too: the spec it reviews is invisible from
 `main`). OpenCode's `subagent` tool and
 Hermes' `delegate_task` take no isolation argument, so there is nothing to
-refuse: dispatch the executor as any subagent, into the existing workspace.
+refuse: dispatch the executor as any subagent, into the existing workspace. omp's
+`task` tool does take `isolated: true`: dispatch the executor without it, and
+`fr-omp-extension` blocks the call (for `fr-spec-reviewer` too) if you do not.
 
 `.fr-isolation` is gitignored and must never be committed (a CI tripwire
 enforces this). Full rationale and the operator-level install live in the

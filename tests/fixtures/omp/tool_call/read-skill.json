@@ -1,0 +1,8 @@
+{
+  "type": "tool_call",
+  "toolName": "read",
+  "toolCallId": "toolu_014DVm5Eqn8EmCmZbkxn6cSZ",
+  "input": {
+    "path": "skill://fr-progress"
+  }
+}

@@ -10,7 +10,7 @@ import { join } from "node:path";
 
 import { sharedSessionDirectories } from "../src/session";
 import { load } from "./fake";
-import { ARTIFACT_ROOT } from "./artifact-root";
+import { ARTIFACT_ROOT } from "../../fr-harness-core/test/artifact-root";
 
 let root: string;
 let repoA: string;

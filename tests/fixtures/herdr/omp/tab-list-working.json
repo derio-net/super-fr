@@ -1,0 +1,17 @@
+{
+  "id": "cli:tab:list",
+  "result": {
+    "tabs": [
+      {
+        "agent_status": "working",
+        "focused": true,
+        "label": "1 · omp › π ⡆ 🅿️ PARK: Fix flaky park tests",
+        "number": 1,
+        "pane_count": 1,
+        "tab_id": "w1:t1",
+        "workspace_id": "w1"
+      }
+    ],
+    "type": "tab_list"
+  }
+}

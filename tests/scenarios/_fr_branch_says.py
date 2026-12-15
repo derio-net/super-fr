@@ -60,9 +60,18 @@ def _before(root: Path, run: str) -> str:
 
 
 def differences(old: dict[str, Any], new: dict[str, Any]) -> Iterator[str]:
+    # A file stamped past the released fr (an in-flight feature that moved a kind, e.g.
+    # omp-harness's run 13) is one the candidate reads: the candidate is newer, which is no
+    # difference the conversion made. So is what that file says (a newer cursor's gates).
+    too_new = {k for k, why in old.get("files not read", {}).items() if why == "newer"}
+    too_new_runs = {k.partition(" ")[2] for k in too_new if k.startswith("run ")}
     for what in sorted({*old, *new}):
         was, now = old.get(what, {}), new.get(what, {})
         for key in sorted({*was, *now}):
+            if what == "files not read" and key in too_new and key not in now:
+                continue
+            if what == "gates of run" and key in too_new_runs and key not in was:
+                continue
             if was.get(key) != now.get(key):
                 yield f"{what} {key}: {was.get(key)!r} -> {now.get(key)!r}"
 

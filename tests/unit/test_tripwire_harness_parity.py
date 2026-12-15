@@ -107,6 +107,7 @@ def _one_row_matrix(script: str) -> Matrix:
                         "claude-code": {"state": "absent"},
                         "opencode": {"state": "absent"},
                         "hermes": {"state": "absent"},
+                        "omp": {"state": "absent"},
                         "codex": {"state": "unsupported"},
                         "copilot-cli": {"state": "unsupported"},
                     },

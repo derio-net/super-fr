@@ -424,7 +424,21 @@ jobs:
         opencode: ["2.0.32", "2.1.0"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The one bun pin (spec 2026-12-15-omp-harness R5): build-ts.sh refuses any other.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      # The harness-neutral core both TypeScript adapters import
+      # (spec 2026-12-15-omp-harness R4): typechecked and tested on its own.
+      - name: Install core dependencies
+        working-directory: packages/fr-harness-core
+        run: bun install --frozen-lockfile
+      - name: Typecheck the core
+        working-directory: packages/fr-harness-core
+        run: bunx tsc --noEmit
+      - name: Run core tests
+        working-directory: packages/fr-harness-core
+        run: bun test
       - name: Install dependencies
         working-directory: packages/fr-opencode-plugin
         run: bun install --frozen-lockfile
@@ -436,6 +450,24 @@ jobs:
       - name: Run OpenCode plugin tests
         working-directory: packages/fr-opencode-plugin
         run: bun test
+      # The OpenCode bundles are committed, so a consumer install needs no bun
+      # (spec 2026-12-15-omp-harness §C): rebuild them and fail on any byte difference.
+      - name: The committed OpenCode bundles are a fresh build
+        run: bash scripts/build-ts.sh opencode --check
+      # The omp extension (spec 2026-12-15-omp-harness R5-R12): typechecked, tested over its
+      # fake host, and its committed bundle plugins/super-fr/hooks/pre/fr-omp.js rebuilt and
+      # byte-compared, so a consumer install needs no bun.
+      - name: Install omp extension dependencies
+        working-directory: packages/fr-omp-extension
+        run: bun install --frozen-lockfile
+      - name: Typecheck the omp extension
+        working-directory: packages/fr-omp-extension
+        run: bunx tsc --noEmit
+      - name: Run omp extension tests
+        working-directory: packages/fr-omp-extension
+        run: bun test
+      - name: The committed omp bundle is a fresh build
+        run: bash scripts/build-ts.sh omp --check
       # gh#563: the plugin install.sh DELIVERS must be one the real OpenCode
       # binary loads and runs. Pinned to the version the probe was written
       # against (OpenCode 2 ships as `@opencode/cli`; `opencode-ai` stops at 1.x); FR_REQUIRE_OPENCODE=1 turns a missing binary into a failure,

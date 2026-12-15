@@ -34,6 +34,7 @@ surfaces:
       claude-code: {claude}
       opencode: {{state: absent}}
       hermes: {{state: absent}}
+      omp: {{state: absent}}
       codex: {{state: unsupported}}
       copilot-cli: {{state: unsupported}}
 """

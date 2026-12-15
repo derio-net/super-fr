@@ -5,7 +5,7 @@
 # none), env. Captured: expected, reason (the deny text, paths as placeholders),
 # sentinel_after. Placeholders and the sandbox: guard-world.sh. Loaded by
 # tests/unit/test_hooks_guard.py (against the bash script) and by
-# packages/fr-opencode-plugin/test/guard-verdicts.test.ts (against the port).
+# packages/fr-harness-core/test/guard-verdicts.test.ts (against the port).
 placeholders:
   '{wt}': home/.cache/fr/worktrees/base/feat
   '{wt_unmarked}': base-wt-unmarked

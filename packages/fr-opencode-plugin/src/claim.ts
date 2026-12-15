@@ -36,8 +36,8 @@
 // the tests. Until a live run shows the
 // claim landing (the gh#494 standard), `parity.yaml` keeps
 // `dispatch-holder-identity` `partial` on OpenCode.
-import { runFr } from "./fr";
-import { sessionDirectory } from "./session";
+import { runFr } from "@derio-net/fr-harness-core/src/fr";
+import { sessionDirectory } from "@derio-net/fr-harness-core/src/session-dir";
 
 export type ClaimAnswer = { code: number | null };
 

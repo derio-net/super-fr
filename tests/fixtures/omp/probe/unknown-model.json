@@ -1,0 +1,5 @@
+{
+  "exit": 1,
+  "stdout": "",
+  "stderr": "Model \"anthropic/claude-nonexistent-9\" not found\n\nRun `omp models find <pattern>` to search, or `omp models` to list all."
+}

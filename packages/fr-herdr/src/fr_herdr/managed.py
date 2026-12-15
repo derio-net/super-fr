@@ -41,12 +41,12 @@ class Descriptor(BaseModel):
     branch: str
     checkout: str
     model: str
-    harness: Literal["opencode", "claude"] = "opencode"
+    harness: Literal["opencode", "claude", "omp"] = "opencode"
     brief: str = ""
     conflict_head: str | None = None
     conflict_brief: str | None = None
     attempt: str | None = None
-    old_harness: Literal["opencode", "claude"] | None = None
+    old_harness: Literal["opencode", "claude", "omp"] | None = None
     old_model: str | None = None
     recovery_hold: bool = False
     source_pane: str | None = None

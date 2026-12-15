@@ -87,7 +87,7 @@ def verify_operator_answer(
             f"{subject}: could not verify `answered_by: operator` — the session "
             "transcript is not readable here; recorded unverified."
         )
-    if harness == "opencode":
+    if harness in ("opencode", "omp"):
         # fr HAS a reader here, and the row's scope_note describes the
         # verification — quoting it now would claim a check that did not run
         # (p3-r3). Say what could not be read, as every gate does.

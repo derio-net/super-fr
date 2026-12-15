@@ -185,6 +185,90 @@ class OpenCodeProber:
         return entries
 
 
+# --- omp ----------------------------------------------------------------------
+
+OMP_PROBE_PROMPT = "reply ok"
+
+OMP_DEAD_MARKERS = re.compile(r"\b404\b|not_found_error|model_not_found")
+"""An explicit provider error: an HTTP 404 status or a provider's own error type.
+Transcribed from the providers' documented error wording, not captured from omp: omp
+refuses an unknown model locally, before any provider call, and a retired-model error
+could not be reproduced (plan journal omp-h8), so a live walk owes the capture. Free
+wording ("is not supported", "is deprecated") is never evidence: omp prints it for
+unrelated settings. A line counts only when it also names the model as a whole token."""
+
+_OMP_LOCAL_REFUSAL = "omp models find"
+"""omp's own catalogue refusal (`Model "<id>" not found`, the "omp models find" hint,
+exit 1, captured): a fact about omp's catalogue, never provider evidence."""
+
+
+def classify_omp(stdout: str, stderr: str, returncode: int, model: str) -> ProbeResult:
+    """Read one `omp -p` probe. `live` only on exit 0 with an answer; `dead` only on a
+    stderr line that names the model as a whole token beside an explicit provider-error
+    marker (404, `not_found_error`); everything else, omp's local refusal included, is
+    `unknown`."""
+    if returncode == 0 and stdout.strip():
+        return ProbeResult("live", "", None, 0.0)
+    if _OMP_LOCAL_REFUSAL not in stderr:
+        bare = re.compile(
+            r"(?<![\w.\-])" + re.escape(model.split("/", 1)[-1].lower()) + r"(?![\w.\-])"
+        )
+        for line in stderr.splitlines():
+            lowered = line.lower()
+            if bare.search(lowered) and OMP_DEAD_MARKERS.search(lowered):
+                return ProbeResult("dead", line.strip()[:200], None, 0.0)
+    detail = (stderr.strip().splitlines() or stdout.strip().splitlines() or [""])[-1][:200]
+    return ProbeResult("unknown", detail or f"no answer (exit {returncode})", None, 0.0)
+
+
+def run_omp(argv: list[str], *, cwd: Path, timeout: float) -> subprocess.CompletedProcess[str]:
+    """THE subprocess seam of the omp prober; stdin closed."""
+    return run_opencode(argv, cwd=cwd, timeout=timeout)
+
+
+class OmpProber:
+    """Probe through one real `omp -p --no-session --no-tools` call. ``run`` is the only
+    thing a test replaces. omp's model catalogue output was never captured, so
+    `catalogue` answers nothing rather than a guess."""
+
+    def __init__(
+        self,
+        run: Callable[..., subprocess.CompletedProcess[str]] = run_omp,
+        *,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._run = run
+        self._clock = clock
+
+    def probe(self, model: str) -> ProbeResult:
+        if not valid_model_id(model):
+            return ProbeResult(
+                "unknown", f"{model} is not a provider/model id", None, self._clock()
+            )
+        argv = [
+            "omp", "-p", "--no-session", "--no-tools", "--model", model,
+            "--max-time", str(PROBE_TIMEOUT_SECONDS), OMP_PROBE_PROMPT,
+        ]  # fmt: skip
+        with tempfile.TemporaryDirectory(prefix="fr-probe-") as tmp:
+            try:
+                done = self._run(argv, cwd=Path(tmp), timeout=PROBE_TIMEOUT_SECONDS + 15)
+            except FileNotFoundError:
+                return ProbeResult("unknown", "omp is not on PATH", None, self._clock())
+            except subprocess.TimeoutExpired:
+                return ProbeResult(
+                    "unknown", f"no answer within {PROBE_TIMEOUT_SECONDS}s", None, self._clock()
+                )
+            except (OSError, UnicodeDecodeError) as exc:
+                return ProbeResult("unknown", f"could not run omp: {exc}", None, self._clock())
+        return replace(
+            classify_omp(done.stdout or "", done.stderr or "", done.returncode, model),
+            at=self._clock(),
+        )
+
+    def catalogue(self, provider: str) -> list[CatalogueEntry]:
+        return []
+
+
 class ProbeCache:
     """Verdicts per (harness, model) for 6 hours, in one JSON file. The clock is
     passed in. ``unknown`` is never stored: a timeout is no reason to stop

@@ -1,0 +1,15 @@
+{
+  "type": "tool_call",
+  "toolName": "task",
+  "toolCallId": "toolu_01HsHvmTpr9jCgN84ushnGWD",
+  "input": {
+    "context": "Write a file in an isolated task environment.",
+    "tasks": [
+      {
+        "agent": "task",
+        "isolated": true,
+        "task": "Write the file iso.txt containing the single character x using the write tool, and reply done when complete."
+      }
+    ]
+  }
+}

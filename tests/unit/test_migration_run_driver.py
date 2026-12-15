@@ -36,6 +36,7 @@ def test_the_hop_is_registered_and_moves_seven_to_eight() -> None:
         (9, 10),
         (10, 11),
         (11, 12),
+        (12, 13),
     ]
 
 
@@ -47,8 +48,8 @@ def test_a_v7_cursor_is_stamped_eight_and_its_body_is_untouched(tmp_path: Path) 
     assert report.failed == (), report.failed
     # The chain carries on through 8 -> 9 (`run_bound_model`) and 9 -> 10
     # (`run_fr_version`), stamp-only too.
-    assert read_version("run", cursor) == 12
-    assert cursor.read_text() == V7.replace("schema_version: 7", "schema_version: 12")
+    assert read_version("run", cursor) == 13
+    assert cursor.read_text() == V7.replace("schema_version: 7", "schema_version: 13")
     assert parse_run_state(cursor.read_text()).driver is None
 
 
