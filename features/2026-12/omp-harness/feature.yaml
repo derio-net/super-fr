@@ -4,6 +4,7 @@ base: 8c46e1a5e15bb4f76bf8c3a8375027dd2194b012
 heads:
 - f1fbb5bd4f3bef72939098f05efc2bacc8f00790
 - 7fa96f65e5406b61a1b860c872a690efe09bf049
+- ccc94ea891509ddfad7bac8f9aa2bc129b9c60fe
 formerly:
   features:
   - feat__omp-harness
