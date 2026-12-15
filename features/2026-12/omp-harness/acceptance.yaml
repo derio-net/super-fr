@@ -305,9 +305,14 @@ rows:
       upgrade, instead of failing validation
     origin:
     - spec:2026-12-15-omp-harness#R22
-    levels: {}
-    status: not-implemented
-    notes: candidate walk scenario named at planning; written by the phase that builds
-      the row's surface
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_omp_stamp.py#test_the_run_kind_moved_to_thirteen_and_the_model_writes_it
+      - super-fr:tests/unit/test_run_omp_stamp.py#test_the_hop_is_registered_stamp_only_from_twelve_to_thirteen
+      - super-fr:tests/unit/test_run_omp_stamp.py#test_a_v12_cursor_is_stamped_thirteen_and_its_body_is_untouched
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_omp_stamps
+    status: ci
+    notes: Python migration tests run in CI test job; omp-stamps scenario runs in CI
     verify: candidate
     scenario: tests/scenarios/omp-stamps.sh
