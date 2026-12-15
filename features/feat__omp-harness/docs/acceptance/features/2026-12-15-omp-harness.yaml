@@ -225,10 +225,16 @@ rows:
       brief, and status, focus, message, close and adopt work for it as for Claude
     origin:
     - spec:2026-12-15-omp-harness#R17
-    levels: {}
-    status: not-implemented
-    notes: candidate walk scenario named at planning; written by the phase that builds
-      the row's surface
+    levels:
+      unit:
+      - super-fr:tests/unit/test_herdr_omp.py#test_dispatch_starts_omp_on_a_uuid_fr_chose_and_records_it
+      - super-fr:tests/unit/test_herdr_omp.py#test_status_focus_message_and_close_work_for_an_omp_session
+      - super-fr:tests/unit/test_herdr_omp.py#test_list_sessions_describe_and_adopt_map_herdrs_omp_kind
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_herdr_omp
+    status: ci
+    notes: Python herdr omp tests with a fake herdr run in CI test job; herdr-omp scenario
+      runs in CI
     verify: candidate
     scenario: tests/scenarios/herdr-omp.sh
   - id: herdr-omp-lifecycle
