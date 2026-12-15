@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-12-closeout-converted-names
+workflow: fr-debugging@1
+branch: fix/closeout-converted-names
+started: '2026-12-15T21:32:48+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.3.1
