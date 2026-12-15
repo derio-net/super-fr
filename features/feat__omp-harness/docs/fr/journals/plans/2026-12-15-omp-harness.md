@@ -902,3 +902,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2039.
 ### l-security-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2040] · resolves l-security-r3: transcript evidence readers trust model-controlled env and model-writable stores (as on OpenCode), so observed evidence defends against a sloppy agent, not a hostile one
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2040.
+
+<!-- fr:journal kind=finding scope=plan id=omp-ci-acceptance-fold-resolved created=2026-12-15T13:13:25+00:00 state=open resolves=omp-ci-acceptance-fold out_of_scope=true -->
+### omp-ci-acceptance-fold-resolved · finding [out-of-scope] · resolves omp-ci-acceptance-fold: CI's acceptance check under quiet does not fold the PR's own feature root, so an in-flight amendment re-pointing moved test refs stays red until merge
+
+Not caused by this change: CI's quiet snapshot read (read_space) folds no in-flight feature root, so any quiet PR that moves a cited test file stays red in acceptance-report until merge; acceptance-report is not a gate check.
