@@ -3,7 +3,7 @@ run: 2026-12-15-feat-omp-harness
 workflow: fr-goal@1
 branch: feat/omp-harness
 started: '2026-12-15T05:52:13+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -52,8 +52,8 @@ steps:
     stdout: |
       self-review passed
   implement:
-    state: running
-    at: '2026-12-15T11:24:38+00:00'
+    state: done
+    at: '2026-12-15T11:40:30+00:00'
     members:
     - implement-phase
     - review-phase
@@ -231,13 +231,20 @@ steps:
         evidence:
           visual: none
       phase/6/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-15T11:24:38+00:00'
           agent: a8da3b10f0b89d470
           harness: claude-code
           model: claude-opus-5-5
           session: a1ee9be7-de42-4b45-bd8a-bf6aa93149b7
+          returned: '2026-12-15T11:40:30+00:00'
+          outcome: done
+        evidence:
+          review: p6-review
+          reviewer: a8da3b10f0b89d470
+          visual: none
+          findings: p6-r1,p6-r2,p6-r3,p6-r4
   journal-check:
     state: pending
   lens-review:
