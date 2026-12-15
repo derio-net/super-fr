@@ -348,9 +348,14 @@ require_exit 0 "$out"
 frfiles="$(git --git-dir="$origin" ls-tree -r --name-only fr)"
 flight="$(printf '%s\n' "$frfiles" | sed -n 's#^\(features/[0-9-]*/inflight\)/feature\.yaml$#\1#p')"
 [ -n "$flight" ] || fail "the in-flight branch has no feature of its own"
-expect_grep "^$flight/plans/gadget/01\\.yaml\$" "$frfiles" "the plan file is in the branch's feature"
-git --git-dir="$origin" show "fr:$flight/plans/gadget/01.yaml" |
-  grep -qx '# changed on the in-flight branch' || fail "the carried plan file lost the branch's change"
+# a plan file of the merged feature `gadget`: that feature keeps it, and the branch's change is
+# kept in the branch's own feature, as evidence that names its old path (review p7-r1)
+kept="$flight/evidence/changed-elsewhere/${ART#docs/}/plans/$slug/01.yaml"
+expect_grep "^${kept//./\\.}\$" "$frfiles" "the changed plan file is kept in the branch's feature"
+expect_grep "$kept" "$out" "the kept file is named"
+git --git-dir="$origin" show "fr:$kept" |
+  grep -qx '# changed on the in-flight branch' || fail "the kept plan file lost the branch's change"
+refuse_grep "^$flight/plans/" "$frfiles" "the branch's feature takes no plan name of gadget"
 expect_grep "^$flight/change\\.yaml\$" "$frfiles" "the fragment is in the branch's feature"
 [ ! -e .changes/feat-inflight.yaml ] || fail "the fragment stayed on the branch"
 run_fr out push
