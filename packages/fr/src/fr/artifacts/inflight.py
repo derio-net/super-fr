@@ -64,21 +64,16 @@ def feature_of(space: paths.ArtifactSpace, path: Path) -> tuple[str, Path] | Non
     of the clean layout (spec 2026-12-12-fr-branch-layout), its id `<yyyy-mm>-<name>`; any other
     place (a file directly in a month, a directory that is no month) is no feature."""
     from fr.artifacts.clean_names import split_id
+    from fr.artifacts.layout import layout_of
 
     if space.placement == paths.REPO:
         return None
-    top = (space.root / paths.FEATURES_DIR).resolve()
-    try:
-        below = Path(path).resolve().relative_to(top)
-    except ValueError:
+    layout = layout_of(space)
+    home = layout.home_of(Path(path))
+    if home is None or split_id(home.feature) is None:  # no feature, or the repo's own legacy
         return None
-    if len(below.parts) < 3:
-        return None
-    month, name = below.parts[:2]
-    fid = f"{month}-{name}"
-    if split_id(fid) is None:
-        return None
-    return fid, top / month / name
+    held = [f.root for f in layout.features() if f.id == home.feature]
+    return (home.feature, held[0]) if held else None
 
 
 def in_flight(repo_root: Path, path: Path, *, forge: MergedPrs | None = None) -> InFlight | Doubt:
