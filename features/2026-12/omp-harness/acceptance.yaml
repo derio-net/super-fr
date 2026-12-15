@@ -183,10 +183,17 @@ rows:
       cannot read the store
     origin:
     - spec:2026-12-15-omp-harness#R14
-    levels: {}
-    status: not-implemented
-    notes: candidate walk scenario named at planning; written by the phase that builds
-      the row's surface
+    levels:
+      unit:
+      - super-fr:tests/unit/test_run_observed_omp.py#test_a_subagent_walks_to_the_root_session_by_its_parent_session_header
+      - super-fr:tests/unit/test_run_observed_omp.py#test_an_operator_message_after_the_gate_opened_is_an_answered_round
+      - super-fr:tests/unit/test_run_observed_omp.py#test_a_missing_store_says_why
+      - super-fr:tests/unit/test_run_observed_omp.py#test_an_unreadable_session_file_is_unobserved_everywhere
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_omp_readers
+    status: ci
+    notes: Python tests of the omp session store reader run in CI test job; omp-readers
+      scenario runs in CI
     verify: candidate
     scenario: tests/scenarios/omp-readers.sh
   - id: omp-usage-and-bindings
