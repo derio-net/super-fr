@@ -20,3 +20,8 @@ gate._refuse_an_ops_gap now computes the matrix under quiet/stealth with _pinned
 ### review-1 · review · one reviewer over the quiet ops-gap fold fix: no findings
 
 Reviewer (standard tier) checked the ArtifactSpace built in _pinned_matrix for quiet and stealth (matches quiet_space / stealth_space), t.primary as the fold's root, fail-closed behaviour (FoldError and wrapped git/ViewUnreachable failures all land in the existing except), the frozen-commit vs pin semantics (benign: merged rows only add knowledge), exit_for_spec's new matrix argument, the tests and the docs. Returned `none`. It could not run the revert check; the orchestrator ran the new test before the fix, red with the operator's message.
+
+<!-- fr:journal kind=finding scope=debug id=ind-1 created=2026-12-15T13:09:12+00:00 state=open review_scope=in -->
+### ind-1 · finding [open] (reviewer: in scope) · the pinned ops-gap fold read other features and ledgers from the live origin/fr, not the pin
+
+Independent adversarial review of #2036 (session t8). _pinned_matrix took only the run's own fragments from the pin; _outside_fold / read_ledgers read every other feature root and ledger amendment at the pushed origin/fr, so the gap verdict was not a function of the recorded pin (a ledger retire or a feature added after the pin could change which rows cite the spec).
