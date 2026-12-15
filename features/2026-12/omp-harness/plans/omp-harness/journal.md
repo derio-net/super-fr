@@ -502,3 +502,78 @@ one 25-line pure function and a 10-line command; nothing existed to fold
 ### no-refactor-p4-t2 · discovery · no-refactor-because P4.T2 (phase 4)
 
 the only shared piece, the windows loop of observed._ran_windows, was extracted into _call_windows and is used by both stores (the refactor itself)
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1 created=2026-12-15T10:28:51+00:00 phase=4 state=open review_scope=in -->
+### p4-r1 · finding [open] (reviewer: in scope) · job_result status defaulted to completed with a denylist, so failed/cancelled children counted as finished with partial text as reviewer evidence (phase 4)
+
+job_result status defaulted to completed with a denylist, so failed/cancelled children counted as finished with partial text as reviewer evidence
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2 created=2026-12-15T10:28:51+00:00 phase=4 state=open review_scope=in -->
+### p4-r2 · finding [open] (reviewer: in scope) · child_file/OmpSession.child accepted <stem>/<AgentId>.jsonl without checking the child's header or parentSession (phase 4)
+
+child_file/OmpSession.child accepted <stem>/<AgentId>.jsonl without checking the child's header or parentSession
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3 created=2026-12-15T10:28:51+00:00 phase=4 state=open review_scope=in -->
+### p4-r3 · finding [open] (reviewer: in scope) · omp usage reader labelled a partly priced session cost exact and skipped unpriced calls and undiscovered nested subagents silently (phase 4)
+
+omp usage reader labelled a partly priced session cost exact and skipped unpriced calls and undiscovered nested subagents silently
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4 created=2026-12-15T10:28:51+00:00 phase=4 state=open review_scope=in -->
+### p4-r4 · finding [open] (reviewer: in scope) · session header lookups and root walks parsed whole JSONL files (up to 5000 in the fallback scan) to read the first line (phase 4)
+
+session header lookups and root walks parsed whole JSONL files (up to 5000 in the fallback scan) to read the first line
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5 created=2026-12-15T10:28:51+00:00 phase=4 state=open review_scope=in -->
+### p4-r5 · finding [open] (reviewer: in scope) · classify_omp dead phrases were broad, so a non-retirement error could read as dead and block a good binding for 6 h (phase 4)
+
+classify_omp dead phrases were broad, so a non-retirement error could read as dead and block a good binding for 6 h
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6 created=2026-12-15T10:28:51+00:00 phase=4 state=open review_scope=in -->
+### p4-r6 · finding [open] (reviewer: in scope) · operator-gate parity notes omitted that git-ask and leftovers always refuse on omp, that any user message counts as an answer, and that other user-attributed sources are unknown (phase 4)
+
+operator-gate parity notes omitted that git-ask and leftovers always refuse on omp, that any user message counts as an answer, and that other user-attributed sources are unknown
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7 created=2026-12-15T10:28:51+00:00 phase=4 state=open review_scope=out -->
+### p4-r7 · finding [open] (reviewer: out of scope) · test_set_names_the_file_it_changed fails under -n on a long temp path (rich path wrap); the branch only changed a help string and message wording (phase 4)
+
+test_set_names_the_file_it_changed fails under -n on a long temp path (rich path wrap); the branch only changed a help string and message wording
+
+<!-- fr:journal kind=review scope=plan id=p4-review created=2026-12-15T10:28:51+00:00 phase=4 -->
+### p4-review · review · Phase 4 reviewed; six in-scope findings fixed, one out of scope (phase 4)
+
+Independent reviewer confirmed fail-closed readers (sec-12..sec-14 hold), the pin strip matches the extension, task is open until job_result, dispatch-model names a model only for exactly one matching open attempt, and usage never zero-fills. Six in-scope findings fixed in one round with tests; p4-r7 is a pre-existing -n path-wrap flake.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r1-resolved created=2026-12-15T10:28:51+00:00 phase=4 state=fixed resolves=p4-r1 -->
+### p4-r1-resolved · finding [fixed] · resolves p4-r1: job_result status defaulted to completed with a denylist, so failed/cancelled children counted as finished with partial text as reviewer evidence (phase 4)
+
+Only an explicit completed status is finished; others leave returned None; test_p4_r1_* in test_run_observed_omp.py.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r2-resolved created=2026-12-15T10:28:51+00:00 phase=4 state=fixed resolves=p4-r2 -->
+### p4-r2-resolved · finding [fixed] · resolves p4-r2: child_file/OmpSession.child accepted <stem>/<AgentId>.jsonl without checking the child's header or parentSession (phase 4)
+
+child_file loads the header and requires a non-empty id distinct from the parent's and a parentSession resolving to this file (the captured child id is a uuid, not the AgentId); test_p4_r2_*.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r3-resolved created=2026-12-15T10:28:51+00:00 phase=4 state=fixed resolves=p4-r3 -->
+### p4-r3-resolved · finding [fixed] · resolves p4-r3: omp usage reader labelled a partly priced session cost exact and skipped unpriced calls and undiscovered nested subagents silently (phase 4)
+
+exact only when every entry is priced and every dispatched child has a reachable file, walked recursively; otherwise Cost() source none, tokens kept; test_p4_r3_* in test_usage_omp.py.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r4-resolved created=2026-12-15T10:28:51+00:00 phase=4 state=fixed resolves=p4-r4 -->
+### p4-r4-resolved · finding [fixed] · resolves p4-r4: session header lookups and root walks parsed whole JSONL files (up to 5000 in the fallback scan) to read the first line (phase 4)
+
+header_of reads at most 8 lines of 64 KiB and tolerates bad lines; used by _id_of, find_session_file and root_file; test_p4_r4_a_header_lookup_does_not_parse_past_the_header.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r5-resolved created=2026-12-15T10:28:51+00:00 phase=4 state=fixed resolves=p4-r5 -->
+### p4-r5-resolved · finding [fixed] · resolves p4-r5: classify_omp dead phrases were broad, so a non-retirement error could read as dead and block a good binding for 6 h (phase 4)
+
+dead only on stderr with the model as a whole token and a 404 / not_found_error / model_not_found marker; test_p4_r5_* cases.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r6-resolved created=2026-12-15T10:28:51+00:00 phase=4 state=fixed resolves=p4-r6 -->
+### p4-r6-resolved · finding [fixed] · resolves p4-r6: operator-gate parity notes omitted that git-ask and leftovers always refuse on omp, that any user message counts as an answer, and that other user-attributed sources are unknown (phase 4)
+
+omp scope notes of operator-gate and out-of-scope-operator-guard state the three limits; cells stay partial; parity check passes.
+
+<!-- fr:journal kind=finding scope=plan id=p4-r7-resolved created=2026-12-15T10:28:51+00:00 phase=4 state=open resolves=p4-r7 out_of_scope=true -->
+### p4-r7-resolved · finding [out-of-scope] · resolves p4-r7: test_set_names_the_file_it_changed fails under -n on a long temp path (rich path wrap); the branch only changed a help string and message wording (phase 4)
+
+Not caused by this change: the branch's diff to models_cmd.py and its test touches only a help string, the omp model-id shape and the not-probed wording; the failure is rich wrapping a long xdist temp path in pre-existing output.
