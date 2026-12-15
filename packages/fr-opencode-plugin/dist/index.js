@@ -1,7 +1,7 @@
-// fr-opencode-plugin sha256:0c52c78b4804cc6ba547d14ce887186ee872353b3ef1a552624d74c6c251a892 body:c9159c49f190a7afaf8daf8360cc382f1e79dc8fdd317c8f605cf081fbe355b6
+// fr-opencode-plugin sha256:bb39fb0591728aef81b62aba7a6c39140b1c42d64fc8b638ab686dc0340984b7 body:666a51fc879ace424253e68d229e0d9cf63fca753dd1f5a85334b58a224ab040
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
-import { dirname as dirname5, isAbsolute as isAbsolute8, join as join10 } from "path";
+import { dirname as dirname5, isAbsolute as isAbsolute7, join as join10 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 
 // packages/fr-harness-core/src/git.ts
@@ -463,8 +463,7 @@ function frPaths(toplevel) {
         const d = doc;
         result = {
           placement: stringKey(d, "FR_PLACEMENT"),
-          plansDir: stringKey(d, "FR_PLANS_DIR"),
-          acceptanceDir: stringKey(d, "FR_ACCEPTANCE_DIR")
+          plansDir: stringKey(d, "FR_PLANS_DIR")
         };
       }
     } catch {
@@ -1575,23 +1574,20 @@ async function runIdleLoop(events, handle, signal) {
 
 // packages/fr-harness-core/src/nag.ts
 import { existsSync as existsSync4, readdirSync as readdirSync4 } from "fs";
-import { dirname as dirname3, isAbsolute as isAbsolute7, join as join7, resolve as resolve6 } from "path";
+import { dirname as dirname3, join as join7, resolve as resolve6 } from "path";
 var DEFAULT_NAG_TIMEOUT_MS = 1e4;
 function nagRunner(timeoutMs = DEFAULT_NAG_TIMEOUT_MS) {
   return (cwd, args) => runFr(args, { cwd, timeoutMs });
 }
-function acceptanceDirOf(root) {
-  const candidate = existsSync4(join7(root, ".fr-isolation")) || switchRefMaybe(root);
-  if (candidate && placementEnabled(root)) {
-    const named = frPaths(root)?.acceptanceDir;
-    if (named !== undefined && isAbsolute7(named))
-      return named;
-  }
+function checkoutAcceptanceDir(root) {
   return join7(root, "docs", "acceptance");
 }
 function hasAcceptance(root) {
   try {
-    const dir = acceptanceDirOf(root);
+    if ((existsSync4(join7(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
+      return true;
+    }
+    const dir = checkoutAcceptanceDir(root);
     const features = join7(dir, "features");
     if (existsSync4(features) && readdirSync4(features).some((name) => name.endsWith(".yaml"))) {
       return true;
@@ -1946,7 +1942,7 @@ function looksLikePath(value) {
 }
 function collectPathValues(value, key, targets) {
   if (typeof value === "string") {
-    if (key !== undefined && PATH_KEYS.has(key) || looksLikePath(value) && isAbsolute8(value)) {
+    if (key !== undefined && PATH_KEYS.has(key) || looksLikePath(value) && isAbsolute7(value)) {
       targets.add(value);
     }
     return;

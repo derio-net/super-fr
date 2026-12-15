@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:6ba80c478d5e182e724af58528273726f001b5b852491cf818b5f1bc03c103ad body:73890521691c93d4de070860a476485a15002a22ba66053593f0ffc714297ce5
+// fr-omp-extension sha256:8d633c55fca6380fd8c27014b8a0ff0665f2041e20bc5e59633ce041f5488d83 body:5c786db27deb614de6e1839d5f74a971f70f5df5b1d83fb28e9dc67aebe673be
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -465,8 +465,7 @@ function frPaths(toplevel) {
         const d = doc;
         result = {
           placement: stringKey(d, "FR_PLACEMENT"),
-          plansDir: stringKey(d, "FR_PLANS_DIR"),
-          acceptanceDir: stringKey(d, "FR_ACCEPTANCE_DIR")
+          plansDir: stringKey(d, "FR_PLANS_DIR")
         };
       }
     } catch {
@@ -1309,23 +1308,20 @@ async function idleNudgeFor(check, cwd, actedOn, sessionID) {
 
 // packages/fr-harness-core/src/nag.ts
 import { existsSync as existsSync4, readdirSync as readdirSync4 } from "fs";
-import { dirname as dirname3, isAbsolute as isAbsolute7, join as join7, resolve as resolve5 } from "path";
+import { dirname as dirname3, join as join7, resolve as resolve5 } from "path";
 var DEFAULT_NAG_TIMEOUT_MS = 1e4;
 function nagRunner(timeoutMs = DEFAULT_NAG_TIMEOUT_MS) {
   return (cwd, args) => runFr(args, { cwd, timeoutMs });
 }
-function acceptanceDirOf(root) {
-  const candidate = existsSync4(join7(root, ".fr-isolation")) || switchRefMaybe(root);
-  if (candidate && placementEnabled(root)) {
-    const named = frPaths(root)?.acceptanceDir;
-    if (named !== undefined && isAbsolute7(named))
-      return named;
-  }
+function checkoutAcceptanceDir(root) {
   return join7(root, "docs", "acceptance");
 }
 function hasAcceptance(root) {
   try {
-    const dir = acceptanceDirOf(root);
+    if ((existsSync4(join7(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
+      return true;
+    }
+    const dir = checkoutAcceptanceDir(root);
     const features = join7(dir, "features");
     if (existsSync4(features) && readdirSync4(features).some((name) => name.endsWith(".yaml"))) {
       return true;
@@ -1528,7 +1524,7 @@ async function readSegment(cwd, script, deps = {}) {
 // packages/fr-omp-extension/src/index.ts
 import { spawn } from "child_process";
 import { readdirSync as readdirSync6, readFileSync as readFileSync5 } from "fs";
-import { dirname as dirname6, isAbsolute as isAbsolute10, join as join12, resolve as resolve7 } from "path";
+import { dirname as dirname6, isAbsolute as isAbsolute9, join as join12, resolve as resolve7 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 
 // packages/fr-omp-extension/src/release.ts
@@ -1557,7 +1553,7 @@ function setVersionDir(dir) {
 setVersionDir(undefined);
 
 // packages/fr-omp-extension/src/paths.ts
-import { isAbsolute as isAbsolute8 } from "path";
+import { isAbsolute as isAbsolute7 } from "path";
 var NOT_WRITERS = new Set([
   "read",
   "grep",
@@ -1612,7 +1608,7 @@ function keyedPaths(input) {
       return true;
     }
     if (typeof value === "string") {
-      if (isPath(value) && (isAbsolute8(value) || value === "~" || value.startsWith("~/")))
+      if (isPath(value) && (isAbsolute7(value) || value === "~" || value.startsWith("~/")))
         out.push(value);
       return true;
     }
@@ -1692,7 +1688,7 @@ var WRITERS = {
 };
 function scanned(value, key, out) {
   if (typeof value === "string") {
-    const pathLike = isAbsolute8(value) || value === "~" || value.startsWith("~/");
+    const pathLike = isAbsolute7(value) || value === "~" || value.startsWith("~/");
     if (isPath(value) && (key !== undefined && PATH_KEYS.has(key) || pathLike))
       out.add(value);
     return;
@@ -1724,7 +1720,7 @@ function writeTargets(toolName, input) {
 
 // packages/fr-omp-extension/src/scope.ts
 import { lstatSync as lstatSync2, readdirSync as readdirSync5, realpathSync as realpathSync5, statSync as statSync8 } from "fs";
-import { join as join11, relative as relative2, isAbsolute as isAbsolute9 } from "path";
+import { join as join11, relative as relative2, isAbsolute as isAbsolute8 } from "path";
 var MAX_SHELLS = 256;
 var PLAIN_WORD = /^[A-Za-z0-9_./=:@%+,*?-]+$/;
 var PLACED_PROGRAMS = new Set([
@@ -1792,7 +1788,7 @@ function mayClimb(rest) {
 }
 function inside(root, path) {
   const rel = relative2(root, path);
-  return rel === "" || !rel.startsWith("..") && !isAbsolute9(rel);
+  return rel === "" || !rel.startsWith("..") && !isAbsolute8(rel);
 }
 function walkRefusal(root, toplevel, resolve7, left) {
   const own = join11(toplevel, ".git");
@@ -2032,7 +2028,7 @@ function codeRefusal(tool, cwd, gateID, decide2) {
   return `fr-isolation: an omp \`${tool}\` cell runs code whose writes fr cannot read from its input, ` + `so while this pipeline is armed it is judged as a base-repo shell command and refused. ${refusal}`;
 }
 function shellCwd(cwd, input) {
-  return typeof input === "string" && input !== "" ? isAbsolute10(input) ? input : resolve7(cwd, input) : cwd;
+  return typeof input === "string" && input !== "" ? isAbsolute9(input) ? input : resolve7(cwd, input) : cwd;
 }
 var SKILL_URL = /^skill:\/\/([^/?#]+)/;
 function isolatedTaskRefusal(agent) {
