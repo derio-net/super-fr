@@ -38,7 +38,9 @@ DIST = REPO_ROOT / "packages" / "fr-opencode-plugin" / "dist"
 
 
 def _run(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["bash", str(SCRIPT), *args], capture_output=True, text=True, check=False, env=env)
+    return subprocess.run(
+        ["bash", str(SCRIPT), *args], capture_output=True, text=True, check=False, env=env
+    )
 
 
 def _files(root: Path) -> list[str]:
@@ -76,7 +78,9 @@ def test_install_needs_no_bun(tmp_path: Path) -> None:
     result = _run("install", str(plugins), env=env)
     assert result.returncode == 0, result.stderr
     assert not log.exists(), "delivery ran bun"
-    assert (plugins / "fr-opencode-plugin" / "index.js").read_bytes() == (DIST / "index.js").read_bytes()
+    assert (plugins / "fr-opencode-plugin" / "index.js").read_bytes() == (
+        DIST / "index.js"
+    ).read_bytes()
 
 
 def test_nothing_is_delivered_at_the_top_level(tmp_path: Path) -> None:

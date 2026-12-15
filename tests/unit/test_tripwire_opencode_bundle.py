@@ -22,7 +22,9 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = REPO_ROOT / "packages" / "fr-opencode-plugin"
 DIST = PLUGIN / "dist"
 
-_spec = importlib.util.spec_from_file_location("ts_bundle_digest", REPO_ROOT / "scripts" / "ts_bundle_digest.py")
+_spec = importlib.util.spec_from_file_location(
+    "ts_bundle_digest", REPO_ROOT / "scripts" / "ts_bundle_digest.py"
+)
 assert _spec and _spec.loader
 digest_mod = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(digest_mod)
@@ -37,7 +39,9 @@ def test_each_committed_bundle_names_the_digest_of_the_current_sources(bundle: s
 
 
 def test_the_tui_entry_is_the_source_copied_unbundled() -> None:
-    assert (DIST / "tui" / "index.tsx").read_bytes() == (PLUGIN / "src" / "tui" / "index.tsx").read_bytes()
+    assert (DIST / "tui" / "index.tsx").read_bytes() == (
+        PLUGIN / "src" / "tui" / "index.tsx"
+    ).read_bytes()
 
 
 def test_dist_holds_exactly_the_three_delivered_files() -> None:
@@ -47,7 +51,14 @@ def test_dist_holds_exactly_the_three_delivered_files() -> None:
 
 def test_dist_is_tracked_not_ignored() -> None:
     result = subprocess.run(
-        ["git", "-C", str(REPO_ROOT), "ls-files", "--error-unmatch", "packages/fr-opencode-plugin/dist/index.js"],
+        [
+            "git",
+            "-C",
+            str(REPO_ROOT),
+            "ls-files",
+            "--error-unmatch",
+            "packages/fr-opencode-plugin/dist/index.js",
+        ],
         capture_output=True,
         text=True,
         check=False,
@@ -64,10 +75,14 @@ def test_the_digest_moves_with_any_input(tmp_path: Path) -> None:
     (tmp_path / ".bun-version").write_text("1.0.0\n")
 
     def both() -> tuple[str, str]:
-        return digest_mod.bundle_digest(tmp_path, "opencode"), digest_mod.bundle_digest(tmp_path, "omp")
+        return digest_mod.bundle_digest(tmp_path, "opencode"), digest_mod.bundle_digest(
+            tmp_path, "omp"
+        )
 
     seen = {both()}
-    (tmp_path / "packages" / "fr-opencode-plugin" / "src" / "a.ts").write_text("export const a = 2;\n")
+    (tmp_path / "packages" / "fr-opencode-plugin" / "src" / "a.ts").write_text(
+        "export const a = 2;\n"
+    )
     after = both()
     assert after[0] != next(iter(seen))[0] and after[1] == next(iter(seen))[1]
     for path in (
@@ -80,7 +95,9 @@ def test_the_digest_moves_with_any_input(tmp_path: Path) -> None:
         moved = both()
         assert moved[0] != before[0] and moved[1] != before[1], path
     before = both()
-    (tmp_path / "packages" / "fr-omp-extension" / "src" / "b.ts").write_text("export const b = 1;\n")
+    (tmp_path / "packages" / "fr-omp-extension" / "src" / "b.ts").write_text(
+        "export const b = 1;\n"
+    )
     moved = both()
     assert moved[0] == before[0] and moved[1] != before[1]
 
