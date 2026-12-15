@@ -183,8 +183,10 @@ rows:
     - spec:2026-12-15-omp-harness#R18
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: candidate walk scenario named at planning; written by the phase that builds
+      the row's surface
     verify: candidate
+    scenario: tests/scenarios/herdr-omp.sh
   - id: herdr-omp-live
     capability: A live herdr carries an omp batch through its lifecycle
     acceptance: Inside a live herdr, an omp batch is dispatched, restarted, replaced
