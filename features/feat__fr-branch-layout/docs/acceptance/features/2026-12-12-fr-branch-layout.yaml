@@ -242,3 +242,11 @@ amendments:
       what a released older fr did for a feature, pushed or not, is named and folded
       in, never lost.
     why: 'spec review s14, s15: the row must fail when its requirements are not delivered'
+  - row: placement-defects-fixed
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_placement_stealth_resume.py#test_a_run_is_found_whichever_branch_is_checked_out
+    why: 'the clean layout (spec 2026-12-12-fr-branch-layout) has no archive: a run
+      is found by id from any checkout, merged or not, so the archived-run tests were
+      replaced in 49d6911cc'
