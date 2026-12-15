@@ -289,3 +289,6 @@ row_kinds:
 run_gate: none
 run_kind: candidate
 ```
+
+<!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-15-omp-harness-p2 created=2026-12-15T06:34:21+00:00 -->
+### phase-split-2026-12-15-omp-harness-p2 · decision · ask: R4 is its own reviewable ask (the shared core and the pinned build), and risk-first: it moves decisions every OpenCode user relies on
