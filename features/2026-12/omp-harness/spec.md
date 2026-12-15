@@ -397,8 +397,6 @@ strategy: candidate
 - omp-live-subagents: client-live — only a real `task` dispatch shows the executor running on the tier's model and the rules reaching it
 - herdr-omp-live: client-live — only a live herdr shows an omp batch dispatched, restarted, replaced and recovered without losing the run
 - omp-operator-docs: none — `fr docs check` (CI `docs-check`) and the `docs-accuracy` lens verify the pages
-settle.conflicts: report — the operator holds #2034 until #2028 converts the fr branch and forbids merging origin/main before then; main is merged once afterwards
-settle.ci: report — CI cannot run while the hold keeps the PR conflicting; ci-ok was green on fa69dc8e6 before main moved
 
 Candidate scenarios under `tests/scenarios/` install the candidate into a throwaway `HOME`,
 run `omp plugin marketplace add` and `omp plugin install` against it, check what omp
