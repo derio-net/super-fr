@@ -15,3 +15,8 @@ closeout._after_merge_journal asks view.ledger(kind, feature=fid).get(f'{slug}.m
 ### root-cause · root-cause · closeout reads the after-merge part of a converted feature's journals by a name the clean layout never serves
 
 A converted feature keeps its old names in its cursor (emitted spec and plan paths). The close-out reads the feature's own journal part through view.show, which resolves an old name via formerly, but the part recorded after the merge through view.ledger(...).get(old name), whose keys are served ids. So every outcome and every deferral recorded after the merge of a converted feature is invisible: the Test Plan holds for ever (stage 8's hold) and a finding already deferred is filed as a new issue. Pinned by tests/unit/test_closeout_converted.py, built from an old-layout branch put through fr.placement.convert.build; both behaviours red before the fix.
+
+<!-- fr:journal kind=ruled-out scope=debug id=r-old-layout-notice created=2026-12-15T21:44:31+00:00 -->
+### r-old-layout-notice · ruled-out · the 'placement branch is in the old layout' notice is the stage's artifact pin, read through a conversion by design
+
+The gate host state records artifact_pin d76a92c1d (stage 1, before op-convert-fr-branch moved fr onto the clean layout at ab6e231a4); fr.ops.placement._pin_walks reads co.view(pin).fragments(), which unconverted.clean_commit converts in memory (R19). origin/fr's tip is clean; the close-out itself reads the tip. Not a defect.
