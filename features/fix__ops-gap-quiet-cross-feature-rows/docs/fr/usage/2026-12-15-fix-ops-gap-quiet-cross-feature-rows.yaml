@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-15-fix-ops-gap-quiet-cross-feature-rows
+captures:
+- host: h-02b1a85a
+  harness: claude-code
+  mode: host-worktree
+  captured_at: '2026-12-15T12:50:10+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 52182093-93c5-496c-8432-49d7bf68bd3c
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 110
+        cache_write: 188194
+        cache_read: 9526479
+        output: 31233
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 32
+      other:
+        usd: null
+        turns: 11
+      paperwork:
+        usd: null
+        turns: 12
+    steps:
+      (outside run):
+        usd: null
+        turns: 2
+        input: 4
+        cache_write: 107917
+        cache_read: 147862
+        output: 486
+      debug:
+        usd: null
+        turns: 53
+        input: 106
+        cache_write: 80277
+        cache_read: 9378617
+        output: 30747
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 2
+          input: 4
+          cache_write: 107917
+          cache_read: 147862
+          output: 486
+        debug:
+          usd: null
+          turns: 53
+          input: 106
+          cache_write: 80277
+          cache_read: 9378617
+          output: 30747
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 1
+          input: 2
+          cache_write: 1711
+          cache_read: 207892
+          output: 513
