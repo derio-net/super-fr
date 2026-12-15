@@ -27,8 +27,11 @@ case "$*" in
   "plugin marketplace list")
     [ -f "$HOME/omp-marketplaces" ] && cat "$HOME/omp-marketplaces" ;;
   "plugin list --json")
-    if [ -f "$HOME/omp-installed" ]; then echo '{"marketplace":[{"id":"super-fr@derio-net--super-fr"}]}';
-    else echo '{"marketplace":[]}'; fi ;;
+    if [ -f "$HOME/omp-installed" ]; then
+      echo '{"marketplace":[{"id":"super-fr@derio-net--super-fr"}]}'
+    else
+      echo '{"marketplace":[]}'
+    fi ;;
 esac
 exit 0
 """
