@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:4a08bec022fe83ece2cfa63c7d56ba304d8c6e89a5e0c6ed6ae988b4086032cd
+// fr-omp-extension sha256:a9c255317c636d5c60795dd1c483149a4c36fe22a57e3455df87b8b41f8e62a2
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
