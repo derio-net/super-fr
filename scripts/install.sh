@@ -232,6 +232,9 @@ MCP_CONFIG="$CLAUDE_DIR/.mcp.json"
 # docs/fr/implemented/journals/debug/2026-07-23-marketplace-config-clobber.md.
 MARKETPLACE_NAME="derio-net--super-fr"
 MARKETPLACE_DIR="$CLAUDE_DIR/plugins/marketplaces/$MARKETPLACE_NAME"
+OMP_PLUGIN_ID="super-fr@$MARKETPLACE_NAME"
+# Written only when install.sh itself added herdr's omp integration, so --uninstall removes no more.
+OMP_HERDR_MARKER="$HOME/.cache/fr/install/omp-herdr-integration"
 CACHE_BASE="$CLAUDE_DIR/plugins/cache/$MARKETPLACE_NAME"
 PLUGIN_NAMES=(super-fr super-fr-dispatch)
 # The retired shared namespace. Purged wholesale: with no owner left, every
@@ -449,6 +452,20 @@ if [[ "${1:-}" == "--uninstall" ]]; then
   # no-op when nothing is installed.
   bash "$PLUGIN_ROOT/scripts/deliver-opencode-plugin.sh" uninstall "$OPENCODE_PLUGINS_DIR"
   echo "  Removed fr-opencode-plugin (if present) from $OPENCODE_PLUGINS_DIR and its cli.json entry"
+  # omp: reverse exactly what the install below did, and nothing else (spec
+  # 2026-12-15-omp-harness R19). The herdr integration goes only when install.sh made it.
+  if command -v omp >/dev/null 2>&1; then
+    omp plugin uninstall "$OMP_PLUGIN_ID" </dev/null || true
+    omp plugin marketplace remove "$MARKETPLACE_NAME" </dev/null || true
+    echo "  Removed $OMP_PLUGIN_ID and its marketplace from omp"
+  fi
+  if [ -f "$OMP_HERDR_MARKER" ]; then
+    if command -v herdr >/dev/null 2>&1; then
+      herdr integration uninstall omp </dev/null || true
+      echo "  Removed the herdr omp integration install.sh added"
+    fi
+    rm -f "$OMP_HERDR_MARKER"
+  fi
   # Hermes: run the uninstall from THIS checkout, not whichever `fr` happens
   # to be installed globally. Upgrade removals may rename shipped inputs; a
   # stale binary then cannot parse the new tree and used to fail silently,
@@ -1227,6 +1244,44 @@ else
   echo ""
   echo "Skipping OpenCode skill/command/agent delivery (no ~/.config/opencode found; set"
   echo "OPENCODE_SKILLS_INSTALL=1 to force)."
+fi
+
+# 10a. omp delivery (spec 2026-12-15-omp-harness R19) — only when `omp` is on PATH.
+# omp reads the super-fr plugin (skills, rules, agents and hooks/pre/fr-omp.js) from the
+# marketplace copy made above, so this registers that directory and installs or upgrades the
+# plugin. No rules file is written into omp (omp-h3: the extension injects them). With herdr
+# on PATH too, herdr's own omp integration is what lets fr read an omp pane. A failure here
+# warns and never fails the Claude Code install.
+if command -v omp >/dev/null 2>&1; then
+  echo ""
+  echo "Installing super-fr for omp ($MARKETPLACE_NAME)..."
+  if omp plugin marketplace list </dev/null 2>/dev/null | grep -q -- "$MARKETPLACE_NAME"; then
+    omp plugin marketplace update "$MARKETPLACE_NAME" </dev/null || warn "  WARNING: omp could not update marketplace $MARKETPLACE_NAME"
+  else
+    omp plugin marketplace add "$MARKETPLACE_DIR" </dev/null || warn "  WARNING: omp could not add marketplace $MARKETPLACE_DIR"
+  fi
+  if omp plugin list --json </dev/null 2>/dev/null | grep -q -- "$OMP_PLUGIN_ID"; then
+    omp plugin upgrade </dev/null || warn "  WARNING: omp could not upgrade $OMP_PLUGIN_ID"
+  else
+    omp plugin install "$OMP_PLUGIN_ID" </dev/null || warn "  WARNING: omp could not install $OMP_PLUGIN_ID"
+  fi
+  if command -v herdr >/dev/null 2>&1; then
+    omp_herdr_was_absent=0
+    if herdr integration status </dev/null 2>/dev/null | grep -q '^omp: not installed'; then
+      omp_herdr_was_absent=1
+    fi
+    if herdr integration install omp </dev/null; then
+      if [ "$omp_herdr_was_absent" = 1 ]; then
+        mkdir -p "$(dirname "$OMP_HERDR_MARKER")"
+        : >"$OMP_HERDR_MARKER"
+      fi
+    else
+      warn "  WARNING: herdr could not install its omp integration (run: herdr integration install omp)"
+    fi
+  fi
+else
+  echo ""
+  echo "Skipping omp delivery (omp not on PATH)."
 fi
 
 # 10b. Hermes Agent delivery — opt-in only (Hermes discovers skills from
