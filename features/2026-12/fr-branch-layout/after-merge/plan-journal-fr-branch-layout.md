@@ -48,3 +48,8 @@ op: epic-s6
 result: done
 reason: found done by its check; apply not run
 phase: post-merge
+
+<!-- fr:journal kind=decision scope=plan id=gate-stage-4 created=2026-12-15T16:32:32+00:00 -->
+### gate-stage-4 · decision · DevOps stage 4 done: post-merge ops
+
+post-merge ops of devops closed
