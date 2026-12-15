@@ -427,6 +427,11 @@ surfaces:
           interactive-only and its record was not captured, so no question text or option is read,
           and a second-round announcement is never seen. An unreadable store is recorded
           unverified with a warning.
+          On omp a round carries no question text, so the git ask policy (`fr.git_policy` ask)
+          and the leftovers and over-budget asks, which require the request id in the question,
+          always refuse. Any user-attributed message after the gate opened counts as an answered
+          round. Whether messages sent by an extension, or skill expansions, are attributed
+          `user` was not captured.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -464,6 +469,11 @@ surfaces:
           the same omp session reader as operator-gate: an operator message after the decision
           opened counts as the answer (test_run_observed_omp.py); the `ask` tool's record is not
           captured, so no answer is paired with a question. An unreadable store is advisory.
+          A round carries no question text, so the git ask policy (`fr.git_policy` ask) and the
+          leftovers and over-budget asks, which require the request id in the question, always
+          refuse. Any user-attributed message after the gate opened counts as an answered round.
+          Whether extension-sent messages or skill expansions are attributed `user` was not
+          captured.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
