@@ -242,7 +242,13 @@ strict by default, everywhere, CI included. This repo's `validate-artifacts` job
 release migrates nothing and a merged feature's root stays at its stamp. A stale stamp that a
 registered migration moves passes and prints `stale, migratable`, so a live artifact that
 merged before a shape change no longer fails every other PR (#1564). One whose migration
-refuses, one no migration reaches and one newer than this fr still fail. A release migrates and
+refuses, one no migration reaches and one newer than this fr still fail, with one exception.
+Under quiet and stealth the shared artifact branch also carries every unmerged feature, so a
+branch that moves a kind pushes a file newer than every other checkout's fr. Such a file passes,
+listed as `newer, unmerged`, only while its feature is positively in flight
+(`fr.artifacts.inflight`): git finds it unmerged against a readable default ref, its `OWNER`
+branch still exists, and it has no merge record. A merged feature's newer file, and any doubt
+(an unreadable default ref, a deleted branch, a merge record), still fail. A release migrates and
 commits no artifact: the release job runs no `fr migrate artifacts`, its commit may carry only
 version values and consumed fragments, and a read across features (`fr.artifacts.view`)
 migrates what it read in memory (`fr.artifacts.runner.migrate_text`). A file it cannot read,
