@@ -35,3 +35,8 @@ tests/unit/test_gatebackfill_quiet_features.py:107 expects ('2026-12-a','2026-12
 ### d-r2 · finding [open] (reviewer: in scope) · gatebackfill trackers runs_by_head takes the cursor's unchecked run: and prints it unquoted in fr gate pass --run
 
 gatebackfill/trackers.py:145-160 ignores every_cursor's checked id; pass_command (trackers.py:192) prints --run {run_id} unvalidated and unquoted, though the fix's test docstring says the gate backfill uses the checked id.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-15T19:18:16+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · every_cursor's _run_id returns the field unvalidated: a normalise_id alias such as 2026-12/x passes names_run
+
+run/cursors.py _run_id returns the raw field after names_run with no validate_run_id; closeout validates, this path does not; no test covers the alias.
