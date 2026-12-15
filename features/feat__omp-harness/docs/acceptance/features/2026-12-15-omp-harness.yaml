@@ -157,8 +157,10 @@ rows:
     - spec:2026-12-15-omp-harness#R16
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: candidate walk scenario named at planning; written by the phase that builds
+      the row's surface
     verify: candidate
+    scenario: tests/scenarios/omp-readers.sh
   - id: herdr-omp-dispatch
     capability: herdr runs triage batches on omp
     acceptance: A triage batch launched on omp dispatches into a herdr tab that starts
