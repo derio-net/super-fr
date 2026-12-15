@@ -926,11 +926,12 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
     out-of-scope findings of each run's spec and plan journals (R11), each naming its
     journal below *froot*, where the write-back goes.
 
-    A run is named by its cursor's checked file name, never by the cursor's own `run:`
-    field (the branch is unreviewed): a cursor whose field disagrees holds (review
-    p5-r5). Its spec is the one a step emitted, else the one its plan's `_meta.yaml`
-    names; a run that names neither holds, unless it is a debugging run (it has no Test
-    Plan) or the repo turned the Test Plan off (review p5-r7)."""
+    A run is named by its cursor's own `run:` field only where the layout files that id at the
+    cursor's own path: under `repo` its file's name, under the clean layout also the id it had
+    before its branch was converted (#2000). The branch is unreviewed, so a cursor whose field
+    names any other run holds (review p5-r5). Its spec is the one a step emitted, else the one
+    its plan's `_meta.yaml` names; a run that names neither holds, unless it is a debugging run
+    (it has no Test Plan) or the repo turned the Test Plan off (review p5-r7)."""
     from fr.archive import (
         OUTCOME_PREFIX,
         _emitted,
@@ -963,9 +964,9 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
         out.notices.append(f"{fid} has no run cursor: no Test Plan, no finding read")
     seen_journals: set[tuple[str, str]] = set()
     for name, text in cursors.items():
-        run_id = name.removesuffix(".yaml")
+        served = name.removesuffix(".yaml")
         try:
-            validate_run_id(run_id)
+            validate_run_id(served)
         except RunStateError:
             out.holds.append(Hold(f"run cursor {name!r} of {fid} is not named by a run id"))
             continue
@@ -973,12 +974,18 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
         if state is None:
             out.holds.append(Hold(f"run cursor {name} of {fid} cannot be read"))
             continue
-        if state.run != run_id:
+        if not view.names_run(served, state.run, feature=fid):
             out.holds.append(Hold(
-                f"run cursor {name} of {fid} names run {state.run!r}, not {run_id!r}: "
+                f"run cursor {name} of {fid} names run {state.run!r}, not {served!r}: "
                 "it is read as no run"
             ))  # fmt: skip
             continue
+        try:  # the layout filed it here, and it goes into a printed command: a run id too
+            validate_run_id(state.run)
+        except RunStateError:
+            out.holds.append(Hold(f"run cursor {name} of {fid} names no run id: {state.run!r}"))
+            continue
+        run_id = state.run  # a name the layout files at this cursor: its own, or its old one
         selector = f"--run {shlex.quote(run_id)}"
         emitted: dict[str, str] = {}
         for record in state.steps.values():

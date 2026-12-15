@@ -104,7 +104,8 @@ def test_every_cursor_reads_every_features_cursors(quiet: Product) -> None:
 
     got = every_cursor(quiet.root)
 
-    assert [(f, r) for f, r, _ in got] == [(A, f"{A[:7]}-r1"), (B, B)]
+    # a run is named by its own id, not by the clean layout's `<month>-<folder>` (#2000)
+    assert [(f, r) for f, r, _ in got] == [(A, "r1"), (B, B)]
     assert all("workflow: fr-goal@1" in text for _, _, text in got)
     assert trackers.runs_by_head(quiet.root) == {"feat/a": ["r1"], "feat/b": [B]}
     index = delivery.DeliveryCache().cursors(quiet.root)

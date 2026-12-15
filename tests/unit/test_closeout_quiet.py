@@ -811,6 +811,139 @@ def test_a_cursor_whose_run_field_is_not_its_file_name_holds(quiet: CleanProduct
     assert not any(";" in c for h in out.holds for c in h.commands)
 
 
+OLD_RUN = "2026-12-01-feat-a"
+"""What the run of feature `a` was called before its branch was converted (#2000)."""
+
+
+def _converted(product: CleanProduct, name: str, runs: dict[str, str], run_field: str) -> None:
+    """Feature *name* as #2000's conversion leaves it: `feature.yaml` records *runs* as its
+    runs' old ids and its spec's old name, and its cursor's `run:` field is *run_field* and
+    names the spec by its old path below the old root."""
+    froot = product.feature_root(name)
+    feature = froot / "feature.yaml"
+    data = yaml.safe_load(feature.read_text())
+    old_spec = f"2026-12-01-{name}"
+    formerly = {"features": [f"feat__{name}"], "spec": old_spec, "runs": runs}
+    feature.write_text(yaml.safe_dump({**data, "formerly": formerly}, sort_keys=False))
+    cursor = froot / f"runs/{name}/run.yaml"
+    text = cursor.read_text().replace(f"run: {feature_id_of(name)}\n", f"run: {run_field}\n")
+    spec = f"docs/superpowers/specs/{old_spec}-design.md"
+    cursor.write_text(text.replace("{spec: spec.md}", f"{{spec: {spec}}}"))
+
+
+def test_a_converted_run_is_named_by_its_own_run_field_and_closes(
+    quiet: CleanProduct,
+) -> None:
+    """#2000's conversion files a run at `runs/<folder>/run.yaml` and keeps its old id in the
+    cursor's `run:` field and in `formerly.runs`: the layout, not the run, names the file, so
+    that id is the run's, and the close-out does not hold it as "no run"."""
+    from fr.closeout import close_out
+
+    quiet.feature("a")
+    write_spec_side(quiet.feature_root("a"), "a", outcomes=(1, 2), finding=False)
+    _converted(quiet, "a", {"a": OLD_RUN}, OLD_RUN)
+    quiet.fr_commit("a", "chore(fr): seed a, converted")
+    quiet.merge("a")
+    git(quiet.root, "fetch", "-q", "origin")
+
+    out = close_out(quiet.root, feature=A, forge=FakeForge())
+
+    assert out.state == "closed", out.holds
+
+
+def test_a_converted_cursor_naming_another_features_old_run_holds(
+    quiet: CleanProduct,
+) -> None:
+    """The safeguard stays: a cursor may carry only the ids its own file has or had. One that
+    names the old id another feature records for its run holds, as under `repo`."""
+    from fr.closeout import close_out
+
+    quiet.feature("b")
+    write_spec_side(quiet.feature_root("b"), "b", outcomes=(1, 2), finding=False)
+    _converted(quiet, "b", {"b": "2026-12-01-feat-b"}, "2026-12-01-feat-b")
+    quiet.fr_commit("b", "chore(fr): seed b, converted")
+    quiet.feature("a")
+    write_spec_side(quiet.feature_root("a"), "a", outcomes=(1, 2), finding=False)
+    _converted(quiet, "a", {"a": OLD_RUN}, "2026-12-01-feat-b")
+    quiet.fr_commit("a", "chore(fr): seed a, naming b's run")
+    quiet.merge("a")
+    git(quiet.root, "fetch", "-q", "origin")
+
+    out = close_out(quiet.root, feature=A, forge=FakeForge())
+
+    assert out.state == "held"
+    assert any("names run '2026-12-01-feat-b'" in h.reason for h in out.holds), out.holds
+
+
+def test_a_branch_that_records_another_features_run_as_its_own_holds(
+    quiet: CleanProduct,
+) -> None:
+    """`formerly.runs` is on the same unreviewed branch as the cursor: a feature that records
+    another feature's old run id as one of its own, and names it, still holds. The id must name
+    this cursor wherever it is looked up, not only inside this feature."""
+    from fr.closeout import close_out
+
+    theirs = "2026-12-01-feat-b"
+    quiet.feature("b")
+    write_spec_side(quiet.feature_root("b"), "b", outcomes=(1, 2), finding=False)
+    _converted(quiet, "b", {"b": theirs}, theirs)
+    quiet.fr_commit("b", "chore(fr): seed b, converted")
+    quiet.feature("a")
+    write_spec_side(quiet.feature_root("a"), "a", outcomes=(1, 2), finding=False)
+    _converted(quiet, "a", {"a": theirs}, theirs)
+    quiet.fr_commit("a", "chore(fr): seed a, claiming b's run")
+    quiet.merge("a")
+    git(quiet.root, "fetch", "-q", "origin")
+
+    out = close_out(quiet.root, feature=A, forge=FakeForge())
+
+    assert out.state == "held"
+    assert any(f"names run {theirs!r}" in h.reason for h in out.holds), out.holds
+
+
+def _run_in_folder_q(product: CleanProduct) -> str:
+    """Feature `b`, converted, whose run sits in `runs/q`: the layout lists it as
+    `<month>-q`, and its cursor says so. That listed name."""
+    listed = f"{feature_id_of('b')[:7]}-q"
+    product.feature("b")
+    froot = product.feature_root("b")
+    write_spec_side(froot, "b", outcomes=(1, 2), finding=False)
+    _converted(product, "b", {"q": "2026-12-01-feat-q"}, listed)
+    (froot / "runs/q").mkdir(parents=True)
+    (froot / "runs/b/run.yaml").rename(froot / "runs/q/run.yaml")
+    (froot / "runs/b").rmdir()
+    product.fr_commit("b", "chore(fr): seed b, its run in runs/q")
+    return listed
+
+
+def test_a_branch_that_records_another_features_listed_run_name_as_its_own_holds(
+    quiet: CleanProduct,
+) -> None:
+    """A run of another feature is named by the name the layout lists it under, as well as by
+    an old id: a feature whose `formerly.runs` records that listed name, and whose cursor names
+    it, holds, as it does on `main` (review t8-1)."""
+    from fr.closeout import close_out
+    from fr.run.cursors import every_cursor
+
+    theirs = _run_in_folder_q(quiet)
+    quiet.feature("a")
+    write_spec_side(quiet.feature_root("a"), "a", outcomes=(1, 2), finding=False)
+    _converted(quiet, "a", {"a": theirs}, theirs)
+    quiet.fr_commit("a", "chore(fr): seed a, claiming b's listed run")
+    quiet.merge("a")
+    git(quiet.root, "fetch", "-q", "origin")
+
+    out = close_out(quiet.root, feature=A, forge=FakeForge())
+
+    assert out.state == "held"
+    assert any(f"names run {theirs!r}" in h.reason for h in out.holds), out.holds
+    ids = [r for _, r, _ in every_cursor(quiet.root)]
+    assert ids.count(theirs) <= 1, ids  # no two cursors answer to one run id
+    from fr.gatebackfill.trackers import runs_by_head
+
+    assert theirs not in runs_by_head(quiet.root).get("feat/a", []), "a printed --run of b's"
+
+
 def test_a_journal_the_local_fr_worktree_lacks_refuses_before_filing(
     quiet: CleanProduct,
 ) -> None:

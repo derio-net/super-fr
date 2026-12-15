@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from fr.artifacts.view import ArtifactView
     from fr.run.model import RunState
 
 
@@ -21,10 +22,11 @@ def all_cursors(root: Path) -> list[Path]:
 def every_cursor(root: Path) -> list[tuple[str, str, str | None]]:
     """`(feature id, run id, cursor text)` of every run cursor of every feature, live then
     archived: the reader of "any run", where `all_cursors` and `find_run` mean this
-    checkout's. Under `repo` the one feature has id `""` and an unreadable file has text
-    `None`; outside it, the cursors come from the view (`ViewUnreachable` when its ref
-    cannot be read, never an empty answer), and a file it cannot read, or one written by a
-    newer fr, is named on stderr and has text `None` too."""
+    checkout's. The run id is the cursor's own where the layout files it there, else the
+    name the layout serves the file by. Under `repo` the one feature has id `""` and an
+    unreadable file has text `None`; outside it, the cursors come from the view
+    (`ViewUnreachable` when its ref cannot be read, never an empty answer), and a file it
+    cannot read, or one written by a newer fr, is named on stderr and has text `None` too."""
     from fr.artifacts.paths import outside_repo
 
     if outside_repo(root) is None:
@@ -44,7 +46,7 @@ def every_cursor(root: Path) -> list[tuple[str, str, str | None]]:
         problems: list[FileProblem] = []
         for fid, texts in view.every(kind, problems=problems).items():
             out += [
-                (fid, name.removesuffix(".yaml"), text)
+                (fid, _run_id(view, fid, name.removesuffix(".yaml"), text), text)
                 for name, text in texts.items()
                 if name.endswith(".yaml") and "/" not in name
             ]
@@ -55,6 +57,28 @@ def every_cursor(root: Path) -> list[tuple[str, str, str | None]]:
             if p.key.endswith(".yaml") and "/" not in p.key
         ]
     return out
+
+
+def _run_id(view: ArtifactView, fid: str, served: str, text: str) -> str:
+    """The id of the run whose cursor *view* serves as *served*: its own `run:` field where the
+    layout files that id there (a run #2000's conversion filed under its feature's name keeps its
+    old id), else the served name, so a cursor whose field names another run is never reached by
+    that run's id (`fr.artifacts.layout.names_run`)."""
+    import yaml
+
+    try:
+        doc = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return served
+    from fr.run.model import RunStateError, validate_run_id
+
+    field = doc.get("run") if isinstance(doc, dict) else None
+    if not isinstance(field, str) or not view.names_run(served, field, feature=fid):
+        return served
+    try:  # the layout reads `<month>/<name>` too, which names the file and is no run id
+        return validate_run_id(field)
+    except RunStateError:
+        return served
 
 
 class RunLookupError(Exception):

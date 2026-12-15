@@ -73,6 +73,13 @@ _FORGE_FAILURES: tuple[type[Exception], ...] = (*FORGE_ERRORS, UnsupportedForgeO
 NO_RUN_EVIDENCE = "--no-run-evidence"
 
 
+def _cursor_label(feature: str, run_id: str) -> str:
+    """How a message names the cursor of run *run_id*: its file under `repo`; in a feature, the
+    run and the feature, for the clean layout files a run by its folder, which a converted run's
+    id does not name (review t8-3)."""
+    return f"the cursor of run {run_id} in feature {feature}" if feature else f"{run_id}.yaml"
+
+
 def _run_for(root: Path, run: str | None, head_ref: str) -> RunState | None:
     """The run whose devops evidence the pass folds: `--run` (live or archived), else the
     one run whose `branch` is the PR's head ref; `None` when none is. Several matches, or
@@ -101,10 +108,7 @@ def _run_for(root: Path, run: str | None, head_ref: str) -> RunState | None:
                         raise OSError("the file cannot be read")
                     return parse_run_state(text)
                 except (RunStateError, OSError) as bad:
-                    _refuse(
-                        f"cannot read run {run!r} ({feature + '/' if feature else ''}{run_id}"
-                        f".yaml): {bad}"
-                    )
+                    _refuse(f"cannot read run {run!r} ({_cursor_label(feature, run_id)}): {bad}")
             _refuse(str(exc))
         except RunLookupError as exc:
             _refuse(str(exc))
@@ -117,7 +121,7 @@ def _run_for(root: Path, run: str | None, head_ref: str) -> RunState | None:
 
     found = []
     for feature, run_id, text in every_cursor(root):
-        label = f"{feature + '/' if feature else ''}{run_id}.yaml"
+        label = _cursor_label(feature, run_id)
         try:
             if text is None:
                 raise OSError("the file cannot be read")
