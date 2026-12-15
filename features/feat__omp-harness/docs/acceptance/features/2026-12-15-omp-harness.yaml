@@ -269,8 +269,10 @@ rows:
     - spec:2026-12-15-omp-harness#R18
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: 'pre-merge client-live walk owed, tracked in #2041'
     verify: client-live
+    issues:
+    - derio-net/super-fr#2041
   - id: omp-install
     capability: install.sh delivers super-fr to omp
     acceptance: With omp on PATH, install.sh registers the marketplace with omp and
