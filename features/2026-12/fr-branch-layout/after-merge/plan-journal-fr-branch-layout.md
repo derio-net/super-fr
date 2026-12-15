@@ -10,3 +10,8 @@ sha256: 2e3c2e2b4368f86189facf388bcef18062e4a92fa95b5cb7ccf5e63c89da710e
 ### op-trust-3 · decision · op-trust: the operator trusted this op set (audit only; never read back)
 
 sha256: 0d1a6cef9ce5b40db1df4d364c3a0dbda34a5cbc8d875e43562d0ae04468f7fc
+
+<!-- fr:journal kind=decision scope=plan id=gate-stage-3 created=2026-12-15T15:53:53+00:00 -->
+### gate-stage-3 · decision · DevOps stage 3 done: verify-merge, rebase, ready
+
+merge verified; chore/ops-2026-12-12-fr-branch-layout reset to main; ready
