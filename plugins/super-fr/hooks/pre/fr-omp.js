@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:4ddd975556f5b2969122b0e1d47eea268d79bf078db66a589838865dd3a2a097
+// fr-omp-extension sha256:f31f5827eb8fa429e95307c9ad06f8f6cf99ec03d26297b1634e045f42846079
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1620,46 +1620,41 @@ function namedPaths(input) {
   }
   return out;
 }
-var SLOPPY_OPEN = /^@@:open (.+)$/;
-var HASHLINE_SECTION = /^\[(.+)#[^\]#]*\]$/;
 var PATCH_PREFIXES = ["*** Add File:", "*** Update File:", "*** Delete File:", "*** Move to:"];
 var PATCH_FRAMES = new Set(["*** Begin Patch", "*** End Patch", "*** End of File"]);
-var LOOSE_PATCH = /^\s*\*\*\*/;
-var LOOSE_SLOPPY = /^\s*@@\s*:\s*open\b/i;
-var LOOSE_HASHLINE = /^\s*\[[^\]]*#[^\]]*\]\s*$/;
+var TEXT_SHAPES = [
+  { name: "sloppy", path: (line) => /^@@:open (.+)$/.exec(line)?.[1].trim(), loose: /^\s*@@\s*:\s*open\b/i },
+  { name: "hashline", path: (line) => /^\[(.+)#[^\]#]*\]$/.exec(line)?.[1].trim(), loose: /^\s*\[[^\]]*#[^\]]*\]\s*$/ },
+  {
+    name: "apply_patch",
+    path: (line) => {
+      if (PATCH_FRAMES.has(line))
+        return "";
+      const prefix = PATCH_PREFIXES.find((p) => line.startsWith(p));
+      if (!prefix)
+        return;
+      return line.slice(prefix.length).trim() || undefined;
+    },
+    loose: /^\s*\*\*\*/
+  }
+];
 function textPaths(text) {
   const out = [];
   for (const raw of text.split(`
 `)) {
     const line = raw.replace(/\r$/, "");
-    const sloppy = SLOPPY_OPEN.exec(line);
-    if (sloppy) {
-      out.push(sloppy[1].trim());
-      continue;
-    }
-    if (LOOSE_SLOPPY.test(line))
-      return;
-    const section = HASHLINE_SECTION.exec(line);
-    if (section) {
-      out.push(section[1].trim());
-      continue;
-    }
-    if (LOOSE_HASHLINE.test(line))
-      return;
-    if (PATCH_FRAMES.has(line))
-      continue;
-    const prefix = PATCH_PREFIXES.find((p) => line.startsWith(p));
-    if (prefix) {
-      const path = line.slice(prefix.length).trim();
-      if (!path)
+    for (const shape of TEXT_SHAPES) {
+      const path = shape.path(line);
+      if (path !== undefined) {
+        if (path)
+          out.push(path);
+        break;
+      }
+      if (shape.loose.test(line))
         return;
-      out.push(path);
-      continue;
     }
-    if (LOOSE_PATCH.test(line))
-      return;
   }
-  return out.filter(Boolean);
+  return out;
 }
 function writePaths(input) {
   return isPath(input.path) ? [input.path] : [];

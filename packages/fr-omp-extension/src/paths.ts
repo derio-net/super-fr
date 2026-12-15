@@ -72,49 +72,54 @@ function namedPaths(input: Record<string, unknown>): string[] {
   return out;
 }
 
-const SLOPPY_OPEN = /^@@:open (.+)$/;
-const HASHLINE_SECTION = /^\[(.+)#[^\]#]*\]$/;
+/** One `edit` text shape's section header: `path` reads a strict header line (its path, or
+ * "" for a header that names none), and `loose` recognises what a more lenient reader would
+ * still take for one of its headers (leading whitespace, another case, a variant verb). */
+type TextShape = { name: string; path: (line: string) => string | undefined; loose: RegExp };
+
 const PATCH_PREFIXES = ["*** Add File:", "*** Update File:", "*** Delete File:", "*** Move to:"];
 const PATCH_FRAMES = new Set(["*** Begin Patch", "*** End Patch", "*** End of File"]);
 
-// What a header looks like to a reader more lenient than the strict forms above: leading
-// whitespace, another case, spaces around the colon, a variant verb. A line that LOOKS like a
-// section header but is not one of the strict forms may be read differently by fr and by omp's
-// own parser, so the whole input is unreadable and the gate fails closed (review
-// finding sec-1): a smuggled second header never rides along with an allowed path.
-const LOOSE_PATCH = /^\s*\*\*\*/;
-const LOOSE_SLOPPY = /^\s*@@\s*:\s*open\b/i;
-const LOOSE_HASHLINE = /^\s*\[[^\]]*#[^\]]*\]\s*$/;
+const TEXT_SHAPES: readonly TextShape[] = [
+  // sloppy: `@@:open <path>` opens the file the following directives edit.
+  { name: "sloppy", path: (line) => /^@@:open (.+)$/.exec(line)?.[1].trim(), loose: /^\s*@@\s*:\s*open\b/i },
+  // hashline: a `[<path>#<tag>]` line starts the file's section.
+  { name: "hashline", path: (line) => /^\[(.+)#[^\]#]*\]$/.exec(line)?.[1].trim(), loose: /^\s*\[[^\]]*#[^\]]*\]\s*$/ },
+  // apply_patch: `*** Add|Update|Delete File: <path>` and `*** Move to: <path>`; the frame
+  // lines name no file ("" here, so they are no stray header either).
+  {
+    name: "apply_patch",
+    path: (line) => {
+      if (PATCH_FRAMES.has(line)) return "";
+      const prefix = PATCH_PREFIXES.find((p) => line.startsWith(p));
+      if (!prefix) return undefined;
+      return line.slice(prefix.length).trim() || undefined;
+    },
+    loose: /^\s*\*\*\*/,
+  },
+];
+
+// A line that LOOKS like a section header to a lenient reader but is not one of the strict
+// forms may be read differently by fr and by omp's own parser, so the whole input is
+// unreadable and the gate fails closed (review finding sec-1): a smuggled second header never
+// rides along with an allowed path.
 
 /** The paths an `edit` text (its `input`, or a patch item's `diff`) names, in whichever of the
- * three text modes it is; undefined when a line looks like a header but is not a strict one. */
+ * three text shapes it is; undefined when a line looks like a header but is not a strict one. */
 function textPaths(text: string): string[] | undefined {
   const out: string[] = [];
   for (const raw of text.split("\n")) {
     const line = raw.replace(/\r$/, "");
-    const sloppy = SLOPPY_OPEN.exec(line);
-    if (sloppy) {
-      out.push(sloppy[1].trim());
-      continue;
+    for (const shape of TEXT_SHAPES) {
+      const path = shape.path(line);
+      if (path !== undefined) {
+        if (path) out.push(path);
+        break;
+      }
+      if (shape.loose.test(line)) return undefined;
     }
-    if (LOOSE_SLOPPY.test(line)) return undefined;
-    const section = HASHLINE_SECTION.exec(line);
-    if (section) {
-      out.push(section[1].trim());
-      continue;
-    }
-    if (LOOSE_HASHLINE.test(line)) return undefined;
-    if (PATCH_FRAMES.has(line)) continue;
-    const prefix = PATCH_PREFIXES.find((p) => line.startsWith(p));
-    if (prefix) {
-      const path = line.slice(prefix.length).trim();
-      if (!path) return undefined;
-      out.push(path);
-      continue;
-    }
-    if (LOOSE_PATCH.test(line)) return undefined;
   }
-  return out.filter(Boolean);
+  return out;
 }
 
 function writePaths(input: Record<string, unknown>): string[] | undefined {
