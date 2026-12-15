@@ -20,7 +20,7 @@
 import { statSync } from "node:fs";
 import { sentinelPath } from "./sentinel";
 import { run, type RunAnswer } from "./spawn";
-import { resolveTool } from "@derio-net/fr-harness-core/src/tools";
+import { resolveTool } from "./tools";
 
 // The bash hook's ERE, verbatim but for [[:alnum:]]/[[:space:]] spelled out.
 // grep matches it against EVERY line of the command, so this does too.

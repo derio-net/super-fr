@@ -12,10 +12,10 @@
 // parent (the bash hook's `agent_id` rule).
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
-import { stripCommandPrefix } from "./guard";
-import { runFr } from "./fr";
-import { sessionDirectory, type SessionInfo } from "./session";
-import type { RunAnswer } from "./spawn";
+import { stripCommandPrefix } from "@derio-net/fr-harness-core/src/guard";
+import { runFr } from "@derio-net/fr-harness-core/src/fr";
+import { sessionDirectory, type SessionInfo } from "@derio-net/fr-harness-core/src/session-dir";
+import type { RunAnswer } from "@derio-net/fr-harness-core/src/spawn";
 
 const DEFAULT_TIMEOUT_MS = 20_000;
 const S = "[ \\t\\n\\v\\f\\r]";

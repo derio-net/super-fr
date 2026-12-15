@@ -25,7 +25,6 @@
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import { resolveFr } from "./fr";
 import { git } from "./git";
@@ -214,46 +213,37 @@ function commonDirOf(toplevel: string): string | null {
  */
 export const REFUSE_FROM = [9, 2] as const; // fr-refuse-from
 
-const PACKAGE_NAME = "@derio-net/fr-opencode-plugin";
-const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
-let versionDir = MODULE_DIR;
+/** How the adapter answers "which release is this?": asked at each decision, so a
+ * release file that changes under a running process is read again. OpenCode passes the
+ * `VERSION` beside its delivered bundle (its src/release.ts); omp the `version` of the
+ * plugin.json above its bundle (spec 2026-12-15-omp-harness §B). */
+export type ReleaseSource = () => string | undefined;
 
-/** Where the release is read from: this module's directory, or *dir* (tests pin a side). */
-export function setVersionDir(dir: string | undefined): void {
-  versionDir = dir ?? MODULE_DIR;
+let releaseSource: ReleaseSource = () => undefined;
+
+/** Set the release this decision engine belongs to. Until an adapter sets one, no
+ * release can be read, which counts as ended. */
+export function setReleaseSource(source: ReleaseSource): void {
+  releaseSource = source;
 }
 
-function majorMinor(version: unknown): [number, number] | undefined {
+/** `X.Y` of a version string, or undefined when it does not start with one. */
+export function majorMinor(version: unknown): [number, number] | undefined {
   const m = typeof version === "string" ? /^\s*(\d+)\.(\d+)/.exec(version) : null;
   return m ? [Number(m[1]), Number(m[2])] : undefined;
 }
 
-/**
- * This plugin's release line: `VERSION` beside the module, which
- * scripts/deliver-opencode-plugin.sh writes into the delivered plugin; else, in the source
- * tree, this package's own package.json one directory up (never another package's).
- */
-function releaseLine(dir: string): [number, number] | undefined {
-  try {
-    const line = majorMinor(readFileSync(join(dir, "VERSION"), "utf-8"));
-    if (line) return line;
-  } catch {
-    // no VERSION: the source tree
-  }
-  try {
-    const pkg = JSON.parse(readFileSync(join(dir, "..", "package.json"), "utf-8"));
-    return pkg?.name === PACKAGE_NAME ? majorMinor(pkg.version) : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Whether S1's transition has ended: `FR_OLD_PATHS=refuse`, else this plugin's release is
- * at or above `REFUSE_FROM`; a release that cannot be read counts as ended. Bash:
+/** Whether S1's transition has ended: `FR_OLD_PATHS=refuse`, else the adapter's release
+ * is at or above `REFUSE_FROM`; a release that cannot be read counts as ended. Bash:
  * `_fr_transition_ended`. */
 export function transitionEnded(): boolean {
   if (process.env.FR_OLD_PATHS === "refuse") return true;
-  const line = releaseLine(versionDir);
+  let line: [number, number] | undefined;
+  try {
+    line = majorMinor(releaseSource());
+  } catch {
+    line = undefined;
+  }
   if (!line) return true;
   return line[0] > REFUSE_FROM[0] || (line[0] === REFUSE_FROM[0] && line[1] >= REFUSE_FROM[1]);
 }

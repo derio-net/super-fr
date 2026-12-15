@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { createNagHandler, sharedServed } from "../src/nag";
-import type { RunAnswer } from "../src/spawn";
+import type { RunAnswer } from "@derio-net/fr-harness-core/src/spawn";
 
 let repo: string;
 
@@ -203,7 +203,7 @@ describe("the nag's acceptance directory (R1, R26)", () => {
     // A repo with no fragment in its checkout, but the quiet switch on origin/fr and an
     // `fr` that names the acceptance directory elsewhere.
     const { hasAcceptance } = await import("../src/nag");
-    const { resetFrPaths } = await import("../src/marker");
+    const { resetFrPaths } = await import("@derio-net/fr-harness-core/src/marker");
     const { execFileSync } = await import("node:child_process");
     const quiet = realpathSync(mkdtempSync(join(tmpdir(), "fr-nag-quiet-")));
     const space = realpathSync(mkdtempSync(join(tmpdir(), "fr-nag-space-")));
@@ -247,7 +247,7 @@ describe("the nag's acceptance directory (R1, R26)", () => {
 describe("a plain repo's nag spawns nothing for the placement (review p6-r8)", () => {
   test("no marker and no origin/fr ref on the filesystem: no git, no fr", async () => {
     const { hasAcceptance } = await import("../src/nag");
-    const { resetFrPaths } = await import("../src/marker");
+    const { resetFrPaths } = await import("@derio-net/fr-harness-core/src/marker");
     const bin = realpathSync(mkdtempSync(join(tmpdir(), "fr-nag-rec-")));
     const log = join(bin, "calls.log");
     for (const name of ["git", "fr"]) {

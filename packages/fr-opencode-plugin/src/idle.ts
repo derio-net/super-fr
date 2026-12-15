@@ -69,8 +69,8 @@
 // The server hands one terminal event to every subscribed listener (three, in
 // that walk), so the once-per-position memory is also what keeps the nudge
 // single when the same turn end arrives several times.
-import { sessionDirectory, type SessionInfo } from "./session";
-import { runFr } from "./fr";
+import { sessionDirectory, type SessionInfo } from "@derio-net/fr-harness-core/src/session-dir";
+import { runFr } from "@derio-net/fr-harness-core/src/fr";
 
 export type FrAnswer = { code: number | null; stdout: string };
 

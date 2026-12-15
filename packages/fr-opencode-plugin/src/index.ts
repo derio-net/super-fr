@@ -80,17 +80,19 @@ import type { Plugin } from "@opencode/plugin";
 import { lstatSync, readlinkSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolveGit } from "@derio-net/fr-harness-core/src/git";
+import { decideShell } from "@derio-net/fr-harness-core/src/guard";
+import { matchesAllowlist, resolveMarker, switchDifferNote, warnIfFrUnresolved } from "@derio-net/fr-harness-core/src/marker";
+import { decidePush } from "@derio-net/fr-harness-core/src/push";
+import { announceWalkStop, gatingSession, isPipelineSkillCall, writePipelineSentinel } from "@derio-net/fr-harness-core/src/sentinel";
 import { createBindHandler, createUnbindHandler, shellCwd } from "./bind";
 import { createClaimHandler, sharedClaimed } from "./claim";
-import { resolveGit } from "./git";
-import { decideShell } from "./guard";
 import { createIdleHandler, runIdleLoop, sharedActedOn } from "./idle";
-import { matchesAllowlist, resolveMarker, switchDifferNote, warnIfFrUnresolved } from "./marker";
 import { createNagHandler, sharedServed } from "./nag";
 import { createPinHandler, type ShellCreateEvent } from "./pin";
-import { decidePush } from "./push";
+// Side effect: names this plugin's release to the core's S1 transition gate.
+import "./release";
 import { createRulesHandler } from "./rules";
-import { announceWalkStop, gatingSession, isPipelineSkillCall, writePipelineSentinel } from "./sentinel";
 import {
   createSessionAncestry,
   createSessionDirectoryResolver,

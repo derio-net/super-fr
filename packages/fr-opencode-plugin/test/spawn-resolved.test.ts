@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { readPrState } from "../src/push";
+import { readPrState } from "@derio-net/fr-harness-core/src/push";
 import { MISSING, readSegment } from "../src/tui/segment";
 
 describe("spawns use the resolved binary", () => {

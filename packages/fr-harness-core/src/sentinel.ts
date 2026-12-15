@@ -25,7 +25,7 @@ import { existsSync, mkdirSync, opendirSync, readdirSync, readFileSync, renameSy
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { git } from "./git";
-import type { Ancestry, WalkStop } from "./session";
+import type { Ancestry, WalkStop } from "./session-dir";
 
 const PIPELINE_SKILLS = new Set(["fr-goal", "fr-brainstorming", "fr-execute"]);
 const GC_AGE_MS = 48 * 3600 * 1000;

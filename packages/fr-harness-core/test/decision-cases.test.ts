@@ -13,11 +13,11 @@ import {
   placementEnabled,
   readSwitch,
   resetFrPaths,
-  setVersionDir,
+  setReleaseSource,
   stealthHeadMatches,
   switchIsQuiet,
 } from "../src/marker";
-import { OPEN_VERSION_DIR } from "./setup";
+import { OPEN_RELEASE } from "./setup";
 
 type Side = null | { settings: string | null };
 const CASES = JSON.parse(
@@ -63,9 +63,8 @@ function withoutFr<T>(run: () => T): T {
 type Answers = { read: boolean; enabled: boolean; quiet: boolean };
 
 // Each switch case runs on both sides of S1's transition (spec 2026-11-28-s1-followups R7,
-// R8, R10): the preload pins 9.1.0, and the ended side reads a fixture VERSION of 9.2.0.
-const ENDED_VERSION_DIR = mkdtempSync(join(tmpdir(), "fr-ended-version-"));
-writeFileSync(join(ENDED_VERSION_DIR, "VERSION"), "9.2.0\n");
+// R8, R10): the preload pins 9.1.0, and the ended side names a release of 9.2.0.
+const ENDED_RELEASE = (): string => "9.2.0";
 
 describe("shared cases: switch", () => {
   for (const [side, c] of (CASES.switch as ({ id: string; new: Side; old: Side; ended: Answers } & Answers)[]).flatMap(
@@ -73,7 +72,7 @@ describe("shared cases: switch", () => {
   )) {
     test(`${c.id} (${side})`, () => {
       const want = side === "open" ? c : c.ended;
-      setVersionDir(side === "open" ? OPEN_VERSION_DIR : ENDED_VERSION_DIR);
+      setReleaseSource(side === "open" ? OPEN_RELEASE : ENDED_RELEASE);
       const root = realpathSync(mkdtempSync(join(tmpdir(), "fr-cases-")));
       try {
         const repo = join(root, "r");
@@ -91,7 +90,7 @@ describe("shared cases: switch", () => {
           ]);
         });
       } finally {
-        setVersionDir(OPEN_VERSION_DIR);
+        setReleaseSource(OPEN_RELEASE);
         rmSync(root, { recursive: true, force: true });
       }
     });

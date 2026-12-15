@@ -1,6 +1,6 @@
 // The edit gate past S1's transition (spec 2026-11-28-s1-followups R7, R8, R10), the
-// marker.ts side of tests/unit/test_isolation_decision_transition.py. marker.ts reads its
-// release from `VERSION` beside itself (the delivered plugin), else from this package's
+// marker.ts side of tests/unit/test_isolation_decision_transition.py. The plugin's release
+// is `VERSION` beside src/release.ts (the delivered plugin), else this package's
 // own package.json one directory up (the source tree); neither readable is ended, and
 // `FR_OLD_PATHS=refuse` ends it whatever the version. Each test points marker.ts at a
 // fixture directory and puts the preload's 9.1.0 back afterwards.
@@ -16,10 +16,10 @@ import {
   placementWriteTarget,
   REFUSE_FROM,
   resetFrPaths,
-  setVersionDir,
   switchDifferNote,
   transitionEnded,
-} from "../src/marker";
+} from "@derio-net/fr-harness-core/src/marker";
+import { setVersionDir } from "../src/release";
 import { OPEN_VERSION_DIR } from "./setup";
 
 const made: string[] = [];

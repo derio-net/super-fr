@@ -25,10 +25,10 @@
 //   - NEVER THROWS.
 import { existsSync, readdirSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { runFr as runResolvedFr } from "./fr";
-import { frPaths, placementEnabled, switchRefMaybe } from "./marker";
-import { sessionDirectory, type SessionInfo } from "./session";
-import type { RunAnswer } from "./spawn";
+import { runFr as runResolvedFr } from "@derio-net/fr-harness-core/src/fr";
+import { frPaths, placementEnabled, switchRefMaybe } from "@derio-net/fr-harness-core/src/marker";
+import { sessionDirectory, type SessionInfo } from "@derio-net/fr-harness-core/src/session-dir";
+import type { RunAnswer } from "@derio-net/fr-harness-core/src/spawn";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
