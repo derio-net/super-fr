@@ -875,6 +875,32 @@ def test_a_converted_cursor_naming_another_features_old_run_holds(
     assert any("names run '2026-12-01-feat-b'" in h.reason for h in out.holds), out.holds
 
 
+def test_a_branch_that_records_another_features_run_as_its_own_holds(
+    quiet: CleanProduct,
+) -> None:
+    """`formerly.runs` is on the same unreviewed branch as the cursor: a feature that records
+    another feature's old run id as one of its own, and names it, still holds. The id must name
+    this cursor wherever it is looked up, not only inside this feature."""
+    from fr.closeout import close_out
+
+    theirs = "2026-12-01-feat-b"
+    quiet.feature("b")
+    write_spec_side(quiet.feature_root("b"), "b", outcomes=(1, 2), finding=False)
+    _converted(quiet, "b", {"b": theirs}, theirs)
+    quiet.fr_commit("b", "chore(fr): seed b, converted")
+    quiet.feature("a")
+    write_spec_side(quiet.feature_root("a"), "a", outcomes=(1, 2), finding=False)
+    _converted(quiet, "a", {"a": theirs}, theirs)
+    quiet.fr_commit("a", "chore(fr): seed a, claiming b's run")
+    quiet.merge("a")
+    git(quiet.root, "fetch", "-q", "origin")
+
+    out = close_out(quiet.root, feature=A, forge=FakeForge())
+
+    assert out.state == "held"
+    assert any(f"names run {theirs!r}" in h.reason for h in out.holds), out.holds
+
+
 def test_a_journal_the_local_fr_worktree_lacks_refuses_before_filing(
     quiet: CleanProduct,
 ) -> None:

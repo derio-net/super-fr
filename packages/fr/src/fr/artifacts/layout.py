@@ -937,7 +937,11 @@ def names_run(layout: Layout, served: str, field: object, *, feature: str | None
     clean layout also the id the run had before its branch was converted (`formerly.runs`,
     #2000), which is not the `<month>-<folder>` it serves the file by. Any other field, an id
     another run or another feature has included, is no name of this file: the branch is
-    unreviewed, so a cursor that names another run is read as no run (review p5-r5)."""
+    unreviewed, so a cursor that names another run is read as no run (review p5-r5).
+
+    `formerly.runs` is on that same unreviewed branch, so the id must name this file wherever
+    it is looked up: in *feature*, and among every feature's ids. An id that another feature
+    also holds is ambiguous there, or names that feature's run, and is refused."""
     from fr.settings import SettingsError
 
     if not isinstance(field, str) or not field:
@@ -945,11 +949,13 @@ def names_run(layout: Layout, served: str, field: object, *, feature: str | None
     if field == served:
         return True
     try:
-        return layout.path("run", field, feature=feature) == layout.path(
-            "run", served, feature=feature
+        there = layout.path("run", served, feature=feature)
+        return (
+            layout.path("run", field, feature=feature) == there
+            and layout.path("run", field) == there
         )
     except SettingsError, paths.AmbiguousArtifactError:
-        return False  # an id this feature never gave a run, or several features hold
+        return False  # an id this feature never gave a run, or one several features hold
 
 
 def feature_holding(repo_root: Path, kind: str, name: str) -> Holder | None:
