@@ -244,10 +244,17 @@ rows:
       with no recorded id is refused by name
     origin:
     - spec:2026-12-15-omp-harness#R18
-    levels: {}
-    status: not-implemented
-    notes: candidate walk scenario named at planning; written by the phase that builds
-      the row's surface
+    levels:
+      unit:
+      - super-fr:tests/unit/test_herdr_omp.py#test_restart_idle_exits_omp_and_restores_the_recorded_session
+      - super-fr:tests/unit/test_herdr_omp.py#test_restart_refuses_an_omp_session_with_no_recorded_uuid_before_any_pane_call
+      - super-fr:tests/unit/test_herdr_omp.py#test_replacement_restores_the_session_on_the_new_model
+      - super-fr:tests/unit/test_triage_replace_omp.py#test_recover_on_omp_reaches_the_runner
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_herdr_omp
+    status: ci
+    notes: Python herdr restart, replace and recover tests run in CI test job; herdr-omp
+      scenario runs in CI
     verify: candidate
     scenario: tests/scenarios/herdr-omp.sh
   - id: herdr-omp-live
