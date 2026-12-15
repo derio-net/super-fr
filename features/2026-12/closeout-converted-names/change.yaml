@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: The quiet close-out of a feature converted to the clean layout reads what was recorded after its merge (Test Plan outcomes, finding deferrals) by the old names its run cursor keeps, so the DevOps gate's stage 8 closes it out instead of holding, and a deferred finding is not filed again; its hold names the spec as the branch has it.
