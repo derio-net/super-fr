@@ -1579,7 +1579,10 @@ class _Recorded:
         there = [f for f in work.features if f.anchor == item.directory
                  or any(r.directory == item.directory for r in f.runs)]  # fmt: skip
         if item.kind == GATE_PASSES:  # a pull request's label: every feature it carried
-            homes = there
+            # a directory that is one part of a feature (a moved spec joined to its run) carried
+            # that feature too
+            homes = there or [f for f in work.features
+                              if any(i.directory == item.directory for i in f.items)]  # fmt: skip
         else:
             found = self._named(item)
             homes = [found] if found is not None else there if len(there) == 1 else []
