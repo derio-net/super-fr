@@ -277,10 +277,15 @@ rows:
       runs
     origin:
     - spec:2026-12-15-omp-harness#R19
-    levels: {}
-    status: not-implemented
-    notes: candidate walk scenario named at planning; written by the phase that builds
-      the row's surface
+    levels:
+      int:
+      - super-fr:tests/integration/test_install_omp.py#test_a_fresh_install_adds_the_marketplace_and_installs_the_plugin
+      - super-fr:tests/integration/test_install_omp.py#test_an_installed_plugin_is_upgraded_not_installed_again
+      - super-fr:tests/integration/test_install_omp.py#test_no_omp_on_path_runs_nothing_omp_related
+      - super-fr:tests/integration/test_install_omp.py#test_uninstall_reverses_exactly_the_omp_install
+    status: ci
+    notes: test_install_omp.py drives install.sh against a fake omp in CI; the real-omp
+      scenario skips without omp but is not the only proof
     verify: candidate
     scenario: tests/scenarios/omp-install.sh
   - id: omp-operator-docs
