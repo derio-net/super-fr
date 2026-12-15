@@ -12,7 +12,17 @@ steps:
     emitted:
       spec: docs/fr/specs/2026-12-15-omp-harness-design.md
   spec-review:
-    state: pending
+    state: running
+    at: '2026-12-15T06:06:42+00:00'
+    units:
+      step/spec-review:
+        attempts:
+        - dispatched: '2026-12-15T06:06:42+00:00'
+          agent_type: super-fr:fr-spec-reviewer
+          harness: claude-code
+          tier: hard
+          bound: claude-opus-5-5
+          session: a1ee9be7-de42-4b45-bd8a-bf6aa93149b7
   plan:
     state: pending
   plan-review:
