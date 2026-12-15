@@ -194,6 +194,8 @@ class PlanSweep:
     plan_dirs: dict[str, Path] = field(default_factory=dict)
     """Plan name -> its directory, where the resolver put it, under quiet and stealth
     (in a feature root of the fr or tracking worktree, never the product checkout)."""
+    features: dict[str, str] = field(default_factory=dict)
+    """Plan name -> the id of its feature (`<YYYY-MM>-<name>`), under quiet and stealth."""
 
 
 def _plan_merged(name: str, plan: Plan, evidence: MergeEvidence) -> bool:
@@ -262,6 +264,7 @@ def _feature_sweep(repo_root: Path, evidence: MergeEvidence, layout: Layout) -> 
             if feature is not None and name in (feature.moved_archived or ()):
                 continue  # archived before the move: owes nothing (rehearse-cutover)
             sweep.plan_dirs[name] = plan_dir
+            sweep.features[name] = each.id
             if branch:
                 sweep.branches[name] = branch
             try:

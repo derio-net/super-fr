@@ -577,7 +577,8 @@ def readme_layout_text() -> str:
         "  the acceptance rows that have no feature of their own.\n"
         "\n"
         "You never need to browse this tree to learn the state of the work. Ask `fr`.\n"
-        "`fr status` lists the open features first, by month and name.\n"
+        "`fr status` lists the open features first, ordered by month and name.\n"
+        "`fr spec status <spec file>` shows the state of one feature: its spec and its plans.\n"
         "`fr debt` lists what the repository still owes.\n"
         "`fr spec show <feature>` prints where one feature's spec is."
     )

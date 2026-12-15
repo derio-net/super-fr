@@ -55,7 +55,7 @@ def test_each_directory_of_the_tree_is_explained_in_plain_words() -> None:
     for folder in sorted(set(clean_layout._FOLDERS.values())):
         assert f"`{folder}/`" in README_TEXT, folder
     assert f"`{clean_layout.AFTER}/`" in README_TEXT
-    for command in ("fr status", "fr debt", "fr spec show"):
+    for command in ("fr status", "fr spec status", "fr debt", "fr spec show"):
         assert f"`{command}" in README_TEXT, command
     for jargon in ("ledger", "placement", "frozen_commits"):
         assert jargon not in README_TEXT, jargon

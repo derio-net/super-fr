@@ -210,6 +210,19 @@ def _sweep_json(sweep: PlanSweep, owed: OwedArtifacts, behind: int | None) -> di
     }
 
 
+def _by_feature(names: list[str], sweep: PlanSweep) -> list[str]:
+    """*names* ordered by their feature's month and name, then by plan name (spec
+    2026-12-12-fr-branch-layout R25). A plan with no feature of the clean layout (the `repo`
+    placement) goes by its own name, which starts with its date."""
+    from fr.artifacts.clean_names import split_id
+
+    def key(name: str) -> tuple[tuple[str, str], str]:
+        fid = sweep.features.get(name)
+        return (split_id(fid) or ("", name)) if fid else ("", name), name
+
+    return sorted(names, key=key)
+
+
 _Block = list[str]
 """One blank-line-delimited section of the sweep's text output."""
 
@@ -243,7 +256,7 @@ def _unknown_ref_blocks(sweep: PlanSweep) -> list[_Block]:
     """No resolvable default ref: nothing is merged, so every locally
     complete plan is listed as unknown rather than archivable."""
     hint = f"{sweep.evidence.ref_error}; try git fetch / git remote set-head origin -a"
-    return [_block(f"merge state unknown ({hint})", sorted(sweep.complete_unmerged))]
+    return [_block(f"merge state unknown ({hint})", _by_feature(sweep.complete_unmerged, sweep))]
 
 
 def _known_ref_blocks(sweep: PlanSweep, ref: DefaultRef) -> list[_Block]:
@@ -253,7 +266,7 @@ def _known_ref_blocks(sweep: PlanSweep, ref: DefaultRef) -> list[_Block]:
         blocks.append([f"(fetch failed: {ev.fetch_error}; using the local {ref.ref} ref)"])
     if sweep.complete_unmerged:  # an open feature: it comes before what is done
         heading = f"complete locally, not yet on {ref.ref} (waiting for merge)"
-        blocks.append(_block(heading, sorted(sweep.complete_unmerged)))
+        blocks.append(_block(heading, _by_feature(sweep.complete_unmerged, sweep)))
     blocks.append(_archivable_block(sweep.archivable, f"{ref.ref} @ {ref.sha}", sweep.commands))
     if sweep.merged_manual_open:
         rows = [_manual_open_row(n, p) for n, p in sweep.merged_manual_open]
@@ -287,7 +300,7 @@ def _sweep_text(sweep: PlanSweep, owed: OwedArtifacts, behind: int | None) -> st
     ref = sweep.evidence.ref
     blocks = [b for b in [_behind_block(behind, sweep)] if b]
     if sweep.in_progress:  # open features first; a plan's id starts with its month, then its name
-        blocks.append(_block("in progress", sorted(sweep.in_progress)))
+        blocks.append(_block("in progress", _by_feature(sweep.in_progress, sweep)))
     blocks += _unknown_ref_blocks(sweep) if ref is None else _known_ref_blocks(sweep, ref)
     owed_block = _owed_block(owed.owed)
     if owed_block:
