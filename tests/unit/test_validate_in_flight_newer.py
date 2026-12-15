@@ -298,3 +298,28 @@ def test_a_feature_git_judged_neither_way_is_doubt_not_merged(
 
     monkeypatch.setattr(merged, "merged_features", blind)
     _strict_because(validate_repo(quiet.root), "git did not judge feature")
+
+
+def test_a_file_of_a_copy_this_process_read_is_judged_in_that_copy(
+    quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A whole-tree reader lists the files of one copy of the branch (`read_space` on a
+    detached checkout) and asks about each later: when another copy of the same branch is the
+    space by then, the file is still judged in the copy it came from, by its product."""
+    from fr.artifacts import iter_artifact_paths, paths
+    from fr.artifacts.inflight import InFlight, in_flight
+
+    quiet.feature("a")
+    _cursor(quiet, "a", _newer())
+    git(quiet.root, "checkout", "-q", "--detach", "origin/main")
+    (path,) = (p for p in iter_artifact_paths(quiet.root, "run") if "fr-artifacts-" in str(p))
+    real = paths.read_space
+
+    def another(root: Path) -> paths.ArtifactSpace:
+        space = real(root)
+        elsewhere = quiet.root.parent / "another-copy"
+        elsewhere.mkdir(exist_ok=True)
+        return paths.ArtifactSpace(space.placement, elsewhere, space.feature)
+
+    monkeypatch.setattr(paths, "read_space", another)
+    assert in_flight(quiet.root, path) == InFlight(quiet.feature_id("a"), "feat/a")

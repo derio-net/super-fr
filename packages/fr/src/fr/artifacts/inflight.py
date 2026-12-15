@@ -90,6 +90,15 @@ def in_flight(repo_root: Path, path: Path, *, forge: MergedPrs | None = None) ->
     root = Path(repo_root)
     space = paths.read_space(root)
     found = feature_of(space, path)
+    if found is None and space.placement != paths.REPO:
+        # a whole-tree reader listed it in a copy of the branch it made earlier (another copy
+        # is the space now): judged in that copy, when this checkout is the one that read it
+        from fr.placement.unconverted import product_of
+
+        made = product_of(Path(path))
+        if made is not None and made[1].resolve() == root.resolve():
+            space = paths.ArtifactSpace(space.placement, made[0], space.feature)
+            found = feature_of(space, path)
     if found is None:
         return Doubt("it is in no feature root")
     fid, feature = found
