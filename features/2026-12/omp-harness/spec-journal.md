@@ -22,3 +22,8 @@ Measured 2026-12-15 on omp 19.6.1 (throwaway HOME): omp installs this repo's Cla
 ### d-core · decision · Extract a shared TypeScript core from fr-opencode-plugin
 
 Operator chose to move fr-opencode-plugin's harness-neutral modules (marker, git, fr, spawn, guard, push, nag, pin, rules, idle, bind, sentinel) into packages/fr-harness-core; OpenCode and omp become thin adapters, OpenCode's bun tests pass unchanged. Rejected importing the OpenCode plugin's modules in place.
+
+<!-- fr:journal kind=decision scope=spec id=d-herdr created=2026-12-15T06:02:43+00:00 decided_by=operator -->
+### d-herdr · decision · herdr runs omp sessions with the full lifecycle
+
+Operator chose full herdr parity for omp: dispatch, status, focus, message, adopt, idle restart, model replacement and pane-loss recovery. fr assigns the session id at launch (omp --session-id <uuid>) and resumes by it (--restore). Rejected dispatch-only with a refusing lifecycle, and leaving herdr out.
