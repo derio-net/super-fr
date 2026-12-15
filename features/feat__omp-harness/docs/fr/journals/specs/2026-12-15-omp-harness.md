@@ -12,3 +12,8 @@ Invoked as `/super-fr:fr-brainstorming support the omp harness (oh-my-pi) fully`
 ### d-scope · decision · omp only, at full parity
 
 Asked whether to take omp alone, omp + Pi, or revive the November three-harness design (Copilot CLI, Pi, omp; branch feat/copilot-plugin, never past brainstorm). Operator chose omp only, at full parity. Pi and Copilot CLI stay later features.
+
+<!-- fr:journal kind=decision scope=spec id=d-delivery created=2026-12-15T06:01:49+00:00 decided_by=operator -->
+### d-delivery · decision · omp gets super-fr through the Claude marketplace
+
+Measured 2026-12-15 on omp 19.6.1 (throwaway HOME): omp installs this repo's Claude marketplace and the super-fr plugin natively; its claude-plugins provider loads skills/, rules/, commands/, agents/ and .mcp.json, and loads only .ts/.js modules under hooks/pre|post/ as extension modules (hooks.json is never read; .sh files there are discovered but never run). Operator chose to ride the marketplace: install.sh runs omp plugin marketplace add + install super-fr; skills, rules and agents come from plugins/super-fr unchanged; the gates ship as one bun-bundled extension module generated into the plugin and guarded by a drift tripwire. No .omp/ mirror.
