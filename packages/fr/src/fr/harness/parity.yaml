@@ -623,9 +623,10 @@ surfaces:
       opencode: {state: enforced}
       hermes: {state: enforced}
       omp:
-        state: absent
+        state: enforced
         scope_note: >-
-          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
+          the check is in `fr run` itself, which every harness drives the same way, so omp
+          needs no adapter code for it
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -637,9 +638,12 @@ surfaces:
       opencode: {state: enforced}
       hermes: {state: enforced}
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
+          omp hands a phase to a subagent through its `task` tool: one item, the brief as the
+          task, never `isolated: true` (fr-omp-extension blocks it, see fr-phase-executor-guard).
+          The extension sets the child's model from `fr run dispatch-model` in
+          `before_subagent_spawn`, and sets none when fr names none. Live walk owed (omp-live-subagents).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 

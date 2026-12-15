@@ -104,7 +104,7 @@ def test_the_same_mention_inside_a_clause_naming_every_supported_harness_is_excu
         "\n"
         "**Harness — dispatch:** Claude Code uses the AskUserQuestion tool for the\n"
         "batched interview. Hermes instead routes the same batch through\n"
-        "delegate_task(goal, context), serially. OpenCode has neither — put the\n"
+        "delegate_task(goal, context), serially. OpenCode and omp have neither — put the\n"
         "batch in your reply and end the turn.\n"
         "\n"
         "### Next section\n"
@@ -150,7 +150,7 @@ def test_two_blank_lines_after_a_clause_do_not_crash_the_scan() -> None:
     made the neutrality scan unrunnable rather than merely wrong. An empty line
     is non-indented, so it ends the clause — which is what the module docstring
     already promised."""
-    text = "**Harness — q:** Claude Code, OpenCode and Hermes.\n\n\nBare: AskUserQuestion.\n"
+    text = "**Harness — q:** Claude Code, OpenCode, Hermes and omp.\n\n\nBare: AskUserQuestion.\n"
     violations = scan_prose(text)
     assert [v.tool for v in violations] == ["AskUserQuestion"]
 
@@ -167,7 +167,7 @@ def test_a_clause_naming_only_two_harnesses_no_longer_excuses_a_tool() -> None:
 def test_a_clause_naming_every_supported_harness_excuses_its_tools() -> None:
     assert (
         scan_prose(
-            "**Harness — q:** Claude Code calls `AskUserQuestion`; Hermes and\n"
+            "**Harness — q:** Claude Code calls `AskUserQuestion`; Hermes, omp and\n"
             "OpenCode have none — put the batch in your reply and end the turn.\n"
         )
         == []
@@ -191,7 +191,7 @@ def test_the_isolation_flag_is_excused_by_a_scoped_clause_like_any_tool() -> Non
     """Was `test_an_extra_tool_is_excused_by_a_scoped_clause_like_any_other`."""
     text = (
         '**Harness — dispatch isolation:** Claude Code can pass `isolation: "worktree"`;\n'
-        "OpenCode and Hermes have no such argument, so the case cannot arise.\n"
+        "OpenCode, Hermes and omp have no such argument, so the case cannot arise.\n"
     )
     assert scan_prose(text) == []
 
@@ -321,7 +321,7 @@ def test_a_bare_argument_is_a_violation_naming_its_harness(
 )
 def test_an_argument_inside_a_valid_clause_is_excused(argument: str) -> None:
     text = (
-        f"**Harness — long commands:** Claude Code, Hermes and OpenCode differ; one of\n"
+        f"**Harness — long commands:** Claude Code, Hermes, omp and OpenCode differ; one of\n"
         f"them takes `{argument}`, and each reader is told what to do.\n"
     )
     assert scan_prose(text) == []
