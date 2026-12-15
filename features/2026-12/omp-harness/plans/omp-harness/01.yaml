@@ -1,0 +1,122 @@
+schema_version: 2
+phase:
+  number: 1
+  title: 'Skeleton: omp measured and captured, omp in fr''s harness vocabulary, detection
+    and the R22 stamps (R1 HARNESSES part, R2 declaration, R3, R13, R22)'
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - omp-harness-vocabulary
+  - omp-parity-floor
+  - omp-artifact-stamps
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr/src/fr/harness/**
+  - packages/fr/src/fr/run/telemetry.py
+  - packages/fr/src/fr/run/model.py
+  - packages/fr/src/fr/artifacts/**
+  - tests/fixtures/omp/**
+  - tests/fixtures/herdr/omp/**
+  - tests/unit/**
+  - tests/integration/test_opencode_plugin_live.py
+  - .changes/**
+  estimate_lines: 1400
+tasks:
+- number: 1
+  title: 'Smoke: an omp fixture is captured from the real binary and a trivial test
+    reads it'
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: tests/unit/test_omp_fixtures.py asserts tests/fixtures/omp/README.md exists and names, for every fixture file beside it, the omp version, the date and the command that captured it, and that tests/fixtures/omp/tool_call/write.json parses with keys toolName == "write" and input.path. Run `uv run pytest tests/unit/test_omp_fixtures.py -q --no-cov`: FAIL, no fixtures.
+  - id: P1.T1.S2
+    text: |-
+      GREEN: write a capture extension in a scratch directory outside the repo (never committed) that appends every event it receives (tool_call, tool_result, session_start, session_shutdown, session_stop, before_agent_start, before_subagent_spawn, user_bash) as one JSON line to a file named by an env var. Run the host's omp (`omp --version` must print 19.6.x; record it) in a throwaway fixture git repo with `omp -p --no-session -e <capture.ts> --model <a cheap bound model> "<prompt that writes a file>"` and copy the write call's event to tests/fixtures/omp/tool_call/write.json, redacting any host path to /home/user/… per .claude/rules/third-party-privacy.md. Write tests/fixtures/omp/README.md. Re-run: green. Commit.
+- number: 2
+  title: Capture the rest of spec §H
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      With the same capture extension, record spec §H items 1-6 and 8: omp's whole built-in tool list (`omp --help` Built-in Tools, and the tool names in a session's system prompt); the tool_call input of each path-writing tool and of every edit wire mode (force each with PI_EDIT_VARIANT=sloppy|hashline|apply_patch|replace|patch), bash, user_bash (`!cmd` in an rpc session) and task (one item, isolated where `task.isolation.enabled`); a skill load (install this checkout's marketplace into a throwaway HOME with `omp plugin marketplace add` and `omp plugin install super-fr@derio-net--super-fr`, then invoke /skill:fr-progress); what rules reach the main session and a task subagent (the before_agent_start systemPrompt array, with and without the five rules in that HOME's ~/.claude/rules); whether before_agent_start fires for the subagent; a subagent JSONL and its parent link; PI_SESSION_ID inside a subagent's bash; whether the JSONL stores a command rewritten by a tool_call `{input}` return; whether task blocks until the child ends; that a hooks/pre/x.js in an installed plugin loads once whatever its name; and an `omp -p --no-session --no-tools --model <m> --max-time 60 "reply ok"` answer for a served model and for an unknown model id. Save each under tests/fixtures/omp/ (tool_call/, sessions/, probe/, discovery/), redacted, and list it in the README.
+  - id: P1.T2.S2
+    text: |-
+      Record spec §H item 7 in tests/fixtures/herdr/omp/: start omp in a herdr pane with `herdr agent start <name> --kind omp --pane <id> -- --session-id <uuid> --model <m>`, capture `herdr agent list --json` and `tab list --json` at ready, working and idle, omp's exit key sequence, and a `--restore <uuid>` relaunch; note whether the agent list carries omp's session id. Record §H item 9: run `uv run pytest tests/integration/test_opencode_plugin_live.py -m "" -q --no-cov` and keep its result as the R4 baseline. Record §H item 10: every model under packages/fr/src that validates a harness against HARNESSES (`grep -rn "HARNESSES" packages/fr/src`).
+  - id: P1.T2.S3
+    text: |-
+      Journal each answer as one plan-journal discovery (`fr journal add --scope plan --phase 1 --kind discovery --id omp-h<k> --title "<the measured fact>"`), one per §H item. If a measurement puts fr-isolation-required, fr-isolation-guard, fr-merged-pr-push-guard, fr-phase-executor-guard or fr-run-idle-guard below enforced (spec R2), or no mechanism reaches subagents with the rules (§D), stop the phase with outcome blocked and name the measurement: that is a spec defect for the operator. Commit.
+- number: 3
+  title: omp in HARNESSES, the parity column, the observer and detection
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: tests/unit/test_harness_omp.py: "omp" in fr.harness.model.HARNESSES; every surface of the shipped parity.yaml has an omp cell; no omp cell is unsupported; each omp cell is at least the opencode cell or carries a scope_note; TOOL_VOCABULARY["omp"] == {"before_subagent_spawn", "session_stop"} and ARGUMENT_VOCABULARY["omp"] == {"isolated"}; prose._HARNESS_LABELS has omp; fr.harness.detect returns "omp" under FR_HARNESS=omp; telemetry reads the session id from PI_SESSION_ID when the harness is omp. FAIL.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: add "omp" to HARNESSES (model.py:23), an omp cell on every parity.yaml row (absent with scope_note "pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet" until phase 3 raises it; fr-worktree-create/-remove absent with the spec §A reason), the vocabulary entries in harness/__init__.py, the label in prose.py:56-62 (SUPPORTED_HARNESSES stays as is until phase 6), FR_HARNESS=omp in detect.py, PI_SESSION_ID in telemetry.SESSION_ID_ENVS, and an omp _Observer in observe.py reading `// super-fr-parity:` markers under packages/fr-omp-extension/src (none yet, so every omp cell is absent). Re-run: green; `uv run fr harness parity --check` passes. Commit.
+  - id: P1.T3.S3
+    text: |-
+      REFACTOR: keep the omp observer as one table entry beside the OpenCode one (observe.py:109-137); no new branch outside the table. Run tests/unit/test_tripwire_harness_parity.py and tests/unit/test_tripwire_skill_tool_neutrality.py: green. Commit.
+- number: 4
+  title: 'R22: stamp-only migrations for every kind that would record omp'
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: tests/unit/test_run_omp_stamp.py: a run cursor whose Attempt.harness is omp is written with the run kind's new current_version; a cursor at the old version migrates hop by hop to it with its body unchanged but the stamp; an fr that knows only the old version reports "written by a newer fr; upgrade" for it (validate it with the stamp check alone). Extend the run kind's hop-by-hop chain test (test_migration_run_unit_record.py) to the new endpoint. Same for each kind phase 1's §H.10 discovery lists. FAIL.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: move current_version of `run` (and each listed kind) in packages/fr/src/fr/artifacts/registry.py by one, register a stamp-only SchemaMigration per kind in a module imported by fr/artifacts/__init__.py, and keep the frozen legacy readers untouched. Run `uv run fr migrate artifacts --yes` in the workspace and commit what it migrates. Re-run the tests and `uv run fr validate artifacts --allow-migratable`: green. Commit.
+  - id: P1.T4.S3
+    text: |-
+      Close: `uv run ruff format packages/ tests/ && uv run ruff check packages/ tests/ && uv run mypy packages/fr/src packages/fr-dispatch/src packages/fr-cncd/src packages/fr-herdr/src packages/fr-claude-cloud/src`, update the pages `uv run fr docs check` names (or their reviewed stamps), then run `fast_tier` from `.fr/ci.yaml`. Record the change with `fr change add` (bump: minor, summary: fr knows omp (oh-my-pi) as a harness and fully supports it: gates, subagents, evidence readers, usage, model bindings and herdr batches). Commit.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

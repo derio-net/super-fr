@@ -1,0 +1,106 @@
+schema_version: 2
+phase:
+  number: 3
+  title: 'The omp extension: gates, session surfaces, subagent guard, bundled into
+    the plugin (R2 cells, R5–R12 extension side)'
+  tag: agentic
+  depends_on:
+  - 2
+  tracking_issue: null
+  acceptance:
+  - omp-extension-bundle
+  - omp-write-shell-gates
+  - omp-session-surfaces
+  - omp-live-gates
+  tier: hard
+  files:
+  - packages/fr-omp-extension/**
+  - plugins/super-fr/hooks/pre/fr-omp.js
+  - scripts/build-ts.sh
+  - packages/fr/src/fr/harness/parity.yaml
+  - .github/workflows/ci.yml
+  - pyproject.toml
+  - tests/unit/**
+  estimate_lines: 2200
+tasks:
+- number: 1
+  title: The extension package over a fake host
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      RED: packages/fr-omp-extension/{package.json (depends on file:../fr-harness-core), tsconfig.json, test/host.ts (a fake ExtensionAPI recording `on` registrations and dispatching captured events from tests/fixtures/omp/), test/gate.test.ts}. The test loads src/index.ts's factory into the fake host and dispatches the captured write.json event against a fake fr-enabled base clone with no marker: expects `{block: true, reason}` naming fr-isolation; in a valid workspace fixture, expects no block. FAIL.
+  - id: P3.T1.S2
+    text: |-
+      GREEN: src/index.ts registers tool_call; src/paths.ts extracts target paths per captured input shape (write path; edit sloppy `@@:open`, hashline `[<path>#…]`, apply_patch `*** Add|Update|Delete File:`, replace/patch `path`; every other path-writing tool phase 1 listed), preferring derived path/paths, returning "unrecognised" for anything else; each path goes through the core's edit decision; unrecognised write input blocks. Add a test per captured fixture (blocked outside, allowed inside) and one for an unrecognised edit input. `bun test`: green. Commit.
+- number: 2
+  title: Shell gate, push guard, pin, sentinel
+  steps:
+  - id: P3.T2.S1
+    text: |-
+      RED: tests for bash and user_bash: a write to the base clone is blocked while the sentinel is armed; a push to a merged PR's branch is blocked; an allowed bash call returns `{input}` whose command starts with the core's quoted prefix and ends with the original command unchanged; the sentinel is armed from the captured skill-load fixture. FAIL.
+  - id: P3.T2.S2
+    text: |-
+      GREEN: wire the core's command decision, push guard, pin prefix and sentinel arming into tool_call on bash, user_bash and the skill-load shape; markers `// super-fr-parity: fr-isolation-guard.sh`, `fr-merged-pr-push-guard.sh`, `fr-binary-pin.sh`, `fr-pipeline-sentinel.sh` on the registering lines. `bun test`: green. Commit.
+- number: 3
+  title: Session surfaces, idle guard, rules, subagent guard and spawn model
+  steps:
+  - id: P3.T3.S1
+    text: |-
+      RED: tests: session_start binds and sets status (ctx.ui.setStatus called); session_shutdown spawns unbind detached and returns within 2 s; before_agent_start returns the nag once per session and appends only rule texts not already in systemPrompt (one test with all five present: nothing appended); session_stop with an idle fake `fr run check --idle` (exit 3, next command) returns `{decision: "block", reason}` once per position, nothing on stop_hook_active, nothing when ctx.agent.kind is sub; tool_call on task with an item {agent: fr-phase-executor, isolated: true} is blocked naming super-fr#420, as is fr-spec-reviewer, and any other agent passes; before_subagent_spawn for fr-phase-executor returns {model} from a fake `fr run dispatch-model --json` and nothing when it returns none. FAIL.
+  - id: P3.T3.S2
+    text: |-
+      GREEN: implement each over the core in src/index.ts and src/spawn-model.ts, markers `fr-session-bind.sh`, `fr-session-unbind.sh`, `fr-acceptance-nag.sh`, `fr-run-idle-guard.sh`, `fr-phase-executor-guard.sh`. Every handler catches its own errors and returns the surface's verdict (block for the write and shell gates, allow elsewhere); the spawned fr/git calls inside one tool_call share a 20 s budget. Add a test with a hung fake fr for each surface. `bun test`: green. Commit.
+- number: 4
+  title: The bundle in the plugin, its drift checks, and the measured cells
+  steps:
+  - id: P3.T4.S1
+    text: |-
+      RED: tests/unit/test_tripwire_omp_bundle.py: plugins/super-fr/hooks/pre/fr-omp.js exists, its first line is `// fr-omp-extension sha256:<hex>`, and the hex equals a sha256 over the sorted source files of packages/fr-harness-core/src and packages/fr-omp-extension/src, bun.lock files and .bun-version (computed in Python, no bun); plugins/super-fr/hooks/hooks.json is byte-identical to origin/main's. tests/unit/test_harness_omp.py gains: the five R2 surfaces are enforced on omp. FAIL.
+  - id: P3.T4.S2
+    text: |-
+      GREEN: `scripts/build-ts.sh omp` bundles the extension (entry src/index.ts) into plugins/super-fr/hooks/pre/fr-omp.js with the digest header; CI's bun job runs `scripts/build-ts.sh omp --check` (fails on any byte difference) and the extension's bun tests. Raise each omp cell in parity.yaml to what phase 1 measured and the markers back, scope_note where below opencode (status-line partial via setStatus, fr-binary-pin partial: user_bash and MCP children unpinned). Run `uv run fr harness parity --check`, the tripwire and `bun test`: green. Commit.
+  - id: P3.T4.S3
+    text: |-
+      REFACTOR + quality gate: one extractor per input shape in paths.ts, no shape handled twice; ruff, mypy, both bun suites, `scripts/build-ts.sh omp --check`, the pages `uv run fr docs check` names, then `fast_tier`. Commit.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []
