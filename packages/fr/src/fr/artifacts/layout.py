@@ -586,8 +586,8 @@ def readme_layout_text() -> str:
 def readme_done_text(closed_file: str) -> str:
     """The README's account of when a feature and an epic are done."""
     return (
-        f"- A feature is done when its `{paths.FEATURES_DIR}/<feature>/after-merge/{MERGE_RECORDS}` "
-        "holds a record\n"
+        f"- A feature is done when its "
+        f"`{paths.FEATURES_DIR}/<feature>/after-merge/{MERGE_RECORDS}` holds a record\n"
         "  with `closeout: true`. fr writes that record when it closes the feature out. fr does\n"
         "  not validate or migrate a done feature's files again: they are history.\n"
         f"- An epic is done when `{paths.EPIC_ROOT_DIR}/{closed_file}` holds a record for it. "
