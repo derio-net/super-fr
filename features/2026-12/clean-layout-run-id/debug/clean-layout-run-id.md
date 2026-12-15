@@ -55,3 +55,47 @@ features/2026-11/claude-vigilant-hopper-sfd7vk-2/runs/claude-vigilant-hopper-sfd
 ### d-r6 · finding [open] (reviewer: out of scope) · find_run and isolation/preserve._runs_in take a cursor's run: without checking it against the name it was found by
 
 Predates this branch: run/cursors.find_run and isolation/preserve._runs_in (line 389).
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-15T19:26:58+00:00 -->
+### review-1 · review · Independent adversarial review of the converted-run id fix: approach correct, repo layout unchanged; four in-scope gaps, two out of scope
+
+One reviewer, given the diff and the goal and not the fixer's conclusions, checked all 205
+cursors on origin/fr (204 carry the served name or exactly formerly.runs[folder]; no old id
+sits in two features' formerly.runs, so the global check never makes a real cursor
+ambiguous), ran the new tests against origin/main's fr (the positive cases fail there, the
+safeguard cases pass on both sides) and grepped every reader of a run cursor. Findings
+d-r1..d-r6: an existing gate-backfill test still expected the served name (CI red); the gate
+backfill's runs_by_head and printed `--run` bypassed the checked id; every_cursor and
+placement move accepted the layout's `<month>/<name>` alias, which is no run id; and, out of
+scope, one origin/fr cursor that names its sibling feature's run (held, correctly) and two
+older readers (find_run, isolation preserve) that take `run:` unchecked.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-15T19:26:58+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: test_every_cursor_reads_every_features_cursors now fails: it expects the served name, every_cursor returns the converted run's old id
+
+The test expected the inconsistency the fix removes; it now expects the converted run's own id `r1`, the same id runs_by_head always gave (commit 6c44f2166).
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-15T19:26:58+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: gatebackfill trackers runs_by_head takes the cursor's unchecked run: and prints it unquoted in fr gate pass --run
+
+runs_by_head takes every_cursor's checked id and drops a cursor whose `run:` names another run; pass_command shlex-quotes the id. Tests: test_run_found_anywhere::test_the_gate_backfill_prints_only_a_run_id_its_cursor_holds, ::test_a_cursor_naming_its_run_by_an_alias_is_named_by_the_file (both failed first).
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-15T19:26:58+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: every_cursor's _run_id returns the field unvalidated: a normalise_id alias such as 2026-12/x passes names_run
+
+every_cursor's _run_id returns the field only when validate_run_id accepts it, else the served name. Test: test_run_found_anywhere::test_a_cursor_naming_its_run_by_an_alias_is_named_by_the_file (failed first).
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-15T19:26:58+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: placement move _own_run accepts any alias of the run and never validates ctx.run
+
+_own_run refuses a --run that is not a run id before it reaches a commit message or the move's state. Test: test_placement_move_clean::test_a_converted_stealth_run_is_moved_by_its_own_run_id[an alias of its name] (failed first).
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-15T19:26:58+00:00 state=open resolves=d-r5 out_of_scope=true -->
+### d-r5-resolved · finding [out-of-scope] · resolves d-r5: origin/fr claude-vigilant-hopper-sfd7vk-2's cursor names the sibling feature's run; it holds correctly and needs a data fix
+
+A data defect on origin/fr that predates the conversion: the cursor of claude-vigilant-hopper-sfd7vk-2 names its sibling feature's run. The fix holds it, as p5-r5 requires; the cursor needs a data fix, not a code change.
+
+<!-- fr:journal kind=finding scope=debug id=d-r6-resolved created=2026-12-15T19:26:58+00:00 state=open resolves=d-r6 out_of_scope=true -->
+### d-r6-resolved · finding [out-of-scope] · resolves d-r6: find_run and isolation/preserve._runs_in take a cursor's run: without checking it against the name it was found by
+
+find_run and isolation/preserve._runs_in took a cursor's `run:` unchecked before this branch; neither turns a file name into a run id, which is this fix's scope.
