@@ -12,6 +12,8 @@ import pytest
 from fr.artifacts import registry as reg_mod
 from fr.artifacts import runner
 
+pytestmark = pytest.mark.own_artifacts
+
 KIND = "demo"
 
 
@@ -167,3 +169,20 @@ def test_every_hop_a_merged_root_may_need_runs_in_memory() -> None:
         "a hop for a kind the view reads must be in-memory migratable "
         "(.claude/rules/artifact-versioning.md): " + "; ".join(offenders)
     )
+
+
+def test_a_hop_that_reads_the_file_name_gets_the_real_one() -> None:
+    """`fr validate artifacts --allow-migratable` tries a stale file in memory; the `agents`
+    hops re-render by the agent's name, so the scratch copy keeps the file's name (a product
+    checkout older than an agents bump, as fr-branch-convert-real-copy validates)."""
+    from fr.artifacts.registry import AGENTS_STAMP_KEY, artifact_kind
+
+    agent = Path(__file__).resolve().parents[2] / ".claude" / "agents" / "fr-phase-executor.md"
+    current = artifact_kind("agents").current_version
+    now = f"{AGENTS_STAMP_KEY}: {current}\n"
+    text = agent.read_text(encoding="utf-8")
+    assert now in text
+    stamped = text.replace(now, f"{AGENTS_STAMP_KEY}: {current - 1}\n", 1)
+    with pytest.raises(Exception, match="not an agent fr ships"):
+        runner.migrate_text("agents", stamped, suffix=".md")
+    assert now in runner.migrate_text("agents", stamped, suffix=".md", name=agent.name)
