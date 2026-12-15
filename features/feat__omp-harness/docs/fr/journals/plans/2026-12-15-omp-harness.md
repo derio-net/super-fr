@@ -442,3 +442,63 @@ Each simple command's program must be in PLACED_PROGRAMS; env/sudo/make/git -xC 
 ### sec-11-resolved · finding [fixed] · resolves sec-11: omp tool option words and leading-glob words could relocate or expand into options (automated security review) (phase 3)
 
 No option words (PLACED_OPTIONS empty, -C/--chdir/--directory/--cwd prefix refusal kept), no word starting with *, ? or -; tests.
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h27 created=2026-12-15T10:18:21+00:00 phase=4 -->
+### omp-h27 · discovery · omp's question tool `ask` is interactive-only and was never captured, so an operator answer on omp is a user-attributed message after the gate opened (phase 4)
+
+omp-h1 lists `ask` ('interactive mode only'); -p and rpc runs cannot call it, and a capture needs an interactive session that would persist in the operator's ~/.omp. The session JSONL does carry `attribution: user` on the operator's message and `agent` on a task brief (captured main.jsonl and subagent.jsonl), so fr.run.omp_store reads one Round per run of user-attributed messages with no tool call between them. No question text, option or answer pairing is read, so a second-round announcement is never seen; the operator-gate and out-of-scope-operator-guard cells are `partial` with that scope note. The `ask` record is owed to the omp-live-gates walk.
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h28 created=2026-12-15T10:18:21+00:00 phase=4 -->
+### omp-h28 · discovery · A bash result's exit status is trace.status; only an explicit integer counts (sec-12), and tool_execution_start gives a call's start (phase 4)
+
+Measured on the captured session: a toolResult message carries isError and details.trace.status (0 for the captured bash call); the start is the custom record tool_execution_start data.startedAt, the end the result record's timestamp. A task child finishes when the parent's custom record job_result lists it with a status other than running (omp-h5). A subagent file is <main stem>/<AgentId>.jsonl; its parent is found only inside the sessions directory and only when the parent's header id equals the uuid in its file name.
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h29 created=2026-12-15T10:18:21+00:00 phase=4 -->
+### omp-h29 · discovery · The omp prober's `dead` rule rests on transcribed provider phrasings, not a capture; omp's local refusal is unknown (phase 4)
+
+omp-h8 could not reproduce a provider that retired a model, so classify_omp's dead phrases (not_found_error, does not exist, no longer available and the like) are transcribed from provider wording and counted only on a line that names the model and when omp's own `omp models find` refusal is absent. The test says so. `omp models` output was not captured, so OmpProber.catalogue returns [] and fr's autonomous binding substitution stays OpenCode-only.
+
+<!-- fr:journal kind=decision scope=plan id=omp-h30 created=2026-12-15T10:18:21+00:00 phase=4 -->
+### omp-h30 · decision · omp's long-command rule reaches the brief now; its sentence in the executor agent's own clause is phase 6's (phase 4)
+
+harness/long_commands.py gains omp's rule (bash timeout in seconds, default 300, detach beyond). tests/unit/test_long_command_rule.py keeps omp in BRIEF_ONLY until phase 6 adds omp to every Harness clause and the agent file, which then moves it into LOAD_BEARING.
+
+<!-- fr:journal kind=finding scope=plan id=sec-12 created=2026-12-15T10:18:21+00:00 phase=4 state=open review_scope=in -->
+### sec-12 · finding [open] (reviewer: in scope) · omp_store defaulted a bash result with no integer status to exit 0 (or 1), inferring evidence (phase 4)
+
+ToolItem.exit_code is None unless details.trace.status is an integer that is not a bool; a window counts only on an explicit 0. Tests: absent, string and bool status, and an explicit zero.
+
+<!-- fr:journal kind=finding scope=plan id=sec-13 created=2026-12-15T10:18:21+00:00 phase=4 state=open review_scope=in -->
+### sec-13 · finding [open] (reviewer: in scope) · PI_SESSION_FILE and parentSession were trusted whenever they named an existing file (phase 4)
+
+find_session_file accepts PI_SESSION_FILE only when its header id is the requested session; root_file follows parentSession (and the directory-beside fallback) only inside sessions_dir(env) and only when that file's header id is the uuid in its name. Tests: mismatched header, parent outside the directory, parent header mismatch.
+
+<!-- fr:journal kind=finding scope=plan id=sec-14 created=2026-12-15T10:18:21+00:00 phase=4 state=open review_scope=in -->
+### sec-14 · finding [open] (reviewer: in scope) · The session id went into glob patterns with only / and * stripped (phase 4)
+
+The id must fullmatch [0-9A-Za-z][0-9A-Za-z-]*, is glob.escape'd, and the matched file's header id must equal it. Tests: ?, [ab] and * ids match nothing; a near-match file that sorts first is skipped.
+
+<!-- fr:journal kind=finding scope=plan id=sec-12-resolved created=2026-12-15T10:18:21+00:00 phase=4 state=fixed resolves=sec-12 -->
+### sec-12-resolved · finding [fixed] · resolves sec-12: omp_store defaulted a bash result with no integer status to exit 0 (or 1), inferring evidence (phase 4)
+
+exit_code is None without an explicit integer status; a window needs an explicit 0 (commit fix(run): omp store never infers an exit status...)
+
+<!-- fr:journal kind=finding scope=plan id=sec-13-resolved created=2026-12-15T10:18:21+00:00 phase=4 state=fixed resolves=sec-13 -->
+### sec-13-resolved · finding [fixed] · resolves sec-13: PI_SESSION_FILE and parentSession were trusted whenever they named an existing file (phase 4)
+
+PI_SESSION_FILE and parentSession are trusted only on a matching header id and inside the sessions directory
+
+<!-- fr:journal kind=finding scope=plan id=sec-14-resolved created=2026-12-15T10:18:21+00:00 phase=4 state=fixed resolves=sec-14 -->
+### sec-14-resolved · finding [fixed] · resolves sec-14: The session id went into glob patterns with only / and * stripped (phase 4)
+
+ids are fullmatched, escaped and verified against the header id
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t1 created=2026-12-15T10:18:21+00:00 phase=4 -->
+### no-refactor-p4-t1 · discovery · no-refactor-because P4.T1 (phase 4)
+
+one 25-line pure function and a 10-line command; nothing existed to fold
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p4-t2 created=2026-12-15T10:18:21+00:00 phase=4 -->
+### no-refactor-p4-t2 · discovery · no-refactor-because P4.T2 (phase 4)
+
+the only shared piece, the windows loop of observed._ran_windows, was extracted into _call_windows and is used by both stores (the refactor itself)
