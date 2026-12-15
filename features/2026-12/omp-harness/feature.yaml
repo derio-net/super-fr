@@ -1,6 +1,8 @@
 fr_schema: 1
 branch: feat/omp-harness
 base: 8c46e1a5e15bb4f76bf8c3a8375027dd2194b012
+heads:
+- f1fbb5bd4f3bef72939098f05efc2bacc8f00790
 formerly:
   features:
   - feat__omp-harness
