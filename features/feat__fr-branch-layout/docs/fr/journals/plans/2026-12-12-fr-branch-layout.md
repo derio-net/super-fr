@@ -1766,3 +1766,8 @@ The stages are proven by the scenarios fr-branch-convert, fr-branch-convert-refu
 ### p5-r9-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2029] · resolves p5-r9: A refused `fr plan rework` leaves the folder it made (phase 5)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2029.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r7-resolved-2 created=2026-12-15T06:44:54+00:00 phase=8 state=open resolves=p8-r7 tracked_by=https://github.com/derio-net/super-fr/issues/2030 -->
+### p8-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2030] · resolves p8-r7: fr status is about twice as slow on a still-unconverted branch (phase 8)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2030.
