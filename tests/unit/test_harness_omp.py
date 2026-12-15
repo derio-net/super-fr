@@ -16,6 +16,8 @@ from fr.harness.observe import OBSERVABLE_HARNESSES, observe
 from fr.harness.prose import _HARNESS_LABELS
 from fr.run.telemetry import SESSION_ID_ENVS, current_session
 
+pytestmark = pytest.mark.own_artifacts
+
 _RANK = {"unsupported": 0, "absent": 1, "advisory": 2, "partial": 3, "enforced": 4}
 _REPO = Path(__file__).resolve().parents[2]
 
