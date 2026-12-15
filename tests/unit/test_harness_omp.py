@@ -1,8 +1,8 @@
 """omp in fr's harness vocabulary (spec 2026-12-15-omp-harness R1, R2, R3, R13, §A).
 
-Phase 1 puts `omp` into the closed harness set with a parity cell on every row. Every omp
-cell is `absent`, naming the extension that will raise it, until `packages/fr-omp-extension`
-exists; nothing here is `unsupported`.
+Phase 1 puts `omp` into the closed harness set with a parity cell on every row; phase 3's
+extension (`packages/fr-omp-extension`) raises the cells its markers back. R2's five guards are
+`enforced` on omp; nothing here is `unsupported`.
 """
 
 from __future__ import annotations
@@ -39,6 +39,21 @@ def test_each_omp_cell_is_at_least_opencodes_or_names_what_is_missing() -> None:
         omp, opencode = surface.harnesses["omp"], surface.harnesses["opencode"]
         if _RANK[omp.state] < _RANK[opencode.state]:
             assert omp.scope_note, f"{surface.id}: omp is below opencode with no scope_note"
+
+
+R2_ENFORCED = (
+    "fr-phase-executor-guard",
+    "fr-run-idle-guard",
+    "fr-isolation-required",
+    "fr-isolation-guard",
+    "fr-merged-pr-push-guard",
+)
+
+
+@pytest.mark.parametrize("surface_id", R2_ENFORCED)
+def test_r2s_five_guards_are_enforced_on_omp(surface_id: str) -> None:
+    cell = next(s for s in load_matrix().surfaces if s.id == surface_id).harnesses["omp"]
+    assert cell.state == "enforced", surface_id
 
 
 def test_the_omp_vocabulary_claims_only_names_no_other_harness_uses() -> None:

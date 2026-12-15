@@ -446,6 +446,20 @@ jobs:
       # (spec 2026-12-15-omp-harness §C): rebuild them and fail on any byte difference.
       - name: The committed OpenCode bundles are a fresh build
         run: bash scripts/build-ts.sh opencode --check
+      # The omp extension (spec 2026-12-15-omp-harness R5-R12): typechecked, tested over its
+      # fake host, and its committed bundle plugins/super-fr/hooks/pre/fr-omp.js rebuilt and
+      # byte-compared, so a consumer install needs no bun.
+      - name: Install omp extension dependencies
+        working-directory: packages/fr-omp-extension
+        run: bun install --frozen-lockfile
+      - name: Typecheck the omp extension
+        working-directory: packages/fr-omp-extension
+        run: bunx tsc --noEmit
+      - name: Run omp extension tests
+        working-directory: packages/fr-omp-extension
+        run: bun test
+      - name: The committed omp bundle is a fresh build
+        run: bash scripts/build-ts.sh omp --check
       # gh#563: the plugin install.sh DELIVERS must be one the real OpenCode
       # binary loads and runs. Pinned to the version the probe was written
       # against (OpenCode 2 ships as `@opencode/cli`; `opencode-ai` stops at 1.x); FR_REQUIRE_OPENCODE=1 turns a missing binary into a failure,

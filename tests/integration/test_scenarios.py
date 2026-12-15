@@ -220,6 +220,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
     here = {
         "omp-parity",
         "omp-stamps",
+        "omp-extension",
         "opencode-core-delivery",
         "triage-closed-recovery",
         "run-leftovers",
@@ -722,6 +723,23 @@ def test_omp_parity(installed: Path, tmp_path: Path) -> None:
 def test_omp_stamps(installed: Path, tmp_path: Path) -> None:
     """Row omp-harness-stamps (spec 2026-12-15-omp-harness R22)."""
     _scenario("omp-stamps", installed, tmp_path)
+
+
+def test_omp_extension(installed: Path, tmp_path: Path) -> None:
+    """Row omp-extension (spec 2026-12-15-omp-harness R5-R10): omp installs the plugin and its
+    installed bundle gates. Needs `omp` and `bun`; without them the script exits 3, a skip."""
+    script = SCENARIOS / "omp-extension.sh"
+    fixture = tmp_path / "fixture"
+    fixture.mkdir()
+    env = _env(installed)
+    subprocess.run(["git", "init", "-q", str(fixture)], check=True, env=env)
+    done = subprocess.run(
+        [str(script)], cwd=fixture, env=env, capture_output=True, text=True, check=False
+    )
+    if done.returncode == 3:
+        pytest.skip(done.stdout.strip())
+    assert done.returncode == 0, f"omp-extension:\n{done.stdout[-1500:]}\n{done.stderr[-2500:]}"
+    assert "ok: omp-extension" in done.stdout
 
 
 def test_opencode_core_delivery(installed: Path, tmp_path: Path) -> None:

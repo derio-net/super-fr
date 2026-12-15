@@ -17,8 +17,13 @@
 #     --check rebuilds into a temp dir and fails on any byte difference from dist/ (CI's bun job).
 #
 #   build-ts.sh omp [--check] [--out <file>]
-#       the omp extension's bundle (packages/fr-omp-extension). It refuses while that
-#       package has no sources.
+#       writes plugins/super-fr/hooks/pre/fr-omp.js (or <file>), which is COMMITTED: the omp
+#       extension (packages/fr-omp-extension/src/index.ts) with the core, one module. omp loads
+#       it from the installed plugin's hooks/pre/ as an extension; Claude Code reads only
+#       hooks.json, so the file is inert there. Its first line is
+#       `// fr-omp-extension sha256:<digest>`, which tests/unit/test_tripwire_omp_bundle.py
+#       recomputes without bun. --check rebuilds into a temp file and fails on any byte
+#       difference (CI's bun job).
 #
 # Each bundle is `bun build --target=bun --format=esm`. The core is reached through
 # tsconfig `paths`, so a checkout builds with no `bun install`.
@@ -46,7 +51,7 @@ while [ $# -gt 0 ]; do
 done
 case "$target" in
   opencode) [ -n "$out" ] || out="$root/packages/fr-opencode-plugin/dist" ;;
-  omp) ;;
+  omp) [ -n "$out" ] || out="$root/plugins/super-fr/hooks/pre/fr-omp.js" ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
 
@@ -95,7 +100,20 @@ case "$target" in
   omp)
     entry="$root/packages/fr-omp-extension/src/index.ts"
     [ -f "$entry" ] || { echo "build-ts: no omp extension sources at $entry; nothing was built" >&2; exit 1; }
-    echo "build-ts: the omp bundle is not built by this script yet; nothing was built" >&2
-    exit 1
+    tmp="$(mktemp -d "${TMPDIR:-/tmp}/fr-build-ts.XXXXXX")"
+    trap 'rm -rf "$tmp"' EXIT
+    header="$(python3 "$root/scripts/ts_bundle_digest.py" omp)"
+    bundle "$entry" "$tmp/raw"
+    { printf '%s\n' "$header"; cat "$tmp/raw/index.js"; } >"$tmp/fr-omp.js"
+    if [ "$check" = 1 ]; then
+      if ! cmp -s "$tmp/fr-omp.js" "$out"; then
+        echo "build-ts: $out differs from a fresh build; run scripts/build-ts.sh omp and commit it" >&2
+        exit 1
+      fi
+      echo "build-ts: $out matches a fresh build"
+    else
+      mkdir -p "$(dirname "$out")"
+      cp "$tmp/fr-omp.js" "$out"
+    fi
     ;;
 esac

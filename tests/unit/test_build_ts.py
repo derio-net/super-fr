@@ -129,6 +129,21 @@ def test_ci_bun_job_rebuilds_the_committed_opencode_bundles() -> None:
     )
 
 
+def test_ci_bun_job_tests_the_omp_extension_and_rebuilds_its_bundle() -> None:
+    """The omp extension is typechecked and tested, and the committed fr-omp.js is byte-checked
+    against a fresh build (spec 2026-12-15-omp-harness R5)."""
+    data = yaml.safe_load((WORKFLOWS / "ci.yml").read_text())
+    steps = data["jobs"]["opencode-plugin-test"]["steps"]
+    omp_dir = "packages/fr-omp-extension"
+    in_omp = [str(s.get("run", "")) for s in steps if s.get("working-directory") == omp_dir]
+    assert "bun install --frozen-lockfile" in in_omp
+    assert "bunx tsc --noEmit" in in_omp
+    assert "bun test" in in_omp
+    assert any(
+        "scripts/build-ts.sh omp --check" in r for r in _runs("ci.yml", "opencode-plugin-test")
+    )
+
+
 def test_python_test_jobs_need_no_bun() -> None:
     """Delivery copies the committed bundles, so no Python test job installs bun for it."""
     for workflow, job in (("ci.yml", "test"), ("ci.yml", "scoped-tests"), ("release.yml", "test")):

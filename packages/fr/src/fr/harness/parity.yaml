@@ -42,9 +42,12 @@ surfaces:
           when `fr` is absent.
       hermes: {state: enforced}
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
+          fr-omp-extension appends `fr acceptance status --brief` to the main session's
+          system prompt on `before_agent_start`, once per session, bounded and silent on
+          failure (test/session.test.ts over captured events). That the part reaches a
+          live model request is owed to the omp-live-gates walk.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -79,9 +82,12 @@ surfaces:
           no hook ships an env into Hermes' `terminal` tool, so nothing pins
           the fr there.
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
+          fr-omp-extension rewrites every model-issued `bash` command with the fixed
+          prefix `export FR_HARNESS_FR='<fr --identity>' FR_HARNESS=omp; ` (core pin.ts,
+          R8); `user_bash` commands and MCP server children are not pinned, because omp
+          gives the extension no way to change them (spec 2026-12-15-omp-harness §A).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -115,9 +121,14 @@ surfaces:
           rather than pipeline-sentinel-based (Hermes has no Skill PostToolUse
           to write a sentinel).
       omp:
-        state: absent
+        state: enforced
         scope_note: >-
-          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
+          fr-omp-extension judges `bash` (`tool_call`, blocked) and `user_bash` (answered
+          with a failed result, which omp runs instead of the command, measured omp-h21)
+          with the core's shell decision on the command as written, pin prefix stripped; a
+          subagent is judged with its root session's sentinel, and a call with no readable
+          session id is refused while any sentinel is armed (sec-3). Live session walk
+          owed (omp-live-gates).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -167,9 +178,14 @@ surfaces:
           The hook shares the decision library, so a quiet repo or a stealth
           workspace is fr-enabled there too (R26)
       omp:
-        state: absent
+        state: enforced
         scope_note: >-
-          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
+          fr-omp-extension blocks `write`, all five `edit` wire modes and `ast_edit` (also
+          when nested in `bash`) per target path through the core's edit decision, and
+          fails closed on an input whose targets it cannot read or that holds a header it
+          does not read strictly (sec-1); `eval` and `user_python`, whose code names no
+          path, are refused in an fr-enabled base clone while the pipeline sentinel is
+          armed (finding omp-f1). Live session walk owed (omp-live-gates).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -190,9 +206,11 @@ surfaces:
           2026-12-01-opencode-child-guard); not observed live on 2.x at merge.
       hermes: {state: enforced}
       omp:
-        state: absent
+        state: enforced
         scope_note: >-
-          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
+          fr-omp-extension runs the core's push guard on every model-issued `bash` `git
+          push` while the pipeline is armed (`tool_call`, blocked); a PR state it cannot
+          read allows, as on every harness. Live session walk owed (omp-live-gates).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -205,9 +223,11 @@ surfaces:
       opencode: {state: absent}
       hermes: {state: absent}
       omp:
-        state: absent
+        state: enforced
         scope_note: >-
-          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
+          fr-omp-extension blocks a `task` call any of whose items names fr-phase-executor
+          or fr-spec-reviewer with `isolated: true` (`tool_call`, synchronous, measured
+          omp-h5), naming super-fr#420.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -229,9 +249,13 @@ surfaces:
           2026-12-01-opencode-child-guard); not observed live on 2.x at merge.
       hermes: {state: absent}
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
+          fr-omp-extension arms the sentinel on both measured skill-load shapes (omp-h6):
+          a `read` of `skill://<name>` (`tool_call`) and a slash-command prompt on
+          `before_agent_start`; a subagent arms its root session. It arms when the load
+          starts, not when it completes; not yet observed in a live omp pipeline
+          (omp-live-gates).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -264,9 +288,13 @@ surfaces:
           verified — Hermes is not installed on the authoring machine. With no
           adapter, fr-goal's prose is all there is on Hermes.
       omp:
-        state: absent
+        state: enforced
         scope_note: >-
-          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
+          fr-omp-extension answers the main session's `session_stop` with `{decision:
+          "block", reason}` naming the next command whenever `fr run check --idle` says
+          the run is idle, once per run position, never while `stop_hook_active` and never
+          for a subagent (omp fires none for one, omp-h4); a check that fails or times out
+          lets the session stop. Live session walk owed (omp-live-gates).
       codex:
         state: unsupported
         scope_note: >-
@@ -296,9 +324,12 @@ surfaces:
           live OpenCode 2 session.
       hermes: {state: absent}
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
+          fr-omp-extension runs `fr isolation attach --harness omp` on the main session's
+          `session_start` in a valid workspace, and after a completed `bash` call naming
+          `fr isolation up|exec` or `fr run start` (`tool_result`, pin prefix stripped);
+          best-effort, not yet observed in a live omp session.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -316,9 +347,11 @@ surfaces:
           the 2.0.32 client typings, not observed live.
       hermes: {state: absent}
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
+          fr-omp-extension starts `fr isolation detach` detached on the MAIN session's
+          `session_shutdown` (omp fires it for subagents too, omp-h4), inside omp's 2 s
+          budget; best-effort, not yet observed in a live omp session.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -666,9 +699,12 @@ surfaces:
         state: partial
         scope_note: same segment script callable; no renderer/registration ships for Hermes
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp extension (spec 2026-12-15-omp-harness §D) is not built yet
+          fr-omp-extension shows fr-statusline-segment.sh's text through
+          `ctx.ui.setStatus` on the main session's `session_start` and after a binding
+          `bash` call; omp renders it in its own status area, not a dedicated segment, and
+          no live render has been observed yet.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
