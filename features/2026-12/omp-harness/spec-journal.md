@@ -328,3 +328,8 @@ omp-h3: no rule file reaches omp (they lack alwaysApply) and RULES.md does not e
 ### d-opencode-committed-bundle · decision · OpenCode bundles are committed with a digest tripwire, so consumer installs need no bun (p2-r1)
 
 Phase 2 built OpenCode's bundle at install time with an exact bun pin, so any consumer without that bun failed install.sh. Spec §C now commits the OpenCode bundles under a digest header, checked by a Python tripwire and a CI byte-diff, exactly as R5 does for omp; delivery copies files and never runs bun.
+
+<!-- fr:journal kind=decision scope=spec id=d-omp-draft-and-hold created=2026-12-15T10:52:20+00:00 -->
+### d-omp-draft-and-hold · decision · omp restart/replace need an explicit discard-draft flag and the driver skips omp; recovery HOLD is sent to a restored omp session (p5-r1, p5-r2)
+
+fr cannot observe an omp draft and its restart keys erase one, so R18 is amended: restart_idle skips omp unless an explicit opt-in is passed (the driver never passes it), batch replace on omp refuses without an acknowledgement flag, and recovery sends the existing HOLD brief after the restore through the submission checkpoints. When the herdr-omp-live walk captures omp's draft state, a real input check replaces the flag.
