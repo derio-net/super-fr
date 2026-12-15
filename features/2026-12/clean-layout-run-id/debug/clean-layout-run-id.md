@@ -119,3 +119,8 @@ From the S3 cutover session's independent review of #2044 at 168084f37 (a regres
 ### t8-2 · finding [fixed] · Only one test covered the global-uniqueness clause
 
 The t8-1 test also asserts the cross-feature claim through every_cursor and runs_by_head (the gate backfill's printed --run).
+
+<!-- fr:journal kind=finding scope=debug id=t8-3 created=2026-12-15T20:30:32+00:00 state=fixed -->
+### t8-3 · finding [fixed] · gate_cmd labelled a cursor {feature}/{run_id}.yaml, a file the clean layout does not hold for a converted run
+
+commands/gate_cmd.py: _cursor_label names the run and its feature outside repo; under repo it keeps the real <id>.yaml file.
