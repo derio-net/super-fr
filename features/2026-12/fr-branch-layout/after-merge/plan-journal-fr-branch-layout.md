@@ -73,3 +73,11 @@ no tester step remains
 ### gate-stage-8 · decision · DevOps stage 8 pushed, not done: archive and housekeeping PR
 
 close-out held (held: run cursor 2026-12-fr-branch-layout.yaml of 2026-12-fr-branch-layout names run '2026-12-12-feat-fr-branch-layout', not '2026-12-fr-branch-layout': it is read as no run)
+
+<!-- fr:journal kind=decision scope=plan id=gate-stage-8-2 created=2026-12-15T21:26:28+00:00 -->
+### gate-stage-8-2 · decision · DevOps stage 8 pushed, not done: archive and housekeeping PR
+
+close-out held (held: 2026-12-12-fr-branch-layout-design.md: Test Plan step 1 has no recorded outcome: After the conversion op: the top level of `fr` holds only `README.md`, `epics`, `features` and `repo`; no name on the branch starts with `moved__`; `fr acceptance status` and `fr debt` report the same as before it; `spec:2026-12-09-quiet-cutover#R43` still resolves; and the operator finds the quiet cut-over's spec on the forge by its month and name, without help.
+      fr closeout outcome --run 2026-12-12-feat-fr-branch-layout --step 1 --ran --evidence '<what it showed>'
+      fr closeout outcome --run 2026-12-12-feat-fr-branch-layout --step 1 --owed --why '<why not now>'
+      fr closeout outcome --run 2026-12-12-feat-fr-branch-layout --step 1 --na --reason '<why it does not apply>')
