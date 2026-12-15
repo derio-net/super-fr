@@ -52,6 +52,7 @@ from fr.ops import placement_writes
 from fr.ops.answers import TooManyMisses, ask_answer
 
 if TYPE_CHECKING:
+    from fr.acceptance.fold import Effective
     from fr.acceptance.model import Row, Walk
     from fr.ops.holds import GateItem
     from fr.ops.load import LoadedOp
@@ -1168,6 +1169,31 @@ def _head_paths(t: GateTarget, spec_rel: str) -> list[str]:
     return paths if spec_rel.startswith(f"{KIND_DIRS['spec']}/") else [*paths, spec_rel]
 
 
+def _pinned_matrix(
+    t: GateTarget, co: ops_placement.ArtifactCheckout, scratch: Path, pin: str
+) -> Effective:
+    """Under quiet and stealth, the fold the ops-gap check reads, all of it at artifact pin
+    *pin*: the run's own fragments as *scratch* (its feature root at the pin) holds them,
+    over every merged feature's, with the feature roots, the commits each merged feature is
+    frozen at and every ledger amendment read from the pin too (`pushed_space` over a view
+    at the pin), so what the artifact branch gains later changes nothing (a recorded pin
+    never moves). The scratch tree alone holds one feature's rows, so a pending amendment
+    of a row another feature defines would name an unknown row there."""
+    import tempfile
+
+    from fr.acceptance.fold import fold_feature_tree
+    from fr.artifacts.paths import ArtifactSpace, pushed_space
+    from fr.artifacts.view import ArtifactView
+
+    view = ArtifactView(t.placement, co.toplevel, pin, co.features_rel)
+    with (
+        tempfile.TemporaryDirectory(prefix="fr-ops-pinned-") as tmp,
+        pushed_space(view, Path(tmp) / "fr") as at_pin,
+    ):
+        space = ArtifactSpace(at_pin.placement, at_pin.root, Path(co.feature_rel).name)
+        return fold_feature_tree(t.primary, space, scratch)
+
+
 def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
     """R5: refuse, before any workspace exists, a run with an ops gap. It is decided on a
     scratch tree materialised from *ref*, removed afterwards: the PR head while the PR is
@@ -1181,6 +1207,7 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
     from fr.ops.gap import gap_message, ops_gap
     from fr.ops.load import OpsLoadError
     from fr.requirements import run_spec
+    from fr.settings import SettingsError
     from fr.spec import TestPlanHeadingError
     from fr.triage.gitseam import GitError
     from fr.verification.exit import exit_for_spec
@@ -1193,6 +1220,7 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
     co = ops_placement.artifact_checkout(gate)
     scratch: Path | None = None
     try:
+        matrix = None
         if co is not None:  # review p5-r2: the run's spec and plan are on the artifact branch
             pin = gate.state.artifact_pin()
             if pin is None:
@@ -1205,14 +1233,19 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
                     "checked; nothing was brought up",
                     code=2,
                 )
+            folded = _pinned_matrix(t, co, scratch, pin)
+            for notice in folded.notices:  # ind-2: a feature the fold skipped is said
+                gate.say(f"the ops-gap check at the artifact pin: {notice}")
+            matrix = folded.matrix
         else:
             scratch = gate.host.materialise(ref, _head_paths(t, spec_rel))
-        gates = exit_for_spec(scratch, spec_rel, repo=t.repo.rsplit("/", 1)[-1]).gates
+        repo = t.repo.rsplit("/", 1)[-1]
+        gates = exit_for_spec(scratch, spec_rel, repo=repo, matrix=matrix).gates
         gap = ops_gap(scratch, spec_rel, scratch / t.plan_rel, gates)
     except TestPlanHeadingError as e:
         # A near-miss heading hides every devops step: refuse, never "not checked" (#1315).
         raise StageFailed(f"{where}: {e}", code=2) from e
-    except (ValueError, OSError, AcceptanceError, OpsLoadError, GitError) as e:
+    except (ValueError, OSError, AcceptanceError, OpsLoadError, GitError, SettingsError) as e:
         if co is not None:  # l-errors-r5: the pin's own read never fails open
             raise StageFailed(
                 f"the ops-gap check could not read {where} ({e}); nothing was brought up",
