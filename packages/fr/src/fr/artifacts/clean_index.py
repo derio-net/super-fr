@@ -28,7 +28,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import cached_property
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from fr.artifacts import paths
 from fr.artifacts.clean_names import RUN_SEPARATOR, split_id
@@ -43,7 +43,9 @@ from fr.artifacts.feature_kind import (
     problems_of,
 )
 from fr.artifacts.layout import FEATURE_FILE, id_of_rel
-from fr.settings import SettingsError
+
+if TYPE_CHECKING:  # fr.settings imports this module through fr.artifacts.structure
+    from fr.settings import SettingsError
 
 AFTER: Final = "after-merge"
 """What is recorded for a feature after its merge goes below this, inside its directory."""
@@ -385,6 +387,8 @@ def stamp_of_all(root: Path, checkout: Path) -> object | None:
     one is an entry of its month's directory, and a commit (another process's claim of one that
     was there) moves git's index. None where that cannot be trusted later: something moved within
     the last two seconds, or there is no index."""
+    from fr.settings import SettingsError
+
     try:
         index = git_dir(checkout) / "index"
         months = _scan(Path(root) / paths.FEATURES_DIR)
@@ -655,6 +659,8 @@ def _scan(directory: Path) -> list[os.DirEntry[str]]:
 
 def unreadable(directory: Path, e: OSError) -> SettingsError:
     """The refusal for a directory of the placement branch that cannot be listed."""
+    from fr.settings import SettingsError
+
     return SettingsError(
         f"{directory} cannot be read ({e.strerror or e}): fr does not take it for empty. Make it "
         "readable, then run the command again"
