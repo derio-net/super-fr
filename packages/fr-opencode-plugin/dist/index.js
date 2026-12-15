@@ -1,4 +1,4 @@
-// fr-opencode-plugin sha256:3d3a04928c41386b357e9b350fc54492a895c3cb92c60691e1dde6ecfae4fc49
+// fr-opencode-plugin sha256:87a6e5afee4f7dc9d1b8acd0e639d8a512514704e2eb16b1d483b5c9b8b41d2b
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
 import { dirname as dirname5, isAbsolute as isAbsolute8, join as join10 } from "path";
@@ -1174,14 +1174,14 @@ function normalizeTarget(directory, target) {
   }
   throw new Error("fr-isolation: target symlink chain exceeds 40 hops");
 }
-function decideEditPath(directory, target) {
+function decideEditPath(directory, target, resolve4 = resolveMarker) {
   let file;
   try {
     file = normalizeTarget(directory, target);
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
-  const resolution = resolveMarker(file);
+  const resolution = resolve4(file);
   if (!resolution.toplevel || !resolution.frEnabled)
     return;
   if (resolution.hasValidMarker)

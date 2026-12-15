@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:49dc2750d4e490e29dae3d0b795c9b16faef16bebf2003140f535a5907cabe16
+// fr-omp-extension sha256:bc93e1f602a38c50575aaf03e91ec7f7b68543e55d2b4f77180ca568a5f7aa03
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1231,14 +1231,14 @@ function normalizeTarget(directory, target) {
   }
   throw new Error("fr-isolation: target symlink chain exceeds 40 hops");
 }
-function decideEditPath(directory, target) {
+function decideEditPath(directory, target, resolve5 = resolveMarker) {
   let file;
   try {
     file = normalizeTarget(directory, target);
   } catch (error) {
     return error instanceof Error ? error.message : String(error);
   }
-  const resolution = resolveMarker(file);
+  const resolution = resolve5(file);
   if (!resolution.toplevel || !resolution.frEnabled)
     return;
   if (resolution.hasValidMarker)
@@ -1252,20 +1252,6 @@ function decideEditPath(directory, target) {
     return `fr-isolation: edit to \`${target}\` blocked \u2014 this workspace was registered for ` + `${marker} but has ${head} checked out, so fr's state no longer describes it. ` + `Switch back with \`git switch ${marker}\`; to keep working on ${head}, then give ` + `it its own workspace with \`fr isolation up --branch ${head}\` (#553).`;
   }
   return `fr-isolation: edit to \`${target}\` blocked \u2014 not inside an fr-isolation ` + "workspace." + switchDifferNote(resolution.toplevel) + " Enter isolation (`fr isolation up --branch <branch>` / fr-goal) and edit in the " + "worktree; or add the path to `.fr/isolation-allow`; or set FR_BASE_OK=1 for " + "a deliberate base-clone edit. See ~/.claude/rules/fr-isolation-required.md (#328).";
-}
-function decideUnresolvableTarget(directory) {
-  let resolution;
-  try {
-    resolution = resolveMarker(normalizeTarget(directory, ".fr-unresolvable-patch-target"));
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-  if (!resolution.toplevel || !resolution.frEnabled)
-    return;
-  if (!resolution.hasValidMarker) {
-    return "fr-isolation: edit with an unresolvable patch target blocked \u2014 not inside an fr-isolation " + "workspace. Enter isolation (`fr isolation up --branch <branch>` / fr-goal) and edit in the worktree; " + "or add the path to `.fr/isolation-allow`; or set FR_BASE_OK=1 for a deliberate " + "base-clone edit. See ~/.claude/rules/fr-isolation-required.md (#328).";
-  }
-  return "fr-isolation: edit with an unresolvable patch target blocked";
 }
 
 // packages/fr-harness-core/src/idle.ts
@@ -1538,8 +1524,8 @@ async function readSegment(cwd, script, deps = {}) {
 
 // packages/fr-omp-extension/src/index.ts
 import { spawn } from "child_process";
-import { readdirSync as readdirSync5, readFileSync as readFileSync5 } from "fs";
-import { dirname as dirname6, isAbsolute as isAbsolute9, join as join11, resolve as resolve7 } from "path";
+import { readdirSync as readdirSync6, readFileSync as readFileSync5 } from "fs";
+import { dirname as dirname6, isAbsolute as isAbsolute10, join as join12, resolve as resolve7 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 
 // packages/fr-omp-extension/src/release.ts
@@ -1733,6 +1719,156 @@ function writeTargets(toolName, input) {
   return found.size > 0 ? { kind: "paths", paths: [...found] } : { kind: "skip" };
 }
 
+// packages/fr-omp-extension/src/scope.ts
+import { lstatSync as lstatSync2, readdirSync as readdirSync5, realpathSync as realpathSync5, statSync as statSync8 } from "fs";
+import { join as join11, relative as relative2, isAbsolute as isAbsolute9 } from "path";
+var MAX_SHELLS = 256;
+var EXPANDS = [/\$\(/, /`/, /(^|[;&|(){}!\n]\s*)\$/];
+var WORD_MOVES = [
+  /(^|[^\w-])(cd|pushd|popd|chdir|eval|exec|source|sh|bash|zsh|dash|ksh|fish)(?![\w-])/,
+  /(^|[;&|(){}!\n]\s*)\.(\s|$)/,
+  /(^|\s)-[A-Za-z]*C/,
+  /--(chdir|directory|cwd)\b/
+];
+function changesDir(command) {
+  if (command.includes("\\"))
+    return true;
+  const expandable = command.replace(/'[^']*'/g, "''");
+  if (EXPANDS.some((pattern) => pattern.test(expandable)))
+    return true;
+  const unquoted = command.replace(/["']/g, "");
+  return WORD_MOVES.some((pattern) => pattern.test(unquoted));
+}
+
+class Shells {
+  places = new Map;
+  remember(id, place) {
+    this.places.delete(id);
+    this.places.set(id, place);
+    while (this.places.size > MAX_SHELLS) {
+      const oldest = this.places.keys().next().value;
+      if (oldest === undefined)
+        break;
+      this.places.delete(oldest);
+    }
+  }
+  forget(id) {
+    this.places.delete(id);
+  }
+  directoryFor(parentId) {
+    const place = this.places.get(parentId);
+    return place && !place.changesDir ? place.cwd : undefined;
+  }
+  get size() {
+    return this.places.size;
+  }
+}
+var GLOB = /[*?[{]/;
+var MAX_WALK_ENTRIES = 20000;
+function mayClimb(rest) {
+  if (rest.includes(".."))
+    return true;
+  const stripped = rest.replace(/\{[^{}]*\}|\[[^\]]*\]/g, (group) => /[.!^]/.test(group.slice(1, -1)) ? "\x00" : "");
+  if (stripped.includes("\x00"))
+    return true;
+  return /[{}[\]]/.test(stripped);
+}
+function inside(root, path) {
+  const rel = relative2(root, path);
+  return rel === "" || !rel.startsWith("..") && !isAbsolute9(rel);
+}
+function walkRefusal(root, toplevel, resolve7, left) {
+  const own = join11(toplevel, ".git");
+  const stack = [root];
+  let seen = 0;
+  while (stack.length > 0) {
+    const dir = stack.pop();
+    let names;
+    try {
+      names = readdirSync5(dir);
+    } catch {
+      return `\`${dir}\` cannot be listed`;
+    }
+    for (const name of names) {
+      seen += 1;
+      if (seen > MAX_WALK_ENTRIES)
+        return `\`${root}\` holds more than ${MAX_WALK_ENTRIES} entries`;
+      if (left() <= 0)
+        return "the walk of its directory ran out of the call's budget";
+      const path = join11(dir, name);
+      let stat;
+      try {
+        stat = lstatSync2(path);
+      } catch {
+        return `\`${path}\` cannot be inspected`;
+      }
+      if (name === ".git") {
+        if (path === own)
+          continue;
+        const nested = resolve7(join11(dir, ".fr-ast-edit-scope"));
+        if (!nested.toplevel || nested.frEnabled && !nested.hasValidMarker) {
+          return `\`${dir}\` is a nested git repository that is fr-enabled outside an fr-isolation workspace`;
+        }
+        continue;
+      }
+      if (stat.isSymbolicLink()) {
+        let real;
+        try {
+          real = realpathSync5(path);
+        } catch {
+          continue;
+        }
+        if (!inside(root, real))
+          return `\`${path}\` links outside it`;
+        continue;
+      }
+      if (stat.isDirectory())
+        stack.push(path);
+    }
+  }
+  return;
+}
+function astEditScope(base, target, resolve7, left = () => Infinity) {
+  const refusal = (why) => ({
+    verdict: "block",
+    reason: `fr-isolation: ast_edit over \`${target}\` blocked \u2014 ${why}, so it may reach files fr cannot ` + "judge; a directory or glob is allowed only inside an fr-isolation workspace or a git repo " + "that is not fr-enabled, with no fr-enabled repo nested under it. Narrow it, or set FR_BASE_OK=1 for a deliberate write."
+  });
+  let directory = target;
+  const glob = GLOB.test(target);
+  if (glob) {
+    const segments = target.split("/");
+    const first = segments.findIndex((segment) => GLOB.test(segment));
+    if (mayClimb(segments.slice(first).join("/")))
+      return refusal("its glob may spell `..`");
+    const prefix = segments.slice(0, first).join("/");
+    directory = prefix !== "" ? prefix : target.startsWith("/") ? "/" : ".";
+  }
+  let resolved;
+  try {
+    resolved = normalizeTarget(base, directory);
+  } catch (error) {
+    return { verdict: "block", reason: error instanceof Error ? error.message : String(error) };
+  }
+  let isDir3 = false;
+  try {
+    isDir3 = statSync8(resolved).isDirectory();
+  } catch {
+    isDir3 = false;
+  }
+  if (!glob && !isDir3)
+    return { verdict: "path" };
+  const resolution = resolve7(join11(resolved, ".fr-ast-edit-scope"));
+  if (!resolution.toplevel)
+    return refusal(`\`${resolved}\` is inside no git repository`);
+  if (resolution.frEnabled && !resolution.hasValidMarker) {
+    return refusal(`\`${resolved}\` is inside an fr-enabled repo outside an fr-isolation workspace`);
+  }
+  if (!isDir3)
+    return { verdict: "allow" };
+  const walked = walkRefusal(resolved, resolution.toplevel, resolve7, left);
+  return walked ? refusal(walked) : { verdict: "allow" };
+}
+
 // packages/fr-omp-extension/src/spawn-model.ts
 var BOUND_AGENTS = new Set(["fr-phase-executor", "fr-spec-reviewer"]);
 var DEFAULT_DISPATCH_MODEL_TIMEOUT_MS = 20000;
@@ -1770,7 +1906,7 @@ var HARNESS = "omp";
 var DEFAULT_BUDGET_MS = 20000;
 var STATUS_KEY = "super-fr";
 var MODULE_DIR2 = dirname6(fileURLToPath2(import.meta.url));
-var PLUGIN_ROOT = join11(MODULE_DIR2, "..", "..");
+var PLUGIN_ROOT = join12(MODULE_DIR2, "..", "..");
 function frDetached(args, cwd) {
   const fr = resolveFr();
   if (fr === null)
@@ -1781,17 +1917,22 @@ function frDetached(args, cwd) {
 }
 function cwdOf(ctx) {
   const cwd = ctx.cwd;
-  return typeof cwd === "string" && cwd !== "" ? cwd : process.cwd();
+  return typeof cwd === "string" && cwd !== "" ? cwd : undefined;
 }
+function cwdOr(ctx) {
+  return cwdOf(ctx) ?? process.cwd();
+}
+var NO_CWD = "fr-isolation: omp gave this call no readable working directory, so the gate cannot tell " + "where it runs; the call is refused (fail closed). See plugins/super-fr/rules/fr-isolation-required.md.";
 function sessionOf(ctx) {
   try {
     const id = ctx.sessionManager?.getSessionId?.();
     if (typeof id === "string" && id !== "")
       return id;
   } catch {}
-  const env = process.env.PI_SESSION_ID;
-  return typeof env === "string" && env !== "" ? env : undefined;
+  return;
 }
+var NOT_ARMED_STATUS = "pipeline not armed: session id unreadable";
+var NOT_ARMED = `fr-isolation: ${NOT_ARMED_STATUS} \u2014 a pipeline skill was loaded in this omp session, but omp ` + "gave no readable session id, so fr could not arm its pipeline sentinel. Shell and code calls " + "are refused for the rest of this session (fail closed). Restart omp and load the skill again. " + "See plugins/super-fr/rules/fr-isolation-required.md.";
 var NO_SESSION = "fr-isolation: omp gave this call no readable session id while an fr pipeline sentinel is " + "armed on this host, so the gate cannot tell whether this session's pipeline applies; the " + "call is refused (fail closed). Run it from the isolation worktree, or end the pipeline " + "(`fr isolation down`). See plugins/super-fr/rules/fr-isolation-required.md.";
 function isSub(ctx) {
   return ctx.agent?.kind === "sub";
@@ -1818,18 +1959,44 @@ function deadline(ms) {
   const end = Date.now() + ms;
   return () => end - Date.now();
 }
-function writeGate(toolName, input, cwd) {
+var UNREADABLE_WRITE = "fr-isolation: edit with an unresolvable patch target blocked \u2014 fr cannot read every path this " + "omp write names, so it is refused wherever it runs (fail closed). Name each target plainly " + "(one strict header or path field per file), or set FR_BASE_OK=1 for a deliberate write. " + "See plugins/super-fr/rules/fr-isolation-required.md.";
+var BUDGET_SPENT = "fr-isolation: the write gate spent its budget for this call before every target was judged " + "(git is slow or the call names many directories), so the call is blocked (fail closed). " + "Retry it, or split it into fewer targets.";
+function cachedResolve() {
+  const cache = new Map;
+  return (file) => {
+    const key = dirname6(file);
+    let hit = cache.get(key);
+    if (!hit) {
+      hit = resolveMarker(file);
+      cache.set(key, hit);
+    }
+    return hit;
+  };
+}
+function writeGate(toolName, input, base, left) {
   if (process.env.FR_BASE_OK === "1")
     return;
   const targets = writeTargets(toolName, input);
   if (targets.kind === "skip")
     return;
-  if (targets.kind === "unreadable") {
-    const refusal = decideUnresolvableTarget(cwd);
-    return refusal ? block(refusal) : undefined;
-  }
+  if (targets.kind === "unreadable" || base === undefined)
+    return block(UNREADABLE_WRITE);
+  const resolve8 = cachedResolve();
   for (const target of targets.paths) {
-    const refusal = decideEditPath(cwd, target);
+    if (left() <= 0)
+      return block(BUDGET_SPENT);
+    let refusal;
+    let judged = false;
+    if (toolName === "ast_edit") {
+      const scope = astEditScope(base, target, resolve8, left);
+      if (scope.verdict === "block")
+        refusal = scope.reason;
+      judged = scope.verdict !== "path";
+    }
+    if (!judged)
+      refusal = decideEditPath(base, target, resolve8);
+    if (left() <= 0)
+      return block(BUDGET_SPENT);
     if (refusal)
       return block(refusal);
   }
@@ -1842,7 +2009,7 @@ function codeRefusal(tool, cwd, gateID) {
   return `fr-isolation: an omp \`${tool}\` cell runs code whose writes fr cannot read from its input, ` + `so while this pipeline is armed it is judged as a base-repo shell command and refused. ${refusal}`;
 }
 function shellCwd(cwd, input) {
-  return typeof input === "string" && input !== "" ? isAbsolute9(input) ? input : resolve7(cwd, input) : cwd;
+  return typeof input === "string" && input !== "" ? isAbsolute10(input) ? input : resolve7(cwd, input) : cwd;
 }
 var SKILL_URL = /^skill:\/\/([^/?#]+)/;
 function isolatedTaskRefusal(agent) {
@@ -1864,8 +2031,8 @@ function isolatedTask(input) {
 var SLASH_SKILL = /^\[IMPORTANT: User invoked the "([^"]+)" skill/;
 function createExtension(options = {}) {
   const budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS;
-  const rulesDir = options.rulesDir ?? join11(PLUGIN_ROOT, "rules");
-  const statusScript = join11(PLUGIN_ROOT, "scripts", "fr-statusline-segment.sh");
+  const rulesDir = options.rulesDir ?? join12(PLUGIN_ROOT, "rules");
+  const statusScript = join12(PLUGIN_ROOT, "scripts", "fr-statusline-segment.sh");
   const readStatus = options.readStatus ?? ((cwd) => readSegment(cwd, statusScript));
   const bind = options.bindRunner ?? bindRunner();
   const detached = options.spawnDetached ?? frDetached;
@@ -1877,6 +2044,8 @@ function createExtension(options = {}) {
     const served = new Set;
     const actedOn = new Map;
     let rules;
+    const shells = new Shells;
+    let unarmed = false;
     const agentSessions = new Map;
     const sessionParents = new Map;
     const note = (ctx) => {
@@ -1908,13 +2077,21 @@ function createExtension(options = {}) {
       return { ancestors, complete: false, stopped: "cap" };
     };
     const gateFor = async (sid) => {
+      if (unarmed)
+        return { refusal: NOT_ARMED };
       if (sid)
         return { id: await gatingSession(sid, ancestry, HARNESS) };
       return anySentinel() ? { refusal: NO_SESSION } : { id: "" };
     };
-    const armFor = async (sid, skill, cwd) => {
-      if (!sid)
+    const armFor = async (ctx, sid, skill, cwd) => {
+      if (!isPipelineSkill(skill))
         return;
+      if (!sid) {
+        unarmed = true;
+        console.error(`super-fr: ${NOT_ARMED_STATUS} \u2014 ${skill} was loaded, but omp gave no session id; shell and code calls are refused for the rest of this session.`);
+        setStatus(ctx, `fr: ${NOT_ARMED_STATUS}`);
+        return;
+      }
       const walked = await ancestry(sid);
       const root = walked.complete && walked.ancestors.length > 0 ? walked.ancestors[walked.ancestors.length - 1] : undefined;
       if (!walked.complete && sessionParents.get(sid) !== undefined) {
@@ -1928,7 +2105,7 @@ function createExtension(options = {}) {
     const loadedRules = () => {
       if (rules)
         return rules;
-      const loaded = loadRules(rulesDir, (d) => readdirSync5(d), (p) => readFileSync5(p, "utf8"), (line) => console.error(line));
+      const loaded = loadRules(rulesDir, (d) => readdirSync6(d), (p) => readFileSync5(p, "utf8"), (line) => console.error(line));
       if (loaded.complete)
         rules = loaded.rules;
       return loaded.rules;
@@ -1938,7 +2115,7 @@ function createExtension(options = {}) {
         const sid = note(ctx);
         if (isSub(ctx) || !sid)
           return;
-        const cwd = cwdOf(ctx);
+        const cwd = cwdOr(ctx);
         refreshStatus(ctx, cwd);
         if (markerValid(cwd))
           bind(["isolation", "attach", "--session", sid, "--repo", cwd, "--harness", HARNESS], cwd).catch(() => {});
@@ -1949,22 +2126,24 @@ function createExtension(options = {}) {
       try {
         const sid = note(ctx);
         if (sid && !isSub(ctx))
-          detached(unbindArgs(sid), cwdOf(ctx));
+          detached(unbindArgs(sid), cwdOr(ctx));
       } catch {}
       return;
     });
     pi.on("tool_result", async (event, ctx) => {
       try {
+        if (event?.toolName === "bash" && typeof event.toolCallId === "string")
+          shells.forget(event.toolCallId);
         const sid = note(ctx);
         if (event?.toolName !== "bash" || isSub(ctx) || !sid)
           return;
         const input = event.input && typeof event.input === "object" ? event.input : {};
         const command = typeof input.command === "string" ? input.command : "";
-        const cwd = shellCwd(cwdOf(ctx), input.cwd);
+        const cwd = shellCwd(cwdOr(ctx), input.cwd);
         const args = bindArgs(command, cwd, sid, HARNESS, process.env.HOME ?? "", { pinPrefixed: true });
         if (args) {
           bind(args, cwd).catch(() => {});
-          refreshStatus(ctx, cwdOf(ctx));
+          refreshStatus(ctx, cwdOr(ctx));
         }
       } catch {}
       return;
@@ -1979,12 +2158,16 @@ function createExtension(options = {}) {
         if (toolName === "read") {
           const skill = typeof input.path === "string" ? SKILL_URL.exec(input.path)?.[1] : undefined;
           if (skill)
-            await armFor(sid, skill, cwd);
+            await armFor(ctx, sid, skill, cwdOr(ctx));
           return;
         }
         if (toolName === "task") {
           const agent = isolatedTask(input);
           return agent ? block(isolatedTaskRefusal(agent)) : undefined;
+        }
+        if (cwd === undefined) {
+          const gated = toolName === "eval" || toolName === "bash" || writeTargets(toolName, input).kind !== "skip";
+          return gated ? block(NO_CWD) : undefined;
         }
         if (toolName === "eval") {
           const gate = await gateFor(sid);
@@ -2006,9 +2189,13 @@ function createExtension(options = {}) {
           if (pushRefusal)
             return block(pushRefusal);
           const pinned = await bounded(identity(), left(), undefined);
+          if (typeof event.toolCallId === "string")
+            shells.remember(event.toolCallId, { cwd: here, changesDir: changesDir(command) });
           return { input: { ...input, command: pinPrefix(pinned, HARNESS) + stripPinPrefix(command) } };
         }
-        return writeGate(toolName, input, cwd);
+        const parent = event?.parentToolCallId;
+        const base = typeof parent === "string" && parent !== "" ? shells.directoryFor(parent) : cwd;
+        return writeGate(toolName, input, base, left);
       } catch (error) {
         if (toolName === "read")
           return;
@@ -2020,7 +2207,10 @@ function createExtension(options = {}) {
         const gate = await gateFor(note(ctx));
         if ("refusal" in gate)
           return refusedRun(gate.refusal);
-        const here = shellCwd(cwdOf(ctx), event?.cwd);
+        const cwd = cwdOf(ctx);
+        if (cwd === undefined)
+          return refusedRun(NO_CWD);
+        const here = shellCwd(cwd, event?.cwd);
         const command = typeof event?.command === "string" ? event.command : "";
         const refusal = decideShell(command, here, gate.id, { pinPrefixed: true });
         return refusal ? refusedRun(refusal) : undefined;
@@ -2033,7 +2223,10 @@ function createExtension(options = {}) {
         const gate = await gateFor(note(ctx));
         if ("refusal" in gate)
           return refusedRun(gate.refusal);
-        const here = shellCwd(cwdOf(ctx), event?.cwd);
+        const cwd = cwdOf(ctx);
+        if (cwd === undefined)
+          return refusedRun(NO_CWD);
+        const here = shellCwd(cwd, event?.cwd);
         const refusal = codeRefusal("user_python", here, gate.id);
         return refusal ? refusedRun(refusal) : undefined;
       } catch (error) {
@@ -2045,10 +2238,10 @@ function createExtension(options = {}) {
       let system;
       try {
         const sid = note(ctx);
-        const cwd = cwdOf(ctx);
+        const cwd = cwdOr(ctx);
         const skill = typeof event?.prompt === "string" ? SLASH_SKILL.exec(event.prompt)?.[1] : undefined;
         if (skill)
-          await armFor(sid, skill, cwd);
+          await armFor(ctx, sid, skill, cwd);
         if (!Array.isArray(event?.systemPrompt))
           return;
         system = event.systemPrompt;
@@ -2069,7 +2262,7 @@ function createExtension(options = {}) {
         const sid = note(ctx);
         if (event?.stop_hook_active === true || isSub(ctx) || !sid)
           return;
-        const nudge = await bounded(idleNudgeFor(checkIdle, cwdOf(ctx), actedOn, sid), budgetMs, undefined);
+        const nudge = await bounded(idleNudgeFor(checkIdle, cwdOr(ctx), actedOn, sid), budgetMs, undefined);
         return nudge ? { decision: "block", reason: nudge } : undefined;
       } catch {
         return;
@@ -2078,7 +2271,7 @@ function createExtension(options = {}) {
     pi.on("before_subagent_spawn", async (event, ctx) => {
       try {
         note(ctx);
-        const model = await bounded(spawnModelFor(event?.agent, cwdOf(ctx), askModel), budgetMs, undefined);
+        const model = await bounded(spawnModelFor(event?.agent, cwdOr(ctx), askModel), budgetMs, undefined);
         return model ? { model } : undefined;
       } catch {
         return;
@@ -2090,7 +2283,9 @@ var src_default = createExtension();
 export {
   src_default as default,
   createExtension,
+  UNREADABLE_WRITE,
   STATUS_KEY,
+  NOT_ARMED_STATUS,
   HARNESS,
   DEFAULT_BUDGET_MS
 };
