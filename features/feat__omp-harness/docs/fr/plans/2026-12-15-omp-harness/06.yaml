@@ -1,0 +1,94 @@
+schema_version: 2
+phase:
+  number: 6
+  title: install.sh delivers omp, the prose names omp, the docs describe it (R19–R21,
+    R1 SUPPORTED_HARNESSES)
+  tag: agentic
+  depends_on:
+  - 3
+  - 4
+  - 5
+  tracking_issue: null
+  acceptance:
+  - omp-install
+  - omp-operator-docs
+  - omp-live-subagents
+  - omp-harness-vocabulary
+  tier: standard
+  files:
+  - scripts/install.sh
+  - tests/integration/**
+  - tests/scenarios/**
+  - tests/unit/**
+  - packages/fr/src/fr/harness/prose.py
+  - plugins/super-fr/skills/**
+  - plugins/super-fr/agents/**
+  - plugins/super-fr/rules/**
+  - packages/fr/src/fr/agents/**
+  - packages/fr/src/fr/artifacts/**
+  - .claude/agents/**
+  - .claude/rules/fr-isolation-required.md
+  - .opencode/**
+  - .hermes/**
+  - README.md
+  - docs/**
+  - AGENTS.md
+  estimate_lines: 1500
+tasks:
+- number: 1
+  title: install.sh
+  steps:
+  - id: P6.T1.S1
+    text: |-
+      RED: tests/integration/test_install_omp.py (marker scenario) runs install.sh into a throwaway HOME with a stub `omp` on PATH that logs its argv: it calls `omp plugin marketplace add <installed marketplace dir>` and `omp plugin install super-fr@derio-net--super-fr` (or `omp plugin upgrade` when installed); `--uninstall` calls `omp plugin uninstall super-fr@derio-net--super-fr` and `omp plugin marketplace remove derio-net--super-fr` and nothing else; with no omp on PATH no omp command runs. A tests/scenarios/omp-install.sh scenario does the same with the real omp into a throwaway HOME and checks `omp plugin list --json` and that discovery finds the skills, rules, agents and hooks/pre/fr-omp.js. FAIL.
+  - id: P6.T1.S2
+    text: |-
+      GREEN: an omp block in scripts/install.sh guarded by `command -v omp`, beside the OpenCode block; uninstall reverses exactly it; the RULES.md reference from spec §D only if phase 1's discovery required it, between marker lines install.sh owns. Register the scenario in tests/integration/test_scenarios.py. Green. Commit.
+- number: 2
+  title: omp in SUPPORTED_HARNESSES and every harness clause
+  steps:
+  - id: P6.T2.S1
+    text: |-
+      RED: add "omp" to prose.SUPPORTED_HARNESSES (prose.py:145); run tests/unit/test_tripwire_skill_tool_neutrality.py: FAIL on every **Harness —** clause that does not name omp.
+  - id: P6.T2.S2
+    text: |-
+      GREEN: add omp's sentence to each clause in plugins/super-fr/skills, agents and rules (fr-goal's dispatch clause: the `task` tool, one item, the brief as the task, model set by the extension from the dispatch record; questions clause: omp's question surface as phase 1 found it, else the Hermes rule; spec reviewer, idle guard, cross-repo agents, edit gate; fr-phase-executor agent; the fr-isolation rule), and update .claude/rules/fr-isolation-required.md by hand. Run scripts/sync-agents-data.py, move the agents kind's current_version in registry.py with fr.agents.CANONICAL_SHA256/PINNED_AT_VERSION and the rerender migration in MIGRATIONS, `uv run fr migrate artifacts --yes`, then scripts/sync-opencode.py and scripts/sync-hermes.py. Run the neutrality, opencode skills/instructions/agent mirror, hermes mirror and agents-data tripwires: green. Commit.
+- number: 3
+  title: Docs
+  steps:
+  - id: P6.T3.S1
+    text: |-
+      Write docs/omp.md (front matter title, tldr, standalone_style broadsheet, covers: the omp package paths, scripts/install.sh, parity.yaml; reviewed: today with a note), in the ste standard for guides: install, what omp loads from the plugin, each surface's strength with its scope notes, subagent tiers, herdr, limits. Add omp to the README harness table (scripts/sync-readme.py if generated) and a line in AGENTS.md's repo shape for fr-harness-core and fr-omp-extension. Run `uv run fr docs check` and `scripts/check-writing-standards.sh` against a pinned blog-craft checkout as .claude/rules/explainers-currency.md shows: green. Commit.
+  - id: P6.T3.S2
+    text: |-
+      Quality gate: ruff, mypy, both bun suites, `scripts/build-ts.sh omp --check`, `uv run fr harness parity --check`, then `fast_tier` from `.fr/ci.yaml`. Commit.
+state:
+  steps:
+    P6.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P6.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P6.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P6.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P6.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P6.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

@@ -440,3 +440,9 @@ discovers, and drive the bundled extension with captured events through a fake h
 15. Prose: the neutrality scan passes with omp in `SUPPORTED_HARNESSES`; the mirror tripwires are
     green.
 16. client-live walks: `omp-live-gates`, `omp-live-subagents`, `herdr-omp-live`.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-15-omp-harness | `derio-net/super-fr` | `2026-12-15-omp-harness` | — |
