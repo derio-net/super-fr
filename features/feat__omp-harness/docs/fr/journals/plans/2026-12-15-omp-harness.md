@@ -312,3 +312,133 @@ each surface is one branch of the tool_call handler over a core decision (decide
 ### no-refactor-p3-t3 · discovery · no-refactor-because P3.T3 (phase 3)
 
 each surface is one handler over a core decision; the status text moved from the OpenCode TUI module into the core (segment.ts) in this task so both adapters read one copy, and the subagent model is its own module (spawn-model.ts)
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-15T09:58:24+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · an unreadable known-writer input was allowed when the session cwd was not fr-enabled, discarding strictly-read base-clone paths; R6 says blocked (phase 3)
+
+packages/fr-omp-extension/src/index.ts sent unreadable inputs to decideUnresolvableTarget(cwd).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-15T09:58:24+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · nested ast_edit relative paths were judged against ctx.cwd, not the parent bash's cwd/cd, and directory/glob roots were judged as single files (phase 3)
+
+index.ts writeGate and core normalizeTarget.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-15T09:58:24+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · sec-3 siblings: PI_SESSION_ID env fallback named another session, arming was silently dropped with no session id, and cwdOf substituted process.cwd() (phase 3)
+
+index.ts sessionOf, armFor, cwdOf.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-15T09:58:24+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · the 20 s tool_call budget did not cover synchronous git calls; resolveMarker ran per path, contrary to spec §D (phase 3)
+
+index.ts writeGate, core git.ts.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-12-15T09:58:24+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · the bundle tripwire digest omitted tsconfig.json, so a bundle-changing edit passed the Python tripwire (phase 3)
+
+scripts/ts_bundle_digest.py, tests/unit/test_tripwire_omp_bundle.py.
+
+<!-- fr:journal kind=finding scope=plan id=sec-5 created=2026-12-15T09:58:24+00:00 phase=3 state=open review_scope=in -->
+### sec-5 · finding [open] (reviewer: in scope) · a glob could climb with .. hidden inside braces or classes (automated security review) (phase 3)
+
+packages/fr-omp-extension/src/scope.ts
+
+<!-- fr:journal kind=finding scope=plan id=sec-6 created=2026-12-15T09:58:24+00:00 phase=3 state=open review_scope=in -->
+### sec-6 · finding [open] (reviewer: in scope) · a directory/glob scope could contain a nested fr-enabled clone without a valid marker (automated security review) (phase 3)
+
+scope.ts
+
+<!-- fr:journal kind=finding scope=plan id=sec-7 created=2026-12-15T09:58:24+00:00 phase=3 state=open review_scope=in -->
+### sec-7 · finding [open] (reviewer: in scope) · parent cwd tracking missed directory changes other than bare cd/pushd/popd (automated security review) (phase 3)
+
+scope.ts
+
+<!-- fr:journal kind=finding scope=plan id=sec-8 created=2026-12-15T09:58:24+00:00 phase=3 state=open review_scope=in -->
+### sec-8 · finding [open] (reviewer: in scope) · parent cwd denylist missed $VAR, quoting and escapes (automated security review) (phase 3)
+
+scope.ts
+
+<!-- fr:journal kind=finding scope=plan id=sec-9 created=2026-12-15T09:58:24+00:00 phase=3 state=open review_scope=in -->
+### sec-9 · finding [open] (reviewer: in scope) · glob validator missed bracket ranges, escapes and leading-dot segments (automated security review) (phase 3)
+
+scope.ts
+
+<!-- fr:journal kind=finding scope=plan id=sec-10 created=2026-12-15T09:58:24+00:00 phase=3 state=open review_scope=in -->
+### sec-10 · finding [open] (reviewer: in scope) · option-word checks could not catch bundled/abbreviated options or wrapper programs (automated security review) (phase 3)
+
+scope.ts
+
+<!-- fr:journal kind=finding scope=plan id=sec-11 created=2026-12-15T09:58:24+00:00 phase=3 state=open review_scope=in -->
+### sec-11 · finding [open] (reviewer: in scope) · omp tool option words and leading-glob words could relocate or expand into options (automated security review) (phase 3)
+
+scope.ts
+
+<!-- fr:journal kind=decision scope=plan id=omp-nested-allowlist created=2026-12-15T09:58:24+00:00 phase=3 -->
+### omp-nested-allowlist · decision · A nested omp tool command is placed only under an allowlisted parent bash; anything else is blocked (phase 3)
+
+After seven fail-open variants in denylist parsing (sec-5..sec-11), the parent shell's directory counts as known only when every simple command's program is in PLACED_PROGRAMS (omp's in-bash tool commands plus echo/printf/true/false/test/ls/cat/pwd/head/tail/wc), every word is plain characters, and no word is an option or a leading glob. Cost, stated: a nested ast_edit whose parent bash quotes its pattern or passes an option, or whose relative paths sit under an unplaceable parent, is blocked; absolute paths are judged directly; directory/glob scopes over 20,000 entries are refused. FR_BASE_OK=1 escapes. The omp-live-gates walk measures whether a common legitimate shape needs an explicit exception.
+
+<!-- fr:journal kind=review scope=plan id=p3-review created=2026-12-15T09:58:24+00:00 phase=3 -->
+### p3-review · review · Phase 3 reviewed; five in-scope findings (p3-r1..p3-r5) and seven automated-security findings (sec-5..sec-11), all fixed (phase 3)
+
+Independent reviewer confirmed pin with pinPrefixed, both sentinel shapes, main-only bind/unbind, rules once per agent, idle and spawn guards, bounded async calls, fail-closed handler errors, sec-1..sec-4 fixes with tests, a scenario skip that cannot mask a failure, the registered version surface and an inert bundle for Claude Code. Its five findings and the security review's seven were fixed in one round: unreadable writes blocked everywhere, nested paths placed by an allowlisted parent bash, no session/cwd fallbacks, a per-call budget with a marker cache, a digest that covers tsconfig/bunfig. bun 323/282/202 pass, both bundles reproducible, fast tier 1227 passed.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-15T09:58:24+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: an unreadable known-writer input was allowed when the session cwd was not fr-enabled, discarding strictly-read base-clone paths; R6 says blocked (phase 3)
+
+Unreadable known-writer input blocked everywhere (UNREADABLE_WRITE, FR_BASE_OK escapes); gate.test.ts inverted and reviewer's case added; OpenCode unchanged.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-15T09:58:24+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: nested ast_edit relative paths were judged against ctx.cwd, not the parent bash's cwd/cd, and directory/glob roots were judged as single files (phase 3)
+
+scope.ts Shells keeps each bash call's cwd by toolCallId; nested relative paths resolve there, unknown or unplaceable parent blocks; directory/glob ast_edit allowed only in a valid workspace or non-fr repo; gate.test.ts cases.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-15T09:58:24+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: sec-3 siblings: PI_SESSION_ID env fallback named another session, arming was silently dropped with no session id, and cwdOf substituted process.cwd() (phase 3)
+
+PI_SESSION_ID fallback removed; unarmable pipeline warns, sets the status line and refuses gated surfaces for the instance; unreadable cwd refuses write/shell/code gates (NO_CWD); shell.test.ts cases.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-15T09:58:24+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: the 20 s tool_call budget did not cover synchronous git calls; resolveMarker ran per path, contrary to spec §D (phase 3)
+
+decideEditPath takes a resolver; omp caches resolveMarker per directory per call and blocks with BUDGET_SPENT past 20 s; budget tests with stub git.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-12-15T09:58:24+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: the bundle tripwire digest omitted tsconfig.json, so a bundle-changing edit passed the Python tripwire (phase 3)
+
+Digest includes tsconfig.json and bunfig.toml of the core and the target in both implementations; test_the_digest_moves_with_any_input.
+
+<!-- fr:journal kind=finding scope=plan id=sec-5-resolved created=2026-12-15T09:58:24+00:00 phase=3 state=fixed resolves=sec-5 -->
+### sec-5-resolved · finding [fixed] · resolves sec-5: a glob could climb with .. hidden inside braces or classes (automated security review) (phase 3)
+
+Glob part is an allowlist (no braces, brackets, backslash, !, leading-dot or .. segments); 15 refused shapes tested.
+
+<!-- fr:journal kind=finding scope=plan id=sec-6-resolved created=2026-12-15T09:58:24+00:00 phase=3 state=fixed resolves=sec-6 -->
+### sec-6-resolved · finding [fixed] · resolves sec-6: a directory/glob scope could contain a nested fr-enabled clone without a valid marker (automated security review) (phase 3)
+
+Directory/glob scopes are walked (20,000 entries, no links followed, budgeted) and refused on a nested fr-enabled clone without a valid marker, an outward link, or an unfinished walk; tests.
+
+<!-- fr:journal kind=finding scope=plan id=sec-7-resolved created=2026-12-15T09:58:24+00:00 phase=3 state=fixed resolves=sec-7 -->
+### sec-7-resolved · finding [fixed] · resolves sec-7: parent cwd tracking missed directory changes other than bare cd/pushd/popd (automated security review) (phase 3)
+
+Replaced by the sec-8/sec-10/sec-11 allowlists; 43 refused command shapes tested.
+
+<!-- fr:journal kind=finding scope=plan id=sec-8-resolved created=2026-12-15T09:58:24+00:00 phase=3 state=fixed resolves=sec-8 -->
+### sec-8-resolved · finding [fixed] · resolves sec-8: parent cwd denylist missed $VAR, quoting and escapes (automated security review) (phase 3)
+
+Parent words must be plain characters; quotes, $, backticks, backslashes, newlines refused; tests.
+
+<!-- fr:journal kind=finding scope=plan id=sec-9-resolved created=2026-12-15T09:58:24+00:00 phase=3 state=fixed resolves=sec-9 -->
+### sec-9-resolved · finding [fixed] · resolves sec-9: glob validator missed bracket ranges, escapes and leading-dot segments (automated security review) (phase 3)
+
+Same allowlist as sec-5; [.-/], {a,..}, .*/x, a/\.\./b/* refused; src/**/*.ts allowed.
+
+<!-- fr:journal kind=finding scope=plan id=sec-10-resolved created=2026-12-15T09:58:24+00:00 phase=3 state=fixed resolves=sec-10 -->
+### sec-10-resolved · finding [fixed] · resolves sec-10: option-word checks could not catch bundled/abbreviated options or wrapper programs (automated security review) (phase 3)
+
+Each simple command's program must be in PLACED_PROGRAMS; env/sudo/make/git -xC wrappers refused; tests.
+
+<!-- fr:journal kind=finding scope=plan id=sec-11-resolved created=2026-12-15T09:58:24+00:00 phase=3 state=fixed resolves=sec-11 -->
+### sec-11-resolved · finding [fixed] · resolves sec-11: omp tool option words and leading-glob words could relocate or expand into options (automated security review) (phase 3)
+
+No option words (PLACED_OPTIONS empty, -C/--chdir/--directory/--cwd prefix refusal kept), no word starting with *, ? or -; tests.
