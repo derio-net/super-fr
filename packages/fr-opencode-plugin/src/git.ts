@@ -18,7 +18,7 @@
 import { isAbsolute } from "node:path";
 
 import { runSync } from "./spawn";
-import { executable, onPath } from "./tools";
+import { executable, onPath } from "@derio-net/fr-harness-core/src/tools";
 
 export const GIT_TIMEOUT_MS = 5_000;
 

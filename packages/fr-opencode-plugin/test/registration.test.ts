@@ -4,13 +4,14 @@
 // detection and setup. Hook execution below uses the real source definition.
 import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import globalPlugin from "../src/index";
 import projectPlugin from "../../../.opencode/plugins/fr-isolation-required";
 import { fakeCtx } from "./fake";
 import { ARTIFACT_ROOT } from "./artifact-root";
+import { buildServer } from "./build";
 
 type Definition = typeof globalPlugin;
 const config = JSON.parse(readFileSync(new URL("../../../opencode.json", import.meta.url), "utf8"));
@@ -50,8 +51,7 @@ for (const order of ["global-first", "project-first", "repo-only"] as const) {
     try {
       // Separate module paths, as installed copies do not share module identity.
       const delivered = join(root, "installed");
-      cpSync(new URL("../src", import.meta.url), delivered, { recursive: true });
-      const installed = (await import(join(delivered, "index.ts"))).default as Definition;
+      const installed = (await import(buildServer(delivered))).default as Definition;
       expect(installed).not.toBe(globalPlugin);
       const discovered = order === "repo-only" ? [projectPlugin]
         : order === "global-first" ? [installed, projectPlugin] : [projectPlugin, installed];

@@ -196,10 +196,11 @@ run_fr out init validator-wrapper     # `isolation up` refuses a plans tree with
 require_exit 0 "$out"
 echo seed > README.md
 # the version surfaces the release script moves (scripts/version_surfaces.py), at 1.0.0
-mkdir -p packages/widgets plugins/super-fr/.claude-plugin .claude-plugin packages/fr-opencode-plugin
+mkdir -p packages/widgets plugins/super-fr/.claude-plugin .claude-plugin packages/fr-opencode-plugin packages/fr-harness-core
 printf '[project]\nname = "super-fr-workspace"\nversion = "1.0.0"\n' > pyproject.toml
 printf '[project]\nname = "widgets"\nversion = "1.0.0"\n' > packages/widgets/pyproject.toml
 printf '{\n  "name": "fr-opencode-plugin",\n  "version": "1.0.0"\n}\n' > packages/fr-opencode-plugin/package.json
+printf '{\n  "name": "fr-harness-core",\n  "version": "1.0.0"\n}\n' > packages/fr-harness-core/package.json
 printf '{\n    "name": "super-fr",\n    "version": "1.0.0"\n}\n' > plugins/super-fr/.claude-plugin/plugin.json
 printf '{\n    "plugins": [\n        {\n            "name": "super-fr",\n            "version": "1.0.0"\n        }\n    ]\n}\n' > .claude-plugin/marketplace.json
 printf 'version = 1\n\n[[package]]\nname = "widgets"\nversion = "1.0.0"\nsource = { editable = "packages/widgets" }\n\n[[package]]\nname = "super-fr-workspace"\nversion = "1.0.0"\nsource = { editable = "." }\n' > uv.lock

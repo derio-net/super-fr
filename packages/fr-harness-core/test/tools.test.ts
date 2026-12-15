@@ -7,8 +7,6 @@ import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathS
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { readPrState } from "../src/push";
-import { MISSING, readSegment } from "../src/tui/segment";
 import { resolveTool } from "../src/tools";
 
 let scratch = "";
@@ -43,49 +41,6 @@ describe("resolveTool", () => {
   test("is null when nothing absolute holds it", () => {
     exe(join(scratch, "bin", "gh"));
     expect(resolveTool("gh", { PATH: "bin:." }, [])).toBeNull();
-  });
-});
-
-describe("spawns use the resolved binary", () => {
-  const repo = (p: string) => p === "/w/repo/.git";
-
-  test("the status line runs the resolved bash", async () => {
-    const calls: string[] = [];
-    const run = async (cmd: string) => {
-      calls.push(cmd);
-      return { code: 0, stdout: "none\nbranch: main\nno fr-isolation\n" };
-    };
-    await readSegment("/w/repo", "/s.sh", { run, exists: repo, resolve: () => "/abs/bash" });
-    expect(calls).toEqual(["/abs/bash"]);
-  });
-  test("no bash resolves: em-dashes, and nothing is spawned", async () => {
-    const calls: string[] = [];
-    const run = async (cmd: string) => {
-      calls.push(cmd);
-      return { code: 0, stdout: "" };
-    };
-    expect(await readSegment("/w/repo", "/s.sh", { run, exists: repo, resolve: () => null })).toBe(
-      `${MISSING} · ${MISSING}`
-    );
-    expect(calls).toEqual([]);
-  });
-  test("the push guard asks the resolved gh", async () => {
-    const calls: string[] = [];
-    const run = async (cmd: string) => {
-      calls.push(cmd);
-      return { code: 0, stdout: '{"state":"OPEN"}' };
-    };
-    await readPrState("/w/repo", () => "/abs/gh", run);
-    expect(calls).toEqual(["/abs/gh"]);
-  });
-  test("no gh resolves: no answer, and nothing is spawned", async () => {
-    const calls: string[] = [];
-    const run = async (cmd: string) => {
-      calls.push(cmd);
-      return { code: 0, stdout: "" };
-    };
-    expect((await readPrState("/w/repo", () => null, run)).code).toBeNull();
-    expect(calls).toEqual([]);
   });
 });
 

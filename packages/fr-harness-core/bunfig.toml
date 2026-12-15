@@ -1,0 +1,2 @@
+[test]
+# Tests run from test/; a preload pins the S1 transition side once marker.ts moves here.

@@ -10,6 +10,9 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@derio-net/fr-harness-core": "file:../fr-harness-core"
+  },
   "peerDependencies": {
     "@opencode/plugin": "*"
   },

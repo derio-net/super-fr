@@ -12,7 +12,7 @@ import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 import { run, type RunAnswer } from "../spawn";
-import { resolveTool } from "../tools";
+import { resolveTool } from "@derio-net/fr-harness-core/src/tools";
 
 export const MISSING = "\u2014";
 export const SEGMENT_TIMEOUT_MS = 2000;

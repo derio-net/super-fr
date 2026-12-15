@@ -60,6 +60,7 @@ def _seed(repo: Path, py: str, js: str) -> None:
         "pyproject.toml": f'[project]\nname = "ws"\nversion = "{py}"\n',
         "packages/demo/pyproject.toml": f'[project]\nname = "demo"\nversion = "{py}"\n',
         "packages/fr-opencode-plugin/package.json": json.dumps({"version": js}, indent=2) + "\n",
+        "packages/fr-harness-core/package.json": json.dumps({"version": js}, indent=2) + "\n",
         "plugins/super-fr/.claude-plugin/plugin.json": json.dumps({"version": js}, indent=4) + "\n",
         ".claude-plugin/marketplace.json": json.dumps({"plugins": [{"version": js}]}, indent=4)
         + "\n",

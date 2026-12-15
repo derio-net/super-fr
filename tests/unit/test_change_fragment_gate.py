@@ -60,6 +60,10 @@ def _seed(repo: Path) -> None:
             {"name": "fr-opencode-plugin", "version": BASE}, indent=2
         )
         + "\n",
+        "packages/fr-harness-core/package.json": json.dumps(
+            {"name": "fr-harness-core", "version": BASE}, indent=2
+        )
+        + "\n",
         "plugins/super-fr/.claude-plugin/plugin.json": json.dumps(
             {"name": "super-fr", "version": BASE}, indent=4
         )

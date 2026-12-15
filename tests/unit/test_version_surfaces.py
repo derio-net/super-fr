@@ -59,6 +59,7 @@ def test_surfaces_cover_every_known_manifest_in_this_repo() -> None:
         "packages/fr-dispatch/pyproject.toml",
         "packages/fr-herdr/pyproject.toml",
         "packages/fr-opencode-plugin/package.json",
+        "packages/fr-harness-core/package.json",
         "plugins/super-fr/.claude-plugin/plugin.json",
         "plugins/super-fr-dispatch/.claude-plugin/plugin.json",
         ".claude-plugin/marketplace.json",
@@ -123,11 +124,20 @@ def _write_tmp_repo(root: Path) -> None:
     (root / "packages" / "fr-opencode-plugin" / "package.json").write_text(
         '{"name": "demo-plugin", "version": "1.2.3"}\n'
     )
+    (root / "packages" / "fr-harness-core").mkdir()
+    (root / "packages" / "fr-harness-core" / "package.json").write_text(
+        '{"name": "demo-core", "version": "1.2.3"}\n'
+    )
 
 
 @pytest.mark.parametrize(
     "missing",
-    [".claude-plugin/marketplace.json", "packages/fr-opencode-plugin/package.json", "uv.lock"],
+    [
+        ".claude-plugin/marketplace.json",
+        "packages/fr-opencode-plugin/package.json",
+        "packages/fr-harness-core/package.json",
+        "uv.lock",
+    ],
 )
 def test_a_missing_single_instance_surface_fails_loudly(tmp_path: Path, missing: str) -> None:
     _write_tmp_repo(tmp_path)
