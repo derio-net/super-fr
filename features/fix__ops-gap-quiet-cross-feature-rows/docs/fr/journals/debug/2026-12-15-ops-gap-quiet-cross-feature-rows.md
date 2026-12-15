@@ -35,3 +35,8 @@ Independent adversarial review of #2036 (session t8). _pinned_matrix returned .m
 ### ind-3 · finding [open] (reviewer: in scope) · a SettingsError from the fold crashed stage 1 instead of refusing
 
 Independent adversarial review of #2036 (session t8). The quiet fold can raise SettingsError (ledger_root on a bad feature id, a view refusal), which is outside _refuse_an_ops_gap's caught tuple.
+
+<!-- fr:journal kind=finding scope=debug id=ind-4 created=2026-12-15T13:09:20+00:00 state=open review_scope=in -->
+### ind-4 · finding [open] (reviewer: in scope) · tests did not prove a real gap, an already-merged own feature, or stealth
+
+Independent adversarial review of #2036 (session t8). Test 1 only showed no refusal (an empty fold would pass it); no case where another feature's devops-gated row citing the spec refuses; none where the run's own feature is merged (frozen and pin copies overlap); no stealth case.
