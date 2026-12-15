@@ -212,5 +212,7 @@ rows:
     - spec:2026-12-15-omp-harness#R22
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: candidate walk scenario named at planning; written by the phase that builds
+      the row's surface
     verify: candidate
+    scenario: tests/scenarios/omp-stamps.sh
