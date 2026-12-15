@@ -1,0 +1,18 @@
+schema_version: 13
+run: 2026-12-15-feat-omp-harness
+step: review-phase
+item: phase/2
+outcome: done
+journal:
+- {kind: finding, id: p2-r1, phase: 2, review_scope: in, title: "consumer install.sh needed exactly the pinned bun to deliver the OpenCode plugin and exited 1 otherwise", body: "scripts/build-ts.sh refused any other bun, deliver-opencode-plugin.sh built at install time, install.sh exited 1 on failure. Duplicates omp-h20."}
+- {kind: finding, id: p2-r2, phase: 2, review_scope: in, title: "guard.ts stripped the pin prefix only after the anchored cd detection, so a pinned cd <worktree> && … lost every cd allowance", body: "packages/fr-harness-core/src/guard.ts; the strip also made OpenCode diverge from the bash guard."}
+- {kind: finding, id: p2-r3, phase: 2, review_scope: in, title: "core sentinel.ts took OpenCode's execute.after skill-call shape and printed 'OpenCode session'; not harness-neutral per R4", body: "packages/fr-harness-core/src/sentinel.ts"}
+- {kind: finding, id: p2-r4, phase: 2, review_scope: in, title: "install.md covered only fr-opencode-plugin/src while the gates moved to fr-harness-core; build and delivery scripts uncovered; 'one module' wording wrong", body: "docs/reference/install.md"}
+- {kind: review, id: p2-review, phase: 2, title: "Phase 2 reviewed; four in-scope findings (p2-r1..p2-r4), all fixed", body: "Independent reviewer confirmed behaviour preservation (decision logic moved verbatim, tests moved not weakened, parity markers and tripwires repointed, CI pinned bun). Four findings fixed in a review fix round: committed OpenCode bundles with a digest tripwire and CI byte-diff (spec §C amended, decision d-opencode-committed-bundle), pin strip before cd detection behind ShellOptions.pinPrefixed, plain-value sentinel core with the OpenCode mapping in the adapter, install.md covers and wording. The dev plugin resolves the core without bun install (checked by import from a node_modules-free copy)."}
+resolves:
+- {id: p2-r1, state: fixed, body: "build-ts.sh opencode writes committed dist/index.js and dist/tui/segment.js under a digest header (scripts/ts_bundle_digest.py, shared with omp); deliver-opencode-plugin.sh copies them and never runs bun; tests/unit/test_tripwire_opencode_bundle.py, test_opencode_plugin_delivery.py::test_install_needs_no_bun, test_build_ts.py CI pins; setup-bun removed from Python test jobs."}
+- {id: omp-h20, state: fixed, body: "Duplicate of p2-r1, fixed with it: consumer installs copy committed bundles and need no bun."}
+- {id: p2-r2, state: fixed, body: "ShellOptions.pinPrefixed strips the pin from the first line before the cd match, only for adapters that write it; guard-verdicts.test.ts runs every captured row pinned with the option and checks the unpinned-option denials; bind.test.ts pair."}
+- {id: p2-r3, state: fixed, body: "Core sentinel takes plain values (isPipelineSkill, writePipelineSentinel(sessionID, skill, cwd), announceWalkStop(harness, …)); OpenCode's event mapping moved to packages/fr-opencode-plugin/src/sentinel.ts; core test announces with label omp; plugin test covers the mapping."}
+- {id: p2-r4, state: fixed, body: "install.md covers the core, build and delivery scripts, .bun-version and dist; names the three delivered files and says installs need no bun; reviewed stamp bumped; fr docs check current."}
+evidence: {review: p2-review, reviewer: a23c3ca7446d30f00, model: claude-opus-5-5}
