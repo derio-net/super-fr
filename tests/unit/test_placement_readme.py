@@ -38,7 +38,24 @@ def test_every_command_the_readme_names_is_registered() -> None:
 
 
 def test_the_readme_names_the_layout_and_what_done_means() -> None:
-    for needle in ("features/", "ledger/", "epics/", "closeout: true", "closed.yaml"):
+    for needle in ("features/", "after-merge/", "epics/", "closeout: true", "closed.yaml"):
         assert needle in README_TEXT, needle
     assert ARTIFACT_ROOT not in README_TEXT
     assert README_TEXT.endswith("\n")
+
+
+def test_each_directory_of_the_tree_is_explained_in_plain_words() -> None:
+    """The README is for someone who does not use fr: every directory a feature or the branch
+    holds is named and explained, and so are the three commands that show the state."""
+    from fr.artifacts import clean_layout, layout
+
+    for name in layout.README_DIRECTORIES:
+        assert f"`{name}" in README_TEXT or f"`{name.rstrip('/')}" in README_TEXT, name
+    # the directories fr's own layout says a feature holds, none left unexplained
+    for folder in sorted(set(clean_layout._FOLDERS.values())):
+        assert f"`{folder}/`" in README_TEXT, folder
+    assert f"`{clean_layout.AFTER}/`" in README_TEXT
+    for command in ("fr status", "fr debt", "fr spec show"):
+        assert f"`{command}" in README_TEXT, command
+    for jargon in ("ledger", "placement", "frozen_commits"):
+        assert jargon not in README_TEXT, jargon

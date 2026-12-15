@@ -301,3 +301,26 @@ def test_single_plan_path_unchanged(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     result = _invoke(monkeypatch, repo, ["status", f"{PLANS_REL}/{MERGED}"])
     assert result.exit_code == 0, result.output
     assert "phase 1" in result.output
+
+
+def test_open_features_come_first_by_month_and_name() -> None:
+    from types import SimpleNamespace
+
+    from fr.closeout import PlanSweep
+
+    sweep = PlanSweep(
+        evidence=SimpleNamespace(ref=None, ref_error="no ref"),  # type: ignore[arg-type]
+        archivable=[],
+        merged_manual_open=[],
+        complete_unmerged=["2026-12-d--p", "2026-11-c--p"],
+        in_progress=["2026-12-b--p", "2026-11-z--p", "2026-12-a--p"],
+    )
+    text = status_cmd._sweep_text(sweep, SimpleNamespace(owed=(), held=()), None)  # type: ignore[arg-type]
+    names = [line.strip() for line in text.splitlines() if line.strip().endswith("--p")]
+    assert names == [
+        "2026-11-z--p",
+        "2026-12-a--p",
+        "2026-12-b--p",
+        "2026-11-c--p",
+        "2026-12-d--p",
+    ]

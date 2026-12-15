@@ -538,27 +538,56 @@ FEATURE_FILE: Final = "feature.yaml"
 """A feature's own record in the clean layout (`fr.artifacts.feature_kind`)."""
 
 
+README_DIRECTORIES: Final = (
+    "features/",
+    "feature.yaml",
+    "spec.md",
+    "plans/",
+    "runs/",
+    "debug/",
+    "evidence/",
+    "after-merge/",
+    "epics/",
+    "repo/",
+)
+"""Each directory (and the file that names a feature's branch) the README explains;
+`tests/unit/test_placement_readme.py` holds the tree to it."""
+
+
 def readme_layout_text() -> str:
-    """The README's account of the directories of the placement branch."""
+    """The README's account of the placement branch, for a reader who does not use fr."""
     return (
-        f"- `{paths.FEATURES_DIR}/<feature>/`: one directory for each feature, named from its "
-        "branch. It\n"
-        "  holds the feature's spec, plan, journals, run state and acceptance rows. When the\n"
-        "  feature merges, its directory is frozen.\n"
-        f"- `{paths.LEDGER_DIR}/<feature>/`: what fr records about a feature after it merged, "
-        "such as an\n"
-        "  acceptance amendment or a gate pass. The frozen directory never changes.\n"
-        f"- `{paths.EPIC_ROOT_DIR}/`: the epics and their journals, shared by every feature. "
-        "An epic\n"
-        "  changes here until it closes."
+        f"- `{paths.FEATURES_DIR}/`: one directory for each piece of work, grouped by the month\n"
+        "  in which fr first wrote for it: `features/<YYYY-MM>/<name>/`. The name comes from the\n"
+        "  git branch of the work. Nobody makes these directories by hand.\n"
+        f"  - `{FEATURE_FILE}`: which git branch the work is on, and the commits fr has seen\n"
+        "    on it.\n"
+        "  - `spec.md`: what the work is meant to do, with its test plan. Beside it are its\n"
+        "    journal and its acceptance rows.\n"
+        "  - `plans/`: how the work is split into phases. One folder for each plan.\n"
+        "  - `runs/`: the state of each run of fr on this work, its step records and its usage.\n"
+        "  - `debug/`: notes of a debugging session.\n"
+        "  - `evidence/`: files that show a result, such as a log or a screenshot.\n"
+        "  - `after-merge/`: what fr records after the branch has merged. Everything else in\n"
+        "    the directory is then frozen, so this folder is the only place that still changes.\n"
+        f"- `{paths.EPIC_ROOT_DIR}/`: epics, which are larger goals made of several pieces of\n"
+        "  work, with their journals. They are shared by all features. An epic changes here\n"
+        "  until it closes.\n"
+        f"- `{paths.REPO}/`: what belongs to no single feature, such as audits, brainstorms and\n"
+        "  the acceptance rows that have no feature of their own.\n"
+        "\n"
+        "You never need to browse this tree to learn the state of the work. Ask `fr`.\n"
+        "`fr status` lists the open features first, by month and name.\n"
+        "`fr debt` lists what the repository still owes.\n"
+        "`fr spec show <feature>` prints where one feature's spec is."
     )
 
 
 def readme_done_text(closed_file: str) -> str:
     """The README's account of when a feature and an epic are done."""
     return (
-        f"- A feature is done when its `{paths.FEATURES_DIR}/<feature>/{MERGE_RECORDS}` holds a "
-        "record\n"
+        f"- A feature is done when its `{paths.FEATURES_DIR}/<feature>/after-merge/{MERGE_RECORDS}` "
+        "holds a record\n"
         "  with `closeout: true`. fr writes that record when it closes the feature out. fr does\n"
         "  not validate or migrate a done feature's files again: they are history.\n"
         f"- An epic is done when `{paths.EPIC_ROOT_DIR}/{closed_file}` holds a record for it. "
