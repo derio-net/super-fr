@@ -1,16 +1,18 @@
 """The committed OpenCode bundles are current (spec 2026-12-15-omp-harness §C, finding p2-r1).
 
 A consumer install copies `packages/fr-opencode-plugin/dist/` and never runs bun, so the
-bundles are committed. Each starts with `// fr-opencode-plugin sha256:<digest>`, the digest
-of the inputs it was built from (the sorted source files of the core and the plugin, their
-`bun.lock`, `tsconfig.json` and `bunfig.toml` files and `.bun-version`). This tripwire
-recomputes that digest WITHOUT bun, so a
-source change that was not rebuilt fails here, on every Python shard. CI's bun job runs
+bundles are committed. Each starts with `// fr-opencode-plugin sha256:<digest> body:<digest>`:
+the digest of the inputs it was built from (the sorted source files of the core and the plugin,
+their `bun.lock`, `tsconfig.json` and `bunfig.toml` files and `.bun-version`), then the sha256 of
+the file's own bytes after that line (review finding l-tests-r3). This tripwire recomputes both
+WITHOUT bun, so a source change that was not rebuilt, or a body edited under an intact header,
+fails here, on every Python shard. CI's bun job runs
 `scripts/build-ts.sh opencode --check`, which rebuilds and byte-compares the whole bundle.
 """
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import subprocess
 from pathlib import Path
@@ -33,10 +35,23 @@ _spec.loader.exec_module(digest_mod)
 
 @pytest.mark.parametrize("bundle", ["index.js", "tui/segment.js"])
 def test_each_committed_bundle_names_the_digest_of_the_current_sources(bundle: str) -> None:
-    first = (DIST / bundle).read_text().split("\n", 1)[0]
-    assert first == digest_mod.header_line(REPO_ROOT, "opencode"), (
+    first, _, body = (DIST / bundle).read_bytes().partition(b"\n")
+    assert first.decode() == digest_mod.header_line(REPO_ROOT, "opencode", body), (
         f"dist/{bundle} is stale: run `bash scripts/build-ts.sh opencode` and commit dist/"
     )
+    assert digest_mod.check_bundle(REPO_ROOT, "opencode", DIST / bundle) is None
+    assert first.decode().endswith(f" body:{hashlib.sha256(body).hexdigest()}")
+
+
+@pytest.mark.parametrize("bundle", ["index.js", "tui/segment.js"])
+def test_a_body_edit_under_an_intact_header_fails(bundle: str, tmp_path: Path) -> None:
+    edited = tmp_path / "edited.js"
+    first, _, body = (DIST / bundle).read_bytes().partition(b"\n")
+    edited.write_bytes(first + b"\n" + body + b"// appended by hand\n")
+
+    why = digest_mod.check_bundle(REPO_ROOT, "opencode", edited)
+
+    assert why is not None and "edited after the build" in why
 
 
 def test_the_tui_entry_is_the_source_copied_unbundled() -> None:

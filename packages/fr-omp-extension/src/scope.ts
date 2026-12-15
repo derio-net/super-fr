@@ -3,8 +3,10 @@
 //
 // A tool run inside `bash` reaches the extension as its own `tool_call`, naming its parent by
 // `parentToolCallId` (plan journal omp-h1). Its relative paths mean the parent shell's
-// directory, not the session's: the parent's own `cwd` input, or wherever a `cd` in its command
-// moved it. So the extension remembers each bash call's directory until its `tool_result`, and a
+// directory: where omp started the parent (the session's directory, `ctx.cwd`: omp's bash takes
+// no `cwd` input and starts every call there, a `cd` in an earlier call not carrying over,
+// measured in omp 19.6.1's bash tool, l-security-r1/r6 in index.ts), or wherever a `cd` in the
+// parent's own command moved it. So the extension remembers each bash call's directory until its `tool_result`, and a
 // nested call whose parent is unknown, or whose parent's command changes directory, cannot be
 // placed: its input is unreadable, and the write gate blocks it. "Changes directory" is read
 // through an allowlist (sec-7, sec-8, below).
@@ -31,8 +33,8 @@ export const MAX_SHELLS = 256;
 // When a bash call's directory is known (review findings sec-7, sec-8, sec-10). Two ALLOWLISTS,
 // not a list of the ways a shell can move, because option checks can never be complete (bundled
 // short options such as `-xC`, abbreviated long ones such as `--chd`, and wrapper programs such
-// as env, sudo, make, xargs or chroot all get past them). The parent's directory (its own `cwd`
-// input, else the session's) counts only when its whole command is one simple command, or
+// as env, sudo, make, xargs or chroot all get past them). The parent's directory (the session's)
+// counts only when its whole command is one simple command, or
 // simple commands joined by `&&` or `;`, such that:
 //   - every word is made only of [A-Za-z0-9_./=:@%+,*?-] (sec-8): no quote, `$`, backtick,
 //     backslash, brace, bracket, redirection, pipe, parenthesis or newline, so no word can

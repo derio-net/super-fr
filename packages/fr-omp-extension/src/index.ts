@@ -74,6 +74,9 @@ export type ExtensionOptions = {
   readStatus?: (cwd: string) => Promise<string>;
   /** `fr run dispatch-model --agent <name> --json` (test seam). */
   dispatchModel?: DispatchModel;
+  /** The core's shell decision (test seam; default `decideShell`). Every call passes
+   * `failClosed` (l-security-r5). */
+  shellDecision?: typeof decideShell;
 };
 
 /** `fr <args>` started detached, its output dropped: it outlives omp's 2 s shutdown budget. */
@@ -233,10 +236,15 @@ function writeGate(toolName: unknown, input: unknown, base: string | undefined, 
   return undefined;
 }
 
+/** How every omp shell and code decision is asked: the command as written (pin prefix taken
+ * off), and an internal failure of the decision REFUSES (l-security-r5): omp blocks what fr
+ * cannot judge, where the bash hook (and OpenCode, which keeps its parity) lets it through. */
+const SHELL_OPTIONS = { pinPrefixed: true, failClosed: true } as const;
+
 /** The code gate (spec R7, finding omp-f1): code whose writes cannot be read from its input is
  * judged by the shell gate's rule, as one command that is no fr allowance. */
-function codeRefusal(tool: string, cwd: string, gateID: string): string | undefined {
-  const refusal = decideShell(tool, cwd, gateID, { pinPrefixed: true });
+function codeRefusal(tool: string, cwd: string, gateID: string, decide: typeof decideShell): string | undefined {
+  const refusal = decide(tool, cwd, gateID, SHELL_OPTIONS);
   if (!refusal) return undefined;
   return (
     `fr-isolation: an omp \`${tool}\` cell runs code whose writes fr cannot read from its input, ` +
@@ -244,7 +252,8 @@ function codeRefusal(tool: string, cwd: string, gateID: string): string | undefi
   );
 }
 
-/** Where a shell command runs: its own `cwd` input, resolved against the session's. */
+/** Where a USER-run command runs (`user_bash`, `user_python`): the event's own `cwd`, resolved
+ * against the session's. Never used for the model's `bash` tool (l-security-r1, below). */
 function shellCwd(cwd: string, input: unknown): string {
   return typeof input === "string" && input !== "" ? (isAbsolute(input) ? input : resolve(cwd, input)) : cwd;
 }
@@ -292,6 +301,7 @@ export function createExtension(options: ExtensionOptions = {}) {
   const checkIdle = options.idleCheck ?? defaultIdleCheck();
   const askNag = options.nagRunner ?? nagRunner();
   const askModel = options.dispatchModel ?? dispatchModelRunner();
+  const decide = options.shellDecision ?? decideShell;
 
   return function frOmp(pi: ExtensionAPI): void {
     const identity = createIdentityOnce(options.identify ?? frIdentify());
@@ -399,7 +409,7 @@ export function createExtension(options: ExtensionOptions = {}) {
         if (event?.toolName !== "bash" || isSub(ctx) || !sid) return undefined;
         const input = (event.input && typeof event.input === "object" ? event.input : {}) as Record<string, unknown>;
         const command = typeof input.command === "string" ? input.command : "";
-        const cwd = shellCwd(cwdOr(ctx), input.cwd);
+        const cwd = cwdOr(ctx); // the model's bash runs in the session's directory (l-security-r1)
         // omp stores and reports the pinned command (omp-h4): judged without its prefix.
         const args = bindArgs(command, cwd, sid, HARNESS, process.env.HOME ?? "", { pinPrefixed: true });
         if (args) {
@@ -444,17 +454,28 @@ export function createExtension(options: ExtensionOptions = {}) {
         if (toolName === "eval") {
           const gate = await gateFor(sid);
           if ("refusal" in gate) return block(gate.refusal);
-          const refusal = codeRefusal("eval", cwd, gate.id);
+          const refusal = codeRefusal("eval", cwd, gate.id, decide);
           return refusal ? block(refusal) : undefined;
         }
 
         if (toolName === "bash") {
           // super-fr-parity: fr-isolation-guard.sh
           const command = typeof input.command === "string" ? input.command : "";
-          const here = shellCwd(cwd, input.cwd);
+          // Where the model's bash runs: the session's directory, ALWAYS (l-security-r1, r6).
+          // Measured in omp 19.6.1's own bash tool (the bundle inside its binary): its schema
+          // is `{command, timeout?, pty?, notify?}` (plus `name`/`ready` for a service) and is
+          // strict, so it takes no `cwd`; a `cwd` key in the input is not where the command
+          // runs, and is ignored here. omp runs each call with an explicit directory, the
+          // session's (`session.cwd`, which is `ctx.cwd`) or a LEADING `cd <dir> &&` it parses
+          // itself (which the shell gate below judges as written). Its shell process is kept per
+          // session, but a `cd` inside a command does not carry over: omp tells the model
+          // "[next call: cwd → <session cwd>]" when one moved, and starts the next call there.
+          // Only a user `!cd <dir>` moves the session's directory, and omp then reports the new
+          // one as `ctx.cwd`.
+          const here = cwd;
           const gate = await gateFor(sid);
           if ("refusal" in gate) return block(gate.refusal);
-          const refusal = decideShell(command, here, gate.id, { pinPrefixed: true });
+          const refusal = decide(command, here, gate.id, SHELL_OPTIONS);
           if (refusal) return block(refusal);
           // super-fr-parity: fr-merged-pr-push-guard.sh
           const pushRefusal = await bounded(decidePush(command, here, gate.id, options.prState), left(), undefined);
@@ -483,7 +504,7 @@ export function createExtension(options: ExtensionOptions = {}) {
         if (cwd === undefined) return refusedRun(NO_CWD);
         const here = shellCwd(cwd, event?.cwd);
         const command = typeof event?.command === "string" ? event.command : "";
-        const refusal = decideShell(command, here, gate.id, { pinPrefixed: true });
+        const refusal = decide(command, here, gate.id, SHELL_OPTIONS);
         return refusal ? refusedRun(refusal) : undefined;
       } catch (error) {
         return refusedRun(`fr-isolation: the shell gate failed, so the command is refused: ${String(error)}`);
@@ -497,7 +518,7 @@ export function createExtension(options: ExtensionOptions = {}) {
         const cwd = cwdOf(ctx);
         if (cwd === undefined) return refusedRun(NO_CWD);
         const here = shellCwd(cwd, event?.cwd);
-        const refusal = codeRefusal("user_python", here, gate.id);
+        const refusal = codeRefusal("user_python", here, gate.id, decide);
         return refusal ? refusedRun(refusal) : undefined;
       } catch (error) {
         return refusedRun(`fr-isolation: the code gate failed, so the cell is refused: ${String(error)}`);

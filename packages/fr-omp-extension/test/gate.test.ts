@@ -231,16 +231,43 @@ describe("a nested call is judged where its parent bash runs (p3-r2)", () => {
     expect(answer?.reason).toMatch(/^fr-isolation: edit with an unresolvable patch target blocked/);
   });
 
-  test("a parent whose cwd input is the base clone: relative paths are judged there", async () => {
+  test("a parent in the base clone: relative paths are judged there", async () => {
     const answer = await run(
       [
-        ["tool_call", bashIn(repos.workspace, "ast_edit", { cwd: repos.base })],
+        ["tool_call", bashIn(repos.base, "ast_edit")],
         ["tool_call", nested(["hello.txt"])],
       ],
-      repos.workspace
+      repos.base
     );
     expect(answer?.block).toBe(true);
     expect(answer?.reason).toMatch(/^fr-isolation: edit to `hello.txt` blocked — not inside/);
+  });
+
+  // l-security-r1: omp's model bash takes no `cwd` input (its schema is strict and names none,
+  // omp 19.6.1), so one in the input says nothing about where the parent runs.
+  test("a parent's `cwd` input naming a workspace does not place it there", async () => {
+    const answer = await run(
+      [
+        ["tool_call", bashIn(repos.base, "ast_edit", { cwd: repos.workspace })],
+        ["tool_call", nested(["hello.txt"])],
+      ],
+      repos.base
+    );
+    expect(answer?.block).toBe(true);
+    expect(answer?.reason).toMatch(/^fr-isolation: edit to `hello.txt` blocked — not inside/);
+  });
+
+  // l-security-r6: omp starts every bash call in the session's directory; a `cd` in an earlier,
+  // finished call does not carry over (omp 19.6.1: "[next call: cwd → <session cwd>]"). This pins
+  // that the extension makes the same assumption: the next call is placed at ctx.cwd.
+  test("a finished call's `cd` does not move the next call", async () => {
+    const host = fakeHost();
+    createExtension({ identify: async () => undefined })(host.api);
+    const first = { toolName: "bash", toolCallId: "toolu_first", input: { command: `cd ${repos.base}` } };
+    await host.answer("tool_call", first, ctxFor(repos.workspace));
+    await host.answer("tool_result", { ...first }, ctxFor(repos.workspace));
+    await host.answer("tool_call", bashIn(repos.workspace, "ast_edit"), ctxFor(repos.workspace));
+    expect(await host.answer("tool_call", nested(["hello.txt"]), ctxFor(repos.workspace))).toBeUndefined();
   });
 
   test("a parent in the workspace: its relative paths are allowed", async () => {

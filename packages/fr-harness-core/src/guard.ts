@@ -29,7 +29,8 @@
 //
 // Returns the refusal text, or undefined to allow. Never throws: the handler in
 // index.ts throws the text, and an internal failure here allows (the bash hook,
-// under `set -e`, also lets the command through when it fails).
+// under `set -e`, also lets the command through when it fails) unless the caller
+// asks `failClosed`, which the omp extension does (l-security-r5).
 import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, utimesSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import {
@@ -126,7 +127,21 @@ export type ShellOptions = {
    * 2026-12-15-omp-harness R8). OpenCode writes none and leaves this unset, so its
    * verdicts stay the bash guard's: an `export …;` line is judged whole there. */
   pinPrefixed?: boolean;
+  /** An internal failure of the decision refuses instead of allowing (omp, review finding
+   * l-security-r5): the omp extension blocks what it cannot judge. OpenCode leaves this unset:
+   * its parity cell claims the bash guard's decision, and the bash hook (under `set -e`) lets a
+   * command through when it fails. */
+  failClosed?: boolean;
 };
+
+/** The refusal `decideShell` returns, under `failClosed`, when the decision itself failed. */
+export function shellGateFailed(error: unknown): string {
+  return (
+    `fr-isolation: the shell gate failed while judging this command (${String(error)}), so it is ` +
+    "refused (fail closed). Retry it; if it keeps failing, run it from the isolation worktree. " +
+    "See plugins/super-fr/rules/fr-isolation-required.md."
+  );
+}
 
 /** The command's first line as the agent wrote it: with `pinPrefixed`, the fixed pin
  * prefix (exactly that, nothing looser) is taken off BEFORE anything else reads the line,
@@ -199,8 +214,8 @@ export function decideShell(
 ): string | undefined {
   try {
     return decide(command, cwd, sessionID, options);
-  } catch {
-    return undefined;
+  } catch (error) {
+    return options.failClosed ? shellGateFailed(error) : undefined;
   }
 }
 

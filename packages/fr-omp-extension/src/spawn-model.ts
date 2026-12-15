@@ -16,8 +16,20 @@ export const DEFAULT_DISPATCH_MODEL_TIMEOUT_MS = 20_000;
 /** `fr run dispatch-model --agent <agent> --json` in `cwd`. */
 export type DispatchModel = (agent: string, cwd: string) => Promise<RunAnswer>;
 
-export function dispatchModelRunner(timeoutMs: number = DEFAULT_DISPATCH_MODEL_TIMEOUT_MS): DispatchModel {
-  return (agent, cwd) => runFr(["run", "dispatch-model", "--agent", agent, "--json"], { cwd, timeoutMs });
+/** The environment `fr run dispatch-model` runs in: this process's, with `FR_NON_INTERACTIVE=1`
+ * (l-security-r7). The `run` group is not read-only, so fr's CLI-entry artifact gate would
+ * otherwise migrate and COMMIT stale artifacts in a workspace mid-run, from a hook. With it the
+ * gate refuses instead, the command fails, and omp keeps its own model, as on any failure. */
+export function dispatchModelEnv(env: NodeJS.ProcessEnv = process.env): Record<string, string | undefined> {
+  return { ...env, FR_NON_INTERACTIVE: "1" };
+}
+
+export function dispatchModelRunner(
+  timeoutMs: number = DEFAULT_DISPATCH_MODEL_TIMEOUT_MS,
+  runner: typeof runFr = runFr
+): DispatchModel {
+  return (agent, cwd) =>
+    runner(["run", "dispatch-model", "--agent", agent, "--json"], { cwd, timeoutMs, env: dispatchModelEnv() });
 }
 
 /** An agent name without a `<plugin>:` namespace. */

@@ -92,6 +92,13 @@ most are these.
   names no path, so the extension refuses it in a base clone while the pipeline is armed.
 - **Shell gate.** omp ignores a `block` answer for the operator's own shell command. So the
   extension answers with a failed result, which omp runs in place of the command.
+- **Where a command runs.** omp's `bash` tool takes no directory argument. omp starts each call
+  in the session directory, or in the directory that a leading `cd` names. omp keeps one shell
+  for each session, but a `cd` inside a command does not carry over to the next call. So the
+  extension judges each call in the session directory, and ignores a `cwd` key in the input. These
+  facts come from the bash tool in the omp 19.6.1 binary, not from a live session.
+- **Gate failure.** If the shell gate fails while it judges a command, the extension refuses the
+  command. On OpenCode the command runs, as it does with the bash hook.
 - **Pin.** The extension adds a prefix to each model-issued `bash` command. The prefix makes the
   command run the same `fr` as the harness. omp gives the extension no way to change your own shell command.
   The same is true of the child processes of an MCP server. So those two are not pinned.

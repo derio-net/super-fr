@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:b415a5239b8415d9b1a90047a40c227c6a784194f5df55ddd99b8cb13866a27a
+// fr-omp-extension sha256:6ba80c478d5e182e724af58528273726f001b5b852491cf818b5f1bc03c103ad body:73890521691c93d4de070860a476485a15002a22ba66053593f0ffc714297ce5
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -990,6 +990,9 @@ function markerValid(dir) {
 function stripCommandPrefix(line) {
   return line.replace(ENV_PREFIX, "").replace(UV_RUN, "");
 }
+function shellGateFailed(error) {
+  return `fr-isolation: the shell gate failed while judging this command (${String(error)}), so it is ` + "refused (fail closed). Retry it; if it keeps failing, run it from the isolation worktree. " + "See plugins/super-fr/rules/fr-isolation-required.md.";
+}
 function commandFirstLine(command, options = {}) {
   const first = command.split(`
 `)[0] ?? "";
@@ -1048,8 +1051,8 @@ function otherPlainRepo(repo, rroot) {
 function decideShell(command, cwd, sessionID, options = {}) {
   try {
     return decide(command, cwd, sessionID, options);
-  } catch {
-    return;
+  } catch (error) {
+    return options.failClosed ? shellGateFailed(error) : undefined;
   }
 }
 function decide(command, cwd, sessionID, options) {
@@ -1888,8 +1891,11 @@ function astEditScope(base, target, resolve7, left = () => Infinity) {
 // packages/fr-omp-extension/src/spawn-model.ts
 var BOUND_AGENTS = new Set(["fr-phase-executor", "fr-spec-reviewer"]);
 var DEFAULT_DISPATCH_MODEL_TIMEOUT_MS = 20000;
-function dispatchModelRunner(timeoutMs = DEFAULT_DISPATCH_MODEL_TIMEOUT_MS) {
-  return (agent, cwd) => runFr(["run", "dispatch-model", "--agent", agent, "--json"], { cwd, timeoutMs });
+function dispatchModelEnv(env = process.env) {
+  return { ...env, FR_NON_INTERACTIVE: "1" };
+}
+function dispatchModelRunner(timeoutMs = DEFAULT_DISPATCH_MODEL_TIMEOUT_MS, runner = runFr) {
+  return (agent, cwd) => runner(["run", "dispatch-model", "--agent", agent, "--json"], { cwd, timeoutMs, env: dispatchModelEnv() });
 }
 function bareAgent(name) {
   if (typeof name !== "string")
@@ -2018,8 +2024,9 @@ function writeGate(toolName, input, base, left) {
   }
   return;
 }
-function codeRefusal(tool, cwd, gateID) {
-  const refusal = decideShell(tool, cwd, gateID, { pinPrefixed: true });
+var SHELL_OPTIONS = { pinPrefixed: true, failClosed: true };
+function codeRefusal(tool, cwd, gateID, decide2) {
+  const refusal = decide2(tool, cwd, gateID, SHELL_OPTIONS);
   if (!refusal)
     return;
   return `fr-isolation: an omp \`${tool}\` cell runs code whose writes fr cannot read from its input, ` + `so while this pipeline is armed it is judged as a base-repo shell command and refused. ${refusal}`;
@@ -2055,6 +2062,7 @@ function createExtension(options = {}) {
   const checkIdle = options.idleCheck ?? idleCheck();
   const askNag = options.nagRunner ?? nagRunner();
   const askModel = options.dispatchModel ?? dispatchModelRunner();
+  const decide2 = options.shellDecision ?? decideShell;
   return function frOmp(pi) {
     const identity = createIdentityOnce(options.identify ?? frIdentify());
     const served = new Set;
@@ -2155,7 +2163,7 @@ function createExtension(options = {}) {
           return;
         const input = event.input && typeof event.input === "object" ? event.input : {};
         const command = typeof input.command === "string" ? input.command : "";
-        const cwd = shellCwd(cwdOr(ctx), input.cwd);
+        const cwd = cwdOr(ctx);
         const args = bindArgs(command, cwd, sid, HARNESS, process.env.HOME ?? "", { pinPrefixed: true });
         if (args) {
           bind(args, cwd).catch(() => {});
@@ -2189,16 +2197,16 @@ function createExtension(options = {}) {
           const gate = await gateFor(sid);
           if ("refusal" in gate)
             return block(gate.refusal);
-          const refusal = codeRefusal("eval", cwd, gate.id);
+          const refusal = codeRefusal("eval", cwd, gate.id, decide2);
           return refusal ? block(refusal) : undefined;
         }
         if (toolName === "bash") {
           const command = typeof input.command === "string" ? input.command : "";
-          const here = shellCwd(cwd, input.cwd);
+          const here = cwd;
           const gate = await gateFor(sid);
           if ("refusal" in gate)
             return block(gate.refusal);
-          const refusal = decideShell(command, here, gate.id, { pinPrefixed: true });
+          const refusal = decide2(command, here, gate.id, SHELL_OPTIONS);
           if (refusal)
             return block(refusal);
           const pushRefusal = await bounded(decidePush(command, here, gate.id, options.prState), left(), undefined);
@@ -2228,7 +2236,7 @@ function createExtension(options = {}) {
           return refusedRun(NO_CWD);
         const here = shellCwd(cwd, event?.cwd);
         const command = typeof event?.command === "string" ? event.command : "";
-        const refusal = decideShell(command, here, gate.id, { pinPrefixed: true });
+        const refusal = decide2(command, here, gate.id, SHELL_OPTIONS);
         return refusal ? refusedRun(refusal) : undefined;
       } catch (error) {
         return refusedRun(`fr-isolation: the shell gate failed, so the command is refused: ${String(error)}`);
@@ -2243,7 +2251,7 @@ function createExtension(options = {}) {
         if (cwd === undefined)
           return refusedRun(NO_CWD);
         const here = shellCwd(cwd, event?.cwd);
-        const refusal = codeRefusal("user_python", here, gate.id);
+        const refusal = codeRefusal("user_python", here, gate.id, decide2);
         return refusal ? refusedRun(refusal) : undefined;
       } catch (error) {
         return refusedRun(`fr-isolation: the code gate failed, so the cell is refused: ${String(error)}`);

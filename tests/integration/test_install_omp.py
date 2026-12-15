@@ -185,3 +185,29 @@ def test_uninstall_with_no_omp_runs_nothing_omp_related(fake_home: Path) -> None
     _run_install(fake_home, "--uninstall")
     assert not (fake_home / "omp.log").exists()
     assert _log(fake_home, "herdr.log") == []
+
+
+def test_the_marketplace_copy_of_the_omp_bundle_is_the_committed_one(fake_home: Path) -> None:  # noqa: F811
+    """l-tests-r2: tests/scenarios/omp-install.sh and omp-extension.sh check the installed
+    bundle only where a real omp runs (exit 3 elsewhere, so never in CI). Here, with no omp,
+    install.sh's marketplace copy of the bundle, the directory `omp plugin marketplace add`
+    is given, must be byte-equal to the committed one; the committed one is driven through
+    packages/fr-omp-extension/test/drive.ts by test/bundle.test.ts in CI's bun job."""
+    _stub(fake_home, "omp", _OMP_STUB)
+    _run_install(fake_home)
+    repo = Path(__file__).resolve().parents[2]
+    committed = repo / "plugins" / "super-fr" / "hooks" / "pre" / "fr-omp.js"
+    copied = (
+        fake_home
+        / ".claude"
+        / "plugins"
+        / "marketplaces"
+        / MARKETPLACE
+        / "plugins"
+        / "super-fr"
+        / "hooks"
+        / "pre"
+        / "fr-omp.js"
+    )
+    assert copied.is_file(), f"install.sh delivered no {copied}"
+    assert copied.read_bytes() == committed.read_bytes()

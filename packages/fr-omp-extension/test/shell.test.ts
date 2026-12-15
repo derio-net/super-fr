@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { decideShell } from "@derio-net/fr-harness-core/src/guard";
 import { pinPrefix } from "@derio-net/fr-harness-core/src/pin";
 import { createExtension, type ExtensionOptions } from "../src/index";
 import type { OmpContext } from "../src/omp";
@@ -80,6 +81,71 @@ describe("bash: the shell gate", () => {
     const answer = (await load().answer("tool_call", bash("ls"), ctx)) as { block?: boolean };
     expect(answer?.block).toBe(true);
   });
+});
+
+// l-security-r1: omp's model bash takes no `cwd` input (omp 19.6.1's schema is strict and names
+// none): the gate judges ctx.cwd, never a `cwd` key in the input.
+describe("bash: where the command runs", () => {
+  test("armed, ctx in the base clone, an input `cwd` naming a workspace: blocked", async () => {
+    arm(repos, "sid-main");
+    const call = { toolName: "bash", toolCallId: "t1", input: { command: "touch x", cwd: repos.workspace } };
+    const answer = (await load().answer("tool_call", call, ctxFor(repos.base))) as { block?: boolean; reason?: string };
+    expect(answer?.block).toBe(true);
+    expect(answer?.reason).toMatch(/^fr pipeline active/);
+  });
+
+  test("user_bash keeps its own cwd: the event's cwd in a workspace runs", async () => {
+    arm(repos, "sid-main");
+    const event = { ...captured("user_bash.json").event, command: "touch x", cwd: repos.workspace };
+    expect(await load().answer("user_bash", event, ctxFor(repos.base))).toBeUndefined();
+  });
+});
+
+// l-security-r5: a shell decision that fails internally refuses on omp (the core allows it by
+// default, which OpenCode keeps). The seam runs the REAL core decision on a command whose
+// reading throws inside it, with the options the extension passes.
+describe("a shell decision that fails refuses (fail closed)", () => {
+  const throwing = {
+    split() {
+      throw new Error("boom");
+    },
+  } as unknown as string;
+  const failing: ExtensionOptions["shellDecision"] = (_command, cwd, sid, options) =>
+    decideShell(throwing, cwd, sid, options);
+  const FAILED = /the shell gate failed while judging this command \(Error: boom\)/;
+
+  test("bash is blocked", async () => {
+    arm(repos, "sid-main");
+    const answer = (await load({ shellDecision: failing }).answer("tool_call", bash("ls"), ctxFor(repos.base))) as {
+      block?: boolean;
+      reason?: string;
+    };
+    expect(answer?.block).toBe(true);
+    expect(answer?.reason).toMatch(FAILED);
+  });
+
+  test("eval is blocked", async () => {
+    arm(repos, "sid-main");
+    const call = { toolName: "eval", toolCallId: "t2", input: { code: "1" } };
+    const answer = (await load({ shellDecision: failing }).answer("tool_call", call, ctxFor(repos.base))) as {
+      block?: boolean;
+      reason?: string;
+    };
+    expect(answer?.block).toBe(true);
+    expect(answer?.reason).toMatch(FAILED);
+  });
+
+  for (const event of ["user_bash", "user_python"]) {
+    test(`${event} is refused`, async () => {
+      arm(repos, "sid-main");
+      const payload = { command: "ls", code: "1", cwd: repos.base };
+      const answer = (await load({ shellDecision: failing }).answer(event, payload, ctxFor(repos.base))) as {
+        result?: { exitCode?: number; output?: string };
+      };
+      expect(answer?.result?.exitCode).toBe(1);
+      expect(answer?.result?.output).toMatch(FAILED);
+    });
+  }
 });
 
 describe("bash: the merged-PR push guard", () => {

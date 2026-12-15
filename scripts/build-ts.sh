@@ -11,8 +11,9 @@
 #       tui/index.tsx    the TUI entry, as written: its JSX is Solid's, which only
 #                        the opencode binary's own runtime compiles
 #       tui/segment.js   the TUI entry's one module (src/tui/segment.ts) with the core
-#     Each .js starts with `// fr-opencode-plugin sha256:<digest>` (scripts/ts_bundle_digest.py),
-#     which tests/unit/test_tripwire_opencode_bundle.py recomputes without bun. A consumer
+#     Each .js starts with `// fr-opencode-plugin sha256:<digest> body:<digest>`
+#     (scripts/ts_bundle_digest.py: the sources' digest, then the digest of the file's own bytes
+#     after that line), which tests/unit/test_tripwire_opencode_bundle.py recomputes without bun. A consumer
 #     install copies dist/ (scripts/deliver-opencode-plugin.sh) and never runs bun.
 #     --check rebuilds into a temp dir and fails on any byte difference from dist/ (CI's bun job).
 #
@@ -21,8 +22,8 @@
 #       extension (packages/fr-omp-extension/src/index.ts) with the core, one module. omp loads
 #       it from the installed plugin's hooks/pre/ as an extension; Claude Code reads only
 #       hooks.json, so the file is inert there. Its first line is
-#       `// fr-omp-extension sha256:<digest>`, which tests/unit/test_tripwire_omp_bundle.py
-#       recomputes without bun. --check rebuilds into a temp file and fails on any byte
+#       `// fr-omp-extension sha256:<digest> body:<digest>`, which
+#       tests/unit/test_tripwire_omp_bundle.py recomputes without bun. --check rebuilds into a temp file and fails on any byte
 #       difference (CI's bun job).
 #
 # Each bundle is `bun build --target=bun --format=esm`. The core is reached through
@@ -77,11 +78,11 @@ case "$target" in
     pkg="$root/packages/fr-opencode-plugin"
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/fr-build-ts.XXXXXX")"
     trap 'rm -rf "$tmp"' EXIT
-    header="$(python3 "$root/scripts/ts_bundle_digest.py" opencode)"
     bundle "$pkg/src/index.ts" "$tmp/raw"
     bundle "$pkg/src/tui/segment.ts" "$tmp/raw/tui"
     mkdir -p "$tmp/dist/tui"
     for js in index.js tui/segment.js; do
+      header="$(python3 "$root/scripts/ts_bundle_digest.py" opencode "$tmp/raw/$js")"
       { printf '%s\n' "$header"; cat "$tmp/raw/$js"; } >"$tmp/dist/$js"
     done
     cp "$pkg/src/tui/index.tsx" "$tmp/dist/tui/index.tsx"
@@ -102,8 +103,8 @@ case "$target" in
     [ -f "$entry" ] || { echo "build-ts: no omp extension sources at $entry; nothing was built" >&2; exit 1; }
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/fr-build-ts.XXXXXX")"
     trap 'rm -rf "$tmp"' EXIT
-    header="$(python3 "$root/scripts/ts_bundle_digest.py" omp)"
     bundle "$entry" "$tmp/raw"
+    header="$(python3 "$root/scripts/ts_bundle_digest.py" omp "$tmp/raw/index.js")"
     { printf '%s\n' "$header"; cat "$tmp/raw/index.js"; } >"$tmp/fr-omp.js"
     if [ "$check" = 1 ]; then
       if ! cmp -s "$tmp/fr-omp.js" "$out"; then

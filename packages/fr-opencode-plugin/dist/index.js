@@ -1,4 +1,4 @@
-// fr-opencode-plugin sha256:87a6e5afee4f7dc9d1b8acd0e639d8a512514704e2eb16b1d483b5c9b8b41d2b
+// fr-opencode-plugin sha256:0c52c78b4804cc6ba547d14ce887186ee872353b3ef1a552624d74c6c251a892 body:c9159c49f190a7afaf8daf8360cc382f1e79dc8fdd317c8f605cf081fbe355b6
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
 import { dirname as dirname5, isAbsolute as isAbsolute8, join as join10 } from "path";
@@ -988,6 +988,9 @@ function markerValid(dir) {
 function stripCommandPrefix(line) {
   return line.replace(ENV_PREFIX, "").replace(UV_RUN, "");
 }
+function shellGateFailed(error) {
+  return `fr-isolation: the shell gate failed while judging this command (${String(error)}), so it is ` + "refused (fail closed). Retry it; if it keeps failing, run it from the isolation worktree. " + "See plugins/super-fr/rules/fr-isolation-required.md.";
+}
 function commandFirstLine(command, options = {}) {
   const first = command.split(`
 `)[0] ?? "";
@@ -1046,8 +1049,8 @@ function otherPlainRepo(repo, rroot) {
 function decideShell(command, cwd, sessionID, options = {}) {
   try {
     return decide(command, cwd, sessionID, options);
-  } catch {
-    return;
+  } catch (error) {
+    return options.failClosed ? shellGateFailed(error) : undefined;
   }
 }
 function decide(command, cwd, sessionID, options) {

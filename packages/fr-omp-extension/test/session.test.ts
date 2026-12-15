@@ -8,6 +8,7 @@ import { join } from "node:path";
 
 import type { RunAnswer } from "@derio-net/fr-harness-core/src/spawn";
 import { createExtension, type ExtensionOptions } from "../src/index";
+import { dispatchModelRunner } from "../src/spawn-model";
 import { captured, ctxFor, fakeHost, toolCall, type Agent } from "./host";
 import { makeRepos, type Repos } from "./repos";
 
@@ -256,6 +257,27 @@ describe("before_subagent_spawn: the bound model (R12)", () => {
 
   test("a hung fr sets nothing inside the budget", async () => {
     const { host } = load({ dispatchModel: () => hang(), budgetMs: 100 });
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.workspace))).toBeUndefined();
+  });
+
+  // l-security-r7: `fr run` is not read-only, so fr's CLI-entry gate could migrate and commit
+  // stale artifacts mid-run; FR_NON_INTERACTIVE=1 makes it refuse instead.
+  test("fr is asked with FR_NON_INTERACTIVE=1 in its environment", async () => {
+    let seen: { args: string[]; cwd?: string; env?: Record<string, string | undefined> } | undefined;
+    const runner = dispatchModelRunner(1000, async (args, options) => {
+      seen = { args, cwd: options.cwd, env: options.env };
+      return { code: 0, stdout: JSON.stringify({ model: "anthropic/claude-sonnet-4-5" }) };
+    });
+    const { host } = load({ dispatchModel: runner });
+    expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.workspace))).toEqual({ model: "anthropic/claude-sonnet-4-5" });
+    expect(seen?.args).toEqual(["run", "dispatch-model", "--agent", "fr-phase-executor", "--json"]);
+    expect(seen?.env?.FR_NON_INTERACTIVE).toBe("1");
+    expect(seen?.env?.PATH).toBe(process.env.PATH);
+  });
+
+  test("a refusal (the artifact gate under FR_NON_INTERACTIVE) leaves omp on its own model", async () => {
+    const runner = dispatchModelRunner(1000, async () => ({ code: 2, stdout: "", stderr: "stale artifacts" }));
+    const { host } = load({ dispatchModel: runner });
     expect(await host.answer("before_subagent_spawn", event, ctxFor(repos.workspace))).toBeUndefined();
   });
 });

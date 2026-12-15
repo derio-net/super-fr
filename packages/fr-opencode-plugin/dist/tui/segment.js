@@ -1,4 +1,4 @@
-// fr-opencode-plugin sha256:87a6e5afee4f7dc9d1b8acd0e639d8a512514704e2eb16b1d483b5c9b8b41d2b
+// fr-opencode-plugin sha256:0c52c78b4804cc6ba547d14ce887186ee872353b3ef1a552624d74c6c251a892 body:327c64ab10c13a2389588bff4c5823e38834bf15c9a9d1e189095307e2dee2c1
 // @bun
 // packages/fr-harness-core/src/segment.ts
 import { existsSync } from "fs";

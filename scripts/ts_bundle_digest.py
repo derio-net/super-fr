@@ -8,16 +8,22 @@ of the core and of the target's own package, each package's `bun.lock`, `tsconfi
 contributing `<path>\\0<sha256 of its bytes>\\n`, so a renamed file moves it as surely as an
 edited one.
 
-`scripts/build-ts.sh` writes `header_line` as each bundle's first line; the Python tripwires
-recompute it without bun, so a source change that was not rebuilt fails on every test shard.
+The header also names the bundle's BODY (review finding l-tests-r3): `body:<sha256>` over every
+byte after the header line, so an edit to the committed bundle that keeps its header fails too.
 
-Usage: ts_bundle_digest.py <target>   # prints the header line for <repo>/<target>
+`scripts/build-ts.sh` writes `header_line` as each bundle's first line; the Python tripwires
+recompute it without bun (`check_bundle`), so a source change that was not rebuilt, or a body
+edited by hand, fails on every test shard.
+
+Usage: ts_bundle_digest.py <target> <body file>   # prints the header line for <repo>/<target>
+                                                 # over the bundled <body file>
 Stdlib only: build-ts.sh runs it with whatever python3 is on PATH.
 """
 
 from __future__ import annotations
 
 import hashlib
+import re
 import sys
 from pathlib import Path
 
@@ -57,16 +63,39 @@ def bundle_digest(root: Path, target: str) -> str:
     return h.hexdigest()
 
 
-def header_line(root: Path, target: str) -> str:
+def body_digest(body: bytes) -> str:
+    """sha256 of a bundle's body: every byte after its header line."""
+    return hashlib.sha256(body).hexdigest()
+
+
+def header_line(root: Path, target: str, body: bytes) -> str:
     label, _ = TARGETS[target]
-    return f"// {label} sha256:{bundle_digest(root, target)}"
+    return f"// {label} sha256:{bundle_digest(root, target)} body:{body_digest(body)}"
+
+
+def check_bundle(root: Path, target: str, bundle: Path) -> str | None:
+    """Why the committed `bundle` is not what its sources and its own body say, or None."""
+    data = bundle.read_bytes()
+    first, sep, body = data.partition(b"\n")
+    label, _ = TARGETS[target]
+    match = re.fullmatch(
+        rf"// {re.escape(label)} sha256:([0-9a-f]{{64}}) body:([0-9a-f]{{64}})", first.decode()
+    )
+    if not sep or not match:
+        return f"its first line is not a digest header: {first[:120]!r}"
+    if match.group(1) != bundle_digest(root, target):
+        return "its sources changed since it was built"
+    if match.group(2) != body_digest(body):
+        return "its body is not the one its header names (edited after the build)"
+    return None
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 1 or argv[0] not in TARGETS:
-        print(f"usage: ts_bundle_digest.py {'|'.join(TARGETS)}", file=sys.stderr)
+    if len(argv) != 2 or argv[0] not in TARGETS:
+        print(f"usage: ts_bundle_digest.py {'|'.join(TARGETS)} <body file>", file=sys.stderr)
         return 2
-    print(header_line(Path(__file__).resolve().parents[1], argv[0]))
+    body = Path(argv[1]).read_bytes()
+    print(header_line(Path(__file__).resolve().parents[1], argv[0], body))
     return 0
 
 
