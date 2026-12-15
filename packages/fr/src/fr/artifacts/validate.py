@@ -38,9 +38,12 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
+from fr.artifacts.inflight import InFlight
 from fr.artifacts.paths import KIND_DIRS, below, feature_roots, kind_dir, read_space
 from fr.artifacts.registry import (
     ARTIFACT_KINDS,
@@ -81,6 +84,10 @@ class ValidationReport:
     migratable: tuple[ValidationIssue, ...] = ()
     """With `allow_migratable` (wave-merge-queue R21): the stale artifacts a registered
     migration moves, which pass. Informational: `ok` does not read them."""
+    in_flight: tuple[ValidationIssue, ...] = ()
+    """Files stamped newer than this fr that belong to a feature positively in flight
+    (`fr.artifacts.inflight`): its branch moves the kind's version and is not merged, so
+    this fr cannot judge them yet. They pass and are listed; `ok` does not read them."""
 
     @property
     def ok(self) -> bool:
@@ -150,8 +157,16 @@ _NOT_COPIED = (".git", ".fr-isolation", ".venv", "node_modules", "__pycache__", 
                ".pytest_cache", ".ruff_cache", ".tox")  # fmt: skip
 
 
+IN_FLIGHT_NEWER = "newer, unmerged"
+"""Leads the message of a file `ValidationReport.in_flight` lists."""
+
+
 def validate_artifact(
-    kind: ArtifactKind, path: Path, *, migratable: Migratable | None = None
+    kind: ArtifactKind,
+    path: Path,
+    *,
+    migratable: Migratable | None = None,
+    in_flight: Callable[[Path], InFlight | None] | None = None,
 ) -> tuple[ValidationIssue, ...]:
     """Stamp then structure for one artifact. Empty tuple means valid. With *migratable*, a
     stale artifact a registered migration moves is reported as a `ValidationIssue` whose
@@ -175,6 +190,13 @@ def validate_artifact(
         return issue(f"cannot be read: {e}")
 
     if version > kind.current_version:
+        flying = in_flight(path) if in_flight is not None else None
+        if flying is not None:
+            return issue(
+                f"{IN_FLIGHT_NEWER}: written for {kind.name} artifact version {version}, this "
+                f"fr reads up to {kind.current_version}; feature {flying.feature} "
+                f"({flying.branch}) is in flight, so it is not judged until it merges"
+            )
         return issue(
             f"written for {kind.name} artifact version {version}, but fr {__version__} "
             f"only understands up to version {kind.current_version} — upgrade fr "
@@ -323,6 +345,17 @@ def _old_root_issue(repo_root: Path, allow_migratable: bool) -> ValidationIssue 
     )
 
 
+def _in_flight(repo_root: Path, path: Path) -> InFlight | None:
+    """`fr.artifacts.inflight.in_flight`, where an error judging it is no excuse: the file
+    stays a failure."""
+    from fr.artifacts.inflight import in_flight
+
+    try:
+        return in_flight(repo_root, path)
+    except Exception:  # noqa: BLE001 - unknown is strict
+        return None
+
+
 def validate_repo(
     repo_root: Path, *, kind_name: str | None = None, allow_migratable: bool = False
 ) -> ValidationReport:
@@ -339,6 +372,8 @@ def validate_repo(
     issues: list[ValidationIssue] = []
     passed: list[ValidationIssue] = []
     migratable = Migratable(repo_root) if allow_migratable else None
+    flying = partial(_in_flight, repo_root)
+    flown: list[ValidationIssue] = []
     checked = 0
     for kind in kinds:
         # A locator hit that is NOT a file is a real finding, and
@@ -369,8 +404,11 @@ def validate_repo(
                 continue
             seen.add(real)
             checked += 1
-            for found in validate_artifact(kind, path, migratable=migratable):
-                (passed if found.message.startswith(STALE_MIGRATABLE) else issues).append(found)
+            for found in validate_artifact(kind, path, migratable=migratable, in_flight=flying):
+                if found.message.startswith(IN_FLIGHT_NEWER):
+                    flown.append(found)
+                else:
+                    (passed if found.message.startswith(STALE_MIGRATABLE) else issues).append(found)
     if kind_name in (None, RECORD_KIND):
         issues.extend(_records_dir_issues(repo_root))
     if kind_name in (None, AGENTS_KIND):
@@ -380,7 +418,9 @@ def validate_repo(
         old_root = _old_root_issue(repo_root, allow_migratable)
         if old_root is not None:
             (passed if old_root.message.startswith(STALE_MIGRATABLE) else issues).append(old_root)
-    return ValidationReport(issues=tuple(issues), checked=checked, migratable=tuple(passed))
+    return ValidationReport(
+        issues=tuple(issues), checked=checked, migratable=tuple(passed), in_flight=tuple(flown)
+    )
 
 
 __all__ = [

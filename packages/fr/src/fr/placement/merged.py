@@ -370,6 +370,13 @@ def _live_heads(refs: Mapping[str, str], branch: str | None, remote: str) -> lis
     return out
 
 
+def has_live_branch(product_root: Path, ref: str, branch: str) -> bool:
+    """Whether *branch* still names a commit in the product repository, locally or on the
+    remote *ref* (the default ref) names: positive evidence that a feature is in flight,
+    which a deleted branch (a squash merge the forge cleaned up) no longer gives."""
+    return bool(_live_heads(_branch_refs(_Git(product_root)), branch, remote_of(ref)))
+
+
 def _branch_refs(git: _Git) -> dict[str, str]:
     """Every local and remote-tracking branch ref and the commit it names, in one read."""
     listed = git.out(
