@@ -206,6 +206,31 @@
   },
   "stale_days": 14
  },
+ "gate_passes": {
+  "feat__a": [
+   {
+    "devops": "o/p#8"
+   },
+   [
+    "devops",
+    "tester"
+   ]
+  ],
+  "feat__w": [
+   {},
+   []
+  ],
+  "moved__2026-10-01-b": [
+   {},
+   [
+    "tester"
+   ]
+  ],
+  "moved__2026-10-02-c": [
+   {},
+   []
+  ]
+ },
  "gates": {
   "r-a.yaml": {
    "devops": [

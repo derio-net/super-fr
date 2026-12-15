@@ -41,6 +41,8 @@ def test_it_says_what_the_released_fr_said(tmp_path: Path) -> None:
     assert set(released["matrix"]) == {"b1", "b2", "c1", "ra", "rd", "rt", "rw"}  # not `late`
     assert released["awaiting"].keys() == {"b1", "rt"} and released["contested"] == ["ra"]
     assert released["gates"]["r-a.yaml"].keys() == {"devops", "tester"}
+    assert released["gate_passes"]["feat__a"] == [{"devops": "o/p#8"}, ["devops", "tester"]]
+    assert released["gate_passes"][f"moved__{old_answers.B}"] == [{}, ["tester"]]
     for question, answer in released.items():
         assert said[question] == answer, question
     assert said.keys() == released.keys()
@@ -54,6 +56,7 @@ def test_one_thing_changed_in_the_branch_is_another_answer(tmp_path: Path) -> No
         (f"ledger/feat__a/{old_answers.ACC}/features/{old_answers.A}.yaml", None, "revisions"),
         (f"{at}/plans/{old_answers.A}/01.yaml", None, "debt"),
         (f"{at}/plans/{old_answers.A}/ops.yaml", None, "gates"),
+        ("ledger/feat__a/gate-passes.yaml", None, "gate_passes"),
     ]):  # fmt: skip
         clear_fold_cache()
         repo = tmp_path / str(n)

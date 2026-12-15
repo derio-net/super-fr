@@ -48,6 +48,14 @@ MERGES = {
 }  # fmt: skip
 OWED = f"what: look\nwhy: later\nhow: look at it\nowed_key: spec:{A}#step1"
 NOW = datetime(2026, 12, 25, tzinfo=UTC)
+GATE_PASSES = (
+    "schema_version: 1\npasses:\n"
+    "  - {gate: tester, walks: owed, tracker: o/p#7, at: '2026-12-09T00:00:00Z', pr: 5}\n"
+    "  - {gate: devops, walks: ran, at: '2026-12-09T01:00:00Z', pr: 5}\n"
+    "  - {gate: tester, walks: ran, at: '2026-12-10T00:00:00Z', pr: 5}\n"
+    "  - {gate: devops, walks: owed, tracker: o/p#8, at: '2026-12-10T01:00:00Z', pr: 5}\n"
+)
+LEDGERS = ("feat__a", f"moved__{B}", f"moved__{C}", "feat__w")
 
 
 def rows(*ids: str, feature: str, changes: str = "") -> str:
@@ -165,6 +173,11 @@ def world(repo: Path, without: Mapping[str, str | None] | None = None) -> None:
                                 + walked("b1")),
                         f"ledger/moved__{C}/{ACC}/features/{C}.yaml":
                             rows(feature=C, changes=walked("c1"))}),
+        # `fr gate pass` records (R7): the latest pass of each gate decides
+        (T0 + 9 * DAY + 60, {"ledger/feat__a/gate-passes.yaml": GATE_PASSES,
+                             f"ledger/moved__{B}/gate-passes.yaml":
+                                 "schema_version: 1\npasses:\n  - {gate: tester, walks: ran, "
+                                 "at: '2026-12-10T00:00:00Z', pr: 3}\n"}),
         (T0 + 10 * DAY, {**bookkeeping("features/feat__open", "feat/open", None),
                          **plan("features/feat__open", "2026-12-11-open", ticked=False),
                          f"features/feat__open/{ACC}/features/2026-12-11-open.yaml":
@@ -189,6 +202,29 @@ def _plain(value: Any) -> Any:
     return json.loads(json.dumps(value, default=str))
 
 
+def _passes(root: Path, layout: Any, fid: str) -> Any:
+    """What the close-out takes from *fid*'s gate passes: the owed gates, each with its
+    tracker, and every gate with a pass."""
+    from fr.artifacts.view import view_for
+    from fr.closeout import _gate_passes
+
+    try:
+        if layout is None:
+            owed, passed = _gate_passes(view_for(root), fid)
+        else:
+            from fr.verification.gate_passes import parse
+
+            path = layout.after_merge(fid, "gate-passes")
+            if not path.is_file():
+                return [{}, []]
+            latest = {p.gate: p for p in parse(path.read_text()).passes}
+            owed = {g: p.tracker for g, p in latest.items() if p.walks == "owed" and p.tracker}
+            passed = frozenset(latest)
+    except Exception as e:  # noqa: BLE001 — that it refuses is an answer too
+        return f"{type(e).__name__}: {e}"
+    return [owed, sorted(passed)]
+
+
 def answers(root: Path, layout: Any = None) -> dict[str, Any]:
     """Every field of the fold, the whole debt report, and for each run every item its
     post-merge gates hold. *layout*: where the artifacts are, for an fr that takes one."""
@@ -204,6 +240,7 @@ def answers(root: Path, layout: Any = None) -> dict[str, Any]:
     out = {f.name: _plain(getattr(fold, f.name)) for f in dataclasses.fields(fold)}
     out["matrix"] = {r.id: r.status for r in fold.matrix.rows}
     out["debt"] = _plain(compute(root, forge=None, now=NOW, **at).model_dump(mode="json"))
+    out["gate_passes"] = {fid: _passes(root, layout, fid) for fid in LEDGERS}
     out["gates"] = {}
     for kind in ("run", "run-archived"):
         read = view_for(root).every(kind) if layout is None else layout.every(kind)
