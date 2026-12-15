@@ -735,3 +735,114 @@ def test_adopt_of_an_omp_session_reads_herdrs_integration(
     else:
         assert runner.adopt(_item(), herdr.tab) == herdr.tab
         assert ["integration", "status"] in herdr.calls
+
+
+# ------------------------------------------- lens review l-tests-r1: the failed paths
+#
+# Restart and replacement each exit omp and relaunch it in the SAME pane. Every way that can go
+# wrong after the first pane call must end failed, with a checkpoint that is not `active` (so no
+# later restart treats the pane as healthy), with no second `agent start`, and with the pane
+# never closed. The fake answers from the same captures: an omp that ignores C-c C-c keeps
+# answering `process-info-restore.json` (never `process-info-exited.json`), and
+# `send-keys-exit.json` is herdr's own answer to the keys either way.
+
+
+class _Clock:
+    """A monotonic clock each poll advances, so a bounded wait ends at once."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        self.now += 1.0
+        return self.now
+
+
+class FailingHerdr(FakeHerdr):
+    """FakeHerdr with one failure mode switched on."""
+
+    def __init__(self, mode: str) -> None:
+        super().__init__()
+        self.mode = mode
+
+    def __call__(self, args: list[str], **kw: Any) -> dict[str, Any]:
+        if args[:2] == ["agent", "send-keys"] and self.mode == "never-exits":
+            self.calls.append(list(args))
+            return _json("omp/send-keys-exit.json")  # herdr took the keys; omp did not exit
+        if args[:2] == ["agent", "start"]:
+            if self.mode == "start-fails":
+                self.calls.append(list(args))
+                raise HerdrError("herdr agent start failed: boom", code="agent_start_failed")
+            out = super().__call__(args, **kw)
+            if self.mode == "lands-in-shell":
+                self.shell = True  # the restore exited at once: the pane is its shell again
+            elif self.mode == "missing":
+                self.panes_exist = False  # the pane went away under the restore
+            return out
+        return super().__call__(args, **kw)
+
+
+FAILURES = ["never-exits", "start-fails", "lands-in-shell", "missing"]
+
+
+@pytest.fixture
+def failing(herdr: FakeHerdr, monkeypatch: pytest.MonkeyPatch) -> Any:
+    """Install a FailingHerdr of the given mode at every seam the `herdr` fixture patched."""
+
+    def install(mode: str) -> FailingHerdr:
+        fake = FailingHerdr(mode)
+        for module in (herdr_runner, omp, replacement, recovery, restart):
+            monkeypatch.setattr(module, "_run_herdr", fake)
+        clock = _Clock()
+        monkeypatch.setattr(omp, "_clock", clock)
+        monkeypatch.setattr(omp, "_sleep", lambda s: None)
+        from fr_herdr import opencode as opencode_mod
+
+        monkeypatch.setattr(opencode_mod, "_clock", clock)
+        monkeypatch.setattr(opencode_mod, "_sleep", lambda s: None)
+        return fake
+
+    return install
+
+
+def _assert_failed_safely(fake: FakeHerdr, mode: str) -> None:
+    starts = [c for c in fake.calls if c[:2] == ["agent", "start"]]
+    assert len(starts) == (0 if mode == "never-exits" else 1), starts
+    closes = [c for c in fake.calls if c[:2] in (["pane", "close"], ["tab", "close"])]
+    assert closes == []
+    assert not any(c[:2] == ["agent", "prompt"] for c in fake.calls)
+    d = managed.load(TARGET_PANE)
+    assert d is not None and d.checkpoint != "active", d
+
+
+@pytest.mark.parametrize("mode", FAILURES)
+def test_l_tests_r1_a_failed_restart_is_failed_pending_and_never_retried(
+    failing: Any, mode: str
+) -> None:
+    fake = failing(mode)
+    _running(fake, _descriptor(TARGET_PANE, model="anthropic/current"))
+
+    (line,) = restart.restart_idle(yes=True, omp_discard_drafts=True).lines
+
+    assert line.verdict == "fail", line
+    _assert_failed_safely(fake, mode)
+    if mode == "never-exits":
+        assert "exit-timeout" in line.detail
+
+
+@pytest.mark.parametrize("mode", FAILURES)
+def test_l_tests_r1_a_failed_replacement_execute_is_failed_pending_and_never_retried(
+    failing: Any, mode: str
+) -> None:
+    fake = failing(mode)
+    _running(fake, _descriptor(TARGET_PANE))
+    op = replacement.Operation(_request())
+
+    with op.ownership():
+        op.inspect()
+        op.prepare()
+        result = op.execute()
+
+    assert result.ok is False, result
+    assert "never blindly resubmit" in result.detail
+    _assert_failed_safely(fake, mode)
