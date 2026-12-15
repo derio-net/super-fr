@@ -176,7 +176,7 @@ printf 'schema_version: [not a phase\n' > "${ART}/implemented/plans/$old/01.yaml
 # and one archived (its root is closed out, as every file in it came from an archived path).
 mkdir -p "${ART}/runs" "${ART}/usage" "${ART}/implemented/runs" "${ART}/implemented/usage"
 cursor_of() {   # <run id> <branch>
-  printf 'schema_version: 12\nrun: %s\nworkflow: fr-goal@1\nbranch: %s\nstarted: %s\ncursor: brainstorm\nsteps:\n  brainstorm:\n    state: pending\ndriver: standalone\n' \
+  printf 'schema_version: 13\nrun: %s\nworkflow: fr-goal@1\nbranch: %s\nstarted: %s\ncursor: brainstorm\nsteps:\n  brainstorm:\n    state: pending\ndriver: standalone\n' \
     "$1" "$2" "'2026-10-01T00:00:00+00:00'"
 }
 usage_of() { printf 'schema_version: 2\nrun: %s\ncaptures: []\n' "$1"; }
@@ -196,11 +196,13 @@ run_fr out init validator-wrapper     # `isolation up` refuses a plans tree with
 require_exit 0 "$out"
 echo seed > README.md
 # the version surfaces the release script moves (scripts/version_surfaces.py), at 1.0.0
-mkdir -p packages/widgets plugins/super-fr/.claude-plugin .claude-plugin packages/fr-opencode-plugin packages/fr-harness-core
+mkdir -p packages/widgets plugins/super-fr/.claude-plugin .claude-plugin packages/fr-opencode-plugin packages/fr-harness-core \
+  packages/fr-omp-extension
 printf '[project]\nname = "super-fr-workspace"\nversion = "1.0.0"\n' > pyproject.toml
 printf '[project]\nname = "widgets"\nversion = "1.0.0"\n' > packages/widgets/pyproject.toml
 printf '{\n  "name": "fr-opencode-plugin",\n  "version": "1.0.0"\n}\n' > packages/fr-opencode-plugin/package.json
 printf '{\n  "name": "fr-harness-core",\n  "version": "1.0.0"\n}\n' > packages/fr-harness-core/package.json
+printf '{\n  "name": "fr-omp-extension",\n  "version": "1.0.0"\n}\n' > packages/fr-omp-extension/package.json
 printf '{\n    "name": "super-fr",\n    "version": "1.0.0"\n}\n' > plugins/super-fr/.claude-plugin/plugin.json
 printf '{\n    "plugins": [\n        {\n            "name": "super-fr",\n            "version": "1.0.0"\n        }\n    ]\n}\n' > .claude-plugin/marketplace.json
 printf 'version = 1\n\n[[package]]\nname = "widgets"\nversion = "1.0.0"\nsource = { editable = "packages/widgets" }\n\n[[package]]\nname = "super-fr-workspace"\nversion = "1.0.0"\nsource = { editable = "." }\n' > uv.lock
