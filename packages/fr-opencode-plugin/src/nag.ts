@@ -24,33 +24,27 @@
 //     artifact refusal, which says why the nag is missing;
 //   - NEVER THROWS.
 import { existsSync, readdirSync } from "node:fs";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { runFr as runResolvedFr } from "./fr";
-import { frPaths, placementEnabled, switchRefMaybe } from "./marker";
+import { placementEnabled, switchRefMaybe } from "./marker";
 import { sessionDirectory, type SessionInfo } from "./session";
 import type { RunAnswer } from "./spawn";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
-/** The acceptance directory: the placement's answer (`fr settings paths --json
- * --no-create`) on a quiet or stealth repo (R1, R26: it is not in the checkout there), else
- * the checkout's own layout, which is also the fallback when `fr` gives no usable answer.
- * A plain repo (no marker file, no `origin/fr` ref on the filesystem) spawns nothing. */
-function acceptanceDirOf(root: string): string {
-  const candidate = existsSync(join(root, ".fr-isolation")) || switchRefMaybe(root);
-  if (candidate && placementEnabled(root)) {
-    const named = frPaths(root)?.acceptanceDir;
-    if (named !== undefined && isAbsolute(named)) return named;
-  }
-  return join(root, "docs", "acceptance"); // fr-paths-fallback
-}
-
-/** Whether the repo keeps acceptance rows: a fragment under <acceptance dir>/features/
- * (spec 2026-11-04-repo-feature-settings R16), or the retired matrix still waiting
- * for its migration (R19), so `fr` can say it is stale. Never throws. */
+/** Whether the repo keeps acceptance rows. On a quiet or stealth repo (found without `fr`: the
+ * `.fr-isolation` marker, or an `origin/fr` ref on the filesystem, then the placement) the rows
+ * are not in the checkout and no settings variable names where they are, since the clean layout
+ * (spec 2026-12-12-fr-branch-layout): the answer is yes, and `fr acceptance status --brief` says
+ * whether there are any. Everywhere else a fragment under docs/acceptance/features/ (spec
+ * 2026-11-04-repo-feature-settings R16), or the retired matrix still waiting for its migration
+ * (R19), so `fr` can say it is stale. A plain repo spawns nothing. Never throws. */
 export function hasAcceptance(root: string): boolean {
   try {
-    const dir = acceptanceDirOf(root);
+    if ((existsSync(join(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
+      return true;
+    }
+    const dir = join(root, "docs", "acceptance"); // fr-paths-fallback
     const features = join(dir, "features");
     if (existsSync(features) && readdirSync(features).some((name) => name.endsWith(".yaml"))) {
       return true;

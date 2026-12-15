@@ -261,9 +261,10 @@ def test_p2_r6_no_matrix_exits_before_spawning_fr(tmp_path: Path) -> None:
     assert not calls.exists(), calls.read_text()
 
 
-def test_nag_reads_the_acceptance_dir_the_placement_names(tmp_path: Path) -> None:
-    """R1/R26: under quiet or stealth the fragments are not in the checkout; the nag asks
-    `fr settings paths --shell` for FR_ACCEPTANCE_DIR instead of assuming docs/acceptance."""
+def test_nag_asks_fr_whether_there_are_rows_under_a_placement(tmp_path: Path) -> None:
+    """R1/R26: under quiet or stealth the rows are not in the checkout, and since the clean
+    layout no settings variable names their directory (spec 2026-12-12-fr-branch-layout): the
+    nag asks `fr acceptance status --brief`, and never `fr settings paths`."""
     repo = tmp_path / "plain"
     repo.mkdir()
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
@@ -307,16 +308,14 @@ def test_nag_reads_the_acceptance_dir_the_placement_names(tmp_path: Path) -> Non
     subprocess.run(
         ["git", "-C", str(repo), "update-ref", "refs/remotes/origin/fr", commit], check=True
     )
-    elsewhere = tmp_path / "space" / "acceptance"
-    (elsewhere / "features").mkdir(parents=True)
-    (elsewhere / "features" / "x.yaml").write_text("rows: []\n")
+    asked = tmp_path / "asked"
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     stub = bin_dir / "fr"
     stub.write_text(
         "#!/bin/bash\n"
         'case "$*" in\n'
-        f'  "settings paths --shell --no-create") echo "FR_ACCEPTANCE_DIR={elsewhere}" ;;\n'
+        f'  "settings paths"*) echo "$*" >> {asked}; echo "FR_ACCEPTANCE_DIR=/nowhere" ;;\n'
         '  "settings show --json") echo "{}" ;;\n'
         '  "acceptance status --brief") echo "1 row unwired: stub-row" ;;\n'
         "esac\n"
@@ -332,6 +331,7 @@ def test_nag_reads_the_acceptance_dir_the_placement_names(tmp_path: Path) -> Non
     )
     assert result.returncode == 0, result.stderr
     assert "stub-row" in result.stdout
+    assert not asked.exists(), asked.read_text()
 
 
 def test_a_relative_path_entry_holding_an_fr_is_never_run(tmp_path: Path) -> None:
