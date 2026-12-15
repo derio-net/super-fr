@@ -258,3 +258,11 @@ amendments:
     why: 'the clean layout (spec 2026-12-12-fr-branch-layout) has no archive: a run
       is found by id from any checkout, merged or not, so the archived-run tests were
       replaced in 49d6911cc'
+  - row: placement-defects-fixed
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_placement_stealth_resume.py#test_locate_run_names_the_feature_of_an_archived_run
+    why: 'the clean layout (spec 2026-12-12-fr-branch-layout) has no archive: a run
+      is found by id from any checkout, merged or not, so the archived-run tests were
+      replaced in 49d6911cc'
