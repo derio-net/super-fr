@@ -76,8 +76,10 @@ rows:
     - spec:2026-12-15-omp-harness#R8
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: candidate walk scenario named at planning; written by the phase that builds
+      the row's surface
     verify: candidate
+    scenario: tests/scenarios/omp-extension.sh
   - id: omp-session-surfaces
     capability: omp sessions are bound, nagged, ruled and held at an idle stop
     acceptance: An omp session is bound and unbound, shows fr's status, gets the acceptance
