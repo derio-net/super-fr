@@ -266,3 +266,12 @@ amendments:
     why: 'the clean layout (spec 2026-12-12-fr-branch-layout) has no archive: a run
       is found by id from any checkout, merged or not, so the archived-run tests were
       replaced in 49d6911cc'
+  - row: placement-move-rehearsed
+    op: drop-level
+    base: 10
+    level: unit
+    ref: super-fr:tests/unit/test_run_adopt.py#test_a_bare_plan_slug_of_a_moved_repo_is_rehomed_into_the_callers_feature_root
+    why: 'the re-home of a moved plan into the caller''s feature root was a stopgap
+      that spec 2026-12-12-fr-branch-layout removes (49d6911cc): a moved plan is found
+      by id in its own feature (row run-found-anywhere); the rehearsal scenario still
+      walks the move'
