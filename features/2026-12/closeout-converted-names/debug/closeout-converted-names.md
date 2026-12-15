@@ -40,3 +40,23 @@ Reviewer: unreachable from close_out today, since view.show raises first; the ne
 ### d-r3 · finding [open] (reviewer: in scope) · no test that ledger_of refuses or ignores another feature's old name (cursor/formerly naming B's spec or plan)
 
 Reviewer: confinement rests only on the _texts f.feature filter; a refactor could let A close on B's outcome with every test green.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-15T22:04:03+00:00 -->
+### review-1 · review · independent adversarial review of 501a24208: fix correct and confined; three findings (d-r1..d-r3)
+
+Reviewer confirmed: tests red at 694e68975 (git-archived src on PYTHONPATH) and green after; ledger_of resolves exactly what show resolves through _artifact with this feature's own formerly; _texts filters by feature, so no other feature's after-merge file is read; repo placement and born-clean features unchanged; no other old-name lookup missed in _read_feature, _journal, ends_of, _record_writes/write_back, _gate_passes, _closed_already or stage 8's archive_record path. Not verified by the reviewer: _link_owed_rows passes the old spec slug as --feature for a converted feature (untouched; only reached when a gate passes with walks owed, not this gate's case). Findings: d-r1 refuted, d-r2 and d-r3 fixed in e5e4c2a46.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-15T22:04:03+00:00 state=refuted resolves=d-r1 -->
+### d-r1-resolved · finding [refuted] · resolves d-r1: no .changes/fix-closeout-converted-names.yaml although packages/fr/src changed: change-fragment CI fails, the fix gets no release
+
+Under quiet the change fragment is the feature's change.yaml on the fr branch, not .changes/ (scripts/changes.py docstring; scripts/check-change-fragment.py reads origin/fr when origin/fr-config says quiet). `fr change add --bump patch` wrote and pushed features/2026-12/closeout-converted-names/change.yaml.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-15T22:04:03+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: PlacementView.shown_name catches only SettingsError but its comment claims ambiguous names; AmbiguousArtifactError/AmbiguousIdError are not SettingsError and would escape
+
+shown_name catches paths.AmbiguousArtifactError beside SettingsError (e5e4c2a46); test_a_spec_name_the_branch_cannot_place_is_shown_as_asked, red without the catch.
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-15T22:04:03+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: no test that ledger_of refuses or ignores another feature's old name (cursor/formerly naming B's spec or plan)
+
+Two converted features in the fixture (e5e4c2a46): test_a_feature_reads_no_other_features_after_merge_journal_by_its_old_name (fails when ledger_of is mutated to resolve through find, across features) and test_a_converted_cursor_naming_another_features_spec_does_not_close_on_its_outcome.
