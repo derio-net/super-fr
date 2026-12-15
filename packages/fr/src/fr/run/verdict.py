@@ -2,8 +2,8 @@
 
 Audit design 6.1 (the audit 2026-11-16-architecture-review, `repo/audits/` on the `fr`
 branch): `fr/run` decides, `fr/commands` prints. A check returns a `Verdict` (or raises
-`RunRefusal`), each line of it a `Say` that carries exactly what the old `err_console.print` call passed, so
-the command's adapter prints the same bytes. `Say`'s defaults are `rich.Console.print`'s
+`RunRefusal`), each line of it a `Say` that carries exactly what the old
+`err_console.print` call passed, so the command's adapter prints the same bytes. `Say`'s defaults are `rich.Console.print`'s
 own, so `Say(text)` prints what `print(text)` printed.
 
 Engine code: stdlib only, no `typer`, no `rich`, no `fr.commands`
