@@ -44,10 +44,17 @@ rows:
       OpenCode plugin behaves exactly as before
     origin:
     - spec:2026-12-15-omp-harness#R4
-    levels: {}
-    status: not-implemented
-    notes: candidate walk scenario named at planning; written by the phase that builds
-      the row's surface
+    levels:
+      unit:
+      - super-fr:packages/fr-harness-core/test/guard-verdicts.test.ts
+      - super-fr:packages/fr-opencode-plugin/test/guard-verdicts.test.ts
+      - super-fr:packages/fr-opencode-plugin/test/registration.test.ts
+      - super-fr:tests/unit/test_tripwire_opencode_bundle.py#test_a_body_edit_under_an_intact_header_fails
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_opencode_core_delivery
+    status: ci
+    notes: bun tests of fr-harness-core and fr-opencode-plugin run in CI opencode-plugin-test;
+      bundle freshness and core delivery scenario in the test job
     verify: candidate
     scenario: tests/scenarios/opencode-core-delivery.sh
   - id: omp-extension-bundle
