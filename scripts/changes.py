@@ -41,6 +41,11 @@ ARTIFACT_ROOT = "docs/fr"
 tests/unit/test_tripwire_artifact_root.py pins it equal."""
 FEATURES_DIR = "features"
 FR_CHANGES_DIR = f"{ARTIFACT_ROOT}/changes"
+FEATURE_FILE = "feature.yaml"
+CHANGE_FILE = "change.yaml"
+"""The clean layout's names (spec 2026-12-12-fr-branch-layout R4): a feature is the directory
+`features/<YYYY-MM>/<name>/` holding `feature.yaml` (its `branch` and `fork`) and `change.yaml`.
+tests/unit/test_changes_clean_layout.py pins the copies against `fr.artifacts.layout`."""
 """Below a quiet or stealth feature root, `KIND_DIRS["change"]` (spec
 2026-12-09-quiet-cutover R54): `tests/unit/test_change_model.py` pins the copies."""
 
@@ -206,6 +211,101 @@ def fr_fragment_path(key: str) -> str:
     return f"{FEATURES_DIR}/{fid}/{FR_CHANGES_DIR}/{fid}.yaml"
 
 
+def feature_claim(text: str) -> tuple[str | None, str | None]:
+    """`(branch, fork)` that a `feature.yaml` names: its own small reader (these scripts import
+    nothing of fr), for the flat top-level `branch:` and `fork:` lines `fr` writes. Anything
+    it cannot read as a plain or quoted scalar is None, so the feature is nobody's."""
+    found: dict[str, str | None] = {}
+    for line in text.splitlines():
+        match = _LINE_RE.match(line)
+        if match and match.group(1) in ("branch", "fork"):
+            try:
+                found[match.group(1)] = _scalar(match.group(2)) or None
+            except ValueError:
+                found[match.group(1)] = None
+    return found.get("branch"), found.get("fork")
+
+
+def _git_out(repo: Path, *args: str, stdin: str | None = None) -> str | None:
+    import subprocess
+
+    done = subprocess.run(
+        ["git", *args], cwd=repo, capture_output=True, text=True, check=False, input=stdin
+    )
+    return done.stdout if done.returncode == 0 else None
+
+
+def _batch_show(repo: Path, sha: str, rels: list[str]) -> dict[str, str]:
+    """The text of each of *rels* at *sha*, in one `git cat-file --batch`; a missing or
+    oversized file is left out (a `feature.yaml` is somebody else's input)."""
+    import subprocess
+
+    done = subprocess.run(
+        ["git", "cat-file", "--batch"],
+        cwd=repo,
+        input="".join(f"{sha}:{r}\n" for r in rels).encode(),
+        capture_output=True,
+        check=False,
+    )
+    data, pos, out = done.stdout, 0, {}
+    for rel in rels:
+        end = data.find(b"\n", pos)
+        if end < 0:
+            break
+        head = data[pos:end].split()
+        pos = end + 1
+        if len(head) == 3 and head[1] == b"blob":
+            size = int(head[2])
+            if size <= 256 * 1024:
+                out[rel] = data[pos : pos + size].decode("utf-8", "replace")
+            pos += size + 1
+    return out
+
+
+def clean_fragment_path(repo: Path, sha: str, key: str) -> str | None:
+    """The `change.yaml` of the feature that *key* (a head branch, or `<owner>:<branch>` of a
+    fork) names at *sha*, in the clean layout; None when no feature does. A branch name used
+    again makes several features: the one whose fragment changed last is taken, and
+    `is_fresh` then tells whether that change is this PR's. A fork's fragment is never the
+    branch of this repository (and the reverse): `fork` must equal the owner."""
+    fork, sep, branch = key.rpartition(":")
+    if not sep:
+        fork = ""
+    listing = _git_out(repo, "ls-tree", "-r", "--name-only", "-z", sha, "--", f"{FEATURES_DIR}/")
+    if listing is None:
+        return None
+    wanted = [
+        p
+        for p in listing.split("\0")
+        if p.count("/") == 3 and p.startswith(f"{FEATURES_DIR}/") and p.endswith(f"/{FEATURE_FILE}")
+    ]
+    if not wanted:
+        return None
+    claims = _batch_show(repo, sha, wanted)
+    held = set(listing.split("\0"))
+    out: list[tuple[datetime | None, str]] = []
+    for path in wanted:
+        text = claims.get(path)
+        if text is None or feature_claim(text) != (branch, fork or None):
+            continue
+        rel = path.removesuffix(FEATURE_FILE) + CHANGE_FILE
+        if rel in held:
+            out.append((last_change(repo, sha, rel), rel))
+    if not out:
+        return None
+    epoch = datetime.min.replace(tzinfo=datetime.now().astimezone().tzinfo)
+    return max(out, key=lambda item: (item[0] or epoch, item[1]))[1]
+
+
+def fragment_path_at(repo: Path, sha: str, key: str) -> str | None:
+    """Where *key*'s fragment is on `fr` at *sha*: the old layout's path when the file is
+    there (a PR merged before the conversion), else the clean layout's by `branch` and `fork`."""
+    old = fr_fragment_path(key)
+    if _fr_show(repo, sha, old) is not None:
+        return old
+    return clean_fragment_path(repo, sha, key)
+
+
 def head_key(pr: dict[str, object]) -> str | None:
     """The key a merged PR's fragment is filed under (p5-r1): its head branch when it was
     merged from this repository, `<owner>:<branch>` (the forge's `headRepositoryOwner`) from a
@@ -314,7 +414,7 @@ def _commit_before(repo: Path, fr_sha: str, merged_at: str) -> str | None:
     import subprocess
 
     got = subprocess.run(
-        ["git", "rev-list", "-1", f"--before={merged_at}", fr_sha],
+        ["git", "rev-list", "-1", "--first-parent", f"--before={merged_at}", fr_sha],
         cwd=repo, capture_output=True, text=True, check=False,
     )  # fmt: skip
     out = got.stdout.strip()
@@ -353,13 +453,14 @@ def load_released(
             missing.append(label)
             continue
         try:
-            rel = fr_fragment_path(key)
+            fr_fragment_path(key)
         except FragmentError:
             missing.append(label)
             continue
         at = _commit_before(repo, fr_sha, merged_at)
-        text = None if at is None else _fr_show(repo, at, rel)
-        if text is None or at is None:
+        rel = None if at is None else fragment_path_at(repo, at, key)
+        text = None if at is None or rel is None else _fr_show(repo, at, rel)
+        if text is None or at is None or rel is None:
             missing.append(label)
             continue
         if head not in asked:

@@ -495,16 +495,10 @@ frag="$(git --git-dir="$origin" ls-tree -r --name-only fr | grep -E "^$dst/chang
 [ -n "$frag" ] || fail "the fragment is not on fr: $out"
 git --git-dir="$origin" show "fr:$frag" | grep -qx 'bump: minor' || fail "the fragment holds no bump"
 [ ! -e .changes/feat-adopt.yaml ] || fail "a fragment was written below .changes/"
-# The release scripts read a fragment on `fr` where the old layout had it until phase 8 of the
-# plan 2026-12-12-fr-branch-layout (P8.T1) teaches them the clean one. CUTOVER_RELEASE=off leaves
-# out what they must find there, and nothing else.
-release_reads() { [ "${CUTOVER_RELEASE:-on}" != off ]; }
 git fetch -q origin
-if release_reads; then
-  out="$(gate)"; RC=$?
-  require_exit 0 "$out"
-  expect_grep 'gate passed' "$out" "the gate passes for the head branch"
-fi
+out="$(gate)"; RC=$?
+require_exit 0 "$out"
+expect_grep 'gate passed' "$out" "the gate passes for the head branch"
 
 # A fork's PR with the same head name does not pass on that fragment (p5-r1); a maintainer files
 # the fork's own under `<owner>:<branch>`.
@@ -522,7 +516,6 @@ git --git-dir="$origin" ls-tree -r --name-only fr |
   grep -qE '^features/[0-9-]+/alice-adopt/change\.yaml$' ||
   fail "the fork's fragment is not filed under its owner: $out"
 git fetch -q origin
-if release_reads; then
 out="$(gate "$event")"; RC=$?
 require_exit 0 "$out"
 
@@ -565,7 +558,6 @@ fr_tip="$(git --git-dir="$origin" rev-parse fr)"
 expect_grep "^fr-commit: $fr_tip$" "$(git -C "$rel" log -1 --format=%B HEAD)" "the release records the fr commit it read"
 expect_grep 'adds the widget' "$(git -C "$rel" log -1 --format=%B HEAD)" "the notes are the fragment's"
 expect_grep 'from a fork' "$(git -C "$rel" log -1 --format=%B HEAD)" "the fork's PR counts through its own key"
-fi
 # (7) one run goes out, lands by merge and is closed out, the forge stubbed (the fake `gh` serves
 # the PR body back and refuses every other call), and the remote shows no housekeeping branch.
 cd "$base" || fail "cd $base"

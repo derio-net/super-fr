@@ -321,6 +321,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "ops-gate-quiet",
         "fr-branch-clean-layout",
         "fr-branch-one-feature-one-branch",
+        "fr-branch-release-fragments",
         "fr-branch-convert",
         "fr-branch-convert-refuses",
         "fr-branch-convert-real-copy",
@@ -346,18 +347,8 @@ def test_config_homes_past_the_gate(installed: Path, tmp_path: Path) -> None:
 def test_cutover_rehearsal(installed: Path, tmp_path: Path) -> None:
     """A repo on the old artifact root is refused, migrated to the new root and valid there
     (spec 2026-12-09-quiet-cutover R47, R48), then moved to quiet, with an in-flight branch
-    carried, a plan adopted and a batch landed and closed out (R43-R45). What the release
-    scripts find on `fr` is the next test's."""
-    _scenario("cutover-rehearsal", installed, tmp_path, CUTOVER_RELEASE="off")
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="scripts/changes.py reads a fragment where the old layout had it "
-    "(plan 2026-12-12-fr-branch-layout, P8.T1)",
-)
-def test_cutover_rehearsal_with_its_release(installed: Path, tmp_path: Path) -> None:
-    """The same order, and the release then computed from the fragments on `fr`."""
+    carried, a plan adopted and a batch landed and closed out (R43-R45), and the release then
+    computed from the fragments on `fr` (the clean layout's, spec 2026-12-12-fr-branch-layout R25)."""
     _scenario("cutover-rehearsal", installed, tmp_path)
 
 
@@ -470,6 +461,12 @@ def test_fr_branch_one_feature_one_branch(installed: Path, tmp_path: Path) -> No
     """One branch owns a feature until it merges, and then its files stay as they merged
     (spec 2026-12-12-fr-branch-layout R5, R6, R7)."""
     _scenario("fr-branch-one-feature-one-branch", installed, tmp_path)
+
+
+def test_fr_branch_release_fragments(installed: Path, tmp_path: Path) -> None:
+    """The release scripts read a fragment in the old tree and in the clean layout, by branch
+    and fork (spec 2026-12-12-fr-branch-layout R25)."""
+    _scenario("fr-branch-release-fragments", installed, tmp_path)
 
 
 def test_fr_branch_convert(installed: Path, tmp_path: Path) -> None:

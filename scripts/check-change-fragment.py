@@ -268,11 +268,12 @@ def read_feature_fragment(repo: Path) -> tuple[str, changes.Fragment | None, str
             f"(`fetch-depth: 0` in CI) to read the fragment of {key}"
         )
     try:
-        rel = changes.fr_fragment_path(key)
+        changes.fr_fragment_path(key)
     except changes.FragmentError as exc:
         return key, None, str(exc)
-    text = _show(repo, FR_REF, rel)
-    if text is None:
+    rel = changes.fragment_path_at(repo, FR_REF, key)
+    text = None if rel is None else _show(repo, FR_REF, rel)
+    if rel is None or text is None:
         return key, None, None
     try:
         bump, summary = changes.parse_fr_text(text, f"origin/fr:{rel}")
