@@ -77,7 +77,49 @@ def test_an_installed_plugin_is_upgraded_not_installed_again(fake_home: Path) ->
     (fake_home / "omp-installed").write_text("")
     _run_install(fake_home)
     mutations = _mutations(_log(fake_home, "omp.log"))
-    assert mutations == [f"plugin marketplace update {MARKETPLACE}", "plugin upgrade"]
+    assert mutations == [f"plugin marketplace update {MARKETPLACE}", f"plugin upgrade {PLUGIN}"]
+
+
+def test_the_upgrade_names_only_this_plugin(fake_home: Path) -> None:  # noqa: F811
+    _stub(fake_home, "omp", _OMP_STUB)
+    (fake_home / "omp-installed").write_text("")
+    _run_install(fake_home)
+    upgrades = [ln for ln in _log(fake_home, "omp.log") if ln.startswith("plugin upgrade")]
+    assert upgrades == [f"plugin upgrade {PLUGIN}"]
+
+
+def test_a_silent_refusal_that_leaves_the_plugin_absent_warns_by_name(
+    fake_home: Path,  # noqa: F811
+) -> None:
+    _stub(fake_home, "omp", _OMP_STUB)  # exits 0 everywhere and never records an install
+    result = _run_install(fake_home)
+    assert f"omp does not list plugin {PLUGIN}" in result.stderr
+    assert f"omp does not list marketplace {MARKETPLACE}" in result.stderr
+
+
+def test_an_id_that_only_contains_ours_does_not_count_as_installed(
+    fake_home: Path,  # noqa: F811
+) -> None:
+    body = _OMP_STUB.replace(
+        '{"marketplace":[{"id":"super-fr@derio-net--super-fr"}]}',
+        '{"marketplace":[{"id":"xsuper-fr@derio-net--super-fr"},'
+        '{"id":"super-fr@derio-net--super-fr-fork"}]}',
+    )
+    _stub(fake_home, "omp", body)
+    (fake_home / "omp-installed").write_text("")
+    result = _run_install(fake_home)
+    assert f"omp does not list plugin {PLUGIN}" in result.stderr
+    assert f"plugin install {PLUGIN}" in _log(fake_home, "omp.log")
+
+
+def test_a_listed_plugin_and_marketplace_produce_no_omp_warning(
+    fake_home: Path,  # noqa: F811
+) -> None:
+    _stub(fake_home, "omp", _OMP_STUB)
+    (fake_home / "omp-marketplaces").write_text(f"  {MARKETPLACE}  /x\n")
+    (fake_home / "omp-installed").write_text("")
+    result = _run_install(fake_home)
+    assert "omp does not list" not in result.stderr
 
 
 def test_no_omp_on_path_runs_nothing_omp_related(fake_home: Path) -> None:  # noqa: F811

@@ -1255,16 +1255,27 @@ fi
 if command -v omp >/dev/null 2>&1; then
   echo ""
   echo "Installing super-fr for omp ($MARKETPLACE_NAME)..."
-  if omp plugin marketplace list </dev/null 2>/dev/null | grep -q -- "$MARKETPLACE_NAME"; then
+  # omp exits 0 on a refused marketplace add or plugin install (omp-h38), so each step is
+  # confirmed by listing again: an exact marketplace name, and the plugin id as a JSON value.
+  omp_has_marketplace() {
+    omp plugin marketplace list </dev/null 2>/dev/null | grep -Eq -- "(^|[[:space:]])$MARKETPLACE_NAME([[:space:]]|\$)"
+  }
+  omp_has_plugin() {
+    omp plugin list --json </dev/null 2>/dev/null | grep -Eq -- "\"$OMP_PLUGIN_ID\""
+  }
+  if omp_has_marketplace; then
     omp plugin marketplace update "$MARKETPLACE_NAME" </dev/null || warn "  WARNING: omp could not update marketplace $MARKETPLACE_NAME"
   else
     omp plugin marketplace add "$MARKETPLACE_DIR" </dev/null || warn "  WARNING: omp could not add marketplace $MARKETPLACE_DIR"
   fi
-  if omp plugin list --json </dev/null 2>/dev/null | grep -q -- "$OMP_PLUGIN_ID"; then
-    omp plugin upgrade </dev/null || warn "  WARNING: omp could not upgrade $OMP_PLUGIN_ID"
+  omp_has_marketplace || warn "  WARNING: omp does not list marketplace $MARKETPLACE_NAME after the add/update"
+  # `omp plugin upgrade [TARGETS...]` takes plugin names; naming ours keeps other plugins alone.
+  if omp_has_plugin; then
+    omp plugin upgrade "$OMP_PLUGIN_ID" </dev/null || warn "  WARNING: omp could not upgrade $OMP_PLUGIN_ID"
   else
     omp plugin install "$OMP_PLUGIN_ID" </dev/null || warn "  WARNING: omp could not install $OMP_PLUGIN_ID"
   fi
+  omp_has_plugin || warn "  WARNING: omp does not list plugin $OMP_PLUGIN_ID after the install/upgrade"
   if command -v herdr >/dev/null 2>&1; then
     omp_herdr_was_absent=0
     if herdr integration status </dev/null 2>/dev/null | grep -q '^omp: not installed'; then

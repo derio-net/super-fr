@@ -32,7 +32,10 @@ scripts/install.sh
 ```
 
 The installer first copies the plugin into its own marketplace directory. It then registers that
-directory with omp and installs `super-fr` from it. Run it again to upgrade. The plugin name
+directory with omp and installs `super-fr` from it. Run it again to upgrade: the upgrade names
+only `super-fr@derio-net--super-fr` (`omp plugin upgrade` takes plugin names as targets), so other
+omp plugins are left alone. omp exits 0 when it refuses a marketplace add or a plugin install, so
+the installer lists both again afterwards and warns by name when either is absent. The plugin name
 is `super-fr@derio-net--super-fr`.
 
 `scripts/install.sh --uninstall` removes that plugin and that marketplace from omp. It does
