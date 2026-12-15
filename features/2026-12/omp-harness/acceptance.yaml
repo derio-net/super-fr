@@ -402,3 +402,9 @@ amendments:
     level: unit
     ref: super-fr:packages/fr-harness-core/test/git.test.ts
     why: feat/omp-harness moved git.test.ts into packages/fr-harness-core/test
+  - row: s1-switch-moved
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:packages/fr-opencode-plugin/test/decision-cases.test.ts
+    why: feat/omp-harness moved decision-cases.test.ts into packages/fr-harness-core/test
