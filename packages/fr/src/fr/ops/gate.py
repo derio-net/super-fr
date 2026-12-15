@@ -1165,34 +1165,37 @@ def _closes(
 
 def _head_paths(t: GateTarget, spec_rel: str) -> list[str]:
     """What the ops-gap check reads at the PR head (spec 2026-11-01-ops-gate-probes §A),
-    plus the run's own spec when it lives elsewhere."""
+    plus the run's own spec by the name its cursor records. Under quiet and stealth a branch
+    converted to the clean layout keeps that name in the cursor while the spec's directory
+    lists it under its new one (spec 2026-12-12-fr-branch-layout), so the spec is asked for by
+    name, and the copy holds it where the check reads it."""
     paths = [repo_rel("spec"), t.plan_rel, repo_rel("acceptance-fragment"), SPACE_DIR]
-    return paths if spec_rel.startswith(f"{repo_rel('spec')}/") else [*paths, spec_rel]
+    return paths if spec_rel.rstrip("/") == repo_rel("spec") else [*paths, spec_rel]
 
 
 def _pinned_matrix(
     t: GateTarget, co: ops_placement.ArtifactCheckout, scratch: Path, pin: str
 ) -> Effective:
     """Under quiet and stealth, the fold the ops-gap check reads, all of it at artifact pin
-    *pin*: the run's own fragments as *scratch* (its feature root at the pin) holds them,
-    over every merged feature's, with the feature roots, the commits each merged feature is
-    frozen at and every ledger amendment read from the pin too (`pushed_space` over a view
-    at the pin), so what the artifact branch gains later changes nothing (a recorded pin
-    never moves). The scratch tree alone holds one feature's rows, so a pending amendment
-    of a row another feature defines would name an unknown row there."""
-    import tempfile
-
+    *pin*: the run's own fragments as *scratch* (its artifacts at the pin) holds them, over
+    every merged feature's, with the feature roots, the commits each merged feature is frozen
+    at and every after-merge amendment read from the pin too (the clean-layout copy of the
+    pin, through the conversion when the pin is in the old layout), so what the artifact
+    branch gains later changes nothing (a recorded pin never moves). The scratch tree alone
+    holds one feature's rows, so a pending amendment of a row another feature defines would
+    name an unknown row there. The run's feature is the one its checkout's directory is
+    (`features/<yyyy-mm>/<name>` is feature `<yyyy-mm>-<name>`), else its branch's."""
     from fr.acceptance.fold import fold_feature_tree
-    from fr.artifacts.paths import ArtifactSpace, pushed_space
-    from fr.artifacts.view import ArtifactView
+    from fr.artifacts.clean_layout import feature_at
+    from fr.settings import SettingsError
 
-    view = ArtifactView(t.placement, co.toplevel, pin, co.features_rel)
-    with (
-        tempfile.TemporaryDirectory(prefix="fr-ops-pinned-") as tmp,
-        pushed_space(view, Path(tmp) / "fr") as at_pin,
-    ):
-        space = ArtifactSpace(at_pin.placement, at_pin.root, Path(co.feature_rel).name)
-        return fold_feature_tree(t.primary, space, scratch)
+    found = feature_at(co.toplevel / co.feature_rel)
+    layout = co.view(pin).on_disk(co.branch or None, feature=found[1] if found else None)
+    if layout.own is None:
+        raise SettingsError(
+            f"the artifact branch at {pin[:12]} holds no feature of {co.branch or co.feature_rel}"
+        )
+    return fold_feature_tree(t.primary, layout, scratch)
 
 
 def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:

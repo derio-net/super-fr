@@ -426,16 +426,17 @@ class PlacementView(ArtifactView):
             texts = _cat(self.repo, self._clean(commit), list(wanted))
         return write_below(dest, {wanted[p]: t for p, t in texts.items()})
 
-    def on_disk(self, branch: str | None = None) -> CleanLayout:
-        """The layout of a checkout of *branch* that holds what the ref does: a copy, made once
-        in a process for each commit, for a reader that opens files."""
+    def on_disk(self, branch: str | None = None, *, feature: str | None = None) -> CleanLayout:
+        """The layout of a checkout of *branch* (or of *feature*, when the caller knows the
+        feature already: a branch used again names its newest) that holds what the ref does: a
+        copy, made once in a process for each commit, for a reader that opens files."""
         from fr.placement.unconverted import _copy
 
         sha = self._clean(None)
         with self._reading():
             top = _copy(self.repo, sha, self.prefix, sha)
         layout = clean_over(top, self.placement, product=self.product)
-        own = layout.feature_of_branch(branch) if branch is not None else None
+        own = feature or (layout.feature_of_branch(branch) if branch is not None else None)
         return clean_over(top, self.placement, own, product=self.product)
 
 

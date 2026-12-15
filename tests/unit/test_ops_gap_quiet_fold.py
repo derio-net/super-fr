@@ -22,21 +22,40 @@ from fr.ops import placement as ops_placement
 from fr.ops.gate import StageFailed
 from fr.settings import SettingsError
 
+from tests.unit.clean_product import to_clean
+from tests.unit.placement_product import ROW, Product, _amend, _ledger_write, _row
+from tests.unit.placement_product import _home as _home  # noqa: F401 — HOME, clock
+from tests.unit.placement_product import quiet as old_quiet  # noqa: F401 — the fixture
+from tests.unit.placement_product import stealthy as old_stealthy  # noqa: F401 — the fixture
 from tests.unit.settings_repo import git
 from tests.unit.test_ops_gate import HEAD, SPEC, SPEC_SLUG, _gate
 from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
-from tests.unit.test_placement_merged import ROW, Product, _amend, _ledger_write, _row
-from tests.unit.test_placement_merged import _home as _home  # noqa: F401 — HOME, clock
-from tests.unit.test_placement_merged import quiet as quiet  # noqa: F401 — the fixture
-from tests.unit.test_placement_merged import stealthy as stealthy  # noqa: F401 — the fixture
 
 FAR = "r-far"
 DEVELOPER = "strategy: none\ngate: developer\n"
+CLEAN, OLD_PIN = "clean", "old-pin"
+"""How the artifact branch stands at the pin (spec 2026-12-12-fr-branch-layout): converted to
+the clean layout, the run's feature at `features/<yyyy-mm>/b`; or still in the old layout
+at the pin, converted only afterwards, so the check reads the pin through the in-memory
+conversion while the checkout is clean."""
 
 
-@pytest.fixture(params=["quiet", "stealthy"])
+@pytest.fixture(
+    params=[(p, f) for p in ("quiet", "stealthy") for f in (CLEAN, OLD_PIN)],
+    ids=lambda v: "-".join(v),
+)
 def product(request: pytest.FixtureRequest) -> Product:
-    return request.getfixturevalue(request.param)
+    """A product built in the old layout, converted by `_b` as the param says."""
+    placement, form = request.param
+    made: Product = request.getfixturevalue(f"old_{placement}")
+    made.form = form  # type: ignore[attr-defined]
+    return made
+
+
+@pytest.fixture
+def quiet(old_quiet: Product) -> Product:  # noqa: F811 — the clean form under quiet
+    old_quiet.form = CLEAN  # type: ignore[attr-defined]
+    return old_quiet
 
 
 def _citing(row_id: str = FAR) -> dict[str, Any]:
@@ -55,6 +74,11 @@ def _b(product: Product, amendments: list[dict[str, Any]], section: str = DEVELO
         "- [devops] run `pulumi up` on the stack\n"
     )
     product.fr_commit("b", "chore(fr): b's spec")
+    if getattr(product, "form", CLEAN) == OLD_PIN:
+        pin = git(product.wt, "rev-parse", "HEAD").strip()
+        to_clean(product)
+        return pin
+    to_clean(product)
     return git(product.wt, "rev-parse", "HEAD").strip()
 
 
@@ -97,6 +121,25 @@ def test_the_ops_gap_check_knows_a_row_another_merged_feature_defines(
     gate, _ = _quiet_gate(ops_root, product, _b(product, [_amend(ROW, 0, "walk-owed")]))
 
     gate_mod._refuse_an_ops_gap(gate, HEAD, merged=False)  # no gap, and no refusal
+
+
+def test_the_runs_feature_is_its_month_and_name_in_the_clean_layout(
+    ops_root: Path, product: Product
+) -> None:
+    """The run's feature root is `features/<yyyy-mm>/b`, feature `<yyyy-mm>-b`, never the
+    directory's last name alone: its pending amendment is the run's own, applied once, at a
+    clean pin and at an old one read through the conversion."""
+    _a_merged(product, [_row(ROW)])
+    pin = _b(product, [_amend(ROW, 0, "walk-owed")])
+    gate, _ = _quiet_gate(ops_root, product, pin)
+    co = ops_placement.artifact_checkout(gate)
+    assert co is not None
+    month, name = Path(co.feature_rel).parts[-2:]
+    assert name == "b" and len(month) == 7 and month[4] == "-", co.feature_rel
+
+    folded = _pinned(gate, pin)
+    assert folded.revisions[ROW] == 1
+    assert {r.id: r.status for r in folded.matrix.rows}[ROW] == "walk-owed"
 
 
 def test_an_amendment_of_a_row_no_feature_defines_still_refuses(

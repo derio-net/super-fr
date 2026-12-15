@@ -55,6 +55,7 @@ from fr.artifacts.layout import (
     layout_at,
     layout_for,
     layout_of,
+    layout_over,
     repo_rel,
 )
 from fr.artifacts.paths import REPO, STEALTH, outside_repo
@@ -682,15 +683,19 @@ def fold_outside_with(
     return _outside_fold(root, own, layout=layout_for(root, read_only=True), ledger=ledger)
 
 
-def fold_feature_tree(
-    root: Path, space: ArtifactSpace, tree: Path, *, forge: object = None
-) -> Effective:
-    """The quiet/stealth fold of *root* as *space*'s feature sees it, that feature's own
-    fragments read from *tree* (a copy of its feature root, such as one materialised at an
-    artifact pin) instead of its worktree: every merged feature's rows and amendments, then
-    the tree's entries as pending. What `fr ops gate` decides a run's ops gap from: the tree
-    folded alone does not know a row another feature defines. *forge*: as `effective`."""
-    return _outside_fold(root, _working_fragments(tree), space=space, forge=forge)
+def fold_feature_tree(root: Path, layout: Layout, tree: Path, *, forge: object = None) -> Effective:
+    """The quiet/stealth fold of *root* as *layout*'s own feature sees it, that feature's own
+    fragments read from *tree* (its artifacts laid out as a `repo` checkout names them, such
+    as a copy materialised at an artifact pin) instead of its worktree: every merged feature's
+    rows and amendments below *layout*, then the tree's entries as pending. What `fr ops gate`
+    decides a run's ops gap from: the tree folded alone does not know a row another feature
+    defines. A *layout* with no feature of its own is refused (`FoldError`), since the tree's
+    entries would belong to nobody. *forge*: as `effective`."""
+    if layout.own is None:
+        raise FoldError("the fold of one feature's tree needs a layout with that feature")
+    held = layout_over(Path(tree), REPO).held(KIND)
+    texts = {layout.rel(KIND, slug): p.read_text(encoding="utf-8") for slug, p in held.items()}
+    return _outside_fold(root, texts, layout=layout, forge=forge)
 
 
 def fold_of_space(
