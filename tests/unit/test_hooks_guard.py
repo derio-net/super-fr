@@ -1306,7 +1306,7 @@ class TestOnlyTheFirstLineNamesTheCdTarget:
 # --- the verdict table (spec 2026-10-20-opencode-2-support §B) --------------
 #
 # tests/fixtures/hooks/guard-verdicts.yaml is the contract between this bash
-# guard and the OpenCode 2 port (packages/fr-opencode-plugin/src/guard.ts). Its
+# guard and the OpenCode 2 port (packages/fr-harness-core/src/guard.ts). Its
 # verdicts were CAPTURED from this script by capture_guard_verdicts.py; this
 # loader re-runs every row through the same `judge`, so the table is proven to
 # describe today's behaviour — a change to the script that is not re-captured

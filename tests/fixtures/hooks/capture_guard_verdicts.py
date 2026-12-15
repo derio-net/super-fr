@@ -4,7 +4,7 @@
 
 The verdict table is the contract between the two shell-gate engines — the
 Claude Code hook `plugins/super-fr/hooks/fr-isolation-guard.sh` and the
-OpenCode 2 port `packages/fr-opencode-plugin/src/guard.ts` (spec
+OpenCode 2 port `packages/fr-harness-core/src/guard.ts` (spec
 2026-10-20-opencode-2-support §B). Its `expected`, `reason` and
 `sentinel_after` columns are CAPTURED: this script builds the sandbox
 (`guard-world.sh`), runs the real bash script on a synthesized PreToolUse
@@ -213,7 +213,7 @@ HEADER = """\
 # none), env. Captured: expected, reason (the deny text, paths as placeholders),
 # sentinel_after. Placeholders and the sandbox: guard-world.sh. Loaded by
 # tests/unit/test_hooks_guard.py (against the bash script) and by
-# packages/fr-opencode-plugin/test/guard-verdicts.test.ts (against the port).
+# packages/fr-harness-core/test/guard-verdicts.test.ts (against the port).
 """
 
 
