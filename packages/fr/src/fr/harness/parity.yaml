@@ -125,10 +125,12 @@ surfaces:
         scope_note: >-
           fr-omp-extension judges `bash` (`tool_call`, blocked) and `user_bash` (answered
           with a failed result, which omp runs instead of the command, measured omp-h21)
-          with the core's shell decision on the command as written, pin prefix stripped; a
-          subagent is judged with its root session's sentinel, and a call with no readable
-          session id is refused while any sentinel is armed (sec-3). Live session walk
-          owed (omp-live-gates).
+          with the core's shell decision on the command as written, pin prefix stripped, at
+          the session's cwd (omp's model bash takes no cwd input, l-security-r1); a decision
+          that fails internally refuses (l-security-r5, where OpenCode keeps the bash hook's
+          allow); a subagent is judged with its root session's sentinel, and a call with no
+          readable session id is refused while any sentinel is armed (sec-3). Live session
+          walk owed (omp-live-gates).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
