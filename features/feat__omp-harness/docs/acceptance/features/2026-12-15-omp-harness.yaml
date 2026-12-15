@@ -91,8 +91,10 @@ rows:
     - spec:2026-12-15-omp-harness#R11
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: candidate walk scenario named at planning; written by the phase that builds
+      the row's surface
     verify: candidate
+    scenario: tests/scenarios/omp-extension.sh
   - id: omp-subagent-dispatch
     capability: fr-goal dispatches phases on omp on the tier's model
     acceptance: On omp, a phase executor or spec reviewer dispatched through the task
