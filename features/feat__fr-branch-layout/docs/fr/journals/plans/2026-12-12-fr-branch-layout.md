@@ -1561,3 +1561,108 @@ the README text stayed in layout.py beside the layout it describes, and README_D
 ### no-refactor-p8-t3 · discovery · no-refactor-because P8.T3 (phase 8)
 
 edits were to prose and mirrors only; the sync scripts regenerated the mirrors, so there was no code to clean
+
+<!-- fr:journal kind=finding scope=plan id=p8-r1 created=2026-12-15T04:41:24+00:00 phase=8 state=open review_scope=in -->
+### p8-r1 · finding [open] (reviewer: in scope) · A sed backup of a scenario is committed (phase 8)
+
+tests/scenarios/cutover-rehearsal.sh-e, the pre-edit copy of the scenario, was added in 7a92dd778.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r2 created=2026-12-15T04:41:24+00:00 phase=8 state=open review_scope=in -->
+### p8-r2 · finding [open] (reviewer: in scope) · The fr-acceptance skill names a variable fr does not print under quiet and stealth (phase 8)
+
+$FR_ACCEPTANCE_FRAGMENTS_DIR is empty there, so the skill's init step read as always due.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r3 created=2026-12-15T04:41:24+00:00 phase=8 state=open review_scope=in -->
+### p8-r3 · finding [open] (reviewer: in scope) · marker.ts reads FR_ACCEPTANCE_DIR into an unused field (phase 8)
+
+Dead code reading a key fr no longer prints under quiet.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r4 created=2026-12-15T04:41:24+00:00 phase=8 state=open review_scope=in -->
+### p8-r4 · finding [open] (reviewer: in scope) · fr status orders open features by plan name, not by the feature's month and name as the README says; R25's state command is not named (phase 8)
+
+in_progress held plan names, so the order was the plan's date prefix.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r5 created=2026-12-15T04:41:24+00:00 phase=8 state=open review_scope=in -->
+### p8-r5 · finding [open] (reviewer: in scope) · changes.py reads every feature.yaml again for each released PR (phase 8)
+
+ls-tree, cat-file over all features and a git log per match, once per PR.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r6 created=2026-12-15T04:41:24+00:00 phase=8 state=open review_scope=in -->
+### p8-r6 · finding [open] (reviewer: in scope) · feature_claim takes the last of a duplicated key where fr refuses the file (phase 8)
+
+A feature.yaml fr rejects would still be claimed by the release script.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r7 created=2026-12-15T04:41:24+00:00 phase=8 state=open review_scope=out -->
+### p8-r7 · finding [open] (reviewer: out of scope) · fr status is about twice as slow on a still-unconverted branch (phase 8)
+
+The in-memory conversion at each read of an unconverted branch (R20) comes from phase 5 and 6, not from this phase; it ends when the branch is converted. Measured in p8-cost-measured.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r8 created=2026-12-15T04:41:24+00:00 phase=8 state=open review_scope=out -->
+### p8-r8 · finding [open] (reviewer: out of scope) · .test_durations is not refreshed (phase 8)
+
+The new scenarios have no figure; a refresh runs every test and takes hours on this host. Not caused by this phase's change; refresh from a green CI run's durations-shard files (p8-test-durations-left).
+
+<!-- fr:journal kind=review scope=plan id=review-phase-8 created=2026-12-15T04:41:24+00:00 phase=8 -->
+### review-phase-8 · review · Review of phase 8: 8 findings, 6 in scope and fixed, 2 out of scope (phase 8)
+
+Raised p8-r1 to p8-r8 over 467f48695..59ecd403f and the spec commit 39fc84dd1. The fixes are 09c51d2ba..2c3bdea28. The reviewer suggested the docs-accuracy lens, which the repo already requires for page changes. The fixes were not reviewed again by the reviewer; the orchestrator ran the touched tests, the release scenarios, ruff, mypy, the sync checks and fr docs check.
+
+<!-- fr:journal kind=discovery scope=plan id=p8-writing-cost-measured created=2026-12-15T04:41:24+00:00 phase=8 -->
+### p8-writing-cost-measured · discovery · A writing command on an unconverted branch refuses in about a second (phase 8)
+
+Scratch clone, local-path origin: fr journal add on an unconverted branch refused in 1.2 s and 0.9 s with this branch (the placement branch is in the old layout; fr placement convert), against 6.7 s and 2.0 s for 9.2.8 refusing for another reason. Not like for like, and a network fetch is not measured. Closes what p6-not-measured asked.
+
+<!-- fr:journal kind=discovery scope=plan id=p8-agent-variable-gap created=2026-12-15T04:41:24+00:00 phase=8 -->
+### p8-agent-variable-gap · discovery · fr-spec-reviewer names $FR_SPEC_JOURNALS_DIR, which fr does not print under quiet (phase 8)
+
+plugins/super-fr/agents/fr-spec-reviewer.md line 33. Editing an agent moves the agents kind (version, pin, migration, wheel copy, mirror), so it is left for its own change; the tripwire's KNOWN list holds it and fails once it is fixed.
+
+<!-- fr:journal kind=discovery scope=plan id=p8-record-text-stale created=2026-12-15T04:41:24+00:00 phase=8 -->
+### p8-record-text-stale · discovery · The implement record of phase 8 predates the review fixes (phase 8)
+
+Its refactor and journal text say the nag left acceptanceDir in marker.ts, which e765e87a8 removed.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r1-resolved created=2026-12-15T04:41:24+00:00 phase=8 state=fixed resolves=p8-r1 -->
+### p8-r1-resolved · finding [fixed] · resolves p8-r1: A sed backup of a scenario is committed (phase 8)
+
+09c51d2ba and a6ebf5bcd (own_artifacts mark). Deleted; tests/unit/test_tripwire_scenario_files.py fails on any file under tests/scenarios/ that is not a script or a known helper and on any tracked -e, .orig, .bak or .rej file: test_every_top_level_file_of_the_scenarios_is_a_script_or_a_known_helper, test_no_backup_suffix_is_tracked_anywhere.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r2-resolved created=2026-12-15T04:41:24+00:00 phase=8 state=fixed resolves=p8-r2 -->
+### p8-r2-resolved · finding [fixed] · resolves p8-r2: The fr-acceptance skill names a variable fr does not print under quiet and stealth (phase 8)
+
+0fb32eb65 and a6ebf5bcd (no literal path, 120 lines). The skill names docs/acceptance/features/ under repo and acceptance.yaml in $FR_FEATURE_DIR under quiet and stealth, and asks fr acceptance status whether there are fragments. Two more stale variables fixed (fr-brainstorming, fr-progress); mirrors regenerated. Tripwire test_skills_name_printed_variables.py#test_no_skill_agent_or_rule_names_a_variable_that_only_repo_prints, whose KNOWN list holds one agent entry (see p8-agent-variable-gap).
+
+<!-- fr:journal kind=finding scope=plan id=p8-r3-resolved created=2026-12-15T04:41:24+00:00 phase=8 state=fixed resolves=p8-r3 -->
+### p8-r3-resolved · finding [fixed] · resolves p8-r3: marker.ts reads FR_ACCEPTANCE_DIR into an unused field (phase 8)
+
+e765e87a8. Removed; bun test 501 pass.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r4-resolved created=2026-12-15T04:41:24+00:00 phase=8 state=fixed resolves=p8-r4 -->
+### p8-r4-resolved · finding [fixed] · resolves p8-r4: fr status orders open features by plan name, not by the feature's month and name as the README says; R25's state command is not named (phase 8)
+
+191efa72b. PlanSweep.features maps a plan to its feature; status sorts by the feature's month and name, then the plan name. The README names fr spec status for one feature's state. test_status_sweep.py#test_open_features_come_first_by_the_features_month_and_name, test_placement_readme.py#test_each_directory_of_the_tree_is_explained_in_plain_words.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r5-resolved created=2026-12-15T04:41:24+00:00 phase=8 state=fixed resolves=p8-r5 -->
+### p8-r5-resolved · finding [fixed] · resolves p8-r5: changes.py reads every feature.yaml again for each released PR (phase 8)
+
+2c3bdea28. One ls-tree per PR; claims cached by blob id, so each feature.yaml is read once per release in one cat-file batch; git log only when several features match. test_changes_clean_layout.py#test_the_git_work_per_pr_does_not_grow_with_the_features.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r6-resolved created=2026-12-15T04:41:24+00:00 phase=8 state=fixed resolves=p8-r6 -->
+### p8-r6-resolved · finding [fixed] · resolves p8-r6: feature_claim takes the last of a duplicated key where fr refuses the file (phase 8)
+
+2c3bdea28. A repeated top-level key makes the file no claim. test_a_key_written_twice_makes_the_file_no_claim, test_a_feature_written_twice_is_not_found.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r7-resolved created=2026-12-15T04:41:24+00:00 phase=8 state=open resolves=p8-r7 out_of_scope=true -->
+### p8-r7-resolved · finding [out-of-scope] · resolves p8-r7: fr status is about twice as slow on a still-unconverted branch (phase 8)
+
+The in-memory conversion at each read of an unconverted branch (R20) comes from phase 5 and 6, not from this phase; it ends when the branch is converted. Measured in p8-cost-measured.
+
+<!-- fr:journal kind=finding scope=plan id=p8-r8-resolved created=2026-12-15T04:41:24+00:00 phase=8 state=open resolves=p8-r8 out_of_scope=true -->
+### p8-r8-resolved · finding [out-of-scope] · resolves p8-r8: .test_durations is not refreshed (phase 8)
+
+The new scenarios have no figure; a refresh runs every test and takes hours on this host. Not caused by this phase's change; refresh from a green CI run's durations-shard files (p8-test-durations-left).
+
+<!-- fr:journal kind=finding scope=plan id=links-in-the-fr-branch-are-followed-resolved-2 created=2026-12-15T04:41:39+00:00 phase=2 state=open resolves=links-in-the-fr-branch-are-followed tracked_by=https://github.com/derio-net/super-fr/issues/2027 answered_by=operator -->
+### links-in-the-fr-branch-are-followed-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2027] · resolves links-in-the-fr-branch-are-followed: A symlink committed on the placement branch is followed (phase 2)
+
+Handed off by the operator as https://github.com/derio-net/super-fr/issues/2027.

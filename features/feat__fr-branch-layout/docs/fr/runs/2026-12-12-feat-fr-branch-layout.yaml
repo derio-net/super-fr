@@ -3,7 +3,7 @@ run: 2026-12-12-feat-fr-branch-layout
 workflow: fr-goal@1
 branch: feat/fr-branch-layout
 started: '2026-12-12T20:58:17+00:00'
-cursor: implement
+cursor: journal-check
 steps:
   brainstorm:
     state: done
@@ -52,8 +52,8 @@ steps:
     stdout: |
       self-review passed
   implement:
-    state: running
-    at: '2026-12-15T01:37:04+00:00'
+    state: done
+    at: '2026-12-15T04:41:39+00:00'
     members:
     - implement-phase
     - review-phase
@@ -312,13 +312,20 @@ steps:
         evidence:
           visual: none
       phase/8/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-15T01:37:04+00:00'
           agent: ac1d35ba1ac774747
           harness: claude-code
           model: claude-sonnet-5-5
           session: 26bb5943-37ab-4d24-8ed6-1751f08f8298
+          returned: '2026-12-15T04:41:32+00:00'
+          outcome: done
+        evidence:
+          review: review-phase-8
+          reviewer: ac1d35ba1ac774747
+          visual: none
+          findings: p8-r1,p8-r2,p8-r3,p8-r4,p8-r5,p8-r6,p8-r7,p8-r8
   journal-check:
     state: pending
   lens-review:
