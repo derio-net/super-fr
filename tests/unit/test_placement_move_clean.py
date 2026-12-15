@@ -465,6 +465,50 @@ def test_a_stealth_run_goes_to_quiet_as_it_is(
     assert f"{top}/" not in git(bare, "ls-tree", "-r", "--name-only", "main")
 
 
+@pytest.mark.parametrize("asked", ["its own id", "an id it never had", "an alias of its name"])
+def test_a_converted_stealth_run_is_moved_by_its_own_run_id(
+    asked: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run #2000's conversion filed under `runs/<folder>/` keeps its old id in its `run:`
+    field and in `formerly.runs`: `--run` takes that id, the one `fr run status` shows, and
+    not only the name the layout serves the file by. An id the run never had is refused."""
+    from fr.isolation.hostworktree import HostWorktreeTarget
+
+    from tests.unit import test_placement_drift as drifting
+
+    old = "2026-12-01-feat-s"
+    monkeypatch.setenv("FR_ISOLATION_TARGET", "worktree")
+    root, bare = make_repo(tmp_path), make_tracking(tmp_path)
+    drifting._switch_to(root, drifting.QUIET)
+    quiet.ensure_config_branch(root)
+    ws = (
+        HostWorktreeTarget(root)
+        .up(profile=None, branch="feat/s", stealth=stealth.parse_ref(f"{bare}@main"))
+        .worktree
+    )
+    here = write_own(ws, {"runs/s/run.yaml": f"run: {old}\nbranch: feat/s\n", "spec.md": "# s\n"})
+    claim = yaml.safe_load((here / "feature.yaml").read_text())
+    formerly = {**claim, "formerly": {"runs": {"s": old}}}
+    write_own(ws, {"feature.yaml": yaml.safe_dump(formerly, sort_keys=False)}, "chore(fr): was")
+    tracking = stealth.tracking_root(paths.space_for(ws))
+    git(tracking, "push", "-q", "origin", "HEAD:main")
+    top = here.relative_to(tracking / stealth.target_dir(ws)).as_posix()
+
+    if asked == "an alias of its name":  # the layout reads `<month>/<name>`; no run id is it
+        served = next(iter(layout_for(ws).held("run")))
+        with pytest.raises(move.MoveError, match="not a run id"):
+            base._run(ws, "quiet", run=f"{served[:7]}/{served[8:]}")
+        return
+    if asked == "an id it never had":
+        with pytest.raises(move.MoveError, match="is not in this workspace's feature"):
+            base._run(ws, "quiet", run="2026-12-01-feat-other")
+        return
+    base._run(ws, "quiet", run=old)
+
+    origin = base._origin(root)
+    assert git(origin, "show", f"fr:{top}/runs/s/run.yaml") == f"run: {old}\nbranch: feat/s\n"
+
+
 # --- what the move asks of its own copy -----------------------------------------------------
 
 

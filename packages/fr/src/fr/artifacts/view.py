@@ -455,6 +455,13 @@ class ArtifactView:
             found.append({rel.removeprefix(base): text for rel, text in texts.items()})
         return _first_wins(found)
 
+    def names_run(
+        self, served: str, field: object, *, feature: str, commit: str | None = None
+    ) -> bool:
+        """Whether the run cursor this view serves as *served* (of *feature*) may carry `run:
+        <field>` (`fr.artifacts.layout.names_run`): under `repo`, only its own name."""
+        return field == served
+
     def ledger(self, kind: str, *, feature: str, commit: str | None = None) -> dict[str, str]:
         """Every file of *kind* recorded for *feature* after its merge (R6), keyed as `files`
         keys them. Empty under `repo`, which records nothing so."""
