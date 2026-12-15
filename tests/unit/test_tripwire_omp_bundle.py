@@ -1,4 +1,6 @@
-"""The committed omp bundle is current, and inert for Claude Code (spec 2026-12-15-omp-harness R5, §C).
+"""The committed omp bundle is current, and inert for Claude Code.
+
+Spec 2026-12-15-omp-harness R5, §C.
 
 omp loads `plugins/super-fr/hooks/pre/fr-omp.js` from the installed plugin as an extension
 (plan journal omp-h2), and a consumer install copies the plugin and never runs bun, so the
@@ -57,7 +59,8 @@ def test_the_bundle_exists_and_names_the_digest_of_the_current_sources() -> None
     match = re.fullmatch(r"// fr-omp-extension sha256:([0-9a-f]{64})", first)
     assert match, f"first line of fr-omp.js is not a digest header: {first!r}"
     assert match.group(1) == _independent_digest(), (
-        "plugins/super-fr/hooks/pre/fr-omp.js is stale: run `bash scripts/build-ts.sh omp` and commit it"
+        "plugins/super-fr/hooks/pre/fr-omp.js is stale: "
+        "run `bash scripts/build-ts.sh omp` and commit it"
     )
     assert first == digest_mod.header_line(REPO_ROOT, "omp")
 
@@ -85,5 +88,7 @@ def test_hooks_json_is_byte_identical_to_the_default_branch() -> None:
         check=False,
     )
     if base.returncode != 0:
-        pytest.skip(f"origin/main:{HOOKS_JSON} is not readable here: {base.stderr.decode().strip()}")
+        pytest.skip(
+            f"origin/main:{HOOKS_JSON} is not readable here: {base.stderr.decode().strip()}"
+        )
     assert (REPO_ROOT / HOOKS_JSON).read_bytes() == base.stdout
