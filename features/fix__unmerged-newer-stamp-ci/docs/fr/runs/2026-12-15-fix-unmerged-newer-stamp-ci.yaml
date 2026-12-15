@@ -1,0 +1,14 @@
+schema_version: 12
+run: 2026-12-15-fix-unmerged-newer-stamp-ci
+workflow: fr-debugging@1
+branch: fix/unmerged-newer-stamp-ci
+started: '2026-12-15T08:11:31+00:00'
+cursor: debug
+steps:
+  debug:
+    state: pending
+  review:
+    state: pending
+  deliver:
+    state: pending
+fr_version: 9.2.8
