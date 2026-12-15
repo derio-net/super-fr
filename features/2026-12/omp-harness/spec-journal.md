@@ -304,3 +304,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-2026-12-15-omp-harness-p6 created=2026-12-15T06:34:40+00:00 -->
 ### phase-split-2026-12-15-omp-harness-p6 · decision · ask: R19-R21 and R1's SUPPORTED_HARNESSES, install, prose and docs
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-15-omp-harness-p2 created=2026-12-15T06:34:44+00:00 -->
+### tier-2026-12-15-omp-harness-p2 · decision · hard: the edit and shell gate decisions every OpenCode session relies on move packages, and OpenCode delivery switches from copying to building
