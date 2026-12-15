@@ -65,3 +65,8 @@ the fold's notices are said through gate.say before its matrix is read. Test: te
 ### ind-3-resolved · finding [fixed] · resolves ind-3: a SettingsError from the fold crashed stage 1 instead of refusing
 
 SettingsError joins the caught tuple, so under quiet/stealth it is the clean code-2 refusal. Test: test_a_settings_error_from_the_fold_refuses; red before (cbd129d81)
+
+<!-- fr:journal kind=finding scope=debug id=ind-4-resolved created=2026-12-15T13:13:44+00:00 state=fixed resolves=ind-4 -->
+### ind-4-resolved · finding [fixed] · resolves ind-4: tests did not prove a real gap, an already-merged own feature, or stealth
+
+added test_another_features_devops_row_citing_the_spec_is_a_gap (a real gap refuses; an empty fold would pass), test_a_merged_own_feature_is_folded_once (revision 1, red before on the new seam), and every case runs over quiet and stealth (cbd129d81)
