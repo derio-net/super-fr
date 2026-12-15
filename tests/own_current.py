@@ -15,6 +15,7 @@ unjudgeable feature, fail.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 
@@ -38,14 +39,17 @@ def assert_own_current(repo_root: Path, kind_name: str) -> None:
 
 
 def _in_a_feature_root(path: Path) -> bool:
-    """Whether *path* lies in a feature root of the quiet layout (`features/<id>/docs/...`).
-    Under quiet the paths come from the space `read_space` materialises, not the checkout,
-    so the layout is read from the path itself."""
+    """Whether *path* lies in a feature root of the quiet layout: the clean layout's
+    `features/<YYYY-MM>/<name>/...` (spec 2026-12-12-fr-branch-layout), or the older
+    `features/<id>/docs/...`. Under quiet the paths come from the space `read_space`
+    materialises, not the checkout, so the layout is read from the path itself."""
     parts = path.parts
-    return any(
-        part == "features" and len(parts) > i + 2 and parts[i + 2] == "docs"
-        for i, part in enumerate(parts)
-    )
+    for i, part in enumerate(parts):
+        if part != "features" or len(parts) <= i + 2:
+            continue
+        if re.fullmatch(r"\d{4}-\d{2}", parts[i + 1]) or parts[i + 2] == "docs":
+            return True
+    return False
 
 
 def _assert_migrates_in_memory(kind_name: str, path: Path, current: int) -> None:

@@ -26,7 +26,10 @@ BUDGETS: dict[str, int] = {
     # 4123 (consumer-ci-pin #1910, +12): `fr run start` repins the consumer pipeline before
     # isolation and before the run file (spec 2026-12-02-consumer-ci-pin R6, R7); the logic
     # and the commit live in fr/run/repin.py, run_cmd keeps the two calls and the refusal.
-    f"{SRC}commands/run_cmd.py": 4123,
+    # 4135 (omp-harness, +12): `fr run dispatch-model`, the read-only command the omp extension
+    # asks for a subagent's bound model (spec 2026-12-15-omp-harness); its logic lives in
+    # fr/run/dispatch_model.py, run_cmd keeps the command shell. The module is 4134 lines.
+    f"{SRC}commands/run_cmd.py": 4135,
     # +25 each: batch closeout-truth (gh#1494/#1496/#1497/#1569) changes the close-out steps
     # these modules hold; the split they need is #1516 (hand-back and close-out leaves).
     # triage_batch_cmd.py, 8300: main's landing-method `_landing_hold` (spec 2026-11-26 R2,

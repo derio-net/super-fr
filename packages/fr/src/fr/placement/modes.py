@@ -48,7 +48,7 @@ READS: Final = frozenset(
         "pr request-ci", "pr settle",
         "release protection", "release status",
         "repos sync",
-        "run check", "run cost", "run dod", "run gates", "run status",
+        "run check", "run cost", "run dispatch-model", "run dod", "run gates", "run status",
         "services",
         "settings check", "settings init", "settings show", "settings sync",
         "skills",
