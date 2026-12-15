@@ -17,6 +17,7 @@ heads:
 - 78ca3ac4837ed29d82400342666dda5e81165e62
 - 290b77d88b1e8a30143b7f703f2e4a3d48f211e6
 - 1aadb1437602d6798e3ee31fa993c003a4a21b60
+- e0661830265ca1cc6da6a2f5240cd6d14abf11a5
 formerly:
   features:
   - feat__omp-harness
