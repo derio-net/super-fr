@@ -201,13 +201,20 @@ steps:
         evidence:
           visual: none
       phase/5/review-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-15T10:47:55+00:00'
           agent: ae64c2cac90b6cbd7
           harness: claude-code
           model: claude-opus-5-5
           session: a1ee9be7-de42-4b45-bd8a-bf6aa93149b7
+          returned: '2026-12-15T11:01:54+00:00'
+          outcome: done
+        evidence:
+          review: p5-review
+          reviewer: ae64c2cac90b6cbd7
+          visual: none
+          findings: omp-f2,p5-r1,p5-r2,p5-r3,p5-r4
   journal-check:
     state: pending
   lens-review:
