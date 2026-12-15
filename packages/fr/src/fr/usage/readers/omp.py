@@ -124,9 +124,7 @@ def read(source: Path, session: str | None = None) -> UsageRecord:
         if folder.is_dir() and any(p.resolve() not in seen for p in folder.rglob("*.jsonl")):
             complete = False  # a transcript below the session this walk did not reach
         cost = (
-            Cost(usd=total, source="exact", by_model=by_model)
-            if complete and messages
-            else Cost()
+            Cost(usd=total, source="exact", by_model=by_model) if complete and messages else Cost()
         )
         return UsageRecord(
             session=name, harness=HARNESS, messages=tuple(messages), cost=cost, briefs=briefs

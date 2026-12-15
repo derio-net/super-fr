@@ -495,9 +495,7 @@ def test_p4_r2_a_child_file_whose_id_is_its_parents_is_refused(tmp_path: Path) -
     assert file is not None and file.child_file(AGENT) is None
 
 
-def test_p4_r4_a_header_lookup_does_not_parse_past_the_header(
-    tmp_path: Path, monkeypatch
-) -> None:
+def test_p4_r4_a_header_lookup_does_not_parse_past_the_header(tmp_path: Path, monkeypatch) -> None:
     layout = lay_out(tmp_path)
 
     def whole_file(path: Path):

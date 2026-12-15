@@ -51,8 +51,8 @@ def test_omps_local_refusal_of_an_unknown_provider_is_unknown_never_dead() -> No
     "stderr",
     [
         'Error: 404 {"type":"error","error":{"type":"not_found_error","message":"model: p/m-1"}}',
-        "Error: The model `m-1` does not exist or you do not have access to it.",
-        "Error: model m-1 is no longer available",
+        "Error: 404 The model `m-1` does not exist or you do not have access to it.",
+        'Error: {"error":{"type":"model_not_found","message":"m-1 is no longer available"}}',
     ],
 )
 def test_a_provider_error_naming_the_model_unavailable_is_dead(stderr: str) -> None:
@@ -189,3 +189,30 @@ def test_fr_dispatch_accepts_an_omp_provider_id_and_refuses_another() -> None:
     validate_model("omp", "anthropic/x")
     with pytest.raises(ValueError, match="provider/model"):
         validate_model("omp", "opus")
+
+
+def test_p4_r5_a_local_setting_complaint_naming_the_model_is_unknown() -> None:
+    line = "Error: reasoning effort is not supported for model m-1"
+    assert classify_omp("", line, 1, "p/m-1").verdict == "unknown"
+    assert classify_omp("", "Warning: m-1 is deprecated", 1, "p/m-1").verdict == "unknown"
+
+
+def test_p4_r5_a_longer_model_name_is_not_this_model() -> None:
+    line = 'Error: 404 {"error":{"type":"not_found_error","message":"model: p/claude-3-5"}}'
+    assert classify_omp("", line, 1, "p/claude-3").verdict == "unknown"
+    assert classify_omp("", line, 1, "p/claude-3-5").verdict == "dead"
+
+
+def test_p4_r5_a_404_not_found_line_naming_the_model_is_dead() -> None:
+    line = 'Error: 404 {"type":"not_found_error","message":"model: p/m-1"}'
+    assert classify_omp("", line, 1, "p/m-1").verdict == "dead"
+
+
+def test_p4_r5_stdout_is_never_provider_evidence() -> None:
+    line = "Error: 404 not_found_error model m-1"
+    assert classify_omp(line, "", 1, "p/m-1").verdict == "unknown"
+
+
+def test_p4_r5_omps_local_refusal_naming_the_model_is_unknown() -> None:
+    err = 'Model "p/m-1" not found (404)\n\nRun `omp models find <pattern>` to search'
+    assert classify_omp("", err, 1, "p/m-1").verdict == "unknown"

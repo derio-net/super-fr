@@ -189,19 +189,13 @@ class OpenCodeProber:
 
 OMP_PROBE_PROMPT = "reply ok"
 
-OMP_DEAD_PHRASES = (
-    "not_found_error",
-    "model_not_found",
-    "does not exist",
-    "is not supported",
-    "no longer available",
-    "has been retired",
-    "is deprecated",
-)
-"""How a PROVIDER says it no longer serves a model. Transcribed from the providers'
-documented error wording, not captured from omp: omp refuses an unknown model locally,
-before any provider call, and a retired-model error could not be reproduced (plan journal
-omp-h8), so a live walk owes the capture. A line counts only when it also names the model."""
+OMP_DEAD_MARKERS = re.compile(r"\b404\b|not_found_error|model_not_found")
+"""An explicit provider error: an HTTP 404 status or a provider's own error type.
+Transcribed from the providers' documented error wording, not captured from omp: omp
+refuses an unknown model locally, before any provider call, and a retired-model error
+could not be reproduced (plan journal omp-h8), so a live walk owes the capture. Free
+wording ("is not supported", "is deprecated") is never evidence: omp prints it for
+unrelated settings. A line counts only when it also names the model as a whole token."""
 
 _OMP_LOCAL_REFUSAL = "omp models find"
 """omp's own catalogue refusal (`Model "<id>" not found`, the "omp models find" hint,
@@ -210,16 +204,18 @@ exit 1, captured): a fact about omp's catalogue, never provider evidence."""
 
 def classify_omp(stdout: str, stderr: str, returncode: int, model: str) -> ProbeResult:
     """Read one `omp -p` probe. `live` only on exit 0 with an answer; `dead` only on a
-    provider error line that names the model and says it is unavailable; everything else,
-    omp's local refusal included, is `unknown`."""
+    stderr line that names the model as a whole token beside an explicit provider-error
+    marker (404, `not_found_error`); everything else, omp's local refusal included, is
+    `unknown`."""
     if returncode == 0 and stdout.strip():
         return ProbeResult("live", "", None, 0.0)
-    text = stderr + "\n" + stdout
-    if _OMP_LOCAL_REFUSAL not in text:
-        bare = model.split("/", 1)[-1].lower()
-        for line in text.splitlines():
+    if _OMP_LOCAL_REFUSAL not in stderr:
+        bare = re.compile(
+            r"(?<![\w.\-])" + re.escape(model.split("/", 1)[-1].lower()) + r"(?![\w.\-])"
+        )
+        for line in stderr.splitlines():
             lowered = line.lower()
-            if bare in lowered and any(p in lowered for p in OMP_DEAD_PHRASES):
+            if bare.search(lowered) and OMP_DEAD_MARKERS.search(lowered):
                 return ProbeResult("dead", line.strip()[:200], None, 0.0)
     detail = (stderr.strip().splitlines() or stdout.strip().splitlines() or [""])[-1][:200]
     return ProbeResult("unknown", detail or f"no answer (exit {returncode})", None, 0.0)
