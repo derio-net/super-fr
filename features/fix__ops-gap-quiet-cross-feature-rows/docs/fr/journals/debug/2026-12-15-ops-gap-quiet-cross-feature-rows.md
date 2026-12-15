@@ -45,3 +45,8 @@ Independent adversarial review of #2036 (session t8). Test 1 only showed no refu
 ### ind-5 · finding [open] (reviewer: in scope) · the space root came from froot.parent.parent
 
 Independent adversarial review of #2036 (session t8). nit: derive the space root from the checkout's features dir rather than path arithmetic.
+
+<!-- fr:journal kind=finding scope=debug id=ind-6 created=2026-12-15T13:09:26+00:00 state=open review_scope=in -->
+### ind-6 · finding [open] (reviewer: in scope) · exit_for_spec ignored matrix= when repo is None
+
+Independent adversarial review of #2036 (session t8). nit: refuse or document it.
