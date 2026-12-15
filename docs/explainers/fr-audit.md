@@ -13,14 +13,14 @@ covers:
   - packages/fr/src/fr/usage/**
   - packages/fr/src/fr/commands/usage_cmd.py
   - packages/fr/src/fr/triage/architecture.py
-reviewed: 2026-12-09 quiet-cutover phase 3, still true; the covered files changed only where they spell the artifact root, now docs/fr; 2026-12-09 still true; the OpenCode usage reader reads message items from `session_part` rows as well as inline content (opencode-dispatch-reader), no figure or behaviour this page states; 2026-12-08 metadata-off-product-branch phase 3, `fr usage compare` and `backfill` read every feature's runs when artifacts live on the fr branch; one sentence added; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-12 placement-resolver phase 2, artifact directories now come from fr.artifacts.paths; the paths and behaviour this page describes are unchanged; 2026-11-18 still true; the architecture page reads its file and directory from the triage page registry and states its render time (triage-pages-ux phase 1). 2026-11-12 placement-resolver phase 2, artifact directories now come from fr.artifacts.paths; the paths and behaviour this page describes are unchanged
+reviewed: 2026-12-15 omp reader added: omp session files, tokens and dollars from omp's own records; 2026-12-09 quiet-cutover phase 3, still true; the covered files changed only where they spell the artifact root, now docs/fr; 2026-12-09 still true; the OpenCode usage reader reads message items from `session_part` rows as well as inline content (opencode-dispatch-reader), no figure or behaviour this page states; 2026-12-08 metadata-off-product-branch phase 3, `fr usage compare` and `backfill` read every feature's runs when artifacts live on the fr branch; one sentence added; 2026-11-27 still true; shared-helper refactor (batch arch-shared-helpers), no behaviour change; 2026-11-20 still true; the Python 3.14 floor reformats covered code (unparenthesised `except A, B:`, PEP 695 generics), syntax only (#1589); 2026-11-19 batch docs-wording changes help text and docstrings only (bracketed help renders, first lines shortened for STE, `fr ops gate` hint names the full scaffold command); still true; 2026-11-12 placement-resolver phase 2, artifact directories now come from fr.artifacts.paths; the paths and behaviour this page describes are unchanged; 2026-11-18 still true; the architecture page reads its file and directory from the triage page registry and states its render time (triage-pages-ux phase 1). 2026-11-12 placement-resolver phase 2, artifact directories now come from fr.artifacts.paths; the paths and behaviour this page describes are unchanged
 ---
 
 ## Why not compute the numbers yourself?
 
 Someone asks "what did that run cost, and where did the money go?" It is tempting to
 estimate. fr refuses to. `fr usage` reads the harness's own records: Claude Code
-transcripts, and OpenCode and Hermes databases, opened read-only. It takes the dollar
+transcripts, omp session files, and OpenCode and Hermes databases, opened read-only. It takes the dollar
 figure the harness reports and splits it across what the session was doing. fr never
 invents a list price.
 
@@ -76,7 +76,7 @@ observe prints as `—`, never as zero.
 | Command | What it does |
 |---|---|
 | `fr usage collect --run <id>` | every session a run cursor records |
-| `fr usage collect --session <id> [--harness opencode\|hermes]` | one session; Claude Code is the default harness |
+| `fr usage collect --session <id> [--harness opencode\|hermes\|omp]` | one session; Claude Code is the default harness |
 | `fr usage report --run <id> ... --format table` | the split, as a table |
 | `fr usage report --session <id> ... --format html -o <file>` | the same as one self-contained page |
 | `fr usage compare --before X --after Y` | two sets of runs, side by side |
