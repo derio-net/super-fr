@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 781549dc80fdcc692ba1cf2b8f9eed8b98d63a2a
+heads:
+- d56102abfc9f03dac1e5c0fbd54725313abe52d6
+formerly:
+  features:
+  - moved__debug-2026-11-01-agent-worktrees-accumulate
+  debug:
+    agent-worktrees-accumulate: 2026-11-01-agent-worktrees-accumulate

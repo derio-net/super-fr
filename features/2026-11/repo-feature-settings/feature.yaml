@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/repo-feature-settings
+base: 1de4359f2749bff2c48982c0ecaa549a5b894d1a
+heads:
+- e4cd964b4ded49f03fcf2a365657dfced2100578
+formerly:
+  features:
+  - feat__repo-feature-settings
+  - moved__2026-11-04-repo-feature-settings
+  spec: 2026-11-04-repo-feature-settings
+  plans:
+    repo-settings-core: 2026-11-07-repo-settings-core
+  runs:
+    repo-feature-settings: 2026-11-04-feat-repo-feature-settings
+  acceptance_merged: 597ffa968b94cfac9bbc7d1af034750db213b688
+  merge_records:
+  - base: 581853312438a67a8d5e388bbb43655c50f32be2
+    heads:
+    - 597ffa968b94cfac9bbc7d1af034750db213b688
+    branch: moved/2026-11-04-repo-feature-settings
+    merged: 597ffa968b94cfac9bbc7d1af034750db213b688

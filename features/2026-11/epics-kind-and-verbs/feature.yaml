@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/epics-kind-and-verbs
+base: 2f5ecc9ef72b673714cb20d6d2830de5ae39d5b9
+heads:
+- b998136312165b4c280abe218b987cb7db27f839
+formerly:
+  features:
+  - feat__epics-kind-and-verbs
+  - moved__2026-11-29-epics-architect
+  spec: 2026-11-29-epics-architect
+  plans:
+    epics-kind-and-verbs: 2026-11-30-epics-kind-and-verbs
+  runs:
+    epics-kind-and-verbs: 2026-11-30-epics-kind-and-verbs
+  acceptance_merged: b998136312165b4c280abe218b987cb7db27f839
+  merge_records:
+  - base: 2f5ecc9ef72b673714cb20d6d2830de5ae39d5b9
+    heads:
+    - b998136312165b4c280abe218b987cb7db27f839
+    branch: moved/2026-11-29-epics-architect
+    merged: b998136312165b4c280abe218b987cb7db27f839

@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: claude/vigilant-hopper-sfd7vk
+base: b87a2a50eba4a37e4320853753d9f8f4f0e19d4c
+heads:
+- 535c829b30e2dcff12aab7b6de7b74184787d921
+formerly:
+  features:
+  - claude__vigilant-hopper-sfd7vk
+  - moved__2026-11-12-front-page-second-pass
+  spec: 2026-11-12-front-page-second-pass
+  plans:
+    front-page-second-pass: 2026-11-12-front-page-second-pass
+  runs:
+    claude-vigilant-hopper-sfd7vk-second-pass: 2026-11-12-claude-vigilant-hopper-sfd7vk-second-pass
+  acceptance_merged: 535c829b30e2dcff12aab7b6de7b74184787d921
+  merge_records:
+  - base: b87a2a50eba4a37e4320853753d9f8f4f0e19d4c
+    heads:
+    - 535c829b30e2dcff12aab7b6de7b74184787d921
+    branch: moved/2026-11-12-front-page-second-pass
+    merged: 535c829b30e2dcff12aab7b6de7b74184787d921

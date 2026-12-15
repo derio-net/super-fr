@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 7a692d71db03af5f18db50f23d5a6c588c1334f7
+heads:
+- 0b448ebebd5bc8893a22e8a6d6e0077c59b22bf2
+formerly:
+  features:
+  - moved__debug-2026-10-03-triage-prs-as-issues
+  debug:
+    triage-prs-as-issues: 2026-10-03-triage-prs-as-issues

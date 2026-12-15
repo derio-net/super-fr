@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 752eed8277bc46ee233c7002f70b579ecbd72e14
+heads:
+- bebcd769af8934b7996893bb27ee3cec3b0c8c28
+formerly:
+  features:
+  - moved__debug-2026-10-05-debug-journal-push
+  debug:
+    debug-journal-push: 2026-10-05-debug-journal-push

@@ -1,0 +1,9 @@
+fr_schema: 1
+base: d9883aa7f98b86f8e4f772520824fb33736f9278
+heads:
+- 55686c8fee7740bb5eb04fff907a742a7ae90e24
+formerly:
+  features:
+  - moved__debug-2026-11-04-opencode-idle-session-directory
+  debug:
+    opencode-idle-session-directory: 2026-11-04-opencode-idle-session-directory

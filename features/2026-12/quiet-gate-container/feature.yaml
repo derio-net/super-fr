@@ -1,0 +1,13 @@
+fr_schema: 1
+branch: fix/quiet-gate-container
+base: 8ff879329a3d0b9267ff01c971d4d53f56c9b33a
+heads:
+- abd5e817653350880525443b90ca9c380575ae6c
+- 30f2bb1162e7a671e7ac151a181d32c1f365deae
+formerly:
+  features:
+  - fix__quiet-gate-container
+  runs:
+    quiet-gate-container: 2026-12-12-fix-quiet-gate-container
+  debug:
+    quiet-gate-container: 2026-12-12-quiet-gate-container

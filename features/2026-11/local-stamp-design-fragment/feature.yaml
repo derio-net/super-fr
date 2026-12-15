@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 2d15d10feca9dc09ac53093d6406490d157dd208
+heads:
+- 569fe56b7432ed76c9be49237cf041d3aa7fb6e9
+formerly:
+  features:
+  - moved__debug-2026-11-14-local-stamp-design-fragment
+  debug:
+    local-stamp-design-fragment: 2026-11-14-local-stamp-design-fragment

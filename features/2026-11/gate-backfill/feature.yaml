@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/gate-backfill
+base: 4ab3972f19587b72a9ec26daf5a8d1f017f00776
+heads:
+- d2f31d7a3b88f5b8a2fe58ba9ed3e29bc52b142e
+formerly:
+  features:
+  - feat__gate-backfill
+  - moved__2026-11-01-gate-backfill
+  spec: 2026-11-01-gate-backfill
+  plans:
+    gate-backfill: 2026-11-01-gate-backfill
+  runs:
+    gate-backfill: 2026-11-01-feat-gate-backfill
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-11-01-gate-backfill
+    merged: 2628945f5c06f75077f638a750373684238deee6

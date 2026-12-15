@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/writing-standards-docs
+base: bc0df98f01b5c22cbaaa1c234d72cdbb754cf841
+heads:
+- 99791b29bea0758839a29391387614ceaa965f8d
+formerly:
+  features:
+  - feat__writing-standards-docs
+  - moved__2026-11-13-writing-standards-docs
+  spec: 2026-11-13-writing-standards-docs
+  plans:
+    writing-standards-docs: 2026-11-13-writing-standards-docs
+  runs:
+    writing-standards-docs: 2026-11-13-feat-writing-standards-docs
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-11-13-writing-standards-docs
+    merged: 2628945f5c06f75077f638a750373684238deee6

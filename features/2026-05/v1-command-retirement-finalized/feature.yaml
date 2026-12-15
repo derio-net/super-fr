@@ -1,0 +1,8 @@
+fr_schema: 1
+base: c9857170853306bcbfb7b2e6e3402ec181c95650
+heads:
+- fcc119e31eb9e68720f0a75a8f74809bd6317937
+formerly:
+  features:
+  - moved__2026-05-14-v1-command-retirement-finalized
+  spec: 2026-05-14-v1-command-retirement-finalized

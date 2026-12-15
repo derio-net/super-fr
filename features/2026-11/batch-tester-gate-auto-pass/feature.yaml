@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-tester-gate-auto-pass
+base: 838f300717a85afa2c6a7324d9c4cb0dd20e93f4
+heads:
+- f02731b0cebf2f2b4a5f402a075c995a2b3975bb
+formerly:
+  features:
+  - feat__batch-tester-gate-auto-pass
+  - moved__2026-11-28-tester-gate-auto-pass
+  spec: 2026-11-28-tester-gate-auto-pass
+  plans:
+    tester-gate-auto-pass: 2026-11-28-tester-gate-auto-pass
+  runs:
+    batch-tester-gate-auto-pass: 2026-11-28-feat-batch-tester-gate-auto-pass
+  acceptance_merged: aae14647df8927062c3dbf0b5123b9dcbb188b15
+  merge_records:
+  - base: ffbf75c627b5ce20ce45452edc88e77252f82ae6
+    heads:
+    - aae14647df8927062c3dbf0b5123b9dcbb188b15
+    branch: moved/2026-11-28-tester-gate-auto-pass
+    merged: aae14647df8927062c3dbf0b5123b9dcbb188b15

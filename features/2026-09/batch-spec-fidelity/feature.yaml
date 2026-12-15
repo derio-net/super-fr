@@ -1,0 +1,20 @@
+fr_schema: 1
+branch: feat/batch-spec-fidelity
+base: e19b608ce7c6cdb854837a4bb05998763f7055c4
+heads:
+- ad587e632ef20300b8a403e7b2d93b28824f8e10
+formerly:
+  features:
+  - feat__batch-spec-fidelity
+  - moved__2026-09-29-spec-fidelity-invention
+  spec: 2026-09-29-spec-fidelity-invention
+  plans:
+    spec-fidelity-invention: 2026-09-29-spec-fidelity-invention
+  runs:
+    batch-spec-fidelity: 2026-09-29-feat-batch-spec-fidelity
+  merge_records:
+  - base: a96dc73d160c9f905307da8b10250427f9f90fed
+    heads:
+    - aba38494bbbb4cd53f0d832d9c236bf6c62f1480
+    branch: moved/2026-09-29-spec-fidelity-invention
+    merged: aba38494bbbb4cd53f0d832d9c236bf6c62f1480

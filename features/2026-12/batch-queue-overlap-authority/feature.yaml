@@ -1,0 +1,20 @@
+fr_schema: 1
+branch: feat/batch-queue-overlap-authority
+base: 5f19e7d68224aaf93ecacfac79ed1094c27dc4a5
+heads:
+- 6c5438e11868d3d4fa8927619a7197a89651eee0
+spec: 2026-11-queue-gaps-1677
+formerly:
+  features:
+  - feat__batch-queue-overlap-authority
+  - moved__2026-11-29-queue-overlap-authority
+  plans:
+    queue-overlap-authority: 2026-12-02-queue-overlap-authority
+  runs:
+    batch-queue-overlap-authority: 2026-12-02-feat-batch-queue-overlap-authority
+  merge_records:
+  - base: 5f19e7d68224aaf93ecacfac79ed1094c27dc4a5
+    heads:
+    - 6c5438e11868d3d4fa8927619a7197a89651eee0
+    branch: moved/2026-11-29-queue-overlap-authority
+    merged: 6c5438e11868d3d4fa8927619a7197a89651eee0

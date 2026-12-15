@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 59c9f8395846fd05f84d222b9a0f13db9b36d7a5
+heads:
+- 1c6a466045530c9f352d7e62cfac3bb99451e85f
+formerly:
+  features:
+  - moved__debug-2026-10-12-install-hygiene
+  debug:
+    install-hygiene: 2026-10-12-install-hygiene

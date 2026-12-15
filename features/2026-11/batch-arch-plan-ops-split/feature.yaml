@@ -1,0 +1,20 @@
+fr_schema: 1
+branch: feat/batch-arch-plan-ops-split
+base: 00564277d62fdb574eaea392bd11844353ed4db5
+heads:
+- 00809f90265b90e69bdc684cef0cf2c2c17c9c9f
+formerly:
+  features:
+  - feat__batch-arch-plan-ops-split
+  - moved__2026-11-27-plan-ops-split
+  spec: 2026-11-27-plan-ops-split
+  plans:
+    plan-ops-split: 2026-11-27-plan-ops-split
+  runs:
+    batch-arch-plan-ops-split: 2026-11-26-feat-batch-arch-plan-ops-split
+  merge_records:
+  - base: 2f5ecc9ef72b673714cb20d6d2830de5ae39d5b9
+    heads:
+    - b998136312165b4c280abe218b987cb7db27f839
+    branch: moved/2026-11-27-plan-ops-split
+    merged: b998136312165b4c280abe218b987cb7db27f839

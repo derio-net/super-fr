@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 5f8113ddf852725915dffc4a2228b420eeae0338
+heads:
+- 6295efe2f3bf00ecc71f3d076f176f5cd5e11631
+formerly:
+  features:
+  - moved__debug-2026-09-29-batch-plan-inputs
+  debug:
+    batch-plan-inputs: 2026-09-29-batch-plan-inputs

@@ -1,0 +1,19 @@
+fr_schema: 1
+branch: fix/history-replay-board-layout
+base: 1ce3a17cc82121109a10f5de656df2011abc6584
+heads:
+- b70e968fa4f9f6e9941c4253b29be1f54adc80a7
+formerly:
+  features:
+  - fix__history-replay-board-layout
+  - moved__debug-2026-11-30-history-replay-board-layout
+  runs:
+    history-replay-board-layout: 2026-11-30-fix-history-replay-board-layout
+  debug:
+    history-replay-board-layout: 2026-11-30-history-replay-board-layout
+  merge_records:
+  - base: 1ce3a17cc82121109a10f5de656df2011abc6584
+    heads:
+    - b70e968fa4f9f6e9941c4253b29be1f54adc80a7
+    branch: moved/debug-2026-11-30-history-replay-board-layout
+    merged: b70e968fa4f9f6e9941c4253b29be1f54adc80a7

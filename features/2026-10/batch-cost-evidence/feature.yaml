@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-cost-evidence
+base: 04269d3312e8b19af88fb858a364e2ccc59726af
+heads:
+- 2bc09026f89f96f076805333517a5bff232e2168
+formerly:
+  features:
+  - feat__batch-cost-evidence
+  - moved__2026-10-06-cost-evidence
+  spec: 2026-10-06-cost-evidence
+  plans:
+    cost-evidence: 2026-10-06-cost-evidence
+  runs:
+    batch-cost-evidence: 2026-10-06-feat-batch-cost-evidence
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-10-06-cost-evidence
+    merged: 2628945f5c06f75077f638a750373684238deee6

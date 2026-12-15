@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 3ffb5ae8a47049125c7776227033fd300381d3e4
+heads:
+- fa312ca2af81cf8cdbbed05cb130edb657e77da1
+formerly:
+  features:
+  - moved__debug-2026-10-23-release-ops-floor-tests
+  debug:
+    release-ops-floor-tests: 2026-10-23-release-ops-floor-tests

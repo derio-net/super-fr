@@ -1,0 +1,20 @@
+fr_schema: 1
+branch: feat/batch-arch-triage-leaves
+base: 838f300717a85afa2c6a7324d9c4cb0dd20e93f4
+heads:
+- f02731b0cebf2f2b4a5f402a075c995a2b3975bb
+formerly:
+  features:
+  - feat__batch-arch-triage-leaves
+  - moved__2026-11-27-triage-leaves-split
+  spec: 2026-11-27-triage-leaves-split
+  plans:
+    triage-leaves-split: 2026-11-27-triage-leaves-split
+  runs:
+    batch-arch-triage-leaves: 2026-11-27-feat-batch-arch-triage-leaves
+  merge_records:
+  - base: 838f300717a85afa2c6a7324d9c4cb0dd20e93f4
+    heads:
+    - f02731b0cebf2f2b4a5f402a075c995a2b3975bb
+    branch: moved/2026-11-27-triage-leaves-split
+    merged: f02731b0cebf2f2b4a5f402a075c995a2b3975bb

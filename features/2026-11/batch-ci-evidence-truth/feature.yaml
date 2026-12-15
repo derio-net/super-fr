@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-ci-evidence-truth
+base: 9a586abc974ea516b75b514e1247e81ccb79494e
+heads:
+- 043a1f4a7b3a484d98e1d798948baea8ba5ec936
+formerly:
+  features:
+  - feat__batch-ci-evidence-truth
+  - moved__2026-11-29-batch-ci-evidence-truth
+  spec: 2026-11-29-batch-ci-evidence-truth
+  plans:
+    batch-ci-evidence-truth: 2026-11-29-batch-ci-evidence-truth
+  runs:
+    batch-ci-evidence-truth: 2026-11-29-feat-batch-ci-evidence-truth
+  acceptance_merged: 043a1f4a7b3a484d98e1d798948baea8ba5ec936
+  merge_records:
+  - base: 9a586abc974ea516b75b514e1247e81ccb79494e
+    heads:
+    - 043a1f4a7b3a484d98e1d798948baea8ba5ec936
+    branch: moved/2026-11-29-batch-ci-evidence-truth
+    merged: 043a1f4a7b3a484d98e1d798948baea8ba5ec936

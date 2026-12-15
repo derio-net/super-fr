@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-queue-followups
+base: 897eca5b528e287ec64c6cabd32dadf45c68e997
+heads:
+- cedee39e6855c14110747261b3d6eb515117d2d4
+formerly:
+  features:
+  - feat__batch-queue-followups
+  - moved__2026-11-27-queue-followups
+  spec: 2026-11-27-queue-followups
+  plans:
+    queue-followups: 2026-11-27-queue-followups
+  runs:
+    batch-queue-followups: 2026-11-27-feat-batch-queue-followups
+  acceptance_merged: 0ba6b3c1ec74c5f2a9f583f87d9feeceee0fb50a
+  merge_records:
+  - base: 00101f661f7bd41d2d6789ed2b8376f076f3f96f
+    heads:
+    - 0ba6b3c1ec74c5f2a9f583f87d9feeceee0fb50a
+    branch: moved/2026-11-27-queue-followups
+    merged: 0ba6b3c1ec74c5f2a9f583f87d9feeceee0fb50a

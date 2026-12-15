@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-arch-isolation-split
+base: 897eca5b528e287ec64c6cabd32dadf45c68e997
+heads:
+- cedee39e6855c14110747261b3d6eb515117d2d4
+formerly:
+  features:
+  - feat__batch-arch-isolation-split
+  - moved__2026-11-27-isolation-local-split
+  spec: 2026-11-27-isolation-local-split
+  plans:
+    isolation-local-split: 2026-11-27-isolation-local-split
+  runs:
+    batch-arch-isolation-split: 2026-11-26-feat-batch-arch-isolation-split
+  acceptance_merged: cedee39e6855c14110747261b3d6eb515117d2d4
+  merge_records:
+  - base: 897eca5b528e287ec64c6cabd32dadf45c68e997
+    heads:
+    - cedee39e6855c14110747261b3d6eb515117d2d4
+    branch: moved/2026-11-27-isolation-local-split
+    merged: cedee39e6855c14110747261b3d6eb515117d2d4

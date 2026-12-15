@@ -1,0 +1,9 @@
+fr_schema: 1
+base: eedab47e8e9eb069b23f62c3c1585d0ab5df76e5
+heads:
+- c13b76558ab4255abc515e2efc2cca8ee5faf45f
+formerly:
+  features:
+  - moved__debug-2026-10-12-triage-docs-pins
+  debug:
+    triage-docs-pins: 2026-10-12-triage-docs-pins

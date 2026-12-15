@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 3c5501f57432c5c48ce3c5c18c4d89be4d0e9e15
+heads:
+- f55fe595bd214f0c7a3c62ea7b6991d690ebac4f
+formerly:
+  features:
+  - moved__debug-2026-10-11-cloud-driver-fail-loud
+  debug:
+    cloud-driver-fail-loud: 2026-10-11-cloud-driver-fail-loud

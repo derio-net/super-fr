@@ -1,0 +1,9 @@
+fr_schema: 1
+base: eec9ec68821c40c918615ca1bf90f092a37de5cf
+heads:
+- 72ef85d8be9495b07d435ccce083e46c5e146c87
+formerly:
+  features:
+  - moved__debug-2026-10-03-verify-merge-false-landed
+  debug:
+    verify-merge-false-landed: 2026-10-03-verify-merge-false-landed

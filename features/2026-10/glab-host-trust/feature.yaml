@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 089dbd52d192ac608ad65cec4d3b9df3147df054
+heads:
+- 5d28992845cb3ac58f5aa4d0a5a0e8943cccaaaa
+formerly:
+  features:
+  - moved__debug-2026-10-06-glab-host-trust
+  debug:
+    glab-host-trust: 2026-10-06-glab-host-trust

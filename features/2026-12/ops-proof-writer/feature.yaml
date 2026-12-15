@@ -1,0 +1,19 @@
+fr_schema: 1
+branch: fix/ops-proof-writer
+base: b47e7d13a32c243baab68af2d99a97a8ef551ff0
+heads:
+- 4e84809228eac0ced2ae024dcdb8df7448a16ec8
+formerly:
+  features:
+  - fix__ops-proof-writer
+  - moved__debug-2026-12-11-ops-proof-writer
+  runs:
+    ops-proof-writer: 2026-12-11-fix-ops-proof-writer
+  debug:
+    ops-proof-writer: 2026-12-11-ops-proof-writer
+  merge_records:
+  - base: b47e7d13a32c243baab68af2d99a97a8ef551ff0
+    heads:
+    - 4e84809228eac0ced2ae024dcdb8df7448a16ec8
+    branch: moved/debug-2026-12-11-ops-proof-writer
+    merged: 4e84809228eac0ced2ae024dcdb8df7448a16ec8

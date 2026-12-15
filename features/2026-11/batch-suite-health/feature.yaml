@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 15aae97ad0140c2b5dff17f2b75d751c6654ff75
+heads:
+- 6b0257a858b3a3937e2437e5f5cfc9408f5c845e
+formerly:
+  features:
+  - moved__debug-2026-11-15-batch-suite-health
+  debug:
+    batch-suite-health: 2026-11-15-batch-suite-health

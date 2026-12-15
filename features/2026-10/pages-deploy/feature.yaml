@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 43140d7401d2f3232a41b86d7f4c41eba9c9c035
+heads:
+- 04028d46255d1605f05f9beb7937d978a2b100f4
+formerly:
+  features:
+  - moved__debug-2026-10-06-pages-deploy
+  debug:
+    pages-deploy: 2026-10-06-pages-deploy

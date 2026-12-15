@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 7ccfe7d66c393551eb49930a97418c582b56eba5
+heads:
+- 2d15d10feca9dc09ac53093d6406490d157dd208
+formerly:
+  features:
+  - moved__debug-2026-11-20-concurrent-hook-test-timeout
+  debug:
+    concurrent-hook-test-timeout: 2026-11-20-concurrent-hook-test-timeout

@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: fix/605-agent-step-evidence-debt
+base: e19b608ce7c6cdb854837a4bb05998763f7055c4
+heads:
+- ad587e632ef20300b8a403e7b2d93b28824f8e10
+formerly:
+  features:
+  - fix__605-agent-step-evidence-debt
+  - moved__2026-09-25-flat-agent-step-evidence-debt
+  spec: 2026-09-25-flat-agent-step-evidence-debt
+  plans:
+    flat-agent-step-evidence-debt: 2026-09-25-flat-agent-step-evidence-debt
+  runs:
+    605-agent-step-evidence-debt: 2026-09-25-fix-605-agent-step-evidence-debt
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-09-25-flat-agent-step-evidence-debt
+    merged: 2628945f5c06f75077f638a750373684238deee6

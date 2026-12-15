@@ -1,0 +1,19 @@
+fr_schema: 1
+branch: fix/suite-freshness-false-positives
+base: f62841e6b274bb2f75ae3faf072b3991f11478f7
+heads:
+- 0e56ef44f5f47ad2f9597c6569508bea72510bc1
+formerly:
+  features:
+  - fix__suite-freshness-false-positives
+  - moved__debug-2026-12-10-fix-suite-freshness-false-positives
+  runs:
+    suite-freshness-false-positives: 2026-12-10-fix-suite-freshness-false-positives
+  debug:
+    fix-suite-freshness-false-positives: 2026-12-10-fix-suite-freshness-false-positives
+  merge_records:
+  - base: f62841e6b274bb2f75ae3faf072b3991f11478f7
+    heads:
+    - 0e56ef44f5f47ad2f9597c6569508bea72510bc1
+    branch: moved/debug-2026-12-10-fix-suite-freshness-false-positives
+    merged: 0e56ef44f5f47ad2f9597c6569508bea72510bc1

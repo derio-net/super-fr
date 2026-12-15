@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-quota-pacing
+base: 61f2a5febce16e64f5d5e1b8e0944bdfe8d70c8a
+heads:
+- ce4acd63b65a6b3c5a13f49fc8372639bc93b736
+formerly:
+  features:
+  - feat__batch-quota-pacing
+  - moved__2026-10-12-quota-pacing
+  spec: 2026-10-12-quota-pacing
+  plans:
+    quota-pacing: 2026-10-12-quota-pacing
+  runs:
+    batch-quota-pacing: 2026-10-12-feat-batch-quota-pacing
+  acceptance_merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6
+  merge_records:
+  - base: 81e8412e762fc84211ad0f1600f720d2a02501d0
+    heads:
+    - ffbf75c627b5ce20ce45452edc88e77252f82ae6
+    branch: moved/2026-10-12-quota-pacing
+    merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6

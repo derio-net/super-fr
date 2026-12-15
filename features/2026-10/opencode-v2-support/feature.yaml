@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/opencode-v2-support
+base: d22073960413936e5b67b5e9acba33817e699db5
+heads:
+- 7cc4408d63e56d1667e35f821c37f6292582877d
+formerly:
+  features:
+  - feat__opencode-v2-support
+  - moved__2026-10-20-opencode-2-support
+  spec: 2026-10-20-opencode-2-support
+  plans:
+    opencode-2-support: 2026-10-20-opencode-2-support
+  runs:
+    opencode-v2-support: 2026-10-20-feat-opencode-v2-support
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-10-20-opencode-2-support
+    merged: 2628945f5c06f75077f638a750373684238deee6

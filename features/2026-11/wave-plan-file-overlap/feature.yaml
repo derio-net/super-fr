@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/wave-plan-file-overlap
+base: 4d4306b1d575fbf6084e8e5db1b20a101b957775
+heads:
+- 6e7ca809bb6363d054103ed285e744a1ed2ea90b
+formerly:
+  features:
+  - feat__wave-plan-file-overlap
+  - moved__2026-11-25-wave-plan-file-overlap
+  spec: 2026-11-25-wave-plan-file-overlap
+  plans:
+    wave-plan-file-overlap: 2026-11-25-wave-plan-file-overlap
+  runs:
+    wave-plan-file-overlap: 2026-11-25-feat-wave-plan-file-overlap
+  acceptance_merged: 6e7ca809bb6363d054103ed285e744a1ed2ea90b
+  merge_records:
+  - base: 4d4306b1d575fbf6084e8e5db1b20a101b957775
+    heads:
+    - 6e7ca809bb6363d054103ed285e744a1ed2ea90b
+    branch: moved/2026-11-25-wave-plan-file-overlap
+    merged: 6e7ca809bb6363d054103ed285e744a1ed2ea90b

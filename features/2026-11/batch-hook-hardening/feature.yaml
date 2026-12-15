@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 1d38f39dd84b344b11c88a95a0b8fa3996b6b6d8
+heads:
+- 1f8383172dd8e65842655afdd139652128bd2efe
+formerly:
+  features:
+  - moved__debug-2026-11-19-batch-hook-hardening
+  debug:
+    batch-hook-hardening: 2026-11-19-batch-hook-hardening

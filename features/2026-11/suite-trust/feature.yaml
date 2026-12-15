@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 9179674b219cd7400ff2bbb67ee0077a9be6451b
+heads:
+- 6f67935966627e261674813a50bfdfd0d6bdafb9
+formerly:
+  features:
+  - moved__debug-2026-11-17-suite-trust
+  debug:
+    suite-trust: 2026-11-17-suite-trust

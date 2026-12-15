@@ -1,0 +1,9 @@
+fr_schema: 1
+base: f93baa4a0e97bea627d2fd499d1cb35c88627b4b
+heads:
+- 182745a4e8326c71aa2f77e8ad6588635760c596
+formerly:
+  features:
+  - moved__debug-2026-10-23-opencode-2-followups
+  debug:
+    opencode-2-followups: 2026-10-23-opencode-2-followups

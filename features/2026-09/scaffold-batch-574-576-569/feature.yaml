@@ -1,0 +1,29 @@
+fr_schema: 1
+branch: fix/scaffold-batch-574-576-569
+base: e19b608ce7c6cdb854837a4bb05998763f7055c4
+heads:
+- ad587e632ef20300b8a403e7b2d93b28824f8e10
+formerly:
+  features:
+  - fix__scaffold-batch-574-576-569
+  - moved__2026-09-23-scaffold-batch-574-576-569
+  - moved__scaffold-batch-574-576-569
+  spec: 2026-09-23-scaffold-batch-574-576-569
+  plans:
+    scaffold-batch-574-576-569: 2026-09-23-scaffold-batch-574-576-569
+  runs:
+    scaffold-batch-574-576-569: 2026-09-23-fix-scaffold-batch-574-576-569
+  paths:
+    docs/fr/journals/specs/scaffold-batch-574-576-569.md: spec-journal.md
+  acceptance_merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+  merge_records:
+  - base: 0e56ef44f5f47ad2f9597c6569508bea72510bc1
+    heads:
+    - c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+    branch: moved/2026-09-23-scaffold-batch-574-576-569
+    merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+  - base: 2f5ecc9ef72b673714cb20d6d2830de5ae39d5b9
+    heads:
+    - b998136312165b4c280abe218b987cb7db27f839
+    branch: moved/scaffold-batch-574-576-569
+    merged: b998136312165b4c280abe218b987cb7db27f839

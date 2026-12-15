@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-gate-blockers-shared
+base: 8332f5e15b7572dbe6dc9f11c1df8fb04ce8f90b
+heads:
+- fb95dfe5d85f18ae4cfe2dcfc378268214221c71
+formerly:
+  features:
+  - feat__batch-gate-blockers-shared
+  - moved__2026-12-01-gate-blockers-shared
+  spec: 2026-12-01-gate-blockers-shared
+  plans:
+    gate-blockers-shared: 2026-12-01-gate-blockers-shared
+  runs:
+    batch-gate-blockers-shared: 2026-11-30-feat-batch-gate-blockers-shared
+  acceptance_merged: b998136312165b4c280abe218b987cb7db27f839
+  merge_records:
+  - base: 2f5ecc9ef72b673714cb20d6d2830de5ae39d5b9
+    heads:
+    - b998136312165b4c280abe218b987cb7db27f839
+    branch: moved/2026-12-01-gate-blockers-shared
+    merged: b998136312165b4c280abe218b987cb7db27f839

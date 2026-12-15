@@ -1,0 +1,20 @@
+fr_schema: 1
+branch: fix/457-uninstall-rules
+base: e19b608ce7c6cdb854837a4bb05998763f7055c4
+heads:
+- ad587e632ef20300b8a403e7b2d93b28824f8e10
+formerly:
+  features:
+  - fix__457-uninstall-rules
+  - moved__2026-09-23-uninstall-installed-rules
+  spec: 2026-09-23-uninstall-installed-rules
+  plans:
+    uninstall-installed-rules: 2026-09-23-uninstall-installed-rules
+  runs:
+    457-uninstall-rules: 2026-09-23-fix-457-uninstall-rules
+  merge_records:
+  - base: 0e56ef44f5f47ad2f9597c6569508bea72510bc1
+    heads:
+    - c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+    branch: moved/2026-09-23-uninstall-installed-rules
+    merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8

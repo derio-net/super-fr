@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-retire-vk
+base: cbde422171aa2b90a619ac6c6b754210dcaa9ec9
+heads:
+- 79b9566927083d390ba2203274191edb93e8d1b4
+formerly:
+  features:
+  - feat__batch-retire-vk
+  - moved__2026-11-14-retire-vibekanban
+  spec: 2026-11-14-retire-vibekanban
+  plans:
+    retire-vibekanban: 2026-11-14-retire-vibekanban
+  runs:
+    batch-retire-vk: 2026-11-14-feat-batch-retire-vk
+  acceptance_merged: e0390fd8f86a564e84122ff80500da4a02d56d18
+  merge_records:
+  - base: 1a5aa6d965c7e8dc0c850eb106387bdec4749dd8
+    heads:
+    - e0390fd8f86a564e84122ff80500da4a02d56d18
+    branch: moved/2026-11-14-retire-vibekanban
+    merged: e0390fd8f86a564e84122ff80500da4a02d56d18

@@ -1,0 +1,19 @@
+fr_schema: 1
+branch: fix/batch-gate-truth-2
+base: 5fb0aafe7d82287a092d0f81dff5edc54fac012b
+heads:
+- 6525bc603f7a8828d55c9bbb1c1d2b3f5af96c35
+formerly:
+  features:
+  - fix__batch-gate-truth-2
+  - moved__debug-2026-12-05-batch-gate-truth-2
+  runs:
+    batch-gate-truth-2: 2026-12-05-fix-batch-gate-truth-2
+  debug:
+    batch-gate-truth-2: 2026-12-05-batch-gate-truth-2
+  merge_records:
+  - base: 5fb0aafe7d82287a092d0f81dff5edc54fac012b
+    heads:
+    - 6525bc603f7a8828d55c9bbb1c1d2b3f5af96c35
+    branch: moved/debug-2026-12-05-batch-gate-truth-2
+    merged: 6525bc603f7a8828d55c9bbb1c1d2b3f5af96c35

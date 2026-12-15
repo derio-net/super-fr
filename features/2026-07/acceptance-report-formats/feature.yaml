@@ -1,0 +1,19 @@
+fr_schema: 1
+base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+heads:
+- 2628945f5c06f75077f638a750373684238deee6
+formerly:
+  features:
+  - moved__2026-07-25-acceptance-report-formats
+  - moved__acceptance-report-formats
+  spec: 2026-07-25-acceptance-report-formats
+  plans:
+    acceptance-report-formats: 2026-07-25-acceptance-report-formats
+  paths:
+    docs/fr/journals/specs/acceptance-report-formats.md: spec-journal.md
+  merge_records:
+  - base: 2e2da0d5c2131be815af4b3f87e758e3dcea1026
+    heads:
+    - 293ec4b2dce541b1d856a37f2a11f25786f2ef99
+    branch: moved/acceptance-report-formats
+    merged: 293ec4b2dce541b1d856a37f2a11f25786f2ef99

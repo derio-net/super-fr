@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 36d8ffa46f425f7087b22ab21032fa689db0e3a5
+heads:
+- b24df489646f55d774cb3d470fea328f1c0be701
+formerly:
+  features:
+  - moved__debug-2026-11-22-batch-closeout-truth
+  debug:
+    batch-closeout-truth: 2026-11-22-batch-closeout-truth

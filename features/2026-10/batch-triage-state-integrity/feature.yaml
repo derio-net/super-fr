@@ -1,0 +1,9 @@
+fr_schema: 1
+base: b7940d4ce9a66edbc99676da1309c1cb34fad1d3
+heads:
+- cddbee725c8d0bbe2f32fc456b03fe265060830b
+formerly:
+  features:
+  - moved__debug-2026-10-05-batch-triage-state-integrity
+  debug:
+    batch-triage-state-integrity: 2026-10-05-batch-triage-state-integrity

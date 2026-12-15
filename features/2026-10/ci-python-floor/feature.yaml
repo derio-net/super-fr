@@ -1,0 +1,9 @@
+fr_schema: 1
+base: cbe8470c28e52d56d5f206a446cbec8b78c2c4ce
+heads:
+- 179b95bb4ab24debfe6fa14dc12a63cdaa43c779
+formerly:
+  features:
+  - moved__debug-2026-10-04-ci-python-floor
+  debug:
+    ci-python-floor: 2026-10-04-ci-python-floor

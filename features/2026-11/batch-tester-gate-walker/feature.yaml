@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-tester-gate-walker
+base: 8f48bb7bda3b2ba5a3f302b71158978543574171
+heads:
+- 9a586abc974ea516b75b514e1247e81ccb79494e
+formerly:
+  features:
+  - feat__batch-tester-gate-walker
+  - moved__2026-11-29-tester-gate-walker
+  spec: 2026-11-29-tester-gate-walker
+  plans:
+    tester-gate-walker: 2026-11-29-tester-gate-walker
+  runs:
+    batch-tester-gate-walker: 2026-11-29-feat-batch-tester-gate-walker
+  acceptance_merged: 5fb0aafe7d82287a092d0f81dff5edc54fac012b
+  merge_records:
+  - base: c2f5fd0f933f606300923c206d9f182011853c93
+    heads:
+    - 5fb0aafe7d82287a092d0f81dff5edc54fac012b
+    branch: moved/2026-11-29-tester-gate-walker
+    merged: 5fb0aafe7d82287a092d0f81dff5edc54fac012b

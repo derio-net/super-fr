@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 18882318254f0827b1de3038013b86eae07862c0
+heads:
+- 33be1736e1a37207a1de1e4fd2399b76f4c3cda8
+formerly:
+  features:
+  - moved__debug-opencode-v2-readiness
+  debug:
+    opencode-v2-readiness: opencode-v2-readiness

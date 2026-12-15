@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 56540b38eefd257436c6dfe4a84c3293cfcd3381
+heads:
+- 5b2fe64a790f8b9578785ee633732291a59751ed
+formerly:
+  features:
+  - moved__debug-2026-10-05-release-major-plans
+  debug:
+    release-major-plans: 2026-10-05-release-major-plans

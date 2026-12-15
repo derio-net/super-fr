@@ -1,0 +1,8 @@
+fr_schema: 1
+formerly:
+  features:
+  - moved__2026-12-09-gates-and-queue
+  spec: 2026-12-09-gates-and-queue
+  plans:
+    gates-and-queue: 2026-12-07-gates-and-queue
+  acceptance_merged: eea939dc85ea02f175d69b831a729f7f0ef6805f

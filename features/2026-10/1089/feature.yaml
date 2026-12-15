@@ -1,0 +1,23 @@
+fr_schema: 1
+branch: feat/1089
+base: fdf3fbce7e721e30ea66ffda9b11b6edd91af78a
+heads:
+- 1ffd5853c0549e0baa78d0bd8d8fedc7ee7257b1
+formerly:
+  features:
+  - feat__1089
+  - moved__2026-10-09-herdr-opencode-replacement
+  spec: 2026-10-09-herdr-opencode-replacement
+  plans:
+    herdr-opencode-replacement: 2026-10-09-herdr-opencode-replacement
+  runs:
+    '1089': 2026-10-09-feat-1089
+  paths:
+    docs/acceptance/evidence/2026-10-10-herdr-opencode-closeout-1089.md: evidence/2026-10-10-herdr-opencode-closeout-1089.md
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-10-09-herdr-opencode-replacement
+    merged: 2628945f5c06f75077f638a750373684238deee6

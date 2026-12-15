@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/event-driven-a-la-carte
+base: ccd990f758541fedb19eacc41074d1e2cd6111e1
+heads:
+- 00564277d62fdb574eaea392bd11844353ed4db5
+formerly:
+  features:
+  - feat__event-driven-a-la-carte
+  - moved__2026-11-19-event-driven-a-la-carte
+  spec: 2026-11-19-event-driven-a-la-carte
+  plans:
+    s1-configuration-homes: 2026-11-24-s1-configuration-homes
+  runs:
+    event-driven-a-la-carte: 2026-11-19-feat-event-driven-a-la-carte
+  acceptance_merged: 817a8547b75746fe641e8018eed9da80054126d4
+  merge_records:
+  - base: da66accc5b0643200a9f481b6fd8d2e8c6c581f1
+    heads:
+    - 817a8547b75746fe641e8018eed9da80054126d4
+    branch: moved/2026-11-19-event-driven-a-la-carte
+    merged: 817a8547b75746fe641e8018eed9da80054126d4

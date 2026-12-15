@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 898a607cd052302d4080571e1df9f33eebbe24c6
+heads:
+- 96fb3e3912ebb8cec869687d14f42f41f4fbd447
+formerly:
+  features:
+  - moved__debug-2026-11-16-workspace-identity
+  debug:
+    workspace-identity: 2026-11-16-workspace-identity

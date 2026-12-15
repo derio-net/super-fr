@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 3d41daf063587736040c0be4a1483bc3a9daa412
+heads:
+- 91d0f61a0212c58bb71d910f40f2ae7a590caab5
+formerly:
+  features:
+  - moved__debug-2026-10-04-drive-closeout-recognition
+  debug:
+    drive-closeout-recognition: 2026-10-04-drive-closeout-recognition

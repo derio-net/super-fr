@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-merge-train-safety
+base: c1bf16aeb4028266c3d0fc59e03f2412f6d7f771
+heads:
+- da32e0952d49e0b496f053bd9044ea90839c7ff1
+formerly:
+  features:
+  - feat__batch-merge-train-safety
+  - moved__2026-10-11-merge-train-safety
+  spec: 2026-10-11-merge-train-safety
+  plans:
+    merge-train-safety: 2026-10-11-merge-train-safety
+  runs:
+    batch-merge-train-safety: 2026-10-11-feat-batch-merge-train-safety
+  acceptance_merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6
+  merge_records:
+  - base: 81e8412e762fc84211ad0f1600f720d2a02501d0
+    heads:
+    - ffbf75c627b5ce20ce45452edc88e77252f82ae6
+    branch: moved/2026-10-11-merge-train-safety
+    merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6

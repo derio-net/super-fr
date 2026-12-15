@@ -1,0 +1,9 @@
+fr_schema: 1
+base: d041d70db5d4e727a9d31bde325f805396ef3f55
+heads:
+- 9901ae08b08cada74a64dcb3d80f8dc9a9e7325f
+formerly:
+  features:
+  - moved__debug-2026-10-02-batch-forge-honesty
+  debug:
+    batch-forge-honesty: 2026-10-02-batch-forge-honesty

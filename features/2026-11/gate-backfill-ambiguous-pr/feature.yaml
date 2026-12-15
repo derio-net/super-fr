@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 55686c8fee7740bb5eb04fff907a742a7ae90e24
+heads:
+- 78725727b3febbb069598e1bd53a2e3935570e73
+formerly:
+  features:
+  - moved__debug-2026-11-03-gate-backfill-ambiguous-pr
+  debug:
+    gate-backfill-ambiguous-pr: 2026-11-03-gate-backfill-ambiguous-pr

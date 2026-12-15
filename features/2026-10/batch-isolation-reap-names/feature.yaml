@@ -1,0 +1,9 @@
+fr_schema: 1
+base: a0580587dd074247f2b8419c35d8663802dfe4d0
+heads:
+- be26db05dab575867abdeb16d3a195968c64999a
+formerly:
+  features:
+  - moved__debug-2026-10-02-batch-isolation-reap-names
+  debug:
+    batch-isolation-reap-names: 2026-10-02-batch-isolation-reap-names

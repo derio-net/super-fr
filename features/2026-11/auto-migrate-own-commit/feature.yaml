@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/auto-migrate-own-commit
+base: 32729012e36a264d0ec988c6d30796830bf0c463
+heads:
+- be4eb4f3757c517942686d85e51aa2a335154a52
+formerly:
+  features:
+  - feat__auto-migrate-own-commit
+  - moved__2026-11-01-auto-migrate-own-commit
+  spec: 2026-11-01-auto-migrate-own-commit
+  plans:
+    auto-migrate-own-commit: 2026-11-01-auto-migrate-own-commit
+  runs:
+    auto-migrate-own-commit: 2026-11-01-feat-auto-migrate-own-commit
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-11-01-auto-migrate-own-commit
+    merged: 2628945f5c06f75077f638a750373684238deee6

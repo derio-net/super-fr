@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-arch-run-ledger
+base: 897eca5b528e287ec64c6cabd32dadf45c68e997
+heads:
+- cedee39e6855c14110747261b3d6eb515117d2d4
+formerly:
+  features:
+  - feat__batch-arch-run-ledger
+  - moved__2026-11-27-run-write-ledger
+  spec: 2026-11-27-run-write-ledger
+  plans:
+    run-write-ledger: 2026-11-27-run-write-ledger
+  runs:
+    batch-arch-run-ledger: 2026-11-26-feat-batch-arch-run-ledger
+  acceptance_merged: cedee39e6855c14110747261b3d6eb515117d2d4
+  merge_records:
+  - base: 897eca5b528e287ec64c6cabd32dadf45c68e997
+    heads:
+    - cedee39e6855c14110747261b3d6eb515117d2d4
+    branch: moved/2026-11-27-run-write-ledger
+    merged: cedee39e6855c14110747261b3d6eb515117d2d4

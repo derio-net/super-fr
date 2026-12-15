@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-consumer-followups
+base: 555f38f71caf0d6cf2d06cd5a2512841b35cc933
+heads:
+- 2e310c24c0a58a6c1a2958b4bf33c5bb3f130baf
+formerly:
+  features:
+  - feat__batch-consumer-followups
+  - moved__2026-11-19-consumer-followups
+  spec: 2026-11-19-consumer-followups
+  plans:
+    consumer-followups: 2026-11-19-consumer-followups
+  runs:
+    batch-consumer-followups: 2026-11-19-feat-batch-consumer-followups
+  acceptance_merged: 2e310c24c0a58a6c1a2958b4bf33c5bb3f130baf
+  merge_records:
+  - base: 555f38f71caf0d6cf2d06cd5a2512841b35cc933
+    heads:
+    - 2e310c24c0a58a6c1a2958b4bf33c5bb3f130baf
+    branch: moved/2026-11-19-consumer-followups
+    merged: 2e310c24c0a58a6c1a2958b4bf33c5bb3f130baf

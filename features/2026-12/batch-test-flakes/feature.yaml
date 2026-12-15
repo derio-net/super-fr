@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-test-flakes
+base: 7b38eecf180d5ab1b05accaaa02e3f665f11a154
+heads:
+- 6c5817d449fcb8d0d4dc32a2d91623ba5fcce8f3
+formerly:
+  features:
+  - feat__batch-test-flakes
+  - moved__2026-12-02-test-flakes
+  spec: 2026-12-02-test-flakes
+  plans:
+    test-flakes: 2026-12-02-test-flakes
+  runs:
+    batch-test-flakes: 2026-12-01-feat-batch-test-flakes
+  acceptance_merged: b998136312165b4c280abe218b987cb7db27f839
+  merge_records:
+  - base: 2f5ecc9ef72b673714cb20d6d2830de5ae39d5b9
+    heads:
+    - b998136312165b4c280abe218b987cb7db27f839
+    branch: moved/2026-12-02-test-flakes
+    merged: b998136312165b4c280abe218b987cb7db27f839

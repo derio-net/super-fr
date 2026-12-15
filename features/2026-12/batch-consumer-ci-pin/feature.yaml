@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-consumer-ci-pin
+base: 7b83114cc8138424a9f501d18b953dae107cf65b
+heads:
+- 59d978df33786d18b2c516cb2526abcfd448a1d4
+formerly:
+  features:
+  - feat__batch-consumer-ci-pin
+  - moved__2026-12-02-consumer-ci-pin
+  spec: 2026-12-02-consumer-ci-pin
+  plans:
+    consumer-ci-pin: 2026-12-02-consumer-ci-pin
+  runs:
+    batch-consumer-ci-pin: 2026-12-02-feat-batch-consumer-ci-pin
+  acceptance_merged: b998136312165b4c280abe218b987cb7db27f839
+  merge_records:
+  - base: 2f5ecc9ef72b673714cb20d6d2830de5ae39d5b9
+    heads:
+    - b998136312165b4c280abe218b987cb7db27f839
+    branch: moved/2026-12-02-consumer-ci-pin
+    merged: b998136312165b4c280abe218b987cb7db27f839

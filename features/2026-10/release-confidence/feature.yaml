@@ -1,0 +1,9 @@
+fr_schema: 1
+base: ed9dbe7f3a36eb0cc9f72261705a44016a7472e5
+heads:
+- a0580587dd074247f2b8419c35d8663802dfe4d0
+formerly:
+  features:
+  - moved__debug-2026-10-02-release-confidence
+  debug:
+    release-confidence: 2026-10-02-release-confidence

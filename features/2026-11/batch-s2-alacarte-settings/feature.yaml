@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-s2-alacarte-settings
+base: 9c20588ac3343640866e7b264ada3c52b9c97aa4
+heads:
+- ff13c0706b46c73b7ab95a45f295502da02c0416
+formerly:
+  features:
+  - feat__batch-s2-alacarte-settings
+  - moved__2026-11-28-alacarte-settings
+  spec: 2026-11-28-alacarte-settings
+  plans:
+    alacarte-settings: 2026-11-28-alacarte-settings
+  runs:
+    batch-s2-alacarte-settings: 2026-11-28-feat-batch-s2-alacarte-settings
+  acceptance_merged: b998136312165b4c280abe218b987cb7db27f839
+  merge_records:
+  - base: 2f5ecc9ef72b673714cb20d6d2830de5ae39d5b9
+    heads:
+    - b998136312165b4c280abe218b987cb7db27f839
+    branch: moved/2026-11-28-alacarte-settings
+    merged: b998136312165b4c280abe218b987cb7db27f839

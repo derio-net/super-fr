@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 179b95bb4ab24debfe6fa14dc12a63cdaa43c779
+heads:
+- bbd1613c2c4e35cd015016b24d62cd41487ee1c2
+formerly:
+  features:
+  - moved__debug-2026-10-04-batch-driver-pr-trust
+  debug:
+    batch-driver-pr-trust: 2026-10-04-batch-driver-pr-trust

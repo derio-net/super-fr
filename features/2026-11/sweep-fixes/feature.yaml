@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: fix/sweep-fixes
+base: 65ee25e3a6b2e587636279cb28fa02c73a3312b7
+heads:
+- 46f9fe61e17372f648c2a97a266b6cc418dbdd03
+formerly:
+  features:
+  - fix__sweep-fixes
+  - moved__2026-11-08-sweep-fixes
+  spec: 2026-11-08-sweep-fixes
+  plans:
+    sweep-fixes: 2026-11-08-sweep-fixes
+  runs:
+    sweep-fixes: 2026-11-08-fix-sweep-fixes
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-11-08-sweep-fixes
+    merged: 2628945f5c06f75077f638a750373684238deee6

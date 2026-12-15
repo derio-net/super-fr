@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 310ca9818034c5c769b701bdc0be6bb610848989
+heads:
+- ac8405ac017efba5377baeceeaf5f86257e0b564
+formerly:
+  features:
+  - moved__debug-2026-10-04-batch-housekeeping
+  debug:
+    batch-housekeeping: 2026-10-04-batch-housekeeping

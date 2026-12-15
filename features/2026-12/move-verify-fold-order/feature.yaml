@@ -1,0 +1,19 @@
+fr_schema: 1
+branch: fix/move-verify-fold-order
+base: 7d6ce7615db50a748e3e36e2b6e14c02af5f53b5
+heads:
+- 0744893d4434d028aa1e553ebf1162d271ce1bc3
+formerly:
+  features:
+  - fix__move-verify-fold-order
+  - moved__debug-2026-12-11-move-verify-fold-order
+  runs:
+    move-verify-fold-order: 2026-12-11-fix-move-verify-fold-order
+  debug:
+    move-verify-fold-order: 2026-12-11-move-verify-fold-order
+  merge_records:
+  - base: 7d6ce7615db50a748e3e36e2b6e14c02af5f53b5
+    heads:
+    - 0744893d4434d028aa1e553ebf1162d271ce1bc3
+    branch: moved/debug-2026-12-11-move-verify-fold-order
+    merged: 0744893d4434d028aa1e553ebf1162d271ce1bc3

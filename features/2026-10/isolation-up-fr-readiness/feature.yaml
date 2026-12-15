@@ -1,0 +1,9 @@
+fr_schema: 1
+base: cff0035513b34544b518cbd29f68d99bfd6d2ed2
+heads:
+- 0ae8b9de7d071a67885d86479b351f0641168ba7
+formerly:
+  features:
+  - moved__debug-2026-10-09-isolation-up-fr-readiness
+  debug:
+    isolation-up-fr-readiness: 2026-10-09-isolation-up-fr-readiness

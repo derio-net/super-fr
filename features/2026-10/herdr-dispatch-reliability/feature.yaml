@@ -1,0 +1,9 @@
+fr_schema: 1
+base: b0c72b852228bab63bd0f08bf9f50fab71f60f09
+heads:
+- f3d4b8b68ad5b42c62bbd380507175568b0620d8
+formerly:
+  features:
+  - moved__debug-2026-10-06-herdr-dispatch-reliability
+  debug:
+    herdr-dispatch-reliability: 2026-10-06-herdr-dispatch-reliability

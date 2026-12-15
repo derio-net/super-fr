@@ -1,0 +1,22 @@
+fr_schema: 1
+branch: feat/quiet-cutover
+base: 91f8e6fcd92d1e3d86731cddd1b14876e6760fe8
+heads:
+- af00dd22a44e39d93f4320fafef4531ad55b6100
+- 6297135effc4ba8b39b5f90ad3992b98b5e0219a
+formerly:
+  features:
+  - feat__quiet-cutover
+  - moved__2026-12-09-quiet-cutover
+  spec: 2026-12-09-quiet-cutover
+  plans:
+    cutover: 2026-12-07-cutover
+  runs:
+    cutover: 2026-12-07-cutover
+  acceptance_merged: af00dd22a44e39d93f4320fafef4531ad55b6100
+  merge_records:
+  - base: 91f8e6fcd92d1e3d86731cddd1b14876e6760fe8
+    heads:
+    - af00dd22a44e39d93f4320fafef4531ad55b6100
+    branch: moved/2026-12-09-quiet-cutover
+    merged: af00dd22a44e39d93f4320fafef4531ad55b6100

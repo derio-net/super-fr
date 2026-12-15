@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 555f38f71caf0d6cf2d06cd5a2512841b35cc933
+heads:
+- 2e310c24c0a58a6c1a2958b4bf33c5bb3f130baf
+formerly:
+  features:
+  - moved__debug-2026-11-24-consumer-followups-plan-ceiling
+  debug:
+    consumer-followups-plan-ceiling: 2026-11-24-consumer-followups-plan-ceiling

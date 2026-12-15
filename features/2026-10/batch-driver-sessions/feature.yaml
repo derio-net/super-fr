@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-driver-sessions
+base: fc584bd9e47c83ad99106da3aed97fae681f91c3
+heads:
+- 4375649beed93fcd44525c7fd80436992accfc09
+formerly:
+  features:
+  - feat__batch-driver-sessions
+  - moved__2026-10-06-driver-sessions
+  spec: 2026-10-06-driver-sessions
+  plans:
+    driver-sessions: 2026-10-06-driver-sessions
+  runs:
+    batch-driver-sessions: 2026-10-06-feat-batch-driver-sessions
+  acceptance_merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6
+  merge_records:
+  - base: 81e8412e762fc84211ad0f1600f720d2a02501d0
+    heads:
+    - ffbf75c627b5ce20ce45452edc88e77252f82ae6
+    branch: moved/2026-10-06-driver-sessions
+    merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6

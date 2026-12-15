@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-triage-hardening
+base: b24df489646f55d774cb3d470fea328f1c0be701
+heads:
+- 4b1f8bf3081ccea7c2fbeddf9bdff72d777ce80a
+formerly:
+  features:
+  - feat__batch-triage-hardening
+  - moved__2026-11-22-triage-hardening
+  spec: 2026-11-22-triage-hardening
+  plans:
+    triage-hardening: 2026-11-22-triage-hardening
+  runs:
+    batch-triage-hardening: 2026-11-22-feat-batch-triage-hardening
+  acceptance_merged: 36d8ffa46f425f7087b22ab21032fa689db0e3a5
+  merge_records:
+  - base: 0160e4677f456c77fe157f3401444d3a2aee9440
+    heads:
+    - 36d8ffa46f425f7087b22ab21032fa689db0e3a5
+    branch: moved/2026-11-22-triage-hardening
+    merged: 36d8ffa46f425f7087b22ab21032fa689db0e3a5

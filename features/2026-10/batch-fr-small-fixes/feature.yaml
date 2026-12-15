@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-fr-small-fixes
+base: c85e52f7044009b55fdc4371d1c3e3a96b561a4f
+heads:
+- 3c4c5f1c6579cf0984a4ea6c6de32cbfdbbb1a1b
+formerly:
+  features:
+  - feat__batch-fr-small-fixes
+  - moved__2026-10-11-fr-small-fixes
+  spec: 2026-10-11-fr-small-fixes
+  plans:
+    fr-small-fixes: 2026-10-11-fr-small-fixes
+  runs:
+    batch-fr-small-fixes: 2026-10-11-feat-batch-fr-small-fixes
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-10-11-fr-small-fixes
+    merged: 2628945f5c06f75077f638a750373684238deee6

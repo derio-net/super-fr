@@ -1,0 +1,18 @@
+fr_schema: 1
+branch: feat/gates-agents-architecture
+base: 15990c10349fc0bedf3724994446820f1326f31c
+heads:
+- 419b065c1c840a26d9d023a5e6fc2358fcb16480
+formerly:
+  features:
+  - feat__gates-agents-architecture
+  - moved__gates-agents-architecture
+  spec: gates-agents-architecture
+  runs:
+    gates-agents-architecture: 2026-10-23-feat-gates-agents-architecture
+  merge_records:
+  - base: 2f5ecc9ef72b673714cb20d6d2830de5ae39d5b9
+    heads:
+    - b998136312165b4c280abe218b987cb7db27f839
+    branch: moved/gates-agents-architecture
+    merged: b998136312165b4c280abe218b987cb7db27f839

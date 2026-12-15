@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-merge-truth
+base: 3bb3f4b26b13d0172ec6387541cffb2166553673
+heads:
+- 3c2171313aa371a0a64ed5e56266205529b513c8
+formerly:
+  features:
+  - feat__batch-merge-truth
+  - moved__2026-10-14-merge-truth
+  spec: 2026-10-14-merge-truth
+  plans:
+    merge-truth: 2026-10-14-merge-truth
+  runs:
+    batch-merge-truth: 2026-10-13-feat-batch-merge-truth
+  acceptance_merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6
+  merge_records:
+  - base: 81e8412e762fc84211ad0f1600f720d2a02501d0
+    heads:
+    - ffbf75c627b5ce20ce45452edc88e77252f82ae6
+    branch: moved/2026-10-14-merge-truth
+    merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6

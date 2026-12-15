@@ -1,0 +1,12 @@
+fr_schema: 1
+branch: fix/fold-git-processes
+base: 12c7337c0f3b6d5d6e701bbc323f3a407d55b4ef
+heads:
+- e0ee72583ee1cd502f2325eec26b423e39fafc89
+formerly:
+  features:
+  - fix__fold-git-processes
+  runs:
+    fold-git-processes: 2026-12-13-fix-fold-git-processes
+  debug:
+    fold-git-processes: 2026-12-13-fold-git-processes

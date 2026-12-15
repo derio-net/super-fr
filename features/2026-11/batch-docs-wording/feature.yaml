@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-docs-wording
+base: 0b05d745696ae2941223c75e598e223e67921a05
+heads:
+- 5bd892ade0379afa248af98102a1a695d28f6f2e
+formerly:
+  features:
+  - feat__batch-docs-wording
+  - moved__2026-11-19-batch-docs-wording
+  spec: 2026-11-19-batch-docs-wording
+  plans:
+    batch-docs-wording: 2026-11-19-batch-docs-wording
+  runs:
+    batch-docs-wording: 2026-11-19-feat-batch-docs-wording
+  acceptance_merged: e2e22e50cf0403561fb2c2128508a79992d92a47
+  merge_records:
+  - base: 9c6e8760f9d8c3ba8de083b2452a8264c26ec63c
+    heads:
+    - e2e22e50cf0403561fb2c2128508a79992d92a47
+    branch: moved/2026-11-19-batch-docs-wording
+    merged: e2e22e50cf0403561fb2c2128508a79992d92a47

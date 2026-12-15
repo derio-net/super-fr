@@ -1,0 +1,15 @@
+fr_schema: 1
+branch: fix/quiet-gate-ops
+base: 7c39161dfafc6c95e2a2ade9e74c11f7fd5802d1
+heads:
+- d58b835f82e29faeb8b55a10f3ee10e9e4b4d880
+- fffeb5d75ff0b220fd3063a4cd3dc11f05318cb7
+- 42fe59811c2f202a0bce8a5e6a42eb2b3becc1c7
+- 27ff848d3c44d354cc31f88a9e20b11e1f027921
+formerly:
+  features:
+  - fix__quiet-gate-ops
+  runs:
+    quiet-gate-ops: 2026-12-13-fix-quiet-gate-ops
+  debug:
+    quiet-gate-ops: 2026-12-13-quiet-gate-ops

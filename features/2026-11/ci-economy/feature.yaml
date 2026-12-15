@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/ci-economy
+base: 9a4c0a011d98985dddae6a1c8b57e3de33a26591
+heads:
+- 21dfa30a79cec8875155a73ad0882be7c6992992
+formerly:
+  features:
+  - feat__ci-economy
+  - moved__2026-11-24-ci-economy
+  spec: 2026-11-24-ci-economy
+  plans:
+    ci-economy: 2026-11-24-ci-economy
+  runs:
+    ci-economy: 2026-11-24-feat-ci-economy
+  acceptance_merged: 450dc4ebe865fb856cd61298ecb7549347f5f6dd
+  merge_records:
+  - base: 37cee6c2e2d95f2e6b1705c6a40036753688cd6d
+    heads:
+    - 450dc4ebe865fb856cd61298ecb7549347f5f6dd
+    branch: moved/2026-11-24-ci-economy
+    merged: 450dc4ebe865fb856cd61298ecb7549347f5f6dd

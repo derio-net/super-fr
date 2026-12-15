@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: perf/test-suite-cost
+base: 0dfbe3abec238c68ead942eaabed01e0ba7be2b2
+heads:
+- 7d44dc9b68b661b24d6ddebdc91603e400c51ff4
+formerly:
+  features:
+  - perf__test-suite-cost
+  - moved__2026-11-19-local-suite-cost
+  spec: 2026-11-19-local-suite-cost
+  plans:
+    local-suite-cost: 2026-11-19-local-suite-cost
+  runs:
+    test-suite-cost: 2026-11-18-perf-test-suite-cost
+  acceptance_merged: 7d44dc9b68b661b24d6ddebdc91603e400c51ff4
+  merge_records:
+  - base: 0dfbe3abec238c68ead942eaabed01e0ba7be2b2
+    heads:
+    - 7d44dc9b68b661b24d6ddebdc91603e400c51ff4
+    branch: moved/2026-11-19-local-suite-cost
+    merged: 7d44dc9b68b661b24d6ddebdc91603e400c51ff4

@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-triage-privacy
+base: 838f300717a85afa2c6a7324d9c4cb0dd20e93f4
+heads:
+- f02731b0cebf2f2b4a5f402a075c995a2b3975bb
+formerly:
+  features:
+  - feat__batch-triage-privacy
+  - moved__2026-11-28-triage-privacy
+  spec: 2026-11-28-triage-privacy
+  plans:
+    triage-privacy: 2026-11-28-triage-privacy
+  runs:
+    batch-triage-privacy: 2026-11-28-feat-batch-triage-privacy
+  acceptance_merged: f02731b0cebf2f2b4a5f402a075c995a2b3975bb
+  merge_records:
+  - base: 838f300717a85afa2c6a7324d9c4cb0dd20e93f4
+    heads:
+    - f02731b0cebf2f2b4a5f402a075c995a2b3975bb
+    branch: moved/2026-11-28-triage-privacy
+    merged: f02731b0cebf2f2b4a5f402a075c995a2b3975bb

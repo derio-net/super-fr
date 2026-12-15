@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 72ef85d8be9495b07d435ccce083e46c5e146c87
+heads:
+- e8b482a212bf2fb587e21ef9bf62e8ccb3d471a4
+formerly:
+  features:
+  - moved__debug-2026-10-04-batch-plan-and-records
+  debug:
+    batch-plan-and-records: 2026-10-04-batch-plan-and-records

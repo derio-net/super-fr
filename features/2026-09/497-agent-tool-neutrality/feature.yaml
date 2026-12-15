@@ -1,0 +1,20 @@
+fr_schema: 1
+branch: fix/497-agent-tool-neutrality
+base: e19b608ce7c6cdb854837a4bb05998763f7055c4
+heads:
+- ad587e632ef20300b8a403e7b2d93b28824f8e10
+formerly:
+  features:
+  - fix__497-agent-tool-neutrality
+  - moved__2026-09-21-agent-body-tool-neutrality
+  spec: 2026-09-21-agent-body-tool-neutrality
+  plans:
+    agent-body-tool-neutrality: agent-body-tool-neutrality
+  runs:
+    497-agent-tool-neutrality: 2026-09-21-fix-497-agent-tool-neutrality
+  merge_records:
+  - base: 8d7cc0a30ee0816df215dd6b457edabf261a3a5b
+    heads:
+    - 2651730a0acd53796528899890fbc27e12ba7c06
+    branch: moved/2026-09-21-agent-body-tool-neutrality
+    merged: 2651730a0acd53796528899890fbc27e12ba7c06

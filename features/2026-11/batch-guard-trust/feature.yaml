@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-guard-trust
+base: 39f06125eb377a25526586fefcc14007dabbca7c
+heads:
+- 33e12d678a37a93b7c215ad8ac9f8c070c905090
+formerly:
+  features:
+  - feat__batch-guard-trust
+  - moved__2026-11-15-guard-trust
+  spec: 2026-11-15-guard-trust
+  plans:
+    guard-trust: 2026-11-15-guard-trust
+  runs:
+    batch-guard-trust: 2026-11-15-feat-batch-guard-trust
+  acceptance_merged: c3c5063d9ef1d87a4802c91e4fc84b7bd077b994
+  merge_records:
+  - base: f841b959d6cce3000c8d19296d7daaeb09692388
+    heads:
+    - c3c5063d9ef1d87a4802c91e4fc84b7bd077b994
+    branch: moved/2026-11-15-guard-trust
+    merged: c3c5063d9ef1d87a4802c91e4fc84b7bd077b994

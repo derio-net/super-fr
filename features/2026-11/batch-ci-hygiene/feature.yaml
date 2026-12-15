@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-ci-hygiene
+base: 838f300717a85afa2c6a7324d9c4cb0dd20e93f4
+heads:
+- f02731b0cebf2f2b4a5f402a075c995a2b3975bb
+formerly:
+  features:
+  - feat__batch-ci-hygiene
+  - moved__2026-11-27-ci-hygiene
+  spec: 2026-11-27-ci-hygiene
+  plans:
+    ci-hygiene: 2026-11-27-ci-hygiene
+  runs:
+    batch-ci-hygiene: 2026-11-27-feat-batch-ci-hygiene
+  acceptance_merged: f02731b0cebf2f2b4a5f402a075c995a2b3975bb
+  merge_records:
+  - base: 838f300717a85afa2c6a7324d9c4cb0dd20e93f4
+    heads:
+    - f02731b0cebf2f2b4a5f402a075c995a2b3975bb
+    branch: moved/2026-11-27-ci-hygiene
+    merged: f02731b0cebf2f2b4a5f402a075c995a2b3975bb

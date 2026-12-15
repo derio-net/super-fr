@@ -1,0 +1,13 @@
+fr_schema: 1
+branch: fix/unmerged-newer-stamp-ci
+base: 8c46e1a5e15bb4f76bf8c3a8375027dd2194b012
+heads:
+- dd998509edcf009e2e18bb37c6deab33db8147a4
+- 134792723a382a819de489777852e47d754a4f0c
+formerly:
+  features:
+  - fix__unmerged-newer-stamp-ci
+  runs:
+    unmerged-newer-stamp-ci: 2026-12-15-fix-unmerged-newer-stamp-ci
+  debug:
+    unmerged-newer-stamp-ci: 2026-12-15-unmerged-newer-stamp-ci

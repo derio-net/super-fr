@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/closed-session-batch-recovery
+base: 18882318254f0827b1de3038013b86eae07862c0
+heads:
+- 33be1736e1a37207a1de1e4fd2399b76f4c3cda8
+formerly:
+  features:
+  - feat__closed-session-batch-recovery
+  - moved__2026-10-14-closed-session-batch-recovery
+  spec: 2026-10-14-closed-session-batch-recovery
+  plans:
+    closed-session-batch-recovery: 2026-10-14-closed-session-batch-recovery
+  runs:
+    closed-session-batch-recovery: 2026-10-14-feat-closed-session-batch-recovery
+  acceptance_merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6
+  merge_records:
+  - base: 81e8412e762fc84211ad0f1600f720d2a02501d0
+    heads:
+    - ffbf75c627b5ce20ce45452edc88e77252f82ae6
+    branch: moved/2026-10-14-closed-session-batch-recovery
+    merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6

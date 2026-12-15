@@ -1,0 +1,15 @@
+fr_schema: 1
+branch: fix/walks-after-merge
+base: 8ff879329a3d0b9267ff01c971d4d53f56c9b33a
+heads:
+- 0e1678c59826fb7e760ff27109c46a0043bdf6f3
+- 6fefcd7d3e2de0b03f79f957dde3918b5cb37a60
+- e656ae06627edee79d7ab5927d4ac27411f6d6a0
+- 5955fa6fbb28a82f517a308e2bacdd41bf643c63
+formerly:
+  features:
+  - fix__walks-after-merge
+  runs:
+    walks-after-merge: 2026-12-12-fix-walks-after-merge
+  debug:
+    walks-after-merge: 2026-12-12-walks-after-merge

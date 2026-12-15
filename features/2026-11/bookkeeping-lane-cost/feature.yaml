@@ -1,0 +1,20 @@
+fr_schema: 1
+branch: fix/bookkeeping-lane-cost
+base: 59d978df33786d18b2c516cb2526abcfd448a1d4
+heads:
+- 3294e11ff17bbd2d8b94fd261b70e47f9ea724aa
+spec: 2026-11-run-state-ci-cost
+formerly:
+  features:
+  - fix__bookkeeping-lane-cost
+  - moved__2026-11-29-run-state-ci-cost
+  plans:
+    bookkeeping-lane-cost: 2026-11-30-bookkeeping-lane-cost
+  runs:
+    bookkeeping-lane-cost: 2026-11-30-fix-bookkeeping-lane-cost
+  merge_records:
+  - base: 59d978df33786d18b2c516cb2526abcfd448a1d4
+    heads:
+    - 3294e11ff17bbd2d8b94fd261b70e47f9ea724aa
+    branch: moved/2026-11-29-run-state-ci-cost
+    merged: 3294e11ff17bbd2d8b94fd261b70e47f9ea724aa

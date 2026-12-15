@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-restart-fresh-sessions
+base: b82ac97cc7018c0ac24890506bb0139c469d60fb
+heads:
+- 7f34b2386d5e7d291711bd53b2657220d0817ed4
+formerly:
+  features:
+  - feat__batch-restart-fresh-sessions
+  - moved__2026-12-01-restart-fresh-sessions
+  spec: 2026-12-01-restart-fresh-sessions
+  plans:
+    restart-fresh-sessions: 2026-12-01-restart-fresh-sessions
+  runs:
+    batch-restart-fresh-sessions: 2026-12-01-feat-batch-restart-fresh-sessions
+  acceptance_merged: b998136312165b4c280abe218b987cb7db27f839
+  merge_records:
+  - base: 2f5ecc9ef72b673714cb20d6d2830de5ae39d5b9
+    heads:
+    - b998136312165b4c280abe218b987cb7db27f839
+    branch: moved/2026-12-01-restart-fresh-sessions
+    merged: b998136312165b4c280abe218b987cb7db27f839

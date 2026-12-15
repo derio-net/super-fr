@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-driver-truth
+base: fb95dfe5d85f18ae4cfe2dcfc378268214221c71
+heads:
+- 389b06cccd4f592ac28ad49bbd88e86aa20616ce
+formerly:
+  features:
+  - feat__batch-driver-truth
+  - moved__2026-11-30-batch-driver-truth
+  spec: 2026-11-30-batch-driver-truth
+  plans:
+    batch-driver-truth: 2026-11-30-batch-driver-truth
+  runs:
+    batch-driver-truth: 2026-11-30-feat-batch-driver-truth
+  acceptance_merged: 389b06cccd4f592ac28ad49bbd88e86aa20616ce
+  merge_records:
+  - base: fb95dfe5d85f18ae4cfe2dcfc378268214221c71
+    heads:
+    - 389b06cccd4f592ac28ad49bbd88e86aa20616ce
+    branch: moved/2026-11-30-batch-driver-truth
+    merged: 389b06cccd4f592ac28ad49bbd88e86aa20616ce

@@ -1,0 +1,8 @@
+fr_schema: 1
+formerly:
+  features:
+  - moved__2026-12-09-quiet-cleanup-and-default
+  spec: 2026-12-09-quiet-cleanup-and-default
+  plans:
+    cleanup-and-default: 2026-12-07-cleanup-and-default
+  acceptance_merged: eea939dc85ea02f175d69b831a729f7f0ef6805f

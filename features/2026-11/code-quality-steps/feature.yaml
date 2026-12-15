@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/code-quality-steps
+base: 749ff29c56707b76d021f18a8cd08e341ce2d70b
+heads:
+- f90986ffba12b4e70e207e0abd95d1c623e8386c
+formerly:
+  features:
+  - feat__code-quality-steps
+  - moved__2026-11-12-review-lenses
+  spec: 2026-11-12-review-lenses
+  plans:
+    review-lenses: 2026-11-12-review-lenses
+  runs:
+    code-quality-steps: 2026-11-12-feat-code-quality-steps
+  acceptance_merged: f91ab58e78ed58c70f892d02eacaaa9269415b3d
+  merge_records:
+  - base: 258d10aa25774822e668bd1f19e474e3040b8460
+    heads:
+    - f91ab58e78ed58c70f892d02eacaaa9269415b3d
+    branch: moved/2026-11-12-review-lenses
+    merged: f91ab58e78ed58c70f892d02eacaaa9269415b3d

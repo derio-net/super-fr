@@ -1,0 +1,9 @@
+fr_schema: 1
+base: 535c829b30e2dcff12aab7b6de7b74184787d921
+heads:
+- 6c676ee2ff56fb864a370ebfabaf63778ebc9526
+formerly:
+  features:
+  - moved__2026-04-10-vk-skills-harmonization
+  plans:
+    plugin-canonical-skills: 2026-04-11-plugin-canonical-skills

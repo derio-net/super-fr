@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-triage-pages-goal
+base: c8c0bd5d1a44d3b40606f5f510e1d43b8fec0891
+heads:
+- 7fcdde8a515d496c7efc2fbaceed3f0e71537c8c
+formerly:
+  features:
+  - feat__batch-triage-pages-goal
+  - moved__2026-10-05-triage-pages-goal
+  spec: 2026-10-05-triage-pages-goal
+  plans:
+    triage-pages-goal: 2026-10-05-triage-pages-goal
+  runs:
+    batch-triage-pages-goal: 2026-10-05-feat-batch-triage-pages-goal
+  acceptance_merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6
+  merge_records:
+  - base: 81e8412e762fc84211ad0f1600f720d2a02501d0
+    heads:
+    - ffbf75c627b5ce20ce45452edc88e77252f82ae6
+    branch: moved/2026-10-05-triage-pages-goal
+    merged: ffbf75c627b5ce20ce45452edc88e77252f82ae6

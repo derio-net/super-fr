@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/597-593
+base: c1736b35eb5af1659694d23bdc70bdd51fe56909
+heads:
+- 5aec0b2acf885f05555393fbb94fb770d37342d0
+formerly:
+  features:
+  - feat__597-593
+  - moved__2026-09-24-fr-goal-scope-proportion-cost
+  spec: 2026-09-24-fr-goal-scope-proportion-cost
+  plans:
+    fr-goal-scope-proportion-cost: 2026-09-24-fr-goal-scope-proportion-cost
+  runs:
+    597-593: 2026-09-24-feat-597-593
+  acceptance_merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+  merge_records:
+  - base: 0e56ef44f5f47ad2f9597c6569508bea72510bc1
+    heads:
+    - c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8
+    branch: moved/2026-09-24-fr-goal-scope-proportion-cost
+    merged: c9dae26ed4fdab26159ebca52e0d8d0efb1a36b8

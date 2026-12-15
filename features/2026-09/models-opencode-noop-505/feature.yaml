@@ -1,0 +1,20 @@
+fr_schema: 1
+branch: fix/models-opencode-noop-505
+base: f624e376ba95f3bc1ac1494c74360ec1bfe12fbe
+heads:
+- 63b192ff8885fc8d6b5cea194c3bd2ce15f7bfa2
+formerly:
+  features:
+  - fix__models-opencode-noop-505
+  - moved__2026-09-26-models-opencode-noop-report
+  spec: 2026-09-26-models-opencode-noop-report
+  plans:
+    models-opencode-noop-report: 2026-09-26-models-opencode-noop-report
+  runs:
+    models-opencode-noop-505: 2026-09-26-fix-models-opencode-noop-505
+  merge_records:
+  - base: f624e376ba95f3bc1ac1494c74360ec1bfe12fbe
+    heads:
+    - 63b192ff8885fc8d6b5cea194c3bd2ce15f7bfa2
+    branch: moved/2026-09-26-models-opencode-noop-report
+    merged: 63b192ff8885fc8d6b5cea194c3bd2ce15f7bfa2

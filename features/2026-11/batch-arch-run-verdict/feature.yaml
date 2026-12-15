@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-arch-run-verdict
+base: 838f300717a85afa2c6a7324d9c4cb0dd20e93f4
+heads:
+- f02731b0cebf2f2b4a5f402a075c995a2b3975bb
+formerly:
+  features:
+  - feat__batch-arch-run-verdict
+  - moved__2026-11-27-run-verdict
+  spec: 2026-11-27-run-verdict
+  plans:
+    run-verdict: 2026-11-27-run-verdict
+  runs:
+    batch-arch-run-verdict: 2026-11-27-feat-batch-arch-run-verdict
+  acceptance_merged: 57eefe069780f09c8d513fa97a0fa0c5f73f19c4
+  merge_records:
+  - base: e978355719e30a116be3effddbc8b64e47063407
+    heads:
+    - 57eefe069780f09c8d513fa97a0fa0c5f73f19c4
+    branch: moved/2026-11-27-run-verdict
+    merged: 57eefe069780f09c8d513fa97a0fa0c5f73f19c4

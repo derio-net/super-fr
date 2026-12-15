@@ -1,0 +1,20 @@
+fr_schema: 1
+branch: feat/batch-arch-shared-helpers
+base: edc6195a75147b209548016327c609332ef85c82
+heads:
+- 27d7f2485b5457fb425138cdbae9545048293129
+formerly:
+  features:
+  - feat__batch-arch-shared-helpers
+  - moved__2026-11-27-arch-shared-helpers
+  spec: 2026-11-27-arch-shared-helpers
+  plans:
+    arch-shared-helpers: 2026-11-27-arch-shared-helpers
+  runs:
+    batch-arch-shared-helpers: 2026-11-26-feat-batch-arch-shared-helpers
+  merge_records:
+  - base: 2f5ecc9ef72b673714cb20d6d2830de5ae39d5b9
+    heads:
+    - b998136312165b4c280abe218b987cb7db27f839
+    branch: moved/2026-11-27-arch-shared-helpers
+    merged: b998136312165b4c280abe218b987cb7db27f839

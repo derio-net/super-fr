@@ -1,0 +1,10 @@
+fr_schema: 1
+base: f041eae8e26d5bb0ea39bdaf9a752d9e2e0e3a1f
+heads:
+- 2ae998bf3e857d11688e4f3f11ce884470b81a43
+formerly:
+  features:
+  - moved__2026-07-14-isolation-push-diagnostics
+  spec: 2026-07-14-isolation-push-diagnostics
+  plans:
+    isolation-push-diagnostics: 2026-07-14-isolation-push-diagnostics

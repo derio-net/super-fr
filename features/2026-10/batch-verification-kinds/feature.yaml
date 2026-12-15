@@ -1,0 +1,21 @@
+fr_schema: 1
+branch: feat/batch-verification-kinds
+base: 580430d4d78bc29d31e4deb08701993306196959
+heads:
+- 91742128f90ff52ec103448ca4806a5db6e57eb2
+formerly:
+  features:
+  - feat__batch-verification-kinds
+  - moved__2026-10-06-verification-strategies
+  spec: 2026-10-06-verification-strategies
+  plans:
+    verification-strategies: 2026-10-06-verification-strategies
+  runs:
+    batch-verification-kinds: 2026-10-06-feat-batch-verification-kinds
+  acceptance_merged: 2628945f5c06f75077f638a750373684238deee6
+  merge_records:
+  - base: 1e77bb3f996b4b23885297049cbedd8d6cf52fe7
+    heads:
+    - 2628945f5c06f75077f638a750373684238deee6
+    branch: moved/2026-10-06-verification-strategies
+    merged: 2628945f5c06f75077f638a750373684238deee6

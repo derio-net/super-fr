@@ -1,0 +1,12 @@
+fr_schema: 1
+base: 535c829b30e2dcff12aab7b6de7b74184787d921
+heads:
+- 6c676ee2ff56fb864a370ebfabaf63778ebc9526
+formerly:
+  features:
+  - moved__2026-04-27-label-lifecycle-fix
+  spec: 2026-04-27-label-lifecycle-fix
+  plans:
+    label-lifecycle-fix-phase-1: 2026-04-27-label-lifecycle-fix-phase-1
+    label-lifecycle-fix-phase-2-project-board-excision: 2026-04-27-label-lifecycle-fix-phase-2-project-board-excision
+    label-lifecycle-fix-phase-3-labels-sync: 2026-04-27-label-lifecycle-fix-phase-3-labels-sync
