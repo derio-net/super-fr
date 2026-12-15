@@ -76,27 +76,36 @@ SPEC_TEXT = (
 )
 
 
-def _cursor() -> str:
+def _cursor(name: str, run: str, spec: str, plan: str) -> str:
     return (
-        f"run: {RUN}\nworkflow: fr-goal@1\nbranch: feat/x\n"
+        f"run: {run}\nworkflow: fr-goal@1\nbranch: feat/{name}\n"
         "started: '2026-12-01T09:00:00Z'\ncursor: deliver\nsteps:\n"
-        f"  brainstorm:\n    state: done\n    emitted: {{spec: {FR}/specs/{SPEC}-design.md}}\n"
-        f"  plan:\n    state: done\n    emitted: {{plan: {FR}/plans/{PLAN}}}\n"
+        f"  brainstorm:\n    state: done\n    emitted: {{spec: {FR}/specs/{spec}-design.md}}\n"
+        f"  plan:\n    state: done\n    emitted: {{plan: {FR}/plans/{plan}}}\n"
         "  deliver: {state: done}\n"
     )
 
 
+SPEC_Y, PLAN_Y, RUN_Y = "2026-12-03-t", "2026-12-01-q", "2026-12-01-feat-y"
+
+
 def _converted_product(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, outcome_after: bool | None = True
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    outcome_after: bool | None = True,
+    names: tuple[str, str] = (SPEC, PLAN),
 ) -> Path:
-    """A quiet product whose `main` merged `feat/x` on day 5 and whose placement branch, written
-    in the old layout, was converted and pushed: feature `feat/x`'s spec journal holds no
-    outcome, its plan journal an out-of-scope finding, and what was recorded after the merge
-    (`ledger/feat__x/`) the Test Plan's outcome and that finding's deferral. Without
-    *outcome_after* the outcome is in the feature's own spec journal instead, and with None
-    nowhere."""
+    """A quiet product whose `main` merged `feat/x` on day 5 (and `feat/y` on day 6) and whose
+    placement branch, written in the old layout, was converted and pushed: feature `feat/x`'s
+    spec journal holds no outcome, its plan journal an out-of-scope finding, and what was
+    recorded after the merge (`ledger/feat__x/`) the Test Plan's outcome and that finding's
+    deferral. Without *outcome_after* x's outcome is in its own spec journal instead, and
+    with None nowhere. Feature `feat/y` has its own spec and plan (`SPEC_Y`, `PLAN_Y`), its
+    outcome and deferral recorded after its merge. *names* are the spec and plan x's cursor
+    emits: another feature's names make it claim y's."""
     repo = tmp_path / "work"
-    facts = product(repo, {"feat/x": T0 + 5 * DAY})["feat/x"]
+    facts = product(repo, {"feat/x": T0 + 5 * DAY, "feat/y": T0 + 6 * DAY})
     git(repo, "config", "user.name", "t")
     git(repo, "config", "user.email", "t@example.invalid")
     origin = tmp_path / "origin.git"
@@ -120,21 +129,39 @@ def _converted_product(
     )  # fmt: skip
     outcome = _entry("test-plan-step-1", "Test Plan step 1: ran", scope="spec",
                      body="Step: s\n\nEvidence: it ran", created=LATER)  # fmt: skip
-    own = f"{X}/{FR}"
+
+    def feature(name: str, spec: str, plan: str, run: str, emits: tuple[str, str],
+                own_outcome: bool) -> dict[str, str]:  # fmt: skip
+        top = f"features/feat__{name}"
+        own = f"{top}/{FR}"
+        return {
+            **bookkeeping(top, f"feat/{name}", facts[f"feat/{name}"]),
+            f"{own}/specs/{spec}-design.md": SPEC_TEXT,
+            f"{own}/journals/specs/{spec}.md": _text(
+                tmp, spec, [_entry("seed", "seed", scope="spec"), *((outcome,) * own_outcome)]
+            ),
+            f"{own}/runs/{run}.yaml": _cursor(name, run, *emits),
+            f"{own}/plans/{plan}/_meta.yaml": f"spec: {FR}/specs/{spec}-design.md\n",
+            f"{own}/journals/plans/{plan}.md": _text(tmp, plan, [finding, moved]),
+        }
+
+    def recorded(name: str, spec: str, plan: str, with_outcome: bool) -> dict[str, str]:
+        led = f"ledger/feat__{name}/{FR}/journals"
+        out = {f"{led}/plans/{plan}.md": _text(tmp, plan, [deferred])}
+        if with_outcome:
+            out[f"{led}/specs/{spec}.md"] = _text(tmp, spec, [outcome])
+        return out
+
+    def merged(name: str) -> dict[str, str]:
+        f = facts[f"feat/{name}"]
+        return {f"features/feat__{name}/merged.yaml": f"- merged: {f[2]}\n  head: {f[1]}\n"}
+
     tip = commits(repo, "refs/heads/fr", [
-        (T0, {**bookkeeping(X, "feat/x", facts),
-              f"{own}/specs/{SPEC}-design.md": SPEC_TEXT,
-              f"{own}/journals/specs/{SPEC}.md":
-                  _text(tmp, SPEC, [_entry("seed", "seed", scope="spec"),
-                                    *((outcome,) if outcome_after is False else ())]),
-              f"{own}/runs/{RUN}.yaml": _cursor(),
-              f"{own}/plans/{PLAN}/_meta.yaml": f"spec: {FR}/specs/{SPEC}-design.md\n",
-              f"{own}/journals/plans/{PLAN}.md": _text(tmp, PLAN, [finding, moved])}),
-        (T0 + 6 * DAY, {f"{X}/merged.yaml": f"- merged: {facts[2]}\n  head: {facts[1]}\n"}),
-        (T0 + 7 * DAY, {**({f"ledger/feat__x/{FR}/journals/specs/{SPEC}.md":
-                               _text(tmp, SPEC, [outcome])} if outcome_after else {}),
-                        f"ledger/feat__x/{FR}/journals/plans/{PLAN}.md":
-                            _text(tmp, PLAN, [deferred])}),
+        (T0, {**feature("x", SPEC, PLAN, RUN, names, outcome_after is False),
+              **feature("y", SPEC_Y, PLAN_Y, RUN_Y, (SPEC_Y, PLAN_Y), False)}),
+        (T0 + 7 * DAY, {**merged("x"), **merged("y")}),
+        (T0 + 8 * DAY, {**recorded("x", SPEC, PLAN, bool(outcome_after)),
+                        **recorded("y", SPEC_Y, PLAN_Y, True)}),
     ])  # fmt: skip
     clean = build(repo, tip, default_branch="main").sha
     git(repo, "push", "-q", "origin", f"{clean}:refs/heads/fr")
@@ -145,10 +172,10 @@ def _converted_product(
     return repo
 
 
-def _feature_id(repo: Path) -> str:
+def _feature_id(repo: Path, branch: str = "feat/x") -> str:
     from fr.placement.view import placement_view
 
-    found = placement_view(repo).layout().feature_of_branch("feat/x")
+    found = placement_view(repo).layout().feature_of_branch(branch)
     assert found is not None
     return found
 
@@ -222,3 +249,56 @@ def test_a_converted_features_hold_names_its_spec_as_the_branch_has_it(
     assert hold.reason.startswith("spec.md: Test Plan step 1 has no recorded outcome"), hold
     assert f"{SPEC}-design.md" not in hold.reason
     assert all(f"--run {RUN} --step 1" in c for c in hold.commands), hold.commands
+
+
+def test_a_feature_reads_no_other_features_after_merge_journal_by_its_old_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The old names `ledger_of` resolves are this feature's own: asked in feature x for y's
+    old spec or plan name, it reads nothing, though y's after-merge part holds both."""
+    from fr.placement.view import placement_view
+
+    repo = _converted_product(tmp_path, monkeypatch)
+    view = placement_view(repo)
+    x, y = _feature_id(repo), _feature_id(repo, "feat/y")
+
+    assert view.ledger_of("journal-specs", f"{SPEC_Y}.md", feature=y) is not None
+    assert view.ledger_of("journal-plans", f"{PLAN_Y}.md", feature=y) is not None
+    assert view.ledger_of("journal-specs", f"{SPEC_Y}.md", feature=x) is None
+    assert view.ledger_of("journal-plans", f"{PLAN_Y}.md", feature=x) is None
+
+
+def test_a_converted_cursor_naming_another_features_spec_does_not_close_on_its_outcome(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The branch is unreviewed: x's cursor names y's old spec and plan, whose outcome and
+    deferral y recorded after its merge. x's close-out never reads them: it holds."""
+    from fr.closeout import close_out
+
+    repo = _converted_product(tmp_path, monkeypatch, outcome_after=None, names=(SPEC_Y, PLAN_Y))
+    forge = FakeForge()
+
+    out = close_out(repo, feature="feat/x", forge=forge)
+
+    assert out.state == "held", out
+    assert forge.gh.writes() == [], forge.gh.writes()
+
+
+def test_a_spec_name_the_branch_cannot_place_is_shown_as_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`shown_name` is for a message: a name the layout refuses, or finds in more than one
+    feature, is shown as it was asked, never raised."""
+    from fr.artifacts import paths
+    from fr.placement.view import PlacementView, placement_view
+
+    repo = _converted_product(tmp_path, monkeypatch)
+    view = placement_view(repo)
+    fid = _feature_id(repo)
+    assert view.shown_name("spec", f"{SPEC}-design.md", feature=fid) == "spec.md"
+
+    def ambiguous(*_a: object, **_k: object) -> str:
+        raise paths.AmbiguousArtifactError("two features hold it")
+
+    monkeypatch.setattr(PlacementView, "place", ambiguous)
+    assert view.shown_name("spec", f"{SPEC}-design.md", feature=fid) == f"{SPEC}-design.md"

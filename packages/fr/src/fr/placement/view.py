@@ -312,7 +312,7 @@ class PlacementView(ArtifactView):
         asked = name.removesuffix(PurePosixPath(name).suffix) if is_one_file(kind) else name
         try:
             return PurePosixPath(self.place(kind, asked, feature=feature)).name
-        except SettingsError:  # an ambiguous one among them: the message keeps the asked name
+        except SettingsError, paths.AmbiguousArtifactError:  # the message keeps the asked name
             return name
 
     def _fid(self, feature: str, commit: str | None) -> str:
