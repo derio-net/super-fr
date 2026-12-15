@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING, Any
 
 from fr.session_age import FRESH_SESSION_GRACE
 
-from fr_herdr import managed, opencode
+from fr_herdr import managed, omp, opencode
 from fr_herdr._herdr import (
     HerdrError,
     _run_herdr,
@@ -664,11 +664,12 @@ def restart_idle(
     self_pane = os.environ.get("HERDR_PANE_ID") or None
     report = RestartReport(dry_run=not yes)
     for listed in agents:
-        if listed.get("agent") == "opencode":
+        if listed.get("agent") in ("opencode", "omp"):
             pane = str(listed["pane_id"])
-            oc_verdict, detail, recovery = opencode.restart_pane(
-                pane, yes=yes, exclude=set(exclude)
+            managed_restart = (
+                omp.restart_pane if listed.get("agent") == "omp" else opencode.restart_pane
             )
+            oc_verdict, detail, recovery = managed_restart(pane, yes=yes, exclude=set(exclude))
             report.lines.append(
                 PaneLine(pane, tabs.get(listed.get("tab_id"), ""), oc_verdict, detail, recovery)
             )

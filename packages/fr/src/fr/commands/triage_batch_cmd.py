@@ -1358,7 +1358,7 @@ def _replacement_transaction(
         attempt = uuid.uuid4().hex
     if original.runner != "herdr" or old.runner != "herdr" or new.runner != "herdr":
         _fail("replacement requires the original herdr runner; runner changes are unsupported")
-    if new.harness not in {"claude", "opencode"} or not new.model or not new.model.strip():
+    if new.harness not in {"claude", "opencode", "omp"} or not new.model or not new.model.strip():
         _fail("unsupported harness or empty model")
     validate_model(str(new.harness), new.model)
     source_pane = pending.pane if pending else latest.pane if repair and latest else source_pane
@@ -1517,9 +1517,9 @@ def batch_replace_command(
     workspace: WorkspaceOpt = None,
 ) -> None:
     """Replace a managed batch harness/model in place, or reconcile without replay."""
-    if recover and (repair or harness != "opencode" or not model):
+    if recover and (repair or harness not in {"opencode", "omp"} or not model):
         _fail(
-            "--recover requires explicit --harness opencode --model provider/model "
+            "--recover requires explicit --harness opencode|omp --model provider/model "
             "and cannot use --repair"
         )
     if (

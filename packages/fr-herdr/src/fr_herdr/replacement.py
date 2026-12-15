@@ -1,5 +1,9 @@
 """In-place fresh replacement. Pending checkpoints never authorize prompt replay.
 
+omp is replaced on its own harness only: the target reopens the source's recorded session
+with `--restore` on the new model (`fr_herdr.omp`) and submits no brief, so the run's turn
+carries on (spec 2026-12-15-omp-harness R18).
+
 The caller owns the scope before entering ownership(); this pane lock remains held
 through the caller's batch commit and activation. No tab/branch/transcript deletion.
 """
@@ -17,9 +21,9 @@ from typing import Any
 from fr_dispatch.launch import validate_model
 from fr_dispatch.protocols import ReplacementInspection, ReplacementRequest, ReplacementResult
 
-from fr_herdr import managed, opencode, restart
+from fr_herdr import managed, omp, opencode, restart
 from fr_herdr._herdr import HerdrError, _run_herdr, start_agent
-from fr_herdr.runner import agent_name, stable_checkout
+from fr_herdr.runner import HARNESSES, agent_name, stable_checkout
 
 
 def _foreground_process(
@@ -77,10 +81,14 @@ def observe(d: managed.Descriptor, safe: bool = True, source: bool = False) -> d
     argv = proc.get("argv", [])
     if d.recovery_hold and d.harness == "opencode" and "--auto" not in argv:
         raise managed.ManagedError("recovered OpenCode is not autonomous (--auto missing)")
+    if d.harness == "omp" and omp.session_of(agent) != d.session:
+        raise managed.ManagedError("herdr reports another omp session (or none) for the pane")
     cwd_matches = proc.get("cwd") == d.checkout
     model_matches = (
         opencode.model_matches(proc, d)
         if d.harness == "opencode"
+        else omp.argv_matches(proc, d)
+        if d.harness == "omp"
         else argv[1:] == ["--model", d.model]
     )
     if source and not cwd_matches and proc.get("cwd"):
@@ -107,7 +115,7 @@ def observe(d: managed.Descriptor, safe: bool = True, source: bool = False) -> d
             or any(x in argv for x in ("--resume", "-r", "--continue", "-c", "--session-id"))
         ):
             raise managed.ManagedError("foreground process/model/cwd is unknown or changed")
-    if safe:
+    if safe and d.harness != "omp":  # no omp screen was captured: herdr's state decides
         screen = str(
             _run_herdr(["pane", "read", d.pane, "--source", "visible", "--ansi"]).get("raw", "")
         )
@@ -140,6 +148,9 @@ def confirmed_shell(d: managed.Descriptor) -> str | None:
 
 
 def exit_to_shell(d: managed.Descriptor) -> None:
+    if d.harness == "omp":
+        omp.exit_to_shell(d, run=_run_herdr)
+        return
     _run_herdr(["pane", "send-text", d.pane, "exit" if d.harness == "opencode" else "/exit"])
     _run_herdr(["pane", "send-keys", d.pane, "enter"])
 
@@ -176,6 +187,9 @@ def exit_to_shell(d: managed.Descriptor) -> None:
 
 
 def launch_target(d: managed.Descriptor) -> managed.Descriptor:
+    if d.harness == "omp":
+        omp.relaunch(d, run=_run_herdr, sleep=opencode._sleep)
+        return d
     if d.harness == "opencode":
         session = opencode.create_session(d.model, d.checkout)
         d = d.model_copy(update={"session": session})
@@ -250,11 +264,15 @@ class Operation:
             request = replace(request, name=agent_name(request.item))
         self.request = request
         self.owned = False
-        if request.old_harness not in {"claude", "opencode"} or request.harness not in {
-            "claude",
-            "opencode",
-        }:
+        if request.old_harness not in HARNESSES or request.harness not in HARNESSES:
             raise managed.ManagedError("unsupported replacement harness")
+        if "omp" in (request.old_harness, request.harness) and (
+            request.old_harness != request.harness
+        ):
+            raise managed.ManagedError(
+                "omp is replaced on omp only: the target reopens the source's recorded "
+                "session with --restore"
+            )
         self.target = managed.Descriptor.model_validate(
             {
                 "server": managed.server_identity(),
@@ -300,6 +318,11 @@ class Operation:
 
     def inspect(self) -> ReplacementInspection:
         d = managed.load(self.target.pane)
+        if self.source.harness == "omp":
+            # Refused by name before any herdr call; then herdr must see omp truthfully.
+            session = omp.require_session(d, self.target.pane)
+            omp.require_integration(_run_herdr, managed.ManagedError)
+            self.target = self.target.model_copy(update={"session": session})
         if d and (d.checkpoint not in {"active", "aborted"}):
             raise managed.ManagedError(f"pending checkpoint {d.checkpoint}; repair owed")
         if d and (d.item, d.name, d.branch, d.checkout) != (
@@ -344,7 +367,8 @@ class Operation:
                     "source_pane": previous.source_pane,
                 }
             )
-        self.brief = managed.reconstruct(self.target)
+        # A restored omp session carries on its own turn: no brief is ever submitted to it.
+        self.brief = "" if self.target.harness == "omp" else managed.reconstruct(self.target)
         managed.save(self.target)
 
     def _checkpoint(self, checkpoint: str) -> None:
@@ -397,6 +421,16 @@ class Operation:
             observe(self.target)  # Independently confirm rendered safe input before submission.
         self._target_identity()
         self._checkpoint("target-ready")
+        if self.target.harness == "omp":
+            # The restore is the uptake: herdr reports the recorded session, idle and ready.
+            self._checkpoint("uptake-confirmed")
+            return ReplacementResult(
+                True,
+                "uptake-confirmed",
+                "target",
+                pane=self.target.pane if self.request.recover else None,
+                session=self.target.session,
+            )
         self._checkpoint("submission-started")
         try:
             submit(self.target, self.brief)
