@@ -156,7 +156,7 @@ steps:
           visual: none
           findings: omp-f1,sec-1,sec-2,sec-3,sec-4,p3-r1,p3-r2,p3-r3,p3-r4,p3-r5,sec-5,sec-6,sec-7,sec-8,sec-9,sec-10,sec-11
       phase/4/implement-phase:
-        state: running
+        state: done
         attempts:
         - dispatched: '2026-12-15T09:58:34+00:00'
           agent: a5167fd76b38ffb6c
@@ -166,6 +166,10 @@ steps:
           tier: standard
           bound: claude-sonnet-5
           session: a1ee9be7-de42-4b45-bd8a-bf6aa93149b7
+          returned: '2026-12-15T10:18:29+00:00'
+          outcome: done
+        evidence:
+          visual: none
   journal-check:
     state: pending
   lens-review:
