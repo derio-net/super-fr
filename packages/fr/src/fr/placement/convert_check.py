@@ -49,7 +49,7 @@ from fr.artifacts.clean_index import (
 )
 from fr.artifacts.clean_layout import AmbiguousIdError, CleanLayout, clean_over
 from fr.artifacts.layout import FEATURE_FILE, Layout
-from fr.artifacts.view import ViewUnreachable, _git
+from fr.artifacts.view import FileProblem, ViewUnreachable, _git
 from fr.placement import unconverted
 from fr.placement.forms import plain
 from fr.placement.old_layout import (
@@ -186,6 +186,8 @@ class _Check:
     unread: list[str] = field(default_factory=list)
     _unnamed: dict[str, str] = field(default_factory=dict)
     """The text of a cursor nobody can read -> what it is called."""
+    _not_read: dict[bool, list[tuple[str, FileProblem]]] = field(default_factory=dict)
+    """Is it the old side -> the cursors (kind, problem) its reader could not read."""
     _gone: dict[str, set[str]] | None = None
 
     @property
@@ -662,10 +664,16 @@ class _Check:
                  for n in self.was.held(kind, feature=f.id)}  # fmt: skip
         slugs = {n.removesuffix("-design") for n in names}
         for kind in ("run", "run-archived"):
-            for files in self.was.every(kind).values():
-                for text in files.values():
-                    if any(f"/{n}" in text for n in names):
-                        return False
+            problems: list[FileProblem] = []
+            texts = [t for files in self.was.every(kind, problems=problems).values()
+                     for t in files.values()]  # fmt: skip
+            for p in problems:  # one this fr cannot read (a newer fr's) is searched as it is
+                raw = self._raw(p)
+                if raw is None:
+                    return False  # cannot tell
+                texts.append(raw)
+            if any(f"/{n}" in text for text in texts for n in names):
+                return False
         steps = [s for f in there for p in self.was.held("plan", feature=f.id).values()
                  for phase in p.glob("[0-9]*.yaml")
                  for s in (_mapping(phase.read_text()).get("state") or {})
@@ -675,6 +683,17 @@ class _Check:
         fold = self.old.fold
         rows = [r for r in (*fold.matrix.rows, *fold.retired) if fold.owners.get(r.id) in slugs]
         return all(r.status == "not-implemented" for r in rows)
+
+    def _raw(self, p: FileProblem) -> str | None:
+        """The bytes of the old branch's file *p*, as text; None when no one file is it."""
+        top = f"{FEATURES}/{p.feature}/"
+        found = [o for o in self.old.tree if o.startswith(top) and o.endswith(f"/{p.key}")]
+        if len(found) != 1:
+            return None
+        try:
+            return (self.old.root / found[0]).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None
 
     def _frozen(self) -> None:
         """A file that froze with its old directory froze with the same content in the feature
@@ -785,6 +804,37 @@ class _Check:
         for run, reason in failed.items():
             if was[run] == now.get(run):
                 self.unread.append(f"the gates of run {run}: {reason}")
+        self._newer_cursors()
+
+    def _newer_cursors(self) -> None:
+        """A cursor either side cannot read is no comparison only when the other side cannot
+        read the same file, at its place, for the same reason; else it is a difference."""
+        was, now = ({self._place_of(side, kind, p): self._alike(side, p.why)
+                     for kind, p in self._not_read.get(side is self.old, [])}
+                    for side in (self.old, self.new))  # fmt: skip
+        for place in sorted(was.keys() | now.keys()):
+            if place in was and was[place] == now.get(place):
+                self.unread.append(f"the cursor {place}: not read: {was[place]}")
+            else:
+                side = "the old branch" if place in was else "the conversion"
+                self.wrong(f"the cursor {place}: only {side} cannot read it: "
+                           f"{was.get(place) or now.get(place)}")  # fmt: skip
+
+    def _place_of(self, side: _Side, kind: str, p: FileProblem) -> str:
+        """Where the file *p* of *side* is in the conversion: its place below the branch."""
+        if side is self.old:
+            found = [
+                o
+                for o in self.home
+                if o.startswith(f"{FEATURES}/{p.feature}/") and o.endswith(f"/{p.key}")
+            ]
+            return self.home[found[0]] if len(found) == 1 else f"{p.feature}: {p.key}"
+        try:
+            return self.clean.name_of(
+                self.clean.path(kind, p.key.removesuffix(".yaml"), feature=p.feature)
+            )
+        except Exception:  # noqa: BLE001 — unplaced: named as it is, never the same as a place
+            return f"{p.feature}: {p.key}"
 
     def _held(self, side: _Side, branches: set[str | None]) -> dict[str, Any]:
         """Run -> gate -> each thing it holds, for every run of a merged branch; `_Failed` for
@@ -794,7 +844,9 @@ class _Check:
         from fr.verification.exit import run_exit
 
         out: dict[str, list[Any]] = {}
-        for path, text in _cursors(side):
+        unread: list[tuple[str, FileProblem]] = []
+        self._not_read[side is self.old] = unread
+        for path, text in _cursors(side, unread):
             try:
                 state = parse_run_state(text)
             except Exception as e:  # noqa: BLE001 — nobody can read it, and that is told
@@ -987,11 +1039,16 @@ def _difference(old: Any, new: Any) -> str:
 _SHOWN: Final = 200
 
 
-def _cursors(side: _Side) -> Iterator[tuple[str, str]]:
-    """The name and the text of every run's cursor, once for each that says the same."""
+def _cursors(side: _Side, unread: list[tuple[str, FileProblem]]) -> Iterator[tuple[str, str]]:
+    """The name and the text of every run's cursor, once for each that says the same. Each
+    file is read on its own, as every reader of the branch reads: one this fr cannot read (a
+    newer fr wrote it) is added to *unread*, with its kind, and the rest is read."""
     seen: set[str] = set()
     for kind in ("run", "run-archived") if isinstance(side.layout, OldLayout) else ("run",):
-        for feature, files in side.layout.every(kind).items():
+        problems: list[FileProblem] = []
+        read = side.layout.every(kind, problems=problems)
+        unread.extend((kind, p) for p in problems)
+        for feature, files in read.items():
             for name, text in sorted(files.items()):
                 if name.endswith(".yaml") and ".records/" not in name and text not in seen:
                     seen.add(text)

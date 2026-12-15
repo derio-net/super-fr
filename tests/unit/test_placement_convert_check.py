@@ -326,6 +326,38 @@ def test_a_cursor_nobody_can_read_is_named_and_is_no_comparison(
     assert said.counts["runs whose gates were compared"] == 2
 
 
+def _newer_cursor(repo: Path) -> str:
+    """A cursor of an open feature that a newer fr wrote (the v13 one on origin/fr, gh#2033)."""
+    from fr.artifacts.registry import artifact_kind
+
+    at = f"features/feat__open/{FR}/runs/r-new.yaml"
+    stamp = artifact_kind("run").current_version + 1
+    text = f"schema_version: {stamp}\nrun: r-new\nbranch: feat/open\n"
+    old.commits(repo, "refs/remotes/origin/fr", [(T0 + 10 * DAY, {at: text})], parent=tip(repo))
+    return at
+
+
+def test_a_cursor_a_newer_fr_wrote_is_named_and_the_rest_is_compared(repo: Path) -> None:
+    """Read per file, as every reader of the branch reads: the file is named as not read on
+    both sides, and everything else is compared as before."""
+    _newer_cursor(repo)
+    said = asked(repo, made(repo))
+    assert said.problems == (), "\n".join(said.problems)
+    (line,) = said.unread
+    assert "r-new" in line and "newer fr" in line, line
+    assert said.counts["runs whose gates were compared"] == 2
+
+
+def test_a_cursor_only_one_side_cannot_read_is_a_difference(repo: Path) -> None:
+    _newer_cursor(repo)
+    built = made(repo)
+    place = next(p for p in git(repo, "ls-tree", "-r", "--name-only", built.sha).split()
+                 if "/runs/" in p and "r-new" in p)  # fmt: skip
+    readable = "schema_version: 1\nrun: r-new\nbranch: feat/open\n"
+    said = asked(repo, changed(repo, built, {place: readable}))
+    assert [p for p in said.problems if "only the old branch cannot read it" in p], said.problems
+
+
 def otherwise(repo: Path, tmp_path: Path, without: Mapping[str, str | None]) -> Built:
     """What an engine would make of the branch that read the files *without* otherwise, all
     through its history; its merge commit says it is of the real one."""
@@ -401,6 +433,42 @@ def test_a_spec_nobody_started_is_the_one_difference_expected(tmp_path: Path) ->
     assert said.problems == ()
     assert [e.partition(":")[0] for e in said.expected] == ["2026-12-waits"]
     assert "nobody ever worked on it" in said.expected[0]
+
+
+def _with_newer_cursor(repo: Path, at: str, names_the_spec: bool) -> str:
+    """*at* and one commit more: a cursor of another feature that a newer fr wrote."""
+    from fr.artifacts.registry import artifact_kind
+
+    spec = next(p for p in git(repo, "ls-tree", "-r", "--name-only", at).split()
+                if p.endswith("-design.md"))  # fmt: skip
+    stamp = artifact_kind("run").current_version + 1
+    said = f"steps:\n  brainstorm:\n    emitted:\n      spec: {spec.split('/', 2)[2]}\n"
+    text = f"schema_version: {stamp}\nrun: r-new\nbranch: feat/other\n" + (
+        said if names_the_spec else ""
+    )
+    rel = f"features/feat__other/{FR}/runs/r-new.yaml"
+    return old.commits(repo, "refs/heads/fr", [(T0 + DAY, {rel: text})], parent=at)
+
+
+@pytest.mark.parametrize("names", [False, True], ids=["names nothing", "names the spec"])
+def test_a_cursor_no_reader_can_read_is_searched_as_it_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, names: bool
+) -> None:
+    """Whether anyone started a spec is read from every run: one a newer fr wrote is searched
+    by its bytes, never skipped and never a failure of the whole question (it was: "what
+    merged cannot be compared")."""
+    repo, at = waiting(tmp_path)
+    at = _with_newer_cursor(repo, at, names)
+    monkeypatch.setattr("fr.placement.join._Started._began", lambda *_: False)
+    built = build(repo, at, product=repo, default_branch="main")
+    said = check(repo, at, built, product=repo, placement="quiet", now=world.NOW)
+    assert not [p for p in said.problems if "cannot be compared" in p], said.problems
+    assert said.problems == (), said.problems
+    assert [line.partition(":")[0] for line in said.unread] == [
+        "the cursor features/2026-12/other/runs/r-new/run.yaml"
+    ]
+    # a run that names the spec takes it into its feature (the engine reads the bytes too)
+    assert bool(said.expected) is not names, said.expected
 
 
 def test_the_engines_word_that_nobody_started_is_not_enough(
