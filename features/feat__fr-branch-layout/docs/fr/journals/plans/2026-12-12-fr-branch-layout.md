@@ -1776,3 +1776,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2030.
 ### p8-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2031] · resolves p8-r8: .test_durations is not refreshed (phase 8)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2031.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved-2 created=2026-12-15T06:45:18+00:00 state=open resolves=l-tests-r4 tracked_by=https://github.com/derio-net/super-fr/issues/2032 -->
+### l-tests-r4-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2032] · resolves l-tests-r4: The convert-check unit tests stub the stages
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2032.
