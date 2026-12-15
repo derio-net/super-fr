@@ -1,5 +1,6 @@
 ---
 fr_schema: 3
+epic: metadata-off-product-branch#S6
 ---
 # The clean layout of the `fr` branch
 
