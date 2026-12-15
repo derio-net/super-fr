@@ -901,6 +901,49 @@ def test_a_branch_that_records_another_features_run_as_its_own_holds(
     assert any(f"names run {theirs!r}" in h.reason for h in out.holds), out.holds
 
 
+def _run_in_folder_q(product: CleanProduct) -> str:
+    """Feature `b`, converted, whose run sits in `runs/q`: the layout lists it as
+    `<month>-q`, and its cursor says so. That listed name."""
+    listed = f"{feature_id_of('b')[:7]}-q"
+    product.feature("b")
+    froot = product.feature_root("b")
+    write_spec_side(froot, "b", outcomes=(1, 2), finding=False)
+    _converted(product, "b", {"q": "2026-12-01-feat-q"}, listed)
+    (froot / "runs/q").mkdir(parents=True)
+    (froot / "runs/b/run.yaml").rename(froot / "runs/q/run.yaml")
+    (froot / "runs/b").rmdir()
+    product.fr_commit("b", "chore(fr): seed b, its run in runs/q")
+    return listed
+
+
+def test_a_branch_that_records_another_features_listed_run_name_as_its_own_holds(
+    quiet: CleanProduct,
+) -> None:
+    """A run of another feature is named by the name the layout lists it under, as well as by
+    an old id: a feature whose `formerly.runs` records that listed name, and whose cursor names
+    it, holds, as it does on `main` (review t8-1)."""
+    from fr.closeout import close_out
+    from fr.run.cursors import every_cursor
+
+    theirs = _run_in_folder_q(quiet)
+    quiet.feature("a")
+    write_spec_side(quiet.feature_root("a"), "a", outcomes=(1, 2), finding=False)
+    _converted(quiet, "a", {"a": theirs}, theirs)
+    quiet.fr_commit("a", "chore(fr): seed a, claiming b's listed run")
+    quiet.merge("a")
+    git(quiet.root, "fetch", "-q", "origin")
+
+    out = close_out(quiet.root, feature=A, forge=FakeForge())
+
+    assert out.state == "held"
+    assert any(f"names run {theirs!r}" in h.reason for h in out.holds), out.holds
+    ids = [r for _, r, _ in every_cursor(quiet.root)]
+    assert ids.count(theirs) <= 1, ids  # no two cursors answer to one run id
+    from fr.gatebackfill.trackers import runs_by_head
+
+    assert theirs not in runs_by_head(quiet.root).get("feat/a", []), "a printed --run of b's"
+
+
 def test_a_journal_the_local_fr_worktree_lacks_refuses_before_filing(
     quiet: CleanProduct,
 ) -> None:

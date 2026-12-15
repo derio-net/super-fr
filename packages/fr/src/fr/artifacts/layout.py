@@ -940,16 +940,17 @@ def names_run(layout: Layout, served: str, field: object, *, feature: str | None
     unreviewed, so a cursor that names another run is read as no run (review p5-r5).
 
     `formerly.runs` is on that same unreviewed branch, so the id must name this file wherever
-    it is looked up: in *feature*, and among every feature's ids. An id that another feature
-    also holds is ambiguous there, or names that feature's run, and is refused."""
+    it is looked up: in *feature*, and among every feature's ids, its own listed name too. An
+    id that another feature also holds, as an old id or as the name its run is listed by, is
+    ambiguous there, or names that feature's run, and is refused."""
     from fr.settings import SettingsError
 
     if not isinstance(field, str) or not field:
         return False
-    if field == served:
-        return True
     try:
         there = layout.path("run", served, feature=feature)
+        if field == served:  # its listed name, unless another feature answers to it too
+            return layout.path("run", field) == there
         return (
             layout.path("run", field, feature=feature) == there
             and layout.path("run", field) == there

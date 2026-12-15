@@ -859,8 +859,10 @@ class CleanLayout:
         found = self._holders_of(kind, n) if kind not in _SINGLE or kind in _SPECS else []
         if not found and kind in _SINGLE:
             found = self.index.old("features", n)
-        if not found and kind in _PER_RUN:
-            found = [(fid, "") for fid in self.index.run_feature(n)]
+        if kind in _PER_RUN:
+            # the name a feature's run is listed by, as well as an old id: one name that two
+            # features answer to, one way or the other, is ambiguous, never guessed (t8-1)
+            found = [*found, *((fid, "") for fid in self.index.run_feature(n))]
         holders = sorted({fid for fid, _ in found})
         text = n.partition(RUN_SEPARATOR)[0]
         self._live_clash(n, text.removesuffix("-design" if kind in _SPECS else ""), holders)
