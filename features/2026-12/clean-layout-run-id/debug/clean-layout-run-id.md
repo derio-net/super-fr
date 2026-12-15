@@ -30,3 +30,8 @@ Raised by an automated security review of the fix commit. A branch could write f
 ### d-r1 · finding [open] (reviewer: in scope) · test_every_cursor_reads_every_features_cursors now fails: it expects the served name, every_cursor returns the converted run's old id
 
 tests/unit/test_gatebackfill_quiet_features.py:107 expects ('2026-12-a','2026-12-r1'); every_cursor now returns ('2026-12-a','r1'). CI red.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-15T19:18:07+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · gatebackfill trackers runs_by_head takes the cursor's unchecked run: and prints it unquoted in fr gate pass --run
+
+gatebackfill/trackers.py:145-160 ignores every_cursor's checked id; pass_command (trackers.py:192) prints --run {run_id} unvalidated and unquoted, though the fix's test docstring says the gate backfill uses the checked id.
