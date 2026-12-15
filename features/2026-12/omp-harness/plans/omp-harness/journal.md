@@ -892,3 +892,8 @@ acceptance-report on PR #2034 reports 'ref does not resolve' for 9 merged rows w
 ### p4-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2038] · resolves p4-r7: test_set_names_the_file_it_changed fails under -n on a long temp path (rich path wrap); the branch only changed a help string and message wording (phase 4)
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2038.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved-2 created=2026-12-15T13:08:56+00:00 state=open resolves=l-tests-r5 tracked_by=https://github.com/derio-net/super-fr/issues/2039 -->
+### l-tests-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2039] · resolves l-tests-r5: the bun fake host runs handlers sequentially with no timeout or error isolation, so omp's real dispatch semantics rest on the live walks
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2039.
