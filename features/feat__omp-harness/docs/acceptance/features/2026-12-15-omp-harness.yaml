@@ -38,10 +38,15 @@ rows:
     origin:
     - spec:2026-12-15-omp-harness#R2
     - spec:2026-12-15-omp-harness#R3
-    levels: {}
-    status: not-implemented
-    notes: candidate walk scenario named at planning; written by the phase that builds
-      the row's surface
+    levels:
+      unit:
+      - super-fr:tests/unit/test_harness_omp.py#test_every_surface_has_an_omp_cell_and_none_is_unsupported
+      - super-fr:tests/unit/test_harness_omp.py#test_each_omp_cell_is_at_least_opencodes_or_names_what_is_missing
+      - super-fr:tests/unit/test_tripwire_harness_parity.py#test_this_repos_matrix_agrees_with_its_own_registration_files
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_omp_parity
+    status: ci
+    notes: Python unit tests in CI test job plus omp-parity scenario
     verify: candidate
     scenario: tests/scenarios/omp-parity.sh
   - id: shared-ts-core
