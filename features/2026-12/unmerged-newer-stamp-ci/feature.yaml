@@ -1,6 +1,8 @@
 fr_schema: 1
 branch: fix/unmerged-newer-stamp-ci
 base: 8c46e1a5e15bb4f76bf8c3a8375027dd2194b012
+heads:
+- dd998509edcf009e2e18bb37c6deab33db8147a4
 formerly:
   features:
   - fix__unmerged-newer-stamp-ci
