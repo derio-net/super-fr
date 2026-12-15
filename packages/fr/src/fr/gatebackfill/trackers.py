@@ -143,20 +143,22 @@ def adopt_discharged(comments: list[dict[str, Any]], me: str) -> set[tuple[str, 
 
 
 def runs_by_head(root: Path) -> dict[str, list[str]]:
-    """Every readable cursor's run id, by the branch it names: read once, then asked per entry."""
+    """Every readable cursor's run id, by the branch it names: read once, then asked per entry.
+    The id is the one `every_cursor` checked against the cursor's file; a cursor whose own
+    `run:` field names another run is read as no run (review d-r2, p5-r5)."""
     from fr.run.cursors import every_cursor
     from fr.run.model import RunStateError, parse_run_state
 
     index: dict[str, list[str]] = {}
-    for _feature, _run, text in every_cursor(root):
+    for _feature, run, text in every_cursor(root):
         if text is None:
             continue
         try:
             state = parse_run_state(text)
         except RunStateError:
             continue
-        if state.branch:
-            index.setdefault(state.branch, []).append(state.run)
+        if state.branch and state.run == run:
+            index.setdefault(state.branch, []).append(run)
     return index
 
 
@@ -189,7 +191,7 @@ def pass_command(
     if instance.env is not None and not run_id:
         return cmd
     if instance.gate == "devops" and not resolve_run:
-        cmd += f" --run {run_id}" if run_id else " --no-run-evidence"
+        cmd += f" --run {shlex.quote(run_id)}" if run_id else " --no-run-evidence"
     return cmd
 
 

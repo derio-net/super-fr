@@ -70,10 +70,15 @@ def _run_id(view: ArtifactView, fid: str, served: str, text: str) -> str:
         doc = yaml.safe_load(text)
     except yaml.YAMLError:
         return served
+    from fr.run.model import RunStateError, validate_run_id
+
     field = doc.get("run") if isinstance(doc, dict) else None
-    return (
-        field if isinstance(field, str) and view.names_run(served, field, feature=fid) else served
-    )
+    if not isinstance(field, str) or not view.names_run(served, field, feature=fid):
+        return served
+    try:  # the layout reads `<month>/<name>` too, which names the file and is no run id
+        return validate_run_id(field)
+    except RunStateError:
+        return served
 
 
 class RunLookupError(Exception):

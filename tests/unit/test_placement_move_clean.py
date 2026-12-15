@@ -465,7 +465,7 @@ def test_a_stealth_run_goes_to_quiet_as_it_is(
     assert f"{top}/" not in git(bare, "ls-tree", "-r", "--name-only", "main")
 
 
-@pytest.mark.parametrize("asked", ["its own id", "an id it never had"])
+@pytest.mark.parametrize("asked", ["its own id", "an id it never had", "an alias of its name"])
 def test_a_converted_stealth_run_is_moved_by_its_own_run_id(
     asked: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -494,6 +494,11 @@ def test_a_converted_stealth_run_is_moved_by_its_own_run_id(
     git(tracking, "push", "-q", "origin", "HEAD:main")
     top = here.relative_to(tracking / stealth.target_dir(ws)).as_posix()
 
+    if asked == "an alias of its name":  # the layout reads `<month>/<name>`; no run id is it
+        served = next(iter(layout_for(ws).held("run")))
+        with pytest.raises(move.MoveError, match="not a run id"):
+            base._run(ws, "quiet", run=f"{served[:7]}/{served[8:]}")
+        return
     if asked == "an id it never had":
         with pytest.raises(move.MoveError, match="is not in this workspace's feature"):
             base._run(ws, "quiet", run="2026-12-01-feat-other")

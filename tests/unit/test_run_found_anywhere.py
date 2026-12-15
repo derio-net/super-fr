@@ -194,6 +194,39 @@ def test_every_cursor_names_a_converted_run_by_its_own_id(converted: CleanProduc
     assert [(f, r) for f, r, _ in every_cursor(converted.root)] == [(fid, fid)]
 
 
+def test_a_cursor_naming_its_run_by_an_alias_is_named_by_the_file(
+    converted: CleanProduct,
+) -> None:
+    """`2026-12/a` is an alias the layout accepts for the run `2026-12-a`, but no run id: the
+    readers of every run name that cursor by its file, and the gate backfill prints no `--run`
+    from it (review d-r2, d-r3)."""
+    from fr.gatebackfill.trackers import runs_by_head
+    from fr.run.cursors import every_cursor
+
+    fid = converted.feature_id("a")
+    alias = f"{fid[:7]}/{fid[8:]}"
+    git(converted.root, "checkout", "-q", "feat/a")
+    converted.write("a", {"runs/a/run.yaml": _cursor(alias, "spec.md", "plans/a")})
+    git(converted.root, "checkout", "-q", "main")
+    assert [(f, r) for f, r, _ in every_cursor(converted.root)] == [(fid, fid)]
+    assert runs_by_head(converted.root) == {}
+
+
+def test_the_gate_backfill_prints_only_a_run_id_its_cursor_holds(converted: CleanProduct) -> None:
+    """The gate backfill's `fr gate pass --run` names a run by the id its cursor's own file
+    carries: a converted run's old id; a forged field never reaches the command (d-r2)."""
+    from fr.gatebackfill.trackers import pass_command, run_for_head, runs_by_head
+
+    git(converted.root, "checkout", "-q", "main")
+    assert runs_by_head(converted.root) == {"feat/a": [OLD_RUN]}
+    git(converted.root, "checkout", "-q", "feat/a")
+    forged = _cursor("2026-12-01-feat-elsewhere", "spec.md", "plans/a")
+    converted.write("a", {"runs/a/run.yaml": forged})
+    git(converted.root, "checkout", "-q", "main")
+    assert run_for_head(converted.root, "feat/a") is None
+    assert pass_command("devops", 7, run_id="a b").endswith("--run 'a b'")
+
+
 # --- a rename reopens nothing --------------------------------------------------------------
 
 

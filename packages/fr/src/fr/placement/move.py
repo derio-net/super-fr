@@ -721,6 +721,7 @@ class _OwnRun:
 def _own_run(ctx: Ctx) -> _OwnRun:
     from fr.artifacts.layout import names_run
     from fr.placement import quiet, stealth
+    from fr.run.model import RunStateError, validate_run_id
 
     space = stealth.stealth_space(ctx.root)
     wt = stealth.tracking_root(space)
@@ -729,6 +730,10 @@ def _own_run(ctx: Ctx) -> _OwnRun:
     if tip is None:
         raise MoveError(f"fr placement move: the tracking clone {wt} holds no commit")
     layout = move_back.reading(wt, tip, base, ctx.root, paths.STEALTH)
+    try:  # the layout reads `<month>/<name>` too; only a run id goes into commits and state
+        validate_run_id(ctx.run or "")
+    except RunStateError as e:
+        raise MoveError(f"fr placement move: --run {ctx.run!r} is not a run id: {e}") from e
     fid = layout.feature_of_branch(quiet.branch_of(ctx.root) or "")
     # a run's id is what the layout files at its cursor: the name it serves it by, or the id a
     # run #2000's conversion filed under its feature's name had before (`names_run`)
