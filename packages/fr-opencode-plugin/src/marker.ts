@@ -84,7 +84,6 @@ const FR_PATHS_TIMEOUT_MS = 5_000;
 export interface FrPaths {
   placement?: string;
   plansDir?: string;
-  acceptanceDir?: string;
 }
 
 const pathsCache = new Map<string, FrPaths | null>();
@@ -129,7 +128,6 @@ export function frPaths(toplevel: string): FrPaths | null {
         result = {
           placement: stringKey(d, "FR_PLACEMENT"),
           plansDir: stringKey(d, "FR_PLANS_DIR"),
-          acceptanceDir: stringKey(d, "FR_ACCEPTANCE_DIR"),
         };
       }
     } catch {
