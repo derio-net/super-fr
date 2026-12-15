@@ -7,7 +7,12 @@ covers:
   - scripts/bootstrap.sh
   - scripts/install.sh
   - packages/fr-opencode-plugin/src/**
-reviewed: 2026-12-15 the OpenCode plugin is delivered as a bun build over packages/fr-harness-core, so install needs the bun .bun-version pins (omp-harness phase 2); 2026-12-13 still true; the OpenCode plugin no longer unbinds the session after an fr isolation down, and no install step changed (gc-fast-forwarded-branch); 2026-12-09 quiet-cutover phase 2, the installer's plan hook matches docs/fr as well as docs/superpowers and replaces fr's own older hook, and either root makes a repo fr-enabled for the hooks and the OpenCode plugin (R48); no install step changed; 2026-12-01 opencode-child-guard, child sessions gated via ancestors, page updated; 2026-11-28 still true; the OpenCode plugin ships a `VERSION` file and reads the old allowlist and switch only before fr 9.2 (S1 follow-ups R7), with no install step changed; 2026-11-28 the installer repeats its warnings and names the fr version at the end, warns when fr models apply refuses, and bootstrap stops on an unreadable tag (batch silent-failures); 2026-11-25 still true; the installer's rsync carries the one `plugins/super-fr/defaults/` tree, and the OpenCode plugin reads the switch on `fr-config` and `.fr/isolation-allow` first (S1 R5, R8, R15), with no install step changed; 2026-11-24 every install path installs the newest release by default; install.sh takes --version, and a clone on main installs the newest release unless --version main (fix/install-stable-by-default). 2026-11-19 the OpenCode gates and the sentinel judge in the session directory (batch consumer-followups, gh#1552); 2026-11-19 install constrained to uv.lock, devcontainer CLI pinned, plugin spawns resolved bash and gh (batch hook-hardening). 2026-11-18 OpenCode gets the shipped rules; plugin handlers follow the session directory (batch consumer-delivery)
+  - packages/fr-opencode-plugin/dist/**
+  - packages/fr-harness-core/src/**
+  - scripts/build-ts.sh
+  - scripts/deliver-opencode-plugin.sh
+  - .bun-version
+reviewed: 2026-12-15 the OpenCode plugin is delivered as the committed bun build in packages/fr-opencode-plugin/dist (index.js, tui/segment.js, tui/index.tsx), so a consumer install needs no bun (omp-harness phase 2, review finding p2-r1); 2026-12-13 still true; the OpenCode plugin no longer unbinds the session after an fr isolation down, and no install step changed (gc-fast-forwarded-branch); 2026-12-09 quiet-cutover phase 2, the installer's plan hook matches docs/fr as well as docs/superpowers and replaces fr's own older hook, and either root makes a repo fr-enabled for the hooks and the OpenCode plugin (R48); no install step changed; 2026-12-01 opencode-child-guard, child sessions gated via ancestors, page updated; 2026-11-28 still true; the OpenCode plugin ships a `VERSION` file and reads the old allowlist and switch only before fr 9.2 (S1 follow-ups R7), with no install step changed; 2026-11-28 the installer repeats its warnings and names the fr version at the end, warns when fr models apply refuses, and bootstrap stops on an unreadable tag (batch silent-failures); 2026-11-25 still true; the installer's rsync carries the one `plugins/super-fr/defaults/` tree, and the OpenCode plugin reads the switch on `fr-config` and `.fr/isolation-allow` first (S1 R5, R8, R15), with no install step changed; 2026-11-24 every install path installs the newest release by default; install.sh takes --version, and a clone on main installs the newest release unless --version main (fix/install-stable-by-default). 2026-11-19 the OpenCode gates and the sentinel judge in the session directory (batch consumer-followups, gh#1552); 2026-11-19 install constrained to uv.lock, devcontainer CLI pinned, plugin spawns resolved bash and gh (batch hook-hardening). 2026-11-18 OpenCode gets the shipped rules; plugin handlers follow the session directory (batch consumer-delivery)
 ---
 
 # Install super-fr
@@ -104,10 +109,12 @@ OpenCode setup, set `OPENCODE_SKILLS_INSTALL=1`. The installer also delivers the
 plugin as one directory, `~/.config/opencode/plugins/fr-opencode-plugin/`, and lists it in
 `cli.json`'s `plugins`.
 
-The installer builds that plugin from its sources with [bun](https://bun.sh), at the exact
-version the repo's `.bun-version` file names. The build puts the plugin and the shared
-gate code (`packages/fr-harness-core`) into one module. If bun is missing, or its version is
-different, the installer stops and names the version it needs. It writes no part of the plugin.
+The installer copies the plugin from its committed build, `packages/fr-opencode-plugin/dist/`.
+It copies three files: `index.js` (the server plugin), `tui/segment.js` (the status-line
+module) and `tui/index.tsx` (the status-line entry). Each `.js` file contains the plugin code
+and the shared gate code (`packages/fr-harness-core`). An install does not need
+[bun](https://bun.sh). Only a change to the plugin needs bun: `scripts/build-ts.sh opencode`
+makes the build again with the bun version that `.bun-version` names.
 
 The plugin gates tools that write files outside an isolated workspace. While a pipeline is live,
 it stops a base-repo shell command, and it judges the whole command line. A subagent (child
