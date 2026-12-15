@@ -307,3 +307,11 @@ amendments:
     why: 'the test was renamed for the clean layout (spec 2026-12-12-fr-branch-layout,
       49d6911cc): after-merge/ replaces the ledger root and a run is found in its feature
       by id; same claim'
+  - row: placement-resolver
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_artifact_paths.py#test_quiet_and_stealth_keep_the_artifacts_of_a_feature_in_its_directory
+    why: 'the test was renamed for the clean layout (spec 2026-12-12-fr-branch-layout,
+      49d6911cc): after-merge/ replaces the ledger root and a run is found in its feature
+      by id; same claim'
