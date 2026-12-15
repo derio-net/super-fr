@@ -91,7 +91,19 @@ done
 says "$CANDIDATE" "$WORK" "$FRB_TOP/after.json"
 same "$FRB_TOP/before.json" "$FRB_TOP/after.json" "the released fr before, the candidate after"
 run_fr out epic check metadata-off-product-branch
-require_exit 0 "$out"
+# This feature's spec names the epic's sub-feature S6, which the operator adds to the epic only
+# after the merge and the conversion (decision d-epic-s6-after, op epic-s6). Until the epic has
+# S6, that one dangling link is the check's only allowed problem; once it has S6, none is.
+if git -C "$ORIGIN" show fr:epics/metadata-off-product-branch/epic.md | grep -q '^| S6 |'; then
+  require_exit 0 "$out"
+else
+  require_exit 1 "$out"
+  others="$(printf '%s\n' "$out" | grep -v \
+    'spec-link-dangling: 2026-12-fr-branch-layout names metadata-off-product-branch#S6, which is no sub-feature of this epic' \
+    | grep -c . || true)"
+  [ "$others" -eq 0 ] || fail "the epic check found more than the S6 link op epic-s6 adds: $out"
+  expect_grep 'metadata-off-product-branch#S6' "$out" "the S6 link the epic waits for"
+fi
 run_fr out spec show 2026-12-09-quiet-cutover
 require_exit 0 "$out"
 expect_grep 'features/2026-12/quiet-cutover/spec\.md' "$out" "a spec by its old id"
