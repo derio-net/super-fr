@@ -177,6 +177,23 @@ def test_a_run_a_spec_and_a_plan_are_found_by_either_id_from_any_checkout(
         assert _fr(checkout, "pickup", plan, "--phase", "1"), plan
 
 
+def test_every_cursor_names_a_converted_run_by_its_own_id(converted: CleanProduct) -> None:
+    """The reader of every run (`fr gate pass --run`'s fallback, the gate backfill) names a
+    converted run by the id it carries and had, not by the name the layout files it under; a
+    cursor whose field is an id its file never had keeps the file's name, so `--run` cannot
+    reach it by the forged one."""
+    from fr.run.cursors import every_cursor
+
+    fid = converted.feature_id("a")
+    git(converted.root, "checkout", "-q", "main")
+    assert [(f, r) for f, r, _ in every_cursor(converted.root)] == [(fid, OLD_RUN)]
+    forged = _cursor("2026-12-01-feat-elsewhere", "spec.md", "plans/a")
+    git(converted.root, "checkout", "-q", "feat/a")
+    converted.write("a", {"runs/a/run.yaml": forged})
+    git(converted.root, "checkout", "-q", "main")
+    assert [(f, r) for f, r, _ in every_cursor(converted.root)] == [(fid, fid)]
+
+
 # --- a rename reopens nothing --------------------------------------------------------------
 
 

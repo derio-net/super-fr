@@ -930,6 +930,28 @@ def first_name(layout: Layout, kind: str, name: str) -> str:
     return min(layout.known_as(kind, name) - {name}, default=name)
 
 
+def names_run(layout: Layout, served: str, field: object, *, feature: str | None) -> bool:
+    """Whether a run cursor that *layout* serves as *served* (in *feature*) may carry `run:
+    <field>`. The layout, not the run, names the file, so the field is the run's id when the
+    layout files that id at the same path: under `repo` only the file's own name; under the
+    clean layout also the id the run had before its branch was converted (`formerly.runs`,
+    #2000), which is not the `<month>-<folder>` it serves the file by. Any other field, an id
+    another run or another feature has included, is no name of this file: the branch is
+    unreviewed, so a cursor that names another run is read as no run (review p5-r5)."""
+    from fr.settings import SettingsError
+
+    if not isinstance(field, str) or not field:
+        return False
+    if field == served:
+        return True
+    try:
+        return layout.path("run", field, feature=feature) == layout.path(
+            "run", served, feature=feature
+        )
+    except SettingsError, paths.AmbiguousArtifactError:
+        return False  # an id this feature never gave a run, or several features hold
+
+
 def feature_holding(repo_root: Path, kind: str, name: str) -> Holder | None:
     """Under quiet or stealth, the feature that holds the artifact *name* of *kind* when this
     checkout's own does not (R11). None under `repo`, when this checkout's own feature holds
@@ -1001,6 +1023,7 @@ __all__ = [
     "layout_at",
     "layout_for",
     "layout_of",
+    "names_run",
     "repo_rel",
     "repo_rels",
 ]

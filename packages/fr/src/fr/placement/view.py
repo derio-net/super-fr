@@ -208,6 +208,13 @@ class PlacementView(ArtifactView):
         at = f"{artifact}/{inside}"
         return {k: t for k, t in texts.items() if not inside or k == at or k.startswith(f"{at}/")}
 
+    def names_run(
+        self, served: str, field: object, *, feature: str, commit: str | None = None
+    ) -> bool:
+        from fr.artifacts.layout import names_run
+
+        return names_run(self.layout(commit), served, field, feature=feature)
+
     def checkout_root(self) -> Path:
         """Where the ref's tree is checked out, whether or not it was here."""
         from fr.placement.quiet import worktree_path

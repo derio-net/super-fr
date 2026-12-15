@@ -719,6 +719,7 @@ class _OwnRun:
 
 
 def _own_run(ctx: Ctx) -> _OwnRun:
+    from fr.artifacts.layout import names_run
     from fr.placement import quiet, stealth
 
     space = stealth.stealth_space(ctx.root)
@@ -729,7 +730,12 @@ def _own_run(ctx: Ctx) -> _OwnRun:
         raise MoveError(f"fr placement move: the tracking clone {wt} holds no commit")
     layout = move_back.reading(wt, tip, base, ctx.root, paths.STEALTH)
     fid = layout.feature_of_branch(quiet.branch_of(ctx.root) or "")
-    if fid is None or ctx.run not in layout.held("run", feature=fid):
+    # a run's id is what the layout files at its cursor: the name it serves it by, or the id a
+    # run #2000's conversion filed under its feature's name had before (`names_run`)
+    if fid is None or not any(
+        names_run(layout, served, ctx.run, feature=fid)
+        for served in layout.held("run", feature=fid)
+    ):
         raise MoveError(f"fr placement move: run {ctx.run} is not in this workspace's feature")
     top = layout.name_of(layout.place(fid))
     ctx.state.setdefault("run_prefix", f"{base}/{top}")
