@@ -275,3 +275,11 @@ amendments:
       that spec 2026-12-12-fr-branch-layout removes (49d6911cc): a moved plan is found
       by id in its own feature (row run-found-anywhere); the rehearsal scenario still
       walks the move'
+  - row: closeout-no-pr
+    op: add-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_closeout_quiet.py#test_a_walkers_outcome_after_the_merge_lands_after_the_merge
+    why: 'the test was renamed for the clean layout (spec 2026-12-12-fr-branch-layout,
+      49d6911cc): after-merge/ replaces the ledger root and a run is found in its feature
+      by id; same claim'
