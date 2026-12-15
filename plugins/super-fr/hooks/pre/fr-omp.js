@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:bc93e1f602a38c50575aaf03e91ec7f7b68543e55d2b4f77180ca568a5f7aa03
+// fr-omp-extension sha256:4a08bec022fe83ece2cfa63c7d56ba304d8c6e89a5e0c6ed6ae988b4086032cd
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1723,21 +1723,21 @@ function writeTargets(toolName, input) {
 import { lstatSync as lstatSync2, readdirSync as readdirSync5, realpathSync as realpathSync5, statSync as statSync8 } from "fs";
 import { join as join11, relative as relative2, isAbsolute as isAbsolute9 } from "path";
 var MAX_SHELLS = 256;
-var EXPANDS = [/\$\(/, /`/, /(^|[;&|(){}!\n]\s*)\$/];
-var WORD_MOVES = [
-  /(^|[^\w-])(cd|pushd|popd|chdir|eval|exec|source|sh|bash|zsh|dash|ksh|fish)(?![\w-])/,
-  /(^|[;&|(){}!\n]\s*)\.(\s|$)/,
-  /(^|\s)-[A-Za-z]*C/,
-  /--(chdir|directory|cwd)\b/
-];
+var PLAIN_WORD = /^[A-Za-z0-9_./=:@%+,-]+$/;
+var MOVING_WORDS = new Set(["cd", "pushd", "popd", "chdir", "eval", "exec", "source", ".", "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh"]);
 function changesDir(command) {
-  if (command.includes("\\"))
-    return true;
-  const expandable = command.replace(/'[^']*'/g, "''");
-  if (EXPANDS.some((pattern) => pattern.test(expandable)))
-    return true;
-  const unquoted = command.replace(/["']/g, "");
-  return WORD_MOVES.some((pattern) => pattern.test(unquoted));
+  for (const piece of command.split(/&&|;/)) {
+    const words = piece.split(/[ \t]+/).filter(Boolean);
+    if (words.length === 0)
+      return true;
+    for (const word of words) {
+      if (!PLAIN_WORD.test(word))
+        return true;
+      if (MOVING_WORDS.has(word) || /^(-C|--chdir|--directory|--cwd)/.test(word))
+        return true;
+    }
+  }
+  return false;
 }
 
 class Shells {
@@ -1766,12 +1766,7 @@ class Shells {
 var GLOB = /[*?[{]/;
 var MAX_WALK_ENTRIES = 20000;
 function mayClimb(rest) {
-  if (rest.includes(".."))
-    return true;
-  const stripped = rest.replace(/\{[^{}]*\}|\[[^\]]*\]/g, (group) => /[.!^]/.test(group.slice(1, -1)) ? "\x00" : "");
-  if (stripped.includes("\x00"))
-    return true;
-  return /[{}[\]]/.test(stripped);
+  return !rest.split("/").every((segment) => /^[A-Za-z0-9_*?-]*(\.[A-Za-z0-9_*?-]+)*\.?$/.test(segment) && !segment.startsWith("."));
 }
 function inside(root, path) {
   const rel = relative2(root, path);
@@ -1836,6 +1831,8 @@ function astEditScope(base, target, resolve7, left = () => Infinity) {
   let directory = target;
   const glob = GLOB.test(target);
   if (glob) {
+    if (/[!()\\]/.test(target))
+      return refusal("its glob negates, groups or escapes");
     const segments = target.split("/");
     const first = segments.findIndex((segment) => GLOB.test(segment));
     if (mayClimb(segments.slice(first).join("/")))
