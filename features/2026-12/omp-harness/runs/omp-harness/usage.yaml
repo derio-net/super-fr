@@ -1,0 +1,80 @@
+schema_version: 2
+run: 2026-12-15-feat-omp-harness
+captures:
+- host: h-fdc166cc
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-15T06:06:34+00:00'
+  at:
+  - resolve:brainstorm
+  sessions:
+  - session: a1ee9be7-de42-4b45-bd8a-bf6aa93149b7
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 172
+        cache_write: 406005
+        cache_read: 13976130
+        output: 55655
+        usd: 0.0
+        usd_source: exact
+    activity:
+      implementation:
+        usd: 0.0
+        turns: 18
+      other:
+        usd: 0.0
+        turns: 55
+      paperwork:
+        usd: 0.0
+        turns: 14
+    steps:
+      (outside run):
+        usd: 0.0
+        turns: 2
+        input: 4
+        cache_write: 104943
+        cache_read: 142718
+        output: 574
+      brainstorm:
+        usd: 0.0
+        turns: 83
+        input: 168
+        cache_write: 301062
+        cache_read: 13833412
+        output: 55081
+    steps_by_role:
+      main:
+        (outside run):
+          usd: 0.0
+          turns: 2
+          input: 4
+          cache_write: 104943
+          cache_read: 142718
+          output: 574
+        brainstorm:
+          usd: 0.0
+          turns: 37
+          input: 76
+          cache_write: 93002
+          cache_read: 6407175
+          output: 36823
+      subagent:
+        brainstorm:
+          usd: 0.0
+          turns: 46
+          input: 92
+          cache_write: 208060
+          cache_read: 7426237
+          output: 18258
+    units:
+      (unattributed):
+        subagent:
+          usd: 0.0
+          turns: 46
+          input: 92
+          cache_write: 208060
+          cache_read: 7426237
+          output: 18258
+    briefs:
+      abfd239b9a78ce2f2: 2647
