@@ -60,3 +60,8 @@ _pinned_matrix folds over pushed_space(ArtifactView(placement, checkout, pin, fe
 ### ind-2-resolved · finding [fixed] · resolves ind-2: the fold's notices were dropped
 
 the fold's notices are said through gate.say before its matrix is read. Test: test_the_folds_notices_are_said; red before (cbd129d81)
+
+<!-- fr:journal kind=finding scope=debug id=ind-3-resolved created=2026-12-15T13:13:41+00:00 state=fixed resolves=ind-3 -->
+### ind-3-resolved · finding [fixed] · resolves ind-3: a SettingsError from the fold crashed stage 1 instead of refusing
+
+SettingsError joins the caught tuple, so under quiet/stealth it is the clean code-2 refusal. Test: test_a_settings_error_from_the_fold_refuses; red before (cbd129d81)
