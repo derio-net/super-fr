@@ -205,10 +205,17 @@ rows:
     origin:
     - spec:2026-12-15-omp-harness#R15
     - spec:2026-12-15-omp-harness#R16
-    levels: {}
-    status: not-implemented
-    notes: candidate walk scenario named at planning; written by the phase that builds
-      the row's surface
+    levels:
+      unit:
+      - super-fr:tests/unit/test_usage_omp.py#test_omp_has_a_reader_behind_the_one_protocol
+      - super-fr:tests/unit/test_usage_omp.py#test_a_messages_tokens_are_omps_usage_split_by_the_cache_ttl
+      - super-fr:tests/unit/test_bindings_omp.py#test_omps_local_refusal_of_an_unknown_model_is_unknown_never_dead
+      - super-fr:tests/unit/test_bindings_omp.py#test_fr_models_accepts_an_omp_provider_id_binding
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_omp_readers
+    status: ci
+    notes: Python usage and bindings tests run in CI test job; omp-readers scenario
+      runs in CI
     verify: candidate
     scenario: tests/scenarios/omp-readers.sh
   - id: herdr-omp-dispatch
