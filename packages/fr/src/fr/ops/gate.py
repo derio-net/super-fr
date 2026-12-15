@@ -52,7 +52,7 @@ from fr.ops import placement_writes
 from fr.ops.answers import TooManyMisses, ask_answer
 
 if TYPE_CHECKING:
-    from fr.acceptance.model import Row, Walk
+    from fr.acceptance.model import Matrix, Row, Walk
     from fr.ops.holds import GateItem
     from fr.ops.load import LoadedOp
     from fr.run.model import RunState
@@ -1168,6 +1168,19 @@ def _head_paths(t: GateTarget, spec_rel: str) -> list[str]:
     return paths if spec_rel.startswith(f"{KIND_DIRS['spec']}/") else [*paths, spec_rel]
 
 
+def _pinned_matrix(t: GateTarget, co: ops_placement.ArtifactCheckout, scratch: Path) -> Matrix:
+    """Under quiet and stealth, the effective matrix the ops-gap check reads: the run's own
+    fragments as *scratch* (its feature root at the artifact pin) holds them, folded over
+    every merged feature's. The scratch tree alone holds one feature's rows, so a pending
+    amendment of a row another feature defines would name an unknown row there."""
+    from fr.acceptance.fold import fold_feature_tree
+    from fr.artifacts.paths import ArtifactSpace
+
+    froot = co.toplevel / co.feature_rel  # `<space root>/features/<feature id>`
+    space = ArtifactSpace(t.placement, froot.parent.parent, froot.name)
+    return fold_feature_tree(t.primary, space, scratch).matrix
+
+
 def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
     """R5: refuse, before any workspace exists, a run with an ops gap. It is decided on a
     scratch tree materialised from *ref*, removed afterwards: the PR head while the PR is
@@ -1193,6 +1206,7 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
     co = ops_placement.artifact_checkout(gate)
     scratch: Path | None = None
     try:
+        matrix = None
         if co is not None:  # review p5-r2: the run's spec and plan are on the artifact branch
             pin = gate.state.artifact_pin()
             if pin is None:
@@ -1205,9 +1219,11 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
                     "checked; nothing was brought up",
                     code=2,
                 )
+            matrix = _pinned_matrix(t, co, scratch)
         else:
             scratch = gate.host.materialise(ref, _head_paths(t, spec_rel))
-        gates = exit_for_spec(scratch, spec_rel, repo=t.repo.rsplit("/", 1)[-1]).gates
+        repo = t.repo.rsplit("/", 1)[-1]
+        gates = exit_for_spec(scratch, spec_rel, repo=repo, matrix=matrix).gates
         gap = ops_gap(scratch, spec_rel, scratch / t.plan_rel, gates)
     except TestPlanHeadingError as e:
         # A near-miss heading hides every devops step: refuse, never "not checked" (#1315).

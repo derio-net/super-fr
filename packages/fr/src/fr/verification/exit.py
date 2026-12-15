@@ -23,7 +23,7 @@ from fr.verification.rows import SpecVerification, run_verification, spec_verifi
 
 if TYPE_CHECKING:
     from fr.acceptance.fold import Effective
-    from fr.acceptance.model import Row
+    from fr.acceptance.model import Matrix, Row
     from fr.run.model import RunState
 
 __all__ = ["Exit", "exit_for_spec", "is_post_merge_gate", "kind_rank", "run_exit"]
@@ -115,21 +115,29 @@ def _build(verification: SpecVerification, rows: list[Row]) -> Exit:
 
 
 def exit_for_spec(
-    repo_root: Path, spec_rel: str, shape_default: str | None = None, *, repo: str | None = None
+    repo_root: Path,
+    spec_rel: str,
+    shape_default: str | None = None,
+    *,
+    repo: str | None = None,
+    matrix: Matrix | None = None,
 ) -> Exit:
     """The exit of the spec at `spec_rel` (`SectionError` / `AcceptanceError`
     when its section or the matrix is unreadable). *repo* names the repository when
     `repo_root` is not a checkout (a tree materialised from a ref, spec
-    2026-11-01-ops-gate-probes R5); the matrix's own `repo:` key still wins."""
+    2026-11-01-ops-gate-probes R5); the matrix's own `repo:` key still wins. *matrix*,
+    with *repo*, is the effective matrix when the caller folded it (a quiet tree of one
+    feature, folded over every merged feature's rows); default: the fold of `repo_root`."""
     from fr.requirements import load_spec_matrix, rows_citing
 
     verification = spec_verification(repo_root, spec_rel, shape_default)
     if repo is None:
         matrix, spec_ref = load_spec_matrix(repo_root, spec_rel)
     else:
-        from fr.acceptance.fold import load_effective
+        if matrix is None:
+            from fr.acceptance.fold import load_effective
 
-        matrix = load_effective(repo_root)
+            matrix = load_effective(repo_root)
         spec_ref = f"{matrix.repo or repo}:{spec_rel}"
     return _build(verification, rows_citing(matrix, spec_ref))
 
