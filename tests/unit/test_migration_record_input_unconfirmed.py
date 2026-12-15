@@ -101,11 +101,9 @@ def test_an_empty_v2_record_is_stamped(tmp_path: Path) -> None:
 
 
 def test_this_repos_own_live_records_are_current(repo_root: Path) -> None:
-    from fr.artifacts import iter_artifact_paths
+    from tests.own_current import assert_own_current
 
-    kind = artifact_kind("record")
-    for path in iter_artifact_paths(repo_root, "record"):
-        assert kind.read_version(path) == kind.current_version, f"{path} is stale"
+    assert_own_current(repo_root, "record")
 
 
 def test_a_migrated_v2_record_applies_through_the_record_engine(tmp_path: Path) -> None:

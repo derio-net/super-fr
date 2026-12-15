@@ -137,8 +137,6 @@ def test_this_repos_own_live_records_are_current(repo_root: Path) -> None:
     repo's own live records went stale — including this phase's own step
     record. `fr migrate artifacts --yes` is run here and its result
     committed. Zero live records is a pass — the normal state between runs."""
-    kind = artifact_kind("record")
-    from fr.artifacts import iter_artifact_paths
+    from tests.own_current import assert_own_current
 
-    for path in iter_artifact_paths(repo_root, "record"):
-        assert kind.read_version(path) == kind.current_version, f"{path} is stale"
+    assert_own_current(repo_root, "record")
