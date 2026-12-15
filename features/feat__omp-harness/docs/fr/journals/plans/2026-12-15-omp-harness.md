@@ -114,3 +114,58 @@ The skip now fires only while packages/fr-omp-extension does not exist at all, a
 ### p1-r2-resolved · finding [fixed] · resolves p1-r2: test_harness_omp asserts every real omp cell is absent, which breaks as soon as phase 3 raises a cell (phase 1)
 
 The real-repo all-absent assertion is gone; the test now proves absent on an empty tmp tree and present with a marker, so raising cells in phase 3 cannot break it.
+
+<!-- fr:journal kind=decision scope=plan id=omp-h13 created=2026-12-15T08:17:02+00:00 phase=2 -->
+### omp-h13 · decision · The OpenCode TUI entry is copied, not bundled; only tui/segment.ts is bundled (phase 2)
+
+tui/index.tsx is Solid JSX that only OpenCode's runtime compiles, and bun build has no JSX preserve mode (it emits react/jsx-dev-runtime imports). build-ts.sh opencode therefore bundles index.ts to index.js and tui/segment.ts to tui/segment.js, and copies tui/index.tsx as-is; index.tsx imports ./segment, which resolves to the bundled segment.js. The spec's 'bundled TUI entry' holds for everything the entry imports from the core. The live TUI test passes 3/3 on the result.
+
+<!-- fr:journal kind=decision scope=plan id=omp-h14 created=2026-12-15T08:17:02+00:00 phase=2 -->
+### omp-h14 · decision · build-ts.sh omp refuses until phase 3 (phase 2)
+
+The script takes the omp target and its --check/--out flags now, so phase 3 adds the build without changing the interface, but it refuses with 'the omp bundle is not built by this script yet' while packages/fr-omp-extension has no sources.
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h15 created=2026-12-15T08:17:02+00:00 phase=2 -->
+### omp-h15 · discovery · The bun pin 1.3.11 is this host's bun; CI's bun version was not readable (phase 2)
+
+.bun-version pins 1.3.11, the bun this host runs and the suites passed on. The CI log of the opencode-plugin-test job could not be read from here, so whether CI ran an older bun before the pin is unknown. Every setup-bun step now reads bun-version-file: .bun-version, and tests/unit/test_build_ts.py fails a workflow that names bun-version: directly.
+
+<!-- fr:journal kind=decision scope=plan id=omp-h16 created=2026-12-15T08:17:02+00:00 phase=2 -->
+### omp-h16 · decision · The core's marker takes its release through setReleaseSource(getter), read lazily at each decision (phase 2)
+
+The core cannot know where a harness keeps its VERSION file, so S1's transition gate reads its release through a getter the adapter installs (OpenCode: src/release.ts, the VERSION beside the bundle, else package.json). Reading the getter at each decision, not at install, keeps transition.test.ts's assertions unchanged (they swap the VERSION dir between cases). A getter that throws or returns nothing counts as ended, the fail-closed side, as before.
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h17 created=2026-12-15T08:17:02+00:00 phase=2 -->
+### omp-h17 · discovery · The core's stripCommandPrefix now strips the pin prefix exactly; the bash guard has no pin prefix to strip (phase 2)
+
+Core guard.ts's stripCommandPrefix first removes exactly 'export FR_HARNESS_FR=<quoted id> FR_HARNESS=<name>; ' (or the no-identity form) through pin.ts's stripPinPrefix, so the omp extension's pinned command is judged as the command it wraps. Nothing looser is stripped (tested). The bash guard needs no counterpart: Claude Code pins through the SessionStart env, not a command prefix.
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h18 created=2026-12-15T08:17:02+00:00 phase=2 -->
+### omp-h18 · discovery · Guard, push and sentinel parity markers moved to the OpenCode adapter (phase 2)
+
+fr.harness.observe reads markers from each adapter's src only, so the three modules that moved whole into the core lost their markers there; index.ts, which registers their hooks, now carries fr-pipeline-sentinel.sh, fr-isolation-guard.sh and fr-merged-pr-push-guard.sh. fr harness parity --check agrees. The omp extension will carry its own markers on its own adapter lines.
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h19 created=2026-12-15T08:17:02+00:00 phase=2 -->
+### omp-h19 · discovery · CI's test, scoped-tests and release test jobs now install bun (phase 2)
+
+deliver-opencode-plugin.sh now builds, so every Python job that runs the delivery tests or install.sh scenarios needs bun: setup-bun (pinned file) was added to ci.yml's test and scoped-tests jobs and release.yml's test job; tests/unit/test_build_ts.py pins it.
+
+<!-- fr:journal kind=finding scope=plan id=omp-h20 created=2026-12-15T08:17:02+00:00 phase=2 state=open review_scope=in -->
+### omp-h20 · finding [open] (reviewer: in scope) · Consumer install now needs exactly the pinned bun to deliver the OpenCode plugin (phase 2)
+
+install.sh delivers the OpenCode plugin through build-ts.sh, which refuses a missing bun or one that differs from .bun-version, and install.sh exits 1 when delivery fails (it already did for a cli.json refusal). A consumer with OpenCode and no bun, or another bun version, now gets a failed install where before the plugin was copied. The refusal names the version and docs/reference/install.md says so, but whether an exact pin (rather than a floor) is right for consumers, or whether a prebuilt bundle should ship in the release, is a review question.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-15T08:17:02+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+a package scaffold and a git mv of tools.ts, with its tests split by import; no logic was written, so nothing was left to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t2 created=2026-12-15T08:17:02+00:00 phase=2 -->
+### no-refactor-p2-t2 · discovery · no-refactor-because P2.T2 (phase 2)
+
+the build script is one bundle() helper called three times and the delivery script only gained a staged build; the delivery tests were rewritten against a fresh build in the same step, which was the cleanup
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-15T08:17:02+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+the move itself is the refactor: decision halves into the core, event halves kept in the plugin; afterwards no re-export shim and no duplicate helper was left (the one duplicated test file, artifact-root.ts, was merged into the core's copy in S3)
