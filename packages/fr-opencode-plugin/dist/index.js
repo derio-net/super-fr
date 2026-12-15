@@ -1,4 +1,4 @@
-// fr-opencode-plugin sha256:cfa2c06a61b49db10a56537c7b80681740cad03f4b7d678be92ff0d5e6f246a2
+// fr-opencode-plugin sha256:9a311c0dacb450d0efa4585bbb2fc5abb09b82852845525825973c5f520ecbd2
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
 import { lstatSync, readlinkSync } from "fs";
@@ -184,7 +184,7 @@ function anySentinel() {
     } catch {}
   }
 }
-async function gatingSession(id, ancestry) {
+async function gatingSession(id, ancestry, harness) {
   try {
     if (isFile(sentinelPath(id)) || !anySentinel())
       return id;
@@ -193,7 +193,7 @@ async function gatingSession(id, ancestry) {
     if (armed)
       return armed;
     if (!walked.complete) {
-      announceWalkStop(id, walked.stopped ?? "lookup", "its shell and push calls are judged without an ancestor's pipeline sentinel");
+      announceWalkStop(harness, id, walked.stopped ?? "lookup", "its shell and push calls are judged without an ancestor's pipeline sentinel");
     }
     return id;
   } catch {
@@ -210,14 +210,14 @@ var STOP_TEXT = {
   cycle: "its parent links form a cycle",
   cap: "its parent chain is longer than 16 sessions"
 };
-function announceWalkStop(id, stopped, consequence) {
+function announceWalkStop(harness, id, stopped, consequence) {
   try {
     const key = `${id}\x00${consequence}`;
     const announced = sharedAnnounced();
     if (announced.has(key))
       return;
     announced.add(key);
-    console.error(`super-fr: could not read the parent chain of OpenCode session ${id} (${stopped}: ${STOP_TEXT[stopped]}); ` + `${consequence} \u2014 the guards FAIL OPEN for it. See spec 2026-12-01-opencode-child-guard.`);
+    console.error(`super-fr: could not read the parent chain of ${harness} session ${id} (${stopped}: ${STOP_TEXT[stopped]}); ` + `${consequence} \u2014 the guards FAIL OPEN for it. See spec 2026-12-01-opencode-child-guard.`);
   } catch {}
 }
 function readWorkspaces(sentinel) {
@@ -305,19 +305,6 @@ function sentinelUnlock(sentinel) {
     rmSync(`${sentinel}.lock`, { recursive: true, force: true });
   } catch {}
 }
-function skillName(input) {
-  if (!input || typeof input !== "object")
-    return "";
-  const args = input;
-  for (const key of ["id", "name", "skill", "skill_name"]) {
-    if (typeof args[key] === "string")
-      return args[key];
-  }
-  return "";
-}
-function isPipelineSkillCall(event) {
-  return !!event && event.tool === "skill" && event.status === "completed" && isPipelineSkill(skillName(event.input));
-}
 function isPipelineSkill(skill) {
   const bare = skill.includes(":") ? skill.slice(skill.lastIndexOf(":") + 1) : skill;
   return PIPELINE_SKILLS.has(bare);
@@ -356,14 +343,10 @@ function gc(dir) {
     }
   }
 }
-function writePipelineSentinel(event, cwd, key) {
+function writePipelineSentinel(sessionID, skill, cwd, key) {
   try {
-    if (!event || event.tool !== "skill" || event.status !== "completed")
+    if (typeof skill !== "string" || !isPipelineSkill(skill))
       return;
-    const skill = skillName(event.input);
-    if (!isPipelineSkill(skill))
-      return;
-    const sessionID = event.sessionID;
     if (typeof sessionID !== "string" || sessionID === "" || !cwd)
       return;
     const repoRoot = git(cwd, "rev-parse", "--show-toplevel") ?? "";
@@ -1206,6 +1189,32 @@ async function decidePush(command, cwd, sessionID, readState = defaultReader) {
   }
 }
 
+// packages/fr-opencode-plugin/src/sentinel.ts
+var HARNESS_LABEL = "OpenCode";
+function skillName(input) {
+  if (!input || typeof input !== "object")
+    return "";
+  const args = input;
+  for (const key of ["id", "name", "skill", "skill_name"]) {
+    if (typeof args[key] === "string")
+      return args[key];
+  }
+  return "";
+}
+function isPipelineSkillCall(event) {
+  return !!event && event.tool === "skill" && event.status === "completed" && isPipelineSkill(skillName(event.input));
+}
+function writeSkillSentinel(event, cwd, key) {
+  try {
+    if (!isPipelineSkillCall(event) || !event)
+      return;
+    const sessionID = event.sessionID;
+    if (typeof sessionID !== "string")
+      return;
+    writePipelineSentinel(sessionID, skillName(event.input), cwd, key);
+  } catch {}
+}
+
 // packages/fr-opencode-plugin/src/bind.ts
 import { resolve as resolve4 } from "path";
 
@@ -2003,7 +2012,7 @@ var plugin = {
         const input = event.input ?? {};
         const command = typeof input.command === "string" ? input.command : "";
         const cwd = shellCwd(here, input.workdir);
-        const gateID = await gatingSession(event.sessionID, ancestry);
+        const gateID = await gatingSession(event.sessionID, ancestry, HARNESS_LABEL);
         const refusal = decideShell(command, cwd, gateID);
         if (refusal)
           throw new Error(refusal);
@@ -2019,9 +2028,9 @@ var plugin = {
         const walked = isPipelineSkillCall(event) ? await ancestry(event.sessionID) : { ancestors: [], complete: false };
         const key = walked.complete && walked.ancestors.length > 0 ? walked.ancestors[walked.ancestors.length - 1] : undefined;
         if (isPipelineSkillCall(event) && !walked.complete && typeof event.sessionID === "string") {
-          announceWalkStop(event.sessionID, walked.stopped ?? "lookup", "a pipeline skill it completes arms only itself, not its top-level session");
+          announceWalkStop(HARNESS_LABEL, event.sessionID, walked.stopped ?? "lookup", "a pipeline skill it completes arms only itself, not its top-level session");
         }
-        writePipelineSentinel(event, cwd, key);
+        writeSkillSentinel(event, cwd, key);
       }
       await bind(event);
     });

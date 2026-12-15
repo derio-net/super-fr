@@ -75,7 +75,7 @@
 //
 // A CHILD session (an OpenCode subagent) has no sentinel of its own: the shell
 // gate and the push guard judge it with its nearest armed ancestor's sentinel
-// (./sentinel `gatingSession`, ./session `createSessionAncestry`), and a child's
+// (the core's sentinel `gatingSession`, ./session `createSessionAncestry`), and a child's
 // completed pipeline skill arms its ROOT session, as on Claude Code, where a
 // subagent shares the root's session id (spec 2026-12-01-opencode-child-guard).
 //
@@ -90,7 +90,8 @@ import { resolveGit } from "@derio-net/fr-harness-core/src/git";
 import { decideShell } from "@derio-net/fr-harness-core/src/guard";
 import { matchesAllowlist, resolveMarker, switchDifferNote, warnIfFrUnresolved } from "@derio-net/fr-harness-core/src/marker";
 import { decidePush } from "@derio-net/fr-harness-core/src/push";
-import { announceWalkStop, gatingSession, isPipelineSkillCall, writePipelineSentinel } from "@derio-net/fr-harness-core/src/sentinel";
+import { announceWalkStop, gatingSession } from "@derio-net/fr-harness-core/src/sentinel";
+import { HARNESS_LABEL, isPipelineSkillCall, writeSkillSentinel } from "./sentinel";
 import { createBindHandler, createUnbindHandler, shellCwd } from "./bind";
 import { createClaimHandler, sharedClaimed } from "./claim";
 import { createIdleHandler, runIdleLoop, sharedActedOn } from "./idle";
@@ -334,7 +335,7 @@ const plugin: Plugin.Plugin = {
         const command = typeof input.command === "string" ? input.command : "";
         const cwd = shellCwd(here, input.workdir);
         // A child session is judged with the nearest armed ancestor's sentinel.
-        const gateID = await gatingSession(event.sessionID, ancestry);
+        const gateID = await gatingSession(event.sessionID, ancestry, HARNESS_LABEL);
         const refusal = decideShell(command, cwd, gateID);
         if (refusal) throw new Error(refusal);
         const pushRefusal = await decidePush(command, cwd, gateID);
@@ -353,9 +354,9 @@ const plugin: Plugin.Plugin = {
         const walked = isPipelineSkillCall(event) ? await ancestry(event.sessionID) : { ancestors: [], complete: false };
         const key = walked.complete && walked.ancestors.length > 0 ? walked.ancestors[walked.ancestors.length - 1] : undefined;
         if (isPipelineSkillCall(event) && !walked.complete && typeof event.sessionID === "string") {
-          announceWalkStop(event.sessionID, walked.stopped ?? "lookup", "a pipeline skill it completes arms only itself, not its top-level session");
+          announceWalkStop(HARNESS_LABEL, event.sessionID, walked.stopped ?? "lookup", "a pipeline skill it completes arms only itself, not its top-level session");
         }
-        writePipelineSentinel(event, cwd, key);
+        writeSkillSentinel(event, cwd, key);
       }
       await bind(event);
     });

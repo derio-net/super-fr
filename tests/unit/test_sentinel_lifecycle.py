@@ -317,8 +317,7 @@ needs_bun = pytest.mark.skipif(shutil.which("bun") is None, reason="the TS write
 def _load_skill_opencode(world: World, skill: str, cwd: Path) -> None:
     script = (
         f"import {{ writePipelineSentinel }} from {json.dumps(str(PLUGIN_SENTINEL))};\n"
-        "writePipelineSentinel({tool: 'skill', sessionID: process.argv[1], "
-        "status: 'completed', input: {id: process.argv[2]}}, process.argv[3]);\n"
+        "writePipelineSentinel(process.argv[1], process.argv[2], process.argv[3]);\n"
     )
     subprocess.run(
         ["bun", "-e", script, SESSION, skill, str(cwd)],

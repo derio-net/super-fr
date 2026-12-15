@@ -1,8 +1,12 @@
 // The pipeline sentinel: "an fr pipeline is active for this session in this
-// repo" — the OpenCode 2 port of plugins/super-fr/hooks/fr-pipeline-sentinel.sh
+// repo" — the TypeScript port of plugins/super-fr/hooks/fr-pipeline-sentinel.sh
 // (spec 2026-10-20-opencode-2-support R10), plus the lock every sentinel writer
 // shares (lib/fr-isolation-decision.sh `fr_sentinel_lock`; in Python
 // `fr.isolation.types._sentinel_lock`).
+//
+// Harness-neutral (spec 2026-12-15-omp-harness R4): it takes plain values — a session id,
+// a skill name, a directory, a harness label. Which event means "a skill call completed",
+// and where its skill name sits, is each adapter's (OpenCode: its sentinel.ts).
 //
 // (Its parity marker is on the adapter that runs it: the OpenCode plugin's index.ts.)
 //
@@ -85,7 +89,8 @@ export function anySentinel(): boolean {
  * (walked lazily through `ancestry`); else its own (they then allow). Never throws. */
 export async function gatingSession(
   id: string,
-  ancestry: (id: string) => Promise<Ancestry>
+  ancestry: (id: string) => Promise<Ancestry>,
+  harness: string
 ): Promise<string> {
   try {
     if (isFile(sentinelPath(id)) || !anySentinel()) return id;
@@ -94,7 +99,12 @@ export async function gatingSession(
     if (armed) return armed;
     // Only here does a failed walk change a decision: say so (l-errors-r1).
     if (!walked.complete) {
-      announceWalkStop(id, walked.stopped ?? "lookup", "its shell and push calls are judged without an ancestor's pipeline sentinel");
+      announceWalkStop(
+        harness,
+        id,
+        walked.stopped ?? "lookup",
+        "its shell and push calls are judged without an ancestor's pipeline sentinel"
+      );
     }
     return id;
   } catch {
@@ -102,7 +112,10 @@ export async function gatingSession(
   }
 }
 
-/** `globalThis` key for the once-per-session memory of announced walk stops. */
+/** `globalThis` key for the once-per-session memory of announced walk stops. The name is
+ * HISTORICAL: it was the OpenCode plugin's before this code moved into the core, and it is
+ * kept unchanged because it is process-wide state a plugin copy loaded beside another (the
+ * delivered bundle and an older one) shares; renaming it would announce a stop twice. */
 export const SHARED_ANNOUNCED = Symbol.for("super-fr.fr-opencode-plugin.sentinel.announced");
 
 export function sharedAnnounced(): Set<string> {
@@ -118,15 +131,16 @@ const STOP_TEXT: Record<WalkStop, string> = {
 
 /** One line on stderr per session and consequence: the walk fell short, so the
  * guards FAIL OPEN for it. An unannounced fail-open reads as a verified allow
- * (gh#1221's rule, warnIfGitUnresolved in index.ts). Never throws. */
-export function announceWalkStop(id: string, stopped: WalkStop, consequence: string): void {
+ * (gh#1221's rule, warnIfGitUnresolved in index.ts). `harness` is the label the line
+ * names the session by ("OpenCode"). Never throws. */
+export function announceWalkStop(harness: string, id: string, stopped: WalkStop, consequence: string): void {
   try {
     const key = `${id}\u0000${consequence}`;
     const announced = sharedAnnounced();
     if (announced.has(key)) return;
     announced.add(key);
     console.error(
-      `super-fr: could not read the parent chain of OpenCode session ${id} (${stopped}: ${STOP_TEXT[stopped]}); ` +
+      `super-fr: could not read the parent chain of ${harness} session ${id} (${stopped}: ${STOP_TEXT[stopped]}); ` +
         `${consequence} — the guards FAIL OPEN for it. See spec 2026-12-01-opencode-child-guard.`
     );
   } catch {
@@ -160,7 +174,7 @@ export function readRepoRoot(sentinel: string): string {
 // Broken only when the holder is dead, or ownerless and older than 60s. A live
 // holder is never broken. Release is owner-checked.
 //
-// The owner here is the OpenCode server's PID, shared by every handler in this
+// The owner here is the harness process's PID (the OpenCode server, omp), shared by every handler in this
 // process. That is sound only because every lock/act/unlock below is
 // SYNCHRONOUS — no `await` between take and release — so two handlers in this
 // process can never interleave inside one.
@@ -244,31 +258,9 @@ export function sentinelUnlock(sentinel: string): void {
 
 // --- the writer ------------------------------------------------------------
 
-export type SkillCallEvent = {
-  tool?: unknown;
-  sessionID?: unknown;
-  status?: unknown;
-  input?: unknown;
-};
-
-/** The skill a V2 `skill` call names. Measured on OpenCode 2.0.32: the input is
- * `{id: "fr-goal"}`; the other spellings are kept as the bash hook keeps its. */
-function skillName(input: unknown): string {
-  if (!input || typeof input !== "object") return "";
-  const args = input as Record<string, unknown>;
-  for (const key of ["id", "name", "skill", "skill_name"]) {
-    if (typeof args[key] === "string") return args[key] as string;
-  }
-  return "";
-}
-
-/** True for a completed `skill` call naming a pipeline skill — the only call the
- * writer acts on, so the only one worth an ancestry walk (p1-r1). */
-export function isPipelineSkillCall(event: SkillCallEvent | null | undefined): boolean {
-  return !!event && event.tool === "skill" && event.status === "completed" && isPipelineSkill(skillName(event.input));
-}
-
-function isPipelineSkill(skill: string): boolean {
+/** True for a skill that arms the pipeline (`fr-goal`, `fr-brainstorming`, `fr-execute`),
+ * with or without a `<plugin>:` namespace. */
+export function isPipelineSkill(skill: string): boolean {
   const bare = skill.includes(":") ? skill.slice(skill.lastIndexOf(":") + 1) : skill;
   return PIPELINE_SKILLS.has(bare);
 }
@@ -308,14 +300,11 @@ function gc(dir: string): void {
   }
 }
 
-/** `execute.after` for a completed `skill` call in `cwd`. `key` names the
- * sentinel file (default: the event's session). Never throws. */
-export function writePipelineSentinel(event: SkillCallEvent | null | undefined, cwd: string, key?: string): void {
+/** Session `sessionID` completed skill `skill` in `cwd`: arm the pipeline when it is a
+ * pipeline skill. `key` names the sentinel file (default: `sessionID`). Never throws. */
+export function writePipelineSentinel(sessionID: string, skill: string, cwd: string, key?: string): void {
   try {
-    if (!event || event.tool !== "skill" || event.status !== "completed") return;
-    const skill = skillName(event.input);
-    if (!isPipelineSkill(skill)) return;
-    const sessionID = event.sessionID;
+    if (typeof skill !== "string" || !isPipelineSkill(skill)) return;
     if (typeof sessionID !== "string" || sessionID === "" || !cwd) return;
 
     // Pipeline skills only matter inside a repo; a non-git cwd is a no-op.
@@ -329,10 +318,10 @@ export function writePipelineSentinel(event: SkillCallEvent | null | undefined, 
     mkdirSync(dir, { recursive: true });
     gc(dir);
 
-    // The file is named by `key` (a child's ROOT session, R7) or the event's own id.
+    // The file is named by `key` (a child's ROOT session, R7) or the session's own id.
     const sentinel = join(dir, `${key || sessionID}.json`);
     // The bash writer waits up to ~60s and then writes anyway; this one runs in
-    // the OpenCode server and waits ~1s — the outcome (arm the pipeline) is the
+    // the harness process and waits ~1s — the outcome (arm the pipeline) is the
     // same, without stalling every session the server holds.
     sentinelLock(sentinel, 20);
     try {
