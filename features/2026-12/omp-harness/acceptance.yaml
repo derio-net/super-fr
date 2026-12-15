@@ -104,8 +104,10 @@ rows:
     - spec:2026-12-15-omp-harness#R12
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: candidate walk scenario named at planning; written by the phase that builds
+      the row's surface
     verify: candidate
+    scenario: tests/scenarios/omp-readers.sh
   - id: omp-live-gates
     capability: A real omp session is held to isolation
     acceptance: In a real omp session in an fr-enabled fixture repo, an edit and a shell
