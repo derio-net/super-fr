@@ -299,3 +299,11 @@ amendments:
     why: 'the test was renamed for the clean layout (spec 2026-12-12-fr-branch-layout,
       49d6911cc): after-merge/ replaces the ledger root and a run is found in its feature
       by id; same claim'
+  - row: gate-stages-quiet-stealth
+    op: drop-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_ops_gate_quiet.py#test_quiet_finds_the_run_in_its_feature_root
+    why: 'the test was renamed for the clean layout (spec 2026-12-12-fr-branch-layout,
+      49d6911cc): after-merge/ replaces the ledger root and a run is found in its feature
+      by id; same claim'
