@@ -212,10 +212,17 @@ rows:
       the same name.
     origin:
     - spec:2026-12-12-fr-branch-layout#R26
-    levels: {}
-    status: not-implemented
-    notes: to be walked before the merge by tests/scenarios/fr-branch-release-fragments.sh
-      on the installed candidate
+    levels:
+      unit:
+      - super-fr:tests/unit/test_changes_clean_layout.py#test_a_clean_tree_fragment_is_found_by_branch_and_fork
+      - super-fr:tests/unit/test_changes_clean_layout.py#test_a_fork_never_gets_this_repositorys_fragment
+      - super-fr:tests/unit/test_changes_clean_layout.py#test_load_released_reads_both_layouts_at_the_merge
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_fr_branch_release_fragments
+    status: ci
+    notes: The release scripts find a PR's change fragment in the old tree and at features/<month>/<name>/change.yaml
+      by branch and fork; a fork never gets this repository's fragment; the cutover
+      rehearsal releases after the conversion.
     verify: candidate
     scenario: tests/scenarios/fr-branch-release-fragments.sh
 amendments:
