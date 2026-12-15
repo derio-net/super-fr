@@ -307,3 +307,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-15-omp-harness-p2 created=2026-12-15T06:34:44+00:00 -->
 ### tier-2026-12-15-omp-harness-p2 · decision · hard: the edit and shell gate decisions every OpenCode session relies on move packages, and OpenCode delivery switches from copying to building
+
+<!-- fr:journal kind=decision scope=spec id=tier-2026-12-15-omp-harness-p3 created=2026-12-15T06:34:49+00:00 -->
+### tier-2026-12-15-omp-harness-p3 · decision · hard: the omp gates themselves, with fail-closed path parsing and per-surface error verdicts in a host that blocks on handler errors
