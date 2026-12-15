@@ -1,0 +1,126 @@
+schema_version: 13
+run: 2026-12-15-feat-omp-harness
+step: lens-review
+outcome: done
+journal:
+- kind: finding
+  id: l-tests-r1
+  global: true
+  review_scope: in
+  title: herdr omp restart/replacement had no test for an omp that never exits, a failing restore, or a restore landing in a shell
+  body: herdr omp restart/replacement had no test for an omp that never exits, a failing restore, or a restore landing in a shell
+- kind: finding
+  id: l-tests-r2
+  global: true
+  review_scope: in
+  title: omp-extension.sh and omp-install.sh skip in CI, so the installed bundle was never checked there
+  body: omp-extension.sh and omp-install.sh skip in CI, so the installed bundle was never checked there
+- kind: finding
+  id: l-tests-r3
+  global: true
+  review_scope: in
+  title: the Python bundle tripwire checked the header digest only, so a body edit with an intact header passed
+  body: the Python bundle tripwire checked the header digest only, so a body edit with an intact header passed
+- kind: finding
+  id: l-tests-r4
+  global: true
+  review_scope: in
+  title: the hooks.json unchanged check skipped when origin/main was unreadable
+  body: the hooks.json unchanged check skipped when origin/main was unreadable
+- kind: finding
+  id: l-tests-r5
+  global: true
+  review_scope: out
+  title: the bun fake host runs handlers sequentially with no timeout or error isolation, so omp's real dispatch semantics rest on the live walks
+  body: the bun fake host runs handlers sequentially with no timeout or error isolation, so omp's real dispatch semantics rest on the live walks
+- kind: finding
+  id: l-security-r1
+  global: true
+  review_scope: in
+  title: the omp bash gate judged a model-supplied input.cwd that omp's bash tool does not take
+  body: the omp bash gate judged a model-supplied input.cwd that omp's bash tool does not take
+- kind: finding
+  id: l-security-r2
+  global: true
+  review_scope: in
+  title: find_session_file accepted PI_SESSION_FILE outside the sessions directory
+  body: find_session_file accepted PI_SESSION_FILE outside the sessions directory
+- kind: finding
+  id: l-security-r3
+  global: true
+  review_scope: out
+  title: transcript evidence readers trust model-controlled env and model-writable stores (as on OpenCode), so observed evidence defends against a sloppy agent, not a hostile one
+  body: transcript evidence readers trust model-controlled env and model-writable stores (as on OpenCode), so observed evidence defends against a sloppy agent, not a hostile one
+- kind: finding
+  id: l-security-r4
+  global: true
+  review_scope: in
+  title: OmpFile.dispatches mapped children to tasks by position, so a partial spawn could mislabel the agent type
+  body: OmpFile.dispatches mapped children to tasks by position, so a partial spawn could mislabel the agent type
+- kind: finding
+  id: l-security-r5
+  global: true
+  review_scope: in
+  title: core decideShell allowed on an internal error while the omp gates claim fail-closed
+  body: core decideShell allowed on an internal error while the omp gates claim fail-closed
+- kind: finding
+  id: l-security-r6
+  global: true
+  review_scope: in
+  title: whether omp's bash keeps cd across calls was never settled, and the gate assumes ctx.cwd
+  body: whether omp's bash keeps cd across calls was never settled, and the gate assumes ctx.cwd
+- kind: finding
+  id: l-security-r7
+  global: true
+  review_scope: in
+  title: before_subagent_spawn ran fr run dispatch-model, which can migrate and commit mid-run
+  body: before_subagent_spawn ran fr run dispatch-model, which can migrate and commit mid-run
+- kind: review
+  id: lens-review-1
+  global: true
+  title: 'Lens review: docs-accuracy none; security 6 in + 1 out; tests 4 in + 1 out; all in-scope fixed'
+  body: Three lens reviewers over 8c46e1a5e..HEAD with the shape file. docs-accuracy found every touched claim true. Security and tests in-scope findings fixed in one round with tests; omp's bash schema
+    and cwd semantics measured from the installed omp binary (no cwd field; cd does not carry over).
+resolves:
+- id: l-tests-r1
+  state: fixed
+  body: 'FailingHerdr: never-exit, restore failure, restore in a shell, missing pane, for restart and replacement execute; 8 cases asserting failed verdict, non-active checkpoint, no second start, no close.'
+- id: l-tests-r2
+  state: fixed
+  body: test_the_marketplace_copy_of_the_omp_bundle_is_the_committed_one (no omp needed) and bundle.test.ts drives the committed fr-omp.js in the bun CI job.
+- id: l-tests-r3
+  state: fixed
+  body: ts_bundle_digest writes and check_bundle verifies a body digest in every bundle header; tests that a body edit under an intact header fails; ci-ok requires the bun job.
+- id: l-tests-r4
+  state: fixed
+  body: test_hooks_json_is_the_pinned_bytes compares against a committed sha256; no git ref, no skip.
+- id: l-tests-r5
+  state: out-of-scope
+  body: 'Not caused by this change''s correctness: the fake host replays captured shapes faithfully; omp''s concurrency and timeout behaviour is owed to the omp-live-gates and omp-live-subagents walks before
+    merge.'
+- id: l-security-r1
+  state: fixed
+  body: bash judged at ctx.cwd, input.cwd ignored (omp's bash schema has no cwd, measured from the installed binary); shell.test.ts and bundle.test.ts cases.
+- id: l-security-r2
+  state: fixed
+  body: PI_SESSION_FILE accepted only inside sessions_dir; test_l_security_r2_pi_session_file_outside_the_sessions_directory_is_refused.
+- id: l-security-r3
+  state: out-of-scope
+  body: 'Pre-existing trust model shared with OpenCode''s FR_OPENCODE_DB reader: harness stores live outside any repo, so any transcript evidence is model-writable; this change follows the existing model
+    rather than creating it.'
+- id: l-security-r4
+  state: fixed
+  body: children labelled from job_result progress by child id and index; unlabelled on missing, conflicting or disagreeing entries; four tests.
+- id: l-security-r5
+  state: fixed
+  body: decideShell failClosed option returns shellGateFailed; omp passes it for bash, eval, user_bash, user_python; OpenCode unchanged per its parity cell; tests in both packages; bundles rebuilt.
+- id: l-security-r6
+  state: fixed
+  body: 'Measured from omp''s binary: cd does not carry over (explicit cwd per call); recorded in code and docs/omp.md; gate test pins it.'
+- id: l-security-r7
+  state: fixed
+  body: dispatch-model runs with FR_NON_INTERACTIVE=1; refusal leaves omp on its own model; two session tests.
+evidence:
+  review: lens-review-1
+  reviewer: docs-accuracy=a9331c518c8d439de,security=ac991a6fa678b3b11,tests=af9334716942f289e
+  model: claude-opus-5-5
