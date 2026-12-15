@@ -318,3 +318,8 @@ run_kind: candidate
 ### d-eval · decision · eval and user_python are judged by the shell gate's rule and blocked in a base clone while the sentinel is armed
 
 Phase 1 measured (plan journal omp-h1, finding omp-f1) that omp's eval writes files with no path in its input. Its code cannot be read for writes, so it follows the shell gate: armed by the pipeline sentinel, fail closed in an fr-enabled base clone. This matches the shell gate's coverage of bash on every harness, so R2's enforced cells hold. Spec R7 and §D amended; finding omp-f1 moved to phase 3, which builds the gate.
+
+<!-- fr:journal kind=decision scope=spec id=d-omp-measured created=2026-12-15T07:27:22+00:00 -->
+### d-omp-measured · decision · Spec amended from phase 1's measurements: rules via before_agent_start only, two sentinel shapes, main-only unbind, herdr's omp integration required
+
+omp-h3: no rule file reaches omp (they lack alwaysApply) and RULES.md does not expand a reference, while before_agent_start reaches main and subagents, so the RULES.md fallback is dropped. omp-h6: a skill arrives as a read of skill://<name> or a slash-command prompt prefix, so the sentinel arms on both. omp-h4: session_shutdown fires for subagents, so unbind acts on the main session only. omp-h7: herdr reports omp's state and session file only with herdr integration install omp, so install.sh installs it when herdr is present and the runner refuses omp without it (R9, R17-R19, §D, §G amended).

@@ -34,7 +34,9 @@ tasks:
     text: 'GREEN: HARNESSES["omp"] = Harness(kind="omp", model_flag="--model") in runner.py;
       omp takes the managed path at runner.py:446-490 with the uuid generated and recorded;
       managed.py:44,49 Literals gain "omp"; _HARNESSES (runner.py:626) maps omp; the stalled-prompt
-      rule follows the captured fixture. Green. Commit.'
+      rule follows the captured fixture. Green. Commit. Before an omp dispatch, read `herdr
+      integration status` and refuse, naming `herdr integration install omp`, when omp is
+      not installed there (omp-h7); restart, replacement and recovery do the same.'
 - number: 2
   title: Restart, replacement and recovery by --restore
   steps:
