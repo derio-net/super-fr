@@ -18,55 +18,104 @@ ticks:
 refactor:
   P1.T1: Task 1 added one catalogue test and a fixture directory; nothing existed to clean.
   P1.T2: Task 2 captured fixtures and recorded discoveries only; no production code was written, so nothing to clean.
-  P1.T4: The 12 -> 13 hop is one stamp-only SchemaMigration that copies run_target's shape in a 30-line module; the only shared piece (the live-model readability test) was extended in place as _already_v12, so there was nothing left to fold.
+  P1.T4: The 12 -> 13 hop is one stamp-only SchemaMigration that copies run_target's shape in a 30-line module; the only shared piece (the live-model readability test) was extended in place as _already_v12,
+    so there was nothing left to fold.
 journal:
 - kind: discovery
   id: omp-h1
   phase: 1
   title: omp 19.6.1's tools and the tool_call input of every path-writing one are captured; eval writes with no path
-  body: |-
-    Measured 2026-12-15 on omp 19.6.1 (fixtures `tests/fixtures/omp/tool_call/`, `discovery/built-in-tools.txt`, `discovery/system-prompt-tool-inventory.txt`).
-    - Built-in tools (`omp --help`): read edit write bash grep glob find eval task wait todo ask web_search lsp ast_edit debug (on by default); optional ast_grep github gitlab checkpoint rewind context_notes new_context retain recall reflect memory_edit learn manage_skill security_scan. The model's Tool Inventory lists only read, bash, edit, eval, glob, grep, task, wait, todo, web_search, write; `ast_edit`, `debug`, `lsp` run INSIDE `bash` as tool commands.
-    - A tool command run inside `bash` produces its OWN `tool_call` event: `toolName` `ast_edit`, `toolCallId` `<bash id>:cmd:0`, `parentToolCallId` the bash call, `input` `{ops:[{pat,out}], paths:[...]}`. So path-writing tools reach the gate both as direct and as nested calls; `write` and `edit` are not available as nested commands (`write nested.txt` ran as a plain shell command and failed).
-    - `write` `{path, content}`. `edit` has five wire shapes, each captured: sloppy `{input: "@@:open <path>\n@@:find...@@:rep..."}`, hashline `{input: "[<path>#<tag>]\nPUT ...", path, paths}`, apply_patch `{input: "*** Begin Patch\n*** Update File: <path> | *** Add File: | *** Delete File: | *** Move to: <path>..."}`, replace `{path, old_string, new_string}`, patch `{path, edits: [{op, diff}]}`. PI_EDIT_VARIANT selects the mode. Derived `path`/`paths` appeared ONLY on hashline, never on sloppy, apply_patch, replace or patch: the extractor must not rely on them. `apply_patch` names a MOVE target on a `*** Move to:` line and an update path on `*** Update File:`.
-    - `bash` `{command}`. `user_bash` (rpc `{type: bash}`; `!cmd` in the TUI) `{command, excludeFromContext, cwd}`. `task` `{context, tasks: [{agent, task, isolated?}]}`; `isolated` appears only with `task.isolation.enabled` (set through `--config` overlay) and the model used it as asked.
+  body: 'Measured 2026-12-15 on omp 19.6.1 (fixtures `tests/fixtures/omp/tool_call/`, `discovery/built-in-tools.txt`, `discovery/system-prompt-tool-inventory.txt`).
+
+    - Built-in tools (`omp --help`): read edit write bash grep glob find eval task wait todo ask web_search lsp ast_edit debug (on by default); optional ast_grep github gitlab checkpoint rewind context_notes
+    new_context retain recall reflect memory_edit learn manage_skill security_scan. The model''s Tool Inventory lists only read, bash, edit, eval, glob, grep, task, wait, todo, web_search, write; `ast_edit`,
+    `debug`, `lsp` run INSIDE `bash` as tool commands.
+
+    - A tool command run inside `bash` produces its OWN `tool_call` event: `toolName` `ast_edit`, `toolCallId` `<bash id>:cmd:0`, `parentToolCallId` the bash call, `input` `{ops:[{pat,out}], paths:[...]}`.
+    So path-writing tools reach the gate both as direct and as nested calls; `write` and `edit` are not available as nested commands (`write nested.txt` ran as a plain shell command and failed).
+
+    - `write` `{path, content}`. `edit` has five wire shapes, each captured: sloppy `{input: "@@:open <path>\n@@:find...@@:rep..."}`, hashline `{input: "[<path>#<tag>]\nPUT ...", path, paths}`, apply_patch
+    `{input: "*** Begin Patch\n*** Update File: <path> | *** Add File: | *** Delete File: | *** Move to: <path>..."}`, replace `{path, old_string, new_string}`, patch `{path, edits: [{op, diff}]}`. PI_EDIT_VARIANT
+    selects the mode. Derived `path`/`paths` appeared ONLY on hashline, never on sloppy, apply_patch, replace or patch: the extractor must not rely on them. `apply_patch` names a MOVE target on a `*** Move
+    to:` line and an update path on `*** Update File:`.
+
+    - `bash` `{command}`. `user_bash` (rpc `{type: bash}`; `!cmd` in the TUI) `{command, excludeFromContext, cwd}`. `task` `{context, tasks: [{agent, task, isolated?}]}`; `isolated` appears only with `task.isolation.enabled`
+    (set through `--config` overlay) and the model used it as asked.
+
     - `eval` `{language: "py"|..., code}` WROTE A FILE from a python cell and its `tool_call` input carries no path at all. See finding omp-f1.
-    - Block works: a `tool_call` handler returning `{block: true, reason}` stopped `write` (the file was not created, the model saw the denial); `{input}` replacement works (omp-h4).
+
+    - Block works: a `tool_call` handler returning `{block: true, reason}` stopped `write` (the file was not created, the model saw the denial); `{input}` replacement works (omp-h4).'
 - kind: discovery
   id: omp-h2
   phase: 1
   title: A Claude plugin's hooks/pre/*.js loads once as an extension whatever its name; a .sh there never runs
-  body: 'Throwaway HOME, `omp plugin marketplace add <checkout>` then `omp plugin install super-fr@derio-net--super-fr`; two `.js` files (`fr-omp.js`, `zz-other-name.js`) and one `x.sh` dropped into the installed plugin''s `hooks/pre/`: each .js emitted exactly one LOAD line in one omp process, the .sh never ran (fixture `discovery/hooks-pre-load.jsonl`, `discovery/plugin-tree.txt`). The install lands in `~/.omp/plugins/cache/plugins/derio-net--super-fr___super-fr___<ver>` and the plugin''s agents/ (`fr-phase-executor`, `fr-spec-reviewer`), skills/ and rules/ are discovered. An extension file that throws at load (a missing env var in my probe) is reported as a warning and does not stop omp. The extension process does NOT see PI_SESSION_ID in its own env (only bash children do): take the session id from `ctx.sessionManager.getSessionId()`. `--no-tools` cannot be combined with `-e`.'
+  body: 'Throwaway HOME, `omp plugin marketplace add <checkout>` then `omp plugin install super-fr@derio-net--super-fr`; two `.js` files (`fr-omp.js`, `zz-other-name.js`) and one `x.sh` dropped into the
+    installed plugin''s `hooks/pre/`: each .js emitted exactly one LOAD line in one omp process, the .sh never ran (fixture `discovery/hooks-pre-load.jsonl`, `discovery/plugin-tree.txt`). The install lands
+    in `~/.omp/plugins/cache/plugins/derio-net--super-fr___super-fr___<ver>` and the plugin''s agents/ (`fr-phase-executor`, `fr-spec-reviewer`), skills/ and rules/ are discovered. An extension file that
+    throws at load (a missing env var in my probe) is reported as a warning and does not stop omp. The extension process does NOT see PI_SESSION_ID in its own env (only bash children do): take the session
+    id from `ctx.sessionManager.getSessionId()`. `--no-tools` cannot be combined with `-e`.'
 - kind: discovery
   id: omp-h3
   phase: 1
   title: No rule file without front matter reaches any omp system prompt; a part appended by before_agent_start reaches the main session and every task subagent
-  body: 'Measured with the plugin installed (and with `--plugin-dir`) with and without the five rules in `~/.claude/rules` (throwaway HOME, apple/on-device model; real HOME with `--plugin-dir`): the main system prompt is byte-for-byte the same length either way and holds NONE of the rule texts. omp''s rule buckets (`rule-buckets`) deliver only a rule that has `alwaysApply: true` or a `description`/condition; our rules carry neither, so `~/.claude/rules/*.md` and the plugin''s `rules/*.md` reach nobody (the plugin''s SKILLS are listed, `discovery/system-prompt-fr-skill-lines.txt`). A project `.omp/RULES.md` is `alwaysApply`: its literal text reached the main session AND a task subagent, but an `@<path>` reference inside it is NOT expanded (`discovery/rules-md-and-appended-marker.txt`), so the RULES.md-reference fallback of spec §D does not exist. `before_agent_start` FIRES for a task subagent (`ctx.agent.kind` `sub`, `parentId`) and an extension returning `{systemPrompt: [...event.systemPrompt, "<text>"]}` reached the model in BOTH (each answered with the marker). So the spec''s mechanism holds: R11 is met by the extension appending all five rule texts in `before_agent_start` for every agent kind; nothing else delivers them, so there is nothing to deduplicate against on this host, but the duplicate test stays for an operator who adds alwaysApply front matter. `systemPrompt` is a string[] in both agents (6 parts for a subagent).'
+  body: 'Measured with the plugin installed (and with `--plugin-dir`) with and without the five rules in `~/.claude/rules` (throwaway HOME, apple/on-device model; real HOME with `--plugin-dir`): the main
+    system prompt is byte-for-byte the same length either way and holds NONE of the rule texts. omp''s rule buckets (`rule-buckets`) deliver only a rule that has `alwaysApply: true` or a `description`/condition;
+    our rules carry neither, so `~/.claude/rules/*.md` and the plugin''s `rules/*.md` reach nobody (the plugin''s SKILLS are listed, `discovery/system-prompt-fr-skill-lines.txt`). A project `.omp/RULES.md`
+    is `alwaysApply`: its literal text reached the main session AND a task subagent, but an `@<path>` reference inside it is NOT expanded (`discovery/rules-md-and-appended-marker.txt`), so the RULES.md-reference
+    fallback of spec §D does not exist. `before_agent_start` FIRES for a task subagent (`ctx.agent.kind` `sub`, `parentId`) and an extension returning `{systemPrompt: [...event.systemPrompt, "<text>"]}`
+    reached the model in BOTH (each answered with the marker). So the spec''s mechanism holds: R11 is met by the extension appending all five rule texts in `before_agent_start` for every agent kind; nothing
+    else delivers them, so there is nothing to deduplicate against on this host, but the duplicate test stays for an operator who adds alwaysApply front matter. `systemPrompt` is a string[] in both agents
+    (6 parts for a subagent).'
 - kind: discovery
   id: omp-h4
   phase: 1
   title: A subagent's PI_SESSION_ID is its own, its JSONL names the parent, and the JSONL stores the REWRITTEN bash command
-  body: 'Run with `--session-dir <scratch>` and an extension that rewrites every bash command to `export FR_REWRITE=1; <command>` (fixtures `sessions/`, `events/`). `echo $PI_SESSION_ID` printed the main id in the main session and the CHILD''s own id in the subagent''s bash. The subagent transcript is `<parent session dir>/<AgentId>.jsonl` (the AgentId is the spawnKey, e.g. `NecessaryRattlesnake`) and its header is `{type: session, id: <child uuid>, parentSession: <parent jsonl path>, forkTrigger: "task"}`; `changes.jsonl` beside it records `{agent, parent, tool, path}` per written file. The JSONL stores the command AFTER a `tool_call` `{input}` rewrite: the assistant `toolCall.arguments.command` and the `tool_execution_start` args both hold `export FR_REWRITE=1; ...`, and `tool_result.input` shows the same, so every fr reader of an omp command must strip exactly the fixed prefix (spec R8, R14). Each assistant message carries `usage` and `model_usage` entries record side calls (e.g. purpose auto-thinking, role judge). Main-session events seen from the extension: the SAME extension instance receives session_start, before_agent_start, tool_* and session_shutdown for the subagent too (`ctx.agent.kind` sub), so unbind/bind must filter on kind main; `session_stop` fires for the main agent only and carries `session_id`, `session_file`, `stop_hook_active`.'
+  body: 'Run with `--session-dir <scratch>` and an extension that rewrites every bash command to `export FR_REWRITE=1; <command>` (fixtures `sessions/`, `events/`). `echo $PI_SESSION_ID` printed the main
+    id in the main session and the CHILD''s own id in the subagent''s bash. The subagent transcript is `<parent session dir>/<AgentId>.jsonl` (the AgentId is the spawnKey, e.g. `NecessaryRattlesnake`) and
+    its header is `{type: session, id: <child uuid>, parentSession: <parent jsonl path>, forkTrigger: "task"}`; `changes.jsonl` beside it records `{agent, parent, tool, path}` per written file. The JSONL
+    stores the command AFTER a `tool_call` `{input}` rewrite: the assistant `toolCall.arguments.command` and the `tool_execution_start` args both hold `export FR_REWRITE=1; ...`, and `tool_result.input`
+    shows the same, so every fr reader of an omp command must strip exactly the fixed prefix (spec R8, R14). Each assistant message carries `usage` and `model_usage` entries record side calls (e.g. purpose
+    auto-thinking, role judge). Main-session events seen from the extension: the SAME extension instance receives session_start, before_agent_start, tool_* and session_shutdown for the subagent too (`ctx.agent.kind`
+    sub), so unbind/bind must filter on kind main; `session_stop` fires for the main agent only and carries `session_id`, `session_file`, `stop_hook_active`.'
 - kind: discovery
   id: omp-h5
   phase: 1
   title: 'task does NOT block: it returns ''Spawned agent'' at once, before_subagent_spawn fires after it, and the model collects with wait'
-  body: 'Event order of one run (fixture `events/task-run-ordering.json`): tool_call task -> tool_result task (`Spawned agent \`X\` (job \`X\`)`) -> before_subagent_spawn -> the subagent''s session_start / before_agent_start -> main''s `wait` tool_call -> ... -> `wait` result carries the child''s output. A `before_subagent_spawn` block `{block: true, reason}` does not fail the task call: the spawn error reaches the model only through `wait` (''Task execution failed: blocked by ...''). The dispatch-holder-identity cell therefore cannot treat the task tool_result as the child''s return: the holder is open from the spawn until the `wait` result names the child completed. A `tool_call` block on `task` (the isolated refusal) IS synchronous. `before_subagent_spawn` carries `{agent, invocationKind: "task", patterns: ["<provider/model>"], spawnKey, parentToolCallId, itemIndex}` and the plugin''s own agent name (`fr-phase-executor`) is discovered by `task` (`events/before_subagent_spawn-plugin-agent.json`); `patterns` is the model the child would use, which a returned `{model}` replaces.'
+  body: 'Event order of one run (fixture `events/task-run-ordering.json`): tool_call task -> tool_result task (`Spawned agent \`X\` (job \`X\`)`) -> before_subagent_spawn -> the subagent''s session_start
+    / before_agent_start -> main''s `wait` tool_call -> ... -> `wait` result carries the child''s output. A `before_subagent_spawn` block `{block: true, reason}` does not fail the task call: the spawn error
+    reaches the model only through `wait` (''Task execution failed: blocked by ...''). The dispatch-holder-identity cell therefore cannot treat the task tool_result as the child''s return: the holder is
+    open from the spawn until the `wait` result names the child completed. A `tool_call` block on `task` (the isolated refusal) IS synchronous. `before_subagent_spawn` carries `{agent, invocationKind: "task",
+    patterns: ["<provider/model>"], spawnKey, parentToolCallId, itemIndex}` and the plugin''s own agent name (`fr-phase-executor`) is discovered by `task` (`events/before_subagent_spawn-plugin-agent.json`);
+    `patterns` is the model the child would use, which a returned `{model}` replaces.'
 - kind: discovery
   id: omp-h6
   phase: 1
   title: A pipeline skill reaches omp as a read of skill://<name>, or as the prompt text of a slash command with no tool_call
-  body: 'A model-initiated load is `tool_call` `read` `{path: "skill://fr-progress"}` (`tool_call/read-skill.json`). A user slash command `/skill:fr-progress` produces NO tool_call: `before_agent_start` carries `prompt` beginning `[IMPORTANT: User invoked the "fr-progress" skill; follow its instructions. Full skill below.]` (`events/before_agent_start-skill-slash-command.json`). The sentinel must therefore arm on both shapes: `read` of a `skill://<name>` path and a `before_agent_start` prompt with that prefix.'
+  body: 'A model-initiated load is `tool_call` `read` `{path: "skill://fr-progress"}` (`tool_call/read-skill.json`). A user slash command `/skill:fr-progress` produces NO tool_call: `before_agent_start`
+    carries `prompt` beginning `[IMPORTANT: User invoked the "fr-progress" skill; follow its instructions. Full skill below.]` (`events/before_agent_start-skill-slash-command.json`). The sentinel must therefore
+    arm on both shapes: `read` of a `skill://<name>` path and a `before_agent_start` prompt with that prefix.'
 - kind: discovery
   id: omp-h7
   phase: 1
-  title: herdr shows omp as always idle with no session id unless herdr's own omp integration is installed; with it, working/idle and the session JSONL path are reported; exit is C-c C-c; --restore reopens the same session
-  body: 'herdr 0.9.5, a scratch herdr session (`--session`), omp 19.6.1 in a throwaway HOME (fixtures `tests/fixtures/herdr/omp/`). WITHOUT the integration (`herdr integration status`: `omp: not installed`), `agent start --kind omp` succeeds and reports `interactive_ready`, but `agent_status` stayed `idle` through a 26 s turn with a 20 s bash tool call, a user `!sleep` and a failed model call (`agent explain`: `default_known_agent_idle_fallback`), and the agent list carries NO session id. WITH `herdr integration install omp` (writes `~/.omp/agent/extensions/herdr-omp-agent-state.ts`, version 10, an extension that reports lifecycle over the herdr socket), `agent_status` went idle -> working (0.26 s after the prompt) -> idle, and the agent list and `agent start` result carry `agent_session: {agent: omp, kind: path, source: herdr:omp, value: <session JSONL path>}`, from which the uuid in the file name is the session id. Exit: ONE `herdr agent send-keys <name> C-c C-c` call exits omp (a single C-c only clears the prompt); `agent list` is then empty and `pane process-info` shows only the shell. `agent start ... -- --restore <uuid> --model <m>` relaunches the same session file and printed `Restored: nothing was left unfinished.`; the process argv holds `--restore <uuid>`. `--session-id <uuid>` at start opened a session whose file name carries that uuid. Consequence for spec §G: the runner''s restart/idle logic needs the integration installed (or must not trust herdr''s idle for omp), and the uuid fr chose is recoverable from `agent_session` only with it; the descriptor stays the source of truth. The exit sequence and the `working` signal were measured under a throwaway HOME with the apple/on-device model because a real-model interactive run would persist a session in the operator''s ~/.omp.'
+  title: herdr shows omp as always idle with no session id unless herdr's own omp integration is installed; with it, working/idle and the session JSONL path are reported; exit is C-c C-c; --restore reopens
+    the same session
+  body: 'herdr 0.9.5, a scratch herdr session (`--session`), omp 19.6.1 in a throwaway HOME (fixtures `tests/fixtures/herdr/omp/`). WITHOUT the integration (`herdr integration status`: `omp: not installed`),
+    `agent start --kind omp` succeeds and reports `interactive_ready`, but `agent_status` stayed `idle` through a 26 s turn with a 20 s bash tool call, a user `!sleep` and a failed model call (`agent explain`:
+    `default_known_agent_idle_fallback`), and the agent list carries NO session id. WITH `herdr integration install omp` (writes `~/.omp/agent/extensions/herdr-omp-agent-state.ts`, version 10, an extension
+    that reports lifecycle over the herdr socket), `agent_status` went idle -> working (0.26 s after the prompt) -> idle, and the agent list and `agent start` result carry `agent_session: {agent: omp, kind:
+    path, source: herdr:omp, value: <session JSONL path>}`, from which the uuid in the file name is the session id. Exit: ONE `herdr agent send-keys <name> C-c C-c` call exits omp (a single C-c only clears
+    the prompt); `agent list` is then empty and `pane process-info` shows only the shell. `agent start ... -- --restore <uuid> --model <m>` relaunches the same session file and printed `Restored: nothing
+    was left unfinished.`; the process argv holds `--restore <uuid>`. `--session-id <uuid>` at start opened a session whose file name carries that uuid. Consequence for spec §G: the runner''s restart/idle
+    logic needs the integration installed (or must not trust herdr''s idle for omp), and the uuid fr chose is recoverable from `agent_session` only with it; the descriptor stays the source of truth. The
+    exit sequence and the `working` signal were measured under a throwaway HOME with the apple/on-device model because a real-model interactive run would persist a session in the operator''s ~/.omp.'
 - kind: discovery
   id: omp-h8
   phase: 1
   title: 'The probe: a served model answers with exit 0; an unknown model or provider is refused locally with exit 1 before any provider call'
-  body: '`omp -p --no-session --no-tools --model claude-haiku-4-5 --max-time 60 "reply ok"` exited 0 and printed the model''s answer on stdout (`Working...` on stderr). `--model anthropic/claude-nonexistent-9` and `--model nonexistentprov/model-x` both exited 1 with `Model "<id>" not found` / `Run \`omp models find <pattern>\`` on stderr and no provider call (`probe/`). That refusal is a CATALOGUE fact, not provider evidence, so it must read `unknown`, never `dead` (spec R16: `dead` only on a provider error naming the model unavailable). A provider-side retired-model error could not be reproduced without a model the provider no longer serves, so the `dead` branch is owed to a live walk; a listing in `omp models` alone is never `live`.'
+  body: '`omp -p --no-session --no-tools --model claude-haiku-4-5 --max-time 60 "reply ok"` exited 0 and printed the model''s answer on stdout (`Working...` on stderr). `--model anthropic/claude-nonexistent-9`
+    and `--model nonexistentprov/model-x` both exited 1 with `Model "<id>" not found` / `Run \`omp models find <pattern>\`` on stderr and no provider call (`probe/`). That refusal is a CATALOGUE fact, not
+    provider evidence, so it must read `unknown`, never `dead` (spec R16: `dead` only on a provider error naming the model unavailable). A provider-side retired-model error could not be reproduced without
+    a model the provider no longer serves, so the `dead` branch is owed to a live walk; a listing in `omp models` alone is never `live`.'
 - kind: discovery
   id: omp-h9
   phase: 1
@@ -76,12 +125,19 @@ journal:
   id: omp-h10
   phase: 1
   title: Only the `run` kind validates a harness against HARNESSES, so only `run` moves its version
-  body: '`grep -rn HARNESSES packages/*/src` outside fr/harness: `fr.run.model.Attempt._check_harness` (a persisted model: the run cursor), `fr.run.provenance` and `fr.commands.run_cmd` (`--harness` options, checked at runtime, nothing stored), and `fr_herdr.runner.HARNESSES` / `fr_claude_cloud.runner.HARNESSES` (their own runner tables, unrelated to `fr.harness.model.HARNESSES`). The usage file''s `harness`, the acceptance rows'' `harnesses` and `models.yaml`''s keys are free strings or unvalidated. So the run kind moves 12 -> 13 with a stamp-only migration (`fr.artifacts.run_omp_harness`); no other kind changes.'
+  body: '`grep -rn HARNESSES packages/*/src` outside fr/harness: `fr.run.model.Attempt._check_harness` (a persisted model: the run cursor), `fr.run.provenance` and `fr.commands.run_cmd` (`--harness` options,
+    checked at runtime, nothing stored), and `fr_herdr.runner.HARNESSES` / `fr_claude_cloud.runner.HARNESSES` (their own runner tables, unrelated to `fr.harness.model.HARNESSES`). The usage file''s `harness`,
+    the acceptance rows'' `harnesses` and `models.yaml`''s keys are free strings or unvalidated. So the run kind moves 12 -> 13 with a stamp-only migration (`fr.artifacts.run_omp_harness`); no other kind
+    changes.'
 - kind: decision
   id: omp-h11
   phase: 1
   title: Applying the run 12 -> 13 stamp to this run's own cursor would strand the orchestrator's installed fr, so the live cursor was not migrated
-  body: '`fr migrate artifacts` (dry run, in the workspace) plans exactly one migration: this feature''s own live cursor under the quiet `fr` worktree, which the orchestrator''s installed fr 9.2.8 still reads at version 12 and would refuse at 13 (''written by a newer fr''). The brief''s `fr migrate artifacts --yes` step was therefore NOT applied; the workspace tracks no artifact of any kind that moved. Every `uv run fr` command after the registry bump ran with FR_SKIP_MIGRATION=1 for the same reason, and the CLI-entry gate will migrate the cursor (and commit it on the `fr` branch) the first time a non-exempt `uv run fr` runs in this workspace without that variable. Any later phase that runs `uv run fr run ...` here, and the orchestrator''s own `fr run resolve` if it ever uses the workspace''s fr, must expect that: decide deliberately, once, when the run is on the new fr.'
+  body: '`fr migrate artifacts` (dry run, in the workspace) plans exactly one migration: this feature''s own live cursor under the quiet `fr` worktree, which the orchestrator''s installed fr 9.2.8 still
+    reads at version 12 and would refuse at 13 (''written by a newer fr''). The brief''s `fr migrate artifacts --yes` step was therefore NOT applied; the workspace tracks no artifact of any kind that moved.
+    Every `uv run fr` command after the registry bump ran with FR_SKIP_MIGRATION=1 for the same reason, and the CLI-entry gate will migrate the cursor (and commit it on the `fr` branch) the first time a
+    non-exempt `uv run fr` runs in this workspace without that variable. Any later phase that runs `uv run fr run ...` here, and the orchestrator''s own `fr run resolve` if it ever uses the workspace''s
+    fr, must expect that: decide deliberately, once, when the run is on the new fr.'
 - kind: discovery
   id: omp-h12
   phase: 1
@@ -89,9 +145,13 @@ journal:
   body: 'See omp-h1 (`eval`) and omp-h4 (`session_shutdown` for kind sub). Also: omp''s herdr integration and fr''s own `hooks/pre/fr-omp.js` coexist as separate extension files; both load.'
 - kind: finding
   id: omp-f1
-  phase: 1
+  phase: 3
   title: eval cells write files with no path in the tool_call input, outside both the write gate and the shell gate
-  body: 'Captured: `eval` `{language: "py", code: "with open(''evalout.txt'',''w'')..."}` wrote evalout.txt (fixture `tool_call/eval-writes-a-file.json`). The write gate (R6) reads paths from the input and fails closed on an input it cannot read, but `eval` is not a write tool by name; and the shell gate judges `bash`/`user_bash` commands, not eval code. On OpenCode the same route exists only through its `shell` tool, which the shell gate does judge. R2 asks the five guards `enforced` on omp: unless the extension treats `eval` as a gated tool (block it while an fr pipeline sentinel is armed and the cwd is the base repo, or refuse every eval whose code it cannot prove path-free), fr-isolation-required is `partial` on omp. Phase 3 must decide and measure; this finding is in scope because the omp cell''s strength rests on it.'
+  body: 'Captured: `eval` `{language: "py", code: "with open(''evalout.txt'',''w'')..."}` wrote evalout.txt (fixture `tool_call/eval-writes-a-file.json`). The write gate (R6) reads paths from the input
+    and fails closed on an input it cannot read, but `eval` is not a write tool by name; and the shell gate judges `bash`/`user_bash` commands, not eval code. On OpenCode the same route exists only through
+    its `shell` tool, which the shell gate does judge. R2 asks the five guards `enforced` on omp: unless the extension treats `eval` as a gated tool (block it while an fr pipeline sentinel is armed and
+    the cwd is the base repo, or refuse every eval whose code it cannot prove path-free), fr-isolation-required is `partial` on omp. Phase 3 must decide and measure; this finding is in scope because the
+    omp cell''s strength rests on it.'
   review_scope: in
 resolves: []
 evidence: {}

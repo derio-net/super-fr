@@ -76,9 +76,9 @@ Open facts the first phase measures before anything depends on them (Design §H)
 | R4 | The harness-neutral logic of `packages/fr-opencode-plugin` moves into `packages/fr-harness-core`: pure decisions that take plain values and return verdicts, plus the helpers they need (`tools`, the session-directory types). The OpenCode plugin keeps only adapters over OpenCode's events and behaves as before: its bun tests assert what they asserted before, and the delivered plugin directory loads in a real OpenCode 2.x. |
 | R5 | `packages/fr-omp-extension` is the omp adapter over the core. A build script bundles it into one self-contained module, `plugins/super-fr/hooks/pre/fr-omp.js`, committed, with a header recording the digest of its sources, of `bun.lock` and the bun version. bun is pinned in one file that the build script and CI both read; the script refuses another version. A Python tripwire fails on a stale digest, CI's bun job rebuilds the bundle and fails on any byte difference, and Claude Code's hooks are unchanged by the file. |
 | R6 | On omp the extension blocks, with fr's reason, a call of any tool whose input names a file path to write when the edit gate denies that path: `write`, every `edit` wire mode (`sloppy`, `hashline`, `apply_patch`, `replace`, `patch`) and every other omp tool phase 1 finds that writes a path. A write-tool input whose target paths cannot all be read is blocked (fail closed). |
-| R7 | On omp the extension applies the shell gate and the merged-PR push guard to `bash` `command`, and the shell gate to `user_bash`, to the command the model or user wrote. |
+| R7 | On omp the extension applies the shell gate and the merged-PR push guard to `bash` `command`, and the shell gate to `user_bash`, to the command the model or user wrote. A code-running tool whose input names no path (`eval`, `user_python`) is judged by the shell gate's rule and, since its code cannot be read for writes, blocked in an fr-enabled base clone while the pipeline sentinel is armed (fail closed). |
 | R8 | On omp every model-issued `bash` command runs with the binary pin (`FR_HARNESS_FR`, POSIX single-quoted) and `FR_HARNESS=omp` in its environment, by a fixed prefix the extension adds to `input.command`; every fr reader of an omp command (the gates, R14's readers) sees the command without that prefix. |
-| R9 | On omp the extension arms the pipeline sentinel when a pipeline skill is invoked, binds on `session_start` and unbinds on `session_shutdown`, shows the acceptance nag once per session, and shows fr's status through `ctx.ui.setStatus`. |
+| R9 | On omp the extension arms the pipeline sentinel when a pipeline skill is invoked (a `read` of `skill://<name>`, or a slash-command prompt that `before_agent_start` carries), binds on `session_start` and unbinds on the main session's `session_shutdown`, shows the acceptance nag once per session, and shows fr's status through `ctx.ui.setStatus`. |
 | R10 | On omp the idle guard answers `session_stop` of the main session with `{decision: "block", reason}` naming the next command whenever `fr run check --idle` says the run is idle, at most once per run position, as the Claude Code Stop hook does. |
 | R11 | The five shipped rules reach every omp session, the main session and each task subagent, and each rule's text appears once in what the model is sent, whatever else on the host (`~/.claude/rules`, the plugin's `rules/`) also delivers it. |
 | R12 | On omp, fr-goal dispatches a phase executor and the spec reviewer through the `task` tool, using the agents `plugins/super-fr/agents/` provides. The extension's `before_subagent_spawn` sets the subagent's model to `Attempt.bound` of the run's one open attempt whose `agent_type`, its tier suffix removed, is the spawned agent's name; with no such attempt, or more than one, it sets nothing. A `task` call that asks for an isolated workspace for `fr-phase-executor` or `fr-spec-reviewer` is blocked, naming super-fr#420. With no `task` tool, fr-goal runs the phase inline as it does today. |
@@ -88,7 +88,7 @@ Open facts the first phase measures before anything depends on them (Design §H)
 | R16 | `fr models` accepts omp bindings in omp's `provider/id` form and refuses another form by name. `fr models check` probes an omp binding with one real omp call: `live` when it answers, `dead` only on a provider error that names the model as unavailable, `unknown` otherwise; a listing in `omp models` alone is never `live`. |
 | R17 | `fr_herdr` runs omp: the harness table gains `omp` (herdr kind `omp`, `--model`); a batch whose `launch.harness` is `omp` dispatches into a herdr tab that starts `omp --session-id <uuid> --model <model>` with a uuid fr chose and records in the managed descriptor, takes up the brief, and status, focus, message, close and adopt work for it as for Claude. |
 | R18 | An idle omp herdr session is restarted, replaced on a new model (`fr triage batch replace`) and recovered after its pane is lost (`fr triage batch replace --recover`), each by reopening the recorded session id with `--restore`, so the run's turn and its subagents carry on; a session with no recorded id is refused by name. |
-| R19 | `scripts/install.sh`, when `omp` is on `PATH`, registers the installed marketplace with omp and installs or upgrades `super-fr` from it; `--uninstall` removes only those; with no `omp`, nothing omp-related runs. |
+| R19 | `scripts/install.sh`, when `omp` is on `PATH`, registers the installed marketplace with omp and installs or upgrades `super-fr` from it, and when `herdr` is on `PATH` too runs `herdr integration install omp`; `--uninstall` removes only those; with no `omp`, nothing omp-related runs. |
 | R20 | Every `**Harness — <topic>:**` clause in skill, agent and rule prose also says what omp does; the neutrality scan holds with omp in `SUPPORTED_HARNESSES`; the edited agents re-render through the `agents` artifact kind, and the OpenCode and Hermes mirrors are regenerated. |
 | R21 | The README harness table, an operator page for omp (`docs/omp.md`) and both copies of the fr-isolation rule describe omp, and `fr docs check` passes. |
 | R22 | An artifact a released fr would refuse because it records the harness `omp` (a run cursor's `Attempt.harness`, and any other kind that validates a harness against `HARNESSES`) moves its kind's `current_version` with a stamp-only migration, so an older fr reports "written by a newer fr; upgrade" instead of a validation error. |
@@ -233,22 +233,24 @@ for the push guard on ambiguity, the pin, the nag, bind and status, as on OpenCo
   `'` written `'\''`) followed by the original. The core's `stripCommandPrefix` (`guard.ts:116`)
   and R14's readers strip exactly this prefix before parsing; phase 1 records whether omp's
   JSONL stores the original or the rewritten command.
-- **Sentinel.** `tool_call` on the shape omp uses to load a skill (phase 1) → the core's
-  sentinel arming, as OpenCode's `sentinel.ts` does on a skill read.
-- **Session surfaces.** `session_start` → bind and status; `session_shutdown` → unbind within
-  omp's 2 s budget (spawned detached, as the OpenCode plugin does); `before_agent_start` → the
+- **Sentinel.** `tool_call` `read` of a `skill://<name>` path, and a `before_agent_start` prompt
+  starting `[IMPORTANT: User invoked the "<name>" skill` (`omp-h6`) → the core's sentinel
+  arming, as OpenCode's `sentinel.ts` does on a skill read.
+- **Session surfaces.** `session_start` → bind and status; `session_shutdown` of the main session (`ctx.agent.kind` main;
+  it fires for subagents too, `omp-h4`) → unbind within omp's 2 s budget (spawned detached, as the OpenCode plugin does); `before_agent_start` → the
   nag once per session, and the rules (below).
 - **Idle guard.** `session_stop` with `stop_hook_active` false and `ctx.agent.kind` main →
   `fr run check --idle`; idle → `{decision: "block", reason: <next command>}`, once per run
   position (the core's predicate).
-- **Rules.** Phase 1 measures what already reaches the model: the plugin's `rules/*.md`, and
-  `~/.claude/rules/*.md` (install.sh writes the five rules there, `install.sh:273-275`), in the
-  main session and in a task subagent. The extension's `before_agent_start` then appends only the
-  rule texts not already present (the core's duplicate test), and only where `before_agent_start`
-  fires. If a subagent still lacks a rule and `RULES.md` takes a reference to a file, install.sh
-  writes that reference to `~/.omp/agent/RULES.md` between marker lines it owns (a reference,
-  never a copy of the text). If no mechanism reaches subagents, that is a spec defect taken to the
-  operator.
+- **Rules.** Measured (plan journal `omp-h3`): omp delivers a rule file only when it carries
+  `alwaysApply` or a description, which the five rules do not, so neither the plugin's
+  `rules/*.md` nor `~/.claude/rules/*.md` reaches any omp session, and `RULES.md` does not expand
+  a reference. A part appended by `before_agent_start` reaches the main session and every task
+  subagent. So `before_agent_start` appends the five rule texts not already in `systemPrompt`
+  (the core's duplicate test), in every session; nothing is written to `RULES.md`.
+- **Code-running tools.** `eval` and `user_python` carry code, not a path (`omp-h1`, finding
+  `omp-f1`): `tool_call` on them applies the shell gate's arming and, in an fr-enabled base clone
+  with the sentinel armed, blocks.
 
 ### E. Subagents (R12)
 
@@ -294,7 +296,7 @@ maps herdr's `omp` kind. Restart, replacement and recovery take an omp branch th
 uuid from the descriptor: restart exits omp, waits for the pane to idle and runs `omp --restore
 <uuid> --model <current>`; replacement does the same with the new model; recovery opens a new
 pane and runs the same command. `fr triage batch replace` (`triage_batch_cmd.py:1361`) and its
-`--recover` (`1520`) accept `omp`. A session with no descriptor uuid (an adopted one, when
+`--recover` (`1520`) accept `omp`. herdr reports an omp pane's working/idle state and its session file only with herdr's own omp integration installed (`herdr integration install omp`, measured, plan journal `omp-h7`); without it the pane reads idle forever. So an omp dispatch, restart, replacement or recovery first reads `herdr integration status` and refuses, naming that command, when omp is not installed there. A session with no descriptor uuid (an adopted one, when
 herdr's agent list does not report omp's session id) is refused by restart, replacement and
 recovery with the harness and session named. The stalled-prompt rules follow the fixture phase
 1 captures from herdr's view of omp.

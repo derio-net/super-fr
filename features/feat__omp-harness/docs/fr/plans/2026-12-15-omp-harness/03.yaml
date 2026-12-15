@@ -54,7 +54,11 @@ tasks:
     text: 'GREEN: wire the core''s command decision, push guard, pin prefix and sentinel arming
       into tool_call on bash, user_bash and the skill-load shape; markers `// super-fr-parity:
       fr-isolation-guard.sh`, `fr-merged-pr-push-guard.sh`, `fr-binary-pin.sh`, `fr-pipeline-sentinel.sh`
-      on the registering lines. `bun test`: green. Commit.'
+      on the registering lines. `bun test`: green. Commit. Also gate `eval` and `user_python`
+      (finding omp-f1, spec R7): in an fr-enabled base clone with the sentinel armed, block;
+      test it with tests/fixtures/omp/tool_call/eval-writes-a-file.json. The sentinel arms
+      on both measured shapes (omp-h6): a `read` of `skill://<name>` and a before_agent_start
+      prompt with the slash-command prefix.'
 - number: 3
   title: Session surfaces, idle guard, rules, subagent guard and spawn model
   steps:
@@ -74,7 +78,9 @@ tasks:
       `fr-phase-executor-guard.sh`. Every handler catches its own errors and returns the surface''s
       verdict (block for the write and shell gates, allow elsewhere); the spawned fr/git calls
       inside one tool_call share a 20 s budget. Add a test with a hung fake fr for each surface.
-      `bun test`: green. Commit.'
+      `bun test`: green. Commit. Unbind only on the main session''s session_shutdown (omp-h4);
+      rules are appended by before_agent_start in every session and nothing writes RULES.md
+      (omp-h3).'
 - number: 4
   title: The bundle in the plugin, its drift checks, and the measured cells
   steps:
