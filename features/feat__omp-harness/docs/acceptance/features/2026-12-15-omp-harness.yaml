@@ -16,10 +16,17 @@ rows:
     - spec:2026-12-15-omp-harness#R1
     - spec:2026-12-15-omp-harness#R13
     - spec:2026-12-15-omp-harness#R20
-    levels: {}
-    status: not-implemented
-    notes: candidate walk scenario named at planning; written by the phase that builds
-      the row's surface
+    levels:
+      unit:
+      - super-fr:tests/unit/test_harness_omp.py#test_omp_is_a_member_of_the_closed_harness_set
+      - super-fr:tests/unit/test_harness_omp.py#test_the_omp_vocabulary_claims_only_names_no_other_harness_uses
+      - super-fr:tests/unit/test_harness_omp.py#test_fr_harness_omp_is_detected_and_pi_session_id_alone_is_not_omp
+      - super-fr:tests/unit/test_harness_vocabulary.py#test_no_tool_name_is_claimed_by_two_harnesses
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_omp_parity
+    status: ci
+    notes: Python unit tests (CI test job) and the omp-parity scenario run fully in
+      CI
     verify: candidate
     scenario: tests/scenarios/omp-parity.sh
   - id: omp-parity-floor
