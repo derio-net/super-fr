@@ -209,8 +209,10 @@ rows:
     - spec:2026-12-15-omp-harness#R19
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: candidate walk scenario named at planning; written by the phase that builds
+      the row's surface
     verify: candidate
+    scenario: tests/scenarios/omp-install.sh
   - id: omp-operator-docs
     capability: Operators can install and run super-fr on omp from the docs
     acceptance: The README harness table, an omp operator page and both copies of the
