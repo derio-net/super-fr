@@ -121,6 +121,11 @@ def test_herdr_batch_replace(installed: Path, tmp_path: Path) -> None:
     _scenario("herdr-batch-replace", installed, tmp_path)
 
 
+def test_herdr_omp(installed: Path, tmp_path: Path) -> None:
+    """omp under herdr: dispatch on --session-id, replace and recover on --restore (R17, R18)."""
+    _scenario("herdr-omp", installed, tmp_path)
+
+
 def test_triage_closed_recovery(installed: Path, tmp_path: Path) -> None:
     _scenario("triage-closed-recovery", installed, tmp_path)
 
@@ -219,6 +224,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
     on_disk = {p.stem for p in SCENARIOS.glob("*.sh") if not p.name.startswith("_")}
     here = {
         "omp-parity",
+        "herdr-omp",
         "omp-stamps",
         "omp-extension",
         "omp-readers",
