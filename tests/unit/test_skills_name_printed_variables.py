@@ -8,8 +8,11 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import pytest
 from fr.artifacts.paths import CONFIG_KINDS, KIND_DIRS, shell_name
 from fr.commands.settings_cmd import _CLEAN_DIRS
+
+pytestmark = pytest.mark.own_artifacts
 
 ROOT = Path(__file__).resolve().parents[2]
 KNOWN = {("plugins/super-fr/agents/fr-spec-reviewer.md", "FR_SPEC_JOURNALS_DIR")}

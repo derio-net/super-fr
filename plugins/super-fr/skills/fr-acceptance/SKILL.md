@@ -11,7 +11,7 @@ description: >
 
 # fr-acceptance
 
-The acceptance matrix is the registry of business-level acceptance tests × verification levels (unit/api/int/ui) × automation status. Its rows live in per-feature **fragments**, `docs/acceptance/features/<spec-slug>.yaml` under the `repo` placement, and `acceptance.yaml` in the feature's own directory (`$FR_FEATURE_DIR`, which `fr settings paths --shell` prints) under quiet and stealth, each owned by the feature (spec) that created it (`legacy.yaml` for rows with no single origin spec); the matrix every command reads is a fold of them, never a stored file. A repo still holding the old single `matrix.yaml` is split by `fr migrate artifacts --yes`. This skill drives the agent-side work; the mechanics live in the CLI.
+The acceptance matrix is the registry of business-level acceptance tests × verification levels (unit/api/int/ui) × automation status. Its rows live in per-feature **fragments**, one file for each feature: under the `repo` placement in the repo's acceptance fragments, under quiet and stealth `acceptance.yaml` in the feature's own directory (`$FR_FEATURE_DIR`, which `fr settings paths --shell` prints); `fr acceptance status` says where. Each is owned by the feature (spec) that created it (`legacy.yaml` for rows with no single origin spec); the matrix every command reads is a fold of them, never a stored file. A repo still holding the old single `matrix.yaml` is split by `fr migrate artifacts --yes`. This skill drives the agent-side work; the mechanics live in the CLI.
 
 **Announce at start:** "I'm using fr-acceptance to work the acceptance matrix." Check the setting first: If `fr settings show --json` reports `artifacts.acceptance` as `off`, this repo's matrix is disabled by repo setting: there is nothing to backfill, and `fr acceptance add`, `set-status` and `init` refuse. Stop there.
 
@@ -26,9 +26,8 @@ set-status`, never a hand-edit; when in doubt between ci and unwired,
 
 ## Backfill an existing repo
 
-1. `fr acceptance init` (idempotent) if `fr acceptance status` says the repo has no fragments (under quiet and stealth the
-   feature's directory holds them, so there is nothing to scaffold) —
-   that directory + rule + gitignore entry; a CI workflow only beside existing CI (or `--with-ci`).
+1. `fr acceptance init` (idempotent) if `fr acceptance status` says there are no fragments (nothing to
+   scaffold under quiet or stealth) — that directory + rule + gitignore entry; a CI workflow only beside existing CI (or `--with-ci`).
 2. `fr acceptance backfill` — emits the inventory (Test Plan specs not yet
    cited, plans without linked rows, test-tree hints) + this protocol.
 3. DRAFT rows — **one row per business acceptance, not per test** — via

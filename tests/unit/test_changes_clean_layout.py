@@ -13,6 +13,8 @@ import pytest
 from fr.artifacts import layout
 from fr.artifacts.feature_kind import FeatureFile, render_feature
 
+pytestmark = pytest.mark.own_artifacts
+
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 
 

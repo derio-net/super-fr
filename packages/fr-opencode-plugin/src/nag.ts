@@ -32,6 +32,11 @@ import type { RunAnswer } from "./spawn";
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
+/** The checkout's own acceptance directory: the `fr`-absent fallback. */
+function checkoutAcceptanceDir(root: string): string {
+  return join(root, "docs", "acceptance"); // fr-paths-fallback
+}
+
 /** Whether the repo keeps acceptance rows. On a quiet or stealth repo (found without `fr`: the
  * `.fr-isolation` marker, or an `origin/fr` ref on the filesystem, then the placement) the rows
  * are not in the checkout and no settings variable names where they are, since the clean layout
@@ -44,7 +49,7 @@ export function hasAcceptance(root: string): boolean {
     if ((existsSync(join(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
       return true;
     }
-    const dir = join(root, "docs", "acceptance"); // fr-paths-fallback
+    const dir = checkoutAcceptanceDir(root);
     const features = join(dir, "features");
     if (existsSync(features) && readdirSync(features).some((name) => name.endsWith(".yaml"))) {
       return true;
