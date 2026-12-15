@@ -3,7 +3,7 @@ run: 2026-12-12-feat-fr-branch-layout
 workflow: fr-goal@1
 branch: feat/fr-branch-layout
 started: '2026-12-12T20:58:17+00:00'
-cursor: journal-check
+cursor: lens-review
 steps:
   brainstorm:
     state: done
@@ -327,7 +327,11 @@ steps:
           visual: none
           findings: p8-r1,p8-r2,p8-r3,p8-r4,p8-r5,p8-r6,p8-r7,p8-r8
   journal-check:
-    state: pending
+    state: done
+    at: '2026-12-15T04:41:42+00:00'
+    exit: 0
+    stdout: "1 deferred finding(s): links-in-the-fr-branch-are-followed → \nhttps://github.com/derio-net/super-fr/issues/2027\n\
+      3 out-of-scope finding(s): p5-r9, p8-r7, p8-r8\n"
   lens-review:
     state: pending
   deliver:
