@@ -1,0 +1,10 @@
+schema_version: 13
+run: 2026-12-15-feat-omp-harness
+step: deliver
+outcome: done
+acceptance: []
+emitted:
+  pr: https://github.com/derio-net/super-fr/pull/2034
+evidence:
+  tests: ci
+  walk: /Users/idermitzakis/.cache/fr/walks/2026-12-15-feat-omp-harness/20261215T130649Z.log
