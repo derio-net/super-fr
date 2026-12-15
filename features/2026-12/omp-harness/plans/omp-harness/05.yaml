@@ -24,23 +24,40 @@ tasks:
   title: Dispatch, status, focus, message, close, adopt
   steps:
   - id: P5.T1.S1
-    text: |-
-      RED: tests over the stubbed `_run_herdr` seam: an item with payload harness omp and model anthropic/x is dispatchable; the argv is `agent start <name> --kind omp --pane <id> -- --session-id <uuid> --model anthropic/x` with a lowercase uuid; the uuid is written to managed.Descriptor.session with harness omp; status, focus, message and close work from phase 1's captured herdr omp fixtures; describe/list_sessions/adopt map herdr's omp kind. FAIL.
+    text: 'RED: tests over the stubbed `_run_herdr` seam: an item with payload harness omp
+      and model anthropic/x is dispatchable; the argv is `agent start <name> --kind omp --pane
+      <id> -- --session-id <uuid> --model anthropic/x` with a lowercase uuid; the uuid is
+      written to managed.Descriptor.session with harness omp; status, focus, message and close
+      work from phase 1''s captured herdr omp fixtures; describe/list_sessions/adopt map herdr''s
+      omp kind. FAIL.'
   - id: P5.T1.S2
-    text: |-
-      GREEN: HARNESSES["omp"] = Harness(kind="omp", model_flag="--model") in runner.py; omp takes the managed path at runner.py:446-490 with the uuid generated and recorded; managed.py:44,49 Literals gain "omp"; _HARNESSES (runner.py:626) maps omp; the stalled-prompt rule follows the captured fixture. Green. Commit.
+    text: 'GREEN: HARNESSES["omp"] = Harness(kind="omp", model_flag="--model") in runner.py;
+      omp takes the managed path at runner.py:446-490 with the uuid generated and recorded;
+      managed.py:44,49 Literals gain "omp"; _HARNESSES (runner.py:626) maps omp; the stalled-prompt
+      rule follows the captured fixture. Green. Commit.'
 - number: 2
   title: Restart, replacement and recovery by --restore
   steps:
   - id: P5.T2.S1
-    text: |-
-      RED: tests: restart_idle on an idle omp session exits omp with the captured key sequence, waits for idle and relaunches `omp --restore <uuid> --model <current>`; replacement relaunches with the new model and updates the descriptor (old_harness/old model kept); recovery opens a new pane and runs the same; a session with no descriptor uuid is refused by all three, naming the harness and session, before any herdr call. `fr triage batch replace` and `--recover` accept --harness omp and reach fr_herdr (triage_batch_cmd.py:1361, 1520). FAIL.
+    text: 'RED: tests: restart_idle on an idle omp session exits omp with the captured key
+      sequence, waits for idle and relaunches `omp --restore <uuid> --model <current>`; replacement
+      relaunches with the new model and updates the descriptor (old_harness/old model kept);
+      recovery opens a new pane and runs the same; a session with no descriptor uuid is refused
+      by all three, naming the harness and session, before any herdr call. `fr triage batch
+      replace` and `--recover` accept --harness omp and reach fr_herdr (triage_batch_cmd.py:1361,
+      1520). FAIL.'
   - id: P5.T2.S2
-    text: |-
-      GREEN: an omp branch in restart.py, replacement.py and recovery.py reading the uuid from the descriptor; triage_batch_cmd.py's replace and --recover accept omp (keep the module within its budget, test_tripwire_module_budget.py). Green. Commit.
+    text: 'GREEN: an omp branch in restart.py, replacement.py and recovery.py reading the
+      uuid from the descriptor; triage_batch_cmd.py''s replace and --recover accept omp (keep
+      the module within its budget, test_tripwire_module_budget.py). Green. Commit. Write
+      tests/scenarios/herdr-omp.sh with a stub herdr on PATH replaying tests/fixtures/herdr/omp
+      (in the manner of _stub_opencode.sh): a batch launched on omp dispatches with --session-id,
+      `fr triage batch replace` relaunches with --restore and the new model, `--recover` does
+      the same in a new pane, and a session with no recorded uuid is refused; register it.'
   - id: P5.T2.S3
-    text: |-
-      REFACTOR + quality gate: the omp relaunch argv is built in one function shared by the three paths; ruff, mypy, the pages `uv run fr docs check` names (docs/herdr-control-sessions.md, packages/fr-herdr/README.md), then `fast_tier`. Commit.
+    text: 'REFACTOR + quality gate: the omp relaunch argv is built in one function shared
+      by the three paths; ruff, mypy, the pages `uv run fr docs check` names (docs/herdr-control-sessions.md,
+      packages/fr-herdr/README.md), then `fast_tier`. Commit.'
 state:
   steps:
     P5.T1.S1:

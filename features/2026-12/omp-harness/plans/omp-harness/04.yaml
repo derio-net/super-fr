@@ -1,8 +1,8 @@
 schema_version: 2
 phase:
   number: 4
-  title: 'fr reads omp: session store evidence, usage, model bindings and dispatch-model
-    (R12 verb, R14–R16)'
+  title: 'fr reads omp: session store evidence, usage, model bindings and dispatch-model (R12
+    verb, R14–R16)'
   tag: agentic
   depends_on:
   - 1
@@ -28,32 +28,61 @@ tasks:
   title: fr run dispatch-model
   steps:
   - id: P4.T1.S1
-    text: |-
-      RED: tests/unit/test_dispatch_model.py over cursor fixtures: one open attempt with agent_type fr-phase-executor-hard and bound anthropic/x → `fr run dispatch-model --agent fr-phase-executor --json` prints {"model": "anthropic/x"}; agent_type fr-phase-executor (no tier) matches too; zero open attempts or two → {"model": null}; a closed attempt never matches. FAIL.
+    text: 'RED: tests/unit/test_dispatch_model.py over cursor fixtures: one open attempt with
+      agent_type fr-phase-executor-hard and bound anthropic/x → `fr run dispatch-model --agent
+      fr-phase-executor --json` prints {"model": "anthropic/x"}; agent_type fr-phase-executor
+      (no tier) matches too; zero open attempts or two → {"model": null}; a closed attempt
+      never matches. FAIL.'
   - id: P4.T1.S2
-    text: |-
-      GREEN: packages/fr/src/fr/run/dispatch_model.py (pure: cursor in, Attempt.bound or None out, tier suffix -mechanical|-standard|-hard stripped) and a thin command in run_cmd.py reading the workspace branch's cursor (it must stay within its module budget, tests/unit/test_tripwire_module_budget.py). Green. Commit.
+    text: 'GREEN: packages/fr/src/fr/run/dispatch_model.py (pure: cursor in, Attempt.bound
+      or None out, tier suffix -mechanical|-standard|-hard stripped) and a thin command in
+      run_cmd.py reading the workspace branch''s cursor (it must stay within its module budget,
+      tests/unit/test_tripwire_module_budget.py). Green. Commit.'
 - number: 2
   title: The omp session store and the evidence gates
   steps:
   - id: P4.T2.S1
-    text: |-
-      RED: tests/unit/test_run_observed_omp.py over phase 1's captured JSONL: the store finds a session by PI_SESSION_FILE and by PI_SESSION_ID under a fake ~/.omp/agent/sessions; a subagent's file walks to the root; an operator's answer after a gate opened is found (operator-gate, out-of-scope guard); a bash command that wrote a log with `>` is found with the pin prefix stripped (deliver-tests-provenance); the dispatch holder is named (dispatch-holder-identity); the spec reviewer's dispatch is found (spec-review-independence); screenshot opens are found (visual-evidence); a missing or unreadable store gives unverified with a warning. FAIL.
+    text: 'RED: tests/unit/test_run_observed_omp.py over phase 1''s captured JSONL: the store
+      finds a session by PI_SESSION_FILE and by PI_SESSION_ID under a fake ~/.omp/agent/sessions;
+      a subagent''s file walks to the root; an operator''s answer after a gate opened is found
+      (operator-gate, out-of-scope guard); a bash command that wrote a log with `>` is found
+      with the pin prefix stripped (deliver-tests-provenance); the dispatch holder is named
+      (dispatch-holder-identity); the spec reviewer''s dispatch is found (spec-review-independence);
+      screenshot opens are found (visual-evidence); a missing or unreadable store gives unverified
+      with a warning. FAIL.'
   - id: P4.T2.S2
-    text: |-
-      GREEN: packages/fr/src/fr/run/omp_store.py (the JSONL reader, root walk, prefix strip using the same prefix shape as the core) and an omp branch in observed.py, telemetry.py, unobserved.py:58, visual.py:503,546 and journal/operator.py:90, each going through omp_store; an omp rule in harness/long_commands.py (bash `timeout` in seconds, default 300). Green. Commit.
+    text: 'GREEN: packages/fr/src/fr/run/omp_store.py (the JSONL reader, root walk, prefix
+      strip using the same prefix shape as the core) and an omp branch in observed.py, telemetry.py,
+      unobserved.py:58, visual.py:503,546 and journal/operator.py:90, each going through omp_store;
+      an omp rule in harness/long_commands.py (bash `timeout` in seconds, default 300). Green.
+      Commit.'
 - number: 3
   title: Usage and model bindings
   steps:
   - id: P4.T3.S1
-    text: |-
-      RED: tests/unit/test_usage_omp.py: readers/omp.py sums usage and cost.total over a captured session including model_usage entries; a missing file is `unavailable`, never zeros; classify.py maps omp's tool names; sources.py and capture.py offer omp. tests/unit/test_bindings_omp.py: `fr models set --harness omp --tier hard anthropic/x` is accepted and `opus` is refused by name; OmpProber over the captured probe outputs gives live for an answer, dead for the provider error naming the model, unknown otherwise; a model that `omp models` lists but whose probe errors is not live; fr_dispatch.launch.validate_model accepts omp's provider/id. FAIL.
+    text: 'RED: tests/unit/test_usage_omp.py: readers/omp.py sums usage and cost.total over
+      a captured session including model_usage entries; a missing file is `unavailable`, never
+      zeros; classify.py maps omp''s tool names; sources.py and capture.py offer omp. tests/unit/test_bindings_omp.py:
+      `fr models set --harness omp --tier hard anthropic/x` is accepted and `opus` is refused
+      by name; OmpProber over the captured probe outputs gives live for an answer, dead for
+      the provider error naming the model, unknown otherwise; a model that `omp models` lists
+      but whose probe errors is not live; fr_dispatch.launch.validate_model accepts omp''s
+      provider/id. FAIL.'
   - id: P4.T3.S2
-    text: |-
-      GREEN: usage/readers/omp.py (registered in readers/__init__.py), the omp entries in sources.py:23, capture.py:57 and classify.py; bindings/probe.py OmpProber running `omp -p --no-session --no-tools --model <m> --max-time 60 "reply ok"` through the existing cache; default_prober_for (bindings/__init__.py:23-27) returns it for omp; models_cmd.py:162-166 and launch.py:6-8 accept omp's form. Green. Commit.
+    text: 'GREEN: usage/readers/omp.py (registered in readers/__init__.py), the omp entries
+      in sources.py:23, capture.py:57 and classify.py; bindings/probe.py OmpProber running
+      `omp -p --no-session --no-tools --model <m> --max-time 60 "reply ok"` through the existing
+      cache; default_prober_for (bindings/__init__.py:23-27) returns it for omp; models_cmd.py:162-166
+      and launch.py:6-8 accept omp''s form. Green. Commit. Write tests/scenarios/omp-readers.sh:
+      with the candidate installed, over the captured omp sessions in a fake HOME, `fr run
+      dispatch-model` returns the bound model, `fr usage report` shows the captured session''s
+      dollars, an unreadable store reads unverified, and `fr models set --harness omp` accepts
+      provider/id; register it.'
   - id: P4.T3.S3
-    text: |-
-      REFACTOR + quality gate: one omp store module, no JSONL parsing elsewhere (`grep -rn "\.jsonl" packages/fr/src/fr/run packages/fr/src/fr/usage` names only omp_store.py and the existing readers); ruff, mypy, the pages `uv run fr docs check` names, then `fast_tier`. Commit.
+    text: 'REFACTOR + quality gate: one omp store module, no JSONL parsing elsewhere (`grep
+      -rn "\.jsonl" packages/fr/src/fr/run packages/fr/src/fr/usage` names only omp_store.py
+      and the existing readers); ruff, mypy, the pages `uv run fr docs check` names, then
+      `fast_tier`. Commit.'
 state:
   steps:
     P4.T1.S1:
