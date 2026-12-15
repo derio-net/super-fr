@@ -3,7 +3,7 @@ run: 2026-12-15-feat-omp-harness
 workflow: fr-goal@1
 branch: feat/omp-harness
 started: '2026-12-15T05:52:13+00:00'
-cursor: spec-review
+cursor: plan
 steps:
   brainstorm:
     state: done
@@ -12,17 +12,25 @@ steps:
     emitted:
       spec: docs/fr/specs/2026-12-15-omp-harness-design.md
   spec-review:
-    state: running
-    at: '2026-12-15T06:06:42+00:00'
+    state: done
+    at: '2026-12-15T06:31:23+00:00'
     units:
       step/spec-review:
         attempts:
         - dispatched: '2026-12-15T06:06:42+00:00'
+          agent: a40d63e0aa9246bd3
           agent_type: super-fr:fr-spec-reviewer
           harness: claude-code
+          model: claude-opus-5-5
           tier: hard
           bound: claude-opus-5-5
           session: a1ee9be7-de42-4b45-bd8a-bf6aa93149b7
+          returned: '2026-12-15T06:31:17+00:00'
+          outcome: done
+        evidence:
+          review: spec-review
+          reviewer: a40d63e0aa9246bd3
+          findings: s1,s2,s3,s4,s5,s6,s7,s8,s9,s10,s11,s12,s13,s14,s15,s16,s17,s18,s19,s20
   plan:
     state: pending
   plan-review:

@@ -199,3 +199,14 @@ rows:
     status: not-implemented
     notes: ''
     verify: none
+  - id: omp-artifact-stamps
+    capability: An older fr refuses an omp-era artifact cleanly
+    acceptance: A run cursor or other artifact that records the omp harness carries
+      a newer stamp, so an older fr reports that it was written by a newer fr and to
+      upgrade, instead of failing validation
+    origin:
+    - spec:2026-12-15-omp-harness#R22
+    levels: {}
+    status: not-implemented
+    notes: ''
+    verify: candidate
