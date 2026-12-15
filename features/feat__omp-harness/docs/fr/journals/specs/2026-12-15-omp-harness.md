@@ -313,3 +313,8 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-15-omp-harness-p5 created=2026-12-15T06:34:53+00:00 -->
 ### tier-2026-12-15-omp-harness-p5 · decision · hard: herdr restart, replacement and recovery paths where a wrong relaunch loses a run
+
+<!-- fr:journal kind=decision scope=spec id=d-eval created=2026-12-15T07:27:20+00:00 -->
+### d-eval · decision · eval and user_python are judged by the shell gate's rule and blocked in a base clone while the sentinel is armed
+
+Phase 1 measured (plan journal omp-h1, finding omp-f1) that omp's eval writes files with no path in its input. Its code cannot be read for writes, so it follows the shell gate: armed by the pipeline sentinel, fail closed in an fr-enabled base clone. This matches the shell gate's coverage of bash on every harness, so R2's enforced cells hold. Spec R7 and §D amended; finding omp-f1 moved to phase 3, which builds the gate.
