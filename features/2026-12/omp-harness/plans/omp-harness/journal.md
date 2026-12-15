@@ -897,3 +897,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2038.
 ### l-tests-r5-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2039] · resolves l-tests-r5: the bun fake host runs handlers sequentially with no timeout or error isolation, so omp's real dispatch semantics rest on the live walks
 
 Filed at deliver as https://github.com/derio-net/super-fr/issues/2039.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved-2 created=2026-12-15T13:09:07+00:00 state=open resolves=l-security-r3 tracked_by=https://github.com/derio-net/super-fr/issues/2040 -->
+### l-security-r3-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2040] · resolves l-security-r3: transcript evidence readers trust model-controlled env and model-writable stores (as on OpenCode), so observed evidence defends against a sloppy agent, not a hostile one
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2040.
