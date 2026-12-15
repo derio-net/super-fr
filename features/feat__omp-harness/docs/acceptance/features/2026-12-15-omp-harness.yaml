@@ -360,3 +360,9 @@ amendments:
     level: unit
     ref: super-fr:packages/fr-opencode-plugin/test/push.test.ts
     why: feat/omp-harness moved push.test.ts into packages/fr-harness-core/test
+  - row: opencode-2-push-guard
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:packages/fr-harness-core/test/push.test.ts
+    why: feat/omp-harness moved push.test.ts into packages/fr-harness-core/test
