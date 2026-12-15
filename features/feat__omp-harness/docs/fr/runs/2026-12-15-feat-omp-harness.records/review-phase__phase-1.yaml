@@ -1,0 +1,37 @@
+schema_version: 13
+run: 2026-12-15-feat-omp-harness
+step: review-phase
+item: phase/1
+outcome: done
+journal:
+- kind: finding
+  id: p1-r1
+  phase: 1
+  review_scope: in
+  title: observe test skips omp registration-file existence check with no removal tied to phase 3, weakening an existing guard
+  body: tests/unit/test_harness_observe.py skipped omp whenever packages/fr-omp-extension/src was absent, with nothing removing the skip later.
+- kind: finding
+  id: p1-r2
+  phase: 1
+  review_scope: in
+  title: test_harness_omp asserts every real omp cell is absent, which breaks as soon as phase 3 raises a cell
+  body: tests/unit/test_harness_omp.py asserted all omp cells absent over the real repo.
+- kind: review
+  id: p1-review
+  phase: 1
+  title: Phase 1 reviewed; two in-scope findings (p1-r1, p1-r2), both fixed
+  body: Independent reviewer checked parity cells, observer, vocabulary, detection, the run 12->13 stamp-only migration and chain test, fixture capture and redaction, scenarios and the change fragment. Two low findings, both fixed in the workspace; omp-f1 stays on phase 3.
+- kind: lens
+  lens: security
+  title: "harness-parity: omp gates must reach enforced, eval included (omp-f1)"
+resolves:
+- id: p1-r1
+  state: fixed
+  body: The skip now fires only while packages/fr-omp-extension does not exist at all, and plan step P3.T4.S2 removes it when phase 3 lands the package.
+- id: p1-r2
+  state: fixed
+  body: The real-repo all-absent assertion is gone; the test now proves absent on an empty tmp tree and present with a marker, so raising cells in phase 3 cannot break it.
+evidence:
+  review: p1-review
+  reviewer: a3d40611a1447a454
+  model: claude-opus-5-5

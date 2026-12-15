@@ -105,7 +105,8 @@ tasks:
       installed bundle with tests/fixtures/omp events through the extension''s fake host (`bun
       run packages/fr-omp-extension/test/drive.ts <bundle> <fixture>`) and check a base-clone
       write and shell write are blocked and allowed in a workspace, the pin prefix, and an
-      idle session_stop blocked; register it.'
+      idle session_stop blocked; register it. Remove the self-expiring omp skip in tests/unit/test_harness_observe.py::test_every_registration_file_named_in_a_finding_exists_in_this_repo
+      (review finding p1-r1) now that the package exists.'
   - id: P3.T4.S3
     text: 'REFACTOR + quality gate: one extractor per input shape in paths.ts, no shape handled
       twice; ruff, mypy, both bun suites, `scripts/build-ts.sh omp --check`, the pages `uv
