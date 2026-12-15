@@ -1,0 +1,32 @@
+# Acceptance rows owned by one feature (spec 2026-11-04-repo-feature-settings R16).
+# The effective matrix is a fold over every fragment in this directory
+# (`fr acceptance status`); it is never stored. Write rows with
+# `fr acceptance add` / `set-status`, never by hand. Keep `rows:` before
+# `amendments:`.
+schema_version: 2
+feature: 2026-12-fr-branch-layout
+repo: derio-net/super-fr
+rows:
+amendments:
+  - row: fr-branch-converted-live
+    op: set-status
+    base: 0
+    status: walked
+    notes: 'walked by Test Plan step 1: top level README.md/epics/features/repo; 0 moved__
+      paths; spec:2026-12-09-quiet-cutover#R43 at features/2026-12/quiet-cutover/spec.md
+      (fr spec show resolves it on the forge); acceptance status and debt unchanged
+      per the rehearsal comparison'
+    walk:
+      strategy: live
+      harness: operator
+      model: human
+      outcome: pass
+      at: '2026-12-15T18:34:36Z'
+      evidence: 'Test Plan step 1: top level README.md/epics/features/repo; 0 moved__
+        paths; spec:2026-12-09-quiet-cutover#R43 at features/2026-12/quiet-cutover/spec.md
+        (fr spec show resolves it on the forge); acceptance status and debt unchanged
+        per the rehearsal comparison'
+    why: 'walked by Test Plan step 1: top level README.md/epics/features/repo; 0 moved__
+      paths; spec:2026-12-09-quiet-cutover#R43 at features/2026-12/quiet-cutover/spec.md
+      (fr spec show resolves it on the forge); acceptance status and debt unchanged
+      per the rehearsal comparison'
