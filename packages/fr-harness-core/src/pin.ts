@@ -9,7 +9,9 @@
 // value reaches the shell (an env object, a rewritten command) is the adapter's.
 //
 // The prefix is fixed so that a reader can remove it exactly: `stripPinPrefix` takes away
-// what `pinPrefix` writes and nothing else, and guard.ts's `stripCommandPrefix` uses it.
+// what `pinPrefix` writes and nothing else, and guard.ts's `commandFirstLine` uses it for an
+// adapter that says it pins (`ShellOptions.pinPrefixed`); OpenCode does not, so its lines are
+// judged whole, as the bash guard judges them.
 import { runFr } from "./fr";
 
 export const PIN_ENV_KEY = "FR_HARNESS_FR";

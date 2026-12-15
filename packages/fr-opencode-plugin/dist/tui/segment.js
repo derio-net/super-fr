@@ -1,4 +1,4 @@
-// fr-opencode-plugin sha256:67d9b2d2d693c5db0071393143dcb7136ba4932572b82eb88220e030c1c4432b
+// fr-opencode-plugin sha256:cfa2c06a61b49db10a56537c7b80681740cad03f4b7d678be92ff0d5e6f246a2
 // @bun
 // packages/fr-opencode-plugin/src/tui/segment.ts
 import { existsSync } from "fs";

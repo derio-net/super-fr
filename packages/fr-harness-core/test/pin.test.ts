@@ -4,7 +4,7 @@
 import { describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 
-import { stripCommandPrefix } from "../src/guard";
+import { commandFirstLine, stripCommandPrefix } from "../src/guard";
 import { createIdentityOnce, pinPrefix, shellQuote, stripPinPrefix } from "../src/pin";
 
 const ID = "5.5.0 /opt/fr/site-packages/fr";
@@ -67,14 +67,17 @@ describe("the quoted command prefix", () => {
   });
 });
 
-describe("stripCommandPrefix removes exactly the pin prefix", () => {
+describe("a pinPrefixed first line loses exactly the pin prefix", () => {
   const commands = ["fr isolation status", "git push origin x", "echo 'a b'; ls"];
   for (const identity of [ID, "9.2.8 /Users/a b/fr", "9.2.8 /tmp/it's/fr", undefined]) {
     for (const command of commands) {
       test(`${JSON.stringify(identity)} + ${JSON.stringify(command)}`, () => {
         const pinned = pinPrefix(identity, "omp") + command;
         expect(stripPinPrefix(pinned)).toBe(command);
-        expect(stripCommandPrefix(pinned)).toBe(stripCommandPrefix(command));
+        expect(commandFirstLine(pinned, { pinPrefixed: true })).toBe(command);
+        // Without the option (OpenCode) the line is judged whole, as the bash guard does.
+        expect(commandFirstLine(pinned)).toBe(pinned);
+        expect(stripCommandPrefix(pinned)).toBe(pinned);
       });
     }
   }

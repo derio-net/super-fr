@@ -1,4 +1,4 @@
-// fr-opencode-plugin sha256:67d9b2d2d693c5db0071393143dcb7136ba4932572b82eb88220e030c1c4432b
+// fr-opencode-plugin sha256:cfa2c06a61b49db10a56537c7b80681740cad03f4b7d678be92ff0d5e6f246a2
 // @bun
 // packages/fr-opencode-plugin/src/index.ts
 import { lstatSync, readlinkSync } from "fs";
@@ -1004,7 +1004,12 @@ function markerValid(dir) {
   return false;
 }
 function stripCommandPrefix(line) {
-  return stripPinPrefix(line).replace(ENV_PREFIX, "").replace(UV_RUN, "");
+  return line.replace(ENV_PREFIX, "").replace(UV_RUN, "");
+}
+function commandFirstLine(command, options = {}) {
+  const first = command.split(`
+`)[0] ?? "";
+  return options.pinPrefixed ? stripPinPrefix(first) : first;
 }
 function healOrphaned(sentinel, rroot) {
   if (readWorkspaces(sentinel).length === 0)
@@ -1056,14 +1061,14 @@ function otherFrRepo(repo) {
 function otherPlainRepo(repo, rroot) {
   return `fr-isolation: \`${repo}\` is not fr-managed, so there is no isolation to enter and this hook has no opinion about that repo's own tooling \u2014 the deny is only about a live pipeline in \`${rroot}\` reaching sideways mid-run. Finish or end this pipeline (\`fr isolation down\`), or run the command from a session that holds no pipeline. FR_BASE_OK=1 also disables the gate, but the hook reads it from its OWN environment: an inline \`FR_BASE_OK=1 <cmd>\` is not parsed, so it has to be set where the harness is launched. See plugins/super-fr/rules/fr-isolation-required.md (#421).`;
 }
-function decideShell(command, cwd, sessionID) {
+function decideShell(command, cwd, sessionID, options = {}) {
   try {
-    return decide(command, cwd, sessionID);
+    return decide(command, cwd, sessionID, options);
   } catch {
     return;
   }
 }
-function decide(command, cwd, sessionID) {
+function decide(command, cwd, sessionID, options) {
   if (!sessionID)
     return;
   const sentinel = sentinelPath(sessionID);
@@ -1088,8 +1093,7 @@ function decide(command, cwd, sessionID) {
     return;
   if (markerValid(rroot))
     return;
-  const first = command.split(`
-`)[0] ?? "";
+  const first = commandFirstLine(command, options);
   const home = process.env.HOME ?? "";
   let cdTarget = "";
   let cdStrip = false;
@@ -1224,18 +1228,16 @@ function realDir2(path) {
     return;
   }
 }
-function canBind(command) {
-  let first = command.split(`
-`)[0] ?? "";
+function canBind(command, options = {}) {
+  let first = commandFirstLine(command, options);
   const cd = CD.exec(first);
   if (cd)
     first = cd[6] ?? "";
   first = stripCommandPrefix(first);
   return ISOLATION_VERB.test(first) || RUN_START.test(first);
 }
-function bindArgs(command, cwd, sessionID, harness, home = process.env.HOME ?? "") {
-  let first = command.split(`
-`)[0] ?? "";
+function bindArgs(command, cwd, sessionID, harness, home = process.env.HOME ?? "", options = {}) {
+  let first = commandFirstLine(command, options);
   let repo = cwd;
   const cd = CD.exec(first);
   if (cd) {

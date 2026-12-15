@@ -11,7 +11,7 @@ import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 
 import type { RunAnswer } from "./spawn";
-import { stripCommandPrefix } from "./guard";
+import { commandFirstLine, stripCommandPrefix, type ShellOptions } from "./guard";
 import { runFr } from "./fr";
 
 export const DEFAULT_BIND_TIMEOUT_MS = 20_000;
@@ -42,8 +42,8 @@ function realDir(path: string): string | undefined {
 /** Whether a shell command's first line could bind at all: pure command text
  * (an optional leading `cd`, then `fr isolation up|exec` / `fr run start`),
  * no filesystem and no session. The cheap check before any session lookup. */
-export function canBind(command: string): boolean {
-  let first = command.split("\n")[0] ?? "";
+export function canBind(command: string, options: ShellOptions = {}): boolean {
+  let first = commandFirstLine(command, options);
   const cd = CD.exec(first);
   if (cd) first = cd[6] ?? "";
   first = stripCommandPrefix(first);
@@ -56,9 +56,10 @@ export function bindArgs(
   cwd: string,
   sessionID: string,
   harness: string,
-  home = process.env.HOME ?? ""
+  home = process.env.HOME ?? "",
+  options: ShellOptions = {}
 ): string[] | undefined {
-  let first = command.split("\n")[0] ?? "";
+  let first = commandFirstLine(command, options);
   let repo = cwd;
   const cd = CD.exec(first);
   if (cd) {

@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { decideShell } from "../src/guard";
+import { pinPrefix } from "../src/pin";
 import { ARTIFACT_ROOT } from "./artifact-root";
 
 const FIXTURES = resolve(import.meta.dir, "../../../tests/fixtures/hooks");
@@ -88,33 +89,80 @@ describe("the TypeScript shell gate decides every captured row as the bash guard
 
   for (const row of table.rows) {
     test(row.id, () => {
-      for (const key of ["FR_BASE_OK", "KUBERNETES_SERVICE_HOST", "PATH", "FR_GIT_CANDIDATES"]) {
-        if (saved[key] === undefined) delete process.env[key];
-        else process.env[key] = saved[key];
-      }
-      process.env.HOME = abs("home");
-      process.env.FR_SENTINEL_DIR = abs("sentinels");
-      process.env.FR_CD_ALLOW_PREFIXES = `${abs("home/.cache/fr/worktrees")}:${abs("scratch")}`;
-      Object.assign(process.env, row.env ?? {});
-
-      const sentinels = abs("sentinels");
-      rmSync(sentinels, { recursive: true, force: true });
-      mkdirSync(sentinels);
-      const sentinel = join(sentinels, `${table.session}.json`);
-      if (row.sentinel) {
-        const data: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(row.sentinel)) data[k] = typeof v === "string" ? expand(v) : v;
-        data.skill = "fr-goal";
-        writeFileSync(sentinel, JSON.stringify(data));
-      }
-
+      const sentinel = arrange(row);
       const refusal = decideShell(expand(row.command), expand(row.cwd), table.session);
-
-      expect({
-        expected: refusal ? "deny" : "allow",
-        reason: refusal ? collapse(refusal) : null,
-        sentinel_after: row.sentinel ? (existsSync(sentinel) ? "present" : "absent") : null,
-      }).toEqual({ expected: row.expected, reason: row.reason, sentinel_after: row.sentinel_after });
+      expect(observed(row, refusal, sentinel)).toEqual(captured(row));
     });
   }
 });
+
+// The omp adapter writes pin.ts's pinPrefix onto every command (spec 2026-12-15-omp-harness R8)
+// and says so with `pinPrefixed`; the gate then judges the command as it was written. OpenCode
+// writes no prefix and passes no option, so an `export …;` line is judged whole, as bash does.
+describe("a pinned command is judged as the command the agent wrote (review finding p2-r2)", () => {
+  const ID = "9.2.8 /opt/fr/lib/python3.14/site-packages/fr";
+  for (const row of table.rows) {
+    test(`pinned: ${row.id}`, () => {
+      const sentinel = arrange(row);
+      const command = pinPrefix(ID, "omp") + expand(row.command);
+      const refusal = decideShell(command, expand(row.cwd), table.session, { pinPrefixed: true });
+      expect(observed(row, refusal, sentinel)).toEqual(captured(row));
+    });
+  }
+
+  test("without the option a pinned `cd <worktree> && …` loses the cd allowance, as in bash", () => {
+    const row = table.rows.find((r) => r.id === "cd-worktree-compound");
+    if (!row) throw new Error("no cd-worktree-compound row");
+    expect(row.expected).toBe("allow");
+    arrange(row);
+    const command = pinPrefix(ID, "omp") + expand(row.command);
+    expect(decideShell(command, expand(row.cwd), table.session)).toBeDefined();
+    expect(decideShell(command, expand(row.cwd), table.session, { pinPrefixed: true })).toBeUndefined();
+  });
+
+  test("without the option a pinned `fr isolation …` is not the lifecycle verb, as in bash", () => {
+    const row = table.rows.find((r) => r.id === "fr-isolation-status-rider");
+    if (!row) throw new Error("no fr-isolation-status-rider row");
+    expect(row.expected).toBe("allow");
+    arrange(row);
+    const command = pinPrefix(undefined, "omp") + expand(row.command);
+    expect(decideShell(command, expand(row.cwd), table.session)).toBeDefined();
+    expect(decideShell(command, expand(row.cwd), table.session, { pinPrefixed: true })).toBeUndefined();
+  });
+});
+
+/** The row's environment and sentinel, as the capture had them; the sentinel's path. */
+function arrange(row: Row): string {
+  for (const key of ["FR_BASE_OK", "KUBERNETES_SERVICE_HOST", "PATH", "FR_GIT_CANDIDATES"]) {
+    if (saved[key] === undefined) delete process.env[key];
+    else process.env[key] = saved[key];
+  }
+  process.env.HOME = abs("home");
+  process.env.FR_SENTINEL_DIR = abs("sentinels");
+  process.env.FR_CD_ALLOW_PREFIXES = `${abs("home/.cache/fr/worktrees")}:${abs("scratch")}`;
+  Object.assign(process.env, row.env ?? {});
+
+  const sentinels = abs("sentinels");
+  rmSync(sentinels, { recursive: true, force: true });
+  mkdirSync(sentinels);
+  const sentinel = join(sentinels, `${table.session}.json`);
+  if (row.sentinel) {
+    const data: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(row.sentinel)) data[k] = typeof v === "string" ? expand(v) : v;
+    data.skill = "fr-goal";
+    writeFileSync(sentinel, JSON.stringify(data));
+  }
+  return sentinel;
+}
+
+function observed(row: Row, refusal: string | undefined, sentinel: string) {
+  return {
+    expected: refusal ? "deny" : "allow",
+    reason: refusal ? collapse(refusal) : null,
+    sentinel_after: row.sentinel ? (existsSync(sentinel) ? "present" : "absent") : null,
+  };
+}
+
+function captured(row: Row) {
+  return { expected: row.expected, reason: row.reason, sentinel_after: row.sentinel_after };
+}

@@ -8,7 +8,8 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { bindArgs, unbindArgs } from "../src/bind";
+import { bindArgs, canBind, unbindArgs } from "../src/bind";
+import { pinPrefix } from "../src/pin";
 
 const HOOK = resolve(import.meta.dir, "../../../plugins/super-fr/hooks/fr-session-bind.sh");
 let root = "";
@@ -59,6 +60,23 @@ describe("bind", () => {
     const bash = bashArgv(command, cwd);
     const ts = bindArgs(command, cwd, "ses_1", "opencode", join(root, "home"));
     expect(ts?.map((a) => (a === "opencode" ? "claude" : a))).toEqual(bash);
+  });
+
+  // The omp adapter pins every command (pin.ts) and says so; the bind is then the unpinned
+  // command's (review finding p2-r2). Without the option the line is read whole, as in bash.
+  test.each(COMMANDS)("a pinPrefixed %p binds as the command itself", (command) => {
+    const cwd = join(root, "repo");
+    const home = join(root, "home");
+    const pinned = pinPrefix("9.2.8 /opt/fr", "omp") + command;
+    const opts = { pinPrefixed: true };
+    expect(bindArgs(pinned, cwd, "ses_1", "omp", home, opts)).toEqual(bindArgs(command, cwd, "ses_1", "omp", home));
+    expect(canBind(pinned, opts)).toBe(canBind(command));
+  });
+
+  test("an unflagged pinned command is read whole", () => {
+    const pinned = `${pinPrefix(undefined, "omp")}cd sub && fr isolation up --branch a`;
+    expect(canBind(pinned)).toBe(false);
+    expect(bindArgs(pinned, join(root, "repo"), "ses_1", "opencode", join(root, "home"))).toBeUndefined();
   });
 
   test("the comparison is not vacuous", () => {

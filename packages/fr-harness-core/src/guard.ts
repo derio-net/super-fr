@@ -115,12 +115,26 @@ export function markerValid(dir: string): boolean {
 }
 
 /** bash `fr_strip_command_prefix`: env assignments (optionally after `env`),
- * then a leading `uv run`. First, the fixed pin prefix an adapter writes onto a
- * command (pin.ts `pinPrefix`, spec 2026-12-15-omp-harness R8), exactly that and
- * nothing looser: the gates judge the command as it was written. Claude Code never
- * writes it, so the bash library has no counterpart. */
+ * then a leading `uv run`. */
 export function stripCommandPrefix(line: string): string {
-  return stripPinPrefix(line).replace(ENV_PREFIX, "").replace(UV_RUN, "");
+  return line.replace(ENV_PREFIX, "").replace(UV_RUN, "");
+}
+
+/** What the adapter does to a command before it runs. */
+export type ShellOptions = {
+  /** The adapter writes pin.ts's `pinPrefix` onto every command (omp, spec
+   * 2026-12-15-omp-harness R8). OpenCode writes none and leaves this unset, so its
+   * verdicts stay the bash guard's: an `export …;` line is judged whole there. */
+  pinPrefixed?: boolean;
+};
+
+/** The command's first line as the agent wrote it: with `pinPrefixed`, the fixed pin
+ * prefix (exactly that, nothing looser) is taken off BEFORE anything else reads the line,
+ * so a pinned `cd <worktree> && …` keeps its cd allowance. Claude Code never writes the
+ * prefix, so the bash library has no counterpart. */
+export function commandFirstLine(command: string, options: ShellOptions = {}): string {
+  const first = command.split("\n")[0] ?? "";
+  return options.pinPrefixed ? stripPinPrefix(first) : first;
 }
 
 /** The heal (#472/#529): true when THIS sentinel is orphaned and was retired. */
@@ -177,15 +191,20 @@ function otherPlainRepo(repo: string, rroot: string): string {
 }
 
 /** Decide one shell call. `cwd` is where the command will run. */
-export function decideShell(command: string, cwd: string, sessionID: string): string | undefined {
+export function decideShell(
+  command: string,
+  cwd: string,
+  sessionID: string,
+  options: ShellOptions = {}
+): string | undefined {
   try {
-    return decide(command, cwd, sessionID);
+    return decide(command, cwd, sessionID, options);
   } catch {
     return undefined;
   }
 }
 
-function decide(command: string, cwd: string, sessionID: string): string | undefined {
+function decide(command: string, cwd: string, sessionID: string, options: ShellOptions): string | undefined {
   if (!sessionID) return undefined;
   const sentinel = sentinelPath(sessionID);
   try {
@@ -212,7 +231,7 @@ function decide(command: string, cwd: string, sessionID: string): string | undef
   // The pipeline's repo may itself be the workspace (external mode).
   if (markerValid(rroot)) return undefined;
 
-  const first = command.split("\n")[0] ?? "";
+  const first = commandFirstLine(command, options);
   const home = process.env.HOME ?? "";
   let cdTarget = "";
   let cdStrip = false;
