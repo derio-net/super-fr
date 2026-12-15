@@ -65,7 +65,7 @@ draft PR) for `fr:in-progress`; take the PR out of draft for `fr:pr-ready`.
 
    **Harness — dispatch:** the executor is a leaf everywhere — Claude Code
    grants it **no `Agent` tool**, OpenCode's agent sets `task: deny`, and on
-   Hermes only this contract stops a further `delegate_task`. A tick claims
+   Hermes only this contract stops a further `delegate_task`, and on omp the extension blocks no nested dispatch, so only this contract stops a further `task` call. A tick claims
    performance, so a step telling you to dispatch, delegate to, spawn or hand
    off to a subagent is a **BLOCKER**, not a deviation and not a `--state -`
    skip: report it, leave the step **unticked**, and do not complete the

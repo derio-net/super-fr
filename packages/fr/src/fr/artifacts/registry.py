@@ -928,7 +928,9 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # 10: fr-spec-reviewer reads the spec journal and the records directory
             #     through `fr settings paths --shell`, not `docs/fr/` literals
             #     (2026-12-03-metadata-off-product-branch R19).
-            current_version=10,
+            # 11: fr-phase-executor says what omp does in each harness clause
+            #     (2026-12-15-omp-harness R20).
+            current_version=11,
             locator=".claude/agents/fr-*.md",
             stamp=f"`{AGENTS_STAMP_KEY}` in the agent's front matter",
             read_stamp=_read_agents_stamp,

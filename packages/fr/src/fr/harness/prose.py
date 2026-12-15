@@ -143,7 +143,7 @@ def _heading_lines(lines: list[str]) -> frozenset[int]:
 # Unsupported harnesses (`codex`, `copilot-cli`) are excluded: there is no
 # reader to serve yet, and requiring their labels would make every clause
 # recite two names that mean "not yet".
-SUPPORTED_HARNESSES = ("claude-code", "opencode", "hermes")
+SUPPORTED_HARNESSES = ("claude-code", "opencode", "hermes", "omp")
 _MIN_HARNESSES_PER_CLAUSE = len(SUPPORTED_HARNESSES)
 
 

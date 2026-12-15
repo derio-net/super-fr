@@ -117,6 +117,10 @@ MIGRATIONS.register(rerender_migration(9, 10))
 variables `fr settings paths --shell` prints, not by a repo-relative path (spec
 2026-12-03-metadata-off-product-branch R19)."""
 
+MIGRATIONS.register(rerender_migration(10, 11))
+"""10 -> 11: `fr-phase-executor` says what omp does in its dispatch-isolation, no-dispatch and
+long-command clauses (spec 2026-12-15-omp-harness R20)."""
+
 MIGRATIONS.register(
     Repair(
         kind=KIND,
