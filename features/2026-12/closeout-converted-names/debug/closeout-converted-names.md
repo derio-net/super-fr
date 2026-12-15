@@ -20,3 +20,8 @@ A converted feature keeps its old names in its cursor (emitted spec and plan pat
 ### r-old-layout-notice · ruled-out · the 'placement branch is in the old layout' notice is the stage's artifact pin, read through a conversion by design
 
 The gate host state records artifact_pin d76a92c1d (stage 1, before op-convert-fr-branch moved fr onto the clean layout at ab6e231a4); fr.ops.placement._pin_walks reads co.view(pin).fragments(), which unconverted.clean_commit converts in memory (R19). origin/fr's tip is clean; the close-out itself reads the tip. Not a defect.
+
+<!-- fr:journal kind=finding scope=debug id=fix-ledger-of created=2026-12-15T21:54:32+00:00 state=fixed -->
+### fix-ledger-of · finding [fixed] · closeout reads a converted feature's after-merge journals through view.ledger_of, by the names its cursor keeps
+
+fr.artifacts.view.ArtifactView.ledger_of / fr.placement.view.PlacementView.ledger_of resolve the asked name as show does (_artifact, formerly), and closeout._after_merge_journal reads through it; shown_name names the spec in holds as the branch has it. Pinned by tests/unit/test_closeout_converted.py (old-layout branch converted by fr.placement.convert.build): the outcome after the merge is read (was: held), a deferred plan-journal finding is not filed again (was: filed), the hold says spec.md (was: the old file name). Verified on the real data in a scratch copy of origin: 2026-12-fr-branch-layout closes as stage 8 calls it.
