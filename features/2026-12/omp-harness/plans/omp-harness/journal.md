@@ -912,3 +912,8 @@ Not caused by this change: CI's quiet snapshot read (read_space) folds no in-fli
 ### omp-ci-acceptance-fold-resolved-2 · finding [out-of-scope] · resolves omp-ci-acceptance-fold: CI's acceptance check under quiet does not fold the PR's own feature root, so an in-flight amendment re-pointing moved test refs stays red until merge
 
 Operator: let it stand, tracked by derio-net/super-fr#2042 (CI's quiet acceptance check never folds the PR's own feature root; fixed after #2028 rewrites read_space).
+
+<!-- fr:journal kind=finding scope=plan id=omp-ci-acceptance-fold-resolved-3 created=2026-12-15T13:25:11+00:00 state=open resolves=omp-ci-acceptance-fold tracked_by=derio-net/super-fr#2042 -->
+### omp-ci-acceptance-fold-resolved-3 · finding [deferred → derio-net/super-fr#2042] · resolves omp-ci-acceptance-fold: CI's acceptance check under quiet does not fold the PR's own feature root, so an in-flight amendment re-pointing moved test refs stays red until merge
+
+tracked by #2042
