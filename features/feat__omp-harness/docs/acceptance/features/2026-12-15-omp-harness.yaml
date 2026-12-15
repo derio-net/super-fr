@@ -142,8 +142,10 @@ rows:
     - spec:2026-12-15-omp-harness#R14
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: candidate walk scenario named at planning; written by the phase that builds
+      the row's surface
     verify: candidate
+    scenario: tests/scenarios/omp-readers.sh
   - id: omp-usage-and-bindings
     capability: fr reads what omp sessions cost and which omp models still serve
     acceptance: fr's usage report reads an omp session's tokens and dollars from omp's
