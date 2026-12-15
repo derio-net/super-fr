@@ -1,0 +1,15 @@
+{
+  "ev": "session_start",
+  "pid": 2274,
+  "agent": {
+    "kind": "sub",
+    "id": "NecessaryRattlesnake",
+    "name": "task",
+    "depth": 1,
+    "parentId": "Main"
+  },
+  "sid": "01a2787a-9303-7721-ae0c-16233cd2f2bf",
+  "event": {
+    "type": "session_start"
+  }
+}

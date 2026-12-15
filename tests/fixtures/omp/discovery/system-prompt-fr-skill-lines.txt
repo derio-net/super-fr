@@ -1,0 +1,14 @@
+- fr-acceptance: Drive the acceptance matrix: backfill an existing repo's business-level acceptance 
+- fr-audit: Use when asked what a run or session cost, where the money went, whether a process chang
+- fr-brainstorming: Brainstorm a feature INSIDE an isolated workspace: invokes fr-isolation first, t
+- fr-debugging: Debug a bug, test failure, or unexpected behavior INSIDE an isolated workspace and d
+- fr-devops-gate: Use when a delivered run's effective gates include devops (its plan carries manual
+- fr-execute: Execute an agentic phase from a plan. Use when implementing assigned work from a plan 
+- fr-goal: Run a feature goal end-to-end autonomously via the `fr-goal` workflow shape (optional sha
+- fr-init: Initialize a repo for isolated runs: scan it, interview the operator about working patter
+- fr-isolation: Run work in an isolated workspace: git worktree + devcontainer, driven through the `
+- fr-origins: Use when asked where a repo's recent bugs came from, to classify the issues filed in a
+- fr-plan: Write phase-structured plans with operator collaboration. Use when: "write a plan", "fr p
+- fr-progress: Plan / spec progress reporting, and the repo-state preflight for any repo with fr art
+- fr-show-me: Use when the operator says "show me", "draw it", "visualize it" or "what does this loo
+- fr-triage: Use when asked to triage, rank, prioritise or organise the open issues of a repo or of 

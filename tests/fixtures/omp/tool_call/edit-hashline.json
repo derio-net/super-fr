@@ -1,0 +1,12 @@
+{
+  "type": "tool_call",
+  "toolName": "edit",
+  "toolCallId": "toolu_0136qXfcsa6qS48U2vChtTdu",
+  "input": {
+    "input": "[hello.txt#3030]\nPUT 1:\n+goodbye",
+    "path": "hello.txt",
+    "paths": [
+      "hello.txt"
+    ]
+  }
+}

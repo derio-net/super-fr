@@ -1,0 +1,49 @@
+{
+  "ev": "before_agent_start",
+  "pid": 2274,
+  "agent": {
+    "kind": "sub",
+    "id": "NecessaryRattlesnake",
+    "name": "task",
+    "depth": 1,
+    "parentId": "Main"
+  },
+  "sid": "01a2787a-9303-7721-ae0c-16233cd2f2bf",
+  "event": {
+    "type": "before_agent_start",
+    "reason": "prompt",
+    "prompt": "Complete assignment thoroughly:\n\nRun bash command 'echo SUB_SID=$PI_SESSION_ID; echo SUB_FILE=$PI_SESSION_FILE' to capture the subagent's session variables. Then use the write tool to write sub.txt with content x. Finally, report both the SUB_SID and SUB_FILE values in the results.",
+    "systemPromptParts": [
+      {
+        "len": 19682,
+        "sha256": "3228ebf18566aaf0",
+        "head": "You are omp's trusted coding assistant.\n\n# Engineering\n- Correctness, then maintainability. Delete deadweight; prefer boring, but do not specialize endlessly ei"
+      },
+      {
+        "len": 917,
+        "sha256": "28859633a3d281e5",
+        "head": "# Browser user sessions\n\n- Relay and CDP actions operate on real user sessions.\n- `target` borrows the user's own tab or Tern block: NEVER navigate it (`url`, `"
+      },
+      {
+        "len": 348,
+        "sha256": "f27070395556ae0a",
+        "head": "When committing, use the eval `commit` namespace (`d = await commit.draft()`, then `await d.commit(\"subject\", [\"- body\"])`) rather than `git add`/`git commit`: "
+      },
+      {
+        "len": 460,
+        "sha256": "b97cc35a9234c3a8",
+        "head": "Binary analysis lives in eval's `dsm` namespace; read `help://eval/dsm` before use. Bare executable reads show metadata only.\n\nSharing a database with a child: "
+      },
+      {
+        "len": 468,
+        "sha256": "37e2e9ee8fbf3961",
+        "head": "<project-context>\n<workstation>\n- OS: darwin 27.2.0\n- Arch: arm64\n- Model: anthropic/claude-haiku-4-5\n</workstation>\n</project-context>\n\n<critical>\n- Each respo"
+      },
+      {
+        "len": 3657,
+        "sha256": "59de038870bcfe6d",
+        "head": "⁂ Role\nWorker agent: delegated tasks.\n\nTools: FULL access (edit, write, bash, grep, read, etc.); MUST use as needed to complete task.\nMUST hyperfocus assigned t"
+      }
+    ]
+  }
+}

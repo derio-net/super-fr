@@ -1,0 +1,6 @@
+raw_rules: MARKER_LITERAL_A | @/home/user/work/fixture-repo/ref.md
+raw_rules: MARKER_LITERAL_A | @/home/user/work/fixture-repo/ref.md | The user wants to know: Does your own system prompt contain a line starting with MARKER_APPENDED_BY_EXTENSION? Quote it or say NONE.
+--- model answers (marker appended by a before_agent_start extension):
+**MAIN:** MARKER_APPENDED_BY_EXTENSION for agent kind main
+
+**SUB:** MARKER_APPENDED_BY_EXTENSION for agent kind sub

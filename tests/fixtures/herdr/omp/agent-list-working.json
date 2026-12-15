@@ -1,0 +1,32 @@
+{
+  "id": "cli:agent:list",
+  "result": {
+    "agents": [
+      {
+        "agent": "omp",
+        "agent_session": {
+          "agent": "omp",
+          "kind": "path",
+          "source": "herdr:omp",
+          "value": "/home/user/.omp/agent/sessions/--home-user-work-fixture-repo--/2026-12-15T07-01-21-040Z_d4a90f1f-9e57-417c-afee-cdf9c1958761.jsonl"
+        },
+        "agent_status": "working",
+        "cwd": "/home/user/work/fixture-repo",
+        "focused": true,
+        "foreground_cwd": "/home/user/work/fixture-repo",
+        "interactive_ready": true,
+        "name": "fr-omp-probe",
+        "pane_id": "w1:p1",
+        "revision": 255,
+        "screen_detection_skipped": true,
+        "state_change_seq": 12,
+        "tab_id": "w1:t1",
+        "terminal_id": "term_662a6a896f4ce1",
+        "terminal_title": "π ⠇ 🅿️ PARK: Fix flaky park tests",
+        "terminal_title_stripped": "π ⠇ 🅿️ PARK: Fix flaky park tests",
+        "workspace_id": "w1"
+      }
+    ],
+    "type": "agent_list"
+  }
+}

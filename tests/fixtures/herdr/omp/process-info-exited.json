@@ -1,0 +1,23 @@
+{
+  "id": "cli:pane:process_info",
+  "result": {
+    "process_info": {
+      "foreground_process_group_id": 19854,
+      "foreground_processes": [
+        {
+          "argv": [
+            "-zsh"
+          ],
+          "argv0": "zsh",
+          "cmdline": "-zsh",
+          "cwd": "/home/user/work/fixture-repo",
+          "name": "zsh",
+          "pid": 19854
+        }
+      ],
+      "pane_id": "w1:p1",
+      "shell_pid": 19854
+    },
+    "type": "pane_process_info"
+  }
+}

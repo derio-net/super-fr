@@ -1,0 +1,14 @@
+{
+  "ev": "session_start",
+  "pid": 2274,
+  "agent": {
+    "kind": "main",
+    "id": "Main",
+    "name": "main",
+    "depth": 0
+  },
+  "sid": "01a2787a-7b4f-7057-9ca5-e87b17fd9fe3",
+  "event": {
+    "type": "session_start"
+  }
+}

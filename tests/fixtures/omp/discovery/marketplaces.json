@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "marketplaces": [
+    {
+      "name": "derio-net--super-fr",
+      "sourceType": "local",
+      "sourceUri": "/home/user/work/super-fr",
+      "catalogPath": "/home/user/.omp/plugins/cache/marketplaces/derio-net--super-fr/marketplace.json",
+      "addedAt": "2026-12-15T06:52:24.187Z",
+      "updatedAt": "2026-12-15T06:52:24.187Z"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "ev": "before_subagent_spawn",
+  "pid": 66416,
+  "agent": {
+    "kind": "main",
+    "id": "Main",
+    "name": "main",
+    "depth": 0
+  },
+  "sid": "01a27885-0c26-709f-a575-29f8b9adb38d",
+  "event": {
+    "type": "before_subagent_spawn",
+    "agent": "fr-phase-executor",
+    "invocationKind": "task",
+    "patterns": [
+      "anthropic/claude-haiku-4-5"
+    ],
+    "spawnKey": "ImmenseFlyingfish",
+    "parentToolCallId": "toolu_01MFGzkVYqngmegv7EknJs9f",
+    "itemIndex": 0
+  }
+}

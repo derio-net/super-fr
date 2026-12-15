@@ -1,0 +1,27 @@
+[
+  {
+    "len": 16780,
+    "sha256": "5c914ae625ff547a",
+    "head": "You are omp's trusted coding assistant.\n\n# Engineering\n- Correctness, then maintainability. Delete deadweight; prefer boring, but do not specialize endlessly ei"
+  },
+  {
+    "len": 917,
+    "sha256": "28859633a3d281e5",
+    "head": "# Browser user sessions\n\n- Relay and CDP actions operate on real user sessions.\n- `target` borrows the user's own tab or Tern block: NEVER navigate it (`url`, `"
+  },
+  {
+    "len": 348,
+    "sha256": "f27070395556ae0a",
+    "head": "When committing, use the eval `commit` namespace (`d = await commit.draft()`, then `await d.commit(\"subject\", [\"- body\"])`) rather than `git add`/`git commit`: "
+  },
+  {
+    "len": 460,
+    "sha256": "b97cc35a9234c3a8",
+    "head": "Binary analysis lives in eval's `dsm` namespace; read `help://eval/dsm` before use. Bare executable reads show metadata only.\n\nSharing a database with a child: "
+  },
+  {
+    "len": 660,
+    "sha256": "ca41501edf5d9785",
+    "head": "<project-context>\n<workstation>\n- OS: darwin 27.2.0\n- Arch: arm64\n- Model: apple/on-device\n</workstation>\n</project-context>\n\n<critical>\n- Each response MUST ad"
+  }
+]
