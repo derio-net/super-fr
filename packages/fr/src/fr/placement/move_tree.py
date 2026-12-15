@@ -250,21 +250,28 @@ class _Named:
         plan_spec: dict[str, str] = {}
         run_branch: dict[str, str] = {}
         named: dict[str, set[str]] = {}
+        unreadable: list[str] = []
         for rel, (_, data) in files.items():
             for kind in ("plan-archived", "plan-legacy-archived", "plan"):
                 rest = _under(rel, kind)
                 if rest is not None and rest.count("/") == 1 and rest.endswith("/_meta.yaml"):
-                    spec = _yaml_key(data, "spec")
+                    spec = _yaml_key(rel, data, "spec", unreadable)
                     if spec:
                         plan_spec[rest.split("/", 1)[0]] = _spec_slug(Path(spec).name)
             for kind in ("run-archived", "run"):
                 rest = _under(rel, kind)
                 if rest is not None and "/" not in rest and rest.endswith(".yaml"):
-                    branch = _yaml_key(data, "branch")
+                    branch = _yaml_key(rel, data, "branch", unreadable)
                     if branch and branch not in (default_branch, "fr"):
                         run_branch[_stem(rest)] = branch
-                        for plan in _named_plans(data):
+                        for plan in _named_plans(rel, data, unreadable):
                             named.setdefault(plan, set()).add(branch)
+        if unreadable:
+            raise MoveError(
+                f"fr placement move: refused: {', '.join(sorted(set(unreadable)))} cannot be read, "
+                "and what it says decides which feature its files are in. Put it right on the "
+                "default branch, then run the move again; nothing was written"
+            )
         alone = {plan: next(iter(bs)) for plan, bs in named.items() if len(bs) == 1}
         return cls(plan_spec, run_branch, alone)
 
@@ -309,22 +316,25 @@ class _Named:
         return None, "repo"
 
 
-def _yaml_key(data: bytes, key: str) -> str | None:
+def _load(rel: str, data: bytes, unreadable: list[str]) -> Any:
+    """The YAML of *rel*; None, with *rel* added to *unreadable*, when it cannot be read."""
     try:
-        doc = yaml.safe_load(data.decode())
+        return yaml.safe_load(data.decode())
     except yaml.YAMLError, UnicodeDecodeError:
+        unreadable.append(rel)
         return None
+
+
+def _yaml_key(rel: str, data: bytes, key: str, unreadable: list[str]) -> str | None:
+    doc = _load(rel, data, unreadable)
     value = doc.get(key) if isinstance(doc, dict) else None
     return value if isinstance(value, str) and value else None
 
 
-def _named_plans(data: bytes) -> set[str]:
+def _named_plans(rel: str, data: bytes, unreadable: list[str]) -> set[str]:
     """The slugs of the live plans a run cursor's steps emitted (`emitted.plan`, below
     either root's name, a trailing slash allowed); an archived plan is never named here."""
-    try:
-        doc = yaml.safe_load(data.decode())
-    except yaml.YAMLError, UnicodeDecodeError:
-        return set()
+    doc = _load(rel, data, unreadable)
     steps = doc.get("steps") if isinstance(doc, dict) else None
     out: set[str] = set()
     for record in steps.values() if isinstance(steps, dict) else ():

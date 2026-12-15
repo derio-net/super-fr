@@ -65,7 +65,9 @@ def test_an_archived_journal_is_copied_at_this_frs_version(tmp_path: Path) -> No
 
 
 def test_a_file_the_runner_cannot_migrate_is_copied_as_it_is_and_named(tmp_path: Path) -> None:
-    bad = "schema_version: 5\nthis: [is not a cursor\n"
+    # YAML that says what branch it is of, and no cursor the runner can migrate; a cursor that
+    # is no YAML at all is refused before (`test_placement_move_run_plan_colocated.py`)
+    bad = "schema_version: 5\nbranch: feat/alpha\nthis: is not a cursor\n"
     run = f"{paths.ARTIFACT_ROOT}/implemented/runs/2026-01-01-alpha.yaml"
     root = _repo(tmp_path, {run: bad})
     said: list[str] = []

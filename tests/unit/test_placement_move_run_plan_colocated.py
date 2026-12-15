@@ -12,8 +12,10 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+import pytest
 from fr.artifacts import paths
 from fr.placement import move_tree
+from fr.placement.move_git import MoveError
 
 ROOT = paths.ARTIFACT_ROOT
 
@@ -152,3 +154,28 @@ def test_an_archived_plan_keeps_its_spec_root(tmp_path: Path) -> None:
         if rel.endswith("2026-01-02-alpha-plan/_meta.yaml")
     }
     assert held == {"2026-01-01-alpha"}
+
+
+@pytest.mark.parametrize(
+    ("rel", "text"),
+    [
+        (f"{ROOT}/plans/2026-01-02-alpha-plan/_meta.yaml", "spec: [\n"),
+        (f"{ROOT}/runs/r-1.yaml", "run: r-1\nbranch: [\n"),
+        (f"{ROOT}/runs/r-1.yaml", b"branch: feat/x\n\xff\n"),
+    ],
+    ids=["plan", "cursor", "not utf-8"],
+)
+def test_a_plan_or_cursor_that_cannot_be_read_is_refused_by_path(
+    tmp_path: Path, rel: str, text: str | bytes
+) -> None:
+    """Read as naming nothing, its files would go to another feature (lens l-errors-r2)."""
+    root = _repo(tmp_path, {**_spec("2026-01-01-alpha"),
+                            **_plan("2026-01-02-alpha-plan", "2026-01-01-alpha")})  # fmt: skip
+    (root / rel).parent.mkdir(parents=True, exist_ok=True)
+    (root / rel).write_bytes(text if isinstance(text, bytes) else text.encode())
+    _git(root, "add", "-A")
+    _git(root, "commit", "-qm", "broken")
+    _git(root, "update-ref", "refs/remotes/origin/main", "HEAD")
+    with pytest.raises(MoveError, match="cannot be read") as refused:
+        _owners(root)
+    assert rel in str(refused.value)
