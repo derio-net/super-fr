@@ -55,3 +55,8 @@ Independent adversarial review of #2036 (session t8). nit: refuse or document it
 ### ind-1-resolved · finding [fixed] · resolves ind-1: the pinned ops-gap fold read other features and ledgers from the live origin/fr, not the pin
 
 _pinned_matrix folds over pushed_space(ArtifactView(placement, checkout, pin, features dir)): feature roots, frozen commits and ledgers all come from the pin. Test: test_the_fold_is_read_at_the_pin (a feature merged and a ledger amendment after the pin change nothing); red before (cbd129d81)
+
+<!-- fr:journal kind=finding scope=debug id=ind-2-resolved created=2026-12-15T13:13:39+00:00 state=fixed resolves=ind-2 -->
+### ind-2-resolved · finding [fixed] · resolves ind-2: the fold's notices were dropped
+
+the fold's notices are said through gate.say before its matrix is read. Test: test_the_folds_notices_are_said; red before (cbd129d81)
