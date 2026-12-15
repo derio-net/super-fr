@@ -294,9 +294,12 @@ rows:
       fr-isolation rule describe omp, and fr docs check passes
     origin:
     - spec:2026-12-15-omp-harness#R21
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_explainers_fresh.py#test_every_configured_page_parses_with_fr_docs
+    status: ci
+    notes: fr docs check in CI docs-check proves currency; the explainers tripwire parses
+      every configured page in the test job
     verify: none
   - id: omp-artifact-stamps
     capability: An older fr refuses an omp-era artifact cleanly
