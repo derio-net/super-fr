@@ -75,3 +75,8 @@ added test_another_features_devops_row_citing_the_spec_is_a_gap (a real gap refu
 ### ind-5-resolved · finding [fixed] · resolves ind-5: the space root came from froot.parent.parent
 
 the space root is pushed_space's at the pin and the feature id the checkout's feature_rel name; no parent.parent arithmetic (cbd129d81)
+
+<!-- fr:journal kind=finding scope=debug id=ind-6-resolved created=2026-12-15T13:13:50+00:00 state=fixed resolves=ind-6 -->
+### ind-6-resolved · finding [fixed] · resolves ind-6: exit_for_spec ignored matrix= when repo is None
+
+exit_for_spec raises ValueError for matrix= without repo=, documented. Test: test_exit_for_spec_refuses_a_matrix_without_a_repo; red before (cbd129d81)
