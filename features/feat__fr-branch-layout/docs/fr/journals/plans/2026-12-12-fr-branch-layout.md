@@ -1399,3 +1399,103 @@ refactored while green: the move was split into move_tree, move_write, move_chec
 ### no-refactor-p7-t2 · discovery · no-refactor-because P7.T2 (phase 7)
 
 refactored while green: which command finishes a move is decided in resume.py alone, read by the trigger, the placement check and the move's own messages
+
+<!-- fr:journal kind=finding scope=plan id=p7-r1 created=2026-12-15T01:12:31+00:00 phase=7 state=open review_scope=in -->
+### p7-r1 · finding [open] (reviewer: in scope) · migrate-branch gives a branch that edited a merged feature's file that feature's old name too (phase 7)
+
+A branch in flight that changed a merged feature's spec, spec journal, debug journal or run wrote the same old id a second time. The name then meant two features, and fr acceptance check, fr debt and fr spec show failed for anyone who fetched fr, while the command reported success.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r2 created=2026-12-15T01:12:31+00:00 phase=7 state=open review_scope=in -->
+### p7-r2 · finding [open] (reviewer: in scope) · migrate-branch refuses any branch that adds or changes an audit, loose evidence or legacy.yaml (phase 7)
+
+repo/formerly.yaml was claimed as another feature's file, so every such branch was refused: a regression against the old layout.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r3 created=2026-12-15T01:12:31+00:00 phase=7 state=open review_scope=in -->
+### p7-r3 · finding [open] (reviewer: in scope) · The feature is written without branch when the cursor names main or fr (phase 7)
+
+The join read the cursor's own branch, so a run started on main or fr gave a feature no branch, and the branch lost track of its own work.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r4 created=2026-12-15T01:12:31+00:00 phase=7 state=open review_scope=in -->
+### p7-r4 · finding [open] (reviewer: in scope) · A move resumed after its switch never names artifacts that reached the default branch after the copy (phase 7)
+
+Files merged to main after the copy were removed silently or left with no word.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r5 created=2026-12-15T01:12:31+00:00 phase=7 state=open review_scope=in -->
+### p7-r5 · finding [open] (reviewer: in scope) · A stopped --run move can be finished from another checkout (phase 7)
+
+The state did not record its workspace, so a resume elsewhere left the run's own workspace marked stealth.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r6 created=2026-12-15T01:12:31+00:00 phase=7 state=open review_scope=in -->
+### p7-r6 · finding [open] (reviewer: in scope) · verify never compares a feature's branch with the source's cursors (phase 7)
+
+A copy that gave a feature the wrong branch, or none, verified clean.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r7 created=2026-12-15T01:12:31+00:00 phase=7 state=open review_scope=in -->
+### p7-r7 · finding [open] (reviewer: in scope) · _same_rows never reads Effective.awaiting, debt or gates (phase 7)
+
+Rows that waited for something else after the move compared equal.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r8 created=2026-12-15T01:12:31+00:00 phase=7 state=open review_scope=in -->
+### p7-r8 · finding [open] (reviewer: in scope) · A source change between the push of fr and the switch leaves the command unable to finish (phase 7)
+
+Three one-step refusals left no way through.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r9 created=2026-12-15T01:12:31+00:00 phase=7 state=open review_scope=in -->
+### p7-r9 · finding [open] (reviewer: in scope) · quiet to stealth publishes before refuse_live_quiet (phase 7)
+
+A feature that became live between the check and the publish was published to the tracking repository.
+
+<!-- fr:journal kind=review scope=plan id=review-phase-7 created=2026-12-15T01:12:31+00:00 phase=7 -->
+### review-phase-7 · review · Review of phase 7: 9 findings, all in scope and fixed (phase 7)
+
+Raised p7-r1 (critical) to p7-r9 over 81c8d4ab0..2ce15fb08, plus a note that a round trip loses an empty .gitkeep (fixed in 4e33f7095). The fixes are e3ac4093e..467f48695. The reviewer held: hand-broken feature.yaml files are refused, the round trip is byte-equal. The fixes were not reviewed again by the reviewer; the orchestrator read them and ran the placement and tripwire tests and the move scenarios.
+
+<!-- fr:journal kind=discovery scope=plan id=p7-branch-change-of-unstarted-spec created=2026-12-15T01:12:31+00:00 phase=7 -->
+### p7-branch-change-of-unstarted-spec · discovery · A branch that worked on a merged but never-started spec gets a feature of its own (phase 7)
+
+Its ticks of that plan are kept beside the plan, not applied. migrate-branch now reads the fold twice: 14 s on the real-size copy for both a 2-file and a 97-file branch.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r1-resolved created=2026-12-15T01:12:31+00:00 phase=7 state=fixed resolves=p7-r1 -->
+### p7-r1-resolved · finding [fixed] · resolves p7-r1: migrate-branch gives a branch that edited a merged feature's file that feature's old name too (phase 7)
+
+e3ac4093e, 62dac475d, 467f48695. Each file is sorted by the feature that holds it; a changed file of another feature stays as it is and the branch's version is kept in the branch's own feature at evidence/changed-elsewhere/, with no name, and named to the person. Before the commit is given away, _as_before reads it back and refuses when the branch has another feature, any name means something else, a new layout problem appears or another feature's rows fold differently. Archived files of a merged feature are found by their live path. test_placement_branch_names.py: test_a_changed_file_of_another_feature_takes_no_name_from_it (7 kinds x 2), test_an_archived_file_of_another_feature_is_that_features_too, test_names_that_changed_are_refused_before_anything_is_written, test_a_name_that_may_be_an_unreadable_features_is_refused.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r2-resolved created=2026-12-15T01:12:31+00:00 phase=7 state=fixed resolves=p7-r2 -->
+### p7-r2-resolved · finding [fixed] · resolves p7-r2: migrate-branch refuses any branch that adds or changes an audit, loose evidence or legacy.yaml (phase 7)
+
+e3ac4093e. repo/formerly.yaml is merged; new shared files go to their place in repo/; a shared file the placement branch did not change since the base is updated in place; one changed on both sides, and any change of the legacy rows, is kept beside and named with the fr command that records it. test_a_new_audit_and_a_new_piece_of_evidence_go_beside_those_that_are_there, test_a_change_of_a_shared_file_that_nobody_else_made_goes_to_its_place, test_a_shared_file_that_changed_on_both_sides_is_kept_beside_and_named, test_a_change_of_the_legacy_rows_changes_no_row_that_is_there, test_a_new_epic_goes_among_the_epics.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r3-resolved created=2026-12-15T01:12:31+00:00 phase=7 state=fixed resolves=p7-r3 -->
+### p7-r3-resolved · finding [fixed] · resolves p7-r3: The feature is written without branch when the cursor names main or fr (phase 7)
+
+e3ac4093e. The join reads each cursor with branch set to the workspace's branch, and _as_before checks the branch owns exactly the written feature. test_the_feature_has_the_workspaces_branch_whatever_its_cursor_names[main|fr|feat/one|feat/inflight].
+
+<!-- fr:journal kind=finding scope=plan id=p7-r4-resolved created=2026-12-15T01:12:31+00:00 phase=7 state=fixed resolves=p7-r4 -->
+### p7-r4-resolved · finding [fixed] · resolves p7-r4: A move resumed after its switch never names artifacts that reached the default branch after the copy (phase 7)
+
+bb2752c7c, 4e33f7095. The remove step fetches and compares the default branch's tip with the copied commit: a file that only moved is removed, new or changed files and late configuration stay and are named, and for quiet a command list that carries them is printed (the test runs it word for word); for stealth the same move again carries them. A .gitkeep is named as not carried. test_what_came_after_the_copy_is_named_and_what_is_printed_carries_it, test_a_file_that_only_moved_after_the_copy_is_removed, test_configuration_that_came_after_the_copy_is_named, test_to_stealth_the_same_move_again_carries_what_came_later, test_a_file_that_only_keeps_a_directory_is_named_and_not_carried.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r5-resolved created=2026-12-15T01:12:31+00:00 phase=7 state=fixed resolves=p7-r5 -->
+### p7-r5-resolved · finding [fixed] · resolves p7-r5: A stopped --run move can be finished from another checkout (phase 7)
+
+bb2752c7c, da2a0d713. The state records workspace and branch; a resume from another checkout is refused naming the directory; an older state is accepted only in a stealth workspace on the same tracking ref; a vanished workspace gets the exact fr isolation up line; the run is not taken off the tracking repository unless the destination holds it. test_a_stopped_run_is_finished_in_its_own_workspace_only, test_a_state_without_its_workspace_is_judged_by_the_marker, test_a_state_without_its_workspace_is_not_another_stealth_runs, test_a_workspace_that_is_gone_is_made_again_and_the_run_is_not_lost, test_a_run_is_not_removed_while_its_branch_does_not_have_it.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r6-resolved created=2026-12-15T01:12:31+00:00 phase=7 state=fixed resolves=p7-r6 -->
+### p7-r6-resolved · finding [fixed] · resolves p7-r6: verify never compares a feature's branch with the source's cursors (phase 7)
+
+4e33f7095. of_repo compares each feature's branch with the branches its own cursors name, ignoring main, master, fr, the default branch and names that get no feature. The throwaway move of this repository still verifies clean. test_verify_names_what_is_wrong_with_a_copy_and_nothing_is_published[another-branch|no-branch|a-branch-nobody-names].
+
+<!-- fr:journal kind=finding scope=plan id=p7-r7-resolved created=2026-12-15T01:12:31+00:00 phase=7 state=fixed resolves=p7-r7 -->
+### p7-r7-resolved · finding [fixed] · resolves p7-r7: _same_rows never reads Effective.awaiting, debt or gates (phase 7)
+
+4e33f7095. awaiting is compared per row; the docstring states what is compared and why debt and gates follow from rows, files checked by bytes, merges and branches. test_what_a_row_waits_for_is_compared_too.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r8-resolved created=2026-12-15T01:12:31+00:00 phase=7 state=fixed resolves=p7-r8 -->
+### p7-r8-resolved · finding [fixed] · resolves p7-r8: A source change between the push of fr and the switch leaves the command unable to finish (phase 7)
+
+bb2752c7c, da2a0d713, 7924237f8. When fr's tip is exactly this move's copy the copy is redone with new features as plain commits (no force, no delete); a changed published file ends the move with the published copy and the remove step names what came later. An fr left by an earlier attempt gets every step printed, quoted; the tests run them. _put_aside is declared an exempt git-policy site. test_the_same_command_finishes_when_the_source_changed_after_the_push, test_a_branch_that_is_in_the_way_is_put_aside_by_the_printed_commands, test_a_tracking_branch_that_is_in_the_way_is_left_by_the_printed_commands.
+
+<!-- fr:journal kind=finding scope=plan id=p7-r9-resolved created=2026-12-15T01:12:31+00:00 phase=7 state=fixed resolves=p7-r9 -->
+### p7-r9-resolved · finding [fixed] · resolves p7-r9: quiet to stealth publishes before refuse_live_quiet (phase 7)
+
+bb2752c7c. refuse_live_quiet runs again right before _publish. test_a_feature_that_became_live_is_not_published_to_the_tracking_repository.
