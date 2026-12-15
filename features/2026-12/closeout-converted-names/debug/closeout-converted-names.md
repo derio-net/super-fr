@@ -25,3 +25,8 @@ The gate host state records artifact_pin d76a92c1d (stage 1, before op-convert-f
 ### fix-ledger-of · finding [fixed] · closeout reads a converted feature's after-merge journals through view.ledger_of, by the names its cursor keeps
 
 fr.artifacts.view.ArtifactView.ledger_of / fr.placement.view.PlacementView.ledger_of resolve the asked name as show does (_artifact, formerly), and closeout._after_merge_journal reads through it; shown_name names the spec in holds as the branch has it. Pinned by tests/unit/test_closeout_converted.py (old-layout branch converted by fr.placement.convert.build): the outcome after the merge is read (was: held), a deferred plan-journal finding is not filed again (was: filed), the hold says spec.md (was: the old file name). Verified on the real data in a scratch copy of origin: 2026-12-fr-branch-layout closes as stage 8 calls it.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-15T22:01:04+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · no .changes/fix-closeout-converted-names.yaml although packages/fr/src changed: change-fragment CI fails, the fix gets no release
+
+Reviewer: git ls-tree HEAD .changes/ is empty.
