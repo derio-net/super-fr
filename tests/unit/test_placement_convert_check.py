@@ -447,7 +447,10 @@ def _with_newer_cursor(repo: Path, at: str, names_the_spec: bool) -> str:
         said if names_the_spec else ""
     )
     rel = f"features/feat__other/{FR}/runs/r-new.yaml"
-    return old.commits(repo, "refs/heads/fr", [(T0 + DAY, {rel: text})], parent=at)
+    # its usage file has the same name (as on origin/fr): the cursor is found by its folder
+    usage = f"features/feat__other/{FR}/usage/r-new.yaml"
+    files = {rel: text, usage: "usd: 1\n"}
+    return old.commits(repo, "refs/heads/fr", [(T0 + DAY, files)], parent=at)
 
 
 @pytest.mark.parametrize("names", [False, True], ids=["names nothing", "names the spec"])

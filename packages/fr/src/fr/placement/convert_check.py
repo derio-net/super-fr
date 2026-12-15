@@ -668,7 +668,7 @@ class _Check:
             texts = [t for files in self.was.every(kind, problems=problems).values()
                      for t in files.values()]  # fmt: skip
             for p in problems:  # one this fr cannot read (a newer fr's) is searched as it is
-                raw = self._raw(p)
+                raw = self._raw(kind, p)
                 if raw is None:
                     return False  # cannot tell
                 texts.append(raw)
@@ -684,16 +684,27 @@ class _Check:
         rows = [r for r in (*fold.matrix.rows, *fold.retired) if fold.owners.get(r.id) in slugs]
         return all(r.status == "not-implemented" for r in rows)
 
-    def _raw(self, p: FileProblem) -> str | None:
-        """The bytes of the old branch's file *p*, as text; None when no one file is it."""
-        top = f"{FEATURES}/{p.feature}/"
-        found = [o for o in self.old.tree if o.startswith(top) and o.endswith(f"/{p.key}")]
-        if len(found) != 1:
+    def _raw(self, kind: str, p: FileProblem) -> str | None:
+        """The bytes of the old branch's file *p* of *kind*, as text; None when it is not one
+        file there."""
+        found = self._old_path(kind, p)
+        if found is None:
             return None
         try:
-            return (self.old.root / found[0]).read_text(encoding="utf-8", errors="replace")
+            return (self.old.root / found).read_text(encoding="utf-8", errors="replace")
         except OSError:
             return None
+
+    def _old_path(self, kind: str, p: FileProblem) -> str | None:
+        """The path of the old branch's file *p* of *kind*, as its reader reads it (the folder
+        of today first), or None when no file is there."""
+        from fr.placement.old_layout import _folders
+
+        for folder in _folders(kind):
+            path = f"{FEATURES}/{p.feature}/{folder}/{p.key}"
+            if path in self.old.tree:
+                return path
+        return None
 
     def _frozen(self) -> None:
         """A file that froze with its old directory froze with the same content in the feature
@@ -823,12 +834,8 @@ class _Check:
     def _place_of(self, side: _Side, kind: str, p: FileProblem) -> str:
         """Where the file *p* of *side* is in the conversion: its place below the branch."""
         if side is self.old:
-            found = [
-                o
-                for o in self.home
-                if o.startswith(f"{FEATURES}/{p.feature}/") and o.endswith(f"/{p.key}")
-            ]
-            return self.home[found[0]] if len(found) == 1 else f"{p.feature}: {p.key}"
+            path = self._old_path(kind, p)
+            return self.home.get(path, f"{p.feature}: {p.key}") if path else f"{p.feature}: {p.key}"
         try:
             return self.clean.name_of(
                 self.clean.path(kind, p.key.removesuffix(".yaml"), feature=p.feature)
