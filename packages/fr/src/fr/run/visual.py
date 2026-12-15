@@ -506,6 +506,12 @@ def _unobservable(env: Mapping[str, str]) -> str:
             "(OPENCODE_SESSION_ID is unset — fr must run inside the OpenCode 2.x "
             "shell — or names a session the database does not hold)"
         )
+    if harness == "omp":
+        return (
+            "no readable omp session to find the screenshot reads in (PI_SESSION_ID is "
+            "unset — fr must run inside an omp bash command — or names a session file "
+            "fr cannot find or read)"
+        )
     if harness != "claude-code":
         return f"fr cannot yet read file opens from {harness}'s transcripts"
     return "no readable transcript for this session"
@@ -543,7 +549,7 @@ def _witness_file(
     from fr.run.observed import observed_session
 
     view = observed_session(env)
-    if view is None or view.harness not in ("claude-code", "opencode"):
+    if view is None or view.harness not in ("claude-code", "opencode", "omp"):
         return _unobservable(env)
     opened = parse_timestamp(since)
     if role == "reviewer":

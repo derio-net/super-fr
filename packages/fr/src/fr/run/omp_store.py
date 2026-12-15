@@ -1,0 +1,490 @@
+"""omp's session store — the ONE module that parses omp's session JSONL (spec
+2026-12-15-omp-harness R14, R15, §F).
+
+`fr.run.observed.OmpSession` (the transcript gates) and `fr.usage.readers.omp` (cost)
+both take their records, their tool calls and their dispatches from here, so a gate and
+a usage report can never disagree about what a session did. Measured on omp 19.6.1
+(plan journal omp-h4, fixtures `tests/fixtures/omp/sessions/`):
+
+- a session is one JSONL file, `<sessions>/[<cwd slug>/]<timestamp>_<uuid>.jsonl`; its
+  records carry `type`: `session` (the header: `id`, `cwd`, and for a subagent
+  `parentSession` and `forkTrigger: "task"`), `message`, `model_usage` and `custom`;
+- a `task` subagent's transcript is `<parent file stem>/<AgentId>.jsonl`, its header
+  names the parent, and its `PI_SESSION_ID` is its own;
+- an assistant `message` holds `toolCall` blocks (`id`, `name`, `arguments`) and the
+  `usage` of its model call; a `toolResult` message answers one by `toolCallId`
+  (`isError`, and for `bash` `details.trace.status`, the exit status); the call's start
+  is a `custom` record `tool_execution_start` (`data.startedAt`);
+- the file stores the command AFTER the extension's `{input}` rewrite, so a `bash`
+  command carries the fixed pin prefix the omp extension wrote (R8): `strip_pin` takes
+  off exactly that and nothing else;
+- `task` returns at once (`Spawned agent `<AgentId>``); the child's completion is the
+  parent's `custom` record `job_result` (omp-h5), not the task's tool result.
+
+Nothing here raises: a file that cannot be read is `None`, never an empty session.
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+import os
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final
+
+SESSION_FILE_ENV: Final = "PI_SESSION_FILE"
+"""omp exports the path of the session file to every command its `bash` tool runs
+(a subagent's own file inside the subagent)."""
+
+SESSIONS_DIR_ENV: Final = "FR_OMP_SESSIONS_DIR"
+"""Where omp keeps its sessions, when not `~/.omp/agent/sessions` — what keeps the
+suite off the operator's own sessions, as `FR_OPENCODE_DB` does for OpenCode."""
+
+SESSIONS_DIR: Final = Path(".omp") / "agent" / "sessions"
+
+BASH_TOOL: Final = "bash"
+READ_TOOL: Final = "read"
+DISPATCH_TOOL: Final = "task"
+
+_ROOT_HOPS: Final = 32
+_SCAN_LIMIT: Final = 5000
+"""The most subagent files a lookup by session id opens to read a header."""
+
+_PIN_PREFIX: Final = re.compile(
+    r"^export (?:FR_HARNESS_FR='(?:[^']|'\\'')*' )?FR_HARNESS=[a-z][a-z0-9-]*; "
+)
+"""What the omp extension's `pinPrefix` writes (`fr-harness-core/src/pin.ts`), anchored."""
+
+_SPAWNED: Final = re.compile(r"Spawned agent `([^`]+)`")
+_UNFINISHED: Final = frozenset({"running", "pending", "queued", "started", "spawned"})
+
+
+def strip_pin(command: str) -> str:
+    """`command` without a leading pin prefix; any other command unchanged."""
+    return _PIN_PREFIX.sub("", command, count=1)
+
+
+def sessions_dir(env: Mapping[str, str]) -> Path:
+    override = env.get(SESSIONS_DIR_ENV)
+    return Path(override) if override else Path.home() / SESSIONS_DIR
+
+
+def parse_stamp(value: object) -> _dt.datetime | None:
+    """An ISO stamp (`...Z` or an offset) as an aware datetime, else `None`."""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        stamp = _dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return stamp if stamp.tzinfo is not None else None
+
+
+def read_records(path: Path) -> list[dict[str, Any]] | None:
+    """Every complete JSON record of a session file, or `None` when it is unreadable."""
+    from fr.run.telemetry import _read_records
+
+    try:
+        return _read_records(path)
+    except OSError:
+        return None
+
+
+def _header(records: list[dict[str, Any]]) -> Mapping[str, Any]:
+    for record in records[:8]:
+        if record.get("type") == "session":
+            return record
+    return {}
+
+
+def header_of(path: Path) -> Mapping[str, Any] | None:
+    """The `session` header record of `path`, `None` when the file cannot be read or holds none."""
+    records = read_records(path)
+    if records is None:
+        return None
+    header = _header(records)
+    return header or None
+
+
+# --- finding a session -----------------------------------------------------------
+
+
+def _id_of(path: Path) -> str | None:
+    header = header_of(path)
+    value = header.get("id") if header else None
+    return value if isinstance(value, str) and value else None
+
+
+def find_session_file(env: Mapping[str, str], session: str) -> Path | None:
+    """The file of session `session`: `PI_SESSION_FILE` when it names that session's file
+    (or any existing file — the process's own), else the one found by id under the
+    sessions directory (a main file by its name, a subagent's by its header)."""
+    named = env.get(SESSION_FILE_ENV)
+    if named and Path(named).is_file():
+        return Path(named)
+    root = sessions_dir(env)
+    if not root.is_dir() or not session or "/" in session or "*" in session:
+        return None
+    for pattern in (f"*_{session}.jsonl", f"*/*_{session}.jsonl"):
+        found = sorted(root.glob(pattern))
+        if found:
+            return found[0]
+    scanned = 0
+    for candidate in sorted(root.glob("**/*.jsonl")):
+        scanned += 1
+        if scanned > _SCAN_LIMIT:
+            break
+        if _id_of(candidate) == session:
+            return candidate
+    return None
+
+
+def root_file(path: Path) -> Path:
+    """The top-level session file above `path`: the header's `parentSession` while that
+    file exists, else the `<stem>.jsonl` beside the directory a subagent file sits in;
+    `path` itself when neither says (a main session, or a store fr cannot walk)."""
+    current = path
+    for _ in range(_ROOT_HOPS):
+        header = header_of(current)
+        parent: Path | None = None
+        named = header.get("parentSession") if header else None
+        if isinstance(named, str) and named and Path(named).is_file():
+            parent = Path(named)
+        elif header and header.get("forkTrigger"):
+            beside = current.parent.with_suffix(".jsonl")
+            if beside.is_file() and beside != current:
+                parent = beside
+        if parent is None:
+            return current
+        current = parent
+    return current
+
+
+def root_session_id(env: Mapping[str, str], session: str) -> str:
+    """`session` walked up to its top-level session; `session` itself when the store
+    cannot say."""
+    found = find_session_file(env, session)
+    if found is None:
+        return session
+    return _id_of(root_file(found)) or session
+
+
+# --- one session file ------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ToolItem:
+    """One tool call of a session and what answered it."""
+
+    tool: str
+    call_id: str
+    input: Mapping[str, Any]
+    began: _dt.datetime | None
+    ended: _dt.datetime | None
+    status: str
+    """`completed`, `error` or `running` (no result recorded)."""
+    exit_code: int | None
+    output: str | None
+
+
+@dataclass(frozen=True)
+class Dispatch:
+    """One `task` item: the child it spawned and whether it finished."""
+
+    call_id: str
+    child: str
+    agent: str | None
+    prompt: str
+    started: _dt.datetime | None
+    finished: bool
+
+
+@dataclass(frozen=True)
+class UserMessage:
+    """One message of the operator (`attribution: user`) and where it sits among the calls."""
+
+    at: _dt.datetime | None
+    text: str
+    after_calls: int
+    """How many tool calls the session had made before it."""
+
+
+@dataclass(frozen=True)
+class OmpFile:
+    path: Path
+    records: list[dict[str, Any]]
+
+    @property
+    def header(self) -> Mapping[str, Any]:
+        return _header(self.records)
+
+    @property
+    def session_id(self) -> str | None:
+        value = self.header.get("id")
+        return value if isinstance(value, str) and value else None
+
+    @property
+    def cwd(self) -> str | None:
+        value = self.header.get("cwd")
+        return value if isinstance(value, str) and value else None
+
+    def _results(self) -> dict[str, dict[str, Any]]:
+        out: dict[str, dict[str, Any]] = {}
+        for record in self.records:
+            message = record.get("message")
+            if (
+                record.get("type") == "message"
+                and isinstance(message, Mapping)
+                and message.get("role") == "toolResult"
+                and isinstance(message.get("toolCallId"), str)
+            ):
+                out[message["toolCallId"]] = record
+        return out
+
+    def _starts(self) -> dict[str, _dt.datetime]:
+        out: dict[str, _dt.datetime] = {}
+        for record in self.records:
+            data = record.get("data")
+            if record.get("customType") == "tool_execution_start" and isinstance(data, Mapping):
+                stamp = parse_stamp(data.get("startedAt"))
+                if stamp is not None and isinstance(data.get("toolCallId"), str):
+                    out[data["toolCallId"]] = stamp
+        return out
+
+    def tool_items(self) -> list[ToolItem]:
+        results, starts = self._results(), self._starts()
+        items: list[ToolItem] = []
+        for record in self.records:
+            message = record.get("message")
+            if record.get("type") != "message" or not isinstance(message, Mapping):
+                continue
+            if message.get("role") != "assistant" or not isinstance(message.get("content"), list):
+                continue
+            for block in message["content"]:
+                if not isinstance(block, Mapping) or block.get("type") != "toolCall":
+                    continue
+                call_id, name = block.get("id"), block.get("name")
+                if not isinstance(call_id, str) or not isinstance(name, str):
+                    continue
+                raw = block.get("arguments")
+                arguments: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+                result = results.get(call_id)
+                items.append(
+                    _item(
+                        name,
+                        call_id,
+                        arguments,
+                        starts.get(call_id) or parse_stamp(record.get("timestamp")),
+                        result,
+                    )
+                )
+        return items
+
+    def user_messages(self) -> list[UserMessage]:
+        calls = 0
+        found: list[UserMessage] = []
+        for record in self.records:
+            message = record.get("message")
+            if record.get("type") != "message" or not isinstance(message, Mapping):
+                continue
+            if message.get("role") == "assistant" and isinstance(message.get("content"), list):
+                calls += sum(
+                    1
+                    for b in message["content"]
+                    if isinstance(b, Mapping) and b.get("type") == "toolCall"
+                )
+            elif message.get("role") == "user" and message.get("attribution") == "user":
+                found.append(
+                    UserMessage(parse_stamp(record.get("timestamp")), _text(message), calls)
+                )
+        return found
+
+    def final_text(self) -> str | None:
+        """The text of the last assistant message that has any — what a subagent returns."""
+        for record in reversed(self.records):
+            message = record.get("message")
+            if (
+                record.get("type") == "message"
+                and isinstance(message, Mapping)
+                and message.get("role") == "assistant"
+            ):
+                text = _text(message)
+                if text:
+                    return text
+        return None
+
+    def dispatches(self) -> list[Dispatch]:
+        """Every child this session spawned with `task`, in order. A child is finished
+        once the parent records its `job_result` as no longer running (omp-h5)."""
+        statuses = self._job_statuses()
+        results = self._results()
+        found: list[Dispatch] = []
+        for item in self.tool_items():
+            if item.tool != DISPATCH_TOOL:
+                continue
+            result = results.get(item.call_id)
+            children = _SPAWNED.findall(item.output or "") if result is not None else []
+            tasks = item.input.get("tasks")
+            planned = tasks if isinstance(tasks, list) else []
+            for index, child in enumerate(children):
+                entry = planned[index] if index < len(planned) else None
+                agent = entry.get("agent") if isinstance(entry, Mapping) else None
+                prompt = entry.get("task") if isinstance(entry, Mapping) else None
+                status = statuses.get(child)
+                found.append(
+                    Dispatch(
+                        call_id=item.call_id,
+                        child=child,
+                        agent=agent if isinstance(agent, str) else None,
+                        prompt=prompt if isinstance(prompt, str) else "",
+                        started=item.began,
+                        finished=status is not None and status not in _UNFINISHED,
+                    )
+                )
+        return found
+
+    def _job_statuses(self) -> dict[str, str]:
+        out: dict[str, str] = {}
+        for record in self.records:
+            if record.get("customType") != "job_result":
+                continue
+            data = record.get("data")
+            result = data.get("result") if isinstance(data, Mapping) else None
+            details = result.get("details") if isinstance(result, Mapping) else None
+            progress = details.get("progress") if isinstance(details, Mapping) else None
+            for entry in progress if isinstance(progress, list) else ():
+                if isinstance(entry, Mapping) and isinstance(entry.get("id"), str):
+                    out[entry["id"]] = str(entry.get("status") or "completed")
+        return out
+
+    def child_file(self, agent_id: str) -> Path | None:
+        """`<this file's stem>/<agent_id>.jsonl`, when it exists."""
+        if not agent_id or "/" in agent_id or agent_id.startswith("."):
+            return None
+        candidate = self.path.with_suffix("") / f"{agent_id}.jsonl"
+        return candidate if candidate.is_file() else None
+
+    def subagent_files(self) -> list[Path]:
+        folder = self.path.with_suffix("")
+        return sorted(folder.glob("*.jsonl")) if folder.is_dir() else []
+
+
+def _text(message: Mapping[str, Any]) -> str:
+    content = message.get("content")
+    if isinstance(content, str):
+        return content
+    parts = (
+        [
+            b["text"]
+            for b in content
+            if isinstance(b, Mapping) and b.get("type") == "text" and isinstance(b.get("text"), str)
+        ]
+        if isinstance(content, list)
+        else []
+    )
+    return "".join(parts)
+
+
+def _item(
+    name: str,
+    call_id: str,
+    arguments: Mapping[str, Any],
+    began: _dt.datetime | None,
+    result: dict[str, Any] | None,
+) -> ToolItem:
+    if result is None:
+        return ToolItem(name, call_id, arguments, began, None, "running", None, None)
+    message = result.get("message")
+    body: Mapping[str, Any] = message if isinstance(message, Mapping) else {}
+    errored = body.get("isError") is True
+    details = body.get("details")
+    trace = details.get("trace") if isinstance(details, Mapping) else None
+    status = trace.get("status") if isinstance(trace, Mapping) else None
+    exit_code = status if isinstance(status, int) and not isinstance(status, bool) else None
+    if exit_code is None:
+        exit_code = 1 if errored else 0
+    return ToolItem(
+        name,
+        call_id,
+        arguments,
+        began,
+        parse_stamp(result.get("timestamp")),
+        "error" if errored or exit_code != 0 else "completed",
+        exit_code,
+        _text(body) or None,
+    )
+
+
+def load(path: Path) -> OmpFile | None:
+    """The session file at `path`, `None` when it is unreadable or holds no session header."""
+    records = read_records(path)
+    if records is None or not _header(records):
+        return None
+    return OmpFile(path, records)
+
+
+def bash_command(item: ToolItem) -> str | None:
+    """A `bash` call's command as the agent wrote it (the pin prefix taken off)."""
+    command = item.input.get("command")
+    return strip_pin(command) if item.tool == BASH_TOOL and isinstance(command, str) else None
+
+
+def read_target(item: ToolItem, cwd: str | None) -> str | None:
+    """The absolute path a `read` call names (a relative one against the session's `cwd`)."""
+    if item.tool != READ_TOOL:
+        return None
+    target = item.input.get("path") or item.input.get("file_path")
+    if not isinstance(target, str) or not target:
+        return None
+    if os.path.isabs(target):
+        return target
+    return os.path.join(cwd, target) if cwd else None
+
+
+# --- usage -----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class UsageEntry:
+    """One model call: an assistant message, or a `model_usage` side call."""
+
+    at: str | None
+    model: str
+    usage: Mapping[str, Any]
+    tools: tuple[ToolItem, ...]
+
+
+def usage_entries(file: OmpFile) -> list[UsageEntry]:
+    """Every model call of the file that recorded a `usage` block, in order."""
+    items = {i.call_id: i for i in file.tool_items()}
+    entries: list[UsageEntry] = []
+    for record in file.records:
+        message = record.get("message")
+        calls: tuple[ToolItem, ...] = ()
+        if record.get("type") == "message" and isinstance(message, Mapping):
+            if message.get("role") != "assistant" or not isinstance(message.get("usage"), Mapping):
+                continue
+            usage, model = message["usage"], message.get("model")
+            content = message.get("content")
+            blocks = content if isinstance(content, list) else []
+            calls = tuple(
+                items[b["id"]]
+                for b in blocks
+                if isinstance(b, Mapping) and b.get("type") == "toolCall" and b.get("id") in items
+            )
+        elif record.get("type") == "model_usage" and isinstance(record.get("usage"), Mapping):
+            usage, model = record["usage"], record.get("model")
+        else:
+            continue
+        stamp = record.get("timestamp")
+        entries.append(
+            UsageEntry(
+                stamp if isinstance(stamp, str) else None,
+                model if isinstance(model, str) and model else "unknown",
+                usage,
+                calls,
+            )
+        )
+    return entries

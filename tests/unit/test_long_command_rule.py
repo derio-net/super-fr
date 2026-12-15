@@ -34,6 +34,12 @@ LOAD_BEARING = {
 }
 
 
+# omp's rule (spec 2026-12-15-omp-harness R14) reaches the brief now; its sentence in the
+# agent's own clause is phase 6's (every **Harness —** clause names omp in that one phase,
+# §A), which moves this entry into LOAD_BEARING.
+BRIEF_ONLY = {"omp": "timeout in seconds"}
+
+
 def _agent_clause() -> str:
     text = AGENT.read_text()
     start = text.index("**Harness — long commands:**")
@@ -42,7 +48,12 @@ def _agent_clause() -> str:
 
 
 def test_every_supported_harness_has_a_rule() -> None:
-    assert set(LONG_COMMAND_RULES) == set(LOAD_BEARING)
+    assert set(LONG_COMMAND_RULES) == set(LOAD_BEARING) | set(BRIEF_ONLY)
+
+
+@pytest.mark.parametrize("harness", sorted(BRIEF_ONLY))
+def test_a_brief_only_rule_carries_its_token(harness: str) -> None:
+    assert BRIEF_ONLY[harness] in LONG_COMMAND_RULES[harness]
 
 
 @pytest.mark.parametrize("harness", sorted(LOAD_BEARING))

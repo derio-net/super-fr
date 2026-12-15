@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
 
+from fr.run import omp_store as omp
 from fr.run.opencode_store import (
     ACTIVE_SINCE,
     DISPATCH_TOOL,
@@ -309,7 +310,7 @@ def _ran_windows(
     writer's window is extended only when there is a `log` to read its `exit=`
     line from.
     """
-    from fr.run.telemetry import _BashCall, _detaches, _seen_exit
+    from fr.run.telemetry import _BashCall
 
     since_ms = int(start.timestamp() * 1000)
     active = _query(db, ACTIVE_SINCE, (since_ms,))
@@ -340,6 +341,18 @@ def _ran_windows(
                     part.output or "",
                 )
             )
+    return _call_windows(calls, matches, log)
+
+
+def _call_windows(
+    calls: list[Any], matches: Callable[[str], bool], log: Path | None
+) -> list[tuple[_dt.datetime, _dt.datetime]]:
+    """The `(began, ended)` of every call in `calls` (`fr.run.telemetry._BashCall`) that
+    exited 0 and whose command `matches`; a detached writer's window is extended to the
+    first later command of the orchestrator that showed its `exit=0` line in `log`. Shared
+    by every store that reads shell calls (OpenCode's database, omp's JSONL)."""
+    from fr.run.telemetry import _detaches, _seen_exit
+
     calls.sort(key=lambda c: (c.began, c.ended))
     windows: list[tuple[_dt.datetime, _dt.datetime]] = []
     for call in calls:
@@ -550,6 +563,155 @@ def opencode_unscoped(env: Mapping[str, str]) -> OpenCodeUnscoped:
     return OpenCodeUnscoped(OpenCodeReader().database(env))
 
 
+# --- omp -------------------------------------------------------------------
+
+OMP_OPERATOR_ROUND_NOTE = (
+    "an operator answer on omp is a message omp attributes to the user (`attribution: "
+    "user`) after the gate opened; the `ask` tool is interactive-only and its record "
+    "was not captured, so no question text or option is read"
+)
+
+
+@dataclass(frozen=True)
+class OmpSession:
+    """One omp session file (`fr.run.omp_store`): the top-level session of the calling
+    process, or (through `child`) one subagent's own file. Every method keeps the
+    three-valued contract: `None` when the file cannot be read."""
+
+    path: Path
+    session: str
+    harness: str = "omp"
+
+    def _file(self) -> omp.OmpFile | None:
+        return omp.load(self.path)
+
+    def _items(self, since: _dt.datetime) -> list[omp.ToolItem] | None:
+        file = self._file()
+        if file is None:
+            return None
+        return [i for i in file.tool_items() if i.began is not None and i.began >= since]
+
+    def answered_rounds(self, since: _dt.datetime) -> list[Round] | None:
+        """One round per run of operator messages with no tool call between them,
+        at or after `since`. omp records the operator's answer as a user message,
+        so it is read as that (`OMP_OPERATOR_ROUND_NOTE`)."""
+        from fr.run.telemetry import Round
+
+        file = self._file()
+        if file is None:
+            return None
+        rounds: list[Round] = []
+        last_calls: int | None = None
+        for message in file.user_messages():
+            if message.at is None or message.at < since:
+                continue
+            if last_calls == message.after_calls and rounds:
+                prior = rounds[-1]
+                rounds[-1] = Round(
+                    question_texts=prior.question_texts,
+                    answer_texts=(*prior.answer_texts, message.text),
+                )
+            else:
+                rounds.append(Round(question_texts=(), answer_texts=(message.text,)))
+            last_calls = message.after_calls
+        return rounds
+
+    def dispatches(self, since: _dt.datetime) -> list[ChildDispatch] | None:
+        file = self._file()
+        if file is None:
+            return None
+        found: list[ChildDispatch] = []
+        for dispatch in file.dispatches():
+            if dispatch.started is None or dispatch.started < since:
+                continue
+            returned: str | None = None
+            if dispatch.finished:
+                child = file.child_file(dispatch.child)
+                loaded = omp.load(child) if child is not None else None
+                returned = (loaded.final_text() if loaded else None) or ""
+            found.append(
+                ChildDispatch(
+                    agent_id=dispatch.child,
+                    agent_type=dispatch.agent,
+                    started=dispatch.started,
+                    returned=returned,
+                )
+            )
+        return found
+
+    def child(self, agent_id: str) -> OmpSession | Literal[False] | None:
+        file = self._file()
+        if file is None:
+            return None
+        if all(d.child != agent_id for d in file.dispatches()):
+            return False
+        path = file.child_file(agent_id)
+        return OmpSession(path, agent_id) if path is not None else None
+
+    def first_read(
+        self, path: Path, since: _dt.datetime, *, not_before: _dt.datetime | None = None
+    ) -> _dt.datetime | Literal[False] | None:
+        file = self._file()
+        if file is None:
+            return None
+        real = os.path.realpath(path)
+        start = max(since, not_before) if not_before is not None else since
+        for item in file.tool_items():
+            target = omp.read_target(item, file.cwd)
+            if (
+                target is not None
+                and item.began is not None
+                and item.began >= start
+                and os.path.isabs(path)
+                and os.path.realpath(target) == real
+            ):
+                return item.began
+        return False
+
+    def first_shell_executing(
+        self, script: Path, since: _dt.datetime
+    ) -> _dt.datetime | Literal[False] | None:
+        from fr.run.telemetry import _executes
+
+        items = self._items(since)
+        if items is None:
+            return None
+        for item in items:
+            command = omp.bash_command(item)
+            if command is not None and _executes(command, script):
+                return item.began
+        return False
+
+    def _calls(self, since: _dt.datetime) -> list[Any] | None:
+        from fr.run.telemetry import _BashCall
+
+        items = self._items(since)
+        if items is None:
+            return None
+        calls: list[Any] = []
+        for item in items:
+            command = omp.bash_command(item)
+            if command is not None and item.began is not None and item.ended is not None:
+                calls.append(
+                    _BashCall(item.began, item.ended, command, item.exit_code, item.output or "")
+                )
+        return calls
+
+    def wrote_windows(
+        self, log: Path, since: _dt.datetime
+    ) -> list[tuple[_dt.datetime, _dt.datetime]] | None:
+        from fr.run.telemetry import _writes
+
+        calls = self._calls(since)
+        return None if calls is None else _call_windows(calls, lambda c: _writes(c, log), log)
+
+    def ran_windows(
+        self, matches: Callable[[str], bool], since: _dt.datetime
+    ) -> list[tuple[_dt.datetime, _dt.datetime]] | None:
+        calls = self._calls(since)
+        return None if calls is None else _call_windows(calls, matches, None)
+
+
 # --- what a command line runs ------------------------------------------------
 
 _NEVER_IN_A_WALK = ("$(", "`", "<<", "\n", "#")
@@ -685,6 +847,13 @@ def observed_session(env: Mapping[str, str], session: str | None = None) -> Obse
         if store_version(db, root) in ("absent", "v1-only"):
             return None
         return OpenCodeSession(db, root)
+    if harness == "omp":
+        found = omp.find_session_file(env, sid)
+        if found is None:
+            return None
+        top = omp.root_file(found)
+        top_id = omp.load(top)
+        return OmpSession(top, top_id.session_id if top_id and top_id.session_id else sid)
     return None
 
 
@@ -755,6 +924,32 @@ def why_unobservable(harness: str | None, env: Mapping[str, str], what: str) -> 
             f"the session your harness (opencode) exported ({key}) is not in the "
             f"OpenCode database fr read, so its {what} cannot be read — check "
             "FR_OPENCODE_DB / XDG_DATA_HOME"
+        )
+    if harness == "omp":
+        from fr.run.telemetry import session_id_from
+
+        found = session_id_from(env, harness)
+        if found is None:
+            return (
+                f"your harness (omp) exported no session id to fr, so its {what} cannot be "
+                "read (PI_SESSION_ID is unset: fr is not running inside an omp bash command)"
+            )
+        sid, key = found
+        file = omp.find_session_file(env, sid)
+        if file is None:
+            return (
+                f"the session your harness (omp) exported in {key} ({sid}) is in no omp session "
+                f"file fr could find (PI_SESSION_FILE, then {omp.sessions_dir(env)}), so its "
+                f"{what} cannot be read — check FR_OMP_SESSIONS_DIR"
+            )
+        if omp.load(omp.root_file(file)) is None:
+            return (
+                f"the session file of your harness's session (omp, {key} {sid}) could not be "
+                f"read, so its {what} cannot be read"
+            )
+        return (
+            f"the session your harness (omp) exported in {key} ({sid}) was read, and it holds "
+            f"no {what} yet"
         )
     if harness != "claude-code":
         return f"fr has no transcript reader for {harness}'s {what}"

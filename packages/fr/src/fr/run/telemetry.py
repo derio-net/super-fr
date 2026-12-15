@@ -465,7 +465,9 @@ def run_session(env: Mapping[str, str]) -> str | None:
     """The RUN's session id — the one fr records on an attempt, binds a
     workspace to, captures usage from and compares windows against (review
     p1-r6). Claude Code's key already names the orchestrator's session from
-    inside a subagent, so there it is `current_session`. OpenCode's plugin
+    inside a subagent, so there it is `current_session`. omp's `PI_SESSION_ID` is the
+    calling session's own, a subagent's inside one: walked to its root through the
+    session file's `parentSession`. OpenCode's plugin
     exports the CALLING session, a child's when a subagent runs the command,
     so there it is walked up `parent_id` to the top-level session in the
     database — the raw id when the database cannot say."""
@@ -476,6 +478,10 @@ def run_session(env: Mapping[str, str]) -> str | None:
     session = _session_under(env, harness)
     if session is None:
         return None
+    if harness == "omp":
+        from fr.run.omp_store import root_session_id
+
+        return root_session_id(env, session)
     if harness != OpenCodeReader.harness:
         return session
     from fr.run.observed import opencode_root

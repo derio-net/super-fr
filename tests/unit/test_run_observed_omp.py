@@ -1,0 +1,314 @@
+"""The omp backend of `fr.run.observed` and `fr.run.omp_store` (spec
+2026-12-15-omp-harness R14, §F; Test Plan 9), over omp 19.6.1's CAPTURED session
+files (`tests/fixtures/omp/sessions/`, laid out by `tests.unit.omp_fixture`).
+"""
+
+from __future__ import annotations
+
+import datetime as _dt
+from pathlib import Path
+
+from fr.run import observed
+from fr.run import omp_store as omp
+from fr.run.telemetry import (
+    answered_rounds_since,
+    operator_answered_since,
+    orchestrator_ran_since,
+    orchestrator_wrote_since,
+    run_session,
+)
+
+from tests.unit.omp_fixture import AGENT, MAIN_ID, SUB_ID, lay_out, tool_calls
+
+BEFORE = "2026-12-15T06:50:00+00:00"
+"""Before the capture's first record (06:53:42Z)."""
+AFTER_OPENING = "2026-12-15T06:53:44+00:00"
+"""After the capture's one user message (06:53:42.860Z)."""
+PIN = "export FR_HARNESS_FR='/opt/fr bin/it'\\''s' FR_HARNESS=omp; "
+"""What the omp extension's `pinPrefix` writes for an identity with a space and a quote."""
+
+
+def _t(text: str) -> _dt.datetime:
+    return _dt.datetime.fromisoformat(text)
+
+
+# --- finding the session ---------------------------------------------------------
+
+
+def test_the_store_finds_a_session_by_its_file_name_in_the_environment(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    found = omp.find_session_file({"PI_SESSION_FILE": str(layout.sub)}, "ignored")
+
+    assert found == layout.sub
+
+
+def test_the_store_finds_a_main_session_by_id_under_the_sessions_directory(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    assert omp.find_session_file(layout.env(), MAIN_ID) == layout.main
+
+
+def test_the_store_finds_a_subagent_by_the_id_in_its_header(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    assert omp.find_session_file(layout.env(), SUB_ID) == layout.sub
+
+
+def test_a_subagent_walks_to_the_root_session_by_its_parent_session_header(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    assert omp.root_file(layout.sub) == layout.main
+    assert omp.root_session_id(layout.env(), SUB_ID) == MAIN_ID
+
+
+def test_a_subagent_walks_to_the_root_beside_its_directory_when_the_header_path_is_gone(
+    tmp_path: Path,
+) -> None:
+    layout = lay_out(tmp_path)
+    records = omp.read_records(layout.sub)
+    assert records is not None
+    records[1]["parentSession"] = "/home/user/.omp/agent/sessions/moved-away.jsonl"
+    layout.sub.write_text("".join(__import__("json").dumps(r) + "\n" for r in records))
+
+    assert omp.root_file(layout.sub) == layout.main
+
+
+def test_the_view_of_a_subagents_command_is_the_root_sessions(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    view = observed.observed_session(layout.env(SUB_ID, PI_SESSION_FILE=str(layout.sub)))
+
+    assert isinstance(view, observed.OmpSession)
+    assert view.path == layout.main
+    assert view.session == MAIN_ID
+    assert run_session(layout.env(SUB_ID)) == MAIN_ID
+
+
+def test_no_session_file_is_no_view(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    assert observed.observed_session(layout.env("00000000-0000-0000-0000-000000000000")) is None
+    assert observed.observed_session({"FR_HARNESS": "omp"}) is None
+
+
+# --- an operator answer after a gate opened --------------------------------------
+
+
+def test_an_operator_message_after_the_gate_opened_is_an_answered_round(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    rounds = answered_rounds_since(layout.env(), BEFORE)
+
+    assert rounds is not None and len(rounds) == 1
+    assert "task tool with exactly one item" in rounds[0].answer_texts[0]
+    assert operator_answered_since(layout.env(), BEFORE) is True
+
+
+def test_an_operator_message_before_the_gate_opened_is_not_an_answer(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    assert operator_answered_since(layout.env(), AFTER_OPENING) is False
+    assert answered_rounds_since(layout.env(), AFTER_OPENING) == []
+
+
+def test_a_message_the_agent_wrote_to_a_subagent_is_never_an_operator_answer(
+    tmp_path: Path,
+) -> None:
+    layout = lay_out(tmp_path)
+    sub = observed.OmpSession(layout.sub, SUB_ID)
+
+    assert sub.answered_rounds(_t(BEFORE)) == []
+
+
+# --- a command that wrote a log, the pin prefix taken off ------------------------
+
+
+def _log_writer(log: Path) -> object:
+    def edit(records: list[dict]) -> None:
+        # The capture's bash command is `export FR_REWRITE=1; echo ...`: the extension's
+        # rewrite, stored as the agent's command (omp-h4). Re-point it at the pin prefix
+        # the shipped extension writes and a redirect to `log`.
+        command = PIN + f"pytest -q > {log} 2>&1"
+        for call in tool_calls(records, "bash"):
+            call["arguments"]["command"] = command
+        for record in records:
+            data = record.get("data")
+            if record.get("customType") == "tool_execution_start" and data["toolName"] == "bash":
+                data["args"]["command"] = command
+
+    return edit
+
+
+def test_the_pin_prefix_is_taken_off_exactly() -> None:
+    assert omp.strip_pin(PIN + "echo hi") == "echo hi"
+    assert omp.strip_pin("export FR_HARNESS=omp; echo hi") == "echo hi"
+    assert omp.strip_pin("export FR_OTHER=1; echo hi") == "export FR_OTHER=1; echo hi"
+    assert omp.strip_pin("echo " + PIN) == "echo " + PIN
+
+
+def test_a_command_with_the_pin_prefix_that_wrote_a_log_is_found(tmp_path: Path) -> None:
+    log = tmp_path / "full.log"
+    layout = lay_out(tmp_path, edit_main=_log_writer(log))  # type: ignore[arg-type]
+
+    windows = orchestrator_wrote_since(layout.env(), log, BEFORE)
+
+    assert windows is not None and len(windows) == 1
+    began, ended = windows[0]
+    assert began < ended
+
+
+def test_a_log_nobody_wrote_is_an_empty_answer_not_unobserved(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    assert orchestrator_wrote_since(layout.env(), tmp_path / "other.log", BEFORE) == []
+
+
+def test_a_command_the_orchestrator_ran_is_found_by_its_match(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    windows = orchestrator_ran_since(layout.env(), lambda c: "MAIN_SID" in c, BEFORE)
+
+    assert windows is not None and len(windows) == 1
+
+
+def test_a_subagents_command_is_not_the_orchestrators(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    windows = orchestrator_ran_since(layout.env(), lambda c: "SUB_SID" in c, BEFORE)
+
+    assert windows == []
+
+
+def test_a_failed_command_is_not_a_window(tmp_path: Path) -> None:
+    def fail(records: list[dict]) -> None:
+        for record in records:
+            message = record.get("message") or {}
+            if message.get("role") == "toolResult" and message.get("toolName") == "bash":
+                message["isError"] = True
+                message["details"]["trace"]["status"] = 2
+
+    layout = lay_out(tmp_path, edit_main=fail)
+
+    assert orchestrator_ran_since(layout.env(), lambda c: "MAIN_SID" in c, BEFORE) == []
+
+
+# --- who held a dispatch ---------------------------------------------------------
+
+
+def _view(layout) -> observed.OmpSession:
+    view = observed.observed_session(layout.env())
+    assert isinstance(view, observed.OmpSession)
+    return view
+
+
+def test_the_dispatch_holder_is_named_with_its_agent_type_and_return(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    found = _view(layout).dispatches(_t(BEFORE))
+
+    assert found is not None and len(found) == 1
+    assert found[0].agent_id == AGENT
+    assert found[0].agent_type == "task"
+    assert found[0].started is not None
+    assert found[0].returned is not None and "Task Complete" in found[0].returned
+
+
+def test_a_child_not_yet_reported_complete_has_not_returned(tmp_path: Path) -> None:
+    def running(records: list[dict]) -> None:
+        records[:] = [r for r in records if r.get("customType") != "job_result"]
+
+    layout = lay_out(tmp_path, edit_main=running)
+
+    found = _view(layout).dispatches(_t(BEFORE))
+
+    assert found is not None and found[0].returned is None
+
+
+def test_the_spec_reviewer_dispatch_is_found_by_its_agent_name(tmp_path: Path) -> None:
+    def reviewer(records: list[dict]) -> None:
+        # the task item's `agent` field, as the extension's agents/ discovery names it
+        for call in tool_calls(records, "task"):
+            call["arguments"]["tasks"][0]["agent"] = "fr-spec-reviewer"
+
+    layout = lay_out(tmp_path, edit_main=reviewer)
+
+    found = _view(layout).dispatches(_t(BEFORE))
+
+    assert found is not None
+    assert observed.agent_name(found[0].agent_type or "") == "fr-spec-reviewer"
+
+
+def test_a_dispatch_before_the_unit_opened_is_not_this_units(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    assert _view(layout).dispatches(_t("2026-12-15T07:00:00+00:00")) == []
+
+
+def test_the_child_view_reads_the_subagents_own_file_and_a_stranger_is_false(
+    tmp_path: Path,
+) -> None:
+    layout = lay_out(tmp_path)
+    view = _view(layout)
+
+    child = view.child(AGENT)
+
+    assert isinstance(child, observed.OmpSession)
+    assert child.path == layout.sub
+    assert view.child("SomeoneElse") is False
+
+
+# --- screenshot opens ------------------------------------------------------------
+
+
+def test_a_read_of_a_screenshot_is_found_by_its_absolute_path(tmp_path: Path) -> None:
+    shot = tmp_path / "shots" / "a.png"
+
+    def read_shot(records: list[dict]) -> None:
+        # The capture holds no image read: turn the subagent's `write` call into a `read`
+        # whose input is the shape of tests/fixtures/omp/tool_call/read-skill.json.
+        for call in tool_calls(records, "write"):
+            call["name"], call["arguments"] = "read", {"path": str(shot)}
+
+    layout = lay_out(tmp_path, edit_sub=read_shot)
+    child = _view(layout).child(AGENT)
+    assert isinstance(child, observed.OmpSession)
+
+    assert child.first_read(shot, _t(BEFORE)) is not None
+    assert child.first_read(tmp_path / "shots" / "b.png", _t(BEFORE)) is False
+
+
+def test_a_script_run_in_a_shell_is_found(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+
+    assert _view(layout).first_shell_executing(Path("/work/none.sh"), _t(BEFORE)) is False
+
+
+# --- a store fr cannot read ------------------------------------------------------
+
+
+def test_an_unreadable_session_file_is_unobserved_everywhere(tmp_path: Path) -> None:
+    layout = lay_out(tmp_path)
+    layout.main.write_text("not json at all\n")
+
+    assert operator_answered_since(layout.env(), BEFORE) is None
+    assert orchestrator_wrote_since(layout.env(), tmp_path / "x.log", BEFORE) is None
+    view = observed.OmpSession(layout.main, MAIN_ID)
+    assert view.dispatches(_t(BEFORE)) is None
+    assert view.first_read(tmp_path / "x", _t(BEFORE)) is None
+
+
+def test_a_missing_store_says_why(tmp_path: Path) -> None:
+    env = {
+        "FR_HARNESS": "omp",
+        "PI_SESSION_ID": MAIN_ID,
+        "FR_OMP_SESSIONS_DIR": str(tmp_path / "n"),
+    }
+
+    assert operator_answered_since(env, BEFORE) is None
+    why = observed.why_unobservable("omp", env, "questions")
+    assert "no omp session file" in why and MAIN_ID in why
+
+    assert "exported no session id" in observed.why_unobservable(
+        "omp", {"FR_HARNESS": "omp"}, "questions"
+    )
