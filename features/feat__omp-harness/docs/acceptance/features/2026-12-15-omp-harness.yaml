@@ -76,10 +76,15 @@ rows:
       when it falls behind its sources
     origin:
     - spec:2026-12-15-omp-harness#R5
-    levels: {}
-    status: not-implemented
-    notes: candidate walk scenario named at planning; written by the phase that builds
-      the row's surface
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_omp_bundle.py#test_the_bundle_exists_and_names_the_digest_of_the_current_sources_and_its_body
+      - super-fr:tests/unit/test_tripwire_omp_bundle.py#test_a_body_edit_under_an_intact_header_fails
+      - super-fr:tests/unit/test_tripwire_omp_bundle.py#test_hooks_json_is_the_pinned_bytes
+      - super-fr:packages/fr-omp-extension/test/bundle.test.ts
+    status: ci
+    notes: Bundle drift tripwire runs in CI test job; bun bundle test runs in opencode-plugin-test,
+      which also rebuilds the bundle
     verify: candidate
     scenario: tests/scenarios/omp-extension.sh
   - id: omp-write-shell-gates
