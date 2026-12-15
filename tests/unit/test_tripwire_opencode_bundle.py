@@ -3,7 +3,7 @@
 A consumer install copies `packages/fr-opencode-plugin/dist/` and never runs bun, so the
 bundles are committed. Each starts with `// fr-opencode-plugin sha256:<digest>`, the digest
 of the inputs it was built from (the sorted source files of the core and the plugin, their
-`bun.lock` files and `.bun-version`). This tripwire recomputes that digest WITHOUT bun, so a
+`bun.lock`, `tsconfig.json` and `bunfig.toml` files and `.bun-version`). This tripwire recomputes that digest WITHOUT bun, so a
 source change that was not rebuilt fails here, on every Python shard. CI's bun job runs
 `scripts/build-ts.sh opencode --check`, which rebuilds and byte-compares the whole bundle.
 """
@@ -72,6 +72,8 @@ def test_the_digest_moves_with_any_input(tmp_path: Path) -> None:
         (tmp_path / "packages" / pkg / "src").mkdir(parents=True)
         (tmp_path / "packages" / pkg / "src" / "a.ts").write_text("export const a = 1;\n")
         (tmp_path / "packages" / pkg / "bun.lock").write_text("{}\n")
+        (tmp_path / "packages" / pkg / "tsconfig.json").write_text("{}\n")
+        (tmp_path / "packages" / pkg / "bunfig.toml").write_text("[test]\n")
     (tmp_path / ".bun-version").write_text("1.0.0\n")
 
     def both() -> tuple[str, str]:
@@ -88,6 +90,8 @@ def test_the_digest_moves_with_any_input(tmp_path: Path) -> None:
     for path in (
         "packages/fr-harness-core/src/a.ts",
         "packages/fr-harness-core/bun.lock",
+        "packages/fr-harness-core/tsconfig.json",
+        "packages/fr-harness-core/bunfig.toml",
         ".bun-version",
     ):
         before = both()
@@ -100,6 +104,17 @@ def test_the_digest_moves_with_any_input(tmp_path: Path) -> None:
     )
     moved = both()
     assert moved[0] == before[0] and moved[1] != before[1]
+    # A target package's own tsconfig.json and bunfig.toml decide path mapping and inlining.
+    for pkg, own in (("fr-opencode-plugin", 0), ("fr-omp-extension", 1)):
+        for name in ("tsconfig.json", "bunfig.toml"):
+            before = both()
+            path = tmp_path / "packages" / pkg / name
+            path.write_text(path.read_text() + "# moved\n")
+            moved = both()
+            assert moved[own] != before[own] and moved[1 - own] == before[1 - own], (pkg, name)
+    # An absent bunfig.toml is no input, never an error.
+    (tmp_path / "packages" / "fr-omp-extension" / "bunfig.toml").unlink()
+    assert both()[1] != moved[1]
 
 
 def test_an_unknown_target_is_refused(tmp_path: Path) -> None:

@@ -6,7 +6,7 @@ omp loads `plugins/super-fr/hooks/pre/fr-omp.js` from the installed plugin as an
 (plan journal omp-h2), and a consumer install copies the plugin and never runs bun, so the
 bundle is committed. Its first line is `// fr-omp-extension sha256:<digest>`, the digest of the
 inputs it was built from (the sorted source files of the core and the extension, their
-`bun.lock` files and `.bun-version`). This tripwire recomputes that digest WITHOUT bun, so a
+`bun.lock`, `tsconfig.json` and `bunfig.toml` files and `.bun-version`). This tripwire recomputes that digest WITHOUT bun, so a
 source change that was not rebuilt fails here, on every Python shard; CI's bun job runs
 `scripts/build-ts.sh omp --check`, which rebuilds and byte-compares the bundle. Claude Code
 reads only `hooks/hooks.json`, which the bundle leaves unchanged.
@@ -42,8 +42,9 @@ def _independent_digest() -> str:
     for pkg in ("fr-harness-core", "fr-omp-extension"):
         base = REPO_ROOT / "packages" / pkg
         inputs.extend(p for p in (base / "src").rglob("*") if p.is_file())
-        if (base / "bun.lock").is_file():
-            inputs.append(base / "bun.lock")
+        for name in ("bun.lock", "tsconfig.json", "bunfig.toml"):
+            if (base / name).is_file():
+                inputs.append(base / name)
     inputs.append(REPO_ROOT / ".bun-version")
     h = hashlib.sha256()
     for path in sorted(inputs, key=lambda p: p.relative_to(REPO_ROOT).as_posix()):

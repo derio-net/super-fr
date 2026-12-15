@@ -2,7 +2,8 @@
 """The digest a committed TypeScript bundle names on its first line (spec 2026-12-15-omp-harness §C).
 
 One function, two targets. A target's inputs are the source files (every file under `src/`)
-of the core and of the target's own package, each package's `bun.lock` when it has one, and
+of the core and of the target's own package, each package's `bun.lock`, `tsconfig.json` and
+`bunfig.toml` when it has them (the last two decide path mapping and inlining), and
 `.bun-version`. The digest is sha256 over those files in sorted repo-relative order, each
 contributing `<path>\\0<sha256 of its bytes>\\n`, so a renamed file moves it as surely as an
 edited one.
@@ -38,9 +39,10 @@ def digest_inputs(root: Path, target: str) -> list[Path]:
         src = base / "src"
         if src.is_dir():
             inputs.extend(p for p in src.rglob("*") if p.is_file())
-        lock = base / "bun.lock"
-        if lock.is_file():
-            inputs.append(lock)
+        for name in ("bun.lock", "tsconfig.json", "bunfig.toml"):
+            config = base / name
+            if config.is_file():
+                inputs.append(config)
     inputs.append(root / ".bun-version")
     return sorted(inputs, key=lambda p: p.relative_to(root).as_posix())
 
