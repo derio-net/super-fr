@@ -1499,3 +1499,65 @@ bb2752c7c, da2a0d713, 7924237f8. When fr's tip is exactly this move's copy the c
 ### p7-r9-resolved · finding [fixed] · resolves p7-r9: quiet to stealth publishes before refuse_live_quiet (phase 7)
 
 bb2752c7c. refuse_live_quiet runs again right before _publish. test_a_feature_that_became_live_is_not_published_to_the_tracking_repository.
+
+<!-- fr:journal kind=discovery scope=plan id=p8-cost-measured created=2026-12-15T01:36:56+00:00 phase=8 -->
+### p8-cost-measured · discovery · Cost of ordinary reading commands against 9.2.8, measured on a scratch clone (phase 8) (phase 8)
+
+A scratch clone of this repository (`fr` branch still in the OLD layout, so the new code
+reads it through a conversion made in memory), host load about 4.5, wall clock, two runs each,
+installed 9.2.8 against this branch's code:
+`fr debt --offline` 15.2 and 16.2 s against 15.3 and 15.4 s (no change);
+`fr acceptance status --brief` 11.6 and 11.4 s against 8.8 and 8.8 s (faster);
+`fr status` 6.9 and 7.1 s against 15.1 and 14.1 s (about twice as long). The `fr status` figure is
+the conversion made at each read of an unconverted branch (it prints that it did so); once the
+branch is converted the phase 5 timings stand (7.2 s against 8.4 s on 431 features). Nothing is
+grossly worse, so nothing was changed. Not measured: a writing command's fetch before it is
+refused (p6-not-measured), and a converted branch under this load.
+
+<!-- fr:journal kind=discovery scope=plan id=p8-test-durations-left created=2026-12-15T01:36:56+00:00 phase=8 -->
+### p8-test-durations-left · discovery · .test_durations was not refreshed (phase 8) (phase 8)
+
+A refresh runs every test, scenarios included, about 20 minutes of CI time and hours on this
+host (p6-real-copy-cost): not cheap. The five new scenarios and the test files of phases 3 to 8 have no figure;
+refresh it from a green CI run's `durations-shard-<n>` files as AGENTS.md says
+(`scripts/split_check.py merge`). A stale file only makes the shards less balanced.
+
+<!-- fr:journal kind=discovery scope=plan id=p8-epic-key-window created=2026-12-15T01:36:56+00:00 phase=8 -->
+### p8-epic-key-window · discovery · The spec's epic key is in: epic-key-dangles starts now (phase 8) (phase 8)
+
+`epic: metadata-off-product-branch#S6` is in the spec's front matter (commit 39fc84dd1 on
+`fr`). Any `fr epic save` that leaves S6 out is refused until the op `epic-s6` adds it, so
+the PR body should say so.
+
+<!-- fr:journal kind=discovery scope=plan id=p8-nag-asks-fr created=2026-12-15T01:36:56+00:00 phase=8 -->
+### p8-nag-asks-fr · discovery · The acceptance nag no longer asks for a directory (phase 8) (phase 8)
+
+Under quiet and stealth the nag (bash hook and nag.ts) skips its own look at the checkout and
+asks `fr acceptance status --brief` whether there are rows; a repo with none answers with an
+error and no output, so it stays silent. `FR_ACCEPTANCE_DIR` is no longer read; the field
+`acceptanceDir` in marker.ts is left in place, unused by the nag.
+
+<!-- fr:journal kind=discovery scope=plan id=p8-fragment-reading created=2026-12-15T01:36:56+00:00 phase=8 -->
+### p8-fragment-reading · discovery · How the release scripts find a fragment in the clean layout (phase 8) (phase 8)
+
+scripts/changes.py asks the old path first (a file at the merge commit), then reads every
+`features/<month>/<name>/feature.yaml` at that commit in one `git cat-file --batch` and takes
+the feature whose `branch` and `fork` equal the PR's; of several (a branch name used again)
+the newest change of a `change.yaml` is taken, and `is_fresh` judges it as before.
+`_commit_before` now follows first parents. A fork's PR never gets this repository's
+fragment of the same branch name, because `fork` must be equal, None included.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p8-t1 created=2026-12-15T01:36:56+00:00 phase=8 -->
+### no-refactor-p8-t1 · discovery · no-refactor-because P8.T1 (phase 8)
+
+the fragment lookup is one function (fragment_path_at) that both scripts call, so release.py and check-change-fragment.py cannot disagree; there was nothing else to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p8-t2 created=2026-12-15T01:36:56+00:00 phase=8 -->
+### no-refactor-p8-t2 · discovery · no-refactor-because P8.T2 (phase 8)
+
+the README text stayed in layout.py beside the layout it describes, and README_DIRECTORIES names what a test holds it to; nothing further to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p8-t3 created=2026-12-15T01:36:56+00:00 phase=8 -->
+### no-refactor-p8-t3 · discovery · no-refactor-because P8.T3 (phase 8)
+
+edits were to prose and mirrors only; the sync scripts regenerated the mirrors, so there was no code to clean
