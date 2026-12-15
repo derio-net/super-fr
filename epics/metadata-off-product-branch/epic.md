@@ -96,8 +96,9 @@ flowchart TD
 | S1 | readers-and-closeout | #1949 | | Every reader through one view, the ledger root, close-out with no PR, the PR body's spec sections (spec `2026-12-03-metadata-off-product-branch`, R1–R20, R24). |
 | S2 | epics-off-repo | #1950 | S1 | `fr epic` under quiet and stealth: where an epic and its journal live, and how its verbs read them. |
 | S3 | quiet-cutover | #1951 | S1, S2 | The `docs/fr/` root, the whole-repo move and its rehearsal, change fragments on `fr`, configuration PRs by an app, this repo's CI off `main` (spec `2026-12-09-quiet-cutover`). |
-| S4 | gates-and-queue | #1952 | S3 | `ops-pre` and `ops-post`, the continuous queue, trains as the only writer of `main`, the release made by a train (spec `2026-12-09-gates-and-queue`). |
+| S4 | gates-and-queue | #1952 | S3, S6 | `ops-pre` and `ops-post`, the continuous queue, trains as the only writer of `main`, the release made by a train (spec `2026-12-09-gates-and-queue`). |
 | S5 | quiet-cleanup-and-default | #1953 | S4 | The hold's readers removed, dispatch under quiet, quiet as the default of `fr settings init`, the org rollout (spec `2026-12-09-quiet-cleanup-and-default`). |
+| S6 | fr-branch-layout | #2000 | S3 | The clean layout of the placement branch: one directory for each feature, filed by month and name; this repo's `fr` branch converted, and the move writing that layout from the start. It lands before S4 and before any other repo moves (spec `2026-12-12-fr-branch-layout`). |
 
 ## Open questions
 | ID | Question | Blocks |
