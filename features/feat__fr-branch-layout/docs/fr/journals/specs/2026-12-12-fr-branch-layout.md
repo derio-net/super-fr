@@ -356,3 +356,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=tier-2026-12-12-fr-branch-layout-p7 created=2026-12-14T18:55:18+00:00 -->
 ### tier-2026-12-12-fr-branch-layout-p7 · decision · rewrites the migration that every other repo will run once on its own history, with its verification and its resume; the first run on the standard tier stopped without a change
+
+<!-- fr:journal kind=decision scope=spec id=leftovers-feat-fr-branch-layout-a6ebf5bcd55b-6d6816c8 created=2026-12-15T04:41:21+00:00 decided_by=operator -->
+### leftovers-feat-fr-branch-layout-a6ebf5bcd55b-6d6816c8 · decision · Hand off
