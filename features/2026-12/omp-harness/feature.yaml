@@ -1,0 +1,11 @@
+fr_schema: 1
+branch: feat/omp-harness
+base: 8c46e1a5e15bb4f76bf8c3a8375027dd2194b012
+formerly:
+  features:
+  - feat__omp-harness
+  spec: 2026-12-15-omp-harness
+  plans:
+    omp-harness: 2026-12-15-omp-harness
+  runs:
+    omp-harness: 2026-12-15-feat-omp-harness
