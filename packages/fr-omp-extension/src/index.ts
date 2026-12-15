@@ -27,6 +27,7 @@ import { firstServe, nagFor, nagRunner, type NagRunner } from "@derio-net/fr-har
 import { createIdentityOnce, frIdentify, pinPrefix, stripPinPrefix, type Identify } from "@derio-net/fr-harness-core/src/pin";
 import { decidePush, type PrStateReader } from "@derio-net/fr-harness-core/src/push";
 import { loadRules, missingRules, type Rule } from "@derio-net/fr-harness-core/src/rules";
+import { resolveMarker } from "@derio-net/fr-harness-core/src/marker";
 import { readSegment } from "@derio-net/fr-harness-core/src/segment";
 import { announceWalkStop, anySentinel, gatingSession, writePipelineSentinel } from "@derio-net/fr-harness-core/src/sentinel";
 import type { Ancestry } from "@derio-net/fr-harness-core/src/session-dir";
@@ -39,6 +40,7 @@ import { fileURLToPath } from "node:url";
 import "./release";
 import type { ExtensionAPI, OmpContext, ToolCallAnswer } from "./omp";
 import { writeTargets } from "./paths";
+import { astEditScope, changesDir, Shells } from "./scope";
 import { bareAgent, dispatchModelRunner, spawnModelFor, type DispatchModel } from "./spawn-model";
 
 export const HARNESS = "omp";
@@ -156,14 +158,21 @@ export const UNREADABLE_WRITE =
   "(one strict header or path field per file), or set FR_BASE_OK=1 for a deliberate write. " +
   "See plugins/super-fr/rules/fr-isolation-required.md.";
 
-/** The write gate: undefined to allow, else the block. Throws nothing it can help. */
-function writeGate(toolName: unknown, input: unknown, cwd: string): ToolCallAnswer {
+/** The write gate: undefined to allow, else the block. Throws nothing it can help. `base` is the
+ * directory the call's relative paths mean (the session's, or a nested call's parent shell's);
+ * undefined when it cannot be told, which makes any write input unreadable (p3-r2). */
+function writeGate(toolName: unknown, input: unknown, base: string | undefined): ToolCallAnswer {
   if (process.env.FR_BASE_OK === "1") return undefined; // the documented escape hatch
   const targets = writeTargets(toolName, input);
   if (targets.kind === "skip") return undefined;
-  if (targets.kind === "unreadable") return block(UNREADABLE_WRITE);
+  if (targets.kind === "unreadable" || base === undefined) return block(UNREADABLE_WRITE);
   for (const target of targets.paths) {
-    const refusal = decideEditPath(cwd, target);
+    if (toolName === "ast_edit") {
+      const scope = astEditScope(base, target, resolveMarker);
+      if (scope.verdict === "block") return block(scope.reason);
+      if (scope.verdict === "allow") continue;
+    }
+    const refusal = decideEditPath(base, target);
     if (refusal) return block(refusal);
   }
   return undefined;
@@ -234,6 +243,7 @@ export function createExtension(options: ExtensionOptions = {}) {
     const served = new Set<string>(); // the nag, once per session
     const actedOn = new Map<string, string>(); // the idle guard, once per run position
     let rules: Rule[] | undefined; // loaded once complete; a failed load is retried
+    const shells = new Shells(); // each bash call's directory, until its tool_result (p3-r2)
 
     // agent id -> its session id, and session id -> its parent agent id (omp-h4).
     const agentSessions = new Map<string, string>();
@@ -317,8 +327,9 @@ export function createExtension(options: ExtensionOptions = {}) {
       return undefined;
     });
 
-    pi.on("tool_result", async (event: { toolName?: unknown; input?: unknown }, ctx: OmpContext) => {
+    pi.on("tool_result", async (event: { toolName?: unknown; toolCallId?: unknown; input?: unknown }, ctx: OmpContext) => {
       try {
+        if (event?.toolName === "bash" && typeof event.toolCallId === "string") shells.forget(event.toolCallId);
         const sid = note(ctx);
         if (event?.toolName !== "bash" || isSub(ctx) || !sid) return undefined;
         const input = (event.input && typeof event.input === "object" ? event.input : {}) as Record<string, unknown>;
@@ -337,7 +348,8 @@ export function createExtension(options: ExtensionOptions = {}) {
     });
 
     // super-fr-parity: fr-isolation-required.sh
-    pi.on("tool_call", async (event: { toolName?: unknown; input?: unknown }, ctx: OmpContext): Promise<ToolCallAnswer> => {
+    type ToolCallEvent = { toolName?: unknown; toolCallId?: unknown; parentToolCallId?: unknown; input?: unknown };
+    pi.on("tool_call", async (event: ToolCallEvent, ctx: OmpContext): Promise<ToolCallAnswer> => {
       const left = deadline(budgetMs);
       const toolName = event?.toolName;
       try {
@@ -378,10 +390,14 @@ export function createExtension(options: ExtensionOptions = {}) {
           if (pushRefusal) return block(pushRefusal);
           // super-fr-parity: fr-binary-pin.sh
           const pinned = await bounded(identity(), left(), undefined);
+          if (typeof event.toolCallId === "string") shells.remember(event.toolCallId, { cwd: here, changesDir: changesDir(command) });
           return { input: { ...input, command: pinPrefix(pinned, HARNESS) + stripPinPrefix(command) } };
         }
 
-        return writeGate(toolName, input, cwd);
+        // A call nested in bash means its parent shell's directory (p3-r2).
+        const parent = event?.parentToolCallId;
+        const base = typeof parent === "string" && parent !== "" ? shells.directoryFor(parent) : cwd;
+        return writeGate(toolName, input, base);
       } catch (error) {
         if (toolName === "read") return undefined; // arming never blocks
         return block(`fr-isolation: the ${String(toolName)} gate failed, so the call is blocked: ${String(error)}`);

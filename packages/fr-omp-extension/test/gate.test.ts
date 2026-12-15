@@ -4,6 +4,10 @@
 // input whose targets cannot all be read is blocked (fail closed).
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+
 import { createExtension } from "../src/index";
 import { ctxFor, fakeHost, toolCall } from "./host";
 import { makeRepos, type Repos } from "./repos";
@@ -18,9 +22,15 @@ afterEach(() => {
   repos.restore();
 });
 
+/** The gate's answer to `event` in `cwd`. A nested call (one naming its parent bash call, as
+ * omp re-emits a tool run inside bash, omp-h1) is preceded by that parent, run in `cwd`. */
 async function answerIn(cwd: string, event: unknown): Promise<unknown> {
   const host = fakeHost();
   createExtension({ identify: async () => undefined })(host.api);
+  const parent = (event as { parentToolCallId?: unknown }).parentToolCallId;
+  if (typeof parent === "string") {
+    await host.answer("tool_call", { toolName: "bash", toolCallId: parent, input: { command: "ast_edit" } }, ctxFor(cwd));
+  }
   return host.answer("tool_call", event, ctxFor(cwd));
 }
 
@@ -187,5 +197,126 @@ describe("an unusable value under a path-named key fails closed (sec-4)", () => 
         expect(answer?.reason).toMatch(/^fr-isolation: edit with an unresolvable patch target blocked/);
       });
     }
+  }
+});
+
+// Review finding p3-r2: a tool run inside bash reaches the gate as its own tool_call, with
+// relative paths that mean the PARENT bash call's directory, not the session's.
+describe("a nested call is judged where its parent bash runs (p3-r2)", () => {
+  const nested = (paths: string[], parent = "toolu_parent") => ({
+    toolName: "ast_edit",
+    toolCallId: `${parent}:cmd:0`,
+    parentToolCallId: parent,
+    input: { ops: [{ pat: "a", out: "b" }], paths },
+  });
+  const bashIn = (cwd: string, command: string, extra: Record<string, unknown> = {}) => ({
+    toolName: "bash",
+    toolCallId: "toolu_parent",
+    input: { command, ...extra },
+  });
+  type Answer = { block?: boolean; reason?: string } | undefined;
+
+  async function run(steps: Array<[string, unknown]>, cwd: string): Promise<Answer> {
+    const host = fakeHost();
+    createExtension({ identify: async () => undefined })(host.api);
+    let last: unknown;
+    for (const [event, payload] of steps) last = await host.answer(event, payload, ctxFor(cwd));
+    return last as Answer;
+  }
+
+  test("an unknown parent: unreadable, so blocked even in a workspace", async () => {
+    const answer = await run([["tool_call", nested(["hello.txt"])]], repos.workspace);
+    expect(answer?.block).toBe(true);
+    expect(answer?.reason).toMatch(/^fr-isolation: edit with an unresolvable patch target blocked/);
+  });
+
+  test("a parent whose cwd input is the base clone: relative paths are judged there", async () => {
+    const answer = await run(
+      [
+        ["tool_call", bashIn(repos.workspace, "ast_edit", { cwd: repos.base })],
+        ["tool_call", nested(["hello.txt"])],
+      ],
+      repos.workspace
+    );
+    expect(answer?.block).toBe(true);
+    expect(answer?.reason).toMatch(/^fr-isolation: edit to `hello.txt` blocked — not inside/);
+  });
+
+  test("a parent in the workspace: its relative paths are allowed", async () => {
+    const answer = await run(
+      [
+        ["tool_call", bashIn(repos.workspace, "ast_edit")],
+        ["tool_call", nested(["hello.txt"])],
+      ],
+      repos.workspace
+    );
+    expect(answer).toBeUndefined();
+  });
+
+  for (const command of [`cd ${"/tmp"} && ast_edit`, "pushd x; ast_edit", "(cd x; ast_edit)", "true;cd x"]) {
+    test(`a parent that changes directory (${command}): unreadable, so blocked`, async () => {
+      const answer = await run(
+        [
+          ["tool_call", bashIn(repos.workspace, command)],
+          ["tool_call", nested(["hello.txt"])],
+        ],
+        repos.workspace
+      );
+      expect(answer?.block).toBe(true);
+      expect(answer?.reason).toMatch(/^fr-isolation: edit with an unresolvable patch target blocked/);
+    });
+  }
+
+  test("a parent is forgotten once its tool_result arrives", async () => {
+    const answer = await run(
+      [
+        ["tool_call", bashIn(repos.workspace, "ast_edit")],
+        ["tool_result", { toolName: "bash", toolCallId: "toolu_parent", input: { command: "ast_edit" } }],
+        ["tool_call", nested(["hello.txt"])],
+      ],
+      repos.workspace
+    );
+    expect(answer?.block).toBe(true);
+  });
+});
+
+// p3-r2: an ast_edit path that is a directory or a glob reaches every file under it, so it is
+// acceptable only inside a valid workspace or a git repo that is not fr-enabled.
+describe("an ast_edit directory or glob must lie inside a workspace or a plain repo (p3-r2)", () => {
+  const astEdit = (paths: string[]) => ({ toolName: "ast_edit", toolCallId: "t", input: { ops: [{ pat: "a", out: "b" }], paths } });
+
+  const allowed: Array<[string, () => string[], () => string]> = [
+    ["the workspace itself (.)", () => ["."], () => repos.workspace],
+    ["a glob inside the workspace", () => ["**/*.js"], () => repos.workspace],
+    ["an absolute glob inside the workspace", () => [`${repos.workspace}/src/*.{js,ts}`], () => repos.root],
+  ];
+  for (const [name, paths, cwd] of allowed) {
+    test(`${name}: allowed`, async () => {
+      expect(await answerIn(cwd(), astEdit(paths()))).toBeUndefined();
+    });
+  }
+
+  test("a directory and a glob in a git repo that is not fr-enabled: allowed", async () => {
+    const plain = join(repos.root, "plain");
+    mkdirSync(plain);
+    execFileSync("git", ["init", "-q"], { cwd: plain });
+    expect(await answerIn(repos.root, astEdit([plain, `${plain}/**/*.js`]))).toBeUndefined();
+  });
+
+  const blocked: Array<[string, () => string[], () => string]> = [
+    ["/", () => ["/"], () => repos.workspace],
+    ["an ancestor of the base clone", () => [repos.root], () => repos.workspace],
+    ["the base clone's toplevel", () => [repos.base], () => repos.workspace],
+    ["the base clone as . ", () => ["."], () => repos.base],
+    ["a glob over an ancestor of the base clone", () => [`${repos.root}/**/*.md`], () => repos.workspace],
+    ["a glob that climbs out with ..", () => ["src/*/../../../../**"], () => repos.workspace],
+    ["a glob in the base clone", () => ["*.md"], () => repos.base],
+  ];
+  for (const [name, paths, cwd] of blocked) {
+    test(`${name}: blocked`, async () => {
+      const answer = (await answerIn(cwd(), astEdit(paths()))) as { block?: boolean; reason?: string };
+      expect(answer?.block).toBe(true);
+      expect(answer?.reason).toMatch(/^fr-isolation: /);
+    });
   }
 });
