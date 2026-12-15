@@ -127,8 +127,12 @@ def exit_for_spec(
     `repo_root` is not a checkout (a tree materialised from a ref, spec
     2026-11-01-ops-gate-probes R5); the matrix's own `repo:` key still wins. *matrix*,
     with *repo*, is the effective matrix when the caller folded it (a quiet tree of one
-    feature, folded over every merged feature's rows); default: the fold of `repo_root`."""
+    feature, folded over every merged feature's rows); default: the fold of `repo_root`.
+    A *matrix* without *repo* is refused (`ValueError`), never ignored."""
     from fr.requirements import load_spec_matrix, rows_citing
+
+    if matrix is not None and repo is None:
+        raise ValueError("exit_for_spec: matrix= is read only with repo=")
 
     verification = spec_verification(repo_root, spec_rel, shape_default)
     if repo is None:

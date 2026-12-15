@@ -1,74 +1,202 @@
-"""`fr ops gate` stage 1's ops-gap check under quiet folds every feature's rows.
+"""`fr ops gate` stage 1's ops-gap check under quiet and stealth folds every feature's rows
+at the artifact pin.
 
-Under quiet each feature's acceptance rows live in its own root on the artifact branch.
-The check materialises only the run's own feature root at the artifact pin, so it must fold
+Under quiet and stealth each feature's acceptance rows live in its own root on the artifact
+branch. The check materialises only the run's own feature root at the pin, so it must fold
 that tree's fragments over every merged feature's: folded alone, a pending amendment of a
-row another feature defines names an unknown row, and the fail-closed quiet branch refused
-the whole stage (fr 9.2.9, run 2026-12-12-feat-fr-branch-layout).
+row another feature defines names an unknown row, and the fail-closed branch refused the
+whole stage (fr 9.2.9, run 2026-12-12-feat-fr-branch-layout). The whole fold is read at
+the pin, which never moves (independent review of #2036, ind-1..ind-6).
 """
 
 from __future__ import annotations
 
 import dataclasses
 from pathlib import Path
+from typing import Any
 
 import pytest
+from fr.acceptance import fold as fold_mod
 from fr.ops import gate as gate_mod
+from fr.ops import placement as ops_placement
 from fr.ops.gate import StageFailed
+from fr.settings import SettingsError
 
 from tests.unit.settings_repo import git
-from tests.unit.test_ops_gate import HEAD, SPEC, _gate
+from tests.unit.test_ops_gate import HEAD, SPEC, SPEC_SLUG, _gate
 from tests.unit.test_ops_gate import ops_root as ops_root  # noqa: F401 — the fixture
-from tests.unit.test_placement_merged import ROW, Product, _amend, _row
+from tests.unit.test_placement_merged import ROW, Product, _amend, _ledger_write, _row
 from tests.unit.test_placement_merged import _home as _home  # noqa: F401 — HOME, clock
 from tests.unit.test_placement_merged import quiet as quiet  # noqa: F401 — the fixture
+from tests.unit.test_placement_merged import stealthy as stealthy  # noqa: F401 — the fixture
+
+FAR = "r-far"
+DEVELOPER = "strategy: none\ngate: developer\n"
 
 
-def _b_amends(product: Product, row_id: str) -> str:
-    """Feature b, unmerged: its spec, and a pending amendment of *row_id*. The pin."""
-    product.feature("b", amendments=[_amend(row_id, 0, "walk-owed")])
+@pytest.fixture(params=["quiet", "stealthy"])
+def product(request: pytest.FixtureRequest) -> Product:
+    return request.getfixturevalue(request.param)
+
+
+def _citing(row_id: str = FAR) -> dict[str, Any]:
+    """A row that cites the run's spec."""
+    return {**_row(row_id), "origin": [f"spec:{SPEC_SLUG}#R1"]}
+
+
+def _b(product: Product, amendments: list[dict[str, Any]], section: str = DEVELOPER) -> str:
+    """Feature b, the run's: its spec (a devops step that runs a command, no plan, so no
+    op) and *amendments*, pushed. The pin."""
+    product.feature("b", amendments=amendments)
     spec = product.feature_root("b") / SPEC
     spec.parent.mkdir(parents=True, exist_ok=True)
     spec.write_text(
-        "# S\n\n## Verification\n\nstrategy: none\ngate: developer\n\n## Test Plan\n\n"
-        "- [devops] walk the stage\n"
+        f"# S\n\n## Requirements\n\nR1. x\n\n## Verification\n\n{section}\n## Test Plan\n\n"
+        "- [devops] run `pulumi up` on the stack\n"
     )
     product.fr_commit("b", "chore(fr): b's spec")
     return git(product.wt, "rev-parse", "HEAD").strip()
 
 
-def _quiet_gate(ops_root: Path, product: Product, pin: str) -> gate_mod.Gate:
-    gate, *_ = _gate(ops_root)
+def _a_merged(product: Product, rows: list[dict[str, Any]]) -> None:
+    product.feature("a", rows=rows)
+    product.merge("a")
+
+
+def _quiet_gate(ops_root: Path, product: Product, pin: str) -> tuple[gate_mod.Gate, list[str]]:
+    gate, *_, said = _gate(ops_root)
     gate.target = dataclasses.replace(
         gate.target,
-        placement="quiet",
+        placement=product.space.placement,
         owner_branch="feat/b",
         feature_root=product.feature_root("b"),
-        primary=product.root,
+        primary=product.ops,
     )
     gate.state.set_artifact_pin(pin)
-    return gate
+    return gate, said
+
+
+def _pinned(gate: gate_mod.Gate, pin: str) -> fold_mod.Effective:
+    """`_pinned_matrix`'s fold over the run's feature root at *pin*."""
+    co = ops_placement.artifact_checkout(gate)
+    assert co is not None
+    spec_rel = SPEC
+    scratch = co.materialise(pin, gate_mod._head_paths(gate.target, spec_rel))
+    try:
+        return gate_mod._pinned_matrix(gate.target, co, scratch, pin)
+    finally:
+        import shutil
+
+        shutil.rmtree(scratch, ignore_errors=True)
 
 
 def test_the_ops_gap_check_knows_a_row_another_merged_feature_defines(
-    ops_root: Path, quiet: Product
+    ops_root: Path, product: Product
 ) -> None:
-    quiet.feature("a", rows=[_row(ROW)])
-    quiet.merge("a")
-    gate = _quiet_gate(ops_root, quiet, _b_amends(quiet, ROW))
+    _a_merged(product, [_row(ROW)])
+    gate, _ = _quiet_gate(ops_root, product, _b(product, [_amend(ROW, 0, "walk-owed")]))
 
     gate_mod._refuse_an_ops_gap(gate, HEAD, merged=False)  # no gap, and no refusal
 
 
 def test_an_amendment_of_a_row_no_feature_defines_still_refuses(
-    ops_root: Path, quiet: Product
+    ops_root: Path, product: Product
 ) -> None:
-    quiet.feature("a", rows=[_row(ROW)])
-    quiet.merge("a")
-    gate = _quiet_gate(ops_root, quiet, _b_amends(quiet, "no-such-row"))
+    _a_merged(product, [_row(ROW)])
+    gate, _ = _quiet_gate(ops_root, product, _b(product, [_amend("no-such-row", 0, "walk-owed")]))
 
     with pytest.raises(StageFailed) as caught:
         gate_mod._refuse_an_ops_gap(gate, HEAD, merged=False)
     assert caught.value.code == 2
     assert "could not read the artifact branch" in str(caught.value)
     assert "unknown row no-such-row" in str(caught.value)
+
+
+def test_another_features_devops_row_citing_the_spec_is_a_gap(
+    ops_root: Path, product: Product
+) -> None:
+    """ind-4: the other feature's row is really read: it makes the run devops-gated, and
+    the spec's command step with no op is a gap (an empty fold would see none)."""
+    _a_merged(product, [_citing()])
+    pin = _b(product, [], DEVELOPER + f"gate: {FAR}=devops\n")
+    gate, _ = _quiet_gate(ops_root, product, pin)
+
+    with pytest.raises(StageFailed) as caught:
+        gate_mod._refuse_an_ops_gap(gate, HEAD, merged=False)
+    assert caught.value.code == 2
+    assert "has an ops gap" in str(caught.value) and "pulumi up" in str(caught.value)
+
+
+def test_a_merged_own_feature_is_folded_once(ops_root: Path, product: Product) -> None:
+    """ind-4: the run's own feature merged before the pin: its frozen fragments and the
+    pin's copy are the same file, and its amendment is applied once."""
+    _a_merged(product, [_row(ROW)])
+    _b(product, [_amend(ROW, 0, "walk-owed")])
+    product.merge("b")
+    git(product.wt, "commit", "-q", "--allow-empty", "-m", "chore(fr): later")
+    git(product.wt, "push", "-q", product.fr_push[0], f"HEAD:{product.fr_push[1]}")
+    pin = git(product.wt, "rev-parse", "HEAD").strip()
+    gate, _ = _quiet_gate(ops_root, product, pin)
+
+    folded = _pinned(gate, pin)
+    assert folded.revisions[ROW] == 1
+    assert {r.id: r.status for r in folded.matrix.rows}[ROW] == "walk-owed"
+    gate_mod._refuse_an_ops_gap(gate, HEAD, merged=False)
+
+
+def test_the_fold_is_read_at_the_pin(ops_root: Path, product: Product) -> None:
+    """ind-1: what the artifact branch gains after the pin (a feature merged later, a
+    ledger amendment) changes nothing the check reads."""
+    _a_merged(product, [_row(ROW)])
+    pin = _b(product, [])
+    product.feature("c", rows=[_citing("r-late")])
+    product.merge("c")
+    _ledger_write(product, "a", [_amend(ROW, 0, "failing")])
+    gate, _ = _quiet_gate(ops_root, product, pin)
+
+    folded = _pinned(gate, pin)
+    rows = {r.id: r.status for r in folded.matrix.rows}
+    assert "r-late" not in rows
+    assert rows[ROW] == "not-implemented"
+
+
+def test_the_folds_notices_are_said(
+    ops_root: Path, quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ind-2: a feature the fold skipped is reported, never dropped."""
+    _a_merged(quiet, [_row(ROW)])
+    gate, said = _quiet_gate(ops_root, quiet, _b(quiet, []))
+    real = fold_mod.fold_feature_tree
+
+    def noisy(*a: Any, **kw: Any) -> fold_mod.Effective:
+        return dataclasses.replace(real(*a, **kw), notices=("feat__z: skipped, see why",))
+
+    monkeypatch.setattr(fold_mod, "fold_feature_tree", noisy)
+    gate_mod._refuse_an_ops_gap(gate, HEAD, merged=False)
+    assert any("feat__z: skipped, see why" in line for line in said), said
+
+
+def test_a_settings_error_from_the_fold_refuses(
+    ops_root: Path, quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ind-3: a SettingsError (a bad feature id, a view refusal) is the clean refusal."""
+    _a_merged(quiet, [_row(ROW)])
+    gate, _ = _quiet_gate(ops_root, quiet, _b(quiet, []))
+
+    def broken(*a: Any, **kw: Any) -> fold_mod.Effective:
+        raise SettingsError("'..' is not a feature id")
+
+    monkeypatch.setattr(fold_mod, "fold_feature_tree", broken)
+    with pytest.raises(StageFailed) as caught:
+        gate_mod._refuse_an_ops_gap(gate, HEAD, merged=False)
+    assert caught.value.code == 2
+    assert "is not a feature id" in str(caught.value)
+
+
+def test_exit_for_spec_refuses_a_matrix_without_a_repo(tmp_path: Path) -> None:
+    """ind-6: *matrix* is honoured with *repo* only; alone it is refused, never ignored."""
+    from fr.acceptance.model import Matrix
+    from fr.verification.exit import exit_for_spec
+
+    with pytest.raises(ValueError, match="repo"):
+        exit_for_spec(tmp_path, SPEC, matrix=Matrix())
