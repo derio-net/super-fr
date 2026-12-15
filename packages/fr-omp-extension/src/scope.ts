@@ -42,6 +42,14 @@ export const MAX_SHELLS = 256;
 //     lsp), or a program that cannot start another program or change a directory. Arguments
 //     are judged only by the character allowlist: none of these programs can move anything
 //     with them, and a glob argument expands to file names, never to a program;
+//   - no word is an option (sec-11): a word starting with `-` is refused unless it is in
+//     `PLACED_OPTIONS`, which may hold only options phase 1's fixtures or `omp <tool> --help`
+//     show do not change the directory. None has been established, so it is empty: a tool
+//     command could take a `--cwd` or `-C` of its own. The `-C`/`--chdir`/`--directory`/`--cwd`
+//     prefixes are refused even if one were ever listed, as a second guard;
+//   - no word lets bash expand a glob into an option (sec-11): no word starts with `*` or `?`,
+//     and no `=` is followed directly by one. A glob passes only after a literal path character
+//     (`src/**/*.ts`, `./*.ts`, `a*`);
 //   - no word is a directory-moving builtin or a shell (cd, pushd, popd, eval, exec, source,
 //     `.`, sh, bash, …), kept as a second guard.
 // Any other command leaves a nested call's input unreadable, so blocked: a refused shape stays
@@ -66,6 +74,11 @@ export const PLACED_PROGRAMS = new Set([
   "tail",
   "wc",
 ]);
+/** Options a placed program may take (sec-11): none is established yet, so none. */
+export const PLACED_OPTIONS: ReadonlySet<string> = new Set<string>();
+const MOVING_OPTION = /^(-C|--chdir|--directory|--cwd)/;
+/** A word bash may expand into an option: one that starts with a glob, or a glob after `=`. */
+const EXPANDS_TO_OPTION = /^[*?]|=[*?]/;
 const MOVING_WORDS = new Set(["cd", "pushd", "popd", "chdir", "eval", "exec", "source", ".", "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh"]);
 
 /** Whether `command` may run anywhere but its own directory: true unless the allowlists above
@@ -75,7 +88,8 @@ export function changesDir(command: string): boolean {
     const words = piece.split(/[ \t]+/).filter(Boolean);
     if (words.length === 0 || !PLACED_PROGRAMS.has(words[0])) return true;
     for (const word of words) {
-      if (!PLAIN_WORD.test(word) || MOVING_WORDS.has(word)) return true;
+      if (!PLAIN_WORD.test(word) || MOVING_WORDS.has(word) || EXPANDS_TO_OPTION.test(word)) return true;
+      if (word.startsWith("-") && (!PLACED_OPTIONS.has(word) || MOVING_OPTION.test(word))) return true;
     }
   }
   return false;

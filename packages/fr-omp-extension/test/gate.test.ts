@@ -298,6 +298,15 @@ describe("a nested call is judged where its parent bash runs (p3-r2)", () => {
     "A=1 ast_edit",
     "ast_edit && cd",
     "ls && ls cd",
+    // sec-11: an option word, or a word bash may expand into one
+    "ast_edit *",
+    "ast_edit ?x",
+    "ast_edit --cwd=/x src/a.ts",
+    "ast_edit -C /x src/a.ts",
+    "ast_edit --chdir /x",
+    "ls -la && ast_edit src/a.ts",
+    "ast_edit x=* src/a.ts",
+    "ast_edit a=?b",
   ];
   for (const command of moves) {
     test(`a parent that changes directory (${command}): unreadable, so blocked`, async () => {
@@ -314,7 +323,7 @@ describe("a nested call is judged where its parent bash runs (p3-r2)", () => {
   }
 
   // sec-8: the shapes the allowlist names are placed at the parent's directory.
-  for (const command of ["ast_edit", "ls && ast_edit src/**/*.ts", "echo start; ast_edit src/app.js; ls -la src", "pwd && ast_edit x@1:y%2+z,w -C"]) {
+  for (const command of ["ast_edit", "ls && ast_edit src/**/*.ts", "ast_edit src/**/*.ts", "ls ./*.ts && ast_edit src/a.ts", "echo start; ast_edit src/app.js a*; ls src", "pwd && ast_edit x@1:y%2+z,w k=v"]) {
     test(`an allowlisted parent (${command}) is placed`, async () => {
       const host = fakeHost();
       createExtension({ identify: async () => undefined })(host.api);
