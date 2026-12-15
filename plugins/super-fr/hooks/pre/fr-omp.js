@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:6afac89a77d8e135294641375ed0987f8565c35152bf0645bcfb98f4c65b8927
+// fr-omp-extension sha256:b415a5239b8415d9b1a90047a40c227c6a784194f5df55ddd99b8cb13866a27a
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1740,6 +1740,9 @@ var PLACED_PROGRAMS = new Set([
   "tail",
   "wc"
 ]);
+var PLACED_OPTIONS = new Set;
+var MOVING_OPTION = /^(-C|--chdir|--directory|--cwd)/;
+var EXPANDS_TO_OPTION = /^[*?]|=[*?]/;
 var MOVING_WORDS = new Set(["cd", "pushd", "popd", "chdir", "eval", "exec", "source", ".", "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh"]);
 function changesDir(command) {
   for (const piece of command.split(/&&|;/)) {
@@ -1747,7 +1750,9 @@ function changesDir(command) {
     if (words.length === 0 || !PLACED_PROGRAMS.has(words[0]))
       return true;
     for (const word of words) {
-      if (!PLAIN_WORD.test(word) || MOVING_WORDS.has(word))
+      if (!PLAIN_WORD.test(word) || MOVING_WORDS.has(word) || EXPANDS_TO_OPTION.test(word))
+        return true;
+      if (word.startsWith("-") && (!PLACED_OPTIONS.has(word) || MOVING_OPTION.test(word)))
         return true;
     }
   }
