@@ -221,6 +221,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "omp-parity",
         "omp-stamps",
         "omp-extension",
+        "omp-readers",
         "opencode-core-delivery",
         "triage-closed-recovery",
         "run-leftovers",
@@ -723,6 +724,12 @@ def test_omp_parity(installed: Path, tmp_path: Path) -> None:
 def test_omp_stamps(installed: Path, tmp_path: Path) -> None:
     """Row omp-harness-stamps (spec 2026-12-15-omp-harness R22)."""
     _scenario("omp-stamps", installed, tmp_path)
+
+
+def test_omp_readers(installed: Path, tmp_path: Path) -> None:
+    """Rows omp-subagent-dispatch, omp-session-store-evidence, omp-usage-and-bindings (spec
+    2026-12-15-omp-harness R12, R14-R16)."""
+    _scenario("omp-readers", installed, tmp_path)
 
 
 def test_omp_extension(installed: Path, tmp_path: Path) -> None:

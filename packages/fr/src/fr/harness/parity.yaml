@@ -418,9 +418,15 @@ surfaces:
         state: advisory
         scope_note: delegate_task has no operator-question primitive — the gate is prose only
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
+          fr.run.omp_store reads the run's top-level omp session file (a subagent's walked to its
+          root through `parentSession`, inside the sessions directory) and counts a message omp
+          attributes to the user after the gate opened as an answered round
+          (tests/unit/test_run_observed_omp.py over captured JSONL). omp's `ask` tool is
+          interactive-only and its record was not captured, so no question text or option is read,
+          and a second-round announcement is never seen. An unreadable store is recorded
+          unverified with a warning.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -453,9 +459,11 @@ surfaces:
         state: advisory
         scope_note: delegate_task has no operator-question primitive — `--answered-by operator` is recorded as stated; the fold still refuses a fix that does not carry it
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
+          the same omp session reader as operator-gate: an operator message after the decision
+          opened counts as the answer (test_run_observed_omp.py); the `ask` tool's record is not
+          captured, so no answer is paired with a question. An unreadable store is advisory.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -485,9 +493,12 @@ surfaces:
         state: advisory
         scope_note: no dispatch reader for delegate_task — `reviewer=<agent-id>` is recorded as claimed, with a warning; the spec-journal review and findings checks still hold
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
+          fr.run.observed.OmpSession lists the `task` children the run session spawned (agent
+          name, AgentId, completion from the parent's `job_result`) and reads each child's own
+          file (test_run_observed_omp.py over captured JSONL). Live walk owed (omp-live-
+          subagents).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -544,9 +555,11 @@ surfaces:
           unverified with a warning naming this row. The .records/ refusal is
           harness-neutral and still applies
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
+          omp's `bash` calls are read from the run session's JSONL with the extension's pin prefix
+          stripped exactly (R8); a window counts only on an explicit integer exit status 0, never
+          one inferred from a missing status (sec-12). Live walk owed (omp-live-gates).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -583,9 +596,12 @@ surfaces:
           no session-store reader, so the image-read and script checks record
           as unobserved; the file checks apply
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
+          omp `read` calls of an image path are found in the session or its subagent's file
+          (test_run_observed_omp.py; the read tool_call shape is from the captured tool_call
+          fixtures, the JSONL line for a read was derived from a captured write). Live walk owed
+          (omp-live-gates).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -657,9 +673,12 @@ surfaces:
           `delegate_task` yields its handle has not been observed live, so
           nothing here claims the holder is nameable in flight
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
+          the holder is the child's AgentId named in `task`'s `Spawned agent` result; a child is
+          open until the parent's `job_result` records it finished (omp-h5), since `task` returns
+          at once. `fr run dispatch-model` gives `before_subagent_spawn` the bound model. Live
+          walk owed (omp-live-subagents).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -681,9 +700,12 @@ surfaces:
         state: absent
         scope_note: no session reader exists for Hermes, so no gate observes a session there
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
+          `PI_SESSION_ID` names the calling session, a subagent's own inside one; fr walks it to
+          the top-level session through the session file, accepting `PI_SESSION_FILE` only when
+          its header id is that session and following `parentSession` only inside the sessions
+          directory (sec-13, sec-14).
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -765,9 +787,12 @@ surfaces:
               the usual Hermes shape (a prepared pod); state.db is lost at
               teardown, so capture-before-teardown is what keeps its figures
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
+          fr.usage.readers.omp sums each model call's `usage` and `cost.total` over the session,
+          its `model_usage` side calls and its subagent files; an unreadable file is
+          `unavailable`, never zeros (tests/unit/test_usage_omp.py). omp has no cost-state record
+          to cross-check the sum against.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}
 
@@ -795,8 +820,12 @@ surfaces:
           not probed: Hermes has no probe surface on the operator's hosts, so
           bindings report `unprobed` and are never substituted
       omp:
-        state: absent
+        state: partial
         scope_note: >-
-          pending: the omp readers (spec 2026-12-15-omp-harness §F) are not built yet
+          OmpProber makes one `omp -p --no-session --no-tools` call: live on an answer with exit 0
+          (captured), unknown for omp's local refusal of an unknown model (captured, omp-h8).
+          `dead` rests on provider error phrasings transcribed, not captured, because omp refuses
+          a retired model locally; the capture is owed to a live walk. `omp models` output was not
+          captured, so there is no catalogue, and no autonomous substitution.
       codex: {state: unsupported}
       copilot-cli: {state: unsupported}

@@ -162,6 +162,7 @@ one artifact kind.
   - `fr run advance`: Advance the cursor by one step.
   - `fr run resolve`: Record the outcome of an `agent` step, or answer a step's operator gate.
   - `fr run claim`: Put the orchestrator's reported identity onto the dispatch for a unit.
+  - `fr run dispatch-model`: Print the model this branch's run bound for the agent about to be spawned (read-only).
   - `fr run check`: Freshness gate: non-zero when the cursor sits on a failed step.
   - `fr run gates`: Every `gate: operator` step this run's manifest declares, and who cleared it — the source `fr-goal`'s `deliver` step reads for the PR body's "Operator gates" section.
   - `fr run dod`: Print a run's Definition of Done, derived from its gates, plan and journals.
