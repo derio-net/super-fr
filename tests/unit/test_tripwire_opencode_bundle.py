@@ -3,7 +3,8 @@
 A consumer install copies `packages/fr-opencode-plugin/dist/` and never runs bun, so the
 bundles are committed. Each starts with `// fr-opencode-plugin sha256:<digest>`, the digest
 of the inputs it was built from (the sorted source files of the core and the plugin, their
-`bun.lock`, `tsconfig.json` and `bunfig.toml` files and `.bun-version`). This tripwire recomputes that digest WITHOUT bun, so a
+`bun.lock`, `tsconfig.json` and `bunfig.toml` files and `.bun-version`). This tripwire
+recomputes that digest WITHOUT bun, so a
 source change that was not rebuilt fails here, on every Python shard. CI's bun job runs
 `scripts/build-ts.sh opencode --check`, which rebuilds and byte-compares the whole bundle.
 """

@@ -6,7 +6,8 @@ omp loads `plugins/super-fr/hooks/pre/fr-omp.js` from the installed plugin as an
 (plan journal omp-h2), and a consumer install copies the plugin and never runs bun, so the
 bundle is committed. Its first line is `// fr-omp-extension sha256:<digest>`, the digest of the
 inputs it was built from (the sorted source files of the core and the extension, their
-`bun.lock`, `tsconfig.json` and `bunfig.toml` files and `.bun-version`). This tripwire recomputes that digest WITHOUT bun, so a
+`bun.lock`, `tsconfig.json` and `bunfig.toml` files and `.bun-version`). This tripwire
+recomputes that digest WITHOUT bun, so a
 source change that was not rebuilt fails here, on every Python shard; CI's bun job runs
 `scripts/build-ts.sh omp --check`, which rebuilds and byte-compares the bundle. Claude Code
 reads only `hooks/hooks.json`, which the bundle leaves unchanged.
