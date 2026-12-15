@@ -171,10 +171,11 @@ def test_every_hop_a_merged_root_may_need_runs_in_memory() -> None:
     )
 
 
-def test_a_hop_that_reads_the_file_name_gets_the_real_one() -> None:
-    """`fr validate artifacts --allow-migratable` tries a stale file in memory; the `agents`
-    hops re-render by the agent's name, so the scratch copy keeps the file's name (a product
-    checkout older than an agents bump, as fr-branch-convert-real-copy validates)."""
+def test_a_stale_agent_migrates_in_memory_by_the_name_it_declares() -> None:
+    """`fr validate artifacts --allow-migratable` tries a stale file in memory, on a scratch
+    copy named `artifact.md`; the `agents` hops re-render by the agent's name, read from the
+    front matter there (a product checkout older than an agents bump, as
+    fr-branch-convert-real-copy validates)."""
     from fr.artifacts.registry import AGENTS_STAMP_KEY, artifact_kind
 
     agent = Path(__file__).resolve().parents[2] / ".claude" / "agents" / "fr-phase-executor.md"
@@ -183,6 +184,4 @@ def test_a_hop_that_reads_the_file_name_gets_the_real_one() -> None:
     text = agent.read_text(encoding="utf-8")
     assert now in text
     stamped = text.replace(now, f"{AGENTS_STAMP_KEY}: {current - 1}\n", 1)
-    with pytest.raises(Exception, match="not an agent fr ships"):
-        runner.migrate_text("agents", stamped, suffix=".md")
-    assert now in runner.migrate_text("agents", stamped, suffix=".md", name=agent.name)
+    assert now in runner.migrate_text("agents", stamped, suffix=".md")

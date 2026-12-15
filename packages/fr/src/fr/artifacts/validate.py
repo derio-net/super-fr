@@ -141,9 +141,7 @@ class Migratable:
         from fr.artifacts.runner import migrate_text
 
         try:
-            migrate_text(
-                kind.name, path.read_text(encoding="utf-8"), suffix=path.suffix, name=path.name
-            )
+            migrate_text(kind.name, path.read_text(encoding="utf-8"), suffix=path.suffix)
         except Exception as e:  # noqa: BLE001 — as above: what cannot be tried does not pass
             return f"stale and its migration refuses it: {e}"
         return None

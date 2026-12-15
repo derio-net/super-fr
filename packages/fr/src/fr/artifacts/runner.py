@@ -1156,12 +1156,7 @@ def text_version(
 
 
 def migrate_text(
-    kind: str,
-    text: str,
-    *,
-    suffix: str = ".yaml",
-    name: str | None = None,
-    registry: MigrationRegistry | None = None,
+    kind: str, text: str, *, suffix: str = ".yaml", registry: MigrationRegistry | None = None
 ) -> str:
     """*text*, an artifact of *kind*, as this fr reads it: every registered hop from its stamp
     to the kind's current version, then every repair whose predicate holds, run over a scratch
@@ -1171,16 +1166,14 @@ def migrate_text(
     this on what it read instead of migrating the root. A hop that does not stay inside the
     file (it retires or relocates it, or writes a companion) has no in-memory meaning and
     is refused, naming the kind and the hop. A stamp NEWER than this fr's is returned as it
-    is: `text_version` tells a caller that it is newer. *name*, when given, is the file's own
-    name for the scratch copy (an `agents` hop re-renders by the agent's name); else the
-    copy is `artifact<suffix>`.
+    is: `text_version` tells a caller that it is newer.
     """
     import tempfile
 
     reg = registry or MIGRATIONS
     spec = reg.kind(kind)
     with tempfile.TemporaryDirectory(prefix="fr-text-") as tmp:
-        path = Path(tmp) / (Path(name).name if name else f"artifact{suffix}")
+        path = Path(tmp) / f"artifact{suffix}"
         path.write_text(text, encoding="utf-8", newline="")
         for step in reg.chain(kind, spec.read_version(path)):
             if step.retires or step.relocates or step.companions is not None:
