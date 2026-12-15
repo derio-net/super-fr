@@ -154,10 +154,17 @@ def find_session_file(env: Mapping[str, str], session: str) -> Path | None:
     subagent's by its header) and its header `id` must equal `session` too."""
     if not _SESSION_ID.fullmatch(session or ""):
         return None
-    named = env.get(SESSION_FILE_ENV)
-    if named and Path(named).is_file() and _id_of(Path(named)) == session:
-        return Path(named)
     root = sessions_dir(env)
+    named = env.get(SESSION_FILE_ENV)
+    # Confined to the sessions directory, as a `parentSession` is (sec-13, l-security-r2):
+    # a file elsewhere with a matching header id is a planted one, never omp's.
+    if (
+        named
+        and Path(named).is_file()
+        and _inside(Path(named), root)
+        and _id_of(Path(named)) == session
+    ):
+        return Path(named)
     if not root.is_dir():
         return None
     escaped = glob.escape(session)
@@ -220,6 +227,11 @@ def root_session_id(env: Mapping[str, str], session: str) -> str:
     if found is None:
         return session
     return _id_of(root_file(found, sessions_dir(env))) or session
+
+
+def _bare_agent(name: str) -> str:
+    """An agent name without a `<plugin>:` namespace (the extension's `bareAgent`)."""
+    return name.rsplit(":", 1)[-1]
 
 
 # --- one session file ------------------------------------------------------------
@@ -368,8 +380,16 @@ class OmpFile:
 
     def dispatches(self) -> list[Dispatch]:
         """Every child this session spawned with `task`, in order. A child is finished
-        once the parent records its `job_result` as no longer running (omp-h5)."""
+        once the parent records its `job_result` as no longer running (omp-h5).
+
+        A child's agent and prompt come from ITS OWN `progress` entry (the `job_result`'s,
+        else the task result's: `index`, `id`, `agent`), never from its position among the
+        spawned children (l-security-r4): a task that failed to spawn, or children reported
+        out of order, would shift every label after it. A child whose entry is missing,
+        names no task input, or names an agent other than that input's is unlabelled
+        (`agent` None), so no gate counts it as fr's agent."""
         statuses = self._job_statuses()
+        entries = self._progress_entries()
         results = self._results()
         found: list[Dispatch] = []
         for item in self.tool_items():
@@ -379,22 +399,80 @@ class OmpFile:
             children = _SPAWNED.findall(item.output or "") if result is not None else []
             tasks = item.input.get("tasks")
             planned = tasks if isinstance(tasks, list) else []
-            for index, child in enumerate(children):
-                entry = planned[index] if index < len(planned) else None
-                agent = entry.get("agent") if isinstance(entry, Mapping) else None
-                prompt = entry.get("task") if isinstance(entry, Mapping) else None
+            for child in children:
+                agent: str | None = None
+                prompt = ""
+                entry = entries.get((item.call_id, child))
+                index = entry.get("index") if entry is not None else None
+                if (
+                    isinstance(index, int)
+                    and not isinstance(index, bool)
+                    and 0 <= index < len(planned)
+                    and isinstance(planned[index], Mapping)
+                ):
+                    task = planned[index]
+                    asked, reported = task.get("agent"), entry.get("agent") if entry else None
+                    if (
+                        isinstance(asked, str)
+                        and isinstance(reported, str)
+                        and _bare_agent(asked) == _bare_agent(reported)
+                    ):
+                        agent = asked
+                        text = task.get("task")
+                        prompt = text if isinstance(text, str) else ""
                 status = statuses.get(child)
                 found.append(
                     Dispatch(
                         call_id=item.call_id,
                         child=child,
-                        agent=agent if isinstance(agent, str) else None,
-                        prompt=prompt if isinstance(prompt, str) else "",
+                        agent=agent,
+                        prompt=prompt,
                         started=item.began,
                         finished=status == _COMPLETED,
                     )
                 )
         return found
+
+    def _progress_entries(self) -> dict[tuple[str, str], Mapping[str, Any]]:
+        """Each child's `progress` entry by (task call id, child id): a `job_result`'s when
+        there is one, else the task result's own. Two entries of one source for one child
+        that disagree on `index` or `agent` leave it with none (unlabelled)."""
+
+        def collect(details_of: list[tuple[object, object]]) -> dict[tuple[str, str], Any]:
+            found: dict[tuple[str, str], Mapping[str, Any]] = {}
+            conflicted: set[tuple[str, str]] = set()
+            for call_id, details in details_of:
+                if not isinstance(call_id, str) or not isinstance(details, Mapping):
+                    continue
+                progress = details.get("progress")
+                for entry in progress if isinstance(progress, list) else ():
+                    if not isinstance(entry, Mapping) or not isinstance(entry.get("id"), str):
+                        continue
+                    key = (call_id, entry["id"])
+                    had = found.get(key)
+                    if had is not None and (
+                        had.get("index"),
+                        had.get("agent"),
+                    ) != (entry.get("index"), entry.get("agent")):
+                        conflicted.add(key)
+                    found[key] = entry
+            return {key: entry for key, entry in found.items() if key not in conflicted}
+
+        spawned: list[tuple[object, object]] = []
+        reported: list[tuple[object, object]] = []
+        for record in self.records:
+            message, data = record.get("message"), record.get("data")
+            if (
+                record.get("type") == "message"
+                and isinstance(message, Mapping)
+                and message.get("role") == "toolResult"
+            ):
+                spawned.append((message.get("toolCallId"), message.get("details")))
+            elif record.get("customType") == "job_result" and isinstance(data, Mapping):
+                result = data.get("result")
+                details = result.get("details") if isinstance(result, Mapping) else None
+                reported.append((data.get("toolCallId"), details))
+        return {**collect(spawned), **collect(reported)}
 
     def _job_statuses(self) -> dict[str, str]:
         out: dict[str, str] = {}

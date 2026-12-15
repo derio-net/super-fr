@@ -230,6 +230,17 @@ def test_the_spec_reviewer_dispatch_is_found_by_its_agent_name(tmp_path: Path) -
         # the task item's `agent` field, as the extension's agents/ discovery names it
         for call in tool_calls(records, "task"):
             call["arguments"]["tasks"][0]["agent"] = "fr-spec-reviewer"
+        # and the child's own progress entries, which must agree (l-security-r4)
+        for record in records:
+            message = record.get("message") or {}
+            if message.get("role") == "toolResult":
+                details = message.get("details") or {}
+            elif record.get("customType") == "job_result":
+                details = record["data"]["result"]["details"]
+            else:
+                continue
+            for entry in details.get("progress") or []:
+                entry["agent"] = "fr-spec-reviewer"
 
     layout = lay_out(tmp_path, edit_main=reviewer)
 
@@ -510,3 +521,113 @@ def test_p4_r4_a_header_lookup_does_not_parse_past_the_header(tmp_path: Path, mo
     assert header is not None and header["id"] == MAIN_ID
     assert omp.find_session_file(layout.env(), MAIN_ID) == layout.main
     assert omp.root_file(layout.sub, layout.root) == layout.main
+
+
+# --- lens review: PI_SESSION_FILE confined; a dispatch labelled by its own progress entry ---
+
+
+def test_l_security_r2_pi_session_file_outside_the_sessions_directory_is_refused(
+    tmp_path: Path,
+) -> None:
+    layout = lay_out(tmp_path / "store")
+    # a file with a valid header for SUB_ID, outside the sessions directory
+    stray = tmp_path / "scratch" / "planted.jsonl"
+    stray.parent.mkdir()
+    stray.write_text(layout.sub.read_text())
+
+    env = layout.env(SUB_ID, PI_SESSION_FILE=str(stray))
+
+    assert omp.find_session_file(env, SUB_ID) == layout.sub
+    layout.sub.unlink()
+    assert omp.find_session_file(env, SUB_ID) is None
+
+
+def _batch(
+    tasks: list[dict],
+    spawned: list[str],
+    progress: list[dict],
+):
+    """Turn the capture's one-task dispatch into a batch: the task input's `tasks`, the
+    result text's `Spawned agent` lines, and the `progress` of its result and `job_result`."""
+
+    def edit(records: list[dict]) -> None:
+        for call in tool_calls(records, "task"):
+            call["arguments"]["tasks"] = tasks
+        for record in records:
+            message = record.get("message") or {}
+            if message.get("role") == "toolResult" and message.get("toolName") == "task":
+                message["content"][0]["text"] = "\n".join(
+                    f"Spawned agent `{child}` (job `{child}`)." for child in spawned
+                )
+                message["details"]["progress"] = [{**p, "status": "pending"} for p in progress]
+            if record.get("customType") == "job_result":
+                record["data"]["result"]["details"]["progress"] = progress
+
+    return edit
+
+
+def test_l_security_r4_children_take_their_agent_from_their_own_progress_entry(
+    tmp_path: Path,
+) -> None:
+    tasks = [
+        {"agent": "fr-spec-reviewer", "task": "review"},
+        {"agent": "fr-phase-executor", "task": "execute"},
+    ]
+    # omp reports the children out of the tasks' order
+    progress = [
+        {"index": 1, "id": "Second", "agent": "fr-phase-executor", "status": "completed"},
+        {"index": 0, "id": "First", "agent": "fr-spec-reviewer", "status": "completed"},
+    ]
+    layout = lay_out(tmp_path, edit_main=_batch(tasks, ["Second", "First"], progress))
+
+    file = omp.load(layout.main)
+    assert file is not None
+    found = {d.child: (d.agent, d.prompt) for d in file.dispatches()}
+
+    assert found == {
+        "Second": ("fr-phase-executor", "execute"),
+        "First": ("fr-spec-reviewer", "review"),
+    }
+
+
+def test_l_security_r4_a_task_that_failed_to_spawn_shifts_no_label(tmp_path: Path) -> None:
+    tasks = [
+        {"agent": "fr-spec-reviewer", "task": "review"},
+        {"agent": "fr-phase-executor", "task": "execute"},
+    ]
+    # task 0 never spawned: only task 1's child exists
+    progress = [{"index": 1, "id": "Only", "agent": "fr-phase-executor", "status": "completed"}]
+    layout = lay_out(tmp_path, edit_main=_batch(tasks, ["Only"], progress))
+
+    file = omp.load(layout.main)
+    assert file is not None
+    found = file.dispatches()
+
+    assert [(d.child, d.agent, d.prompt) for d in found] == [
+        ("Only", "fr-phase-executor", "execute")
+    ]
+
+
+def test_l_security_r4_a_progress_agent_that_disagrees_with_the_input_is_unlabelled(
+    tmp_path: Path,
+) -> None:
+    tasks = [{"agent": "fr-phase-executor", "task": "execute"}]
+    progress = [{"index": 0, "id": "Odd", "agent": "task", "status": "completed"}]
+    layout = lay_out(tmp_path, edit_main=_batch(tasks, ["Odd"], progress))
+
+    file = omp.load(layout.main)
+    assert file is not None
+    found = file.dispatches()
+
+    assert len(found) == 1 and found[0].agent is None
+
+
+def test_l_security_r4_a_child_with_no_progress_entry_is_unlabelled(tmp_path: Path) -> None:
+    tasks = [{"agent": "fr-phase-executor", "task": "execute"}]
+    layout = lay_out(tmp_path, edit_main=_batch(tasks, ["Nobody"], []))
+
+    file = omp.load(layout.main)
+    assert file is not None
+    found = file.dispatches()
+
+    assert len(found) == 1 and found[0].agent is None
