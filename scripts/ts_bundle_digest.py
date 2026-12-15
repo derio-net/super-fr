@@ -49,7 +49,9 @@ def bundle_digest(root: Path, target: str) -> str:
     h = hashlib.sha256()
     for path in digest_inputs(root, target):
         rel = path.relative_to(root).as_posix()
-        h.update(rel.encode() + b"\0" + hashlib.sha256(path.read_bytes()).hexdigest().encode() + b"\n")
+        h.update(
+            rel.encode() + b"\0" + hashlib.sha256(path.read_bytes()).hexdigest().encode() + b"\n"
+        )
     return h.hexdigest()
 
 
