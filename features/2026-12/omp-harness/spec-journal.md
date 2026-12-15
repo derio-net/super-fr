@@ -27,3 +27,8 @@ Operator chose to move fr-opencode-plugin's harness-neutral modules (marker, git
 ### d-herdr · decision · herdr runs omp sessions with the full lifecycle
 
 Operator chose full herdr parity for omp: dispatch, status, focus, message, adopt, idle restart, model replacement and pane-loss recovery. fr assigns the session id at launch (omp --session-id <uuid>) and resumes by it (--restore). Rejected dispatch-only with a refusing lifecycle, and leaving herdr out.
+
+<!-- fr:journal kind=decision scope=spec id=d-verify created=2026-12-15T06:03:53+00:00 decided_by=operator -->
+### d-verify · decision · candidate by default, client-live walks before merge
+
+Operator chose strategy candidate (scenarios install the candidate into a throwaway omp home and drive the bundled extension with captured events; fake-host bun tests per surface), with client-live operator walks before merge for the rows that need a real omp model turn or a live herdr. No post-merge gate is owed.
