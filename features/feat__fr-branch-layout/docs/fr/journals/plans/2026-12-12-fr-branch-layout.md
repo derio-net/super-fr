@@ -1666,3 +1666,98 @@ The new scenarios have no figure; a refresh runs every test and takes hours on t
 ### links-in-the-fr-branch-are-followed-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2027] · resolves links-in-the-fr-branch-are-followed: A symlink committed on the placement branch is followed (phase 2)
 
 Handed off by the operator as https://github.com/derio-net/super-fr/issues/2027.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1 created=2026-12-15T06:42:19+00:00 state=open review_scope=in -->
+### l-errors-r1 · finding [open] (reviewer: in scope) · A month or features directory that cannot be listed reads as empty
+
+clean_index._scan and clean_layout._names_in returned [] on any OSError, so an unreadable directory read as no features.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2 created=2026-12-15T06:42:19+00:00 state=open review_scope=in -->
+### l-errors-r2 · finding [open] (reviewer: in scope) · The move reads an unreadable plan or cursor as having no key
+
+move_tree's _yaml_key and _named_plans swallowed YAML and decoding errors, so the files went to the wrong feature.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3 created=2026-12-15T06:42:19+00:00 state=open review_scope=in -->
+### l-errors-r3 · finding [open] (reviewer: in scope) · The release script reads a git failure as no fragment
+
+scripts/changes.py ignored git's exit status when listing and reading origin/fr.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-15T06:42:19+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · The check of a move back into the product has no test
+
+to_product and run_to_product refusals were never exercised.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-15T06:42:19+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · Several refusals of the move check are never made to fire
+
+of_repo/of_features refusals (mode, two sources at one place, merge, freeze) had no injected failure.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-15T06:42:19+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · The old-layout reader is compared with the released fr on one world only
+
+old_answers compared fold, debt and gates, not gate passes in ledgers.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-15T06:42:19+00:00 state=open review_scope=out -->
+### l-tests-r4 · finding [open] (reviewer: out of scope) · The convert-check unit tests stub the stages
+
+The unit tests of the convert check replace its stages with stubs.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-15T06:42:19+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · The printed carry commands take a file name as a pathspec pattern
+
+carry_commands printed git checkout/rm without --literal-pathspecs, so a name like a*.md moved others too.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-15T06:42:19+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · The straggler's printed push steps do not quote the remote, ref or commit
+
+A ref with shell syntax ran when the printed steps were pasted.
+
+<!-- fr:journal kind=review scope=plan id=review-lens-1 created=2026-12-15T06:42:19+00:00 -->
+### review-lens-1 · review · Lens review: docs-accuracy none; errors 3, tests 4, security 2; 8 in scope and fixed, 1 out of scope
+
+One reviewer per lens over a6110eb64..a6ebf5bcd with the shape file. docs-accuracy raised none (side note: fr spec show's help described the old slug; fixed in d556522e6). The fixes are ec14cd066..4fd5199c5, plus be605908a (the real-copy scenario allows only the S6 link op epic-s6 adds, decision d-epic-s6-after). Fixes were not re-reviewed; the orchestrator ran 147 unit files (3394 passed, 113 skipped), 17 move/convert/release scenarios (passed), ruff, mypy, the three sync checks and fr docs check.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r1-resolved created=2026-12-15T06:42:19+00:00 state=fixed resolves=l-errors-r1 -->
+### l-errors-r1-resolved · finding [fixed] · resolves l-errors-r1: A month or features directory that cannot be listed reads as empty
+
+ec14cd066, 4fd5199c5. Only a missing directory holds nothing; any other OSError raises a SettingsError naming the directory. test_clean_layout.py#test_a_month_that_cannot_be_listed_is_refused_by_name, #test_a_month_that_is_not_there_holds_nothing.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r2-resolved created=2026-12-15T06:42:19+00:00 state=fixed resolves=l-errors-r2 -->
+### l-errors-r2-resolved · finding [fixed] · resolves l-errors-r2: The move reads an unreadable plan or cursor as having no key
+
+c5cc4e5cd. Unreadable _meta.yaml or cursors are collected and the move refuses by path, writing nothing. test_placement_move_run_plan_colocated.py#test_a_plan_or_cursor_that_cannot_be_read_is_refused_by_path.
+
+<!-- fr:journal kind=finding scope=plan id=l-errors-r3-resolved created=2026-12-15T06:42:19+00:00 state=fixed resolves=l-errors-r3 -->
+### l-errors-r3-resolved · finding [fixed] · resolves l-errors-r3: The release script reads a git failure as no fragment
+
+68d12a519. GitReadError on a failed listing or a blob the batch does not give; release.py refuses, check-change-fragment.py exits 2. test_changes_clean_layout.py#test_a_listing_git_cannot_give_is_said_not_missed, #test_a_blob_the_batch_does_not_give_is_an_error, test_release_script.py#test_a_fragment_listing_git_cannot_give_refuses_the_release, test_change_fragment_gate.py#test_quiet_exits_two_when_git_cannot_list_origin_fr.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-15T06:42:19+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: The check of a move back into the product has no test
+
+79a18939f. tests/unit/test_placement_move_back_verify.py: every refusal message fires (7 cases); each test failed with its message suppressed.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-15T06:42:19+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: Several refusals of the move check are never made to fire
+
+35cc8cea9. tests/unit/test_placement_move_verify_refusals.py; the mode test found a real gap (a migrated file's mode was not compared), fixed in the same commit. _only_now still has no injected test (noted).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-15T06:42:19+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: The old-layout reader is compared with the released fr on one world only
+
+501c5b5ba, 6444db177. Gate passes in ledgers (one in a joined feature's part) added to the captured world, recaptured from fr 9.2.8 with every earlier answer byte-identical; the conversion now homes a joined part's gate pass (bug found). A stealth branch is not captured: the released fr reads it only from a stealth workspace the capture cannot build.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-15T06:42:19+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: The printed carry commands take a file name as a pathspec pattern
+
+835036a51. git --literal-pathspecs in both. test_placement_resume.py#test_the_carry_commands_move_a_file_named_like_a_pattern_and_no_other.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-15T06:42:19+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: The straggler's printed push steps do not quote the remote, ref or commit
+
+9d9d38eab. shlex-quoted; a non-printable ref gets no command. test_straggler.py#test_a_ref_in_the_steps_is_quoted_for_the_shell, #test_a_ref_that_is_not_printable_gets_no_command.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-15T06:42:19+00:00 state=open resolves=l-tests-r4 out_of_scope=true -->
+### l-tests-r4-resolved · finding [out-of-scope] · resolves l-tests-r4: The convert-check unit tests stub the stages
+
+The stages are proven by the scenarios fr-branch-convert, fr-branch-convert-refuses and fr-branch-convert-real-copy, which run them end to end; stubbing them in the unit tests is the design of those tests, not a gap this change opened.
