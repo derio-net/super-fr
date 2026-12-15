@@ -25,3 +25,8 @@ fr.artifacts.layout.names_run(layout, served, field, feature=) holds when field 
 ### fix-2 · finding [fixed] · names_run trusted formerly.runs from the unreviewed branch: another feature's old run id could be claimed
 
 Raised by an automated security review of the fix commit. A branch could write formerly.runs {a: <another feature's old run id>} and name that id in its cursor; the close-out then closed it and printed `--run <the other run>`. names_run now also requires layout.path("run", field) (no feature: every feature's ids) to be the same cursor, so an id another feature holds is ambiguous (AmbiguousArtifactError) or resolves elsewhere, and holds. Test first: test_closeout_quiet::test_a_branch_that_records_another_features_run_as_its_own_holds (failed: closed; now held).
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-15T19:17:57+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · test_every_cursor_reads_every_features_cursors now fails: it expects the served name, every_cursor returns the converted run's old id
+
+tests/unit/test_gatebackfill_quiet_features.py:107 expects ('2026-12-a','2026-12-r1'); every_cursor now returns ('2026-12-a','r1'). CI red.
