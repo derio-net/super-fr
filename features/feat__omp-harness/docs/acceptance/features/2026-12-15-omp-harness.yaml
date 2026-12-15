@@ -46,8 +46,10 @@ rows:
     - spec:2026-12-15-omp-harness#R4
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: candidate walk scenario named at planning; written by the phase that builds
+      the row's surface
     verify: candidate
+    scenario: tests/scenarios/opencode-core-delivery.sh
   - id: omp-extension-bundle
     capability: super-fr carries its omp gates in its own plugin
     acceptance: The super-fr plugin carries one generated omp extension module that
