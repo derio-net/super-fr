@@ -1,0 +1,10 @@
+schema_version: 13
+run: 2026-12-15-feat-omp-harness
+step: implement-phase
+item: phase/2
+outcome: done
+ticks: [P2.T1.S1, P2.T1.S2]
+refactor: {}
+journal: []
+resolves: []
+evidence: {}
