@@ -50,3 +50,8 @@ Independent adversarial review of #2036 (session t8). nit: derive the space root
 ### ind-6 · finding [open] (reviewer: in scope) · exit_for_spec ignored matrix= when repo is None
 
 Independent adversarial review of #2036 (session t8). nit: refuse or document it.
+
+<!-- fr:journal kind=finding scope=debug id=ind-1-resolved created=2026-12-15T13:13:36+00:00 state=fixed resolves=ind-1 -->
+### ind-1-resolved · finding [fixed] · resolves ind-1: the pinned ops-gap fold read other features and ledgers from the live origin/fr, not the pin
+
+_pinned_matrix folds over pushed_space(ArtifactView(placement, checkout, pin, features dir)): feature roots, frozen commits and ledgers all come from the pin. Test: test_the_fold_is_read_at_the_pin (a feature merged and a ledger amendment after the pin change nothing); red before (cbd129d81)
