@@ -206,11 +206,18 @@ reads the same file (`bun-version-file`).
   only a label to omp (phase 1 confirms). Claude Code reads only `hooks.json`, and the hook
   pairing tripwire and `observe.shipped_scripts` glob `hooks/*.sh` only, so the file is inert
   there.
-- **OpenCode:** `scripts/deliver-opencode-plugin.sh` builds the server entry (`index.ts`) and the
-  TUI entry (`tui/index.tsx`) with `build-ts.sh opencode` into the delivered directory, writes
-  `VERSION` beside them and copies the rules as today. `test_opencode_plugin_delivery.py`
-  asserts the delivered files equal a fresh build. `tests/integration/test_opencode_plugin_live.py`
-  is the proof that OpenCode 2.x loads both bundles; phase 1 runs it first, before the move.
+- **OpenCode:** the OpenCode bundles are committed the same way, so a consumer install needs no
+  bun (OpenCode carries its own runtime; an exact bun pin on a consumer machine would fail most
+  installs, review finding p2-r1). `build-ts.sh opencode` writes the server entry
+  (`packages/fr-opencode-plugin/dist/index.js`) and the TUI segment (`dist/tui/segment.js`), each
+  with a first line `// fr-opencode-plugin sha256:<digest of the sorted source files of the core
+  and the plugin, bun.lock and .bun-version>`; `tui/index.tsx` is copied unbundled. A Python
+  tripwire recomputes the digest without bun, and CI's bun job rebuilds and fails on any byte
+  difference. `scripts/deliver-opencode-plugin.sh` copies the committed files into the delivered
+  directory, writes `VERSION` beside them and copies the rules as today; it never runs bun.
+  `test_opencode_plugin_delivery.py` asserts the delivered files equal the committed ones.
+  `tests/integration/test_opencode_plugin_live.py` is the proof that OpenCode 2.x loads both
+  bundles; phase 1 ran it first, before the move.
 
 ### D. The omp extension (R6–R11)
 
