@@ -1,0 +1,59 @@
+schema_version: 13
+run: 2026-12-15-feat-omp-harness
+step: review-phase
+item: phase/5
+outcome: done
+journal:
+- kind: finding
+  id: p5-r1
+  phase: 5
+  review_scope: in
+  title: omp restart (automatic via the driver's restart_idle) and replacement sent C-c C-c with no draft check, so an operator's draft was lost
+  body: omp restart (automatic via the driver's restart_idle) and replacement sent C-c C-c with no draft check, so an operator's draft was lost
+- kind: finding
+  id: p5-r2
+  phase: 5
+  review_scope: in
+  title: omp recovery sent no HOLD brief and wait_ready required idle, so a pane lost mid-turn read as failed or resumed without the HOLD
+  body: omp recovery sent no HOLD brief and wait_ready required idle, so a pane lost mid-turn read as failed or resumed without the HOLD
+- kind: finding
+  id: p5-r3
+  phase: 5
+  review_scope: in
+  title: omp dispatch never saved the submission-started checkpoint before _submit, unlike OpenCode
+  body: omp dispatch never saved the submission-started checkpoint before _submit, unlike OpenCode
+- kind: finding
+  id: p5-r4
+  phase: 5
+  review_scope: in
+  title: adopt of an omp session did not check herdr's omp integration, so its status could read idle forever
+  body: adopt of an omp session did not check herdr's omp integration, so its status could read idle forever
+- kind: review
+  id: p5-review
+  phase: 5
+  title: Phase 5 reviewed; four in-scope findings fixed; omp-f2 re-tagged as p5-r1
+  body: 'Independent reviewer compared omp against fr_herdr''s Claude and OpenCode lifecycles: integration gate on dispatch/restart/replace/recover, fr-chosen uuid recorded before start, refusal before
+    any herdr call without a uuid, omp-to-omp replacement, import direction, module budget, descriptor not an artifact kind. Four findings fixed (spec R18 amended, decision d-omp-draft-and-hold): driver
+    skips omp restarts and operator restart/replace need explicit discard flags; recovery HOLD sent through submission checkpoints and a resumed session is not a failure; submission-started saved for every
+    managed dispatch; adopt checks the integration.'
+resolves:
+- id: p5-r1
+  state: fixed
+  body: restart_idle skips omp panes without omp_discard_drafts (driver never passes it); fr-herdr restart-idle --omp-discard-drafts; batch replace refuses an omp source without --discard-omp-draft; docs
+    updated; tests incl. test_the_drivers_restart_leaves_omp_panes_untouched.
+- id: p5-r2
+  state: fixed
+  body: omp.brief sends the reconstruct HOLD when recovery_hold is set, via submission-started/submission-uncertain after wait_input; relaunch accepts working; tests incl. test_a_recovered_session_that_resumes_its_turn_gets_the_hold_once_it_takes_input.
+- id: p5-r3
+  state: fixed
+  body: runner.dispatch saves submission-started after wait_ready for every managed descriptor; test_dispatch_saves_submission_started_before_the_brief_is_sent.
+- id: p5-r4
+  state: fixed
+  body: HerdrRunner.adopt calls omp.require_integration before any rename for omp; parametrised adopt test.
+- id: omp-f2
+  state: refuted
+  body: 'Its out-of-scope tag was wrong: the omp restart that loses the draft is new in this change. The defect it describes is p5-r1 (in scope), fixed by the discard-draft flags and the driver skip.'
+evidence:
+  review: p5-review
+  reviewer: ae64c2cac90b6cbd7
+  model: claude-opus-5-5
