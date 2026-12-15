@@ -1415,17 +1415,18 @@ def carry_commands(copied: str, ref: str, rels: Sequence[str]) -> list[str] | No
     """What carries *rels*, which the default branch *ref* got after *copied* was: run in a new
     workspace, one after another. The branch starts again at the commit that was copied, so that
     they are its own change, which `fr placement migrate-branch` takes; then it takes them off
-    *ref*, and its pull request merges both. None when a name cannot be copied to a shell."""
+    *ref*, and its pull request merges both. A name is a path, never a pattern
+    (`--literal-pathspecs`). None when a name cannot be copied to a shell."""
     if not all(rel.isprintable() for rel in rels):
         return None
     tip, names = shlex.quote(ref.removeprefix("refs/remotes/")), shlex.join(rels)
     return [
         f"git reset -q --hard {copied[:12]}",
-        f"git checkout {tip} -- {names}",
+        f"git --literal-pathspecs checkout {tip} -- {names}",
         'git commit -qm "chore(fr): artifacts that came after the move"',
         "fr placement migrate-branch",
         f"git merge -q --no-edit {tip}",
-        f"git rm -q -- {names}",
+        f"git --literal-pathspecs rm -q -- {names}",
         'git commit -qm "chore(fr): remove artifacts that were carried"',
     ]
 

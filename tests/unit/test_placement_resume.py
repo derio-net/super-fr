@@ -662,3 +662,25 @@ def test_a_feature_that_became_live_is_not_published_to_the_tracking_repository(
     with pytest.raises(move.MoveError, match="a feature is live"):
         base._run(root, "stealth", tracking=f"{bare}@main")
     assert git(bare, "rev-parse", "main") == before
+
+
+def test_the_carry_commands_move_a_file_named_like_a_pattern_and_no_other(tmp_path: Path) -> None:
+    """A name is data, never a pathspec (lens l-security-r1): `a*.md` carries that file, not
+    every file its pattern matches."""
+    repo = make_repo(tmp_path)
+    copied = git(repo, "rev-parse", "HEAD").strip()
+    for name in ("a*.md", "ab.md"):
+        (repo / name).write_text(name)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "later")
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    steps = move.carry_commands(copied, "refs/remotes/origin/main", ["a*.md"])
+    assert steps is not None
+    reset, checkout, commit, *_ = steps
+    for line in (reset, checkout, commit):
+        git(repo, *shlex.split(line)[1:])  # as `_follow` runs them
+    assert git(repo, "show", "--name-only", "--format=", "HEAD").split() == ["a*.md"]
+    git(repo, "reset", "-q", "--hard", "refs/remotes/origin/main")
+    (rm,) = [s for s in steps if " rm " in s]
+    git(repo, *shlex.split(rm)[1:])
+    assert git(repo, "diff", "--cached", "--name-only").split() == ["a*.md"]
