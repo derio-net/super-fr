@@ -12,13 +12,15 @@ The judgement takes positive evidence only, and every doubt is strict (`in_fligh
 `Doubt`, never `InFlight`):
 
 - the default ref and its tip resolve, and git read its history;
-- the root records a `BASE` this clone holds, so the feature's own commits can be told
-  apart from the default ref's;
-- `merged_features` (git, no forge) lists the feature unmerged and raised no notice about
-  it (a cache it disagrees with, a `BASE` it cannot place);
-- its `OWNER` branch is not the default branch and still exists ON THE REMOTE (a local
+- the feature (`features/<yyyy-mm>/<name>/`) has a `feature.yaml` that names its branch and
+  records a `base` this clone holds, so the feature's own commits can be told apart from the
+  default ref's;
+- `merged_features` (git, no forge) lists the feature unmerged (one it lists neither way is
+  doubt, never merged) and raised no notice about
+  it (a cache it disagrees with, a base it cannot place);
+- that branch is not the default branch and still exists ON THE REMOTE (a local
   branch left behind after a merge proves nothing);
-- no `merged.yaml` record exists and the file reads cleanly;
+- no merge record exists in its `after-merge/` and that file reads cleanly;
 - when the caller passes a forge, the forge holds no merged PR for that head branch: a
   squash or rebase merge leaves no head on the default ref, so git alone calls it unmerged.
 
@@ -42,7 +44,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class InFlight:
-    """A feature root judged in flight: its id and the branch its `OWNER` names."""
+    """A feature judged in flight: its id and the branch its `feature.yaml` names."""
 
     feature: str
     branch: str
@@ -56,16 +58,27 @@ class Doubt:
     why: str
 
 
-def feature_of(space: paths.ArtifactSpace, path: Path) -> str | None:
-    """The feature id of the feature root of *space* that holds *path*, or None (the file is
-    in no feature root, or the placement has none)."""
+def feature_of(space: paths.ArtifactSpace, path: Path) -> tuple[str, Path] | None:
+    """The feature id and directory of the feature of *space* that holds *path*, or None (the
+    file is in no feature, or the placement has none). A feature is `features/<yyyy-mm>/<name>/`
+    of the clean layout (spec 2026-12-12-fr-branch-layout), its id `<yyyy-mm>-<name>`; any other
+    place (a file directly in a month, a directory that is no month) is no feature."""
+    from fr.artifacts.clean_names import split_id
+
     if space.placement == paths.REPO:
         return None
+    top = (space.root / paths.FEATURES_DIR).resolve()
     try:
-        below = Path(path).resolve().relative_to((space.root / paths.FEATURES_DIR).resolve())
+        below = Path(path).resolve().relative_to(top)
     except ValueError:
         return None
-    return below.parts[0] if len(below.parts) > 1 else None
+    if len(below.parts) < 3:
+        return None
+    month, name = below.parts[:2]
+    fid = f"{month}-{name}"
+    if split_id(fid) is None:
+        return None
+    return fid, top / month / name
 
 
 def in_flight(repo_root: Path, path: Path, *, forge: MergedPrs | None = None) -> InFlight | Doubt:
@@ -76,27 +89,36 @@ def in_flight(repo_root: Path, path: Path, *, forge: MergedPrs | None = None) ->
 
     root = Path(repo_root)
     space = paths.read_space(root)
-    fid = feature_of(space, path)
-    if fid is None:
+    found = feature_of(space, path)
+    if found is None:
         return Doubt("it is in no feature root")
-    feature = space.root / paths.FEATURES_DIR / fid
+    fid, feature = found
     branch = owner_of(space.root, fid)
     if branch is None:
         return Doubt(f"feature {fid} names no branch")
-    view = merged.merged_features(space, root)
+    if paths.is_snapshot(space):
+        # CI's detached checkout: the branch as `read_space` made it, converted in memory when
+        # the pushed one is still in the old layout, so its features are read from that copy
+        from fr.artifacts.clean_layout import clean_over
+
+        view = merged.merged_features(clean_over(space.root, space.placement, product=root), root)
+    else:
+        view = merged.merged_features(space, root)
     if view.ref is None:
         return Doubt(f"no default ref ({'; '.join(view.notices) or 'none'})")
     git = merged._Git(root)
     if git.commit(view.ref) is None:
         return Doubt(f"{view.ref} names no commit")
-    if fid not in view.unmerged:
+    if any(f.feature == fid for f in view.features):
         return Doubt(f"feature {fid} is merged into {view.ref}")
+    if fid not in view.unmerged:  # git judged it neither way
+        return Doubt(f"git did not judge feature {fid}")
     said = [n for n in view.notices if fid in n or "cannot read the history" in n]
     if said:
         return Doubt(f"git cannot judge feature {fid}: {said[0]}")
     base = merged.base_of(feature)
     if base is None or git.commit(base) is None:
-        return Doubt(f"feature {fid} records no BASE this clone holds")
+        return Doubt(f"feature {fid} records no base this clone holds")
     if branch == view.ref.removeprefix("refs/remotes/").split("/", 1)[-1]:
         return Doubt(f"feature {fid} is the default branch's own")
     records, notice = merged.read_cache(feature)
