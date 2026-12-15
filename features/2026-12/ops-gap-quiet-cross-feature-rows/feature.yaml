@@ -1,6 +1,8 @@
 fr_schema: 1
 branch: fix/ops-gap-quiet-cross-feature-rows
 base: e528ede7aead6a1c32150eea8b87b8210c42df07
+heads:
+- cde0257b9db571c77b8453fef671a52bd5730b87
 formerly:
   features:
   - fix__ops-gap-quiet-cross-feature-rows
