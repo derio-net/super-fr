@@ -672,3 +672,43 @@ HerdrRunner.adopt calls omp.require_integration before any rename for omp; param
 ### omp-f2-resolved · finding [refuted] · resolves omp-f2: An omp restart cannot see a draft in omp's input box, and C-c C-c discards it (phase 5)
 
 Its out-of-scope tag was wrong: the omp restart that loses the draft is new in this change. The defect it describes is p5-r1 (in scope), fixed by the discard-draft flags and the driver skip.
+
+<!-- fr:journal kind=decision scope=plan id=omp-h38 created=2026-12-15T11:24:30+00:00 phase=6 -->
+### omp-h38 · decision · install.sh delivers omp through the marketplace copy it already makes, and owns the herdr integration only when it added it (phase 6)
+
+The omp block runs only when omp is on PATH. It lists omp's marketplaces and updates derio-net--super-fr when present, else adds the installed marketplace directory; it upgrades when super-fr@derio-net--super-fr is in `omp plugin list --json`, else installs. omp exits 0 on a refused add or install (measured with the real omp in a throwaway HOME), so each step is chosen from the list output, never from the exit code, and a failure warns without failing the Claude Code install. With herdr on PATH it runs `herdr integration install omp`; a marker file under ~/.cache/fr/install is written only when `herdr integration status` read `omp: not installed` first, and --uninstall runs `herdr integration uninstall omp` only with that marker. --uninstall runs `omp plugin uninstall` and `omp plugin marketplace remove`, nothing else. No RULES.md (omp-h3).
+
+<!-- fr:journal kind=decision scope=plan id=omp-h39 created=2026-12-15T11:24:30+00:00 phase=6 -->
+### omp-h39 · decision · The agents kind moves to 11 for fr-phase-executor's omp sentences; fr-spec-reviewer has no harness clause (phase 6)
+
+fr-phase-executor gained omp sentences in its dispatch-isolation, no-dispatch and long-command clauses, so registry current_version is 11, rerender_migration(10, 11) is registered, CANONICAL_SHA256 and PINNED_AT_VERSION moved, and the chain test asserts every hop's from and to version. `fr migrate artifacts --yes` re-rendered this repo's two .claude/agents files. omp-h30 is closed: omp is in LOAD_BEARING with the token `timeout in seconds`, BRIEF_ONLY is gone.
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h40 created=2026-12-15T11:24:30+00:00 phase=6 -->
+### omp-h40 · discovery · Two omp parity rows still read 'pending: the omp extension is not built yet' (phase 6)
+
+phase-sequence and subagent-dispatch were declared absent with that note since phase 2. phase-sequence is a check inside `fr run` that every harness drives the same way, so it is now enforced; subagent-dispatch is partial, from what phase 3 built (`task`, one item, model from `fr run dispatch-model`, the isolated flag blocked), with the live walk owed (omp-live-subagents). `fr harness parity --check` still agrees.
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h41 created=2026-12-15T11:24:30+00:00 phase=6 -->
+### omp-h41 · discovery · scripts/check-change-fragment.py origin/main errors on a version surface the base lacks (packages/fr-harness-core/package.json) (phase 6)
+
+The package is new on this branch (phase 2), so the base has no such surface and the checker reports it missing. Not caused by this phase and not changed here; the fragment .changes/feat-omp-harness.yaml (minor) is added. The reviewer or deliver should confirm CI's change-fragment job accepts a new version-bearing package.
+
+<!-- fr:journal kind=discovery scope=plan id=omp-h42 created=2026-12-15T11:24:30+00:00 phase=6 -->
+### omp-h42 · discovery · docs/omp.md is written from the parity notes and the journal, not from a live omp session (phase 6)
+
+The page says so in its reviewed stamp and in 'What is not proven yet'. It names the nested-ast_edit allowlist trade-off, the herdr integration and discard-draft flags, and the user_python, ask and provider-dead gaps. It passes blog-craft's ste standard (the pinned checkout, no FAIL) and `fr docs check`.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p6-t1 created=2026-12-15T11:24:30+00:00 phase=6 -->
+### no-refactor-p6-t1 · discovery · no-refactor-because P6.T1 (phase 6)
+
+one new guarded block beside the OpenCode block and its mirror in the uninstall path; nothing existed to fold
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p6-t2 created=2026-12-15T11:24:30+00:00 phase=6 -->
+### no-refactor-p6-t2 · discovery · no-refactor-because P6.T2 (phase 6)
+
+prose edits to existing clauses plus a mechanical re-render; the long-command test lost its BRIEF_ONLY special case, which was the cleanup
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p6-t3 created=2026-12-15T11:24:30+00:00 phase=6 -->
+### no-refactor-p6-t3 · discovery · no-refactor-because P6.T3 (phase 6)
+
+a new page and one-line edits; nothing to restructure
