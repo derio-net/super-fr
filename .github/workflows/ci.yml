@@ -235,10 +235,6 @@ jobs:
           # available. Kept on every shard, not just one.
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      # scripts/deliver-opencode-plugin.sh builds with the pinned bun, and the suite runs it.
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
       - run: uv sync
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -362,9 +358,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
       - run: uv sync
       - name: The tests this change reaches
         env:
@@ -449,6 +442,10 @@ jobs:
       - name: Run OpenCode plugin tests
         working-directory: packages/fr-opencode-plugin
         run: bun test
+      # The OpenCode bundles are committed, so a consumer install needs no bun
+      # (spec 2026-12-15-omp-harness §C): rebuild them and fail on any byte difference.
+      - name: The committed OpenCode bundles are a fresh build
+        run: bash scripts/build-ts.sh opencode --check
       # gh#563: the plugin install.sh DELIVERS must be one the real OpenCode
       # binary loads and runs. Pinned to the version the probe was written
       # against (OpenCode 2 ships as `@opencode/cli`; `opencode-ai` stops at 1.x); FR_REQUIRE_OPENCODE=1 turns a missing binary into a failure,

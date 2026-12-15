@@ -78,7 +78,7 @@ def test_no_bun_at_all_is_refused(tmp_path: Path) -> None:
     assert "bun" in result.stderr
 
 
-@pytest.mark.parametrize("args", [(), ("frobnicate",), ("opencode",)])
+@pytest.mark.parametrize("args", [(), ("frobnicate",), ("opencode", "--frobnicate"), ("opencode", "--out")])
 def test_a_bad_invocation_fails_loudly(tmp_path: Path, args: tuple[str, ...]) -> None:
     stub = _stub_bun(tmp_path, PIN.read_text().strip())
     result = _run(*args, path=f"{stub}:/usr/bin:/bin")
@@ -109,12 +109,23 @@ def test_no_workflow_names_a_bun_version_itself() -> None:
         assert not re.search(r"^\s*bun-version\s*:", workflow.read_text(), re.M), workflow.name
 
 
-def test_ci_jobs_that_deliver_the_opencode_plugin_install_bun() -> None:
-    """The delivery builds with bun, so every job that runs its tests has the pinned bun."""
-    data = yaml.safe_load((WORKFLOWS / "ci.yml").read_text())
-    for job in ("test", "scoped-tests", "opencode-plugin-test"):
-        uses = [str(s.get("uses", "")) for s in data["jobs"][job]["steps"]]
-        assert any(u.startswith("oven-sh/setup-bun@") for u in uses), job
-    release = yaml.safe_load((WORKFLOWS / "release.yml").read_text())
-    uses = [str(s.get("uses", "")) for s in release["jobs"]["test"]["steps"]]
-    assert any(u.startswith("oven-sh/setup-bun@") for u in uses), "release test"
+def _uses(workflow: str, job: str) -> list[str]:
+    data = yaml.safe_load((WORKFLOWS / workflow).read_text())
+    return [str(s.get("uses", "")) for s in data["jobs"][job]["steps"]]
+
+
+def _runs(workflow: str, job: str) -> list[str]:
+    data = yaml.safe_load((WORKFLOWS / workflow).read_text())
+    return [str(s.get("run", "")) for s in data["jobs"][job]["steps"]]
+
+
+def test_ci_bun_job_rebuilds_the_committed_opencode_bundles() -> None:
+    """The committed dist/ is byte-checked against a fresh build on the pinned bun (p2-r1)."""
+    assert any(u.startswith("oven-sh/setup-bun@") for u in _uses("ci.yml", "opencode-plugin-test"))
+    assert any("scripts/build-ts.sh opencode --check" in r for r in _runs("ci.yml", "opencode-plugin-test"))
+
+
+def test_python_test_jobs_need_no_bun() -> None:
+    """Delivery copies the committed bundles, so no Python test job installs bun for it."""
+    for workflow, job in (("ci.yml", "test"), ("ci.yml", "scoped-tests"), ("release.yml", "test")):
+        assert not any(u.startswith("oven-sh/setup-bun@") for u in _uses(workflow, job)), (workflow, job)

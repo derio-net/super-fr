@@ -4,6 +4,9 @@ __pycache__/
 .coverage
 *.egg-info/
 dist/
+# The OpenCode plugin's bundles are committed: a consumer install copies them and needs
+# no bun (spec 2026-12-15-omp-harness §C; scripts/build-ts.sh writes them).
+!packages/fr-opencode-plugin/dist/
 build/
 .pytest_cache/
 .mypy_cache/

@@ -5,12 +5,16 @@
 # (`bun-version-file`), and this script refuses any other installed bun before it
 # builds a byte, so a bundle is the same on every host that builds it.
 #
-#   build-ts.sh opencode --out <dir>
-#       <dir>/index.js         the OpenCode server entry (src/index.ts) with the core
-#       <dir>/tui/index.tsx    the TUI entry, as written: its JSX is Solid's, which only
-#                              the opencode binary's own runtime compiles
-#       <dir>/tui/segment.js   the TUI entry's one module (src/tui/segment.ts) with the core
-#     scripts/deliver-opencode-plugin.sh calls this; nothing it writes is committed.
+#   build-ts.sh opencode [--check] [--out <dir>]
+#       writes packages/fr-opencode-plugin/dist/ (or <dir>), which is COMMITTED:
+#       index.js         the OpenCode server entry (src/index.ts) with the core
+#       tui/index.tsx    the TUI entry, as written: its JSX is Solid's, which only
+#                        the opencode binary's own runtime compiles
+#       tui/segment.js   the TUI entry's one module (src/tui/segment.ts) with the core
+#     Each .js starts with `// fr-opencode-plugin sha256:<digest>` (scripts/ts_bundle_digest.py),
+#     which tests/unit/test_tripwire_opencode_bundle.py recomputes without bun. A consumer
+#     install copies dist/ (scripts/deliver-opencode-plugin.sh) and never runs bun.
+#     --check rebuilds into a temp dir and fails on any byte difference from dist/ (CI's bun job).
 #
 #   build-ts.sh omp [--check] [--out <file>]
 #       the omp extension's bundle (packages/fr-omp-extension). It refuses while that
@@ -21,7 +25,7 @@
 
 set -eu
 
-usage="usage: build-ts.sh opencode --out <dir> | build-ts.sh omp [--check] [--out <file>]"
+usage="usage: build-ts.sh opencode [--check] [--out <dir>] | build-ts.sh omp [--check] [--out <file>]"
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 target="${1:-}"
@@ -41,10 +45,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$target" in
-  opencode)
-    [ -n "$out" ] || { echo "build-ts: opencode needs --out <dir>; $usage" >&2; exit 2; }
-    [ "$check" = 0 ] || { echo "build-ts: opencode builds nothing committed, so there is nothing to --check; $usage" >&2; exit 2; }
-    ;;
+  opencode) [ -n "$out" ] || out="$root/packages/fr-opencode-plugin/dist" ;;
   omp) ;;
   *) echo "$usage" >&2; exit 2 ;;
 esac
@@ -71,11 +72,25 @@ case "$target" in
     pkg="$root/packages/fr-opencode-plugin"
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/fr-build-ts.XXXXXX")"
     trap 'rm -rf "$tmp"' EXIT
-    bundle "$pkg/src/index.ts" "$tmp"
-    bundle "$pkg/src/tui/segment.ts" "$tmp/tui"
-    cp "$pkg/src/tui/index.tsx" "$tmp/tui/index.tsx"
-    mkdir -p "$out"
-    cp -R "$tmp/." "$out/"
+    header="$(python3 "$root/scripts/ts_bundle_digest.py" opencode)"
+    bundle "$pkg/src/index.ts" "$tmp/raw"
+    bundle "$pkg/src/tui/segment.ts" "$tmp/raw/tui"
+    mkdir -p "$tmp/dist/tui"
+    for js in index.js tui/segment.js; do
+      { printf '%s\n' "$header"; cat "$tmp/raw/$js"; } >"$tmp/dist/$js"
+    done
+    cp "$pkg/src/tui/index.tsx" "$tmp/dist/tui/index.tsx"
+    if [ "$check" = 1 ]; then
+      if ! diff -r "$tmp/dist" "$out" >/dev/null 2>&1; then
+        echo "build-ts: $out differs from a fresh build; run scripts/build-ts.sh opencode and commit it" >&2
+        exit 1
+      fi
+      echo "build-ts: $out matches a fresh build"
+    else
+      rm -rf "$out"
+      mkdir -p "$out"
+      cp -R "$tmp/dist/." "$out/"
+    fi
     ;;
   omp)
     entry="$root/packages/fr-omp-extension/src/index.ts"
