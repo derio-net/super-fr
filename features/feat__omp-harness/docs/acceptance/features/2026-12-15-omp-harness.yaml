@@ -18,8 +18,10 @@ rows:
     - spec:2026-12-15-omp-harness#R20
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: candidate walk scenario named at planning; written by the phase that builds
+      the row's surface
     verify: candidate
+    scenario: tests/scenarios/omp-parity.sh
   - id: omp-parity-floor
     capability: omp is as protected as OpenCode or says why not
     acceptance: Every omp cell of the parity matrix is at least as strong as OpenCode's
