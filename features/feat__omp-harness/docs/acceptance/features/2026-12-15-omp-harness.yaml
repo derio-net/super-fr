@@ -33,8 +33,10 @@ rows:
     - spec:2026-12-15-omp-harness#R3
     levels: {}
     status: not-implemented
-    notes: ''
+    notes: candidate walk scenario named at planning; written by the phase that builds
+      the row's surface
     verify: candidate
+    scenario: tests/scenarios/omp-parity.sh
   - id: shared-ts-core
     capability: One TypeScript implementation of each gate
     acceptance: The OpenCode plugin and the omp extension take their isolation, push,
