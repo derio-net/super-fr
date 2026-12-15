@@ -155,10 +155,10 @@ def _files_of(
         if there in came:
             out.problems.append(f"{source}: {there} is the place of {came[there]} too")
         came[there] = rel
+        if rel in live and live[rel][1] != now[there][0]:  # a migration changes no mode
+            out.problems.append(f"{source}: its mode is another at {there}")
         if rel not in live or live[rel][2] != now[there][1]:
             other[there] = rel
-        elif live[rel][1] != now[there][0]:
-            out.problems.append(f"{source}: its mode is another at {there}")
     held = _blobs(place.repo, [now[p][1] for p in other])
     for there, rel in other.items():
         if held[now[there][1]] != migrated[rel]:
