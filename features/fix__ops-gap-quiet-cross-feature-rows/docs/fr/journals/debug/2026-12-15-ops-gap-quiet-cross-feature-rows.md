@@ -40,3 +40,8 @@ Independent adversarial review of #2036 (session t8). The quiet fold can raise S
 ### ind-4 · finding [open] (reviewer: in scope) · tests did not prove a real gap, an already-merged own feature, or stealth
 
 Independent adversarial review of #2036 (session t8). Test 1 only showed no refusal (an empty fold would pass it); no case where another feature's devops-gated row citing the spec refuses; none where the run's own feature is merged (frozen and pin copies overlap); no stealth case.
+
+<!-- fr:journal kind=finding scope=debug id=ind-5 created=2026-12-15T13:09:23+00:00 state=open review_scope=in -->
+### ind-5 · finding [open] (reviewer: in scope) · the space root came from froot.parent.parent
+
+Independent adversarial review of #2036 (session t8). nit: derive the space root from the checkout's features dir rather than path arithmetic.
