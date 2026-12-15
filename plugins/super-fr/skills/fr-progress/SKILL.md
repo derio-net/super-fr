@@ -70,7 +70,7 @@ fr apply <plan-dir> --format json   # machine-readable; empty diff = in sync
 
 ```bash
 fr spec status <spec-path>      # one spec
-fr spec status --all            # every spec in $FR_SPECS_DIR
+fr spec status --all            # every spec of this repository
 ```
 
 Output is markdown: per-plan state (Not Started / In Progress / Complete /

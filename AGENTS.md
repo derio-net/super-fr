@@ -321,13 +321,13 @@ uv workspace monorepo, version lockstepped across every manifest (see
     started), an unreadable clone `unread clone: <why>` (gh#991's handling), never `repo`.
     Each held attempt is one `closeout_hold` event (`item` the feature id, `reason`
     `close_out`'s sorted reasons joined by `; `) and a Need; it is tried again only once the
-    feature's root or ledger root on the placement ref has a commit newer than the hold
+    feature's root (its `after-merge/` included) on the placement ref has a commit newer than the hold
     (`close_out_inputs_changed`, `ArtifactView.last_change`), or after a hand-run `fr
     closeout feature` the driver adopts (under `repo` the hold still waits for `fr triage
     batch closeout <id>`). After a feature merged, what is recorded for it (a Test Plan
-    outcome, a walk) goes to its ledger root: `fr.placement.ledger.own_merged`,
+    outcome, a walk) goes to its `after-merge/` directory: `fr.placement.ledger.own_merged`,
     `fr.journal.model.ledger_journal_path`; `journal_entries` and `close_out` read the
-    feature's journal, then the ledger root's. The gate walker that passes the last held
+    feature's journal, then the `after-merge/` one. The gate walker that passes the last held
     instance closes out in process through the `Gate.close_out` port after pushing its
     evidence to the placement branch (`ops.placement_writes.archive_record`), and a held one
     stops the walk with exit 1; neither walker pushes a product branch or opens a PR.
@@ -970,7 +970,12 @@ bump: minor            # patch | minor | major
 summary: one line, as it should read in the release notes
 ```
 
-`scripts/changes.py` owns the schema; `.changes/README.md` restates it. The
+`scripts/changes.py` owns the schema; `.changes/README.md` restates it. Under quiet it also
+finds a fragment on the `fr` branch in both layouts (spec `2026-12-12-fr-branch-layout` R25): the
+old tree's `features/<id>/…` where a PR merged before the conversion left it, else the clean
+layout's `features/<YYYY-MM>/<name>/change.yaml` of the feature whose `feature.yaml` names the
+PR's `branch` and `fork`, read with the script's own small reader (pinned by
+`tests/unit/test_changes_clean_layout.py`). The
 PR must **add** a fragment — editing or deleting an existing one does not
 count.
 
@@ -1195,7 +1200,7 @@ exists and how it's checked, not a restatement:
   modules, the largest when it was added (`run_cmd.py`, `triage_batch_cmd.py`, `isolation/local.py`, `plan_ops.py`,
   `triage/batch_drive.py`) may not grow past their budget, and a budget may not sit more than 400
   lines above its module. When it fails, move the new code into the module the architecture report
-  (`docs/fr/audits/2026-11-16-architecture-review.md`) names, or change the budget in the
+  (the audit `2026-11-16-architecture-review`, in `repo/audits/` on the `fr` branch) names, or change the budget in the
   same diff and say why in the PR.
 - **third-party-privacy** (2026-09-19) — live-verification evidence is
   redacted at capture time: hostnames, orgs, repo names and usernames outside

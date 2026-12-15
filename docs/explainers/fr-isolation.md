@@ -173,7 +173,7 @@ and branch that marker names. The `fr-config` worktree sits beside the `fr` work
 branch `fr-config`, and its files must all be below `.fr/`. The stealth configuration clone
 has a `stealth--…-config` name, is on the tracking branch plus `-config`, and holds only
 `<target-dir>/.fr/`. The skills ask `fr settings paths --shell` for the directories
-(`FR_SPECS_DIR`, `FR_PLANS_DIR` and the rest) rather than writing to `docs/fr/` in
+(`FR_FEATURE_DIR`, `FR_SPEC_FILE`, `FR_PLANS_DIR` and the rest) rather than writing to `docs/fr/` in
 the workspace.
 
 There are three ways around the gate, all deliberate:

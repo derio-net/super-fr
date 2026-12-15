@@ -1443,7 +1443,7 @@ for a flag that bends this one.
 | Product decisions | One question round (rarely two) | Constrains the spec and all later work. |
 | Devcontainer profile | `.devcontainer/<profile>/devcontainer.json` | Defines isolated execution. |
 | Profile secrets | `~/.config/fr/secrets/<repo>/<profile>.env` | Exposes only configured runtime secrets. |
-| Spec | `$FR_SPECS_DIR` (`fr settings paths --shell`) | Records design, acceptance tests, and optional manual Test Plan. |
+| Spec | `$FR_SPEC_FILE` under quiet or stealth (`fr settings paths --shell`) | Records design, acceptance tests, and optional manual Test Plan. |
 | Acceptance matrix | `docs/acceptance/features/<spec-slug>.yaml`, one fragment per feature, folded into the effective matrix (never stored) | Tracks each business promise and the evidence proving it. |
 | Plan | `docs/fr/plans/<slug>/` | Defines phases, TDD steps, and acceptance-test links. |
 | Model per phase tier | `~/.config/fr/models.yaml` | Chooses which model implements a phase of a given difficulty. |
