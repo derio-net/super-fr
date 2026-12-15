@@ -40,3 +40,11 @@ op: convert-fr-branch
 result: done
 reason: found done by its check; apply not run
 phase: post-merge
+
+<!-- fr:journal kind=op scope=plan id=op-epic-s6-1 created=2026-12-15T16:30:49+00:00 -->
+### op-epic-s6-1 · op · op epic-s6: done
+
+op: epic-s6
+result: done
+reason: found done by its check; apply not run
+phase: post-merge
