@@ -1796,3 +1796,9 @@ Requested by the driving session after deliver. Merged origin/main (#2033, then 
 ### op-trust-1 · decision · op-trust: the operator trusted this op set (audit only; never read back)
 
 sha256: 1ef748829741376f456ad722df65c10fc024df3ccba876258db5f25f7eb98330
+
+<!-- fr:journal kind=decision scope=plan id=gate-stage-1 created=2026-12-15T14:21:40+00:00 -->
+### gate-stage-1 · decision · DevOps stage 1 done: pre-merge ops
+
+head: 1f24e4caff8141e4c9cfcd2730d4a4b8322e51a2
+pre-merge ops closed on chore/ops-2026-12-12-fr-branch-layout
