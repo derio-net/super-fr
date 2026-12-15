@@ -36,7 +36,11 @@ export const MAX_SHELLS = 256;
 // cd, pushd, popd, chdir, eval, exec, source, `.` or a shell, or begin with `-C`, `--chdir`,
 // `--directory` or `--cwd`.
 // Any other command leaves a nested call's input unreadable, so blocked: a refused shape stays
-// blocked until the live walk shows a legitimate omp use for it.
+// blocked until the live walk shows a legitimate omp use for it. A word that names a script or
+// an interpreter passes, and that is sound: it runs as a child process, which cannot change the
+// parent shell's directory; only a builtin can, and the allowlist refuses those (`cd` and its
+// kin, `.`/`source`, `eval`, `exec`) along with every form that could spell one (quotes, `$`,
+// backslashes, substitutions).
 const PLAIN_WORD = /^[A-Za-z0-9_./=:@%+,-]+$/;
 const MOVING_WORDS = new Set(["cd", "pushd", "popd", "chdir", "eval", "exec", "source", ".", "sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh"]);
 
@@ -173,6 +177,9 @@ export function astEditScope(base: string, target: string, resolve: Resolve, lef
     // a negation, an extglob group or an escape changes what the whole pattern means, prefix
     // included
     if (/[!()\\]/.test(target)) return refusal("its glob negates, groups or escapes");
+    // The static prefix is everything before the first `*`, `?`, `{`, `[`, `!` or `\`; the walk
+    // starts at the last whole directory of it (the segments before the first one holding such a
+    // character), which is the prefix's own directory, never a partial name.
     const segments = target.split("/");
     const first = segments.findIndex((segment) => GLOB.test(segment));
     if (mayClimb(segments.slice(first).join("/"))) return refusal("its glob may spell `..`");
