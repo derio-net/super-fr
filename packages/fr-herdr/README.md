@@ -1,7 +1,7 @@
 # fr-herdr
 
-The `herdr` runner accepts run-unit work with Claude or OpenCode. OpenCode
-uses an explicit `provider/model`, for example `openai/gpt-6.1-sol`.
+The `herdr` runner accepts run-unit work with Claude, OpenCode or omp. OpenCode
+and omp use an explicit `provider/model`, for example `openai/gpt-6.1-sol`.
 Run dispatch/drive from inside a herdr pane (`HERDR_ENV=1`). Control sessions
 start in the stable primary checkout, even when called from a linked worktree;
 the brief reaches branch work through fr isolation.
@@ -13,6 +13,15 @@ in the same pane under the same name/model, using durable fr state, not the old
 session id or initial goal. Delivered cursors HOLD for operator review/Ready/merge;
 current conflict handbacks take precedence. Close-out uses pickup/merge gates.
 Running units must be explicitly reconciled before redispatch.
+
+omp (`fr_herdr.omp`) needs herdr's own omp integration (`herdr integration install omp`):
+every omp dispatch, restart, replacement and recovery reads `herdr integration status`
+first and refuses unless omp's line reads `current`. Dispatch starts
+`omp --session-id <uuid> --model <m>` on a uuid fr chose and records it in the descriptor;
+restart, replacement (omp to omp, new model) and `--recover` (new pane) reopen it with
+`omp --restore <uuid> --model <m>` after `C-c C-c` and submit no brief. A pane with no
+recorded uuid is refused by name before any herdr call about it. Grounding:
+`tests/fixtures/herdr/omp/`.
 
 Descriptors live in `~/.cache/fr/herdr` (`FR_HERDR_CACHE_DIR` overrides), keyed by
 the inherited server socket and pane. Missing, corrupt or non-active descriptors,
