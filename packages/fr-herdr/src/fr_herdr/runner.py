@@ -20,7 +20,9 @@ agent has taken the prompt up (it left `idle`), not merely once it was typed.
   replace it.
 - **One harness table.** `HARNESSES` maps a harness to herdr's agent kind and
   the argv that selects a model. Claude resumes; managed OpenCode recovers fresh
-  from durable state (input grounding: tests/fixtures/herdr/opencode).
+  from durable state (input grounding: tests/fixtures/herdr/opencode); managed omp
+  starts on a session id fr chose and reopens it with `--restore` (`fr_herdr.omp`,
+  grounding: tests/fixtures/herdr/omp), only under herdr's own omp integration.
 - **Identity.** The tab label is the full item id (`<repo>/run/batch-<id>`,
   unique across repos), so `existing_dispatches` matches live tabs by label.
   The agent name only has to satisfy herdr's `[a-z][a-z0-9_-]{0,31}`:
@@ -63,7 +65,7 @@ from typing import TYPE_CHECKING, Any
 from fr_dispatch.launch import validate_model
 from fr_dispatch.protocols import AdoptTarget
 
-from fr_herdr import managed, opencode, restart
+from fr_herdr import managed, omp, opencode, restart
 from fr_herdr._herdr import (
     PANE_BUSY_TRIES,
     PANE_BUSY_WAIT,
@@ -110,6 +112,7 @@ class Harness:
 HARNESSES: dict[str, Harness] = {
     "claude": Harness(kind="claude", model_flag="--model"),
     "opencode": Harness(kind="opencode", model_flag="--model"),
+    "omp": Harness(kind="omp", model_flag="--model"),
 }
 
 
@@ -438,12 +441,14 @@ class HerdrRunner:
             validate_model(harness.kind, str(payload["model"]))
         except ValueError as exc:
             raise HerdrError(str(exc)) from exc
+        if harness.kind == "omp":
+            omp.require_integration(_run_herdr)
         checkout = stable_checkout(str(payload.get("checkout") or os.getcwd()))
         pane, cleanup = self._open_tab(item, checkout)
         descriptor = None
         try:
             name = agent_name(item.id)
-            if harness.kind == "opencode":
+            if harness.kind in ("opencode", "omp"):
                 descriptor = managed.Descriptor.model_validate(
                     {
                         "server": managed.server_identity(),
@@ -455,16 +460,22 @@ class HerdrRunner:
                         "checkout": checkout,
                         "model": str(payload["model"]),
                         "brief": str(payload["brief"]),
+                        "harness": harness.kind,
                         "checkpoint": "prepared",
                     }
                 )
                 descriptor = managed.handback(descriptor, descriptor.brief)
                 managed.save(descriptor)
-                session = opencode.create_session(str(payload["model"]), checkout)
+                session = (
+                    omp.new_session()
+                    if harness.kind == "omp"
+                    else opencode.create_session(str(payload["model"]), checkout)
+                )
                 descriptor = descriptor.model_copy(update={"session": session})
                 managed.save(descriptor)
-            if harness.kind == "opencode":
-                assert descriptor is not None and descriptor.session
+            if descriptor is not None and descriptor.session and harness.kind == "omp":
+                launch = omp.start_args(descriptor.session, descriptor.model)
+            elif descriptor is not None and descriptor.session:
                 launch = opencode.launch_args(descriptor.session)
             else:
                 launch = harness.model_args(str(payload["model"]))
@@ -481,7 +492,9 @@ class HerdrRunner:
                     *launch,
                 ]
             )
-            if descriptor:
+            if descriptor and harness.kind == "omp":
+                omp.wait_ready(descriptor, run=_run_herdr)
+            elif descriptor:
                 opencode.wait_ready(descriptor, run=_run_herdr)
                 descriptor = descriptor.model_copy(update={"checkpoint": "submission-started"})
                 managed.save(descriptor)
@@ -571,6 +584,12 @@ def _submit(name: str, brief: str, *, harness: str = "claude") -> None:
     except HerdrError as exc:
         if exc.code != "agent_prompt_stalled":
             raise
+        if harness == "omp":
+            # No omp screen was captured: nothing proves the brief sits in its input box,
+            # so an Enter is never sent into an unknown state (as for OpenCode below).
+            raise HerdrError(
+                "omp prompt uptake stalled; refusing an unverified Enter retry", code=exc.code
+            ) from exc
         if harness == "opencode":
             # Live Commands overlays can still report idle/done/readiness. A
             # stalled prompt does not prove a focused textarea holds our brief;
@@ -623,7 +642,7 @@ def _agent_ref(agent: dict[str, Any]) -> str:
     return str(agent.get("name") or agent.get("pane_id"))
 
 
-_HARNESSES = {"claude": "claude", "opencode": "opencode", "hermes": "hermes"}
+_HARNESSES = {"claude": "claude", "opencode": "opencode", "hermes": "hermes", "omp": "omp"}
 """The herdr agent kinds `AdoptTarget.harness` names; any other kind is None."""
 
 
