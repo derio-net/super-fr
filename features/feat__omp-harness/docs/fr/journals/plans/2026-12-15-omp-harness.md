@@ -757,3 +757,128 @@ omp plugin upgrade --help takes targets, so install.sh runs omp plugin upgrade "
 ### p6-r4-resolved · finding [fixed] · resolves p6-r4: install.sh warned only on non-zero exit while omp exits 0 on a refused add or install, and matched by substring (phase 6)
 
 install.sh re-lists after add/update and install/upgrade and warns by name; exact marketplace name and quoted JSON id matches; three new tests in test_install_omp.py.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1 created=2026-12-15T12:06:32+00:00 state=open review_scope=in -->
+### l-tests-r1 · finding [open] (reviewer: in scope) · herdr omp restart/replacement had no test for an omp that never exits, a failing restore, or a restore landing in a shell
+
+herdr omp restart/replacement had no test for an omp that never exits, a failing restore, or a restore landing in a shell
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2 created=2026-12-15T12:06:32+00:00 state=open review_scope=in -->
+### l-tests-r2 · finding [open] (reviewer: in scope) · omp-extension.sh and omp-install.sh skip in CI, so the installed bundle was never checked there
+
+omp-extension.sh and omp-install.sh skip in CI, so the installed bundle was never checked there
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3 created=2026-12-15T12:06:32+00:00 state=open review_scope=in -->
+### l-tests-r3 · finding [open] (reviewer: in scope) · the Python bundle tripwire checked the header digest only, so a body edit with an intact header passed
+
+the Python bundle tripwire checked the header digest only, so a body edit with an intact header passed
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4 created=2026-12-15T12:06:32+00:00 state=open review_scope=in -->
+### l-tests-r4 · finding [open] (reviewer: in scope) · the hooks.json unchanged check skipped when origin/main was unreadable
+
+the hooks.json unchanged check skipped when origin/main was unreadable
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5 created=2026-12-15T12:06:32+00:00 state=open review_scope=out -->
+### l-tests-r5 · finding [open] (reviewer: out of scope) · the bun fake host runs handlers sequentially with no timeout or error isolation, so omp's real dispatch semantics rest on the live walks
+
+the bun fake host runs handlers sequentially with no timeout or error isolation, so omp's real dispatch semantics rest on the live walks
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1 created=2026-12-15T12:06:32+00:00 state=open review_scope=in -->
+### l-security-r1 · finding [open] (reviewer: in scope) · the omp bash gate judged a model-supplied input.cwd that omp's bash tool does not take
+
+the omp bash gate judged a model-supplied input.cwd that omp's bash tool does not take
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2 created=2026-12-15T12:06:32+00:00 state=open review_scope=in -->
+### l-security-r2 · finding [open] (reviewer: in scope) · find_session_file accepted PI_SESSION_FILE outside the sessions directory
+
+find_session_file accepted PI_SESSION_FILE outside the sessions directory
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3 created=2026-12-15T12:06:32+00:00 state=open review_scope=out -->
+### l-security-r3 · finding [open] (reviewer: out of scope) · transcript evidence readers trust model-controlled env and model-writable stores (as on OpenCode), so observed evidence defends against a sloppy agent, not a hostile one
+
+transcript evidence readers trust model-controlled env and model-writable stores (as on OpenCode), so observed evidence defends against a sloppy agent, not a hostile one
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4 created=2026-12-15T12:06:32+00:00 state=open review_scope=in -->
+### l-security-r4 · finding [open] (reviewer: in scope) · OmpFile.dispatches mapped children to tasks by position, so a partial spawn could mislabel the agent type
+
+OmpFile.dispatches mapped children to tasks by position, so a partial spawn could mislabel the agent type
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r5 created=2026-12-15T12:06:32+00:00 state=open review_scope=in -->
+### l-security-r5 · finding [open] (reviewer: in scope) · core decideShell allowed on an internal error while the omp gates claim fail-closed
+
+core decideShell allowed on an internal error while the omp gates claim fail-closed
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r6 created=2026-12-15T12:06:32+00:00 state=open review_scope=in -->
+### l-security-r6 · finding [open] (reviewer: in scope) · whether omp's bash keeps cd across calls was never settled, and the gate assumes ctx.cwd
+
+whether omp's bash keeps cd across calls was never settled, and the gate assumes ctx.cwd
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r7 created=2026-12-15T12:06:32+00:00 state=open review_scope=in -->
+### l-security-r7 · finding [open] (reviewer: in scope) · before_subagent_spawn ran fr run dispatch-model, which can migrate and commit mid-run
+
+before_subagent_spawn ran fr run dispatch-model, which can migrate and commit mid-run
+
+<!-- fr:journal kind=review scope=plan id=lens-review-1 created=2026-12-15T12:06:32+00:00 -->
+### lens-review-1 · review · Lens review: docs-accuracy none; security 6 in + 1 out; tests 4 in + 1 out; all in-scope fixed
+
+Three lens reviewers over 8c46e1a5e..HEAD with the shape file. docs-accuracy found every touched claim true. Security and tests in-scope findings fixed in one round with tests; omp's bash schema and cwd semantics measured from the installed omp binary (no cwd field; cd does not carry over).
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r1-resolved created=2026-12-15T12:06:32+00:00 state=fixed resolves=l-tests-r1 -->
+### l-tests-r1-resolved · finding [fixed] · resolves l-tests-r1: herdr omp restart/replacement had no test for an omp that never exits, a failing restore, or a restore landing in a shell
+
+FailingHerdr: never-exit, restore failure, restore in a shell, missing pane, for restart and replacement execute; 8 cases asserting failed verdict, non-active checkpoint, no second start, no close.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r2-resolved created=2026-12-15T12:06:32+00:00 state=fixed resolves=l-tests-r2 -->
+### l-tests-r2-resolved · finding [fixed] · resolves l-tests-r2: omp-extension.sh and omp-install.sh skip in CI, so the installed bundle was never checked there
+
+test_the_marketplace_copy_of_the_omp_bundle_is_the_committed_one (no omp needed) and bundle.test.ts drives the committed fr-omp.js in the bun CI job.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r3-resolved created=2026-12-15T12:06:32+00:00 state=fixed resolves=l-tests-r3 -->
+### l-tests-r3-resolved · finding [fixed] · resolves l-tests-r3: the Python bundle tripwire checked the header digest only, so a body edit with an intact header passed
+
+ts_bundle_digest writes and check_bundle verifies a body digest in every bundle header; tests that a body edit under an intact header fails; ci-ok requires the bun job.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r4-resolved created=2026-12-15T12:06:32+00:00 state=fixed resolves=l-tests-r4 -->
+### l-tests-r4-resolved · finding [fixed] · resolves l-tests-r4: the hooks.json unchanged check skipped when origin/main was unreadable
+
+test_hooks_json_is_the_pinned_bytes compares against a committed sha256; no git ref, no skip.
+
+<!-- fr:journal kind=finding scope=plan id=l-tests-r5-resolved created=2026-12-15T12:06:32+00:00 state=open resolves=l-tests-r5 out_of_scope=true -->
+### l-tests-r5-resolved · finding [out-of-scope] · resolves l-tests-r5: the bun fake host runs handlers sequentially with no timeout or error isolation, so omp's real dispatch semantics rest on the live walks
+
+Not caused by this change's correctness: the fake host replays captured shapes faithfully; omp's concurrency and timeout behaviour is owed to the omp-live-gates and omp-live-subagents walks before merge.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r1-resolved created=2026-12-15T12:06:32+00:00 state=fixed resolves=l-security-r1 -->
+### l-security-r1-resolved · finding [fixed] · resolves l-security-r1: the omp bash gate judged a model-supplied input.cwd that omp's bash tool does not take
+
+bash judged at ctx.cwd, input.cwd ignored (omp's bash schema has no cwd, measured from the installed binary); shell.test.ts and bundle.test.ts cases.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r2-resolved created=2026-12-15T12:06:32+00:00 state=fixed resolves=l-security-r2 -->
+### l-security-r2-resolved · finding [fixed] · resolves l-security-r2: find_session_file accepted PI_SESSION_FILE outside the sessions directory
+
+PI_SESSION_FILE accepted only inside sessions_dir; test_l_security_r2_pi_session_file_outside_the_sessions_directory_is_refused.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r3-resolved created=2026-12-15T12:06:32+00:00 state=open resolves=l-security-r3 out_of_scope=true -->
+### l-security-r3-resolved · finding [out-of-scope] · resolves l-security-r3: transcript evidence readers trust model-controlled env and model-writable stores (as on OpenCode), so observed evidence defends against a sloppy agent, not a hostile one
+
+Pre-existing trust model shared with OpenCode's FR_OPENCODE_DB reader: harness stores live outside any repo, so any transcript evidence is model-writable; this change follows the existing model rather than creating it.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r4-resolved created=2026-12-15T12:06:32+00:00 state=fixed resolves=l-security-r4 -->
+### l-security-r4-resolved · finding [fixed] · resolves l-security-r4: OmpFile.dispatches mapped children to tasks by position, so a partial spawn could mislabel the agent type
+
+children labelled from job_result progress by child id and index; unlabelled on missing, conflicting or disagreeing entries; four tests.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r5-resolved created=2026-12-15T12:06:32+00:00 state=fixed resolves=l-security-r5 -->
+### l-security-r5-resolved · finding [fixed] · resolves l-security-r5: core decideShell allowed on an internal error while the omp gates claim fail-closed
+
+decideShell failClosed option returns shellGateFailed; omp passes it for bash, eval, user_bash, user_python; OpenCode unchanged per its parity cell; tests in both packages; bundles rebuilt.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r6-resolved created=2026-12-15T12:06:32+00:00 state=fixed resolves=l-security-r6 -->
+### l-security-r6-resolved · finding [fixed] · resolves l-security-r6: whether omp's bash keeps cd across calls was never settled, and the gate assumes ctx.cwd
+
+Measured from omp's binary: cd does not carry over (explicit cwd per call); recorded in code and docs/omp.md; gate test pins it.
+
+<!-- fr:journal kind=finding scope=plan id=l-security-r7-resolved created=2026-12-15T12:06:32+00:00 state=fixed resolves=l-security-r7 -->
+### l-security-r7-resolved · finding [fixed] · resolves l-security-r7: before_subagent_spawn ran fr run dispatch-model, which can migrate and commit mid-run
+
+dispatch-model runs with FR_NON_INTERACTIVE=1; refusal leaves omp on its own model; two session tests.
