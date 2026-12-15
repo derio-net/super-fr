@@ -1,0 +1,196 @@
+schema_version: 13
+run: 2026-12-15-feat-omp-harness
+step: spec-review
+outcome: done
+journal:
+- kind: finding
+  id: s1
+  review_scope: in
+  title: The 'harness-neutral' modules R4 moves depend on session.ts/tools.ts that stay in the OpenCode plugin, and several are OpenCode handler factories
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s2
+  review_scope: in
+  title: OpenCode delivery layout, imports, the TUI and marker.ts's VERSION lookup are unspecified once code moves to fr-harness-core
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s3
+  review_scope: in
+  title: Python tests and tripwires pin fr-opencode-plugin/src paths; the move breaks them or drops coverage
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s4
+  review_scope: in
+  title: The pin prefix leaves the space-containing fr identity unquoted, and readers would see the rewritten command
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s5
+  review_scope: in
+  title: The byte-equal bundle check depends on an unpinned bun version in CI
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s6
+  review_scope: in
+  title: The Design shape leaves out modules that branch on harness (usage, visual, operator, long_commands, launch, pyproject exclude, run_cmd budget)
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s7
+  review_scope: in
+  title: 'R18 is blocked: fr triage batch replace and --recover hardcode claude/opencode'
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s8
+  review_scope: in
+  title: The Test Plan leaves R9 bind/sentinel/status, R13, R15 classify, R16 health, R5 Claude-unchanged and the R4 live load untested
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s9
+  review_scope: in
+  title: R20's prose edits need the agents kind stamp, its migration, both mirror syncs and SUPPORTED_HARNESSES
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s10
+  review_scope: in
+  title: An Attempt.harness of omp is unreadable by a released fr; the run kind stamp is not addressed
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s11
+  review_scope: in
+  title: R11 exactly-once ignores install.sh's ~/.claude/rules copy, and the RULES.md fallback is unmeasured
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s12
+  review_scope: in
+  title: Arming the sentinel on omp (the skill invocation shape) is unmeasured, though the shell gate and push guard depend on it
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s13
+  review_scope: in
+  title: omp blocks the tool on a handler error or timeout; the spec sets no time limit and no per-surface fail-open/closed rule
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s14
+  review_scope: in
+  title: R6 gates only write/edit, while OpenCode's enforced cell gates every file-writing tool
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s15
+  review_scope: in
+  title: R12 names a DispatchRecord that no longer exists; it should be Attempt.bound plus an agent_type matching rule
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s16
+  review_scope: in
+  title: R16 takes the omp models catalogue as liveness, against the bindings rule
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s17
+  review_scope: in
+  title: R2 fixes five surfaces at enforced while §A says cells land at measured strength, with no tie-break
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s18
+  review_scope: in
+  title: omp's task tool collides with OpenCode's 'task tool' vocabulary entry; the spelling is a decision, not a measurement
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s19
+  review_scope: in
+  title: The herdr session uuid's record is unnamed (managed.Descriptor.session, Literals are opencode/claude only)
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: finding
+  id: s20
+  review_scope: out
+  title: OpenCode's TOOL_VOCABULARY still names the 1.x 'task tool'; 2.x uses subagent
+  body: Raised by the independent spec review (fr-spec-reviewer); evidence and recommended fix in its return.
+- kind: review
+  id: spec-review
+  title: 'Independent spec review: 20 findings (19 in, 1 out)'
+  body: fr-spec-reviewer checked the spec against d-scope, d-delivery, d-core, d-herdr, d-verify, the codebase (file:line for each named file) and itself. Raised s1-s20.
+- kind: lens
+  lens: security
+  title: The change rewrites model shell commands (quoting) and adds fail-closed path parsing and gate adapters whose errors block or allow tools
+- kind: lens
+  lens: tests
+  title: A byte-equal bundle drift check, fake-host fixtures captured from a live omp, and a large new Test Plan need a whole-feature look
+resolves:
+- id: s1
+  state: fixed
+  body: 'R4 and §B restated: the core takes tools.ts and the session-directory helpers and types, marker/git/fr/spawn/guard/push/sentinel whole, and only the decision halves of idle/nag/pin/rules/bind;
+    the OpenCode plugin keeps the event halves. Tests move or split with the half they cover.'
+- id: s2
+  state: fixed
+  body: '§C: deliver-opencode-plugin.sh now bun-builds the server and TUI entries into the delivered dir with the pinned bun; the delivery test compares against a fresh build; marker.ts takes its version
+    from the adapter (VERSION beside the OpenCode bundle, plugin.json for omp); test_opencode_plugin_live.py is in the Test Plan and runs first as a baseline (§H.9).'
+- id: s3
+  state: fixed
+  body: §B names test_transition_gate MARKER_TS, test_tripwire_artifact_paths, test_sentinel_lifecycle, test_isolation_decision_core, test_vk_compat_removed and observe.py's OPENCODE_SRC_RELPATH, and extends
+    the path-scanning tripwires to both new packages.
+- id: s4
+  state: fixed
+  body: 'R8 and §D: the identity is POSIX single-quoted; the gates and R14''s readers strip exactly the fixed prefix; §H.4 measures whether omp''s JSONL stores the original or the rewritten command; Test
+    Plan 5 covers an identity with a space and with a quote.'
+- id: s5
+  state: fixed
+  body: 'R5 and §C: a root .bun-version is read by build-ts.sh (which refuses another bun) and by CI''s setup-bun; the header digest covers bun.lock and .bun-version.'
+- id: s6
+  state: fixed
+  body: §A/§E/§F and the Design shape add long_commands, __init__ vocabularies, prose, unobserved, visual, journal/operator, usage sources/capture/classify, bindings __init__, models_cmd, fr_dispatch launch,
+    the pyproject excludes, and fr/run/dispatch_model.py with only a thin command in run_cmd.py.
+- id: s7
+  state: fixed
+  body: R18 and §G now cover fr triage batch replace and --recover accepting omp, and Descriptor Literals widened; Test Plan 12 covers both verbs on an omp batch.
+- id: s8
+  state: fixed
+  body: Test Plan items 4, 5, 6, 8, 10 and 11 cover R4's live load, R9's bind/sentinel/status, R5's Claude-unchanged, R13 detection and session id, R15 classification and R16 verdicts.
+- id: s9
+  state: fixed
+  body: R20 and §A state the SUPPORTED_HARNESSES change, the agents kind stamp, sync-agents-data, the rerender migration and both mirror syncs; Test Plan 13 and 15 cover them.
+- id: s10
+  state: fixed
+  body: 'New R22 and §A: the run kind (and every kind phase 1 finds validating a harness, §H.10) moves its current_version with a stamp-only migration; Test Plan 13.'
+- id: s11
+  state: fixed
+  body: R11 restated (each rule once in what the model is sent, whatever else delivers it); §D measures the plugin rules/, ~/.claude/rules and subagent reach first, appends only missing texts, and the RULES.md
+    fallback is a reference, never a copy (d-delivery); §H.3.
+- id: s12
+  state: fixed
+  body: §D adds the sentinel on the captured skill-load shape, §H.6 measures it, Test Plan 5 arms the sentinel from that fixture.
+- id: s13
+  state: fixed
+  body: '§D: every handler catches its own errors and returns the surface''s verdict (fail closed for write and shell gates, fail open where OpenCode is), and the spawned calls in one tool_call are bounded
+    to 20 s; Test Plan 5 covers a hung fr.'
+- id: s14
+  state: fixed
+  body: R6 now covers every omp tool whose input names a path to write; §H.1 lists omp's whole tool set; paths.ts has one extractor per shape and blocks unrecognised write input.
+- id: s15
+  state: fixed
+  body: R12 and §E name Attempt.bound, match agent_type minus its tier suffix, state the brief's plain agent_type on omp, and return nothing for zero or several open attempts; Test Plan 7.
+- id: s16
+  state: fixed
+  body: R16 and §F define OmpProber with one real omp call; live/dead/unknown per the bindings rule; a catalogue listing is never live; Test Plan 11.
+- id: s17
+  state: fixed
+  body: R2 now says a measurement putting one of the five below enforced stops the run and goes to the operator as a spec defect; §A applies the measured-strength rule only to the other cells.
+- id: s18
+  state: fixed
+  body: 'R1 and §A decide it: omp claims {before_subagent_spawn, session_stop} and argument {isolated}; omp''s scoped clauses may still write ''the task tool''.'
+- id: s19
+  state: fixed
+  body: '§G: omp takes the managed path; the uuid lives in managed.Descriptor.session, harness Literals widened; restart/replacement/recovery read it there; §H.7 measures whether herdr''s agent list reports
+    omp''s session id, which decides the adopted-session refusal.'
+- id: s20
+  state: out-of-scope
+  body: 'Pre-existing: OpenCode''s TOOL_VOCABULARY entry predates this change. This change only had to avoid colliding with it, which R1 does by giving omp names no harness claims (s18); retiring ''task
+    tool'' from OpenCode is separate work.'
+acceptance:
+- id: omp-artifact-stamps
+  capability: An older fr refuses an omp-era artifact cleanly
+  acceptance: A run cursor or other artifact that records the omp harness carries a newer stamp, so an older fr reports that it was written by a newer fr and to upgrade, instead of failing validation
+  origin:
+  - spec:2026-12-15-omp-harness#R22
+  status: not-implemented
+  verify: candidate
+evidence:
+  review: spec-review
+  reviewer: a40d63e0aa9246bd3
