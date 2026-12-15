@@ -136,7 +136,9 @@ def _apply_binding(
 @models_app.command("set")
 @models_errors_exit
 def set_cmd(
-    harness: str = typer.Option(..., "--harness", help="e.g. claude-code | opencode | hermes."),
+    harness: str = typer.Option(
+        ..., "--harness", help="e.g. claude-code | opencode | omp | hermes."
+    ),
     tier: str = typer.Option(
         ...,
         "--tier",
@@ -159,7 +161,7 @@ def set_cmd(
     # option-shaped one is refused before anything is written. OpenCode ids must be
     # provider/model; other harnesses take bare names (`claude-opus-5-5`) and are
     # refused only for a leading '-' or whitespace.
-    if harness == "opencode":
+    if harness in ("opencode", "omp"):
         ok, shape = fr.bindings.valid_model_id(model), "provider/model"
     else:
         ok = not model.startswith("-") and not any(c.isspace() for c in model) and bool(model)
@@ -171,7 +173,7 @@ def set_cmd(
     if no_probe:
         err_console.print(f"probe skipped (--no-probe): {harness}/{tier} → {model} is unchecked")
     elif prober is None:
-        console.print("not probed (live probing covers opencode only)")
+        console.print("not probed (live probing covers opencode and omp only)")
     else:
         result = prober.probe(model)
         if result.verdict == "unknown":

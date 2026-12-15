@@ -421,7 +421,7 @@ class TestSetProbes:
     def test_other_harnesses_persist_unprobed(self, tmp_path: Path) -> None:
         res = _set("claude-sonnet-5", harness="claude-code")
         assert res.exit_code == 0, res.output
-        assert "not probed (live probing covers opencode only)" in res.output
+        assert "not probed (live probing covers opencode and omp only)" in res.output
 
     def test_a_live_model_persists_quietly(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch

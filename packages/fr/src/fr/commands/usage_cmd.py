@@ -103,7 +103,9 @@ SessionOpt = Annotated[
 ]
 HarnessOpt = Annotated[
     str,
-    typer.Option("--harness", help="Harness of the --session ids: claude-code|opencode|hermes."),
+    typer.Option(
+        "--harness", help="Harness of the --session ids: claude-code|opencode|hermes|omp."
+    ),
 ]
 RepoOpt = Annotated[
     Path | None, typer.Option("--repo", help="Repo holding the run cursors (default: cwd).")

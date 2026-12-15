@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 from fr.usage.model import UsageRecord
-from fr.usage.readers import claude_code, hermes, opencode
+from fr.usage.readers import claude_code, hermes, omp, opencode
 
 
 @runtime_checkable
@@ -33,5 +33,6 @@ READERS: Mapping[str, UsageReader] = {
     claude_code.HARNESS: _ModuleReader(claude_code),
     opencode.HARNESS: _ModuleReader(opencode),
     hermes.HARNESS: _ModuleReader(hermes),
+    omp.HARNESS: _ModuleReader(omp),
 }
 """Harness key -> reader. An unlisted harness has no reader — never a fallback."""

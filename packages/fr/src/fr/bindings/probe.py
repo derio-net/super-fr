@@ -185,6 +185,94 @@ class OpenCodeProber:
         return entries
 
 
+# --- omp ----------------------------------------------------------------------
+
+OMP_PROBE_PROMPT = "reply ok"
+
+OMP_DEAD_PHRASES = (
+    "not_found_error",
+    "model_not_found",
+    "does not exist",
+    "is not supported",
+    "no longer available",
+    "has been retired",
+    "is deprecated",
+)
+"""How a PROVIDER says it no longer serves a model. Transcribed from the providers'
+documented error wording, not captured from omp: omp refuses an unknown model locally,
+before any provider call, and a retired-model error could not be reproduced (plan journal
+omp-h8), so a live walk owes the capture. A line counts only when it also names the model."""
+
+_OMP_LOCAL_REFUSAL = "omp models find"
+"""omp's own catalogue refusal (`Model "<id>" not found`, the "omp models find" hint,
+exit 1, captured): a fact about omp's catalogue, never provider evidence."""
+
+
+def classify_omp(stdout: str, stderr: str, returncode: int, model: str) -> ProbeResult:
+    """Read one `omp -p` probe. `live` only on exit 0 with an answer; `dead` only on a
+    provider error line that names the model and says it is unavailable; everything else,
+    omp's local refusal included, is `unknown`."""
+    if returncode == 0 and stdout.strip():
+        return ProbeResult("live", "", None, 0.0)
+    text = stderr + "\n" + stdout
+    if _OMP_LOCAL_REFUSAL not in text:
+        bare = model.split("/", 1)[-1].lower()
+        for line in text.splitlines():
+            lowered = line.lower()
+            if bare in lowered and any(p in lowered for p in OMP_DEAD_PHRASES):
+                return ProbeResult("dead", line.strip()[:200], None, 0.0)
+    detail = (stderr.strip().splitlines() or stdout.strip().splitlines() or [""])[-1][:200]
+    return ProbeResult("unknown", detail or f"no answer (exit {returncode})", None, 0.0)
+
+
+def run_omp(argv: list[str], *, cwd: Path, timeout: float) -> subprocess.CompletedProcess[str]:
+    """THE subprocess seam of the omp prober; stdin closed."""
+    return run_opencode(argv, cwd=cwd, timeout=timeout)
+
+
+class OmpProber:
+    """Probe through one real `omp -p --no-session --no-tools` call. ``run`` is the only
+    thing a test replaces. omp's model catalogue output was never captured, so
+    `catalogue` answers nothing rather than a guess."""
+
+    def __init__(
+        self,
+        run: Callable[..., subprocess.CompletedProcess[str]] = run_omp,
+        *,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._run = run
+        self._clock = clock
+
+    def probe(self, model: str) -> ProbeResult:
+        if not valid_model_id(model):
+            return ProbeResult(
+                "unknown", f"{model} is not a provider/model id", None, self._clock()
+            )
+        argv = [
+            "omp", "-p", "--no-session", "--no-tools", "--model", model,
+            "--max-time", str(PROBE_TIMEOUT_SECONDS), OMP_PROBE_PROMPT,
+        ]  # fmt: skip
+        with tempfile.TemporaryDirectory(prefix="fr-probe-") as tmp:
+            try:
+                done = self._run(argv, cwd=Path(tmp), timeout=PROBE_TIMEOUT_SECONDS + 15)
+            except FileNotFoundError:
+                return ProbeResult("unknown", "omp is not on PATH", None, self._clock())
+            except subprocess.TimeoutExpired:
+                return ProbeResult(
+                    "unknown", f"no answer within {PROBE_TIMEOUT_SECONDS}s", None, self._clock()
+                )
+            except (OSError, UnicodeDecodeError) as exc:
+                return ProbeResult("unknown", f"could not run omp: {exc}", None, self._clock())
+        return replace(
+            classify_omp(done.stdout or "", done.stderr or "", done.returncode, model),
+            at=self._clock(),
+        )
+
+    def catalogue(self, provider: str) -> list[CatalogueEntry]:
+        return []
+
+
 class ProbeCache:
     """Verdicts per (harness, model) for 6 hours, in one JSON file. The clock is
     passed in. ``unknown`` is never stored: a timeout is no reason to stop

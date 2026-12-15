@@ -97,8 +97,14 @@ _ALIASES: dict[str, str] = {
     "TaskStop": "Agent",
     "skill": "Skill",
     "todowrite": "TodoWrite",
-    # questions (OpenCode's `question` tool)
+    # questions (OpenCode's `question` tool, omp's `ask`)
     "question": "AskUserQuestion",
+    "ask": "AskUserQuestion",
+    # omp: its own spellings of the shared tools (`wait` collects a `task` child)
+    "find": "Glob",
+    "todo": "TodoWrite",
+    "wait": "Agent",
+    "ast_edit": "Edit",
 }
 
 _ORCHESTRATION = frozenset({"Agent", "Skill", "TodoWrite", "ToolSearch"})

@@ -9,7 +9,7 @@ and reports a harness's bindings as a whole (`health`).
 from __future__ import annotations
 
 from fr.bindings.ids import valid_model_id, valid_model_name, valid_provider
-from fr.bindings.probe import OpenCodeProber, Prober
+from fr.bindings.probe import OmpProber, OpenCodeProber, Prober
 
 __all__ = [
     "default_prober_for",
@@ -21,9 +21,11 @@ __all__ = [
 
 
 def default_prober_for(harness: str) -> Prober | None:
-    """Only OpenCode can be probed: Claude Code's `claude -p` is forbidden by
+    """Only OpenCode and omp can be probed: Claude Code's `claude -p` is forbidden by
     `no-claude-p-batch`, and Hermes has no probe surface (spec §1 non-goals), so
     those harnesses get ``None`` and report ``unprobed``."""
+    if harness == "omp":
+        return OmpProber()
     return OpenCodeProber() if harness == "opencode" else None
 
 
