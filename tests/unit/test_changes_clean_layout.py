@@ -239,3 +239,52 @@ def test_the_git_work_per_pr_does_not_grow_with_the_features(
     assert len(reads) == 1, "every feature.yaml is read once, not once for each PR"
     # a fixed number of git processes for each PR, whatever the number of features
     assert len(calls) <= 4 * 6 + 1, [c[:3] for c in calls]
+
+
+# --- a git failure is no missing fragment (lens l-errors-r3) ---------------------------------
+
+
+def _failing(monkeypatch: pytest.MonkeyPatch, command: str) -> None:
+    real = subprocess.run
+
+    def run(argv: list[str], *args: object, **kw: object) -> object:
+        if argv[:2] == ["git", command]:
+            raw = isinstance(kw.get("input"), bytes)
+            said = b"fatal: broken" if raw else "fatal: broken"
+            return subprocess.CompletedProcess(argv, 128, b"" if raw else "", said)
+        return real(argv, *args, **kw)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+
+@pytest.mark.parametrize("command", ["ls-tree", "cat-file"])
+def test_a_listing_git_cannot_give_is_said_not_missed(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    changes._CLAIMS.clear()
+    files = {"features/2026-12/a/feature.yaml": _feature("feat/a"),
+             "features/2026-12/a/change.yaml": FRAG}  # fmt: skip
+    tip = _commit(repo, files, "2026-12-01T00:00:00Z")
+    _failing(monkeypatch, command)
+    with pytest.raises(changes.GitReadError, match=f"git {command}.*fatal: broken"):
+        changes.clean_fragment_path(repo, tip, "feat/a")
+    prs = [{"number": 7, "headRefName": "feat/a", "isCrossRepository": False,
+            "mergedAt": "2026-12-02T00:00:00Z"}]  # fmt: skip
+    with pytest.raises(changes.GitReadError, match=f"git {command}"):
+        changes.load_released(repo, prs, tip)  # refused, never "this PR has none"
+
+
+def test_a_blob_the_batch_does_not_give_is_an_error(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    changes._CLAIMS.clear()
+    real = subprocess.run
+
+    def short(argv: list[str], *args: object, **kw: object) -> object:
+        if argv[:2] == ["git", "cat-file"]:
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+        return real(argv, *args, **kw)  # type: ignore[call-overload]
+
+    monkeypatch.setattr(subprocess, "run", short)
+    with pytest.raises(changes.GitReadError, match="cat-file"):
+        changes._claims_of(repo, {"a" * 40})

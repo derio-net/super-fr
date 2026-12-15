@@ -56,6 +56,10 @@ class FragmentError(ValueError):
     """An invalid fragment; the message names the file and the field."""
 
 
+class GitReadError(RuntimeError):
+    """git could not list or read the `fr` branch: no answer, never "no fragment"."""
+
+
 @dataclass(frozen=True)
 class Fragment:
     path: Path
@@ -235,13 +239,16 @@ def feature_claim(text: str) -> tuple[str | None, str | None]:
     return found.get("branch"), found.get("fork")
 
 
-def _git_out(repo: Path, *args: str, stdin: str | None = None) -> str | None:
+def _git_out(repo: Path, *args: str, stdin: str | None = None) -> str:
+    """git's output; a failure raises `GitReadError`, naming the command and what git said."""
     import subprocess
 
     done = subprocess.run(
         ["git", *args], cwd=repo, capture_output=True, text=True, check=False, input=stdin
     )
-    return done.stdout if done.returncode == 0 else None
+    if done.returncode != 0:
+        raise GitReadError(f"`git {' '.join(args[:2])}` failed: {done.stderr.strip()}")
+    return done.stdout
 
 
 _CLAIMS: dict[tuple[str, str], tuple[str | None, str | None]] = {}
@@ -264,11 +271,14 @@ def _claims_of(repo: Path, blobs: set[str]) -> dict[str, tuple[str | None, str |
             capture_output=True,
             check=False,
         )
+        if done.returncode != 0:
+            said = done.stderr.decode("utf-8", "replace").strip()
+            raise GitReadError(f"`git cat-file --batch` failed: {said}")
         data, pos = done.stdout, 0
         for blob in todo:
             end = data.find(b"\n", pos)
             if end < 0:
-                break
+                raise GitReadError(f"`git cat-file --batch` gave no answer for {blob}")
             head = data[pos:end].split()
             pos = end + 1
             claim: tuple[str | None, str | None] = (None, None)
@@ -290,13 +300,12 @@ def clean_fragment_path(repo: Path, sha: str, key: str) -> str | None:
 
     One `git ls-tree` of `features/` and, for the `feature.yaml` blobs not read before by an
     earlier call, one `git cat-file --batch`: the work does not grow with the features once
-    they are read, and a release asks for every one of its PRs."""
+    they are read, and a release asks for every one of its PRs. A git failure raises
+    `GitReadError`."""
     fork, sep, branch = key.rpartition(":")
     if not sep:
         fork = ""
     listing = _git_out(repo, "ls-tree", "-r", "-z", sha, "--", f"{FEATURES_DIR}/")
-    if listing is None:
-        return None
     files: dict[str, str] = {}
     for entry in listing.split("\0"):
         meta, _, path = entry.partition("\t")
@@ -461,7 +470,8 @@ def load_released(
     time; it raises when it cannot read them). `fr` is not protected: a person with write
     access can still change a fragment, so the merge-time read stops a change AFTER the
     review, not a forged commit dated before it (journal p5-sec-7, decision
-    d-fragment-trust). An invalid fragment raises `FragmentError`; a PR that fails any test
+    d-fragment-trust). An invalid fragment raises `FragmentError`, and a listing git cannot give
+    `GitReadError`; a PR that fails any test
     contributes nothing and is named."""
     found: list[Fragment] = []
     missing: list[str] = []

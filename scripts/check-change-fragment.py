@@ -271,7 +271,10 @@ def read_feature_fragment(repo: Path) -> tuple[str, changes.Fragment | None, str
         changes.fr_fragment_path(key)
     except changes.FragmentError as exc:
         return key, None, str(exc)
-    rel = changes.fragment_path_at(repo, FR_REF, key)
+    try:
+        rel = changes.fragment_path_at(repo, FR_REF, key)
+    except changes.GitReadError as exc:
+        raise GateEnvError(f"the fragment of {key} could not be read on {FR_REF}: {exc}") from exc
     text = None if rel is None else _show(repo, FR_REF, rel)
     if rel is None or text is None:
         return key, None, None
