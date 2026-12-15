@@ -317,3 +317,10 @@ rows:
     notes: Python migration tests run in CI test job; omp-stamps scenario runs in CI
     verify: candidate
     scenario: tests/scenarios/omp-stamps.sh
+amendments:
+  - row: opencode-isolation-enforcement
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:packages/fr-opencode-plugin/test/marker.test.ts
+    why: feat/omp-harness moved marker.test.ts into packages/fr-harness-core/test
