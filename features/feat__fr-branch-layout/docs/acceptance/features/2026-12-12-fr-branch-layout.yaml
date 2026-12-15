@@ -283,3 +283,11 @@ amendments:
     why: 'the test was renamed for the clean layout (spec 2026-12-12-fr-branch-layout,
       49d6911cc): after-merge/ replaces the ledger root and a run is found in its feature
       by id; same claim'
+  - row: closeout-no-pr
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_closeout_quiet.py#test_a_walkers_outcome_after_the_merge_lands_in_the_ledger_root
+    why: 'the test was renamed for the clean layout (spec 2026-12-12-fr-branch-layout,
+      49d6911cc): after-merge/ replaces the ledger root and a run is found in its feature
+      by id; same claim'
