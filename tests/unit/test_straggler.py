@@ -138,6 +138,8 @@ def test_its_commit_takes_the_repositorys_template(repo: Repo) -> None:
     """Unlike the conversion, which is the same commit on every machine."""
     at = repo.origin.parent / "config"
     git(repo.origin.parent, "clone", "-q", "-b", "fr-config", str(repo.origin), str(at))
+    for key, value in (("user.name", "another"), ("user.email", "another@example.com")):
+        git(at, "config", key, value)  # CI has no global identity to lend a fresh clone
     switch = (at / ".fr/settings.yaml").read_text()
     template = 'git:\n  commit:\n    without_issue: "[{scope}] {summary}"\n'
     write(at, {".fr/settings.yaml": switch + template})
@@ -582,7 +584,9 @@ def test_the_steps_keep_nothing_where_another_user_can_write(
             refuse_writing(repo.product)
         said.append(str(e.value))
     assert said[0] == said[1] and not (common / "fr-by-hand").exists()
-    assert str(tmp_path / "t") not in said[0] and "/tmp/" not in said[0]
+    # The test's own paths may lie under /tmp (CI's temp root); no other /tmp path may appear.
+    assert str(tmp_path / "t") not in said[0]
+    assert "/tmp/" not in said[0].replace(str(tmp_path), "<test>")
     assert str(common / "fr-by-hand") in said[0]
     for command in commands(said[0])[: 2 if which else 1]:
         by_hand(repo, command)
