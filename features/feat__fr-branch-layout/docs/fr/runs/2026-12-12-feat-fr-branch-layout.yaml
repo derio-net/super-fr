@@ -53,7 +53,7 @@ steps:
       self-review passed
   implement:
     state: running
-    at: '2026-12-15T01:12:40+00:00'
+    at: '2026-12-15T01:37:04+00:00'
     members:
     - implement-phase
     - review-phase
@@ -311,6 +311,13 @@ steps:
           outcome: done
         evidence:
           visual: none
+      phase/8/review-phase:
+        state: running
+        attempts:
+        - dispatched: '2026-12-15T01:37:04+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: 26bb5943-37ab-4d24-8ed6-1751f08f8298
   journal-check:
     state: pending
   lens-review:
