@@ -150,6 +150,11 @@ WRITE_SITES: Final[Mapping[Site, Posture]] = {
     ("fr.placement.move", "_push_fr_branch"): Posture(
         "exempt", "pushes quiet's `fr` branch, fr's own bookkeeping, never a product branch"
     ),
+    ("fr.placement.move_write", "_put_aside"): Posture(
+        "exempt",
+        "runs no push: it only prints the `git push` commands that put an earlier placement "
+        "branch aside, for the person to run",
+    ),
     ("fr.placement.move", "_push_copy"): Posture(
         "exempt",
         "pushes quiet's `fr` branch: the copy that `fr placement move --to quiet` made and "
