@@ -61,3 +61,8 @@ t8's review of #2075 (should-fix). Decision (t8): press enter only once the box 
 ### t8-r2 · finding [open] · The Ctrl-C keep note names only fr-herdr repair, not the batch dispatch --repair that records the dispatch event
 
 t8's review (should-fix): also name fr triage batch dispatch <id> --repair --yes --handle <addr>, plus --reserved-version when the repo reserves versions.
+
+<!-- fr:journal kind=finding scope=debug id=t8-r3 created=2026-12-16T21:38:29+00:00 state=open -->
+### t8-r3 · finding [open] · A Claude blocked on a permission prompt inside its first turn reads like the trust dialog and is killed
+
+t8's review (nit, fix): tell them apart by has_session_file: an existing transcript means it took the brief.
