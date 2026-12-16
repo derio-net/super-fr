@@ -50,3 +50,48 @@ docs/omp.md (answers; Phases and subagents), fr-goal SKILL (questions clause, §
 ### omp-sentinel-down-filed · finding [fixed] · isolation down from inside a workspace leaves the sentinel: filed as #2060
 
 Not omp-specific (the cwd is compared with the sentinel's base-clone repo_root on every harness), so filed per the brief: https://github.com/derio-net/super-fr/issues/2060 (Part of #1934).
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-16T14:32:49+00:00 -->
+### review-1 · review · One reviewer over the fix (spawn model, observed omp model, docs): five findings
+
+feature-dev:code-reviewer over git diff 24531f0fbd..HEAD, confined to the worktree, the omp extension, fr.run's observed/telemetry/omp_store and the walk3 evidence. Raised d-r1..d-r5.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-16T14:32:49+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · docs/omp.md still said no live omp session ran the subagent surfaces, contradicting walk3 and the page's reviewed line
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-16T14:32:49+00:00 state=open review_scope=in -->
+### d-r2 · finding [open] (reviewer: in scope) · docs/omp.md said fr prints both models whenever the file differs; brief.py warns only on a model-family difference
+
+<!-- fr:journal kind=finding scope=debug id=d-r3 created=2026-12-16T14:32:49+00:00 state=open review_scope=in -->
+### d-r3 · finding [open] (reviewer: in scope) · before_subagent_spawn drops the cwd fallback: a session started in a valid workspace whose async attach failed now gets no model
+
+<!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-16T14:32:49+00:00 state=open review_scope=out -->
+### d-r4 · finding [open] (reviewer: out of scope) · omp_store.child_file catches only OSError around Path.resolve; a NUL in parentSession raises ValueError out of subagent_model
+
+<!-- fr:journal kind=finding scope=debug id=d-r5 created=2026-12-16T14:32:49+00:00 state=open review_scope=in -->
+### d-r5 · finding [open] (reviewer: in scope) · no omp end-to-end test through observed_model (warning and model replacement)
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-16T14:32:49+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: docs/omp.md still said no live omp session ran the subagent surfaces, contradicting walk3 and the page's reviewed line
+
+docs/omp.md now names what walk3 ran live (gates, idle hold, ask round and cancel, a task executor) and that the model fix has not run live yet (commit 0647685629).
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-16T14:32:49+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: docs/omp.md said fr prints both models whenever the file differs; brief.py warns only on a model-family difference
+
+docs/omp.md now says fr prints both models when their family differs, as brief.observed_model does (commit 0647685629).
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-16T14:32:49+00:00 state=refuted resolves=d-r3 -->
+### d-r3-resolved · finding [refuted] · resolves d-r3: before_subagent_spawn drops the cwd fallback: a session started in a valid workspace whose async attach failed now gets no model
+
+Deliberate and pinned (session.test.ts 'an unbound session is never asked, in the base clone or in a workspace'). A cwd fallback needs markerValid's git calls in the spawn handler, which #2058's review (d-r3 there) rejected for session_stop for the same budget reason; the two handlers keep one rule. On omp the session's directory is the base clone in practice, and a session that starts in a workspace is bound by session_start before any model turn can spawn (the reviewer found no race). A bind that fails silently harms session_stop equally; that is session_start's concern, not this fix's.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-16T14:32:49+00:00 state=open resolves=d-r4 out_of_scope=true -->
+### d-r4-resolved · finding [out-of-scope] · resolves d-r4: omp_store.child_file catches only OSError around Path.resolve; a NUL in parentSession raises ValueError out of subagent_model
+
+Pre-existing in omp_store.child_file (OSError-only catch around Path.resolve); the session file is omp-written. Filed with fr journal file.
+
+<!-- fr:journal kind=finding scope=debug id=d-r5-resolved created=2026-12-16T14:32:49+00:00 state=refuted resolves=d-r5 -->
+### d-r5-resolved · finding [refuted] · resolves d-r5: no omp end-to-end test through observed_model (warning and model replacement)
+
+tests/unit/test_run_observed_omp_model.py::test_resolve_records_the_observed_model_over_the_claim_and_says_so drives fr.run.brief.observed_model on omp over the captured layout with the walk3 attempt (agent, session, tier, bound and claimed model) and asserts the replacement and the family-mismatch warning; it failed before the fix.
