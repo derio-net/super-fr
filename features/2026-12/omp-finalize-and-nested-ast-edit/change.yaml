@@ -1,0 +1,3 @@
+schema_version: 1
+bump: patch
+summary: 'omp: the extension no longer pins omp''s own resolve, reject and propose commands, so a staged ast_edit preview can be finalized; a nested ast_edit whose parent shell cannot be placed is judged on its absolute paths instead of always blocked'
