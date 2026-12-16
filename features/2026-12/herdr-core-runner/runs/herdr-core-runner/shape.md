@@ -18,6 +18,8 @@ packages/fr-herdr/src/fr_herdr/
   recovery.py       ~    host-keyed intents, keep_history shared, old discard_omp_draft key read
   runner.py / cli.py~    classic refusal names herdr-core on hc; restart-idle --host,
                          --discard-drafts (alias --omp-discard-drafts)
+  omp.py            ~    the draft refusal names --discard-drafts
+  replacement.py    ~    ReplacementRequest.discard_draft (the classic replacement reads it)
   pyproject.toml    ~    entry point fr.runners: herdr-core
 packages/fr-dispatch/src/fr_dispatch/protocols.py
                     ~    RestartSummary.drafts_unknown; ReplacementRequest.discard_draft
@@ -30,7 +32,12 @@ packages/fr/src/fr/
   triage/fresh_sessions.py, wave_driver_execute.py ~ the drafts-unknown line, once per runner
   triage/batch.py, handback_rules.py, batch_drive.py, replay.py ~
                                a move's dispatch continues the batch's dispatch
+  commands/triage_cmd.py       ~ the batch's PR window starts at dispatch_start (a move keeps it)
 docs/herdr-control-sessions.md, packages/fr-herdr/README.md ~ the herdr-core runner
+docs/explainers/fr-dispatch.md ~ four runner adapters; fr-wave-driver.md ~ hc sessions are
+  never restarted by the driver (drafts-unknown line); docs/omp.md ~ flag renames;
+docs/reference/components.md ~ herdr-core; fr-triage.md, index.md, cli.md,
+  dispatch-lifecycle.md ~ reviewed stamps and the renamed flags
 tests/  unit tests per module, tests/fixtures/hc (live captures),
         scenarios herdr-core-{dispatch,sessions,restart,recover} on a stub hc
 ```
