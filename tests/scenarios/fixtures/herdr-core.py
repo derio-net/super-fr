@@ -524,6 +524,32 @@ def recover() -> None:
     )
     del os.environ["HERDR_SOCKET_PATH"]
     batch("classic", "alpha#2", "herdr", "w1:p3")
+    # A classic Claude dispatch writes no descriptor: the one above is the batch's only because
+    # an in-place replacement since the dispatch recorded its session (review p3-r5).
+    replaced = load_judgements(path).batches
+    claude = {"runner": "herdr", "harness": "claude", "model": "claude-opus-5-5"}
+    on_classic = ReplacementEvent.model_validate(
+        {
+            "kind": "replacement",
+            "at": datetime(2026, 12, 16, 1, tzinfo=UTC),
+            "attempt": "c0",
+            "result": "success",
+            "reason": "model",
+            "old": claude,
+            "new": claude,
+            "handle": "w1:p3",
+            "pane": "w1:p3",
+            "name": agent_name(classic),
+            "branch": "feat/scenario",
+            "session": "0c1a551c-0000-4000-8000-000000000003",
+        }
+    )
+    save_batches(
+        path,
+        [x.model_copy(update={"events": [*x.events, on_classic]}) if x.id == "classic" else x
+         for x in replaced],
+        read=replaced,
+    )  # fmt: skip
     invoke("classic", "--recover", "--to", "herdr-core", "--harness", "claude",
            "--model", "claude-opus-5-5", "--yes")  # fmt: skip
     b = next(x for x in load_judgements(path).batches if x.id == "classic")
