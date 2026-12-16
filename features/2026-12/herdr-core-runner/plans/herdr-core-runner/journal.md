@@ -763,3 +763,8 @@ fr worktree a11c773fb2 and this commit: the shape names every changed doc and mo
 ### l-tests-r6-resolved · finding [fixed] · resolves l-tests-r6: _run_hc timeout and non-JSON paths untested
 
 9fd8f6b665: three tests in test_hc_seam.py
+
+<!-- fr:journal kind=finding scope=plan id=t8-r1 created=2026-12-16T14:14:20+00:00 state=open review_scope=in -->
+### t8-r1 · finding [open] (reviewer: in scope) · hc_runner._open: on a failed hc run (e.g. --name taken by the item's live terminal) cleanup kills and removes the batch's working session; only remove a terminal this call created
+
+Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t8). hc_runner._open: on a failed hc run (e.g. --name taken by the item's live terminal) cleanup kills and removes the batch's working session; only remove a terminal this call created
