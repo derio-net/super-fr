@@ -10,3 +10,8 @@ On a branch converted from the old layout (convert.build), feature x's cursor ca
 ### rc-2046 · root-cause · Two cursor readers predate names_run and never applied it
 
 every_cursor checks the field with fr.artifacts.layout.names_run (#2044); find_run (run/cursors.py) and isolation/preserve._runs_in were written before it and took data['run'] as the id whatever file it was found by.
+
+<!-- fr:journal kind=finding scope=debug id=fix-2046 created=2026-12-16T07:49:15+00:00 state=fixed -->
+### fix-2046 · finding [fixed] · find_run refuses a cursor whose run: names another run; the preserve listing names it by its served name
+
+New fr.run.cursors.checked_run_id is the one rule (names_run plus validate_run_id), used by every_cursor's _run_id, find_run (_answers_to) and preserve._runs_in (per feature, _feature_runs). find_run raises RunLookupError, not RunNotFoundError, so fr gate pass does not answer it from another feature. Commit 2535b9f97; tests tests/unit/test_run_name_checked.py.
