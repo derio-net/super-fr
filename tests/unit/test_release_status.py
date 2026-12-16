@@ -97,8 +97,8 @@ def test_only_prs_merged_since_the_last_final_with_an_unpassed_gate_wait() -> No
     assert [w.number for w in status.waiting] == [2, 5]
     assert status.waiting[0].gates == ("tester",)
     assert status.waiting[0].owed_rows == {"tester": ("row-a",)}
-    assert status.waiting[1].gates == ("devops",)
-    assert status.waiting[1].owed_rows == {"devops": ()}
+    assert status.waiting[1].gates == ("ops-post",)  # an old label reads as the new (R29b)
+    assert status.waiting[1].owed_rows == {"ops-post": ()}
     assert 1 not in forge.viewed
 
 
@@ -255,14 +255,14 @@ def test_status_text_names_each_waiting_pr_its_gate_and_owed_rows(
     client = FakeClient([_pr(7, "2026-10-03T00:00:00Z")], {7: ["gate:devops"]})
     monkeypatch.setattr(release_cmd, "client_for_url", lambda url: client)
     monkeypatch.setattr(
-        release_cmd, "owed_rows_reader", lambda root: lambda branch: {"devops": ("row-x",)}
+        release_cmd, "owed_rows_reader", lambda root: lambda branch: {"ops-post": ("row-x",)}
     )
     monkeypatch.setattr(release_cmd, "_hold_facts", lambda root: (None, None))
 
     result = CliRunner().invoke(app, ["release", "status", "--repo", REPO])
 
     assert result.exit_code == 0, result.output
-    assert "#7" in result.output and "gate:devops" in result.output and "row-x" in result.output
+    assert "#7" in result.output and "gate:ops-post" in result.output and "row-x" in result.output
 
 
 def test_a_forge_failure_fails_closed(checkout: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -525,3 +525,31 @@ def test_an_unreadable_fr_branch_reads_unknown(quiet: Product) -> None:
 
 
 __all__ = ["_home", "quiet"]
+
+
+def test_a_pr_merged_before_its_ops_pre_passed_holds_a_final() -> None:
+    """Spec 2026-12-09-gates-and-queue R29a: like an unscoped instance, and said."""
+    forge = FakeForge(
+        [_pr(8, "2026-10-03T00:00:00Z"), _pr(9, "2026-10-03T01:00:00Z")],
+        {8: ["gate:ops-pre"], 9: ["gate:ops-pre", "gate:ops-pre-passed"]},
+    )
+    status = release_status(
+        repo=REPO, last_final="v1.0.0", since=None, forge=forge, owed_rows=lambda b: {}
+    )
+    assert [w.number for w in status.waiting] == [8]
+    assert status.waiting[0].gates == ("ops-pre",)
+
+
+def test_the_text_names_a_pr_merged_before_its_pre_merge_gate_passed(
+    checkout: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = FakeClient([_pr(7, "2026-10-03T00:00:00Z")], {7: ["gate:ops-pre"]})
+    monkeypatch.setattr(release_cmd, "client_for_url", lambda url: client)
+    monkeypatch.setattr(release_cmd, "owed_rows_reader", lambda root: lambda branch: {})
+    monkeypatch.setattr(release_cmd, "_hold_facts", lambda root: (None, None))
+
+    result = CliRunner().invoke(app, ["release", "status", "--repo", REPO])
+
+    assert result.exit_code == 0, result.output
+    assert "#7" in result.output and "gate:ops-pre" in result.output
+    assert "merged before its pre-merge gate passed" in result.output

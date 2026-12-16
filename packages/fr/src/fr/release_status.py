@@ -2,7 +2,7 @@
 2026-10-14-exit-gates R20, R21, §G).
 
 The gate ledger is the merged PRs' labels (`fr.labels.held_gates`): a PR merged since
-the last FINAL tag that carries `gate:tester` or `gate:devops` without the matching
+the last FINAL tag that carries `gate:tester` or `gate:ops-post` without the matching
 `gate:<g>-passed` waits. `scripts/release.py` reads the forge itself and hands the
 facts to `fr release status --from-json` (no credential), whose JSON says whether it cuts
 a release candidate (anything waits, and something installable changed: `release.py`
@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 
-from fr.labels import GATE_PREFIX, held_gates, malformed_holds
+from fr.labels import GATE_PREFIX, held_gates, malformed_holds, pre_merge_held
 
 SCHEMA = 1
 """The `--json` document's version; `release.py` reads `waiting` from schema 1."""
@@ -196,7 +196,12 @@ def release_status(
         labels = forge.labels(number)
         # a malformed hold (super-fr#1833) holds the release too, listed as its own label
         bad = [name.removeprefix(GATE_PREFIX) for name in malformed_holds(labels)]
-        gates = (*sorted(held_gates(labels)), *bad)
+        # R29a: merged while `ops-pre` was not passed holds a final like an unscoped instance
+        # (an old `gate:devops` on a merged PR is `ops-post` alone: R29b)
+        early = sorted(
+            g for g in pre_merge_held(labels, old_pre=False) if GATE_PREFIX + g in labels
+        )
+        gates = (*early, *sorted(held_gates(labels)), *bad)
         if not gates:
             continue
         rows = owed_rows(str(pr.get("headRefName") or ""))

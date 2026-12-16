@@ -2,7 +2,7 @@
 R21, §G).
 
 Lists every PR merged since the last final tag (`vX.Y.Z`, read from this checkout's
-tags) that a `gate:tester` or `gate:devops` label still holds, with its owed rows, read
+tags) that a `gate:tester` or `gate:ops-post` label still holds, with its owed rows, read
 through the forge adapter. `scripts/release.py` does its own forge read (it holds the
 release token) and hands the facts to `--from-json FILE`, which never reaches a forge:
 fr decides credential-free, through the same `release_status` the forge path calls. It
@@ -21,6 +21,7 @@ from typing import Annotated, Any, NoReturn
 import typer
 
 from fr.commands.gate_cmd import resolve_target
+from fr.gates import PRE_MERGE_HOLD_GATES
 from fr.ghclient import GhClient, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
 from fr.release_status import OwedRows, ReleaseStatus, last_final_tag, release_status
@@ -262,6 +263,9 @@ def status_command(
         for gate in w.gates:
             rows = None if w.owed_rows is None else w.owed_rows.get(gate, ())
             owed = "rows unreadable" if rows is None else (", ".join(rows) or "no row")
+            if gate in PRE_MERGE_HOLD_GATES:  # R29a: it merged before this gate passed
+                typer.echo(f"  gate:{gate}: merged before its pre-merge gate passed")
+                continue
             typer.echo(f"  gate:{gate} owes: {owed}")
     typer.echo(f"{len(status.waiting)} PR(s) wait: a release now is an RC")
 
