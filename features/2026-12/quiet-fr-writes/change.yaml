@@ -1,3 +1,3 @@
 schema_version: 1
-bump: patch
-summary: Under quiet, fr settings paths writes nothing (it no longer creates and pushes the branch's feature), and a push of the fr branch fetches origin/fr first and refuses, pushing nothing, while the shared worktree holds a commit fr did not make that changes no single feature, a merged feature's frozen files, or merges.
+bump: minor
+summary: 'Under quiet, fr settings paths writes nothing and leaves the per-feature answers empty until the feature exists; a push of fr fetches origin/fr first and publishes only commits fr recorded making or hand commits that change one unmerged feature (or only a merged one''s after-merge/), refusing anything else with nothing pushed; fr push --set-aside <sha> parks a refused commit. The protection holds only once every fr on the host is this version: an older fr still pushes the shared fr branch unvetted.'
