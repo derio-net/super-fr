@@ -195,6 +195,91 @@ describe("the pin prefix", () => {
   });
 });
 
+// #2041's client-live walk: after a nested `ast_edit` staged a preview, omp accepts only a next
+// bash command that IS `resolve <reason>` or `reject <reason>` (omp 19.7.0 tools/resolve.ts: the
+// session's soft tool-choice directive is satisfied when the bash call's invoked command is one of
+// them). A pinned line is two commands, so omp refused it until it gave up and the session jammed.
+// omp's own in-bash commands that run no program (resolve, reject, propose) reach it unchanged.
+describe("omp's own finalize and plan commands are never pinned", () => {
+  const WALK_PIN = "export FR_HARNESS_FR='9.4.1 /home/user/super-fr/packages/fr/src/fr' FR_HARNESS=omp; ";
+  const verbatim = [
+    'reject "discard walk measurement"', // the walk's own line
+    'resolve "apply the rename"',
+    "reject discard walk measurement",
+    "resolve 'apply it, it is right'",
+    'resolve "it\'s right"',
+    "reject",
+    "  reject   \"spaces around\"  ",
+    "propose my-plan",
+    "reject =x", // after the command word, `=x` is an argument, not an assignment
+  ];
+  for (const command of verbatim) {
+    test(`${JSON.stringify(command)} reaches omp unchanged`, async () => {
+      expect(await load().answer("tool_call", bash(command), ctxFor(repos.root))).toBeUndefined();
+    });
+  }
+
+  test("the walk's pinned line has its pin taken off, so omp sees exactly the finalize command", async () => {
+    const answer = (await load().answer("tool_call", bash(`${WALK_PIN}reject "discard walk measurement"`), ctxFor(repos.root))) as {
+      input?: { command?: string };
+    };
+    expect(answer?.input?.command).toBe('reject "discard walk measurement"');
+  });
+
+  // Anything more than the one command may run a program, so it is pinned as before.
+  const pinned = [
+    'reject "x"; fr run status',
+    "reject x && fr status",
+    "reject x || fr status",
+    "reject x | cat",
+    "reject x > out.txt",
+    'reject "$(fr --identity)"',
+    "reject `fr --identity`",
+    "reject $REASON",
+    "reject x\nfr status",
+    "reject x &",
+    "reject (x)",
+    'reject "unterminated',
+    "rejected x",
+    "resolvex",
+    "echo reject",
+    "time reject x",
+    "FR_X=1 reject x",
+    "REJECT x",
+    // the reviewer's edge cases: other whitespace, history, assignment, tilde, comment
+    "reject x\r\nfr status",
+    "reject\u00a0x",
+    "reject ~/x",
+    "reject x#y",
+    "reject \\x",
+  ];
+  for (const command of pinned) {
+    test(`${JSON.stringify(command)} is not only a finalize command, so it is pinned`, async () => {
+      const answer = (await load().answer("tool_call", bash(command), ctxFor(repos.root))) as { input?: { command?: string } };
+      expect(answer?.input?.command).toBe(`${pinPrefix("9.9.9 /opt/fr pkg", "omp")}${command}`);
+    });
+  }
+
+  test("a pinned line that is not only a finalize command keeps its one pin", async () => {
+    const line = `${pinPrefix("9.9.9 /opt/fr pkg", "omp")}reject x && fr status`;
+    const answer = (await load().answer("tool_call", bash(line), ctxFor(repos.root))) as { input?: { command?: string } };
+    expect(answer?.input?.command).toBe(line);
+  });
+
+  test("tab-separated and double-quoted `!` words are one finalize command", async () => {
+    expect(await load().answer("tool_call", bash('reject\t"done!"\tnow'), ctxFor(repos.root))).toBeUndefined();
+  });
+
+  // Deliberate: the shell gate still judges a finalize command as written. In a base clone with
+  // an armed pipeline it is refused like any base-repo command.
+  test("the shell gate still judges a finalize command", async () => {
+    arm(repos, "sid-main");
+    const answer = (await load().answer("tool_call", bash('reject "x"'), ctxFor(repos.base))) as { block?: boolean; reason?: string };
+    expect(answer?.block).toBe(true);
+    expect(answer?.reason).toMatch(/^fr pipeline active/);
+  });
+});
+
 describe("user_bash: the shell gate on the command the user wrote", () => {
   test("blocked while armed in the base clone: omp is given a failed result instead of running it", async () => {
     arm(repos, "sid-main");
