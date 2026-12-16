@@ -278,3 +278,50 @@ Classic dispatch (runner.py:431-510) leaves the same descriptor; not caused by t
 ### p1-r15-resolved · finding [out-of-scope] · resolves p1-r15: Test Plan 9's restart-idle half untested in phase 1 (phase 1)
 
 It is R13's, planned in phase 2 (02.yaml task 3); not a defect of phase 1.
+
+<!-- fr:journal kind=discovery scope=plan id=hc-d10 created=2026-12-16T11:33:49+00:00 phase=2 -->
+### hc-d10 · discovery · D10 hc keys types NO `$`, `(`, `)`, `<`, `"`, `_` (hc-d9 was wrong about `$`); the relaunch is typed as eval of a backtick printf of octal escapes (phase 2)
+
+Measured on hc 0.1.23, every printable ASCII character sent as one key
+(`hc keys <t> -- <c>`): typable are letters, digits and `' , - . / ; = [ \ ] ` ` plus
+the key name `space`. Refused (`unknown key`): ``! " # $ % & ( ) * + : < > ? @ ^ _ { | } ~``.
+`shift+4` is accepted and types `4`, not `$`; no key name (`dollar`, `underscore`) exists.
+hc-d9's claim that `$` types is false, so R8's `$'...'` words cannot be typed. What can
+be typed is `eval ` + a backtick, `printf`, a single-quoted run of `\NNN` octal escapes
+(every byte of the line) and a backtick: the shell expands it to any line at all, `"`,
+`$`, `(`, `<` and `_` included. Unquoted, the substitution is word-split and re-joined
+by eval, so the evaluated line holds no run of spaces and no glob character: each
+argument is a bare `[A-Za-z0-9/.-]+` word or a `$'\xNN...'` word (spec R8's own words),
+which survive that. Round-tripped through real bash and zsh in
+tests/unit/test_hc_restart.py, and typed through real hc into real zsh with Claude
+(`--resume`) and OpenCode (`--prompt "$p"`, brief from a file holding `"`, `$`, backtick,
+`(`, `<`, `_`, `;` and a newline: arrived as one argument, byte for byte).
+OpenCode's brief needs none of the keys the spec listed (`=`, `(`, `<`, `)`, `;`, `.`)
+typed: `p=$(<file);opencode ... --prompt "$p"` is inside the octal layer. The spec's
+R8 wording ("one `$'...'` word per argument ... typed") should say the line is typed as
+the octal `eval` form.
+
+<!-- fr:journal kind=discovery scope=plan id=hc-d11 created=2026-12-16T11:33:49+00:00 phase=2 -->
+### hc-d11 · discovery · D11 `_run_hc` put `--json` after the key separator, where hc reads it as a key; and a live restart under hc, measured (phase 2)
+
+`hc keys <t> -- a b --json` fails (`unknown key "--json"`); `hc keys <t> --json -- a b`
+works. `_run_hc` appended `--json` last, so every typed relaunch would have failed live;
+it now inserts it before `--` (tests/unit/test_hc_seam.py). The unit fake sees the args
+before the flag is added; the scenario's stub hc (which sees the real argv) caught it.
+Live, with real Claude (claude-haiku-5-5) and OpenCode (github-copilot/claude-haiku-5.5)
+in terminals this run started and removed: `hc_restart.restart_idle(discard_drafts=True)`
+pressed `ctrl+c ctrl+c` (Claude) / one `ctrl+c` (OpenCode, box empty), typed the
+relaunch, and the same address came back ready: Claude on `--resume <same id>` with its
+earlier turn kept (turn 1); OpenCode on a new `ses_...` id with the prompt filled from
+the file, enter pressed once, turn taken. Without the acknowledgement nothing was pressed.
+A zsh test harness must run `zsh -f -c`: `~/.zshenv` rebuilds PATH and hides a stub.
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t1 created=2026-12-16T11:33:49+00:00 phase=2 -->
+### no-refactor-p2-t1 · discovery · no-refactor-because P2.T1 (phase 2)
+
+one new int field, one line function and one report branch beside the existing age_unreadable ones; nothing existing to clean
+
+<!-- fr:journal kind=discovery scope=plan id=no-refactor-p2-t3 created=2026-12-16T11:33:49+00:00 phase=2 -->
+### no-refactor-p2-t3 · discovery · no-refactor-because P2.T3 (phase 2)
+
+cli.py gained a host branch and one renamed flag with its old spelling as an alias; the classic path is unchanged
