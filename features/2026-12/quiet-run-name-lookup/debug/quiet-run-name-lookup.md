@@ -90,3 +90,8 @@ Filed at deliver as https://github.com/derio-net/super-fr/issues/2052.
 ### t8-1 · finding [fixed] · the quiet and stealth gate lookup took a cursor's run: unchecked
 
 t8's review of #2053, must-fix. fr ops gate and fr tester gate reach a run through fr.ops.placement._held under quiet and stealth, never find_run. _held now applies refuse_misnamed after parsing, naming the file by its placement-branch name. Tests: test_the_quiet_gate_lookup_refuses_a_cursor_whose_run_names_another_run, test_the_quiet_gate_lookup_finds_an_honest_converted_cursor.
+
+<!-- fr:journal kind=finding scope=debug id=t8-2052 created=2026-12-16T09:15:17+00:00 state=fixed -->
+### t8-2052 · finding [fixed] · the triage readers and the archive took a cursor's run: unchecked (#2052)
+
+Folded in from #2052 (was d-r2, out of scope). The tester-gate auto-pass ledger (read_cursors), the wave driver's run lookup (wave_driver_items._cursors/_run_found) and fr.archive.find_run_for_plan now read the checked id; the driver refuses two features whose cursors name one branch. fr run adopt --supersede asks for the raw field to keep its own refusal. Tests in tests/unit/test_run_name_checked.py.
