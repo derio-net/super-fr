@@ -37,6 +37,7 @@ from fr.artifacts.layout import file_rel, repo_rel
 from fr.artifacts.paths import KIND_DIRS, LEGACY_CONFIG
 from fr.artifacts.view import ArtifactView, FileProblem, FragmentVersion
 from fr.config.space import SPACE_DIR
+from fr.run.cursors import check_cursor_run
 from fr.triage.batch_drive import find_run
 from fr.triage.batch_drive_types import GatedRow
 from fr.triage.errors import TriageError
@@ -178,29 +179,9 @@ def read_cursors(
                         f"run cursor {where} at {ref} cannot be read: "
                         f"not a mapping ({type(doc).__name__})"
                     )
-                _check_run(view, owners.get(name), name, doc, commit)
+                check_cursor_run(view, owners.get(name), name, doc, commit=commit)
                 texts.append((text, doc))
     return texts
-
-
-def _check_run(
-    view: ArtifactView, fid: str | None, name: str, doc: dict[str, object], commit: str | None
-) -> None:
-    """Replace *doc*'s `run` with the checked id of the cursor *view* serves as *name* in the
-    feature *fid* (None: not known, so only its served name counts)."""
-    from fr.run.cursors import checked_run_id
-
-    field = doc.get("run")
-    if not isinstance(field, str) or "/" in name:
-        return
-    served = name.removesuffix(".yaml")
-    doc["run"] = checked_run_id(
-        served,
-        field,
-        lambda f: (
-            f == served if fid is None else view.names_run(served, f, feature=fid, commit=commit)
-        ),
-    )
 
 
 def _run_text(

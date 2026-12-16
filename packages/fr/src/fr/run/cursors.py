@@ -92,6 +92,26 @@ def checked_run_id(served: str, field: object, names: Callable[[object], bool]) 
         return served
 
 
+def check_cursor_run(
+    view: ArtifactView, fid: str | None, name: str, doc: dict[str, object], *, commit: str | None
+) -> None:
+    """Replace the parsed cursor *doc*'s `run` with the checked id (`checked_run_id`) of the
+    cursor *view* serves as *name* in the feature *fid* (None: not known, so only its served
+    name counts). For readers that hand parsed documents on (#2052); a `run` that is not a
+    string, and a file below a run's directory, are left as they are."""
+    field = doc.get("run")
+    if not isinstance(field, str) or "/" in name:
+        return
+    served = name.removesuffix(".yaml")
+
+    def names(f: object) -> bool:
+        if fid is None:
+            return f == served
+        return view.names_run(served, f, feature=fid, commit=commit)
+
+    doc["run"] = checked_run_id(served, field, names)
+
+
 class RunLookupError(Exception):
     """A named run this checkout does not hold, or cannot read."""
 

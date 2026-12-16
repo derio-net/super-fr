@@ -25,6 +25,7 @@ from fr.run.cursors import RunLookupError, RunNotFoundError, every_cursor, find_
 
 from tests.unit.old_branch import git
 from tests.unit.test_closeout_converted import (
+    PLAN_Y,
     RUN,
     RUN_Y,
     _converted_product,
@@ -204,3 +205,43 @@ def test_the_tester_auto_pass_refuses_two_features_one_branch_one_borrowed_run_i
 
     with pytest.raises(TriageError, match="more than one run cursor names branch feat/x"):
         ledger._run_text(Checkout(repo), "origin/main", "feat/x", pr=7, texts=one_branch)
+
+
+def test_the_wave_driver_reads_a_misnamed_cursor_under_its_own_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """#2052 (medium): the run the wave driver names in a Need (`fr ops gate --run <id>`) is
+    found by `_run_found`. For x's branch it is x's run by the layout's name, never y's id."""
+    from fr.placement.view import placement_view
+    from fr.triage.wave_driver_items import _run_found
+
+    repo = _converted_product(tmp_path, monkeypatch, x_run=RUN_Y)
+    view = placement_view(repo)
+
+    found, why = _run_found(lambda: view, "feat/x")
+    assert why is None and found is not None, (found, why)
+    assert found[0] != RUN_Y, found
+    assert _run_found(lambda: view, "feat/y")[0] == (RUN_Y, PLAN_Y)
+
+
+class _TwoFeaturesOneBranch:
+    """A view whose two features each hold a cursor naming branch `b`."""
+
+    def readable(self, kind: str) -> dict[str, dict[str, str]]:
+        cursor = "workflow: fr-goal@1\nbranch: b\nsteps: {}\n"
+        return {"fa": {"ra.yaml": f"run: ra\n{cursor}"}, "fb": {"rb.yaml": f"run: ra\n{cursor}"}}
+
+    def names_run(self, served: str, field: object, *, feature: str, commit: object = None) -> bool:
+        return field == served
+
+
+def test_the_wave_driver_refuses_two_features_naming_one_branch() -> None:
+    """#2052 (medium): two features' cursors name one branch (the hopper pair). The driver
+    took the first; it now says why it cannot tell which run is the batch's, which the pass
+    shows as a Need."""
+    from fr.triage.wave_driver_items import _run_found
+
+    found, why = _run_found(lambda: _TwoFeaturesOneBranch(), "b")  # type: ignore[arg-type,return-value]
+
+    assert found is None, found
+    assert why is not None and "fa" in why and "fb" in why, why
