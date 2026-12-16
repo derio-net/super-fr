@@ -20,3 +20,8 @@ New fr.run.cursors.checked_run_id is the one rule (names_run plus validate_run_i
 ### rc-2045 · root-cause · The second pass's cursor kept the first pass's run: when #1423 archived it under a suffixed name
 
 Both runs of claude/vigilant-hopper-sfd7vk on 2026-11-12 had the id 2026-11-12-claude-vigilant-hopper-sfd7vk; #1423 (535c829b3) archived the second as 2026-11-12-claude-vigilant-hopper-sfd7vk-second-pass.yaml (cursor and usage) and left run: unchanged. The conversion recorded the suffixed name in formerly.runs. With the #2046 guard, find_run refused it by that id, naming the file (checked live from this branch's fr).
+
+<!-- fr:journal kind=finding scope=debug id=fix-2045 created=2026-12-16T07:53:03+00:00 state=fixed -->
+### fix-2045 · finding [fixed] · Data fix on fr: the second pass's run.yaml and usage.yaml name run 2026-11-12-claude-vigilant-hopper-sfd7vk-second-pass
+
+One commit on the fr branch, 6d2fce8a1, changing only the run: line of the two files. Verified from this branch's fr: find_run by the suffixed id now returns that run; the first pass's id still finds the first pass's cursor; fr validate artifacts reports nothing new (36 problems before and after, all stale stamps of other features). Run cursors are never read at a frozen commit (frozen_commits is used for spec and acceptance only), so the tip edit is what every reader sees. Pushed to fr with this run's journal, never forced.
