@@ -1087,3 +1087,9 @@ amendments:
     ref: super-fr:tests/unit/test_triage_batch_drive_restart.py#test_two_post_merges_in_one_pass_restart_once_after_its_sessions_started
     why: the collected close-out session is gone (p5-r5); the restart is proven on a
       batch the same pass dispatches
+  - row: drive-post-merge-restart
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive_restart.py#test_two_closeouts_in_one_pass_restart_once_after_both_started
+    why: 'renamed: no close-out session starts (p5-r5)'
