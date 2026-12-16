@@ -110,3 +110,8 @@ From t8's independent review of #2062. omp_store.ran_model now joins provider/mo
 ### t8-r2 · finding [fixed] (reviewer: in scope) · ran_model counted an aborted or errored assistant record that served nothing as the model that ran
 
 From t8's review. omp_store._served_nothing skips stopReason aborted|error and a usage of zero tokens (walk3 07-ask-cancel-records.jsonl captured one). Failing first: test_an_aborted_or_errored_answer_is_no_model_that_ran[aborted|error], test_an_answer_with_no_tokens_served_is_no_model_that_ran.
+
+<!-- fr:journal kind=finding scope=debug id=t8-r3 created=2026-12-16T15:05:22+00:00 state=fixed review_scope=in -->
+### t8-r3 · finding [fixed] (reviewer: in scope) · a NUL in a child's parentSession raised ValueError out of subagent_model into fr run resolve
+
+From t8's review. telemetry._omp_subagent_model catches OSError and ValueError and reads the child as unobservable; #2061 stays open for omp_store.child_file itself. Failing first: test_a_nul_in_the_childs_parent_never_raises_out_of_resolve.
