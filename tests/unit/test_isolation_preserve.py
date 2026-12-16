@@ -1358,3 +1358,25 @@ def test_gc_hold_keeps_a_runs_dir_it_cannot_list(tmp_path: Path) -> None:
         path.parent.chmod(0o755)
     assert hold is not None and hold.startswith("run cursor location unknown (")
     assert "cannot be listed: Permission denied" in hold
+
+
+def test_a_retried_tombstone_lists_a_cursor_once_when_its_id_changed(tmp_path: Path) -> None:
+    """t8's review nit: an older fr listed cursor `b.yaml` carrying `run: a` as run `a`; this one
+    lists it as `b` (#2046). A down retried across that upgrade merges the old tombstone's runs
+    by id, so the one cursor was listed twice. A run of this down replaces any earlier entry of
+    the same file."""
+    repo, runner, _, st = _upped(tmp_path)
+    cursor = _write_run(st.worktree, "a")
+    cursor.rename(cursor.with_name("b.yaml"))
+    preserve.commit(preserve.stage(st, runner), forced=True)
+    tomb = _tomb_dir(repo) / "teardown.json"
+    data = json.loads(tomb.read_text())
+    assert [r["id"] for r in data["runs"]] == ["b"]
+    data["runs"][0]["id"] = "a"  # as the fr before #2046 wrote it
+    tomb.write_text(json.dumps(data))
+
+    preserve.commit(preserve.stage(st, runner), forced=True)
+
+    runs = _tomb(repo)["runs"]
+    assert [r["file"] for r in runs] == [f"{ARTIFACT_ROOT}/runs/b.yaml"], runs
+    assert [r["id"] for r in runs] == ["b"], runs

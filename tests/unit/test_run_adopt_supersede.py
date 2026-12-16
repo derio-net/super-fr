@@ -628,7 +628,10 @@ def test_supersede_refuses_a_run_file_whose_name_disagrees_with_its_run_field(
         _rewrite_old_copy.replace(f"{ARTIFACT_ROOT}/plans/x", str(plan_dir.relative_to(repo)))
     )
     _commit_all(repo)
-    assert find_run_for_plan(repo, plan_dir.relative_to(repo)) == "other-run"
+    # adopt reads the field as written, to refuse it below; the archive reads the file's own
+    # name, so it never moves `other-run.yaml`, another run's cursor (#2052)
+    assert find_run_for_plan(repo, plan_dir.relative_to(repo), raw=True) == "other-run"
+    assert find_run_for_plan(repo, plan_dir.relative_to(repo)) == "a-copy"
     before, commits = _snapshot(repo), _commit_count(repo)
 
     argv = ["run", "adopt", str(plan_dir), "--supersede", "--branch", BRANCH, "--yes"]

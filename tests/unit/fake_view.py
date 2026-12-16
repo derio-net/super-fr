@@ -62,6 +62,16 @@ class DriveView:
 
     readable = every
 
+    def names_run(
+        self, served: str, field: object, *, feature: str, commit: str | None = None
+    ) -> bool:
+        """As `ArtifactView.names_run` under `repo`: a cursor's one name is its file's."""
+        return field == served
+
+    def features(self, *, commit: str | None = None) -> list[Any]:
+        """As `ArtifactView.features` under `repo`, which names no feature branch here."""
+        return []
+
     def snapshot(
         self, rels: Any, dest: Path, *, branch: str, commit: str | None = None
     ) -> Path:  # fmt: skip

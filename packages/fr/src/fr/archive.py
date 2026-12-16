@@ -684,7 +684,9 @@ def _undo_staged(repo_root: Path, log: MoveLog, start: int, error: BaseException
         )
 
 
-def find_run_for_plan(repo_root: Path, plan_rel: Path, *, branch: str | None = None) -> str | None:
+def find_run_for_plan(
+    repo_root: Path, plan_rel: Path, *, branch: str | None = None, raw: bool = False
+) -> str | None:
     """The id of the run whose recorded `emitted.plan` points at `plan_rel`,
     or `None` if no run file references it (a plan not born from `fr run
     start` — the common case today, and a correct no-op).
@@ -705,20 +707,33 @@ def find_run_for_plan(repo_root: Path, plan_rel: Path, *, branch: str | None = N
 
     Under quiet and stealth a feature that was taken over has a run of each branch: the
     newest one of *branch* then, or the newest of all where it has none.
+
+    A run's id is its cursor's `run:` only where the layout files that id at the cursor's path,
+    else the name the layout serves it by (`fr.run.cursors.checked_run_id`, #2052), so the
+    archive moves and names the cursor that emitted the plan, never another run's. With *raw*,
+    the cursor's own `run:` as written: `fr run adopt --supersede` refuses a cursor whose name
+    disagrees with it, and needs the field to tell (`fr.run.adopt._owning_old_cursor`).
     """
+    from functools import partial
+
+    from fr.artifacts.layout import names_run
+    from fr.run.cursors import checked_run_id
+
     layout = layout_for(repo_root, read_only=True)
     target, feature = _plan_named(layout, str(plan_rel))
     matches: list[tuple[bool, str, str]] = []
-    for run_file in layout.held("run", feature=feature).values():
+    for served, run_file in layout.held("run", feature=feature).items():
         state = _read_any_version(run_file.read_text())
         if state is None:
             continue
+        named = partial(names_run, layout, served, feature=feature)
+        run_id = state.run if raw else checked_run_id(served, state.run, named)
         for record in state.steps.values():
             plan = (record.emitted or {}).get("plan")
             if plan and _plan_named(layout, str(plan))[0] == target:
                 if layout.archives or branch is None:
-                    return state.run
-                matches.append((state.branch == branch, state.started, state.run))
+                    return run_id
+                matches.append((state.branch == branch, state.started, run_id))
                 break
     return max(matches)[2] if matches else None
 
