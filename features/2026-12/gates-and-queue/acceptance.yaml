@@ -505,3 +505,10 @@ amendments:
     ref: super-fr:tests/unit/test_wave_queue_operator_planner.py#test_a_wave_queue_does_not_drain_while_an_operator_entry_is_pending
     why: gates-and-queue R28 removed waves, phases and the hold from the queue; the
       test renamed or replaced with what proves the row now (p4-r1)
+  - row: wave-queue-operator-entry
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_operator_planner.py#test_a_pending_entry_is_the_drivers_work_until_its_stall_need_makes_it_the_operators
+    why: gates-and-queue R28 removed waves, phases and the hold from the queue; the
+      test renamed or replaced with what proves the row now (p4-r1)
