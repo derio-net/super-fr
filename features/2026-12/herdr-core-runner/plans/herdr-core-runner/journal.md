@@ -843,3 +843,23 @@ b2095195bd: a dispatch that fails after the launch deletes its descriptor once t
 ### t8-r7-resolved · finding [fixed] · resolves t8-r7: close() should treat finished/not_found during kill/rm as already closed, not raise
 
 8b36cb8394: close() treats finished or not_found from kill or rm as closed; an unknown state raises and kills nothing; tests
+
+<!-- fr:journal kind=finding scope=plan id=p1-r14-resolved-2 created=2026-12-16T15:37:50+00:00 phase=1 state=open resolves=p1-r14 tracked_by=https://github.com/derio-net/super-fr/issues/2065 -->
+### p1-r14-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2065] · resolves p1-r14: a failed dispatch leaves a stale prepared descriptor (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2065.
+
+<!-- fr:journal kind=finding scope=plan id=p1-r15-resolved-2 created=2026-12-16T15:37:50+00:00 phase=1 state=open resolves=p1-r15 tracked_by=https://github.com/derio-net/super-fr/issues/2066 -->
+### p1-r15-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2066] · resolves p1-r15: Test Plan 9's restart-idle half untested in phase 1 (phase 1)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2066.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r7-resolved-2 created=2026-12-16T15:37:50+00:00 phase=2 state=open resolves=p2-r7 tracked_by=https://github.com/derio-net/super-fr/issues/2067 -->
+### p2-r7-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2067] · resolves p2-r7: interactive aliases/functions named claude/opencode/omp change the eval'd argv (phase 2)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2067.
+
+<!-- fr:journal kind=finding scope=plan id=p2-r8-resolved-2 created=2026-12-16T15:37:50+00:00 phase=2 state=open resolves=p2-r8 tracked_by=https://github.com/derio-net/super-fr/issues/2068 -->
+### p2-r8-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2068] · resolves p2-r8: R8's --prompt "$p" puts the OpenCode brief in its process argv (phase 2)
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2068.
