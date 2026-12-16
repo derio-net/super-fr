@@ -13,7 +13,7 @@ renders itself.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 from rich.console import Console
@@ -196,13 +196,15 @@ def _code_pending(rng: object) -> bool:
 
 
 def push_cmd(
-    set_aside: str | None = typer.Option(
-        None,
-        "--set-aside",
-        metavar="SHA",
-        help="Under quiet: park a commit fr will not publish (refs/fr/quarantine/SHA) and "
-        "rebuild the local fr branch without it; nothing is pushed.",
-    ),
+    set_aside: Annotated[
+        str | None,
+        typer.Option(
+            "--set-aside",
+            metavar="SHA",
+            help="Under quiet: park a commit fr will not publish (refs/fr/quarantine/SHA) and "
+            "rebuild the local fr branch without it; nothing is pushed.",
+        ),
+    ] = None,
 ) -> None:
     """Push this run's feature branch, under the repo's git policy (`git.*`)."""
     if set_aside is not None:

@@ -181,12 +181,11 @@ def test_settings_paths_prints_the_quiet_answers(
     fr_root = _home / ".cache" / "fr" / "worktrees" / "work" / "fr"
     feature = fr_root / feature_path("q")
     assert answers["FR_PLACEMENT"] == "quiet"
-    assert answers["FR_FEATURE"] == feature_id_of("q")
-    assert answers["FR_FEATURE_DIR"] == str(feature)
-    assert answers["FR_SPEC_FILE"] == str(feature / "spec.md")
-    assert answers["FR_PLANS_DIR"] == str(feature / "plans")
     # a read creates nothing (gh#2056): neither the worktree nor the feature's directory;
-    # the commands that start work make them
+    # the commands that start work make them, and until then no path is named for the
+    # feature (t8-5): one written there by hand would belong to no feature
+    for key in ("FR_FEATURE", "FR_FEATURE_DIR", "FR_SPEC_FILE", "FR_PLANS_DIR"):
+        assert answers[key] == "", key
     assert not fr_root.exists()
     assert not feature.exists()
 
