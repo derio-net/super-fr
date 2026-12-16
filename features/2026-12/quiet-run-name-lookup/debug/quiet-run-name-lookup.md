@@ -40,3 +40,28 @@ _after_merge_journal asks ledger_of by the cursor's spec or plan name; a file no
 ### fix-2048 · finding [fixed] · The close-out holds, naming the file, on an after-merge spec or plan journal no run's name read
 
 ArtifactView.ledger_named gives (key, text); _after_merge_journal records (kind, key) in _Reading.read_after; _unread_after_merge holds for every key of view.ledger(journal-specs|journal-plans) outside it, naming features/<YYYY-MM>/<name>/after-merge/plan-journal-<folder>.md. A hold returns before _filing, so nothing is written. Scanned origin/fr: 2 features have after-merge journals, both read, so none newly holds. Commit on the PR branch.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-16T08:10:50+00:00 -->
+### review-1 · review · Independent adversarial review of the three fixes and the fr data commit: all three real red-then-green, data value correct; one in-scope gap, one out of scope
+
+One reviewer, given the diff, the fr data commit 6d2fce8a1 and the three issues' goals (not the fixer's conclusions), ran 811 tests (--fr-ended), ruff and mypy, and ran the new tests against origin/main's fr sources: the #2048 test closed and filed again, find_run handed back y's run, and the repo listing gave ['a','c'] before the fix. It traced _answers_to's repo/archive path, checked that ledger_named's key is ledger's, ran _read_feature over origin/fr's two features with after-merge journals (no false hold), and confirmed the data value equals formerly.runs and #1423's archived file name, with nothing left naming the old id in the -2 feature. Side effect noted, not a finding: the usage capture's host label was hashed from the old run id, so a later backfill on that host would not call it its own; every session there is already priced and the run is finished.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-16T08:10:50+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · _unread_after_merge's message is false where the feature has no run cursor or the run's own spec/plan journal is absent
+
+The hold also fires where nothing would be filed: no run cursor, or a named journal whose own part is absent (read is None: continue). It said no run names that journal and to name it from the run: false in the second case, impossible in the first. Rare; none on origin/fr today.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2 created=2026-12-16T08:10:50+00:00 state=open review_scope=out -->
+### d-r2 · finding [open] (reviewer: out of scope) · Other readers still take a cursor's run: unchecked: archive.find_run_for_plan, triage.ledger.find_run_at's pr= path, triage.batch_drive.find_run
+
+archive.py:720-722 (fr archive, fr run adopt); triage/ledger.py ~197-201 and triage/batch_drive.py ~785 (the wave driver's gate and close-out reads). checked_run_id's docstring ('every lister') overstated its reach.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-16T08:10:50+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: _unread_after_merge's message is false where the feature has no run cursor or the run's own spec/plan journal is absent
+
+Each unread hold now names its cause: no run cursor, or the run names the journal but the journal it continues is not in the feature (_named_but_absent), else no run names it. Test first: test_closeout_converted::test_an_after_merge_journal_unread_for_another_reason_holds_saying_why (both cases said 'no run of' before). Commit 9444a6788.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-16T08:10:50+00:00 state=open resolves=d-r2 out_of_scope=true -->
+### d-r2-resolved · finding [out-of-scope] · resolves d-r2: Other readers still take a cursor's run: unchecked: archive.find_run_for_plan, triage.ledger.find_run_at's pr= path, triage.batch_drive.find_run
+
+True and predates this branch: these readers match cursors by branch or plan, not by run name, and this fix's scope is the two readers #2046 names. The docstring now names which readers apply checked_run_id (9444a6788). Filed as a follow-up at deliver.
