@@ -105,3 +105,8 @@ t8's review, should-fix 2. The close-out notes each run's named journals before 
 ### t8-3 · finding [fixed] · the hold advised naming the journal from a frozen cursor
 
 t8's review, should-fix 3. No fr command edits a cursor's emitted, and a merged feature's cursor is frozen. The hold now names the after-merge journal the feature's runs do name as where the entries go. Test: test_an_unread_after_merge_journals_hold_names_where_its_entries_belong.
+
+<!-- fr:journal kind=finding scope=debug id=t8-4 created=2026-12-16T09:15:57+00:00 state=fixed -->
+### t8-4 · finding [fixed] · find_run's refusal could name a temporary snapshot path
+
+t8's review, should-fix 4. refuse_misnamed names the file with layout.name_of. Test: test_find_runs_refusal_names_the_file_as_the_placement_branch_has_it.
