@@ -226,7 +226,8 @@ def test_the_wave_driver_reads_a_misnamed_cursor_under_its_own_name(
 
 
 class _TwoFeaturesOneBranch:
-    """A view whose two features each hold a cursor naming branch `b`."""
+    """A view whose two features each hold a cursor naming branch `b`, and whose layout cannot
+    tell which feature `b` has (a `feature.yaml` that cannot be read may be its)."""
 
     def readable(self, kind: str) -> dict[str, dict[str, str]]:
         cursor = "workflow: fr-goal@1\nbranch: b\nsteps: {}\n"
@@ -235,17 +236,23 @@ class _TwoFeaturesOneBranch:
     def names_run(self, served: str, field: object, *, feature: str, commit: object = None) -> bool:
         return field == served
 
+    def feature_of(self, branch: str, *, commit: object = None) -> str | None:
+        from fr.settings import SettingsError
+
+        raise SettingsError("which feature 'b' has cannot be told: features/2026-12/b/feature.yaml")
+
 
 def test_the_wave_driver_refuses_two_features_naming_one_branch() -> None:
-    """#2052 (medium): two features' cursors name one branch (the hopper pair). The driver
-    took the first; it now says why it cannot tell which run is the batch's, which the pass
-    shows as a Need."""
+    """#2052 (medium), narrowed by #2055: two features' cursors name one branch (the hopper
+    pair) and the layout's own rule cannot tell which feature the branch has. The driver says
+    why and what to fix, which the pass shows as a Need. (When the rule can tell, the branch's
+    feature is read: `test_run_name_followups`.)"""
     from fr.triage.wave_driver_items import _run_found
 
     found, why = _run_found(lambda: _TwoFeaturesOneBranch(), "b")  # type: ignore[arg-type,return-value]
 
     assert found is None, found
-    assert why is not None and "fa" in why and "fb" in why, why
+    assert why is not None and "feature.yaml" in why and "fr validate artifacts" in why, why
 
 
 def test_the_archive_names_a_plans_misnamed_run_by_its_own_name(

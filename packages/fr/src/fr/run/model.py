@@ -672,6 +672,13 @@ apply) sees its own inner write as its own. The CLI clears it per invocation
 (`forget_observed_run_states`), so it means "since this command read it"."""
 
 
+_READ_AS: dict[str, set[Path]] = {}
+"""Per process: each run id a cursor this process read called itself, and where it read it.
+The save refuses to write a run's state over an existing cursor of that run this process never
+read when it read the state from another file (#2055): `runs/x.yaml` saying `run: y` is never
+saved over `runs/y.yaml`. Cleared with `_OBSERVED`."""
+
+
 def _observed_key(path: Path) -> Path:
     return Path(path).resolve()
 
@@ -685,6 +692,7 @@ def _digest(text: str | None) -> str | None:
 def forget_observed_run_states() -> None:
     """Start a new command: nothing read yet."""
     _OBSERVED.clear()
+    _READ_AS.clear()
 
 
 @contextlib.contextmanager
@@ -726,6 +734,14 @@ def save_run_state(repo_root: Path, state: RunState) -> Path:
     text = dump_run_state(state)
     key = _observed_key(path)
     with _runs_dir_lock(path.parent):
+        read_from = _READ_AS.get(state.run, set())
+        if read_from and key not in read_from and key not in _OBSERVED and path.exists():
+            raise RunStateConflictError(
+                f"run {state.run}: this command read that state from "
+                f"{', '.join(sorted(str(p) for p in read_from))}, a cursor whose run: names "
+                f"another run than its file, not from {path}. Nothing was written: fix the "
+                "cursor's run: field (or its file name), then run this command again."
+            )
         if key in _OBSERVED:
             try:
                 current: str | None = path.read_text()
@@ -749,12 +765,25 @@ def read_run_state(path: Path) -> RunState:
     text = Path(path).read_text()
     state = parse_run_state(text)
     _OBSERVED[_observed_key(path)] = _digest(text)
+    _READ_AS.setdefault(state.run, set()).add(_observed_key(path))
     return state
 
 
 def load_run_state(repo_root: Path, run_id: str) -> RunState:
-    """Read + parse the run state for `run_id`. Raises `RunStateError` if absent."""
+    """Read + parse the run state for `run_id`. Raises `RunStateError` if absent, and when
+    the cursor's `run:` is no name of its file (`fr.run.cursors.refuse_misnamed`, #2055): a
+    state that calls itself another run would be saved over that run's cursor. A converted
+    cursor whose `run:` is its own old id is read, and saves back to its own file."""
+    from fr.run.cursors import RunLookupError, refuse_misnamed
+
     path = run_path(repo_root, run_id)
     if not path.is_file():
         raise RunStateError(f"no run state at {path}")
-    return read_run_state(path)
+    state = read_run_state(path)
+    try:
+        refuse_misnamed(
+            layout_for(repo_root, read_only=True), run_id, path, state.run, feature=None
+        )
+    except RunLookupError as exc:
+        raise RunStateError(str(exc)) from exc
+    return state

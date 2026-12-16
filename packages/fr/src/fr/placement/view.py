@@ -135,6 +135,9 @@ class PlacementView(ArtifactView):
     def _feature(self, branch: str, commit: str | None) -> str | None:
         return self.only or self.layout(commit).feature_of_branch(branch)
 
+    def feature_of(self, branch: str, *, commit: str | None = None) -> str | None:
+        return self._feature(branch, commit)
+
     def _artifact(self, fid: str, kind: str, name: str, commit: str | None) -> str | None:
         """The id of the artifact that *name* names among those *fid* has of *kind*: an id, a
         folder's own name, or an id from before; None when it has none of that name."""
