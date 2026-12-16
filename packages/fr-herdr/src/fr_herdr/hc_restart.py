@@ -94,9 +94,12 @@ def judge(
     excluded: Collection[str],
     age: float | None,
     grace: float,
-    session_file: bool,
+    session_file: Callable[[], bool],
 ) -> str | None:
-    """Why a session is not restarted, or None when it is eligible (R8, in a fixed order)."""
+    """Why a session is not restarted, or None when it is eligible (R8, in a fixed order).
+
+    *session_file* is asked last, once every cheap check passed: omp's may read its session
+    folders (t8-r1)."""
     address = str(info.get("address"))
     if d is None:
         return "not managed by fr"
@@ -124,7 +127,7 @@ def judge(
         return "age unreadable"
     if grace > 0 and age is not None and age < grace:
         return "fresh"
-    if d.harness != "opencode" and not session_file:
+    if d.harness != "opencode" and not session_file():
         return "no-transcript" if d.harness == "claude" else "no-session-file"
     if d.harness == "claude" and isinstance(
         kept_args([str(a) for a in _before_brief(fg.get("argv") or [])]), UnknownFlag
@@ -155,7 +158,7 @@ def _inputs(info: dict[str, Any], d: managed.Descriptor | None, grace: float) ->
     return {
         "age": age,
         "grace": grace,
-        "session_file": bool(d and d.session and has_session_file(d, cwd)),
+        "session_file": lambda: bool(d and d.session and has_session_file(d, cwd)),
     }
 
 

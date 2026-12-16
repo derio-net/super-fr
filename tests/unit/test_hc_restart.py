@@ -1124,3 +1124,63 @@ def test_an_omp_batch_below_a_dotted_directory_is_restarted(world: World, tmp_pa
     omp_session(folder, OMP_SESSION, term.d.checkout)
     assert _lines(_restart(world)) == [(term.address, "ok", "")]
     assert term.launches[-1]["argv"] == ["omp", "--restore", OMP_SESSION, "--model", "p/m"]
+
+
+def test_omp_session_file_is_looked_for_only_once_the_cheap_checks_pass(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8-r1: a busy or fresh omp terminal is judged without reading omp's session folders."""
+    busy, fresh = _ready(world, "omp"), _ready(world, "omp")
+    busy.state = "working"
+    monkeypatch.setattr(hc_restart, "process_age", lambda pid: 1.0)
+    asked: list[str] = []
+    real = hc_session.omp_session_file
+    monkeypatch.setattr(
+        hc_session, "omp_session_file", lambda cwd, s: (asked.append(s), real(cwd, s))[1]
+    )
+    lines = {ln.pane_id: ln.detail for ln in hc_restart.restart_idle(yes=True).lines}
+    assert (lines[busy.address], lines[fresh.address]) == ("status working", "fresh")
+    assert asked == []
+
+
+def test_omp_session_file_reads_the_derived_folder_before_any_other(
+    world: World, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8-r1: the folder omp's rule gives below home is read first; other folders are scanned
+    only when it misses, and the header still decides."""
+    term = _ready(world, "omp")  # its file sits in -work-checkout
+    sessions = tmp_path / "home" / ".omp/agent/sessions"
+    decoy = omp_session(sessions / "-a-elsewhere", OMP_SESSION, str(tmp_path / "elsewhere"))
+    read: list[Path] = []
+    real = hc_session._omp_header
+    monkeypatch.setattr(hc_session, "_omp_header", lambda p: (read.append(p), real(p))[1])
+    found = hc_session.omp_session_file(term.d.checkout, OMP_SESSION)
+    assert found is not None and found.parent.name == "-work-checkout"
+    assert decoy not in read
+    found.unlink()  # a miss in the derived folder falls back to the scan, which the header judges
+    assert hc_session.omp_session_file(term.d.checkout, OMP_SESSION) is None
+    assert decoy in read
+
+
+def test_a_relative_header_cwd_is_no_match(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """t8-r2: a relative cwd would resolve against fr's own working directory."""
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    checkout = home / "ck"
+    checkout.mkdir(parents=True)
+    omp_session(home / ".omp/agent/sessions" / "-x", OMP_SESSION, ".")
+    monkeypatch.chdir(checkout)
+    assert hc_session.omp_session_file(str(checkout), OMP_SESSION) is None
+
+
+def test_a_torn_title_line_does_not_hide_the_header(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8-r3: omp rewrites its title line in place; one that does not parse is skipped."""
+    home = tmp_path / "home"
+    monkeypatch.setenv("HOME", str(home))
+    checkout = home / "ck"
+    path = omp_session(home / ".omp/agent/sessions" / "-ck", OMP_SESSION, str(checkout))
+    first, rest = path.read_text().split("\n", 1)
+    path.write_text(first[:20] + "\n" + rest)
+    assert hc_session.omp_session_file(str(checkout), OMP_SESSION) == path
