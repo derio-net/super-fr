@@ -10,3 +10,8 @@ Walk3 of #2041 (omp 19.7.0, fr 9.4.5, evidence redacted). Session bound to the f
 ### b47299c60764 · root-cause · before_subagent_spawn asks fr in the session's cwd, the base clone on main, where no run is open
 
 packages/fr-omp-extension/src/index.ts before_subagent_spawn calls spawnModelFor(event.agent, cwdOr(ctx), askModel). omp never moves the session directory (its bash runs in it, and fr's shell gate forbids working in the base clone), so the ask runs in the base clone on the default branch and fr answers {"model": null}; spawn-model.ts reads that as 'set nothing' and omp keeps the session model. #2058 fixed the same defect class for session_stop by reading the session binding (boundWorktree(sid)).
+
+<!-- fr:journal kind=discovery scope=debug id=85a7ba6e38ec created=2026-12-16T14:03:08+00:00 -->
+### 85a7ba6e38ec · discovery · omp 19.7.0 honours {model} from before_subagent_spawn, as a provider/id pattern
+
+Read from omp's own bundled source (the 19.7.0 binary's embedded JS): ExtensionRunner.emitBeforeSubagentSpawn keeps the last handler answer whose model is not undefined ({model, note}); the task preflight then does modelOverride = na(answer.model, settings), where na splits on commas and ga resolves each pattern: a pattern that is no role alias returns as itself. So 'anthropic/claude-haiku-4-5' becomes modelOverride ['anthropic/claude-haiku-4-5'] and wins over the agent's own model. A {block, reason} answer refuses the spawn; nothing returned keeps omp's choice.
