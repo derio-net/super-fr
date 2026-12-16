@@ -660,3 +660,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_head_found_open_archive_pr_gets_live_checks_not_pending
     why: 'gates-and-queue R29: the close-out, archive, export and housekeeping queue
       entries are removed, and this test with them'
+  - row: triage-archive-pr-visible
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_linked_archive_pr_in_issue_prs_gets_the_facts_verdict
+    why: 'gates-and-queue R29: the close-out, archive, export and housekeeping queue
+      entries are removed, and this test with them'
