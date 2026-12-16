@@ -10,3 +10,8 @@ gh2041 walk 2026-12-16 (omp 19.7.0, fr 9.4.2), evidence walk1/07: a probe run id
 ### repro-ask · repro · omp: an answer given through omp's ask tool is not an answered round
 
 Evidence walk1/06 and walk2/03: round 1 of a brainstorm gate was asked with omp's `ask` and answered at 09:50:30Z; `fr run resolve --step brainstorm` refuses with 'no answered question in this session's transcript since the gate blocked'. The session's only `attribution: user` message is the opening prompt, before the gate.
+
+<!-- fr:journal kind=repro scope=debug id=repro-doc created=2026-12-16T10:37:53+00:00 -->
+### repro-doc · repro · docs/omp.md: a pin before resolve is not stripped, omp refuses the call first
+
+Evidence walk1/02 call 6: `export FR_HARNESS_FR=... FR_HARNESS=omp; resolve ...` written by the model is refused by omp's pending-preview check ('does not finalize the pending ast_edit preview') before the extension's tool_call rewrite runs. The preview stays pending; a plain resend of `resolve ...` applies it.
