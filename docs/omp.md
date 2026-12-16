@@ -13,7 +13,7 @@ covers:
   - packages/fr-herdr/src/fr_herdr/omp.py
   - plugins/super-fr/hooks/pre/**
   - scripts/install.sh
-reviewed: 2026-12-15 first page for omp (omp-harness phase 6); written from the parity matrix notes and the plan journal, not yet checked against a live omp session
+reviewed: 2026-12-16 herdr-core-runner, the draft flags are now --discard-drafts on both commands, the old names stay as aliases; 2026-12-15 first page for omp (omp-harness phase 6); written from the parity matrix notes and the plan journal, not yet checked against a live omp session
 ---
 
 # Run super-fr under omp
@@ -150,8 +150,8 @@ the omp line reads `current`. The page [Herdr control sessions](herdr-control-se
 session ids, `--restore`, and the draft rules.
 
 fr cannot see a draft in omp's input box, and a restart discards it. So a restart of idle
-omp panes needs `--omp-discard-drafts`, and `fr triage batch replace` on an omp batch needs
-`--discard-omp-draft`.
+omp panes needs `--discard-drafts` (old name `--omp-discard-drafts`), and `fr triage batch
+replace` on an omp batch needs `--discard-drafts` (old name `--discard-omp-draft`).
 
 ## What is not proven yet
 

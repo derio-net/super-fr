@@ -8,19 +8,98 @@ covers:
   - packages/fr/src/fr/triage/batch*.py
   - packages/fr/src/fr/triage/wave_driver*.py
   - packages/fr/src/fr/commands/triage_batch_cmd.py
-reviewed: 2026-12-15 omp-harness phase 5 review (restart-idle skips omp panes unless --omp-discard-drafts, the driver never restarts one, replace on omp needs --discard-omp-draft, an omp recovery sends the HOLD); 2026-12-15 omp-harness phase 5 (omp batches dispatch on a session id fr chooses, restart, replacement and recovery by --restore, all behind herdr's own omp integration); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-12 still true; only how the driver reads a merged PR's gate changes (walks-after-merge); 2026-12-09 quiet-cutover phase 3, still true; the covered files changed only where they spell the artifact root, now docs/fr; 2026-12-07 metadata-off-product-branch phase 2, still true, the driver's run and ledger reads changed place, not the session control this page describes; 2026-12-02 still true after queue-overlap-authority phases 1-2 (overlap sources, the queue order and trial hand-backs change no session control; a trial hand-back uses the same conflict brief); 2026-12-02 post-merge-steps still true after the merged push-settings-gate; 2026-12-02 still true after post-merge-steps (the wave driver imports landed state paths, described on fr-wave-driver; nothing here changes), and after the merged fix/queue-trust-required-checks and restart-fresh-sessions; 2026-12-01 still true; push-settings-gate phase 2 gates the operator-typed adopt, closeout, debt sweep and ops and tester gates, and adds a driver port, with no change to what this page says; 2026-12-02 still true after fix/queue-trust-required-checks (gh#1905; the queue landing changes no session control); 2026-12-01 restart-fresh-sessions phase 1 (a 10-minute fresh-session grace on the driver's restart and `fr-herdr restart-idle --grace`, lost names reported, a late close-out PR adopted or shown as a duplicate); 2026-12-01 still true after gate-blockers-shared, the driver gained a gate-held report, no session behaviour changed; 2026-11-30 queue-followups-2 phase 1 (a single-repo drive defaults its clone to the working directory's when its origin is the scope repo; no command or help line changed); 2026-11-30 still true after batch-driver-resilience (the driver's restart on new code and its lease release do not change session control or restart of herdr panes); 2026-11-30 still true after forge-text-redaction (the launch brief's rules are reworded; session control unchanged); 2026-11-30 herdr-restart-truth (restart skips a pane with running subagents, cancels Claude's background-work exit dialog with one Esc, never relaunches a session that moved to the background, and counts a resume ok only on a held match of the planned session id); 2026-11-30 still true; 2026-11-30 batch-driver-truth lens review (a restart whose agent list names no pane, or cannot be read, says "name not restored"; 2026-11-30 batch-driver-truth phase 3 (hand-backs go to the agent pane, a restart keeps the agent name, an owed eject hand-back is retried and shown as a Need); 2026-11-30 still true after batch-driver-truth phase 2 (the driver messages a done session like an idle one; 2026-11-30 still true after batch-driver-truth phase 1 (the driver's in-flight cap has one rule; 2026-11-29 still true after release-app-hardening-2 phase 1 (the queue's trust labels need write permission; 2026-11-29 still true after the; 2026-12-05 still true; the close-out and the driver now ask whether a gate holds a PR through one predicate that also counts a mistyped gate label (batch gate-truth-2); 2026-12-02 still true after queue-overlap-authority phases 1-2 (overlap sources, the queue order and trial hand-backs change no session control; a trial hand-back uses the same conflict brief); 2026-12-02 post-merge-steps still true after the merged push-settings-gate; 2026-12-02 still true after post-merge-steps (the wave driver imports landed state paths, described on fr-wave-driver; nothing here changes), and after the merged fix/queue-trust-required-checks and restart-fresh-sessions; 2026-12-01 still true; push-settings-gate phase 2 gates the operator-typed adopt, closeout, debt sweep and ops and tester gates, and adds a driver port, with no change to what this page says; 2026-12-02 still true after fix/queue-trust-required-checks (gh#1905; the queue landing changes no session control); 2026-12-01 restart-fresh-sessions phase 1 (a 10-minute fresh-session grace on the driver's restart and `fr-herdr restart-idle --grace`, lost names reported, a late close-out PR adopted or shown as a duplicate); 2026-12-01 still true after gate-blockers-shared, the driver gained a gate-held report, no session behaviour changed; 2026-11-30 queue-followups-2 phase 1 (a single-repo drive defaults its clone to the working directory's when its origin is the scope repo; no command or help line changed); 2026-11-30 still true after batch-driver-resilience (the driver's restart on new code and its lease release do not change session control or restart of herdr panes); 2026-11-30 still true after forge-text-redaction (the launch brief's rules are reworded; session control unchanged); 2026-11-30 herdr-restart-truth (restart skips a pane with running subagents, cancels Claude's background-work exit dialog with one Esc, never relaunches a session that moved to the background, and counts a resume ok only on a held match of the planned session id); 2026-11-30 still true; 2026-11-30 batch-driver-truth lens review (a restart whose agent list names no pane, or cannot be read, says "name not restored"; 2026-11-30 batch-driver-truth phase 3 (hand-backs go to the agent pane, a restart keeps the agent name, an owed eject hand-back is retried and shown as a Need); 2026-11-30 still true after batch-driver-truth phase 2 (the driver messages a done session like an idle one; 2026-11-30 still true after batch-driver-truth phase 1 (the driver's in-flight cap has one rule; 2026-11-29 still true after release-app-hardening-2 phase 1 (the queue's trust labels need write permission; 2026-11-29 still true after the
+reviewed: 2026-12-16 herdr-core-runner phase 3 (the herdr-core runner: how to choose it, the terminal labels, the brief on the launch line, the draft rule and --discard-drafts, restart-idle --host, replacement, recovery and cross-host recovery with --to herdr-core and --source-gone); 2026-12-15 omp-harness phase 5 review (restart-idle skips omp panes unless --omp-discard-drafts, the driver never restarts one, replace on omp needs --discard-omp-draft, an omp recovery sends the HOLD); 2026-12-15 omp-harness phase 5 (omp batches dispatch on a session id fr chooses, restart, replacement and recovery by --restore, all behind herdr's own omp integration); 2026-12-13 fr-branch-layout phase 2, still true; the covered code now asks fr.artifacts.layout where an artifact is, with the same paths, messages and refusals; 2026-12-12 still true; only how the driver reads a merged PR's gate changes (walks-after-merge); 2026-12-09 quiet-cutover phase 3, still true; the covered files changed only where they spell the artifact root, now docs/fr; 2026-12-07 metadata-off-product-branch phase 2, still true, the driver's run and ledger reads changed place, not the session control this page describes; 2026-12-02 still true after queue-overlap-authority phases 1-2 (overlap sources, the queue order and trial hand-backs change no session control; a trial hand-back uses the same conflict brief); 2026-12-02 post-merge-steps still true after the merged push-settings-gate; 2026-12-02 still true after post-merge-steps (the wave driver imports landed state paths, described on fr-wave-driver; nothing here changes), and after the merged fix/queue-trust-required-checks and restart-fresh-sessions; 2026-12-01 still true; push-settings-gate phase 2 gates the operator-typed adopt, closeout, debt sweep and ops and tester gates, and adds a driver port, with no change to what this page says; 2026-12-02 still true after fix/queue-trust-required-checks (gh#1905; the queue landing changes no session control); 2026-12-01 restart-fresh-sessions phase 1 (a 10-minute fresh-session grace on the driver's restart and `fr-herdr restart-idle --grace`, lost names reported, a late close-out PR adopted or shown as a duplicate); 2026-12-01 still true after gate-blockers-shared, the driver gained a gate-held report, no session behaviour changed; 2026-11-30 queue-followups-2 phase 1 (a single-repo drive defaults its clone to the working directory's when its origin is the scope repo; no command or help line changed); 2026-11-30 still true after batch-driver-resilience (the driver's restart on new code and its lease release do not change session control or restart of herdr panes); 2026-11-30 still true after forge-text-redaction (the launch brief's rules are reworded; session control unchanged); 2026-11-30 herdr-restart-truth (restart skips a pane with running subagents, cancels Claude's background-work exit dialog with one Esc, never relaunches a session that moved to the background, and counts a resume ok only on a held match of the planned session id); 2026-11-30 still true; 2026-11-30 batch-driver-truth lens review (a restart whose agent list names no pane, or cannot be read, says "name not restored"; 2026-11-30 batch-driver-truth phase 3 (hand-backs go to the agent pane, a restart keeps the agent name, an owed eject hand-back is retried and shown as a Need); 2026-11-30 still true after batch-driver-truth phase 2 (the driver messages a done session like an idle one; 2026-11-30 still true after batch-driver-truth phase 1 (the driver's in-flight cap has one rule; 2026-11-29 still true after release-app-hardening-2 phase 1 (the queue's trust labels need write permission; 2026-11-29 still true after the; 2026-12-05 still true; the close-out and the driver now ask whether a gate holds a PR through one predicate that also counts a mistyped gate label (batch gate-truth-2); 2026-12-02 still true after queue-overlap-authority phases 1-2 (overlap sources, the queue order and trial hand-backs change no session control; a trial hand-back uses the same conflict brief); 2026-12-02 post-merge-steps still true after the merged push-settings-gate; 2026-12-02 still true after post-merge-steps (the wave driver imports landed state paths, described on fr-wave-driver; nothing here changes), and after the merged fix/queue-trust-required-checks and restart-fresh-sessions; 2026-12-01 still true; push-settings-gate phase 2 gates the operator-typed adopt, closeout, debt sweep and ops and tester gates, and adds a driver port, with no change to what this page says; 2026-12-02 still true after fix/queue-trust-required-checks (gh#1905; the queue landing changes no session control); 2026-12-01 restart-fresh-sessions phase 1 (a 10-minute fresh-session grace on the driver's restart and `fr-herdr restart-idle --grace`, lost names reported, a late close-out PR adopted or shown as a duplicate); 2026-12-01 still true after gate-blockers-shared, the driver gained a gate-held report, no session behaviour changed; 2026-11-30 queue-followups-2 phase 1 (a single-repo drive defaults its clone to the working directory's when its origin is the scope repo; no command or help line changed); 2026-11-30 still true after batch-driver-resilience (the driver's restart on new code and its lease release do not change session control or restart of herdr panes); 2026-11-30 still true after forge-text-redaction (the launch brief's rules are reworded; session control unchanged); 2026-11-30 herdr-restart-truth (restart skips a pane with running subagents, cancels Claude's background-work exit dialog with one Esc, never relaunches a session that moved to the background, and counts a resume ok only on a held match of the planned session id); 2026-11-30 still true; 2026-11-30 batch-driver-truth lens review (a restart whose agent list names no pane, or cannot be read, says "name not restored"; 2026-11-30 batch-driver-truth phase 3 (hand-backs go to the agent pane, a restart keeps the agent name, an owed eject hand-back is retried and shown as a Need); 2026-11-30 still true after batch-driver-truth phase 2 (the driver messages a done session like an idle one; 2026-11-30 still true after batch-driver-truth phase 1 (the driver's in-flight cap has one rule; 2026-11-29 still true after release-app-hardening-2 phase 1 (the queue's trust labels need write permission; 2026-11-29 still true after the
 ---
 
 # Herdr control sessions
 
 Configure a batch's `launch.harness` as `claude`, `opencode` or `omp`; the `launch.model`
-of OpenCode and omp is an explicit provider/model. Run dispatch/drive inside herdr.
+of OpenCode and omp is an explicit provider/model. Run dispatch/drive inside herdr, or inside
+herdr-core with the `herdr-core` runner (see [herdr-core sessions](#herdr-core-sessions)).
 The control session lives in the stable primary checkout, not the branch workspace
 that close-out can remove. Branch work still uses fr isolation.
 
 `post_merge_restart: idle` uses the same eligibility as `fr-herdr restart-idle
 --yes`. Preview without `--yes` first. Claude resumes; managed OpenCode recovers
 fresh from durable cursors, records and journals. Never restart the initial goal.
+
+## herdr-core sessions
+
+herdr-core is the newer herdr. Its CLI is `hc`. The `herdr-core` runner starts each batch
+session in an hc terminal. It takes the same harnesses as the `herdr` runner.
+
+To choose it, set `defaults.launch.runner: herdr-core` in the repo's `.fr/triage.yaml`. To
+choose it for one batch, add `--to herdr-core` to `fr triage batch dispatch`. Run dispatch and
+drive in an hc terminal. The runner needs `hc` on `PATH` and `HC_TERMINAL_ID` in the
+environment. When `HERDR_ENV=1` is set, fr uses classic herdr. When only `HC_TERMINAL_ID` is
+set, fr uses hc. The `herdr` runner then stops and names `herdr-core`. `fr triage batch adopt
+--list` with no `--to` reads the same host.
+
+Each batch gets one terminal: a login shell in the stable primary checkout, named with the
+batch's agent name. fr puts two labels on it:
+
+- `fr_item=<item id>` names the batch. fr finds a terminal by its name and then checks this
+  label. A terminal with the label of another item is never the batch's terminal.
+- `where=<space> / <tab>` places the terminal. The space is the batch's group. When the batch
+  has no group, the space is the one of the terminal that you dispatch from. The tab is the
+  run part of the item id. hc changes `where` when you move a terminal, so fr never finds a
+  batch by it.
+
+fr chooses the session id and starts the harness in that shell. The brief is on the launch
+command line. Claude runs it as its first prompt. OpenCode puts it in its input box, and fr
+presses Enter when OpenCode is ready. omp gives it to its model. fr does not send the brief
+with `hc send`, because hc wraps sent text in `<hc from=...>`.
+
+**The draft rule.** hc cannot show if an input box holds a draft. The keys that exit a
+harness discard a draft. So fr exits an hc session only when you accept that loss:
+
+- `fr-herdr restart-idle --discard-drafts` restarts idle sessions. Without the flag, it
+  restarts no hc session and reports `draft not observable`. `--omp-discard-drafts` is the
+  old name of the flag.
+- `fr triage batch replace --discard-drafts` replaces a session. Without the flag, it stops
+  and names the flag. `--discard-omp-draft` is the old name of the flag.
+
+The driver's restart after `post_merge` never gives the flag. It restarts no hc session. It
+writes one line with the number of sessions that it did not restart.
+
+`fr-herdr restart-idle` acts on the host of the terminal that you run it in. Add `--host
+herdr` or `--host hc` to choose the host. When fr cannot find a host, the command stops.
+
+A restart keeps the terminal and its address. fr presses the exit keys of the harness. Then
+it types the new launch command into the shell with `hc keys`. Claude resumes its session and
+omp restores its session. OpenCode starts fresh from the reconstructed brief. The shell must
+be bash or zsh, or fr stops and leaves a repair checkpoint.
+
+`fr triage batch replace` replaces an hc session in its own terminal. It uses the same
+checkpoints, the same `--repair` and the same pending checks as under herdr. The runner stays
+the batch's current runner: the runner that its latest dispatch names. omp is replaced only by
+omp, which restores its session on the new model. Claude and OpenCode start fresh from the
+reconstructed brief.
+
+**Recovery.** When the terminal is gone, `fr triage batch replace <id> --recover --harness
+claude|opencode|omp --model <model> --reason <why>` opens a new terminal with the same labels.
+The launch line holds the HOLD brief (see below), and fr sends it with one `hc send`, as
+dispatch does. fr reopens the recorded Claude or omp session when it has one. Else the harness
+starts fresh. fr refuses omp when it has no recorded session. fr recovers only when the old
+terminal is gone:
+
+- `hc get` answers `not_found` or `finished` for the old terminal;
+- no live terminal has the batch's `fr_item` label;
+- no live terminal has the batch's name.
+
+fr removes a finished terminal (`hc rm`) before it opens the new one. It saves the recovery
+intent before it opens the terminal, so `--repair` can find the new terminal later.
+
+**Cross-host recovery.** A batch on classic herdr moves to herdr-core only through recovery:
+`fr triage batch replace <id> --recover --to herdr-core --harness <harness> --model <model>
+--reason <why>`. fr finds the batch's classic descriptor in its cache. The herdr server of the
+batch must be gone: its socket does not exist, or herdr answers `server_not_running` for that
+socket. The session id comes from the descriptor. When fr has no descriptor, it cannot name
+the server. Then the default herdr server must answer `server_not_running`, and you must add
+`--source-gone`. fr does not read herdr's panes, `HERDR_WORKSPACE_ID` or herdr's omp
+integration. When the recovery succeeds, fr records a replacement and then a new dispatch on
+herdr-core. Every later read, restart and replacement of the batch uses herdr-core. An
+in-place replacement never changes the runner.
 
 ## omp sessions
 
@@ -49,10 +128,10 @@ message names the pane, and fr sends nothing to herdr about that pane.
 fr has no capture of omp's screen, so it cannot see a draft in omp's input box. And
 `C-c C-c` discards a draft. So `fr-herdr restart-idle` skips every omp pane and reports
 `omp draft not observable`. To restart idle omp panes and discard their drafts, add
-`--omp-discard-drafts`. The driver's restart after `post_merge` never adds it, so the driver
-never restarts an omp pane. `fr triage batch replace` on an omp batch stops and names
-`--discard-omp-draft`. Add that flag to accept that a draft is discarded. A recovery needs no
-flag, because the source pane is gone.
+`--discard-drafts` (old name `--omp-discard-drafts`). The driver's restart after `post_merge`
+never adds it, so the driver never restarts an omp pane. `fr triage batch replace` on an omp
+batch stops and names `--discard-drafts` (old name `--discard-omp-draft`). Add that flag to
+accept that a draft is discarded. A recovery needs no flag, because the source pane is gone.
 
 A new session can show as idle while it loads, so a restart leaves it alone for 10 minutes.
 The driver does not restart a session that it started in this pass or in the last 10
@@ -175,9 +254,10 @@ lock contention, or a branch cursor that is absent, unreadable or ambiguous.
 
 Dirty work is preserved, never reset or cleaned.
 Ordinary replacement still needs a live idle/done source that matches; dispatch is
-not recovery. Only an explicit OpenCode or omp provider/model target is supported. An
-omp target reopens the recorded session (`--restore`) in the new pane; an OpenCode one is
-fresh.
+not recovery. Under herdr, only an explicit OpenCode or omp provider/model target is
+supported. An omp target reopens the recorded session (`--restore`) in the new pane; an
+OpenCode one is fresh. Under herdr-core, Claude is supported too (see
+[herdr-core sessions](#herdr-core-sessions)).
 
 The fresh herdr-allocated pane starts from the stable primary checkout with `--auto`.
 These stay unchanged: its canonical item/name, its current branch/workspace, the original
