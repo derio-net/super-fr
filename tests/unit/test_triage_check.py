@@ -849,6 +849,9 @@ def test_check_lists_a_repo_whose_queue_leaves_release_unstated(tmp_path: Path) 
     assert result.exit_code == 0, result.output
     assert "queue release unstated" in result.output
     assert REPO in result.output and "release:" in result.output
+    out = " ".join(result.output.split())
+    assert "fr-hold" not in out, out  # p4-r12: the continuous queue keeps no hold (R28)
+    assert "pushes to the default branch" in out, out
     stated = _facts([_issue(1)]).to_json()
     stated["config"] = {REPO: {"queue": {"ci": "push", "release": "none"}}}
     (tmp_path / "facts.json").write_text(json.dumps(stated), encoding="utf-8")
