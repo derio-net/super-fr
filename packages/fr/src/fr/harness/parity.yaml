@@ -434,9 +434,9 @@ surfaces:
           root through `parentSession`, inside the sessions directory). An `ask` call issued after
           the gate opened whose result is no error and carries a non-blank answer
           (`details.answers[]`, captured on omp 19.7.0 in the gh2041 walk) is an answered round,
-          by the shared round rule (`todo` does not split one); its question text is the HTML
-          form's visible text and each answered `question`, its answers are paired with their
-          questions, and the labels the form offered are not read. A declined, cancelled or failed
+          by the shared round rule (`todo` does not split one); its question text is each answered
+          `question` (the form's `<legend>`), never the form's HTML, its answers are paired with
+          their questions, and the labels the form offered are not read. A declined, cancelled or failed
           `ask` is no answer (an allowlist: their records were not captured). A message omp
           attributes to the user after the gate opened is an answered round too
           (tests/unit/test_run_observed_omp.py, test_run_observed_omp_ask.py over captured JSONL).

@@ -37,7 +37,6 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Final
 
@@ -608,36 +607,13 @@ def ask_answers(item: ToolItem) -> tuple[tuple[str, str], ...]:
     )
 
 
-class _FormText(HTMLParser):
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.parts: list[str] = []
-
-    def handle_data(self, data: str) -> None:
-        text = " ".join(data.split())
-        if text:
-            self.parts.append(text)
-
-
 def ask_question_texts(item: ToolItem) -> list[str]:
-    """The question text of one `ask` call: the visible text of its HTML form (one
-    string, tags dropped), then each `question` its answers name. What a request id or a
-    second-round announcement is looked for in; never what decides whether it was answered."""
-    if item.tool != ASK_TOOL:
-        return []
-    texts: list[str] = []
-    form = item.input.get("html")
-    if isinstance(form, str) and form:
-        parser = _FormText()
-        try:
-            parser.feed(form)
-            parser.close()
-        except Exception:  # noqa: BLE001 - a form fr cannot read adds no text, and never raises
-            parser.parts = []
-        if parser.parts:
-            texts.append(" ".join(parser.parts))
-    texts.extend(question for question, _answer in ask_answers(item))
-    return texts
+    """The question text of one `ask` call: the `question` of each answer it holds, the
+    form's `<legend>` text as omp reports it. Never the form's HTML: an element the
+    operator is not shown (hidden, a comment, a script) would read as asked, and a
+    second-round announcement or a request id must be one the operator saw. What a request
+    id or an announcement is looked for in; never what decides whether it was answered."""
+    return [question for question, _answer in ask_answers(item)]
 
 
 def read_target(item: ToolItem, cwd: str | None) -> str | None:

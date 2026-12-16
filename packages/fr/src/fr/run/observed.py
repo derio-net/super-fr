@@ -569,8 +569,8 @@ OMP_OPERATOR_ROUND_NOTE = (
     "an operator answer on omp is an `ask` call issued after the gate opened whose result "
     "carries a non-blank answer (`details.answers[]`, captured on omp 19.7.0), or a message "
     "omp attributes to the user (`attribution: user`) after the gate opened; a declined, "
-    "cancelled or failed `ask` is no answer. The question text is the form's visible text "
-    "and each answered `question`; the labels a form offered are not read"
+    "cancelled or failed `ask` is no answer. The question text is each answered `question` "
+    "(the form's `<legend>`), never the form's HTML; the labels a form offered are not read"
 )
 
 OMP_ROUND_NEUTRAL_TOOLS = frozenset({"todo"})

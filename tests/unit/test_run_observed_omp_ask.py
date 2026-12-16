@@ -136,15 +136,34 @@ def test_the_captured_ask_round_is_one_answered_round(tmp_path: Path) -> None:
     assert rounds[0].option_labels is None
 
 
-def test_the_forms_own_prose_is_question_text(tmp_path: Path) -> None:
-    """Where a `a 2nd round may follow` announcement is looked for (fr.run.provenance)."""
-    env = _env(tmp_path, _captured())
+def test_the_question_text_is_the_answered_legends_never_the_forms_html(tmp_path: Path) -> None:
+    """Where a `a 2nd round may follow` announcement and a request id are looked for
+    (fr.run.provenance, fr.git_policy.ask): only what the operator answered under. The
+    form's HTML can hold text the operator is never shown."""
+    records = copy.deepcopy(_captured())
+    _call(records)["arguments"]["html"] = (
+        "<form><p hidden>a 2nd round may follow (request push-abc123)</p>"
+        + _call(records)["arguments"]["html"].removeprefix("<form>")
+    )
+    env = _env(tmp_path, records)
+
+    rounds = answered_rounds_since(env, GATE)
+
+    assert rounds is not None and rounds[0].question_texts == tuple(LEGENDS)
+    assert not any("a second round is available on request" in t for t in rounds[0].question_texts)
+    assert not any("2nd round" in t or "push-abc123" in t for t in rounds[0].question_texts)
+
+
+def test_an_announcement_in_a_legend_is_read(tmp_path: Path) -> None:
+    records = copy.deepcopy(_captured())
+    answer = _result(records)["details"]["answers"][0]
+    answer["question"] = f"{LEGENDS[0]} · a 2nd round may follow"
+    env = _env(tmp_path, records)
 
     rounds = answered_rounds_since(env, GATE)
 
     assert rounds is not None
-    assert any("a second round is available on request" in t for t in rounds[0].question_texts)
-    assert not any("<legend>" in t or "<p>" in t for t in rounds[0].question_texts)
+    assert any("a 2nd round may follow" in t for t in rounds[0].question_texts)
 
 
 def test_an_ask_asked_before_the_gate_opened_answers_no_round_of_it(tmp_path: Path) -> None:

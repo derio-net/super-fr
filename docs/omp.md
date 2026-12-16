@@ -110,16 +110,17 @@ most are these.
 - **What stays unpinned.** The command must be one of those names, then plain words or simply
   quoted words. It must not hold `$`, a backtick, a backslash, `;` or any other shell operator. Any
   other command keeps its pin.
-- **A pin that the model wrote.** omp stores each command with its pin, so the model sees the pin
-  on its earlier calls and can copy it. While a preview is pending, omp refuses a `resolve` or
-  `reject` with a pin in front of it. omp does this before the extension sees the call, so the
+- **A pin from the model.** The session stores each command with its pin. So the model sees the
+  pin on its earlier calls, and can copy it. While a preview is pending, omp refuses a `resolve`
+  or `reject` with a pin in front of it. It does this before the extension sees the call, so the
   extension cannot remove the pin. The preview stays pending, and the session can go on. Send
   `resolve …` or `reject …` again, with nothing in front of it.
 - **Pipeline sentinel.** The extension arms it when a skill load starts, not when it ends. No
   live omp pipeline has shown it yet.
 - **Operator gate.** omp's `ask` tool works only in an interactive session. Ask the questions
-  with it. An `ask` that you answered after the gate opened counts as an answered round. fr reads
-  the visible text of the form and each question with its answer. So a request id in a question,
+  with it. An `ask` that you answered after the gate opened counts as an answered round. Then fr
+  reads each question with its answer. The text of a question is its `<legend>` only, so put its
+  label there, and any note that a second round may follow. So a request id in a question,
   such as the one for the git ask policy, is found. An `ask` that you declined or cancelled is no
   answer. fr does not read the options that a form offered. A message that omp attributes to you,
   sent after the gate opened, also counts as an answered round.
