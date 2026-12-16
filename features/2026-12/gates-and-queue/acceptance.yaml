@@ -1002,3 +1002,10 @@ amendments:
     why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
       close-out session) was removed under gates-and-queue R30; the herdr close-out
       session it tested is gone'
+  - row: queue-closeout-due-at-landing
+    op: reword
+    base: 0
+    acceptance: A queue-landed batch is due for its close-out as soon as it lands, and
+      a close-out deadline wakes a quiet paced pass.
+    why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
+      close-out session) was removed under gates-and-queue R30'
