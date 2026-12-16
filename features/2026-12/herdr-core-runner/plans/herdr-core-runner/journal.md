@@ -503,3 +503,68 @@ recovery reuses Operation's _take, _checkpoint and _pending and hc_runner.run_ar
 ### no-refactor-p3-t5 · discovery · no-refactor-because P3.T5 (phase 3)
 
 a scenario and two docs; no code to clean
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1 created=2026-12-16T12:42:19+00:00 phase=3 state=open review_scope=in -->
+### p3-r1 · finding [open] (reviewer: in scope) · renaming discard_omp_draft broke loading every persisted recovery Intent (phase 3)
+
+renaming discard_omp_draft broke loading every persisted recovery Intent
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2 created=2026-12-16T12:42:19+00:00 phase=3 state=open review_scope=in -->
+### p3-r2 · finding [open] (reviewer: in scope) · cross-host repair line lacked --to and a crash after the move made repair write a duplicate success (phase 3)
+
+cross-host repair line lacked --to and a crash after the move made repair write a duplicate success
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3 created=2026-12-16T12:42:19+00:00 phase=3 state=open review_scope=in -->
+### p3-r3 · finding [open] (reviewer: in scope) · hc recovery labelled where from the caller's space, dropping the group (phase 3)
+
+hc recovery labelled where from the caller's space, dropping the group
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4 created=2026-12-16T12:42:19+00:00 phase=3 state=open review_scope=in -->
+### p3-r4 · finding [open] (reviewer: in scope) · docs contradicted themselves about hc send (phase 3)
+
+docs contradicted themselves about hc send
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5 created=2026-12-16T12:42:19+00:00 phase=3 state=open review_scope=in -->
+### p3-r5 · finding [open] (reviewer: in scope) · classic_source accepted a stale descriptor not tied to the current dispatch (phase 3)
+
+classic_source accepted a stale descriptor not tied to the current dispatch
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6 created=2026-12-16T12:42:19+00:00 phase=3 state=open review_scope=in -->
+### p3-r6 · finding [open] (reviewer: in scope) · the move's DispatchEvent reset hand-back budget, held conflict and dispatch age (phase 3)
+
+the move's DispatchEvent reset hand-back budget, held conflict and dispatch age
+
+<!-- fr:journal kind=review scope=plan id=review-phase-3 created=2026-12-16T12:42:19+00:00 phase=3 -->
+### review-phase-3 · review · phase 3 review: 6 in scope, all fixed (phase 3)
+
+Independent reviewer over f77a0f762b..87a2f4918c against R7, R9-R11, R14. Six in-scope findings fixed with tests (4f438edfe4..08fce617a3); 4e37dbd859 also fixed the herdr-restart-idle scenario's stale refusal text. Scenarios -k herdr: 12 passed; fr docs check: 36 current.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r1-resolved created=2026-12-16T12:42:19+00:00 phase=3 state=fixed resolves=p3-r1 -->
+### p3-r1-resolved · finding [fixed] · resolves p3-r1: renaming discard_omp_draft broke loading every persisted recovery Intent (phase 3)
+
+4f438edfe4: Intent maps the old key (both keys with different values refused); tests/unit/test_herdr_intent_compat.py (classic and hc stores, pending, keep_history, restart_admission).
+
+<!-- fr:journal kind=finding scope=plan id=p3-r2-resolved created=2026-12-16T12:42:19+00:00 phase=3 state=fixed resolves=p3-r2 -->
+### p3-r2-resolved · finding [fixed] · resolves p3-r2: cross-host repair line lacked --to and a crash after the move made repair write a duplicate success (phase 3)
+
+549c32f2ea: repair_line and refusal name --to <runner>; replace_runner.continued_move takes the committed success; test_a_move_whose_activation_failed_is_repaired_with_one_success_event, test_a_failed_move_prints_a_repair_line_that_names_the_new_runner.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r3-resolved created=2026-12-16T12:42:19+00:00 phase=3 state=fixed resolves=p3-r3 -->
+### p3-r3-resolved · finding [fixed] · resolves p3-r3: hc recovery labelled where from the caller's space, dropping the group (phase 3)
+
+8b7415e55d: the group is read from the finished source's where label; a removed source falls back to the caller's space, documented; two tests in test_hc_replacement.py.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r4-resolved created=2026-12-16T12:42:19+00:00 phase=3 state=fixed resolves=p3-r4 -->
+### p3-r4-resolved · finding [fixed] · resolves p3-r4: docs contradicted themselves about hc send (phase 3)
+
+f9ebd7eb6a: both pages say the brief is part of the launch command sent once to a fresh shell, never hc-sent to a running harness.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r5-resolved created=2026-12-16T12:42:19+00:00 phase=3 state=fixed resolves=p3-r5 -->
+### p3-r5-resolved · finding [fixed] · resolves p3-r5: classic_source accepted a stale descriptor not tied to the current dispatch (phase 3)
+
+f384ac0d4f, e1664f7543: ReplacementRequest carries dispatched_at and replaced_sessions; older opencode/omp descriptors and unreplaced Claude descriptors are no source; three tests.
+
+<!-- fr:journal kind=finding scope=plan id=p3-r6-resolved created=2026-12-16T12:42:19+00:00 phase=3 state=fixed resolves=p3-r6 -->
+### p3-r6-resolved · finding [fixed] · resolves p3-r6: the move's DispatchEvent reset hand-back budget, held conflict and dispatch age (phase 3)
+
+063483b497, 08fce617a3: a move's dispatch continues the batch's dispatch (handbacks_since, held_conflict, idle age, running mark, and the batch's PR lookup); tests/unit/test_triage_move_continuation.py (7 tests); docs say what carries over.
