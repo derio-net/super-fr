@@ -91,3 +91,8 @@ t8's review R4: leave it, it is safe (the restart fails with a pending checkpoin
 ### t8-r3-resolved · finding [fixed] · resolves t8-r3: A Claude blocked on a permission prompt inside its first turn reads like the trust dialog and is killed
 
 0dfbc73d50: _took_brief keeps a Claude in front on fr's session whose transcript (hc_restart.has_session_file) exists; without one (the trust dialog) it is removed as before. Test first: test_a_claude_blocked_in_its_first_turn_with_a_transcript_is_kept.
+
+<!-- fr:journal kind=finding scope=debug id=t8-r5-resolved created=2026-12-16T21:44:46+00:00 state=fixed resolves=t8-r5 -->
+### t8-r5-resolved · finding [fixed] · resolves t8-r5: The post-failure re-read judges 'took nothing' on a single hc get error
+
+0dfbc73d50: _took_brief retries one failed hc get before judging. Test first: test_one_failed_re_read_is_tried_again_before_the_session_is_judged.
