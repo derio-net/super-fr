@@ -30,3 +30,19 @@ fr's own committers (fr.artifacts.commit.commit_paths: one feature's path, _refu
 ### d-2057-variant · decision · t8's 'a write publishes only what it made' cannot work as stated; a push publishes only what fr can vouch for, else refuses
 
 Why the decision as stated cannot work: (1) a session's own commits stay local across commands (fr run start's cursor commit, every fr journal add, step records and specs that executors commit by hand) and are published by fr push, which makes at most one commit itself, so 'this command's commits' would refuse every routine push; (2) every session on a host commits to ONE linear local fr branch, and in every sample taken over ~5 minutes on 2026-12-16 it held other sessions' unpushed commits interleaved with new ones: pushing mine pushes their ancestors, leaving them out needs a rebuilt chain (a rebase, which the decision forbids), and refusing makes A wait on B and B on A, so no quiet run on a busy host could ever push. Nearest safe variant, chosen: before it pushes, _atomic_push fetches origin/fr and vets every commit above it. A commit fr made (Fr-Commit trailer) passed fr's one-feature-path and frozen guards when it was made. A commit fr did not make must change files of exactly one feature and nothing a merged feature froze (fr.placement.frozen.refuse), and must not be a merge. Any other commit refuses the push: nothing is pushed, nothing is rebased, reset or dropped, the writer's own commit stays local, and the refusal names each commit, why, and how to publish or drop it. This catches the incident (6d2fce8a1) and leaves routine hand-committed records and specs publishable. Kept as before, stated: another session's unmerged-feature commits that pass the vetting still ride along (their owner's own push would publish them unchanged), and the existing replay (a rebase of local unpushed commits onto a moved origin/fr) still runs when another CLONE moved origin/fr; it runs only after the vetting, so it never carries a refused commit, it is content-preserving and aborts with the worktree put back on conflict, and refusing instead would strand every write on the host after any other clone's push. A command whose own earlier push failed retries unchanged: its commits are fr-made, so they are vouched for.
+
+<!-- fr:journal kind=finding scope=debug id=f-2057 created=2026-12-16T14:37:12+00:00 state=fixed -->
+### f-2057 · finding [fixed] · A quiet push of fr fetches origin/fr first and refuses, pushing and moving nothing, while it carries a commit fr cannot vouch for
+
+fr.git_policy.vouch, called by _atomic_push (the one funnel of every quiet fr push: fr push,
+close-out, ledger, archive, ops, claim, begin, change add, drift): fetch origin/fr, then vet each
+commit above it. A commit with the Fr-Commit trailer passed fr's guards when committed; any other
+must change files of exactly one feature and nothing a merged feature froze
+(fr.placement.frozen.refuse), and must not be a merge. Otherwise PushRefusedError names each
+commit (sha, subject, why) and how its author publishes or drops it; nothing is rebased, reset or
+dropped, and the writer's own commit stays local for the next push. Vetting runs again after a
+replay. Pinned by tests/unit/test_quiet_push_vouches.py (frozen, two features, no feature, hand
+merge all refuse with nothing pushed and both commits in place; a hand-committed record of one
+unmerged feature is published; a commit origin already holds is not vetted because the push
+fetches first; a write never stages other runs' modified, deleted, untracked or staged files).
+The existing quiet push tests (replay, conflict, bounded retries, lock, head records) pass unchanged.
