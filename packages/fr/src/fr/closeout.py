@@ -786,6 +786,8 @@ class _Reading:
     read_after: set[tuple[str, str]] = field(default_factory=set)
     """`(kind, key)` of every journal recorded after the merge that a run's name read: one
     the feature holds and nobody read holds the close-out (#2048)."""
+    unread_why: dict[tuple[str, str], str] = field(default_factory=dict)
+    """Why one of those a run DOES name was not read: its own journal is not in the feature."""
 
 
 def _gate_passes(view: ArtifactView, fid: str) -> tuple[dict[str, str], frozenset[str]]:
@@ -1090,6 +1092,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
             try:
                 read = _journal(view, branch, scope, slug)
                 if read is None:
+                    _named_but_absent(view, fid, scope, slug, run_id, out)
                     continue
                 entries, kind = read
                 entries = entries + _after_merge_journal(view, fid, kind, slug, out.read_after)
@@ -1101,7 +1104,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
                 layout.after_merge(fid, kind, slug),
             )  # fmt: skip
             out.ends += [e for e in ends if e.state == "out-of-scope"]
-    _unread_after_merge(view, layout, fid, out)
+    _unread_after_merge(view, layout, fid, out, cursors=bool(cursors))
     return out
 
 
@@ -1122,7 +1125,24 @@ AFTER_MERGE_JOURNALS = ("journal-specs", "journal-plans")
 """The kinds of journal a feature's `after-merge/` directory holds that the close-out reads."""
 
 
-def _unread_after_merge(view: ArtifactView, layout: Layout, fid: str, out: _Reading) -> None:
+def _named_but_absent(
+    view: ArtifactView, fid: str, scope: str, slug: str, run_id: str, out: _Reading
+) -> None:
+    """Note why the journal *slug* recorded after *fid*'s merge, which run *run_id* names, is
+    not read: the journal it continues is not in the feature (review d-r1)."""
+    kind = {"spec": "journal-specs", "plan": "journal-plans"}[scope]
+    found = view.ledger_named(kind, f"{slug}.md", feature=fid)
+    if found is not None:
+        out.unread_why.setdefault(
+            (kind, found[0]),
+            f"run {run_id} names that journal, but the {scope} journal it continues is not in "
+            f"{fid}, so the close-out cannot read it: restore that journal, then retry",
+        )
+
+
+def _unread_after_merge(
+    view: ArtifactView, layout: Layout, fid: str, out: _Reading, *, cursors: bool
+) -> None:
     """A hold for each spec or plan journal recorded after *fid* merged that no journal its runs
     name read (#2048): what it records, an outcome or a deferral, would be missed, and a finding
     it deferred filed again. Nothing reads it, so nothing may be written in its place."""
@@ -1130,11 +1150,17 @@ def _unread_after_merge(view: ArtifactView, layout: Layout, fid: str, out: _Read
         for key in view.ledger(kind, feature=fid):
             if (kind, key) in out.read_after:
                 continue
-            out.holds.append(Hold(
-                f"{_recorded_name(layout, fid, kind, key)} was recorded after {fid} merged, and "
+            why = out.unread_why.get((kind, key)) or (
                 f"no run of {fid} names that journal, so the close-out cannot read it: name it "
                 "from the run that wrote it, or move what it records into the journal that run "
                 "names, then retry"
+                if cursors
+                else f"{fid} has no run cursor, so no run names that journal and the close-out "
+                "cannot read it: restore the run cursor that wrote it, then retry"
+            )
+            out.holds.append(Hold(
+                f"{_recorded_name(layout, fid, kind, key)} was recorded after {fid} merged, and "
+                f"{why}"
             ))  # fmt: skip
 
 

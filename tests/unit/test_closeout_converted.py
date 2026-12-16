@@ -97,6 +97,7 @@ def _converted_product(
     names: tuple[str, str] = (SPEC, PLAN),
     x_run: str = RUN,
     stray_plan: str | None = None,
+    x_has: frozenset[str] = frozenset({"cursor", "plan journal"}),
 ) -> Path:
     """A quiet product whose `main` merged `feat/x` on day 5 (and `feat/y` on day 6) and whose
     placement branch, written in the old layout, was converted and pushed: feature `feat/x`'s
@@ -108,7 +109,8 @@ def _converted_product(
     emits: another feature's names make it claim y's. *x_run* is the `run:` x's cursor carries:
     y's id makes it name y's run (#2045). With *stray_plan*, x also holds that plan, which no
     run names, and the deferral of x's finding is recorded after the merge in ITS journal
-    instead of the plan's x's cursor names (#2048)."""
+    instead of the plan's x's cursor names (#2048). *x_has* drops x's run cursor or its own
+    plan journal, the after-merge part kept (review d-r1)."""
     repo = tmp_path / "work"
     facts = product(repo, {"feat/x": T0 + 5 * DAY, "feat/y": T0 + 6 * DAY})
     git(repo, "config", "user.name", "t")
@@ -139,7 +141,7 @@ def _converted_product(
                 own_outcome: bool, field: str) -> dict[str, str]:  # fmt: skip
         top = f"features/feat__{name}"
         own = f"{top}/{FR}"
-        return {
+        out = {
             **bookkeeping(top, f"feat/{name}", facts[f"feat/{name}"]),
             f"{own}/specs/{spec}-design.md": SPEC_TEXT,
             f"{own}/journals/specs/{spec}.md": _text(
@@ -149,6 +151,12 @@ def _converted_product(
             f"{own}/plans/{plan}/_meta.yaml": f"spec: {FR}/specs/{spec}-design.md\n",
             f"{own}/journals/plans/{plan}.md": _text(tmp, plan, [finding, moved]),
         }
+        if name == "x":
+            if "cursor" not in x_has:
+                del out[f"{own}/runs/{run}.yaml"]
+            if "plan journal" not in x_has:
+                del out[f"{own}/journals/plans/{plan}.md"]
+        return out
 
     def recorded(name: str, spec: str, plan: str, with_outcome: bool) -> dict[str, str]:
         led = f"ledger/feat__{name}/{FR}/journals"
@@ -371,3 +379,32 @@ def test_an_after_merge_journal_no_run_reads_holds_and_files_nothing(
     assert forge.gh.writes() == [], forge.gh.writes()
     reasons = [h.reason for h in out.holds]
     assert any("after-merge/plan-journal-" in r and "no run" in r for r in reasons), reasons
+
+
+@pytest.mark.parametrize(
+    ("dropped", "said"),
+    [
+        ("cursor", "has no run cursor"),
+        ("plan journal", "names that journal, but the plan journal it continues is not in"),
+    ],
+)
+def test_an_after_merge_journal_unread_for_another_reason_holds_saying_why(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, dropped: str, said: str
+) -> None:
+    """Review d-r1: the after-merge plan journal is unread because x has no run cursor, or
+    because the journal x's run names is not in x. It holds, saying which, and writes nothing."""
+    from fr.closeout import close_out
+
+    repo = _converted_product(
+        tmp_path, monkeypatch, outcome_after=None,
+        x_has=frozenset({"cursor", "plan journal"} - {dropped}),
+    )  # fmt: skip
+    forge = FakeForge()
+
+    out = close_out(repo, feature="feat/x", forge=forge)
+
+    assert out.state == "held", out
+    assert forge.gh.writes() == [], forge.gh.writes()
+    (hold,) = [h.reason for h in out.holds if "after-merge/plan-journal-" in h.reason]
+    assert said in hold, hold
+    assert "no run of" not in hold, hold

@@ -78,8 +78,9 @@ def _run_id(view: ArtifactView, fid: str, served: str, text: str) -> str:
 def checked_run_id(served: str, field: object, names: Callable[[object], bool]) -> str:
     """The id of a run cursor served as *served* whose `run:` is *field*: the field when *names*
     says the layout files that id at the same path and it is a run id (the layout also reads
-    `<month>/<name>`, which names the file and is no run id), else *served*. The one rule every
-    lister of cursors applies (#2046): a cursor that names another run is never that run."""
+    `<month>/<name>`, which names the file and is no run id), else *served*: a cursor that names
+    another run is never that run (#2046). `every_cursor`, `find_run` and the isolation preserve
+    listing apply it; `fr.archive.find_run_for_plan` and the triage cursor readers do not yet."""
     if not isinstance(field, str) or not names(field):
         return served
     from fr.run.model import RunStateError, validate_run_id
