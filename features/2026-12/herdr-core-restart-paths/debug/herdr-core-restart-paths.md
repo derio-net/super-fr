@@ -15,3 +15,8 @@ Walk 2026-12-16: after `hc kill <src>` and `fr triage batch replace <id> --recov
 ### h-2074-intent-fields · ruled-out · #2074: the intent file's empty harness/host is not the cause
 
 recovery.Intent has no host field: an intent's host is its KEY (sha256 of the hc core id, item, source handle), and `Recovery.prepare`/`activate` save it under host hc. The file the walk found is the right file; the empty fields are ReplacementRequest values, unused by the lookup.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2074 created=2026-12-16T21:12:53+00:00 -->
+### rc-2074 · root-cause · #2074: restart_admission reads a recovered descriptor's intent as classic herdr
+
+`hc_restart.judge` calls `managed.restart_admission(d)`, which for `d.recovery_hold` (exactly what an hc recovery leaves on its target) calls `recovery.load_intent(d.item, d.source_pane)` with no host: the default `"herdr"` keys the path by `server_identity("herdr")`, which raises `HERDR_SOCKET_PATH is missing` in an hc terminal. Before the recovery the descriptor had no recovery_hold, so admission returned early: why t3r restarted and t3t does not.
