@@ -25,3 +25,8 @@ Both runs of claude/vigilant-hopper-sfd7vk on 2026-11-12 had the id 2026-11-12-c
 ### fix-2045 · finding [fixed] · Data fix on fr: the second pass's run.yaml and usage.yaml name run 2026-11-12-claude-vigilant-hopper-sfd7vk-second-pass
 
 One commit on the fr branch, 6d2fce8a1, changing only the run: line of the two files. Verified from this branch's fr: find_run by the suffixed id now returns that run; the first pass's id still finds the first pass's cursor; fr validate artifacts reports nothing new (36 problems before and after, all stale stamps of other features). Run cursors are never read at a frozen commit (frozen_commits is used for spec and acceptance only), so the tip edit is what every reader sees. Pushed to fr with this run's journal, never forced.
+
+<!-- fr:journal kind=repro scope=debug id=repro-2048 created=2026-12-16T07:57:26+00:00 -->
+### repro-2048 · repro · A deferral recorded in an after-merge plan journal no run names is missed: the close-out closes and files the finding again
+
+Converted feature x (convert.build) also holds plan r, which no run names; the deferral of x's out-of-scope finding is in after-merge/plan-journal-r.md. close_out returned closed and filed issues/1. Test: test_closeout_converted::test_an_after_merge_journal_no_run_reads_holds_and_files_nothing (failed: closed).
