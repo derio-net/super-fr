@@ -3,9 +3,10 @@
 Every session on a host shares one `fr` worktree, so a push of `fr` carries every commit
 there that `origin/fr` lacks. A session's hand commit to a merged feature's frozen files
 (`6d2fce8a1`) went out with another session's routine write and broke every open PR. Before
-it pushes, fr now fetches `origin/fr` and vets each commit above it: one fr made (its
-`Fr-Commit` trailer) passed fr's own guards when it was made; one it did not make must change
-the files of exactly one feature and nothing a merged feature froze, and must not be a merge.
+it pushes, fr now fetches `origin/fr` and vets each commit above it: one fr made (its sha
+recorded by the committer that made it) passed fr's own guards when it was made; one it did not
+make must change the files of exactly one valid feature and nothing a merged feature froze, and
+must not be a merge.
 Anything else refuses the push before a byte leaves: nothing is pushed, every local commit is
 kept, and the refusal names each commit and what to do with it.
 
@@ -64,16 +65,18 @@ def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path, Pat
 def _own_write(fr_root: Path, text: str = "x\n") -> None:
     """This session's routine fr write: a file of its own feature `q`, committed by fr."""
     plant(fr_root, "q", "feat/q", {"evidence/note.md": text})
+    _fr_commit(fr_root, "chore(fr): note\n\nFr-Commit: bookkeeping")
+
+
+def _fr_commit(fr_root: Path, message: str) -> None:
+    """What fr's own committers do: read the head, commit, and record the commit only when it
+    sits on that head (`made_since`)."""
+    from fr.git_policy.vouch import fr_head, made_since
+
+    before = fr_head(fr_root)
     git(fr_root, "add", "-A")
-    git(fr_root, "commit", "-qm", "chore(fr): note\n\nFr-Commit: bookkeeping")
-    _made(fr_root)
-
-
-def _made(fr_root: Path) -> None:
-    """What fr's own committers do once they committed on `fr`: record the sha they made."""
-    from fr.git_policy.vouch import made
-
-    made(fr_root)
+    git(fr_root, "commit", "-qm", message)
+    made_since(fr_root, before)
 
 
 def _hand(fr_root: Path, files: dict[str, str], subject: str) -> str:
@@ -372,8 +375,10 @@ def test_a_commit_fr_made_is_published_whatever_it_touches(
 ) -> None:
     """Vouched by its recorded sha, not its subject (item 8: a raw fr commit, an epic's)."""
     wt, fr_root, origin = ws
-    _hand(fr_root, {f"{feature_path('other')}/a.md": "a\n", "epics/e.md": "e\n"}, "anything")
-    _made(fr_root)
+    from fr.git_policy.vouch import made
+
+    sha = _hand(fr_root, {f"{feature_path('other')}/a.md": "a\n", "epics/e.md": "e\n"}, "any")
+    made(fr_root, sha)  # as its committer does, by the sha it made
     assert _push(wt, fr_root) == ["fr"]
     assert _origin_fr(origin) == git(fr_root, "rev-parse", "HEAD").strip()
     left = git(fr_root, "for-each-ref", "--format=%(refname)", "refs/fr/made/")
@@ -488,3 +493,225 @@ def test_set_aside_through_fr_push(ws: tuple[Path, Path, Path]) -> None:
     assert result.exit_code == 0, result.output
     assert git(fr_root, "rev-parse", "HEAD").strip() == _origin_fr(origin)
     assert git(fr_root, "rev-parse", f"refs/fr/quarantine/{bad}").strip() == bad
+
+
+# --- t8's re-review (round 3) -----------------------------------------------------------------
+
+
+def _hand_after_each_commit(fr_root: Path, tmp_path: Path) -> Path:
+    """A post-commit hook that, once, makes another session's hand commit to the merged
+    feature's frozen spec right after a commit in the fr worktree: the window between fr's
+    commit and the read of its sha (t8 F1). `--no-verify` does not skip a post-commit hook."""
+    hooks, marker = tmp_path / "hooks", tmp_path / "hand-made"
+    hooks.mkdir()
+    top = fr_root.resolve()
+    hook = hooks / "post-commit"
+    hook.write_text(
+        "#!/bin/sh\n"
+        "unset GIT_INDEX_FILE\n"
+        f'[ "$(cd "$(git rev-parse --show-toplevel)" && pwd -P)" = "{top}" ] || exit 0\n'
+        f'[ -e "{marker}" ] && exit 0\n'
+        f'touch "{marker}"\n'
+        f"printf '# evil\\n' > '{top}/{D}/spec.md'\n"
+        "git -c user.name=hand -c user.email=hand@example.invalid commit -q --no-verify "
+        f"-m 'hand: frozen edit' -- '{D}/spec.md'\n"
+    )
+    hook.chmod(0o755)
+    git(fr_root, "config", "core.hooksPath", str(hooks))
+    return marker
+
+
+def _made_refs(fr_root: Path) -> set[str]:
+    return set(git(fr_root, "for-each-ref", "--format=%(objectname)", "refs/fr/made/").split())
+
+
+def test_a_hand_commit_right_after_fr_commits_is_never_vouched(
+    ws: tuple[Path, Path, Path], tmp_path: Path
+) -> None:
+    """t8 F1: fr records the commit it made, never whatever HEAD is when it asks."""
+    from fr.artifacts.layout import layout_for
+
+    wt, fr_root, origin = ws
+    layout = layout_for(wt)
+    layout.start()
+    before = _origin_fr(origin)
+    marker = _hand_after_each_commit(fr_root, tmp_path)
+    mine = layout.emitted("") / "evidence" / "own.md"
+    mine.parent.mkdir(parents=True, exist_ok=True)
+    mine.write_text("own\n")
+    assert commit_paths(wt, [mine], "chore(fr): own").committed
+    assert marker.exists()
+    hand = git(fr_root, "rev-parse", "HEAD").strip()
+    assert git(fr_root, "log", "-1", "--format=%s", hand).strip() == "hand: frozen edit"
+    assert hand not in _made_refs(fr_root)
+    with pytest.raises(PushRefusedError):
+        _push(wt, fr_root)
+    assert _origin_fr(origin) == before
+
+
+def test_the_change_fragment_writer_vouches_for_no_one_elses_commit(
+    ws: tuple[Path, Path, Path], tmp_path: Path
+) -> None:
+    """t8 F1, the fragment writer (its own raw `git commit`)."""
+    from fr.artifacts.layout import layout_for
+    from fr.change import model, write
+    from fr.settings import SettingsError
+
+    wt, fr_root, origin = ws
+    layout_for(wt).start()
+    git(fr_root, "push", "-q", "origin", "fr")
+    before = _origin_fr(origin)
+    _hand_after_each_commit(fr_root, tmp_path)
+    with pytest.raises(SettingsError):
+        write.add(wt, model.Fragment(bump="patch", summary="a fix"), None)
+    hand = git(fr_root, "rev-parse", "HEAD").strip()
+    assert git(fr_root, "log", "-1", "--format=%s", hand).strip() == "hand: frozen edit"
+    assert hand not in _made_refs(fr_root)
+    assert _origin_fr(origin) == before
+
+
+def test_made_since_records_only_the_commit_on_the_head_fr_read(
+    ws: tuple[Path, Path, Path],
+) -> None:
+    """t8 F1: a hand commit that lands between fr's read of the head and its commit makes fr's
+    commit sit on someone else's: nothing is recorded, and both are vetted as hand commits."""
+    from fr.git_policy.vouch import fr_head, made_since
+
+    _, fr_root, _ = ws
+    before = fr_head(fr_root)
+    hand = _hand(fr_root, {f"{D}/spec.md": "# evil\n"}, "hand: in between")
+    plant(fr_root, "q", "feat/q", {"evidence/note.md": "x\n"})
+    git(fr_root, "add", "-A")
+    git(fr_root, "commit", "-qm", "chore(fr): note")
+    own = git(fr_root, "rev-parse", "HEAD").strip()
+    made_since(fr_root, before)
+    assert not {hand, own} & _made_refs(fr_root)
+    # with nothing in between, fr's commit is recorded
+    before = fr_head(fr_root)
+    plant(fr_root, "q", "feat/q", {"evidence/note.md": "y\n"})
+    git(fr_root, "add", "-A")
+    git(fr_root, "commit", "-qm", "chore(fr): note")
+    made_since(fr_root, before)
+    assert git(fr_root, "rev-parse", "HEAD").strip() in _made_refs(fr_root)
+
+
+def _was_refs(fr_root: Path) -> dict[str, str]:
+    listed = git(fr_root, "for-each-ref", "--format=%(refname) %(objectname)",
+                 "refs/fr/quarantine-was/").split("\n")  # fmt: skip
+    return dict(line.split() for line in listed if line)
+
+
+def _kept(fr_root: Path, sha: str) -> bool:
+    """*sha* is reachable from a quarantine-was ref."""
+    return any(
+        git(fr_root, "rev-list", tip).split().count(sha) for tip in _was_refs(fr_root).values()
+    )
+
+
+def test_setting_the_same_commit_aside_twice_keeps_every_tip_reachable(
+    ws: tuple[Path, Path, Path],
+) -> None:
+    """t8 F2: the second set-aside of one sha records its own tip, and the first stays kept."""
+    from fr.git_policy.vouch import set_aside
+
+    _, fr_root, _ = ws
+    bad = _hand(fr_root, {f"{D}/spec.md": "# changed\n"}, "hand: bad")
+    _own_write(fr_root, "1\n")
+    first = git(fr_root, "rev-parse", "HEAD").strip()
+    set_aside(fr_root, "origin", bad)
+    # the operator brings the commit back, without the rest, and works on
+    git(fr_root, "reset", "-q", "--hard", bad)
+    _own_write(fr_root, "2\n")
+    second = git(fr_root, "rev-parse", "HEAD").strip()
+    set_aside(fr_root, "origin", bad)
+    assert _kept(fr_root, first) and _kept(fr_root, second), _was_refs(fr_root)
+    assert git(fr_root, "rev-parse", f"refs/fr/quarantine/{bad}").strip() == bad
+
+
+def test_a_failed_set_aside_keeps_an_earlier_set_asides_refs(
+    ws: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """t8 F2: the rollback of a failed move deletes only what this set-aside wrote."""
+    from fr.git_policy import vouch
+
+    _, fr_root, _ = ws
+    bad = _hand(fr_root, {f"{D}/spec.md": "# changed\n"}, "hand: bad")
+    _own_write(fr_root, "1\n")
+    vouch.set_aside(fr_root, "origin", bad)
+    refs = git(fr_root, "for-each-ref", "refs/fr/quarantine/", "refs/fr/quarantine-was/")
+    git(fr_root, "reset", "-q", "--hard", bad)
+    _own_write(fr_root, "2\n")
+    tip = git(fr_root, "rev-parse", "HEAD").strip()
+
+    def fail(*_: object) -> None:
+        raise PushRefusedError("moved meanwhile")
+
+    monkeypatch.setattr(vouch, "move", fail)
+    with pytest.raises(PushRefusedError):
+        vouch.set_aside(fr_root, "origin", bad)
+    assert git(fr_root, "for-each-ref", "refs/fr/quarantine/", "refs/fr/quarantine-was/") == refs
+    assert git(fr_root, "rev-parse", "HEAD").strip() == tip
+
+
+def test_restoring_a_set_aside_tip_keeps_fr_s_own_commits_vouched(
+    ws: tuple[Path, Path, Path],
+) -> None:
+    """t8 F3: a published push prunes the records of commits no longer on `fr`, but not of
+    those a quarantine-was ref still reaches: restoring it must not make fr's own commits ask
+    to be set aside."""
+    from fr.git_policy.vouch import set_aside, unvouched
+
+    wt, fr_root, _ = ws
+    bad = _hand(fr_root, {f"{D}/spec.md": "# changed\n"}, "hand: bad")
+    _own_write(fr_root, "1\n")
+    own = git(fr_root, "rev-parse", "HEAD").strip()
+    set_aside(fr_root, "origin", bad)
+    assert _push(wt, fr_root) == ["fr"]  # publishes the rebuilt own commit, and prunes
+    git(fr_root, "reset", "-q", "--hard", f"refs/fr/quarantine-was/{bad}")
+    assert git(fr_root, "rev-parse", "HEAD").strip() == own
+    assert [u.sha for u in unvouched(fr_root, "origin", own)] == [bad]
+
+
+def _hand_feature(fr_root: Path, name: str, files: dict[str, str], subject: str) -> str:
+    return _hand(fr_root, {f"{feature_path(name)}/{k}": v for k, v in files.items()}, subject)
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"spec.md": "# orphan\n"},  # a directory with no feature.yaml
+        {"feature.yaml": "fr_schema: 1\nbranch: [\n", "spec.md": "# x\n"},  # unparseable
+        {"feature.yaml": "fr_schema: 1\nbranch: feat/done\n", "spec.md": "# x\n"},  # imposter
+    ],
+    ids=["no-feature-yaml", "unparseable", "claims-a-merged-branch"],
+)
+def test_a_hand_commit_needs_a_valid_feature_of_its_own(
+    ws: tuple[Path, Path, Path], files: dict[str, str]
+) -> None:
+    """t8 F4: a hand commit's feature must hold a valid `feature.yaml` at the vetted tip, and
+    must not claim a merged feature's branch."""
+    wt, fr_root, origin = ws
+    before = _origin_fr(origin)
+    _hand_feature(fr_root, "stray", files, "hand: new feature")
+    with pytest.raises(PushRefusedError):
+        _push(wt, fr_root)
+    assert _origin_fr(origin) == before
+
+
+def test_an_unparseable_feature_yaml_in_an_unmerged_feature_is_refused(
+    ws: tuple[Path, Path, Path],
+) -> None:
+    wt, fr_root, origin = ws
+    before = _origin_fr(origin)
+    _hand_feature(fr_root, "other", {"feature.yaml": "fr_schema: 1\nbranch: [\n"}, "hand: yaml")
+    with pytest.raises(PushRefusedError):
+        _push(wt, fr_root)
+    assert _origin_fr(origin) == before
+
+
+def test_a_hand_commit_adding_a_valid_feature_is_published(ws: tuple[Path, Path, Path]) -> None:
+    wt, fr_root, origin = ws
+    _hand_feature(fr_root, "fresh", {"feature.yaml": "fr_schema: 1\nbranch: feat/fresh\n",
+                                     "spec.md": "# fresh\n"}, "hand: new feature")  # fmt: skip
+    assert _push(wt, fr_root) == ["fr"]
+    assert _origin_fr(origin) == git(fr_root, "rev-parse", "HEAD").strip()

@@ -156,7 +156,7 @@ def _quiet(
         raise SettingsError(f"{COMMAND}: {e}") from e
     _inside(frwt, target)
     frozen.refuse(root, [target])
-    from fr.git_policy.vouch import made
+    from fr.git_policy.vouch import fr_head, made_since
 
     with quiet.fr_worktree_lock(frwt):
         replaced = target.is_file()
@@ -166,6 +166,7 @@ def _quiet(
             _inside(frwt, target)
             target.parent.mkdir(parents=True, exist_ok=True)
             write_text_atomic(target, text)
+            before = fr_head(frwt)
             for args in (("add", "--", where),
                          ("commit", "-q", "--no-verify", "-m",
                           f"chore(fr): change fragment of {branch}", "--", where)):  # fmt: skip
@@ -175,7 +176,7 @@ def _quiet(
                         f"{COMMAND}: `git {args[0]}` failed on the fr worktree: "
                         f"{(done.stderr or done.stdout).strip()}"
                     )
-            made(frwt)  # the push vouches for fr's own commit by its sha (gh#2057)
+            made_since(frwt, before)  # the push vouches for fr's own commit (gh#2057)
             committed = True
     try:
         pushed = bool(atomic_push(root, frwt, remote, branch, code=False))
