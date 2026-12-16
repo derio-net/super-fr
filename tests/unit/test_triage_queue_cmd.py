@@ -522,3 +522,39 @@ def test_p5_r2_the_board_and_the_driver_line_show_an_added_unbuilt_pr(tmp_path: 
     assert "operator#10 unapproved" in line
     driver = drive_pass(replace(snapshot, queue_pending={REPO: dict(snapshot.queue_pending[REPO])}))
     assert [queue_line(q) for q in driver.queues] == [line]
+
+
+def test_p5_r9_a_failed_checks_read_is_named_and_the_add_proceeds(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    """The red/conflict note is advisory: its read failing never aborts the add."""
+    _state(tmp_path)
+
+    class Failing(FakeClient):
+        def pr_checks(self, repo: str, number: int) -> list[dict[str, Any]]:
+            raise GhError("HTTP 502")
+
+    code, out = _run(monkeypatch, tmp_path, Failing(), "add", "--pr", "10")
+
+    assert code == 0, out
+    assert [e.pr for e in _requests(tmp_path)] == [10]
+    assert "could not read its checks" in out and "HTTP 502" in out
+
+
+def test_p5_r9_a_head_that_moved_during_the_read_names_no_state(
+    monkeypatch: Any, tmp_path: Path
+) -> None:
+    """Checks are read by PR number: when the head moved meanwhile they may be another
+    head's, so no state is named for either."""
+    _state(tmp_path)
+
+    class Moving(FakeClient):
+        def pr_checks(self, repo: str, number: int) -> list[dict[str, Any]]:
+            self.views[number] = {**self.views[number], "head_oid": "n" * 40}
+            return [{"name": "lint", "bucket": "fail"}]
+
+    code, out = _run(monkeypatch, tmp_path, Moving(), "add", "--pr", "10")
+
+    assert code == 0, out
+    assert "red at" not in out
+    assert "its head moved" in out

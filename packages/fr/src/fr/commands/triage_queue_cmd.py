@@ -203,7 +203,6 @@ def queue_add_command(
         view = client.pr_view(owner_repo, number)
         default = client.repo_default_branch(owner_repo)
         login = authority.requester(owner_repo)
-        held = _own_head(client, owner_repo, number, view, facts, judgements)
     except FORGE_ERRORS as exc:
         fail(f"{owner_repo}#{number}: a forge read failed: {exc}; nothing written")
     except UnsupportedForgeOperation as exc:
@@ -241,18 +240,38 @@ def queue_add_command(
         + (" (preapproved)" if preapproved and not batch else ""),
         markup=False,
     )
-    if held:
-        console.print(
-            f"note: {owner_repo}#{number} is {held}; the queue holds it out until its head "
-            "moves (gates-and-queue R32)",
-            markup=False,
-        )
+    if note := _head_note(client, owner_repo, number, view, facts, judgements):
+        console.print(f"note: {owner_repo}#{number} {note}", markup=False)
     if preapproved and not authority.is_operator(login, owner_repo, facts):
         console.print(
             f"warning: {login} is not an allowed author of {owner_repo}, so the driver will "
             "not approve it",
             markup=False,
         )
+
+
+def _head_note(
+    client: GhClient,
+    repo: str,
+    number: int,
+    view: dict[str, object],
+    facts: Facts,
+    judgements: Judgements,
+) -> str:
+    """R32's advisory note after an add, "" when there is nothing to say: the PR's own head is
+    red or conflicting (`_own_head`), its checks could not be read, or its head moved while
+    they were read (they are read by PR number, so they may be another head's). Its reads
+    never abort the add, which is already written."""
+    try:
+        state = _own_head(client, repo, number, view, facts, judgements)
+    except (*FORGE_ERRORS, UnsupportedForgeOperation) as exc:
+        return f"was added, but fr could not read its checks ({exc}): it says nothing of its state"
+    if state is None:
+        return ("was added, but its head moved while fr read its checks: it says nothing of "
+                "its state")  # fmt: skip
+    if not state:
+        return ""
+    return f"is {state}; the queue holds it out until its head moves (gates-and-queue R32)"
 
 
 def _own_head(
@@ -262,9 +281,10 @@ def _own_head(
     view: dict[str, object],
     facts: Facts,
     judgements: Judgements,
-) -> str:
+) -> str | None:
     """R32: `red at <sha>: <checks>` or `conflicts: <paths>` when the PR's own head is red or
-    conflicting, else "". The paths are known when a conflict was met at that head; else they
+    conflicting, else "". None when the head moved between the PR read and the checks read
+    (re-read after them). The paths are known when a conflict was met at that head; else they
     are `paths unknown` until the driver trial-merges it."""
     from fr.checkstate import bucket_verdict
     from fr.commands.triage_kanban_cmd import local_ci_none
@@ -275,6 +295,8 @@ def _own_head(
 
     head = str(view.get("head_oid") or "")
     required, every = client.pr_required_checks(repo, number), client.pr_checks(repo, number)
+    if str(client.pr_view(repo, number).get("head_oid") or "") != head:
+        return None
     checks, failing = checks_verdict(
         required, live_counts(every), ci_none=repo in local_ci_none(facts)
     )
