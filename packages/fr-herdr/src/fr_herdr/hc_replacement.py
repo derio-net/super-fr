@@ -25,11 +25,15 @@ what hc shows.
 
 from __future__ import annotations
 
+import hashlib
 import os
+import re
+import subprocess
 import uuid
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
+from pathlib import Path
 from typing import Any
 
 from fr.artifacts.atomic import write_text_atomic
@@ -38,6 +42,7 @@ from fr_dispatch.launch import validate_model
 from fr_dispatch.protocols import ReplacementInspection, ReplacementRequest, ReplacementResult
 
 from fr_herdr import _hc, hc_restart, hc_session, managed, omp, opencode, recovery
+from fr_herdr._herdr import _error_code
 from fr_herdr.runner import HARNESSES, agent_name, stable_checkout
 
 DRAFT_REFUSAL = (
@@ -64,7 +69,8 @@ def source_eligible(d: managed.Descriptor) -> dict[str, Any]:
         info = hc_session.get(d.pane)
     except _hc.HcError as exc:
         raise managed.ManagedError(f"source terminal {d.pane} is unreadable: {exc}") from exc
-    labels = info.get("labels") if isinstance(info.get("labels"), dict) else {}
+    labels = info.get("labels")
+    labels = labels if isinstance(labels, dict) else {}
     if info.get("state") != "live" or labels.get("fr_item") != d.item:
         raise managed.ManagedError(f"terminal {d.pane} is not the live terminal of {d.item}")
     state = hc_session.status_state(info)
@@ -737,10 +743,88 @@ class Recovery(Operation):
         )
 
 
+def classic_source(item: str, pane: str) -> managed.Descriptor | None:
+    """The classic herdr descriptor fr holds for *item* in *pane*, found by a scan of the cache
+    (its server, the socket it was keyed by, is not this process's to name). A file whose name is
+    not its own key is no descriptor of fr's; two that match refuse."""
+    found = []
+    for path in sorted(managed.cache_dir().glob("*.json")):
+        if not re.fullmatch(r"[0-9a-f]{64}\.json", path.name):
+            continue
+        try:
+            d = managed.Descriptor.model_validate_json(path.read_text())
+        except OSError, ValueError:
+            continue
+        key = hashlib.sha256(f"{d.server}\0{d.pane}".encode()).hexdigest()
+        if d.host == "herdr" and d.item == item and d.pane == pane and path.stem == key:
+            found.append(d)
+    if len(found) > 1:
+        raise managed.ManagedError(f"{len(found)} classic descriptors name {item} in pane {pane}")
+    return found[0] if found else None
+
+
+def herdr_server_state(socket: str | None) -> str | None:
+    """What herdr answers about the server at *socket* (None: its default one): `running`, its
+    error code (`server_not_running` when none listens), or None when herdr cannot be asked."""
+    env = {k: v for k, v in os.environ.items() if k != "HERDR_SOCKET_PATH"}
+    if socket:
+        env["HERDR_SOCKET_PATH"] = socket
+    try:
+        done = subprocess.run(
+            ["herdr", "pane", "list"], env=env, capture_output=True, text=True, timeout=30
+        )
+    except OSError, subprocess.TimeoutExpired:
+        return None
+    if done.returncode == 0:
+        return "running"
+    return _error_code((done.stderr or done.stdout).strip())
+
+
+class CrossHostRecovery(Recovery):
+    """`--recover --to herdr-core` of a classic herdr batch (R11).
+
+    The source is the classic descriptor fr holds for the batch's item and pane. It is
+    positively absent when its server's socket is gone or herdr asked with that socket answers
+    `server_not_running`. With no descriptor, the default herdr server must answer
+    `server_not_running` and the operator must pass `--source-gone`. The session id is the
+    classic descriptor's; nothing here reads herdr's rosters, its workspace or its omp check,
+    or writes the classic intent store."""
+
+    def _source(self) -> managed.Descriptor | None:
+        return classic_source(self.request.item, self.request.pane)
+
+    def _absent(self) -> None:
+        source = self._source()
+        if source is not None:
+            if Path(source.server).exists():
+                state = herdr_server_state(source.server)
+                if state != "server_not_running":
+                    raise managed.ManagedError(
+                        f"the classic herdr server at {source.server} still answers "
+                        f"({state or 'unreadable'}); its session may live"
+                    )
+        else:
+            if not self.request.source_gone:
+                raise managed.ManagedError(
+                    f"fr holds no classic descriptor for {self.request.item} in pane "
+                    f"{self.request.pane}, so it cannot name the batch's herdr server; pass "
+                    "--source-gone to acknowledge that it is gone"
+                )
+            state = herdr_server_state(None)
+            if state != "server_not_running":
+                raise managed.ManagedError(
+                    f"the default herdr server answers {state or 'nothing readable'}, not "
+                    "server_not_running; the source is not positively absent"
+                )
+        self._no_live_item()
+
+
 def operation(request: ReplacementRequest) -> Operation:
     """The operation *request* names (`HerdrCoreRunner.replacement_session`)."""
     if not request.recover:
         return Operation(request)
     if request.from_runner is None:
         return Recovery(request)
+    if request.from_runner == "herdr":
+        return CrossHostRecovery(request)
     raise managed.ManagedError(f"recovery from runner {request.from_runner} is unsupported")

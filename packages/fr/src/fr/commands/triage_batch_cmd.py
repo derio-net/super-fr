@@ -1443,7 +1443,7 @@ def _replacement_transaction(
 
         def write(event: ReplacementEvent, success: bool = False) -> None:
             nonlocal j, batch
-            add = [event]
+            add: list[BatchEvent] = [event]
             if success and new.runner != original.runner:
                 add = moved(event, handle=str(event.target_pane), at=event.at, original=original)
             changed = batch.model_copy(

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fr.triage.model import DispatchEvent, ReplacementEvent
+from fr.triage.model import BatchEvent, DispatchEvent, ReplacementEvent
 
 REPLACING_RUNNERS = frozenset({"herdr", "herdr-core"})
 MOVES = frozenset({("herdr", "herdr-core")})
@@ -32,7 +32,7 @@ def runners_for(
             f"names {current!r}"
         )
     new = to or current
-    if new != current and not recover:
+    if new != current and not (recover or repair):
         raise ValueError(
             f"an in-place replacement keeps the batch's runner ({current}); move a batch whose "
             f"session is gone with --recover --to {new}"
@@ -56,7 +56,9 @@ def recover_harness_refusal(harness: str | None, runner: str) -> str | None:
     )
 
 
-def moved(audit: ReplacementEvent, *, handle: str, at: datetime, original: DispatchEvent) -> list:
+def moved(
+    audit: ReplacementEvent, *, handle: str, at: datetime, original: DispatchEvent
+) -> list[BatchEvent]:
     """The two events that move a batch onto *audit*'s new runner, in order (R11)."""
     return [
         audit,

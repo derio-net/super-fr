@@ -8,6 +8,7 @@ terminal, and a brief on the launch line starts its turn.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -499,3 +500,166 @@ def test_a_pending_recovery_is_found_and_refuses_a_second(rworld: RecoverWorld) 
     with repair.ownership():
         result = repair.reconcile()
     assert not result.ok and result.survivor == "shell"  # opened, nothing launched yet
+
+
+# --- cross-host recovery from classic herdr (R11; Test Plan 7) -----------------------------
+
+NOT_RUNNING = (
+    Path(__file__).resolve().parent.parent / "fixtures" / "herdr" / "server-not-running.json"
+)
+
+
+def _stub_herdr(tmp: Path, monkeypatch: pytest.MonkeyPatch, *, running: bool) -> Path:
+    """A `herdr` on PATH answering as the captured one does with no server (or as a live one),
+    and logging the socket each call was asked about."""
+    bin_dir = tmp / "herdr-bin"
+    bin_dir.mkdir(exist_ok=True)
+    log = tmp / "herdr-calls"
+    body = (
+        'printf \'{"result":{"panes":[]}}\\n\'; exit 0'
+        if running
+        else f"cat {NOT_RUNNING} >&2; exit 1"
+    )
+    script = bin_dir / "herdr"
+    script.write_text(
+        f'#!/bin/sh\nprintf "%s|%s\\n" "${{HERDR_SOCKET_PATH:-default}}" "$*" >> {log}\n{body}\n'
+    )
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    return log
+
+
+def _classic(
+    world: RecoverWorld, monkeypatch: pytest.MonkeyPatch, *, socket: Path, session: str | None
+) -> managed.Descriptor:
+    """The descriptor a classic herdr dispatch or replacement left for item o/r/run/x, pane p1."""
+    item = "o/r/run/x"
+    monkeypatch.setenv("HERDR_SOCKET_PATH", str(socket))
+    d = managed.Descriptor.model_validate(
+        {
+            "server": managed.server_identity("herdr"),
+            "pane": "p1",
+            "name": agent_name(item),
+            "item": item,
+            "role": "batch",
+            "branch": "feat/x",
+            "checkout": str(world.tmp / "checkout"),
+            "model": "haiku",
+            "harness": "claude",
+            "session": session,
+        }
+    )
+    managed.save(d)
+    monkeypatch.delenv("HERDR_SOCKET_PATH")
+    return d
+
+
+def _cross(d: managed.Descriptor, **kw: Any) -> ReplacementRequest:
+    base: dict[str, Any] = {
+        "item": d.item,
+        "pane": d.pane,
+        "name": d.name,
+        "branch": d.branch,
+        "checkout": d.checkout,
+        "old_harness": d.harness,
+        "old_model": d.model,
+        "harness": "claude",
+        "model": "sonnet",
+        "attempt": "x1",
+        "recover": True,
+        "from_runner": "herdr",
+    }
+    base.update(kw)
+    return ReplacementRequest(**base)
+
+
+@pytest.fixture
+def no_classic_reads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cross-host recovery reads none of herdr's rosters, its workspace or its omp check."""
+    from fr_herdr import _herdr
+
+    def refuse(*a: Any, **k: Any) -> Any:
+        raise AssertionError("a classic herdr roster was read")
+
+    monkeypatch.setattr(_herdr, "_run_herdr", refuse)
+    monkeypatch.setattr(recovery, "_run_herdr", refuse)
+    monkeypatch.delenv("HERDR_WORKSPACE_ID", raising=False)
+    monkeypatch.delenv("HERDR_SOCKET_PATH", raising=False)
+
+
+def test_a_classic_batch_whose_socket_is_gone_moves_onto_hc_on_its_session(
+    rworld: RecoverWorld, monkeypatch: pytest.MonkeyPatch, no_classic_reads: None
+) -> None:
+    log = _stub_herdr(rworld.tmp, monkeypatch, running=True)
+    d = _classic(rworld, monkeypatch, socket=rworld.tmp / "gone.sock", session=SESSION)
+    op = HerdrCoreRunner().replacement_session(_cross(d))
+    assert isinstance(op, hc_replacement.CrossHostRecovery)
+    result = _run(op)
+    assert result.ok, result
+    _, argv = _launched(rworld)
+    assert argv[:5] == ["claude", "--model", "sonnet", "--resume", SESSION]
+    assert not log.exists()  # a socket that is gone needs no question to herdr
+    files = sorted(p.name for p in managed.cache_dir().glob("*.recovery.json"))
+    assert files == [recovery.intent_path(d.item, "p1", "hc").name]  # the hc store only
+
+
+def test_a_classic_socket_that_answers_server_not_running_is_absent(
+    rworld: RecoverWorld, monkeypatch: pytest.MonkeyPatch, no_classic_reads: None
+) -> None:
+    socket = rworld.tmp / "stale.sock"
+    socket.write_text("")
+    log = _stub_herdr(rworld.tmp, monkeypatch, running=False)
+    d = _classic(rworld, monkeypatch, socket=socket, session=SESSION)
+    assert _run(hc_replacement.operation(_cross(d))).ok
+    assert log.read_text().splitlines()[0].startswith(f"{socket.resolve()}|")
+
+
+def test_a_classic_server_that_still_answers_refuses(
+    rworld: RecoverWorld, monkeypatch: pytest.MonkeyPatch, no_classic_reads: None
+) -> None:
+    socket = rworld.tmp / "live.sock"
+    socket.write_text("")
+    _stub_herdr(rworld.tmp, monkeypatch, running=True)
+    d = _classic(rworld, monkeypatch, socket=socket, session=SESSION)
+    op = hc_replacement.operation(_cross(d))
+    with op.ownership(), pytest.raises(managed.ManagedError, match="still answers"):
+        op.inspect()
+    assert not [c for c in rworld.calls if c[0] == "run"]
+
+
+def test_with_no_classic_descriptor_source_gone_is_required(
+    rworld: RecoverWorld, monkeypatch: pytest.MonkeyPatch, no_classic_reads: None
+) -> None:
+    _stub_herdr(rworld.tmp, monkeypatch, running=False)
+    d = managed.Descriptor.model_validate(
+        {
+            "server": "/nowhere",
+            "pane": "p9",
+            "name": agent_name("o/r/run/y"),
+            "item": "o/r/run/y",
+            "role": "batch",
+            "branch": "feat/y",
+            "checkout": str(rworld.tmp / "checkout"),
+            "model": "haiku",
+            "harness": "claude",
+        }
+    )
+    op = hc_replacement.operation(_cross(d))
+    with op.ownership(), pytest.raises(managed.ManagedError, match="--source-gone"):
+        op.inspect()
+    result = _run(hc_replacement.operation(_cross(d, source_gone=True)))
+    assert result.ok, result
+    _, argv = _launched(rworld)
+    assert argv[3] == "--session-id" and argv[-1] == BRIEF  # fresh from the HOLD brief
+
+
+def test_source_gone_still_needs_the_default_server_not_running(
+    rworld: RecoverWorld, monkeypatch: pytest.MonkeyPatch, no_classic_reads: None
+) -> None:
+    log = _stub_herdr(rworld.tmp, monkeypatch, running=True)
+    d = _classic(rworld, monkeypatch, socket=rworld.tmp / "s.sock", session=None)
+    request = _cross(d, pane="p7", source_gone=True)  # no descriptor for p7
+    op = hc_replacement.operation(request)
+    with op.ownership(), pytest.raises(managed.ManagedError, match="default herdr server"):
+        op.inspect()
+    assert log.read_text().splitlines()[0].startswith("default|")
