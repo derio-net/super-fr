@@ -155,3 +155,8 @@ Operator, round 1 question 1: refuse on any notice that drops a merged feature, 
 ### d-2043-both-extras · decision · #2043: also fix names_of's AmbiguousArtifactError traceback and refuse when feature_at finds nothing
 
 Round 1 question 2: both items from #2043's comment are in scope. names_of turns AmbiguousArtifactError into the code-2 refusal; the feature_of_branch fallback after feature_at returns None is removed and the gate refuses. Red tests first. Answered by the operator in round 1 of this session (AskUserQuestion); recorded without --answered-by because fr verifies only the first decision written after a round.
+
+<!-- fr:journal kind=decision scope=spec id=d-r30-keep-refusal created=2026-12-16T09:51:03+00:00 -->
+### d-r30-keep-refusal · decision · R30: keep the hard refusal of a repo-placement repo from S4's release
+
+Round 1 question 3: as specified. Each repo moves with fr placement move --to quiet before its batches run again. Answered by the operator in round 1 of this session (AskUserQuestion); recorded without --answered-by because fr verifies only the first decision written after a round.
