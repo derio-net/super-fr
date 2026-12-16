@@ -40,3 +40,8 @@ fr-harness-core/src/binding.ts boundWorktree(sid) reads ${FR_SESSIONS_DIR:-$HOME
 ### f-ask · finding [fixed] · an answered omp ask is an answered round; a declined or cancelled one is not
 
 omp_store.ask_answers is an allowlist (ask result, not isError, details.answers list, non-blank string answer); OmpSession.answered_rounds runs the shared round rule (telemetry.question_rounds_at, todo neutral) over ask calls and merges typed-message rounds by start time. Question text = each answered legend only (security review: hidden form HTML must not carry an announcement or request id). Fixture tests/fixtures/omp/ask/ask-round.jsonl taken from the walk's session store (thinking dropped, no third-party identity present); tests/unit/test_run_observed_omp_ask.py (red before on the captured round).
+
+<!-- fr:journal kind=finding scope=debug id=f-doc created=2026-12-16T10:59:22+00:00 state=fixed -->
+### f-doc · finding [fixed] · docs/omp.md says what omp really does with a pinned resolve
+
+The pin bullet now says omp refuses a pinned resolve/reject while a preview is pending, before the extension sees it, and that a plain resend finalizes; no code change (the evidence shows no wedge). The operator-gate bullet, the idle-guard bullet, the not-proven list, parity.yaml's omp notes and fr-goal's omp question clause now state the ask rule.
