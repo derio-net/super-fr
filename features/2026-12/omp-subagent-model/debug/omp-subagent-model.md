@@ -45,3 +45,8 @@ fr.run.omp_store.ran_model (last real assistant message, provider/model) and an 
 ### omp-docs-walk3 · finding [fixed] · docs and skills no longer say a cancelled ask and the omp idle hold were never seen
 
 docs/omp.md (answers; Phases and subagents), fr-goal SKILL (questions clause, §6 idle guard), fr-init SKILL, parity.yaml, omp_store.ask_answers docstring. The captured cancel is pinned: tests/fixtures/omp/ask/ask-cancel.jsonl and test_run_observed_omp_ask.py::test_the_captured_cancel_is_no_answer. Mirrors synced (sync-opencode, sync-hermes).
+
+<!-- fr:journal kind=finding scope=debug id=omp-sentinel-down-filed created=2026-12-16T14:27:10+00:00 state=fixed -->
+### omp-sentinel-down-filed · finding [fixed] · isolation down from inside a workspace leaves the sentinel: filed as #2060
+
+Not omp-specific (the cwd is compared with the sentinel's base-clone repo_root on every harness), so filed per the brief: https://github.com/derio-net/super-fr/issues/2060 (Part of #1934).
