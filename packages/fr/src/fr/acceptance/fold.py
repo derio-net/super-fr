@@ -142,6 +142,10 @@ class Effective:
     """Row id -> the row as it will read, out of debt, once one more gate passes: one reading
     for each gate that alone would do (quiet and stealth, R6). Not in *matrix*: only that
     gate's own check may read it."""
+    dropped: tuple[str, ...] = ()
+    """The merged features, or their `after-merge/` fragments, the fold could not read and left
+    out, each said in *notices* too: what they hold is unknown, so a reader that must fail
+    closed refuses on any (R29h)."""
 
 
 class Admit(Protocol):
@@ -770,9 +774,10 @@ def _outside_fold(
             intro[(key, k)] = (of[key].position, 0, 0, 0)
     frozen_repos = {frag.repo for frag in merged.values()}
     admit = Admission(root, view, layout, UNSET if forge is None else forge)  # type: ignore[arg-type]
+    dropped = list(found.dropped)
     ledgers, ledger_intro, ledger_notices, lost = read_ledgers(
         root, layout, read, repo=next(iter(frozen_repos)) if len(frozen_repos) == 1 else None,
-        slugs=slugs, holds_spec=admit.holds_spec, ahead=admit.read_ahead,
+        slugs=slugs, holds_spec=admit.holds_spec, ahead=admit.read_ahead, dropped=dropped,
     )  # fmt: skip
     notices = (*notices, *ledger_notices)
     owed |= lost
@@ -798,13 +803,14 @@ def _outside_fold(
             holder = slug if slug in layout.own_parts else None
             working[layout.name_of(layout.path(KIND, slug, feature=holder))] = text
     if not merged and not working:
-        return replace(_empty(), notices=tuple(notices))
+        return replace(_empty(), notices=tuple(notices), dropped=tuple(dropped))
     admit.prefetch(merged, working)
     result = _fold_from(merged, intro, working, admit=admit)
     awaiting = _awaiting(admit, lambda: _fold_from(merged, intro, working, admit=admit))
     return replace(
         result,
         notices=(*notices, *result.notices),
+        dropped=tuple(dropped),
         contested=result.contested | (owed & result.owners.keys()),
         awaiting={rid: waits for rid, waits in awaiting.items() if rid not in owed},
     )
@@ -908,6 +914,8 @@ class _Merged:
     """For each feature of `rows_untold`, every text each of its fragments ever had, the newest
     first (`Layout.versions`)."""
     notices: tuple[str, ...]
+    dropped: tuple[str, ...] = ()
+    """The features none of whose fragments could be read (no frozen commit)."""
 
 
 def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = None) -> _Merged:
@@ -919,6 +927,7 @@ def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = No
     from fr.placement.refhistory import ShallowHistory, whole
 
     frozen: dict[str, dict[str, str]] = {}
+    dropped: list[str] = []
     try:
         judged = merged_features(layout, root)
         if judged.ref is not None and not judged.index and judged.unmerged:
@@ -946,6 +955,7 @@ def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = No
         why = found[feature.feature][1]
         if why:
             notices.append(why)
+            dropped.append(feature.feature)
         frozen[feature.feature] = {}
         if feature.feature not in at:
             continue
@@ -954,7 +964,7 @@ def _merged_outside(root: Path, layout: Layout, only: frozenset[str] | None = No
             msg = f"{feature.feature}'s merged fragments cannot be read: {texts}"
             raise FoldError(msg) from texts
         frozen[feature.feature] = dict(texts)
-    return _Merged(view, frozen, versions, tuple(notices))
+    return _Merged(view, frozen, versions, tuple(notices), tuple(dropped))
 
 
 def merged_row_ids(

@@ -398,15 +398,18 @@ class ArtifactCheckout:
         return forms_at(self.toplevel, ref, self.base).form == OLD
 
     def names_of(self, kind: str, name: str) -> list[str]:
-        """Every name the run's artifact *name* has or had, itself first."""
-        from fr.placement.unconverted import reader_layout
+        """Every name the run's artifact *name* has or had, itself first. A name more than one
+        feature holds refuses (exit 2, R29h): fr will not pick one."""
+        from fr.placement import unconverted
         from fr.settings import SettingsError
 
         try:
-            layout = reader_layout(self.product or self.toplevel, self.placement, self.root)
+            layout = unconverted.reader_layout(
+                self.product or self.toplevel, self.placement, self.root
+            )
             known = layout.known_as(kind, name)
-        except paths.AmbiguousArtifactError:
-            raise
+        except paths.AmbiguousArtifactError as exc:
+            raise _refusal(f"{exc}; fr will not pick one. Nothing was brought up") from exc
         except SettingsError:  # nothing holds it yet
             return [name]
         return [name, *sorted(known - {name})]

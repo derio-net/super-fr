@@ -1195,13 +1195,17 @@ def _pinned_matrix(
     branch gains later changes nothing (a recorded pin never moves). The scratch tree alone
     holds one feature's rows, so a pending amendment of a row another feature defines would
     name an unknown row there. The run's feature is the one its checkout's directory is
-    (`features/<yyyy-mm>/<name>` is feature `<yyyy-mm>-<name>`), else its branch's."""
+    (`features/<yyyy-mm>/<name>` is feature `<yyyy-mm>-<name>`); a directory that names none
+    refuses, never the newest feature of the run's branch, which a reused branch makes another
+    feature's (R29h)."""
     from fr.acceptance.fold import fold_feature_tree
-    from fr.artifacts.clean_layout import feature_at
+    from fr.artifacts import clean_layout
     from fr.settings import SettingsError
 
-    found = feature_at(co.toplevel / co.feature_rel)
-    layout = co.view(pin).on_disk(co.branch or None, feature=found[1] if found else None)
+    found = clean_layout.feature_at(co.toplevel / co.feature_rel)
+    if found is None:
+        raise SettingsError(f"the run's feature directory {co.feature_rel} names no feature")
+    layout = co.view(pin).on_disk(co.branch or None, feature=found[1])
     if layout.own is None:
         raise SettingsError(
             f"the artifact branch at {pin[:12]} holds no feature of {co.branch or co.feature_rel}"
@@ -1251,6 +1255,15 @@ def _refuse_an_ops_gap(gate: Gate, ref: str, *, merged: bool) -> None:
             folded = _pinned_matrix(t, co, scratch, pin)
             for notice in folded.notices:  # ind-2: a feature the fold skipped is said
                 gate.say(f"the ops-gap check at the artifact pin: {notice}")
+            if folded.dropped:  # R29h: rows nobody could read may make the run gated
+                why = [n for n in folded.notices if n.startswith(folded.dropped)]
+                raise StageFailed(
+                    f"the ops-gap check could not read {where}: the fold left out "
+                    f"{', '.join(folded.dropped)}, whose rows cannot be known "
+                    f"({'; '.join(why) or 'unread'}); fix the artifact branch, then re-run "
+                    "`fr ops gate`. Nothing was brought up",
+                    code=2,
+                )
             matrix = folded.matrix
         else:
             scratch = gate.host.materialise(ref, _head_paths(t, spec_rel))

@@ -119,6 +119,7 @@ def read_ledgers(
     slugs: Mapping[str, frozenset[str]] | None = None,
     holds_spec: Callable[[str, str], bool] = lambda _feature, _slug: False,
     ahead: Callable[[set[str]], None] = lambda _features: None,
+    dropped: list[str] | None = None,
 ) -> tuple[dict[str, Fragment], dict[tuple[str, int], Position], list[str], set[str]]:
     """(key -> ledger fragment, (key, index) -> position, notices, the rows that an amendment
     taken out again was about) for every merged feature of *view*. A key is the fragment's name
@@ -135,7 +136,8 @@ def read_ledgers(
 
     A ledger only grows, and what was recorded may have put a row back in debt: so an
     amendment that a pushed version held and the fragment read does not is a notice, and its
-    row is returned for the fold to count as owed. One whose `base` alone changed is there."""
+    row is returned for the fold to count as owed. One whose `base` alone changed is there.
+    Each fragment dropped unread is also appended to *dropped*, by its key (R29h)."""
     from fr.artifacts.view import ViewUnreachable
 
     layout = layout_of(where, root) if isinstance(where, ArtifactSpace) else where
@@ -144,8 +146,10 @@ def read_ledgers(
     notices: list[str] = []
     lost: set[str] = set()
 
-    def drop(key: str, why: str) -> None:
+    def drop(key: str, why: str, *, unread: bool = True) -> None:
         notices.append(f"{key}: {why}")
+        if unread and dropped is not None:
+            dropped.append(key)
 
     try:
         recorded = layout.recorded(view.features, KIND)
@@ -200,6 +204,7 @@ def read_ledgers(
                     key,
                     "an amendment recorded here was changed or taken out later, so each of "
                     f"these rows counts as contested: {', '.join(sorted(gone))}",
+                    unread=False,
                 )
             lost |= gone
     return fragments, intro, notices, lost

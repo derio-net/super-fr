@@ -243,3 +243,126 @@ def test_exit_for_spec_refuses_a_matrix_without_a_repo(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="repo"):
         exit_for_spec(tmp_path, SPEC, matrix=Matrix())
+
+
+# --------------------------------------------- R29h (#2043): the check fails closed at the pin
+
+
+def _drop_feature(monkeypatch: pytest.MonkeyPatch, name: str) -> list[str]:
+    """Every merged feature whose id ends in `-<name>` has no frozen commit at the pin, as when
+    no pushed fr commit of its root precedes its merge; the ids dropped are returned."""
+    from fr.artifacts.clean_layout import CleanLayout
+
+    real = CleanLayout.frozen_commits
+    dropped: list[str] = []
+
+    def none_for_it(self: Any, features: Any, kind: str) -> dict[str, Any]:
+        out = dict(real(self, features, kind))
+        for fid in out:
+            if fid.endswith(f"-{name}"):
+                dropped.append(fid)
+                out[fid] = (None, f"{fid}: no pushed fr commit at or before its merge")
+        return out
+
+    monkeypatch.setattr(CleanLayout, "frozen_commits", none_for_it)
+    return dropped
+
+
+def test_a_dropped_feature_that_holds_the_only_ops_post_row_refuses(
+    ops_root: Path, product: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R29h (a): feature a, which defines the one ops-post row citing the run's spec, cannot be
+    read at the pin. Folded without it, the run has no ops-post gate and no gap; the check
+    refuses instead, and names a."""
+    _a_merged(product, [_citing()])
+    pin = _b(product, [], DEVELOPER + f"gate: {FAR}=ops-post\n")
+    gate, _ = _quiet_gate(ops_root, product, pin)
+    dropped = _drop_feature(monkeypatch, "a")
+
+    with pytest.raises(StageFailed) as caught:
+        gate_mod._refuse_an_ops_gap(gate, HEAD, merged=False)
+    assert dropped, "the fold never asked for feature a's frozen commit"
+    assert caught.value.code == 2
+    assert dropped[0] in str(caught.value)
+    assert "nothing was brought up" in str(caught.value).lower()
+
+
+def test_any_dropped_feature_refuses_whatever_its_rows(
+    ops_root: Path, product: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R29h (a), d-2043-any-dropped-feature: a dropped feature whose rows cite no spec of the
+    run refuses too, since its rows cannot be known."""
+    _a_merged(product, [_row(ROW)])
+    gate, _ = _quiet_gate(ops_root, product, _b(product, []))
+    dropped = _drop_feature(monkeypatch, "a")
+
+    with pytest.raises(StageFailed) as caught:
+        gate_mod._refuse_an_ops_gap(gate, HEAD, merged=False)
+    assert caught.value.code == 2 and dropped[0] in str(caught.value)
+
+
+def test_an_unreadable_after_merge_fragment_refuses(
+    ops_root: Path, product: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R29h (a): a merged feature's `after-merge/` fragment the fold cannot read is dropped
+    with a notice; the check refuses and names it."""
+    from fr.acceptance import ledger_fold
+
+    _a_merged(product, [_row(ROW)])
+    gate, _ = _quiet_gate(ops_root, product, _b(product, []))
+    real = ledger_fold.parse_fragment
+
+    def broken(text: str, *, source: str) -> Any:
+        if "after-merge" in source:
+            raise ledger_fold.AcceptanceError("not yaml")
+        return real(text, source=source)
+
+    _ledger_write(product, "a", [_amend(ROW, 0, "walk-owed")])
+    gate.state.drop_artifact_pin()
+    gate.state.set_artifact_pin(git(product.wt, "rev-parse", "HEAD").strip())
+    monkeypatch.setattr(ledger_fold, "parse_fragment", broken)
+
+    with pytest.raises(StageFailed) as caught:
+        gate_mod._refuse_an_ops_gap(gate, HEAD, merged=False)
+    assert caught.value.code == 2 and "not yaml" in str(caught.value)
+    assert "after-merge" in str(caught.value)
+
+
+def test_an_ambiguous_spec_name_at_the_pin_refuses(
+    ops_root: Path, quiet: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R29h (b): `names_of` meets two features holding the run's spec: the code-2 refusal,
+    never a traceback."""
+    from fr.artifacts import paths
+    from fr.placement import unconverted
+
+    _a_merged(quiet, [_row(ROW)])
+    gate, _ = _quiet_gate(ops_root, quiet, _b(quiet, []))
+
+    class Ambiguous:
+        def known_as(self, kind: str, name: str) -> set[str]:
+            raise paths.AmbiguousArtifactError(f"two features hold {kind} {name}")
+
+    monkeypatch.setattr(unconverted, "reader_layout", lambda *a, **kw: Ambiguous())
+    with pytest.raises(StageFailed) as caught:
+        gate_mod._refuse_an_ops_gap(gate, HEAD, merged=False)
+    assert caught.value.code == 2
+    assert "two features hold" in str(caught.value)
+
+
+def test_no_feature_of_the_run_at_the_pin_refuses(
+    ops_root: Path, product: Product, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R29h (c): when the run's feature directory names no feature, the check refuses; it
+    never falls back to the newest feature of the run's branch."""
+    from fr.artifacts import clean_layout
+
+    _a_merged(product, [_row(ROW)])
+    gate, _ = _quiet_gate(ops_root, product, _b(product, []))
+    monkeypatch.setattr(clean_layout, "feature_at", lambda _d: None)
+
+    with pytest.raises(StageFailed) as caught:
+        gate_mod._refuse_an_ops_gap(gate, HEAD, merged=False)
+    assert caught.value.code == 2
+    assert "names no feature" in str(caught.value)
+    assert "nothing was brought up" in str(caught.value).lower()
