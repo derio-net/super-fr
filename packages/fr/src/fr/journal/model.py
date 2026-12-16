@@ -1136,7 +1136,9 @@ def appended_journal_text(prior: str | None, slug: str, entry: JournalEntry) -> 
     block = serialize_entry(entry)
     if prior is None:
         return f"{journal_header(slug)}\n{block}"
-    if entry.kind in _STAMPING_KINDS or is_epic_material(entry):
+    # An owner gate (`gate=`) stamps too (gates-and-queue review p2-r3): a released fr reads
+    # `gate=ops-post` as no owner gate at all, so the write must say the journal is past it.
+    if entry.kind in _STAMPING_KINDS or is_epic_material(entry) or entry.gate is not None:
         prior = _at_current_stamp(prior)
     sep = "" if prior.endswith("\n\n") else ("\n" if prior.endswith("\n") else "\n\n")
     return prior + sep + block
@@ -1158,15 +1160,16 @@ def _at_current_stamp(text: str) -> str:
     if m is not None:
         if int(m.group(1)) >= current:
             return text
-        text = _gate_names_rewritten(text)
-        return text[: m.start()] + _journal_stamp_line(current) + text[m.end() :]
-    return _journal_stamp_line(current) + "\n" + _gate_names_rewritten(text)
+        stamped = text[: m.start()] + _journal_stamp_line(current) + text[m.end() :]
+        return _gate_names_rewritten(stamped)
+    return _gate_names_rewritten(_journal_stamp_line(current) + "\n" + text)
 
 
 def _gate_names_rewritten(text: str) -> str:
-    """*text* with the old gate name rewritten (gates-and-queue R29b): raising the stamp
-    past 6 certifies a body with none. The rewrite keeps every other byte, so the stamp
-    match taken before it still spans the same characters."""
+    """*text*, already stamped, with the old gate name rewritten (gates-and-queue R29b): a
+    stamp of 6 or more certifies a body with none. It runs after the stamp is written, so no
+    offset taken before it is reused; the rewrite touches only header `gate=` tokens and
+    the exit baseline, never the stamp line."""
     from fr.artifacts.gate_names import rewrite_journal
 
     return rewrite_journal(text)
