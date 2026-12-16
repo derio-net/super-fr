@@ -994,3 +994,11 @@ amendments:
       and closes the batch out
     why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
       close-out session) was removed under gates-and-queue R30'
+  - row: batch-closeout-after-merge
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_fr_herdr_closeout.py
+    why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
+      close-out session) was removed under gates-and-queue R30; the herdr close-out
+      session it tested is gone'
