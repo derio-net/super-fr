@@ -456,6 +456,9 @@ class Recovery(Operation):
         self.resume = False
         self.workspace = ""
         self.dirty = False
+        # The batch's group, read from the source terminal's `where` label (R3) while hc
+        # still answers for it (finished); a removed source leaves None, the caller's space.
+        self.group: str | None = None
 
     @property
     def target_pane(self) -> str | None:
@@ -534,6 +537,9 @@ class Recovery(Operation):
                     f"terminal {self.request.pane} is live; the source is not positively absent"
                 )
             self.finished_source = True
+            labels = info.get("labels")
+            where = labels.get("where") if isinstance(labels, dict) else None
+            self.group = (str(where).split(" / ", 1)[0] or None) if where else None
         self._no_live_item()
 
     def _adopt_session(self, previous: managed.Descriptor | None) -> None:
@@ -586,7 +592,9 @@ class Recovery(Operation):
         recovery.save_intent(intent, "hc")
         from fr_herdr.hc_runner import run_args, where_for
 
-        reply = _hc._run_hc(run_args(self.name, self.target.checkout, item, where_for(item, None)))
+        reply = _hc._run_hc(
+            run_args(self.name, self.target.checkout, item, where_for(item, self.group))
+        )
         address = reply.get("address")
         if not isinstance(address, str) or not address:
             raise managed.ManagedError(

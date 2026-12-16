@@ -80,9 +80,11 @@ restores its session on the new model. Claude and OpenCode start fresh from the
 reconstructed brief.
 
 **Recovery.** When the terminal is gone, `fr triage batch replace <id> --recover --harness
-claude|opencode|omp --model <model> --reason <why>` opens a new terminal with the same labels.
-The launch line holds the HOLD brief (see below). As in a dispatch, one `hc send` sends the
-line. When fr has a recorded Claude or omp session, it reopens that session. Else the harness
+claude|opencode|omp --model <model> --reason <why>` opens a new terminal. The new terminal
+has the same `fr_item` label. Its `where` label has the space of the old terminal when hc
+still has the old terminal (`finished`). Else, it has the space of your own terminal, because
+the command does not know the group of the batch. The launch line holds the HOLD brief (see
+below). As in a dispatch, one `hc send` sends the line to the new shell. When fr has a recorded Claude or omp session, it reopens that session. Else the harness
 starts fresh. An omp recovery stops when fr has no recorded session. The recovery starts only
 when the old terminal is gone:
 

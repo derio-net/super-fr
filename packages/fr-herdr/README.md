@@ -28,7 +28,8 @@ key discards one, so no restart or replacement exits an hc session without the o
 reports the count once. `restart-idle --host herdr|hc` picks the host explicitly. A restart
 or replacement keeps the terminal: exit keys, then the new launch typed with `hc keys` as
 ``eval `printf '\NNN...'` ``. `replace --recover` opens a new labelled terminal for a
-positively absent source (Claude, OpenCode or omp; HOLD brief, intent saved first), and
+positively absent source (Claude, OpenCode or omp; HOLD brief, intent saved first;
+`where` takes the old terminal's space while hc still has it, else the caller's), and
 `--recover --to herdr-core` moves a classic herdr batch whose server is gone, proved from its
 classic descriptor's socket or `server_not_running` (with no descriptor, `--source-gone`).
 Code: `hc_session`, `hc_restart`, `hc_replacement`; grounding: `tests/fixtures/hc/`.

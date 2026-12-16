@@ -663,3 +663,46 @@ def test_source_gone_still_needs_the_default_server_not_running(
     with op.ownership(), pytest.raises(managed.ManagedError, match="default herdr server"):
         op.inspect()
     assert log.read_text().splitlines()[0].startswith("default|")
+
+
+def _where(world: RecoverWorld) -> str | None:
+    run = next(c for c in world.calls if c[0] == "run")
+    return next((a.split("=", 1)[1] for a in run if a.startswith("where=")), None)
+
+
+def test_a_recovery_keeps_the_source_terminals_group_in_where(
+    rworld: RecoverWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review p3-r3: the batch's group lives in the source terminal's `where` label (R3), which
+    hc still answers for a finished terminal; the new terminal is placed in that space."""
+    source = _gone(rworld, "claude", how="finished")
+    real = rworld.__call__
+
+    def call(args: list[str], *, timeout: float = 60) -> dict[str, Any]:
+        if args == ["get", source.address] and source.address not in rworld.removed:
+            rworld.calls.append(list(args))
+            labels = {"fr_item": source.d.item, "where": "driver-space / old-tab"}
+            return {"address": source.address, "state": "finished", "labels": labels}
+        return real(args, timeout=timeout)
+
+    from fr_herdr import _hc
+
+    monkeypatch.setattr(_hc, "_run_hc", call)
+    assert _run(hc_replacement.operation(_recover(source, "claude"))).ok
+    tab = source.d.item.rsplit("/", 1)[-1]
+    assert _where(rworld) == f"driver-space / {tab}"
+
+
+def test_a_removed_source_falls_back_to_the_callers_own_space(
+    rworld: RecoverWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With the source removed, hc has no label to read and no group reaches the verb: the
+    terminal goes to the caller's own space, as a dispatch with no group does."""
+    from fr_herdr import hc_runner
+
+    seen: list[tuple[str, str | None]] = []
+    real = hc_runner.where_for
+    monkeypatch.setattr(hc_runner, "where_for", lambda i, g: (seen.append((i, g)), real(i, g))[1])
+    source = _gone(rworld, "claude")
+    assert _run(hc_replacement.operation(_recover(source, "claude"))).ok
+    assert seen == [(source.d.item, None)]
