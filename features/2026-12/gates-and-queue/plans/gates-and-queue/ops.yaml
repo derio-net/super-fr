@@ -14,7 +14,7 @@ ops:
   needs:
   - install-release
   mutating: true
-  check: 'git fetch -q origin fr-config && git show origin/fr-config:.fr/triage.yaml | grep -q ''release: train'' && git show origin/fr-config:.fr/triage.yaml | grep -q release_program'
+  check: 'git fetch -q origin fr-config && git show origin/fr-config:.fr/triage.yaml | grep ''release: train'' >/dev/null && git show origin/fr-config:.fr/triage.yaml | grep release_program >/dev/null'
   undo:
     none: a second configuration PR sets queue.release back to workflow
 - id: delete-hold-ref

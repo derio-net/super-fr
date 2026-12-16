@@ -470,6 +470,7 @@ strategy: candidate
 - queue-state-durable: none — unit tests in CI restart the pass from stored state and compare the plan
 - queue-one-runner: none — unit tests in CI race two drivers on a real git remote and show one landing push
 - driver-stop-converges: none — unit tests in CI stop the driver at each step and show the next pass converges
+- ops-gap-pin-fails-closed: none — unit tests in CI fold a merged feature the pin cannot read and show stage 1 refuse
 - final-gates-by-environment: none — unit tests in CI feed `fr release status` facts for each environments setting
 - queue-continuous-live: live — a real PR landing on this repo with no hold, and the workflow tagging the release commit the train carried, need the released driver and the forge
 gate: queue-continuous-live=devops
