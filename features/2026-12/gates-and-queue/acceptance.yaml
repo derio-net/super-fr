@@ -972,3 +972,11 @@ amendments:
     why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
       close-out session) was removed under gates-and-queue R30; Worktree.archive_moves
       served only it'
+  - row: exit-gates-collected-closeout
+    op: retire
+    base: 2
+    notes: 'retired: the collected close-out is gone with the repo placement (gates-and-queue
+      R30, review p5-r5); under quiet and stealth a landed batch is closed out in process,
+      rows closeout-no-pr and closeout-held-is-loud'
+    why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
+      close-out session) was removed under gates-and-queue R30'
