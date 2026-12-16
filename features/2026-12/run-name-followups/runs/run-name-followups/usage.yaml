@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-run-name-followups
+captures:
+- host: h-234212d2
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-16T14:26:56+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: c088279a-7d15-4840-89e5-56f4ffd36838
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 126
+        cache_write: 213524
+        cache_read: 12098166
+        output: 38350
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 38
+      other:
+        usd: null
+        turns: 15
+      paperwork:
+        usd: null
+        turns: 10
+    steps:
+      (outside run):
+        usd: null
+        turns: 2
+        input: 4
+        cache_write: 112230
+        cache_read: 153830
+        output: 373
+      debug:
+        usd: null
+        turns: 61
+        input: 122
+        cache_write: 101294
+        cache_read: 11944336
+        output: 37977
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 2
+          input: 4
+          cache_write: 112230
+          cache_read: 153830
+          output: 373
+        debug:
+          usd: null
+          turns: 61
+          input: 122
+          cache_write: 101294
+          cache_read: 11944336
+          output: 37977
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 2
+          input: 4
+          cache_write: 1846
+          cache_read: 467317
+          output: 1266

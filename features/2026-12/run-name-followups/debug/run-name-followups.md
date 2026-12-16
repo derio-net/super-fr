@@ -10,3 +10,14 @@
 ### rc-1 · root-cause · the triage readers and the run model never ask which feature a branch is, and load never checks run: against the file
 
 _one_feature counts every feature whose cursors name the branch instead of using the layout's feature_of_branch (unmerged first, then newest); drift.cursor_for and read_cursor take run: unchecked; ledger.read_cursors passes owner None when two features hold the branch, so check_cursor_run only accepts the served name; load_run_state returns whatever run: says and save_run_state writes run_path(state.run).
+
+<!-- fr:journal kind=finding scope=debug id=fix-1 created=2026-12-16T14:26:46+00:00 state=fixed -->
+### fix-1 · finding [fixed] · the four run-name faults are fixed, each pinned by a failing test first
+
+tests/unit/test_run_name_followups.py (14 tests, 11 failed on origin/main). ArtifactView.feature_of
+(repo: the one feature; quiet/stealth: the layout's feature_of_branch) is the one question the
+driver (_run_found via _branch_feature/_of_feature), drift.cursor_for (checked_run_id) and
+ledger.read_cursors (cursor owner) now ask. load_run_state applies refuse_misnamed;
+save_run_state refuses to write a state over an existing cursor of its run it never read when it
+read that run from another file. test_run_name_checked's two-feature refusal test now pins the
+narrowed refusal (only when the layout cannot tell, naming the fix).
