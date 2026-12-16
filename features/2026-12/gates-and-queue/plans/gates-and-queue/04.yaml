@@ -28,7 +28,7 @@ phase:
   - packages/fr/src/fr/triage/wave_report.py
   - packages/fr/src/fr/triage/views.py
   - packages/fr/src/fr/triage/move_blockers.py
-  - tests/unit/test_move_blockers.py
+  - tests/unit/test_placement_move_blockers.py
   - packages/fr/src/fr/commands/triage*.py
   - packages/fr/src/fr/commands/release_cmd.py
   - packages/fr/src/fr/release_status.py
