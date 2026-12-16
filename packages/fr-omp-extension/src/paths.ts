@@ -35,6 +35,15 @@ const NOT_WRITERS = new Set([
   "eval",
   "user_python",
   "task",
+  // omp's finalize and plan tools (also run inside bash): they write nothing themselves, and
+  // what `resolve` applies was judged when its preview was staged. Their reason or title is text,
+  // never a target, or a reason that names a path would leave the preview unfinalizable (#2041).
+  // They are skipped by tool NAME, because omp's resolve and reject take {action, reason} and
+  // propose takes {title}: none names a path. A future tool with one of these names that does
+  // take a path would need a shape check here instead of this name match.
+  "resolve",
+  "reject",
+  "propose",
 ]);
 
 const PATH_KEYS = new Set([
