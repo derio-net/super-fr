@@ -473,6 +473,10 @@ def omp_session_file(cwd: str, session: str) -> Path | None:
         header = _omp_header(path)
         where = header.get("cwd") if header else None
         if header and header.get("id") == session and isinstance(where, str):
-            if Path(where).resolve() == want:
+            try:
+                same = Path(where).resolve() == want
+            except OSError, ValueError:  # a corrupt header cwd (a NUL byte) is no match
+                same = False
+            if same:
                 return path
     return None

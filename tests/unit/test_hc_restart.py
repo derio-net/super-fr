@@ -1056,6 +1056,8 @@ def test_omp_session_file_is_none_for_a_file_that_names_another_session_or_direc
     wrong = omp_session(sessions / "-here", OMP_SESSION, str(here))
     wrong.write_text(wrong.read_text().replace(OMP_SESSION, "someone-else"))  # header disagrees
     (sessions / "-here" / f"x_{OMP_SESSION}.jsonl").write_text("not json\n")
+    nul = {"type": "session", "id": OMP_SESSION, "cwd": str(here) + "\x00"}
+    (sessions / "-here" / f"y_{OMP_SESSION}.jsonl").write_text(json.dumps(nul) + "\n")
     assert hc_session.omp_session_file(str(here), OMP_SESSION) is None
     assert hc_session.omp_session_file(str(there), OMP_SESSION) is not None
 
