@@ -409,3 +409,9 @@ amendments:
     notes: 'retired: one continuous queue per repo admits a ready entry whatever its
       wave (gates-and-queue R28; row queue-continuous)'
     why: gates-and-queue R28 replaces the wave-exclusive queue
+  - row: wave-queue-one-path
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_planner.py#test_an_other_entry_opens_a_one_entry_queue_between_waves
+    why: 'gates-and-queue R28: no between-waves queue and no drain; the test is gone'
