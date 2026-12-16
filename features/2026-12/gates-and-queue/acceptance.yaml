@@ -269,3 +269,61 @@ amendments:
     why: 'phase 2 of gates-and-queue: fr migrate artifacts rewrites the old name in
       specs, journals and strategy manifests, unit-tested; the scenario walk and the
       units come in phase 3, when it moves to ci'
+  - row: devops-gate-split
+    op: set-status
+    base: 7
+    status: ci
+    notes: the two units are unit-tested (fr ops gate --gate ops-pre/ops-post, the pass
+      label and marker, the driver's void and its old alias, the forge-trusted merged
+      head) and walked on the installed candidate by scenario ops-gate-split
+    why: the two units are unit-tested (fr ops gate --gate ops-pre/ops-post, the pass
+      label and marker, the driver's void and its old alias, the forge-trusted merged
+      head) and walked on the installed candidate by scenario ops-gate-split
+  - row: devops-gate-split
+    op: add-level
+    base: 8
+    level: unit
+    ref: super-fr:tests/unit/test_ops_gate_units.py#test_the_pre_unit_passes_ops_pre_and_does_not_wait_for_the_merge
+    why: the two units are unit-tested (fr ops gate --gate ops-pre/ops-post, the pass
+      label and marker, the driver's void and its old alias, the forge-trusted merged
+      head) and walked on the installed candidate by scenario ops-gate-split
+  - row: devops-gate-split
+    op: add-level
+    base: 9
+    level: unit
+    ref: super-fr:tests/unit/test_ops_gate_units.py#test_the_post_unit_starts_on_a_host_with_no_state
+    why: the two units are unit-tested (fr ops gate --gate ops-pre/ops-post, the pass
+      label and marker, the driver's void and its old alias, the forge-trusted merged
+      head) and walked on the installed candidate by scenario ops-gate-split
+  - row: devops-gate-split
+    op: add-level
+    base: 10
+    level: unit
+    ref: super-fr:tests/unit/test_queue_gate_labels.py#test_a_push_between_stage_2_and_the_driver_is_not_released_and_the_label_goes
+    why: the two units are unit-tested (fr ops gate --gate ops-pre/ops-post, the pass
+      label and marker, the driver's void and its old alias, the forge-trusted merged
+      head) and walked on the installed candidate by scenario ops-gate-split
+  - row: devops-gate-split
+    op: add-level
+    base: 11
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_barrier.py#test_a_hand_added_pass_label_admits_nothing_until_it_is_settled
+    why: the two units are unit-tested (fr ops gate --gate ops-pre/ops-post, the pass
+      label and marker, the driver's void and its old alias, the forge-trusted merged
+      head) and walked on the installed candidate by scenario ops-gate-split
+  - row: devops-gate-split
+    op: add-level
+    base: 12
+    level: unit
+    ref: super-fr:tests/unit/test_ops_gate.py#test_a_plan_with_a_pre_merge_op_and_no_ops_pre_label_counts_as_held
+    why: the two units are unit-tested (fr ops gate --gate ops-pre/ops-post, the pass
+      label and marker, the driver's void and its old alias, the forge-trusted merged
+      head) and walked on the installed candidate by scenario ops-gate-split
+  - row: devops-gate-split
+    op: add-level
+    base: 13
+    level: unit
+    ref: super-fr:tests/integration/test_scenarios.py#test_ops_gate_split
+    why: the two units are unit-tested (fr ops gate --gate ops-pre/ops-post, the pass
+      label and marker, the driver's void and its old alias, the forge-trusted merged
+      head) and walked on the installed candidate by scenario ops-gate-split
