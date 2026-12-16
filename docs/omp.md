@@ -103,9 +103,10 @@ most are these.
 - **Pin.** The extension adds a prefix to each model-issued `bash` command. The prefix makes the
   command run the same `fr` as the harness. omp gives the extension no way to change your own shell command.
   The same is true of the child processes of an MCP server. So those two are not pinned.
-  The extension also does not pin a command that is only `resolve`, `reject` or `propose`. These
-  commands belong to omp and start no `fr`. After a staged preview, omp accepts only `resolve`
-  or `reject`, with nothing before it. A pinned command does not match, so the session cannot go on.
+- **omp's own commands.** The extension does not pin a command that is only `resolve`, `reject`
+  or `propose`. These commands belong to omp and start no `fr`. After a staged preview, omp
+  accepts only `resolve` or `reject`, with nothing before it. A pinned command does not match,
+  so the session cannot go on.
 - **Pipeline sentinel.** The extension arms it when a skill load starts, not when it ends. No
   live omp pipeline has shown it yet.
 - **Operator gate.** omp's `ask` tool works only in an interactive session. Its record was
@@ -125,7 +126,9 @@ An absolute path means the same file in every directory. So the extension checks
 path on its own merits, even when it cannot place the parent. A parent that quotes a pattern,
 passes an option, or uses `$`, `time` or a pipe is no problem when every path is absolute. The
 extension blocks the call when it cannot place the parent and one path is relative or starts
-with `~`. A scope of more than 20,000 entries is refused. Set `FR_BASE_OK=1` to run one such
+with `~`.
+
+A scope of more than 20,000 entries is refused. Set `FR_BASE_OK=1` to run one such
 command on purpose. The plan journal gives the reason for the allowlist, in decision
 `omp-nested-allowlist`: seven attempts at a denylist each failed open.
 
