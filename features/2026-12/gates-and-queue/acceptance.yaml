@@ -189,3 +189,14 @@ rows:
     notes: walked before merge by tests/scenarios/ops-gate-split.sh on the installed
       candidate
     scenario: tests/scenarios/ops-gate-split.sh
+  - id: ops-gap-pin-fails-closed
+    capability: The ops gate's ops-gap check fails closed at the artifact pin
+    acceptance: Stage 1 refuses with code 2 when the pinned fold drops a merged feature
+      it could not read, when a spec name is ambiguous at the pin, and when the run's
+      feature is not found there; it never goes on with a notice or falls back to the
+      branch's newest feature
+    origin:
+    - spec:2026-12-gates-and-queue#R29h
+    levels: {}
+    status: not-implemented
+    notes: 'R29h, #2043: phase 3 task 5 adds the tests'
