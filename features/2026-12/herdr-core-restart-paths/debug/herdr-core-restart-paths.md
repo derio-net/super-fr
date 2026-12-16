@@ -56,3 +56,8 @@ a91eeb95bb: judge asks session_file (a callable) only after the cheap checks; om
 ### t8-r2 · finding [fixed] · t8-r2: a relative header cwd resolved against fr's own working directory
 
 a91eeb95bb: _omp_match requires an absolute cwd. Failing first: test_a_relative_header_cwd_is_no_match.
+
+<!-- fr:journal kind=finding scope=debug id=t8-r3 created=2026-12-16T22:19:33+00:00 state=fixed -->
+### t8-r3 · finding [fixed] · t8-r3: a torn title line hid the session header
+
+a91eeb95bb: _omp_header skips a line that does not parse, within its 4-line bound. Failing first: test_a_torn_title_line_does_not_hide_the_header.
