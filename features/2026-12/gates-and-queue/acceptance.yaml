@@ -987,3 +987,10 @@ amendments:
       take back (gates-and-queue R30, review p5-r5)'
     why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
       close-out session) was removed under gates-and-queue R30'
+  - row: batch-closeout-after-merge
+    op: reword
+    base: 0
+    acceptance: After a batch merges, the driver runs the repo's post_merge command
+      and closes the batch out
+    why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
+      close-out session) was removed under gates-and-queue R30'
