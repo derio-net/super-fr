@@ -194,13 +194,35 @@ def hc(args: list[str]) -> str:
 
 
 def _checkout() -> str:
+    """A fresh repository of the fixture's own, made the working directory.
+
+    It commits only there: the scenario's directory may sit inside a real checkout, and a
+    commit in the current directory would land on that checkout's branch. A toplevel that is
+    not the directory it created is refused before any commit."""
     import subprocess
+    import tempfile
 
-    def git(*args: str) -> None:
-        subprocess.run(["git", *args], check=True, capture_output=True)
+    base = os.environ.get("HC_STUB_STATE")
+    root = Path(
+        tempfile.mkdtemp(prefix="fr-hc-checkout-", dir=Path(base).parent if base else None)
+    ).resolve()
 
-    git("commit", "--allow-empty", "-m", "fixture")
-    return str(Path.cwd().resolve())
+    def git(*args: str) -> str:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        done = subprocess.run(
+            ["git", "-C", str(root), *args], check=True, capture_output=True, text=True, env=env
+        )
+        return done.stdout.strip()
+
+    git("init", "-q")
+    top = Path(git("rev-parse", "--show-toplevel")).resolve()
+    if top != root:
+        raise SystemExit(f"fixture checkout: toplevel {top} is not {root}; refusing to commit")
+    git("config", "user.name", "fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    git("commit", "--allow-empty", "-q", "-m", "fixture")
+    os.chdir(root)
+    return str(root)
 
 
 def _item(run_id: str = "batch-scenario", **extra: object):  # type: ignore[no-untyped-def]
