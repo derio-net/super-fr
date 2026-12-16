@@ -360,7 +360,7 @@ class ExecuteMixin(DriverState):
         return False, Summary(**self.pacer.state.summary), []
 
     def _restart_sessions(self) -> None:
-        """Restart idle sessions once per recorded runner, after every close-out this pass
+        """Restart idle sessions once per recorded runner, after every session this pass
         started (driver-sessions §B, sr-7). Soft like `_sessions`: a runner that cannot
         load, refuses, or cannot restart is reported once per process, a raise is reported,
         and none of it holds the drive or changes `--once`'s exit code. Every session the

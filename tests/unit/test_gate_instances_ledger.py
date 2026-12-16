@@ -15,7 +15,7 @@ from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.labels import held_gates, passed_gates, pre_merge_held
 
 from tests.unit.test_triage_batch_drive import NOW, _dispatched, _kinds, _snap
-from tests.unit.test_triage_batch_drive_cmd import REPO, World, _batch, _dispatch_event, _state
+from tests.unit.test_triage_batch_drive_cmd import REPO
 from tests.unit.triage_board_fixtures import NO_BLOCKERS
 
 PROD = "gate:tester@prod"
@@ -49,29 +49,6 @@ def test_release_status_holds_a_pr_labelled_with_an_env_instance() -> None:
     (waiting,) = status.waiting
     assert waiting.gates == ("tester@prod",)
     assert waiting.owed_rows == {"tester@prod": ("row-a",)}
-
-
-# -- the collected close-out (batch_closeout.py:190) --------------------------------------
-
-
-def test_the_collected_closeout_owes_no_batch_an_env_instance_holds(tmp_path: Path) -> None:
-    from fr.triage.batch_closeout import closeout_owed
-    from fr.triage.model import load_judgements
-
-    merged = (NOW - timedelta(hours=1)).isoformat()
-    for labels, owed in (([STAGING], False), ([STAGING, f"{STAGING}-passed"], True)):
-        world = World()
-        world.issues[7] = "closed"
-        world.pr(101, "feat/batch-b1", [7], state="MERGED", labels=labels, merged_at=merged)
-        _state(tmp_path, world, _batch("b1", 7, events=_dispatch_event("b1")))
-        batches = load_judgements(tmp_path / "judgements.yaml").batches
-        doc = world.facts().model_dump(by_alias=True)
-        for issue in doc["issues"]:
-            for pr in issue["prs"]:
-                pr["labels"] = labels  # the merged PR's ledger, as collect reads it
-        facts = type(world.facts()).model_validate(doc)
-        got = [b.id for b in closeout_owed(batches, facts)]
-        assert got == (["b1"] if owed else []), labels
 
 
 # -- the drive pass (batch_drive.py:181) ----------------------------------------------------

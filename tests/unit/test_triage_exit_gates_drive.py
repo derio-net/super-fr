@@ -81,7 +81,7 @@ def test_is_gated_reads_the_ledger_of_a_landed_batch_only() -> None:
 def test_a_gated_landed_batch_is_never_closed_out() -> None:
     plan = drive_pass(_landed(ledgers=_ledger("gate:tester")))
 
-    assert "closeout" not in [k for k, _ in _kinds(plan.actions)]
+    assert "closeout-fr" not in [k for k, _ in _kinds(plan.actions)]
     assert plan.summary.gated == 1 and plan.summary.closing == 0
     assert plan.summary.done  # a gate waits on a person: it never keeps a drive alive
     assert summary_line(plan.summary).endswith("gated 1")
@@ -89,7 +89,7 @@ def test_a_gated_landed_batch_is_never_closed_out() -> None:
 
 def test_a_passed_gate_closes_out_normally() -> None:
     plan = drive_pass(_landed(ledgers=_ledger("gate:tester", "gate:tester-passed")))
-    assert ("closeout", "b1") in _kinds(plan.actions)
+    assert ("closeout-fr", "b1") in _kinds(plan.actions)
     assert plan.summary.gated == 0
 
 
@@ -115,7 +115,7 @@ def test_every_gated_row_walked_plans_the_gate_pass() -> None:
     (passing,) = [a for a in plan.actions if a.kind == "gate-pass"]
     assert (passing.batch, passing.gate, passing.pr) == ("b1", "tester", 101)
     assert "row-a, row-b" in passing.detail
-    assert "closeout" not in [k for k, _ in _kinds(plan.actions)]  # devops still holds
+    assert "closeout-fr" not in [k for k, _ in _kinds(plan.actions)]  # devops still holds
 
 
 def test_a_gate_with_no_row_passes_only_explicitly() -> None:
@@ -536,7 +536,7 @@ def test_p4_r8_every_pass_re_adds_a_missing_awaiting_live_label() -> None:
 def test_p4_r1_a_ledger_that_could_not_be_read_holds_the_closeout() -> None:
     plan = drive_pass(_landed(ledger_unknown=frozenset({"b1"})))
 
-    assert "closeout" not in [k for k, _ in _kinds(plan.actions)]
+    assert "closeout-fr" not in [k for k, _ in _kinds(plan.actions)]
     (unread,) = [a for a in plan.actions if a.kind == "ledger-unread"]
     assert unread.batch == "b1" and "labels" in unread.detail
     assert not plan.summary.done  # read again next pass
@@ -557,13 +557,13 @@ def test_p4_r1_the_facts_mark_an_unread_merged_pr_label_set_unknown() -> None:
 def test_p4_r2_a_gated_batch_gets_its_post_merge_at_merge_but_no_closeout() -> None:
     plan = drive_pass(_landed(ledgers=_ledger("gate:tester"), post_merge_repos=frozenset({REPO})))
     assert ("post-merge", "b1") in _kinds(plan.actions)
-    assert "closeout" not in [k for k, _ in _kinds(plan.actions)]
+    assert "closeout-fr" not in [k for k, _ in _kinds(plan.actions)]
 
 
 def test_p4_r2_post_merge_comes_before_the_closeout_and_only_once() -> None:
     plan = drive_pass(_landed(post_merge_repos=frozenset({REPO})))
     kinds = [k for k, b in _kinds(plan.actions) if b == "b1"]
-    assert kinds.index("post-merge") < kinds.index("closeout")
+    assert kinds.index("post-merge") < kinds.index("closeout-fr")
     assert not hasattr(plan.actions[0], "post_merge")  # the close-out never runs it itself
 
     done = _dispatched("b1", 7, events=[{"kind": "post_merge", "at": "2026-10-02T11:00:00Z"}])
