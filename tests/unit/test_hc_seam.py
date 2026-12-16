@@ -66,6 +66,50 @@ def test_run_hc_without_an_envelope_has_no_kind(monkeypatch: pytest.MonkeyPatch)
     assert "boom" in str(caught.value)
 
 
+def test_run_hc_keeps_the_envelopes_hint(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review l-errors-r6: hc's `hint` says what to do next; it is kept, not dropped."""
+    run = _done(stderr=(FIXTURES / "error-not-found.json").read_text(), code=3)
+    monkeypatch.setattr(_hc.subprocess, "run", run)
+    with pytest.raises(_hc.HcError) as caught:
+        _hc._run_hc(["get", "nope"])
+    assert caught.value.hint == "see `hc ls --all`"
+    assert str(caught.value).endswith("(hint: see `hc ls --all`)")
+
+
+def test_run_hc_an_envelope_without_a_hint_has_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    envelope = json.dumps({"error": {"kind": "finished", "message": "gone"}})
+    monkeypatch.setattr(_hc.subprocess, "run", _done(stderr=envelope, code=11))
+    with pytest.raises(_hc.HcError) as caught:
+        _hc._run_hc(["send", "t1", "x"])
+    assert caught.value.hint is None and "hint" not in str(caught.value)
+
+
+def test_run_hc_a_timeout_says_inspect_before_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Review l-tests-r6: a timed-out call may have acted, so it has no kind and says so."""
+
+    def run(argv: list[str], **kwargs: Any) -> Any:
+        raise subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+    monkeypatch.setattr(_hc.subprocess, "run", run)
+    with pytest.raises(_hc.HcError) as caught:
+        _hc._run_hc(["run", "--bg", "--name", "x"], timeout=5)
+    assert caught.value.kind is None
+    assert "hc run --bg timed out; inspect before retry" in str(caught.value)
+
+
+@pytest.mark.parametrize(("out", "want"), [("not json", "not json"), ("[1, 2]", "[1, 2]")])
+def test_run_hc_keeps_output_that_is_not_a_json_object_raw(
+    monkeypatch: pytest.MonkeyPatch, out: str, want: str
+) -> None:
+    monkeypatch.setattr(_hc.subprocess, "run", _done(out + "\n"))
+    assert _hc._run_hc(["ls"]) == {"raw": want}
+
+
+def test_run_hc_empty_output_is_an_empty_answer(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(_hc.subprocess, "run", _done("  \n"))
+    assert _hc._run_hc(["kill", "t1"]) == {}
+
+
 @pytest.mark.parametrize(
     ("env", "host"),
     [
