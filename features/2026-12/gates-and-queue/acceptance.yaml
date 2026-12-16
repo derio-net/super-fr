@@ -603,3 +603,10 @@ amendments:
     ref: super-fr:tests/unit/test_ops_exit_promotion.py#test_any_op_adds_devops_beside_the_declared_gate
     why: gates-and-queue R29 split gate:devops into ops-pre and ops-post (phases 1-3);
       the test renamed with the gate (p4-r2)
+  - row: fr-ops-deliver-section
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_ops_exit_promotion.py#test_any_op_adds_its_ops_gate_beside_the_declared_gate
+    why: gates-and-queue R29 split gate:devops into ops-pre and ops-post (phases 1-3);
+      the test renamed with the gate (p4-r2)
