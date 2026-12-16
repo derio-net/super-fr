@@ -207,3 +207,8 @@ e5a9f0c9a6: per-feature answers are empty until the index holds the feature with
 ### t8-6-resolved · finding [fixed] · resolves t8-6: One stuck hand commit blocks every session on the host and the refusal gave no usable way out
 
 e5a9f0c9a6: fr push --set-aside <sha> (vouch.set_aside), named with every refused sha in the refusal (d-t8-set-aside). Green: the three set_aside tests.
+
+<!-- fr:journal kind=finding scope=debug id=t8-9-resolved created=2026-12-16T16:22:50+00:00 state=fixed resolves=t8-9 -->
+### t8-9-resolved · finding [fixed] · resolves t8-9: A replay could rebase the branch before a later vetting refused
+
+e5a9f0c9a6: on a rejection the pusher fetches and vets before any replay; the replay builds objects first and moves fr by compare-and-swap (d-t8-replay). Green: test_a_refusal_after_origin_moved_leaves_the_branch_as_it_was.
