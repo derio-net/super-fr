@@ -92,3 +92,8 @@ test_a_push_from_the_fr_worktree_itself_vets_too: atomic_push(fr_root, fr_root, 
 ### ci-1 · finding [fixed] · fr placement migrate-branch committed its own removal on fr without the Fr-Commit trailer, so the push vetted it as a hand commit and refused
 
 placement/drift.py _into_repo now builds that message with fr_message(of_run=False), as _carry already did; 5 drift/move tests that pushed it pass. test_placement_branch_names' 'chore: there' fixture stood for another clone's change to a shared file but left it local; it now pushes it, as that clone would.
+
+<!-- fr:journal kind=finding scope=debug id=ci-2 created=2026-12-16T15:10:08+00:00 state=fixed -->
+### ci-2 · finding [fixed] · the quiet-closeout scenario started a feature by asking for its paths; and a caller that evals paths' stdout and stderr together would run the note
+
+The scenario's start() now calls the layout's starter (the first fr write's), and the note is a shell comment ('# fr settings paths: ...'), pinned in test_paths_prints_where_the_feature_would_go_and_says_it_is_not_there.
