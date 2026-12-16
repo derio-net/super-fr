@@ -95,6 +95,7 @@ def _converted_product(
     *,
     outcome_after: bool | None = True,
     names: tuple[str, str] = (SPEC, PLAN),
+    x_run: str = RUN,
 ) -> Path:
     """A quiet product whose `main` merged `feat/x` on day 5 (and `feat/y` on day 6) and whose
     placement branch, written in the old layout, was converted and pushed: feature `feat/x`'s
@@ -103,7 +104,8 @@ def _converted_product(
     deferral. Without *outcome_after* x's outcome is in its own spec journal instead, and
     with None nowhere. Feature `feat/y` has its own spec and plan (`SPEC_Y`, `PLAN_Y`), its
     outcome and deferral recorded after its merge. *names* are the spec and plan x's cursor
-    emits: another feature's names make it claim y's."""
+    emits: another feature's names make it claim y's. *x_run* is the `run:` x's cursor carries:
+    y's id makes it name y's run (#2045)."""
     repo = tmp_path / "work"
     facts = product(repo, {"feat/x": T0 + 5 * DAY, "feat/y": T0 + 6 * DAY})
     git(repo, "config", "user.name", "t")
@@ -131,7 +133,7 @@ def _converted_product(
                      body="Step: s\n\nEvidence: it ran", created=LATER)  # fmt: skip
 
     def feature(name: str, spec: str, plan: str, run: str, emits: tuple[str, str],
-                own_outcome: bool) -> dict[str, str]:  # fmt: skip
+                own_outcome: bool, field: str) -> dict[str, str]:  # fmt: skip
         top = f"features/feat__{name}"
         own = f"{top}/{FR}"
         return {
@@ -140,7 +142,7 @@ def _converted_product(
             f"{own}/journals/specs/{spec}.md": _text(
                 tmp, spec, [_entry("seed", "seed", scope="spec"), *((outcome,) * own_outcome)]
             ),
-            f"{own}/runs/{run}.yaml": _cursor(name, run, *emits),
+            f"{own}/runs/{run}.yaml": _cursor(name, field, *emits),
             f"{own}/plans/{plan}/_meta.yaml": f"spec: {FR}/specs/{spec}-design.md\n",
             f"{own}/journals/plans/{plan}.md": _text(tmp, plan, [finding, moved]),
         }
@@ -157,8 +159,8 @@ def _converted_product(
         return {f"features/feat__{name}/merged.yaml": f"- merged: {f[2]}\n  head: {f[1]}\n"}
 
     tip = commits(repo, "refs/heads/fr", [
-        (T0, {**feature("x", SPEC, PLAN, RUN, names, outcome_after is False),
-              **feature("y", SPEC_Y, PLAN_Y, RUN_Y, (SPEC_Y, PLAN_Y), False)}),
+        (T0, {**feature("x", SPEC, PLAN, RUN, names, outcome_after is False, x_run),
+              **feature("y", SPEC_Y, PLAN_Y, RUN_Y, (SPEC_Y, PLAN_Y), False, RUN_Y)}),
         (T0 + 7 * DAY, {**merged("x"), **merged("y")}),
         (T0 + 8 * DAY, {**recorded("x", SPEC, PLAN, bool(outcome_after)),
                         **recorded("y", SPEC_Y, PLAN_Y, True)}),

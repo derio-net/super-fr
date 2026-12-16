@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -70,12 +71,20 @@ def _run_id(view: ArtifactView, fid: str, served: str, text: str) -> str:
         doc = yaml.safe_load(text)
     except yaml.YAMLError:
         return served
+    field = doc.get("run") if isinstance(doc, dict) else None
+    return checked_run_id(served, field, lambda f: view.names_run(served, f, feature=fid))
+
+
+def checked_run_id(served: str, field: object, names: Callable[[object], bool]) -> str:
+    """The id of a run cursor served as *served* whose `run:` is *field*: the field when *names*
+    says the layout files that id at the same path and it is a run id (the layout also reads
+    `<month>/<name>`, which names the file and is no run id), else *served*. The one rule every
+    lister of cursors applies (#2046): a cursor that names another run is never that run."""
+    if not isinstance(field, str) or not names(field):
+        return served
     from fr.run.model import RunStateError, validate_run_id
 
-    field = doc.get("run") if isinstance(doc, dict) else None
-    if not isinstance(field, str) or not view.names_run(served, field, feature=fid):
-        return served
-    try:  # the layout reads `<month>/<name>` too, which names the file and is no run id
+    try:
         return validate_run_id(field)
     except RunStateError:
         return served
@@ -110,14 +119,34 @@ def _named(root: Path, run: str) -> list[Path]:
 def find_run(root: Path, run: str) -> RunState:
     """Run *run*'s cursor, live or archived (archived runs count), under quiet and stealth
     whichever feature holds it and whatever it was called before; `RunNotFoundError` when it is
-    absent, `RunLookupError` naming why when it cannot be read. `fr gate pass`, `fr ops
-    gate` and `fr tester gate` read it."""
+    absent, `RunLookupError` naming why when it cannot be read, or when its `run:` names another
+    run than *run* (#2046: the branch is unreviewed, and a cursor that calls itself another
+    run's is that run's to no reader). `fr gate pass`, `fr ops gate` and `fr tester gate` read
+    it."""
     from fr.run.model import RunStateError, parse_run_state
 
     for path in _named(root, run):
         if path.is_file():
             try:
-                return parse_run_state(path.read_text())
+                state = parse_run_state(path.read_text())
             except (RunStateError, OSError) as exc:
                 raise RunLookupError(f"cannot read run {run!r} ({path}): {exc}") from exc
+            if not _answers_to(root, run, state.run):
+                raise RunLookupError(
+                    f"the cursor of run {run!r} ({path}) says it is run {state.run!r}, which "
+                    "is not a name of that file: correct its `run:` on the placement branch"
+                )
+            return state
     raise RunNotFoundError(f"no run {run!r} in this checkout (live or archived)")
+
+
+def _answers_to(root: Path, run: str, field: str) -> bool:
+    """Whether the cursor `_named(root, run)` found may carry `run: <field>`: *field* names the
+    same file as *run* does (`fr.artifacts.layout.names_run`; under `repo`, the same name)."""
+    from fr.artifacts.layout import layout_for, names_run
+
+    if field == run:
+        return True
+    return checked_run_id(run, field, lambda f: names_run(
+        layout_for(root, read_only=True), run, f, feature=None
+    )) == field  # fmt: skip

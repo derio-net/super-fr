@@ -1,0 +1,115 @@
+"""A run cursor is found by a name, and its `run:` field must be a name of that same file
+(#2046, Part of #1934).
+
+The layout, not the cursor, names the file: under the clean layout a cursor is served by its
+feature's listed name, and a converted one also by the id it had before (`formerly.runs`). A
+`run:` field that names ANOTHER run (the placement branch is unreviewed; origin/fr has one such
+cursor, #2045) is no id of this file. `every_cursor` already reads it so
+(`fr.artifacts.layout.names_run`); `find_run` and the isolation preserve's run listing took the
+field unchecked, so `fr gate pass --run <x>` read x's cursor as the sibling's run, and a teardown
+refusal named the sibling's run as the one this branch holds.
+
+The branch is written in the old layout and converted by `fr.placement.convert.build`, as in
+`test_closeout_converted`.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fr.artifacts.layout import layout_for
+from fr.isolation import preserve
+from fr.run.cursors import RunLookupError, RunNotFoundError, every_cursor, find_run
+
+from tests.unit.old_branch import git
+from tests.unit.test_closeout_converted import (
+    RUN,
+    RUN_Y,
+    _converted_product,
+    _feature_id,
+    _fresh,
+    _home,
+)
+
+__all__ = ["_fresh", "_home"]
+
+
+def test_a_converted_cursor_is_found_by_its_old_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The control: a converted cursor whose `run:` is its own old id is found by that id."""
+    repo = _converted_product(tmp_path, monkeypatch)
+
+    assert find_run(repo, RUN).run == RUN
+    assert find_run(repo, RUN_Y).run == RUN_Y
+
+
+def test_find_run_refuses_a_cursor_whose_run_names_another_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """x's cursor carries `run: <y's id>`. Asked for x's run, `find_run` does not hand back a
+    state that calls itself y's run: it refuses, naming both, and the refusal is not "absent"
+    (which `fr gate pass` would answer from another feature)."""
+    repo = _converted_product(tmp_path, monkeypatch, x_run=RUN_Y)
+
+    with pytest.raises(RunLookupError) as caught:
+        find_run(repo, RUN)
+    assert not isinstance(caught.value, RunNotFoundError)
+    assert RUN in str(caught.value) and RUN_Y in str(caught.value)
+    assert find_run(repo, RUN_Y).run == RUN_Y  # y's own cursor is still y's run
+
+
+def test_every_cursor_and_find_run_agree_on_a_misnamed_cursor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`every_cursor` already gives x's cursor no id but a name of its own file: y's id is
+    answered by y's cursor alone."""
+    repo = _converted_product(tmp_path, monkeypatch, x_run=RUN_Y)
+
+    ids = [run for _, run, _ in every_cursor(repo)]
+    assert ids.count(RUN_Y) == 1, ids
+
+
+def test_the_preserve_listing_names_no_other_run_for_a_misnamed_cursor(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """On x's branch, the runs the isolation teardown names come from x's own feature. x's
+    cursor carries y's id: the listing names it by its own file's name, never as y's run."""
+    repo = _converted_product(tmp_path, monkeypatch, x_run=RUN_Y)
+    git(repo, "checkout", "-q", "-b", "feat/x")
+    layout = layout_for(repo, read_only=True)
+
+    runs = preserve._feature_runs(layout, _feature_id(repo), "feat/x")
+
+    assert len(runs) == 1, runs
+    assert runs[0].id != RUN_Y, runs
+    assert "holds run " + RUN_Y not in preserve.runs_line(runs)
+
+
+def test_the_preserve_listing_keeps_a_converted_cursors_old_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The control: a converted cursor's own old id is its id in the listing."""
+    repo = _converted_product(tmp_path, monkeypatch)
+    git(repo, "checkout", "-q", "-b", "feat/x")
+    layout = layout_for(repo, read_only=True)
+
+    (run,) = preserve._feature_runs(layout, _feature_id(repo), "feat/x")
+
+    assert run.id == RUN
+
+
+def test_the_repo_layouts_listing_names_a_cursor_by_its_file(tmp_path: Path) -> None:
+    """Under `repo` a cursor's only name is its file's: `b.yaml` carrying `run: a` is listed as
+    `b`, never as run `a`."""
+    runs_dir = tmp_path / "docs" / "fr" / "runs"
+    runs_dir.mkdir(parents=True)
+    cursor = (
+        "workflow: fr-debugging@1\nbranch: fix/b\ncursor: debug\n"
+        "steps:\n  debug: {state: running}\n"
+    )
+    (runs_dir / "b.yaml").write_text(f"run: a\n{cursor}")
+    (runs_dir / "c.yaml").write_text(f"run: c\n{cursor}")
+
+    assert sorted(r.id for r in preserve.branch_runs(tmp_path, "fix/b")) == ["b", "c"]
