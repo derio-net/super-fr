@@ -299,6 +299,11 @@ class ReplacementRequest:
     # omp source (omp-harness R18) and every hc source (herdr-core-runner R7) need it,
     # since neither box can be observed and the source's exit clears it.
     discard_draft: bool = False
+    # A recovery that moves the batch from another runner (`--recover --to`): the runner whose
+    # session is gone (herdr-core-runner R11), and the operator's acknowledgement that fr cannot
+    # name that runner's server (`--source-gone`).
+    from_runner: str | None = None
+    source_gone: bool = False
 
 
 @dataclass(frozen=True)

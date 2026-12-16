@@ -227,11 +227,17 @@ def opencode_line(d: managed.Descriptor, session: str, brief: Path, cd: bool) ->
     """`[cd <checkout> &&] p=$(<brief) && opencode ... --prompt "$p"`: the shell reads the brief
     from the file, as one word; nothing of it is typed. Every step is chained with `&&`, so a
     failed cd or brief read launches nothing."""
-    argv = ["opencode", *opencode.launch_args(session)]
-    head = f"cd {hc_session.shell_word(d.checkout)} && " if cd else ""
+    return brief_line(d.checkout, ["opencode", *opencode.launch_args(session)], "--prompt", brief, cd)
+
+
+def brief_line(checkout: str, argv: list[str], flag: str, brief: Path, cd: bool) -> str:
+    """`[cd <checkout> &&] p=$(<brief) && <argv> <flag> "$p"`: the brief reaches the harness as
+    one word read by the shell (OpenCode's `--prompt`, the positional prompt after `--` for
+    Claude and omp); none of it is typed."""
+    head = f"cd {hc_session.shell_word(checkout)} && " if cd else ""
     return (
         f"{head}p=$(<{hc_session.shell_word(str(brief))}) && "
-        f'{hc_session.shell_line(argv)} --prompt "$p"'
+        f'{hc_session.shell_line(argv)} {flag} "$p"'
     )
 
 

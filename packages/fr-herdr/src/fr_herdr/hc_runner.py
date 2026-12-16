@@ -37,7 +37,13 @@ from fr_herdr.runner import HARNESSES, agent_name, stable_checkout
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from fr_dispatch.protocols import CloseOutcome, RestartSummary, SessionStatus
+    from fr_dispatch.protocols import (
+        CloseOutcome,
+        ReplacementOperation,
+        ReplacementRequest,
+        RestartSummary,
+        SessionStatus,
+    )
     from fr_dispatch.work_item import WorkItem
 
 _BUSY = frozenset({"working", "blocked"})
@@ -344,6 +350,18 @@ class HerdrCoreRunner:
         _hc._run_hc(["rm", address])
         return "closed"
 
+    def replacement_session(self, request: ReplacementRequest) -> ReplacementOperation:
+        """The hc operation for *request*: in place (R9), recovery into a new terminal (R10),
+        or recovery of a classic herdr batch onto hc (R11)."""
+        from fr_herdr import hc_replacement
+
+        return hc_replacement.operation(request)
+
+    def replacement_pending(self, item: str, pane: str) -> ReplacementRequest | None:
+        from fr_herdr import hc_replacement
+
+        return hc_replacement.pending(item, pane)
+
     def describe(self, tab: str) -> AdoptTarget | None:
         """The session in terminal *tab*, or None when hc has no live terminal by it."""
         try:
@@ -407,6 +425,7 @@ if TYPE_CHECKING:
         SessionInspector,
         SessionMessenger,
         SessionNotes,
+        SessionReplacer,
         SessionRestarter,
     )
 
@@ -420,3 +439,4 @@ if TYPE_CHECKING:
     _messages: SessionMessenger = HerdrCoreRunner()
     _adopts: SessionAdopter = HerdrCoreRunner()
     _restarts: SessionRestarter = HerdrCoreRunner()
+    _replaces: SessionReplacer = HerdrCoreRunner()
