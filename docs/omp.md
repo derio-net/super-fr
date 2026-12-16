@@ -178,7 +178,8 @@ the nearest session above it that has one. The extension does not ask for a sess
 binding. Then omp keeps its own model, as it does when fr names none.
 
 At `fr run resolve`, fr reads the subagent's own session file. It records the model that the
-last answer of the subagent came from, as `<provider>/<model>`. A model that the claim or the
+last answer of the subagent came from, as `<provider>/<model>`. An answer that was cut off,
+failed, or used no tokens does not count. A model that the claim or the
 tier named is not kept when the file shows another. When the two models are of a different
 family, fr prints both. When fr cannot read the file, the attempt keeps what was claimed.
 
