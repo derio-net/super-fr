@@ -15,3 +15,8 @@ tests/fixtures/hc/opencode-*.json have foreground argv 'opencode --session <id> 
 ### d-turn-carries · discovery · hc's turn count carries over a relaunch in the same terminal
 
 Measured on hc 0.1.23: a terminal at turn 1, OpenCode exited, a second OpenCode launched with --prompt in it read working at turn 1, then idle at turn 2. So 'turn > 0' is true in a reused terminal (restart, replacement) before the new harness did anything; the wait for a launch's turn must compare with the count read before the launch.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-1 created=2026-12-16T21:08:12+00:00 -->
+### rc-1 · root-cause · The hc runner waits for OpenCode's box to hold the --prompt brief, but OpenCode v2.4.4 submits --prompt at launch
+
+hc_runner.dispatch (and hc_restart._restart, hc_replacement._take) launched OpenCode with --prompt, then hc_session.wait_ready(prefilled=True), which passes only on an idle OpenCode whose box holds text, and only then pressed enter. OpenCode v2.4.4 runs --prompt at launch (working within a second, idle a turn later, box empty), so that state never appears: the wait times out at 120 s ('did not report ready', status idle). The assumption had no capture behind it: the hc fixtures were taken without --prompt. The dispatch's failure path then killed and removed the terminal unconditionally, with no look at whether the harness had already taken the brief, so a session that had started its run, pushed and opened a PR was killed and no dispatch was recorded (#2072 half 2).
