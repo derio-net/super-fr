@@ -73,9 +73,12 @@ command. So other users and programs on the machine can see it:
 
 Do not put a secret in a brief.
 
-A brief has a size limit. Linux refuses a single argument of 131072 bytes or more (the limit
-counts the terminating NUL byte). fr refuses a longer brief before it opens a terminal, and
-the error gives its size.
+A brief has a size limit.
+
+- Linux does not accept one argument of 131072 bytes or more.
+- That limit counts the NUL byte at the end of the argument.
+- fr stops before it opens a terminal when a brief is too long.
+- The error gives the size of the brief.
 
 fr never sends a brief to a running harness with `hc send`. The reason is that hc puts the
 text that it sends to a harness in an `<hc from>` wrapper. A later message from the driver, for example
