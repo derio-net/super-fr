@@ -20,6 +20,8 @@ from fr.triage.model import ExitBlock
 from fr.verification.model import StrategyManifest
 from pydantic import ValidationError
 
+pytestmark = pytest.mark.own_artifacts  # the figure test reads scripts/site/figures
+
 _OLD = "dev" + "ops"  # the old gate name (R29b), spelled apart
 
 
@@ -505,6 +507,17 @@ def test_ops_pre_in_a_triage_exit_remap_is_refused_naming_the_op_phase() -> None
 
 
 # --- the source tripwire ----------------------------------------------------------------
+
+
+def test_no_site_figure_draws_the_old_gate() -> None:
+    """p1-r1: a figure is drawn, not read through `read_old_gate`, so one naming the old gate
+    shows a label fr no longer writes."""
+    from pathlib import Path
+
+    figures = Path(__file__).parents[2] / "scripts" / "site" / "figures"
+    found = [f.name for f in sorted(figures.glob("*.svg")) if _OLD in f.read_text().lower()]
+    assert found == [], found
+
 
 _LANE_MODULES = frozenset(
     {

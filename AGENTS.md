@@ -101,7 +101,9 @@ uv workspace monorepo, version lockstepped across every manifest (see
     sibling of `fr/workflow`, not inside it; `fr_dispatch.capabilities` is
     a two-line re-export kept for import back-compat.
   - **Gate names** (`fr/gates.py`, 2026-11-16 spec `architecture-review-sweep`): `Gate` is the
-    vocabulary and `PostMergeGate` (`tester`, `devops`) the post-merge subset. The step tag of a Test
+    vocabulary and `PostMergeGate` (`tester`, `ops-post`) the post-merge subset; `ops-pre` holds
+    a merge and is never written by hand, and the old name `devops` reads as `ops-post` through
+    `read_old_gate` alone (spec `2026-12-09-gates-and-queue` R29a, R29b). The step tag of a Test
     Plan line (`fr.spec.StepGate`, `_TAG_RE`), the ops stub's leading tag, a strategy manifest's `gate:`
     and a triage `exit:` remap value all derive from them (`tests/unit/test_gate_vocabulary.py`).
   - **`fr/verification`** (2026-10-06 spec, `verification-strategies`) — how a change
@@ -592,12 +594,12 @@ uv workspace monorepo, version lockstepped across every manifest (see
     checkable, runnable records. `model.py` (`Op`, strict; `LegacyOp`, the
     `# manual-operation` step-block reader), `load.py` (`ops.yaml` plus step blocks plus
     the `.fr/ops.yaml` runbook; `plan_has_ops`, which `fr.verification.exit` reads to add
-    `devops` to a run's gates), `engine.py` (`status`/`order` over an injected runner),
+    `ops-pre` and `ops-post` to a run's gates by the ops' phase), `engine.py` (`status`/`order` over an injected runner),
     `apply.py`, `attest.py`, `evidence.py` (`op` plan-journal entries, `recorded_close`),
     `trust.py` (R19: the operator's grant, OUTSIDE the repo), `probe.py`/`mask.py`
     (minimal-env, bounded probes; every reason sanitised), `profile.py` (`ops: true`
     profiles), `helpers.py` (`seal`/`secret`/`clip`/`scratch`), `holds.py` (what still
-    holds a devops gate, by recorded evidence) and `gate.py`, the DevOps stage's
+    holds an ops gate, by recorded evidence) and `gate.py`, the DevOps stage's
     sequencer: eight stages as data over host/workspace/forge/prompt ports, its state
     host-side (`HostGateState`); the ops workspace is PR-controlled, so an op closes
     there only by its live status and a journal closure or Test Plan outcome only when
@@ -1059,7 +1061,8 @@ its labels, through `gh` (the workflow token, `FR_RELEASE_STATUS_TOKEN`), and as
 `fr release status --from-json <facts> --json`, run with **no forge credential**
 in its environment, which of those PRs merged since the last **final** tag
 (`vX.Y.Z` exactly; an RC tag never counts) still carry `gate:tester` or
-`gate:devops` without the `-passed` label. While any do, a run cuts a release
+`gate:ops-post` (or the old `gate:devops`) without the `-passed` label, or merged while
+`gate:ops-pre` was still held. While any do, a run cuts a release
 candidate instead: `release: vX.Y.Z-rc.N`, tagged and published as a GitHub
 pre-release, **consuming no fragment**, or nothing at all when nothing
 **installable** changed since the newest RC tag (the last final when no RC is above

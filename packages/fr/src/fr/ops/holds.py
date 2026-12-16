@@ -1,7 +1,7 @@
 """What still holds a run's post-merge gate, by recorded evidence only (spec
 2026-10-22-fr-ops R14; for both gates and their rows, spec 2026-11-27-ops-gate-truth R10).
 
-`fr gate pass --gate devops --run <id>` refuses while any of the run's plan ops is not
+`fr gate pass --gate ops-post --run <id>` refuses while any of the run's plan ops is not
 DONE/N/A by the evidence recorded in this checkout, or any Test Plan step whose
 effective gate is `ops-post` has no `ran`/`n/a` outcome (`owed` does not close one).
 Nothing here runs a probe: a pass is a statement about what was recorded, never a
@@ -187,7 +187,7 @@ def gate_items(
     layout: Layout | None = None,
 ) -> list[GateItem]:
     """Every thing `state`'s *gate* owns, discharged or not (R10). *gate* is an instance
-    (spec 2026-11-29-tester-gate-walker R6): each plan op (devops only) whose `env` is the
+    (spec 2026-11-29-tester-gate-walker R6): each plan op (ops-post only) whose `env` is the
     instance's (none for the unscoped instance), each Test Plan step whose effective gate
     is *gate*, and each row whose effective gate is *gate* (none under `acceptance: off`).
     A walk in
@@ -336,7 +336,7 @@ def gate_blockers(
 
 def devops_blockers(repo_root: Path, state: RunState) -> list[str]:
     """One line per thing holding `state`'s ops-post gate; `[]` when nothing does
-    (`gate_blockers(..., "devops")`). Raises `fr.ops.load.OpsLoadError` when the plan's
+    (`gate_blockers(..., "ops-post")`). Raises `fr.ops.load.OpsLoadError` when the plan's
     ops cannot be read."""
     return gate_blockers(repo_root, state, OPS)
 
