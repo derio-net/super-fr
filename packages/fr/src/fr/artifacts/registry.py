@@ -299,6 +299,23 @@ def _read_yaml_stamp(path: Path) -> int | None:
     return _yaml_read_key(path, _TOP_LEVEL_KEY)
 
 
+def _read_gate_pass_stamp(path: Path) -> int | None:
+    """The `gate-pass` kind's version (spec 2026-12-09-gates-and-queue R29d, review p3-r6):
+    version 2 only adds `skips:`, so a file that holds none is the same at 1 and at 2. fr
+    writes such a file at 1, which a released fr at 1 reads, and reads it as current; a file
+    stamped 1 that holds `skips:` stays at 1 for the hop to refuse."""
+    declared = _read_yaml_stamp(path)
+    if declared not in (None, 1):
+        return declared
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except OSError, UnicodeDecodeError, yaml.YAMLError:
+        return declared
+    if isinstance(data, dict) and not data.get("skips"):
+        return 2
+    return declared
+
+
 def _write_yaml_stamp(path: Path, version: int) -> None:
     _yaml_write_key(path, _TOP_LEVEL_KEY, version)
 
@@ -962,8 +979,8 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             locator=f"{FEATURES_DIR}/*/*/after-merge/gate-passes.yaml",
             roots=_nowhere,
             clean=("gate-passes",),
-            stamp="`schema_version` in the gate-passes yaml",
-            read_stamp=_read_yaml_stamp,
+            stamp="`schema_version` in the gate-passes yaml (a file with no `skips:` is current)",
+            read_stamp=_read_gate_pass_stamp,
             write_version=_write_yaml_stamp,
             validate=validate_gate_pass,
         ),

@@ -333,3 +333,33 @@ def test_the_order_never_counts_an_ops_pre_label_pass_or_hold() -> None:
         "o/r", 11, "ops-post@prod", forge=Forge(), git=lambda: ["a (#11)", "b (#10)"]
     )
     assert got == [(10, ("ops-post@prod",))]
+
+
+def test_a_plain_pass_stays_at_schema_1_and_only_a_skip_stamps_2() -> None:
+    """p3-r6: a released fr reads a pass file with no skip; only a skip needs schema 2."""
+    from fr.verification.gate_passes import GatePassEntry, OrderSkip, appended, parse
+
+    plain = appended(None, GatePassEntry(gate="tester", walks="ran", at="2026", pr=5))
+    assert parse(plain).schema_version == 1 and "skips" not in plain
+    again = appended(plain, GatePassEntry(gate="ops-post", walks="ran", at="2026", pr=5))
+    assert parse(again).schema_version == 1
+    skipped = appended(again, OrderSkip(gate="ops-post", before=4, why="w", at="2026"))
+    assert parse(skipped).schema_version == 2
+    after = appended(skipped, GatePassEntry(gate="tester", walks="ran", at="2027", pr=5))
+    assert parse(after).schema_version == 2 and len(parse(after).skips) == 1
+
+
+def test_a_skip_less_pass_file_at_1_is_current_and_a_spliced_one_is_stale(tmp_path: Path) -> None:
+    """p3-r6: the stamp reader reads a file with no skip as current, so validation never calls
+    a plain pass file stale; a file stamped 1 that holds `skips:` stays at 1 for the hop."""
+    from fr.artifacts.runner import MIGRATIONS
+
+    kind = MIGRATIONS.kind("gate-pass")
+    plain = tmp_path / "a.yaml"
+    plain.write_text("schema_version: 1\npasses: []\n")
+    assert kind.read_stamp(plain) == 2
+    spliced = tmp_path / "b.yaml"
+    spliced.write_text(
+        "schema_version: 1\nskips:\n  - {gate: ops-post, before: 1, why: w, at: x}\n"
+    )
+    assert kind.read_stamp(spliced) == 1

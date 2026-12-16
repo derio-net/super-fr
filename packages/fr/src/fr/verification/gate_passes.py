@@ -127,13 +127,14 @@ def validate_gate_passes(path: Path) -> list[str]:
 
 
 def appended(text: str | None, entry: GatePassEntry | OrderSkip) -> str:
-    """*text* (the file, or None when absent) with *entry* appended, stamped at the current
-    version; the result parses."""
+    """*text* (the file, or None when absent) with *entry* appended; the result parses. It is
+    stamped 2 only once it holds a skip (p3-r6): a file of passes alone stays readable by an
+    fr at 1."""
     found = parse(text) if text else GatePassFile()
     passes = [*found.passes, *((entry,) if isinstance(entry, GatePassEntry) else ())]
     skips = [*found.skips, *((entry,) if isinstance(entry, OrderSkip) else ())]
     body: dict[str, object] = {
-        "schema_version": max(found.schema_version, CURRENT_VERSION),
+        "schema_version": CURRENT_VERSION if skips else found.schema_version,
         "passes": [e.model_dump(exclude_none=True) for e in passes],
     }
     if skips:
