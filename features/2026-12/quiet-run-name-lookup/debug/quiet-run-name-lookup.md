@@ -95,3 +95,8 @@ t8's review of #2053, must-fix. fr ops gate and fr tester gate reach a run throu
 ### t8-2052 · finding [fixed] · the triage readers and the archive took a cursor's run: unchecked (#2052)
 
 Folded in from #2052 (was d-r2, out of scope). The tester-gate auto-pass ledger (read_cursors), the wave driver's run lookup (wave_driver_items._cursors/_run_found) and fr.archive.find_run_for_plan now read the checked id; the driver refuses two features whose cursors name one branch. fr run adopt --supersede asks for the raw field to keep its own refusal. Tests in tests/unit/test_run_name_checked.py.
+
+<!-- fr:journal kind=finding scope=debug id=t8-2 created=2026-12-16T09:15:30+00:00 state=fixed -->
+### t8-2 · finding [fixed] · an unread after-merge journal of a run that held was said to be named by no run
+
+t8's review, should-fix 2. The close-out notes each run's named journals before anything about the run can hold, and the hold says which run named the journal and that it held. Test: test_a_plan_journal_a_held_run_names_is_not_said_to_be_named_by_no_run.
