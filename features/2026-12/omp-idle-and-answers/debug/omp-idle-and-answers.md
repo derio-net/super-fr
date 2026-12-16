@@ -30,3 +30,8 @@ fr.run.observed.OmpSession.answered_rounds reads omp_store.OmpFile.user_messages
 ### rc-doc · root-cause · docs/omp.md claims a pinned resolve is un-pinned by the extension; omp's pending-preview check runs first
 
 index.ts does strip a model-written pin from a whole resolve/reject/propose command, but on omp 19.7.0 the pending-preview check refuses the call before the extension's tool_call handler runs (walk1/02 call 6). The strip therefore never helps the pending-preview case; the session is not wedged and a plain resend finalizes. No code change follows from the evidence: the doc is corrected.
+
+<!-- fr:journal kind=finding scope=debug id=f-idle created=2026-12-16T10:58:46+00:00 state=fixed -->
+### f-idle · finding [fixed] · omp session_stop asks fr in the session's bound workspace
+
+fr-harness-core/src/binding.ts boundWorktree(sid) reads ${FR_SESSIONS_DIR:-$HOME/.cache/fr/sessions}/<sid>.json's `worktree` (only while it is a directory), as fr-run-idle-guard.sh does; fr-omp-extension's idleDirectory uses it, else the session cwd only when markerValid(cwd), else asks nothing. Pinned by packages/fr-omp-extension/test/session.test.ts 'a bound session in the base clone is asked about its workspace…' (red before: asked in the base clone) and the unbound/foreign/gone binding cases; core: test/binding.test.ts. Bundle rebuilt, --check clean.
