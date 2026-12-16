@@ -778,3 +778,8 @@ Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t
 ### t8-r3 · finding [open] (reviewer: in scope) · dispatch and Recovery.execute send a bash/zsh-only line without checking the new terminal's shell; a recovery refused there must not stay at submission-started
 
 Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t8). dispatch and Recovery.execute send a bash/zsh-only line without checking the new terminal's shell; a recovery refused there must not stay at submission-started
+
+<!-- fr:journal kind=finding scope=plan id=t8-r4 created=2026-12-16T14:18:25+00:00 state=open review_scope=in -->
+### t8-r4 · finding [open] (reviewer: in scope) · Recovery._absent takes a finished source and later hc rm's it without checking labels.fr_item == item
+
+Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t8). Recovery._absent takes a finished source and later hc rm's it without checking labels.fr_item == item
