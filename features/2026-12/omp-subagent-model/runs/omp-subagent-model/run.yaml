@@ -3,11 +3,13 @@ run: 2026-12-omp-subagent-model
 workflow: fr-debugging@1
 branch: fix/omp-subagent-model
 started: '2026-12-16T13:53:08+00:00'
-cursor: debug
+cursor: review
 steps:
   debug:
-    state: running
-    at: '2026-12-16T14:28:37+00:00'
+    state: done
+    at: '2026-12-16T14:29:19+00:00'
+    emitted:
+      debug: debug/omp-subagent-model.md
     units:
       step/debug:
         attempts:
@@ -15,6 +17,8 @@ steps:
           harness: claude-code
           model: claude-opus-5-5
           session: 46f95aff-8971-4a20-910b-2fccb32cd220
+          returned: '2026-12-16T14:29:19+00:00'
+          outcome: done
   review:
     state: pending
   deliver:

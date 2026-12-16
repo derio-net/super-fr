@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-omp-subagent-model
+captures:
+- host: h-96930e0a
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-16T14:29:20+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 46f95aff-8971-4a20-910b-2fccb32cd220
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 216
+        cache_write: 281708
+        cache_read: 24356110
+        output: 59225
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 58
+      other:
+        usd: null
+        turns: 30
+      paperwork:
+        usd: null
+        turns: 20
+    steps:
+      (outside run):
+        usd: null
+        turns: 1
+        input: 2
+        cache_write: 111046
+        cache_read: 21445
+        output: 333
+      debug:
+        usd: null
+        turns: 107
+        input: 214
+        cache_write: 170662
+        cache_read: 24334665
+        output: 58892
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 1
+          input: 2
+          cache_write: 111046
+          cache_read: 21445
+          output: 333
+        debug:
+          usd: null
+          turns: 107
+          input: 214
+          cache_write: 170662
+          cache_read: 24334665
+          output: 58892
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 2
+          input: 4
+          cache_write: 1529
+          cache_read: 604493
+          output: 682
