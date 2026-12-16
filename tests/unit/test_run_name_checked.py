@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 from fr.artifacts.layout import layout_for
+from fr.artifacts.paths import ARTIFACT_ROOT
 from fr.isolation import preserve
 from fr.run.cursors import RunLookupError, RunNotFoundError, every_cursor, find_run
 
@@ -103,7 +104,7 @@ def test_the_preserve_listing_keeps_a_converted_cursors_old_id(
 def test_the_repo_layouts_listing_names_a_cursor_by_its_file(tmp_path: Path) -> None:
     """Under `repo` a cursor's only name is its file's: `b.yaml` carrying `run: a` is listed as
     `b`, never as run `a`."""
-    runs_dir = tmp_path / "docs" / "fr" / "runs"
+    runs_dir = tmp_path / ARTIFACT_ROOT / "runs"
     runs_dir.mkdir(parents=True)
     cursor = (
         "workflow: fr-debugging@1\nbranch: fix/b\ncursor: debug\n"
