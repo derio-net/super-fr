@@ -1,0 +1,126 @@
+schema_version: 2
+phase:
+  number: 3
+  title: Replacement, recovery and cross-host recovery under hc; the docs (R9-R11,
+    R14)
+  tag: agentic
+  depends_on:
+  - 2
+  tracking_issue: null
+  acceptance:
+  - herdr-core-restart-replace
+  - herdr-core-recover
+  - herdr-core-live
+  - herdr-core-docs
+  tier: hard
+  files:
+  - packages/fr-herdr/**
+  - packages/fr-dispatch/src/fr_dispatch/protocols.py
+  - packages/fr/src/fr/commands/triage_batch_cmd.py
+  - tests/unit/test_hc_*.py
+  - tests/unit/test_triage_replace*.py
+  - tests/unit/test_herdr_*.py
+  - tests/fixtures/hc/**
+  - tests/scenarios/herdr-core-recover.sh
+  - tests/integration/test_scenarios.py
+  - docs/herdr-control-sessions.md
+  estimate_lines: 1600
+tasks:
+- number: 1
+  title: The discard-drafts field and flag (R7 for replace)
+  steps:
+  - id: P3.T1.S1
+    text: |-
+      RED: `ReplacementRequest.discard_draft` replaces `discard_omp_draft` (every reader in fr_herdr and triage updated); `fr triage batch replace --discard-drafts` fills it and `--discard-omp-draft` is an alias; an hc replacement without it is refused for each harness, naming the flag; classic omp behaves as before. FAIL.
+  - id: P3.T1.S2
+    text: |-
+      GREEN: implement; update tests/unit/test_triage_replace_omp.py and herdr replacement tests for the field name only. Green. Commit.
+- number: 2
+  title: In-place replacement in an hc terminal (R9)
+  steps:
+  - id: P3.T2.S1
+    text: |-
+      RED: tests/unit/test_hc_replacement.py — `HerdrCoreRunner.replacement_session` returns an hc Operation whose inspect/prepare/execute/reconcile/activate write the classic checkpoint order in the same terminal; pending detection and `--repair`; omp only to omp; the verb accepts runner `herdr-core` (triage_batch_cmd.py :1317/:1332/:1360 become membership of {herdr, herdr-core} with launches on `original.runner`) and refuses an in-place runner change. FAIL.
+  - id: P3.T2.S2
+    text: |-
+      GREEN: hc_replacement.Operation composing replacement.Operation's checkpoint skeleton over hc_session. Green. Commit.
+- number: 3
+  title: Recovery into a new hc terminal (R10)
+  steps:
+  - id: P3.T3.S1
+    text: |-
+      RED: hc recovery for claude, opencode and omp: absence needs not_found/finished handle AND no live terminal with the item's label AND none with its name; a finished source is `hc rm`ed first; the hc intent is saved before `hc run`; restore by recorded id, else fresh from `managed.reconstruct`; omp without an id refused; HOLD brief; success records the new address and observed identity. The verb's guard (:1523) admits `--harness claude` only for a herdr-core target; classic `--recover --harness claude` still refused. FAIL.
+  - id: P3.T3.S2
+    text: |-
+      GREEN: implement. Green. Commit.
+- number: 4
+  title: Cross-host recovery from classic herdr (R11)
+  steps:
+  - id: P3.T4.S1
+    text: |-
+      RED: `--recover --to herdr-core` on a batch whose last dispatch runner is herdr: CrossHostRecovery finds the classic descriptor by item+pane in managed.cache_dir(), proves absence by its socket being gone or `server_not_running` with that socket, takes the session id from it; with no descriptor it needs the default herdr server `server_not_running` plus `--source-gone`; it never touches the classic intent store, HERDR_WORKSPACE_ID or herdr's omp integration check. On success the verb appends a ReplacementEvent (old herdr, new herdr-core) then a DispatchEvent (runner herdr-core, new address, same branch and reserved version) in one write; afterwards `last_dispatch`, `effective_handle`, the board/status/close reads and a later in-place replace all use herdr-core. FAIL.
+  - id: P3.T4.S2
+    text: |-
+      GREEN: implement CrossHostRecovery in hc_replacement.py and the verb's `--to`/`--source-gone` options. Green. Commit.
+  - id: P3.T4.S3
+    text: |-
+      REFACTOR + quality gate: remove duplication between hc recovery and cross-host recovery; `uv run ruff check`, `ruff format`, mypy over packages/fr-herdr/src packages/fr-dispatch/src packages/fr/src. Commit.
+- number: 5
+  title: Scenario and docs (R14)
+  steps:
+  - id: P3.T5.S1
+    text: |-
+      Write tests/scenarios/herdr-core-recover.sh (stub hc and stub herdr answering server_not_running): replace a Claude terminal on a new model with --discard-drafts, recover a killed one, and recover a classic herdr batch onto herdr-core. Register; run green. Commit.
+  - id: P3.T5.S2
+    text: |-
+      Update packages/fr-herdr/README.md and docs/herdr-control-sessions.md: choosing herdr-core (`defaults.launch.runner`, `--to`), the terminal labels (fr_item, where), the draft rule and its flags, restart-idle --host, cross-host recovery with --source-gone. Bump each page's `reviewed` stamp; `uv run fr docs check` passes. Run the fast tier last. Commit.
+state:
+  steps:
+    P3.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T4.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P3.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

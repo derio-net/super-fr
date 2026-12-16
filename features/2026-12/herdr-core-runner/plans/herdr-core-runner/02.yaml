@@ -1,0 +1,89 @@
+schema_version: 2
+phase:
+  number: 2
+  title: Restart under hc behind the discard-drafts acknowledgement (R7, R8, R13)
+  tag: agentic
+  depends_on:
+  - 1
+  tracking_issue: null
+  acceptance:
+  - herdr-core-draft-guard
+  - herdr-core-restart-replace
+  tier: standard
+  files:
+  - packages/fr-herdr/src/fr_herdr/**
+  - packages/fr-dispatch/src/fr_dispatch/protocols.py
+  - packages/fr/src/fr/triage/fresh_sessions.py
+  - packages/fr/src/fr/triage/wave_driver_execute.py
+  - tests/unit/test_hc_*.py
+  - tests/unit/test_fr_herdr_cli.py
+  - tests/unit/test_triage_*.py
+  - tests/fixtures/hc/**
+  - tests/scenarios/herdr-core-restart.sh
+  - tests/integration/test_scenarios.py
+  estimate_lines: 1100
+tasks:
+- number: 1
+  title: The driver never restarts an hc session, and says why
+  steps:
+  - id: P2.T1.S1
+    text: |-
+      RED: `RestartSummary.drafts_unknown` defaults to 0; `HerdrCoreRunner.restart_idle(exclude=...)` restarts nothing and counts every eligible hc session there; the driver's `_restart_sessions` prints `drafts_unknown_line(n)` once per runner (tests beside the existing age_unreadable ones). FAIL.
+  - id: P2.T1.S2
+    text: |-
+      GREEN: add the field in fr_dispatch/protocols.py, `drafts_unknown_line` in fr/triage/fresh_sessions.py, the report in wave_driver_execute.py, and hc_restart.restart_idle's no-ack path. Green. Commit.
+- number: 2
+  title: The acknowledged restart keeps the terminal and the session (R8)
+  steps:
+  - id: P2.T2.S1
+    text: |-
+      RED: tests/unit/test_hc_restart.py over a faked `_run_hc` and clock — with the acknowledgement, per harness: eligibility (descriptor with session id, idle/done, no working records, foreground argv equal to what fr launched, older than FRESH_SESSION_GRACE) checked outside and inside `pane_lock`; the D5 clear keys; the foreground re-read before the exit command (a harness gone from the foreground after the clear keys gets nothing more typed and leaves a repair checkpoint); exit until `foreground.pid == pid` with cwd checked; relaunch Claude `--resume <id>`, omp `--restore <id>` (no brief), OpenCode fresh with `managed.reconstruct`; ready + identity check; the same address; each descriptor checkpoint the classic code writes. Refusals: missing session id, foreground mismatch, fresh process, working record. FAIL.
+  - id: P2.T2.S2
+    text: |-
+      GREEN: implement hc_restart.py using hc_session and the shared pure Claude helpers in restart.py (kept_args, transcript_path). Green. Commit.
+  - id: P2.T2.S3
+    text: |-
+      REFACTOR: fold any duplicated foreground/identity checks between hc_session and hc_restart into hc_session. Green. Commit.
+- number: 3
+  title: fr-herdr restart-idle picks its host (R13)
+  steps:
+  - id: P2.T3.S1
+    text: |-
+      RED: tests/unit/test_fr_herdr_cli.py — `restart-idle` uses `host_from_env()` or `--host herdr|hc`, refuses with neither (update the asserted refusal text at :126 to the new one), `--discard-drafts` acknowledges under hc and covers classic omp, `--omp-discard-drafts` is an alias. FAIL.
+  - id: P2.T3.S2
+    text: |-
+      GREEN: cli.py changes. Green. Write tests/scenarios/herdr-core-restart.sh (stub hc): restart-idle without the flag restarts nothing and says why; with it restarts a Claude terminal at the same address. Register in test_scenarios.py. Run the fast tier last. Commit.
+state:
+  steps:
+    P2.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T2.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P2.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

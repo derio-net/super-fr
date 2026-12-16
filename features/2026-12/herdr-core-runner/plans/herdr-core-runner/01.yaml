@@ -1,0 +1,148 @@
+schema_version: 2
+phase:
+  number: 1
+  title: herdr-core dispatches and reads batch sessions (R1-R6, R12)
+  tag: agentic
+  depends_on: []
+  tracking_issue: null
+  acceptance:
+  - herdr-core-dispatch
+  - herdr-core-sessions
+  - herdr-classic-intact
+  skeleton: true
+  tier: standard
+  files:
+  - packages/fr-herdr/**
+  - packages/fr/src/fr/commands/triage_batch_cmd.py
+  - tests/unit/test_hc_*.py
+  - tests/unit/test_fr_herdr_*.py
+  - tests/unit/test_herdr_managed.py
+  - tests/fixtures/hc/**
+  - tests/scenarios/herdr-core-*.sh
+  - tests/scenarios/fixtures/herdr-core*.py
+  - tests/integration/test_scenarios.py
+  - .changes/feat-herdr-core-runner.yaml
+  estimate_lines: 1700
+tasks:
+- number: 1
+  title: Smoke — the herdr-core entry point loads and CI runs its test
+  steps:
+  - id: P1.T1.S1
+    text: |-
+      RED: tests/unit/test_hc_runner.py::test_herdr_core_is_a_registered_runner asserts `fr_dispatch.registry.runner_units("herdr-core") == {"run"}` and that `fr_dispatch.testing.check_constructible(HerdrCoreRunner)` passes. Run `uv run pytest tests/unit/test_hc_runner.py -q --no-cov`: FAIL (no such entry point).
+  - id: P1.T1.S2
+    text: |-
+      GREEN: add packages/fr-herdr/src/fr_herdr/hc_runner.py with `HerdrCoreRunner` (name "herdr-core", units {"run"}, capabilities as HerdrRunner, `from_env()`, `refresh`, `slot_budget` 1) and the `herdr-core = "fr_herdr.hc_runner:HerdrCoreRunner"` entry point in packages/fr-herdr/pyproject.toml; `uv sync`. Add `.changes/feat-herdr-core-runner.yaml` (bump: minor, summary: "fr-herdr gains a herdr-core runner: batches dispatch, restart, replace and recover in herdr-core (hc) terminals"). Test green. Commit.
+- number: 2
+  title: Measure hc with terminals the phase starts, and capture fixtures
+  steps:
+  - id: P1.T2.S1
+    text: |-
+      Gather the spec's Design D measurements on this host, using only hc terminals this phase starts (`hc run --bg --json --name frhc-m-<n> --no-notify --cwd <a scratch dir>` with no program, then `hc send` the harness command), killing and removing each afterwards (`hc kill`, `hc rm`); never send to, kill or relabel any other terminal. For each of claude, opencode and omp: does a shell-hosted harness report status (D1); `hc get --json` at the shell, ready, working, blocked and (Claude) with a working subagent record (D2); the `hc send` reply when a turn starts and when it does not (D3); `hc read` text of OpenCode ready and draft screens (D4); the clear keys and whether they end the harness on an empty box (D5); a stable server identity among HC_SCOPE / HC_TERMINAL_SOCKET / `hc server status` (D6); Claude `--resume <id>` keeps the id (D7); omp's session file path for an id (D8). Redact any third-party host per .claude/rules/third-party-privacy.md.
+  - id: P1.T2.S2
+    text: |-
+      Record each answer as a plan-journal `discovery` (ids `hc-d1` … `hc-d8`) in the step record, and save the captures under tests/fixtures/hc/ with a README.md naming which files are live captures and on which hc version. If D1 is false for any harness, stop: return outcome blocked naming the harness (spec defect for the operator).
+- number: 3
+  title: The hc seam, the host rule and the descriptor key
+  steps:
+  - id: P1.T3.S1
+    text: |-
+      RED: tests/unit/test_hc_seam.py — `_run_hc` parses JSON, raises `HcError` with `kind` from the `{error:{kind,message,hint}}` envelope on a non-zero exit, and names `hc is not on PATH`; `host_from_env()` answers herdr for HERDR_ENV=1 (also with HC_TERMINAL_ID set), hc for HC_TERMINAL_ID alone, none otherwise. tests/unit/test_herdr_managed.py additions: a classic key is byte-equal to `sha256(f"{socket}\0{pane}")` as today; `server_identity("hc")` starts with `hc:`; an hc key never equals a classic key; a descriptor JSON without `host` loads as `herdr`; a classic caller keys as herdr even with HC_TERMINAL_ID set. FAIL.
+  - id: P1.T3.S2
+    text: |-
+      GREEN: add `_hc.py` (`_run_hc(args, *, timeout=60)`, `HcError(message, kind=None)`), `host.py` (`host_from_env()`), and in managed.py `Descriptor.host: Literal["herdr","hc"] = "herdr"`, `server_identity(host="herdr")` (hc: `"hc:" + <D6 identity>`), key/path functions taking the host explicitly with the classic default unchanged; recovery.py intent key likewise. Every existing fr_herdr test unchanged and green. Commit.
+  - id: P1.T3.S3
+    text: |-
+      REFACTOR: none expected beyond the seam; if a classic module needed more than a default parameter, record why in the step record's `refactor:` field.
+- number: 4
+  title: Dispatch into a labelled, shell-hosted hc terminal (R3, R4, R5)
+  steps:
+  - id: P1.T4.S1
+    text: |-
+      RED: tests/unit/test_hc_runner.py — over a faked `_run_hc` replaying tests/fixtures/hc captures: `check_run_unit_contract` passes (brief and model reach hc); the `hc run` argv carries `--bg --json --name agent_name(item) --cwd <stable checkout> --outlive-parent --no-notify --label fr_item=<id> --label where=<group> / <run segment>`, and the caller's space when there is no group; the launch command per harness is shell-quoted with fr's session id (claude `--session-id`, omp `--session-id`/`--model`, opencode `--session <id> --auto`), a model with spaces or quotes stays one argument; the brief is sent only after a ready status (and, for OpenCode, the D4 plain-text check); the handle is the address only on `started: true`; each failure after the terminal exists kills and removes it; the descriptor goes prepared → submission-started → active with `host: hc` and the session id. FAIL.
+  - id: P1.T4.S2
+    text: |-
+      GREEN: implement `hc_session.py` (launch command builder with shlex.quote, `wait_ready`, `submit`, identity from foreground argv + session file per spec Design A) and `HerdrCoreRunner.can_dispatch/preflight/dispatch/existing_dispatches`, reusing `agent_name`, `stable_checkout`, `omp.new_session`, `opencode.create_session` and `managed`. preflight per R2. Green. Commit.
+- number: 5
+  title: Status, notes, activity, message, close and adopt (R5, R6, R12)
+  steps:
+  - id: P1.T5.S1
+    text: |-
+      RED: tests/unit/test_hc_runner.py — status map for absent (not_found, finished, no terminal), idle/working/done/blocked, error→blocked, live with no status→unknown, unknown value→unknown; lookup by name confirmed by label, scan by label for an adopted terminal, never a terminal labelled for another item; notes from status.kind/msg; `session_background` from working `records`; message only when idle or done; `check_close_contract` and close refusing working/blocked else kill+rm; `check_adopt_contract`, adopt sets `fr_item` and returns the address; `SessionFocuser` not implemented. FAIL.
+  - id: P1.T5.S2
+    text: |-
+      GREEN: implement those methods and the TYPE_CHECKING conformance assignments (as runner.py does). Green. Commit.
+  - id: P1.T5.S3
+    text: |-
+      RED→GREEN: the `herdr` runner's preflight names `herdr-core` when `host_from_env()` answers hc (update tests/unit/test_fr_herdr_runner.py for that text only); `adopt --list` with no `--to` reads `herdr-core` on an hc host, `herdr` otherwise, and a driver's `adopt_runner` still wins (triage_batch_cmd.py ADOPT_LIST_RUNNER becomes a function of the host). Commit.
+- number: 6
+  title: Candidate scenario for dispatch and sessions
+  steps:
+  - id: P1.T6.S1
+    text: |-
+      Write tests/scenarios/herdr-core-dispatch.sh and herdr-core-sessions.sh with a stub `hc` on PATH (tests/scenarios/fixtures/herdr-core.py replaying tests/fixtures/hc captures with a state file, as fixtures/herdr-omp.py does): install the candidate through .fr/candidate-install into a throwaway prefix, dispatch a batch with `--to herdr-core` against a throwaway triage state, read its status and close it. Register both in tests/integration/test_scenarios.py. Run them: green. Commit.
+  - id: P1.T6.S2
+    text: |-
+      Run the fast tier last (`.fr/ci.yaml` fast_tier) and report its pass/fail line.
+state:
+  steps:
+    P1.T1.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T1.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T2.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T3.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T4.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T5.S3:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S1:
+      state: ' '
+      ticked_at: null
+      note: null
+    P1.T6.S2:
+      state: ' '
+      ticked_at: null
+      note: null
+  completion:
+    at: null
+    note: null
+    observed_prs: []

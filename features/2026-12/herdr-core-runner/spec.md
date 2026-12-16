@@ -409,3 +409,9 @@ and `fr-herdr` against the installed candidate.
     assertions on the texts R2 and R13 change, which are updated to the new texts.
 11. Scenario (candidate): `tests/scenarios/herdr-core-*.sh` through the installed candidate.
 12. client-live: `herdr-core-live`, the operator's walk on a real hc before merge.
+
+## Implementation Plans
+
+| Plan | Repo | File | Depends on |
+|------|------|------|------------|
+| 2026-12-herdr-core-runner--herdr-core-runner | `derio-net/super-fr` | `2026-12-herdr-core-runner--herdr-core-runner` | — |
