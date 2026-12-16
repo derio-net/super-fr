@@ -61,3 +61,8 @@ t8 item 5.
 ### adv-1-resolved · finding [fixed] · resolves adv-1: save guard bypassed after a scan: read_run_state of x and y lets x's state overwrite y.yaml (fr run claim --open-unit via runs_on_branch)
 
 bbffa2a2dd: RunState carries the resolved path it was read from (private attr, kept by model_copy); save refuses any other target. Pinned by test_adv1_* (red first); t8's probe now refuses.
+
+<!-- fr:journal kind=finding scope=debug id=adv-2-resolved created=2026-12-16T15:18:40+00:00 state=fixed resolves=adv-2 -->
+### adv-2-resolved · finding [fixed] · resolves adv-2: _READ_AS keyed by bare run id leaks across repos, tests and driver passes; a refused load still records
+
+bbffa2a2dd: the process-wide _READ_AS map is gone, so nothing outlives a state; no conftest reset is needed (none to reset). Pinned by test_adv2_a_read_in_one_repo_never_blocks_a_save_in_another (red first).
