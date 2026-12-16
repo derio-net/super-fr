@@ -162,6 +162,14 @@ def queue_add_command(
             "while the PR stays added (R13).",
         ),
     ] = False,
+    checkout: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--checkout",
+            help="REPO=PATH: the clone of the PR's repo whose placement is read, as `batch "
+            "drive` takes it; default: this directory's clone when its origin is that repo.",
+        ),
+    ] = None,
     repo: RepoOpt = None,
     org: OrgOpt = None,
     dir_override: DirOpt = None,
@@ -179,7 +187,12 @@ def queue_add_command(
     target, facts, judgements = _load_state(scope, dir_override, workspace)
     owner_repo, number = _target(pr, facts)
     # gates-and-queue R30: the queue serves only a repo off the `repo` placement
-    if why := placement_gate.refusal(owner_repo, placement_gate.placement_here(owner_repo)):
+    try:  # p4-r9: at the clone the driver reads, not whatever the working directory is
+        clone = placement_gate.clone_option(owner_repo, checkout)
+    except TriageError as exc:
+        fail(f"{exc}; nothing written")
+    where = placement_gate.placement_here(owner_repo, clone=clone)
+    if why := placement_gate.refusal(owner_repo, where):
         fail(f"{why}; nothing written")
     client = _client(facts, owner_repo)
     authority = ForgeLoginAuthority(client_for=lambda _repo: client)

@@ -17,6 +17,8 @@ from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, NoReturn
 
+from fr.triage.errors import TriageError
+
 if TYPE_CHECKING:
     from fr.triage.batch_drive import Snapshot
     from fr.triage.batch_drive_types import Action
@@ -73,22 +75,48 @@ def refuse_checkout(repo: str, root: Path, fail: Callable[[str], NoReturn]) -> N
         fail(f"{why}; nothing written")
 
 
-def placement_here(repo: str, cwd: Path | None = None) -> str:
-    """The placement of *repo* read from the clone at *cwd* (default: the working directory),
-    as `fr triage queue add` reads it: `unread: <why>` when *cwd* is in no clone of *repo*, so
-    a command run elsewhere is refused as unread, never taken for `repo`."""
+def placement_here(repo: str, cwd: Path | None = None, clone: Path | None = None) -> str:
+    """The placement of *repo* read from its clone, found as `batch drive` finds it (p4-r9):
+    *clone* when given (`--checkout REPO=PATH`), else the clone at *cwd* (default: the working
+    directory) when its origin is *repo*. `unread: <why>` when that path is in no clone of
+    *repo*, so a command is refused as unread, never taken for `repo`, and told to name the
+    clone."""
+    start = Path(clone) if clone is not None else Path.cwd() if cwd is None else Path(cwd)
+    name = f"give --checkout {repo}=PATH"
+    root, slug = clone_at(start)
+    if root is None:
+        return f"{UNREAD[0]}{start} is in no git clone: {name}"
+    if slug is None or slug.lower() != repo.lower():
+        return f"{UNREAD[0]}{root} is not a clone of {repo} (its origin: {slug or 'none'}): {name}"
+    return read_placement(root)
+
+
+def clone_at(start: Path) -> tuple[Path | None, str | None]:
+    """The clone toplevel at *start* and its origin's `owner/repo` (None, None outside any
+    clone or when git cannot read it)."""
     from fr.triage import gitseam
     from fr.triage.placement_notice import origin_slug
 
-    start = Path.cwd() if cwd is None else Path(cwd)
     try:
         root = gitseam.toplevel(start) if start.is_dir() else None
-    except gitseam.GitError, OSError:
-        root = None
-    slug = origin_slug(root) if root is not None else None
-    if root is None or slug is None or slug.lower() != repo.lower():
-        return f"{UNREAD[0]}no clone of {repo} at {start}: run it from one"
-    return read_placement(root)
+        return root, origin_slug(root) if root is not None else None
+    except gitseam.GitError, OSError, TriageError:
+        return None, None
+
+
+def clone_option(repo: str, values: Iterable[str] | None) -> Path | None:
+    """The clone of *repo* that `--checkout REPO=PATH` names (repeatable, as `batch drive`
+    takes it), or None when none names it; a malformed value raises `TriageError`."""
+    found: Path | None = None
+    for value in values or ():
+        name, sep, where = value.partition("=")
+        if not sep or name.count("/") != 1 or not where:
+            raise TriageError(
+                f"--checkout takes REPO=PATH (OWNER/REPO=/path/to/clone), got {value!r}"
+            )
+        if name.lower() == repo.lower():
+            found = Path(where).expanduser()
+    return found
 
 
 _SETTLED: Final = frozenset({"cancelled", "abandoned", "obsolete", "left-scope"})

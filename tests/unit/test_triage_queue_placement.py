@@ -255,7 +255,7 @@ def test_queue_add_refuses_a_repo_off_the_served_placements_and_writes_nothing(
 
     _state(tmp_path)
     before = (tmp_path / "judgements.yaml").read_bytes()
-    monkeypatch.setattr(placement_gate, "placement_here", lambda repo, cwd=None: placement)
+    monkeypatch.setattr(placement_gate, "placement_here", lambda repo, **_kw: placement)
 
     code, out = _run(monkeypatch, tmp_path, FakeClient(), "add", "--pr", "10")
 
@@ -267,3 +267,67 @@ def test_queue_add_refuses_a_repo_off_the_served_placements_and_writes_nothing(
 def test_placement_here_is_unread_outside_a_clone_of_the_repo(tmp_path: Path) -> None:
     got = placement_gate.placement_here(PLAIN, tmp_path)
     assert got.startswith("unread: ") and PLAIN in got
+
+
+def _clone_of(monkeypatch: pytest.MonkeyPatch, clones: dict[Path, tuple[str, str]]) -> None:
+    """Each path of *clones* a clone of (origin, placement); any other path is in no clone."""
+
+    def clone_at(start: Path) -> tuple[Path | None, str | None]:
+        found = clones.get(Path(start))
+        return (Path(start), found[0]) if found else (None, None)
+
+    monkeypatch.setattr(placement_gate, "clone_at", clone_at)
+    monkeypatch.setattr(placement_gate, "read_placement", lambda root: clones[Path(root)][1])
+
+
+@pytest.mark.parametrize(
+    ("origin", "placement", "said"),
+    [
+        (None, "quiet", None),  # the scope's clone of the PR's repo, quiet: served
+        (None, "repo", MOVE),
+        ("derio-net/other", "quiet", "not a clone of"),  # a clone of another repo: unread
+    ],
+)
+def test_queue_add_reads_the_placement_of_the_repos_clone_named_by_checkout(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    origin: str | None,
+    placement: str,
+    said: str | None,
+) -> None:
+    """p4-r9: `queue add` judges the placement of the PR's repo at the clone the driver would
+    use (`--checkout REPO=PATH`, as `batch drive` takes it), wherever it runs: a quiet clone
+    is served from a working directory in no clone, and only `repo` or an unread placement
+    refuses."""
+    from tests.unit.test_triage_queue_cmd import REPO, FakeClient, _requests, _run, _state
+
+    state = tmp_path / "state"
+    state.mkdir()
+    _state(state)
+    clone = tmp_path / "clone"
+    clone.mkdir()
+    _clone_of(monkeypatch, {clone: (origin or REPO, placement)})
+    monkeypatch.chdir(tmp_path)  # in no clone: the working directory is not what is read
+
+    code, out = _run(monkeypatch, state, FakeClient(), "add", "--pr", "10",
+                     "--checkout", f"{REPO}={clone}")  # fmt: skip
+
+    if said is None:
+        assert code == 0, out
+        assert len(_requests(state)) == 1
+    else:
+        assert code != 0 and said in out, out
+        assert _requests(state) == []
+
+
+def test_queue_add_with_no_clone_names_the_checkout_option(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from tests.unit.test_triage_queue_cmd import REPO, FakeClient, _requests, _run, _state
+
+    _state(tmp_path)
+    _clone_of(monkeypatch, {})
+    monkeypatch.chdir(tmp_path)
+    code, out = _run(monkeypatch, tmp_path, FakeClient(), "add", "--pr", "10")
+    assert code != 0 and f"--checkout {REPO}=PATH" in out, out
+    assert _requests(tmp_path) == []
