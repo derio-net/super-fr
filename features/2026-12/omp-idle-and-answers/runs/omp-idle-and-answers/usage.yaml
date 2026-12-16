@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-omp-idle-and-answers
+captures:
+- host: h-26139e67
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-16T11:00:06+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 6517c0e9-9c69-44df-972f-c26581083cae
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 180
+        cache_write: 282478
+        cache_read: 21259507
+        output: 66098
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 56
+      other:
+        usd: null
+        turns: 20
+      paperwork:
+        usd: null
+        turns: 14
+    steps:
+      (outside run):
+        usd: null
+        turns: 1
+        input: 2
+        cache_write: 110768
+        cache_read: 21445
+        output: 307
+      debug:
+        usd: null
+        turns: 89
+        input: 178
+        cache_write: 171710
+        cache_read: 21238062
+        output: 65791
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 1
+          input: 2
+          cache_write: 110768
+          cache_read: 21445
+          output: 307
+        debug:
+          usd: null
+          turns: 89
+          input: 178
+          cache_write: 171710
+          cache_read: 21238062
+          output: 65791
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 2
+          input: 4
+          cache_write: 2404
+          cache_read: 605242
+          output: 721
