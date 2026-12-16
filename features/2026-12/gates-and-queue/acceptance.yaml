@@ -1017,3 +1017,11 @@ amendments:
     why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
       close-out session) was removed under gates-and-queue R30; the wave''s one collected
       close-out it tested is gone'
+  - row: queue-closeout-due-at-landing
+    op: drop-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive.py#test_wave_closeout_waits_for_every_member_due
+    why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
+      close-out session) was removed under gates-and-queue R30; the wave''s one collected
+      close-out it tested is gone'
