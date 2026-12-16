@@ -25,3 +25,8 @@ fr.run.brief.observed_model (resolve) replaces an attempt's model with what the 
 ### d37913558679 · ruled-out · isolation down leaving the sentinel is not omp-specific
 
 isolation_cmd.down passes root = the resolved --repo (default: the cwd) to clear_workspace_sentinels, which compares it with the sentinel's repo_root (the base clone toplevel). Run from inside the workspace, root is the worktree path, so no sentinel matches and none is cleared. Reproduced with a scratch copy of test_sentinel_liveness::test_down_through_the_real_cli_retires_the_sentinel run with cwd=worktree and no --repo: the sentinel survives. Every harness hits it, so it is filed as its own issue, not fixed here.
+
+<!-- fr:journal kind=decision scope=debug id=9feca0b17453 created=2026-12-16T14:19:37+00:00 decided_by=agent -->
+### 9feca0b17453 · decision · An unbound omp session is not asked for a subagent's model: omp keeps its own
+
+Same rule as session_stop since #2058: the binding alone names the workspace (session_start binds a session that starts in one), an unbound session's directory holds no run fr dispatched from, and reading a binding file costs no git call, so the handler stays inside its budget. A subagent that spawns uses its nearest bound ancestor's binding. Pinned by packages/fr-omp-extension/test/session.test.ts 'an unbound session is never asked, in the base clone or in a workspace'.
