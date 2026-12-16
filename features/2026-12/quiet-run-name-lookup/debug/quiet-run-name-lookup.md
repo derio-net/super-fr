@@ -80,3 +80,8 @@ t8 (the coordinating session, via hc) chose C over A (readers rename a mismatche
 ### fix-2045-resolved · finding [deferred → https://github.com/derio-net/super-fr/issues/2045] · resolves fix-2045: Data fix on fr: the second pass's run.yaml and usage.yaml name run 2026-11-12-claude-vigilant-hopper-sfd7vk-second-pass
 
 Reverted (3f73eea57); by decision t8-2045-c no data change is made: the cursor is held correctly and refused by name. #2045 stays open until t8 closes it after this PR merges.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved-2 created=2026-12-16T08:16:08+00:00 state=open resolves=d-r2 tracked_by=https://github.com/derio-net/super-fr/issues/2052 -->
+### d-r2-resolved-2 · finding [deferred → https://github.com/derio-net/super-fr/issues/2052] · resolves d-r2: Other readers still take a cursor's run: unchecked: archive.find_run_for_plan, triage.ledger.find_run_at's pr= path, triage.batch_drive.find_run
+
+Filed at deliver as https://github.com/derio-net/super-fr/issues/2052.
