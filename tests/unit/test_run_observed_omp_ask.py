@@ -4,9 +4,11 @@ one is (super-fr#2041's second client-live walk; `fr.run.omp_store`, `fr.run.obs
 Every record here starts from the CAPTURED round (`tests/fixtures/omp/ask/ask-round.jsonl`,
 omp 19.7.0): the assistant `toolCall` named `ask` (`arguments: {i, html}`), its
 `tool_execution_start`, and the `toolResult` whose `details.answers[]` holds
-`{name, question, answer}`. A variant edits a COPY and names what it changed. omp's record of
-a declined or cancelled `ask` was not captured, so the rule is an allowlist: only a result
-that is not an error and carries at least one non-blank answer counts.
+`{name, question, answer}`. A variant edits a COPY and names what it changed. A cancelled
+`ask` was captured too (`ask-cancel.jsonl`, walk3: the operator pressed Esc, and the form has
+no separate decline control): an error result with an empty `details`. The rule stays an
+allowlist: only a result that is not an error and carries at least one non-blank answer counts,
+so a shape no walk has shown is never guessed to be an answer.
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from fr.run.telemetry import answered_rounds_since, operator_answered_since
 from tests.unit.omp_fixture import lay_out
 
 ASK_FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "omp" / "ask" / "ask-round.jsonl"
+CANCEL_FIXTURE = ASK_FIXTURE.with_name("ask-cancel.jsonl")
 
 GATE = "2026-12-16T08:56:28+00:00"
 """When the walk's brainstorm gate opened: before the `ask` call (08:57:00.552Z)."""
@@ -255,6 +258,18 @@ def test_an_ask_with_no_answer_is_no_answered_round(
 ) -> None:
     records = copy.deepcopy(_captured())
     edit(records)
+    env = _env(tmp_path, records)
+
+    assert answered_rounds_since(env, GATE) == []
+    assert operator_answered_since(env, GATE) is False
+
+
+def test_the_captured_cancel_is_no_answer(tmp_path: Path) -> None:
+    """walk3 of #2041 (omp 19.7.0): Esc twice on the form. omp writes `isError: true`,
+    `details: {}` and the text `Ask input was cancelled`; that is no answered round."""
+    records = [json.loads(line) for line in CANCEL_FIXTURE.read_text().splitlines() if line]
+    result = _result(records)
+    assert (result["toolName"], result["isError"], result["details"]) == ("ask", True, {})
     env = _env(tmp_path, records)
 
     assert answered_rounds_since(env, GATE) == []

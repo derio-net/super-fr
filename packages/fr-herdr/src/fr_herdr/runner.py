@@ -75,6 +75,7 @@ from fr_herdr._herdr import (
     agent_session,
     start_agent,
 )
+from fr_herdr.host import host_from_env
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -160,6 +161,12 @@ class HerdrRunner:
         if shutil.which("herdr") is None:
             return "herdr is not on PATH"
         if os.environ.get("HERDR_ENV") != "1":
+            if host_from_env() == "hc":
+                return (
+                    "this terminal belongs to herdr-core (HC_TERMINAL_ID is set, HERDR_ENV is "
+                    "not): use the `herdr-core` runner (`--to herdr-core`, or `defaults.launch."
+                    "runner: herdr-core` in .fr/triage.yaml)"
+                )
             return (
                 "not inside a herdr session (HERDR_ENV=1 is unset): run `fr triage batch "
                 "drive` / `dispatch` from a herdr pane — herdr is never driven from outside it"

@@ -14,6 +14,38 @@ session id or initial goal. Delivered cursors HOLD for operator review/Ready/mer
 current conflict handbacks take precedence. Close-out uses pickup/merge gates.
 Running units must be explicitly reconciled before redispatch.
 
+The `herdr-core` runner (`fr_herdr.hc_runner`) does the same in herdr-core terminals
+(`hc`). Choose it with `defaults.launch.runner: herdr-core` in `.fr/triage.yaml` or
+`batch dispatch --to herdr-core`; it needs `hc` on `PATH` and `HC_TERMINAL_ID`. Dispatch
+and drive take the runner from the batch's `launch.runner` or `--to`, never from the
+environment. One rule picks the HOST from the environment, for `fr-herdr restart-idle` and
+for `batch adopt --list` without `--to` (and the classic runner's refusal in an hc terminal):
+`HERDR_ENV=1` is herdr, else `HC_TERMINAL_ID` is hc.
+Each batch is one login shell named with its agent name and labelled `fr_item=<item id>`
+(identity: found by name, confirmed by the label) and `where=<space> / <tab>` (placement
+only). The harness starts in that shell on a session id fr chooses. The brief is written to a
+0600 file in fr's cache; the launch line fr sends to the fresh shell with one `hc send` reads
+it (`p=$(<file) && <harness> ... "$p"`), so the brief never reaches the shell's history, and
+the file is removed once the harness took it. The descriptor, which keeps the brief, is 0600
+too. The brief is still one argument of the harness's argv, so `ps` and `hc get`
+(`foreground.argv`) show it to anyone who can run them: a brief holds no secret. A brief of
+131072 bytes or more (Linux's single-argument limit, its NUL counted) is refused before any
+terminal opens. fr never `hc send`s a brief to a running harness. hc cannot show a draft in an input box and every exit
+key discards one, so no restart or replacement exits an hc session without the operator's
+`--discard-drafts` (`restart-idle`; alias `--omp-discard-drafts`) or `--discard-drafts`
+(`batch replace`; alias `--discard-omp-draft`). The driver restarts no hc session and
+reports the count once. `restart-idle --host herdr|hc` picks the host explicitly. A restart
+or replacement keeps the terminal: exit keys, then the new launch typed with `hc keys` as
+``eval `printf '\NNN...'` ``. `replace --recover` opens a new labelled terminal for a
+positively absent source (Claude, OpenCode or omp; HOLD brief, intent saved first;
+`where` takes the old terminal's space while hc still has it, else the caller's), and
+`--recover --to herdr-core` moves a classic herdr batch whose server is gone, proved from its
+classic descriptor's socket or `server_not_running` (with no descriptor, `--source-gone`; a
+descriptor fr cannot read refuses by name). A restart refused before any key leaves the
+session active; one stopped after a key leaves its checkpoint, which `fr-herdr repair
+<address> --yes` clears once the harness fr recorded is back in front.
+Code: `hc_session`, `hc_restart`, `hc_replacement`; grounding: `tests/fixtures/hc/`.
+
 omp (`fr_herdr.omp`) needs herdr's own omp integration (`herdr integration install omp`):
 every omp dispatch, restart, replacement and recovery reads `herdr integration status`
 first and refuses unless omp's line reads `current`. Dispatch starts

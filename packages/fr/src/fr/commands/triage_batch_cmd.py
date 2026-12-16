@@ -194,7 +194,8 @@ from fr.triage.drive_errors import (
 )
 from fr.triage.drive_lock import DRIVE_LOCK, lock_holder
 from fr.triage.drive_lock import lock_text as _lock_text
-from fr.triage.driver import HOST, Driver, driver_of_holder
+from fr.triage.driver import ADOPT_LIST_RUNNER as ADOPT_LIST_RUNNER  # the classic default
+from fr.triage.driver import HOST, Driver, adopt_list_runner, driver_of_holder
 from fr.triage.errors import TriageError
 from fr.triage.gitseam import Checkout, GitError
 from fr.triage.lease import load_lease as load_lease  # read by triage_drive_loop
@@ -234,6 +235,7 @@ from fr.triage.queue_exec import (
 )
 from fr.triage.readiness import merge_refusal
 from fr.triage.render import plural
+from fr.triage.replace_runner import continued_move, moved, replaced_sessions, runners_for
 from fr.triage.scope_config import load_durable, load_scope_config, scope_id
 from fr.triage.wave_driver import WaveDriver
 from fr.triage.wave_driver_ports import (
@@ -1293,7 +1295,9 @@ def _replacement_transaction(
     repair: bool,
     recover: bool = False,
     driver_lock_target: Path | None = None,
-    discard_omp_draft: bool = False,
+    discard_draft: bool = False,
+    to: str | None = None,
+    source_gone: bool = False,
 ) -> None:
     if importlib.util.find_spec("fr_dispatch") is None:
         _fail(DISPATCH_INSTALL_HINT)
@@ -1314,9 +1318,13 @@ def _replacement_transaction(
     audits = [e for e in batch.events[dispatch_index + 1 :] if isinstance(e, ReplacementEvent)]
     latest = audits[-1] if audits else None
     source_pane = effective_handle(batch) or original.handle
-    if original.runner != "herdr":
-        _fail("replacement requires the original herdr runner")
-    runner = load_runner(original.runner)
+    try:
+        old_runner, new_runner = runners_for(
+            original.runner, to, recover, repair, source_gone, harness
+        )
+    except ValueError as exc:
+        _fail(str(exc))
+    runner = load_runner(new_runner)
     if not isinstance(runner, SessionReplacer):
         _fail("runner does not implement SessionReplacer")
     pending = None
@@ -1324,13 +1332,15 @@ def _replacement_transaction(
         if harness is not None or model is not None:
             _fail("--repair uses the persisted target; do not supply --harness/--model")
         pending = runner.replacement_pending(batch_item_id(repo, batch.id), source_pane)
+        if m := continued_move(batch.events, original, pending, to):
+            latest, original, old_runner, new_runner = m
         if pending and (latest is None or pending.attempt != latest.attempt):
             if pending.branch != original.branch or pending.checkout != str(
                 checkout.main_worktree()
             ):
                 _fail("pending descriptor does not match original branch/checkout")
-            old = Launch(runner="herdr", harness=pending.old_harness, model=pending.old_model)
-            new = Launch(runner="herdr", harness=pending.harness, model=pending.model)
+            old = Launch(runner=old_runner, harness=pending.old_harness, model=pending.old_model)
+            new = Launch(runner=new_runner, harness=pending.harness, model=pending.model)
             attempt = pending.attempt
             latest = None  # prepared before the attempt write; still no input replay
         elif latest:
@@ -1345,11 +1355,12 @@ def _replacement_transaction(
             _fail("unreconciled replacement; use --repair --reason <inspection> --yes")
         old = resolve_launch(
             batch, facts.config_for(repo), orchestrator=_orchestrator(checkout.path)
-        ).launch
+        ).launch.model_copy(update={"runner": old_runner})
         if harness is not None and harness != old.harness and model is None:
             _fail("harness change requires an explicit --model")
         new = old.model_copy(
             update={
+                "runner": new_runner,
                 "harness": harness if harness is not None else old.harness,
                 "model": model if model is not None else old.model,
             }
@@ -1357,8 +1368,8 @@ def _replacement_transaction(
         if new == old and not recover:
             _fail("replacement is a no-op")
         attempt = uuid.uuid4().hex
-    if original.runner != "herdr" or old.runner != "herdr" or new.runner != "herdr":
-        _fail("replacement requires the original herdr runner; runner changes are unsupported")
+    if old.runner != original.runner or new.runner != new_runner:
+        _fail(f"the replacement's runners are {old.runner} → {new.runner}; pass --to {new.runner}")
     if new.harness not in {"claude", "opencode", "omp"} or not new.model or not new.model.strip():
         _fail("unsupported harness or empty model")
     validate_model(str(new.harness), new.model)
@@ -1376,7 +1387,11 @@ def _replacement_transaction(
             str(new.model),
             attempt,
             recover=recover,
-            discard_omp_draft=discard_omp_draft,
+            discard_draft=discard_draft,
+            from_runner=original.runner if new_runner != original.runner else None,
+            source_gone=source_gone,
+            dispatched_at=original.at.isoformat(),
+            replaced_sessions=replaced_sessions(audits),
             target_pane=pending.target_pane
             if pending
             else latest.target_pane
@@ -1388,6 +1403,7 @@ def _replacement_transaction(
         f"fr triage batch replace {batch.id} --repair --reason <inspection> --yes "
         f"--dir {shlex.quote(str(target))} "
         f"--checkout {shlex.quote(str(checkout.path))} --repo {repo}"
+        + (f" --to {new_runner}" if new_runner != original.runner else "")
     )
     # Serialise recovery against a newly starting local driver as well as scope/panes.
     with (
@@ -1432,9 +1448,12 @@ def _replacement_transaction(
 
         def write(event: ReplacementEvent, success: bool = False) -> None:
             nonlocal j, batch
+            add: list[BatchEvent] = [event]
+            if success and new.runner != original.runner:
+                add = moved(event, handle=str(event.target_pane), at=event.at, original=original)
             changed = batch.model_copy(
                 update={
-                    "events": [*batch.events, event],
+                    "events": [*batch.events, *add],
                     "launch": new if success else batch.launch,
                 }
             )
@@ -1511,7 +1530,16 @@ def batch_replace_command(
     model: Annotated[str | None, typer.Option("--model")] = None,
     repair: Annotated[bool, typer.Option("--repair")] = False,
     recover: Annotated[bool, typer.Option("--recover")] = False,
-    discard_omp_draft: Annotated[bool, typer.Option("--discard-omp-draft")] = False,
+    discard_draft: Annotated[
+        bool,
+        typer.Option("--discard-drafts", "--discard-omp-draft", help="Acknowledge a lost draft."),
+    ] = False,
+    to: Annotated[
+        str | None, typer.Option("--to", help="With --recover: the runner to recover onto.")
+    ] = None,
+    source_gone: Annotated[
+        bool, typer.Option("--source-gone", help="The classic server is unnamed and gone.")
+    ] = False,
     yes: Annotated[bool, typer.Option("--yes")] = False,
     checkout_path: CheckoutOpt = None,
     repo: RepoOpt = None,
@@ -1520,11 +1548,8 @@ def batch_replace_command(
     workspace: WorkspaceOpt = None,
 ) -> None:
     """Replace a managed batch harness/model in place, or reconcile without replay."""
-    if recover and (repair or harness not in {"opencode", "omp"} or not model):
-        _fail(
-            "--recover requires explicit --harness opencode|omp --model provider/model "
-            "and cannot use --repair"
-        )
+    if recover and (repair or harness not in {"opencode", "omp", "claude"} or not model):
+        _fail("--recover requires explicit --harness and --model and cannot use --repair")
     if (
         not reason.strip()
         or (harness is not None and not harness.strip())
@@ -1562,7 +1587,9 @@ def batch_replace_command(
                     repair=repair,
                     recover=recover,
                     driver_lock_target=drive_lock_dir(scope, dir_override),
-                    discard_omp_draft=discard_omp_draft,
+                    discard_draft=discard_draft,
+                    to=to,
+                    source_gone=source_gone,
                 )
             finally:
                 if finish is not None:
@@ -1655,10 +1682,6 @@ def dispatch_batch(
 
 # --------------------------------------------------------------- adopt (2026-10-06)
 
-ADOPT_LIST_RUNNER = "herdr"
-"""The runner `adopt --list` reads on the host when `--to` names none; a driver with a
-runner of its own (`Driver.adopt_runner`) reads that one instead (cloud-triage §F)."""
-
 
 def adopt_batch(
     target: Path,
@@ -1701,7 +1724,7 @@ def _list_sessions(to: str | None, driver: Driver = HOST) -> None:
     """`adopt --list` (R12): every session, with the issue refs in its label. Without
     `--to` it reads the driver's runner (cloud-triage §F), herdr on the host; a default
     runner that adopts nothing skips the listing with a message."""
-    name = to or driver.adopt_runner or ADOPT_LIST_RUNNER
+    name = to or driver.adopt_runner or adopt_list_runner()
     runner: Any = load_runner(name)
     if not _adopter(runner):
         if to is None:

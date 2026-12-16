@@ -5,7 +5,7 @@ from __future__ import annotations
 import shutil
 
 import pytest
-from fr_herdr import cli, restart
+from fr_herdr import cli, hc_restart, restart
 
 
 @pytest.fixture
@@ -123,7 +123,7 @@ def test_outside_herdr_it_refuses_with_exit_two(
     seen = _fake(monkeypatch, _report())
     assert cli.main(["restart-idle", "--yes"]) == 2
     err = capsys.readouterr().err
-    assert "not inside a herdr session" in err and seen == []
+    assert "not inside a herdr or hc terminal" in err and "--host" in err and seen == []
 
 
 def test_herdr_off_path_refuses_with_the_runners_own_words(
@@ -144,3 +144,105 @@ def test_a_herdr_error_while_listing_is_a_refusal(
     monkeypatch.setattr(restart, "restart_idle", boom)
     assert cli.main(["restart-idle"]) == 2
     assert "no socket" in capsys.readouterr().err
+
+
+# --- R13: the host, and the draft acknowledgement under hc ---------------------------------
+
+
+@pytest.fixture
+def inside_hc(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/local/bin/hc")
+    monkeypatch.delenv("HERDR_ENV", raising=False)
+    monkeypatch.setenv("HC_TERMINAL_ID", "t9")
+
+
+def _fake_hc(monkeypatch: pytest.MonkeyPatch, report: restart.RestartReport) -> list[dict]:
+    seen: list[dict] = []
+
+    def fake(**kw: object) -> restart.RestartReport:
+        seen.append(dict(kw))
+        return report
+
+    monkeypatch.setattr(hc_restart, "restart_idle", fake)
+    return seen
+
+
+def test_an_hc_terminal_restarts_through_hc_and_not_herdr(
+    inside_hc: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    classic = _fake(monkeypatch, _report(dry_run=False))
+    seen = _fake_hc(monkeypatch, _report(dry_run=False))
+    assert cli.main(["restart-idle", "--yes", "--exclude", "t1"]) == 0
+    assert classic == []
+    assert seen == [{"yes": True, "exclude": ("t1",), "grace": 600.0, "discard_drafts": False}]
+
+
+def test_discard_drafts_acknowledges_under_hc(
+    inside_hc: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = _fake_hc(monkeypatch, _report(dry_run=False))
+    assert cli.main(["restart-idle", "--yes", "--discard-drafts"]) == 0
+    assert cli.main(["restart-idle", "--yes", "--omp-discard-drafts"]) == 0  # the alias
+    assert [s["discard_drafts"] for s in seen] == [True, True]
+
+
+def test_discard_drafts_covers_classic_omp_and_the_old_spelling_stays(
+    inside_herdr: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = _fake(monkeypatch, _report(dry_run=False))
+    assert cli.main(["restart-idle", "--yes", "--discard-drafts"]) == 0
+    assert cli.main(["restart-idle", "--yes", "--omp-discard-drafts"]) == 0
+    assert cli.main(["restart-idle", "--yes"]) == 0
+    assert [s.get("omp_discard_drafts", False) for s in seen] == [True, True, False]
+
+
+def test_host_names_the_host_when_the_environment_is_silent_or_names_both(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/local/bin/{name}")
+    monkeypatch.setenv("HERDR_ENV", "1")
+    monkeypatch.setenv("HC_TERMINAL_ID", "t9")
+    classic = _fake(monkeypatch, _report(dry_run=False))
+    hc = _fake_hc(monkeypatch, _report(dry_run=False))
+    assert cli.main(["restart-idle", "--yes"]) == 0  # both set: herdr wins, as host_from_env
+    assert (len(classic), len(hc)) == (1, 0)
+    assert cli.main(["restart-idle", "--yes", "--host", "hc"]) == 0
+    assert (len(classic), len(hc)) == (1, 1)
+    monkeypatch.delenv("HERDR_ENV")
+    monkeypatch.delenv("HC_TERMINAL_ID")
+    assert cli.main(["restart-idle", "--yes", "--host", "hc"]) == 2  # hc's own preflight
+    assert (len(classic), len(hc)) == (1, 1)
+
+
+def test_no_host_refuses_and_says_how_to_choose(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("HERDR_ENV", raising=False)
+    monkeypatch.delenv("HC_TERMINAL_ID", raising=False)
+    classic = _fake(monkeypatch, _report())
+    hc = _fake_hc(monkeypatch, _report())
+    assert cli.main(["restart-idle"]) == 2
+    err = capsys.readouterr().err
+    assert "--host herdr|hc" in err
+    assert classic == [] and hc == []
+
+
+def test_hc_without_the_binary_refuses_with_the_runners_words(
+    inside_hc: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    assert cli.main(["restart-idle"]) == 2
+    assert "hc is not on PATH" in capsys.readouterr().err
+
+
+def test_an_hc_error_is_a_refusal(
+    inside_hc: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from fr_herdr import _hc
+
+    def boom(**kw: object) -> restart.RestartReport:
+        raise _hc.HcError("hc ls failed: nope")
+
+    monkeypatch.setattr(hc_restart, "restart_idle", boom)
+    assert cli.main(["restart-idle"]) == 2
+    assert "hc ls failed" in capsys.readouterr().err

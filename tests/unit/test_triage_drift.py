@@ -99,14 +99,20 @@ def test_the_batchs_cursor_is_the_one_whose_branch_is_the_batchs() -> None:
     """p6-r3: a feature holding several cursors (`fr migrate artifacts` touches every live
     one) never lends another run's; none or several matching is no cursor."""
     other = f"{RUNS_DIR}/2026-01-01-feat-other.yaml"  # sorts first
-    mine = "run: r1\nbranch: feat/batch-b3\nfr_version: 6.0.2\n"
+    mine = "run: 2026-10-08-feat-batch-b3\nbranch: feat/batch-b3\nfr_version: 6.0.2\n"
     theirs = "run: r0\nbranch: feat/other\nfr_version: 5.17.1\n"
 
     def view(tree: dict[str, str]) -> FakeView:
         return FakeView({"c": tree})
 
     assert drift.cursor_for(view({other: theirs, CURSOR_PATH: mine}), "feat/batch-b3", "c") == (
-        "r1",
+        "2026-10-08-feat-batch-b3",
+        "6.0.2",
+    )
+    # #2055: a cursor whose run: names another run is re-homed under its own file's name.
+    misnamed = mine.replace("run: 2026-10-08-feat-batch-b3", "run: r1")
+    assert drift.cursor_for(view({CURSOR_PATH: misnamed}), "feat/batch-b3", "c") == (
+        "2026-10-08-feat-batch-b3",
         "6.0.2",
     )
     assert drift.cursor_for(view({other: theirs}), "feat/batch-b3", "c") is None

@@ -38,13 +38,15 @@ class LockBusyError(Exception):
     """Another fr process holds the migration lock for this repository."""
 
 
-def write_text_atomic(path: Path, text: str) -> None:
+def write_text_atomic(path: Path, text: str, *, mode: int | None = None) -> None:
     """Replace `path`'s contents with `text`, all-or-nothing.
 
     The temp file is created in the SAME directory, because `os.replace` is
     only atomic within one filesystem and `/tmp` frequently is not one. The
     original's permission bits are carried over — an artifact someone has
-    `chmod`ed stays as they left it.
+    `chmod`ed stays as they left it — unless *mode* is given: then the file
+    has exactly that mode, set on the temp file before it takes the name, so
+    a private file is never readable by others, not even for an instant.
 
     A failure anywhere before the `os.replace` leaves the original file byte
     identical, which is the property the whole module exists for; the temp
@@ -52,9 +54,9 @@ def write_text_atomic(path: Path, text: str) -> None:
     """
     path = Path(path)
     directory = path.parent
-    mode: int | None = None
-    with contextlib.suppress(OSError):
-        mode = path.stat().st_mode & 0o7777
+    if mode is None:
+        with contextlib.suppress(OSError):
+            mode = path.stat().st_mode & 0o7777
     if mode is None:
         # A new file: `mkstemp` makes its temp file 0600, and a cursor or plan
         # created that way would be private where `write_text` made it

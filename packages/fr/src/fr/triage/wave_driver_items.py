@@ -7,7 +7,7 @@ The close-out item builders take the `work_item` port, so no `fr_dispatch` impor
 from __future__ import annotations
 
 import shlex
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -51,20 +51,25 @@ def _cursors(view: ArtifactView) -> list[tuple[str, object]]:
     return out
 
 
-def _one_feature(cursors: list[tuple[str, object]], branch: str) -> list[object]:
-    """The documents of *cursors*, when the ones naming *branch* are all of one feature; a
-    `TriageError` naming the features when more than one feature's cursors name it (#2052: the
-    hopper pair, two features of one branch), since which run is the batch's cannot be told."""
-    holders = sorted({
-        fid for fid, doc in cursors
-        if isinstance(doc, Mapping) and doc.get("branch") == branch
-    })  # fmt: skip
-    if len(holders) > 1:
+def _branch_feature(view: ArtifactView, branch: str) -> str | None:
+    """*branch*'s feature in *view*, by the layout's own rule (`feature_of_branch`: the unmerged
+    feature first, then the newest; #2055), so a merged feature that once named the branch is
+    never read beside the batch's. A `TriageError` naming the fix when the rule cannot tell."""
+    from fr.settings import SettingsError
+
+    try:
+        return view.feature_of(branch)
+    except SettingsError as exc:
         raise TriageError(
-            f"the run cursors of {len(holders)} features name branch {branch} "
-            f"({', '.join(holders)}): fr cannot tell which run is the batch's"
-        )
-    return [doc for _, doc in cursors]
+            f"{exc}: fix that feature.yaml on the placement branch (`fr validate artifacts` "
+            "names what is wrong), then the driver reads the batch's run again"
+        ) from exc
+
+
+def _of_feature(cursors: list[tuple[str, object]], fid: str | None) -> list[object]:
+    """The documents of *cursors* that the feature *fid* holds; none when *fid* is None (no
+    feature has the branch, so no run is the batch's)."""
+    return [doc for owner, doc in cursors if fid is not None and owner == fid]
 
 
 def _run_found(
@@ -80,7 +85,10 @@ def _run_found(
         return (
             (None, None)
             if view is None
-            else (find_run(_one_feature(_cursors(view), branch), branch), None)
+            else (
+                find_run(_of_feature(_cursors(view), _branch_feature(view, branch)), branch),
+                None,
+            )
         )
     except (TriageError, SettingsError) as exc:
         return None, str(exc)

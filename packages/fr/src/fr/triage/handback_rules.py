@@ -24,6 +24,7 @@ from fr.triage.model import (
     RedHandbackEvent,
 )
 from fr.triage.queue_handback import reissue_due
+from fr.triage.replace_runner import continues_move
 
 # ------------------------------------------------- conflict hand-back (§G)
 
@@ -40,10 +41,10 @@ def handbacks_since(
     close-out item across its members, which no single batch's dispatch resets, so it
     counts distinct heads instead (`closeout_handback_decision`)."""
     n = 0
-    for event in reversed(events):
-        if reset and isinstance(event, DispatchEvent):
-            break
-        n += counted(event)
+    for i in range(len(events) - 1, -1, -1):
+        if reset and isinstance(events[i], DispatchEvent) and not continues_move(events, i):
+            break  # a move's own dispatch continues the dispatch (R11): no reset
+        n += counted(events[i])
     return n
 
 
@@ -167,9 +168,11 @@ def owed_handback(batch: Batch, live_head: str) -> HandbackOwedEvent | None:
 
 def held_conflict(batch: Batch) -> ConflictEvent | None:
     """The batch's latest `conflict` event when it is `held` and no `dispatch` came after
-    it (R22): the operator owns that conflict. A new dispatch resets the count."""
-    for event in reversed(batch.events):
-        if isinstance(event, DispatchEvent):
+    it (R22): the operator owns that conflict. A new dispatch resets the count; a move's own
+    dispatch (`continues_move`, R11) is no new one."""
+    for i in range(len(batch.events) - 1, -1, -1):
+        event = batch.events[i]
+        if isinstance(event, DispatchEvent) and not continues_move(batch.events, i):
             return None
         if isinstance(event, ConflictEvent):
             return event if event.delivered == "held" else None

@@ -73,3 +73,13 @@ def age_unreadable_line(count: int) -> str:
         f"restart: {count} pane(s) skipped because their age could not be read; "
         "they are never restarted while it cannot be"
     )
+
+
+def drafts_unknown_line(count: int) -> str:
+    """The once-per-runner line for sessions the driver leaves alone because their host cannot
+    show a draft in the input box (herdr-core R7)."""
+    return (
+        f"restart: {count} session(s) left alone because a draft in its input box cannot be "
+        "seen and a restart would discard it; `fr-herdr restart-idle --discard-drafts` "
+        "restarts them once you accept that"
+    )

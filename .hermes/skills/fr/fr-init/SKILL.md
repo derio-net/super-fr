@@ -38,7 +38,7 @@ The interview confirms and fills gaps; it never asks what the scan answers.
 
 **Hard gate:** an unanswered round is a stop signal — restate the open questions, never default.
 **Harness — questions:** Claude Code batches them into one `AskUserQuestion` call; OpenCode uses its
-`question` tool. Hermes has none, and on omp fr reads no question text from its `ask` tool (it is interactive-only and was not captured): on both, put the numbered round in your reply and END THE TURN.
+`question` tool. omp uses its `ask` tool in an interactive session, the label in each question's `<legend>`. Hermes has none, and omp's `ask` cannot run in a non-interactive session: there, put the numbered round in your reply and END THE TURN.
 
 Cover, with scan-informed recommended options:
 

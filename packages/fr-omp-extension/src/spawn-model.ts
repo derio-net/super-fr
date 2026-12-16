@@ -5,6 +5,11 @@
 // run's one open attempt dispatching that agent, and `{"model": null}` for none or several.
 // Anything else (no fr, a refusal, a timeout, other JSON) sets nothing: omp keeps its own
 // choice. NEVER THROWS.
+//
+// `cwd` is the workspace the session is bound to (index.ts `spawnWorkspace`), never the
+// session's own directory: omp keeps that in the base clone on the default branch, where no
+// run is open (super-fr#2041 walk3). omp 19.7.0 takes the returned `model` as a model pattern
+// (`emitBeforeSubagentSpawn` -> the task's `modelOverride`): a `provider/id` resolves to itself.
 import { runFr } from "@derio-net/fr-harness-core/src/fr";
 import type { RunAnswer } from "@derio-net/fr-harness-core/src/spawn";
 

@@ -45,7 +45,8 @@ INPUT_TIMEOUT = 300.0
 DRAFT_SKIP = "omp draft not observable"
 DRAFT_REFUSAL = (
     "fr cannot see a draft in omp's input box, and exiting omp clears it; pass "
-    "--discard-omp-draft to acknowledge that a draft there would be discarded"
+    "--discard-drafts (alias --discard-omp-draft) to acknowledge that a draft there "
+    "would be discarded"
 )
 IDLE = frozenset({"idle", "done"})
 
