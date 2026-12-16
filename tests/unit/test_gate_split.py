@@ -82,34 +82,55 @@ def test_a_plan_whose_ops_cannot_be_read_carries_both(tmp_path: Path) -> None:
 
 ENV_29 = "e" + "x" * 28
 ENV_30 = "e" + "x" * 29
+ENV_31 = "e" + "x" * 30
 
 
 def test_the_environment_limit_is_29_so_the_longest_label_fits_50() -> None:
-    from fr.gates import is_env
+    from fr.gates import env_fits, is_env
 
     assert len(f"gate:ops-post@{ENV_29}-passed") == 50
-    assert is_env(ENV_29) and not is_env(ENV_30)
+    assert env_fits(ENV_29) and not env_fits(ENV_30)
+    # read: what fr wrote before R29a (p1-r5)
+    assert is_env(ENV_31) and not is_env(ENV_31 + "a")
 
 
-def test_a_30_character_environment_is_refused_on_a_spec_line() -> None:
-    import pytest
-    from fr.verification.spec_section import SectionError, parse_section
-
-    text = "# S\n\n## Verification\n\nstrategy: candidate\nenvironments: {}\n"
-    assert parse_section(text.format(ENV_29)) is not None
-    with pytest.raises(SectionError, match=r"29 characters.*50"):
-        parse_section(text.format(ENV_30))
-
-
-def test_a_30_character_environment_is_refused_on_an_op() -> None:
+def test_a_31_character_environment_still_reads_on_a_spec_line_and_an_op() -> None:
+    """p1-r5: fr before R29a wrote up to 31 characters, so a frozen, merged spec or ops.yaml
+    with one still reads; 32 never did."""
     import pytest
     from fr.ops.model import Op
+    from fr.verification.spec_section import SectionError, parse_section
     from pydantic import ValidationError
 
+    text = "# S\n\n## Verification\n\nstrategy: candidate\nenvironments: {}\n"
+    section = parse_section(text.format(ENV_31))
+    assert section is not None and section.envs == (ENV_31,)
+    with pytest.raises(SectionError):
+        parse_section(text.format(ENV_31 + "a"))
     base = {"id": "o", "summary": "s", "phase": "post-merge"}
-    assert Op.model_validate({**base, "env": ENV_29}).env == ENV_29
-    with pytest.raises(ValidationError, match=r"29 characters.*50"):
-        Op.model_validate({**base, "env": ENV_30})
+    assert Op.model_validate({**base, "env": ENV_31}).env == ENV_31
+    with pytest.raises(ValidationError):
+        Op.model_validate({**base, "env": ENV_31 + "a"})
+
+
+def test_a_30_character_environment_is_refused_where_it_is_written(tmp_path: Path) -> None:
+    """R29a: the plan's self-review, the check of a live spec and its ops, refuses an
+    environment of 30 characters on the spec's `environments:` line and on an op, naming
+    the limit and why; 29 passes."""
+    from tests.unit.test_plan_review_instances import _errors
+
+    ops = (
+        "schema_version: 1\nops:\n  - id: deploy\n    summary: deploy it\n"
+        "    phase: post-merge\n    check: 'true'\n    env: {}\n"
+    )
+    verification = "strategy: none\nenvironments: {}\n"
+    errors = _errors(tmp_path / "a", verification=verification.format(ENV_30),
+                     ops=ops.format(ENV_30))  # fmt: skip
+    long = [e for e in errors if "29 characters" in e and "50" in e]
+    assert len(long) == 2, errors
+    errors = _errors(tmp_path / "b", verification=verification.format(ENV_29),
+                     ops=ops.format(ENV_29))  # fmt: skip
+    assert not [e for e in errors if "29 characters" in e], errors
 
 
 def test_a_30_character_environment_is_refused_by_gate_pass(
@@ -137,3 +158,43 @@ def test_a_30_character_environment_is_refused_by_gate_pass(
     )
     assert res.exit_code == 2, res.output
     assert "29 characters" in res.output and "50" in res.output
+
+
+def test_an_old_long_environment_label_reads_and_passes_in_its_own_spelling() -> None:
+    """p1-r5: `gate:devops@<30 or 31>` is the `ops-post` instance and its old `-passed`
+    passes it; `gate:ops-post@<31>-passed` would not fit 50, so a pass of that hold writes
+    the old spelling, the one label that fits, and removes the old hold."""
+    from fr.labels import gate_held, held_gates, malformed_gate_labels, passed_gates
+    from fr.verification.labels import pass_gate
+
+    old = "dev" + "ops"
+    hold = f"gate:{old}@{ENV_31}"
+    assert held_gates([hold]) == {f"ops-post@{ENV_31}"} and not malformed_gate_labels([hold])
+    assert passed_gates([f"{hold}-passed"]) == {f"ops-post@{ENV_31}"}
+    assert not gate_held([hold, f"{hold}-passed"])
+
+    class Forge:
+        def __init__(self) -> None:
+            self.edits: list[tuple[frozenset[str], frozenset[str]]] = []
+
+        def ensure_labels(self, repo: str, labels: object) -> None:
+            pass
+
+        def edit_pr_labels(self, repo: str, pr: int, *, add: frozenset[str],
+                           remove: frozenset[str]) -> None:  # fmt: skip
+            self.edits.append((add, remove))
+
+    forge = Forge()
+    pass_gate(forge, "o/r", 5, f"ops-post@{ENV_31}", why="w", comment=False,  # type: ignore[arg-type]
+              labels=[hold], envs=(ENV_31,))  # fmt: skip
+    assert forge.edits == [(frozenset({f"{hold}-passed"}), frozenset({hold}))]
+    assert len(f"{hold}-passed") <= 50
+
+
+def test_a_new_label_of_a_30_character_environment_is_never_written() -> None:
+    import pytest
+    from fr.verification.labels import pass_gate
+
+    with pytest.raises(ValueError, match="29 characters"):
+        pass_gate(object(), "o/r", 5, f"ops-post@{ENV_30}", why="w", comment=False,  # type: ignore[arg-type]
+                  labels=[f"gate:ops-post@{ENV_30}"], envs=(ENV_30,))  # fmt: skip

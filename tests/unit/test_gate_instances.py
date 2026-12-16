@@ -46,12 +46,15 @@ def test_instance_order() -> None:
 
 
 def test_the_longest_env_fits_the_label_limit() -> None:
-    from fr.gates import ENV_RE
+    from fr.gates import ENV_RE, env_fits
 
-    env = "a" * 29  # spec 2026-12-09-gates-and-queue R29a
-    assert ENV_RE.fullmatch(env)
-    assert not ENV_RE.fullmatch("a" * 30)
+    env = "a" * 29  # spec 2026-12-09-gates-and-queue R29a: the longest written
+    assert ENV_RE.fullmatch(env) and env_fits(env)
+    assert not env_fits("a" * 30)
     assert len("gate:ops-post@" + env + "-passed") <= 50
+    # read: the 31 fr wrote before (p1-r5), whose old `-passed` label still fits
+    assert ENV_RE.fullmatch("a" * 31) and not ENV_RE.fullmatch("a" * 32)
+    assert len("gate:dev" + "ops@" + "a" * 31 + "-passed") <= 50
 
 
 def test_parse_envs_refuses_a_repeat_and_a_malformed_name() -> None:

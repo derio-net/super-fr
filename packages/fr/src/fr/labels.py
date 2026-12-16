@@ -242,6 +242,29 @@ def gate_label(gate: str, *, passed: bool = False) -> LabelDef:
     return LabelDef(f"{GATE_PREFIX}{gate}", GATE_LABEL_COLOR, f"Held by the {gate} gate")
 
 
+def pass_spelling(gate: str, labels: Iterable[object]) -> tuple[str, str]:
+    """The held and passed label names a pass of instance *gate* swaps on a PR carrying
+    *labels* (R14): `gate:<gate>` and `gate:<gate>-passed`. An instance whose environment is
+    longer than `fr.gates.ENV_MAX` has no new label that fits the forge's 50 (gates-and-queue
+    R29a); only an old `gate:devops@<env>` hold has one, its own old `-passed`, which passes
+    the same `ops-post` instance (R29b), so that is the swap (p1-r5). Any other raises
+    `ValueError` naming the limit: fr never writes it."""
+    from fr.gates import ENV_LIMIT, OLD_GATE_NAMES, GateInstance, env_fits
+
+    instance = GateInstance.parse(gate)
+    if instance.env is None or env_fits(instance.env):
+        return gate_label(gate).name, gate_label(gate, passed=True).name
+    have = {str(n) for n in labels}
+    for old, new in OLD_GATE_NAMES.items():
+        held = f"{GATE_PREFIX}{old}@{instance.env}"
+        if new == instance.gate and (held in have or f"{held}{PASSED_SUFFIX}" in have):
+            return held, f"{held}{PASSED_SUFFIX}"
+    raise ValueError(
+        f"environment {instance.env!r} has {len(instance.env)} characters: {ENV_LIMIT}; "
+        f"fr writes no `{GATE_PREFIX}{gate}{PASSED_SUFFIX}`"
+    )
+
+
 @dataclass(frozen=True)
 class _GateLabels:
     """What a PR's gate labels say: the instances held (`gate:<i>`) and passed

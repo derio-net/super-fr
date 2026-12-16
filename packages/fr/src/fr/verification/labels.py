@@ -26,6 +26,7 @@ from fr.gates import (
 from fr.ghclient import GhClient, HostRefusedError, UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for
 from fr.labels import (
+    GATE_PASSED_LABEL_COLOR,
     GATE_PREFIX,
     PASSED_SUFFIX,
     VERIFICATION_PREFIX,
@@ -33,6 +34,7 @@ from fr.labels import (
     gate_label,
     held_gates,
     malformed_holds,
+    pass_spelling,
     verification_label,
 )
 
@@ -332,7 +334,7 @@ def pass_gate(
     carrying this gate's marker (a pass whose swap failed) is not posted twice.
     With *comment* False (`forge.comments: off`, R9) only the labels move.
     """
-    gate = read_old_gate(gate)  # R29b: nothing writes the old name
+    gate = read_old_gate(gate)  # R29b: the old name is written only by `pass_spelling`
     if labels is None:
         read = client.pr_view(repo, pr).get("labels")
         if read is None:  # unread, never "no labels" (review p2-r1): the order is unknown
@@ -344,11 +346,13 @@ def pass_gate(
     refused = order_refusal(labels, envs, gate, run=run)
     if refused is not None:
         raise GateOrderRefused(refused)
+    labels = list(labels)
+    # before any write (p1-r5): an old long-env hold passes in its own spelling, and a new
+    # label that would not fit is never written (ValueError)
+    held, passed_name = pass_spelling(gate, labels)
     posted = not comment or _already_posted(client, repo, pr, GatePass(gate, walks, tracker))
     if not posted:
         client.comment_pr(repo, pr, gate_pass_comment(gate, why, walks=walks, tracker=tracker))
-    passed = gate_label(gate, passed=True)
+    passed = LabelDef(passed_name, GATE_PASSED_LABEL_COLOR, f"The {gate} gate passed")
     client.ensure_labels(repo, [passed])
-    client.edit_pr_labels(
-        repo, pr, add=frozenset({passed.name}), remove=frozenset({gate_label(gate).name})
-    )
+    client.edit_pr_labels(repo, pr, add=frozenset({passed.name}), remove=frozenset({held}))

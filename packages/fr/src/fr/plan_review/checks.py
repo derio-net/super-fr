@@ -568,8 +568,10 @@ def _probe_pointer_issues(plan: Plan) -> list[ReviewIssue]:
 
 def _ops_env_issues(plan: Plan) -> list[ReviewIssue]:
     """Spec 2026-11-29-tester-gate-walker R2: an error per op whose `env` the spec's
-    `## Verification` does not declare. An unreadable carrier or section is another
-    check's to report; a cross-repo spec is not read."""
+    `## Verification` does not declare, and (gates-and-queue R29a) per environment of the
+    spec or an op longer than `fr.gates.ENV_MAX`, which fr reads but refuses where written.
+    An unreadable carrier or section is another check's to report; a cross-repo spec is
+    not read."""
     from fr.ops.load import OpsLoadError, load_ops
     from fr.verification.rows import spec_section_at
     from fr.verification.spec_section import SectionError
@@ -584,7 +586,21 @@ def _ops_env_issues(plan: Plan) -> list[ReviewIssue]:
     except OpsLoadError, SectionError, OSError:
         return []
     envs = section.envs if section is not None else ()
-    return [
+    from fr.gates import ENV_LIMIT, env_fits
+
+    def too_long(where: str, env: str) -> ReviewIssue:  # R29a: refused where it is written
+        return ReviewIssue(
+            severity="error",
+            message=f"{where} names environment {env!r} of {len(env)} characters: {ENV_LIMIT}",
+        )
+
+    long = [too_long(f"spec {spec_rel}'s `environments:` line", e) for e in envs if not env_fits(e)]
+    long += [
+        too_long(f"op `{lo.op.id}`", lo.op.env)
+        for lo in ops
+        if not lo.runbook and lo.op.env is not None and not env_fits(lo.op.env)
+    ]
+    return long + [
         ReviewIssue(
             severity="error",
             message=(

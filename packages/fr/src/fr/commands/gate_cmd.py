@@ -33,7 +33,7 @@ from fr.gates import GATES, POST_MERGE_GATES, GateInstance
 from fr.gates import POST_MERGE_OPS_GATE as OPS
 from fr.ghclient import UnsupportedForgeOperation
 from fr.hostclient import FORGE_ERRORS, client_for_url
-from fr.labels import gate_label, held_gates, passed_gates
+from fr.labels import held_gates, passed_gates
 from fr.run.cursors import (  # re-exported: gate_cmd's callers and tests name them here
     RunLookupError as RunLookupError,
 )
@@ -489,7 +489,8 @@ def pass_command(
     if yes:
         _refuse_under_stealth("`fr gate pass --yes`")
     kept = list(dict.fromkeys(keep or []))
-    from fr.gates import gate_of, read_old_gate
+    from fr.gates import ENV_LIMIT, env_fits, gate_of, read_old_gate
+    from fr.labels import pass_spelling
 
     gate = read_old_gate(gate)  # R29b: the old name passes the instance it now names
     base = gate_of(gate)  # an instance, `tester@staging` (tester-gate-walker R6)
@@ -504,6 +505,9 @@ def pass_command(
         gate = str(GateInstance.parse(gate))
     except ValueError as exc:
         _refuse(str(exc))
+    env = GateInstance.parse(gate).env
+    if env is not None and not env_fits(env) and base != OPS:  # p1-r5: only an old hold has one
+        _refuse(f"environment {env!r} has {len(env)} characters: {ENV_LIMIT}")
     repo, forge_host = resolve_target(repo, host, Path.cwd())
     root = _evidence_root(repo)
     if kept and root is None:
@@ -521,7 +525,6 @@ def pass_command(
             root=root, dry_run=dry_run, keep=frozenset(kept), read=read,
         )  # fmt: skip
 
-    held, passed = gate_label(gate).name, gate_label(gate, passed=True).name
     try:
         client = client_for_url(f"https://{forge_host}/{repo}")
         view = client.pr_view(repo, pr)
@@ -533,6 +536,11 @@ def pass_command(
     if state != "MERGED":
         _refuse(f"PR #{pr} of {repo} is {state}, not merged: a post-merge gate passes on a merge")
     labels = {str(n) for n in view.get("labels") or []}
+    try:  # p1-r5: an old long-env hold passes in its own spelling; a longer new one never
+        held, passed = pass_spelling(gate, labels)
+    except ValueError as exc:
+        _refuse(str(exc))
+        return
     # R29b: an old hold and a new pass cancel; an old label is the instance it now names
     is_held, is_passed = gate in held_gates(labels), gate in passed_gates(labels)
     if not is_held and is_passed:

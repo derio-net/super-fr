@@ -64,15 +64,24 @@ def read_old_gate(text: str) -> str:
 
 
 ENV_MAX = 29
-ENV_RE = re.compile(rf"[a-z][a-z0-9-]{{0,{ENV_MAX - 1}}}")
+ENV_READ_MAX = 31
+ENV_RE = re.compile(rf"[a-z][a-z0-9-]{{0,{ENV_READ_MAX - 1}}}")
 ENV_LIMIT = (
     f"at most {ENV_MAX} characters, so that `gate:ops-post@<env>-passed` fits the forge's "
     "label limit of 50"
 )
-"""An environment name: at most 29 characters, so `gate:ops-post@<env>-passed` fits
-GitHub's 50-character label limit (R1; gates-and-queue R29a), for every gate. A name
-ending in `-passed` is refused too (`is_env`): `gate:tester@x-passed` would read as
-`tester@x`'s passed label."""
+"""An environment name is written with at most 29 characters, so `gate:ops-post@<env>-passed`
+fits GitHub's 50-character label limit (R1; gates-and-queue R29a), for every gate: fr refuses
+a longer one where it is written (`env_fits`; the plan's self-review, `fr gate pass`). It
+READS up to 31 (`ENV_RE`, `is_env`), the limit fr wrote before R29a, so a merged spec or
+ops.yaml and an old `gate:devops@<env>` label still read (p1-r5). A name ending in
+`-passed` is refused too (`is_env`): `gate:tester@x-passed` would read as `tester@x`'s
+passed label."""
+
+
+def env_fits(name: str) -> bool:
+    """Whether environment *name* may be written (R29a): at most `ENV_MAX` characters."""
+    return len(name) <= ENV_MAX
 
 
 def is_env(name: str) -> bool:
