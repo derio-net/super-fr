@@ -46,3 +46,6 @@ merge all refuse with nothing pushed and both commits in place; a hand-committed
 unmerged feature is published; a commit origin already holds is not vetted because the push
 fetches first; a write never stages other runs' modified, deleted, untracked or staged files).
 The existing quiet push tests (replay, conflict, bounded retries, lock, head records) pass unchanged.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1 created=2026-12-16T14:43:25+00:00 state=open review_scope=in -->
+### d-r1 · finding [open] (reviewer: in scope) · plain settings paths can name a worktree/feature directory that does not exist, and its note wrongly says fr isolation up creates the feature
