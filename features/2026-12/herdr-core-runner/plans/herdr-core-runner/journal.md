@@ -833,3 +833,8 @@ e21b336896: non-JSON output raises HcError(unreadable); _hc.terminals() for ever
 ### t8-r5-resolved · finding [fixed] · resolves t8-r5: the brief also sits in the hc descriptor (0644) and in the harness argv; store it privately or not at all, say exactly what is private in the docs, refuse an oversized brief by name
 
 727090e5e0: the descriptor is read back (pickup, handback, recovery), so it is written 0600 in a 0700 directory; a brief over 131072 bytes with its NUL is refused by name before any terminal; docs say what is private and what argv exposes; two tests
+
+<!-- fr:journal kind=finding scope=plan id=t8-r6-resolved created=2026-12-16T14:53:18+00:00 state=fixed resolves=t8-r6 -->
+### t8-r6-resolved · finding [fixed] · resolves t8-r6: an in-place dispatch that fails after the submission-started save leaves an orphaned descriptor
+
+b2095195bd: a dispatch that fails after the launch deletes its descriptor once the terminal stopped, else keeps it and names fr-herdr repair; tests per harness
