@@ -201,3 +201,51 @@ def test_a_write_never_stages_another_runs_uncommitted_files(ws: tuple[Path, Pat
     prefix = own_dir.relative_to(fr_root).as_posix() + "/"
     assert changed and all(name.startswith(prefix) for name in changed), changed
     assert git(fr_root, "status", "--porcelain", "--untracked-files=all") == status
+
+
+def _unclean(fr_root: Path) -> None:
+    """A worktree a reader cannot read in place (an old `ledger/` entry): the reader layout then
+    stands over a converted copy whose top is not the worktree (review d-r2)."""
+    (fr_root / "ledger").mkdir()
+    (fr_root / "ledger" / "old.yaml").write_text("a: 1\n")
+
+
+def test_a_vouchable_hand_commit_is_published_from_a_worktree_read_through_a_copy(
+    ws: tuple[Path, Path, Path],
+) -> None:
+    wt, fr_root, origin = ws
+    _unclean(fr_root)
+    _hand(fr_root, {f"{feature_path('other')}/runs/r/records/deliver.yaml": "a: 1\n"}, "rec")
+    assert _push(wt, fr_root) == ["fr"]
+    assert _origin_fr(origin) == git(fr_root, "rev-parse", "HEAD").strip()
+
+
+def test_a_frozen_hand_commit_is_refused_from_a_worktree_read_through_a_copy(
+    ws: tuple[Path, Path, Path], recorder: Recorder
+) -> None:
+    wt, fr_root, origin = ws
+    before = _origin_fr(origin)
+    _unclean(fr_root)
+    bad = _hand(fr_root, {f"{feature_path('done')}/spec.md": "# changed\n"}, "chore(fr): fix it")
+    with pytest.raises(PushRefusedError) as caught:
+        _push(wt, fr_root)
+    assert bad[:12] in str(caught.value) and "merged" in str(caught.value)
+    assert _origin_fr(origin) == before
+
+
+def test_a_push_from_the_fr_worktree_itself_vets_too(
+    ws: tuple[Path, Path, Path], recorder: Recorder
+) -> None:
+    """`fr ops` pushes with the fr worktree as both roots (`ops.record_commit`,
+    `ops.placement_writes`): the vetting holds there as well (review d-r4)."""
+    _, fr_root, origin = ws
+    before = _origin_fr(origin)
+    bad = _hand(fr_root, {f"{feature_path('done')}/spec.md": "# changed\n"}, "chore(fr): fix it")
+    with pytest.raises(PushRefusedError) as caught:
+        atomic_push(fr_root, fr_root, "origin", "fr", code=False)
+    assert bad[:12] in str(caught.value) and "merged" in str(caught.value)
+    assert recorder.pushes() == []
+    assert _origin_fr(origin) == before
+    git(fr_root, "reset", "-q", "--hard", "HEAD~1")  # its author drops it
+    _hand(fr_root, {f"{feature_path('other')}/notes.md": "a\n"}, "docs: other")
+    assert atomic_push(fr_root, fr_root, "origin", "fr", code=False) == ["fr"]

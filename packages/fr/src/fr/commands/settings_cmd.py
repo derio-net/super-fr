@@ -458,14 +458,15 @@ def _clean_answers(
 
 
 def _not_started(toplevel: Path, fid: str) -> str:
-    """The note for a branch whose feature is not there yet (gh#2056)."""
+    """The note for a branch whose feature is not there yet (gh#2056, review d-r1): the
+    directory does not exist, and a file written there by hand would be in no feature."""
     from fr.placement.quiet import branch_of
 
     branch = branch_of(toplevel) or "<branch>"
     return (
-        f"fr settings paths: {branch!r} has no feature on the placement branch yet; these are "
-        f"the paths {fid} would take. Nothing was created: `fr run start <workflow> --branch "
-        f"{branch}` or `fr isolation up --branch {branch}` creates it"
+        f"fr settings paths: {branch!r} has no feature on the placement branch yet, so these "
+        f"paths ({fid}) do not exist; nothing was created. Its first fr write makes them: run "
+        f"`fr run start <workflow> --branch {branch}` before writing a file there by hand"
     )
 
 
@@ -492,7 +493,9 @@ def paths_cmd(
         raise typer.Exit(2)
     notes: list[str] = []
     try:
-        answers = paths_answers(_toplevel(), refuse=not no_create, notes=notes)
+        answers = paths_answers(
+            _toplevel(), refuse=not no_create, notes=None if no_create else notes
+        )
     except SettingsError as e:
         typer.echo(f"{PATHS_REFUSAL_PREFIX}{e}", err=True)
         raise typer.Exit(2) from e

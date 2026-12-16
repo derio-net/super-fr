@@ -96,9 +96,11 @@ def _why(product: Path, fr_root: Path, layout: object, sha: str) -> str | None:
         fr_root, ["diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "--no-renames",
                   "-z", sha],
     ).split("\0")  # fmt: skip
-    files = [fr_root / n for n in names if n]
+    # Names below the placement root, as the commit has them: the reader layout may stand over
+    # a converted copy of the worktree, whose top is not `fr_root` (review d-r2).
+    files = [Path(n) for n in names if n]
     if not isinstance(layout, CleanLayout):
-        return None  # the old layout keeps no feature apart by path: nothing to judge by
+        return "fr cannot tell which feature it changes"  # never published unjudged
     homes = {layout.home_of(f) for f in files}
     features = {h.feature for h in homes if h is not None}
     if None in homes or not features or features == {"repo"}:
@@ -118,8 +120,8 @@ def refusal(fr_root: Path, found: list[Unvouched]) -> str:
     return (
         f"the `{QUIET_BRANCH}` worktree {fr_root} holds {len(found)} commit(s) above "
         f"origin/{QUIET_BRANCH} that fr did not make and will not publish: {listed}; nothing "
-        "was pushed and nothing was moved. This write's own commit stays local and goes out with "
-        "the next push. Whoever made each commit publishes it the way fr writes (one feature's "
+        "was pushed, and no commit of anyone else's was moved. Whoever made each commit "
+        "publishes it the way fr writes (one feature's "
         "files; after a merge, only below that feature's after-merge/), or drops it from the "
         f"local `{QUIET_BRANCH}` branch while no fr write runs; fr never rebases, resets or "
         "drops it"
