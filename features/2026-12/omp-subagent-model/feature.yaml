@@ -1,3 +1,5 @@
 fr_schema: 1
 branch: fix/omp-subagent-model
 base: 24531f0fbd049505fea70f2de331651c48ccd264
+heads:
+- 0647685629889a60df99f1525c606b0527444885
