@@ -172,3 +172,8 @@ t8's item 5. A feature is there when the index holds it with a valid feature.yam
 ### d-t8-set-aside · decision · fr push --set-aside <sha> parks a commit and rebuilds fr without it; it pushes nothing
 
 t8's item 6. Under the fr worktree lock: fetch, park the commit at refs/fr/quarantine/<sha> and the old tip at refs/fr/quarantine-was/<sha> (nothing becomes unreachable), rebuild the commits after it onto its parent, then move fr. Refused with nothing changed when a later commit does not apply without it, or when the worktree has uncommitted changes in a path the rebuild changes. Each refusal of the push names the command with every refused sha.
+
+<!-- fr:journal kind=finding scope=debug id=t8-7-resolved created=2026-12-16T16:20:48+00:00 state=fixed resolves=t8-7 -->
+### t8-7-resolved · finding [fixed] · resolves t8-7: The protection holds only once every fr on the host has it, and nothing said so
+
+The change fragment and the PR body say the protection holds only once every fr on the host is this version; so does vouch.py's docstring.
