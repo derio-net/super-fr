@@ -1057,3 +1057,12 @@ amendments:
     why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
       close-out session) was removed under gates-and-queue R30; the quiet close-out''s
       test of the same rule stays (test_closeout_quiet)'
+  - row: wave-queue-closeout-migrates
+    op: reword
+    base: 1
+    acceptance: fr migrate artifacts --yes --path migrates only the named live artifacts,
+      leaves every other stale file as it was, and refuses a migration that retires
+      a kind before it writes anything.
+    why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
+      close-out session) was removed under gates-and-queue R30; what stays is the per-file
+      migration the scenario walks'
