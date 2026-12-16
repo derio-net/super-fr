@@ -112,7 +112,10 @@ rows:
       herdr-core, which labels its terminals carry, the draft rule and cross-host recovery
     origin:
     - spec:2026-12-herdr-core-runner#R14
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_tripwire_explainers_fresh.py#test_every_configured_page_parses_with_fr_docs
+    status: ci
+    notes: 'both pages are covered pages: fr docs check and the writing standard run
+      in CI; the docs-accuracy lens reviewed them'
     verify: none
