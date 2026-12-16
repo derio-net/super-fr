@@ -173,6 +173,20 @@ def test_claude_is_replaced_by_opencode_with_the_brief_in_its_box(world: World) 
     assert world.key_calls[-1] == [term.address, "enter"]
 
 
+def test_claude_is_replaced_by_an_opencode_that_submits_its_prompt_at_launch(
+    world: World,
+) -> None:
+    """gh#2072: OpenCode v2.4.4 runs `--prompt` at launch; the replacement takes the turn that
+    started, presses no enter, and needs no filled box."""
+    term = _ready(world, "claude")
+    world.opencode_submits = True
+    result = _run(hc_replacement.Operation(_request(term, harness="opencode", model="p/m2")))
+    assert result.ok, result
+    assert not [ln for ln in term.launches if ln.get("enter_into_harness")]
+    d = managed.load(term.address, "hc")
+    assert d is not None and d.checkpoint == "active" and d.harness == "opencode"
+
+
 def test_omp_is_restored_on_its_new_model_with_no_brief(world: World) -> None:
     term = _ready(world, "omp")
     result = _run(hc_replacement.Operation(_request(term)))
@@ -463,6 +477,22 @@ def test_each_harness_is_recovered_into_a_new_labelled_terminal(
     assert d.source_pane == source.address
     intent = recovery.load_intent(source.d.item, source.address, "hc")
     assert intent is not None and intent.checkpoint == "active"
+
+
+def test_opencode_is_recovered_when_its_prompt_is_submitted_at_launch(
+    rworld: RecoverWorld,
+) -> None:
+    """gh#2072: a recovered OpenCode v2.4.4 runs the HOLD brief at launch; the recovery confirms
+    the turn and presses no enter."""
+    source = _gone(rworld, "opencode")
+    rworld.opencode_submits = True
+    result = _run(HerdrCoreRunner().replacement_session(_recover(source, "opencode")))
+    assert result.ok, result
+    target, _argv = _launched(rworld)
+    assert not rworld.key_calls  # sent plain, and no enter into the harness
+    assert not [ln for ln in target.launches if ln.get("enter_into_harness")]
+    d = managed.load(target.address, "hc")
+    assert d is not None and d.checkpoint == "active"
 
 
 def test_claude_with_no_recorded_session_starts_fresh_from_the_brief(rworld: RecoverWorld) -> None:

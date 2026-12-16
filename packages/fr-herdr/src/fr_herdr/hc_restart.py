@@ -14,7 +14,9 @@ that has run a harness is wrapped in `<hc from=...>`; hc_session explains the ty
   is empty.
 - **Relaunch.** Claude `--resume <id>` and omp `--restore <id>` carry on the same session.
   OpenCode starts a fresh model-pinned session with the reconstructed brief, which a file in
-  fr's cache hands to `--prompt` (read by the shell, never typed).
+  fr's cache hands to `--prompt` (read by the shell, never typed). OpenCode v2.4.4 runs it at
+  launch, so the typed line is the submission (gh#2072); one that only fills its box gets enter
+  (`hc_session.wait_prompt_taken`).
 - Each step writes the descriptor checkpoint the classic restarts write. A refusal before any
   key puts the descriptor back to `active`: nothing happened. A failure after a key leaves its
   checkpoint, which every later restart, message and replacement skips until `repair` (`fr-herdr
@@ -303,21 +305,25 @@ def _restart(
                 line = hc_session.shell_line(relaunch_argv(d, info))
                 if cd:
                     line = f"cd {hc_session.shell_word(d.checkout)} && {line}"
-            if not hc_session.shell_in_front(hc_session.get(address)):
+            before_launch = hc_session.get(address)
+            if not hc_session.shell_in_front(before_launch):
                 return fail("shell-not-in-front: a program took the terminal; nothing was typed")
+            # hc's turn count carries over a relaunch: the new turn is one above this.
+            after = hc_session.turn_count(before_launch)
             checkpoint("launch-started")
-            hc_session.type_line(address, line)
-            hc_session.wait_ready(address, d.harness, d.session, prefilled=is_oc)
-            checkpoint("target-ready")
             if is_oc:
-                checkpoint("submission-started")
+                checkpoint("submission-started")  # the brief rides the line: --prompt runs it
+            hc_session.type_line(address, line)
+            if is_oc:
                 try:
-                    hc_session.press_enter(address)
-                    hc_session.wait_turn_started(address, d.harness, d.session)
+                    hc_session.wait_prompt_taken(address, d.session, after=after)
                 except Exception:
                     checkpoint("submission-uncertain")
                     raise
                 checkpoint("uptake-confirmed")
+            else:
+                hc_session.wait_ready(address, d.harness, d.session)
+                checkpoint("target-ready")
             checkpoint("active")
         except Exception as exc:  # noqa: BLE001 - one terminal never stops the next
             return fail(exc)
