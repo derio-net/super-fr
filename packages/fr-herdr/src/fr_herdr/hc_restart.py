@@ -190,11 +190,16 @@ def exit_to_shell(address: str, d: managed.Descriptor) -> dict[str, Any]:
         _hc._run_hc(["keys", address, "ctrl+c"])
         shell = _poll(lambda: _shell_up(address), SETTLE)
         if shell is None:
-            # One ctrl+c cleared a draft; OpenCode is still the foreground, so exit it.
-            if hc_session.shell_in_front(hc_session.get(address)):
-                shell = hc_session.get(address)
-            else:
+            # One ctrl+c cleared a draft; exit OpenCode only if it is still the foreground.
+            info = hc_session.get(address)
+            if hc_session.shell_in_front(info):
+                shell = info
+            elif hc_session.harness_in_foreground(info, "opencode", d.session):
                 _hc._run_hc(["keys", address, "ctrl+c"])
+            else:
+                raise hc_session.SessionError(
+                    "foreground-mismatch: the harness fr launched is not in front"
+                )
     else:
         _hc._run_hc(["keys", address, "ctrl+c", "ctrl+c"])
         shell = None
@@ -211,19 +216,21 @@ def brief_file(address: str) -> Path:
 def _write_brief(address: str, text: str) -> Path:
     path = brief_file(address)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    path.unlink(missing_ok=True)  # an old file would keep its old mode
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w") as handle:
         handle.write(text)
     return path
 
 
 def opencode_line(d: managed.Descriptor, session: str, brief: Path, cd: bool) -> str:
-    """`[cd <checkout> &&] p=$(<brief);opencode ... --prompt "$p"`: the shell reads the brief
-    from the file, as one word; nothing of it is typed."""
+    """`[cd <checkout> &&] p=$(<brief) && opencode ... --prompt "$p"`: the shell reads the brief
+    from the file, as one word; nothing of it is typed. Every step is chained with `&&`, so a
+    failed cd or brief read launches nothing."""
     argv = ["opencode", *opencode.launch_args(session)]
     head = f"cd {hc_session.shell_word(d.checkout)} && " if cd else ""
     return (
-        f"{head}p=$(<{hc_session.shell_word(str(brief))});"
+        f"{head}p=$(<{hc_session.shell_word(str(brief))}) && "
         f'{hc_session.shell_line(argv)} --prompt "$p"'
     )
 
@@ -237,7 +244,8 @@ def _restart(
 ) -> PaneLine:
     tab = str(info0.get("name") or "")
     # Everything that can refuse comes before any key: the brief a fresh OpenCode starts on.
-    brief = managed.reconstruct(d0) if d0.harness == "opencode" else ""
+    is_oc = d0.harness == "opencode"
+    brief = managed.reconstruct(d0) if is_oc else ""
     with managed.pane_lock(address, "hc"):
         d = managed.load(address, "hc")
         info = hc_session.get(address)
@@ -276,26 +284,30 @@ def _restart(
                     f"the terminal's shell is {hc_session.shell_name(fresh) or 'unknown'}, "
                     "not bash or zsh: fr cannot type the relaunch there"
                 )
+            # Everything that can refuse comes before any key. The new OpenCode session is made
+            # here; a restart that then stops leaves it unused, which costs nothing.
+            new_session = opencode.create_session(d.model, d.checkout) if is_oc else None
             shell = exit_to_shell(address, d)
             checkpoint("source-exited")
             shell_fg = hc_session.foreground(shell) or {}
             if hc_session.shell_name(shell) not in hc_session.SHELLS:
                 return fail("the terminal's shell is not bash or zsh")
             cd = shell_fg.get("cwd") != d.checkout
-            if d.harness == "opencode":
-                session = opencode.create_session(d.model, d.checkout)
-                d = d.model_copy(update={"session": session})
+            if new_session is not None:
+                d = d.model_copy(update={"session": new_session})
                 managed.save(d)
-                line = opencode_line(d, session, _write_brief(address, brief), cd)
+                line = opencode_line(d, new_session, _write_brief(address, brief), cd)
             else:
                 line = hc_session.shell_line(relaunch_argv(d, info))
                 if cd:
                     line = f"cd {hc_session.shell_word(d.checkout)} && {line}"
+            if not hc_session.shell_in_front(hc_session.get(address)):
+                return fail("shell-not-in-front: a program took the terminal; nothing was typed")
             checkpoint("launch-started")
             hc_session.type_line(address, line)
-            hc_session.wait_ready(address, d.harness, d.session, prefilled=d.harness == "opencode")
+            hc_session.wait_ready(address, d.harness, d.session, prefilled=is_oc)
             checkpoint("target-ready")
-            if d.harness == "opencode":
+            if is_oc:
                 checkpoint("submission-started")
                 try:
                     hc_session.press_enter(address)
@@ -304,10 +316,13 @@ def _restart(
                     checkpoint("submission-uncertain")
                     raise
                 checkpoint("uptake-confirmed")
-                brief_file(address).unlink(missing_ok=True)
             checkpoint("active")
         except Exception as exc:  # noqa: BLE001 - one terminal never stops the next
             return fail(exc)
+        finally:
+            # Typed, failed or never typed: the file is read once or useless, and holds a brief.
+            if is_oc:
+                brief_file(address).unlink(missing_ok=True)
     return PaneLine(address, tab, "ok", "")
 
 

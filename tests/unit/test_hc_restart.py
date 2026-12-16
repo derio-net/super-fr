@@ -303,15 +303,22 @@ def test_restart_idle_restarts_nothing_and_counts_each_eligible_session(world: W
     assert (summary.ok, summary.drafts_unknown) == (0, 3)
     assert summary.skipped == 4
     assert world.key_calls == []  # nothing was pressed or typed
-    assert {a.address, b.address, c.address}.isdisjoint(set())
+    report = hc_restart.restart_idle(yes=True)
+    lines = {ln.pane_id: ln.detail for ln in report.lines}
+    for term in (a, b, c):
+        assert lines[term.address].startswith(hc_restart.DRAFTS_UNKNOWN)
+    assert lines[busy.address] == "status working"
 
 
 def test_an_excluded_session_is_not_counted(world: World) -> None:
     a, b = _ready(world, "claude"), _ready(world, "claude")
     summary = HerdrCoreRunner().restart_idle(exclude=(a.address,))
     assert summary.drafts_unknown == 1
-    assert b.address != a.address
     assert world.key_calls == []
+    report = hc_restart.restart_idle(yes=True, exclude=(a.address,))
+    lines = {ln.pane_id: ln.detail for ln in report.lines}
+    assert lines[a.address] == "self or excluded"
+    assert lines[b.address].startswith(hc_restart.DRAFTS_UNKNOWN)
 
 
 def test_an_ineligible_session_gives_its_reason_and_is_not_counted(world: World) -> None:
@@ -643,3 +650,149 @@ def test_one_failure_does_not_stop_the_next_terminal(world: World) -> None:
         (first.address, "fail"),
         (second.address, "ok"),
     ]
+
+
+# --- review p2 fixes ------------------------------------------------------------------------
+
+
+def _opencode_world(world: World, monkeypatch: pytest.MonkeyPatch) -> Term:
+    monkeypatch.setattr(managed, "reconstruct", lambda d: "brief")
+    monkeypatch.setattr(hc_restart.opencode, "create_session", lambda m, c: "ses_new")
+    return _ready(world, "opencode")
+
+
+def _run_line(line: str, cwd: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["zsh", "-f", "-c", line], cwd=cwd, capture_output=True, text=True, check=False
+    )
+
+
+def test_an_opencode_line_launches_nothing_when_cd_or_the_brief_read_fails(
+    world: World, tmp_path: Path
+) -> None:
+    d = _ready(world, "opencode").d
+    marker = tmp_path / "ran"
+    stub = world.stubs / "opencode"
+    stub.write_text(f'#!/bin/sh\ntouch "{marker}"\n')
+    env_path = f"{world.stubs}:{os.environ['PATH']}"
+    os.environ["PATH"], old = env_path, os.environ["PATH"]
+    try:
+        brief = tmp_path / "b"
+        brief.write_text("x")
+        gone = d.model_copy(update={"checkout": str(tmp_path / "nowhere")})
+        _run_line(hc_restart.opencode_line(gone, "s", brief, True), tmp_path)
+        assert not marker.exists()  # cd failed
+        _run_line(hc_restart.opencode_line(d, "s", tmp_path / "missing", False), tmp_path)
+        assert not marker.exists()  # brief unreadable
+        _run_line(hc_restart.opencode_line(d, "s", brief, False), tmp_path)
+        assert marker.exists()
+    finally:
+        os.environ["PATH"] = old
+
+
+def test_the_opencode_relaunch_goes_to_the_checkout_when_the_shell_is_elsewhere(
+    world: World, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    term = _opencode_world(world, monkeypatch)
+    term.shell_cwd = str(tmp_path)
+    assert _lines(_restart(world))[0][1] == "ok"
+    assert term.launches[0]["cwd"] == str(Path(term.d.checkout).resolve())
+
+
+def test_opencode_second_ctrl_c_branches(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    term = _opencode_world(world, monkeypatch)
+    d = managed.load(term.address, "hc")
+    assert d is not None
+    # the foreground became something else: no second key, a repair error
+    real = hc_session.get
+
+    def other(address: str) -> dict[str, Any]:
+        info = real(address)
+        if world.key_calls:
+            info["foreground"] = {"argv": ["vim"], "cwd": "/", "name": "vim", "pid": 77}
+        return info
+
+    monkeypatch.setattr(hc_session, "get", other)
+    term.ignores_ctrl_c = True
+    with pytest.raises(hc_session.SessionError, match="foreground-mismatch"):
+        hc_restart.exit_to_shell(term.address, d)
+    assert [c for c in world.key_calls if "ctrl+c" in c] == [[term.address, "ctrl+c"]]
+
+
+def test_opencode_second_ctrl_c_reads_once_and_presses_when_it_is_still_in_front(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    term = _opencode_world(world, monkeypatch)
+    term.draft = True
+    d = managed.load(term.address, "hc")
+    assert d is not None
+    hc_restart.exit_to_shell(term.address, d)
+    assert [c for c in world.key_calls if "ctrl+c" in c] == [[term.address, "ctrl+c"]] * 2
+
+
+def test_a_failed_relaunch_leaves_no_brief_file(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    term = _opencode_world(world, monkeypatch)
+
+    def boom(address: str, line: str) -> None:
+        assert hc_restart.brief_file(address).exists()
+        raise hc_session.SessionError("typing failed")
+
+    monkeypatch.setattr(hc_session, "type_line", boom)
+    assert _lines(_restart(world))[0][1] == "fail"
+    assert not hc_restart.brief_file(term.address).exists()
+
+
+def test_the_brief_file_is_private_even_when_one_was_left_behind(world: World) -> None:
+    path = hc_restart.brief_file("t99")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("old")
+    path.chmod(0o644)
+    hc_restart._write_brief("t99", "new")
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert path.read_text() == "new"
+
+
+def test_a_session_that_cannot_be_created_presses_no_key(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    term = _opencode_world(world, monkeypatch)
+
+    def refuse(m: str, c: str) -> str:
+        raise RuntimeError("no server")
+
+    monkeypatch.setattr(hc_restart.opencode, "create_session", refuse)
+    line = _lines(_restart(world))[0]
+    assert line[1] == "fail" and "no server" in line[2]
+    assert world.key_calls == []
+    d = managed.load(term.address, "hc")
+    assert d is not None and d.checkpoint == "prepared" and d.session == "ses_abc"
+
+
+def test_nothing_is_typed_when_the_shell_is_no_longer_in_front(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    term = _ready(world, "claude")
+    real_get = hc_session.get
+    armed = {"on": False}
+    real_exit = hc_restart.exit_to_shell
+
+    def exit_then_arm(address: str, d: managed.Descriptor) -> dict[str, Any]:
+        out = real_exit(address, d)
+        armed["on"] = True
+        return out
+
+    def get(address: str) -> dict[str, Any]:
+        info = real_get(address)
+        if armed["on"]:
+            info["foreground"] = {"argv": ["vim"], "cwd": "/", "name": "vim", "pid": 77}
+        return info
+
+    monkeypatch.setattr(hc_restart, "exit_to_shell", exit_then_arm)
+    monkeypatch.setattr(hc_session, "get", get)
+    line = _lines(_restart(world))[0]
+    assert line[1] == "fail" and "shell" in line[2]
+    assert _typed_keys(world) == []
+    d = managed.load(term.address, "hc")
+    assert d is not None and d.checkpoint != "active"
