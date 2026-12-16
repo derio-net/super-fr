@@ -58,3 +58,32 @@ The existing quiet push tests (replay, conflict, bounded retries, lock, head rec
 
 <!-- fr:journal kind=finding scope=debug id=d-r4 created=2026-12-16T14:45:14+00:00 state=open review_scope=in -->
 ### d-r4 · finding [open] (reviewer: in scope) · no test covers atomic_push with root == fr_root (ops Recording.send, placement_writes)
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-16T14:48:10+00:00 -->
+### review-1 · review · One reviewer over the fix (diff origin/main...HEAD, journal): d-2057-variant sound; four in-scope findings d-r1..d-r4, all fixed with tests
+
+The reviewer judged the vetting's mechanics correct (rev-list base, merges, diff-tree flags, fetch
+failure, fr change add's hand commit) and raised d-r1..d-r4. Also noted, not findings: a cheaper
+variant would push the longest vouched prefix so one stuck hand commit does not block the host
+(a design cost, left to t8's adversarial review); the Fr-Commit trailer can be reused by a hand
+amend; fr ops commits with non-chore(fr) subjects carry no trailer and are vetted as hand commits.
+
+<!-- fr:journal kind=finding scope=debug id=d-r1-resolved created=2026-12-16T14:48:10+00:00 state=fixed resolves=d-r1 -->
+### d-r1-resolved · finding [fixed] · resolves d-r1: plain settings paths can name a worktree/feature directory that does not exist, and its note wrongly says fr isolation up creates the feature
+
+The note says the paths do not exist and that `fr run start` (the branch's first fr write) makes them; isolation up is no longer named, as it starts no feature. --no-create prints no note. fr-brainstorming and fr-goal start the run before writing $FR_SPEC_FILE. Pinned in test_paths_prints_where_the_feature_would_go_and_says_it_is_not_there.
+
+<!-- fr:journal kind=finding scope=debug id=d-r2-resolved created=2026-12-16T14:48:10+00:00 state=fixed resolves=d-r2 -->
+### d-r2-resolved · finding [fixed] · resolves d-r2: vouch._why asks home_of with absolute fr-worktree paths of a reader layout whose top may be a temp conversion copy: hand commits falsely refused as of no feature; the old-layout fallback is dead
+
+vouch._why passes the commit's names below the placement root to home_of and frozen.refuse, so a reader layout over a converted copy judges them; a non-clean layout refuses rather than passing a commit unjudged. Pinned by the two read-through-a-copy tests (an untracked ledger/ entry).
+
+<!-- fr:journal kind=finding scope=debug id=d-r3-resolved created=2026-12-16T14:48:10+00:00 state=fixed resolves=d-r3 -->
+### d-r3-resolved · finding [fixed] · resolves d-r3: the refusal says the writer's own commit stays local, but atomic_push's _take_back drops a record-callback commit
+
+The refusal no longer says the writer's own commit stays local; it says nothing was pushed and no commit of anyone else's was moved.
+
+<!-- fr:journal kind=finding scope=debug id=d-r4-resolved created=2026-12-16T14:48:10+00:00 state=fixed resolves=d-r4 -->
+### d-r4-resolved · finding [fixed] · resolves d-r4: no test covers atomic_push with root == fr_root (ops Recording.send, placement_writes)
+
+test_a_push_from_the_fr_worktree_itself_vets_too: atomic_push(fr_root, fr_root, ...) refuses a frozen hand commit with nothing pushed, and publishes a vouchable one.
