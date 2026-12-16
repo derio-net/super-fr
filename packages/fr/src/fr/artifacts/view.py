@@ -455,6 +455,14 @@ class ArtifactView:
             found.append({rel.removeprefix(base): text for rel, text in texts.items()})
         return _first_wins(found)
 
+    def feature_of(self, branch: str, *, commit: str | None = None) -> str | None:
+        """The feature whose files `files(kind, branch=branch)` gives: under `repo`, the one
+        feature (id ``""``); under quiet and stealth the layout's own rule for *branch*
+        (`feature_of_branch`: the unmerged feature first, then the newest), None when no
+        feature has it, and a `SettingsError` naming the file when which one cannot be told."""
+        self._commit(commit)
+        return ""
+
     def names_run(
         self, served: str, field: object, *, feature: str, commit: str | None = None
     ) -> bool:

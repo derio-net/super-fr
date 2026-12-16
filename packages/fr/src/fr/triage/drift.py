@@ -100,14 +100,27 @@ def cursor_for(
     files: Mapping[str, str] | None = None,
 ) -> tuple[str | None, str | None] | None:
     """`(run, fr_version)` of the one run cursor the view holds for *branch*; None when none
-    or several name it (p6-r3: a cursor of another run is never lent). The run falls back to
-    the cursor file's stem. A view that cannot read its ref raises `ViewUnreachable`."""
+    or several name it (p6-r3: a cursor of another run is never lent). The run is the cursor's
+    checked id (`fr.run.cursors.checked_run_id`, #2055): its `run:` where the layout files that
+    id at the cursor's path, else the name the view serves it by, so a cursor that names
+    another run is never re-homed or recorded as that run. A view that cannot read its ref
+    raises `ViewUnreachable`."""
+    from fr.run.cursors import checked_run_id
+
     mine = branch_cursors(view, branch, commit, files)
     if len(mine) != 1:
         return None
     ((path, text),) = mine.items()
-    run, version = read_cursor(text)
-    return run or PurePosixPath(path).stem, version
+    field, version = read_cursor(text)
+    served = PurePosixPath(path).stem
+    fid = view.feature_of(branch, commit=commit)
+    if fid is None:
+        return served, version
+
+    def names(f: object) -> bool:
+        return view.names_run(served, f, feature=fid, commit=commit)
+
+    return checked_run_id(served, field, names), version
 
 
 def read_cursor(text: str) -> tuple[str | None, str | None]:
