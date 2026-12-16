@@ -19,7 +19,11 @@ a usage report can never disagree about what a session did. Measured on omp 19.6
   command carries the fixed pin prefix the omp extension wrote (R8): `strip_pin` takes
   off exactly that and nothing else;
 - `task` returns at once (`Spawned agent `<AgentId>``); the child's completion is the
-  parent's `custom` record `job_result` (omp-h5), not the task's tool result.
+  parent's `custom` record `job_result` (omp-h5), not the task's tool result;
+- an operator round asked with the `ask` tool (omp 19.7.0, `tests/fixtures/omp/ask/`) is a
+  `toolCall` whose `arguments` are `{i, html}` (the questions are an HTML form) and a
+  `toolResult` whose `details.answers[]` holds `{name, question, answer}`: `question` is
+  the form's `<legend>` text, `answer` the chosen `<label>` text. It is no user message.
 
 Nothing here raises: a file that cannot be read is `None`, never an empty session.
 """
@@ -33,6 +37,7 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Final
 
@@ -49,6 +54,8 @@ SESSIONS_DIR: Final = Path(".omp") / "agent" / "sessions"
 BASH_TOOL: Final = "bash"
 READ_TOOL: Final = "read"
 DISPATCH_TOOL: Final = "task"
+ASK_TOOL: Final = "ask"
+"""omp's operator-question tool (interactive sessions only)."""
 
 _ROOT_HOPS: Final = 32
 _SCAN_LIMIT: Final = 5000
@@ -250,6 +257,8 @@ class ToolItem:
     """`completed`, `error` or `running` (no result recorded)."""
     exit_code: int | None
     output: str | None
+    details: Mapping[str, Any] | None = None
+    """The result's `details` object, when it has one."""
 
 
 @dataclass(frozen=True)
@@ -559,6 +568,7 @@ def _item(
         "error" if errored or (exit_code is not None and exit_code != 0) else "completed",
         exit_code,
         _text(body) or None,
+        details if isinstance(details, Mapping) else None,
     )
 
 
@@ -574,6 +584,60 @@ def bash_command(item: ToolItem) -> str | None:
     """A `bash` call's command as the agent wrote it (the pin prefix taken off)."""
     command = item.input.get("command")
     return strip_pin(command) if item.tool == BASH_TOOL and isinstance(command, str) else None
+
+
+def ask_answers(item: ToolItem) -> tuple[tuple[str, str], ...]:
+    """(question, answer) for each question the operator ANSWERED in one `ask` call: an
+    allowlist. Only an `ask` result that is not an error and holds `details.answers` as a
+    list counts, and of it only the entries whose `question` is a string and whose `answer`
+    is a non-blank string. Everything else (a pending call, an error, a result with no
+    `details`, every answer blank) is no answer: omp's record of a declined or cancelled
+    `ask` was not captured, so no other shape is guessed to be one."""
+    if item.tool != ASK_TOOL or item.status != "completed" or item.details is None:
+        return ()
+    answers = item.details.get("answers")
+    if not isinstance(answers, list):
+        return ()
+    return tuple(
+        (entry["question"], entry["answer"])
+        for entry in answers
+        if isinstance(entry, Mapping)
+        and isinstance(entry.get("question"), str)
+        and isinstance(entry.get("answer"), str)
+        and entry["answer"].strip()
+    )
+
+
+class _FormText(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+
+    def handle_data(self, data: str) -> None:
+        text = " ".join(data.split())
+        if text:
+            self.parts.append(text)
+
+
+def ask_question_texts(item: ToolItem) -> list[str]:
+    """The question text of one `ask` call: the visible text of its HTML form (one
+    string, tags dropped), then each `question` its answers name. What a request id or a
+    second-round announcement is looked for in; never what decides whether it was answered."""
+    if item.tool != ASK_TOOL:
+        return []
+    texts: list[str] = []
+    form = item.input.get("html")
+    if isinstance(form, str) and form:
+        parser = _FormText()
+        try:
+            parser.feed(form)
+            parser.close()
+        except Exception:  # noqa: BLE001 - a form fr cannot read adds no text, and never raises
+            parser.parts = []
+        if parser.parts:
+            texts.append(" ".join(parser.parts))
+    texts.extend(question for question, _answer in ask_answers(item))
+    return texts
 
 
 def read_target(item: ToolItem, cwd: str | None) -> str | None:

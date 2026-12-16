@@ -13,7 +13,7 @@ covers:
   - packages/fr-herdr/src/fr_herdr/omp.py
   - plugins/super-fr/hooks/pre/**
   - scripts/install.sh
-reviewed: 2026-12-16 gh2041 client-live walk; omp's own resolve, reject and propose go unpinned; a nested ast_edit's absolute paths are judged when its parent cannot be placed
+reviewed: 2026-12-16 gh2041 second walk; the idle guard asks in the bound workspace; an answered ask is an answered round; omp refuses a pinned resolve before the extension sees it
 ---
 
 # Run super-fr under omp
@@ -108,16 +108,26 @@ most are these.
   accepts only `resolve` or `reject`, with nothing before it. A pinned command does not match,
   so the session cannot go on.
 - **What stays unpinned.** The command must be one of those names, then plain words or simply
-  quoted words. It must not hold `$`, a backtick, a backslash, `;` or any other shell operator. If the
-  model wrote a pin in front of such a command, the extension removes that pin. Any other
-  command keeps its pin.
+  quoted words. It must not hold `$`, a backtick, a backslash, `;` or any other shell operator. Any
+  other command keeps its pin.
+- **A pin that the model wrote.** omp stores each command with its pin, so the model sees the pin
+  on its earlier calls and can copy it. While a preview is pending, omp refuses a `resolve` or
+  `reject` with a pin in front of it. omp does this before the extension sees the call, so the
+  extension cannot remove the pin. The preview stays pending, and the session can go on. Send
+  `resolve …` or `reject …` again, with nothing in front of it.
 - **Pipeline sentinel.** The extension arms it when a skill load starts, not when it ends. No
   live omp pipeline has shown it yet.
-- **Operator gate.** omp's `ask` tool works only in an interactive session. Its record was
-  never captured. So fr reads no question text on omp. A message that omp attributes to you,
-  sent after the gate opened, counts as the answer. For that reason the questions that need a
-  request id in their text, such as the git ask policy, always refuse on omp. Follow the
-  Hermes rule there: label the question in the reply and end the turn.
+- **Operator gate.** omp's `ask` tool works only in an interactive session. Ask the questions
+  with it. An `ask` that you answered after the gate opened counts as an answered round. fr reads
+  the visible text of the form and each question with its answer. So a request id in a question,
+  such as the one for the git ask policy, is found. An `ask` that you declined or cancelled is no
+  answer. fr does not read the options that a form offered. A message that omp attributes to you,
+  sent after the gate opened, also counts as an answered round.
+- **Idle guard.** omp keeps each session in the base clone. On the default branch there, fr finds
+  no run. So the extension asks `fr run check --idle` in the workspace that the session is bound
+  to, as the Claude Code hook does. The binding is the file `~/.cache/fr/sessions/<session-id>.json`.
+  A session with no binding is asked in its own directory only when that directory is an fr
+  workspace. Otherwise the extension asks nothing, and the session stops.
 
 ### A nested `ast_edit`
 
@@ -171,11 +181,10 @@ omp panes needs `--omp-discard-drafts`, and `fr triage batch replace` on an omp 
 
 ## What is not proven yet
 
-Three gaps wait for a live walk on omp. The spec names the walks `omp-live-gates` and `omp-live-subagents`.
+Two gaps wait for a live walk on omp. The spec names the walks `omp-live-gates` and `omp-live-subagents`.
 
 - **`user_python`.** omp's RPC mode has no Python command, so nobody could trigger this event.
   The extension registers the same refusal as for `user_bash`, but that is untested.
-- **`ask`.** The question tool's record was never captured, so no question text is read.
 - **A retired model.** omp refuses an unknown model locally. The probe's rule for a model that a
   provider retired rests on wording from providers, not on a capture. So fr never swaps a bound
   model on omp by itself, and `omp models` gives it no catalogue to choose from.

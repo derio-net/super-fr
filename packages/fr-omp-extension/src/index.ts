@@ -20,6 +20,7 @@
 // its root: a subagent is gated with its root's sentinel, and a pipeline skill it loads arms
 // its root, as on Claude Code and OpenCode.
 import { bindArgs, bindRunner, unbindArgs, type FrRunner } from "@derio-net/fr-harness-core/src/bind";
+import { boundWorktree } from "@derio-net/fr-harness-core/src/binding";
 import { decideEditPath } from "@derio-net/fr-harness-core/src/edit";
 import { resolveFr } from "@derio-net/fr-harness-core/src/fr";
 import { decideShell, markerValid } from "@derio-net/fr-harness-core/src/guard";
@@ -104,6 +105,17 @@ function cwdOf(ctx: OmpContext): string | undefined {
 /** The session's working directory where no gate depends on it (status, bind, the nag). */
 function cwdOr(ctx: OmpContext): string {
   return cwdOf(ctx) ?? process.cwd();
+}
+
+/** Where the idle guard asks `fr run check --idle` for session `sid` (super-fr#2041): the
+ * workspace the session is bound to, read as fr-run-idle-guard.sh reads it; else the session's
+ * own directory only when that is itself a valid fr workspace; else nowhere. Never the base
+ * clone: omp keeps every session there (its bash never moves the session directory), and on
+ * the default branch fr finds no run, so asking there let every idle run through. */
+export function idleDirectory(sid: string, cwd: string | undefined): string | undefined {
+  const bound = boundWorktree(sid);
+  if (bound) return bound;
+  return cwd !== undefined && markerValid(cwd) ? cwd : undefined;
 }
 
 /** Why the write, shell and code gates refuse a call with no readable cwd (p3-r3). */
@@ -568,7 +580,9 @@ export function createExtension(options: ExtensionOptions = {}) {
       try {
         const sid = note(ctx);
         if (event?.stop_hook_active === true || isSub(ctx) || !sid) return undefined;
-        const nudge = await bounded(idleNudgeFor(checkIdle, cwdOr(ctx), actedOn, sid), budgetMs, undefined);
+        const where = idleDirectory(sid, cwdOf(ctx));
+        if (!where) return undefined; // no workspace of this session's: nothing to ask about
+        const nudge = await bounded(idleNudgeFor(checkIdle, where, actedOn, sid), budgetMs, undefined);
         return nudge ? { decision: "block", reason: nudge } : undefined;
       } catch {
         return undefined; // a failed check lets the session stop

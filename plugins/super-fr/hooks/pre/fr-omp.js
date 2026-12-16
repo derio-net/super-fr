@@ -1,4 +1,4 @@
-// fr-omp-extension sha256:4f008e6891de2a63a26c3f3f0ccd9358925ca23870c5aadd565cff51481d25f7 body:340319e621e4d9c97244df9fecbc476cc25b8b57426a42dfdfe3f7efbfc4f18a
+// fr-omp-extension sha256:aef50758c52b2515d1c0437219fec79705784cc90c9409c2eb72d5afe5341654 body:0e35ecdc6ff06ffb7017851159f570c6c199b7e0683cc481c6bab09c632be5e9
 // @bun
 // packages/fr-harness-core/src/bind.ts
 import { realpathSync as realpathSync4, statSync as statSync6 } from "fs";
@@ -1204,16 +1204,48 @@ function unbindArgs(sessionID) {
   return ["isolation", "detach", "--session", sessionID];
 }
 
+// packages/fr-harness-core/src/binding.ts
+import { readFileSync as readFileSync4, statSync as statSync7 } from "fs";
+import { join as join6 } from "path";
+function sessionsDir(env = process.env) {
+  const override = env.FR_SESSIONS_DIR;
+  if (typeof override === "string" && override !== "")
+    return override;
+  const home = env.HOME;
+  return typeof home === "string" && home !== "" ? join6(home, ".cache", "fr", "sessions") : undefined;
+}
+function indexableSession(sessionID) {
+  return sessionID !== "" && !sessionID.includes("/") && sessionID !== "." && sessionID !== "..";
+}
+function boundWorktree(sessionID, env = process.env) {
+  try {
+    if (!indexableSession(sessionID))
+      return;
+    const dir = sessionsDir(env);
+    if (!dir)
+      return;
+    const index = JSON.parse(readFileSync4(join6(dir, `${sessionID}.json`), "utf8"));
+    if (typeof index !== "object" || index === null || Array.isArray(index))
+      return;
+    const worktree = index.worktree;
+    if (typeof worktree !== "string" || worktree === "")
+      return;
+    return statSync7(worktree).isDirectory() ? worktree : undefined;
+  } catch {
+    return;
+  }
+}
+
 // packages/fr-harness-core/src/edit.ts
 import { lstatSync, readlinkSync } from "fs";
 import { homedir as homedir3 } from "os";
-import { dirname as dirname2, join as join6, resolve as resolve4 } from "path";
+import { dirname as dirname2, join as join7, resolve as resolve4 } from "path";
 function expandHome(target) {
   const home = process.env.HOME || homedir3();
   if (target === "~")
     return home;
   if (target.startsWith("~/"))
-    return join6(home, target.slice(2));
+    return join7(home, target.slice(2));
   return target;
 }
 function normalizeTarget(directory, target) {
@@ -1308,25 +1340,25 @@ async function idleNudgeFor(check, cwd, actedOn, sessionID) {
 
 // packages/fr-harness-core/src/nag.ts
 import { existsSync as existsSync4, readdirSync as readdirSync4 } from "fs";
-import { dirname as dirname3, join as join7, resolve as resolve5 } from "path";
+import { dirname as dirname3, join as join8, resolve as resolve5 } from "path";
 var DEFAULT_NAG_TIMEOUT_MS = 1e4;
 function nagRunner(timeoutMs = DEFAULT_NAG_TIMEOUT_MS) {
   return (cwd, args) => runFr(args, { cwd, timeoutMs });
 }
 function checkoutAcceptanceDir(root) {
-  return join7(root, "docs", "acceptance");
+  return join8(root, "docs", "acceptance");
 }
 function hasAcceptance(root) {
   try {
-    if ((existsSync4(join7(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
+    if ((existsSync4(join8(root, ".fr-isolation")) || switchRefMaybe(root)) && placementEnabled(root)) {
       return true;
     }
     const dir = checkoutAcceptanceDir(root);
-    const features = join7(dir, "features");
+    const features = join8(dir, "features");
     if (existsSync4(features) && readdirSync4(features).some((name) => name.endsWith(".yaml"))) {
       return true;
     }
-    return existsSync4(join7(dir, "matrix.yaml"));
+    return existsSync4(join8(dir, "matrix.yaml"));
   } catch {
     return false;
   }
@@ -1334,7 +1366,7 @@ function hasAcceptance(root) {
 function repoRootOf(directory) {
   let dir = resolve5(directory);
   for (;; ) {
-    if (existsSync4(join7(dir, ".git")))
+    if (existsSync4(join8(dir, ".git")))
       return dir;
     const parent = dirname3(dir);
     if (parent === dir)
@@ -1383,7 +1415,7 @@ function firstServe(served, sessionID) {
 }
 
 // packages/fr-harness-core/src/push.ts
-import { statSync as statSync7 } from "fs";
+import { statSync as statSync8 } from "fs";
 var SP = "[ \\t\\n\\v\\f\\r]";
 var NSP = "[^ \\t\\n\\v\\f\\r]";
 var GIT_PUSH = new RegExp(`(^|[^A-Za-z0-9_])git(${SP}+-${NSP}+(${SP}+[^ \\t\\n\\v\\f\\r-]${NSP}*)?)*${SP}+push($|[^A-Za-z0-9_-])`);
@@ -1404,7 +1436,7 @@ async function decidePush(command, cwd, sessionID, readState = defaultReader) {
     if (!sessionID)
       return;
     try {
-      if (!statSync7(sentinelPath(sessionID)).isFile())
+      if (!statSync8(sentinelPath(sessionID)).isFile())
         return;
     } catch {
       return;
@@ -1426,7 +1458,7 @@ async function decidePush(command, cwd, sessionID, readState = defaultReader) {
 }
 
 // packages/fr-harness-core/src/rules.ts
-import { join as join8 } from "path";
+import { join as join9 } from "path";
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -1452,7 +1484,7 @@ function loadRules(dir, readdir, readFile, warn) {
   const rules = [];
   let complete = true;
   for (const name of names) {
-    const path = join8(dir, name);
+    const path = join9(dir, name);
     try {
       const text = readFile(path);
       const header = new RegExp(`Instructions from: \\S*[/\\\\]${escapeRe(name)}(?:\\s|$)`);
@@ -1480,7 +1512,7 @@ function missingRules(rules, system) {
 
 // packages/fr-harness-core/src/segment.ts
 import { existsSync as existsSync5 } from "fs";
-import { dirname as dirname4, join as join9, resolve as resolve6 } from "path";
+import { dirname as dirname4, join as join10, resolve as resolve6 } from "path";
 var MISSING = "\u2014";
 var SEGMENT_TIMEOUT_MS = 2000;
 function inGitRepo(cwd, exists = existsSync5) {
@@ -1488,7 +1520,7 @@ function inGitRepo(cwd, exists = existsSync5) {
     return false;
   let dir = resolve6(cwd);
   for (;; ) {
-    if (exists(join9(dir, ".git")))
+    if (exists(join10(dir, ".git")))
       return true;
     const parent = dirname4(dir);
     if (parent === dir)
@@ -1523,20 +1555,20 @@ async function readSegment(cwd, script, deps = {}) {
 
 // packages/fr-omp-extension/src/index.ts
 import { spawn } from "child_process";
-import { readdirSync as readdirSync6, readFileSync as readFileSync5 } from "fs";
-import { dirname as dirname6, isAbsolute as isAbsolute9, join as join12, resolve as resolve7 } from "path";
+import { readdirSync as readdirSync6, readFileSync as readFileSync6 } from "fs";
+import { dirname as dirname6, isAbsolute as isAbsolute9, join as join13, resolve as resolve7 } from "path";
 import { fileURLToPath as fileURLToPath2 } from "url";
 
 // packages/fr-omp-extension/src/release.ts
-import { readFileSync as readFileSync4 } from "fs";
-import { dirname as dirname5, join as join10 } from "path";
+import { readFileSync as readFileSync5 } from "fs";
+import { dirname as dirname5, join as join11 } from "path";
 import { fileURLToPath } from "url";
 var PACKAGE_NAME = "@derio-net/fr-omp-extension";
 var PLUGIN_NAME = "super-fr";
 var MODULE_DIR = dirname5(fileURLToPath(import.meta.url));
 function versionOf(path, name) {
   try {
-    const manifest = JSON.parse(readFileSync4(path, "utf-8"));
+    const manifest = JSON.parse(readFileSync5(path, "utf-8"));
     const version = manifest?.version;
     return manifest?.name === name && typeof version === "string" && majorMinor(version) ? version : undefined;
   } catch {
@@ -1544,7 +1576,7 @@ function versionOf(path, name) {
   }
 }
 function readRelease(dir) {
-  return versionOf(join10(dir, "..", "..", ".claude-plugin", "plugin.json"), PLUGIN_NAME) ?? versionOf(join10(dir, "..", "package.json"), PACKAGE_NAME);
+  return versionOf(join11(dir, "..", "..", ".claude-plugin", "plugin.json"), PLUGIN_NAME) ?? versionOf(join11(dir, "..", "package.json"), PACKAGE_NAME);
 }
 function setVersionDir(dir) {
   const from = dir ?? MODULE_DIR;
@@ -1729,8 +1761,8 @@ function isOmpOwnCommand(command) {
 }
 
 // packages/fr-omp-extension/src/scope.ts
-import { lstatSync as lstatSync2, readdirSync as readdirSync5, realpathSync as realpathSync5, statSync as statSync8 } from "fs";
-import { join as join11, relative as relative2, isAbsolute as isAbsolute8 } from "path";
+import { lstatSync as lstatSync2, readdirSync as readdirSync5, realpathSync as realpathSync5, statSync as statSync9 } from "fs";
+import { join as join12, relative as relative2, isAbsolute as isAbsolute8 } from "path";
 var MAX_SHELLS = 256;
 var PLAIN_WORD = /^[A-Za-z0-9_./=:@%+,*?-]+$/;
 var PLACED_PROGRAMS = new Set([
@@ -1801,7 +1833,7 @@ function inside(root, path) {
   return rel === "" || !rel.startsWith("..") && !isAbsolute8(rel);
 }
 function walkRefusal(root, toplevel, resolve7, left) {
-  const own = join11(toplevel, ".git");
+  const own = join12(toplevel, ".git");
   const stack = [root];
   let seen = 0;
   while (stack.length > 0) {
@@ -1818,7 +1850,7 @@ function walkRefusal(root, toplevel, resolve7, left) {
         return `\`${root}\` holds more than ${MAX_WALK_ENTRIES} entries`;
       if (left() <= 0)
         return "the walk of its directory ran out of the call's budget";
-      const path = join11(dir, name);
+      const path = join12(dir, name);
       let stat;
       try {
         stat = lstatSync2(path);
@@ -1828,7 +1860,7 @@ function walkRefusal(root, toplevel, resolve7, left) {
       if (name === ".git") {
         if (path === own)
           continue;
-        const nested = resolve7(join11(dir, ".fr-ast-edit-scope"));
+        const nested = resolve7(join12(dir, ".fr-ast-edit-scope"));
         if (!nested.toplevel || nested.frEnabled && !nested.hasValidMarker) {
           return `\`${dir}\` is a nested git repository that is fr-enabled outside an fr-isolation workspace`;
         }
@@ -1876,13 +1908,13 @@ function astEditScope(base, target, resolve7, left = () => Infinity) {
   }
   let isDir3 = false;
   try {
-    isDir3 = statSync8(resolved).isDirectory();
+    isDir3 = statSync9(resolved).isDirectory();
   } catch {
     isDir3 = false;
   }
   if (!glob && !isDir3)
     return { verdict: "path" };
-  const resolution = resolve7(join11(resolved, ".fr-ast-edit-scope"));
+  const resolution = resolve7(join12(resolved, ".fr-ast-edit-scope"));
   if (!resolution.toplevel)
     return refusal(`\`${resolved}\` is inside no git repository`);
   if (resolution.frEnabled && !resolution.hasValidMarker) {
@@ -1934,7 +1966,7 @@ var HARNESS = "omp";
 var DEFAULT_BUDGET_MS = 20000;
 var STATUS_KEY = "super-fr";
 var MODULE_DIR2 = dirname6(fileURLToPath2(import.meta.url));
-var PLUGIN_ROOT = join12(MODULE_DIR2, "..", "..");
+var PLUGIN_ROOT = join13(MODULE_DIR2, "..", "..");
 function frDetached(args, cwd) {
   const fr = resolveFr();
   if (fr === null)
@@ -1949,6 +1981,12 @@ function cwdOf(ctx) {
 }
 function cwdOr(ctx) {
   return cwdOf(ctx) ?? process.cwd();
+}
+function idleDirectory(sid, cwd) {
+  const bound = boundWorktree(sid);
+  if (bound)
+    return bound;
+  return cwd !== undefined && markerValid(cwd) ? cwd : undefined;
 }
 var NO_CWD = "fr-isolation: omp gave this call no readable working directory, so the gate cannot tell " + "where it runs; the call is refused (fail closed). See plugins/super-fr/rules/fr-isolation-required.md.";
 function sessionOf(ctx) {
@@ -2063,8 +2101,8 @@ function isolatedTask(input) {
 var SLASH_SKILL = /^\[IMPORTANT: User invoked the "([^"]+)" skill/;
 function createExtension(options = {}) {
   const budgetMs = options.budgetMs ?? DEFAULT_BUDGET_MS;
-  const rulesDir = options.rulesDir ?? join12(PLUGIN_ROOT, "rules");
-  const statusScript = join12(PLUGIN_ROOT, "scripts", "fr-statusline-segment.sh");
+  const rulesDir = options.rulesDir ?? join13(PLUGIN_ROOT, "rules");
+  const statusScript = join13(PLUGIN_ROOT, "scripts", "fr-statusline-segment.sh");
   const readStatus = options.readStatus ?? ((cwd) => readSegment(cwd, statusScript));
   const bind = options.bindRunner ?? bindRunner();
   const detached = options.spawnDetached ?? frDetached;
@@ -2138,7 +2176,7 @@ function createExtension(options = {}) {
     const loadedRules = () => {
       if (rules)
         return rules;
-      const loaded = loadRules(rulesDir, (d) => readdirSync6(d), (p) => readFileSync5(p, "utf8"), (line) => console.error(line));
+      const loaded = loadRules(rulesDir, (d) => readdirSync6(d), (p) => readFileSync6(p, "utf8"), (line) => console.error(line));
       if (loaded.complete)
         rules = loaded.rules;
       return loaded.rules;
@@ -2298,7 +2336,10 @@ function createExtension(options = {}) {
         const sid = note(ctx);
         if (event?.stop_hook_active === true || isSub(ctx) || !sid)
           return;
-        const nudge = await bounded(idleNudgeFor(checkIdle, cwdOr(ctx), actedOn, sid), budgetMs, undefined);
+        const where = idleDirectory(sid, cwdOf(ctx));
+        if (!where)
+          return;
+        const nudge = await bounded(idleNudgeFor(checkIdle, where, actedOn, sid), budgetMs, undefined);
         return nudge ? { decision: "block", reason: nudge } : undefined;
       } catch {
         return;
@@ -2317,6 +2358,7 @@ function createExtension(options = {}) {
 }
 var src_default = createExtension();
 export {
+  idleDirectory,
   src_default as default,
   createExtension,
   UNREADABLE_WRITE,

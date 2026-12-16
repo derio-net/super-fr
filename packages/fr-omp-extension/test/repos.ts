@@ -14,7 +14,7 @@ function git(cwd: string, ...args: string[]): void {
   execFileSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...args], { cwd, stdio: "pipe" });
 }
 
-const ENV_KEYS = ["HOME", "PATH", "FR_SENTINEL_DIR", "FR_CD_ALLOW_PREFIXES", "FR_BASE_OK", "FR_HARNESS_FR"];
+const ENV_KEYS = ["HOME", "PATH", "FR_SENTINEL_DIR", "FR_CD_ALLOW_PREFIXES", "FR_BASE_OK", "FR_HARNESS_FR", "FR_SESSIONS_DIR"];
 
 /** Build the repos and point HOME and the sentinel dir into the temp root. */
 export function makeRepos(): Repos {
@@ -45,6 +45,7 @@ export function makeRepos(): Repos {
   process.env.FR_CD_ALLOW_PREFIXES = join(root, "home", ".cache", "fr", "worktrees");
   delete process.env.FR_BASE_OK;
   delete process.env.FR_HARNESS_FR;
+  delete process.env.FR_SESSIONS_DIR; // the session index is $HOME/.cache/fr/sessions
   return {
     root,
     base,
@@ -57,6 +58,17 @@ export function makeRepos(): Repos {
       rmSync(root, { recursive: true, force: true });
     },
   };
+}
+
+/** Bind `sessionID` to `worktree` in the session index, in the shape fr writes it
+ * (`fr.isolation.sessions._write_index`). */
+export function bindSession(repos: Repos, sessionID: string, worktree = repos.workspace): void {
+  const dir = join(repos.root, "home", ".cache", "fr", "sessions");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, `${sessionID}.json`),
+    JSON.stringify({ session_id: sessionID, harness: "omp", repo_root: repos.base, branch: "feat", worktree, profile: "host" })
+  );
 }
 
 /** Arm `sessionID`'s pipeline sentinel for `repoRoot` directly. */

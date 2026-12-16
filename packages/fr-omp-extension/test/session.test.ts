@@ -10,7 +10,7 @@ import type { RunAnswer } from "@derio-net/fr-harness-core/src/spawn";
 import { createExtension, type ExtensionOptions } from "../src/index";
 import { dispatchModelRunner } from "../src/spawn-model";
 import { captured, ctxFor, fakeHost, toolCall, type Agent } from "./host";
-import { makeRepos, type Repos } from "./repos";
+import { bindSession, makeRepos, type Repos } from "./repos";
 
 let repos: Repos;
 let rulesDir: string;
@@ -171,16 +171,60 @@ describe("before_agent_start: the nag once and each rule once (R9, R11)", () => 
 });
 
 describe("session_stop: the idle guard (R10)", () => {
-  test("an idle run blocks the stop once per position, naming the next command", async () => {
-    const { host } = load();
+  // omp keeps the session in the base clone (its bash never moves the session directory, and
+  // fr's shell gate forbids working there), so fr is asked where the session's binding points,
+  // as fr-run-idle-guard.sh does (super-fr#2041, walk omp-live-gates 7).
+  const idleIn = (asked: string[]) => async (cwd: string) => {
+    asked.push(cwd);
+    return { code: 3, stdout: JSON.stringify({ idle: true, position: "p1", next_command: "fr run advance r1", run: "r1", detail: "advanceable" }) };
+  };
+
+  test("a bound session in the base clone is asked about its workspace, blocked once per position", async () => {
+    bindSession(repos, "sid-main");
+    const asked: string[] = [];
+    const { host } = load({ idleCheck: idleIn(asked) });
     const { event } = captured("session_stop-main.json");
     const first = (await host.answer("session_stop", event, ctxFor(repos.base))) as { decision?: string; reason?: string };
     expect(first?.decision).toBe("block");
     expect(first?.reason).toContain("fr run advance r1");
+    expect(asked).toEqual([repos.workspace]);
     expect(await host.answer("session_stop", event, ctxFor(repos.base))).toBeUndefined();
   });
 
+  test("an unbound session in the base clone is never asked, and stops", async () => {
+    const { host, calls } = load();
+    const { event } = captured("session_stop-main.json");
+    expect(await host.answer("session_stop", event, ctxFor(repos.base))).toBeUndefined();
+    expect(calls.idle).toBe(0);
+  });
+
+  test("another session's binding is not this session's", async () => {
+    bindSession(repos, "sid-other");
+    const { host, calls } = load();
+    const { event } = captured("session_stop-main.json");
+    expect(await host.answer("session_stop", event, ctxFor(repos.base))).toBeUndefined();
+    expect(calls.idle).toBe(0);
+  });
+
+  test("a binding to a workspace that is gone is no binding", async () => {
+    bindSession(repos, "sid-main", join(repos.root, "reaped"));
+    const { host, calls } = load();
+    const { event } = captured("session_stop-main.json");
+    expect(await host.answer("session_stop", event, ctxFor(repos.base))).toBeUndefined();
+    expect(calls.idle).toBe(0);
+  });
+
+  test("an unbound session whose own directory is a valid workspace is asked there", async () => {
+    const asked: string[] = [];
+    const { host } = load({ idleCheck: idleIn(asked) });
+    const { event } = captured("session_stop-main.json");
+    const answer = (await host.answer("session_stop", event, ctxFor(repos.workspace))) as { decision?: string };
+    expect(answer?.decision).toBe("block");
+    expect(asked).toEqual([repos.workspace]);
+  });
+
   test("nothing while stop_hook_active", async () => {
+    bindSession(repos, "sid-main");
     const { host, calls } = load();
     const { event } = captured("session_stop-main.json");
     expect(await host.answer("session_stop", { ...event, stop_hook_active: true }, ctxFor(repos.base))).toBeUndefined();
@@ -188,12 +232,15 @@ describe("session_stop: the idle guard (R10)", () => {
   });
 
   test("nothing for a subagent", async () => {
-    const { host } = load();
+    bindSession(repos, "sid-sub");
+    const { host, calls } = load();
     const { event } = captured("session_stop-main.json");
     expect(await host.answer("session_stop", event, ctxFor(repos.base, "sid-sub", SUB))).toBeUndefined();
+    expect(calls.idle).toBe(0);
   });
 
   test("a hung `fr run check --idle` lets the session stop", async () => {
+    bindSession(repos, "sid-main");
     const { host } = load({ idleCheck: () => hang(), budgetMs: 100 });
     const { event } = captured("session_stop-main.json");
     expect(await host.answer("session_stop", event, ctxFor(repos.base))).toBeUndefined();
