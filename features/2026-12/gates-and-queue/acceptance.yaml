@@ -730,3 +730,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_kanban_render_readiness.py#test_a_close_out_archive_pr_line_renders_on_its_card
     why: 'gates-and-queue R29: the close-out, archive, export and housekeeping queue
       entries are removed, and this test with them'
+  - row: batch-readiness-other-entries
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_triage_readiness_queue.py#test_an_operator_entry_is_admitted_by_the_one_rule
+    why: 'gates-and-queue R29: the operator''s PR, the one other entry, reads its verdict
+      by the one admission rule'
