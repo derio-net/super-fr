@@ -262,3 +262,8 @@ Stated in vouch.py's module docstring and in the fr-isolation explainer's push p
 ### t8b-F5 · finding [open] · validate-plans.sh falls back to the product's docs/fr/plans when the placement is unknown
 
 Pre-existing (t8 F5): with no answer from fr and a configuration branch present, FR_PLACEMENT_SEEN is unknown and the fallback stays.
+
+<!-- fr:journal kind=finding scope=debug id=t8b-F5-resolved created=2026-12-16T18:12:08+00:00 state=open resolves=t8b-F5 tracked_by=derio-net/super-fr#2071 -->
+### t8b-F5-resolved · finding [deferred → derio-net/super-fr#2071] · resolves t8b-F5: validate-plans.sh falls back to the product's docs/fr/plans when the placement is unknown
+
+Deferred by t8, the orchestrator, in its hc review message of #2064 (F5: pre-existing, leave it, file it): #2071, Part of #1934.
