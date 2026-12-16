@@ -34,9 +34,9 @@ from fr.triage.model import (
 )
 from fr.triage.scope_config import load_durable
 from fr.triage.state_ref import REF_PREFIX
-from fr.triage.wave_queue import QueuePlan, queue_view, replay
+from fr.triage.wave_queue import QueuePlan, queue_view, replay, state_kind
 
-IN_FLIGHT = frozenset({"building", "testing", "green"})
+IN_FLIGHT = frozenset({"ready", "in train"})
 """The entry states of R25 that mean the queue is building or landing (R44)."""
 
 
@@ -59,7 +59,7 @@ def judged(judgements: Judgements, repo: str) -> list[str]:
         entries = tuple(k for k in rep.order if k not in rep.landed and k not in rep.ejected)
         plan = QueuePlan(repo, (), entries=entries)
         for key, state in queue_view(plan, record).entries:
-            if state in IN_FLIGHT:
+            if state_kind(state) in IN_FLIGHT:
                 out.append(f"queue entry {key} of {repo} is {state}")
     for batch in judgements.batches:
         if batch.repo_name == name and closeout_state(batch) == "started":

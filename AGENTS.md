@@ -235,7 +235,7 @@ uv workspace monorepo, version lockstepped across every manifest (see
     {list,create,edit,cancel,suggest,dispatch,merge,drive}`
     (`commands/triage_batch_cmd.py`) turn a group of judged issues into one
     fr-goal run with one PR. `judgements.yaml` carries `batches:` with
-     engine-appended `events` (fr reads schemas 1–16 and writes 16, see
+     engine-appended `events` (fr reads schemas 1–17 and writes 17, see
     the waves paragraph below) and `facts.json` schema 8
     (open-PR join with `files`/`head_oid`, `batch_prs`, per-repo `config` from
     the target repo's `.fr/triage.yaml`). The engine is `fr/triage/batch.py`
@@ -295,7 +295,10 @@ uv workspace monorepo, version lockstepped across every manifest (see
      `archive_conflict` (merge-truth R12); 12 recovery ownership/session audit metadata;
      13 the wave merge queue's `queues:` list, the batch `deferred`/`requeued` events and
      the `patch_id` of an approval and an update (wave-merge-queue R12, R24); current
-     writers stamp 16 (read 1–16), adding the `queue_trusted` event (2026-11-30-queue-followups-2
+     writers stamp 17 (read 1–17): 17 (2026-12-09-gates-and-queue R29) keeps one queue entry
+     kind beside a batch, `operator`, and reads an older file's close-out, archive, export and
+     housekeeping entries through the frozen `fr.triage.legacy.QueueRecordV16` as `legacy`
+     entries (`was` names the old kind) that are never planned; 16 added the `queue_trusted` event (2026-11-30-queue-followups-2
      R10: a lone entry's combination proven by its green PR merge ref, `fr.triage.queue_trust`,
      lands without waiting for its own CI) over 15's `handback_owed` event
      (2026-11-30-batch-driver-truth R8) and 14's `conflict` event `onto` and `reissue`
@@ -344,12 +347,16 @@ uv workspace monorepo, version lockstepped across every manifest (see
     train, the forge merge-queue mode, the `enqueue` executor and the update path are
     gone, and `batch_merge.py` keeps only what the queue shares (the merge method choice,
     the required-checks rule, `unresolvable`). Every merge is an entry of
-    `fr.triage.wave_queue`: a batch PR, or an `OtherEntry` (a collected close-out, an
-    attributed archive PR, a DevOps housekeeping PR) that the
-    pure pass admits under its own trust rule (`Admitted`: `review_reasons`,
-    `attributed` plus `archive_allowed`, or `approved-fr` recorded
-    as a queue `approval`, settled by `approval.settle_entry_approval`); `_archive` and
-    `_export_merge` are gone. A repo with no `queue.ci`, a forge merge queue on its base,
+    `fr.triage.wave_queue`: a batch PR, or since spec `2026-12-09-gates-and-queue` R29 an
+    `OtherEntry` that is a PR the operator added with `fr triage queue add` (`Admitted`, its
+    `approved-fr` recorded as a queue `approval`, settled by `approval.settle_entry_approval`).
+    Every entry is admitted by one rule (`readiness.operator_readiness` / `batch_readiness`):
+    open, approved at a recorded head, its own head green, not conflicting, `gate:ops-pre`
+    settled. No close-out, archive, export or housekeeping PR is an entry (a collected close-out
+    PR under `repo` is a `closeout-needs-review` Need); `closeout_revive.py` is gone. Each PR the
+    queue knows has one state (R31, `wave_queue.states`, `STATE_KINDS`), which the queue line,
+    the board, the PR marker comment and `fr triage queue list` print; an operator entry whose
+    own head is red or conflicting is a Need at once (R32). A repo with no `queue.ci`, a forge merge queue on its base,
     or a forge that is glab or tea is `queue-held` with the reason. `fr triage batch merge`
     drives the same engine in the foreground (`WaveDriver.queue_only`). Since spec `2026-12-09-gates-and-queue`
     R28 that queue is one continuous queue per repo (`fr.triage.wave_queue.current_record`: the

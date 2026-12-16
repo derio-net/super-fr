@@ -133,9 +133,11 @@ def test_the_queue_line_names_the_base_each_entry_and_what_landed() -> None:
     plan = plan_queue(qs)
     line = queue_line(plan)
     assert line.startswith(f"queue {REPO}: on {MAIN[:12]}")  # R28: no wave, no hold
-    assert "a testing" in line and "b green" in line and "c testing" not in line
+    # gates-and-queue R31: a built entry is `in train <base> slot <k>`, a waiting one `ready`
+    assert f"a in train {MAIN[:12]} slot 1" in line and f"b in train {MAIN[:12]} slot 2" in line
+    assert "c ready" in line
     assert "landed z" in line and "hold" not in line and "wave" not in line
-    assert queue_view(plan, qs=qs).entries[1] == ("b", "green")
+    assert queue_view(plan, qs=qs).entries[1] == ("b", f"in train {MAIN[:12]} slot 2")
 
 
 def test_the_line_marks_an_ejected_entry_a_barrier_and_a_halt() -> None:
@@ -145,7 +147,7 @@ def test_the_line_marks_an_ejected_entry_a_barrier_and_a_halt() -> None:
                       "head": "head-a"}, HALT)  # fmt: skip
     qs = _qs(batches, record)
     line = queue_line(plan_queue(qs))
-    assert "halted (held)" in line and "a ejected" in line
+    assert "halted (held)" in line and "a red at head-a: its combination failed" in line
 
 
 # ------------------------------------------------------------ Needs you (R28)
@@ -340,8 +342,8 @@ def test_the_marker_comment_is_created_once_and_edited_in_place_through_every_st
         seen.append(cs[0].body)
         sync(forge, REPO, cs, allowed=True, trusted=TRUSTED)
     assert "queued at position 1" in seen[0]
-    assert "testing in combination s1s1s1s1s1s1" in seen[1]
-    assert "ejected (red)" in seen[2] and "re-enters the queue" in seen[2]
+    assert f"in train {MAIN[:12]} slot 1 (position 1)" in seen[1]
+    assert "red at head-a: its combination failed" in seen[2] and "re-enters" in seen[2]
     assert "landed at s1s1s1s1s1s1 (wave 1)" in seen[3]
     # one comment on PR 100, created once and edited three times, never a second one
     assert (
@@ -403,7 +405,7 @@ def test_a_later_waves_pr_is_an_entry_and_the_position_counts_entries_in_testing
     rec = _record({"kind": "queue_open", "at": AT}, _built(1, "s1" * 20, "a"))
     cs = {c.key: c.body for c in _states(rec, batches)}
     assert "queued at position 3" in cs["c"]  # R28: no later queue to wait on
-    assert "testing in combination" in cs["a"]
+    assert f"in train {MAIN[:12]} slot 1" in cs["a"]
     assert "queued at position 2" in cs["b"]  # a, in testing, is position 1
 
 
@@ -414,8 +416,10 @@ def test_the_comment_reads_the_passes_own_view_so_it_agrees_with_the_pass_line()
     from fr.triage.queue_comment import entry_comments
 
     (c,) = entry_comments(plan, rec, {"a": 100})
-    assert plan.view is not None and plan.view.entries == (("a", "ejected"),)
-    assert "a ejected" in queue_line(plan) and "ejected (red)" in c.body
+    assert plan.view is not None
+    ((key, state),) = plan.view.entries  # one failure rebuilds once (R13): still in a train
+    assert (key, state) == ("a", f"in train {MAIN[:12]} slot 1")
+    assert f"a {state}" in queue_line(plan) and state in c.body
 
 
 def test_a_pr_that_leaves_the_queue_is_told_so_once() -> None:

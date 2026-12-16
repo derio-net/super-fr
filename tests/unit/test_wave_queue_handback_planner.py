@@ -161,22 +161,22 @@ def test_under_land_merge_or_rebase_nothing_fires_and_the_eject_names_the_base(
 
 
 def _with_other(snap: QueueSnapshot, **kw: Any) -> QueueSnapshot:
-    other = OtherEntry("housekeeping#7", "housekeeping", 7, wave=1, at=snap.now)
-    live = {**snap.live, "housekeeping#7": _live(7, "head-hk")}
+    other = OtherEntry("operator#7", 7, at=snap.now)
+    live = {**snap.live, "operator#7": _live(7, "head-hk")}
     return replace(snap, others=(other,), live=live, **kw)
 
 
 def test_a_carrying_non_batch_entry_is_a_need_naming_the_commit() -> None:
     snap = _with_other(_abc(_built(1, "s1", "a"), **PUSH_SQUASH),
-                       carries={"housekeeping#7": ("dead" * 10,)})  # fmt: skip
+                       carries={"operator#7": ("dead" * 10,)})  # fmt: skip
     plan = plan_queue(snap)
     need = next(a for a in plan.actions if a.kind == "queue-need" and "PR #7" in a.detail)
-    assert "s1" in need.detail and "housekeeping#7" not in plan.entries
+    assert "s1" in need.detail and "operator#7" not in plan.entries
 
 
 def test_an_ejected_non_batch_entry_need_names_the_commit_to_merge() -> None:
     events = (_built(1, "s1", "a"),
-              {"kind": "queue_eject", "at": AT, "entry": {"pr": 7, "kind": "housekeeping"},
+              {"kind": "queue_eject", "at": AT, "entry": {"pr": 7, "kind": "operator"},
                "reason": "conflict", "head": "head-hk"})  # fmt: skip
     plan = plan_queue(_with_other(_abc(*events, **PUSH_SQUASH)))
     need = next(a for a in plan.actions if a.kind == "queue-need" and "PR #7" in a.detail)
@@ -294,11 +294,11 @@ def test_no_trial_for_an_entry_in_the_window_nor_one_sharing_nothing() -> None:
 
 
 def test_a_non_batch_entry_is_never_trialled() -> None:
-    other = OtherEntry("housekeeping#7", "housekeeping", 7, wave=1, at=_abc().now)
+    other = OtherEntry("operator#7", 7, at=_abc().now)
     snap = _trialled()
-    live = {**snap.live, "housekeeping#7": _live(7, "head-hk", files=("x.py",))}
+    live = {**snap.live, "operator#7": _live(7, "head-hk", files=("x.py",))}
     plan = plan_queue(replace(snap, others=(other,), live=live))
-    assert "housekeeping#7" in plan.entries
+    assert "operator#7" in plan.entries
     assert {t.batch for t in _trials(plan)} == {"b"}
 
 

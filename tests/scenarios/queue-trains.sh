@@ -12,7 +12,10 @@
 #      built into one queue on the first pass, with no open, drain or hold action;
 #   C. the verbs the queue replaced say what replaces them, and write nothing;
 #   D. on the installed CLI, `batch dispatch`, `batch merge` and `queue add` each refuse the
-#      repo-placement clone naming the placement, before any forge call, writing nothing.
+#      repo-placement clone naming the placement, before any forge call, writing nothing;
+#   E. (row queue-entry-states, R31, R32) a batch PR whose own head is red is no entry: the
+#      queue line shows it `red at <sha>: <checks>` beside a `ready` one, and the pass hands
+#      it back to its session.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_placement_walk.sh"
@@ -165,4 +168,51 @@ for verb in "batch dispatch p1 --yes --checkout $HOME/plain" \
 done
 [ ! -s "$FAKE_GH_LOG" ] || fail "a refused verb asked the forge: $(cat "$FAKE_GH_LOG")"
 [ "$(cat "$state/judgements.yaml")" = "$before" ] || fail "a refused verb wrote state"
+
+# E. A red PR is shown as `red at <sha>` and handed back.
+out="$("$(candidate_python)" -P - <<'PY' 2>&1
+from datetime import UTC, datetime
+
+from fr.triage.approval import First
+from fr.triage.batch import QueueEntry
+from fr.triage.batch_drive import LivePr, Snapshot, drive_pass
+from fr.triage.model import Batch, CursorPosition, PullRequest
+from fr.triage.wave_queue import QueueConfig, queue_line
+
+now = datetime(2026, 12, 16, 12, 0, tzinfo=UTC)
+done = CursorPosition(run="r", step="deliver", kind="deliver-done")
+
+
+def batch(bid: str, n: int) -> Batch:
+    return Batch.model_validate({"id": bid, "title": bid, "ids": [f"r#{n}"], "wave": 1,
+        "events": [{"kind": "dispatch", "at": "2026-12-16T09:00:00Z", "runner": "fake",
+                    "handle": "h", "branch": f"feat/batch-{bid}"}]})
+
+
+live = {"ok": LivePr(number=201, state="OPEN", draft=False, head="a" * 40, checks="green"),
+        "red": LivePr(number=202, state="OPEN", draft=False, head="b" * 40, checks="failing",
+                      failing=("lint", "test"))}
+batches = (batch("ok", 1), batch("red", 2))
+queue = tuple(QueueEntry(batch=b, pr=PullRequest(
+    repo="o/quiet", number=live[b.id].number, title=b.id, state="OPEN", is_draft=False,
+    url=f"https://github.com/o/quiet/pull/{live[b.id].number}", head_ref=f"feat/batch-{b.id}",
+    head_oid=live[b.id].head)) for b in batches)
+snap = Snapshot(
+    batches=batches, stages={"ok": "pr-open", "red": "pr-open"}, queue=queue, live=live, repos={"ok": "o/quiet", "red": "o/quiet"}, now=now, max_inflight=4,
+    placements={"o/quiet": "quiet"}, scope_id="s-1", wave_queues={"o/quiet": QueueConfig()},
+    bases={"o/quiet": "m0" * 20},
+    approvals={b: First(pr.head) for b, pr in live.items()},
+    cursors={b: (pr.head, done, "read") for b, pr in live.items()},
+)
+result = drive_pass(snap)
+for q in result.queues:
+    print(queue_line(q))
+for a in result.actions:
+    print("action:", a.kind, a.batch, "red" if getattr(a, "red", False) else "-", a.detail)
+PY
+)" || fail "the red pass: $out"
+expect_grep '^queue o/quiet: .*ok (ready|in train)' "$out" "the green PR is ready or in a train"
+expect_grep "^queue o/quiet: .*red red at bbbbbbbbbbbb: lint, test" "$out" "the red PR is red at its head"
+expect_grep '^action: warn red red ' "$out" "the red PR is handed back"
+
 echo "ok: queue-trains"

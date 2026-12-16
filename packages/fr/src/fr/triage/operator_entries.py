@@ -226,7 +226,7 @@ def preapproval_comment(head: str, patch_id: str, by: str, command: str) -> str:
     )
 
 
-def _live_counts(checks: Iterable[Mapping[str, Any]]) -> dict[str, int]:
+def live_counts(checks: Iterable[Mapping[str, Any]]) -> dict[str, int]:
     """`PullRequest.checks`-shaped counts of the checks on the PR's head as read now."""
     out = {"pass": 0, "fail": 0, "pending": 0}
     for c in checks:
@@ -409,7 +409,7 @@ def operator_reads(
                     )
                     continue
             checks, failing = checks_verdict(
-                client.pr_required_checks(repo, n), _live_counts(client.pr_checks(repo, n)),
+                client.pr_required_checks(repo, n), live_counts(client.pr_checks(repo, n)),
                 ci_none=driver._ci_none(repo),
             )  # fmt: skip
 

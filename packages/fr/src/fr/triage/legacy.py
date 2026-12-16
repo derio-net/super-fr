@@ -66,7 +66,10 @@ FROZEN_CLASS_SHA256 = {
 
 
 def _entry(raw: object) -> object:
-    """*raw*, an entry of a schema 13-16 event, as schema 17 names it."""
+    """*raw*, an entry of a schema 13-16 event, as schema 17 names it. An entry already in
+    that form (a dump of an upgraded model under its old stamp) is left as it is."""
+    if isinstance(raw, dict) and raw.get("kind") == "legacy" and raw.get("was") in REMOVED_KINDS:
+        return raw
     ref = QueueEntryRefV16.model_validate(raw)
     if ref.kind in REMOVED_KINDS:
         return {"pr": ref.pr, "kind": "legacy", "was": ref.kind}

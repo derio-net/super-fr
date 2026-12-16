@@ -10,18 +10,16 @@ description: >
 # fr-devops-gate
 
 **Announce at start:** "I'm using fr-devops-gate to run the DevOps stage of run <id>."
-Check the setting first: if `fr settings show --json` reports `artifacts.gates` as `off`,
-no gate is computed, labelled or held, so neither ops gate applies and there is no
-DevOps stage to run. Stop there. (`forge.labels` and `forge.comments`: the explainer.)
+Check the setting first: if `fr settings show --json` reports `artifacts.gates` as `off`, no gate is computed, labelled or held,
+so neither ops gate applies and there is no DevOps stage to run. Stop there. (`forge.labels` and `forge.comments`: the explainer.)
 
 A run whose plan carries ops does not end at `deliver`. Its DevOps stage applies the
 pre-merge ops, releases the PR to the merge queue (which lands it), applies the post-merge ops, records the ops-post Test Plan
 steps, passes `gate:ops-post`, hands the tester steps to the Tester gate and archives. One
 command drives all of it; this skill holds only the judgement the command cannot.
 
-Two gates (spec `2026-12-09-gates-and-queue` R29a): `ops-pre` holds the merge while a pre-merge op is
-open, `ops-post` the close-out while a post-merge op is. The old name `devops` reads as `ops-post`
-(an open PR labelled `gate:devops` is held before its merge too), and `fr migrate artifacts` rewrites it (R29b, R57).
+Two gates (spec `2026-12-09-gates-and-queue` R29a): `ops-pre` holds the merge while a pre-merge op is open, `ops-post` the close-out while a post-merge op is.
+The old name `devops` reads as `ops-post` (an open PR labelled `gate:devops` is held before its merge too), and `fr migrate artifacts` rewrites it (R29b, R57).
 
 ## The command
 

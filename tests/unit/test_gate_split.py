@@ -241,8 +241,8 @@ def test_readiness_reads_the_old_label_by_the_cursor_at_the_live_head() -> None:
     assert gated(d.id, live["d"], qs(True))  # type: ignore[arg-type]
     assert not gated(d.id, live["d"], qs(False))  # type: ignore[arg-type]
     assert gated(d.id, live["d"], qs(False, head="older"))  # type: ignore[arg-type]
-    assert gated(d, live["d"], qs(False, read="unread"))  # type: ignore[arg-type]
-    assert not gated(d, live["d"], qs(True, released=frozenset({"d"})))  # type: ignore[arg-type]
+    assert gated(d.id, live["d"], qs(False, read="unread"))  # type: ignore[arg-type]
+    assert not gated(d.id, live["d"], qs(True, released=frozenset({"d"})))  # type: ignore[arg-type]
 
 
 class _PlanView:

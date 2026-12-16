@@ -69,11 +69,20 @@ def test_a_schema_17_file_refuses_a_removed_kind(kind: str) -> None:
         Judgements.model_validate({"schema": 17, "queues": [_record(kind)]})
 
 
-def test_a_schema_16_file_cannot_carry_legacy_itself() -> None:
+def test_a_schema_16_file_already_carrying_legacy_reads_as_the_upgrade_gives_it() -> None:
+    """An entry already in the upgraded form under an old stamp (a dump of the upgraded model,
+    or a body written before its restamp) is recognised, never refused."""
     raw = _record("closeout")
     raw["events"][0]["entry"] = {"pr": 7, "kind": "legacy", "was": "closeout"}
+    done = Judgements.model_validate({"schema": 16, "queues": [raw]})
+    assert (
+        done.queues
+        == Judgements.model_validate({"schema": 16, "queues": [_record("closeout")]}).queues
+    )
+    bad = _record("closeout")
+    bad["events"][0]["entry"] = {"pr": 7, "kind": "legacy", "was": "operator"}
     with pytest.raises(ValidationError):
-        Judgements.model_validate({"schema": 16, "queues": [raw]})
+        Judgements.model_validate({"schema": 16, "queues": [bad]})
 
 
 def test_an_operator_entry_reads_the_same_at_16_and_17() -> None:
@@ -119,3 +128,12 @@ def test_the_frozen_reader_has_not_been_edited() -> None:
     assert not drifted, f"{sorted(drifted)} changed; freeze a `…V17` beside them instead"
     assert legacy.QUEUE_ENTRY_KINDS_V16 == ("closeout", "export", "archive", "housekeeping",
                                             "operator")  # fmt: skip
+
+
+def test_an_upgraded_model_dumped_under_its_old_stamp_reads_back_the_same() -> None:
+    """A dump of an upgraded model keeps the file's old stamp; its `legacy` entries read back
+    unchanged rather than through the frozen reader, which never knew the kind."""
+    from fr.triage.legacy import _entry
+
+    done = {"pr": 7, "kind": "legacy", "was": "closeout"}
+    assert _entry(done) is done

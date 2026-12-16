@@ -860,8 +860,9 @@ _UNMARKED = {"test_every_scenario_script_has_a_test_here"}
 
 
 def test_queue_trains(installed: Path, tmp_path: Path) -> None:
-    """Row queue-continuous (gates-and-queue R28, R30): a `repo` repo refused, two waves'
-    PRs built into one queue with no open, drain or hold."""
+    """Rows queue-continuous and queue-entry-states (gates-and-queue R28, R30, R31, R32): a
+    `repo` repo refused, two waves' PRs built into one queue with no open, drain or hold,
+    and a red PR shown `red at <sha>` and handed back."""
     _scenario("queue-trains", installed, tmp_path)
 
 

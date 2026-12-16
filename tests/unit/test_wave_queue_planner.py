@@ -718,7 +718,9 @@ def test_an_operator_entry_needs_an_open_green_unconflicted_pr() -> None:
     for live in ({"checks": "pending"}, {"state": "MERGED"}, {"mergeable": "CONFLICTING"},
                  {"checks": "failing", "failing": ("lint",)}):  # fmt: skip
         entry, pr = _o(7, live=live)
-        assert _kinds(plan_queue(_qs([], {}, live=pr, others=(entry,)))) == [], live
+        kinds = _kinds(plan_queue(_qs([], {}, live=pr, others=(entry,))))
+        # R32: a red or conflicting head is a Need at once (no session takes it back)
+        assert kinds == (["queue-need"] if "failing" in live or "mergeable" in live else []), live
 
 
 def test_an_operator_entry_held_by_ops_pre_waits_until_its_pass_is_settled() -> None:

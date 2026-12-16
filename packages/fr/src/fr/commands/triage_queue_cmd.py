@@ -1,4 +1,5 @@
-"""`fr triage queue add|remove --pr N` (spec 2026-11-24-wave-queue-gaps R11, §C).
+"""`fr triage queue add|remove --pr N` (spec 2026-11-24-wave-queue-gaps R11, §C) and
+`fr triage queue list` (spec 2026-12-09-gates-and-queue R31).
 
 An operator puts any open same-repo PR by an allowed author into the scope's wave merge
 queue (`add`), or takes it out again (`remove`). Each verb appends one `queue_add` /
@@ -9,6 +10,8 @@ at each green head (R13); on a batch PR of the scope, which is already an entry,
 preapproval is all `add` records. Every refusal comes before any write, and a write the
 state refuses (changed since read, or a refused push) leaves the file as it was and exits
 2. The `triage` group stays read-only for the migration gate: its state is no artifact.
+`add` on a PR whose own head is red or conflicting adds it and says so (R32). `list` reads
+the collected facts alone and prints each PR the queue knows with its one state.
 """
 
 from __future__ import annotations
@@ -57,7 +60,7 @@ from fr.triage.scope_config import scope_id
 
 queue_app = typer.Typer(
     name="queue",
-    help="Put a PR in the wave merge queue, or take it out (operator entries).",
+    help="Put a PR in the wave merge queue, take it out, or list each PR's state.",
     no_args_is_help=True,
 )
 triage_app.add_typer(queue_app)
@@ -200,6 +203,7 @@ def queue_add_command(
         view = client.pr_view(owner_repo, number)
         default = client.repo_default_branch(owner_repo)
         login = authority.requester(owner_repo)
+        held = _own_head(client, owner_repo, number, view, facts, judgements)
     except FORGE_ERRORS as exc:
         fail(f"{owner_repo}#{number}: a forge read failed: {exc}; nothing written")
     except UnsupportedForgeOperation as exc:
@@ -237,12 +241,90 @@ def queue_add_command(
         + (" (preapproved)" if preapproved and not batch else ""),
         markup=False,
     )
+    if held:
+        console.print(
+            f"note: {owner_repo}#{number} is {held}; the queue holds it out until its head "
+            "moves (gates-and-queue R32)",
+            markup=False,
+        )
     if preapproved and not authority.is_operator(login, owner_repo, facts):
         console.print(
             f"warning: {login} is not an allowed author of {owner_repo}, so the driver will "
             "not approve it",
             markup=False,
         )
+
+
+def _own_head(
+    client: GhClient,
+    repo: str,
+    number: int,
+    view: dict[str, object],
+    facts: Facts,
+    judgements: Judgements,
+) -> str:
+    """R32: `red at <sha>: <checks>` or `conflicts: <paths>` when the PR's own head is red or
+    conflicting, else "". The paths are known when a conflict was met at that head; else they
+    are `paths unknown` until the driver trial-merges it."""
+    from fr.checkstate import bucket_verdict
+    from fr.commands.triage_kanban_cmd import local_ci_none
+    from fr.triage.batch_drive import checks_verdict
+    from fr.triage.mergeability import conflicting
+    from fr.triage.model import ConflictEvent
+    from fr.triage.operator_entries import live_counts
+
+    head = str(view.get("head_oid") or "")
+    required, every = client.pr_required_checks(repo, number), client.pr_checks(repo, number)
+    checks, failing = checks_verdict(
+        required, live_counts(every), ci_none=repo in local_ci_none(facts)
+    )
+    if checks == "failing":
+        named = [str(c.get("name") or "") for c in (required or every)
+                 if bucket_verdict(c.get("bucket")) == "fail"]  # fmt: skip
+        return f"red at {head[:12]}: {', '.join(n for n in named if n) or ', '.join(failing)}"
+    if not conflicting(str(view.get("mergeable") or ""), str(view.get("merge_state") or "")):
+        return ""
+    batch = _batch_of(repo, number, facts, judgements)
+    found = next((b for b in judgements.batches if b.id == batch), None)
+    met = [e for e in (found.events if found else ()) if isinstance(e, ConflictEvent)
+           and e.head == head]  # fmt: skip
+    return f"conflicts: {', '.join(met[-1].paths) if met else 'paths unknown'}"
+
+
+@queue_app.command("list")
+def queue_list_command(
+    repo: RepoOpt = None,
+    org: OrgOpt = None,
+    dir_override: DirOpt = None,
+    workspace: WorkspaceOpt = None,
+) -> None:
+    """Print each PR the merge queue knows, in queue order, with its one state (R31).
+
+    Read-only, from the collected facts: the states the board and the driver's queue line
+    print. Run `fr triage collect` first for a fresh read."""
+    from fr.commands.triage_kanban_cmd import local_ci_none
+    from fr.triage.kanban import _default_plan
+    from fr.triage.views import facts_scope_args
+
+    scope = _scope(repo, org)
+    _, facts, judgements = _load_state(scope, dir_override, workspace, read_only=True)
+    _, plan = _default_plan(facts, judgements, local_ci_none(facts), facts_scope_args(facts))
+    if not plan.queues:
+        console.print("no merge queue in this scope", markup=False)
+        return
+    for queue in plan.queues:
+        view = queue.view
+        if view is None:
+            continue
+        base = f"on {view.base[:12]}" if view.base else "on an unread base"
+        halted = f" · halted ({view.halted})" if view.halted else ""
+        console.print(f"queue {view.repo}: {base}{halted}", markup=False)
+        for key, state in view.entries:
+            console.print(f"  {key}  {state}", markup=False)
+        for key in view.landed:
+            console.print(f"  {key}  landed", markup=False)
+        if not view.entries and not view.landed:
+            console.print("  (empty)", markup=False)
 
 
 @queue_app.command("remove")

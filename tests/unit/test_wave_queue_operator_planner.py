@@ -73,7 +73,7 @@ def _land(main: str, *keys: str, at: str = AT) -> dict[str, Any]:
 
 def _operator(n: int = 7, *, checks: str = "green") -> tuple[OtherEntry, dict[str, LivePr]]:
     key = f"operator#{n}"
-    entry = OtherEntry(key=key, kind="operator", pr=n, wave=None, at=NOW - timedelta(hours=1))
+    entry = OtherEntry(key=key, pr=n, at=NOW - timedelta(hours=1))
     return entry, {key: _live(n, f"head-{key}", checks)}
 
 

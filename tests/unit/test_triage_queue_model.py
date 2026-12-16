@@ -129,7 +129,9 @@ def test_a_queue_record_round_trips_every_kind_of_r24() -> None:
     assert {e.kind for e in queue.events} == {*QUEUE_KINDS, "approval"}
     approval = next(e for e in queue.events if e.kind == "approval")
     assert isinstance(approval, QueueApprovalEvent)
-    assert approval.entry.pr == 7 and approval.entry.kind == "closeout"
+    # gates-and-queue R29: a removed kind reads through the frozen schema-16 reader as legacy
+    assert approval.entry.pr == 7 and approval.entry.kind == "legacy"
+    assert approval.entry.was == "closeout"
     dumped = judgements.model_dump(mode="json", by_alias=True, exclude_defaults=True)
     assert Judgements.model_validate(dumped) == judgements
 

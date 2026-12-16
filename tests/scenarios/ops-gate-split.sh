@@ -85,8 +85,8 @@ assert opened == ["queue-build"], why
 opened, why = view(("approved-fr", "gate:ops-post@prod"))
 assert opened == ["queue-build"], "ops-post holds no merge and no barrier"
 
-from fr.triage.wave_queue import EntryState
-assert "barrier" not in str(EntryState)
+from fr.triage.wave_queue import STATE_KINDS
+assert "barrier" not in STATE_KINDS
 PY
 
 # --- landing order: the earlier PR's open ops-post holds the later one ------------------

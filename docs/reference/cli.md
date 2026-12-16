@@ -218,8 +218,9 @@ one artifact kind.
     - `fr triage origins collect`: Read the issues created since a date and write origins-facts.json.
     - `fr triage origins check`: List issues with no classification, and classifications for issues not in the facts.
     - `fr triage origins render`: Write the Origins page from origins-facts.json, origins.yaml and (for links) judgements.yaml, with the fragments `origins/manifest.yaml` places among the sections.
-  - `fr triage queue`: Put a PR in the wave merge queue, or take it out (operator entries).
+  - `fr triage queue`: Put a PR in the wave merge queue, take it out, or list each PR's state.
     - `fr triage queue add`: Put an open PR of this repo into the wave merge queue as an operator entry.
+    - `fr triage queue list`: Print each PR the merge queue knows, in queue order, with its one state.
     - `fr triage queue remove`: Take a PR `queue add` put in out again: the driver ejects it from a combination with reason `operator`, and a batch PR's preapproval ends.
     - `fr triage queue retry`: Let a halted merge queue try again.
   - `fr triage state`: Copy a scope's durable state (judgements, origins, manifests, fragments, snapshots) to a repo directory and back, or push and fetch its state ref.
