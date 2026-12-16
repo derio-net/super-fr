@@ -36,5 +36,13 @@ steps:
           reviewer: aa55388447e468d81
           findings: f-2056,f-2057,d-r1,d-r2,d-r3,d-r4
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-16T14:48:35+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-16T14:48:35+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: 93379321-9d0f-4e74-ad27-1d915b1475b4
 fr_version: 9.4.5
