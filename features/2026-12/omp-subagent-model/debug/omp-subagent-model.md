@@ -40,3 +40,8 @@ packages/fr-omp-extension/src/index.ts: spawnWorkspace(sid) (own binding, else n
 ### omp-observed-subagent-model · finding [fixed] · fr run resolve records the model an omp child's own file says ran
 
 fr.run.omp_store.ran_model (last real assistant message, provider/model) and an omp branch in fr.run.telemetry.subagent_model, found through observed_session(...).child(agent). gh#637's observed_model rule then replaces the claim and warns against the binding. Failing first: tests/unit/test_run_observed_omp_model.py, incl. test_resolve_records_the_observed_model_over_the_claim_and_says_so (model stayed anthropic/claude-haiku-4-5 before the fix).
+
+<!-- fr:journal kind=finding scope=debug id=omp-docs-walk3 created=2026-12-16T14:25:47+00:00 state=fixed -->
+### omp-docs-walk3 · finding [fixed] · docs and skills no longer say a cancelled ask and the omp idle hold were never seen
+
+docs/omp.md (answers; Phases and subagents), fr-goal SKILL (questions clause, §6 idle guard), fr-init SKILL, parity.yaml, omp_store.ask_answers docstring. The captured cancel is pinned: tests/fixtures/omp/ask/ask-cancel.jsonl and test_run_observed_omp_ask.py::test_the_captured_cancel_is_no_answer. Mirrors synced (sync-opencode, sync-hermes).
