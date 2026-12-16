@@ -181,7 +181,7 @@ def test_under_quiet_the_validator_creates_no_fr_branch_or_worktree(
     git(root, "checkout", "-q", "-b", "feat/q")
     # a plan the validator would refuse, at the repo layout's literal directory: under quiet
     # an empty answer must not send the validator back to the product checkout (t8-5)
-    stray = root / "docs" / "fr" / "plans"
+    stray = root / ARTIFACT_ROOT / "plans"
     stray.mkdir(parents=True)
     (stray / "broken.md").write_text("not a plan\n")
     fr_bin = Path(sys.executable).parent / "fr"
