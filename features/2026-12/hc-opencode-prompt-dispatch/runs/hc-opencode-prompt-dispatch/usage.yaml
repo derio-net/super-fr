@@ -1,0 +1,70 @@
+schema_version: 2
+run: 2026-12-hc-opencode-prompt-dispatch
+captures:
+- host: h-e80f524f
+  harness: claude-code
+  mode: devcontainer
+  captured_at: '2026-12-16T21:11:04+00:00'
+  at:
+  - resolve:debug
+  sessions:
+  - session: 4f8958aa-e091-4265-b220-3ac045136331
+    role: main
+    models:
+      claude-opus-5-5:
+        input: 128
+        cache_write: 284066
+        cache_read: 14786079
+        output: 56978
+        usd: null
+        usd_source: none
+    activity:
+      implementation:
+        usd: null
+        turns: 38
+      other:
+        usd: null
+        turns: 17
+      paperwork:
+        usd: null
+        turns: 9
+    steps:
+      (outside run):
+        usd: null
+        turns: 1
+        input: 2
+        cache_write: 112384
+        cache_read: 19200
+        output: 250
+      debug:
+        usd: null
+        turns: 63
+        input: 126
+        cache_write: 171682
+        cache_read: 14766879
+        output: 56728
+    steps_by_role:
+      main:
+        (outside run):
+          usd: null
+          turns: 1
+          input: 2
+          cache_write: 112384
+          cache_read: 19200
+          output: 250
+        debug:
+          usd: null
+          turns: 63
+          input: 126
+          cache_write: 171682
+          cache_read: 14766879
+          output: 56728
+    units:
+      step/debug:
+        orchestrator:
+          usd: null
+          turns: 3
+          input: 6
+          cache_write: 2671
+          cache_read: 905351
+          output: 1380
