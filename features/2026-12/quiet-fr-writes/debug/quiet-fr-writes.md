@@ -232,3 +232,8 @@ Fixed in 9a07c43957: drift._carry records the sha it fast-forwards to; validate-
 ### ci-5 · finding [fixed] · CI: the bundled validator copy drifted, the validator test spelled docs/fr, dispatch-lifecycle.md needed its stamp
 
 Fixed in 251bb34d95: packages/fr/src/fr/data/validate-plans.sh copied from scripts/, the test names ARTIFACT_ROOT, the page stamped (still true). test_closeout_run_clean, test_validate_plans_paths_read and the artifact-path tripwire pass locally.
+
+<!-- fr:journal kind=finding scope=debug id=t8b-F1 created=2026-12-16T18:06:00+00:00 state=fixed -->
+### t8b-F1 · finding [fixed] · made() vouched whatever HEAD was after fr's commit, so a hand commit landing in between was published
+
+vouch.made now needs the exact sha. Committers that run git commit read fr_head before committing and call made_since(root, before), which records HEAD only when its one parent is that head. A hand commit landing just after (it sits at HEAD) or just before (it is fr's commit's parent) gets nothing recorded, and fr's commit is then vetted as a hand commit. Callers: artifacts/commit.py commit_paths, change/write.py, epic/root.py, placement/drift.py migrate-branch. drift's carry (move_branch.into) and the replay keep made(root, sha) with the sha they built. Tests: test_a_hand_commit_right_after_fr_commits_is_never_vouched (a post-commit hook commits in the window, through commit_paths), test_the_change_fragment_writer_vouches_for_no_one_elses_commit, test_made_since_records_only_the_commit_on_the_head_fr_read. Limit: a hand session that resets fr's commit away and commits onto the same parent is taken for fr's; that needs a rewind, not just a race.
