@@ -10,3 +10,8 @@ Reproduced in a throwaway quiet repo (local bare origin, tests/unit/test_quiet_r
 ### rc-2056 · root-cause · settings paths starts the feature because paths_answers defaulted to create=True and _clean_answers called layout.start()
 
 Deliberate in spec 2026-12-12-fr-branch-layout B ('With create the feature's directory is there when this returns'), so a skill could write to FR_SPEC_FILE at once. layout.start() runs fr.placement.own.begin, which commits feature.yaml and pushes fr through atomic_push. space_for(create=True) also ensures the worktree, may create and push an empty orphan fr, fast-forwards a straggler (own.refusal move=True) and, under stealth, syncs the tracking clone: every one is a write.
+
+<!-- fr:journal kind=finding scope=debug id=f-2056 created=2026-12-16T14:14:54+00:00 state=fixed -->
+### f-2056 · finding [fixed] · fr settings paths is compute-only: no worktree, branch, feature, move, sync or push
+
+paths_answers always computes the space with create=False and never calls layout.start(). A branch whose feature is not there yet gets the paths that feature would take (own._own_id's would-be id) plus a stderr note that names the branch and the commands that create it (fr run start, fr isolation up); stdout stays parseable. Plain paths still exits 2 on a placement refusal; --no-create (the hooks' form) answers the configuration alone, as before. Pinned by tests/unit/test_quiet_reads_write_nothing.py, which runs 16 documented reads (READ_ONLY_COMMANDS forms, settings, status, acceptance status, run status, pickup) on a quiet branch with no feature and asserts the fr worktree, the product, the local branches and the origin do not move. Only settings paths wrote; the others already wrote nothing.
