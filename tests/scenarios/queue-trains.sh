@@ -10,7 +10,9 @@
 #   B. one pass of the driver's pure plan over both repos: `plain`'s batch is neither
 #      dispatched nor queued and is one Need; `quiet`'s two ready PRs, of waves 1 and 2, are
 #      built into one queue on the first pass, with no open, drain or hold action;
-#   C. the verbs the queue replaced say what replaces them, and write nothing.
+#   C. the verbs the queue replaced say what replaces them, and write nothing;
+#   D. on the installed CLI, `batch dispatch`, `batch merge` and `queue add` each refuse the
+#      repo-placement clone naming the placement, before any forge call, writing nothing.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$here/_common.sh"
 . "$here/_placement_walk.sh"
@@ -112,4 +114,55 @@ run_fr out triage batch queue-retry o/quiet --yes
 require_exit 2 "$out"
 expect_grep 'fr triage queue retry' "$out" "queue-retry names where it moved"
 [ "$(git -C "$HOME/quiet" status --porcelain)" = "$before" ] || fail "a removed verb wrote"
+
+# D. The installed CLI refuses the repo-placement clone, before the forge is asked anything.
+# Its origin is a `file://localhost/.../o/plain.git` URL, so fr reads the clone as `o/plain`.
+srv="$HOME/srv/o"
+mkdir -p "$srv" && git clone -q --bare "$HOME/plain.git" "$srv/plain.git" || fail "serve o/plain"
+git -C "$HOME/plain" remote set-url origin "file://localhost$srv/plain.git" \
+  && git -C "$HOME/plain" fetch -q origin && git -C "$HOME/plain" remote set-head origin main \
+  >/dev/null || fail "point plain at o/plain"
+state="$HOME/state"
+mkdir -p "$state"
+"$(candidate_python)" -P - "$state" <<'PY' || fail "the triage state"
+import json
+import sys
+from pathlib import Path
+
+from fr.triage.model import Facts, Issue, PullRequest
+
+state, repo = Path(sys.argv[1]), "o/plain"
+pr = PullRequest(repo=repo, number=7, title="p2", state="OPEN", is_draft=False,
+                 created_at="2026-12-16T10:00:00Z", url=f"https://github.com/{repo}/pull/7",
+                 head_ref="feat/batch-p2", head_oid="a" * 40, author="operator",
+                 cross_repo=False, labels=["approved-fr"])
+issues = [Issue(repo=repo, number=n, title=f"issue {n}", state="open",
+                url=f"https://github.com/{repo}/issues/{n}", author_association="OWNER",
+                prs=[pr] if n == 2 else [])
+          for n in (1, 2)]
+facts = Facts(viewer="operator", schema=3, scope="o--plain", kind="repo",
+              collected_at="2026-12-16T12:00:00+00:00", repos=[repo], issues=issues, prs=[pr],
+              config={})
+(state / "facts.json").write_text(json.dumps(facts.to_json()), "utf-8")
+(state / "judgements.yaml").write_text(
+    "schema: 16\ntiers: [{n: 1, title: Now}]\n"
+    "issues:\n  plain#1: {tier: 1}\n  plain#2: {tier: 1}\n"
+    "batches:\n  - {id: p1, title: P1, ids: [plain#1], wave: 1, events: []}\n"
+    "  - id: p2\n    title: P2\n    ids: [plain#2]\n    wave: 1\n    events:\n"
+    "      - {kind: dispatch, at: 2026-12-16T09:00:00Z, runner: fake, handle: h,"
+    " branch: feat/batch-p2}\n", "utf-8")
+PY
+cd "$HOME/plain" || fail "cd plain"
+before="$(cat "$state/judgements.yaml")"
+: > "$FAKE_GH_LOG"
+for verb in "batch dispatch p1 --yes --checkout $HOME/plain" \
+            "batch merge --yes --checkout $HOME/plain" \
+            "queue add --pr 7 --checkout o/plain=$HOME/plain"; do
+  # shellcheck disable=SC2086 # the verb's words
+  run_fr out triage $verb --repo o/plain --dir "$state"
+  [ "$RC" -eq 2 ] || fail "fr triage $verb was not refused: $out"
+  expect_grep 'placement `repo`.*fr placement move --to quiet' "$out" "fr triage ${verb%% --*} names the placement"
+done
+[ ! -s "$FAKE_GH_LOG" ] || fail "a refused verb asked the forge: $(cat "$FAKE_GH_LOG")"
+[ "$(cat "$state/judgements.yaml")" = "$before" ] || fail "a refused verb wrote state"
 echo "ok: queue-trains"

@@ -92,14 +92,14 @@ def placement_here(repo: str, cwd: Path | None = None, clone: Path | None = None
 
 
 def clone_at(start: Path) -> tuple[Path | None, str | None]:
-    """The clone toplevel at *start* and its origin's `owner/repo` (None, None outside any
-    clone or when git cannot read it)."""
+    """The clone toplevel at *start* and its origin's `owner/repo`, read as `batch dispatch`
+    and `batch merge` read a batch's clone (None, None outside any clone or when git cannot
+    read it)."""
     from fr.triage import gitseam
-    from fr.triage.placement_notice import origin_slug
 
-    try:
-        root = gitseam.toplevel(start) if start.is_dir() else None
-        return root, origin_slug(root) if root is not None else None
+    try:  # the identity `open_checkout` checks a batch's clone by (`Checkout.origin_repo`)
+        checkout = gitseam.Checkout.at(start)
+        return checkout.path, checkout.origin_repo()
     except gitseam.GitError, OSError, TriageError:
         return None, None
 
