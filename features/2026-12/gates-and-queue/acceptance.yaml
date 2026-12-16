@@ -397,3 +397,9 @@ amendments:
     notes: 'retired: the queue keeps no hold to re-arm (gates-and-queue R28, R35); tests/integration/test_queue_hold.py
       is deleted'
     why: gates-and-queue R28 removes the hold
+  - row: wave-queue-leave-wave
+    op: retire
+    base: 0
+    notes: 'retired: the queue has no waves to leave; batch defer and requeue are gone,
+      an old deferred or requeued event moves nothing (gates-and-queue R28)'
+    why: gates-and-queue R28 removes waves from the queue
