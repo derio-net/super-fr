@@ -217,3 +217,8 @@ e5a9f0c9a6: on a rejection the pusher fetches and vets before any replay; the re
 ### t8-10-resolved · finding [fixed] · resolves t8-10: The reads test accepted exit 2, run status was a usage error, and no fresh-host or deletion/record/forgery/race case existed
 
 e5a9f0c9a6: the reads pass a real run id and require exit 0 or 1, on a host with and without the fr worktree (32 cases); deletion, record removal, forged trailer and the race are covered by the tests named above.
+
+<!-- fr:journal kind=finding scope=debug id=ci-3 created=2026-12-16T16:31:25+00:00 state=fixed -->
+### ci-3 · finding [fixed] · push_cmd's --set-aside default was typer's OptionInfo when called directly, and one quiet paths test still expected the would-be feature id
+
+Caught by the bounded fast tier after e5a9f0c9a6: test_placement_drift.py::test_fr_push_refuses_a_drifted_branch and test_placement_quiet.py::test_settings_paths_prints_the_quiet_answers. Fixed with an Annotated option and the test's expectation; the five quiet push/paths files (120 tests) and the 8 scenarios that call settings paths pass locally.
