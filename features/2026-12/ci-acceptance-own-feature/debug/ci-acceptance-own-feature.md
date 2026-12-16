@@ -30,3 +30,8 @@ An independent reviewer read the fix against push, schedule, merge_group, pull_r
 ### d-r1-resolved · finding [fixed] · resolves d-r1: No test for a PR whose branch has no feature yet, a push event file, or a GITHUB_WORKSPACE mismatch
 
 Added tests/unit/test_ci_quiet_reads.py::test_a_pr_whose_branch_has_no_feature_yet_reads_the_merged_rows_and_passes (fails without the fix: the snapshot names no feature) and ::test_a_push_event_or_another_checkouts_event_names_no_feature[push-event|another-workspace].
+
+<!-- fr:journal kind=finding scope=debug id=pr2051-mint created=2026-12-16T08:56:17+00:00 state=fixed -->
+### pr2051-mint · finding [fixed] · CI minted a feature id for a PR head that names none, so an unnameable branch failed the check
+
+From t8's review of #2051. `_layout` now takes `mint`; the CI snapshot path passes False and keeps no own feature when the head names none. Pinned by tests/unit/test_ci_quiet_reads.py::test_a_pr_whose_branch_has_no_feature_and_no_name_left_folds_merged_alone (red: NamingError on '___'). Fixed in 7617362b5.
