@@ -307,11 +307,12 @@ class PlacementView(ArtifactView):
         return next(iter(found.values()), None)
 
     def shown_name(self, kind: str, name: str, *, feature: str) -> str:
-        """The name the branch gives the file now (`spec.md`), not the one a converted
-        feature's cursor kept (`<date>-<slug>-design.md`): a message names what is there."""
+        """The path the branch gives the file now (`features/<YYYY-MM>/<name>/spec.md`), not
+        the name a converted feature's cursor kept (`<date>-<slug>-design.md`), and never the
+        bare `spec.md` every feature's spec has: a message names what is there, and whose."""
         asked = name.removesuffix(PurePosixPath(name).suffix) if is_one_file(kind) else name
         try:
-            return PurePosixPath(self.place(kind, asked, feature=feature)).name
+            return self.place(kind, asked, feature=feature)
         except SettingsError, paths.AmbiguousArtifactError:  # the message keeps the asked name
             return name
 

@@ -479,7 +479,7 @@ def _archive_calls(tree: object) -> list[list[str]]:
     return [c[1][0] for c in tree.calls if c[0] == "fr" and c[1][0][:1] == ["archive"]]  # type: ignore[attr-defined]
 
 
-HELD_REASON = "spec.md: Test Plan step 2 has no recorded outcome: Read the log."
+HELD_REASON = "features/2026-12/x/spec.md: Test Plan step 2 has no recorded outcome: Read the log."
 HELD_COMMAND = "fr closeout outcome --run r1 --step 2 --ran --evidence '<what it showed>'"
 
 

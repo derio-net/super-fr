@@ -1036,7 +1036,7 @@ def _read_feature(product_root: Path, view: ArtifactView, branch: str, fid: str)
                 ))  # fmt: skip
                 continue
             slug = spec_journal_slug(Path(spec_name).stem)
-            shown = view.shown_name(kind, spec_name, feature=fid)  # converted: not its old name
+            shown = view.shown_name(kind, spec_name, feature=fid)  # whose, and as it is now
             out.spec_slug = out.spec_slug or slug  # the fragment, as `spec_slug_of`
             journals.append(("spec", slug))
             try:

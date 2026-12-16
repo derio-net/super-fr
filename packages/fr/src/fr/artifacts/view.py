@@ -477,8 +477,8 @@ class ArtifactView:
         return None
 
     def shown_name(self, kind: str, name: str, *, feature: str) -> str:
-        """The file name the artifact *name* of *kind* has at the ref, for a message: *name*
-        itself under `repo`."""
+        """The path the artifact *name* of *kind* has at the ref, for a message that must say
+        which feature it means: *name* itself under `repo`, whose names carry their slug."""
         return name
 
     def fragment_versions(self) -> list[FragmentVersion]:

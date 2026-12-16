@@ -16,7 +16,7 @@ conversion `fr placement convert` pushes, so the names are the ones a real conve
 
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import pytest
@@ -180,6 +180,17 @@ def _feature_id(repo: Path, branch: str = "feat/x") -> str:
     return found
 
 
+def _feature_dir(repo: Path) -> str:
+    """`<YYYY-MM>/<name>` of feat/x, read from the converted branch's tree, not from fr."""
+    listed = git(repo, "ls-tree", "-r", "--name-only", "origin/fr", "--", "features")
+    (found,) = {
+        PurePosixPath(p).parent.relative_to("features").as_posix()
+        for p in listed.splitlines() if p.endswith("/feature.yaml")
+        and "branch: feat/x\n" in git(repo, "show", f"origin/fr:{p}")
+    }  # fmt: skip
+    return found
+
+
 def test_the_conversion_serves_the_journals_by_the_feature_id(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -234,9 +245,10 @@ def test_a_converted_features_finding_deferred_after_its_merge_is_not_filed_agai
 def test_a_converted_features_hold_names_its_spec_as_the_branch_has_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A step with no outcome holds, naming the spec as the converted branch has it
-    (`spec.md`, as for a feature born in the clean layout), never the old file name it no
-    longer has; the command it prints names the run by the id its cursor keeps, which `fr
+    """A step with no outcome holds, naming the spec by its path on the converted branch
+    (`features/<YYYY-MM>/<name>/spec.md`, as for a feature born in the clean layout): which
+    feature it means, never the old file name it no longer has, nor a bare `spec.md` every
+    feature shares. The command it prints names the run by the id its cursor keeps, which `fr
     closeout outcome` takes."""
     from fr.closeout import close_out
 
@@ -246,7 +258,8 @@ def test_a_converted_features_hold_names_its_spec_as_the_branch_has_it(
 
     assert out.state == "held"
     (hold,) = out.holds
-    assert hold.reason.startswith("spec.md: Test Plan step 1 has no recorded outcome"), hold
+    placed = f"features/{_feature_dir(repo)}/spec.md"
+    assert hold.reason.startswith(f"{placed}: Test Plan step 1 has no recorded outcome"), hold
     assert f"{SPEC}-design.md" not in hold.reason
     assert all(f"--run {RUN} --step 1" in c for c in hold.commands), hold.commands
 
@@ -295,7 +308,8 @@ def test_a_spec_name_the_branch_cannot_place_is_shown_as_asked(
     repo = _converted_product(tmp_path, monkeypatch)
     view = placement_view(repo)
     fid = _feature_id(repo)
-    assert view.shown_name("spec", f"{SPEC}-design.md", feature=fid) == "spec.md"
+    placed = f"features/{_feature_dir(repo)}/spec.md"
+    assert view.shown_name("spec", f"{SPEC}-design.md", feature=fid) == placed
 
     def ambiguous(*_a: object, **_k: object) -> str:
         raise paths.AmbiguousArtifactError("two features hold it")
