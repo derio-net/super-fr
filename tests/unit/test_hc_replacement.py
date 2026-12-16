@@ -280,6 +280,7 @@ class RecoverWorld(ReplaceWorld):
         self.labels: dict[str, dict[str, str]] = {}
         self.opened = 0
         self.new_shell: str | None = None  # a new terminal's own shell, else the default
+        self.finished_info = False  # `hc get <address>` of a finished one answers its JSON
 
     def info(self, term: Term) -> dict[str, Any]:
         out = super().info(term)
@@ -291,6 +292,11 @@ class RecoverWorld(ReplaceWorld):
 
         verb = args[0]
         gone = self.finished | self.removed
+        if verb == "get" and self.finished_info and args[1] in self.finished - self.removed:
+            # as hc answers for a finished terminal (the capture, finished.json)
+            self.calls.append(list(args))
+            term = self.terminals[args[1]]
+            return {**self.info(term), "state": "finished", "status": None, "reason": "exited"}
         if verb == "get" and any(args[1] in (t.address, t.d.name) for t in self._gone(gone)):
             self.calls.append(list(args))
             live = [t for t in self.terminals.values() if t.address not in gone]
@@ -477,11 +483,36 @@ def test_omp_without_a_recorded_session_is_refused(rworld: RecoverWorld) -> None
     assert not [c for c in rworld.calls if c[0] == "run"]
 
 
-def test_a_finished_source_is_removed_before_the_new_terminal_opens(rworld: RecoverWorld) -> None:
+def test_a_finished_source_labelled_another_item_is_never_removed(rworld: RecoverWorld) -> None:
+    """Review t8-r4: a finished source is removed only when its `fr_item` label is the item's;
+    one labelled another item is not this batch's terminal, and the recovery refuses."""
+    rworld.finished_info = True
+    source = _gone(rworld, "claude", how="finished")
+    rworld.labels[source.address] = {"fr_item": "another/item"}
+    op = hc_replacement.operation(_recover(source, "claude"))
+    with op.ownership(), pytest.raises(managed.ManagedError, match="another/item"):
+        op.inspect()
+    assert not [c for c in rworld.calls if c[0] in ("rm", "run")]
+
+
+def test_a_finished_source_with_the_items_label_is_removed(rworld: RecoverWorld) -> None:
+    """Review t8-r4: hc's own JSON for a finished terminal, labelled with the item, is removed
+    before the new terminal opens."""
+    rworld.finished_info = True
     source = _gone(rworld, "claude", how="finished")
     assert _run(hc_replacement.operation(_recover(source, "claude"))).ok
     verbs = [c[:2] for c in rworld.calls if c[0] in ("rm", "run")]
     assert verbs[0] == ["rm", source.address] and verbs[1][0] == "run"
+
+
+def test_a_source_hc_calls_finished_without_its_labels_is_left_in_place(
+    rworld: RecoverWorld,
+) -> None:
+    """Review t8-r4: when hc answers `finished` and fr cannot read the terminal's label, the
+    recovery goes on but never removes that terminal."""
+    source = _gone(rworld, "claude", how="finished")
+    assert _run(hc_replacement.operation(_recover(source, "claude"))).ok
+    assert ["rm", source.address] not in rworld.calls
 
 
 @pytest.mark.parametrize("survivor", ["source", "label", "name"])

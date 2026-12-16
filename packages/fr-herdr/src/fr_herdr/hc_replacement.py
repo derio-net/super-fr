@@ -539,22 +539,34 @@ class Recovery(Operation):
                 )
 
     def _absent(self) -> None:
-        """`hc get` answers the handle not_found or finished, and nothing live holds the item."""
+        """`hc get` answers the handle not_found or finished, and nothing live holds the item.
+
+        A finished source is removed (`prepare`) only when hc's JSON for it carries the item's
+        `fr_item` label, as `source_eligible` requires of a live one; one labelled otherwise is
+        not this batch's terminal and refuses. A `finished` error, which shows no label, leaves
+        the terminal in place (review t8-r4)."""
         if self.request.pane == os.environ.get("HC_TERMINAL_ID"):
             raise managed.ManagedError("caller-self session")
+        item = self.request.item
         try:
             info = hc_session.get(self.request.pane)
         except _hc.HcError as exc:
             if exc.kind not in ("not_found", "finished"):
                 raise managed.ManagedError(f"source terminal is unreadable: {exc}") from exc
-            self.finished_source = exc.kind == "finished"
+            self.finished_source = False
         else:
             if info.get("state") != "finished":
                 raise managed.ManagedError(
                     f"terminal {self.request.pane} is live; the source is not positively absent"
                 )
-            self.finished_source = True
             labels = info.get("labels")
+            label = labels.get("fr_item") if isinstance(labels, dict) else None
+            if label != item:
+                raise managed.ManagedError(
+                    f"finished terminal {self.request.pane} is labelled "
+                    f"{label or 'with no fr_item'}, not {item}: it is not this batch's source"
+                )
+            self.finished_source = True
             where = labels.get("where") if isinstance(labels, dict) else None
             self.group = (str(where).split(" / ", 1)[0] or None) if where else None
         self._no_live_item()
