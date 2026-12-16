@@ -76,3 +76,8 @@ t8's review (nit, fix): retry the re-read once on an hc get error before judging
 ### t8-r4 · decision · A restarted OpenCode that asks early is reported failed: left as is
 
 t8's review R4: leave it, it is safe (the restart fails with a pending checkpoint; nothing is killed).
+
+<!-- fr:journal kind=finding scope=debug id=t8-r1-resolved created=2026-12-16T21:43:45+00:00 state=fixed resolves=t8-r1 -->
+### t8-r1-resolved · finding [fixed] · resolves t8-r1: wait_prompt_taken's fill-only enter can double-submit an OpenCode that shows its --prompt idle for over a second while loading, then runs it itself
+
+0dfbc73d50: enter only once the box is full, OpenCode idle and status_ms unmoved for SETTLED_SECONDS=5 of fr's reads; a missing status_ms never settles; branch marked UNMEASURED. Tests first: test_an_opencode_that_shows_its_prompt_for_three_seconds_then_runs_it_gets_no_enter (t8's probe through the runner), test_a_fill_only_enter_waits_for_five_settled_seconds_of_a_full_box, test_a_full_box_whose_status_keeps_moving_gets_no_enter.
