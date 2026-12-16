@@ -33,8 +33,11 @@ unchanged from the capture (the redaction above applies); only whitespace is not
 | `omp-draft.txt` | omp screen with a draft |
 | `send-plain-shell.json` | `hc send` reply to a never-reported shell: `started: null` |
 | `send-started.json`, `send-started-opencode.json`, `send-started-omp.json` | `hc send` reply when a turn starts: `started: true` |
-| `send-while-working.json` | `hc send` reply while the harness works: `started: true` (queued) |
 | `finished.json` | `hc get --json` of a finished terminal: `state: finished`, `exit_code`, `reason: exited` |
 | `error-not-found.json` | the error envelope for an unknown terminal (exit 3) |
 | `error-finished.json` | the error envelope for a send to a finished terminal (exit 11) |
 | `ls.json` | `hc ls --json` shape (one terminal) |
+
+`send-while-working.json` (the reply to a send while the harness works) was dropped: fr never
+sends to a working session (R6), so no test read it. Every other file here is read by a unit
+test or by the herdr-core scenario stub (`tests/scenarios/fixtures/herdr-core.py`).

@@ -2,18 +2,19 @@
 
 The stub `hc` on PATH runs this file with hc's arguments. It keeps terminals in a state
 file and answers `server status`, `run`, `get`, `ls`, `send`, `read`, `label`, `kill` and
-`rm` from the live captures (`shell.json`, `<harness>-ready.json`, `claude-working.json`,
-`claude-done-or-idle.json`, `send-*.json`, the error envelopes), with only the address,
-name, labels, argv and the core id put in. The scenarios then drive the INSTALLED fr: the
-`herdr-core` runner dispatches a Claude batch, reads its status and notes, hands it a
-message, adopts it, and closes it. No real hc, Claude or forge runs.
+`rm` from the live captures of the harness each terminal runs (`shell.json`,
+`<harness>-ready.json`, `<harness>-working.json`, the done captures, the OpenCode screens,
+`send-*.json`, the error envelopes), with only the address, name, labels, argv and the core id
+put in. A line sent to a fresh shell, and one typed with `hc keys`, runs through a real zsh
+with stub `claude`, `opencode` and `omp` programs that record their argv. The scenarios then
+drive the INSTALLED fr: the `herdr-core` runner dispatches a Claude and an OpenCode batch,
+reads status and notes, hands a message, adopts and closes. No real hc, harness or forge runs.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import shlex
 import sys
 from pathlib import Path
 
@@ -41,14 +42,63 @@ def _error(kind: str, fixture: str, message: str) -> None:
     sys.exit({"not_found": 3, "finished": 11}[kind])
 
 
+DONE = {
+    "claude": "claude-done-or-idle.json",
+    "omp": "omp-done.json",
+    "opencode": "opencode-done.json",
+}
+STUB = '#!/bin/sh\nprintf \'%s\\0\' "$(basename "$0")" "$@" > "$STUB_OUT"\n'
+
+
+def _stub_bin() -> str:
+    """The directory of stub harnesses (`HC_STUB_BIN`, else one beside the state file); a stub
+    missing there is written: it records its argv in `$STUB_OUT`."""
+    path = Path(os.environ.get("HC_STUB_BIN") or Path(os.environ["HC_STUB_STATE"]).parent / "stubs")
+    path.mkdir(parents=True, exist_ok=True)
+    for program in ("claude", "opencode", "omp"):
+        stub = path / program
+        if not stub.exists():
+            stub.write_text(STUB)
+            stub.chmod(0o755)
+    return str(path)
+
+
+def _run_line(term: dict, line: str) -> list[str] | None:
+    """Run *line* in the terminal's shell (a real zsh, the stub harnesses first on PATH); the
+    argv of the harness it started, else None."""
+    import subprocess
+
+    out = Path(os.environ["HC_STUB_LOG"] + ".launch")
+    out.unlink(missing_ok=True)
+    env = {**os.environ, "STUB_OUT": str(out), "PATH": f"{_stub_bin()}:{os.environ['PATH']}"}
+    subprocess.run(["zsh", "-f", "-c", line], cwd=term["cwd"], env=env, check=False)
+    return out.read_bytes().decode().split("\0")[:-1] if out.exists() else None
+
+
+def _launched(term: dict, argv: list[str]) -> None:
+    """The harness *argv* started takes the terminal: Claude and omp with a brief after `--`
+    start their turn; OpenCode with `--prompt` shows the brief in its box (`prefilled`)."""
+    harness = argv[0]
+    if harness in ("claude", "omp") and "--" in argv:
+        phase = "working"
+    elif harness == "opencode" and "--prompt" in argv:
+        phase = "prefilled"
+    else:
+        phase = "idle"
+    term.update(phase=phase, argv=argv, harness=harness)
+
+
 def _info(term: dict) -> dict:
-    """The captured `hc get` answer for a terminal in its current phase."""
+    """The captured `hc get` answer for a terminal in its current phase, from the captures of
+    the harness it runs."""
     phase = term["phase"]
+    harness = term.get("harness") or "claude"
     base = {
         "shell": "shell.json",
-        "idle": "claude-ready.json",
-        "working": "claude-working.json",
-        "done": "claude-done-or-idle.json",
+        "idle": f"{harness}-ready.json",
+        "prefilled": "opencode-ready.json",
+        "working": f"{harness}-working.json",
+        "done": DONE[harness],
         "blocked": "claude-blocked-trust.json",
         "finished": "finished.json",
     }[phase]
@@ -71,9 +121,7 @@ TYPABLE = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',-
 def _keys(data: dict, term: dict, keys: list[str]) -> dict:
     """`hc keys` as measured on hc 0.1.23: one literal character a key, and only the
     characters hc types; `ctrl+c ctrl+c` in one call leaves a harness; `enter` in a shell runs
-    what was typed (through a real shell, with a `claude` stub that records its argv)."""
-    import subprocess
-
+    what was typed (through a real shell, with stub harnesses that record their argv)."""
     keys = (
         [k for k in keys if k != "--json"]
         if "--" not in keys
@@ -94,22 +142,12 @@ def _keys(data: dict, term: dict, keys: list[str]) -> dict:
         return {}
     if "ctrl+c" in keys and term["phase"] != "shell" and keys.count("ctrl+c") >= 2:
         term.update(phase="shell", argv=[])
-    if "enter" in keys and term["phase"] == "shell":
-        out = Path(os.environ["HC_STUB_LOG"] + ".launch")
-        out.unlink(missing_ok=True)
-        env = {
-            **os.environ,
-            "STUB_OUT": str(out),
-            "PATH": f"{os.environ['HC_STUB_BIN']}:{os.environ['PATH']}",
-        }
-        subprocess.run(
-            ["zsh", "-f", "-c", term.pop("line", "")], cwd=term["cwd"], env=env, check=False
-        )
-        if out.exists():
-            argv = out.read_bytes().decode().split("\0")[:-1]
-            # A Claude or omp launch with a brief after `--` starts its turn by itself.
-            busy = argv[0] in ("claude", "omp") and "--" in argv
-            term.update(phase="working" if busy else "idle", argv=argv)
+    if "enter" in keys and term["phase"] == "prefilled":
+        term["phase"] = "working"  # OpenCode runs the brief its box holds
+    elif "enter" in keys and term["phase"] == "shell":
+        argv = _run_line(term, term.pop("line", ""))
+        if argv:
+            _launched(term, argv)
     _save(data)
     return {}
 
@@ -166,20 +204,31 @@ def hc(args: list[str]) -> str:
         text = args[2]
         if term is None:
             _error("not_found", "error-not-found.json", f'no terminal "{args[1]}"')
-        if term["phase"] == "shell" and text.startswith("claude "):
-            # The launch command carries the brief as Claude's positional prompt, so the
-            # turn starts by itself: the terminal reads working at the next get.
-            term.update(phase="working", argv=shlex.split(text))
+        if term["phase"] == "shell":
+            # A fresh shell takes the send plain: the launch line runs there, and reads the
+            # brief from fr's private file.
+            data.setdefault("lines", []).append(text)
+            argv = _run_line(term, text)
+            if argv:
+                _launched(term, argv)
             _save(data)
             return json.dumps(_load("send-plain-shell.json"))
         data.setdefault("sent", []).append(text)
         term["phase"] = "working"
         _save(data)
-        return json.dumps(_load("send-started.json"))
+        harness = term.get("harness") or "claude"
+        return json.dumps(
+            _load({"claude": "send-started.json"}.get(harness) or f"send-started-{harness}.json")
+        )
     if verb == "keys":
         return json.dumps(_keys(data, find(args[1]), args[2:]))
     if verb == "read":
-        return json.dumps({"complete": True, "how": "screen", "text": ""})
+        term = find(args[1]) or {}
+        screen = {"prefilled": "opencode-draft.txt"}.get(term.get("phase", ""))
+        if term.get("harness") == "opencode" and term.get("phase") == "idle":
+            screen = "opencode-ready.txt"
+        text = (HC / screen).read_text() if screen else ""
+        return json.dumps({"complete": True, "how": "screen", "text": text})
     if verb == "label":
         term = find(args[1])
         key, _, value = args[2].partition("=")
@@ -271,13 +320,51 @@ def dispatch() -> None:
     launch = _state()["terminals"][0]["argv"]
     assert launch[:3] == ["claude", "--model", "claude-opus-5-5"], launch
     assert "--session-id" in launch
-    assert launch[-1] == "/fr-goal core scenario", launch  # the brief rides the launch command
+    assert launch[-1] == "/fr-goal core scenario", launch  # the brief is the first prompt
     assert "sent" not in _state(), "no separate send carried the brief"
+    (line,) = _state()["lines"]
+    assert "fr-goal" not in line and line.startswith("p=$(<"), line  # read from a file
+    assert not list(Path(os.environ["FR_HERDR_CACHE_DIR"]).glob("*.brief")), "brief file left"
     d = managed.load(address, "hc")
     assert d is not None and d.host == "hc" and d.checkpoint == "active", d
     assert d.session == launch[launch.index("--session-id") + 1]
     assert d.server == f"hc:{CORE}", d.server
     assert runner.existing_dispatches([item]) == {item.id}
+    opencode_dispatch(runner)
+
+
+def opencode_dispatch(runner) -> None:  # type: ignore[no-untyped-def]
+    """An OpenCode batch: `--prompt` fills the box from the brief file; fr presses enter only
+    once the box (the captured screen) holds it, and the turn starts."""
+    from fr_herdr import managed, opencode
+
+    # SYNTHETIC: the session OpenCode's server would create; the server is not under test.
+    opencode.create_session = lambda model, checkout: "ses_scenario"
+    from fr_dispatch.testing import run_item
+
+    item = run_item(
+        REPO,
+        "batch-opencode",
+        harness="opencode",
+        model="anthropic/claude-haiku-4-5",
+        brief="/fr-goal core scenario",
+        branch="feat/opencode",
+        checkout=_checkout_path(),
+    )
+    address = runner.dispatch(item)
+    term = next(t for t in _state()["terminals"] if t["address"] == address)
+    argv = term["argv"]
+    assert argv == ["opencode", "--session", "ses_scenario", "--auto", "--prompt",
+                    "/fr-goal core scenario"], argv  # fmt: skip
+    assert term["phase"] == "working", term  # enter ran the brief the box held
+    calls = [[x for x in a if x != "--json"] for a in _log()]
+    sent = next(i for i, a in enumerate(calls) if a[:2] == ["send", address])
+    enter = calls.index(["keys", address, "enter"])
+    reads = [i for i, a in enumerate(calls) if a[:2] == ["read", address]]
+    assert reads and sent < reads[0] < enter, (sent, reads, enter)  # the box was read first
+    d = managed.load(address, "hc")
+    assert d is not None and d.harness == "opencode" and d.session == "ses_scenario", d
+    assert d.checkpoint == "active", d
 
 
 def sessions() -> None:
@@ -463,6 +550,15 @@ def recover() -> None:
         assert result.exit_code == code, (result.exit_code, result.output)
         return result.output
 
+    def transcript(session: str) -> None:
+        """The transcript Claude writes for *session* in the checkout (R4's session file)."""
+        import re
+
+        slug = re.sub(r"[^A-Za-z0-9]", "-", cwd)
+        folder = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "projects" / slug
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{session}.jsonl").write_text("{}\n")
+
     def term(address: str) -> dict:
         return next(t for t in _state()["terminals"] if t["address"] == address)
 
@@ -477,6 +573,9 @@ def recover() -> None:
     address = load_runner("herdr-core").dispatch(item)
     batch("scenario", "alpha#1", "herdr-core", address)
     phase(address, "idle")
+    dispatched = managed.load(address, "hc")
+    assert dispatched is not None and dispatched.session
+    transcript(dispatched.session)  # the session ran its turn: Claude wrote its transcript
     refused = invoke("scenario", "--model", "claude-sonnet-4-5", "--yes", code=2)
     assert "--discard-drafts" in refused, refused
     assert not [a for a in _log() if a[0] == "keys"], "nothing was pressed"
@@ -489,6 +588,7 @@ def recover() -> None:
     d = managed.load(address, "hc")
     assert d is not None and d.model == "claude-sonnet-4-5" and d.checkpoint == "active", d
     replaced = argv[argv.index("--session-id") + 1]
+    transcript(replaced)  # the replacement's session ran its turn
 
     # 2. The terminal is killed: --recover opens a new one and resumes the session, in HOLD.
     hc(["kill", address])
@@ -523,6 +623,7 @@ def recover() -> None:
         )
     )
     del os.environ["HERDR_SOCKET_PATH"]
+    transcript("0c1a551c-0000-4000-8000-000000000003")  # the classic session's transcript
     batch("classic", "alpha#2", "herdr", "w1:p3")
     # A classic Claude dispatch writes no descriptor: the one above is the batch's only because
     # an in-place replacement since the dispatch recorded its session (review p3-r5).

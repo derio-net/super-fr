@@ -433,6 +433,15 @@ def test_opencode_draft_and_ready_screens() -> None:
     assert hc_session.opencode_input_empty("no box here") is None
 
 
+@pytest.mark.parametrize("screen", ["claude-draft.txt", "omp-draft.txt", "omp-ready.txt"])
+def test_only_opencodes_box_is_read_so_a_claude_or_omp_draft_is_not_observable(
+    screen: str,
+) -> None:
+    """The box reader knows OpenCode's `┃` rows alone: on Claude's and omp's captured screens,
+    a draft and an empty box both read as no box. Hence the draft rule (R7) for every hc session."""
+    assert hc_session.opencode_input_empty((FIXTURES / screen).read_text()) is None
+
+
 def test_a_stalled_start_is_an_error_with_the_terminals_tail_and_no_terminal_left(
     hc: FakeHc,
 ) -> None:
@@ -482,6 +491,35 @@ def test_a_blocked_harness_fails_the_dispatch_and_removes_the_terminal(hc: FakeH
     with pytest.raises(hc_session.SessionError, match="blocked"):
         HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
     assert hc.argvs("kill")
+
+
+def test_a_start_stalled_at_the_captured_trust_dialog_shows_its_question(hc: FakeHc) -> None:
+    """A harness that never reports (the turn never starts) at the captured trust dialog:
+    the error carries the screen's last lines, which name the choice the operator owes."""
+    hc.never_works = True
+    hc.read_text = (FIXTURES / "claude-blocked-trust.txt").read_text()
+    with pytest.raises(hc_session.SessionError, match="did not start a turn") as caught:
+        HerdrCoreRunner().dispatch(_item(checkout="/work/alpha"))
+    assert "Yes, I trust this folder" in str(caught.value)
+
+
+def test_the_captured_listing_is_read_by_address_and_state(
+    hc: FakeHc, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`hc ls --json` as captured (`ls.json`, a plain shell): the runner reads each live
+    entry's address, then `hc get`s it; a shell runs no reporting harness."""
+    listing = _fixture("ls.json")
+    (entry,) = listing["terminals"]
+    hc.terminals[entry["address"]] = {
+        **_fixture("shell.json"),
+        "address": entry["address"],
+        "name": entry["name"],
+        "labels": {},
+    }
+    real = hc.__call__
+    monkeypatch.setattr(_hc, "_run_hc", lambda a, **k: listing if a == ["ls"] else real(a, **k))
+    (target,) = HerdrCoreRunner().list_sessions()
+    assert target.tab == entry["address"] and target.harness is None and target.agent is None
 
 
 # --- the brief reaches the harness from a private file (review l-security-r1, r2) ----------
@@ -713,6 +751,13 @@ def _status_of(hc: FakeHc, item: Any) -> str:
         ("shell.json", {}, "unknown"),
         ("claude-ready.json", {"status": {"app": "claude-code", "state": "sleeping"}}, "unknown"),
         ("finished.json", {}, "absent"),
+        ("omp-ready.json", {}, "idle"),
+        ("omp-working.json", {}, "working"),
+        ("omp-done.json", {}, "done"),
+        ("opencode-ready.json", {}, "idle"),
+        ("opencode-working.json", {}, "working"),
+        # OpenCode never reports done: after a turn it reads idle, with the turn count up
+        ("opencode-done.json", {}, "idle"),
     ],
 )
 def test_status_maps_every_hc_answer(hc: FakeHc, fixture: str, over: dict, want: str) -> None:
@@ -778,19 +823,51 @@ def test_background_work_is_a_working_record_in_an_idle_session(hc: FakeHc) -> N
     busy = _item(run_id="batch-busy")
     _put(hc, busy, "claude-working-subagent.json")
     assert HerdrCoreRunner().session_background([busy]) == frozenset()
+    ended = _item(run_id="batch-ended")  # the same terminal once its subagent ended
+    _put(hc, ended, "claude-idle-after-subagent.json")
+    assert HerdrCoreRunner().session_background([ended]) == frozenset()
+    assert _status_of(hc, ended) == "done"  # the capture: the turn ended with it
 
 
-def test_a_message_goes_only_to_an_idle_or_done_session(hc: FakeHc) -> None:
+@pytest.mark.parametrize(
+    ("harness", "started"),
+    [
+        ("claude", "send-started.json"),
+        ("omp", "send-started-omp.json"),
+        ("opencode", "send-started-opencode.json"),
+    ],
+)
+def test_a_message_goes_only_to_an_idle_or_done_session(
+    hc: FakeHc, harness: str, started: str
+) -> None:
     runner = HerdrCoreRunner()
+    hc.reply = _fixture(started)
     working = _item(run_id="batch-w")
-    _put(hc, working, "claude-working.json")
+    _put(hc, working, f"{harness}-working.json")
     with pytest.raises(hc_session.SessionError, match="idle or done"):
         runner.message(working, "hello")
     idle = _item(run_id="batch-i")
-    idle_at = _put(hc, idle, "claude-ready.json")
+    idle_at = _put(hc, idle, f"{harness}-ready.json")
     runner.message(idle, "hello")
     assert hc.sent == ["hello"]
     assert hc.send_args[-1] == ["send", idle_at, "hello", "--if", "idle"]
+
+
+@pytest.mark.parametrize(
+    ("fixture", "guard"),
+    [
+        ("claude-done-or-idle.json", None),
+        ("omp-done.json", None),
+        ("opencode-done.json", ["--if", "idle"]),  # OpenCode after a turn reads idle
+    ],
+)
+def test_a_message_after_a_turn_follows_what_each_harness_reports(
+    hc: FakeHc, fixture: str, guard: list[str] | None
+) -> None:
+    item = _item(run_id="batch-after")
+    address = _put(hc, item, fixture)
+    HerdrCoreRunner().message(item, "next")
+    assert hc.send_args[-1] == ["send", address, "next", *(guard or [])]
 
 
 def test_a_message_to_a_done_session_rereads_the_status_and_sends_only_if_still_done(

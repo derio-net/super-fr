@@ -61,6 +61,9 @@ class World:
 
     def __init__(self, tmp: Path) -> None:
         self.tmp = tmp
+        # Below the home directory the `world` fixture sets, as an operator's checkout is: omp
+        # files its sessions for it under `-work-checkout` (plan journal hc-d8).
+        self.checkout = tmp / "home" / "work" / "checkout"
         self.terminals: dict[str, Term] = {}
         self.calls: list[list[str]] = []
         self.key_calls: list[list[str]] = []
@@ -79,8 +82,8 @@ class World:
     # -- terminals ---------------------------------------------------------------------
     def add(self, harness: str, *, session: str | None = None, **over: Any) -> Term:
         address = f"t{len(self.terminals) + 50}"
-        checkout = str(self.tmp / "checkout")
-        Path(checkout).mkdir(exist_ok=True)
+        checkout = str(self.checkout)
+        Path(checkout).mkdir(parents=True, exist_ok=True)
         session = session or (
             "ses_abc" if harness == "opencode" else SESSION if harness == "claude" else OMP_SESSION
         )
@@ -265,7 +268,9 @@ def _transcript(term: Term, tmp: Path) -> None:
 
 
 def _omp_file(term: Term, tmp: Path) -> None:
-    folder = hc_session.omp_session_dir(term.d.checkout)
+    """omp's session file, at the literal place hc-d8 measured for a checkout below home."""
+    assert term.d.checkout == str(tmp / "home" / "work" / "checkout")
+    folder = tmp / "home" / ".omp" / "agent" / "sessions" / "-work-checkout"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"2026-12-16T10-00-00_{term.d.session}.jsonl").write_text("{}\n")
 
@@ -353,6 +358,29 @@ def test_claude_is_resumed_in_the_same_terminal_with_one_exit_call(world: World)
     assert _sends(world) == []  # never `hc send`
     assert managed.load(term.address, "hc").checkpoint == "active"  # type: ignore[union-attr]
     assert term.fg is not None and term.fg["pid"] != term.pid  # the harness is in front again
+
+
+def test_the_captured_resumed_claude_is_what_a_restart_waits_for(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Review l-tests-r5: after the relaunch, hc answers with the LIVE capture of a resumed
+    Claude (`claude-resumed.json`, the same session id): the line fr typed started exactly that
+    argv, and the restart reads that foreground as its session, ready."""
+    resumed = _fixture("claude-resumed.json")
+    term = _ready(world, "claude")
+    assert term.d.session == resumed["foreground"]["argv"][-1] == SESSION
+    real_enter = world._enter
+
+    def enter(t: Term) -> None:
+        real_enter(t)
+        if t.fg is not None and t.launches and t.launches[-1].get("ran"):
+            t.fg = {**resumed["foreground"], "cwd": t.d.checkout}
+            t.state = resumed["status"]["state"]
+
+    monkeypatch.setattr(world, "_enter", enter)
+    assert _lines(_restart(world)) == [(term.address, "ok", "")]
+    assert term.launches[-1]["argv"] == resumed["foreground"]["argv"]
+    assert managed.load(term.address, "hc").checkpoint == "active"  # type: ignore[union-attr]
 
 
 def test_omp_is_restored_with_no_brief(world: World) -> None:
@@ -952,3 +980,35 @@ def test_a_first_chunk_refused_is_raised_as_hc_said_it(
     with pytest.raises(_hc.HcError) as caught:
         hc_session.type_line(term.address, "ls")
     assert str(caught.value) == 'unknown key "_"'
+
+
+# --- omp's session folder, pinned to hc-d8's measurements (review l-tests-r2) -----------------
+
+
+@pytest.mark.parametrize(
+    ("cwd", "folder"),
+    [
+        ("/home/user/Docs/projects/super-fr", "-Docs-projects-super-fr"),
+        ("/home/user/a_b.c/d e", "-a-b-c-d-e"),
+        ("/tmp/x", "--tmp-x--"),
+        ("/opt/my_repo", "--opt-my-repo--"),
+    ],
+)
+def test_omp_session_dir_matches_the_measured_folders(
+    monkeypatch: pytest.MonkeyPatch, cwd: str, folder: str
+) -> None:
+    monkeypatch.setenv("HOME", "/home/user")
+    assert hc_session.omp_session_dir(cwd) == Path(f"/home/user/.omp/agent/sessions/{folder}")
+
+
+def test_omp_session_file_finds_the_timestamped_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    folder = tmp_path / ".omp" / "agent" / "sessions" / "-Docs-projects-super-fr"
+    folder.mkdir(parents=True)
+    (folder / f"2026-12-16T10-39-10-000Z_{OMP_SESSION}.jsonl").write_text("{}\n")
+    (folder / "2026-12-16T10-39-10-000Z_another.jsonl").write_text("{}\n")
+    found = hc_session.omp_session_file(str(tmp_path / "Docs/projects/super-fr"), OMP_SESSION)
+    assert found is not None and found.name.endswith(f"_{OMP_SESSION}.jsonl")
+    assert hc_session.omp_session_file(str(tmp_path / "Docs/projects/super-fr"), "nope") is None

@@ -367,8 +367,8 @@ def rworld(
     from fr_herdr import _hc
 
     w = RecoverWorld(tmp_path)
-    (tmp_path / "checkout").mkdir()
-    subprocess.run(["git", "init", "-q", str(tmp_path / "checkout")], check=True)
+    w.checkout.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(w.checkout)], check=True)
     monkeypatch.setattr(_hc, "_run_hc", w)
     ticks = iter(range(10**6))
     for module in (hc_session, hc_restart):
@@ -558,7 +558,7 @@ def _classic(
             "item": item,
             "role": "batch",
             "branch": "feat/x",
-            "checkout": str(world.tmp / "checkout"),
+            "checkout": str(world.checkout),
             "model": "haiku",
             "harness": "claude",
             "session": session,
@@ -661,7 +661,7 @@ def test_with_no_classic_descriptor_source_gone_is_required(
             "item": "o/r/run/y",
             "role": "batch",
             "branch": "feat/y",
-            "checkout": str(rworld.tmp / "checkout"),
+            "checkout": str(rworld.checkout),
             "model": "haiku",
             "harness": "claude",
         }
