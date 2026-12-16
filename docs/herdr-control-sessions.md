@@ -115,9 +115,10 @@ with the address of the terminal and the reason.
 
 `fr triage batch replace` replaces an hc session in its own terminal. The checkpoints,
 `--repair` and the pending checks are the same as under herdr. Before fr presses a key, the
-file of the current session must exist (the Claude transcript or the omp session file). fr
-finds the omp file by its session id, in any folder below `~/.omp/agent/sessions`. It takes
-the file only when the file's header names that session and the batch's checkout. The
+file of the current session must exist (the Claude transcript or the omp session file).
+To find the omp file, fr looks for its session id in any folder below
+`~/.omp/agent/sessions`. It takes the file only when its header names that session and the
+checkout of the batch. The
 runner does not change: it
 is the runner that the latest dispatch of the batch names. Only omp can replace omp, and it
 restores its session on the new model. Claude and OpenCode start fresh from the
