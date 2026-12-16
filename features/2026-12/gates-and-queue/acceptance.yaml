@@ -1009,3 +1009,11 @@ amendments:
       a close-out deadline wakes a quiet paced pass.
     why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
       close-out session) was removed under gates-and-queue R30'
+  - row: queue-closeout-due-at-landing
+    op: drop-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_triage_batch_drive_cmd.py#test_a_queue_landed_batch_is_closed_out_without_the_release_or_the_fallback
+    why: 'review p5-r5: the repo placement''s collected close-out (and the per-batch
+      close-out session) was removed under gates-and-queue R30; the wave''s one collected
+      close-out it tested is gone'
