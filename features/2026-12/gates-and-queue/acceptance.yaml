@@ -200,3 +200,38 @@ rows:
     levels: {}
     status: not-implemented
     notes: 'R29h, #2043: phase 3 task 5 adds the tests'
+amendments:
+  - row: devops-gate-split
+    op: set-status
+    base: 0
+    status: unwired
+    notes: 'phase 1 of gates-and-queue: the two gates, the one reader of the old name
+      and the 29-character environment are unit-tested; the scenario walk (tests/scenarios/ops-gate-split.sh)
+      and the units come in phase 3, when it moves to ci'
+    why: 'phase 1 of gates-and-queue: the two gates, the one reader of the old name
+      and the 29-character environment are unit-tested; the scenario walk (tests/scenarios/ops-gate-split.sh)
+      and the units come in phase 3, when it moves to ci'
+  - row: devops-gate-split
+    op: add-level
+    base: 1
+    level: unit
+    ref: super-fr:tests/unit/test_gate_split.py#test_a_plan_with_only_a_post_merge_op_carries_ops_post_and_no_ops_pre
+    why: 'phase 1 of gates-and-queue: the two gates, the one reader of the old name
+      and the 29-character environment are unit-tested; the scenario walk (tests/scenarios/ops-gate-split.sh)
+      and the units come in phase 3, when it moves to ci'
+  - row: devops-gate-split
+    op: add-level
+    base: 2
+    level: unit
+    ref: super-fr:tests/unit/test_gate_vocabulary.py#test_every_carrier_reads_the_old_name_as_the_new
+    why: 'phase 1 of gates-and-queue: the two gates, the one reader of the old name
+      and the 29-character environment are unit-tested; the scenario walk (tests/scenarios/ops-gate-split.sh)
+      and the units come in phase 3, when it moves to ci'
+  - row: devops-gate-split
+    op: add-level
+    base: 3
+    level: unit
+    ref: super-fr:tests/unit/test_ops_gate_pass.py#test_an_open_post_merge_op_holds_ops_post_under_either_name
+    why: 'phase 1 of gates-and-queue: the two gates, the one reader of the old name
+      and the 29-character environment are unit-tested; the scenario walk (tests/scenarios/ops-gate-split.sh)
+      and the units come in phase 3, when it moves to ci'
