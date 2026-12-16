@@ -823,3 +823,8 @@ e21b336896: non-JSON output raises HcError(unreadable); _hc.terminals() for ever
 ### t8-r3-resolved · finding [fixed] · resolves t8-r3: dispatch and Recovery.execute send a bash/zsh-only line without checking the new terminal's shell; a recovery refused there must not stay at submission-started
 
 7ab2ffbd7d: hc_session.wrong_shell; dispatch refuses before any descriptor or send and removes the terminal; recovery refuses before any checkpoint moves and --repair aborts it; tests for fish and sh
+
+<!-- fr:journal kind=finding scope=plan id=t8-r4-resolved created=2026-12-16T14:52:22+00:00 state=fixed resolves=t8-r4 -->
+### t8-r4-resolved · finding [fixed] · resolves t8-r4: Recovery._absent takes a finished source and later hc rm's it without checking labels.fr_item == item
+
+8fd673489b: Recovery._absent refuses a finished source labelled another item and never hc rm's one whose labels hc does not show; three tests
