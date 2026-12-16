@@ -122,3 +122,8 @@ t8's independent review of #2064 at 6bc98c654b. Red: test_what_lands_after_the_v
 ### t8-5 · finding [open] · Compute-only paths named FR_SPEC_FILE/FR_FEATURE_DIR for a feature (and on a fresh host a worktree) that does not exist
 
 t8's independent review of #2064 at 6bc98c654b: an agent writing there makes a plain directory that wedges later fr writes, or orphans a spec in q/ while start() picks q-2. Red: test_paths_prints_where_the_feature_would_go_and_says_it_is_not_there, test_paths_names_no_feature_on_a_host_with_no_fr_worktree.
+
+<!-- fr:journal kind=finding scope=debug id=t8-6 created=2026-12-16T15:50:57+00:00 state=open -->
+### t8-6 · finding [open] · One stuck hand commit blocks every session on the host and the refusal gave no usable way out
+
+t8's independent review of #2064 at 6bc98c654b. Red: the three set_aside tests.
