@@ -164,8 +164,9 @@ def read_cursors(
                         )
             else:
                 found = view.files(kind, branch=branch, commit=commit)
-                holders = [f.id for f in view.features(commit=commit) if f.branch == branch]
-                owners = dict.fromkeys(found, holders[0] if len(holders) == 1 else None)
+                # The feature `files` read them from, by the layout's rule, even when two
+                # features hold the branch (#2055): a converted cursor keeps its old id.
+                owners = dict.fromkeys(found, view.feature_of(branch, commit=commit))
             for name, text in found.items():
                 if not name.endswith(".yaml"):
                     continue

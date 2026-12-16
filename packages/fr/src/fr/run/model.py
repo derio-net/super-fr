@@ -29,7 +29,14 @@ from pathlib import Path
 from typing import Any, Final, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, ValidationError, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    PrivateAttr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from fr.artifacts.atomic import write_text_atomic
 from fr.artifacts.emitted import kept, named
@@ -358,6 +365,24 @@ def current_run_schema_version() -> int:
 
 class RunState(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
+
+    _read_from: tuple[Path, str] | None = PrivateAttr(default=None)
+    """`(resolved path, run as read)` of the cursor `read_run_state` read this state from (None:
+    built or parsed from text). Never serialized, so the cursor's shape is unchanged;
+    `model_copy` carries it, and equality ignores it. While the state still calls itself the
+    run its file said, the save refuses to write it anywhere but that file (#2055): a cursor
+    whose `run:` is not its file's is never written over that run's cursor, however many
+    cursors the command read. A copy given another `run` is a new run, and saves as one."""
+
+    def __eq__(self, other: object) -> bool:
+        """Field equality, as pydantic's, without the private read origin: a state read from
+        disk equals the same state built in memory."""
+        if not isinstance(other, BaseModel):
+            return NotImplemented
+        return type(self) is type(other) and self.__dict__ == other.__dict__
+
+    def __hash__(self) -> int:
+        return hash((type(self), *self.__dict__.values()))
 
     schema_version: int = 1
     """The artifact version this cursor was written for (spec §3.A of the
@@ -726,6 +751,14 @@ def save_run_state(repo_root: Path, state: RunState) -> Path:
     text = dump_run_state(state)
     key = _observed_key(path)
     with _runs_dir_lock(path.parent):
+        origin = state._read_from
+        if origin is not None and origin[1] == state.run and origin[0] != key:
+            raise RunStateConflictError(
+                f"run {state.run}: this command read that state from {origin[0]}, a cursor "
+                f"whose run: is not its file's, so it is never written to {path}. Nothing was "
+                "written: fix the cursor's run: field (or its file name), then run this command "
+                "again."
+            )
         if key in _OBSERVED:
             try:
                 current: str | None = path.read_text()
@@ -749,12 +782,27 @@ def read_run_state(path: Path) -> RunState:
     text = Path(path).read_text()
     state = parse_run_state(text)
     _OBSERVED[_observed_key(path)] = _digest(text)
+    state._read_from = (_observed_key(path), state.run)
     return state
 
 
 def load_run_state(repo_root: Path, run_id: str) -> RunState:
-    """Read + parse the run state for `run_id`. Raises `RunStateError` if absent."""
-    path = run_path(repo_root, run_id)
+    """Read + parse the run state for `run_id`. Raises `RunStateError` if absent, and when
+    the cursor's `run:` is no name of its file (`fr.run.cursors.refuse_misnamed`, #2055): a
+    state that calls itself another run would be saved over that run's cursor. A converted
+    cursor whose `run:` is its own old id is read, and saves back to its own file."""
+    from fr.run import cursors
+    from fr.settings import SettingsError
+
+    layout = layout_for(repo_root)
+    path = layout.path("run", run_id)
     if not path.is_file():
         raise RunStateError(f"no run state at {path}")
-    return read_run_state(path)
+    state = read_run_state(path)
+    if state.run == run_id:
+        return state
+    try:  # the layout that found the file judges its name: no second one per load (#2063)
+        cursors.refuse_misnamed(layout, run_id, path, state.run, feature=None)
+    except (cursors.RunLookupError, SettingsError) as exc:
+        raise RunStateError(str(exc)) from exc
+    return state
