@@ -40,3 +40,9 @@ f226dc6c32. Failing first: test_omp_session_file_is_found_in_the_measured_folder
 ### fix-2074 · finding [fixed] · #2074 fixed: restart_admission reads the intent under the descriptor's host
 
 f226dc6c32. Failing first: test_a_terminal_hc_recovered_is_then_restarted_in_place[claude|omp] recovers a gone terminal through HerdrCoreRunner.replacement_session, then restart_idle(discard_drafts) skipped the new one with the walk's exact HERDR_SOCKET_PATH line; now it is restarted in place, active, still recovery_hold.
+
+<!-- fr:journal kind=review scope=debug id=review-1 created=2026-12-16T21:20:03+00:00 -->
+### review-1 · review · One reviewer over f226dc6c32: no findings
+
+An independent reviewer (read-only) read the diff and fr_herdr's hc and classic modules. It confirmed both root causes and both fixes. Every other hc-path intent and descriptor call already passes "hc"; the default-host load_intent calls left are classic recovery.Operation's, which hc does not use; classic behaviour is unchanged. No other code assumes omp's folder naming; every caller goes through hc_restart.has_session_file. The tests drive a real recovery and then restart_idle, and each fails without its fix. Returned `none`.
+Below its threshold it noted that a header cwd with a NUL byte made Path.resolve raise outside the read's guard. Closed anyway in 059d1bc9ce (no match instead of an error, with a test).
