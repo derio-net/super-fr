@@ -865,16 +865,15 @@ def _base_needs(qs: QueueSnapshot) -> tuple[QueueAction, ...]:
     return tuple(out)
 
 
-def _operator_head_needs(qs: QueueSnapshot) -> tuple[QueueAction, ...]:
+def _operator_head_needs(qs: QueueSnapshot, known: Mapping[str, str]) -> tuple[QueueAction, ...]:
     """gates-and-queue R32: an operator entry whose own head is red or conflicting has no
     session to hand it back to, so it is a Need at once, naming the checks or the paths. It
-    leaves the Needs when its head moves to a green, clean one."""
-    rep = replay(current_record(qs) or _EMPTY)
+    leaves the Needs when its head moves to a green, clean one. *known* is `states(qs)`."""
     out = []
     args = "".join(f" {a}" for a in qs.scope_args)
     for o in qs.others:
-        state = _state_of(o.key, qs, rep, {})
-        if state_kind(state) not in ("red", "conflicts"):
+        state = known.get(o.key, "")
+        if not state or state_kind(state) not in ("red", "conflicts"):
             continue
         out.append(QueueAction(
             "queue-need", qs.repo, f"{o.key} is {state}: the queue holds it out until its head "
@@ -884,14 +883,17 @@ def _operator_head_needs(qs: QueueSnapshot) -> tuple[QueueAction, ...]:
 
 
 def plan_queue(qs: QueueSnapshot) -> QueuePlan:
-    """One pass of one repo's queue (§A)."""
+    """One pass of one repo's queue (§A). Every known PR's state (R31) is read once and
+    serves both the operator entries' head Needs (R32) and the view."""
     plan = _plan_queue(qs)
+    known = states(qs, _leaving(plan.actions))
     needs = () if any(a.kind == "queue-held" for a in plan.actions) else _base_needs(qs)
-    heads = _operator_head_needs(qs)  # gates-and-queue R32
+    named = {k for a in plan.actions if a.kind == "queue-need" for k in a.entries}
+    heads = tuple(a for a in _operator_head_needs(qs, known) if not set(a.entries) & named)
     said = {k for a in heads for k in a.entries}
     needs = (*needs, *heads, *(a for a in operator_needs(qs) if not set(a.entries) & said))
     plan = replace(plan, actions=(*plan.actions, *needs)) if needs else plan
-    view = queue_view(plan, qs=qs, leaving=_leaving(plan.actions))
+    view = queue_view(plan, qs=qs, known=known)
     return replace(plan, view=view, readiness=_readiness(plan, qs))
 
 
@@ -944,8 +946,10 @@ STATE_KINDS: tuple[str, ...] = (
 )
 """The closed set of entry states (spec 2026-12-09-gates-and-queue R31), each a word or the
 head of a line: `unapproved`, `ready`, `red at <sha>: <checks>`, `conflicts: <paths>`,
-`gated: <gate>`, `waiting: gates of wave <N>` (R36a, a later phase), `in train <id> slot <k>`,
-`landed <sha>` and `legacy` (an entry of a kind R29 removed, read from an older record)."""
+`gated: <gate>`, `waiting: <why>` (what the admission rule refuses for a reason the set has no
+other word for: another base, CI running, not delivered, a held queue, outside the selection;
+R36a adds `waiting: gates of wave <N>`), `in train <id> slot <k>`, `landed <sha>` and `legacy`
+(an entry of a kind R29 removed, read from an older record)."""
 
 
 def state_kind(state: str) -> str:
@@ -956,30 +960,36 @@ def state_kind(state: str) -> str:
     raise ValueError(f"{state!r} is no queue entry state")
 
 
-def _approved(key: str, qs: QueueSnapshot) -> bool:
-    """Whether *key*'s approval is valid: a batch's recorded verdict, or an operator entry the
-    pass lists (its `approved-fr` was recorded at its head, R29)."""
-    from fr.triage.approval import is_approved
+@dataclass(frozen=True)
+class _Index:
+    """One read of a queue record (p5-r10): the order its events name entries in, the `main`
+    each landed entry landed at, and each entry's last build or eject."""
 
-    if any(o.key == key for o in qs.others):
-        return True
-    verdict = qs.approvals.get(key)
-    return verdict is not None and is_approved(verdict)
+    refs: tuple[str, ...]
+    lands: Mapping[str, str]
+    last: Mapping[str, QueueBuiltEvent | QueueEjectEvent]
 
 
-def _own_conflict(key: str, pr: LivePr, qs: QueueSnapshot) -> tuple[str, ...] | None:
-    """The paths *key*'s own head conflicts in (() when unknown), or None when it does not: the
-    forge's mergeable, or a conflict met at that head (the executor's or a recorded one)."""
-    from fr.triage.mergeability import conflicting
+def _index(record: QueueRecord | None) -> _Index:
+    refs: list[str] = []
+    lands: dict[str, str] = {}
+    last: dict[str, QueueBuiltEvent | QueueEjectEvent] = {}
+    for event in record.events if record is not None else ():
+        if isinstance(event, QueueLandEvent):
+            lands.update({entry_key(e): event.main for e in event.entries})
+        elif isinstance(event, QueueBuiltEvent | QueueEjectEvent):
+            last[entry_key(event.entry)] = event
+        refs.extend(entry_key(ref) for ref in _refs(event))
+    return _Index(tuple(dict.fromkeys(refs)), lands, last)
 
-    met = qs.conflicts.get(key)
-    if met is not None and met.head == pr.head:
-        return met.paths
-    batch = next((b for b in qs.batches if b.id == key), None)
-    for event in reversed(batch.events if batch is not None else ()):
-        if isinstance(event, ConflictEvent) and event.head == pr.head:
-            return tuple(event.paths)
-    return () if conflicting(pr.mergeable, pr.merge_state) else None
+
+def _eject_at(key: str, head: str, index: _Index) -> QueueEjectEvent | None:
+    """*key*'s eject (not by the operator) at *head*, if it is the record's last word on it:
+    a later build means it re-entered."""
+    event = index.last.get(key)
+    if not isinstance(event, QueueEjectEvent) or event.reason == "operator":
+        return None
+    return event if event.head is None or event.head == head else None
 
 
 def _leaving(actions: Sequence[QueueAction]) -> dict[str, str]:
@@ -1000,83 +1010,123 @@ def _ejected_state(reason: str, head: str, checks: Sequence[str], paths: Sequenc
     return f"red at {head[:12]}: {', '.join(checks) or 'its combination failed'}"
 
 
-def _eject_at(key: str, head: str, record: QueueRecord | None) -> QueueEjectEvent | None:
-    """The record's last eject of *key* (not by the operator) at *head*, if that is the last
-    word on it: a later build means it re-entered."""
-    for event in reversed(record.events if record is not None else ()):
-        if isinstance(event, QueueBuiltEvent) and entry_key(event.entry) == key:
-            return None
-        if isinstance(event, QueueEjectEvent) and entry_key(event.entry) == key:
-            ok = event.reason != "operator" and (event.head is None or event.head == head)
-            return event if ok else None
-    return None
-
-
 _PARENS = re.compile(r"\(([^()]*)\)\s*$")
+"""An eject written before p5-r11 names its failing checks only in its detail's last
+parentheses; a newer one carries them in `checks`."""
+
+
+def _eject_state(event: QueueEjectEvent, head: str) -> str:
+    checks: tuple[str, ...] = tuple(event.checks)
+    if not checks and event.reason == "red" and (said := _PARENS.search(event.detail)):
+        checks = tuple(said.group(1).split(", "))
+    return _ejected_state(event.reason, head, checks, ())
+
+
+_HELD_FIRST = ("ci-red", "conflicting", "gate-held")
+"""The verdicts that name the PR's own head: they win over an eject at that head."""
+
+
+def _verdict_state(r: Readiness, pr: LivePr) -> str:
+    """The R31 state of a readiness verdict (`fr.triage.readiness`: the one admission rule).
+    What the rule refuses for a reason the closed set has no word for is `waiting: <why>`."""
+    kind = r.kind
+    if kind == "ci-red":
+        return f"red at {pr.head[:12]}: {r.reason}"
+    if kind == "conflicting":
+        return f"conflicts: {r.reason}"
+    if kind == "gate-held":
+        return "gated: ops-pre"
+    if kind in ("approval-voided", "ready-for-approval"):
+        return "unapproved"
+    if kind in ("approved-not-delivered", "not-delivered"):
+        return f"waiting: not delivered: {r.reason}"
+    if kind == "ci-running":
+        return "waiting: CI running"
+    if kind in ("queue-held", "other-base"):
+        return f"waiting: {r.reason}"
+    return "ready" if r.admits else "waiting: not admitted"
 
 
 def _state_of(
     key: str,
     qs: QueueSnapshot,
     rep: Replay,
-    lands: Mapping[str, str],
-    record: QueueRecord | None = None,
-    leaving: Mapping[str, str] | None = None,
-) -> str:
-    """*key*'s one state (R31), first match wins."""
-    from fr.triage.readiness import gated
+    index: _Index,
+    leaving: Mapping[str, str] | None,
+    batches: Mapping[str, Batch],
+    others: frozenset[str],
+) -> str | None:
+    """*key*'s one state (R31), first match wins; None for a PR the queue no longer knows
+    (closed or merged unlanded, p5-r1)."""
+    from fr.triage.readiness import batch_readiness, operator_readiness
 
     if key.startswith("legacy#"):
         return "legacy"
-    if key in lands:
-        return f"landed {lands[key][:12]}"
+    if key in index.lands:
+        return f"landed {index.lands[key][:12]}"
     if leaving and key in leaving:
         return leaving[key]
     pr = qs.live.get(key)
     head = pr.head if pr is not None else ""
-    eject = _eject_at(key, head, record)
-    for combo in sorted(rep.combos.values(), key=lambda c: c.slot):
-        if eject is None and key in combo.chain and combo.heads[combo.chain.index(key)] == head:
-            return f"in train {combo.base[:12]} slot {combo.slot}"
+    eject = _eject_at(key, head, index)
+    if eject is None and pr is not None:
+        for combo in rep.combos.values():
+            if key in combo.chain and combo.heads[combo.chain.index(key)] == head:
+                return f"in train {combo.base[:12]} slot {combo.slot}"
+    if key in qs.pending_operator and key not in others:
+        return "unapproved"  # added; its approval at its head is not recorded yet
     if pr is None or pr.state != "OPEN":
-        return "unapproved"  # an added operator PR the pass has no approved read of
-    if pr.checks == "failing":
-        return f"red at {pr.head[:12]}: {', '.join(pr.failing) or 'checks failing'}"
-    if (paths := _own_conflict(key, pr, qs)) is not None:
-        return f"conflicts: {', '.join(paths) or 'paths unknown'}"
+        return None
+    batch = batches.get(key)
+    if batch is not None:
+        r = batch_readiness(batch, qs)
+    elif key in others:
+        r = operator_readiness(key, qs)
+    else:
+        return None
+    if r.kind in _HELD_FIRST:
+        return _verdict_state(r, pr)
+    met = qs.conflicts.get(key)
+    if met is not None and met.head == head:  # the executor met it at this head
+        return f"conflicts: {', '.join(met.paths) or 'paths unknown'}"
     if eject is not None:  # R6: back once its head moves
-        said = _PARENS.search(eject.detail)
-        checks = tuple(said.group(1).split(", ")) if said and eject.reason == "red" else ()
-        return _ejected_state(eject.reason, head, checks, ())
-    if gated(key, pr, qs):
-        return "gated: ops-pre"
-    return "ready" if _approved(key, qs) else "unapproved"
+        return _eject_state(eject, head)
+    if r.kind == "merges-next" and batch is not None and not r.admits:
+        if qs.stages.get(key) != "pr-open":
+            return f"waiting: stage {qs.stages.get(key) or 'unknown'}"
+        if qs.eligible is not None and key not in qs.eligible:
+            return "waiting: outside this pass's selection"
+    return _verdict_state(r, pr)
 
 
 def states(qs: QueueSnapshot, leaving: Mapping[str, str] | None = None) -> dict[str, str]:
     """Every PR *qs*'s queue knows, in queue order, with exactly one state from `STATE_KINDS`
     (spec 2026-12-09-gates-and-queue R31): its batches with an open PR, the operator's PRs
     added and not removed, and every entry the current record built, landed or holds as
-    `legacy`. The queue line, the board, `fr triage queue list` and the PR comments read it.
+    `legacy`, less a PR that closed unlanded. A state is the readiness verdict's
+    (`fr.triage.readiness`, the one admission rule), so what the rule refuses never reads
+    `ready`. The queue line, the board, `fr triage queue list` and the PR comments read it.
     *leaving* are the states of the entries the pass ejects now (`_leaving`). Pure: no
-    clock, no forge, no git."""
+    clock, no forge, no git; the record is read once (`_index`)."""
     record = current_record(qs)
     rep = replay(record) if record is not None else replay(_EMPTY)
-    lands: dict[str, str] = {}
-    refs: list[str] = []
-    for event in record.events if record is not None else ():
-        if isinstance(event, QueueLandEvent):
-            lands.update({entry_key(e): event.main for e in event.entries})
-        for ref in _refs(event):
-            refs.append(entry_key(ref))
+    index = _index(record)
+    batches = {b.id: b for b in qs.batches}
+    others = frozenset(o.key for o in qs.others)
     open_batches = [b.id for b in qs.batches
                     if (p := qs.live.get(b.id)) is not None and p.state == "OPEN"]  # fmt: skip
     operators = [*(o.key for o in qs.others), *sorted(qs.pending_operator)]
     train = [k for c in sorted(rep.combos.values(), key=lambda c: c.slot) for k in c.chain]
     order = [*train, *_entries(rep, qs), *open_batches, *operators,
-             *(k for k in refs if k not in lands), *lands]  # fmt: skip
-    known = [k for k in dict.fromkeys(order) if k not in qs.removed]
-    return {k: _state_of(k, qs, rep, lands, record, leaving) for k in known}
+             *(k for k in index.refs if k not in index.lands), *index.lands]  # fmt: skip
+    out: dict[str, str] = {}
+    for key in dict.fromkeys(order):
+        if key in qs.removed:
+            continue
+        state = _state_of(key, qs, rep, index, leaving, batches, others)
+        if state is not None:
+            out[key] = state
+    return out
 
 
 def _refs(event: object) -> tuple[QueueEntryRef, ...]:
@@ -1106,15 +1156,18 @@ def queue_view(
     record: QueueRecord | None = None,
     qs: QueueSnapshot | None = None,
     leaving: Mapping[str, str] | None = None,
+    known: Mapping[str, str] | None = None,
 ) -> QueueView:
     """*plan*'s queue read as R31 says. With *qs* (the driver's pass, the board) every known
-    PR's state is `states(qs)`; without it (a reader with the record alone) *plan*'s entries
-    read `in train` or `ready` and the record's ejected entries `ready`."""
+    PR's state is `states(qs)` (or *known*, already read); without it (a reader with the
+    record alone) *plan*'s entries read `in train` or `ready` and the record's ejected
+    entries the state of their eject."""
     if record is None and qs is not None:
         record = current_record(qs)
     rep = replay(record) if record is not None else None
+    index = _index(record)
     if qs is not None:
-        got = states(qs, leaving)
+        got = known if known is not None else states(qs, leaving)
         entries = tuple((k, v) for k, v in got.items() if state_kind(v) != "landed")
     else:
         found: list[tuple[str, str]] = []
@@ -1123,21 +1176,15 @@ def queue_view(
             found.append((key, f"in train {combo.base[:12]} slot {combo.slot}" if combo
                           else "ready"))  # fmt: skip
         for k, head in rep.ejected.items() if rep is not None else ():
-            eject = _eject_at(k, head, record)
-            if k in plan.entries or k in rep.landed or eject is None:  # type: ignore[union-attr]
+            eject = _eject_at(k, head, index)
+            if k in plan.entries or k in index.lands or eject is None:
                 continue
-            said = _PARENS.search(eject.detail)
-            checks = tuple(said.group(1).split(", ")) if said and eject.reason == "red" else ()
-            found.append((k, _ejected_state(eject.reason, head, checks, ())))
+            found.append((k, _eject_state(eject, head)))
         entries = tuple(found)
-    landed: list[str] = []
-    for event in record.events if record is not None else ():
-        if isinstance(event, QueueLandEvent):
-            landed += [entry_key(e) for e in event.entries]
     halt = live_halt(record, qs) if record is not None and qs is not None else None
     base = (rep.base if rep else "") or (qs.base if qs else "")
     halted = halt.state if halt is not None else ""
-    return QueueView(plan.repo, base, entries, tuple(landed), halted)
+    return QueueView(plan.repo, base, entries, tuple(index.lands), halted)
 
 
 def queue_line(

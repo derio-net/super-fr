@@ -359,7 +359,6 @@ def operator_reads(
     on it), a skipped repo's from the state alone (l-errors-r1); `queue_refused` the pending
     ones its trust rule refuses, with why (their Need is due at once, l-errors-r2);
     `queue_removed` the entry keys whose latest request is a remove (R12's eject)."""
-    from fr.triage.model import QueueRemoveEvent
     from fr.triage.queue_requests import added
     from fr.triage.wave_queue import landed_keys
 
@@ -373,11 +372,7 @@ def operator_reads(
             pending[repo] = mine
     for repo in sorted(set(repos.values()) - set(skip)):
         adds = added(judgements.queue_requests, repo, sid)
-        removed[repo] = frozenset(
-            f"{OPERATOR_KIND}#{e.pr}" for e in judgements.queue_requests
-            if isinstance(e, QueueRemoveEvent) and e.repo == repo and e.scope == sid
-            and e.pr not in adds
-        )  # fmt: skip
+        removed[repo] = removed_keys(judgements, repo, sid)
         if not adds:
             continue
         records = [q for q in judgements.queues if q.repo == repo and q.scope == sid]
@@ -446,6 +441,37 @@ def operator_reads(
             admitted[repo] = tuple(found)
     return {"queue_operator": admitted, "queue_pending": pending, "queue_refused": refused,
             "queue_removed": removed}  # fmt: skip
+
+
+def removed_keys(judgements: Judgements, repo: str, sid: str) -> frozenset[str]:
+    """R12: the operator entry keys of *repo* whose latest request in scope *sid* is a remove.
+    The driver's read and the facts-only snapshot (`views.drive_snapshot`) share it."""
+    from fr.triage.model import QueueRemoveEvent
+    from fr.triage.queue_requests import added
+
+    adds = added(judgements.queue_requests, repo, sid)
+    return frozenset(
+        f"{OPERATOR_KIND}#{e.pr}" for e in judgements.queue_requests
+        if isinstance(e, QueueRemoveEvent) and e.repo == repo and e.scope == sid
+        and e.pr not in adds
+    )  # fmt: skip
+
+
+def offline_operator(
+    facts: Facts, judgements: Judgements, repos: Iterable[str], sid: str
+) -> tuple[dict[str, dict[str, datetime]], dict[str, frozenset[str]]]:
+    """The operator entries of *repos* from the state alone (gates-and-queue p5-r2): each
+    repo's pending added PRs (`skipped_pending`) and removed keys (`removed_keys`), for a
+    reader with no forge (`fr triage queue list`, the board), so it shows every PR the queue
+    knows (R31) as the driver's pass does."""
+    pending: dict[str, dict[str, datetime]] = {}
+    removed: dict[str, frozenset[str]] = {}
+    for repo in sorted(set(repos)):
+        if mine := skipped_pending(facts, judgements, repo, sid):
+            pending[repo] = mine
+        if gone := removed_keys(judgements, repo, sid):
+            removed[repo] = gone
+    return pending, removed
 
 
 def skipped_pending(

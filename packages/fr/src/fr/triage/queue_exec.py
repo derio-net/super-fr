@@ -1851,7 +1851,8 @@ class QueueExecutor:
         if p.owe is not None and reason != "operator" and action.decision != "skip":
             p.owe(action)  # R8: owed first, so a crash between the two still retries it
         p.record(QueueEjectEvent(kind="queue_eject", at=p.now(), entry=ref, reason=reason,
-                                 detail=action.detail, head=action.head or None),
+                                 detail=action.detail, head=action.head or None,
+                                 checks=list(action.checks) if reason == "red" else []),
                  base=action.base)  # fmt: skip
         self.conflicts.pop(key, None)
         if p.hand_back is None or reason == "operator":  # wave-queue-gaps R12: no hand-back

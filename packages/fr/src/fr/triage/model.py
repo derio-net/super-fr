@@ -1400,6 +1400,10 @@ class QueueEjectEvent(_Strict):
     # written without it, which the planner reads from the last build or the batch's
     # `conflict` event (`fr.triage.wave_queue.replay`).
     head: str | None = None
+    # The failing check names of a `red` eject (gates-and-queue p5-r11): the state line reads
+    # them. Written by fr 17 and later only, under judgements schema 17, which no released
+    # fr reads; an event without it is read from its `detail` as before.
+    checks: list[str] = []
 
 
 class QueueLandEvent(_Strict):

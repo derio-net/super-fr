@@ -191,3 +191,75 @@ def test_a_batch_whose_own_head_is_red_is_handed_back_by_the_pass() -> None:
     assert any(a.kind == "warn" and a.red for a in got.actions)
     (plan,) = got.queues
     assert plan.view is not None and dict(plan.view.entries)["x"].startswith("red at ")
+
+
+# ------------------------------------------------ review p5-r1, r3, r10, r11
+
+
+def test_p5_r1_an_ejected_pr_that_closed_leaves_the_queue_line() -> None:
+    """R28's record is never drained, so a key it once named must not stay `unapproved`
+    forever once its PR closed: a PR that is no longer open is no PR the queue knows."""
+    from tests.unit.test_wave_queue_planner import _eject
+
+    qs = _abc(_built(1, "s1", "a"), _eject("a", head="head-a"), _built(1, "s2", "b"),
+              _land("s2", "b"), base="s2",
+              stages={"a": "cancelled", "b": "merged", "c": "pr-open"})  # fmt: skip
+    live = {**qs.live, "a": _live(100, "head-a", state="CLOSED")}
+    qs = replace(qs, live=live)
+    got = states(qs)
+    assert "a" not in got
+    assert got["b"] == "landed s2"
+    assert "a unapproved" not in queue_line(plan_queue(qs))
+
+
+def test_p5_r3_a_pr_admission_refuses_is_waiting_with_the_reason_never_ready() -> None:
+    """States come from the admission rule: another base, outside the selection, a held
+    queue and CI still running are `waiting: <why>`, which posts no queue position."""
+    qs = _abc()
+    other = {**qs.live, "a": _live(100, "head-a", base="release-1")}
+    got = _one_state(replace(qs, live=other, default="main"), "a")
+    assert got.startswith("waiting: ") and "release-1" in got, got
+    assert _one_state(replace(qs, eligible=frozenset({"b", "c"})), "a").startswith("waiting: ")
+    running = {**qs.live, "a": _live(100, "head-a", checks="pending")}
+    assert _one_state(replace(qs, live=running), "a") == "waiting: CI running"
+
+
+def test_p5_r3_a_waiting_pr_gets_no_queue_position_comment() -> None:
+    from fr.triage.queue_comment import entry_comments
+
+    qs = _abc()
+    other = {**qs.live, "a": _live(100, "head-a", base="release-1")}
+    plan = plan_queue(replace(qs, live=other, default="main"))
+    body = {c.key: c.body for c in entry_comments(plan, None, {"a": 100, "b": 101})}
+    assert "queued at position" not in body.get("a", "")  # waiting: no comment at all
+    assert "queued at position 1" in body["b"]
+
+
+def test_p5_r10_states_read_the_record_once_however_many_entries() -> None:
+    """One indexing pass over the record: the per-key work never rescans its events."""
+    import fr.triage.wave_queue as wq
+
+    events = [_built(1, f"s{i}", "a", head=f"h{i}") for i in range(400)]
+    qs = _abc(*events)
+    calls = {"n": 0}
+    real = wq._index
+
+    def counting(*args: Any, **kw: Any) -> Any:
+        calls["n"] += 1
+        return real(*args, **kw)
+
+    wq._index = counting  # type: ignore[assignment]
+    try:
+        states(qs)
+    finally:
+        wq._index = real  # type: ignore[assignment]
+    assert calls["n"] == 1
+
+
+def test_p5_r11_an_eject_names_its_checks_structurally_and_an_old_one_by_its_detail() -> None:
+    from tests.unit.test_wave_queue_planner import _eject
+
+    new = _eject("a", head="head-a") | {"checks": ["lint", "unit"], "detail": "whatever"}
+    assert _one_state(_abc(_built(1, "s1", "a"), new), "a") == "red at head-a: lint, unit"
+    old = _eject("a", head="head-a") | {"detail": "eject a: combination s1 failed twice (e2e)"}
+    assert _one_state(_abc(_built(1, "s1", "a"), old), "a") == "red at head-a: e2e"

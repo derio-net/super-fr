@@ -463,10 +463,21 @@ def test_add_on_a_green_clean_pr_says_nothing_more(monkeypatch: Any, tmp_path: P
 def test_list_prints_each_known_pr_with_its_one_state(monkeypatch: Any, tmp_path: Path) -> None:
     """R31: `fr triage queue list` is read-only and prints the states the board and the queue
     line print, from the collected facts alone (no forge read)."""
+    from fr.triage.model import CursorPosition
     from fr.triage.wave_queue import state_kind
 
-    linked = [_pr(17, "feat/batch-a", checks={"pass": 0, "fail": 1, "pending": 0})]
-    _state(tmp_path, linked=linked)
+    done = CursorPosition(run="r", step="deliver", kind="deliver-done")
+    linked = [_pr(17, "feat/batch-a", checks={"pass": 0, "fail": 1, "pending": 0},
+                  cursor=done, cursor_read="read")]  # fmt: skip
+    add = {
+        "kind": "queue_add",
+        "at": "2026-11-20T10:00:00Z",
+        "repo": REPO,
+        "scope": _sid(),
+        "pr": 10,
+        "by": "operator",
+    }  # p5-r2: added, not built
+    _state(tmp_path, [add], linked=linked)
     (tmp_path / "facts.json").write_text(json.dumps({**_facts(linked).to_json(), "config": {
         REPO: {"queue": {"ci": "push"}}}}), "utf-8")  # fmt: skip
     before = (tmp_path / "judgements.yaml").read_bytes()
@@ -477,6 +488,7 @@ def test_list_prints_each_known_pr_with_its_one_state(monkeypatch: Any, tmp_path
     assert code == 0, out
     assert out.startswith(f"queue {REPO}: on ")
     assert f"a red at {'h' * 12}" in out
+    assert "operator#10 unapproved" in out  # p5-r2: every PR the queue knows (R31)
     assert client.reads == []  # read-only, from facts alone
     assert (tmp_path / "judgements.yaml").read_bytes() == before
     assert state_kind(f"red at {'h' * 12}: checks failing") == "red"
@@ -487,3 +499,26 @@ def test_list_with_no_queue_says_so(monkeypatch: Any, tmp_path: Path) -> None:
     code, out = _run(monkeypatch, tmp_path, FakeClient(), "list")
     assert code == 0, out
     assert out == "no merge queue in this scope"
+
+
+def test_p5_r2_the_board_and_the_driver_line_show_an_added_unbuilt_pr(tmp_path: Path) -> None:
+    """The facts-only snapshot folds the queue requests with the driver's own function, so the
+    board's queue line names the added PR as the driver's pass does."""
+    from dataclasses import replace
+
+    from fr.triage.batch_drive import drive_pass
+    from fr.triage.kanban import _default_plan
+    from fr.triage.wave_queue import queue_line
+
+    add = {"kind": "queue_add", "at": "2026-11-20T10:00:00Z", "repo": REPO, "scope": _sid(),
+           "pr": 10, "by": "operator"}  # fmt: skip
+    _state(tmp_path, [add])
+    facts = Facts.model_validate(
+        {**_facts().to_json(), "config": {REPO: {"queue": {"ci": "push"}}}}
+    )
+    judgements = load_judgements(tmp_path / "judgements.yaml")
+    snapshot, board = _default_plan(facts, judgements)
+    (line,) = [queue_line(q) for q in board.queues]
+    assert "operator#10 unapproved" in line
+    driver = drive_pass(replace(snapshot, queue_pending={REPO: dict(snapshot.queue_pending[REPO])}))
+    assert [queue_line(q) for q in driver.queues] == [line]

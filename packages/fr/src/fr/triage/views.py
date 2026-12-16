@@ -198,14 +198,18 @@ def drive_snapshot(
     # The wave merge queue plans offline too, from the judgements' own queue records and the
     # config the facts carry (R25, R28): no hold, base or check is read, so what it says is
     # what the events say, and the board shows the queue's line and its Needs.
+    requested = {e.repo for e in judgements.queue_requests}  # p5-r2: a request's repo too
     queue_cfg = {
-        r: queue_config(block, facts.config_for(r)) for r in sorted(set(repos.values()))
+        r: queue_config(block, facts.config_for(r)) for r in sorted(set(repos.values()) | requested)
         if (block := facts.config_for(r).queue) is not None and block.ci is not None
     }  # fmt: skip
     try:
         driven_by = scope_id(facts.scope)
     except TriageError:
         driven_by = ""
+    from fr.triage.operator_entries import offline_operator
+
+    pending, removed = offline_operator(facts, judgements, queue_cfg, driven_by)
     return Snapshot(
         batches=tuple(batches),
         stages=stages,
@@ -234,6 +238,8 @@ def drive_snapshot(
         closeouts=tuple(judgements.closeouts),  # the driver's and the board's one source
         session_status=dict(sessions or {}),
         placements_read=False,  # no clone here: the driver's pass judges placement (R30)
+        queue_pending=pending,
+        queue_removed=removed,
     )
 
 
