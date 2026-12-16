@@ -366,11 +366,23 @@ def current_run_schema_version() -> int:
 class RunState(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    _read_from: Path | None = PrivateAttr(default=None)
-    """The resolved path `read_run_state` read this state from (None: built or parsed from
-    text). Never serialized, so the cursor's shape is unchanged; `model_copy` carries it. The
-    save refuses to write the state anywhere else (#2055): a cursor whose `run:` is not its
-    file's is never written over that run's cursor, however many cursors the command read."""
+    _read_from: tuple[Path, str] | None = PrivateAttr(default=None)
+    """`(resolved path, run as read)` of the cursor `read_run_state` read this state from (None:
+    built or parsed from text). Never serialized, so the cursor's shape is unchanged;
+    `model_copy` carries it, and equality ignores it. While the state still calls itself the
+    run its file said, the save refuses to write it anywhere but that file (#2055): a cursor
+    whose `run:` is not its file's is never written over that run's cursor, however many
+    cursors the command read. A copy given another `run` is a new run, and saves as one."""
+
+    def __eq__(self, other: object) -> bool:
+        """Field equality, as pydantic's, without the private read origin: a state read from
+        disk equals the same state built in memory."""
+        if not isinstance(other, BaseModel):
+            return NotImplemented
+        return type(self) is type(other) and self.__dict__ == other.__dict__
+
+    def __hash__(self) -> int:
+        return hash((type(self), *self.__dict__.values()))
 
     schema_version: int = 1
     """The artifact version this cursor was written for (spec §3.A of the
@@ -739,10 +751,10 @@ def save_run_state(repo_root: Path, state: RunState) -> Path:
     text = dump_run_state(state)
     key = _observed_key(path)
     with _runs_dir_lock(path.parent):
-        read_from = state._read_from
-        if read_from is not None and read_from != key:
+        origin = state._read_from
+        if origin is not None and origin[1] == state.run and origin[0] != key:
             raise RunStateConflictError(
-                f"run {state.run}: this command read that state from {read_from}, a cursor "
+                f"run {state.run}: this command read that state from {origin[0]}, a cursor "
                 f"whose run: is not its file's, so it is never written to {path}. Nothing was "
                 "written: fix the cursor's run: field (or its file name), then run this command "
                 "again."
@@ -770,7 +782,7 @@ def read_run_state(path: Path) -> RunState:
     text = Path(path).read_text()
     state = parse_run_state(text)
     _OBSERVED[_observed_key(path)] = _digest(text)
-    state._read_from = _observed_key(path)
+    state._read_from = (_observed_key(path), state.run)
     return state
 
 
