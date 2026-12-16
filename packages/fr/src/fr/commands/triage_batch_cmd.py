@@ -1294,7 +1294,7 @@ def _replacement_transaction(
     repair: bool,
     recover: bool = False,
     driver_lock_target: Path | None = None,
-    discard_omp_draft: bool = False,
+    discard_draft: bool = False,
 ) -> None:
     if importlib.util.find_spec("fr_dispatch") is None:
         _fail(DISPATCH_INSTALL_HINT)
@@ -1377,7 +1377,7 @@ def _replacement_transaction(
             str(new.model),
             attempt,
             recover=recover,
-            discard_omp_draft=discard_omp_draft,
+            discard_draft=discard_draft,
             target_pane=pending.target_pane
             if pending
             else latest.target_pane
@@ -1512,7 +1512,10 @@ def batch_replace_command(
     model: Annotated[str | None, typer.Option("--model")] = None,
     repair: Annotated[bool, typer.Option("--repair")] = False,
     recover: Annotated[bool, typer.Option("--recover")] = False,
-    discard_omp_draft: Annotated[bool, typer.Option("--discard-omp-draft")] = False,
+    discard_draft: Annotated[
+        bool,
+        typer.Option("--discard-drafts", "--discard-omp-draft", help="Acknowledge a lost draft."),
+    ] = False,
     yes: Annotated[bool, typer.Option("--yes")] = False,
     checkout_path: CheckoutOpt = None,
     repo: RepoOpt = None,
@@ -1563,7 +1566,7 @@ def batch_replace_command(
                     repair=repair,
                     recover=recover,
                     driver_lock_target=drive_lock_dir(scope, dir_override),
-                    discard_omp_draft=discard_omp_draft,
+                    discard_draft=discard_draft,
                 )
             finally:
                 if finish is not None:

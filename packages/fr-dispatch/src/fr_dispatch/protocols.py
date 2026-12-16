@@ -295,9 +295,10 @@ class ReplacementRequest:
     attempt: str
     recover: bool = False
     target_pane: str | None = None
-    # An omp source's input box cannot be observed, and its exit clears a draft: a
-    # replacement of one needs the operator's acknowledgement (omp-harness R18).
-    discard_omp_draft: bool = False
+    # The operator acknowledged that a draft in the source's input box is discarded: an
+    # omp source (omp-harness R18) and every hc source (herdr-core-runner R7) need it,
+    # since neither box can be observed and the source's exit clears it.
+    discard_draft: bool = False
 
 
 @dataclass(frozen=True)

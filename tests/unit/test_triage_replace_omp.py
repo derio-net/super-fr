@@ -33,10 +33,20 @@ def test_an_unqualified_omp_model_is_refused(env):
     assert "execute" not in env[3].calls
 
 
-@pytest.mark.parametrize("ack", [False, True])
-def test_the_draft_acknowledgement_reaches_the_runner(env, ack):
-    """R18: the runner refuses an omp source unless `--discard-omp-draft` is given."""
-    flag = ["--discard-omp-draft"] if ack else []
+@pytest.mark.parametrize("flag", [[], ["--discard-drafts"], ["--discard-omp-draft"]])
+def test_the_draft_acknowledgement_reaches_the_runner(env, flag):
+    """R18, herdr-core R7: the runner refuses a source whose draft it cannot see unless
+    `--discard-drafts` (alias `--discard-omp-draft`) is given; either fills `discard_draft`."""
     result = invoke(env, "--harness", "omp", "--model", "anthropic/x", "--reason", "omp", *flag)
     assert result.exit_code == 0, result.output
-    assert env[2].request.discard_omp_draft is ack
+    assert env[2].request.discard_draft is bool(flag)
+
+
+def test_the_request_has_no_omp_only_field():
+    """herdr-core R7: `discard_omp_draft` became `discard_draft`, for every harness."""
+    from dataclasses import fields
+
+    from fr_dispatch.protocols import ReplacementRequest
+
+    names = {f.name for f in fields(ReplacementRequest)}
+    assert "discard_draft" in names and "discard_omp_draft" not in names
