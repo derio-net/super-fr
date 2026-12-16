@@ -35,3 +35,8 @@ The session headers under ~/.omp/agent/sessions pair each folder with its start 
 ### fix-2073 · finding [fixed] · #2073 fixed: omp_session_file reads omp's session header instead of computing its folder
 
 f226dc6c32. Failing first: test_omp_session_file_is_found_in_the_measured_folders (the dotted row), test_omp_session_file_takes_a_header_cwd_through_a_symlink, test_omp_session_file_is_none_for_a_file_that_names_another_session_or_directory, and test_an_omp_batch_below_a_dotted_directory_is_restarted (restart-idle skipped it no-session-file). The unmeasured rows of the old folder test are gone; the helper writes the measured 19.7.0 file shape (title line, then session header).
+
+<!-- fr:journal kind=finding scope=debug id=fix-2074 created=2026-12-16T21:16:22+00:00 state=fixed -->
+### fix-2074 · finding [fixed] · #2074 fixed: restart_admission reads the intent under the descriptor's host
+
+f226dc6c32. Failing first: test_a_terminal_hc_recovered_is_then_restarted_in_place[claude|omp] recovers a gone terminal through HerdrCoreRunner.replacement_session, then restart_idle(discard_drafts) skipped the new one with the walk's exact HERDR_SOCKET_PATH line; now it is restarted in place, active, still recovery_hold.
