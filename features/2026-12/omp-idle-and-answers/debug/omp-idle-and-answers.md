@@ -35,3 +35,8 @@ index.ts does strip a model-written pin from a whole resolve/reject/propose comm
 ### f-idle · finding [fixed] · omp session_stop asks fr in the session's bound workspace
 
 fr-harness-core/src/binding.ts boundWorktree(sid) reads ${FR_SESSIONS_DIR:-$HOME/.cache/fr/sessions}/<sid>.json's `worktree` (only while it is a directory), as fr-run-idle-guard.sh does; fr-omp-extension's idleDirectory uses it, else the session cwd only when markerValid(cwd), else asks nothing. Pinned by packages/fr-omp-extension/test/session.test.ts 'a bound session in the base clone is asked about its workspace…' (red before: asked in the base clone) and the unbound/foreign/gone binding cases; core: test/binding.test.ts. Bundle rebuilt, --check clean.
+
+<!-- fr:journal kind=finding scope=debug id=f-ask created=2026-12-16T10:59:02+00:00 state=fixed -->
+### f-ask · finding [fixed] · an answered omp ask is an answered round; a declined or cancelled one is not
+
+omp_store.ask_answers is an allowlist (ask result, not isError, details.answers list, non-blank string answer); OmpSession.answered_rounds runs the shared round rule (telemetry.question_rounds_at, todo neutral) over ask calls and merges typed-message rounds by start time. Question text = each answered legend only (security review: hidden form HTML must not carry an announcement or request id). Fixture tests/fixtures/omp/ask/ask-round.jsonl taken from the walk's session store (thinking dropped, no third-party identity present); tests/unit/test_run_observed_omp_ask.py (red before on the captured round).
