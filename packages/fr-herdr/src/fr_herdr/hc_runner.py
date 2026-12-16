@@ -246,6 +246,86 @@ def _created_ms(address: str, error: BaseException) -> int | None:
     return None
 
 
+def _took_brief(address: str, d: managed.Descriptor) -> dict[str, Any] | None:
+    """hc's answer for *address* when the harness fr launched there (*d*) has taken the brief,
+    else None. For a terminal dispatch just opened only: its turn count started at 0, so no
+    `after` is passed.
+
+    An `hc get` that fails is tried once more (t8-r5); a second failure is None, and the
+    caller cleans up as before. Claude blocked at turn 0 reads alike at its trust dialog
+    (before the brief) and at a permission prompt inside its first turn: its transcript for
+    fr's session id tells them apart (t8-r3), since Claude writes one only once a session
+    started on the brief."""
+    from fr_herdr import hc_restart
+
+    for attempt in (1, 2):
+        try:
+            info = hc_session.get(address)
+        except _hc.HcError:
+            if attempt == 2:
+                return None
+            continue
+        break
+    if hc_session.took_brief(info, d.harness, d.session):
+        return info
+    if (
+        d.harness == "claude"
+        and hc_session.harness_in_foreground(info, d.harness, d.session)
+        and hc_restart.has_session_file(d, d.checkout)
+    ):
+        return info
+    return None
+
+
+def _repair_commands(address: str, d: managed.Descriptor, reserved: str | None) -> str:
+    """The commands that reconcile a kept, pending dispatch: `fr-herdr repair` makes the
+    descriptor active, and for a batch `fr triage batch dispatch --repair` records the
+    dispatch event (t8-r2), with `--reserved-version` when the repo reserves one."""
+    commands = f"`fr-herdr repair {address} --yes`"
+    run = d.item.rsplit("/", 1)[-1]
+    if run.startswith("batch-"):
+        batch = f"fr triage batch dispatch {run.removeprefix('batch-')} --repair --yes"
+        batch += f" --handle {address}"
+        if reserved:
+            batch += f" --reserved-version {reserved}"
+        commands += f", then `{batch}` to record the dispatch event,"
+    return commands
+
+
+def _keep_taken(
+    address: str,
+    d: managed.Descriptor,
+    info: dict[str, Any],
+    exc: BaseException,
+    reserved: str | None = None,
+) -> str:
+    """The dispatch failed after the session took the brief (gh#2072): keep the terminal, which
+    is doing the batch's work. A failure records the dispatch (descriptor `active`, address
+    returned) and warns; an interrupt (anything not an `Exception`) keeps the descriptor at its
+    pending checkpoint, notes it and goes on."""
+    seen = f"status {hc_session.status_state(info) or 'none'}, turn {hc_session.turn_count(info)}"
+    kept = (
+        f"{d.harness} in terminal {address} (label fr_item={d.item}) already took the brief "
+        f"({seen}): the terminal was kept and its descriptor stays at {d.checkpoint}; "
+        f"{_repair_commands(address, d, reserved)} once you have looked at the terminal"
+    )
+    if not isinstance(exc, Exception):
+        exc.add_note(kept)
+        raise exc
+    try:
+        with managed.pane_lock(address, "hc"):
+            managed.save(d.model_copy(update={"checkpoint": "active"}))
+    except Exception as err:  # noqa: BLE001 - the dispatch's own error is the one to report
+        exc.add_note(f"recording the dispatch failed ({err}); {kept}")
+        raise exc from err
+    print(
+        f"warning: dispatch of {d.item} hit an error after {d.harness} in terminal {address} "
+        f"took the brief ({seen}): {exc}; the session was kept and recorded as dispatched",
+        file=sys.stderr,
+    )
+    return address
+
+
 _OPERATOR_SKIPS = ("unreadable:", "pending managed operation")
 """Skips that are no judgement on an idle session: the terminal could not be read, or a failed
 operation left its checkpoint. The driver reports each by address (review l-errors-r4)."""
@@ -308,6 +388,12 @@ class HerdrCoreRunner:
         Returns the terminal's address once hc reports the turn started. A failure after
         the terminal exists kills and removes it before the error is raised: a labelled
         terminal left behind would read as a live dispatch to `existing_dispatches`.
+
+        Except when the session already took the brief (gh#2072): a failure after the launch
+        line was sent reads the terminal once more, and a harness fr launched that is working
+        on the brief (`hc_session.took_brief`) is the batch's session, doing its work. It is
+        never killed: the dispatch is recorded (with a warning naming the failure), and an
+        interrupt keeps it pending for `fr-herdr repair`.
         """
         payload = item.payload
         harness = str(payload["harness"])
@@ -321,6 +407,9 @@ class HerdrCoreRunner:
         name = agent_name(item.id)
         server = managed.server_identity("hc")
         address = _open(item.id, name, checkout, where_label(item))
+        sent = False
+        d: managed.Descriptor | None = None
+        session = ""
         try:
             refused = hc_session.wrong_shell(hc_session.get(address), address)
             if refused:
@@ -356,16 +445,23 @@ class HerdrCoreRunner:
                 managed.save(d)
                 # The brief is read from a private file, never sent on the line (history).
                 line = hc_session.launch_line(address, harness, session, model, brief)
+                sent = True  # from here the harness may run the brief, even if the send fails
                 _hc._run_hc(["send", address, line])
                 if harness == "opencode":
-                    # --prompt fills the box; enter runs it once OpenCode reads ready.
-                    hc_session.wait_ready(address, harness, session, prefilled=True)
-                    hc_session.drop_brief(address)
-                    hc_session.press_enter(address)
-                hc_session.wait_turn_started(address, harness, session)
+                    # --prompt runs at launch (OpenCode v2.4.4); an OpenCode that only fills
+                    # its box gets enter, once the box shows the brief (gh#2072).
+                    hc_session.wait_prompt_taken(
+                        address, session, on_enter=lambda: hc_session.drop_brief(address)
+                    )
+                else:
+                    hc_session.wait_turn_started(address, harness, session)
                 hc_session.drop_brief(address)
                 managed.save(d.model_copy(update={"checkpoint": "active"}))
         except BaseException as exc:
+            taken = _took_brief(address, d) if sent and d is not None else None
+            if taken is not None and d is not None:
+                reserved = payload.get("reserved_version")
+                return _keep_taken(address, d, taken, exc, str(reserved) if reserved else None)
             if _remove(address, item.id, exc):
                 # The terminal no longer runs the harness: a descriptor left at a pending
                 # checkpoint would read as an operation to repair (review t8-r6).

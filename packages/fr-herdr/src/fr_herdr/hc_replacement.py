@@ -324,30 +324,39 @@ class Operation:
             line = hc_session.shell_line(argv)
             if cd:
                 line = f"cd {hc_session.shell_word(t.checkout)} && {line}"
-        if not hc_session.shell_in_front(hc_session.get(t.pane)):
+        before_launch = hc_session.get(t.pane)
+        if not hc_session.shell_in_front(before_launch):
             raise managed.ManagedError("shell-not-in-front: a program took the terminal")
         self._checkpoint("launch-started")
-        in_line = bool(self.brief) and t.harness != "opencode"
+        in_line = bool(self.brief)
         if in_line:
             self._checkpoint("submission-started")  # the brief rides the line
         hc_session.type_line(t.pane, line)
-        self._take(prefilled=t.harness == "opencode", in_line=in_line)
+        # hc's turn count carries over a relaunch: the new turn is one above this.
+        self._take(in_line=in_line, after=hc_session.turn_count(before_launch))
         return ReplacementResult(True, "uptake-confirmed", "target", session=self.target.session)
 
-    def _take(self, *, prefilled: bool, in_line: bool) -> None:
-        """Wait for the launched harness to take its brief; checkpoint each step."""
+    def _take(self, *, in_line: bool, after: int = 0) -> None:
+        """Wait for the launched harness to take its brief; checkpoint each step. With the
+        brief *in_line* (every harness's argv, OpenCode's `--prompt` included: OpenCode v2.4.4
+        runs it at launch, gh#2072) the wait is for the turn above *after*, the terminal's count
+        before the launch; an OpenCode that only fills its box gets enter. Without a brief (an
+        omp restore) the wait is for the harness to be ready."""
         t = self.target
         if not in_line:
-            hc_session.wait_ready(t.pane, t.harness, t.session, prefilled=prefilled)
+            hc_session.wait_ready(t.pane, t.harness, t.session)
             self._checkpoint("target-ready")
-        if prefilled or in_line:
-            if not in_line:
-                self._checkpoint("submission-started")
+        else:
             try:
-                if prefilled:
-                    hc_session.drop_brief(t.pane)  # the box holds the brief: the file is spent
-                    hc_session.press_enter(t.pane)
-                hc_session.wait_turn_started(t.pane, t.harness, t.session)
+                if t.harness == "opencode":
+                    hc_session.wait_prompt_taken(
+                        t.pane,
+                        t.session,
+                        after=after,
+                        on_enter=lambda: hc_session.drop_brief(t.pane),
+                    )
+                else:
+                    hc_session.wait_turn_started(t.pane, t.harness, t.session, after=after)
             except Exception:
                 self._checkpoint("submission-uncertain")
                 raise
@@ -718,8 +727,9 @@ class Recovery(Operation):
                 self.target = self.target.model_copy(update={"session": session})
                 managed.save(self.target)
             t = self.target
+            after = hc_session.turn_count(hc_session.get(t.pane))
             self._checkpoint("launch-started")
-            in_line = t.harness != "opencode"
+            in_line = bool(self.brief) or t.harness != "opencode"
             if in_line:
                 self._checkpoint("submission-started")  # the HOLD brief rides the launch
             # A fresh terminal's shell takes a send plain, as dispatch sends its launch; the
@@ -728,7 +738,7 @@ class Recovery(Operation):
                 t.pane, t.harness, str(t.session), t.model, self.brief, resume=self.resume
             )
             _hc._run_hc(["send", t.pane, line])
-            self._take(prefilled=not in_line, in_line=in_line)
+            self._take(in_line=in_line, after=after)
         except Exception as exc:  # noqa: BLE001 - the checkpoint is the reconciliation point
             return ReplacementResult(
                 False,
