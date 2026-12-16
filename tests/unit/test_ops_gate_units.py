@@ -98,3 +98,200 @@ def test_the_gate_option_refuses_anything_else(given: str) -> None:
 
     with pytest.raises((typer.Exit, SystemExit)):
         _gate_unit(given)
+
+
+def test_the_post_unit_starts_on_a_host_with_no_state(ops_root: Path) -> None:
+    """R29f: another host, an empty `HostGateState`: the unit reads the merged PR from the
+    forge and never this host's stage-1 head."""
+    _pre_merge_closed(ops_root)
+    forge = FakeForge(state="MERGED", passed=False)
+    forge.pr["head_oid"] = "f" * 40
+    forge.passed_at("f" * 40)  # the pre-merge unit passed on another host
+    gate, host, tree, forge, prompt, said = _gate(ops_root, forge=forge)
+    result = run(gate, "ops-post")
+    assert result.ok, said
+    assert result.ran == (1, 3, 4, 5, 6)
+
+
+# -- ops profile scoping (R29f) -------------------------------------------------------------
+
+
+def test_a_profile_with_no_gates_serves_every_gate() -> None:
+    from fr.ops.profile import unserved
+
+    profiles = {"ops": {"ops": True}}
+    assert unserved(profiles, "ops", "ops-pre") is None
+    assert unserved(profiles, "ops", "ops-post@prod") is None
+
+
+def test_a_profile_with_gates_serves_only_those_it_names() -> None:
+    from fr.ops.profile import unserved
+
+    profiles = {"prod": {"ops": True, "gates": ["ops-post@prod"]}}
+    assert unserved(profiles, "prod", "ops-post@prod") is None
+    why = unserved(profiles, "prod", "ops-post@staging")
+    assert why is not None and "ops-post@staging" in why and "--profile" in why
+    assert unserved(profiles, "prod", "ops-pre") is not None
+
+
+def test_a_malformed_gates_list_serves_nothing() -> None:
+    from fr.ops.profile import gates_problem, unserved
+
+    assert gates_problem({"gates": "ops-pre"}) is not None
+    assert gates_problem({"gates": []}) is not None
+    assert gates_problem({"gates": ["tester"]}) is not None
+    assert gates_problem({"gates": ["ops-pre", "ops-post@prod"]}) is None
+    assert unserved({"p": {"gates": ["tester"]}}, "p", "tester") is not None
+
+
+def test_the_profiles_validator_names_a_bad_gates_list(tmp_path: Path) -> None:
+    from fr.artifacts.structure import validate_profiles
+
+    path = tmp_path / "profiles.yaml"
+    path.write_text(
+        "schema_version: 3\nforge: {type: github, host: github.com}\nprofiles:\n"
+        "  ops: {ops: true, gates: [tester]}\n  fine: {ops: true, gates: [ops-pre]}\n"
+    )
+    problems = validate_profiles(path)
+    assert any("profile `ops`" in p and "tester" in p for p in problems), problems
+    assert not any("profile `fine`" in p for p in problems)
+
+
+# -- landing order (R29d) -------------------------------------------------------------------
+
+
+def test_landed_reads_the_first_parent_log_oldest_first() -> None:
+    from fr.ops.order import landed
+
+    log = ["release: v1.2.3", "feat: c (#12)", "Merge pull request #11 from x/y", "fix: a (#10)"]
+    assert landed(log) == [10, 11, 12]
+
+
+def test_an_earlier_held_instance_orders_against_the_same_or_an_unscoped_one() -> None:
+    from fr.ops.order import holding
+
+    order = [10, 11]
+    assert holding(order, 11, "ops-post@prod", {10: {"ops-post@prod"}}) == [
+        (10, ("ops-post@prod",))
+    ]
+    # an unscoped ops-post of 10 orders against every instance of 11, and the reverse
+    assert holding(order, 11, "ops-post@prod", {10: {"ops-post"}}) == [(10, ("ops-post",))]
+    assert holding(order, 11, "ops-post", {10: {"ops-post@staging"}}) == [
+        (10, ("ops-post@staging",))
+    ]
+    # another environment, a passed instance (not held) or a later PR does not
+    assert holding(order, 11, "ops-post@prod", {10: {"ops-post@staging"}}) == []
+    assert holding(order, 11, "ops-post@prod", {10: set()}) == []
+    assert holding(order, 10, "ops-post@prod", {11: {"ops-post@prod"}}) == []
+    assert holding(order, 11, "ops-post@prod", {10: {"tester@prod"}}) == []
+
+
+def test_earlier_open_reads_the_forge_and_git_alone() -> None:
+    from fr.ops.order import earlier_open
+
+    class Forge:
+        def list_label_names(self, repo: str, prefix: str) -> list[str]:
+            return ["gate:ops-post@prod", "gate:ops-post@prod-passed", "gate:tester"]
+
+        def list_merged_prs_by_label(self, repo: str, label: str, limit: int) -> list[dict]:
+            assert label == "gate:ops-post@prod"
+            return [
+                {"number": 10, "labels": [{"name": "gate:ops-post@prod"}]},
+                {"number": 9, "labels": ["gate:ops-post@prod", "gate:ops-post@prod-passed"]},
+            ]
+
+    log = ["x (#11)", "y (#10)", "z (#9)"]
+    got = earlier_open("o/r", 11, "ops-post@prod", forge=Forge(), git=lambda: log)
+    assert got == [(10, ("ops-post@prod",))]
+
+
+def _ordered(ops_root: Path, earlier: list[tuple[int, tuple[str, ...]]], **kw: object):
+    _record_stages(ops_root, 1)
+    _pre_merge_closed(ops_root)
+    gate, host, tree, forge, prompt, said = _gate(ops_root, up=True,
+                                                  forge=FakeForge(state="MERGED"))  # fmt: skip
+    gate.order = lambda instance: list(earlier)
+    recorded: list[tuple[str, int, str]] = []
+    gate.record_skip = lambda i, n, why: recorded.append((i, n, why))
+    for k, v in kw.items():
+        setattr(gate, k, v)
+    return gate, said, recorded
+
+
+def test_the_post_unit_waits_for_an_earlier_prs_open_ops_and_names_it(ops_root: Path) -> None:
+    gate, said, recorded = _ordered(ops_root, [(10, ("ops-post",))])
+    result = run(gate, "ops-post")
+    assert not result.ok and result.code == 2 and result.ran == (3,)
+    assert "PR #10" in result.why and "--before 10" in result.why
+    assert recorded == []
+
+
+def test_before_with_why_records_the_skip_and_lets_it_start(ops_root: Path) -> None:
+    gate, said, recorded = _ordered(ops_root, [(10, ("ops-post",))], skip=(10, "hotfix first"))
+    result = run(gate, "ops-post")
+    assert result.ok and result.ran == (3, 4, 5, 6), said
+    assert recorded == [("ops-post", 10, "hotfix first")]
+
+
+def test_before_a_pr_that_holds_nothing_records_nothing(ops_root: Path) -> None:
+    gate, said, recorded = _ordered(ops_root, [], skip=(10, "why"))
+    result = run(gate, "ops-post")
+    assert not result.ok and "PR #10 holds no open post-merge op" in result.why
+    assert recorded == []
+
+
+def test_an_unreadable_order_refuses(ops_root: Path) -> None:
+    gate, said, recorded = _ordered(ops_root, [])
+
+    def boom(instance: str) -> list[tuple[int, tuple[str, ...]]]:
+        raise RuntimeError("HTTP 502")
+
+    gate.order = boom
+    result = run(gate, "ops-post")
+    assert not result.ok and result.code == 2 and "HTTP 502" in result.why
+
+
+def test_before_without_why_is_refused() -> None:
+    import typer
+    from fr.commands.ops_gate_cmd import gate as gate_cmd
+    from typer.testing import CliRunner
+
+    app = typer.Typer()
+    app.command()(gate_cmd)
+    res = CliRunner().invoke(app, ["--run", "r", "--gate", "ops-post", "--before", "10"])
+    assert res.exit_code == 2 and "--before needs --why" in res.output
+
+
+def test_an_order_skip_is_recorded_beside_the_passes_at_schema_2() -> None:
+    from fr.verification.gate_passes import OrderSkip, appended, parse
+
+    one = "schema_version: 1\npasses:\n  - {gate: tester, walks: ran, at: '2026', pr: 5}\n"
+    out = appended(one, OrderSkip(gate="ops-post@prod", before=10, why="hotfix", at="2026"))
+    found = parse(out)
+    assert found.schema_version == 2 and len(found.passes) == 1
+    assert found.skips[0].before == 10 and found.skips[0].kind == "order-skip"
+    with pytest.raises(ValueError, match="schema_version 2"):
+        parse("schema_version: 1\nskips:\n  - {gate: ops-post, before: 1, why: w, at: x}\n")
+    with pytest.raises(ValueError):
+        OrderSkip(gate="tester", before=1, why="w", at="x")
+    with pytest.raises(ValueError):
+        OrderSkip(gate="ops-post", before=1, why=" ", at="x")
+
+
+def test_the_gate_pass_kind_moves_to_2_by_a_registered_stamp_only_hop(tmp_path: Path) -> None:
+    from fr.artifacts import gate_pass_skips
+    from fr.artifacts.runner import MIGRATIONS
+
+    assert MIGRATIONS.kind("gate-pass").current_version == 2
+    assert [(m.from_version, m.to_version) for m in MIGRATIONS.chain("gate-pass", 1)] == [(1, 2)]
+    fine = tmp_path / "gate-passes.yaml"
+    fine.write_text("schema_version: 1\npasses: []\n")
+    gate_pass_skips._stamp_only(fine)  # nothing to change, nothing refused
+    spliced = tmp_path / "spliced.yaml"
+    spliced.write_text(
+        "schema_version: 1\nskips:\n  - {gate: ops-post, before: 1, why: w, at: x}\n"
+    )
+    before = spliced.read_bytes()
+    with pytest.raises(ValueError, match="skips"):
+        gate_pass_skips._stamp_only(spliced)
+    assert spliced.read_bytes() == before

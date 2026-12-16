@@ -33,6 +33,45 @@ def ops_profiles(repo_root: Path) -> list[str]:
     ]
 
 
+def gates_problem(entry: object) -> str | None:
+    """Why an ops profile's `gates:` is malformed (gates-and-queue R29f), or None: absent, or
+    a list of `ops-pre` / `ops-post[@<env>]` names."""
+    from fr.gates import POST_MERGE_OPS_GATE, PRE_MERGE_GATE, GateInstance, gate_of
+
+    if not isinstance(entry, dict) or "gates" not in entry:
+        return None
+    gates = entry["gates"]
+    if not isinstance(gates, list) or not gates:
+        return f"`gates:` must be a non-empty list of gate names, got {gates!r}"
+    for name in gates:
+        if name == PRE_MERGE_GATE:
+            continue
+        try:
+            GateInstance.parse(str(name))
+        except ValueError:
+            return f"`gates:` names {name!r}, not ops-pre or ops-post[@<env>]"
+        if gate_of(str(name)) != POST_MERGE_OPS_GATE:
+            return f"`gates:` names {name!r}, not ops-pre or ops-post[@<env>]"
+    return None
+
+
+def unserved(profiles: Mapping[str, object], name: str, gate: str) -> str | None:
+    """Why the ops profile *name* may not run *gate*'s ops (R29f), or None. A profile with no
+    `gates:` serves every gate (today's meaning); one with `gates:` serves only those it
+    names; a malformed `gates:` serves none."""
+    entry = profiles.get(name)
+    if not isinstance(entry, dict) or "gates" not in entry:
+        return None
+    if (why := gates_problem(entry)) is not None:
+        return f"ops profile {name!r}: {why}"
+    if gate in entry["gates"]:
+        return None
+    return (
+        f"ops profile {name!r} serves {', '.join(map(str, entry['gates']))}, not {gate}; "
+        "pass --profile naming the profile that serves it"
+    )
+
+
 def in_ops_profile(
     repo_root: Path | None = None,
     *,

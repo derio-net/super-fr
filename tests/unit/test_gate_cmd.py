@@ -1160,7 +1160,7 @@ def test_under_quiet_the_pass_appends_a_record_to_the_ledger_root(
     assert [c[0] for c in fake.calls if c[0] == "comment_pr"]
     git(repo, "fetch", "-q", "origin")
     data = yaml.safe_load(git(repo, "show", f"origin/fr:{_passes()}"))
-    assert data["schema_version"] == 1
+    assert data["schema_version"] == 2  # the kind's current version (R29d)
     (entry,) = data["passes"]
     assert (entry["gate"], entry["walks"], entry["tracker"], entry["pr"]) == (
         "tester", "owed", "derio-net/example#7", 5,

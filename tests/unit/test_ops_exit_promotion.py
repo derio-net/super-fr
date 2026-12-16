@@ -111,7 +111,9 @@ def test_the_gate_constants() -> None:
     assert POST_MERGE_GATES == frozenset({"tester", "ops-post"})
 
 
-def _queue_view(labels: tuple[str, ...]) -> tuple[list[str], list[str]]:
+def _queue_view(
+    labels: tuple[str, ...], released: frozenset[str] = frozenset()
+) -> tuple[list[str], list[str]]:
     """What the pass does with a green, approved batch PR carrying *labels*: the queue's
     entries and the held reports (the retired train's `held` lines, kept: R22)."""
     from datetime import UTC, datetime
@@ -137,6 +139,7 @@ def _queue_view(labels: tuple[str, ...]) -> tuple[list[str], list[str]]:
         approvals={"b1": Approved("h1")}, wave_queues={"o/r": QueueConfig()},
         cursors={"b1": ("h1", CursorPosition(run="r", step="deliver", kind="deliver-done"),
                         "read")},
+        queue_released=released,
     )  # fmt: skip
     plan = drive_pass(snap)
     opened = [a.kind for q in plan.queues for a in q.actions if a.kind == "queue-open"]
@@ -149,9 +152,14 @@ def test_the_merge_path_holds_a_pr_labelled_gate_ops_pre() -> None:
     assert any("gate:ops-pre" in h and "fr ops gate" in h for h in held)
 
 
-def test_the_merge_path_lets_a_passed_ops_pre_gate_through() -> None:
-    entries, held = _queue_view(("approved-fr", "gate:ops-pre", "gate:ops-pre-passed"))
+def test_the_merge_path_lets_a_settled_ops_pre_pass_through() -> None:
+    """R29c: the pass admits once the driver settled it (its label from a write-access adder
+    with its marker, at the current diff); the label alone admits nothing."""
+    labels = ("approved-fr", "gate:ops-pre", "gate:ops-pre-passed")
+    entries, held = _queue_view(labels, released=frozenset({"b1"}))
     assert entries == ["queue-open"] and held == []
+    entries, held = _queue_view(labels)
+    assert entries == [] and any("gate:ops-pre" in h for h in held)
 
 
 def test_the_merge_path_does_not_hold_on_ops_post() -> None:

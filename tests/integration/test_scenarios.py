@@ -308,6 +308,7 @@ def test_every_scenario_script_has_a_test_here() -> None:
         "printed-commands-run",
         "test-plan-repair-covers-refused",
         "fr-ops-gate-probes",
+        "ops-gate-split",
         "auto-migrate-workspace",
         "auto-migrate-ci-in-place",
         "docs-check-flags-uncovered-change",
@@ -722,6 +723,10 @@ def test_tester_gate_walk(installed: Path, tmp_path: Path) -> None:
 
 def test_fr_ops_gate_probes(installed: Path, tmp_path: Path) -> None:
     _scenario("fr-ops-gate-probes", installed, tmp_path)
+
+
+def test_ops_gate_split(installed: Path, tmp_path: Path) -> None:
+    _scenario("ops-gate-split", installed, tmp_path)
 
 
 def test_opencode_store_v2(installed: Path, tmp_path: Path) -> None:

@@ -291,15 +291,17 @@ def test_p3_r9_a_pr_held_by_gate_devops_is_awaiting_ops_pre_on_the_board() -> No
     assert first_actions(f, jd)["a"].kind == "held"
 
 
-def test_p3_r9_a_passed_devops_gate_merges_as_before() -> None:
-
+def test_p3_r9_a_pass_label_alone_is_not_ready_on_the_board() -> None:
+    """gates-and-queue R29c: `gate:ops-pre-passed` admits only once the driver settled it
+    (write-access adder, marker, current diff); the board's plan reads no such settlement, so
+    the label alone keeps the PR out of `ready`."""
     f, jd = _open(
         _cursor("deliver-done", "deliver"),
         labels=["approved-fr", "gate:ops-pre", "gate:ops-pre-passed", "gate:ops-post"],
     )
     from fr.triage.kanban import _default_plan
 
-    assert _col(f, jd) == "pr-open" and "a" in _default_plan(f, jd)[1].ready
+    assert _col(f, jd) == "pr-open" and "a" not in _default_plan(f, jd)[1].ready
 
 
 # ------------------------------- gate-labelled merged PRs outside batches (gate-backfill R13)

@@ -967,6 +967,15 @@ def validate_profiles(path: Path) -> list[str]:
         for key in _PROFILES_LEGACY_KEYS
         if key in data
     ]
+    from fr.ops.profile import gates_problem
+
+    profiles = data.get("profiles")
+    if isinstance(profiles, dict):
+        problems += [
+            f"profile `{name}`: {why}"
+            for name, entry in profiles.items()
+            if (why := gates_problem(entry)) is not None
+        ]
     problems += [
         f"unknown top-level key `{key}:` (expected one of "
         f"{', '.join(_PROFILES_V2_KEYS)}) — a misspelt service falls back to its default"

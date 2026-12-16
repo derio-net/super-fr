@@ -955,8 +955,10 @@ ARTIFACT_KINDS: Mapping[str, ArtifactKind] = {
             # A merged feature's gate passes, in its `after-merge/` on the placement branch
             # (spec `2026-12-03-metadata-off-product-branch-design` R7): each `fr gate
             # pass` under quiet appends `{gate, walks, tracker, at, pr}`. Evidence only:
-            # the forge label stays the gate ledger. Born at 1, so it owes no migration.
-            current_version=1,
+            # the forge label stays the gate ledger. 1 -> 2 adds `skips:`, the recorded
+            # skips of the landing order of post-merge ops (spec 2026-12-09-gates-and-queue
+            # R29d), migration `fr.artifacts.gate_pass_skips`, stamp only.
+            current_version=2,
             locator=f"{FEATURES_DIR}/*/*/after-merge/gate-passes.yaml",
             roots=_nowhere,
             clean=("gate-passes",),

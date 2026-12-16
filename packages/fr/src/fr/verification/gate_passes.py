@@ -56,10 +56,45 @@ class GatePassEntry(BaseModel):
         return v
 
 
+class OrderSkip(BaseModel):
+    """One recorded skip of the landing order (gates-and-queue R29d): this feature's *gate*
+    instance went ahead of PR *before*'s open post-merge ops, for *why*. It closes no op and
+    passes no gate of PR *before*. Schema 2."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    kind: Literal["order-skip"] = "order-skip"
+    gate: StrictStr
+    before: StrictInt
+    why: StrictStr
+    at: StrictStr
+
+    @field_validator("gate")
+    @classmethod
+    def _an_ops_post_instance(cls, v: str) -> str:
+        from fr.gates import POST_MERGE_OPS_GATE, gate_of, is_instance, read_old_gate
+
+        v = read_old_gate(v)
+        if not is_instance(v) or gate_of(v) != POST_MERGE_OPS_GATE:
+            raise ValueError(f"{v!r} is not an ops-post instance")
+        return v
+
+    @field_validator("why")
+    @classmethod
+    def _a_reason(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("an order skip names its reason")
+        return v
+
+
+CURRENT_VERSION: Final = 2
+"""What fr writes: 2 adds `skips:` (R29d); a file at 1 holds none."""
+
+
 class GatePassFile(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
     schema_version: StrictInt = 1
     passes: tuple[GatePassEntry, ...] = ()
+    skips: tuple[OrderSkip, ...] = ()
 
 
 def parse(text: str) -> GatePassFile:
@@ -77,6 +112,8 @@ def parse(text: str) -> GatePassFile:
     for entry in found.passes:
         if (entry.walks == "owed") != (entry.tracker is not None):
             raise ValueError(f"{entry.gate}: an owed pass names its tracker, a ran one none")
+    if found.skips and found.schema_version < 2:
+        raise ValueError("`skips:` needs schema_version 2; an fr at 1 never wrote one")
     return found
 
 
@@ -89,16 +126,22 @@ def validate_gate_passes(path: Path) -> list[str]:
     return []
 
 
-def appended(text: str | None, entry: GatePassEntry) -> str:
-    """*text* (the file, or None when absent) with *entry* appended; the result parses."""
+def appended(text: str | None, entry: GatePassEntry | OrderSkip) -> str:
+    """*text* (the file, or None when absent) with *entry* appended, stamped at the current
+    version; the result parses."""
     found = parse(text) if text else GatePassFile()
-    passes = [e.model_dump(exclude_none=True) for e in (*found.passes, entry)]
-    out = yaml.safe_dump(
-        {"schema_version": found.schema_version, "passes": passes}, sort_keys=False
-    )
+    passes = [*found.passes, *((entry,) if isinstance(entry, GatePassEntry) else ())]
+    skips = [*found.skips, *((entry,) if isinstance(entry, OrderSkip) else ())]
+    body: dict[str, object] = {
+        "schema_version": max(found.schema_version, CURRENT_VERSION),
+        "passes": [e.model_dump(exclude_none=True) for e in passes],
+    }
+    if skips:
+        body["skips"] = [e.model_dump() for e in skips]
+    out = yaml.safe_dump(body, sort_keys=False)
     parse(out)
     return out
 
 
-__all__ = ["FILE_NAME", "GatePassEntry", "GatePassFile", "appended", "parse",
-           "validate_gate_passes"]  # fmt: skip
+__all__ = ["CURRENT_VERSION", "FILE_NAME", "GatePassEntry", "GatePassFile", "OrderSkip",
+           "appended", "parse", "validate_gate_passes"]  # fmt: skip

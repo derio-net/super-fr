@@ -681,6 +681,16 @@ class Gate:
     close_out: Callable[[Path, str], Any] = field(
         default_factory=lambda: placement_writes.close_out_in_process, repr=False
     )
+    # The post-merge unit's landing order (gates-and-queue R29d): the earlier PRs whose
+    # held instances order against the given one (`fr.ops.order.earlier_open`); None reads
+    # no order (the whole-stage run and a test that is not about it).
+    order: Callable[[str], Sequence[tuple[int, tuple[str, ...]]]] | None = field(
+        default=None, repr=False
+    )
+    # `--before <n> --why <reason>`: go ahead of PR <n>'s open post-merge ops, recorded by
+    # `record_skip(instance, n, why)` in this feature's `after-merge/` first.
+    skip: tuple[int, str] | None = None
+    record_skip: Callable[[str, int, str], None] | None = field(default=None, repr=False)
     _view: dict[str, Any] | None = field(default=None, repr=False)
     _default: str | None = field(default=None, repr=False)
 
@@ -1589,9 +1599,9 @@ def stage_2(gate: Gate) -> None:
     if left:
         raise StageFailed("pre-merge ops are still open: " + "; ".join(left))
     _checks_green(gate)
-    if not gate.host.queue_configured(gate.default):
-        gate.say(NO_QUEUE.format(repo=t.repo, default=gate.default, pr=t.pr))
-        return
+    # a repo with no queue merges by hand, after the same pass: the post-merge unit reads
+    # it whoever merged (review of R29f), so it is written either way
+    queued = gate.host.queue_configured(gate.default)
     patch_id = gate.host.patch_id(head, gate.default)
     if patch_id is None:
         raise StageFailed(
@@ -1603,6 +1613,8 @@ def stage_2(gate: Gate) -> None:
     # p1-r2: a label someone without write permission added is no pass, whatever marker
     untrusted = queue_label_untrusted(gate, OPS_PRE_PASSED) if has_label else None
     if has_label and untrusted is None and _release_marker_now(gate) == (head, patch_id):
+        if not queued:
+            gate.say(NO_QUEUE.format(repo=t.repo, default=gate.default, pr=t.pr))
         return  # already passed: the queue has it, or has not read the label yet
     lines = [f"  {lo.op.id}: {rows[lo.op.id].get('label')}" for lo in pre] or [
         "  (no pre-merge op)"
@@ -1616,6 +1628,9 @@ def stage_2(gate: Gate) -> None:
     write_release_marker(gate, head, patch_id)  # first: the label then implies a marker
     if not has_label or untrusted is not None:
         add_queue_label(gate, OPS_PRE_PASSED, readd=untrusted)
+    if not queued:
+        gate.say(NO_QUEUE.format(repo=t.repo, default=gate.default, pr=t.pr))
+        return
     gate.say(
         f"PR #{t.pr} passed ops-pre ({OPS_PRE_PASSED.name} at {head[:12]}): the merge queue "
         f"lands it, then `fr ops gate --run {t.run.run} --gate ops-post` runs its post-merge "
@@ -1624,12 +1639,19 @@ def stage_2(gate: Gate) -> None:
 
 
 def merged_head(gate: Gate, tree: OpsTree) -> str:
-    """The merged PR's head the post-merge unit trusts, from the forge alone (gates-and-queue
-    R29f): never the head another host's stage 1 recorded. A PR that `gate:ops-pre` holds
-    (read with the plan's pre-merge ops for an old `gate:devops`, R29b) needs the pre-merge
-    unit's pass: its label from a write-access adder and its marker, whose head is the merged
-    head or one the merged head follows by a clean succession (no change of the diff). Any
-    other case refuses with code 2, nothing rebased."""
+    """The merged PR's head the post-merge unit trusts (gates-and-queue R29f): read from the
+    forge, never taken from another host. Labels never waive a check, since anyone with
+    triage can change them (review of R29f):
+
+    - when THIS host recorded stage 1's verified head, the merged head is it, or follows it
+      by a clean succession (no change of the diff), whatever the labels say;
+    - when the plan, read as stage 1 reads it (the ops workspace, at the artifact pin under
+      quiet and stealth), has a pre-merge op, `gate:ops-pre` counts as held whether or not
+      the label is there (a held label counts too, R29b): the PR needs the pre-merge unit's
+      pass, its label from a write-access adder and its marker, whose head is the merged head
+      or one it follows by a clean succession.
+
+    Any other case refuses with code 2, nothing rebased."""
     from fr.labels import PRE_PASS_LABELS, LabelDef, pre_merge_held
 
     t = gate.target
@@ -1637,19 +1659,32 @@ def merged_head(gate: Gate, tree: OpsTree) -> str:
     if str(view.get("state") or "") != "MERGED":
         raise StageFailed(f"PR #{t.pr} is not merged; nothing rebased", code=2)
     merged = valid_sha(str(view.get("head_oid") or ""), f"the merged PR #{t.pr}'s head")
+    if (own := gate.state.head()) is not None and own:
+        own = valid_sha(own, "the recorded PR head")
+        if own != merged and not gate.host.clean_succession(own, merged):
+            raise StageFailed(
+                f"the merged PR #{t.pr}'s head {merged} is not the head stage 1 verified on "
+                f"this host ({own}), and does not follow it by a clean succession; nothing "
+                "rebased",
+                code=2,
+            )
     names = [str(n) for n in view.get("labels") or ()]
-    old_pre = bool(_ops(gate, tree, "pre-merge"))
-    if not pre_merge_held([n for n in names if n not in PRE_PASS_LABELS], old_pre=old_pre):
+    has_pre = bool(_ops(gate, tree, "pre-merge"))
+    held = has_pre or bool(pre_merge_held([n for n in names if n not in PRE_PASS_LABELS]))
+    if not held:
         return merged
     label = next((n for n in PRE_PASS_LABELS if n in names), None)
     if label is None:
         raise StageFailed(
-            f"PR #{t.pr} merged while gate:ops-pre was held and not passed: its pre-merge ops "
-            "were never passed, so its post-merge ops do not run; nothing rebased",
+            f"PR #{t.pr} merged while gate:ops-pre was held and not passed (its plan has a "
+            "pre-merge op, or the label holds it): its post-merge ops do not run; nothing "
+            "rebased",
             code=2,
         )
     if (why := queue_label_untrusted(gate, LabelDef(label, "ededed", ""))) is not None:
-        raise StageFailed(f"PR #{t.pr}'s ops-pre pass does not count: {why}; nothing rebased", code=2)
+        raise StageFailed(
+            f"PR #{t.pr}'s ops-pre pass does not count: {why}; nothing rebased", code=2
+        )
     marker = _release_marker_now(gate)
     if marker is None:
         raise StageFailed(
@@ -2835,6 +2870,9 @@ def run_post_unit(gate: Gate, instance: str) -> GateResult:
                 why = f"{instance} is no ops-post instance of this run (its instances: {named})"
                 gate.say(why)
                 return GateResult(False, tuple(progress.ran), 4, why, 2)
+            if (waits := _landing_order(gate, instance)) is not None:
+                gate.say(waits)
+                return GateResult(False, tuple(progress.ran), 4, waits, 2)
             units = [(STAGE_BY_NUMBER[n], instance) for n in (4, 5, 6)]
             if (stopped := _run_units(gate, units, progress)) is not None:
                 return stopped
@@ -2845,6 +2883,44 @@ def run_post_unit(gate: Gate, instance: str) -> GateResult:
     if not progress.ran:
         gate.say(f"{instance}: every stage is already done; nothing ran")
     return GateResult(True, tuple(progress.ran))
+
+
+def _landing_order(gate: Gate, instance: str) -> str | None:
+    """Why *instance* may not start yet (R29d), or None: an earlier landed PR still holds an
+    instance that orders against it. `--before <n> --why` lets it go ahead of PR <n> alone,
+    after recording the skip; it closes nothing of PR <n>. An order that cannot be read
+    refuses."""
+    if gate.order is None or 4 in gate.state.stages(instance):
+        return None
+    try:
+        earlier = list(gate.order(instance))
+    except Exception as exc:  # noqa: BLE001 — unreadable is never "nothing earlier"
+        return f"the landing order of {instance} cannot be read ({exc}); nothing ran"
+    if gate.skip is not None:
+        before, why = gate.skip
+        if before not in [n for n, _ in earlier]:
+            return (
+                f"--before {before}: PR #{before} holds no open post-merge op that orders "
+                f"against {instance}; nothing recorded"
+            )
+        try:
+            if gate.record_skip is not None:
+                gate.record_skip(instance, before, why)
+            else:
+                placement_writes.record_order_skip(gate, instance, before, why)
+        except StageFailed as exc:
+            return exc.why
+        gate.say(f"recorded: {instance} goes ahead of PR #{before} ({why})")
+        earlier = [(n, i) for n, i in earlier if n != before]
+    if not earlier:
+        return None
+    named = "; ".join(f"PR #{n} ({', '.join(i)})" for n, i in earlier)
+    first = earlier[0][0]
+    return (
+        f"{instance} waits for the post-merge ops of PRs that landed earlier: {named}. Run "
+        f"theirs first, or `fr ops gate --run {gate.target.run.run} --gate {instance} "
+        f'--before {first} --why "<reason>"` to go ahead of one, recorded'
+    )
 
 
 def run(gate: Gate, unit: str | None = None) -> GateResult:

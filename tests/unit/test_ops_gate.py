@@ -411,7 +411,12 @@ class FakeHost:
 
 class FakeForge:
     def __init__(
-        self, *, state: str = "OPEN", unsupported: bool = False, queue_lands: bool = True
+        self,
+        *,
+        state: str = "OPEN",
+        unsupported: bool = False,
+        queue_lands: bool = True,
+        passed: bool = True,
     ) -> None:
         # `queue_lands`: the merge queue lands a released PR before the stage next reads the
         # forge, so one run goes on to stage 3; False leaves it to `land()` between two runs.
@@ -425,6 +430,8 @@ class FakeForge:
         self.default = "main"
         self.comments: list[dict[str, Any]] = []
         self.label_log: list[dict[str, Any]] = []
+        if state == "MERGED" and passed:  # the queue lands only a passed ops-pre (R29c)
+            self.passed_at(HEAD)
 
     def default_branch(self, *, cwd: Path, run: Any = None) -> str | None:
         return self.default
@@ -492,6 +499,19 @@ class FakeForge:
     def repo_permission(self, repo: str, login: str) -> str:
         """The operator's own login holds admin (release-app-hardening-2 R2)."""
         return "admin" if login == "operator" else "read"
+
+    def passed_at(self, head: str) -> None:
+        """The pre-merge unit's pass as stage 2 leaves it: the label added by fr's login and
+        the marker naming *head*."""
+        from fr.triage.approval import release_marker
+
+        self.pr["labels"] = [*self.pr["labels"], "gate:ops-pre-passed"]
+        self.label_log.append({"event": "labeled", "label": "gate:ops-pre-passed",
+                               "actor": "operator",
+                               "created_at": "2026-11-28T00:00:00Z"})  # fmt: skip
+        self.comments.append({"association": "OWNER", "author": "operator",
+                              "id": len(self.comments) + 1,
+                              "body": release_marker(head, "ab12cd")})  # fmt: skip
 
     def land(self) -> None:
         """What the merge queue does between two runs of the stage."""
@@ -973,7 +993,8 @@ def test_an_unreadable_patch_id_releases_nothing(ops_root: Path) -> None:
 def test_a_repo_with_no_queue_is_told_to_merge_by_hand_and_a_hand_merge_completes_stage_2(
     ops_root: Path,
 ) -> None:
-    """p6-r4: the gate never merges; with no `queue:` it says so and waits for the forge."""
+    """p6-r4: the gate never merges; with no `queue:` it passes ops-pre all the same (the
+    post-merge unit reads that pass, review of R29f), says so and waits for the forge."""
     _record_stages(ops_root, 1)
     for op in ("pre", "mut"):
         record_op(ops_root, "p", op=op, result="done", phase="pre-merge")
@@ -981,7 +1002,8 @@ def test_a_repo_with_no_queue_is_told_to_merge_by_hand_and_a_hand_merge_complete
     gate, host, tree, forge, prompt, said = _gate(ops_root, up=True, live_closed=True, forge=forge)
     host.queue = False
     result = run(gate)
-    assert result.waiting and prompt.asked == [] and forge.calls == []
+    assert result.waiting and [a for a in prompt.asked if a.startswith("PASS ops-pre")]
+    assert _labelled(forge, "gate:ops-pre-passed")
     assert any("does not serve" in line and "merge PR #5 by hand" in line for line in said)
     forge.land()  # the operator merges it
     again = Gate(gate.target, host, forge, FakePrompt(), [].append, _host(ops_root))
@@ -1256,16 +1278,52 @@ def test_stage_1_refuses_a_malformed_forge_head(ops_root: Path) -> None:
     assert not any(a[:2] == ["isolation", "up"] for a, _ in host.calls)
 
 
-def test_stage_3_trusts_the_forges_merged_head_not_this_hosts_stage_1(ops_root: Path) -> None:
-    """R29f: a PR no `gate:ops-pre` held is taken at the head the forge says merged, even
-    when this host's stage 1 recorded another one."""
-    from fr.ops.gate import merged_head
+def _no_pre_merge_op(ops_root: Path) -> None:
+    (ops_root / PLAN / "ops.yaml").write_text(
+        "schema_version: 1\nops:\n  - {id: post, summary: after, phase: post-merge}\n"
+    )
 
+
+def test_stage_3_holds_the_merged_head_to_this_hosts_stage_1_whatever_the_labels(
+    ops_root: Path,
+) -> None:
+    """Security review of R29f: with no `gate:ops-pre` label (none added, or removed by
+    anyone with triage), the head this host's stage 1 verified still binds the merge."""
+    from fr.ops.gate import StageFailed, merged_head
+
+    _no_pre_merge_op(ops_root)
     _record_stages(ops_root, 1, 2)
     forge = FakeForge(state="MERGED")
     forge.pr["head_oid"] = "f" * 40
     gate, host, tree, *_ = _gate(ops_root, up=True, forge=forge)
+    with pytest.raises(StageFailed) as err:
+        merged_head(gate, tree)
+    assert err.value.code == 2 and HEAD in str(err.value) and "this host" in str(err.value)
+    host.successors[HEAD] = ("f" * 40,)
     assert merged_head(gate, tree) == "f" * 40
+
+
+def test_stage_3_takes_the_forges_head_on_a_host_that_recorded_none(ops_root: Path) -> None:
+    from fr.ops.gate import merged_head
+
+    _no_pre_merge_op(ops_root)
+    forge = FakeForge(state="MERGED")
+    forge.pr["head_oid"] = "f" * 40
+    gate, host, tree, *_ = _gate(ops_root, up=True, forge=forge)
+    assert merged_head(gate, tree) == "f" * 40
+
+
+def test_a_plan_with_a_pre_merge_op_and_no_ops_pre_label_counts_as_held(ops_root: Path) -> None:
+    """Security review of R29f: whether a pre-merge op exists is the plan's to say (read as
+    stage 1 reads it), never the labels': a missing `gate:ops-pre` is held."""
+    from fr.ops.gate import StageFailed, merged_head
+
+    forge = FakeForge(state="MERGED", passed=False)
+    assert "gate:ops-pre" not in forge.pr["labels"]
+    gate, host, tree, *_ = _gate(ops_root, up=True, forge=forge)
+    with pytest.raises(StageFailed) as err:
+        merged_head(gate, tree)
+    assert err.value.code == 2 and "not passed" in str(err.value)
 
 
 def _pre_passed(forge: FakeForge, verified: str) -> None:

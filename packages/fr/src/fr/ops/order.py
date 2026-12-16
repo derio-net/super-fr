@@ -1,0 +1,105 @@
+"""Post-merge ops run in landing order (spec 2026-12-09-gates-and-queue R29d).
+
+A PR's `ops-post` instance waits while a PR that landed EARLIER on the default branch still
+holds an `ops-post` instance it orders against: the same instance, or either side unscoped
+(`ops-post` orders against every instance). A passed instance, or one at another
+environment, does not hold it. The order is the first-parent log of the default branch, its
+PR numbers read as `scripts/release.py` reads them; the labels come from the forge. No triage
+state is read: this runs on any host.
+
+The operator may go ahead anyway with `fr ops gate --before <n> --why "<reason>"`: the skip
+is recorded in the later feature's `after-merge/gate-passes.yaml` (`fr.verification.
+gate_passes.OrderSkip`) and closes nothing of the earlier PR.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from typing import Any, Protocol
+
+from fr.gates import POST_MERGE_OPS_GATE, gate_of
+
+PR_SUBJECT_RE = re.compile(r"\(#(\d+)\)\s*$|^Merge pull request #(\d+)\b")
+"""A landing's subject, as `scripts/release.py` reads it: a squash `(#N)` or a merge commit's
+`Merge pull request #N`."""
+
+MERGED_LIMIT = 200
+"""How many merged PRs per gate label are read: the earlier PRs that still hold one."""
+
+
+class OrderForge(Protocol):
+    def list_label_names(self, repo: str, prefix: str) -> list[str]: ...
+
+    def list_merged_prs_by_label(
+        self, repo: str, label: str, limit: int
+    ) -> list[dict[str, Any]]: ...
+
+
+def landed(subjects: Iterable[str]) -> list[int]:
+    """The PR numbers of a first-parent log's *subjects* (newest first), oldest first, each
+    once (its first landing)."""
+    seen: dict[int, None] = {}
+    for subject in reversed(list(subjects)):
+        m = PR_SUBJECT_RE.search(subject.strip())
+        if m:
+            seen.setdefault(int(m.group(1) or m.group(2)), None)
+    return list(seen)
+
+
+def orders_against(mine: str, theirs: str) -> bool:
+    """Whether an earlier PR's held instance *theirs* holds this PR's *mine*: both ops-post,
+    and the same instance or either unscoped."""
+    if gate_of(mine) != POST_MERGE_OPS_GATE or gate_of(theirs) != POST_MERGE_OPS_GATE:
+        return False
+    return mine == theirs or POST_MERGE_OPS_GATE in (mine, theirs)
+
+
+def holding(
+    order: Sequence[int], pr: int, instance: str, held: Mapping[int, Iterable[str]]
+) -> list[tuple[int, tuple[str, ...]]]:
+    """The PRs landed before *pr* in *order* whose *held* (unpassed) instances order against
+    *instance*, oldest first, each with those instances. A *pr* not in *order* has landed
+    after every PR in it."""
+    if pr in order:
+        order = order[: order.index(pr)]
+    out: list[tuple[int, tuple[str, ...]]] = []
+    for n in order:
+        hits = tuple(sorted(i for i in held.get(n, ()) if orders_against(instance, i)))
+        if hits:
+            out.append((n, hits))
+    return out
+
+
+def earlier_open(
+    repo: str,
+    pr: int,
+    instance: str,
+    *,
+    forge: OrderForge,
+    git: Callable[[], Sequence[str]],
+) -> list[tuple[int, tuple[str, ...]]]:
+    """The earlier PRs whose post-merge ops hold *pr*'s *instance* (R29d). *git* gives the
+    default branch's first-parent subjects, newest first; *forge* the merged PRs that hold a
+    gate label, with their labels. Any read failing raises: an order that cannot be read is
+    never "nothing earlier"."""
+    from fr.gates import read_old_gate
+    from fr.labels import held_gates
+
+    names = {
+        n
+        for n in forge.list_label_names(repo, "gate:")
+        if not n.endswith("-passed")
+        and gate_of(read_old_gate(n.removeprefix("gate:"))) == POST_MERGE_OPS_GATE
+    }
+    held: dict[int, frozenset[str]] = {}
+    for name in sorted(names):
+        for raw in forge.list_merged_prs_by_label(repo, name, MERGED_LIMIT):
+            labels = [
+                str(x.get("name") if isinstance(x, dict) else x) for x in raw.get("labels") or ()
+            ]
+            held[int(raw["number"])] = held_gates(labels)
+    return holding(landed(git()), pr, instance, held)
+
+
+__all__ = ["PR_SUBJECT_RE", "earlier_open", "holding", "landed", "orders_against"]

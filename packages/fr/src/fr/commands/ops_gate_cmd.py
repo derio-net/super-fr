@@ -476,6 +476,17 @@ def gate(
             "(stage 3 and that instance's stages 4-6, after it). Default: every stage.",
         ),
     ] = None,
+    before: Annotated[
+        int | None,
+        typer.Option(
+            "--before",
+            help="With --gate ops-post[@<env>]: go ahead of this earlier PR's open post-merge "
+            "ops, recorded in this feature's after-merge records. Needs --why.",
+        ),
+    ] = None,
+    why: Annotated[
+        str | None, typer.Option("--why", help="The reason for --before, recorded with it.")
+    ] = None,
 ) -> None:
     """The DevOps stage, in 8 recorded stages.
 
@@ -494,6 +505,8 @@ def gate(
     from fr.ops import gate as engine
     from fr.run.closeout import primary_checkout
 
+    if before is not None and (not why or not why.strip()):
+        _refuse("--before needs --why: a skip of the landing order is recorded with its reason")
     if not _interactive():
         _refuse(
             "the DevOps stage runs only at a terminal (no terminal on stdin and stdout, or "
@@ -507,6 +520,8 @@ def gate(
     if artifact_pin is not None and yes:
         _refuse("--artifact-pin records the pin and exits; it takes no --yes")
     unit = _gate_unit(gate_unit) if gate_unit is not None else None
+    if before is not None and (unit is None or unit == "ops-pre"):
+        _refuse("--before goes with --gate ops-post[@<env>]: only post-merge ops have an order")
     state = located.state
     emitted = {k: v for r in state.steps.values() for k, v in (r.emitted or {}).items()}
     pr = engine.pr_number(emitted.get("pr"))
@@ -516,12 +531,15 @@ def gate(
     if not plan_rel:
         _refuse(f"run {run} recorded no plan")
     repo, host = resolve_target(None, None, root)
+    chosen = _profile(root, profile)
+    if unit is not None:
+        _refuse_unserved(root, chosen, unit)
     target = engine.GateTarget(
         run=state,
         repo=repo,
         pr=pr,
         plan_rel=plan_rel,
-        profile=_profile(root, profile),
+        profile=chosen,
         primary=primary_checkout(root),
         placement=located.placement,
         owner_branch=located.feature_branch,
@@ -541,6 +559,9 @@ def gate(
     if artifact_pin is not None:
         record_artifact_pin(g, artifact_pin, _refuse)
         return
+    if unit is not None and unit != "ops-pre":
+        g.order = _landing_order(g)
+        g.skip = (before, why or "") if before is not None else None
     if not yes:
         try:
             lines = engine.preview(g)
@@ -551,6 +572,38 @@ def gate(
         return
     result = engine.run(g) if unit is None else engine.run(g, unit)
     raise typer.Exit(code=result.code)
+
+
+def _landing_order(g: Any) -> Callable[[str], list[tuple[int, tuple[str, ...]]]]:
+    """The post-merge unit's order read (gates-and-queue R29d): the default branch's
+    first-parent log in the base checkout and the forge's gate-labelled merged PRs."""
+    from fr.ops.order import earlier_open
+    from fr.triage.gitseam import git
+
+    t = g.target
+
+    def subjects() -> list[str]:
+        out = git(["log", "--first-parent", "--max-count=5000", "--format=%s",
+                   f"origin/{g.default}"], t.primary)  # fmt: skip
+        return out.splitlines()
+
+    def read(instance: str) -> list[tuple[int, tuple[str, ...]]]:
+        return earlier_open(t.repo, t.pr, instance, forge=g.forge, git=subjects)
+
+    return read
+
+
+def _refuse_unserved(root: Path, profile: str, unit: str) -> None:
+    """Refuse a unit the ops profile's `gates:` does not name (gates-and-queue R29f)."""
+    from fr.isolation.types import profiles_config
+    from fr.ops.profile import unserved
+
+    try:
+        profiles = (profiles_config(root) or {}).get("profiles") or {}
+    except Exception as exc:  # noqa: BLE001 — unreadable: never "serves every gate"
+        _refuse(f"the ops profiles cannot be read ({exc}); nothing done")
+    if (why := unserved(profiles, profile, unit)) is not None:
+        _refuse(f"{why}; nothing done")
 
 
 def _gate_unit(text: str) -> str:
