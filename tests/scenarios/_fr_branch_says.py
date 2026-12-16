@@ -72,8 +72,26 @@ def differences(old: dict[str, Any], new: dict[str, Any]) -> Iterator[str]:
                 continue
             if what == "gates of run" and key in too_new_runs and key not in was:
                 continue
-            if was.get(key) != now.get(key):
+            a, b = was.get(key), now.get(key)
+            if what == "gates of run":
+                a, b = _without_ops_gates(a), _without_ops_gates(b)
+            if a != b:
                 yield f"{what} {key}: {was.get(key)!r} -> {now.get(key)!r}"
+
+
+_OPS_GATE = re.compile(r"(devops|ops-pre|ops-post)(@.+)?")
+
+
+def _without_ops_gates(gates: Any) -> Any:
+    """A run's gates less its ops gates. The two sides derive those by different rules on the
+    same files: the released fr from `gate:devops`, the candidate from each op's phase
+    (`ops-pre`/`ops-post`, spec 2026-12-09-gates-and-queue R29a), so a run with post-merge
+    ops reads `{}` before and `ops-post` after with no file changed. The conversion is judged
+    on what it can change: the files arrive with their bytes (checked on their own here), and
+    every other gate must still match."""
+    if not isinstance(gates, dict):
+        return gates
+    return {g: v for g, v in gates.items() if not _OPS_GATE.fullmatch(str(g))}
 
 
 def main(verb: str, *args: str) -> int:
