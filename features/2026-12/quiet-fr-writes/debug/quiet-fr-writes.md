@@ -242,3 +242,8 @@ vouch.made now needs the exact sha. Committers that run git commit read fr_head 
 ### t8b-F2 · finding [fixed] · set_aside ignored update-ref results: a second set-aside of one sha kept the old quarantine-was, and a failed move's rollback deleted an earlier set-aside's refs
 
 vouch._quarantine plans checked writes and exact undos. quarantine/<sha> is created only when absent. quarantine-was/<sha> moves on to the new tip only when the new tip reaches the old one; otherwise the new tip goes under the first free quarantine-was/<sha>-<n>. _transaction applies them atomically with expected values and raises on failure. The rollback undoes only what this call wrote. Tests: test_setting_the_same_commit_aside_twice_keeps_every_tip_reachable, test_a_failed_set_aside_keeps_an_earlier_set_asides_refs.
+
+<!-- fr:journal kind=finding scope=debug id=t8b-F3 created=2026-12-16T18:07:18+00:00 state=fixed -->
+### t8b-F3 · finding [fixed] · prune dropped made refs a quarantine-was tip still reaches, so restoring it asked the operator to set aside fr's own commits
+
+prune keeps every MADE ref that any refs/fr/quarantine-was/* reaches. Test: test_restoring_a_set_aside_tip_keeps_fr_s_own_commits_vouched (set aside, push and prune, reset to quarantine-was: only the hand commit is unvouched).
