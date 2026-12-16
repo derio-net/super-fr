@@ -125,9 +125,18 @@ rows:
       herdr runner behave exactly as before herdr-core was added
     origin:
     - spec:2026-12-herdr-core-runner#R1
-    levels: {}
-    status: not-implemented
-    notes: ''
+    levels:
+      unit:
+      - super-fr:tests/unit/test_fr_herdr_runner.py#test_dispatch_creates_the_tab_starts_the_agent_then_prompts_it
+      - super-fr:tests/unit/test_fr_herdr_runner.py#test_the_runner_passes_the_run_unit_contract
+      - super-fr:tests/unit/test_herdr_intent_compat.py#test_a_v94_intent_loads_in_both_stores
+      - super-fr:tests/unit/test_triage_replace_hc.py#test_classic_recover_claude_is_still_refused
+      int:
+      - super-fr:tests/integration/test_scenarios.py#test_herdr_batch_replace
+      - super-fr:tests/integration/test_scenarios.py#test_herdr_restart_idle
+    status: ci
+    notes: the classic fr_herdr runner tests, the 9.4 intent compatibility tests and
+      the classic herdr scenarios run in CI unchanged
     verify: none
   - id: herdr-core-live
     capability: herdr-core batches work on a real hc
