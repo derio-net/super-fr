@@ -20,6 +20,7 @@
 // its root: a subagent is gated with its root's sentinel, and a pipeline skill it loads arms
 // its root, as on Claude Code and OpenCode.
 import { bindArgs, bindRunner, unbindArgs, type FrRunner } from "@derio-net/fr-harness-core/src/bind";
+import { boundWorktree } from "@derio-net/fr-harness-core/src/binding";
 import { decideEditPath } from "@derio-net/fr-harness-core/src/edit";
 import { resolveFr } from "@derio-net/fr-harness-core/src/fr";
 import { decideShell, markerValid } from "@derio-net/fr-harness-core/src/guard";
@@ -568,7 +569,14 @@ export function createExtension(options: ExtensionOptions = {}) {
       try {
         const sid = note(ctx);
         if (event?.stop_hook_active === true || isSub(ctx) || !sid) return undefined;
-        const nudge = await bounded(idleNudgeFor(checkIdle, cwdOr(ctx), actedOn, sid), budgetMs, undefined);
+        // Where the session's binding points, read as fr-run-idle-guard.sh reads it; never the
+        // session's own directory (super-fr#2041): omp keeps every session in the base clone
+        // (its bash never moves the session directory), where the default branch holds no run.
+        // A session that starts in a workspace is bound by session_start. No binding, no ask:
+        // reading one file costs no git call, so the handler stays inside its budget.
+        const where = boundWorktree(sid);
+        if (!where) return undefined;
+        const nudge = await bounded(idleNudgeFor(checkIdle, where, actedOn, sid, true), budgetMs, undefined);
         return nudge ? { decision: "block", reason: nudge } : undefined;
       } catch {
         return undefined; // a failed check lets the session stop

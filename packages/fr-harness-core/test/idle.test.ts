@@ -56,6 +56,12 @@ describe("the once-per-position memory", () => {
     expect(text).toContain("fr run r1 is idle — step x is ready");
     expect(await idleNudgeFor(check, "/w", acted, "s1")).toBeUndefined();
     expect(asked).toEqual(["/w", "/w"]);
+    expect(text).not.toContain("in /w");
+  });
+
+  test("idleNudgeFor names the directory when asked to (an adapter whose session sits elsewhere)", async () => {
+    const text = await idleNudgeFor(async () => ok(IDLE), "/work/feat", new Map(), "s1", true);
+    expect(text).toContain("run `fr run advance r1` now, in /work/feat, and act on");
   });
 });
 
