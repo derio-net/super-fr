@@ -36,5 +36,13 @@ steps:
           reviewer: af0b88ed6b310ffe3
           findings: fix-1
   deliver:
-    state: pending
+    state: running
+    at: '2026-12-16T14:31:55+00:00'
+    units:
+      step/deliver:
+        attempts:
+        - dispatched: '2026-12-16T14:31:55+00:00'
+          harness: claude-code
+          model: claude-opus-5-5
+          session: c088279a-7d15-4840-89e5-56f4ffd36838
 fr_version: 9.4.5
