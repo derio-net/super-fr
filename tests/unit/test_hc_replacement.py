@@ -568,6 +568,9 @@ def _cross(d: managed.Descriptor, **kw: Any) -> ReplacementRequest:
         "attempt": "x1",
         "recover": True,
         "from_runner": "herdr",
+        # The batch's current dispatch, and the session its replacement since then recorded.
+        "dispatched_at": "2026-01-01T00:00:00+00:00",
+        "replaced_sessions": (SESSION,),
     }
     base.update(kw)
     return ReplacementRequest(**base)
@@ -706,3 +709,48 @@ def test_a_removed_source_falls_back_to_the_callers_own_space(
     source = _gone(rworld, "claude")
     assert _run(hc_replacement.operation(_recover(source, "claude"))).ok
     assert seen == [(source.d.item, None)]
+
+
+def _classic_path(d: managed.Descriptor) -> Path:
+    import hashlib
+
+    return (
+        managed.cache_dir() / f"{hashlib.sha256(f'{d.server}\0{d.pane}'.encode()).hexdigest()}.json"
+    )
+
+
+@pytest.mark.parametrize("harness", ["opencode", "omp"])
+def test_a_classic_descriptor_older_than_the_current_dispatch_is_no_source(
+    rworld: RecoverWorld, monkeypatch: pytest.MonkeyPatch, no_classic_reads: None, harness: str
+) -> None:
+    """Review p3-r5: a descriptor written before the batch's current dispatch belongs to an
+    earlier one; it names no server of this dispatch, so `--source-gone` is required."""
+    _stub_herdr(rworld.tmp, monkeypatch, running=False)
+    d = _classic(rworld, monkeypatch, socket=rworld.tmp / "gone.sock", session="ses_old")
+    d = d.model_copy(update={"harness": harness})
+    path = _classic_path(d)
+    path.write_text(d.model_dump_json())
+    os.utime(path, (1_000_000_000, 1_000_000_000))  # 2001: before the dispatch below
+    target = {"harness": "omp", "model": "p/new"} if harness == "omp" else {}
+    op = hc_replacement.operation(_cross(d, old_harness=harness, **target))
+    # omp stops first: with the stale descriptor ignored, it has no session to --restore
+    why = "no recorded session id" if harness == "omp" else "--source-gone"
+    with op.ownership(), pytest.raises(managed.ManagedError, match=why):
+        op.inspect()
+    assert hc_replacement.classic_source(d.item, d.pane, _cross(d)) is None
+    fresh = _cross(d, dispatched_at="2000-01-01T00:00:00+00:00")
+    assert hc_replacement.classic_source(d.item, d.pane, fresh) == d
+
+
+def test_a_classic_claude_descriptor_no_replacement_since_the_dispatch_named_is_no_source(
+    rworld: RecoverWorld, monkeypatch: pytest.MonkeyPatch, no_classic_reads: None
+) -> None:
+    """Review p3-r5: a classic Claude dispatch writes no descriptor; one is the batch's only
+    when a successful replacement since its current dispatch recorded that session."""
+    _stub_herdr(rworld.tmp, monkeypatch, running=False)
+    d = _classic(rworld, monkeypatch, socket=rworld.tmp / "gone.sock", session=SESSION)
+    op = hc_replacement.operation(_cross(d, replaced_sessions=("another",)))
+    with op.ownership(), pytest.raises(managed.ManagedError, match="--source-gone"):
+        op.inspect()
+    assert hc_replacement.classic_source(d.item, d.pane, _cross(d, replaced_sessions=())) is None
+    assert hc_replacement.classic_source(d.item, d.pane, _cross(d)) == d

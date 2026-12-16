@@ -119,3 +119,9 @@ def continued_move(
     # The first `runners_for` admitted *to* from the moved-onto runner, so it is that runner
     # or None, and this call cannot refuse; None leaves the repair to ask for `--to`.
     return (audit, prior, *runners_for(prior.runner, to, False, True))
+
+
+def replaced_sessions(audits: Sequence[ReplacementEvent]) -> tuple[str, ...]:
+    """The sessions that successful replacements since the batch's current dispatch recorded:
+    a cross-host recovery takes a classic Claude descriptor only when it names one (R11)."""
+    return tuple(e.session for e in audits if e.result == "success" and e.session)

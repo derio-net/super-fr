@@ -304,6 +304,11 @@ class ReplacementRequest:
     # name that runner's server (`--source-gone`).
     from_runner: str | None = None
     source_gone: bool = False
+    # The batch's current dispatch (its event's ISO time) and the sessions that successful
+    # replacements since then recorded: a cross-host recovery takes only a classic descriptor
+    # tied to them, never one an earlier dispatch left (R11).
+    dispatched_at: str | None = None
+    replaced_sessions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

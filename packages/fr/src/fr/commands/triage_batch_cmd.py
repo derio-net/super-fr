@@ -235,7 +235,7 @@ from fr.triage.queue_exec import (
 )
 from fr.triage.readiness import merge_refusal
 from fr.triage.render import plural
-from fr.triage.replace_runner import continued_move, moved, runners_for
+from fr.triage.replace_runner import continued_move, moved, replaced_sessions, runners_for
 from fr.triage.scope_config import load_durable, load_scope_config, scope_id
 from fr.triage.wave_driver import WaveDriver
 from fr.triage.wave_driver_ports import (
@@ -1390,6 +1390,8 @@ def _replacement_transaction(
             discard_draft=discard_draft,
             from_runner=original.runner if new_runner != original.runner else None,
             source_gone=source_gone,
+            dispatched_at=original.at.isoformat(),
+            replaced_sessions=replaced_sessions(audits),
             target_pane=pending.target_pane
             if pending
             else latest.target_pane

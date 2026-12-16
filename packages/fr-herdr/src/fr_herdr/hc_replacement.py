@@ -33,6 +33,7 @@ import uuid
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -744,10 +745,25 @@ class Recovery(Operation):
         )
 
 
-def classic_source(item: str, pane: str) -> managed.Descriptor | None:
+def _tied(d: managed.Descriptor, path: Path, request: ReplacementRequest) -> bool:
+    """Whether the classic descriptor *d* (at *path*) belongs to the batch's current dispatch.
+    A classic Claude dispatch writes no descriptor, so a Claude one counts only when a
+    successful replacement since that dispatch recorded its session; an OpenCode or omp one is
+    written at dispatch, so it counts only when it is not older than the dispatch."""
+    if d.harness == "claude":
+        return d.session is not None and d.session in request.replaced_sessions
+    try:
+        since = datetime.fromisoformat(request.dispatched_at or "")
+        return path.stat().st_mtime >= since.timestamp()
+    except OSError, ValueError:
+        return False
+
+
+def classic_source(item: str, pane: str, request: ReplacementRequest) -> managed.Descriptor | None:
     """The classic herdr descriptor fr holds for *item* in *pane*, found by a scan of the cache
     (its server, the socket it was keyed by, is not this process's to name). A file whose name is
-    not its own key is no descriptor of fr's; two that match refuse."""
+    not its own key is no descriptor of fr's, and one an earlier dispatch left (`_tied`) is not
+    the batch's; two that match refuse."""
     found = []
     for path in sorted(managed.cache_dir().glob("*.json")):
         if not re.fullmatch(r"[0-9a-f]{64}\.json", path.name):
@@ -758,7 +774,8 @@ def classic_source(item: str, pane: str) -> managed.Descriptor | None:
             continue
         key = hashlib.sha256(f"{d.server}\0{d.pane}".encode()).hexdigest()
         if d.host == "herdr" and d.item == item and d.pane == pane and path.stem == key:
-            found.append(d)
+            if _tied(d, path, request):
+                found.append(d)
     if len(found) > 1:
         raise managed.ManagedError(f"{len(found)} classic descriptors name {item} in pane {pane}")
     return found[0] if found else None
@@ -792,7 +809,7 @@ class CrossHostRecovery(Recovery):
     or writes the classic intent store."""
 
     def _source(self) -> managed.Descriptor | None:
-        return classic_source(self.request.item, self.request.pane)
+        return classic_source(self.request.item, self.request.pane, self.request)
 
     def _absent(self) -> None:
         source = self._source()

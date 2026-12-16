@@ -101,7 +101,10 @@ intent before it opens the terminal, so `--repair` can find the new terminal lat
 
 **Cross-host recovery.** A batch on classic herdr moves to herdr-core only through recovery:
 `fr triage batch replace <id> --recover --to herdr-core --harness <harness> --model <model>
---reason <why>`. fr finds the batch's classic descriptor in its cache. The herdr server of the
+--reason <why>`. fr finds the batch's classic descriptor in its cache. fr uses only a
+descriptor of the current dispatch of the batch. An OpenCode or omp descriptor must not be
+older than that dispatch. A Claude descriptor must have the session of a successful
+replacement after that dispatch. fr ignores any other descriptor. The herdr server of the
 batch must be gone: its socket does not exist, or herdr answers `server_not_running` for that
 socket. The session id comes from the descriptor. When fr has no descriptor, it cannot name
 the server. Then the default herdr server must answer `server_not_running`, and you must add

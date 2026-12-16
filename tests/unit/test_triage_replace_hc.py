@@ -235,3 +235,19 @@ def test_a_move_whose_activation_failed_is_repaired_with_one_success_event(env, 
     assert loaded == ["herdr-core"]
     request = runner.request
     assert (request.from_runner, request.attempt, request.pane) == ("herdr", move.attempt, "p1")
+
+
+def test_a_cross_host_recovery_names_the_current_dispatch_and_its_replaced_sessions(
+    env, monkeypatch
+):
+    """Review p3-r5: the runner takes only a classic descriptor tied to the batch's current
+    dispatch, so the request carries that dispatch's time and the sessions recorded since."""
+    env[3].result = ReplacementResult(True, "uptake-confirmed", "target", pane="p1", session="s-0")
+    first = invoke(env, "--model", "opus", "--reason", "cost", "--yes")
+    assert first.exit_code == 0, first.output
+    result = _move(env)
+    assert result.exit_code == 0, result.output
+    batch = load_judgements(env[0] / "judgements.yaml").batches[0]
+    request = env[2].request
+    assert request.dispatched_at == last_dispatch(batch).at.isoformat()
+    assert request.replaced_sessions == ("s-0",)
