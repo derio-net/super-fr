@@ -84,6 +84,7 @@ class FakeHc:
         self.never_works = False  # the harness comes up ready but never starts the turn
         self.launched: dict[str, dict[str, Any]] = {}
         self.send_args: list[list[str]] = []
+        self.term_shell: str | None = None  # a new terminal's own shell, else the capture's
         self.get_errors: dict[str, str] = {}  # ref -> hc error kind
         self.after_get: dict[int, Any] = {}  # nth get -> callable run once it was answered
         self._gets = 0
@@ -143,6 +144,8 @@ class FakeHc:
                 "cwd": args[args.index("--cwd") + 1],
                 "created_ms": int(time.time() * 1000),
             }
+            if self.term_shell is not None:
+                info["argv"] = [f"/bin/{self.term_shell}", "-l"]
             self.terminals[address] = info
             self.created.append(address)
             if self.run_error is not None:
@@ -730,6 +733,22 @@ def test_a_listing_without_terminals_is_an_error(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(_hc, "_run_hc", fake)
     with pytest.raises(_hc.HcError, match="terminals"):
         HerdrCoreRunner().session_statuses([_item()])
+
+
+@pytest.mark.parametrize("shell", ["fish", "sh"])
+def test_a_new_terminal_whose_shell_is_not_bash_or_zsh_is_sent_nothing(
+    hc: FakeHc, shell: str
+) -> None:
+    """Review t8-r3: the launch line is written for bash and zsh; a terminal whose own shell
+    is another is refused by name before anything is sent or saved, and is removed."""
+    hc.term_shell = shell
+    item = _item(checkout="/work/alpha")
+    with pytest.raises(hc_session.SessionError, match=f"{shell}, not bash or zsh"):
+        HerdrCoreRunner().dispatch(item)
+    assert not hc.sent
+    (address,) = hc.created
+    assert managed.load(address, "hc") is None
+    assert address not in hc.terminals
 
 
 def test_the_callers_own_terminal_not_found_warns_and_places_nothing(

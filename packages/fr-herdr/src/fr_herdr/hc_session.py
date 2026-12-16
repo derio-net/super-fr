@@ -184,6 +184,19 @@ def shell_name(info: dict[str, Any]) -> str:
     return Path(str(argv[0])).name.lstrip("-") if argv else ""
 
 
+def wrong_shell(info: dict[str, Any], address: str) -> str | None:
+    """Why fr must not send a launch line to terminal *address* (*info*, its `hc get`): its
+    own shell is not bash or zsh, the shells the line is written and measured for. None when
+    it is one of them."""
+    shell = shell_name(info)
+    if shell in SHELLS:
+        return None
+    return (
+        f"terminal {address}'s shell is {shell or 'unknown'}, not bash or zsh: fr's launch line "
+        "is written for those; nothing was sent"
+    )
+
+
 def shell_in_front(info: dict[str, Any]) -> bool:
     """The terminal's shell, not a program it started, is the foreground process."""
     fg = foreground(info)

@@ -314,6 +314,9 @@ class HerdrCoreRunner:
         server = managed.server_identity("hc")
         address = _open(item.id, name, checkout, where_label(item))
         try:
+            refused = hc_session.wrong_shell(hc_session.get(address), address)
+            if refused:
+                raise hc_session.SessionError(refused)
             session = (
                 opencode.create_session(model, checkout)
                 if harness == "opencode"

@@ -689,6 +689,18 @@ class Recovery(Operation):
         if d.checkpoint != "prepared":
             raise managed.ManagedError("recovery already started; repair, NEVER replay")
         try:
+            # Checked before any checkpoint moves: a refusal leaves the target `prepared`, which
+            # --repair confirms as a shell and aborts (review t8-r3).
+            refused = hc_session.wrong_shell(hc_session.get(d.pane), d.pane)
+            if refused:
+                return ReplacementResult(
+                    False,
+                    d.checkpoint,
+                    "shell",
+                    f"{refused}; --repair aborts the recovery",
+                    pane=d.pane,
+                    session=d.session,
+                )
             if d.harness == "opencode":
                 session = opencode.create_session(d.model, d.checkout)
                 self.target = self.target.model_copy(update={"session": session})

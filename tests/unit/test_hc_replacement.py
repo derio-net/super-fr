@@ -279,6 +279,7 @@ class RecoverWorld(ReplaceWorld):
         self.removed: set[str] = set()
         self.labels: dict[str, dict[str, str]] = {}
         self.opened = 0
+        self.new_shell: str | None = None  # a new terminal's own shell, else the default
 
     def info(self, term: Term) -> dict[str, Any]:
         out = super().info(term)
@@ -353,6 +354,8 @@ class RecoverWorld(ReplaceWorld):
         )
         term = Term(address, "claude", d)
         term.fg = None  # a login shell, nothing launched yet
+        if self.new_shell is not None:
+            term.shell = self.new_shell
         self.terminals[address] = term
         self.labels[address] = labels
         return {"address": address}
@@ -515,6 +518,31 @@ def test_a_pending_recovery_is_found_and_refuses_a_second(rworld: RecoverWorld) 
     with repair.ownership():
         result = repair.reconcile()
     assert not result.ok and result.survivor == "shell"  # opened, nothing launched yet
+
+
+def test_a_recovery_into_a_shell_other_than_bash_or_zsh_sends_nothing_and_can_be_aborted(
+    rworld: RecoverWorld,
+) -> None:
+    """Review t8-r3: the new terminal's shell is checked before anything is sent; the refusal
+    leaves the target `prepared`, so repair confirms the shell and aborts it."""
+    rworld.new_shell = "fish"
+    source = _gone(rworld, "claude")
+    op = hc_replacement.operation(_recover(source, "claude"))
+    with op.ownership():
+        op.inspect()
+        op.prepare()
+        result = op.execute()
+    assert not result.ok and "fish, not bash or zsh" in result.detail
+    assert result.phase == "prepared" and result.survivor == "shell"
+    assert not [c for c in rworld.calls if c[0] == "send"]
+    pending = HerdrCoreRunner().replacement_pending(source.d.item, source.address)
+    assert pending is not None
+    repair = hc_replacement.operation(pending)
+    with repair.ownership():
+        assert repair.reconcile().survivor == "shell"
+        repair.activate(success=False)
+    intent = recovery.load_intent(source.d.item, source.address, "hc")
+    assert intent is not None and intent.checkpoint == "aborted"
 
 
 # --- cross-host recovery from classic herdr (R11; Test Plan 7) -----------------------------
