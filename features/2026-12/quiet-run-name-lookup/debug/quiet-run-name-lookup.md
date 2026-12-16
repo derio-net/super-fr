@@ -30,3 +30,8 @@ One commit on the fr branch, 6d2fce8a1, changing only the run: line of the two f
 ### repro-2048 · repro · A deferral recorded in an after-merge plan journal no run names is missed: the close-out closes and files the finding again
 
 Converted feature x (convert.build) also holds plan r, which no run names; the deferral of x's out-of-scope finding is in after-merge/plan-journal-r.md. close_out returned closed and filed issues/1. Test: test_closeout_converted::test_an_after_merge_journal_no_run_reads_holds_and_files_nothing (failed: closed).
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2048 created=2026-12-16T07:57:39+00:00 -->
+### rc-2048 · root-cause · The close-out reads after-merge journals by the run's names only, and nothing checks that every after-merge journal was read
+
+_after_merge_journal asks ledger_of by the cursor's spec or plan name; a file no name resolves returns None, read as no entries. Nothing compared the feature's after-merge files with the ones read.
