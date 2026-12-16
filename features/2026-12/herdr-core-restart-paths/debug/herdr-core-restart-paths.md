@@ -51,3 +51,8 @@ Below its threshold it noted that a header cwd with a NUL byte made Path.resolve
 ### t8-r1 · finding [fixed] · t8-r1: omp_session_file scanned every session folder for every omp terminal on every restart-idle pass
 
 a91eeb95bb: judge asks session_file (a callable) only after the cheap checks; omp_folders' derived folders are read first, the scan only on a miss; the header decides either way. Failing first: test_omp_session_file_is_looked_for_only_once_the_cheap_checks_pass, test_omp_session_file_reads_the_derived_folder_before_any_other. The replace/recover callers take the fast path too.
+
+<!-- fr:journal kind=finding scope=debug id=t8-r2 created=2026-12-16T22:19:09+00:00 state=fixed -->
+### t8-r2 · finding [fixed] · t8-r2: a relative header cwd resolved against fr's own working directory
+
+a91eeb95bb: _omp_match requires an absolute cwd. Failing first: test_a_relative_header_cwd_is_no_match.
