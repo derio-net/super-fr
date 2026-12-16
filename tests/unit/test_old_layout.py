@@ -48,6 +48,9 @@ def test_it_says_what_the_released_fr_said(tmp_path: Path) -> None:
     renamed = _renamed(released)
     for question, answer in renamed.items():
         assert said[question] == answer, question
+    # `dropped` (gates-and-queue R29h) is a question the released fr never answered: the
+    # features the fold left out unread, none in this world
+    assert said.pop("dropped") == []
     assert said.keys() == released.keys()
 
 
