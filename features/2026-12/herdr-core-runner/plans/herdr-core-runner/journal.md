@@ -838,3 +838,8 @@ e21b336896: non-JSON output raises HcError(unreadable); _hc.terminals() for ever
 ### t8-r6-resolved · finding [fixed] · resolves t8-r6: an in-place dispatch that fails after the submission-started save leaves an orphaned descriptor
 
 b2095195bd: a dispatch that fails after the launch deletes its descriptor once the terminal stopped, else keeps it and names fr-herdr repair; tests per harness
+
+<!-- fr:journal kind=finding scope=plan id=t8-r7-resolved created=2026-12-16T14:53:51+00:00 state=fixed resolves=t8-r7 -->
+### t8-r7-resolved · finding [fixed] · resolves t8-r7: close() should treat finished/not_found during kill/rm as already closed, not raise
+
+8b36cb8394: close() treats finished or not_found from kill or rm as closed; an unknown state raises and kills nothing; tests
