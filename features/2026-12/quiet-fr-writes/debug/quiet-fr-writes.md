@@ -5,3 +5,8 @@
 ### repro-2056 · repro · fr settings paths --shell/--json starts the branch's feature on fr, commits it and pushes the fr branch
 
 Reproduced in a throwaway quiet repo (local bare origin, tests/unit/test_quiet_reads_write_nothing.py). On a quiet branch with no feature yet, `fr settings paths --shell` and `--json` move the fr worktree's HEAD, the local branches and the ORIGIN: paths_answers(create=True) -> _clean_answers -> layout.start() -> fr.placement.own.begin -> _begin_quiet, which commits feature.yaml and calls atomic_push. So a read also publishes every unpushed commit in the shared fr worktree (#2057). The 13 other documented reads (settings show/check, status, acceptance status [--brief], run status, pickup --branch, debt --offline, lenses list, docs status, validate artifacts, services, isolation status, and paths --no-create) write nothing on the same fixture.
+
+<!-- fr:journal kind=root-cause scope=debug id=rc-2056 created=2026-12-16T14:13:54+00:00 -->
+### rc-2056 · root-cause · settings paths starts the feature because paths_answers defaulted to create=True and _clean_answers called layout.start()
+
+Deliberate in spec 2026-12-12-fr-branch-layout B ('With create the feature's directory is there when this returns'), so a skill could write to FR_SPEC_FILE at once. layout.start() runs fr.placement.own.begin, which commits feature.yaml and pushes fr through atomic_push. space_for(create=True) also ensures the worktree, may create and push an empty orphan fr, fast-forwards a straggler (own.refusal move=True) and, under stealth, syncs the tracking clone: every one is a write.
