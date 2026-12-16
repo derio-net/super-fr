@@ -818,3 +818,8 @@ df0d15e989: tests/unit/hc_shells.py; zsh cases skip without zsh, FakeHc, World a
 ### t8-r2-resolved · finding [fixed] · resolves t8-r2: non-JSON hc output and a missing state read as absent, so find_terminal sees none and the driver starts a second session; only explicit not_found/finished mean absent
 
 e21b336896: non-JSON output raises HcError(unreadable); _hc.terminals() for every hc ls; only no terminal or finished reads absent, a missing or unknown state reads unknown and counts as existing; four tests
+
+<!-- fr:journal kind=finding scope=plan id=t8-r3-resolved created=2026-12-16T14:51:57+00:00 state=fixed resolves=t8-r3 -->
+### t8-r3-resolved · finding [fixed] · resolves t8-r3: dispatch and Recovery.execute send a bash/zsh-only line without checking the new terminal's shell; a recovery refused there must not stay at submission-started
+
+7ab2ffbd7d: hc_session.wrong_shell; dispatch refuses before any descriptor or send and removes the terminal; recovery refuses before any checkpoint moves and --repair aborts it; tests for fish and sh
