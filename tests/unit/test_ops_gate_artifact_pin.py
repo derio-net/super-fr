@@ -220,7 +220,7 @@ def test_stage_1_records_no_pin_under_repo(ops_root: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("ops-post", "touched", "pinned"),
+    ("devops", "touched", "pinned"),
     [(False, False, True), (True, False, False), (False, True, False)],
     ids=["archive-walk-records", "ops-stage-owns-it", "walked-before-any-pin"],
 )
@@ -913,7 +913,7 @@ def test_tester_artifact_pin_on_a_run_with_no_devops_gate_refuses(
     monkeypatch.setattr("fr.run.closeout.devops_gated", lambda root, state: False)
     code, out = _cli("tester", "gate", "--run", "run-1", "--artifact-pin", tip)
     assert code == 2, out
-    assert "devops gate only" in " ".join(out.split())
+    assert "ops-post gate only" in " ".join(out.split())
     assert _cli_state(root).artifact_pin() is None
 
 
