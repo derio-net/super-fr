@@ -596,3 +596,10 @@ amendments:
     ref: super-fr:tests/integration/test_queue_gate_labels_cmd.py#test_a_passed_ops_pre_pr_lands_and_the_queue_runs_on_with_its_post_merge_ops_owed
     why: gates-and-queue R28 removed waves, phases and the hold from the queue; the
       test renamed or replaced with what proves the row now (p4-r1)
+  - row: fr-ops-deliver-section
+    op: drop-level
+    base: 0
+    level: unit
+    ref: super-fr:tests/unit/test_ops_exit_promotion.py#test_any_op_adds_devops_beside_the_declared_gate
+    why: gates-and-queue R29 split gate:devops into ops-pre and ops-post (phases 1-3);
+      the test renamed with the gate (p4-r2)
