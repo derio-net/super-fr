@@ -949,3 +949,10 @@ amendments:
     ref: super-fr:tests/unit/test_triage_quiet_closeout_drive.py#test_quiet_an_unreadable_placement_starts_nothing_and_says_why
     why: 'review p5-r5: the repo placement''s collected close-out was removed (R30);
       its quiet tests moved unchanged to test_triage_quiet_closeout_drive.py'
+  - row: closeout-held-is-loud
+    op: drop-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_triage_collected_closeout_drive.py#test_quiet_an_unreadable_placement_starts_nothing_and_says_why
+    why: 'review p5-r5: the repo placement''s collected close-out was removed (R30);
+      its quiet tests moved unchanged to test_triage_quiet_closeout_drive.py'
