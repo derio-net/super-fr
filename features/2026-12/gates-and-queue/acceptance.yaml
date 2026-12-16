@@ -434,3 +434,37 @@ amendments:
     ref: super-fr:tests/unit/test_wave_queue_planner.py#test_a_drained_hold_with_unstated_release_is_a_need_at_once
     why: 'gates-and-queue R28: no drained hold, so the planner''s Need is gone; triage
       check still reports an unstated release'
+  - row: queue-continuous
+    op: set-status
+    base: 3
+    status: unwired
+    notes: 'phase 4: the planner builds any ready entry with no open, drain or hold,
+      and the batch engine refuses a repo on the repo placement (and an unread one);
+      ci once the scenario runs in CI (phase 5)'
+    why: 'phase 4: the planner builds any ready entry with no open, drain or hold, and
+      the batch engine refuses a repo on the repo placement (and an unread one); ci
+      once the scenario runs in CI (phase 5)'
+  - row: queue-continuous
+    op: add-level
+    base: 4
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_planner.py#test_ready_entries_of_any_wave_are_built_with_no_open_action
+    why: 'phase 4: the planner builds any ready entry with no open, drain or hold, and
+      the batch engine refuses a repo on the repo placement (and an unread one); ci
+      once the scenario runs in CI (phase 5)'
+  - row: queue-continuous
+    op: add-level
+    base: 5
+    level: unit
+    ref: super-fr:tests/unit/test_triage_queue_placement.py#test_drive_pass_holds_a_repo_placement_repo_with_a_need_naming_the_move
+    why: 'phase 4: the planner builds any ready entry with no open, drain or hold, and
+      the batch engine refuses a repo on the repo placement (and an unread one); ci
+      once the scenario runs in CI (phase 5)'
+  - row: queue-continuous
+    op: add-level
+    base: 6
+    level: unit
+    ref: super-fr:tests/unit/test_wave_queue_drive.py#test_every_pr_in_flight_holds_its_slot_and_dispatch_goes_lowest_wave_first
+    why: 'phase 4: the planner builds any ready entry with no open, drain or hold, and
+      the batch engine refuses a repo on the repo placement (and an unread one); ci
+      once the scenario runs in CI (phase 5)'
