@@ -803,3 +803,8 @@ Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t
 ### ci-zsh · finding [open] (reviewer: in scope) · tests and the herdr-core scenario stub start zsh unconditionally; CI's runners have none, so 159 tests failed there
 
 Operator's independent adversarial review of #2059 at fbc543f2eb (relayed from t8). tests and the herdr-core scenario stub start zsh unconditionally; CI's runners have none, so 159 tests failed there
+
+<!-- fr:journal kind=finding scope=plan id=ci-zsh-resolved created=2026-12-16T14:50:44+00:00 state=fixed resolves=ci-zsh -->
+### ci-zsh-resolved · finding [fixed] · resolves ci-zsh: tests and the herdr-core scenario stub start zsh unconditionally; CI's runners have none, so 159 tests failed there
+
+df0d15e989: tests/unit/hc_shells.py; zsh cases skip without zsh, FakeHc, World and the scenario stub fall back to a real bash; scenarios pass with and without zsh
