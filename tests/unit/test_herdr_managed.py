@@ -181,3 +181,93 @@ def test_the_pane_lock_probe_never_imports_from_the_cwd(descriptor, tmp_path, mo
     with managed.pane_lock(descriptor.pane):
         pass
     assert not marker.exists()
+
+
+# --- hc host (spec 2026-12-herdr-core-runner R4, Test Plan 8) ---------------------------
+
+
+def _hc_core(monkeypatch, core_id="540fb6ee4af4e72d3f3e19c2c3977705"):
+    from fr_herdr import _hc
+
+    def fake(args, *, timeout=60):
+        assert args == ["server", "status"]
+        return {"core": {"id": core_id, "name": "machine"}}
+
+    monkeypatch.setattr(_hc, "_run_hc", fake)
+
+
+def test_a_classic_key_is_unchanged(descriptor):
+    import hashlib
+
+    socket = str(
+        __import__("pathlib").Path(__import__("os").environ["HERDR_SOCKET_PATH"]).resolve()
+    )
+    want = hashlib.sha256(f"{socket}\0{descriptor.pane}".encode()).hexdigest()
+    assert managed.path_for(descriptor.pane).name == f"{want}.json"
+    assert managed.path_for(descriptor.pane, "herdr").name == f"{want}.json"
+
+
+def test_an_hc_identity_starts_with_hc_and_never_equals_a_classic_key(descriptor, monkeypatch):
+    _hc_core(monkeypatch)
+    assert managed.server_identity("hc").startswith("hc:")
+    assert managed.path_for("t7", "hc") != managed.path_for("t7")
+    assert managed.path_for(descriptor.pane, "hc") != managed.path_for(descriptor.pane)
+
+
+def test_an_hc_descriptor_roundtrips_under_its_own_key(tmp_path, monkeypatch, native_herdr_cache):
+    _hc_core(monkeypatch)
+    monkeypatch.delenv("HERDR_SOCKET_PATH", raising=False)
+    d = managed.Descriptor(
+        server=managed.server_identity("hc"),
+        host="hc",
+        pane="t7",
+        name="b-test",
+        item="example/alpha/run/batch-test",
+        role="batch",
+        branch="feat/test",
+        checkout=str(tmp_path),
+        model="haiku",
+        harness="claude",
+        session="93b3cfff-ea14-410a-b541-59c12d8edc8d",
+    )
+    managed.save(d)
+    assert managed.load("t7", "hc") == d
+    with managed.pane_lock("t7", "hc"):
+        pass
+
+
+def test_a_descriptor_written_before_host_existed_reads_as_herdr(descriptor):
+    managed.save(descriptor)
+    path = managed.path_for(descriptor.pane)
+    raw = json.loads(path.read_text())
+    raw.pop("host", None)
+    path.write_text(json.dumps(raw))
+    assert managed.load(descriptor.pane).host == "herdr"
+
+
+def test_a_classic_caller_keys_as_herdr_even_with_hc_terminal_id_set(descriptor, monkeypatch):
+    before = managed.path_for(descriptor.pane)
+    monkeypatch.setenv("HC_TERMINAL_ID", "t9")
+    assert managed.path_for(descriptor.pane) == before
+    managed.save(descriptor)
+    assert managed.load(descriptor.pane) == descriptor
+
+
+def test_an_hc_identity_without_a_core_is_refused(monkeypatch):
+    from fr_herdr import _hc
+
+    def fake(args, *, timeout=60):
+        raise _hc.HcError("hc is not on PATH")
+
+    monkeypatch.setattr(_hc, "_run_hc", fake)
+    with pytest.raises(managed.ManagedError, match="hc"):
+        managed.server_identity("hc")
+
+
+def test_an_hc_recovery_intent_key_never_equals_a_classic_one(descriptor, monkeypatch):
+    from fr_herdr import recovery
+
+    _hc_core(monkeypatch)
+    classic = recovery.intent_path("example/alpha/run/batch-x", "w1:p1")
+    assert recovery.intent_path("example/alpha/run/batch-x", "w1:p1", "herdr") == classic
+    assert recovery.intent_path("example/alpha/run/batch-x", "t7", "hc") != classic

@@ -126,6 +126,27 @@ def test_herdr_omp(installed: Path, tmp_path: Path) -> None:
     _scenario("herdr-omp", installed, tmp_path)
 
 
+def test_herdr_core_dispatch(installed: Path, tmp_path: Path) -> None:
+    """herdr-core: the installed runner dispatches a Claude batch into an hc terminal."""
+    _scenario("herdr-core-dispatch", installed, tmp_path)
+
+
+def test_herdr_core_sessions(installed: Path, tmp_path: Path) -> None:
+    """herdr-core: status, notes, message, adopt --list and close against a stub hc."""
+    _scenario("herdr-core-sessions", installed, tmp_path)
+
+
+def test_herdr_core_restart(installed: Path, tmp_path: Path) -> None:
+    """herdr-core: restart-idle restarts nothing without --discard-drafts, resumes with it."""
+    _scenario("herdr-core-restart", installed, tmp_path)
+
+
+def test_herdr_core_recover(installed: Path, tmp_path: Path) -> None:
+    """herdr-core: replace with --discard-drafts, recover a killed terminal, move a classic
+    batch whose server is gone onto herdr-core."""
+    _scenario("herdr-core-recover", installed, tmp_path)
+
+
 def test_triage_closed_recovery(installed: Path, tmp_path: Path) -> None:
     _scenario("triage-closed-recovery", installed, tmp_path)
 
@@ -225,6 +246,10 @@ def test_every_scenario_script_has_a_test_here() -> None:
     here = {
         "omp-parity",
         "herdr-omp",
+        "herdr-core-dispatch",
+        "herdr-core-sessions",
+        "herdr-core-restart",
+        "herdr-core-recover",
         "omp-stamps",
         "omp-extension",
         "omp-install",

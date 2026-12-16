@@ -211,14 +211,17 @@ class RestartSummary:
     """What `SessionRestarter.restart_idle` did: sessions restarted, left alone, and the
     (pane, reason) of each that failed. `unnamed` is the (pane, reason) of each restarted
     session whose agent name was not restored, and `age_unreadable` the sessions left alone
-    because their age could not be read (spec 2026-12-01-restart-fresh-sessions R4); a
-    runner that never sets them reports none."""
+    because their age could not be read (spec 2026-12-01-restart-fresh-sessions R4);
+    `drafts_unknown` the sessions left alone because the runner's host cannot show whether
+    their input box holds a draft that a restart would discard (herdr-core R7); a runner
+    that never sets them reports none."""
 
     ok: int
     skipped: int
     failed: tuple[tuple[str, str], ...] = ()
     unnamed: tuple[tuple[str, str], ...] = ()
     age_unreadable: int = 0
+    drafts_unknown: int = 0
 
 
 @runtime_checkable
@@ -292,9 +295,20 @@ class ReplacementRequest:
     attempt: str
     recover: bool = False
     target_pane: str | None = None
-    # An omp source's input box cannot be observed, and its exit clears a draft: a
-    # replacement of one needs the operator's acknowledgement (omp-harness R18).
-    discard_omp_draft: bool = False
+    # The operator acknowledged that a draft in the source's input box is discarded: an
+    # omp source (omp-harness R18) and every hc source (herdr-core-runner R7) need it,
+    # since neither box can be observed and the source's exit clears it.
+    discard_draft: bool = False
+    # A recovery that moves the batch from another runner (`--recover --to`): the runner whose
+    # session is gone (herdr-core-runner R11), and the operator's acknowledgement that fr cannot
+    # name that runner's server (`--source-gone`).
+    from_runner: str | None = None
+    source_gone: bool = False
+    # The batch's current dispatch (its event's ISO time) and the sessions that successful
+    # replacements since then recorded: a cross-host recovery takes only a classic descriptor
+    # tied to them, never one an earlier dispatch left (R11).
+    dispatched_at: str | None = None
+    replaced_sessions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

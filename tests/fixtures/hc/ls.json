@@ -1,0 +1,1 @@
+{"machines": [], "hidden_finished": 0, "terminals": [{"address": "t2n", "agent": "zsh", "cwd": "/private/tmp/claude-502/s/566131598251/scratchpad/m", "name": "frhc-m-8", "parent": "t23", "state": "live", "turn": 0, "where": "quiet-and-queue / S3 cutover"}]}

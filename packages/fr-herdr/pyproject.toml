@@ -10,6 +10,7 @@ fr-herdr = "fr_herdr.cli:main"
 
 [project.entry-points."fr.runners"]
 herdr = "fr_herdr.runner:HerdrRunner"
+herdr-core = "fr_herdr.hc_runner:HerdrCoreRunner"
 
 [build-system]
 requires = ["hatchling"]

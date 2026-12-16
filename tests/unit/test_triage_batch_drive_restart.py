@@ -487,3 +487,28 @@ def test_unreadable_ages_are_said_once_per_process(
     assert len(rrunner.restarts) == 2
     assert said.count("age could not be read") == 1
     assert "2 pane(s)" in said
+
+
+def test_unknown_drafts_are_said_once_per_process_with_the_reason(
+    tmp_path: Path, world: World, checkout: DriveCheckout, rrunner: RestartingRunner,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """herdr-core R7: the driver restarts no hc session (hc cannot show a draft), counts
+    them in `drafts_unknown` and says why once."""
+    from fr_dispatch.protocols import RestartSummary
+
+    assert RestartSummary(ok=0, skipped=0).drafts_unknown == 0
+    rrunner.summary = RestartSummary(ok=0, skipped=3, drafts_unknown=3)
+    _opted_in(world)
+    _two_merged(world, tmp_path)
+    checkout.released = True
+    driver = _driver(tmp_path, named=["b1"])
+    driver.run_pass()
+    driver.named = ["b2"]
+    driver.run_pass()
+    seen = capsys.readouterr()
+    said = seen.out + seen.err
+    assert len(rrunner.restarts) == 2
+    assert said.count("a draft in its input box") == 1
+    assert "3 session(s)" in said
+    assert "--discard-drafts" in said

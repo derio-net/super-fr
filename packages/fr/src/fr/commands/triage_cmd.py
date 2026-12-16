@@ -44,7 +44,13 @@ from fr.hostclient import client_for_backend
 from fr.labels import APPROVED_FR
 from fr.triage import placement_notice
 from fr.triage.approval import approval_label_missing
-from fr.triage.batch import batch_item_id, batch_repo, last_dispatch, lifecycle_events
+from fr.triage.batch import (
+    batch_item_id,
+    batch_repo,
+    dispatch_start,
+    last_dispatch,
+    lifecycle_events,
+)
 from fr.triage.batch_drive import DEFAULT_WORKSPACE_PREFIX
 from fr.triage.check import CLEARING_RULE, ClaimSets, classify, clean_label_targets
 from fr.triage.collect import (
@@ -648,7 +654,7 @@ def collect_into(
     # head, unless the previous facts already show it terminal (review r2p-f3).
     # Close-out and post_merge events may follow the dispatch (wave-driver §B).
     branches = [
-        (b.repo_name, event.branch, event.at)
+        (b.repo_name, event.branch, (dispatch_start(b) or event).at)  # a move keeps its PRs
         for b in (loaded.batches if loaded else [])
         if (events := lifecycle_events(b))
         and events[-1].kind != "cancel"
@@ -740,7 +746,7 @@ def _dispatched_branch(batch: Batch) -> list[tuple[str, str, datetime]]:
     event = last_dispatch(batch)
     if not events or events[-1].kind == "cancel" or event is None:
         return []
-    return [(batch.repo_name, event.branch, event.at)]
+    return [(batch.repo_name, event.branch, (dispatch_start(batch) or event).at)]
 
 
 NO_STATE_REPO = (

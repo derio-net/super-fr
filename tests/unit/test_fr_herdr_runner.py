@@ -145,6 +145,15 @@ def test_from_env_reads_the_workspace_id(herdr: _Herdr) -> None:
 # ------------------------------------------------------------------ preflight
 
 
+def test_preflight_names_herdr_core_when_the_host_is_hc(
+    herdr: _Herdr, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("HERDR_ENV")
+    monkeypatch.setenv("HC_TERMINAL_ID", "t9")
+    message = HerdrRunner.from_env().preflight([_item()])
+    assert message is not None and "herdr-core" in message and "--to herdr-core" in message
+
+
 def test_preflight_passes_inside_a_herdr_session(herdr: _Herdr) -> None:
     assert HerdrRunner.from_env().preflight([_item()]) is None
 

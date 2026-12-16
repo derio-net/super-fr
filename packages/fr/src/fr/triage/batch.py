@@ -49,6 +49,7 @@ from fr.triage.model import (
     trusted_logins,
     withdrawn_marker,
 )
+from fr.triage.replace_runner import continues_move
 from fr.triage.timestamps import parse_aware
 
 BatchStage = Literal[
@@ -144,6 +145,18 @@ def last_dispatch(batch: Batch) -> DispatchEvent | None:
         if isinstance(event, DispatchEvent):
             return event
     return None
+
+
+def dispatch_start(batch: Batch) -> DispatchEvent | None:
+    """The dispatch the batch's current work began with: its latest dispatch that is not a
+    move's own (`continues_move`, R11). Readers of the batch's lineage (which PRs are its,
+    its idle age, its running mark) take this one; `last_dispatch` stays the reader of the
+    runner and the handle."""
+    for i in range(len(batch.events) - 1, -1, -1):
+        event = batch.events[i]
+        if isinstance(event, DispatchEvent) and not continues_move(batch.events, i):
+            return event
+    return last_dispatch(batch)
 
 
 def recorded_branch(batch: Batch) -> str:
@@ -311,15 +324,16 @@ def _branch_prs(batch: Batch, facts: Facts) -> list[PullRequest]:
     unlinked open PRs and the head-branch lookups (`Facts.batch_prs`) — the last is
     how a merged PR whose body lost every Closes line is still found (spec §3.A)."""
     event = last_dispatch(batch)
+    start = dispatch_start(batch)  # a move's dispatch keeps the PRs opened before it
     repo = batch_repo(batch, facts)
-    if event is None or repo is None:
+    if event is None or start is None or repo is None:
         return []
     pool = [p for issue in _members(batch, facts) for p in issue.prs]
     pool += facts.collected_prs()
     seen: set[int] = set()
     out: list[PullRequest] = []
     for p in pool:
-        if p.repo == repo and p.head_ref == event.branch and of_dispatch(p, event):
+        if p.repo == repo and p.head_ref == event.branch and of_dispatch(p, start):
             if p.number not in seen:
                 seen.add(p.number)
                 out.append(p)
