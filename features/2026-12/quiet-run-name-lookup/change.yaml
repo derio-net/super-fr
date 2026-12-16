@@ -1,3 +1,3 @@
 schema_version: 1
 bump: patch
-summary: 'Under quiet, a run cursor whose run: names another run is that run to no lookup (fr gate pass --run refuses it, naming the file, and a teardown names it by its own file), and the close-out holds, naming the file, on a spec or plan journal recorded after the merge that no run names, instead of filing a finding deferred there a second time.'
+summary: 'A run cursor whose run field names another run is that run to no reader: fr gate pass, fr ops gate and fr tester gate refuse it naming the file, while the wave driver, the tester auto-pass, fr archive and teardown read it by its own file name, and the driver refuses two features whose cursors name one branch. The close-out holds on a spec or plan journal recorded after the merge that it cannot read, saying which run names it or where its entries go, instead of filing a deferred finding a second time.'
