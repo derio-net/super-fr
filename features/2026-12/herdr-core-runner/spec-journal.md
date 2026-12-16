@@ -256,3 +256,6 @@ run_kind: candidate
 
 <!-- fr:journal kind=decision scope=spec id=phase-split-herdr-core-runner-p3 created=2026-12-16T10:02:19+00:00 -->
 ### phase-split-herdr-core-runner-p3 · decision · ask: replacement, recovery and cross-host recovery under hc (R9-R11) plus the operator docs (R14) are their own reviewable ask
+
+<!-- fr:journal kind=decision scope=spec id=tier-herdr-core-runner-p3 created=2026-12-16T10:02:35+00:00 -->
+### tier-herdr-core-runner-p3 · decision · hard: phase 3 changes the replacement and recovery checkpoint paths every replace/recover caller relies on, and adds a cross-host ownership proof
