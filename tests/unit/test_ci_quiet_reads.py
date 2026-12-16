@@ -397,3 +397,58 @@ def test_a_pr_whose_head_cannot_be_told_refuses_rather_than_folding_merged_alone
     _pr_event(tmp_path, monkeypatch, clone, home, "feat/b", fork="mallory", login=None)
     with pytest.raises(SettingsError, match="head"):
         paths.read_space(clone)
+
+
+def test_a_pr_whose_branch_has_no_feature_yet_reads_the_merged_rows_and_passes(
+    ci: tuple[Path, Path, Path], quiet: Product, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The common case (review d-r1): a PR that never wrote an artifact. Its feature id is one
+    no `feature.yaml` holds yet; the snapshot reads it as its own, holding nothing, and the CI
+    job's commands answer as they do for a run that is no pull request's."""
+    from fr.acceptance.fold import clear_fold_cache, effective
+    from fr.artifacts import paths
+
+    _, clone, home = ci
+    _in_flight_amendment(quiet, clone)
+    _pr_event(tmp_path, monkeypatch, clone, home, "fix/no-artifacts")
+    clear_fold_cache()
+    space = paths.read_space(clone)
+    assert space.feature is not None and space.feature != quiet.feature_id("b")  # type: ignore[attr-defined]
+    assert not list((space.root / "features").glob(f"*/{space.feature.split('-', 2)[-1]}"))  # type: ignore[attr-defined]
+    rows = {r.id: r for r in effective(clone).matrix.rows}
+    assert rows[ROW].status == "not-implemented"
+    code, out = _run(clone, home, ["acceptance", "check"])
+    assert code == 0 and "{'not-implemented': 1}" in out, out
+    code, out = _run(clone, home, ["acceptance", "summary"])
+    assert code == 0 and "<code>alpha-spins</code> [not-implemented]" in out, out
+
+
+@pytest.mark.parametrize("case", ["push-event", "another-workspace"])
+def test_a_push_event_or_another_checkouts_event_names_no_feature(
+    ci: tuple[Path, Path, Path],
+    quiet: Product,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    case: str,
+) -> None:
+    """Review d-r1: only a pull_request event of THIS checkout names its feature. A push's event
+    file (no `pull_request`) and an event for the checkout at another GITHUB_WORKSPACE leave the
+    snapshot with none, so the fold is the merged features' alone, as before #2042."""
+    from fr.acceptance.fold import clear_fold_cache, effective
+    from fr.artifacts import paths
+
+    _, clone, home = ci
+    _in_flight_amendment(quiet, clone)
+    _pr_event(tmp_path, monkeypatch, clone, home, "feat/b")
+    if case == "push-event":
+        (tmp_path / "event.json").write_text(json.dumps({"ref": "refs/heads/main"}))
+        monkeypatch.setenv("GITHUB_EVENT_NAME", "push")
+        monkeypatch.delenv("GITHUB_HEAD_REF")
+    else:
+        other = tmp_path / "elsewhere"
+        other.mkdir()
+        monkeypatch.setenv("GITHUB_WORKSPACE", str(other))
+    clear_fold_cache()
+    assert paths.read_space(clone).feature is None  # type: ignore[attr-defined]
+    rows = {r.id: r for r in effective(clone).matrix.rows}
+    assert rows[ROW].status == "not-implemented"
